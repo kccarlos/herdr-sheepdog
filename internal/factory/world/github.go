@@ -21,8 +21,9 @@ import (
 var githubHTTPSRe = regexp.MustCompile(`^https://(?:[^/@\s]+@)?github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?$`)
 
 // sshRepoRe takes (host, OWNER/NAME) from an ssh:// or scp-form remote URL.
-// Hosts starting with '-' are refused so a remote URL cannot inject ssh flags.
-var sshRepoRe = regexp.MustCompile(`^(?:ssh://(?:[^/@\s]+@)?([^/:@\s-][^/:@\s]*)(?::\d+)?/|(?:[^/@:\s]+@)?([^/:@\s-][^/:@\s]*):)([\w.-]+/[\w.-]+?)(?:\.git)?/?$`)
+// Host uses a strict allowlist (DNS/SSH alias characters only) so untrusted
+// remote URLs cannot inject flags, wildcards, or shell metacharacters into ssh -G.
+var sshRepoRe = regexp.MustCompile(`^(?:ssh://(?:[^/@\s]+@)?([A-Za-z0-9_][A-Za-z0-9._-]*)(?::\d+)?/|(?:[^/@:\s]+@)?([A-Za-z0-9_][A-Za-z0-9._-]*):)([\w.-]+/[\w.-]+?)(?:\.git)?/?$`)
 
 // pushRemote is the remote the engine pushes to and names on every gh call.
 const pushRemote = "origin"
@@ -61,29 +62,12 @@ func GitHubOrigin(read func(...string) (string, error), resolveHost func(string)
 	if err != nil {
 		return "", err
 	}
-	type hostRes struct {
-		host string
-		err  error
-	}
-	cache := map[string]hostRes{}
-	lookup := func(host string) (string, error) {
-		if r, ok := cache[host]; ok {
-			return r.host, r.err
-		}
-		if resolveHost == nil {
-			err := errors.New("no SSH host resolver")
-			cache[host] = hostRes{err: err}
-			return "", err
-		}
-		h, err := resolveHost(host)
-		cache[host] = hostRes{host: h, err: err}
-		return h, err
-	}
+	cache := map[string]string{}
 	var slug string
 	for _, target := range strings.Split(fetch+"\n"+push, "\n") {
-		targetSlug, err := githubRepoSlug(target, lookup)
+		targetSlug, err := githubRepoSlug(target, resolveHost, cache)
 		if err != nil {
-			return "", Fail(flow.ClassSettled, err)
+			return "", err
 		}
 		if slug != "" && !strings.EqualFold(slug, targetSlug) {
 			return "", Fail(flow.ClassSettled, fmt.Errorf("%w: %s", ErrOriginMismatch, target))
@@ -93,27 +77,38 @@ func GitHubOrigin(read func(...string) (string, error), resolveHost func(string)
 	return slug, nil
 }
 
-func githubRepoSlug(target string, resolveHost func(string) (string, error)) (string, error) {
+func githubRepoSlug(target string, resolveHost func(string) (string, error), cache map[string]string) (string, error) {
 	if m := githubHTTPSRe.FindStringSubmatch(target); m != nil {
 		return m[1], nil
 	}
 	m := sshRepoRe.FindStringSubmatch(target)
 	if m == nil {
 		if target == "" {
-			return "", ErrOriginMismatch
+			return "", Fail(flow.ClassSettled, ErrOriginMismatch)
 		}
-		return "", fmt.Errorf("%w: %s", ErrOriginMismatch, target)
+		return "", Fail(flow.ClassSettled, fmt.Errorf("%w: %s", ErrOriginMismatch, target))
 	}
 	host := cmp.Or(m[1], m[2])
 	if host == "github.com" {
 		return m[3], nil
 	}
-	resolved, err := resolveHost(host)
-	if err != nil || resolved == "" {
-		return "", fmt.Errorf("%w: could not resolve %s", ErrOriginMismatch, target)
+	resolved, ok := cache[host]
+	if !ok {
+		if resolveHost == nil {
+			return "", Fail(flow.ClassSettled, fmt.Errorf("%w: could not resolve %s", ErrOriginMismatch, target))
+		}
+		var err error
+		resolved, err = resolveHost(host)
+		if err != nil {
+			return "", fmt.Errorf("resolving %s: %w", target, err)
+		}
+		cache[host] = resolved
+	}
+	if resolved == "" {
+		return "", Fail(flow.ClassSettled, fmt.Errorf("%w: could not resolve %s", ErrOriginMismatch, target))
 	}
 	if !strings.EqualFold(resolved, "github.com") {
-		return "", fmt.Errorf("%w: %s (resolved to %s)", ErrOriginMismatch, target, resolved)
+		return "", Fail(flow.ClassSettled, fmt.Errorf("%w: %s (resolved to %s)", ErrOriginMismatch, target, resolved))
 	}
 	return m[3], nil
 }

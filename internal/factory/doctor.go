@@ -1009,7 +1009,26 @@ func gitLine(ctx context.Context, o DoctorOptions, dir string, args ...string) s
 	return firstLine(gitOut(ctx, o, dir, args...))
 }
 
-func readGitHubOrigin(ctx context.Context, o DoctorOptions, dir string) (string, error) {
+type sshResolveKind uint8
+
+const (
+	sshErrNotInstalled sshResolveKind = iota + 1
+	sshErrTimeout
+	sshErrHCUnavailable
+	sshErrConfig
+)
+
+type sshResolveError struct {
+	kind   sshResolveKind
+	host   string
+	detail string
+	err    error
+}
+
+func (e *sshResolveError) Error() string { return e.detail }
+func (e *sshResolveError) Unwrap() error { return e.err }
+
+func readGitHubOrigin(ctx context.Context, o DoctorOptions, dir string, inHC bool) (string, error) {
 	return world.GitHubOrigin(func(args ...string) (string, error) {
 		c := o.run(ctx, o.TempDir, append([]string{"git", "-C", dir}, args...)...)
 		switch {
@@ -1026,31 +1045,88 @@ func readGitHubOrigin(ctx context.Context, o DoctorOptions, dir string) (string,
 		}
 	}, func(host string) (string, error) {
 		limit := world.SSHResolveLimit
-		if o.AuthTimeout > 0 && o.AuthTimeout < limit {
+		if inHC {
+			limit = world.SSHResolveTimeout
+		} else if o.AuthTimeout > 0 && o.AuthTimeout < limit {
 			limit = o.AuthTimeout
 		}
 		sCtx, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()
 		c := o.RunCommand(sCtx, o.TempDir, nil, "ssh", "-G", "--", host)
-		if !cmdOK(c) {
-			if c.TimedOut {
-				return "", context.DeadlineExceeded
+		switch {
+		case c.Exit == 127 || errors.Is(c.Err, exec.ErrNotFound) || world.HCExecNotFound(c.Err):
+			return "", &sshResolveError{
+				kind:   sshErrNotInstalled,
+				host:   host,
+				detail: "ssh is not installed",
+				err:    c.Err,
 			}
-			if c.Err != nil {
-				return "", c.Err
+		case c.TimedOut || errors.Is(c.Err, context.DeadlineExceeded):
+			err := c.Err
+			if !errors.Is(err, context.DeadlineExceeded) {
+				err = context.DeadlineExceeded
 			}
-			return "", fmt.Errorf("ssh -G %s: %s", host, firstNonEmpty(c.Stderr, fmt.Sprintf("exit %d", c.Exit)))
+			return "", &sshResolveError{
+				kind:   sshErrTimeout,
+				host:   host,
+				detail: fmt.Sprintf("ssh -G %s timed out", host),
+				err:    err,
+			}
+		case c.Err != nil:
+			var gitErr *world.GitError
+			var rpcErr *hc.Error
+			if errors.As(c.Err, &gitErr) && gitErr.RPC != nil && (!errors.As(gitErr.RPC, &rpcErr) || rpcErr.Kind == "unavailable") {
+				return "", &sshResolveError{
+					kind:   sshErrHCUnavailable,
+					host:   host,
+					detail: fmt.Sprintf("herdr-core unavailable running ssh -G %s: %s", host, cleanReason(errText(c.Err))),
+					err:    c.Err,
+				}
+			}
+			return "", &sshResolveError{
+				kind:   sshErrConfig,
+				host:   host,
+				detail: fmt.Sprintf("ssh -G %s: %s", host, cleanReason(firstNonEmpty(c.Stderr, errText(c.Err)))),
+				err:    c.Err,
+			}
+		case !cmdOK(c):
+			return "", &sshResolveError{
+				kind:   sshErrConfig,
+				host:   host,
+				detail: fmt.Sprintf("ssh -G %s: %s", host, firstNonEmpty(c.Stderr, fmt.Sprintf("exit %d", c.Exit))),
+			}
 		}
-		return world.ParseSSHHostname(c.Stdout)
+		resolved, err := world.ParseSSHHostname(c.Stdout)
+		if err != nil {
+			return "", &sshResolveError{
+				kind:   sshErrConfig,
+				host:   host,
+				detail: fmt.Sprintf("ssh -G %s: %s", host, err.Error()),
+				err:    err,
+			}
+		}
+		return resolved, nil
 	})
 }
 
 func originFix(err error) string {
+	var sshErr *sshResolveError
 	switch {
 	case errors.Is(err, world.ErrNoOrigin):
 		return "add one: git remote add origin https://github.com/<owner>/<repo>.git"
 	case errors.Is(err, world.ErrOriginMismatch):
 		return "set origin's fetch and push URLs to the same GitHub repository and remove any extra URLs"
+	case errors.As(err, &sshErr):
+		switch sshErr.kind {
+		case sshErrNotInstalled:
+			return "install ssh (OpenSSH) on PATH, or switch origin to https://github.com/<owner>/<repo>.git"
+		case sshErrTimeout:
+			return fmt.Sprintf("check ~/.ssh/config for slow Match exec or DNS rules (test with: ssh -G -- %s), or switch origin to https://github.com/<owner>/<repo>.git", sshErr.host)
+		case sshErrHCUnavailable:
+			return "run: hc server start (or check the configured hc socket)"
+		default:
+			return fmt.Sprintf("check ~/.ssh/config (test with: ssh -G -- %s), or switch origin to https://github.com/<owner>/<repo>.git", sshErr.host)
+		}
 	default:
 		return "run git remote get-url --all origin and git remote get-url --push --all origin in the project folder and resolve the error"
 	}

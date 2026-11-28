@@ -23,6 +23,7 @@ const (
 	ghRequestLimit    = 30 * time.Second
 	psCommandLimit    = 5 * time.Second
 	SSHResolveLimit   = 5 * time.Second
+	SSHResolveTimeout = SSHResolveLimit + gitReplyGrace + 2*time.Second
 	GitStageTimeout   = gitLocalLimit + gitReplyGrace + 2*time.Second
 	GitNetworkTimeout = gitNetworkLimit + gitReplyGrace + 2*time.Second
 	GitPassTimeout    = 90 * time.Second
