@@ -281,6 +281,15 @@ func TestGHRepoIsRequired(t *testing.T) {
 // TestGHRepoHosts: OWNER/NAME only from a github.com host; lookalikes and
 // github.com elsewhere in the URL are refused.
 func TestGHRepoHosts(t *testing.T) {
+	srv := hctest.New(t)
+	srv.OnExec = func(p hc.ExecParams) (hc.ExecResult, error) {
+		if len(p.Argv) == 4 && p.Argv[0] == "ssh" && p.Argv[1] == "-G" && p.Argv[2] == "--" {
+			code := 0
+			return hc.ExecResult{Code: &code, Stdout: []byte("hostname " + p.Argv[3] + "\n")}, nil
+		}
+		return hctest.GitExec(p)
+	}
+	g := NewGit(hc.NewClient(srv.Path), nil, nil)
 	for url, want := range map[string]string{
 		"https://github.com/acme/demo.git":           "acme/demo",
 		"https://github.com/acme/demo":               "acme/demo",
@@ -300,9 +309,15 @@ func TestGHRepoHosts(t *testing.T) {
 		repo := t.TempDir()
 		runGit(t, repo, "init")
 		runGit(t, repo, "remote", "add", "origin", url)
-		got, err := fixtureGit(t).ghRepo(context.Background(), repo)
-		if got != want || (err == nil) != (want != "") {
-			t.Errorf("ghRepo(%s) = %q, %v; want %q", url, got, err, want)
+		got, err := g.ghRepo(context.Background(), repo)
+		if want != "" {
+			if got != want || err != nil {
+				t.Errorf("ghRepo(%s) = %q, %v; want %q, nil", url, got, err, want)
+			}
+			continue
+		}
+		if got != "" || !errors.Is(err, ErrOriginMismatch) || FailureClass(err) != flow.ClassSettled {
+			t.Errorf("ghRepo(%s) = %q, %v (class=%q); want settled ErrOriginMismatch", url, got, err, FailureClass(err))
 		}
 	}
 }
@@ -1273,8 +1288,8 @@ func TestGitHubOriginSSHAlias(t *testing.T) {
 		var gotArgv []string
 		var gotTimeout float64
 		g := newOriginGit(t,
-			"git@github-kccarlos:kccarlos/WuKongMind.git",
-			"git@github-kccarlos:kccarlos/WuKongMind.git",
+			"git@github-personal:acme/demo.git",
+			"git@github-personal:acme/demo.git",
 			func(p hc.ExecParams) (hc.ExecResult, error) {
 				sshCalls++
 				gotArgv = slices.Clone(p.Argv)
@@ -1286,32 +1301,33 @@ func TestGitHubOriginSSHAlias(t *testing.T) {
 		)
 		dir := t.TempDir()
 		slug, err := g.ghRepo(context.Background(), dir)
-		if err != nil || slug != "kccarlos/WuKongMind" {
-			t.Fatalf("ghRepo = %q, %v; want kccarlos/WuKongMind", slug, err)
+		if err != nil || slug != "acme/demo" {
+			t.Fatalf("ghRepo = %q, %v; want acme/demo", slug, err)
 		}
 		if sshCalls != 1 {
 			t.Fatalf("ssh calls = %d, want 1 (same host for fetch and push cached per call)", sshCalls)
 		}
-		if len(gotArgv) < 3 || gotArgv[0] != "ssh" || gotArgv[1] != "-G" || gotArgv[len(gotArgv)-1] != "github-kccarlos" {
-			t.Fatalf("ssh argv = %q, want ssh -G [--] github-kccarlos", gotArgv)
+		if want := []string{"ssh", "-G", "--", "github-personal"}; !slices.Equal(gotArgv, want) {
+			t.Fatalf("ssh argv = %q, want %q", gotArgv, want)
 		}
 		if gotTimeout <= 0 || gotTimeout > 10 {
 			t.Fatalf("ssh timeout = %g s, want short timeout <= 10s", gotTimeout)
 		}
-		if gotURL := g.GitHubRepoURL(context.Background(), dir); gotURL != "https://github.com/kccarlos/WuKongMind" {
-			t.Fatalf("GitHubRepoURL = %q, want https://github.com/kccarlos/WuKongMind", gotURL)
+		if gotURL := g.GitHubRepoURL(context.Background(), dir); gotURL != "https://github.com/acme/demo" {
+			t.Fatalf("GitHubRepoURL = %q, want https://github.com/acme/demo", gotURL)
 		}
 	})
 
 	t.Run("ssh:// alias resolving to github.com accepted", func(t *testing.T) {
-		g := newOriginGit(t,
-			"ssh://git@github-kccarlos/kccarlos/WuKongMind.git",
-			"ssh://git@github-kccarlos/kccarlos/WuKongMind.git",
-			okSSH("github.com"),
-		)
-		slug, err := g.ghRepo(context.Background(), t.TempDir())
-		if err != nil || slug != "kccarlos/WuKongMind" {
-			t.Fatalf("ghRepo = %q, %v; want kccarlos/WuKongMind", slug, err)
+		for _, u := range []string{
+			"ssh://git@github-personal/acme/demo.git",
+			"ssh://git@github-personal:22/acme/demo.git",
+		} {
+			g := newOriginGit(t, u, u, okSSH("github.com"))
+			slug, err := g.ghRepo(context.Background(), t.TempDir())
+			if err != nil || slug != "acme/demo" {
+				t.Errorf("ghRepo(%s) = %q, %v; want acme/demo", u, slug, err)
+			}
 		}
 	})
 
@@ -1319,51 +1335,110 @@ func TestGitHubOriginSSHAlias(t *testing.T) {
 		const badURL = "git@work-gitlab:acme/demo.git"
 		g := newOriginGit(t, badURL, badURL, okSSH("gitlab.com"))
 		slug, err := g.ghRepo(context.Background(), t.TempDir())
-		if slug != "" || !errors.Is(err, ErrOriginMismatch) || !strings.Contains(err.Error(), badURL) {
-			t.Fatalf("ghRepo = %q, %v; want ErrOriginMismatch naming %s", slug, err, badURL)
+		if slug != "" || !errors.Is(err, ErrOriginMismatch) || FailureClass(err) != flow.ClassSettled || !strings.Contains(err.Error(), badURL) {
+			t.Fatalf("ghRepo = %q, %v (class=%q); want settled ErrOriginMismatch naming %s", slug, err, FailureClass(err), badURL)
 		}
 	})
 
-	t.Run("unresolvable alias refused with URL", func(t *testing.T) {
-		for _, tc := range []struct {
-			name  string
-			onSSH func(hc.ExecParams) (hc.ExecResult, error)
-		}{
-			{"ssh non-zero exit", func(hc.ExecParams) (hc.ExecResult, error) {
+	t.Run("unaliased host returned unchanged refused as settled ErrOriginMismatch", func(t *testing.T) {
+		const badURL = "git@unknown-alias:acme/demo.git"
+		g := newOriginGit(t, badURL, badURL, okSSH("unknown-alias"))
+		slug, err := g.ghRepo(context.Background(), t.TempDir())
+		if slug != "" || !errors.Is(err, ErrOriginMismatch) || FailureClass(err) != flow.ClassSettled || !strings.Contains(err.Error(), badURL) {
+			t.Fatalf("ghRepo = %q, %v (class=%q); want settled ErrOriginMismatch naming %s", slug, err, FailureClass(err), badURL)
+		}
+	})
+
+	t.Run("resolver failures preserve cause and failure class", func(t *testing.T) {
+		const aliasURL = "git@github-personal:acme/demo.git"
+		t.Run("ssh timeout classifies as timeout", func(t *testing.T) {
+			g := newOriginGit(t, aliasURL, aliasURL, func(hc.ExecParams) (hc.ExecResult, error) {
+				return hc.ExecResult{TimedOut: true}, nil
+			})
+			slug, err := g.ghRepo(context.Background(), t.TempDir())
+			var gitErr *GitError
+			if slug != "" || err == nil || errors.Is(err, ErrOriginMismatch) ||
+				!errors.Is(err, context.DeadlineExceeded) || !errors.As(err, &gitErr) ||
+				FailureClass(err) != flow.ClassTimeout || !strings.Contains(err.Error(), aliasURL) {
+				t.Fatalf("ghRepo timeout = %q, %v (class=%q, mismatch=%t, deadline=%t); want ClassTimeout wrapping DeadlineExceeded naming %s",
+					slug, err, FailureClass(err), errors.Is(err, ErrOriginMismatch), errors.Is(err, context.DeadlineExceeded), aliasURL)
+			}
+		})
+
+		t.Run("herdr-core RPC unavailable preserves GitError and classifies as transient", func(t *testing.T) {
+			g := newOriginGit(t, aliasURL, aliasURL, func(hc.ExecParams) (hc.ExecResult, error) {
+				return hc.ExecResult{}, &hc.Error{Code: -32000, Kind: "unavailable", Message: "hc busy"}
+			})
+			slug, err := g.ghRepo(context.Background(), t.TempDir())
+			var gitErr *GitError
+			if slug != "" || err == nil || errors.Is(err, ErrOriginMismatch) ||
+				!errors.As(err, &gitErr) || gitErr.RPC == nil ||
+				FailureClass(err) != flow.ClassTransient || !strings.Contains(err.Error(), aliasURL) {
+				t.Fatalf("ghRepo hc rpc = %q, %v (class=%q, mismatch=%t); want ClassTransient preserving GitError.RPC naming %s",
+					slug, err, FailureClass(err), errors.Is(err, ErrOriginMismatch), aliasURL)
+			}
+		})
+
+		t.Run("missing ssh exit 127 classifies as settled without ErrOriginMismatch", func(t *testing.T) {
+			g := newOriginGit(t, aliasURL, aliasURL, func(hc.ExecParams) (hc.ExecResult, error) {
+				code := 127
+				return hc.ExecResult{Code: &code, Stderr: []byte("ssh: not found")}, nil
+			})
+			slug, err := g.ghRepo(context.Background(), t.TempDir())
+			if slug != "" || err == nil || errors.Is(err, ErrOriginMismatch) ||
+				FailureClass(err) != flow.ClassSettled || !strings.Contains(err.Error(), aliasURL) ||
+				!strings.Contains(err.Error(), "127") {
+				t.Fatalf("ghRepo exit 127 = %q, %v (class=%q, mismatch=%t); want ClassSettled naming URL and exit 127",
+					slug, err, FailureClass(err), errors.Is(err, ErrOriginMismatch))
+			}
+		})
+
+		t.Run("missing ssh hc spawn_failed classifies as settled without ErrOriginMismatch", func(t *testing.T) {
+			g := newOriginGit(t, aliasURL, aliasURL, func(hc.ExecParams) (hc.ExecResult, error) {
+				return hc.ExecResult{}, &hc.Error{Code: -32000, Kind: "spawn_failed", Message: "cannot start ssh: No such file or directory (os error 2)"}
+			})
+			slug, err := g.ghRepo(context.Background(), t.TempDir())
+			if slug != "" || err == nil || errors.Is(err, ErrOriginMismatch) ||
+				FailureClass(err) != flow.ClassSettled || !strings.Contains(err.Error(), aliasURL) ||
+				!strings.Contains(err.Error(), "No such file or directory") {
+				t.Fatalf("ghRepo spawn_failed = %q, %v (class=%q, mismatch=%t); want ClassSettled naming URL and cause",
+					slug, err, FailureClass(err), errors.Is(err, ErrOriginMismatch))
+			}
+		})
+
+		t.Run("ssh config error exit 255 preserves stderr without ErrOriginMismatch", func(t *testing.T) {
+			g := newOriginGit(t, aliasURL, aliasURL, func(hc.ExecParams) (hc.ExecResult, error) {
 				code := 255
 				return hc.ExecResult{Code: &code, Stderr: []byte("bad ssh config")}, nil
-			}},
-			{"ssh returns alias unchanged", okSSH("unknown-alias")},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				const badURL = "git@unknown-alias:acme/demo.git"
-				g := newOriginGit(t, badURL, badURL, tc.onSSH)
-				slug, err := g.ghRepo(context.Background(), t.TempDir())
-				if slug != "" || !errors.Is(err, ErrOriginMismatch) || !strings.Contains(err.Error(), badURL) {
-					t.Fatalf("ghRepo = %q, %v; want ErrOriginMismatch naming %s", slug, err, badURL)
-				}
 			})
-		}
+			slug, err := g.ghRepo(context.Background(), t.TempDir())
+			if slug != "" || err == nil || errors.Is(err, ErrOriginMismatch) ||
+				FailureClass(err) != flow.ClassTransient || !strings.Contains(err.Error(), aliasURL) ||
+				!strings.Contains(err.Error(), "bad ssh config") {
+				t.Fatalf("ghRepo exit 255 = %q, %v (class=%q, mismatch=%t); want ClassTransient naming URL and stderr",
+					slug, err, FailureClass(err), errors.Is(err, ErrOriginMismatch))
+			}
+		})
 	})
 
 	t.Run("mixed alias and literal for same repo accepted", func(t *testing.T) {
 		for _, pair := range [][2]string{
-			{"git@github-kccarlos:kccarlos/WuKongMind.git", "https://github.com/kccarlos/WuKongMind.git"},
-			{"https://github.com/kccarlos/WuKongMind.git", "git@github-kccarlos:kccarlos/WuKongMind.git"},
-			{"git@github-kccarlos:kccarlos/WuKongMind.git", "git@github.com:kccarlos/WuKongMind.git"},
+			{"git@github-personal:acme/demo.git", "https://github.com/acme/demo.git"},
+			{"https://github.com/acme/demo.git", "git@github-personal:acme/demo.git"},
+			{"git@github-personal:acme/demo.git", "git@github.com:acme/demo.git"},
 		} {
 			g := newOriginGit(t, pair[0], pair[1], okSSH("github.com"))
 			slug, err := g.ghRepo(context.Background(), t.TempDir())
-			if err != nil || slug != "kccarlos/WuKongMind" {
-				t.Errorf("pair %v: ghRepo = %q, %v; want kccarlos/WuKongMind", pair, slug, err)
+			if err != nil || slug != "acme/demo" {
+				t.Errorf("pair %v: ghRepo = %q, %v; want acme/demo", pair, slug, err)
 			}
 		}
 	})
 
 	t.Run("different repos refused", func(t *testing.T) {
 		g := newOriginGit(t,
-			"git@github-kccarlos:kccarlos/WuKongMind.git",
-			"git@github-kccarlos:kccarlos/OtherRepo.git",
+			"git@github-personal:acme/demo.git",
+			"git@github-personal:acme/other.git",
 			okSSH("github.com"),
 		)
 		slug, err := g.ghRepo(context.Background(), t.TempDir())
@@ -1373,7 +1448,7 @@ func TestGitHubOriginSSHAlias(t *testing.T) {
 	})
 
 	t.Run("https stays literal github.com without calling ssh", func(t *testing.T) {
-		const badURL = "https://github-kccarlos/kccarlos/WuKongMind.git"
+		const badURL = "https://github-personal/acme/demo.git"
 		sshCalled := false
 		g := newOriginGit(t, badURL, badURL, func(p hc.ExecParams) (hc.ExecResult, error) {
 			sshCalled = true
@@ -1385,16 +1460,27 @@ func TestGitHubOriginSSHAlias(t *testing.T) {
 		}
 	})
 
-	t.Run("host starting with dash refused without calling ssh", func(t *testing.T) {
-		const badURL = "git@-oProxyCommand=id:acme/demo.git"
-		sshCalled := false
-		g := newOriginGit(t, badURL, badURL, func(p hc.ExecParams) (hc.ExecResult, error) {
-			sshCalled = true
-			return okSSH("github.com")(p)
-		})
-		slug, err := g.ghRepo(context.Background(), t.TempDir())
-		if slug != "" || !errors.Is(err, ErrOriginMismatch) || sshCalled {
-			t.Fatalf("ghRepo = %q, %v, sshCalled=%t; want ErrOriginMismatch without ssh", slug, err, sshCalled)
+	t.Run("invalid host chars refused without calling ssh", func(t *testing.T) {
+		for _, badURL := range []string{
+			"git@-oProxyCommand=id:acme/demo.git",
+			"git@`id`:acme/demo.git",
+			"git@a$(id):acme/demo.git",
+			"git@a;b:acme/demo.git",
+			"ssh://git@a;b/acme/demo.git",
+			"git@a*b:acme/demo.git",
+			"git@a%h:acme/demo.git",
+			"git@a\x1bb:acme/demo.git",
+		} {
+			sshCalled := false
+			g := newOriginGit(t, badURL, badURL, func(p hc.ExecParams) (hc.ExecResult, error) {
+				sshCalled = true
+				return okSSH("github.com")(p)
+			})
+			slug, err := g.ghRepo(context.Background(), t.TempDir())
+			if slug != "" || !errors.Is(err, ErrOriginMismatch) || FailureClass(err) != flow.ClassSettled || sshCalled {
+				t.Errorf("ghRepo(%q) = %q, %v (class=%q), sshCalled=%t; want settled ErrOriginMismatch without ssh",
+					badURL, slug, err, FailureClass(err), sshCalled)
+			}
 		}
 	})
 }
@@ -1409,43 +1495,18 @@ func TestGitHubOriginInjectedResolver(t *testing.T) {
 		}
 	}
 
-	calls := 0
-	resolve := func(host string) (string, error) {
-		calls++
-		switch host {
-		case "github-kccarlos":
-			return "github.com", nil
-		case "work-gitlab":
-			return "gitlab.com", nil
-		default:
-			return "", errors.New("unresolvable")
-		}
+	// Nil resolver is a settled ErrOriginMismatch naming the URL.
+	if _, err := GitHubOrigin(reader("git@missing:acme/demo.git", "git@missing:acme/demo.git"), nil); !errors.Is(err, ErrOriginMismatch) ||
+		FailureClass(err) != flow.ClassSettled || !strings.Contains(err.Error(), "git@missing:acme/demo.git") {
+		t.Fatalf("nil resolver = %v (class=%q); want settled ErrOriginMismatch naming URL", err, FailureClass(err))
 	}
 
-	// Alias accepted and cached across fetch + push.
-	slug, err := GitHubOrigin(reader("git@github-kccarlos:kccarlos/WuKongMind.git", "git@github-kccarlos:kccarlos/WuKongMind.git"), resolve)
-	if err != nil || slug != "kccarlos/WuKongMind" || calls != 1 {
-		t.Fatalf("alias = %q, %v (calls=%d); want kccarlos/WuKongMind, nil, 1 call", slug, err, calls)
-	}
-
-	// Alias to another host refused with URL.
-	if _, err := GitHubOrigin(reader("git@work-gitlab:o/r.git", "git@work-gitlab:o/r.git"), resolve); !errors.Is(err, ErrOriginMismatch) || !strings.Contains(err.Error(), "git@work-gitlab:o/r.git") {
-		t.Fatalf("other host = %v; want ErrOriginMismatch naming URL", err)
-	}
-
-	// Unresolvable alias refused with URL (both error and nil resolver).
-	for _, r := range []func(string) (string, error){resolve, nil} {
-		if _, err := GitHubOrigin(reader("git@missing:o/r.git", "git@missing:o/r.git"), r); !errors.Is(err, ErrOriginMismatch) || !strings.Contains(err.Error(), "git@missing:o/r.git") {
-			t.Fatalf("unresolvable = %v; want ErrOriginMismatch naming URL", err)
-		}
-	}
-
-	// Mixed alias/literal same repo accepted; different repos refused.
-	if slug, err := GitHubOrigin(reader("git@github-kccarlos:o/r.git", "https://github.com/o/r.git"), resolve); err != nil || slug != "o/r" {
-		t.Fatalf("mixed = %q, %v; want o/r", slug, err)
-	}
-	if _, err := GitHubOrigin(reader("git@github-kccarlos:o/r1.git", "https://github.com/o/r2.git"), resolve); !errors.Is(err, ErrOriginMismatch) {
-		t.Fatalf("different repos = %v; want ErrOriginMismatch", err)
+	// exec.ErrNotFound from resolver is preserved and classified as settled without ErrOriginMismatch.
+	if _, err := GitHubOrigin(reader("git@github-personal:acme/demo.git", "git@github-personal:acme/demo.git"), func(string) (string, error) {
+		return "", exec.ErrNotFound
+	}); !errors.Is(err, exec.ErrNotFound) || errors.Is(err, ErrOriginMismatch) ||
+		FailureClass(err) != flow.ClassSettled || !strings.Contains(err.Error(), "git@github-personal:acme/demo.git") {
+		t.Fatalf("exec.ErrNotFound = %v (class=%q); want settled exec.ErrNotFound naming URL", err, FailureClass(err))
 	}
 
 	// ParseSSHHostname edge cases.
