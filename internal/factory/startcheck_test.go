@@ -560,3 +560,85 @@ func TestStartChecksRefusesDifferentOriginTargets(t *testing.T) {
 		})
 	}
 }
+
+func TestStartChecksSSHHostAlias(t *testing.T) {
+	t.Run("alias resolving to github.com passes github remote", func(t *testing.T) {
+		res := runStart(t, goodWorkflow, startFake{
+			"remote get-url --all origin":        out("git@github-kccarlos:o/r.git"),
+			"remote get-url --push --all origin": out("git@github-kccarlos:o/r.git"),
+			"github-kccarlos":                    out("hostname github.com\n"),
+		})
+		if r := res["github remote"]; r.Status != onboard.OK {
+			t.Fatalf("github remote = %+v, want OK", r)
+		}
+		if r := res["gh push access"]; r.Status != onboard.OK {
+			t.Fatalf("gh push access = %+v, want OK", r)
+		}
+	})
+
+	t.Run("alias resolving to another host fails naming URL", func(t *testing.T) {
+		const badURL = "git@work-gitlab:o/r.git"
+		res := runStart(t, goodWorkflow, startFake{
+			"remote get-url --all origin":        out(badURL),
+			"remote get-url --push --all origin": out(badURL),
+			"work-gitlab":                        out("hostname gitlab.com\n"),
+		})
+		r := res["github remote"]
+		if r.Status != onboard.Fail || !strings.Contains(r.Detail, badURL) {
+			t.Fatalf("github remote = %+v, want Fail naming %s", r, badURL)
+		}
+	})
+
+	t.Run("unresolvable alias fails naming URL", func(t *testing.T) {
+		const badURL = "git@broken-alias:o/r.git"
+		res := runStart(t, goodWorkflow, startFake{
+			"remote get-url --all origin":        out(badURL),
+			"remote get-url --push --all origin": out(badURL),
+			"broken-alias":                       {Exit: 255, Stderr: "bad config"},
+		})
+		r := res["github remote"]
+		if r.Status != onboard.Fail || !strings.Contains(r.Detail, badURL) {
+			t.Fatalf("github remote = %+v, want Fail naming %s", r, badURL)
+		}
+	})
+
+	t.Run("HCSocket routes ssh -G through herdr-core runner", func(t *testing.T) {
+		root := t.TempDir()
+		srv := hctest.New(t)
+		sshViaHC := false
+		fake := startFake{
+			"git --version":                                             out("git version 2.45.0"),
+			"rev-parse --show-toplevel":                                 out(root),
+			"remote get-url --all origin":                               out("git@github-kccarlos:o/r.git"),
+			"remote get-url --push --all origin":                        out("git@github-kccarlos:o/r.git"),
+			"symbolic-ref --quiet --short refs/remotes/origin/HEAD":     out("origin/main"),
+			"rev-parse --verify --quiet origin/main":                    out("abc1234"),
+			"ls-tree --name-only origin/main .github/workflows/":        out(".github/workflows/ci.yml"),
+			"show origin/main:.github/workflows/ci.yml":                 out(goodWorkflow),
+			"fetch --prune origin":                                      out(""),
+			"gh repo view o/r --json defaultBranchRef,viewerPermission": out(repoView),
+			"gh api repos/o/r/branches/main":                            out(`{"protected":false}`),
+			"gh api repos/o/r/rules/branches/main":                      out("[]"),
+			"claude auth status --json":                                 out(`{"loggedIn":true}`),
+		}
+		srv.OnExec = func(p hc.ExecParams) (hc.ExecResult, error) {
+			if p.Argv[0] == "ssh" {
+				sshViaHC = true
+				if p.Timeout == nil || *p.Timeout <= 0 || *p.Timeout > 10 {
+					t.Errorf("ssh timeout = %v, want short timeout", p.Timeout)
+				}
+				code := 0
+				return hc.ExecResult{Code: &code, Stdout: []byte("hostname github.com\n")}, nil
+			}
+			c := fake.run(context.Background(), p.Cwd, nil, p.Argv...)
+			return hc.ExecResult{Code: &c.Exit, Stdout: []byte(c.Stdout), Stderr: []byte(c.Stderr)}, nil
+		}
+		rs := StartChecks(context.Background(), DoctorOptions{Folder: root, HCSocket: srv.Path, RunCommand: fake.run})
+		if !sshViaHC {
+			t.Fatal("StartChecks did not run ssh -G through herdr-core")
+		}
+		if r := findResult(t, rs, "github remote"); r.Status != onboard.OK {
+			t.Fatalf("github remote = %+v, want OK", r)
+		}
+	})
+}

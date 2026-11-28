@@ -1237,3 +1237,164 @@ func TestPRSnapshotOwnDeadlineBoundsOptionalRequests(t *testing.T) {
 		t.Fatal("snapshot did not reach the compare request")
 	}
 }
+
+func TestGitHubOriginSSHAlias(t *testing.T) {
+	newOriginGit := func(t *testing.T, fetchURL, pushURL string, onSSH func(hc.ExecParams) (hc.ExecResult, error)) *Git {
+		t.Helper()
+		srv := hctest.New(t)
+		srv.OnExec = func(p hc.ExecParams) (hc.ExecResult, error) {
+			switch p.Argv[0] {
+			case "git":
+				if len(p.Argv) >= 4 && p.Argv[1] == "remote" && p.Argv[2] == "get-url" {
+					code := 0
+					if slices.Contains(p.Argv, "--push") {
+						return hc.ExecResult{Code: &code, Stdout: []byte(pushURL + "\n")}, nil
+					}
+					return hc.ExecResult{Code: &code, Stdout: []byte(fetchURL + "\n")}, nil
+				}
+				return hc.ExecResult{}, fmt.Errorf("unexpected git argv %v", p.Argv)
+			case "ssh":
+				return onSSH(p)
+			default:
+				return hc.ExecResult{}, fmt.Errorf("unexpected executable %q", p.Argv[0])
+			}
+		}
+		return NewGit(hc.NewClient(srv.Path), nil, nil)
+	}
+	okSSH := func(hostname string) func(hc.ExecParams) (hc.ExecResult, error) {
+		return func(p hc.ExecParams) (hc.ExecResult, error) {
+			code := 0
+			return hc.ExecResult{Code: &code, Stdout: []byte("user git\nhostname " + hostname + "\nport 22\n")}, nil
+		}
+	}
+
+	t.Run("scp alias resolving to github.com accepted", func(t *testing.T) {
+		var sshCalls int
+		var gotArgv []string
+		var gotTimeout float64
+		g := newOriginGit(t,
+			"git@github-kccarlos:kccarlos/WuKongMind.git",
+			"git@github-kccarlos:kccarlos/WuKongMind.git",
+			func(p hc.ExecParams) (hc.ExecResult, error) {
+				sshCalls++
+				gotArgv = slices.Clone(p.Argv)
+				if p.Timeout != nil {
+					gotTimeout = *p.Timeout
+				}
+				return okSSH("github.com")(p)
+			},
+		)
+		dir := t.TempDir()
+		slug, err := g.ghRepo(context.Background(), dir)
+		if err != nil || slug != "kccarlos/WuKongMind" {
+			t.Fatalf("ghRepo = %q, %v; want kccarlos/WuKongMind", slug, err)
+		}
+		if sshCalls != 1 {
+			t.Fatalf("ssh calls = %d, want 1 (same host for fetch and push cached per call)", sshCalls)
+		}
+		if len(gotArgv) < 3 || gotArgv[0] != "ssh" || gotArgv[1] != "-G" || gotArgv[len(gotArgv)-1] != "github-kccarlos" {
+			t.Fatalf("ssh argv = %q, want ssh -G [--] github-kccarlos", gotArgv)
+		}
+		if gotTimeout <= 0 || gotTimeout > 10 {
+			t.Fatalf("ssh timeout = %g s, want short timeout <= 10s", gotTimeout)
+		}
+		if gotURL := g.GitHubRepoURL(context.Background(), dir); gotURL != "https://github.com/kccarlos/WuKongMind" {
+			t.Fatalf("GitHubRepoURL = %q, want https://github.com/kccarlos/WuKongMind", gotURL)
+		}
+	})
+
+	t.Run("ssh:// alias resolving to github.com accepted", func(t *testing.T) {
+		g := newOriginGit(t,
+			"ssh://git@github-kccarlos/kccarlos/WuKongMind.git",
+			"ssh://git@github-kccarlos/kccarlos/WuKongMind.git",
+			okSSH("github.com"),
+		)
+		slug, err := g.ghRepo(context.Background(), t.TempDir())
+		if err != nil || slug != "kccarlos/WuKongMind" {
+			t.Fatalf("ghRepo = %q, %v; want kccarlos/WuKongMind", slug, err)
+		}
+	})
+
+	t.Run("alias resolving to another host refused with URL", func(t *testing.T) {
+		const badURL = "git@work-gitlab:acme/demo.git"
+		g := newOriginGit(t, badURL, badURL, okSSH("gitlab.com"))
+		slug, err := g.ghRepo(context.Background(), t.TempDir())
+		if slug != "" || !errors.Is(err, ErrOriginMismatch) || !strings.Contains(err.Error(), badURL) {
+			t.Fatalf("ghRepo = %q, %v; want ErrOriginMismatch naming %s", slug, err, badURL)
+		}
+	})
+
+	t.Run("unresolvable alias refused with URL", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			onSSH func(hc.ExecParams) (hc.ExecResult, error)
+		}{
+			{"ssh non-zero exit", func(hc.ExecParams) (hc.ExecResult, error) {
+				code := 255
+				return hc.ExecResult{Code: &code, Stderr: []byte("bad ssh config")}, nil
+			}},
+			{"ssh returns alias unchanged", okSSH("unknown-alias")},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				const badURL = "git@unknown-alias:acme/demo.git"
+				g := newOriginGit(t, badURL, badURL, tc.onSSH)
+				slug, err := g.ghRepo(context.Background(), t.TempDir())
+				if slug != "" || !errors.Is(err, ErrOriginMismatch) || !strings.Contains(err.Error(), badURL) {
+					t.Fatalf("ghRepo = %q, %v; want ErrOriginMismatch naming %s", slug, err, badURL)
+				}
+			})
+		}
+	})
+
+	t.Run("mixed alias and literal for same repo accepted", func(t *testing.T) {
+		for _, pair := range [][2]string{
+			{"git@github-kccarlos:kccarlos/WuKongMind.git", "https://github.com/kccarlos/WuKongMind.git"},
+			{"https://github.com/kccarlos/WuKongMind.git", "git@github-kccarlos:kccarlos/WuKongMind.git"},
+			{"git@github-kccarlos:kccarlos/WuKongMind.git", "git@github.com:kccarlos/WuKongMind.git"},
+		} {
+			g := newOriginGit(t, pair[0], pair[1], okSSH("github.com"))
+			slug, err := g.ghRepo(context.Background(), t.TempDir())
+			if err != nil || slug != "kccarlos/WuKongMind" {
+				t.Errorf("pair %v: ghRepo = %q, %v; want kccarlos/WuKongMind", pair, slug, err)
+			}
+		}
+	})
+
+	t.Run("different repos refused", func(t *testing.T) {
+		g := newOriginGit(t,
+			"git@github-kccarlos:kccarlos/WuKongMind.git",
+			"git@github-kccarlos:kccarlos/OtherRepo.git",
+			okSSH("github.com"),
+		)
+		slug, err := g.ghRepo(context.Background(), t.TempDir())
+		if slug != "" || !errors.Is(err, ErrOriginMismatch) {
+			t.Fatalf("ghRepo = %q, %v; want ErrOriginMismatch", slug, err)
+		}
+	})
+
+	t.Run("https stays literal github.com without calling ssh", func(t *testing.T) {
+		const badURL = "https://github-kccarlos/kccarlos/WuKongMind.git"
+		sshCalled := false
+		g := newOriginGit(t, badURL, badURL, func(p hc.ExecParams) (hc.ExecResult, error) {
+			sshCalled = true
+			return okSSH("github.com")(p)
+		})
+		slug, err := g.ghRepo(context.Background(), t.TempDir())
+		if slug != "" || !errors.Is(err, ErrOriginMismatch) || sshCalled {
+			t.Fatalf("ghRepo = %q, %v, sshCalled=%t; want ErrOriginMismatch without ssh", slug, err, sshCalled)
+		}
+	})
+
+	t.Run("host starting with dash refused without calling ssh", func(t *testing.T) {
+		const badURL = "git@-oProxyCommand=id:acme/demo.git"
+		sshCalled := false
+		g := newOriginGit(t, badURL, badURL, func(p hc.ExecParams) (hc.ExecResult, error) {
+			sshCalled = true
+			return okSSH("github.com")(p)
+		})
+		slug, err := g.ghRepo(context.Background(), t.TempDir())
+		if slug != "" || !errors.Is(err, ErrOriginMismatch) || sshCalled {
+			t.Fatalf("ghRepo = %q, %v, sshCalled=%t; want ErrOriginMismatch without ssh", slug, err, sshCalled)
+		}
+	})
+}
