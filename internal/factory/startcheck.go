@@ -63,6 +63,9 @@ func StartChecks(ctx context.Context, opts DoctorOptions) []onboard.Result {
 		if argv[0] == "gh" {
 			return projectRun(ctx, dir, append(slices.Clone(env), "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1", "GH_HOST=github.com", "GH_REPO="), argv...)
 		}
+		if argv[0] == "ssh" {
+			return projectRun(ctx, dir, env, argv...)
+		}
 		if argv[0] != "git" {
 			return run(ctx, dir, env, argv...)
 		}

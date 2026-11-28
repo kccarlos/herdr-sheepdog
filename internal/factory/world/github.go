@@ -17,9 +17,12 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 )
 
-// githubRepoRe takes OWNER/NAME from a github.com remote URL only: https,
-// ssh:// or scp form (git@github.com:o/r). Any other host is refused.
-var githubRepoRe = regexp.MustCompile(`^(?:(?:https|ssh)://(?:[^/@\s]+@)?github\.com/|(?:[^/@:\s]+@)?github\.com:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$`)
+// githubHTTPSRe takes OWNER/NAME from a literal github.com HTTPS URL only.
+var githubHTTPSRe = regexp.MustCompile(`^https://(?:[^/@\s]+@)?github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?$`)
+
+// sshRepoRe takes (host, OWNER/NAME) from an ssh:// or scp-form remote URL.
+// Hosts starting with '-' are refused so a remote URL cannot inject ssh flags.
+var sshRepoRe = regexp.MustCompile(`^(?:ssh://(?:[^/@\s]+@)?([^/:@\s-][^/:@\s]*)(?::\d+)?/|(?:[^/@:\s]+@)?([^/:@\s-][^/:@\s]*):)([\w.-]+/[\w.-]+?)(?:\.git)?/?$`)
 
 // pushRemote is the remote the engine pushes to and names on every gh call.
 const pushRemote = "origin"
@@ -32,8 +35,21 @@ var (
 // ErrChecksDenied marks a denied REST fallback for required PR checks.
 var ErrChecksDenied = errors.New("PR checks fallback denied")
 
-// GitHubOrigin reads effective URLs, including Git URL rewrites and all push targets.
-func GitHubOrigin(read func(...string) (string, error)) (string, error) {
+// ParseSSHHostname extracts the effective hostname from `ssh -G` output.
+func ParseSSHHostname(out string) (string, error) {
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && strings.EqualFold(fields[0], "hostname") {
+			return fields[1], nil
+		}
+	}
+	return "", errors.New("ssh -G output had no hostname")
+}
+
+// GitHubOrigin reads effective URLs, including Git URL rewrites and all push
+// targets. Non-github.com SSH/SCP hosts are resolved through resolveHost (e.g.
+// `ssh -G`); HTTPS stays literal github.com.
+func GitHubOrigin(read func(...string) (string, error), resolveHost func(string) (string, error)) (string, error) {
 	fetch, err := read("remote", "get-url", "--all", pushRemote)
 	if err != nil && !gitExit(err, 2) {
 		return "", err
@@ -45,19 +61,76 @@ func GitHubOrigin(read func(...string) (string, error)) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	type hostRes struct {
+		host string
+		err  error
+	}
+	cache := map[string]hostRes{}
+	lookup := func(host string) (string, error) {
+		if r, ok := cache[host]; ok {
+			return r.host, r.err
+		}
+		if resolveHost == nil {
+			err := errors.New("no SSH host resolver")
+			cache[host] = hostRes{err: err}
+			return "", err
+		}
+		h, err := resolveHost(host)
+		cache[host] = hostRes{host: h, err: err}
+		return h, err
+	}
 	var slug string
 	for _, target := range strings.Split(fetch+"\n"+push, "\n") {
-		m := githubRepoRe.FindStringSubmatch(target)
-		if m == nil || slug != "" && !strings.EqualFold(slug, m[1]) {
-			return "", Fail(flow.ClassSettled, ErrOriginMismatch)
+		targetSlug, err := githubRepoSlug(target, lookup)
+		if err != nil {
+			return "", Fail(flow.ClassSettled, err)
 		}
-		slug = cmp.Or(slug, m[1])
+		if slug != "" && !strings.EqualFold(slug, targetSlug) {
+			return "", Fail(flow.ClassSettled, fmt.Errorf("%w: %s", ErrOriginMismatch, target))
+		}
+		slug = cmp.Or(slug, targetSlug)
 	}
 	return slug, nil
 }
 
+func githubRepoSlug(target string, resolveHost func(string) (string, error)) (string, error) {
+	if m := githubHTTPSRe.FindStringSubmatch(target); m != nil {
+		return m[1], nil
+	}
+	m := sshRepoRe.FindStringSubmatch(target)
+	if m == nil {
+		if target == "" {
+			return "", ErrOriginMismatch
+		}
+		return "", fmt.Errorf("%w: %s", ErrOriginMismatch, target)
+	}
+	host := cmp.Or(m[1], m[2])
+	if host == "github.com" {
+		return m[3], nil
+	}
+	resolved, err := resolveHost(host)
+	if err != nil || resolved == "" {
+		return "", fmt.Errorf("%w: could not resolve %s", ErrOriginMismatch, target)
+	}
+	if !strings.EqualFold(resolved, "github.com") {
+		return "", fmt.Errorf("%w: %s (resolved to %s)", ErrOriginMismatch, target, resolved)
+	}
+	return m[3], nil
+}
+
+func (g *Git) resolveSSHHost(ctx context.Context, dir, host string) (string, error) {
+	r, err := g.RunSSH(ctx, dir, "-G", "--", host)
+	if err != nil {
+		return "", err
+	}
+	return ParseSSHHostname(string(r.Stdout))
+}
+
 func (g *Git) ghRepo(ctx context.Context, dir string) (string, error) {
-	return GitHubOrigin(func(args ...string) (string, error) { return g.gitCmd(ctx, dir, args...) })
+	return GitHubOrigin(
+		func(args ...string) (string, error) { return g.gitCmd(ctx, dir, args...) },
+		func(host string) (string, error) { return g.resolveSSHHost(ctx, dir, host) },
+	)
 }
 
 // GitHubRepoURL returns the https://github.com/<owner>/<repo> address for dir's origin, or "" on failure (SE18).

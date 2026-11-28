@@ -1398,3 +1398,61 @@ func TestGitHubOriginSSHAlias(t *testing.T) {
 		}
 	})
 }
+
+func TestGitHubOriginInjectedResolver(t *testing.T) {
+	reader := func(fetch, push string) func(...string) (string, error) {
+		return func(args ...string) (string, error) {
+			if slices.Contains(args, "--push") {
+				return push, nil
+			}
+			return fetch, nil
+		}
+	}
+
+	calls := 0
+	resolve := func(host string) (string, error) {
+		calls++
+		switch host {
+		case "github-kccarlos":
+			return "github.com", nil
+		case "work-gitlab":
+			return "gitlab.com", nil
+		default:
+			return "", errors.New("unresolvable")
+		}
+	}
+
+	// Alias accepted and cached across fetch + push.
+	slug, err := GitHubOrigin(reader("git@github-kccarlos:kccarlos/WuKongMind.git", "git@github-kccarlos:kccarlos/WuKongMind.git"), resolve)
+	if err != nil || slug != "kccarlos/WuKongMind" || calls != 1 {
+		t.Fatalf("alias = %q, %v (calls=%d); want kccarlos/WuKongMind, nil, 1 call", slug, err, calls)
+	}
+
+	// Alias to another host refused with URL.
+	if _, err := GitHubOrigin(reader("git@work-gitlab:o/r.git", "git@work-gitlab:o/r.git"), resolve); !errors.Is(err, ErrOriginMismatch) || !strings.Contains(err.Error(), "git@work-gitlab:o/r.git") {
+		t.Fatalf("other host = %v; want ErrOriginMismatch naming URL", err)
+	}
+
+	// Unresolvable alias refused with URL (both error and nil resolver).
+	for _, r := range []func(string) (string, error){resolve, nil} {
+		if _, err := GitHubOrigin(reader("git@missing:o/r.git", "git@missing:o/r.git"), r); !errors.Is(err, ErrOriginMismatch) || !strings.Contains(err.Error(), "git@missing:o/r.git") {
+			t.Fatalf("unresolvable = %v; want ErrOriginMismatch naming URL", err)
+		}
+	}
+
+	// Mixed alias/literal same repo accepted; different repos refused.
+	if slug, err := GitHubOrigin(reader("git@github-kccarlos:o/r.git", "https://github.com/o/r.git"), resolve); err != nil || slug != "o/r" {
+		t.Fatalf("mixed = %q, %v; want o/r", slug, err)
+	}
+	if _, err := GitHubOrigin(reader("git@github-kccarlos:o/r1.git", "https://github.com/o/r2.git"), resolve); !errors.Is(err, ErrOriginMismatch) {
+		t.Fatalf("different repos = %v; want ErrOriginMismatch", err)
+	}
+
+	// ParseSSHHostname edge cases.
+	if host, err := ParseSSHHostname("user git\r\nhostname GitHub.com\r\nport 22\r\n"); err != nil || host != "GitHub.com" {
+		t.Fatalf("ParseSSHHostname = %q, %v; want GitHub.com", host, err)
+	}
+	if _, err := ParseSSHHostname("user git\nport 22\n"); err == nil {
+		t.Fatal("ParseSSHHostname without hostname succeeded")
+	}
+}

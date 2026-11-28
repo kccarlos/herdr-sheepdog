@@ -925,14 +925,17 @@ func hcExecRunner(socket string) CommandFunc {
 	client := hc.NewClient(socket)
 	git := world.NewGit(client, nil, nil)
 	return func(ctx context.Context, dir string, extraEnv []string, argv ...string) CommandOutput {
-		if argv[0] == "git" || argv[0] == "gh" {
+		if argv[0] == "git" || argv[0] == "gh" || argv[0] == "ssh" {
 			args := argv[1:]
-			if len(args) >= 2 && args[0] == "-C" {
+			if argv[0] == "git" && len(args) >= 2 && args[0] == "-C" {
 				dir, args = args[1], args[2:]
 			}
 			run := git.Run
-			if argv[0] == "gh" {
+			switch argv[0] {
+			case "gh":
 				run = git.RunGH
+			case "ssh":
+				run = git.RunSSH
 			}
 			r, err := run(ctx, dir, args...)
 			out := CommandOutput{Exit: -1, Stdout: string(r.Stdout), Stderr: string(r.Stderr), TimedOut: r.TimedOut, Err: err}
@@ -1021,6 +1024,24 @@ func readGitHubOrigin(ctx context.Context, o DoctorOptions, dir string) (string,
 		default:
 			return "", fmt.Errorf("reading origin: %s", firstNonEmpty(c.Stderr, "git failed"))
 		}
+	}, func(host string) (string, error) {
+		limit := world.SSHResolveLimit
+		if o.AuthTimeout > 0 && o.AuthTimeout < limit {
+			limit = o.AuthTimeout
+		}
+		sCtx, cancel := context.WithTimeout(ctx, limit)
+		defer cancel()
+		c := o.RunCommand(sCtx, o.TempDir, nil, "ssh", "-G", "--", host)
+		if !cmdOK(c) {
+			if c.TimedOut {
+				return "", context.DeadlineExceeded
+			}
+			if c.Err != nil {
+				return "", c.Err
+			}
+			return "", fmt.Errorf("ssh -G %s: %s", host, firstNonEmpty(c.Stderr, fmt.Sprintf("exit %d", c.Exit)))
+		}
+		return world.ParseSSHHostname(c.Stdout)
 	})
 }
 

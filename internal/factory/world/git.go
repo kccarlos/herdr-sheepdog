@@ -22,6 +22,7 @@ const (
 	gitNetworkLimit   = 40 * time.Second
 	ghRequestLimit    = 30 * time.Second
 	psCommandLimit    = 5 * time.Second
+	SSHResolveLimit   = 5 * time.Second
 	GitStageTimeout   = gitLocalLimit + gitReplyGrace + 2*time.Second
 	GitNetworkTimeout = gitNetworkLimit + gitReplyGrace + 2*time.Second
 	GitPassTimeout    = 90 * time.Second
@@ -170,6 +171,11 @@ func (g *Git) Run(ctx context.Context, dir string, args ...string) (hc.ExecResul
 	return g.run(ctx, dir, "git", args, map[string]string{"GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": ""})
 }
 
+// RunSSH runs ssh inside herdr-core with a short timeout (e.g. `ssh -G` config lookup).
+func (g *Git) RunSSH(ctx context.Context, dir string, args ...string) (hc.ExecResult, error) {
+	return g.run(ctx, dir, "ssh", args, nil)
+}
+
 func (g *Git) run(ctx context.Context, dir, command string, args []string, env map[string]string) (hc.ExecResult, error) {
 	if g == nil || g.client == nil {
 		return hc.ExecResult{}, &GitError{command: command, RPC: errors.New("command requires a herdr-core client")}
@@ -196,6 +202,8 @@ func (g *Git) run(ctx context.Context, dir, command string, args []string, env m
 		budget = ghRequestLimit
 	} else if command == "ps" {
 		budget = psCommandLimit
+	} else if command == "ssh" {
+		budget = SSHResolveLimit
 	} else if network {
 		budget = gitNetworkLimit
 	}
