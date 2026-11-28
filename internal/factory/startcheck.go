@@ -63,6 +63,9 @@ func StartChecks(ctx context.Context, opts DoctorOptions) []onboard.Result {
 		if argv[0] == "gh" {
 			return projectRun(ctx, dir, append(slices.Clone(env), "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1", "GH_HOST=github.com", "GH_REPO="), argv...)
 		}
+		if argv[0] == "ssh" {
+			return projectRun(ctx, dir, env, argv...)
+		}
 		if argv[0] != "git" {
 			return run(ctx, dir, env, argv...)
 		}
@@ -91,7 +94,7 @@ func StartChecks(ctx context.Context, opts DoctorOptions) []onboard.Result {
 	}
 	top := gitLine(ctx, o, o.Folder, "rev-parse", "--show-toplevel")
 	r := startRepo{root: firstNonEmpty(top, o.Folder), remote: "origin"}
-	r.slug, r.originErr = readGitHubOrigin(ctx, o, r.root)
+	r.slug, r.originErr = readGitHubOrigin(ctx, o, r.root, inHC)
 	out := []onboard.Result{checkGitVersion(ctx, o)}
 	if r.slug != "" { // like the engine
 		fetch, cancel := context.WithTimeout(ctx, world.GitNetworkTimeout)
@@ -237,22 +240,13 @@ func checkStartCLI(ctx context.Context, o DoctorOptions, cli string, ok func(Com
 	return resOK(name, cli+" is signed in")
 }
 
-func hcExecNotFound(err error) bool {
-	var rpcErr *hc.Error
-	if !errors.As(err, &rpcErr) || rpcErr.Kind != "spawn_failed" {
-		return false
-	}
-	msg := strings.ToLower(rpcErr.Message)
-	return strings.Contains(msg, "no such file or directory") || strings.Contains(msg, "not found")
-}
-
 func checkStartGH(ctx context.Context, o DoctorOptions, r *startRepo) onboard.Result {
 	const name, fix = "gh push access", "run: gh auth login (an account with push access to the repo)"
 	if r.slug == "" {
 		return resSkip(name, "no GitHub remote to check access to")
 	}
 	c := o.run(ctx, r.root, "gh", "repo", "view", r.slug, "--json", "defaultBranchRef,viewerPermission")
-	if c.Exit == 127 || errors.Is(c.Err, exec.ErrNotFound) || hcExecNotFound(c.Err) {
+	if c.Exit == 127 || errors.Is(c.Err, exec.ErrNotFound) || world.HCExecNotFound(c.Err) {
 		return resFail(name, "gh is not installed", "install GitHub CLI (https://cli.github.com), then "+fix)
 	}
 	if why, unk := authProbeUnknown(c); unk {

@@ -16,6 +16,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -53,6 +54,17 @@ func hcFail(err error) error { return Fail(FailureClass(err), err) }
 
 var httpSettledRe = regexp.MustCompile(`\bHTTP(?:/\d(?:\.\d)?)? (?:401|404|422)\b`)
 
+// HCExecNotFound reports whether err is a herdr-core spawn_failed error for a
+// missing executable on PATH.
+func HCExecNotFound(err error) bool {
+	var he *hc.Error
+	if !errors.As(err, &he) || he.Kind != "spawn_failed" {
+		return false
+	}
+	msg := strings.ToLower(he.Message)
+	return strings.Contains(msg, "no such file or directory") || strings.Contains(msg, "not found")
+}
+
 // FailureClass returns err's section 8 failure class from structured facts:
 // explicit Fail tag, context deadline, process exit code, or gh/hc status.
 func FailureClass(err error) string {
@@ -65,6 +77,8 @@ func FailureClass(err error) string {
 		return ce.Class
 	case errors.Is(err, context.DeadlineExceeded):
 		return flow.ClassTimeout
+	case errors.Is(err, exec.ErrNotFound), HCExecNotFound(err):
+		return flow.ClassSettled
 	case errors.As(err, &he) && (he.Code == -32600 || he.Code == -32601 || he.Code == -32602 || he.Code == 401 || he.Code == 404 || he.Code == 422):
 		return flow.ClassSettled
 	case gitExit(err, 126), gitExit(err, 127), httpSettledRe.MatchString(err.Error()):

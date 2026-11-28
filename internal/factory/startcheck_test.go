@@ -560,3 +560,192 @@ func TestStartChecksRefusesDifferentOriginTargets(t *testing.T) {
 		})
 	}
 }
+
+func TestStartChecksSSHHostAlias(t *testing.T) {
+	t.Run("alias resolving to github.com passes github remote with --", func(t *testing.T) {
+		res := runStart(t, goodWorkflow, startFake{
+			"remote get-url --all origin":        out("git@github-personal:o/r.git"),
+			"remote get-url --push --all origin": out("git@github-personal:o/r.git"),
+			"ssh -G -- github-personal":          out("hostname github.com\n"),
+		})
+		if r := res["github remote"]; r.Status != onboard.OK {
+			t.Fatalf("github remote = %+v, want OK", r)
+		}
+		if r := res["gh push access"]; r.Status != onboard.OK {
+			t.Fatalf("gh push access = %+v, want OK", r)
+		}
+	})
+
+	t.Run("alias resolving to another host fails naming URL and origin fix", func(t *testing.T) {
+		const badURL = "git@work-gitlab:o/r.git"
+		res := runStart(t, goodWorkflow, startFake{
+			"remote get-url --all origin":        out(badURL),
+			"remote get-url --push --all origin": out(badURL),
+			"ssh -G -- work-gitlab":              out("hostname gitlab.com\n"),
+		})
+		r := res["github remote"]
+		if r.Status != onboard.Fail || !strings.Contains(r.Detail, badURL) || !strings.Contains(r.Fix, "same GitHub repository") {
+			t.Fatalf("github remote = %+v, want Fail naming %s with origin fix", r, badURL)
+		}
+	})
+
+	t.Run("ssh config error shows real reason and ssh config fix", func(t *testing.T) {
+		const aliasURL = "git@broken-alias:o/r.git"
+		res := runStart(t, goodWorkflow, startFake{
+			"remote get-url --all origin":        out(aliasURL),
+			"remote get-url --push --all origin": out(aliasURL),
+			"ssh -G -- broken-alias":             {Exit: 255, Stderr: "bad config"},
+		})
+		r := res["github remote"]
+		if r.Status != onboard.Fail || !strings.Contains(r.Detail, aliasURL) ||
+			!strings.Contains(r.Detail, "bad config") || !strings.Contains(r.Fix, "~/.ssh/config") {
+			t.Fatalf("github remote = %+v, want Fail naming %s, bad config, and ~/.ssh/config fix", r, aliasURL)
+		}
+	})
+
+	t.Run("missing ssh binary reports ssh not installed", func(t *testing.T) {
+		const aliasURL = "git@github-personal:o/r.git"
+		for _, tc := range []struct {
+			name string
+			out  CommandOutput
+		}{
+			{"exec.ErrNotFound", CommandOutput{Exit: -1, Err: exec.ErrNotFound}},
+			{"exit 127", CommandOutput{Exit: 127, Stderr: "ssh: command not found"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				res := runStart(t, goodWorkflow, startFake{
+					"remote get-url --all origin":        out(aliasURL),
+					"remote get-url --push --all origin": out(aliasURL),
+					"ssh -G -- github-personal":          tc.out,
+				})
+				r := res["github remote"]
+				if r.Status != onboard.Fail || !strings.Contains(r.Detail, aliasURL) ||
+					!strings.Contains(strings.ToLower(r.Detail), "ssh is not installed") ||
+					!strings.Contains(strings.ToLower(r.Fix), "install ssh") {
+					t.Fatalf("missing ssh (%s) = %+v, want Fail naming %s, ssh not installed, and install ssh fix", tc.name, r, aliasURL)
+				}
+			})
+		}
+	})
+
+	t.Run("slow ssh config timeout reports timeout and ssh config fix", func(t *testing.T) {
+		const aliasURL = "git@github-personal:o/r.git"
+		res := runStart(t, goodWorkflow, startFake{
+			"remote get-url --all origin":        out(aliasURL),
+			"remote get-url --push --all origin": out(aliasURL),
+			"ssh -G -- github-personal":          {Exit: -1, TimedOut: true},
+		})
+		r := res["github remote"]
+		if r.Status != onboard.Fail || !strings.Contains(r.Detail, aliasURL) ||
+			!strings.Contains(strings.ToLower(r.Detail), "timed out") ||
+			!strings.Contains(r.Fix, "~/.ssh/config") {
+			t.Fatalf("slow ssh = %+v, want Fail naming %s, timed out, and ~/.ssh/config fix", r, aliasURL)
+		}
+	})
+
+	t.Run("HCSocket routes ssh -G -- through herdr-core keeping full budget", func(t *testing.T) {
+		root := t.TempDir()
+		srv := hctest.New(t)
+		var gotArgv []string
+		var gotTimeout float64
+		fake := startFake{
+			"git --version":                                             out("git version 2.45.0"),
+			"rev-parse --show-toplevel":                                 out(root),
+			"remote get-url --all origin":                               out("git@github-personal:o/r.git"),
+			"remote get-url --push --all origin":                        out("git@github-personal:o/r.git"),
+			"symbolic-ref --quiet --short refs/remotes/origin/HEAD":     out("origin/main"),
+			"rev-parse --verify --quiet origin/main":                    out("abc1234"),
+			"ls-tree --name-only origin/main .github/workflows/":        out(".github/workflows/ci.yml"),
+			"show origin/main:.github/workflows/ci.yml":                 out(goodWorkflow),
+			"fetch --prune origin":                                      out(""),
+			"gh repo view o/r --json defaultBranchRef,viewerPermission": out(repoView),
+			"gh api repos/o/r/branches/main":                            out(`{"protected":false}`),
+			"gh api repos/o/r/rules/branches/main":                      out("[]"),
+			"claude auth status --json":                                 out(`{"loggedIn":true}`),
+		}
+		srv.OnExec = func(p hc.ExecParams) (hc.ExecResult, error) {
+			if p.Argv[0] == "ssh" {
+				gotArgv = slices.Clone(p.Argv)
+				if p.Timeout != nil {
+					gotTimeout = *p.Timeout
+				}
+				code := 0
+				return hc.ExecResult{Code: &code, Stdout: []byte("hostname github.com\n")}, nil
+			}
+			c := fake.run(context.Background(), p.Cwd, nil, p.Argv...)
+			return hc.ExecResult{Code: &c.Exit, Stdout: []byte(c.Stdout), Stderr: []byte(c.Stderr)}, nil
+		}
+		rs := StartChecks(context.Background(), DoctorOptions{Folder: root, HCSocket: srv.Path, RunCommand: fake.run})
+		if want := []string{"ssh", "-G", "--", "github-personal"}; !slices.Equal(gotArgv, want) {
+			t.Fatalf("herdr-core ssh argv = %q, want %q", gotArgv, want)
+		}
+		if gotTimeout < 4.5 || gotTimeout > 5.0 {
+			t.Fatalf("herdr-core ssh timeout = %g s, want full 5s budget (not starved by sweep grace)", gotTimeout)
+		}
+		if r := findResult(t, rs, "github remote"); r.Status != onboard.OK {
+			t.Fatalf("github remote = %+v, want OK", r)
+		}
+	})
+
+	t.Run("HCSocket ssh resolver failures show real cause and fix", func(t *testing.T) {
+		const aliasURL = "git@github-personal:o/r.git"
+		for _, tc := range []struct {
+			name       string
+			onSSH      func(hc.ExecParams) (hc.ExecResult, error)
+			wantDetail string
+			wantFix    string
+		}{
+			{
+				name: "hc spawn_failed missing ssh",
+				onSSH: func(hc.ExecParams) (hc.ExecResult, error) {
+					return hc.ExecResult{}, &hc.Error{Code: -32000, Kind: "spawn_failed", Message: "cannot start ssh: No such file or directory (os error 2)"}
+				},
+				wantDetail: "ssh is not installed",
+				wantFix:    "install ssh",
+			},
+			{
+				name: "hc ssh child timed out",
+				onSSH: func(hc.ExecParams) (hc.ExecResult, error) {
+					return hc.ExecResult{TimedOut: true}, nil
+				},
+				wantDetail: "timed out",
+				wantFix:    "~/.ssh/config",
+			},
+			{
+				name: "hc unavailable",
+				onSSH: func(hc.ExecParams) (hc.ExecResult, error) {
+					return hc.ExecResult{}, &hc.Error{Code: -32000, Kind: "unavailable", Message: "hc busy"}
+				},
+				wantDetail: "herdr-core unavailable",
+				wantFix:    "hc server start",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				root := t.TempDir()
+				srv := hctest.New(t)
+				fake := startFake{
+					"git --version":                      out("git version 2.45.0"),
+					"rev-parse --show-toplevel":          out(root),
+					"remote get-url --all origin":        out(aliasURL),
+					"remote get-url --push --all origin": out(aliasURL),
+					"claude auth status --json":          out(`{"loggedIn":true}`),
+				}
+				srv.OnExec = func(p hc.ExecParams) (hc.ExecResult, error) {
+					if p.Argv[0] == "ssh" {
+						return tc.onSSH(p)
+					}
+					c := fake.run(context.Background(), p.Cwd, nil, p.Argv...)
+					return hc.ExecResult{Code: &c.Exit, Stdout: []byte(c.Stdout), Stderr: []byte(c.Stderr)}, nil
+				}
+				rs := StartChecks(context.Background(), DoctorOptions{Folder: root, HCSocket: srv.Path, RunCommand: fake.run})
+				r := findResult(t, rs, "github remote")
+				if r.Status != onboard.Fail || !strings.Contains(r.Detail, aliasURL) ||
+					!strings.Contains(strings.ToLower(r.Detail), tc.wantDetail) ||
+					!strings.Contains(strings.ToLower(r.Fix), strings.ToLower(tc.wantFix)) {
+					t.Fatalf("github remote (%s) = %+v, want Fail with URL %q, detail %q, fix %q",
+						tc.name, r, aliasURL, tc.wantDetail, tc.wantFix)
+				}
+			})
+		}
+	})
+}
