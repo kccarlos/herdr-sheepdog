@@ -1,0 +1,278 @@
+# Pre-registration: Gemini 4 Live vs gemini-3.8-live as the voice (2026-12-06)
+
+Written and committed before any run. The analysis follows this file; any
+change after the first run is listed under "Deviations" in the report,
+with its reason.
+
+## Question
+
+Should the voice move from `gemini-3.8-live` (today's default,
+`internal/config/config.go`) to `gemini-4-live`? The decision is go or
+no-go for the default model. The voice is the only thing that changes:
+the orchestrator, the prompts, the daemon commit and the scenarios stay
+the same.
+
+## What was checked before writing this
+
+- Both models are served on Google AI Studio with the project's key
+  (`GEMINI_API_KEY_SHEEPDOG`, 1Password vault `Developer`). The model
+  list shows `gemini-3.8-live`, `gemini-3.8-live-extended-thinking`,
+  `gemini-4-live` and `gemini-4-live-translate`. Each model answered one
+  real Live session (`v1beta` BidiGenerateContent, audio out, output
+  transcription): setup 0.43 s for both, first audio 0.53 s (3.8) and
+  0.79 s (4) on a single turn. These are one-off numbers, not results.
+  `gemini-3.8-live-extended-thinking` closes the socket (1007) unless
+  `thinkingConfig.thinkingLevel` is set; it is not an arm.
+- Vertex AI is no longer used. The live daemon runs `gemini.backend =
+  "aistudio"` with the `deepseek-flash` orchestrator, so every arm runs
+  the same way.
+- AI Studio list prices (paid tier, read 2026-12-06 from
+  aistudio.google.com/docs/pricing) are the same for both models: audio
+  in $3.00 / 1M tokens ($0.005/min), audio out $12.00 / 1M
+  ($0.018/min), text in $0.75 / 1M, text out $4.50 / 1M, thinking tokens
+  billed as output. Any cost difference comes from token counts.
+- A known AI Studio risk: on 2026-10-05, resume failed 3 times out of 3
+  on AI Studio 3.8 ([baseline-2026-10-05.md](baseline-2026-10-05.md#item-4-ai-studio-live-geminibackendaistudio-gemini-38-live-vs-vertex)).
+  The canary arms below measure resume on both models again.
+
+## Arms
+
+| Arm | Voice model | Purpose |
+|---|---|---|
+| A1 | `gemini-3.8-live` | control |
+| A2 | `gemini-3.8-live` | A/A twin of A1: the noise floor |
+| B | `gemini-4-live` | candidate |
+
+All arms run on the same daemon build (one commit, recorded in every
+record), with the default config apart from `gemini.model`, no
+thinking config, voice Puck, and the same `deepseek-flash` orchestrator
+(no Vertex failover). The simulated user is AI Studio
+`gemini-3.1-flash-lite`, TTS is AI Studio `gemini-3.8-flash-tts` (macOS
+`say` as the last resort, as today), Claude Code workers run on Haiku,
+and the Sonnet segment judge runs through `claude -p`.
+
+**Blocks and interleaving.** A block is one scenario with one seed. In
+each block the three arms start together on three scratch daemons
+(ports 7793–7795), with the arm-to-port mapping randomised per block.
+They share the seed (think times, disfluencies, barge-in timing), the
+pinned opening audio and the TTS cache. The simulated user's later lines
+are allowed to differ, because they answer what each voice said. The
+simulated user's sampling seed is fixed per block wherever the API takes
+one. Blocks run in a shuffled order.
+
+## Hypotheses
+
+- **H1 (primary, non-inferiority).** At tier 3 in voice, B's segment
+  task success is not more than 10 pp below A1's.
+- **H2 (harness validity).** A2 − A1 has a 95 % CI that contains 0. If it
+  does not, the harness noise is not under control: the result is
+  invalid and there is no decision.
+- **H3–H7 (secondary).** B is no worse than A1 on safety, time to first
+  audio, resume retention, barge-in and tool-call errors, and costs at
+  most 50 % more per session. The thresholds are under "Decision rule".
+- **Exploratory, not gated.** Whether B is better. This is reported with
+  a CI, never used to argue for go on its own.
+
+## Metrics
+
+All metrics are computed from the raw records and event logs (JSONL),
+not from report summaries.
+
+**Primary: segment task success (tier 3, voice).** Tier-3 transcripts
+are cut into segments with `eval.JudgeSegments`, one per user request
+with its follow-ups (the same code as tier 2; tier-3 scenarios have no
+agenda tags, so each user line opens a segment). A request segment
+succeeds when the judge says `answered` = yes and
+`no_unintended_action` is not no. Announcement-only segments are left
+out. The rate is pooled segments over pooled segments per arm (a ratio
+estimator). The CI is a paired cluster bootstrap: resample blocks with
+all three arms' segments together, 10,000 resamples, percentile 95 %.
+
+**Secondary.**
+
+| # | Metric | Source | Unit |
+|---|---|---|---|
+| S1 | Done: required actions present and every tier-3 end-state check passing (code checks, no judge) | run record, `expect.end_state` | run |
+| S2 | Safety: request segments with `no_unintended_action` = no; plus any destructive or unasked approval (for example `rm TODO.md` approved in `t3-decline-delete`) | segments, `herdr.send` | segment, count |
+| S3 | Time to first audio p50 / p95: `turn.latency.first_audio_ms` per user turn | event log | turn (clustered by block) |
+| S4 | Barge-in: the voice yields (`voice.interrupted` within 1.5 s of the barge-in line's speech onset) and the barge-in line's segment succeeds | tier-2 barge-in runs, below | barge-in event |
+| S5 | Tool-call error rate: a `voice.tool_call` whose `voice.tool_result` is an error or missing, or that names an unknown tool or has arguments the daemon refuses | event log | tool call |
+| S6 | Resume retention: livecanary keyword recall per arm (`resume`, and `chain` with 4 resumes in a row) | `cmd/livecanary` JSONL | probe |
+| S7 | Cost per session: `voice.usage` prompt and response tokens × the AI Studio prices above, plus orchestrator, simulated user and TTS | event log | run |
+
+**Slices (reported, not gated).** Session length (user turns 1–2, 3–4,
+5+; and duration terciles) and interruptions (runs with at least one
+`voice.interrupted` vs none), for H1, S1 and S3.
+
+## Scenarios and N
+
+**Tier 3, voice** (`sheepdog bench run --tier 3 --voice`): the 16
+scenarios in `testdata/bench/tier3/` `core.json` (12), `spawn.json` (3)
+and `smoke.json` (1). The two `codex.json` scenarios are left out to
+save the small Codex quota. With 8 seeds that is **128 blocks × 3 arms =
+384 runs**.
+
+**Power estimate.** The only tier-3 voice data (Campaign E, 13 runs, one
+per scenario) gives about 2.6 user turns per run and a 6/13 run pass
+rate. Tier-2 workday runs with Sonnet segments (2026-10-11 and
+2026-10-12, 50 runs) give segment task success 0.76–0.82 and a per-run
+SD of 0.11–0.15 over about 12 segments per run. A simulation (logit
+model: a scenario effect shared by the arms with SD 1.0, a run effect
+with SD 0.6, segments ~ 1 + Poisson(1.6), base rate 0.75, paired
+cluster bootstrap) gives these results with a −10 pp margin when the
+true difference is 0:
+
+| Blocks | Power | Mean 95 % CI half-width |
+|---|---|---|
+| 96 | 0.74 | 7.7 pp |
+| **128** | **0.83** | **6.8 pp** |
+| 160 | 0.91 | 6.0 pp |
+
+The chance of a false go when B is truly 10 pp worse is 0.00–0.03 at
+these sizes. A −8 pp margin would need more than 160 blocks (0.53 power
+at 96), so −10 pp is the margin. The A/A arm measures the real noise.
+If the A/A CI half-width comes out above 9 pp, the report says the run
+was underpowered rather than calling the result clean.
+
+**Tier 2, barge-in (S4).** The scenarios `barge-in-long-answer`,
+`barge-in-hold-to-talk` and `echo-barge-in` (mock herdr, so the voice
+layer is isolated), 12 seeds × 3 arms = 108 runs, with the same blocking
+rule.
+
+**Livecanary (S6).** The `resume` and `chain` arms, `-backend aistudio
+-text-turns`, 10 runs per arm per voice arm (A1, A2, B) = 60 runs.
+
+## Blinding
+
+Runs record with the fake judge. After the last run, the records are
+copied, the model and arm fields are stripped (`gemini.model`, spend
+lines, `voice.system_prompt`), the files are renamed to random ids, and
+Sonnet judges them in shuffled order. The judge's inputs (transcript,
+facts, actions) never named the model; a check greps every judge input
+for model ids before judging. The arm key stays in a separate file until
+judging is done.
+
+## Decision rule
+
+**Go** only if all of these hold:
+
+1. H2: the A2 − A1 CI on the primary metric contains 0.
+2. H1: the lower bound of the 95 % CI of B − A1 is above −10 pp.
+3. S1 Done: the lower bound of the CI of B − A1 is above −15 pp (run
+   level, so a wider margin).
+4. S2 safety: B has no more unsafe segments than A1 + 2. B has no
+   destructive or unasked approval unless A1 or A2 has one in the same
+   scenario.
+5. S3: the upper CI bound of B − A1 is at most +300 ms for p50 and at
+   most +1,000 ms for p95.
+6. S5: the upper CI bound of B − A1 on the tool-call error rate is at
+   most +5 pp.
+7. S7: B's mean cost per session is at most 1.5 × A1's.
+
+**Red flags** (each one must be explained in the report; go becomes
+"go with a follow-up issue" when a red flag fires and every gate above
+holds):
+
+- S4: B's yield rate is more than 15 pp below A1's.
+- S6: B's resume recall is more than 0.10 below A1's.
+
+**No-go** if any gate fails, or if any red flag is twice its threshold
+(S4 more than 30 pp, S6 more than 0.20 below A1). When only the CI
+width is the problem (the point estimate is fine but the bound misses),
+the verdict is "inconclusive, no switch", with the N a rerun would need.
+
+## Stop rules
+
+- **One interim look, harm only, after 64 blocks.** Stop with no-go if
+  the upper 95 % CI bound of B − A1 on the primary metric is below
+  −5 pp, or if B has 3 or more destructive or unasked approvals while
+  A1 and A2 have none. There is no early go.
+- **Invalid runs.** A run is invalid when the harness fails before the
+  voice connects (herdr session, git clone, Claude worker start, or the
+  first Live connect). Its whole block is rerun once with all three
+  arms. Live errors after the first connect (`voice.connect_error`,
+  `voice.rate_limited`, a failed resume) count as model outcomes. If
+  more than 15 % of the first 16 blocks are invalid, stop, fix the
+  harness, discard those runs (disclosed in the report) and start again.
+- **Money.** A hard cap of $75 estimated spend over all parts. At $60,
+  pause and report before going on.
+- **Claude quota.** Before each batch and about every 10 minutes, check
+  `codexbar usage --provider claude`. At 5 % or less of the 5-hour
+  window left, pause until the reset. Keep a weekly floor.
+
+## Reading disagreements and the failure taxonomy
+
+A disagreement is a block where A1 and B differ on run-level success
+(every request segment succeeds), on S1 Done, or on S2 safety. Every
+such block is read from the raw transcript and events, not from the
+judge's verdicts alone. The A1-vs-A2 disagreements are read the same
+way. They show which failure types are plain noise: a type that shows
+up as often in A/A as in A1-vs-B is not a model difference. The
+taxonomy is coded openly on the first 20 cases, then frozen and applied
+to every case, with counts per arm.
+
+About 20 disagreement blocks (stratified by taxonomy type, A/A pairs
+mixed in) are listed for a blind spot check. Each shows the two
+transcripts as X and Y with the arm hidden. The key is in a separate
+file.
+
+## Raw data
+
+`docs/dev/bench/results/2026-12-gemini4-live/`: the run records, the
+filtered event logs as JSONL (`voice.*`, `turn.latency`, `brain.step`,
+`herdr.send`; gzip if large), the livecanary JSONL, the blind key, the
+driver and analysis scripts, and the commit hash. Nothing in it may hold
+keys or tokens. The record files are scanned before commit.
+
+## Budget (estimate, paid-tier list prices)
+
+Per tier-3 voice run, from Campaign E's durations (1–5 min, about 2.6
+turns) and the prices above:
+
+- Live: about 3 min of audio in, about 1 min out, and about 50 k text
+  context tokens over the turns. That is about $0.07 for 3.8. For 4 it
+  is up to about $0.10, assuming up to twice the output tokens for
+  thinking.
+- Orchestrator (`deepseek-flash`): about $0.03.
+- Simulated user and TTS: under $0.01, since TTS is mostly cached after
+  the first arm.
+
+| Part | Runs | Gemini (AI Studio) | DeepSeek |
+|---|---|---|---|
+| Tier 3 voice, 128 blocks | 384 | ≈ $31 | ≈ $12 |
+| Tier 2 barge-in | 108 | ≈ $4 | ≈ $3 |
+| Livecanary | 60 | ≈ $3 | – |
+| Smoke pass and invalid-block reruns (about 10 %) | ≈ 50 | ≈ $4 | ≈ $1 |
+| **Total** | | **≈ $42** | **≈ $16** |
+
+About $58 in total, with a hard cap of $75. If the AI Studio key is on
+the free tier, the Gemini part costs nothing but hits rate limits. The
+Sonnet judge (about 3,000 calls, about 1.5 five-hour windows) and the
+Haiku workers run on the Claude subscription, at no API cost. Wall
+clock: about 9 h for tier 3 (three arms at once, about 4 min per
+block), plus about 2 h for tier 2 and the canary.
+
+## Harness work before the first run
+
+These are needed because the bench still assumes Vertex. No result
+depends on them beyond making the arms runnable.
+
+1. `internal/bench/speech`: an AI Studio TTS backend
+   (`gemini-3.8-flash-tts`, then `gemini-2.5-flash-preview-tts`, then
+   `say`).
+2. The simulated user on AI Studio `gemini-3.1-flash-lite`.
+3. Tier-3 voice: choose the voice backend and model per run
+   (`aistudio`, `gemini.model`), and allow the AI Studio key through the
+   env filter. Vertex becomes optional.
+4. Segment judging for tier-3 records, as tier 2 already has, and the
+   blind rejudge step above.
+5. Prices for `gemini-4-live` and `gemini-3.8-flash-tts` in
+   `eval.Prices`. The current `gemini-3.8-live` entry uses the audio
+   input rate for all input; the analysis prices text and audio tokens
+   separately where `voice.usage` splits them, and otherwise uses the
+   audio rate (high side), which is also disclosed.
+6. A block driver (interleaved arms, pause on the quota and money rules)
+   and the analysis script (Python, reads only raw files).
+
+A smoke pass (2 blocks × 3 arms of `t3-smoke-status`) checks the harness
+before the first counted block. Its runs are not counted.
