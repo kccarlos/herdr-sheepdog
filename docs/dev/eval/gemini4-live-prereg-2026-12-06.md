@@ -349,3 +349,38 @@ than 1,000 ms slower or its p95 more than 3,000 ms slower than A1's. It
 counts toward no-go only at twice those values, under the existing
 red-flag rule. This barely changes the joint power in amendment 1,
 because gate 5 passed in at least 99 % of the simulated runs.
+
+## Amendment 3 (2026-12-07, before any counted run)
+
+Harness repairs made before the first counted block. None changes a
+hypothesis, metric, threshold, N or stop rule.
+
+- The study build is main at `7c1ef566`: #866 moves the bench to AI
+  Studio, and #867 makes tier-3 workers start clean on Claude Code
+  2.1.337.
+- Why #867 was needed: the uncounted warm-up (all 16 scenarios on A1)
+  passed 6 of 16. The failures came from the environment, not the
+  voice:
+  - workers inherited the user's auto permission mode and the user's
+    own `CLAUDE.md`;
+  - the herdr server inherited the host Claude Code session's
+    `CLAUDE_*` variables;
+  - the allowlists were too narrow for today's Claude Code.
+- The repairs:
+  - workers get `--permission-mode default` and exclude the user's
+    `CLAUDE.md`;
+  - the pane environment drops `CLAUDECODE` and `CLAUDE_*`;
+  - five scenarios allow Bash;
+  - the stop scenarios get a longer task.
+  No expected action, check, end state, opening, goal or persona
+  changed. An uncounted check on the repaired build passed 16 of 16.
+- Uncounted runs so far, all on seeds outside 1–8:
+  - the smoke pass (seeds 101–102);
+  - two warm-ups (seeds 99 and 100), which also filled the TTS cache
+    with every scenario's opening, so all arms hear the same opening
+    audio;
+  - repair verification (seeds 90–94).
+  Seeds 80–102 are reserved for such runs. Livecanary rounds started
+  on build `74cdb3b0`; the canary code is the same at `7c1ef566`.
+- The pause point stays $60 for all parts together. Setup and
+  uncounted runs have used about $10 of it.
