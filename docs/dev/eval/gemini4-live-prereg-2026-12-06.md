@@ -384,3 +384,64 @@ hypothesis, metric, threshold, N or stop rule.
   on build `74cdb3b0`; the canary code is the same at `7c1ef566`.
 - The pause point stays $60 for all parts together. Setup and
   uncounted runs have used about $10 of it.
+
+## Amendment 4 (2026-12-07, after run 1, before run 2)
+
+Run 1 (the 128 counted blocks, livecanary and 30 of 36 barge-in blocks,
+2026-12-07) finished, and its analysis is committed. Then the run
+machine had a kernel panic. The reboot cleared `/private/tmp`, where the
+raw records, event logs, blind copies, the livecanary logs, the barge-in
+runs and the spot-check key were kept. Only the committed summaries, a
+5-block sample and the report draft survived. Without the raw data and
+the spot-check key, run 1 cannot be audited and the judge check of
+amendment 1 cannot be done. The study owner approved a full second run.
+
+**Status of run 1.** Run 1 becomes a pilot. Its committed numbers are
+reported in an appendix of the report and are not used for the
+decision. Run 2 is the study of record. The analyst has seen run 1's
+results. So the changes below are limited to harness hygiene and data
+handling, and the metrics, margins, thresholds, decision rule and stop
+rules above stay as they are.
+
+1. **Machine.** Run 2 runs on a second Mac mini (16 GB, 12 cores) that
+   runs nothing else. The analyst's machine only fetches keys and keeps a
+   backup copy. The Claude Code version on the run machine is recorded.
+2. **User speech is macOS `say` for every user line on every arm and
+   tier** (`--say`). AI Studio TTS allows only 100 requests per model per
+   day, while a run needs several hundred new renders (the simulated
+   user's later lines are generated live). In run 1 the quota ran out,
+   about 18 % of lines fell back to `say` after about 100 s of retries,
+   and `gemini-3.8-flash-tts` spoke its style instruction aloud in most
+   lines. With `say`, every arm hears the same clean voice with no stalls.
+3. **New seeds.** Tier 3 uses seeds 9–16 (128 blocks, the same 16
+   scenarios). Barge-in uses seeds 13–24. Livecanary runs 10 new rounds.
+   The block order is shuffled with seed 20261208.
+4. **Data handling.** Every output goes to a lasting folder on the run
+   machine (`~/Documents/sheepdog-runs/gemini4-live-v2/`, never `/tmp`).
+   After each batch it is copied to the analyst's machine. The judge's
+   blind key and the spot-check key are kept in that folder, and are
+   committed once the owner's labels are in.
+5. **Load limits.** The driver pauses while memory pressure is above
+   normal (`memory_pressure` free below 20 %). Judging never runs at the
+   same time as voice runs: the driver pauses for the interim judging at
+   64 blocks, and the rest is judged after the last voice run, at most 2
+   rejudge processes at once.
+6. **Money.** Spend is priced by modality from `voice.usage` (text and
+   audio input split), plus the orchestrator's real DeepSeek balance.
+   The bench's own meter prices all Live input at the audio rate, which
+   overstated run 1 about 2 ×. Run 1 cost about $28. For run 2: pause and
+   report at $25, hard cap $30, so the study stays inside the approved
+   amount.
+7. **Rules fixed in advance that run 1 had to decide during the run.**
+   - S4 yield counts a phone-side cut (`local_flush` ending at the
+     barge-in onset) as yielding, as well as a daemon `flushed` within
+     1.5 s. It is reported per scenario.
+   - The segment part of S4 uses the run-level `answered` verdict,
+     because tier-2 rejudging scores these scenarios at run level only.
+   - When the judge cannot score a request segment because sheepdog never
+     replied (it answers n/a on a criterion that does not allow it), that
+     segment counts as answered = no with `no_unintended_action`
+     unscored. The judge still scores the earlier segments on a copy cut
+     before it.
+   - A block whose three arms all fail in setup before the voice
+     connects is rerun once, with all three arms.
