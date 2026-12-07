@@ -31,6 +31,9 @@ const (
 	// (DEEPSEEK_API_KEY), thinking off: the simulated user's fallback
 	// while Vertex is unavailable.
 	BackendDeepSeek = "deepseek"
+	// BackendAIStudio is Gemini on Google AI Studio with one API key
+	// (BENCH_GEMINI_API_KEY): the simulated user while Vertex is not used.
+	BackendAIStudio = "aistudio"
 	BackendFake     = "fake"
 	BackendNone     = "none"
 )
@@ -62,7 +65,7 @@ const (
 
 // BackendOptions selects and configures one text model backend.
 type BackendOptions struct {
-	Kind  string // vertex | deepseek | ollama | claude | fake
+	Kind  string // vertex | aistudio | deepseek | ollama | claude | fake
 	Model string // model id; empty takes the backend's default
 	// VertexAPIKey and VertexProject are the [gemini.vertex] credentials
 	// (VERTEX_API_KEY / VERTEX_PROJECT); never logged.
@@ -72,6 +75,9 @@ type BackendOptions struct {
 	// DeepSeekAPIKey is DEEPSEEK_API_KEY for the deepseek backend; never
 	// logged.
 	DeepSeekAPIKey string
+	// GeminiAPIKey is the AI Studio key for the aistudio backend; never
+	// logged.
+	GeminiAPIKey string
 }
 
 // NewBackend returns the model for o and the model id to pass to it.
@@ -80,6 +86,15 @@ func NewBackend(o BackendOptions, log logging.Logger) (brain.Model, string, erro
 	switch o.Kind {
 	case BackendVertex:
 		m, err := brain.NewVertexModel(o.VertexAPIKey, o.VertexProject, log)
+		if err != nil {
+			return nil, "", err
+		}
+		return m, orDefault(o.Model, DefaultVertexModel), nil
+	case BackendAIStudio:
+		if o.GeminiAPIKey == "" {
+			return nil, "", errors.New("aistudio: no API key (set BENCH_GEMINI_API_KEY)")
+		}
+		m, err := brain.NewGenaiModel([]string{o.GeminiAPIKey}, log)
 		if err != nil {
 			return nil, "", err
 		}
@@ -102,7 +117,7 @@ func NewBackend(o BackendOptions, log logging.Logger) (brain.Model, string, erro
 	case BackendFake:
 		return nil, BackendFake, nil
 	}
-	return nil, "", fmt.Errorf("unknown backend %q (claude, vertex, deepseek, ollama or fake)", o.Kind)
+	return nil, "", fmt.Errorf("unknown backend %q (claude, vertex, aistudio, deepseek, ollama or fake)", o.Kind)
 }
 
 // Usage is the token count of one role's calls to one model.
@@ -164,6 +179,10 @@ var Prices = map[string]Price{
 	"gemma4:latest":                {},
 	BackendFake:                    {},
 	braintestFakeModel:             {},
+	// AI Studio paid tier (2026-12-06): the Live models at the audio
+	// rates as above, and the AI Studio TTS model.
+	"gemini-4-live":        {In: 3.00, Out: 12.00},
+	"gemini-3.8-flash-tts": {In: 0.50, Out: 9.00},
 }
 
 // UnknownPrice is what a model missing from Prices is charged at.

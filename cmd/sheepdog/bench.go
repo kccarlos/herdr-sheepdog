@@ -24,7 +24,7 @@ func printBenchUsage(w io.Writer) {
 	fprintln(w, "usage: sheepdog bench <calibrate|run|render|validate|report|rejudge|northstar> [flags]")
 	fprintln(w, "")
 	fprintln(w, "The voice benchmark (docs/dev/bench/README.md): synthetic speech (Gemini TTS on")
-	fprintln(w, "Vertex) from a phone emulator into scratch daemons on ports 7790-7792 with the")
+	fprintln(w, "AI Studio or Vertex) from a phone emulator into scratch daemons on ports 7790-7792 with the")
 	fprintln(w, "real voice model and orchestrator over a mock herdr scripted from the eval sim worlds.")
 	fprintln(w, "")
 	fprintln(w, "  calibrate  TTS clips -> Gemini Live input transcription WER per voice,")
@@ -74,15 +74,16 @@ func runBench(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 
 // benchCommon are the flags every live bench subcommand shares.
 type benchCommon struct {
-	configPath, envFile, cacheDir, ttsModel, scratch string
-	noGemini                                         bool
+	configPath, envFile, cacheDir, ttsBackend, ttsModel, scratch string
+	noGemini                                                     bool
 }
 
 func (b *benchCommon) register(fs *flag.FlagSet) {
 	fs.StringVar(&b.configPath, "config", "", "config file (default ~/.config/sheepdog/config.toml)")
 	fs.StringVar(&b.envFile, "env-file", "", "load KEY=VALUE lines first (default ./.env if present)")
 	fs.StringVar(&b.cacheDir, "cache-dir", defaultBenchCache(), "rendered speech cache")
-	fs.StringVar(&b.ttsModel, "tts-model", speech.DefaultModel, "Gemini TTS model on Vertex")
+	fs.StringVar(&b.ttsBackend, "tts-backend", "", "Gemini TTS backend: aistudio or vertex (default aistudio when "+benchKeyEnv+" is set and the Vertex keys are not)")
+	fs.StringVar(&b.ttsModel, "tts-model", "", "Gemini TTS model (default "+speech.AIStudioModel+" on aistudio, "+speech.DefaultModel+" on vertex)")
 	fs.StringVar(&b.scratch, "scratch", "", "scratch directory for the daemons, kept afterwards (default a temp dir, removed at the end)")
 	fs.BoolVar(&b.noGemini, "say", false, "render with macOS say only (no Gemini TTS)")
 }
@@ -110,17 +111,67 @@ func (b *benchCommon) load(stderr io.Writer) (config.Config, bool) {
 
 // synths are the cached Gemini TTS (say behind it) and the cached say.
 func (b *benchCommon) synths(cfg config.Config, stderr io.Writer) (speech.Synth, speech.Synth, error) {
-	return benchSynths(cfg.Gemini.Vertex.APIKey, cfg.Gemini.Vertex.Project, b.cacheDir, b.ttsModel, b.noGemini, stderr)
+	backend := orDefaultStr(b.ttsBackend, googleBackendDefault(cfg.Gemini.Vertex.APIKey, cfg.Gemini.Vertex.Project))
+	return benchSynths(backend, cfg.Gemini.Vertex.APIKey, cfg.Gemini.Vertex.Project, b.cacheDir, b.ttsModel, b.noGemini, stderr)
 }
 
-// benchSynths builds the speech renderers: Gemini TTS on Vertex behind
-// a cache, with macOS say behind it (sayOnly: say alone).
-func benchSynths(apiKey, project, cacheDir, ttsModel string, sayOnly bool, stderr io.Writer) (speech.Synth, speech.Synth, error) {
+// benchKeyEnv is the AI Studio key the bench's own Google calls use (TTS,
+// the simulated user, an aistudio voice), never the user's GEMINI_API_KEY
+// pool.
+const benchKeyEnv = "BENCH_GEMINI_API_KEY"
+
+// googleBackendDefault is the default of --tts-backend, --simuser and
+// --voice-backend (tier 3): aistudio when BENCH_GEMINI_API_KEY is set and
+// the Vertex key and project are not, else vertex (as before).
+func googleBackendDefault(vertexKey, vertexProject string) string {
+	if os.Getenv(benchKeyEnv) != "" && (vertexKey == "" || vertexProject == "") {
+		return eval.BackendAIStudio
+	}
+	return eval.BackendVertex
+}
+
+// benchVoice points the scratch daemons' voice at backend and model (""
+// keeps the config's). An aistudio voice runs on BENCH_GEMINI_API_KEY
+// alone, never the user's own key pool.
+func benchVoice(cfg *config.Config, backend, model string) error {
+	if backend != "" {
+		cfg.Gemini.Backend = backend
+	}
+	if model != "" {
+		cfg.Gemini.Model = model
+	}
+	switch cfg.Gemini.Backend {
+	case eval.BackendAIStudio:
+		key := os.Getenv(benchKeyEnv)
+		if key == "" {
+			return errors.New("an aistudio voice needs " + benchKeyEnv)
+		}
+		cfg.Gemini.APIKeys = []string{key}
+	case eval.BackendVertex:
+	default:
+		return fmt.Errorf("unknown voice backend %q (aistudio or vertex)", cfg.Gemini.Backend)
+	}
+	return nil
+}
+
+// benchSynths builds the speech renderers: Gemini TTS on backend
+// (aistudio or vertex) behind a cache, with macOS say behind it (sayOnly:
+// say alone).
+func benchSynths(backend, vertexKey, project, cacheDir, ttsModel string, sayOnly bool, stderr io.Writer) (speech.Synth, speech.Synth, error) {
 	say := &speech.Cache{Dir: cacheDir, Inner: &speech.Say{CacheDir: filepath.Join(cacheDir, "say-raw")}}
 	if sayOnly {
 		return say, say, nil
 	}
-	g, err := speech.NewGemini(apiKey, project, ttsModel)
+	var g *speech.Gemini
+	var err error
+	switch backend {
+	case eval.BackendAIStudio:
+		g, err = speech.NewGeminiAIStudio(os.Getenv(benchKeyEnv), ttsModel)
+	case eval.BackendVertex:
+		g, err = speech.NewGemini(vertexKey, project, ttsModel)
+	default:
+		err = fmt.Errorf("unknown TTS backend %q (aistudio or vertex)", backend)
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("gemini tts: %w (or pass --say)", err)
 	}
@@ -348,18 +399,21 @@ func runBenchRun(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	manifest := fs.String("manifest", defaultBenchManifest, "openings manifest")
 	filter := fs.String("filter", "", "comma-separated scenario id substrings or categories")
 	repeat := fs.Int("repeat", 1, "runs per scenario")
+	repeatStart := fs.Int("repeat-start", 1, "index of the first repeat (seeds follow it: one block = one --repeat-start N with --repeat 1)")
 	budget := fs.Float64("budget-usd", 0, "stop starting runs once the estimated spend reaches this (0 = no limit)")
 	out := fs.String("out", "", "output directory (report.json, report.md, runs/, events/)")
 	portsFlag := fs.String("ports", "7790,7791,7792", "scratch daemon ports (one parallel worker each)")
 	parallel := fs.Int("parallel", 3, "conversations at once (at most the number of ports)")
 	fixtures := fs.String("fixtures", "testdata/herdr", "screen fixtures")
-	simuser := fs.String("simuser", eval.BackendVertex, "simulated user backend: vertex, deepseek, ollama or fake (the scripts)")
+	simuser := fs.String("simuser", "", "simulated user backend: aistudio, vertex, deepseek, ollama or fake (the scripts); default as --tts-backend")
 	simuserModel := fs.String("simuser-model", "", "simulated user model (default "+eval.DefaultVertexModel+")")
 	judge := fs.String("judge", "", "judge backend: claude (default; SHEEPDOG_JUDGE overrides), vertex, ollama or fake")
 	judgeModel := fs.String("judge-model", "", "judge model (default sonnet for claude, "+eval.DefaultVertexModel+" for vertex)")
 	saveAudio := fs.String("save-audio", "", "also write each run's mic and bot audio as WAV here (outside the repo)")
 	brainProvider := fs.String("brain-provider", "", "scratch daemons' orchestrator provider (default deepseek; the fault scenarios need deepseek)")
 	brainModel := fs.String("brain-model", "", "scratch daemons' orchestrator model (default deepseek-flash)")
+	voiceBackend := fs.String("voice-backend", "", "scratch daemons' gemini.backend: aistudio (key from "+benchKeyEnv+") or vertex (default: the config's)")
+	voiceModel := fs.String("voice-model", "", "scratch daemons' gemini.model, the Live model (default: the config's)")
 	promptsDir := fs.String("prompts-dir", "", "scratch daemons' prompts.dir: override prompt files for an A/B arm (assistant.md, USER.md, svp/SOUL.md, svp/RULES.md; files left out stay embedded); empty uses the config's")
 	personasFlag := fs.String("personas", "", "simulated-user personas rotated by repeat: rotate, or a list of terse, rambling, zh, impatient, vague (default: each scenario's own)")
 	if err := fs.Parse(args); err != nil {
@@ -377,8 +431,8 @@ func runBenchRun(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fprintln(stderr, "sheepdog bench run: --tier must be 2 or 3")
 		return 2
 	}
-	if *out == "" || *repeat < 1 || *budget < 0 {
-		fprintln(stderr, "sheepdog bench run: --out is required; --repeat >= 1; --budget-usd >= 0")
+	if *out == "" || *repeat < 1 || *repeatStart < 1 || *budget < 0 {
+		fprintln(stderr, "sheepdog bench run: --out is required; --repeat >= 1; --repeat-start >= 1; --budget-usd >= 0")
 		return 2
 	}
 	var ports []int
@@ -399,6 +453,13 @@ func runBenchRun(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	cfg, ok := common.load(stderr)
 	if !ok {
 		return 1
+	}
+	if err := benchVoice(&cfg, *voiceBackend, *voiceModel); err != nil {
+		fprintf(stderr, "sheepdog bench run: %v\n", err)
+		return 1
+	}
+	if *simuser == "" {
+		*simuser = googleBackendDefault(cfg.Gemini.Vertex.APIKey, cfg.Gemini.Vertex.Project)
 	}
 	promptsLine := ""
 	if *promptsDir != "" {
@@ -425,12 +486,15 @@ func runBenchRun(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	jk, jmod := judgeChoice(*judge, *judgeModel)
 	setup := map[string]string{
 		"tier":  "2 (synthetic speech -> phone emulator -> scratch daemon: real voice model, real orchestrator, mock herdr scripted from the eval sim worlds)",
-		"voice": cfg.Gemini.Model + " (backend " + cfg.Gemini.Backend + ")", "brain": orDefaultStr(*brainProvider, "deepseek") + " " + orDefaultStr(*brainModel, "deepseek-flash") + " (failover: vertex)",
+		"voice": cfg.Gemini.Model + " (backend " + cfg.Gemini.Backend + ")", "brain": orDefaultStr(*brainProvider, "deepseek") + " " + orDefaultStr(*brainModel, "deepseek-flash") + " (failover: the other providers with keys)",
 		"tts": syn.ID(), "simulated CEO": *simuser + " " + orDefaultStr(*simuserModel, eval.DefaultVertexModel), "judge": jk + " " + judgeModelID(jk, jmod),
 		"ports": *portsFlag, "parallel": fmt.Sprint(len(ports)), "personas": orDefaultStr(*personasFlag, "each scenario's own"), "budget_usd": fmt.Sprint(*budget), "scenarios": *scen + filterNote(*filter),
 	}
 	if promptsLine != "" {
 		setup["prompts_dir"] = promptsLine
+	}
+	if *repeatStart != 1 {
+		setup["repeat_start"] = fmt.Sprint(*repeatStart)
 	}
 	if m, err := bench.LoadManifest(*manifest); err == nil {
 		if probs := m.Check(scs); len(probs) > 0 {
@@ -475,7 +539,7 @@ func runBenchRun(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	n := 0
 	var mu sync.Mutex
 	spendLog, _ := os.OpenFile(filepath.Join(*out, "spend.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	runs, meter := bench.RunCampaign(ctx, scs, bench.CampaignOptions{Run: ropts, Ports: ports, Repeat: *repeat, BudgetUSD: *budget, Done: func(r bench.Run, spent float64) {
+	runs, meter := bench.RunCampaign(ctx, scs, bench.CampaignOptions{Run: ropts, Ports: ports, Repeat: *repeat, RepeatStart: *repeatStart, BudgetUSD: *budget, Done: func(r bench.Run, spent float64) {
 		mu.Lock()
 		defer mu.Unlock()
 		n++

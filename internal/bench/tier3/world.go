@@ -30,8 +30,15 @@ type Options struct {
 	BenchRepo string
 	// EnvFile is the daemon's --env-file (the orchestrator's keys).
 	EnvFile string
-	// BrainModel is the daemon's brain.model.
-	BrainModel string
+	// BrainProvider and BrainModel are the daemon's brain.provider and
+	// brain.model (DaemonOptions has the defaults).
+	BrainProvider, BrainModel string
+	// VoiceBackend and VoiceModel are the daemon's gemini.backend and
+	// gemini.model in voice mode; GeminiAPIKey is the key an aistudio
+	// voice runs on (never logged).
+	VoiceBackend, VoiceModel, GeminiAPIKey string
+	// RepeatStart is the first repeat's index (default 1; Campaign).
+	RepeatStart int
 	// SheepdogBin is the daemon binary (default: this executable).
 	SheepdogBin string
 	// HerdrBin is the herdr executable (default herdr).
@@ -87,6 +94,8 @@ type Record struct {
 	// EndState are the scenario's end-state checks against the world
 	// after the call (Expect.EndState).
 	EndState []northstar.EndCheck `json:"end_state,omitempty"`
+	// VoiceModel is the Live model of a voice run (Options.VoiceModel).
+	VoiceModel string `json:"voice_model,omitempty"`
 }
 
 // worker is a started worker.
@@ -232,7 +241,9 @@ func (w *world) setup(ctx context.Context, rec *Record) error {
 		return err
 	}
 	w.dlog = dlog
-	w.d, err = StartDaemon(ctx, DaemonOptions{Bin: w.o.SheepdogBin, Port: w.port, Dir: filepath.Join(w.dir, "daemon"), Socket: sock, EnvFile: w.o.EnvFile, BrainModel: w.o.BrainModel, Voice: w.o.Voice != nil, Log: dlog})
+	w.d, err = StartDaemon(ctx, DaemonOptions{Bin: w.o.SheepdogBin, Port: w.port, Dir: filepath.Join(w.dir, "daemon"), Socket: sock, EnvFile: w.o.EnvFile,
+		BrainProvider: w.o.BrainProvider, BrainModel: w.o.BrainModel, Voice: w.o.Voice != nil,
+		VoiceBackend: w.o.VoiceBackend, VoiceModel: w.o.VoiceModel, GeminiAPIKey: w.o.GeminiAPIKey, Log: dlog})
 	if err != nil {
 		return err
 	}

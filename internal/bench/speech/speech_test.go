@@ -168,3 +168,26 @@ func TestGeminiAlternatesOnRateLimit(t *testing.T) {
 		t.Fatal("want the error after the tries")
 	}
 }
+
+// The AI Studio TTS needs its key and retries only on AI Studio models;
+// no call is made.
+func TestNewGeminiAIStudio(t *testing.T) {
+	if _, err := NewGeminiAIStudio("", ""); err == nil || !strings.Contains(err.Error(), "BENCH_GEMINI_API_KEY") {
+		t.Errorf("no key: err = %v", err)
+	}
+	for _, tc := range []struct {
+		model, id string
+		alts      []string
+	}{
+		{"", "gemini/gemini-3.8-flash-tts", []string{"gemini-2.5-flash-preview-tts"}},
+		{"gemini-2.5-flash-preview-tts", "gemini/gemini-2.5-flash-preview-tts", []string{"gemini-3.8-flash-tts"}},
+	} {
+		g, err := NewGeminiAIStudio("test-key", tc.model)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g.ID() != tc.id || strings.Join(g.Alts, ",") != strings.Join(tc.alts, ",") {
+			t.Errorf("model %q: id %q alts %v, want %q %v", tc.model, g.ID(), g.Alts, tc.id, tc.alts)
+		}
+	}
+}

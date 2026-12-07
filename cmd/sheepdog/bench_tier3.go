@@ -37,15 +37,22 @@ func printBenchTier3Usage(w io.Writer) {
 	fprintln(w, "  --files GLOB          scenario files (default testdata/bench/tier3/*.json)")
 	fprintln(w, "  --filter SUBSTR       only scenarios whose id contains SUBSTR")
 	fprintln(w, "  --repeat N            runs per scenario (default 1)")
+	fprintln(w, "  --repeat-start N      index of the first repeat (default 1; seeds follow it, so one")
+	fprintln(w, "                        block of an A/B is the same N on every arm)")
 	fprintln(w, "  --parallel N          runs at once (default 1, at most the port count)")
 	fprintln(w, "  --ports LIST          web ports for the scratch daemons (default 7793,7794,7795)")
 	fprintln(w, "  --root DIR            scratch directory for the runs (required)")
 	fprintln(w, "  --bench-repo PATH     toy repo cloned per workspace (default ~/Documents/sheepdog-bench)")
 	fprintln(w, "  --env-file PATH       the daemon's env file with the orchestrator keys (default ./.env)")
-	fprintln(w, "  --brain-model ID      the daemon's brain.model (default gemini-3.8-flash)")
+	fprintln(w, "  --brain-provider P    the daemon's brain.provider: deepseek or vertex (default vertex when")
+	fprintln(w, "                        the Vertex keys are set, else deepseek)")
+	fprintln(w, "  --brain-model ID      the daemon's brain.model (default gemini-3.8-flash on vertex,")
+	fprintln(w, "                        deepseek-flash on deepseek)")
 	fprintln(w, "  --claude-model ID     Claude worker model (default haiku)")
 	fprintln(w, "  --codex-model ID      Codex worker model (default gpt-6-luna); effort --codex-effort (low)")
-	fprintln(w, "  --simuser KIND        vertex (default), deepseek, ollama or fake (the scenario script)")
+	fprintln(w, "  --simuser KIND        aistudio, vertex, deepseek, ollama or fake (the scenario script);")
+	fprintln(w, "                        default aistudio when "+benchKeyEnv+" is set and the Vertex")
+	fprintln(w, "                        keys are not, else vertex")
 	fprintln(w, judgeHelp)
 	fprintln(w, "  --judge-model ID      judge model (default sonnet for claude, "+eval.DefaultVertexModel+" for vertex;")
 	fprintln(w, "                        with --judge vertex it is the simulated user's model too)")
@@ -53,9 +60,14 @@ func printBenchTier3Usage(w io.Writer) {
 	fprintln(w, "  --events DIR          write each run's full daemon event log under DIR")
 	fprintln(w, "  --keep                keep each run's scratch directory")
 	fprintln(w, "  --voice               the simulated user speaks: TTS through the tier-2 phone emulator into")
-	fprintln(w, "                        a daemon with the real voice model (Gemini Live on Vertex), and hears")
+	fprintln(w, "                        a daemon with the real voice model (Gemini Live), and hears")
 	fprintln(w, "                        the bot's speech (default: text through the text router)")
-	fprintln(w, "  --tts-model ID        with --voice: Gemini TTS model (default "+speech.DefaultModel+")")
+	fprintln(w, "  --voice-backend B     with --voice: gemini.backend, aistudio (key from "+benchKeyEnv+")")
+	fprintln(w, "                        or vertex; default as --simuser")
+	fprintln(w, "  --voice-model ID      with --voice: gemini.model (default "+config.Default().Gemini.Model+")")
+	fprintln(w, "  --tts-backend B       with --voice: aistudio or vertex TTS; default as --simuser")
+	fprintln(w, "  --tts-model ID        with --voice: Gemini TTS model (default "+speech.AIStudioModel+" on")
+	fprintln(w, "                        aistudio, "+speech.DefaultModel+" on vertex)")
 	fprintln(w, "  --cache-dir DIR       with --voice: rendered speech cache (shared with tier 2)")
 	fprintln(w, "  --say                 with --voice: render with macOS say only (no Gemini TTS)")
 }
@@ -84,26 +96,31 @@ func runBenchTier3(ctx context.Context, args []string, stdout, stderr io.Writer)
 	fs.Usage = func() { printBenchTier3Usage(stderr) }
 	home, _ := os.UserHomeDir()
 	tier := fs.Int("tier", 0, "bench tier")
-	files := fs.String("files", "testdata/bench/tier3/*.json", "scenario files")
+	files := fs.String("files", defaultTier3Files, "scenario files")
 	filter := fs.String("filter", "", "scenario id substring")
 	repeat := fs.Int("repeat", 1, "runs per scenario")
+	repeatStart := fs.Int("repeat-start", 1, "index of the first repeat")
 	parallel := fs.Int("parallel", 1, "runs at once")
 	ports := fs.String("ports", "7793,7794,7795", "web ports")
 	root := fs.String("root", "", "scratch directory")
 	repo := fs.String("bench-repo", filepath.Join(home, "Documents", "sheepdog-bench"), "bench repo")
 	envFile := fs.String("env-file", ".env", "daemon env file")
+	brainProvider := fs.String("brain-provider", "", "orchestrator provider: deepseek or vertex")
 	brainModel := fs.String("brain-model", "", "orchestrator model")
 	claudeModel := fs.String("claude-model", "haiku", "Claude worker model")
 	codexModel := fs.String("codex-model", "gpt-6-luna", "Codex worker model")
 	codexEffort := fs.String("codex-effort", "low", "Codex reasoning effort")
-	simuser := fs.String("simuser", eval.BackendVertex, "simulated user backend")
+	simuser := fs.String("simuser", "", "simulated user backend")
 	judgeKind := fs.String("judge", "", "judge backend")
 	judgeModel := fs.String("judge-model", "", "judge model")
 	out := fs.String("out", "", "report directory")
 	events := fs.String("events", "", "event log directory")
 	keep := fs.Bool("keep", false, "keep scratch directories")
 	voice := fs.Bool("voice", false, "the simulated user speaks through the phone emulator")
-	ttsModel := fs.String("tts-model", speech.DefaultModel, "Gemini TTS model")
+	voiceBackend := fs.String("voice-backend", "", "with --voice: gemini.backend (aistudio or vertex)")
+	voiceModel := fs.String("voice-model", "", "with --voice: gemini.model")
+	ttsBackend := fs.String("tts-backend", "", "with --voice: TTS backend (aistudio or vertex)")
+	ttsModel := fs.String("tts-model", "", "Gemini TTS model")
 	cacheDir := fs.String("cache-dir", defaultBenchCache(), "rendered speech cache")
 	sayOnly := fs.Bool("say", false, "render with macOS say only")
 	if err := fs.Parse(args); err != nil {
@@ -118,6 +135,10 @@ func runBenchTier3(ctx context.Context, args []string, stdout, stderr io.Writer)
 	}
 	if *root == "" {
 		fprintln(stderr, "sheepdog bench run: --root (a scratch directory) is required")
+		return 2
+	}
+	if *repeatStart < 1 {
+		fprintln(stderr, "sheepdog bench run: --repeat-start must be >= 1")
 		return 2
 	}
 	scs, err := tier3.LoadGlob(*files, *filter)
@@ -155,20 +176,36 @@ func runBenchTier3(ctx context.Context, args []string, stdout, stderr io.Writer)
 	if err != nil {
 		return 1
 	}
+	project, key := os.Getenv("VERTEX_PROJECT"), os.Getenv("VERTEX_API_KEY")
+	google := googleBackendDefault(key, project)
+	if *brainProvider == "" {
+		*brainProvider = "deepseek"
+		if key != "" && project != "" {
+			*brainProvider = "vertex"
+		}
+	}
+	*brainModel = orStr(*brainModel, tier3.DefaultBrainModel(*brainProvider))
+	*voiceBackend = orStr(*voiceBackend, google)
+	*voiceModel = orStr(*voiceModel, config.Default().Gemini.Model)
+	*simuser = orStr(*simuser, google)
 	o := tier3.Options{
-		Root: absRoot, BenchRepo: *repo, EnvFile: env, BrainModel: *brainModel,
+		Root: absRoot, BenchRepo: *repo, EnvFile: env, BrainProvider: *brainProvider, BrainModel: *brainModel,
+		VoiceBackend: *voiceBackend, VoiceModel: *voiceModel, GeminiAPIKey: os.Getenv(benchKeyEnv), RepeatStart: *repeatStart,
 		ClaudeModel: *claudeModel, CodexModel: *codexModel, CodexEffort: *codexEffort,
 		Ports: pool, EventsDir: *events, Keep: *keep, Log: stderr,
 	}
-	project, key := os.Getenv("VERTEX_PROJECT"), os.Getenv("VERTEX_API_KEY")
+	if *voice && *voiceBackend == eval.BackendAIStudio && o.GeminiAPIKey == "" {
+		fprintln(stderr, "sheepdog bench run: an aistudio voice needs "+benchKeyEnv)
+		return 1
+	}
 	ttsID := ""
 	if *voice {
-		syn, _, err := benchSynths(key, project, *cacheDir, *ttsModel, *sayOnly, stderr)
+		syn, _, err := benchSynths(orStr(*ttsBackend, google), key, project, *cacheDir, *ttsModel, *sayOnly, stderr)
 		if err != nil {
 			fprintf(stderr, "sheepdog bench run: %v\n", err)
 			return 1
 		}
-		o.Voice = &tier3.VoiceOptions{Synth: syn}
+		o.Voice = &tier3.VoiceOptions{Synth: syn, LiveModel: *voiceModel}
 		ttsID = syn.ID()
 	}
 	sem := make(chan struct{}, 4)
@@ -217,7 +254,7 @@ func runBenchTier3(ctx context.Context, args []string, stdout, stderr io.Writer)
 	if *out != "" {
 		setup := map[string]string{
 			"mode":           "tier 3 (real herdr session, real workers, scratch daemon --voice=off --heard-echo; the user types)",
-			"brain":          "gemini (vertex) " + orStr(*brainModel, "gemini-3.8-flash"),
+			"brain":          *brainProvider + " " + *brainModel,
 			"workers":        "claude " + *claudeModel + "; codex " + *codexModel + " (" + *codexEffort + ")",
 			"simulated user": *simuser + " " + judgeModelID(*simuser, umod),
 			"judge":          jk + " " + judgeModelID(jk, jmod),
@@ -227,6 +264,10 @@ func runBenchTier3(ctx context.Context, args []string, stdout, stderr io.Writer)
 		if *voice {
 			setup["mode"] = "tier 3 voice (real herdr session, real workers, scratch daemon with the real voice model; the user speaks through the phone emulator)"
 			setup["tts"] = ttsID
+			setup["voice"] = *voiceModel + " (backend " + *voiceBackend + ")"
+		}
+		if *repeatStart != 1 {
+			setup["repeat_start"] = fmt.Sprint(*repeatStart)
 		}
 		rep := eval.NewCampaignReport(started, setup, *repeat, runs, meter)
 		tier := "3"
