@@ -25,6 +25,9 @@ func Run(ctx context.Context, sc Scenario, o Options, repeat int) (rec Record) {
 		meter = spend.Meter
 	}
 	rec.SimRun = eval.SimRun{Scenario: sc.ID, Repeat: repeat}
+	if o.Voice != nil {
+		rec.VoiceModel = o.VoiceModel // the arm's label, even on a failed setup
+	}
 	rec.Session = fmt.Sprintf("sdbench-%s", randHex(3))
 	logf := func(format string, a ...any) {
 		if o.Log != nil {
@@ -117,7 +120,6 @@ func Run(ctx context.Context, sc Scenario, o Options, repeat int) (rec Record) {
 		}
 		cl = vc
 		rec.VoiceMode = true
-		rec.VoiceModel = o.VoiceModel
 		defer vc.close()
 	}
 	// Let the announcements of what the daemon found at start arrive, as

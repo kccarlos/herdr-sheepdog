@@ -294,3 +294,13 @@ func TestRejudgeSegmentsTier3(t *testing.T) {
 		t.Fatalf("segments %v", kinds)
 	}
 }
+
+// A voice run carries its Live model even when it never started.
+func TestRunRecordsVoiceModelOnFailure(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	rec := Run(ctx, Scenario{ID: "s"}, Options{Ports: make(chan int), Voice: &VoiceOptions{}, VoiceModel: "gemini-4-live"}, 1)
+	if rec.VoiceModel != "gemini-4-live" || rec.Status != eval.RunNotRun {
+		t.Fatalf("record %+v", rec)
+	}
+}
