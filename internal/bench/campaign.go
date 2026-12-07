@@ -16,6 +16,10 @@ type CampaignOptions struct {
 	// len(Ports) conversations at once (default DefaultPorts).
 	Ports  []int
 	Repeat int
+	// RepeatStart is the first repeat's index (default 1): repeats run
+	// RepeatStart … RepeatStart+Repeat-1, and the seeds follow the index,
+	// so one block of an A/B is the same index on every arm.
+	RepeatStart int
 	// BudgetUSD stops starting runs once the estimated spend reaches it
 	// (0: no limit); runs not started are not_run.
 	BudgetUSD float64
@@ -31,6 +35,7 @@ func RunCampaign(ctx context.Context, scs []Scenario, o CampaignOptions) ([]Run,
 		ports = DefaultPorts
 	}
 	repeat := max(o.Repeat, 1)
+	first := max(o.RepeatStart, 1)
 	type job struct {
 		sc     Scenario
 		repeat int
@@ -73,7 +78,7 @@ func RunCampaign(ctx context.Context, scs []Scenario, o CampaignOptions) ([]Run,
 	}
 	// Repeats interleave (every scenario once, then again), so a budget
 	// stop leaves whole passes rather than whole scenarios unrun.
-	for rep := 1; rep <= repeat; rep++ {
+	for rep := first; rep < first+repeat; rep++ {
 		for _, sc := range scs {
 			jobs <- job{sc: sc, repeat: rep}
 		}

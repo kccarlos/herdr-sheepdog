@@ -11,16 +11,16 @@ robustness problems before the user does.
 | Tier | What talks to what | Where |
 |---|---|---|
 | 1 | an LLM user types to the real supervisor and orchestrator (no voice model) over the eval sim's scripted mock herdr | `sheepdog eval sim`, `internal/eval` |
-| 2 | **synthetic speech → phone emulator → scratch daemon with the real voice model (Gemini Live on Vertex) and the real orchestrator (DeepSeek, failover to Vertex) → mock herdr scripted from the same sim worlds** | `sheepdog bench`, `internal/bench` (this page) |
+| 2 | **synthetic speech → phone emulator → scratch daemon with the real voice model (Gemini Live on AI Studio or Vertex) and the real orchestrator (DeepSeek by default) → mock herdr scripted from the same sim worlds** | `sheepdog bench`, `internal/bench` (this page) |
 | 3 | the real daemon against real herdr workers (Claude Code, Codex); the user types by default, or with `--voice` speaks through the same phone emulator | `sheepdog bench run --tier 3`, `internal/bench/tier3` |
 
 ## How a tier-2 run works
 
 ```text
- LLM user (Vertex flash-lite)          judge (Claude Sonnet via claude -p, after the call)
+ LLM user (flash-lite)                 judge (Claude Sonnet via claude -p, after the call)
    │ text                 ▲ heard text                     ▲ transcript as heard + facts
    ▼                      │                                │
- Gemini TTS (Vertex) ──► phone emulator ──/ws──► scratch daemon (in process, :7790-7792)
+ Gemini TTS ─────────► phone emulator ──/ws──► scratch daemon (in process, :7790-7792)
    voice, style,          iOS capture gate,        Gemini Live ◄─► supervisor ◄─► orch.
    disfluencies           jitter buffer,                              │        (DeepSeek ─► fault proxy)
                           playback reports,                           ▼
@@ -31,10 +31,15 @@ robustness problems before the user does.
 1. A scratch daemon starts **in process** on its worker's port (7790,
    7791 or 7792 — never 7777) with its own data directory and state
    file under the scratch directory, loopback only, no token, no APNs
-   key (it can never notify the user's phone), the AI Studio key pool
-   dropped (the free-tier orchestrator provider is never a failover target),
-   voice on (Gemini Live, `gemini.backend` from the user's config), orchestrator
-   `deepseek-flash` with the Vertex provider registered for failover,
+   key (it can never notify the user's phone), voice on (Gemini Live:
+   `gemini.backend` and `gemini.model` from the user's config, or
+   `--voice-backend aistudio|vertex` and `--voice-model ID`). The user's
+   own AI Studio key pool never reaches it: a vertex voice drops it, an
+   aistudio voice replaces it with `BENCH_GEMINI_API_KEY` (and that key
+   also registers the `gemini` orchestrator provider as a failover
+   target). The orchestrator is `--brain-provider` / `--brain-model`
+   (default `deepseek-flash`) with every other provider that has a key
+   registered for failover,
    and `--cli=off` semantics: run_cli and investigations answer from the
    scenario's scripted findings (`app.Options.Querier`), never from a
    real coding agent.
@@ -98,8 +103,10 @@ ground truth over two runs, `length_fits` 0.70–1.00; Flash-Lite 0.65 /
   `--judge-model ID` on every command above; `SHEEPDOG_JUDGE=vertex` (or
   `vertex:gemini-3.5-flash`, `claude:opus`) sets the default for all of
   them. `--judge vertex` is Flash-Lite (`gemini-3.1-flash-lite`, about
-  $0.03 per tier-1 run), still selectable. The simulated user stays
-  on Vertex Flash-Lite either way.
+  $0.03 per tier-1 run), still selectable. The simulated user is
+  Flash-Lite either way: `--simuser aistudio` (Google AI Studio,
+  `BENCH_GEMINI_API_KEY`) or `vertex`; the default is aistudio when
+  that key is set and the Vertex keys are not.
 - **Rejudging without rerunning**: `sheepdog bench rejudge --from DIR`
   asks every judge item of a finished tier-2 campaign (`runs/`) or
   tier-1 result (`report.json`) again with the current rubric and judge,
@@ -110,7 +117,12 @@ ground truth over two runs, `length_fits` 0.70–1.00; Flash-Lite 0.65 /
   northstar` as usual. Tier-1 records keep the judge's facts from
   2026-10-06 on; older ones get them rebuilt from the scenario and the
   recorded timeline (`eval.ReplayFacts`: the end screens are replayed,
-  the prompt echoes are not).
+  the prompt echoes are not). On a tier-3 output dir (`tier3.json`) it
+  adds segment verdicts only (`--files` names the tier-3 scenarios):
+  tier-3 scenarios have no agenda tags, so each user line opens a
+  segment; the run-level verdicts are kept, `segment_judge` marks a
+  judged run, and records from before the judge's facts were kept are
+  skipped.
 - **Segment-level judging** (workday scenarios, `eval.JudgeSegments`):
   a 15–30-minute session judged as one verdict fails for one slip
   anywhere, so the transcript is also cut into segments — one per agenda
@@ -191,8 +203,12 @@ rec := c.Close()                                 // voiceclient.Recording
 
 ## Speech (`internal/bench/speech`)
 
-Gemini TTS on Vertex AI through the genai SDK with the project's API key
-(location global). Checked live 2026-10-03: `gemini-2.5-flash-tts` (the
+Gemini TTS through the genai SDK, on Google AI Studio or Vertex AI
+(`--tts-backend aistudio|vertex`; the default is aistudio when
+`BENCH_GEMINI_API_KEY` is set and the Vertex keys are not). On AI Studio
+the default is `gemini-3.8-flash-tts` with `gemini-2.5-flash-preview-tts`
+as the retry model. On Vertex (the project's API key, location global),
+checked live 2026-10-03: `gemini-2.5-flash-tts` (the
 default), `gemini-2.5-pro-tts`, `gemini-2.5-flash-preview-tts`,
 `gemini-2.5-flash-lite-preview-tts` and `gemini-3.1-flash-tts-preview`
 answer with 24 kHz L16; `gemini-3.1-flash-tts` and `gemini-3.5-flash-tts`
@@ -516,11 +532,14 @@ sheepdog bench northstar --from /tmp/arm-a --vs /tmp/arm-b
 ```
 
 `bench run` flags: `--scenarios`, `--filter` (ids or categories),
-`--repeat`, `--budget-usd` (no new run once the estimate reaches it; the
+`--repeat`, `--repeat-start N` (the first repeat's index; seeds follow
+it, so one block of an A/B is the same N on every arm), `--voice-backend`
+/ `--voice-model` / `--brain-provider` / `--brain-model` (see step 1
+above), `--budget-usd` (no new run once the estimate reaches it; the
 rest are not_run), `--ports` / `--parallel` (≤ 3), `--simuser` /
 `--judge` (`claude` default, `vertex`, `ollama`, `fake`; see "The
 judge") with `--simuser-model` / `--judge-model`, `--save-audio DIR` (WAV of both directions per run,
-keep it outside the repo), `--scratch`, `--cache-dir`, `--tts-model`,
+keep it outside the repo), `--scratch`, `--cache-dir`, `--tts-backend`, `--tts-model`,
 `--say` (no Gemini TTS), `--prompts-dir DIR` (the scratch daemons'
 `prompts.dir`: override `assistant.md` and `svp/` files there are the
 prompt arm of an A/B; both arms then run the same binary; see
@@ -566,9 +585,18 @@ sheepdog bench run --tier 3 --voice --root /tmp/t3 --filter t3-smoke-status \
   --ports 7795,7796 --out /tmp/t3-out
 ```
 
-- The scratch daemon runs `--voice=gemini` (Gemini Live on Vertex, the
-  scratch config's `gemini.backend`), without `--heard-echo`. It still
-  gets only the Vertex and DeepSeek keys from `--env-file`.
+- The scratch daemon runs `--voice=gemini` without `--heard-echo`. Its
+  generated config follows `--voice-backend aistudio|vertex` and
+  `--voice-model ID` (`[gemini]`) and `--brain-provider deepseek|vertex`
+  and `--brain-model ID` (`[brain]`). The voice (and `--simuser`,
+  `--tts-backend`) default to aistudio when `BENCH_GEMINI_API_KEY` is set
+  and the Vertex keys are not, the orchestrator to deepseek when the
+  Vertex keys are not set (vertex otherwise, as before). It gets only the Vertex and
+  DeepSeek keys from `--env-file`, plus `GEMINI_API_KEY` set from
+  `BENCH_GEMINI_API_KEY` with an aistudio voice (the user's own
+  `GEMINI_API_KEY*` never pass). The report setup and each record
+  (`voice_model`) name the voice model. `--repeat-start N` works as in
+  tier 2.
 - The user's lines (the opening, then the LLM simulated user's turns) are
   rendered by the tier-2 TTS (`--tts-model`, `--cache-dir`, `--say`, the
   same cache) and played into `/ws` by `internal/bench/voiceclient`: the

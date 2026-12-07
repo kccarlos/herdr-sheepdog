@@ -117,6 +117,7 @@ func Run(ctx context.Context, sc Scenario, o Options, repeat int) (rec Record) {
 		}
 		cl = vc
 		rec.VoiceMode = true
+		rec.VoiceModel = o.VoiceModel
 		defer vc.close()
 	}
 	// Let the announcements of what the daemon found at start arrive, as
@@ -289,6 +290,7 @@ loop:
 	cfails = append(cfails, voiceFails...)
 	rec.Checks = append(rec.Checks, checks...)
 	facts := w.facts(initial, final, roster)
+	rec.Facts = facts // for bench rejudge (segments)
 	if rec.EndReason != eval.EndError {
 		for i, v := range eval.JudgeAll(ctx, judge, criteria, eval.RenderTranscript(convo), facts, true) {
 			rec.Verdicts = append(rec.Verdicts, eval.NamedVerdict{Name: names[i], Verdict: v})
@@ -353,7 +355,8 @@ func Campaign(ctx context.Context, scs []Scenario, o Options, repeat, parallel i
 		i  int
 	}
 	var jobs []job
-	for r := 1; r <= max(repeat, 1); r++ {
+	first := max(o.RepeatStart, 1)
+	for r := first; r < first+max(repeat, 1); r++ {
 		for _, sc := range scs {
 			jobs = append(jobs, job{sc, r, len(jobs)})
 		}
@@ -390,4 +393,20 @@ func Campaign(ctx context.Context, scs []Scenario, o Options, repeat, parallel i
 	}
 	wg.Wait()
 	return out, meter
+}
+
+// RejudgeSegments scores a recorded run per segment (eval.JudgeSegments:
+// tier-3 scenarios carry no agenda tags, so each user line opens one)
+// and replaces its segment verdicts; the run-level verdicts and the
+// status are untouched. Runs without a call or facts are left alone.
+func RejudgeSegments(ctx context.Context, j eval.Judge, sc Scenario, r *Record) error {
+	if r.Status == eval.RunNotRun || r.EndReason == eval.EndError || r.Facts == "" || len(r.Transcript) == 0 {
+		return nil
+	}
+	segs, err := eval.JudgeSegments(ctx, j, sc.Sim(), r.Transcript, r.Facts, eval.SegmentOptions{Actions: eval.CallActions(r.Actions, nil), Parallel: 4})
+	if err != nil {
+		return fmt.Errorf("%s r%d: %w", r.Scenario, r.Repeat, err)
+	}
+	r.Segments = segs
+	return nil
 }

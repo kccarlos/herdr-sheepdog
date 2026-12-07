@@ -118,3 +118,30 @@ func TestCostPricesCacheReads(t *testing.T) {
 		t.Errorf("stepUsage = %+v", got)
 	}
 }
+
+// The Gemini 4 Live study's models are priced (not UnknownPrice).
+func TestPricesAIStudioStudyModels(t *testing.T) {
+	for model, want := range map[string]Price{
+		"gemini-4-live":        {In: 3.00, Out: 12.00},
+		"gemini-3.8-live":      {In: 3.00, Out: 12.00},
+		"gemini-3.8-flash-tts": {In: 0.50, Out: 9.00},
+	} {
+		if got, ok := Prices[model]; !ok || got != want {
+			t.Errorf("Prices[%q] = %+v (%v), want %+v", model, got, ok, want)
+		}
+	}
+}
+
+// The aistudio backend needs its key and defaults to Flash-Lite; no call
+// is made.
+func TestNewBackendAIStudio(t *testing.T) {
+	if _, _, err := NewBackend(BackendOptions{Kind: BackendAIStudio}, nil); err == nil || !strings.Contains(err.Error(), "BENCH_GEMINI_API_KEY") {
+		t.Errorf("no key: err = %v", err)
+	}
+	for _, tc := range []struct{ model, want string }{{"", DefaultVertexModel}, {"gemini-3.5-flash-lite", "gemini-3.5-flash-lite"}} {
+		m, id, err := NewBackend(BackendOptions{Kind: BackendAIStudio, Model: tc.model, GeminiAPIKey: "test-key"}, nil)
+		if err != nil || m == nil || id != tc.want {
+			t.Errorf("model %q: (%v, %q, %v), want id %q", tc.model, m, id, err, tc.want)
+		}
+	}
+}
