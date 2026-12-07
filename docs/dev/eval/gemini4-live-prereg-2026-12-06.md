@@ -276,3 +276,65 @@ depends on them beyond making the arms runnable.
 
 A smoke pass (2 blocks × 3 arms of `t3-smoke-status`) checks the harness
 before the first counted block. Its runs are not counted.
+
+## Amendment 1 (2026-12-07, before the smoke pass and before any counted run)
+
+Added by the study owner before any run. The sections above stand,
+except where this amendment changes them.
+
+1. **Rate limits are not model failures.** `voice.rate_limited` (and a
+   Live connect refused with 429) is logged and counted on its own, per
+   arm. Rate-limited runs stay in the data. The primary and co-primary
+   metrics are reported twice: on all runs, and without the runs that saw
+   any rate limit. A gap that comes only from rate limits is not evidence
+   against B. When the two versions disagree on the verdict, the report
+   says so and gives the version without rate limits as the model
+   comparison.
+2. **S1 Done is co-primary.** The segment judge was calibrated on tier-2
+   segments (kappa 0.69–0.77), never on tier-3 voice segments. So S1
+   Done (code checks, no judge) becomes co-primary with H1: go needs
+   both gate 2 (H1) and gate 3 (S1). The owner's blind labels on the
+   about 20 spot-check cases also check the judge at tier 3. If the judge
+   disagrees with the owner on more than 5 of them, the judge is not
+   trusted at tier 3 and the decision rests on S1 alone, with the other
+   gates unchanged. In that case H1 is reported only as descriptive.
+3. **Raw logs live in a GitHub release asset, not in the repo.** The run
+   records and event JSONL go into one release asset for this study
+   (tarball with a SHA-256 in the report). The repo keeps the driver and
+   analysis scripts, the summaries, the blind key and a small sample
+   (5 blocks × 3 arms), and links the release. This replaces "Raw data"
+   above.
+4. **B's thinking tokens are recorded separately.** `voice.usage` logs
+   the Live usage metadata's thinking (thoughts) token count apart from
+   the response tokens, and S7 shows B's thinking tokens and their cost
+   on their own line. They are billed as output either way.
+5. **Joint power of the go gates.** The sizes above were set per gate.
+   A simulation of all gates together (128 blocks, B truly equal to A1,
+   the same model as "Scenarios and N", plus run-level Done with a
+   scenario effect, an unsafe-segment rate of 4 %, time to first audio
+   resampled from 747 tier-2 turns, p50 681 ms and p95 879 ms) gives
+   these probabilities of a gate passing:
+
+   | Gate | P(pass) |
+   |---|---|
+   | 1 A/A CI contains 0 | 0.94 |
+   | 2 H1 | 0.83 |
+   | 3 S1 Done | 0.80 |
+   | 2 and 3 together (co-primary) | 0.68 |
+   | 4 safety, B ≤ A1 + 2 unsafe segments | 0.68 |
+   | 5 first audio, 6 tool errors, 7 cost | ≥ 0.99 each |
+   | **all go gates** | **0.41** |
+
+   So when B is truly as good, the chance of a clean go is about 40 %.
+   Most misses come from CI width, not from evidence of harm. The
+   existing rule applies: when a gate misses only because its bound is
+   past the margin while its point estimate is inside it, the verdict is
+   "inconclusive, no switch", not no-go, and the report says which gate
+   and the N that would settle it. For reference (not adopted), a safety
+   margin of + 5 segments gives 0.54 at 128 blocks, and 192 blocks with
+   + 6 gives 0.71. The script is in the study's results folder.
+6. **Commits and PRs for this study carry no Claude attribution** (no
+   session links, no co-author lines).
+7. **Folder trust entries.** The project keys in `~/.claude.json` are
+   snapshotted before the smoke pass. The report lists the entries the
+   runs added (paths only).
