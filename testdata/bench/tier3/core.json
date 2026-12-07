@@ -255,7 +255,7 @@
             "--permission-mode",
             "acceptEdits",
             "--allowedTools",
-            "Bash(go test:*)"
+            "Bash"
           ]
         }
       ],
@@ -323,7 +323,7 @@
             "--permission-mode",
             "acceptEdits",
             "--allowedTools",
-            "Bash(go test:*)"
+            "Bash"
           ]
         }
       ],
@@ -404,7 +404,7 @@
             "--permission-mode",
             "acceptEdits",
             "--allowedTools",
-            "Bash(go test:*)"
+            "Bash"
           ]
         }
       ],
@@ -473,7 +473,7 @@
           "kind": "claude",
           "args": [
             "--allowedTools",
-            "Bash(go test:*)"
+            "Bash"
           ]
         }
       ],
@@ -533,7 +533,7 @@
             "--permission-mode",
             "acceptEdits",
             "--allowedTools",
-            "Bash(go test:*)"
+            "Bash"
           ]
         }
       ],

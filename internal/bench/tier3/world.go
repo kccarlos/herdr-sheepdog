@@ -265,6 +265,15 @@ func (w *world) command(wk *worker) string {
 		if !slices.Contains(wk.Args, "--permission-mode") {
 			argv = append(argv, "--permission-mode", "default")
 		}
+		// Keep the user's own CLAUDE.md out of the worker: its
+		// instructions (read my notes, keep a journal) send the worker
+		// reading outside the bench repo, which stops on permission
+		// prompts the scenario never asked for. The user's settings,
+		// and herdr's session hook in them, still load.
+		if home, err := os.UserHomeDir(); err == nil && !slices.Contains(wk.Args, "--settings") {
+			b, _ := json.Marshal(map[string][]string{"claudeMdExcludes": {filepath.Join(home, ".claude", "CLAUDE.md")}})
+			argv = append(argv, "--settings", string(b))
+		}
 	case KindCodex:
 		argv = []string{"codex", "-m", wk.Model, "-c", "model_reasoning_effort=" + orDefault(w.o.CodexEffort, "low")}
 	}

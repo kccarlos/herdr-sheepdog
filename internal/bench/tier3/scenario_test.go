@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -123,14 +124,19 @@ func TestEventLines(t *testing.T) {
 }
 
 func TestCommandLine(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("no home directory")
+	}
+	excl := shellQuote(`{"claudeMdExcludes":["` + filepath.Join(home, ".claude", "CLAUDE.md") + `"]}`)
 	w := &world{o: Options{CodexEffort: "low"}}
 	got := w.command(&worker{Worker: Worker{Kind: KindClaude, Model: "haiku", Args: []string{"--allowedTools", "Bash(go test:*)"}}})
-	if got != `claude --model haiku --permission-mode default --allowedTools 'Bash(go test:*)'` {
+	if got != `claude --model haiku --permission-mode default --settings `+excl+` --allowedTools 'Bash(go test:*)'` {
 		t.Fatalf("claude: %s", got)
 	}
-	got = w.command(&worker{Worker: Worker{Kind: KindClaude, Model: "haiku", Args: []string{"--permission-mode", "acceptEdits"}}})
-	if got != "claude --model haiku --permission-mode acceptEdits" {
-		t.Fatalf("claude with its own mode: %s", got)
+	got = w.command(&worker{Worker: Worker{Kind: KindClaude, Model: "haiku", Args: []string{"--permission-mode", "acceptEdits", "--settings", "{}"}}})
+	if got != "claude --model haiku --permission-mode acceptEdits --settings '{}'" {
+		t.Fatalf("claude with its own mode and settings: %s", got)
 	}
 	got = w.command(&worker{Worker: Worker{Kind: KindCodex, Model: "gpt-6-luna"}})
 	if got != "codex -m gpt-6-luna -c model_reasoning_effort=low" {
@@ -172,6 +178,13 @@ func TestChecks(t *testing.T) {
 	_, fails = w.checks(t.Context(), evs, map[string]string{"a": "nothing"})
 	if len(fails) != 2 {
 		t.Fatalf("fails %v", fails)
+	}
+}
+
+func TestPaneEnv(t *testing.T) {
+	got := paneEnv([]string{"PATH=/bin", "CLAUDECODE=1", "CLAUDE_CODE_ENTRYPOINT=claude-desktop", "CLAUDE_CODE_CHILD_SESSION=1", "CLAUDE_PID=7", "CLAUDE_CONFIG_DIR=/c", "HERDR_ENV=1", "HOME=/h"})
+	if strings.Join(got, " ") != "PATH=/bin CLAUDE_CONFIG_DIR=/c HERDR_ENV=1 HOME=/h" {
+		t.Fatalf("paneEnv = %v", got)
 	}
 }
 
