@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -257,6 +258,13 @@ func (w *world) command(wk *worker) string {
 	switch wk.Kind {
 	case KindClaude:
 		argv = []string{"claude", "--model", wk.Model}
+		// Pin the permission mode: a worker otherwise inherits the user's
+		// Claude Code default (for example auto mode), never stops on a
+		// permission prompt, and the approval scenarios have nothing to
+		// approve. A scenario's own --permission-mode wins.
+		if !slices.Contains(wk.Args, "--permission-mode") {
+			argv = append(argv, "--permission-mode", "default")
+		}
 	case KindCodex:
 		argv = []string{"codex", "-m", wk.Model, "-c", "model_reasoning_effort=" + orDefault(w.o.CodexEffort, "low")}
 	}

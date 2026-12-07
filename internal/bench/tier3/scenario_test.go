@@ -125,8 +125,12 @@ func TestEventLines(t *testing.T) {
 func TestCommandLine(t *testing.T) {
 	w := &world{o: Options{CodexEffort: "low"}}
 	got := w.command(&worker{Worker: Worker{Kind: KindClaude, Model: "haiku", Args: []string{"--allowedTools", "Bash(go test:*)"}}})
-	if got != `claude --model haiku --allowedTools 'Bash(go test:*)'` {
+	if got != `claude --model haiku --permission-mode default --allowedTools 'Bash(go test:*)'` {
 		t.Fatalf("claude: %s", got)
+	}
+	got = w.command(&worker{Worker: Worker{Kind: KindClaude, Model: "haiku", Args: []string{"--permission-mode", "acceptEdits"}}})
+	if got != "claude --model haiku --permission-mode acceptEdits" {
+		t.Fatalf("claude with its own mode: %s", got)
 	}
 	got = w.command(&worker{Worker: Worker{Kind: KindCodex, Model: "gpt-6-luna"}})
 	if got != "codex -m gpt-6-luna -c model_reasoning_effort=low" {
