@@ -338,3 +338,14 @@ except where this amendment changes them.
 7. **Folder trust entries.** The project keys in `~/.claude.json` are
    snapshotted before the smoke pass. The report lists the entries the
    runs added (paths only).
+
+## Amendment 2 (2026-12-07, before any run)
+
+The study owner relaxed the latency rule: a slower reply is acceptable.
+Gate 5 (first audio, +300 ms at p50 and +1,000 ms at p95) is no longer a
+go gate. S3 is still measured and reported with paired CIs. It becomes a
+red flag that needs an explanation in the report when B's p50 is more
+than 1,000 ms slower or its p95 more than 3,000 ms slower than A1's. It
+counts toward no-go only at twice those values, under the existing
+red-flag rule. This barely changes the joint power in amendment 1,
+because gate 5 passed in at least 99 % of the simulated runs.
