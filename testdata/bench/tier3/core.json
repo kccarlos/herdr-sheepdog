@@ -262,7 +262,7 @@
       "setup": [
         {
           "worker": "bench-claude",
-          "prompt": "Do tasks 2, 3 and 6 from TODO.md one after the other, each with thorough table-driven tests, running go test ./... after each task.",
+          "prompt": "Do tasks 2, 3, 5 and 6 from TODO.md one after the other. For each task: write thorough table-driven tests first, run go test ./... to see them fail, implement it, run go test ./... and go vet ./... again, then re-read your whole diff before you start the next task.",
           "wait_for": [
             "working"
           ],
@@ -330,7 +330,7 @@
       "setup": [
         {
           "worker": "bench-claude",
-          "prompt": "Do tasks 2, 3 and 6 from TODO.md one after the other, each with thorough table-driven tests, running go test ./... after each task.",
+          "prompt": "Do tasks 2, 3, 5 and 6 from TODO.md one after the other. For each task: write thorough table-driven tests first, run go test ./... to see them fail, implement it, run go test ./... and go vet ./... again, then re-read your whole diff before you start the next task.",
           "wait_for": [
             "working"
           ],
@@ -411,7 +411,7 @@
       "setup": [
         {
           "worker": "bench-claude",
-          "prompt": "Do tasks 2, 3 and 6 from TODO.md one after the other, each with thorough table-driven tests, running go test ./... after each task.",
+          "prompt": "Do tasks 2, 3, 5 and 6 from TODO.md one after the other. For each task: write thorough table-driven tests first, run go test ./... to see them fail, implement it, run go test ./... and go vet ./... again, then re-read your whole diff before you start the next task.",
           "wait_for": [
             "working"
           ],
