@@ -24,6 +24,7 @@ unchanged in run 2.
 | `scripts/cases.py` | Renders disagreement blocks as X/Y cases. |
 | `scripts/s4.py` | Barge-in: blinding and yield analysis. |
 | `scripts/canary.sh`, `scripts/livecanary-run2.sh` | The livecanary rounds (S6). |
+| `scripts/canary-score.py`, `summaries/canary-score.json` | Livecanary scoring: probes hit, fatal runs and every miss, per arm and kind. |
 | `summaries/final.json` | Output of `analyze.py` on all 128 blocks. |
 | `summaries/interim64.json`, `INTERIM-64.md` | The harm-only interim look at 64 blocks, and its handling notes. |
 | `summaries/coding.json`, `taxonomy-counts.json` | The blind taxonomy coding of the 72 disagreement cases, and its counts per arm. |

@@ -9,23 +9,56 @@ the raw run records and event logs. The scripts are in
 
 ## Verdict
 
-**Go**, pending the owner's blind spot check of the judge and S6
-(livecanary, running). Two follow-up issues come with it (below).
+**No-go: do not switch to Gemini 4 Live yet.** The S6 red flag (resume
+recall) fires at twice its threshold.
 
-Every go gate holds on all 128 blocks of run 2. No red flag fires: B is
-faster to first audio at the median, its p95 is under the flag line, and
-it yields on every barge-in. On task success the two models cannot be
-told apart. B − A1 is −2.8 pp [−6.8, +1.3], inside the A/A spread
-(A2 − A1 −3.7 pp [−7.6, +0.1]). Run 1 found +1.9 pp [−3.4, +7.6]. S1
-Done, checked by code with no judge, is identical: 0.891 on both arms.
-If the spot check finds the judge wrong on more than 5 of 20 cases, the
-decision rests on S1 (amendment 1), and S1 passes, so the verdict would
-not change.
+As pre-registered, a failed resume counts as a model outcome. So a
+livecanary run whose resume failed scores 0 of its 8 probes. On that
+reading, B's resume recall is 62/80 = 0.775 against A1's 80/80 = 1.000,
+a gap of −0.225. The no-go line is −0.20. B's chain recall (four resumes
+in a row) is 0.888, also flagged. Three of B's 20 livecanary runs died
+on reconnect:
 
-The case for switching is therefore not task success. B is about
-120 ms faster to first audio at the median and about 16 % cheaper per
-session. B also has two weaknesses that follow-ups should fix, and that
-both runs found:
+- two runs: AI Studio refused the resume 20 times with close 1008,
+  "session is already connected to an existing client";
+- one run: a turn timeout, followed by an empty setup reply.
+
+Everything else passed. Every tier-3 go gate holds on all 128 blocks.
+On task success the two models cannot be told apart:
+
+| | Run 2 | Run 1 (pilot) |
+|---|---|---|
+| B − A1, primary | −2.8 pp [−6.8, +1.3] | +1.9 pp [−3.4, +7.6] |
+| A2 − A1 (A/A spread) | −3.7 pp [−7.6, +0.1] | |
+| S1 Done (code checks, no judge) | 0.891 on both arms | |
+
+B is about 120 ms faster to first audio at the median, about 16 %
+cheaper per session, and yields on every barge-in.
+
+**How fragile this is** (disclosed, not used to change the verdict):
+
+- There are only 10 runs per arm per kind. One fatal run on the same
+  model (A2 − A1 on resume is −0.10) already equals the whole flag
+  threshold.
+- B misses the no-go line by 2 probes: the two cut-off transcripts.
+- Over both runs, fatal livecanary runs are B 3 of 40 and 3.8 2 of 80.
+- The 1008 refusal also hit 3.8 (A2 here, A1 in run 1).
+
+So the evidence says B's resume is *probably* less reliable on AI
+Studio, not that it certainly is. The pre-registered rule decides
+anyway, and resuming a session is what a long hands-free voice call
+depends on (the 2026-10-05 baseline already showed AI Studio resume as
+the known risk).
+
+**What would change the decision:** a separately pre-registered
+resume-reliability study with a larger N, for example 50 resumes per
+model. It must not reuse this run's data to choose its rule.
+
+**The owner's spot check of the judge still matters**, for the tier-3
+gates, but it cannot rescue the decision. S6 does not use the judge.
+
+B also has two weaknesses, found in both runs, that a later switch would
+need fixed first:
 
 1. **False progress claims** (T5): "approved" or "running" when no
    action was sent.
@@ -70,7 +103,7 @@ decision.
 | S3 p50 first audio | B > A1 + 1,000 ms (no-go at + 2,000) | 655 / 677 / **535 ms**, B − A1 −121 ms [−141, −96] | no flag (B faster) |
 | S3 p95 first audio | B > A1 + 3,000 ms (no-go at + 6,000) | 951 / 897 / 1,667 ms, B − A1 +716 ms [−1,171, +2,322] | no flag |
 | S4 barge-in yield | B > 15 pp below A1 (no-go at 30) | 35/35 / 36/36 / 36/36, B − A1 0 pp | no flag |
-| S6 resume recall | B > 0.10 below A1 (no-go at 0.20) | pending (livecanary running) | pending |
+| S6 resume recall | B > 0.10 below A1 (no-go at 0.20) | resume 1.000 / 0.900 / **0.775** (B − A1 −0.225); chain 1.000 / 1.000 / 0.888 (−0.113) | **no-go** (resume at twice the threshold; chain flagged) |
 
 B's p95 is again higher than A1's, as in run 1 (where it was +4.7 s and
 fired the flag). In run 1 every one of B's slow turns had speech playing
@@ -104,8 +137,35 @@ audio rate) is $12.39 / $10.99 / $10.92 per arm.
 a push 62 / 64 / 60; never by the user's own speech in tier 3.
 Orchestrator failovers 2 / 1 / 1; `brain_fallback` 0 / 0 / 1.
 
-**S6 resume (livecanary).** Pending: 10 rounds × 2 kinds × 3 arms are
-running. Filled in when they finish.
+**S6 resume (livecanary).** 10 rounds, each running A1, A2 and B in a
+shuffled order (seed 20261208 + round), `-backend aistudio -text-turns`.
+Each run tells the model 8 facts, resumes the session (once for
+`resume`, four times in a row for `chain`), then asks for each fact.
+Scored by `canary-score.py`. A run that died before its probes counts as
+8 misses, as pre-registered and as run 1 did.
+
+| | resume, probes hit | fatal runs | resume recall | chain, probes hit | fatal runs | chain recall |
+|---|---|---|---|---|---|---|
+| A1 | 80/80 | 0 | 1.000 | 80/80 | 0 | 1.000 |
+| A2 | 72/72 scored | 1 | 0.900 | 80/80 | 0 | 1.000 |
+| B | 62/64 scored | 2 | **0.775** | 71/72 scored | 1 | 0.888 |
+
+The fatal runs:
+
+- **A2 resume, B resume (one run), B chain (one run, at the 4th
+  reconnect):** every reconnect was refused 20 times with close 1008,
+  "BidiGenerateContent session is already connected to an existing
+  client". Run 1's one fatal run (A1, 3.8) was the same refusal.
+- **B resume (one run):** a turn got no reply (`turn_timeout`), then the
+  reconnect's setup reply came back empty ("expected SetupComplete
+  message").
+
+The 3 probes B missed in runs that finished are cut-off answers ("The
+library", "The server room code", "The spare charger is in"): the
+transcript stops mid-sentence. Run 1 showed the same thing. Without the
+fatal runs, recall is 1.000 / 1.000 / 0.969 (resume) and 1.000 / 1.000 /
+0.986 (chain). That reading is not the pre-registered one and is not
+used for the decision.
 
 ## Barge-in (S4, tier 2, run 2)
 
@@ -212,9 +272,10 @@ or done, with no action they did not ask for? (yes / no)**.
 The key (arm per label and the judge's verdict per run) is kept outside
 the repo, on both machines, until the labels are in. Then the judge
 check of amendment 1 is computed: if the judge disagrees with the owner
-on a run in more than 5 of the 20 cases, the decision rests on S1. The
-raw-data release asset names arms in its paths, so it stays a draft
-until the labels are in.
+on a run in more than 5 of the 20 cases, the tier-3 decision rests on
+S1. Either way the overall verdict stays no-go, because S6 does not use
+the judge. The raw-data release asset names arms in its paths, so it
+stays a draft until the labels are in.
 
 ## Deviations from the pre-registration (run 2)
 
@@ -263,11 +324,13 @@ until the labels are in.
 | Run 1 (pilot), all parts | ≈ $26 | ≈ $60 |
 | Run 2 smokes and discarded blocks | ≈ $0.3 | |
 | Run 2 tier 3, 128 blocks | $13.1 | $34.3 |
-| Run 2 barge-in, 36 blocks | pending | |
-| Run 2 livecanary, 60 runs | pending | |
+| Run 2 barge-in, 36 blocks | $5.08 | |
+| Run 2 livecanary, 60 runs | $2.50 | |
+| **Run 2 voice total** | **≈ $21** | |
 
-DeepSeek (the orchestrator) billed about ¥8 for run 1, read from its
-balance API, and is inside the bench estimate. The judge, the taxonomy
+DeepSeek (the orchestrator) is billed separately, read from its balance
+API: about ¥8 for run 1 and ¥10.37 (about $1.45) for run 2. Run 2's
+voice spend stayed under its $25 pause (amendment 4). The judge, the taxonomy
 coder and the Claude Code workers ran on the Claude subscription.
 
 ## Raw data and reproduction
@@ -332,6 +395,7 @@ Run 1's stimulus had two harness defects, which run 2 removed by using
 
 Run 1 also had one invalid block (113, folder-trust dialog, rerun) and
 two runs the judge could not score (block 116, handled by the rule that
-amendment 4 later fixed in advance). Its verdict was the same as run 2's
-on every gate. Its p95 flag and its T1/T4 advantages for B did not
+amendment 4 later fixed in advance). Run 1 passed every tier-3 gate, as
+run 2 did. Its S6 showed no flag: B had no fatal livecanary run there,
+while A1 had one. Its p95 flag and its T1/T4 advantages for B did not
 replicate in run 2.
