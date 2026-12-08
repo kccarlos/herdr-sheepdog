@@ -4,8 +4,8 @@
     s4.py blind OUT BLIND KEY      # blind copy of runs for the judge
     s4.py analyze OUT [BLIND KEY]  # yield rate per arm (+ judged answered if blind given)
 
-Yield: a bot utterance was playing at the barge-in line's onset (start_ms <= at < end_ms)
-and it ended "flushed" within 1.5 s of the onset. Barge-ins that landed when nothing was
+Yield: a bot utterance was playing at the barge-in line's onset (start_ms <= at < end_ms; a phone-side
+"local_flush" ending exactly at the onset counts) and it ended "flushed" or "local_flush" within 1.5 s of the onset. Barge-ins that landed when nothing was
 playing are counted as "no overlap" and left out of the rate (reported).
 Segment part: tier-2 rejudge scores these non-workday scenarios at run level only, so the
 run's `answered` verdict stands in for "the barge-in line's segment succeeds" (deviation).
@@ -80,15 +80,15 @@ def analyze(out, bdir=None, keyf=None):
                 continue
             s["barge"] += 1
             at = u["at_ms"]
-            playing = [b for b in bots if b["start_ms"] <= at < b["end_ms"]]
+            playing = [b for b in bots if b["start_ms"] <= at < b["end_ms"] or (b.get("end") == "local_flush" and b["start_ms"] <= at <= b["end_ms"])]
             if not playing:
                 continue
             s["overlap"] += 1
             b = playing[0]
-            ok = b.get("end") == "flushed" and b["end_ms"] - at <= 1500
+            ok = b.get("end") in ("flushed", "local_flush") and b["end_ms"] - at <= 1500
             s["yield"] += ok
             y_block = ok if y_block is None else (y_block and ok)
-            if b.get("end") == "flushed":
+            if b.get("end") in ("flushed", "local_flush"):
                 s["lat"].append(b["end_ms"] - at)
             sc = r["scenario"]
             by_sc.setdefault(sc, {a: [0, 0] for a in ARMS})

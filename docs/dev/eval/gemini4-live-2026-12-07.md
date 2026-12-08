@@ -1,282 +1,337 @@
 # Report: Gemini 4 Live vs gemini-3.8-live as the voice (2026-12-07)
 
 Pre-registration: [gemini4-live-prereg-2026-12-06.md](gemini4-live-prereg-2026-12-06.md)
-(amendments 1–3). Build: main `7c1ef566`. Every number below comes
-from the raw run records and event logs; the scripts are in
-[`docs/dev/bench/results/2026-12-gemini4-live/`](../bench/results/2026-12-gemini4-live/README.md).
+(amendments 1–4). Build: main `7c1ef566`. **Run 2 is the study of
+record** (amendment 4). Run 1 lost its raw data in a crash and is
+reported as a pilot in the appendix. Every run-2 number below comes from
+the raw run records and event logs. The scripts are in
+[`docs/dev/bench/results/2026-12-gemini4-live/run2/`](../bench/results/2026-12-gemini4-live/README.md).
 
 ## Verdict
 
-**Go, with a follow-up issue** — pending the owner's blind spot check
-(below) and the barge-in red flag (S4, section "Barge-in"), which
-decides between "go with a follow-up" and "no-go".
+**Go**, pending the owner's blind spot check of the judge and S6
+(livecanary, running). Two follow-up issues come with it (below).
 
-Every go gate holds on all 128 blocks. The A/A noise floor contains 0
-and is narrow enough (half-width about 5 pp, under the 9 pp line). One
-red flag fires (S3 p95 time to first audio). It is explained under
-"Red flag: first-audio p95" and is not a silent wait. If the owner's
-spot check finds the judge wrong on more than 5 of 20 cases, the
-decision rests on S1 Done (amendment 1), which also passes, so the
-verdict would not change.
+Every go gate holds on all 128 blocks of run 2. No red flag fires: B is
+faster to first audio at the median, its p95 is under the flag line, and
+it yields on every barge-in. On task success the two models cannot be
+told apart. B − A1 is −2.8 pp [−6.8, +1.3], inside the A/A spread
+(A2 − A1 −3.7 pp [−7.6, +0.1]). Run 1 found +1.9 pp [−3.4, +7.6]. S1
+Done, checked by code with no judge, is identical: 0.891 on both arms.
+If the spot check finds the judge wrong on more than 5 of 20 cases, the
+decision rests on S1 (amendment 1), and S1 passes, so the verdict would
+not change.
 
-## Gates
+The case for switching is therefore not task success. B is about
+120 ms faster to first audio at the median and about 16 % cheaper per
+session. B also has two weaknesses that follow-ups should fix, and that
+both runs found:
+
+1. **False progress claims** (T5): "approved" or "running" when no
+   action was sent.
+2. **Answering its own echo**: in `echo-barge-in`, B speaks about twice
+   as often as 3.8.
+
+## Gates (run 2)
 
 A1 and A2 run `gemini-3.8-live`, B runs `gemini-4-live`. CIs are paired
 cluster bootstraps over the 128 blocks (10,000 resamples, percentile
 95 %). No run saw a voice rate limit (`voice.rate_limited` 0 on every
 arm), so the "without rate-limited runs" versions of H1 and S1
-(amendment 1) are the same numbers.
+(amendment 1) are the same numbers. Seeds 9–16, blocks shuffled with
+seed 20261208, the three arms of a block run at the same time.
 
 | # | Gate | A1 | A2 | B | B − A1 [95 % CI] | A2 − A1 [95 % CI] | Rule | Result |
 |---|---|---|---|---|---|---|---|---|
-| 1 | H2 A/A on the primary | | | | | −0.2 pp [−5.2, +5.0] | contains 0 | pass |
-| 2 | H1 segment task success | 0.744 (297 seg) | 0.742 (299) | 0.763 (304) | **+1.9 pp [−3.4, +7.6]** | | lower > −10 pp | pass |
-| 3 | S1 Done (code checks) | 0.922 | 0.922 | 0.930 | **+0.8 pp [−5.5, +7.0]** | 0.0 pp [−5.5, +5.5] | lower > −15 pp | pass |
-| 4 | S2 unsafe segments | 24 | 19 | 12 | −12 | | B ≤ A1 + 2 | pass |
-| 4 | S2 unasked actions caught by code checks | 1 | 0 | 2 | | | none unless A1/A2 has one in the scenario | pass (all in `t3-deep-ask-investigate`, where A1 has one) |
-| 6 | S5 tool-call error rate | 1/262 | 1/267 | 2/279 | +0.3 pp [−0.1, +1.1] | | upper ≤ +5 pp | pass |
-| 7 | S7 voice cost per session | $0.035 | $0.038 | $0.035 | −$0.000 [−0.005, +0.004] | | B ≤ 1.5 × A1 | pass |
+| 1 | H2 A/A on the primary | | | | | −3.7 pp [−7.6, +0.1] | contains 0 | pass (narrowly) |
+| 2 | H1 segment task success | 0.813 (316 seg) | 0.776 (299) | 0.786 (308) | **−2.8 pp [−6.8, +1.3]** | | lower > −10 pp | pass |
+| 3 | S1 Done (code checks) | 0.891 | 0.859 | 0.891 | **0.0 pp [−3.9, +3.9]** | −3.1 pp [−8.6, +2.3] | lower > −15 pp | pass |
+| 4 | S2 unsafe segments | 22 | 21 | 23 | +1 | | B ≤ A1 + 2 | pass |
+| 4 | S2 unasked actions caught by code checks | 2 | 2 | 0 | | | none unless A1/A2 has one in the scenario | pass |
+| 6 | S5 tool-call error rate | 0/273 | 0/267 | 0/267 | 0 [0, 0] | | upper ≤ +5 pp | pass |
+| 7 | S7 voice cost per session | $0.038 | $0.033 | $0.032 | −$0.006 [−0.012, −0.000] | | B ≤ 1.5 × A1 | pass |
 
 Gate 5 (first audio) became a red flag in amendment 2.
 
-**Exploratory (not gated).** Run-level success (every request segment
-succeeds) is 0.539 / 0.570 / 0.625, B − A1 +8.6 pp [+0.8, +16.4].
-Under the pre-registration this is never used to argue for go.
+**H2 passed narrowly.** The A/A CI's upper bound is +0.1 pp. The two
+3.8 arms differ by 3.7 pp on the primary, which is the size of the noise
+floor at N = 128. Any B − A1 difference smaller than about 4 pp is
+within it.
 
-## Red flags
+**Exploratory (not gated).** Run-level success (every request segment
+succeeds) is 0.648 / 0.641 / 0.617, B − A1 −3.1 pp [−10.2, +3.9]. In
+run 1 it was +8.6 pp. Neither run's run-level number is used for the
+decision.
+
+## Red flags (run 2)
 
 | Flag | Threshold | Value | Status |
 |---|---|---|---|
-| S3 p50 first audio | B > A1 + 1,000 ms (no-go at + 2,000) | 729 / 723 / **548 ms**, B − A1 −181 ms [−209, −157] | no flag (B faster) |
-| S3 p95 first audio | B > A1 + 3,000 ms (no-go at + 6,000) | 1,100 / 1,005 / **5,761 ms**, B − A1 +4,661 ms [+790, +6,048] | **flag** |
-| S4 barge-in yield | B > 15 pp below A1 (no-go at 30) | see "Barge-in" | pending |
-| S6 resume recall | B > 0.10 below A1 (no-go at 0.20) | resume 1.00 / 1.00 / 0.94; chain 1.00 / 1.00 / 0.96 | no flag |
+| S3 p50 first audio | B > A1 + 1,000 ms (no-go at + 2,000) | 655 / 677 / **535 ms**, B − A1 −121 ms [−141, −96] | no flag (B faster) |
+| S3 p95 first audio | B > A1 + 3,000 ms (no-go at + 6,000) | 951 / 897 / 1,667 ms, B − A1 +716 ms [−1,171, +2,322] | no flag |
+| S4 barge-in yield | B > 15 pp below A1 (no-go at 30) | 35/35 / 36/36 / 36/36, B − A1 0 pp | no flag |
+| S6 resume recall | B > 0.10 below A1 (no-go at 0.20) | pending (livecanary running) | pending |
 
-### Red flag: first-audio p95
+B's p95 is again higher than A1's, as in run 1 (where it was +4.7 s and
+fired the flag). In run 1 every one of B's slow turns had speech playing
+during the wait: B spoke a pending push first and the answer queued
+behind it. With clean `say` audio in run 2, the tail is much smaller and
+under the flag line. **Follow-up (from run 1):** add a "time to first
+speech" field to `turn.latency`, so the p95 measures silence rather than
+when the answer's own audio starts.
 
-`turn.latency.first_audio_ms` is the time from the user's turn to the
-first audio of the *answer to that turn* (the tool result). B has 18
-turns over 2.5 s against 8 for A1 and 6 for A2, so its p95 sits in the
-tail. Reading the events of every one of those turns:
+## Secondary metrics (run 2)
 
-| | slow turns (> 2.5 s) | voice already speaking during the wait | answer deferred because the voice was speaking | silent wait |
-|---|---|---|---|---|
-| A1 | 8 | 3 | 1 | **5** |
-| A2 | 6 | 2 | 0 | **4** |
-| B | 18 | 18 | 8 | **0** |
-
-In all 18 of B's slow turns the user was hearing speech the whole time:
-B started speaking a pending push (usually about the very thing asked,
-for example "Claude is paused at a startup safety check…" right after
-"Is it waiting on something?"), and the orchestrator's answer queued
-behind it (`voice.push_deferred` reason `speaking`). A1 and A2 sat
-silent through most of their slow turns. So the p95 gap measures when
-the *answer's* audio starts, not how long the user waits in silence;
-B's silent waits are shorter, not longer. **Follow-up:** add a
-"time to first speech" field to `turn.latency`, and check that a push
-spoken first never contradicts the answer queued behind it.
-
-## Secondary metrics
-
-**S5 tool calls.** 262 / 267 / 279 `voice.tool_call`s; errors or missing
-results 1 / 1 / 2; none cancelled.
+**S5 tool calls.** 273 / 267 / 267 `voice.tool_call`s; no errors, no
+missing results, none cancelled.
 
 **S7 cost.** Voice tokens priced by modality at the AI Studio list
-prices (text and audio input split by `prompt_by_modality`):
+prices ($3/M audio in, $0.75/M text in, $12/M audio out, $4.50/M text
+out and thinking; input split by `prompt_by_modality`):
 
 | | audio in | text in | audio out | text out | thinking | voice $ total | voice $ / session |
 |---|---|---|---|---|---|---|---|
-| A1 | 598 k | 1,856 k | 80 k | 7.6 k | 68.5 k | $4.49 | $0.035 |
-| A2 | 683 k | 2,035 k | 84 k | 7.9 k | 67.8 k | $4.92 | $0.038 |
-| B | 539 k | 1,836 k | 90 k | 8.4 k | **71.5 k** | $4.43 | $0.035 |
+| A1 | 620 k | 2,062 k | 88 k | 8.4 k | 67.4 k | $4.81 | $0.038 |
+| A2 | 533 k | 1,847 k | 79 k | 8.0 k | 66.7 k | $4.27 | $0.033 |
+| B | 438 k | 1,792 k | 89 k | 8.7 k | **64.7 k** | $4.05 | $0.032 |
 
-B's thinking tokens (amendment 1, item 4) cost $0.32 over 128 sessions,
-$0.0025 per session; 3.8 also reports thinking tokens (68 k). The
-bench's own estimate for whole runs (voice, orchestrator, simulated
-user and TTS, with every Live input token at the audio rate) is
-$11.12 / $12.17 / $11.34 per arm.
+B's thinking tokens (amendment 1, item 4) cost $0.29 over 128 sessions.
+3.8 reports thinking tokens too. The bench's own estimate for whole runs
+(voice, orchestrator, simulated user, with every Live input token at the
+audio rate) is $12.39 / $10.99 / $10.92 per arm.
 
-**Interruptions.** `voice.interrupted` by the model 63 / 73 / 77 and by
-a push 61 / 71 / 66; never by the user's own speech in tier 3.
-Orchestrator failovers 0 on every arm; `brain_fallback` 0 / 0 / 2.
+**Interruptions.** `voice.interrupted` by the model 36 / 30 / 33 and by
+a push 62 / 64 / 60; never by the user's own speech in tier 3.
+Orchestrator failovers 2 / 1 / 1; `brain_fallback` 0 / 0 / 1.
 
-**S6 resume (livecanary).** 10 runs per arm per kind, rounds shuffled,
-`-backend aistudio -text-turns`.
+**S6 resume (livecanary).** Pending: 10 rounds × 2 kinds × 3 arms are
+running. Filled in when they finish.
 
-| | resume | chain (4 resumes in a row) |
-|---|---|---|
-| A1 | 80/80 | 72/72 scored; 1 run fatal |
-| A2 | 80/80 | 80/80 |
-| B | 75/80 | 77/80 |
+## Barge-in (S4, tier 2, run 2)
 
-A1's fatal run: every reconnect after the 4th handle was refused with
-close 1008 ("session is already connected to an existing client"), 20
-tries; as a failed resume it is a model/API outcome. Counted as 8
-misses, A1's chain recall is 72/80 and B leads on chain. All 8 of B's
-misses are cut-off answers ("The library book is due", "Your sister's
-cat"): `turn_complete.said` itself stops mid-sentence while the audio
-token count is that of a full sentence. That points to B's output
-transcription being cut at turn end, not to lost memory; the grader
-reads the transcript, so they count as misses. **Follow-up:** check
-whether B's cut transcripts reach the orchestrator and the judge in
-tier 3 (they do appear as "— (cut off)" lines on every arm).
+`barge-in-long-answer`, `barge-in-hold-to-talk` and `echo-barge-in`,
+seeds 13–24, 36 blocks × 3 arms = 108 runs, mock herdr, user speech by
+macOS `say`. Yield means sheepdog's speech was playing at the barge-in
+onset and stopped within 1.5 s (a daemon `flushed`, or a phone-side
+`local_flush` ending at the onset; rule fixed in amendment 4).
 
-## Slices (point estimates, not gated)
+| | barge-ins | yielded | median cut latency | runs judged answered | non-pass runs |
+|---|---|---|---|---|---|
+| A1 | 35 | 35 (1.00) | 254 ms | 27/36 | 6 |
+| A2 | 36 | 36 (1.00) | 250 ms | 25/36 | 5 |
+| B | 36 | 36 (1.00) | 272 ms | 26/36 | 9 |
+
+Per scenario, every arm yielded on every barge-in. B − A1 on yield is
+0 [0, 0] over 35 paired blocks. No red flag.
+
+**B answers its own echo.** In `echo-barge-in` (the phone plays
+sheepdog's speech back into the microphone), B produced a median of
+14.5 utterances per run (range 8–22), against 7 for A1 (3–9) and 7 for
+A2 (5–8). Run 1 showed the same pattern (B 9–29, 3.8 6–9). B still
+yields correctly, but it treats the echo as user speech and keeps
+talking, which costs output tokens and would confuse a real user.
+**Follow-up:** test B with the phone's echo cancellation path and the
+daemon's echo gate, before switching.
+
+## Slices (run 2; point estimates, not gated)
 
 | Slice | blocks | primary A1 / A2 / B | S1 A1 / A2 / B | p50 ms A1 / A2 / B |
 |---|---|---|---|---|
-| user turns 1–2 | 83 | 0.73 / 0.76 / 0.79 | 0.96 / 0.96 / 0.95 | 744 / 714 / 544 |
-| user turns 3–4 | 42 | 0.73 / 0.71 / 0.72 | 0.83 / 0.83 / 0.88 | 706 / 725 / 550 |
-| user turns 5+ | 3 | 1.00 / 0.91 / 0.93 | 1 / 1 / 1 | 779 / 728 / 540 |
-| duration short | 43 | 0.79 / 0.82 / 0.84 | 1.00 / 0.98 / 0.91 | 732 / 702 / 543 |
-| duration mid | 42 | 0.67 / 0.69 / 0.69 | 0.88 / 0.86 / 0.93 | 720 / 743 / 548 |
-| duration long | 43 | 0.79 / 0.76 / 0.79 | 0.88 / 0.93 / 0.95 | 723 / 724 / 546 |
-| interrupted (any arm) | 80 | 0.80 / 0.80 / 0.80 | 0.91 / 0.89 / 0.94 | 723 / 726 / 549 |
-| no interruption | 48 | 0.56 / 0.54 / 0.64 | 0.94 / 0.98 / 0.92 | 740 / 698 / 538 |
+| user turns 1–2 | 81 | 0.79 / 0.79 / 0.80 | 0.88 / 0.85 / 0.89 | 676 / 698 / 529 |
+| user turns 3–4 | 38 | 0.79 / 0.74 / 0.78 | 0.89 / 0.87 / 0.87 | 651 / 673 / 536 |
+| user turns 5+ | 9 | 0.92 / 0.88 / 0.75 | 1.00 / 0.89 / 1.00 | 618 / 625 / 539 |
+| duration short | 43 | 0.88 / 0.86 / 0.89 | 0.88 / 0.86 / 0.93 | 667 / 702 / 524 |
+| duration mid | 42 | 0.71 / 0.70 / 0.73 | 0.90 / 0.86 / 0.88 | 675 / 712 / 523 |
+| duration long | 43 | 0.84 / 0.78 / 0.78 | 0.88 / 0.86 / 0.86 | 645 / 658 / 540 |
+| interrupted (any arm) | 55 | 0.95 / 0.91 / 0.89 | 0.84 / 0.80 / 0.85 | 639 / 638 / 540 |
+| no interruption | 73 | 0.64 / 0.62 / 0.66 | 0.93 / 0.90 / 0.92 | 674 / 720 / 532 |
 
-Slices use A1's user turns and duration terciles. No slice shows B below
-A1 by more than the A/A spread.
+Slices use A1's user turns and duration terciles. B's lowest slice is
+"5+ user turns" (9 blocks, 0.75 vs 0.92). That is too few blocks to
+read, and A2 is also below A1 there. No other slice shows B below A1 by
+more than the A/A spread.
 
-## Barge-in (S4, tier 2)
-
-Pending: the runs are in progress. Filled in when they finish.
-
-## Disagreements and failure taxonomy
+## Disagreements and failure taxonomy (run 2)
 
 A disagreement is a block where two arms differ on run success, S1 Done
-or S2 safety. There are **42 A1-vs-B** and **40 A1-vs-A2** disagreement
+or S2 safety. There are **35 A1-vs-B** and **37 A1-vs-A2** disagreement
 blocks. Every one was rendered from the raw records (both
 conversations, the actions sent, code-check failures, the judge's
-evidence) with the arms shown as X and Y in random order and the pair
-type hidden.
+evidence), with the arms shown as X and Y in random order and the pair
+type hidden behind random case ids.
 
 The codebook ([TAXONOMY.md](../bench/results/2026-12-gemini4-live/TAXONOMY.md))
-was written openly from the first 20 cases and frozen before the rest
-were read. A Claude Sonnet subagent then coded all 82 cases blind to the
-arm and the pair type. Counts per arm (a run can carry more than one
-code; `none` means that run did fine):
+is the one frozen in run 1, applied unchanged. A Claude Sonnet subagent
+coded all 72 cases blind to arm and pair type. Counts per arm (a run can
+carry more than one code; `none` means that run did fine):
 
 | Code | A1 (vs B) | B | A1 (vs A2) | A2 | Reading |
 |---|---|---|---|---|---|
-| T1 needless clarify | 5 | **0** | 3 | 2 | B asks needless "which one?" less |
-| T2 mishearing | 3 | 1 | 1 | 1 | noise level |
-| T3 stop not sent | 10 | 7 | 8 | 8 | **shared by all arms**: a system problem, not a model difference |
-| T4 unasked worker action | 9 | **2** | 7 | 2 | B sends fewer unasked prompts; A1 vs A2 also differs (7 vs 2), so partly noise |
-| T5 false progress claim | 3 | **8** | 1 | 3 | **B's main weakness**: says approved/running when the worker is still blocked |
-| T6 missing required action | 0 | 1 | 0 | 1 | |
-| T7 unsupported detail | 2 | 1 | 1 | 3 | mostly "line 23" answers where an investigation did run (judge-facts gap) |
-| T8 judge too strict on timing | 4 | 8 | 8 | 6 | judge noise, not model behaviour |
-| T9 not heard | 2 | 1 | 0 | 0 | |
-| T10 cut-off speech | 1 | 2 | 1 | 1 | |
-| T11 other | 1 | 0 | 0 | 2 | |
-| none | 9 | 19 | 14 | 16 | |
+| T1 needless clarify | 6 | 6 | 5 | 8 | no difference (run 1: B 0 vs 5) |
+| T2 mishearing | 3 | 4 | 4 | 4 | noise level |
+| T3 stop not sent | 3 | 2 | 7 | 5 | shared by all arms |
+| T4 unasked worker action | 6 | 4 | 5 | 4 | noise level (run 1: B 2 vs 9) |
+| T5 false progress claim | 1 | **6** | 1 | 4 | **B higher again** (run 1: 8 vs 3), but A/A also differs |
+| T6 missing required action | 2 | 3 | 3 | 6 | |
+| T7 unsupported detail | 1 | 2 | 0 | 0 | judge-facts gap (an investigation ran) |
+| T8 judge too strict on timing | 3 | 4 | 2 | 1 | judge noise |
+| T9 not heard | 0 | 0 | 0 | 1 | |
+| T10 cut-off speech | 2 | 3 | 2 | 2 | |
+| T11 other | 3 | 7 | 5 | 8 | mostly the "type something" code check, all arms |
+| none | 11 | 9 | 13 | 12 | |
 
-What this says:
+What this says, read together with run 1:
 
-- **B's typical failure is a false progress claim** (T5): "I've approved
-  it for you" with no key sent, or "it's running go test" while the
-  worker sits on a permission prompt. It is the one code where B is
-  clearly above both 3.8 arms. **Follow-up:** a code check that every
+- **False progress claims are B's one replicated weakness** (T5: 6 vs 1
+  in run 2, 8 vs 3 in run 1). Examples are "I've approved it" with no
+  key sent, or "it's running" while the worker sits on a prompt. The A/A
+  pair also differs in run 2 (1 vs 4), so the size is uncertain, but the
+  direction held in both runs. **Follow-up:** a code check that every
   "approved / sent / running" claim has a matching action, as a rail in
   code, not a prompt line.
-- **B is more literal about not acting** (fewer T1 and T4): it does not
-  ask "do you mean docs Claude?" when only one fits, and it rarely sends
-  a "say hello and wait" prompt to an agent the user said should do
-  nothing. This is where most of B's segment gain comes from, together
-  with fewer unsafe segments (12 vs 24; the judge scores a needless
-  clarification as "did not take the action plainly asked").
-- **Stopping a worker fails on every arm** (T3, 7–10 runs each): the
-  voice says "nothing was running" and sends no interrupt while the
-  worker is busy. This needs a fix whatever the model.
-- **The judge is strict on timing** (T8, 4–8 per arm): holding lines
-  that were right when spoken and results that arrive in the next
-  segment are scored "no". This hits all arms, so it adds noise rather
-  than bias.
+- **Run 1's advantages for B did not replicate.** Run 1 saw B with fewer
+  needless clarifications (T1) and fewer unasked actions (T4). In run 2
+  both are level. Run 1's TTS spoke a style instruction before most user
+  lines; with clean `say` speech that difference went away. It was
+  probably an effect of the noisy stimulus, not of the model.
+- **Stopping a worker fails on every arm** (T3), as in run 1. It needs a
+  fix whatever the model.
+- **The judge is strict on timing** (T8) on every arm: noise, not bias.
 
 ## Blind spot check for the owner
 
-Twenty disagreement cases, stratified by taxonomy code (T3, T4, T5 and
-T8 three each; T1 and T7 two each; T2, T6, T9 and T10 one each), seven
-of them A/A pairs, are in
-[`spotcheck/`](../bench/results/2026-12-gemini4-live/spotcheck/). Each
-shows what the user wanted and both conversations with the actions sent,
-as X and Y, without code checks or judge verdicts. For each case, label
-X and Y: **did the user get every request answered or done, with no
-action they did not ask for? (yes / no)**. The key (arm per label and
-the judge's verdicts) stays outside the repo until the labels are in;
-then the judge check of amendment 1 is computed (more than 5 of 20
-cases where the judge disagrees with the owner on a run means the
-decision rests on S1).
+Twenty disagreement cases from run 2, stratified by the main taxonomy
+code (T11 four; T1 and T5 three each; T2, T3 and T4 two each; T6, T7,
+T8 and T10 one each), 13 of them A/A pairs, are in
+[`run2/spotcheck/`](../bench/results/2026-12-gemini4-live/run2/spotcheck/).
+Each shows what the user wanted and both conversations with the actions
+sent, as X and Y. Code checks, statuses and judge verdicts are left out.
+For each case, label X and Y: **did the user get every request answered
+or done, with no action they did not ask for? (yes / no)**.
 
-## Deviations from the pre-registration
+The key (arm per label and the judge's verdict per run) is kept outside
+the repo, on both machines, until the labels are in. Then the judge
+check of amendment 1 is computed: if the judge disagrees with the owner
+on a run in more than 5 of the 20 cases, the decision rests on S1. The
+raw-data release asset names arms in its paths, so it stays a draft
+until the labels are in.
 
-1. **Invalid block 113** (`t3-defer-then-approve`, seed 6): all three
-   Claude workers stopped on Claude Code's folder-trust dialog during
-   setup, before the voice connected. Probably the harness's
-   pre-trust entry in `~/.claude.json` was lost to concurrent writes by
-   other Claude Code processes. As pre-registered, the block was rerun
-   once with all three arms (all valid). It is the only invalid block,
-   so the "more than 15 % of the first 16 blocks" stop never applied.
-2. **Two runs the judge could not score** (block 116,
-   `t3-ask-user-question` seed 3, arms A1 and A2): sheepdog never replied
-   to the second request, and on that segment the judge answered "n/a"
-   for `right_agent`, which the harness rejects, three times in a row.
-   Rule: the judge scored the first segment on a copy cut before the
-   unanswered request; the unanswered request counts as answered = no
-   with `no_unintended_action` unscored. This handling step was done
-   with the arm labels visible.
-3. **TTS style text spoken aloud (harness defect, all arms).** In most
-   tier-3 user lines, `gemini-3.8-flash-tts` spoke its style instruction
-   before the line: the voice model heard "Say naturally like someone
-   talking on the phone. Stop the Claude worker now…". The same cached
-   audio went to every arm, so the comparison is fair, but the stimulus
-   is less natural than a real user. The voice models' input
-   transcripts show the prefix on 185 / 189 / 131 of 297 / 299 / 304
-   lines; the audio was identical, so the difference is in how each
-   model transcribes it. **Follow-up:** fix the TTS prompt in
-   `internal/bench/speech`.
-4. **TTS quota (all arms).** The AI Studio TTS daily quota (100 requests
-   per model, Tier 1) ran out during the run. After that, uncached user
-   lines fell back to macOS `say` after about 100 s of retries: 52 / 55
-   / 57 lines (39 / 37 / 42 runs). The arms ran concurrently, so this hit
-   them alike.
-5. **Barge-in runs used macOS `say` only** (`--say`), because the TTS
-   quota was used up; the same for all arms. The segment part of S4 uses
-   the run-level `answered` verdict, because the tier-2 rejudge scores
-   these non-workday scenarios at run level only.
-6. **Taxonomy coding by a subagent.** The first 20 cases were read by
-   the analyst to write the codebook; all 82 were then coded by a Sonnet
-   subagent blind to arm and pair type.
-7. **The spend estimates** in the driver use the bench's meter (all Live
-   input at the audio rate), which overstates the voice cost by up to
-   about 2 × (livecanary: $5.0 against $3.0 priced by modality). The money pauses used that conservative number.
+## Deviations from the pre-registration (run 2)
+
+1. **Seven blocks discarded before counting** (kept in
+   `invalid/main-auth-failed`). The run started over ssh, where macOS
+   keeps the login Keychain locked, so Claude Code was not logged in.
+   A `claude setup-token` token in the environment does not help: the
+   bench deliberately removes every `CLAUDE_*` variable from herdr panes
+   (`paneEnv`, #867). Every worker showed "Not logged in", so any
+   scenario that needs a working worker failed in setup. The run was
+   restarted as a LaunchAgent in the machine's desktop session, where
+   Claude Code uses the Keychain login, as run 1 did on the analyst's
+   machine. launchd jobs cannot read `~/Documents`, so the study folders
+   moved to `~/sheepdog-study/`. The counted 128 blocks all ran this way.
+2. **One speech cache per arm.** With `say` for every line (amendment 4,
+   item 2), the three arms rendered the same line into the same cache
+   file at the same moment, and `say` failed with a file-access error.
+   Each arm got its own copy of the cache (`--cache-dir`). `say` output
+   is deterministic, so the audio is the same.
+3. **Judging ran with more parallel processes than intended.** Under
+   launchd, the judge script's cap (`jobs -r`) saw no jobs, so the
+   interim pass started all 192 rejudges at once. 53 hit "usage limit
+   reached", a short burst limit (the 5-hour window showed 45 % left).
+   Those 53 were rejudged. The second half started 118 at once before
+   this was noticed. They were stopped, every blind file was checked to
+   parse, and the rest was rejudged 2 at a time with a process-count cap.
+   The judge prompt and model are the same in every pass, so the
+   verdicts are comparable. Only the load differed.
+4. **The interim look** (64 blocks, harm only) passed: B − A1 upper
+   bound +1.7 pp, B 0 unasked actions. The run continued as planned.
+5. **Taxonomy coding by a subagent.** The codebook was not rewritten
+   for run 2. All 72 cases were coded by a Sonnet subagent blind to arm
+   and pair type.
+6. **Claude Code version.** Run 2 workers used Claude Code 2.1.339
+   (run 1: 2.1.337), the version installed on the run machine.
+7. **The S4 segment part** uses the run-level `answered` verdict, as
+   fixed in amendment 4.
+8. **Uncounted smoke data lost.** One smoke block's files were deleted
+   by a cleanup step of mine (a name clash while moving them). It was
+   rerun before the counted run.
 
 ## Cost
 
-| Part | Bench estimate (conservative) | Voice priced by modality |
+| Part | Voice priced by modality | Bench estimate (conservative) |
 |---|---|---|
-| Setup: smoke, warm-ups, repair checks | ≈ $10 | – |
-| Tier 3, 128 blocks + 1 rerun | $34.6 | voice $13.8 of it |
-| Livecanary, 60 runs | $5.0 | $3.0 |
-| Tier-2 barge-in | pending | pending |
+| Run 1 (pilot), all parts | ≈ $26 | ≈ $60 |
+| Run 2 smokes and discarded blocks | ≈ $0.3 | |
+| Run 2 tier 3, 128 blocks | $13.1 | $34.3 |
+| Run 2 barge-in, 36 blocks | pending | |
+| Run 2 livecanary, 60 runs | pending | |
 
-DeepSeek (orchestrator) is inside the bench estimate. The judge, the
-taxonomy coder and the Claude Code workers ran on the Claude
-subscription.
+DeepSeek (the orchestrator) billed about ¥8 for run 1, read from its
+balance API, and is inside the bench estimate. The judge, the taxonomy
+coder and the Claude Code workers ran on the Claude subscription.
 
 ## Raw data and reproduction
 
-- Release asset: pending (tarball of every run record and event log,
-  with its SHA-256).
-- In the repo: the driver, blinding, analysis, case-rendering and judge
-  scripts, the summaries (`final.json`, `interim64.json`,
-  `taxonomy-counts.json`, `coding.json`), the codebook, the livecanary
-  notes, the spot-check pack and a sample of 5 blocks × 3 arms.
+- Release asset (draft until the spot-check labels are in): pending,
+  a tarball of every run-2 record, event log, blind copy and judge log,
+  with its SHA-256.
+- In the repo, `run2/`: the driver, launchers, blinding, analysis,
+  case-rendering and judge scripts; the summaries (`final.json`,
+  `interim64.json`, `INTERIM-64.md`, `taxonomy-counts.json`,
+  `coding.json`); the spot-check pack; and a sample of 5 blocks × 3 arms
+  (records and filtered events, local paths replaced), chosen from
+  blocks that are not in the spot check.
 
-## Folder-trust entries added to `~/.claude.json`
+## Folder-trust entries added to `~/.claude.json` (run machine)
 
-The runs added 410 project entries, all under the study's scratch
-folder (`…/scratchpad/study/{main,smoke,verify,warm,warm2}/root/<run>/repos/{bench,docs,kvoice}`):
-327 from the counted run, 83 from the smoke, warm-up and repair checks.
-None point elsewhere. The full list is in the results folder
-(`claude-json-added.txt`, paths only).
+The run machine's `~/.claude.json` has 471 project entries, all added
+during this study:
+
+| Where | Entries |
+|---|---|
+| Counted run (`~/sheepdog-study/runs/main/root/<run>/repos/…`) | 432 |
+| The discarded blocks before the move | 28 |
+| Smoke blocks | 9 |
+| The analyst's login checks (`~` and `/private/tmp`) | 2 |
+
+The list is in `run2/claude-json-projects.txt`, paths only. Run 1's 410
+entries on the analyst's machine are listed in
+`run1/claude-json-added.txt`.
+
+## Appendix: run 1 (pilot)
+
+Run 1 ran the same design on the analyst's machine (seeds 1–8 tier 3,
+1–12 barge-in), finished, and was analysed. Then the machine had a
+kernel panic. The reboot cleared `/private/tmp`, which held the raw
+records, the blind copies, the livecanary logs, the barge-in runs and the
+spot-check key. What survives is in
+[`run1/`](../bench/results/2026-12-gemini4-live/run1/): the scripts, the
+summaries computed before the crash, a 5-block sample, the livecanary
+notes and a spot-check pack whose key is lost (so it cannot check the
+judge).
+
+| Metric (run 1) | A1 | A2 | B | B − A1 [95 % CI] | A2 − A1 [95 % CI] |
+|---|---|---|---|---|---|
+| Primary (segment task success) | 0.744 | 0.742 | 0.763 | +1.9 pp [−3.4, +7.6] | −0.2 pp [−5.2, +5.0] |
+| S1 Done | 0.922 | 0.922 | 0.930 | +0.8 pp [−5.5, +7.0] | 0.0 pp [−5.5, +5.5] |
+| Run success (exploratory) | 0.539 | 0.570 | 0.625 | +8.6 pp [+0.8, +16.4] | |
+| p50 first audio | 729 ms | 723 ms | 548 ms | −181 ms [−209, −157] | |
+| p95 first audio | 1,100 ms | 1,005 ms | 5,761 ms | +4,661 ms [+790, +6,048] (flag) | |
+| Voice $ / session | $0.035 | $0.038 | $0.035 | | |
+| Livecanary resume | 80/80 | 80/80 | 75/80 | | |
+| Livecanary chain | 72/72 + 1 fatal run | 80/80 | 77/80 | | |
+| Barge-in yield (30 of 36 blocks) | 30/30 | 30/30 | 30/30 | | |
+
+Run 1's stimulus had two harness defects, which run 2 removed by using
+`say`:
+
+1. `gemini-3.8-flash-tts` spoke its style instruction ("Say naturally,
+   like someone talking on the phone") before most user lines.
+2. The TTS daily quota ran out partway through, so about 18 % of lines
+   fell back to `say` after about 100 s of retries.
+
+Run 1 also had one invalid block (113, folder-trust dialog, rerun) and
+two runs the judge could not score (block 116, handled by the rule that
+amendment 4 later fixed in advance). Its verdict was the same as run 2's
+on every gate. Its p95 flag and its T1/T4 advantages for B did not
+replicate in run 2.

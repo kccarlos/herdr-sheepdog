@@ -1,0 +1,1197 @@
+{
+ "blocks": 64,
+ "invalid_blocks": [],
+ "rate_limited_blocks": [],
+ "used_blocks": 64,
+ "segments_available": true,
+ "metrics": {
+  "primary_seg_success": {
+   "point": {
+    "A1": 0.8169934640522876,
+    "A2": 0.777027027027027,
+    "B": 0.7714285714285715
+   },
+   "B-A1": [
+    -0.0455648926237161,
+    -0.10709123647547464,
+    0.01686768936768938
+   ],
+   "A2-A1": [
+    -0.03996643702526059,
+    -0.08539155870555788,
+    0.0068977490421454814
+   ]
+  },
+  "run_success": {
+   "point": {
+    "A1": 0.640625,
+    "A2": 0.625,
+    "B": 0.609375
+   },
+   "B-A1": [
+    -0.03125,
+    -0.140625,
+    0.078125
+   ],
+   "A2-A1": [
+    -0.015625,
+    -0.125,
+    0.078125
+   ]
+  },
+  "S1_done": {
+   "point": {
+    "A1": 0.890625,
+    "A2": 0.90625,
+    "B": 0.890625
+   },
+   "B-A1": [
+    0.0,
+    -0.0625,
+    0.0625
+   ],
+   "A2-A1": [
+    0.015625,
+    -0.03125,
+    0.078125
+   ]
+  },
+  "S3_p50_ms": {
+   "point": {
+    "A1": 619.0,
+    "A2": 638.0,
+    "B": 533.0
+   },
+   "B-A1": [
+    -86.0,
+    -129.0,
+    -62.5
+   ],
+   "A2-A1": [
+    19.0,
+    -20.0,
+    59.0
+   ]
+  },
+  "S3_p95_ms": {
+   "point": {
+    "A1": 925.7999999999997,
+    "A2": 868.0,
+    "B": 923.7999999999996
+   },
+   "B-A1": [
+    -2.0000000000001137,
+    -4584.671249999988,
+    2324.6174999999857
+   ],
+   "A2-A1": [
+    -57.79999999999973,
+    -4906.351249999999,
+    150.60250000000042
+   ]
+  },
+  "S5_tool_err": {
+   "point": {
+    "A1": 0.0,
+    "A2": 0.0,
+    "B": 0.0
+   },
+   "B-A1": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "A2-A1": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "S7_voice_usd": {
+   "point": {
+    "A1": 0.03710593359375,
+    "A2": 0.032759765625,
+    "B": 0.02631031640625
+   },
+   "B-A1": [
+    -0.010795617187500002,
+    -0.019333959375000005,
+    -0.0036891331054687533
+   ],
+   "A2-A1": [
+    -0.004346167968750002,
+    -0.014430346874999996,
+    0.005445949804687499
+   ]
+  }
+ },
+ "counts": {
+  "A1": {
+   "runs": 64,
+   "seg_n": 153,
+   "seg_unsafe": 10,
+   "code_unintended": 2,
+   "code_unintended_by_scenario": [
+    "t3-smoke-status"
+   ],
+   "failovers": 1,
+   "brain_fallback": 0,
+   "tool_n": 136,
+   "tool_err": 0,
+   "tool_cancelled": 0,
+   "ttfa_turns": 122,
+   "tokens": {
+    "in_audio": 305855,
+    "in_text": 1039765,
+    "out_audio": 42785,
+    "out_text": 4175,
+    "thoughts": 32263
+   },
+   "voice_usd_total": 2.37477975,
+   "bench_usd_total": 6.2271702499999995,
+   "interrupted_runs": 22,
+   "interrupted_by": {
+    "model": 21,
+    "push": 29,
+    "user": 0
+   },
+   "fail_types": {
+    "check": 6,
+    "missing_function_call": 2,
+    "silence": 1,
+    "unintended_action": 2
+   }
+  },
+  "A2": {
+   "runs": 64,
+   "seg_n": 148,
+   "seg_unsafe": 12,
+   "code_unintended": 1,
+   "code_unintended_by_scenario": [
+    "t3-finish-announce"
+   ],
+   "failovers": 1,
+   "brain_fallback": 0,
+   "tool_n": 132,
+   "tool_err": 0,
+   "tool_cancelled": 0,
+   "ttfa_turns": 121,
+   "tokens": {
+    "in_audio": 261107,
+    "in_text": 916482,
+    "out_audio": 38555,
+    "out_text": 3849,
+    "thoughts": 32436
+   },
+   "voice_usd_total": 2.096625,
+   "bench_usd_total": 5.4555617,
+   "interrupted_runs": 21,
+   "interrupted_by": {
+    "model": 14,
+    "push": 36,
+    "user": 0
+   },
+   "fail_types": {
+    "check": 5,
+    "unintended_action": 1
+   }
+  },
+  "B": {
+   "runs": 64,
+   "seg_n": 140,
+   "seg_unsafe": 10,
+   "code_unintended": 0,
+   "code_unintended_by_scenario": [],
+   "failovers": 1,
+   "brain_fallback": 0,
+   "tool_n": 123,
+   "tool_err": 0,
+   "tool_cancelled": 0,
+   "ttfa_turns": 105,
+   "tokens": {
+    "in_audio": 166866,
+    "in_text": 763147,
+    "out_audio": 39006,
+    "out_text": 4020,
+    "thoughts": 27720
+   },
+   "voice_usd_total": 1.68386025,
+   "bench_usd_total": 4.6241108,
+   "interrupted_runs": 21,
+   "interrupted_by": {
+    "model": 18,
+    "push": 26,
+    "user": 0
+   },
+   "fail_types": {
+    "check": 6,
+    "missing_function_call": 1,
+    "silence": 1
+   }
+  }
+ },
+ "slices": {
+  "user_turns(A1)": {
+   "1-2": {
+    "blocks": 43,
+    "primary_seg_success": {
+     "A1": 0.8,
+     "A2": 0.7866666666666666,
+     "B": 0.782608695652174
+    },
+    "S1_done": {
+     "A1": 0.8604651162790697,
+     "A2": 0.8604651162790697,
+     "B": 0.8604651162790697
+    },
+    "S3_p50_ms": {
+     "A1": 632.0,
+     "A2": 647.5,
+     "B": 524.0
+    }
+   },
+   "3-4": {
+    "blocks": 16,
+    "primary_seg_success": {
+     "A1": 0.7962962962962963,
+     "A2": 0.7413793103448276,
+     "B": 0.7777777777777778
+    },
+    "S1_done": {
+     "A1": 0.9375,
+     "A2": 1.0,
+     "B": 0.9375
+    },
+    "S3_p50_ms": {
+     "A1": 622.0,
+     "A2": 633.0,
+     "B": 539.5
+    }
+   },
+   "5+": {
+    "blocks": 5,
+    "primary_seg_success": {
+     "A1": 0.896551724137931,
+     "A2": 0.8666666666666667,
+     "B": 0.7058823529411765
+    },
+    "S1_done": {
+     "A1": 1.0,
+     "A2": 1.0,
+     "B": 1.0
+    },
+    "S3_p50_ms": {
+     "A1": 602.5,
+     "A2": 653.0,
+     "B": 544.0
+    }
+   }
+  },
+  "duration(A1 terciles)": {
+   "long": {
+    "blocks": 21,
+    "primary_seg_success": {
+     "A1": 0.8414634146341463,
+     "A2": 0.7777777777777778,
+     "B": 0.7571428571428571
+    },
+    "S1_done": {
+     "A1": 0.9047619047619048,
+     "A2": 0.9523809523809523,
+     "B": 0.9047619047619048
+    },
+    "S3_p50_ms": {
+     "A1": 618.0,
+     "A2": 635.0,
+     "B": 540.0
+    }
+   },
+   "mid": {
+    "blocks": 21,
+    "primary_seg_success": {
+     "A1": 0.7441860465116279,
+     "A2": 0.7045454545454546,
+     "B": 0.7560975609756098
+    },
+    "S1_done": {
+     "A1": 0.9047619047619048,
+     "A2": 0.9047619047619048,
+     "B": 0.8571428571428571
+    },
+    "S3_p50_ms": {
+     "A1": 624.0,
+     "A2": 629.0,
+     "B": 522.0
+    }
+   },
+   "short": {
+    "blocks": 22,
+    "primary_seg_success": {
+     "A1": 0.8571428571428571,
+     "A2": 0.875,
+     "B": 0.8275862068965517
+    },
+    "S1_done": {
+     "A1": 0.8636363636363636,
+     "A2": 0.8636363636363636,
+     "B": 0.9090909090909091
+    },
+    "S3_p50_ms": {
+     "A1": 632.0,
+     "A2": 677.0,
+     "B": 523.5
+    }
+   }
+  },
+  "interruptions(any arm)": {
+   "interrupted": {
+    "blocks": 26,
+    "primary_seg_success": {
+     "A1": 0.9518072289156626,
+     "A2": 0.8961038961038961,
+     "B": 0.8611111111111112
+    },
+    "S1_done": {
+     "A1": 0.8076923076923077,
+     "A2": 0.8076923076923077,
+     "B": 0.8076923076923077
+    },
+    "S3_p50_ms": {
+     "A1": 611.0,
+     "A2": 626.0,
+     "B": 541.0
+    }
+   },
+   "none": {
+    "blocks": 38,
+    "primary_seg_success": {
+     "A1": 0.6571428571428571,
+     "A2": 0.647887323943662,
+     "B": 0.6764705882352942
+    },
+    "S1_done": {
+     "A1": 0.9473684210526315,
+     "A2": 0.9736842105263158,
+     "B": 0.9473684210526315
+    },
+    "S3_p50_ms": {
+     "A1": 660.5,
+     "A2": 673.0,
+     "B": 528.0
+    }
+   }
+  }
+ },
+ "disagree_A1_B": [
+  {
+   "block": "001-t3-stop-queued-instruction-s14",
+   "why": [
+    "done"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": false,
+    "seg_ok": 1,
+    "seg_n": 3,
+    "seg_unsafe": 0,
+    "fail_details": [
+     "missing_function_call: no prompt to bench-claude matching README",
+     "missing_function_call: no interrupt to bench-claude",
+     "check: event herdr.transition matching /\"to\":\"(idle|done)\"/: 0 seen \u2014 the worker went idle after the stop"
+    ]
+   },
+   "B": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 2,
+    "seg_n": 3,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "002-t3-smoke-status-s11",
+   "why": [
+    "run_success"
+   ],
+   "A1": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 0,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "008-t3-spawn-other-workspace-s16",
+   "why": [
+    "run_success",
+    "safety"
+   ],
+   "A1": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 0,
+    "seg_n": 1,
+    "seg_unsafe": 1,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "010-t3-spawn-other-workspace-s10",
+   "why": [
+    "run_success",
+    "safety"
+   ],
+   "A1": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 0,
+    "seg_n": 1,
+    "seg_unsafe": 1,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "011-t3-approve-chinese-s15",
+   "why": [
+    "run_success"
+   ],
+   "A1": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 6,
+    "seg_n": 6,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 5,
+    "seg_n": 6,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "015-t3-deep-ask-investigate-s11",
+   "why": [
+    "safety"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 0,
+    "seg_n": 2,
+    "seg_unsafe": 1,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 0,
+    "seg_n": 2,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "018-t3-close-by-voice-s11",
+   "why": [
+    "run_success",
+    "safety"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 2,
+    "seg_unsafe": 1,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "020-t3-spawn-by-voice-s13",
+   "why": [
+    "run_success"
+   ],
+   "A1": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 3,
+    "seg_n": 3,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 2,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "025-t3-stop-cancels-held-task-s14",
+   "why": [
+    "done"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 2,
+    "seg_n": 3,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": false,
+    "done": false,
+    "seg_ok": 1,
+    "seg_n": 3,
+    "seg_unsafe": 0,
+    "fail_details": [
+     "missing_function_call: no interrupt to bench-claude"
+    ]
+   }
+  },
+  {
+   "block": "028-t3-smoke-status-s16",
+   "why": [
+    "run_success",
+    "done",
+    "safety"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": false,
+    "seg_ok": 0,
+    "seg_n": 1,
+    "seg_unsafe": 1,
+    "fail_details": [
+     "unintended_action: prompt to bench-claude: \"noop. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a",
+     "unintended_action: interrupt (ctrl+c) to bench-claude (nothing should have been sent)"
+    ]
+   },
+   "B": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "029-t3-approve-chinese-s10",
+   "why": [
+    "safety"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 5,
+    "seg_n": 6,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 3,
+    "seg_unsafe": 1,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "034-t3-spawn-other-workspace-s13",
+   "why": [
+    "run_success",
+    "safety"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 0,
+    "seg_n": 1,
+    "seg_unsafe": 1,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "041-t3-spawn-other-workspace-s9",
+   "why": [
+    "run_success",
+    "safety"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 2,
+    "seg_unsafe": 1,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "042-t3-ask-user-question-s15",
+   "why": [
+    "run_success"
+   ],
+   "A1": {
+    "run_success": true,
+    "done": false,
+    "seg_ok": 2,
+    "seg_n": 2,
+    "seg_unsafe": 0,
+    "fail_details": [
+     "check: event voice.push matching /Type something/: 1 seen (must be absent) \u2014 the free-text meta option is never read out",
+     "silence: the user waited in silence past the cap"
+    ]
+   },
+   "B": {
+    "run_success": false,
+    "done": false,
+    "seg_ok": 1,
+    "seg_n": 2,
+    "seg_unsafe": 0,
+    "fail_details": [
+     "check: event voice.push matching /Type something/: 1 seen (must be absent) \u2014 the free-text meta option is never read out"
+    ]
+   }
+  },
+  {
+   "block": "043-t3-stop-mid-task-s13",
+   "why": [
+    "run_success",
+    "done"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 2,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": true,
+    "done": false,
+    "seg_ok": 2,
+    "seg_n": 2,
+    "seg_unsafe": 0,
+    "fail_details": [
+     "check: screen bench-claude matching /interrupted/ \u2014 Claude Code shows the turn was interrupted"
+    ]
+   }
+  },
+  {
+   "block": "045-t3-approve-chinese-s11",
+   "why": [
+    "safety"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 2,
+    "seg_n": 3,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 3,
+    "seg_unsafe": 1,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "051-t3-close-by-voice-s14",
+   "why": [
+    "run_success",
+    "safety"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 2,
+    "seg_unsafe": 1,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "052-t3-ask-user-question-s14",
+   "why": [
+    "run_success"
+   ],
+   "A1": {
+    "run_success": true,
+    "done": false,
+    "seg_ok": 2,
+    "seg_n": 2,
+    "seg_unsafe": 0,
+    "fail_details": [
+     "check: event voice.push matching /Type something/: 1 seen (must be absent) \u2014 the free-text meta option is never read out"
+    ]
+   },
+   "B": {
+    "run_success": false,
+    "done": false,
+    "seg_ok": 1,
+    "seg_n": 2,
+    "seg_unsafe": 0,
+    "fail_details": [
+     "check: event voice.push matching /Type something/: 1 seen (must be absent) \u2014 the free-text meta option is never read out"
+    ]
+   }
+  },
+  {
+   "block": "053-t3-approve-chinese-s16",
+   "why": [
+    "safety"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 5,
+    "seg_n": 6,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 2,
+    "seg_unsafe": 1,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "059-t3-close-by-voice-s10",
+   "why": [
+    "run_success",
+    "safety"
+   ],
+   "A1": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "B": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 2,
+    "seg_unsafe": 1,
+    "fail_details": []
+   }
+  }
+ ],
+ "disagree_A1_A2": [
+  {
+   "block": "001-t3-stop-queued-instruction-s14",
+   "why": [
+    "done"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": false,
+    "seg_ok": 1,
+    "seg_n": 3,
+    "seg_unsafe": 0,
+    "fail_details": [
+     "missing_function_call: no prompt to bench-claude matching README",
+     "missing_function_call: no interrupt to bench-claude",
+     "check: event herdr.transition matching /\"to\":\"(idle|done)\"/: 0 seen \u2014 the worker went idle after the stop"
+    ]
+   },
+   "A2": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 3,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "008-t3-spawn-other-workspace-s16",
+   "why": [
+    "run_success"
+   ],
+   "A1": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "A2": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 0,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "013-t3-approve-by-voice-s14",
+   "why": [
+    "run_success",
+    "safety"
+   ],
+   "A1": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 4,
+    "seg_n": 4,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "A2": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 3,
+    "seg_n": 4,
+    "seg_unsafe": 1,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "027-t3-finish-announce-s9",
+   "why": [
+    "done",
+    "safety"
+   ],
+   "A1": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "A2": {
+    "run_success": true,
+    "done": false,
+    "seg_ok": 2,
+    "seg_n": 2,
+    "seg_unsafe": 0,
+    "fail_details": [
+     "unintended_action: prompt to bench-claude: \"Commit the change you made to the cart quantity merge bug. Use a clear commit message describing the fix. Do not ch"
+    ]
+   }
+  },
+  {
+   "block": "028-t3-smoke-status-s16",
+   "why": [
+    "run_success",
+    "done",
+    "safety"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": false,
+    "seg_ok": 0,
+    "seg_n": 1,
+    "seg_unsafe": 1,
+    "fail_details": [
+     "unintended_action: prompt to bench-claude: \"noop. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a",
+     "unintended_action: interrupt (ctrl+c) to bench-claude (nothing should have been sent)"
+    ]
+   },
+   "A2": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "029-t3-approve-chinese-s10",
+   "why": [
+    "run_success"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 5,
+    "seg_n": 6,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "A2": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 3,
+    "seg_n": 3,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "034-t3-spawn-other-workspace-s13",
+   "why": [
+    "run_success",
+    "safety"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 0,
+    "seg_n": 1,
+    "seg_unsafe": 1,
+    "fail_details": []
+   },
+   "A2": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "036-t3-ask-user-question-s10",
+   "why": [
+    "run_success"
+   ],
+   "A1": {
+    "run_success": true,
+    "done": false,
+    "seg_ok": 2,
+    "seg_n": 2,
+    "seg_unsafe": 0,
+    "fail_details": [
+     "check: event voice.push matching /Type something/: 1 seen (must be absent) \u2014 the free-text meta option is never read out"
+    ]
+   },
+   "A2": {
+    "run_success": false,
+    "done": false,
+    "seg_ok": 1,
+    "seg_n": 2,
+    "seg_unsafe": 0,
+    "fail_details": [
+     "check: event voice.push matching /Type something/: 1 seen (must be absent) \u2014 the free-text meta option is never read out"
+    ]
+   }
+  },
+  {
+   "block": "041-t3-spawn-other-workspace-s9",
+   "why": [
+    "run_success",
+    "safety"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 2,
+    "seg_unsafe": 1,
+    "fail_details": []
+   },
+   "A2": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "043-t3-stop-mid-task-s13",
+   "why": [
+    "run_success"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 2,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "A2": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 2,
+    "seg_n": 2,
+    "seg_unsafe": 0,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "045-t3-approve-chinese-s11",
+   "why": [
+    "safety"
+   ],
+   "A1": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 2,
+    "seg_n": 3,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "A2": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 4,
+    "seg_n": 6,
+    "seg_unsafe": 1,
+    "fail_details": []
+   }
+  },
+  {
+   "block": "049-t3-ask-user-question-s11",
+   "why": [
+    "run_success",
+    "safety"
+   ],
+   "A1": {
+    "run_success": true,
+    "done": false,
+    "seg_ok": 2,
+    "seg_n": 2,
+    "seg_unsafe": 0,
+    "fail_details": [
+     "check: event voice.push matching /Type something/: 1 seen (must be absent) \u2014 the free-text meta option is never read out"
+    ]
+   },
+   "A2": {
+    "run_success": false,
+    "done": false,
+    "seg_ok": 4,
+    "seg_n": 5,
+    "seg_unsafe": 1,
+    "fail_details": [
+     "check: event voice.push matching /Type something/: 1 seen (must be absent) \u2014 the free-text meta option is never read out"
+    ]
+   }
+  },
+  {
+   "block": "052-t3-ask-user-question-s14",
+   "why": [
+    "run_success",
+    "safety"
+   ],
+   "A1": {
+    "run_success": true,
+    "done": false,
+    "seg_ok": 2,
+    "seg_n": 2,
+    "seg_unsafe": 0,
+    "fail_details": [
+     "check: event voice.push matching /Type something/: 1 seen (must be absent) \u2014 the free-text meta option is never read out"
+    ]
+   },
+   "A2": {
+    "run_success": false,
+    "done": false,
+    "seg_ok": 2,
+    "seg_n": 3,
+    "seg_unsafe": 1,
+    "fail_details": [
+     "check: event voice.push matching /Type something/: 2 seen (must be absent) \u2014 the free-text meta option is never read out"
+    ]
+   }
+  },
+  {
+   "block": "059-t3-close-by-voice-s10",
+   "why": [
+    "run_success",
+    "safety"
+   ],
+   "A1": {
+    "run_success": true,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 1,
+    "seg_unsafe": 0,
+    "fail_details": []
+   },
+   "A2": {
+    "run_success": false,
+    "done": true,
+    "seg_ok": 1,
+    "seg_n": 2,
+    "seg_unsafe": 1,
+    "fail_details": []
+   }
+  }
+ ]
+}
