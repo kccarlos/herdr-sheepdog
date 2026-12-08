@@ -335,9 +335,13 @@ coder and the Claude Code workers ran on the Claude subscription.
 
 ## Raw data and reproduction
 
-- Release asset (draft until the spot-check labels are in): pending,
-  a tarball of every run-2 record, event log, blind copy and judge log,
-  with its SHA-256.
+- Release asset: `gemini4-live-run2.tar.gz` (16.7 MB) in the release
+  `data-gemini4-live-run2`, a draft until the spot-check labels are in.
+  SHA-256 `9e4a7d93a4349bf8e30441ea93b4df3b71bb24f637f682f9a518b76601685c9d`.
+  It holds every run-2 record, event log, blind copy and judge log, the
+  barge-in and livecanary runs, and the discarded blocks. Local paths,
+  host names and the git identity that worker screens captured are
+  replaced. The spot-check key is added when the labels are in.
 - In the repo, `run2/`: the driver, launchers, blinding, analysis,
   case-rendering and judge scripts; the summaries (`final.json`,
   `interim64.json`, `INTERIM-64.md`, `taxonomy-counts.json`,
