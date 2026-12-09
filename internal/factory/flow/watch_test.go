@@ -19,6 +19,17 @@ func watchRun(id string, turnEnd time.Time) Run {
 	return (&RunRecord{ID: id, State: PhaseIdle, LastTurnEnd: turnEnd}).TaskRun()
 }
 
+// TestWorkerWatchRunIDFallsBackToAddress: an adopted run with no id keys
+// by its terminal address, so two such runs never share keys; an id wins.
+func TestWorkerWatchRunIDFallsBackToAddress(t *testing.T) {
+	if got := (&RunRecord{Address: "w1", State: PhaseIdle}).TaskRun().ID; got != "w1" {
+		t.Errorf("TaskRun().ID with no id = %q, want the address w1", got)
+	}
+	if got := (&RunRecord{ID: "run-a1", Address: "w1", State: PhaseIdle}).TaskRun().ID; got != "run-a1" {
+		t.Errorf("TaskRun().ID = %q, want the id run-a1", got)
+	}
+}
+
 func watchQuiet() time.Duration { return time.Duration(DefaultSettings().QuietMinutes) * time.Minute }
 
 func doneAt(k string, at time.Time) Act { return Act{Key: k, Result: "done", At: at} }
@@ -155,7 +166,7 @@ func TestWorkerWatchW1toW6(t *testing.T) {
 				t.Errorf("%s %s: asked %v, want %v", f.row, c.name, d.Asked, c.want)
 			}
 			if slices.Equal(c.want, []string{wake}) && slices.Equal(d.Asked, c.want) {
-				for _, w := range []string{f.row, "idle", "say", "send-back", "plan amend", "park", "drop"} {
+				for _, w := range []string{"idle", "say", "send-back", "plan amend", "park", "drop"} { // the row: holdWake adds it (engine checkWake)
 					if !strings.Contains(d.Why, w) {
 						t.Errorf("%s %s: wake why %q does not name %q", f.row, c.name, d.Why, w)
 					}

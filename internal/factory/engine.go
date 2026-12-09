@@ -2910,6 +2910,8 @@ func (e *Engine) execNudgeWorker(ctx context.Context, id string, s *flow.State, 
 		what = fmt.Sprintf("PR #%d conflicts with the base: run `git fetch origin && git merge --no-edit origin/%s` (never rebase), resolve and commit", f.PR.Number, f.PR.Base)
 	case t.LastRow == "N33":
 		what = fmt.Sprintf("CI failed on PR #%d at %s; fix it and commit", f.PR.Number, flow.H(*a))
+	case t.LastRow == "N22" && r != nil && r.Kind == flow.RoundRetro:
+		what = fmt.Sprintf("the bounded fix from retro round %d (%d major(s) in %s; size cap %d lines); make only this bounded fix and commit", r.N, r.Majors, r.ReportPath, a.SizeCap)
 	case t.LastRow == "N22" && r != nil && r.Kind == flow.RoundSendBack:
 		what = "the coordinator's send-back: " + r.Why
 	case t.LastRow == "N22" && r != nil:

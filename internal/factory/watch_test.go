@@ -168,7 +168,10 @@ func (r *watchRig) checkWake(key, row, screen string) {
 		r.t.Errorf("no held wake %s; wakes = %+v", key, r.state().Project.Wakes)
 		return
 	}
-	for _, s := range []string{row, "idle", "say", "send-back", "plan amend", "park", "drop"} {
+	if n := strings.Count(w.Why, row); n != 1 {
+		r.t.Errorf("wake %s why %q names %s %d times, want once", key, w.Why, row, n)
+	}
+	for _, s := range []string{"idle", "say", "send-back", "plan amend", "park", "drop"} {
 		if !strings.Contains(w.Why, s) {
 			r.t.Errorf("wake %s why %q does not name %q", key, w.Why, s)
 		}
@@ -514,5 +517,46 @@ func TestWorkerWatchNudgeToEndedRunDropped(t *testing.T) {
 	}
 	if got := len(sendsTo(t, l.srv.Requests(), l.worker)); got != before {
 		t.Errorf("worker sends %d, want %d (nothing sent)", got, before)
+	}
+}
+
+// TestWorkerWatchNudgeTexts: the nudge names what the row waits on: the
+// failing CI for N33, the send-back's why, and for a retro round the bounded
+// fix with no --reject (the engine refuses it there, KB-RET-4).
+func TestWorkerWatchNudgeTexts(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, row string
+		round     *flow.Round
+		want      []string
+		not       string
+	}{
+		{"N33", "N33", nil, []string{"PR #7", "CI failed"}, ""},
+		{"send-back", "N22", &flow.Round{N: 2, Kind: flow.RoundSendBack, Verdict: flow.VerdictChanges, Why: "rename the flag to --dry"}, []string{"rename the flag to --dry"}, ""},
+		{"retro", "N22", &flow.Round{N: 2, Kind: flow.RoundRetro, Verdict: flow.VerdictFix, Majors: 1, ReportPath: "/r/T1-r2.md"}, []string{"bounded fix", "/r/T1-r2.md", "size cap"}, "--reject"},
+	} {
+		l := newLanding(t)
+		s := l.state()
+		s.Tasks[0].LastRow = c.row
+		a := &s.Tasks[0].Attempts[0]
+		a.RunID, a.Run = l.worker, &flow.RunRecord{ID: "run-x9", Role: flow.RoleWorker, CLI: "claude", Address: l.worker, State: flow.PhaseIdle, LastTurnEnd: time.Now().Add(-time.Hour)}
+		if c.round != nil {
+			c.round.Head = flow.H(*a)
+			a.Rounds = append(a.Rounds, *c.round)
+		}
+		dec, _, err := l.eng.execNudgeWorker(context.Background(), l.id, &s, 0, flow.Facts{Ask: "nudge_worker@x@run-x9@1", PR: flow.PR{Number: 7, Base: "main"}})
+		sends := sendsTo(t, l.srv.Requests(), l.worker)
+		if err != nil || len(sends) == 0 {
+			t.Fatalf("%s: execNudgeWorker = (%q, %v), sends %q, want one nudge", c.name, dec, err, sends)
+		}
+		last := sends[len(sends)-1]
+		for _, w := range c.want {
+			if !strings.Contains(last, w) {
+				t.Errorf("%s: nudge %q does not name %q", c.name, last, w)
+			}
+		}
+		if c.not != "" && strings.Contains(last, c.not) {
+			t.Errorf("%s: nudge %q offers %q", c.name, last, c.not)
+		}
 	}
 }
