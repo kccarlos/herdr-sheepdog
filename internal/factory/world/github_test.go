@@ -223,7 +223,7 @@ func TestPushAndOpenPROnceThenAdopts(t *testing.T) {
 		t.Fatalf("gh calls:\n%s", strings.Join(ghCalls(t, gh, ""), "\n"))
 	}
 	p, _, err := fixtureGit(t).PRSnapshot(ctx, repo, "task/t1-x", 7)
-	if err != nil || !reflect.DeepEqual(p, flow.PR{Answered: true, Number: 7, State: flow.PROpen, Head: c1, Mergeable: flow.MergeableUnknown, Checks: flow.ChecksAbsent}) {
+	if err != nil || !reflect.DeepEqual(p, flow.PR{Answered: true, Number: 7, State: flow.PROpen, Head: c1, Mergeable: flow.MergeableUnknown, Checks: flow.ChecksAbsent, Base: "main"}) {
 		t.Fatalf("snapshot = %+v, %v", p, err)
 	}
 	if views := ghCalls(t, gh, "pr view"); !strings.Contains(views[len(views)-1], "pr view 7 --repo acme/demo --json "+prViewFields) {

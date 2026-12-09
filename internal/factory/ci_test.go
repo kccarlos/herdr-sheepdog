@@ -630,7 +630,7 @@ func TestN32ConflictTellsWorkerOnce(t *testing.T) {
 	l.finishWorkerTurn()
 	l.pass()
 	s := l.state()
-	if _, _, err := l.eng.execTellConflict(context.Background(), l.id, &s, 0, flow.Facts{TipRel: flow.RelBehind, PR: flow.PR{Number: 7}}); err != nil {
+	if _, _, err := l.eng.execTellConflict(context.Background(), l.id, &s, 0, flow.Facts{TipRel: flow.RelBehind, PR: flow.PR{Number: 7, Base: "release-9"}}); err != nil {
 		t.Fatalf("execTellConflict(behind): %v", err)
 	}
 	sends = sendsTo(t, l.srv.Requests(), l.worker)
@@ -638,12 +638,8 @@ func TestN32ConflictTellsWorkerOnce(t *testing.T) {
 		t.Fatalf("behind conflict msg = %q, want Pull first prefix", sends[len(sends)-1])
 	}
 	// A non-main base names that base, not main.
-	if _, _, err := l.eng.execTellConflict(context.Background(), l.id, &s, 0, flow.Facts{PR: flow.PR{Number: 7, Base: "release-9"}}); err != nil {
-		t.Fatalf("execTellConflict(release-9): %v", err)
-	}
-	sends = sendsTo(t, l.srv.Requests(), l.worker)
-	if last := sends[len(sends)-1]; !strings.Contains(last, "git fetch origin && git merge --no-edit origin/release-9") {
-		t.Fatalf("conflict msg = %q, want the command for base release-9", last)
+	if !strings.Contains(sends[1], "git fetch origin && git merge --no-edit origin/release-9") {
+		t.Fatalf("conflict msg = %q, want the command for base release-9", sends[1])
 	}
 }
 

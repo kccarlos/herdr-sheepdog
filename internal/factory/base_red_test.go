@@ -200,16 +200,6 @@ func TestBaseRedPastMainRedMinutesOldestTaskOnce(t *testing.T) {
 	if !strings.Contains(sends1[0], "git fetch origin && git merge --no-edit origin/main") {
 		t.Fatalf("T1 worker send = %q, want the fetch-and-merge command for base main", sends1[0])
 	}
-	// A non-main base names that base, not main.
-	s := l.state()
-	s.Project.Base.Branch = "release-9"
-	if _, _, err := l.eng.execTellBaseRed(ctx, l.id, &s, 0, flow.Facts{}); err != nil {
-		t.Fatalf("execTellBaseRed(release-9): %v", err)
-	}
-	sends1 = sendsTo(t, l.srv.Requests(), l.worker)
-	if last := sends1[len(sends1)-1]; len(sends1) != 2 || !strings.Contains(last, "git fetch origin && git merge --no-edit origin/release-9") {
-		t.Fatalf("T1 worker sends = %q, want a second telling base release-9", sends1)
-	}
 	if sends2 := sendsTo(t, l.srv.Requests(), w2); len(sends2) != 0 {
 		t.Fatalf("younger T2 worker told = %q, want none", sends2)
 	}

@@ -2898,8 +2898,8 @@ func (e *Engine) execTellDiverged(ctx context.Context, id string, s *flow.State,
 // execTellConflict is N32: tell the worker once per H to merge the base (never rebase).
 func (e *Engine) execTellConflict(ctx context.Context, id string, s *flow.State, ti int, f flow.Facts) (string, bool, error) {
 	t, a := s.Tasks[ti], flow.OpenAttempt(s.Tasks[ti])
-	msg := fmt.Sprintf("%sPR #%d conflicts with the base at %s — merge the base into your branch (never rebase), resolve, commit, and run %s again.",
-		pullPrefix(a, f), f.PR.Number, flow.H(*a), readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes))
+	msg := fmt.Sprintf("%sPR #%d conflicts with the base at %s — merge the base into your branch (never rebase): `git fetch origin && git merge --no-edit origin/%s`, resolve, commit, and run %s again.",
+		pullPrefix(a, f), f.PR.Number, flow.H(*a), f.PR.Base, readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes))
 	dec, err := e.deliverWorkerLocked(ctx, id, t.ID, s, a, msg, false, "PR conflicts with the base")
 	return dec, false, err
 }
@@ -2969,8 +2969,8 @@ func (e *Engine) execTellCI(ctx context.Context, id string, s *flow.State, ti in
 // worker once per red spell to merge the base into its branch and say ready.
 func (e *Engine) execTellBaseRed(ctx context.Context, id string, s *flow.State, ti int, f flow.Facts) (string, bool, error) {
 	t, a := s.Tasks[ti], flow.OpenAttempt(s.Tasks[ti])
-	msg := fmt.Sprintf("%sThe base branch has been red for %d+ minutes — merge the base into your branch (never rebase), fix if needed, commit, and run %s.",
-		pullPrefix(a, f), s.Settings.MainRedMinutes, readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes))
+	msg := fmt.Sprintf("%sThe base branch has been red for %d+ minutes — merge the base into your branch (never rebase): `git fetch origin && git merge --no-edit origin/%s`, fix if needed, commit, and run %s.",
+		pullPrefix(a, f), s.Settings.MainRedMinutes, s.Project.Base.Branch, readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes))
 	dec, err := e.deliverWorkerLocked(ctx, id, t.ID, s, a, msg, false, "base is red: merge base and say ready")
 	return dec, false, err
 }
@@ -3013,7 +3013,7 @@ func (e *Engine) observeBaseLocked(ctx context.Context, id string, s *flow.State
 	}
 	spell := fmt.Sprintf("%s@%d", res.HeadSHA, n)
 	if res.Red {
-		s.Project.Base = &flow.BaseState{Red: true, Since: now, SpellID: spell}
+		s.Project.Base = &flow.BaseState{Red: true, Since: now, SpellID: spell, Branch: res.Branch}
 	} else {
 		s.Project.Base = nil
 		e.reconcileAlertLocked(id, s, flow.AlertMainRed, false, flow.Alert{}, "", "")

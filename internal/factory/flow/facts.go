@@ -91,6 +91,7 @@ type PR struct {
 	ChecksUnread         bool      `json:"checks_unread,omitempty"`  // H's workflow runs unread: absent is not "no checks" (N35 never dispatches); N33/N34 never re-run
 	ReviewRequired       bool      `json:"review_required,omitempty"`
 	OtherBase            string    `json:"other_base,omitempty"` // attempt's PR targets another base (N26 waits and wakes once)
+	Base                 string    `json:"base,omitempty"`       // the base branch the PR targets
 }
 
 // Run is one run's state, whether a start for it is in flight, and when its
