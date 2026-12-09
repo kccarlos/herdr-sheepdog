@@ -168,7 +168,6 @@ type BaseState struct {
 	Red     bool      `json:"red,omitempty"`
 	Since   time.Time `json:"since,omitempty"`
 	SpellID string    `json:"spell_id,omitempty"`
-	Branch  string    `json:"branch,omitempty"` // the base branch the spell is on
 }
 
 // Project is the project record of the skeleton.
