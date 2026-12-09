@@ -2907,7 +2907,7 @@ func (e *Engine) execNudgeWorker(ctx context.Context, id string, s *flow.State, 
 	bin, what := cmp.Or(e.Bin, "sheepdog"), "the brief "+e.Paths.Brief(id, t.ID)
 	switch r := flow.NewestCovering(*a, flow.H(*a)); {
 	case t.LastRow == "N16" || t.LastRow == "N32":
-		what = fmt.Sprintf("PR #%d conflicts with the base: run `git fetch origin && git merge --no-edit origin/main` (never rebase), resolve and commit", f.PR.Number)
+		what = fmt.Sprintf("PR #%d conflicts with the base: run `git fetch origin && git merge --no-edit origin/%s` (never rebase), resolve and commit", f.PR.Number, f.PR.Base)
 	case t.LastRow == "N33":
 		what = fmt.Sprintf("CI failed on PR #%d at %s; fix it and commit", f.PR.Number, flow.H(*a))
 	case t.LastRow == "N22" && r != nil && r.Kind == flow.RoundSendBack:
