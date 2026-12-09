@@ -299,6 +299,7 @@ func (g *Git) PRSnapshot(ctx context.Context, repoDir, branch string, number int
 		}
 		return flow.PR{Answered: true, State: flow.PRNone}, nil, nil
 	}
+	p.Base = base
 	if p.State != flow.PROpen {
 		p.Checks = flow.Rollup(v.StatusCheckRollup, false)
 		return p, nil, nil
