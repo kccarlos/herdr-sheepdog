@@ -24,7 +24,7 @@ func watchQuiet() time.Duration { return time.Duration(DefaultSettings().QuietMi
 func doneAt(k string, at time.Time) Act { return Act{Key: k, Result: "done", At: at} }
 
 // said is the act a delivered coordinator say or plan amend writes (4.4).
-func said(at time.Time) Act { return doneAt("said", at) }
+func said(at time.Time) Act { return doneAt(fmt.Sprintf("said@%d", at.Unix()), at) }
 
 func watchNudge(tip, run string, n int) string {
 	return fmt.Sprintf("nudge_worker@%s@%s@%d", tip, run, n)

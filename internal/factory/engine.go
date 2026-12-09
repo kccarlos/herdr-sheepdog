@@ -1688,6 +1688,7 @@ var taskExecutors = map[string]taskExec{
 	flow.AskPushPR:        (*Engine).execPushPR,
 	flow.AskStartReview:   (*Engine).execStartReviewer,
 	flow.AskNudgeReview:   (*Engine).execNudgeReviewer,
+	flow.AskNudgeWorker:   (*Engine).execNudgeWorker,
 	flow.AskStopReview:    (*Engine).execStopReviewer,
 	flow.AskStartRetro:    (*Engine).execStartReviewer,
 	flow.AskNudgeRetro:    (*Engine).execNudgeReviewer,
@@ -1737,7 +1738,7 @@ func actOutage(verb string, f flow.Facts, err error) bool {
 	switch verb {
 	case flow.AskNewAttempt, flow.AskPushPR, flow.AskRerunCI, flow.AskDispatchCI, flow.AskUpdateBranch, flow.AskMerge:
 		return f.GitHubUnavailable
-	case flow.AskStartWorker, flow.AskStartReview, flow.AskNudgeReview, flow.AskStopReview, flow.AskStartRetro, flow.AskNudgeRetro, flow.AskStopRetro, flow.AskTellFindings, flow.AskTellStop, flow.AskTellDiverged, flow.AskTellConflict, flow.AskTellCI, flow.AskTellBaseRed, flow.AskStopRuns, flow.AskStopCoordinator, flow.AskOpenRecap, flow.AskOwnerNoRecap, flow.AskSizeRecap, flow.AskCIRecap, flow.AskTimeRecap:
+	case flow.AskStartWorker, flow.AskStartReview, flow.AskNudgeReview, flow.AskStopReview, flow.AskStartRetro, flow.AskNudgeRetro, flow.AskStopRetro, flow.AskTellFindings, flow.AskNudgeWorker, flow.AskTellStop, flow.AskTellDiverged, flow.AskTellConflict, flow.AskTellCI, flow.AskTellBaseRed, flow.AskStopRuns, flow.AskStopCoordinator, flow.AskOpenRecap, flow.AskOwnerNoRecap, flow.AskSizeRecap, flow.AskCIRecap, flow.AskTimeRecap:
 		return f.HCUnavailable
 	case flow.AskCleanup:
 		return f.GitHubUnavailable || f.HCUnavailable
@@ -2892,6 +2893,31 @@ func (e *Engine) execTellDiverged(ctx context.Context, id string, s *flow.State,
 		msg = pullPrefix(a, f) + msg
 	}
 	dec, err := e.deliverWorkerLocked(ctx, id, t.ID, s, a, msg, false, why)
+	return dec, false, err
+}
+
+// execNudgeWorker is the worker watch's nudge (design.md 4.4, W4): what the
+// row waits on in one line, the report command and report ask. A run that
+// ended since the pass observed it is dropped, not held: the next run is a new episode.
+func (e *Engine) execNudgeWorker(ctx context.Context, id string, s *flow.State, ti int, f flow.Facts) (string, bool, error) {
+	t, a := s.Tasks[ti], flow.OpenAttempt(s.Tasks[ti])
+	if a == nil || a.RunID == "" || a.Run == nil || a.Run.State == flow.PhaseEnded {
+		return "worker run ended: nudge dropped", false, nil
+	}
+	bin, what := cmp.Or(e.Bin, "sheepdog"), "the brief "+e.Paths.Brief(id, t.ID)
+	switch r := flow.NewestCovering(*a, flow.H(*a)); {
+	case t.LastRow == "N16" || t.LastRow == "N32":
+		what = fmt.Sprintf("PR #%d conflicts with the base: run `git fetch origin && git merge --no-edit origin/main` (never rebase), resolve and commit", f.PR.Number)
+	case t.LastRow == "N33":
+		what = fmt.Sprintf("CI failed on PR #%d at %s; fix it and commit", f.PR.Number, flow.H(*a))
+	case t.LastRow == "N22" && r != nil && r.Kind == flow.RoundSendBack:
+		what = "the coordinator's send-back: " + r.Why
+	case t.LastRow == "N22" && r != nil:
+		what = fmt.Sprintf("review round %d findings in %s; fix them and commit, or reject them with --reject", r.N, r.ReportPath)
+	}
+	msg := fmt.Sprintf("%sYou went idle while the task waits on you: %s. Then run %s. If you need a decision, run `%s factory report ask`; a question written only in your reply reaches nobody.",
+		pullPrefix(a, f), what, readyCmd(bin, t.Outcomes), bin)
+	dec, err := e.deliverWorkerLocked(ctx, id, t.ID, s, a, msg, false, "a nudge (idle at "+t.LastRow+")")
 	return dec, false, err
 }
 

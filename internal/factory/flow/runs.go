@@ -64,7 +64,7 @@ func (r *RunRecord) TaskRun() Run {
 	if r == nil || r.State == "" {
 		return Run{}
 	}
-	return Run{State: cmp.Or(map[string]RunState{PhaseEnded: RunGone, PhaseIdle: RunIdle}[r.State], RunWorking), LastTurnEnd: r.LastTurnEnd}
+	return Run{ID: cmp.Or(r.ID, r.Address), State: cmp.Or(map[string]RunState{PhaseEnded: RunGone, PhaseIdle: RunIdle}[r.State], RunWorking), LastTurnEnd: r.LastTurnEnd}
 }
 
 // RunEvent is one input to the run table reported by world or the engine.

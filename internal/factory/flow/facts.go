@@ -96,6 +96,7 @@ type PR struct {
 // Run is one run's state, whether a start for it is in flight, and when its
 // last working->idle turn ended (in memory, for N7's post-tell wake).
 type Run struct {
+	ID          string    `json:"id,omitempty"` // the run id, else its terminal address (adopted runs); keys the worker watch
 	State       RunState  `json:"state"`
 	LastTurnEnd time.Time `json:"last_turn_end,omitempty"`
 	Refused     bool      `json:"refused,omitempty"`

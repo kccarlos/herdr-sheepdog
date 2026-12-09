@@ -494,3 +494,25 @@ func TestWorkerWatchPlanAmendStartsEpisode(t *testing.T) {
 	r.passAt(11, 42)
 	r.expectWatch("11:42, amend ignored twice", []string{n1, n2}, []string{w1, watchKeys("wake_coordinator@worker_ignored", c1, runA, 2)})
 }
+
+// TestWorkerWatchNudgeToEndedRunDropped: a nudge whose run ended between the
+// pass's observation and the executor is dropped, not held for the next run,
+// and does not fail the act (4.4: the next run is a new episode).
+func TestWorkerWatchNudgeToEndedRunDropped(t *testing.T) {
+	t.Parallel()
+	l := newLanding(t)
+	before := len(sendsTo(t, l.srv.Requests(), l.worker))
+	s := l.state()
+	a := &s.Tasks[0].Attempts[0]
+	a.RunID, a.Run = l.worker, &flow.RunRecord{ID: "run-x9", Role: flow.RoleWorker, Address: l.worker, State: flow.PhaseEnded, Result: flow.EndExited}
+	dec, abort, err := l.eng.execNudgeWorker(context.Background(), l.id, &s, 0, flow.Facts{Ask: "nudge_worker@" + l.c1 + "@run-x9@1"})
+	if err != nil || abort || !strings.Contains(dec, "dropped") {
+		t.Fatalf("execNudgeWorker on an ended run = (%q, %v, %v), want dropped with no error", dec, abort, err)
+	}
+	if len(s.Tasks[0].Attempts[0].Held) != 0 {
+		t.Errorf("held = %q, want the nudge dropped, not held", s.Tasks[0].Attempts[0].Held)
+	}
+	if got := len(sendsTo(t, l.srv.Requests(), l.worker)); got != before {
+		t.Errorf("worker sends %d, want %d (nothing sent)", got, before)
+	}
+}

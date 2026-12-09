@@ -1359,6 +1359,9 @@ func (e *Engine) acceptTaskLocked(id string, s *flow.State, role string, args js
 		} else if err != nil {
 			return err
 		}
+		if strings.HasPrefix(dec, "told worker") {
+			a.Acts = append(a.Acts, flow.Act{Key: fmt.Sprintf("%s@%d", flow.ActSaid, len(a.Acts)), Result: "done", At: e.now()})
+		}
 		line.Decision = dec
 	default:
 		return e.refuse(id, "invalid_report", fmt.Sprintf("%q is not a task command; use park, unpark, drop, close, send-back, retry or say.", req.Action))
@@ -1588,8 +1591,10 @@ func (e *Engine) acceptAmendLocked(id string, s *flow.State, role string, args j
 			rc := readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes)
 			msg := fmt.Sprintf("The plan changed for task %s (%s): %s\nTitle: %s\nBrief:\n%s\nOutcomes:\n%s\nEarlier review rounds no longer count. If your work must change, commit and run %s again; otherwise wait.",
 				t.ID, strings.Join(workerWhat, ", "), why, t.Title, cmp.Or(strings.TrimSpace(t.Brief), "(none)"), bullets(t.Outcomes), rc)
-			if _, err := e.deliverWorkerLocked(ctx, id, t.ID, s, a, msg, false, ""); err != nil { // a restarted worker reads the new plan anyway
+			if dec, err := e.deliverWorkerLocked(ctx, id, t.ID, s, a, msg, false, ""); err != nil { // a restarted worker reads the new plan anyway
 				e.logError("factory.exec_error", id, err)
+			} else if strings.HasPrefix(dec, "told worker") {
+				a.Acts = append(a.Acts, flow.Act{Key: fmt.Sprintf("%s@%d", flow.ActSaid, len(a.Acts)), Result: "done", At: e.now()})
 			}
 		}
 	}

@@ -27,6 +27,9 @@ func holdWake(s *flow.State, ti int, row, why, ask string, f flow.Facts, bin str
 		why += fmt.Sprintf("; run `%s factory task retry %s --why \"<why>\"`", bin, t.ID)
 	}
 	facts := taskFacts(t, f, now)
+	if a := flow.OpenAttempt(t); strings.HasPrefix(k, "worker_ignored@") && a != nil && a.Run != nil && a.Run.LastChat != "" {
+		facts += fmt.Sprintf("; worker's last screen lines: %q", a.Run.LastChat)
+	}
 	if rc := flow.OpenRecap(t); rc != nil {
 		switch rc.Trigger {
 		case flow.TriggerOwnerNo:
