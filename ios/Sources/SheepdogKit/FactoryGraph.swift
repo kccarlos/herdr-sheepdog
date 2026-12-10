@@ -66,7 +66,7 @@ public struct FactoryGraph: Equatable, Sendable {
         let byRef = Dictionary(uniqueKeysWithValues: tasks.map { ($0.ref, $0) })
         let asked = Set(asks.compactMap { $0.factory?.task })
         let shown = Set(tasks.filter { filter.keeps($0, hasAsk: asked.contains($0.ref)) }.map(\.ref))
-        let folding = shown.count < tasks.count
+        let folding = filter != .all
         let awaited = Set(tasks.filter { $0.stage != "done" }.flatMap(\.after))
         let kept = Set(tasks.filter { t in
             // A dropped or split task still holds up what waits for it.
@@ -135,7 +135,9 @@ public struct FactoryGraph: Equatable, Sendable {
         var column: [String: Int] = [:]
         for line in lines { column[line.from] = 0; column[line.to] = 0 }
         for _ in ids { // a box sits one column after the last box it waits for
+            let last = column
             for line in lines { column[line.to] = max(column[line.to]!, column[line.from]! + 1) }
+            if column == last { break }
         }
 
         boxes = ids.map { id in
@@ -149,8 +151,8 @@ public struct FactoryGraph: Equatable, Sendable {
             let word = isTask ? Self.word(for: t) : ""
             let name = isTask ? [t.ref, t.title.trimmed, word].filter { !$0.isEmpty }.joined(separator: ", ")
                 : "\(inside.count) \(kind == .doneFold ? "done" : "not started") \(inside.count == 1 ? "task" : "tasks"), folded"
-            let label = name + Self.phrase("after", isTask ? Self.unique(t.after) : outside(before))
-                + Self.phrase("before", isTask ? Self.unique(t.dependents) : outside(after))
+            let label = name + Self.phrase("after", isTask ? Self.unique(t.after).filter { byRef[$0] != nil } : outside(before))
+                + Self.phrase("before", isTask ? Self.unique(t.dependents).filter { byRef[$0] != nil } : outside(after))
             return Box(id: id, kind: kind, taskRefs: inside.map(\.ref), word: word,
                        needsYou: isTask && (asked.contains(t.ref) || ["owner_gate", "owner_answer"].contains(t.stage)),
                        isWorking: isTask && ["working", "ci"].contains(t.stage),

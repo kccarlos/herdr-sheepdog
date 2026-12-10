@@ -66,6 +66,19 @@ final class FactoryGraphLayoutTests: XCTestCase {
         XCTAssertEqual(r1 < r2, y < x)
     }
 
+    private func rows(_ specs: [GT]) throws -> [CGFloat] {
+        let l = layout(specs).1
+        return try specs.map { try frame(l, $0.ref).minY / rowStep }
+    }
+
+    func testAFanOutMovesTheParentDownToTheMiddle() throws {
+        XCTAssertEqual(try rows([GT("A"), GT("B", after: ["A"]), GT("C", after: ["A"]), GT("D", after: ["A"])]), [1, 0, 1, 2])
+    }
+
+    func testAFanInPutsTheChildAtTheMiddle() throws {
+        XCTAssertEqual(try rows([GT("A"), GT("B"), GT("C"), GT("D", after: ["A", "B", "C"])]), [0, 1, 2, 1])
+    }
+
     func testRowsSitOnTheGrid() throws {
         let (g, l) = layout(Fix.diamond(c: "queued"))
         XCTAssertEqual(l.frames.count, 4)
@@ -263,6 +276,13 @@ final class FactoryGraphLayoutTests: XCTestCase {
         XCTAssertGreaterThan(target.maxY, 400)
         XCTAssertEqual(o.x, 0)
         XCTAssertEqual(o.y, target.maxY - 400)
+    }
+
+    func testOfTwoTasksThatNeedYouTheFirstIsShown() throws {
+        let specs = tall().enumerated().map { i, t in [19, 28].contains(i) ? GT(t.ref, "owner_gate") : t } // T20 and T29
+        let (g, l) = layout(specs, .all, width: 484)
+        let o = l.openingOffset(graph: g, viewport: CGSize(width: 484, height: 400))
+        XCTAssertEqual(o.y, try frame(l, "T20").maxY - 400)
     }
 
     func testNeedsYouBeatsAnEarlierWorkingTaskAndWorkingBeatsNothing() throws {

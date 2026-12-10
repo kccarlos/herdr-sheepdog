@@ -191,6 +191,18 @@ final class FactoryGraphFoldTests: XCTestCase {
         XCTAssertEqual(g.boxes.count, 4)
     }
 
+    func testF2F3AFoldIsNamedByTheKeptTasksOnBothSides() {
+        let tasks = [GT("A", "working"), GT("Q1", "queued", after: ["A"]), GT("Q2", "queued", after: ["A"]),
+                     GT("D1", "blocked_or_failed", after: ["Q1"]), GT("D2", "blocked_or_failed", after: ["Q2"])]
+        XCTAssertEqual(Fix.graph(tasks, .working).ids, ["A", "D1", "D2", "fold:A|D1", "fold:A|D2"])
+    }
+
+    func testF3TheRefsInAFoldIdAreSorted() {
+        let kept = (1...8).reversed().map { "K\($0)" }
+        let g = Fix.graph(kept.map { GT($0, "working") } + [GT("Q", "queued", after: kept)], .working)
+        XCTAssertEqual(g.box(holding: "Q")?.id, "fold:K1,K2,K3,K4,K5,K6,K7,K8|")
+    }
+
     // MARK: F4 lines
 
     func testF4AMissingRefDrawsNothingAndATaskIsNotLost() {
@@ -256,6 +268,14 @@ final class FactoryGraphFoldTests: XCTestCase {
         }
         // In All the same dependencies are drawn.
         XCTAssertEqual(Fix.graph(tasks, .all).lineNames, ["D1>D2", "D2>W", "D1>X", "X>Y"])
+    }
+
+    func testF5HoldsWhenNothingIsFolded() {
+        let tasks = [GT("A", "working"), GT("B", "done", after: ["A"])]
+        let g = Fix.graph(tasks, .notDone, asks: ["B"])
+        XCTAssertEqual(g.ids, ["A", "B"])
+        XCTAssertEqual(g.lines, [])
+        XCTAssertEqual(Fix.graph(tasks, .all, asks: ["B"]).lineNames, ["A>B"])
     }
 
     func testF6ALineToAFoldIsLeftOutWhenOtherLinesJoinTheTwoBoxesTheLongWay() {
@@ -328,9 +348,29 @@ final class FactoryGraphFoldTests: XCTestCase {
         XCTAssertNotNil(busy.box("W"))
     }
 
+    /// F1 draws a lone done task as itself, but the filter does not keep it: F11 still speaks.
+    func testF11TheMessageStaysAboveALoneDoneTask() {
+        let done = Fix.graph([GT("A", "done")], .notDone)
+        XCTAssertEqual(done.ids, ["A"])
+        XCTAssertEqual(done.message, .everyTaskDone)
+        let parked = Fix.graph([GT("A", "done"), GT("Q", "queued", after: ["A"])], .working)
+        XCTAssertEqual(parked.box("A")?.kind, .task)
+        XCTAssertEqual(parked.message, .nothingWorking)
+    }
+
     func testF11AllShowsNoMessage() {
         XCTAssertNil(Fix.graph([GT("A", "done"), GT("B", "done")], .all).message)
         XCTAssertEqual(Fix.graph([GT("A", "done"), GT("B", "done")], .all).ids, ["A", "B"])
+    }
+
+    func testTheFlagsOfEachStage() {
+        func stages(_ flag: (FactoryGraph.Box) -> Bool) -> Set<String> {
+            let all = ["owner_gate", "owner_answer", "blocked_or_failed", "working", "ci", "queued", "waiting_on_dep", "done", "mystery"]
+            return Set(Fix.graph(all.map { GT($0, $0) }, .all).boxes.filter(flag).map(\.id))
+        }
+        XCTAssertEqual(stages(\.needsYou), ["owner_gate", "owner_answer"], "needsYou")
+        XCTAssertEqual(stages(\.isWorking), ["working", "ci"], "isWorking")
+        XCTAssertEqual(stages(\.isDashed), ["queued", "waiting_on_dep"], "isDashed")
     }
 
     // MARK: edges of the input
@@ -468,7 +508,7 @@ final class FactoryGraphFoldTests: XCTestCase {
                         // a line stands for a real dependency
                         let real = tasks.contains { t in to.taskRefs.contains(t.ref) && t.after.contains { from.taskRefs.contains($0) } }
                         XCTAssertTrue(real, "\(l) \(why)")
-                        if f != .all, g.foldedCount > 0 {
+                        if f != .all {
                             XCTAssertTrue(to.kind != .doneFold && !(to.kind == .task && tasks.first { $0.ref == to.id }?.stage == "done"),
                                           "F5 \(l) \(why)")
                         }
@@ -520,6 +560,12 @@ final class FactoryGraphFoldTests: XCTestCase {
         tasks = (1...7).map { GT("D\($0)", "working") } + [GT("W", "working", after: (1...7).map { "D\($0)" }, title: "Wide")]
         let label = try XCTUnwrap(Fix.graph(tasks, .all).box("W")?.accessibilityLabel)
         XCTAssertEqual(label, "W, Wide, working, after D1, D2, D3 and 4 more")
+    }
+
+    func testATaskLabelDoesNotNameATaskThatLeftTheProject() {
+        let g = Fix.graph([GT("A"), GT("B", after: ["A", "GONE"], title: "Bee"), GT("C", after: ["GONE"], title: "Sea")], .all)
+        XCTAssertEqual(g.box("B")?.accessibilityLabel, "B, Bee, working, after A")
+        XCTAssertEqual(g.box("C")?.accessibilityLabel, "C, Sea, working")
     }
 
     func testFoldLabelsNameTheRefsAroundThem() throws {
