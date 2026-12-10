@@ -37,7 +37,7 @@ func TestSettingRowsHaveWords(t *testing.T) {
 	for _, h := range []string{"Agents", "Reviews", "The coordinator", "Quota", "Retries and cleanup"} {
 		known = append(known, "Engine: "+h)
 	}
-	unit := regexp.MustCompile(`(?i)\d|%|\b(minutes?|seconds?|percent)\b`)
+	unit := regexp.MustCompile(`(?i)\d|%|\b(minutes?|seconds|percent)\b`) // "Second look" is a name
 	labels := map[string]string{}
 	for _, r := range wordRows(t, DefaultSettings()) {
 		if r.Label == "" || strings.Contains(r.Label, "_") || unit.MatchString(r.Label) || r.Label[0] < 'A' || r.Label[0] > 'Z' {

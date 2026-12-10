@@ -17,9 +17,9 @@ strings; a test's expected string is the **Text** column
   is sample text.
 - A sentence marked "the daemon's sentence" is written by a Go PR; the
   page shows what the daemon sends. Numbers, names and model names in a
-  sentence are examples: "review rounds 3 (now 2)" stands for any row.
-- A setting's name on screen is its key with spaces for underscores
-  (`review_rounds` → "review rounds"). A models row is `<role> models`.
+  sentence are examples: "Reviews before a merge 3 (now 2)" stands for any row.
+- A setting's name on screen is the row's `label`, written in
+  `internal/factory/flow/settings_words.go`.
 - Headings are lowercase; buttons start with a capital (one exception: the
   header's `needs you: N` button, see `ni.btn`).
 
@@ -55,7 +55,7 @@ strings; a test's expected string is the **Text** column
 | `np.goal.empty` | refusal | Write a goal first. | under the goal field, on start with an empty goal; focus moves to the field |
 | `np.models` | legend | models | the group of the four models rows |
 | `np.models.hint` | hint | The CLI, model and effort each role uses. In order: the engine uses the first one it can start. A retro reviewer looks at a task whose reviews keep failing. | under the legend, in the form and above the models rows of the panel |
-| `np.r.row` | refusal | worker models: a model name cannot hold a comma | the daemon's sentence: check and start answer a refused settings pair as {name, message}; the page shows the message under the row with that name. At a first start the daemon refuses here what Settings.With can judge: the form of a value and whether the engine can launch that CLI for the role (for example codex as retro). Installed and signed in come from the start checks, and a model the account does not offer is found when an agent starts |
+| `np.r.row` | refusal | Worker models: a model name cannot hold a comma | the daemon's sentence: check and start answer a refused settings pair as {name, message}; the page shows the message under the row with that name. At a first start the daemon refuses here what Settings.With can judge: the form of a value and whether the engine can launch that CLI for the role (for example codex as retro). Installed and signed in come from the start checks, and a model the account does not offer is found when an agent starts |
 | `np.check` | button | Check this folder |  |
 | `np.start` | button | Start the project and its agents | the one filled button of the form |
 | `np.start.off` | hint | Start turns on when no check fails. | beside the disabled start button |
@@ -136,7 +136,7 @@ strings; a test's expected string is the **Text** column
 | `ac.refused` | refusal | Not started: a start check failed. Fix it, then press Resume again. | under the button that was pressed, and it names that button: "…then press New goal again.", "…then press Reopen again." Every check follows, drawn as in the new-project form, without the form's own summary line |
 | `ac.refused.set` | refusal | Not started: a setting is not allowed. Change it in settings below. | a start refused because a stored value is not allowed. The page never shows the key: the settings row carries the range |
 | `ac.refused.models` | hint | Is the failed check for a CLI you do not use? Change the models in settings below. | under the failed checks of a refused start |
-| `ac.maxrun` | refusal | Change max running in the settings panel on the factory page. | the daemon's sentence (14.4) for a start that carries a different value; reaches the page only through a terminal start, listed so the words are fixed |
+| `ac.maxrun` | refusal | Change Tasks at once in the settings panel on the factory page. | the daemon's sentence (14.4) for a start that carries a different value; reaches the page only through a terminal start, listed so the words are fixed |
 
 ## Settings panel
 
@@ -145,8 +145,8 @@ strings; a test's expected string is the **Text** column
 | `se.h` | heading | settings |  |
 | `se.sub` | sentence | For this project only. A change is read back to you and saved when you confirm. | under the heading |
 | `se.meta` | row text | default 2 · allowed 1–5 | under each value; "default not set" for an empty default |
-| `se.change` | button | Change | shown on a row only while its field differs from the stored value; screen-reader label "Change review rounds" |
-| `se.default` | button | Back to the default | only on a changed row; screen-reader label "Set review rounds back to the default, 2" |
+| `se.change` | button | Change | shown on a row only while its field differs from the stored value; screen-reader label "Change Reviews before a merge" |
+| `se.default` | button | Back to the default | only on a changed row; screen-reader label "Set Reviews before a merge back to the default, 2" |
 | `se.chg` | mark | changed | value differs from the default |
 | `se.bad` | mark | not allowed | a stored value outside its range |
 | `se.unused` | mark | not used |  |
@@ -157,14 +157,14 @@ strings; a test's expected string is the **Text** column
 | `se.cant.rest` | sentence | The rest of the page still works. | under the cannot-load line |
 | `se.bad.p` | refusal | The stored value 0 is not allowed (allowed 1–5). Change it before the next start. | under a row marked not allowed |
 | `se.unused.p` | row text | not used while reviewer models are set | the row's note, as the daemon writes it (14.1) |
-| `se.r.range` | refusal | review rounds 0: allowed 1–5 | the daemon's sentence (14.1); the field's own min and max stop most of these first |
-| `se.r.other` | refusal | review rounds 6 does not fit: max rounds is 5 (allowed 6–10). Raise max rounds first. | the daemon's sentence (14.1) |
-| `se.r.same` | refusal | review rounds is already 3 | the daemon's sentence (14.2) |
-| `se.r.word` | refusal | review rounds "eleven": allowed 1–5 | a value that is not a number |
+| `se.r.range` | refusal | Reviews before a merge 0: allowed 1–5 | the daemon's sentence (14.1); the field's own min and max stop most of these first |
+| `se.r.other` | refusal | Reviews before a merge 6 does not fit: Most reviews per try is 5 (allowed 6–10). Raise Most reviews per try first. | the daemon's sentence (14.1) |
+| `se.r.same` | refusal | Reviews before a merge is already 3 | the daemon's sentence (14.2) |
+| `se.r.word` | refusal | Reviews before a merge "eleven": allowed 1–5 | a value that is not a number |
 | `se.sending` | status | Asking… | button text while the proposal is sent |
-| `rb.q` | read-back question | This project: review rounds 3 (now 2). Save? | written by the engine (SE1); in the row and on the card |
-| `rb.q.models` | read-back question | This project: worker models agy/gemini-4-neon/medium then claude/sonnet/medium (now claude/sonnet/medium). Save? | a models row; candidates joined by "then" |
-| `rb.q.default` | read-back question | This project: review rounds 2 (now 3). Save? | back to the default: the same sentence as any change |
+| `rb.q` | read-back question | This project: Reviews before a merge 3 (now 2). Save? | written by the engine (SE1); in the row and on the card |
+| `rb.q.models` | read-back question | This project: Worker models agy/gemini-4-neon/medium then claude/sonnet/medium (now claude/sonnet/medium). Save? | a models row; candidates joined by "then" |
+| `rb.q.default` | read-back question | This project: Reviews before a merge 2 (now 3). Save? | back to the default: the same sentence as any change |
 | `rb.save` | option | Save | the recommended option: a bold outline and the tag; screen-reader label "Save (Recommended)", as asks.js writes it today |
 | `rb.rec` | tag | Recommended | the tag and its case are the shipped ones; only the look changes |
 | `rb.keep` | option | Keep current |  |
@@ -193,7 +193,7 @@ and the web. They replace the code names in this file's examples ("max running" 
 
 | Id | Kind | Text | Where and when |
 |---|---|---|---|
-| `mo.edit` | button | Edit | on a models row; screen-reader label "Edit worker models" |
+| `mo.edit` | button | Edit | on a models row; screen-reader label "Edit Worker models" |
 | `mo.first` | row text | first choice | the first candidate; then "second choice", "third choice" |
 | `mo.cli` | label | CLI |  |
 | `mo.model` | label | model |  |
@@ -213,7 +213,7 @@ and the web. They replace the code names in this file's examples ("max running" 
 | `mo.r.retro` | refusal | the engine cannot launch codex as retro yet | the daemon's sentence (14.3); the editor does not offer that CLI for the role |
 | `mo.r.cli` | refusal | unknown cli "claud" (allowed claude, codex, agy) | the daemon's sentence; the editor offers only allowed CLIs |
 | `mo.r.empty` | refusal | Type a model name. | Change with an empty model field |
-| `mo.r.comma` | refusal | worker models: a model name cannot hold a comma | the daemon's sentence, the same in the panel and in the form |
+| `mo.r.comma` | refusal | Worker models: a model name cannot hold a comma | the daemon's sentence, the same in the panel and in the form |
 
 ## Task view
 
@@ -469,8 +469,8 @@ is `role="status"`. Focus survives the 3 s poll.
 | 2 | folder | input "folder"; described by its hint and by the refusal under it |
 | 3 | suggestions | button per folder: "~/code/notes, git repository"; picking one fills the field |
 | 4 | goal | textarea "goal" |
-| 5 | models rows | button "Edit coordinator models", then worker, reviewer, retro; an open editor takes its row's place and ends with "Done" and "Cancel" |
-| 6 | max running | number input "max running", described by "default 3, allowed 1 to 20" |
+| 5 | models rows | button "Edit Coordinator models", then worker, reviewer, retro; an open editor takes its row's place and ends with "Done" and "Cancel" |
+| 6 | Tasks at once | number input "Tasks at once", described by "default 3, allowed 1 to 20" |
 | 7 | fix blocks | button "Copy the command gh auth login" per command fix, in the start checks card; it copies only what the block shows |
 | 8 | Check this folder | button; reads "Check again" once the checks have run |
 | 9 | Start the project and its agents | button; when off it is aria-disabled, stays focusable and is described by "Start turns on when no check fails." |
@@ -500,9 +500,9 @@ is `role="status"`. Focus survives the 3 s poll.
 
 | # | Control | Screen-reader label and notes |
 |---|---|---|
-| 1 | each models row | button "Edit worker models" |
-| 2 | each number row | number input labelled with the row's name, described by "default 2, allowed 1 to 5" and by its refusal; button "Change review rounds", only while the field differs from the stored value; on a changed row, button "Set review rounds back to the default, 2" |
-| 3 | each choice row | select labelled with the row's name; button "Change second reviewer", only while the choice differs |
+| 1 | each models row | button "Edit Worker models" |
+| 2 | each number row | number input labelled with the row's name, described by "default 2, allowed 1 to 5" and by its refusal; button "Change Reviews before a merge", only while the field differs from the stored value; on a changed row, button "Set Reviews before a merge back to the default, 2" |
+| 3 | each choice row | select labelled with the row's name; button "Change Old second reviewer", only while the choice differs |
 | 4 | a row waiting for its confirm | in place of its Change button: button "Save (Recommended)", button "Keep current". After either answer both buttons go and focus moves to the row's field |
 | 5 | all settings | summary "all settings (38)"; its rows follow in the table's order |
 | 6 | refusals | role="alert", directly after the row's buttons |
@@ -513,8 +513,8 @@ is `role="status"`. Focus survives the 3 s poll.
 |---|---|---|
 | 1 | per candidate, in order | select "CLI, first choice"; input "model, first choice" (with suggestions); select "effort, first choice"; button "Move agy gemini-4-neon up" (not on the first); button "Remove agy gemini-4-neon" (not on the last one left) |
 | 2 | Add a model | button |
-| 3 | Back to the default | button "Fill in the default worker models" |
-| 4 | Change | button "Change worker models" |
+| 3 | Back to the default | button "Fill in the default Worker models" |
+| 4 | Change | button "Change Worker models" |
 | 5 | Cancel | button |
 | 6 | after Change, Done or Cancel | the editor closes and focus goes to the row's Edit button; after Change the read-back follows in the row and is announced |
 
