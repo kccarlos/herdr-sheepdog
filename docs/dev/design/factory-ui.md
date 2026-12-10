@@ -1,57 +1,108 @@
 # The factory screens and Settings in the app
 
 Status: proposed 2026-12-10. The iPhone and iPad screens built from [app-factory.md](app-factory.md).
-The task graph has its own design, [task-graph.md](task-graph.md). Boards: `FactorySettings…` in Part 3 of the canvas.
+The task graph has its own design, [task-graph.md](task-graph.md). Boards: `FactoryProject…`, `FactoryBoard…`, `FactorySetup…` and `FactorySettings…` in Part 3 of the canvas.
 
 ## 1. Who, why, and the smallest version
 
 **Who:** the owner. They set the direction, are often away or on voice, and open the app for half a minute.
 
-**If we skip it:** they scroll past four buttons and a text box to learn whether anything is wrong, and
-Settings stays 44 code names that nobody dares to touch.
+**If we skip it:** they send words into a box that never answers, scroll past four buttons to learn whether anything is
+wrong, start a project without knowing what happens next, and leave 44 code-named settings alone.
 
-**Smallest version:** reorder the project page, cut a task row to two lines, give each setting a plain name and a
-sentence, and keep 8 of the 44 on the main page. No new screen but one "More settings" page.
+**Smallest version, app only:** opening a project opens its coordinator's terminal. Everything else is on one **Board**.
+Start opens that terminal too, so the first thing a new user sees is the coordinator at work. Nothing in the engine or
+the prompt changes.
 
-**Left out:** search, presets, settings for all projects, progress charts, changes to the Agents list (but its counts), task page,
-asks, coordinator window, New project and models editor. They are fine.
+**Left out:** chat bubbles, a reply command, search, presets, settings for all projects, progress charts, changes to the
+Agents list (but its counts), the task page and the models editor.
 
-## 2. The project page (being reconsidered)
+## 2. The project
 
-**On hold, with section 3 and PRs 3 and 4:** the owner is rethinking this page.
+**Terminal** (a coordinator runs). Like any other agent's window: its screen, the key bar, the input "Ask the notes
+coordinator…". Two things are added:
 
-In the first screenful, top to bottom:
+- The header is the project's name and a **Board** button.
+- One status line under it. First that fits: "Can't reach Work Mac. This may be out of date."; "1 question for you"
+  (amber); "The coordinator is waiting at a prompt. Answer it with the keys." (amber); the project's alert (amber; gray
+  when the coordinator handles it: `ci_stalled`, `main_red`, `github_unavailable`, `hc_unavailable`); "2 working · nothing
+  needs you"; "Planning the tasks" when there are none. A tap opens the ask's card in a sheet, else the Board. It
+  replaces the strip above the keys. An alert kind the app does not know is amber.
 
-| # | Block | Answers | Rule |
-|---|---|---|---|
-| 1 | The project name (the title on iPhone, in the block on iPad) and the state chip | Is it working? | |
-| 2 | One sentence | Does it need me? | First that fits: **(a)** offline: "Can't reach Work Mac. This may be out of date." **(b)** yours, amber: the coordinator stuck on a prompt (its card), or the project's alert with its fix. **(c)** "1 question for you". **(d)** the goal was not delivered. **(e)** gray: an alert the coordinator handles (`ci_stalled`, `main_red`, `github_unavailable`, `hc_unavailable`). **(f)** stopped or finished: today's line. **(g)** "No questions for you." |
-| 3 | Counts | | "5 working · 1 waiting on you · 1 blocked · 1 not started · 152 of 160 done". Working includes CI. Zeros are left out. The Agents list shows the same line (`head.counts`). |
-| 4 | The goal, 2 lines | | A tap shows all of it, with the folder and computer. |
-| 5 | **Resume**, or **Reopen with a new goal** | | Only when stopped or finished. "Resuming…" and a failed Stop or Resume, with its checks, show under it, always. |
-| 6 | Buttons: **Graph** (iPhone) · **Coordinator** · **Settings** · **…** | | One style, 44 pt. "…" holds New goal and Stop; a finished project with a live agent keeps Stop. If they do not fit one line, two: **Graph** (iPhone) and **More**. |
-| 7 | The asks | What do you need from me? | Today's cards. |
-| 8 | Field: "Tell the notes factory" | | Its notes show while it has focus; errors, "sent" and "It gets this when you resume it" show always. Finished: no field. |
-| 9 | **Tasks** | What is it doing? | Section 3. On iPad the list and the graph card stay side by side. |
+**Board.** One scroll: the state and the sentence above; the counts ("2 working · 1 waiting on you · 2 not started ·
+9 of 14 done", zeros left out, the same line as in the Agents list); the goal, 2 lines, a tap shows all; one row of
+buttons, **Graph** (iPhone) · **Settings** · **New goal** · **Stop**; the asks; the tasks. At large text sizes the row wraps.
+Stop confirms, as today. There is no "Tell the factory" box and no Coordinator button.
 
-Gone: one row of buttons, the second project name, the path line, "Asks for you · 1 open", two notes under the field.
-Stop takes one more tap; it is rare and it confirms. An alert kind the app does not know is amber.
+**No terminal.** The Board takes its place, with the one thing to do on top:
 
-**Other states.** Loading, failed, empty and gone: as today. **VoiceOver:** the sentence is first, then as listed; "…"
-reads "More for notes". **Largest text:** the same order. The goal stays a 2-line fold so that the news comes first;
-nothing is lost, a tap opens it. **Dark:** `Theme` colours only.
+| State | On top of the Board |
+|---|---|
+| Stopped | **Resume** · "Resume goes on with the same goal." A failed check shows under it. |
+| Finished | **Reopen with a new goal**. A finished project with a live agent keeps Stop. |
+| The coordinator is starting or restarting | "The coordinator is starting. This page turns into its terminal." Tasks go on. An alert shows its cause and fix. |
+| Loading, offline, gone | Today's texts, with **Try again** |
+
+The terminal replaces the Board only if the owner has not opened the Board themselves; going away keeps the words in
+the input. **iPad:** terminal left, Board right, when the pane is 800 pt or wider; else as on iPhone. **VoiceOver:** the
+status line is read first, then Board, then the terminal. **Largest text:** the status line wraps, the terminal keeps its
+own size, the keys stay at xxxLarge, the input scales. **Dark:** `Theme` and `TerminalTheme` only.
+
+**What the terminal is and is not (checked):**
+
+- A wake never lands in the words being written: the input's draft stays on the phone, and the engine sends only when the
+  coordinator has been idle for 20 seconds (`project.go:220`). It *can* arrive while the owner reads or writes, and the
+  coordinator then works on that first. The engine's send does not look for text left on the CLI's own line
+  (`world.go:292`); the app's send does (`window.go:211`). Only someone typing straight into the terminal can be hit.
+- Words sent there **do not reach the project's record.** Say is logged and outlives a restart (`asks.go:164`); the window
+  only types (`window.go:215`). A replacement coordinator does not know them. The input says nothing about it today; PR 8
+  closes it, by logging the sent words as "owner typed" and handing the last ones over on a restart.
+- An ask is answered on its card, never by typing. The card stays one tap away.
+- Voice works as on any page. What the voice relays to the coordinator still goes through Say, and waits while the project is stopped.
 
 ## 3. Task rows
 
 - Line 1: ref and title. Line 2: **one** reason. With a live run: the step and "worker, 18 min". Without: the waiting
-  reason (such as "waiting for quota until 3:04 PM"), else the step.
-- The last decision leaves the row. It is on the task page, one tap away.
-- "blocked" turns gray: every rule behind it waits on the coordinator or a worker, and an open ask moves the task to
-  "waiting on you" (`taskStageWhy`). Amber means *you*. The graph's PR 3 must color it the same.
+  reason (such as "waiting for quota until 3:04 PM"), else the step. The last decision is on the task page.
+- "blocked" turns gray: it waits on the coordinator or a worker, and an open ask moves the task to "waiting on you"
+  (`taskStageWhy`). Amber means *you*. The graph's PR 3 must color it the same.
 - **not started** (queued and waiting on others, without a review yet) becomes a fold like **done**, closed, with its
-  count. It starts open when no other task is active. **done** is newest first, by last decision; undated tasks last.
+  count; open when no other task is active. **done** is newest first, undated last.
 
-## 4. Settings
+## 4. The first minutes
+
+**Start asks for two things: a folder and one sentence.** The route needs no more (`engine.go:234`). "Change models" is a
+closed fold. The checks run by themselves once both are there, and only a failed or warning check shows. A first-time user is
+most often stopped here: the folder must be a GitHub repository they can push to, with a workflow that runs on pull
+requests, and no rule that asks for a human review (`startcheck.go:266`, `:292`, `:337`).
+
+| # | State | What they see | Needs |
+|---|---|---|---|
+| 1 | No project yet | The form, with one line on what a factory does | app |
+| 2 | A check fails | What is wrong, the fix, Check again. Start stays off. | app |
+| 3 | Starting, up to a minute | "Starting the coordinator. It usually takes under a minute. You can leave; it goes on without you." | app |
+| 4 | The CLI asks to trust the folder | Nothing: claude and codex are told beforehand (`world.go:226`, `codex.go:49`). For agy, not checked: it would show as a prompt, see 6. | - |
+| 5 | Not signed in, or no quota | The cause and the fix, in place of 3. It starts by itself when it can. | app |
+| 6 | The CLI waits at a prompt | The terminal with the amber status line. Closed and retried after 10 minutes. | app |
+| 7 | It plans | The terminal; "Planning the tasks". Until PRs 6 and 7 it plans at once, with the defaults. | app |
+| 8 | It asks, at most three short questions | In the terminal: what "done" looks like; fast, or saving quota; what must wait for their yes. A **Skip** button over the keys sends "Skip the questions. Use the defaults and start." | 7 |
+| 9 | It proposes | What it found (tests, agents, quota) in the terminal. For each setting it would change, at most two, the engine's read-back card: **Save** or **Keep current**. | 6 |
+| 10 | No answer for 5 minutes | The engine tells it once to go on with the defaults and say so. An open card blocks nothing. | 7 |
+| 11 | Working | "You can go now. I'll ask here when I need you." and "2 working · nothing needs you" | 7 |
+
+**Never in the way:** planning does not wait for a card, and questions can be answered after work has started: the
+coordinator amends the plan. Question 3 has no setting behind it. A task can carry a gate (`records.go:252`) that the prompt
+never mentions, so the coordinator must be told of it in PR 7.
+
+**Can the coordinator propose a setting today? No.** It may open an ask of kind `rule` (`asks.go:197`), but only
+`ProposeSetting`, for a paired device, fills in which setting and value (`settings.go:62`). An answer changes a setting only when
+that is filled in (`answerAskLocked`, `asks.go:351`). That is why, on 2026-12-08, "5" changed nothing: it was recorded and sent to the
+coordinator, which has no command to change a setting. (From the code; the live record was not read.)
+**Smallest fix (PR 6):** `factory ask --kind rule --set max_running=5`. The engine checks the value, writes the question and the
+Save / Keep current options itself, and refuses a `rule` ask without `--set`. The agent proposes; only the owner's proved
+answer saves.
+
+## 5. Settings
 
 **Main page:** "For this project only. You confirm every change." Then three numbers, then **Models** (five rows), then
 **More settings**. Main holds standing choices about speed, quality and quota. Of the five the owner changed, two are
@@ -123,23 +174,35 @@ timers and retries under five small headings. Nothing is out of reach: there is 
 
 The facts sent to the coordinator keep the code names (`Changed()`), so no prompt changes.
 
-## 5. For the owner to decide (nothing here is changed)
+## 6. For the owner to decide (nothing here is changed)
 
 1. **Out of Claude quota, everything waits.** Quota is per account, so a second Claude model is no fallback (`pool.go`,
    `poolProvider`). A model from another CLI in Worker and Reviewer models is.
 2. **A plan may start unchecked:** when no plan checker can run, the plan is accepted (`acceptPlanLocked`).
 3. **`design_gate` looks like a safety and is not:** the coordinator's prompt never mentions design tasks.
 
-## 6. Pull requests
+## 7. Pull requests
 
 | PR | Files | Production lines | Tests first |
 |---|---|---|---|
-| 1 `feat(factory): say what each setting changes` | `flow/settings.go`, new `flow/settings_words.go`, `flow/asks.go`, `web/factory/settings.js` | ~210 | every row has a label and help; 22 have a group; no unit in a name; read-back and refusals use the label; `Changed()` is unchanged; web draws help and groups |
+| 1 `feat(factory): say what each setting changes` | `flow/settings.go`, new `flow/settings_words.go`, `flow/asks.go`, `web/factory/settings.js` | ~210 | every row has a label and help; 22 have an Engine group; no unit in a name; read-back and refusals use the label; `Changed()` is unchanged; web draws help and groups |
 | 2 `feat(ios): settings in plain words` | kit `Factory.swift`, `FactorySettingsView`, `FactoryTaskView` (white bands, the second ref) | ~190 | decode with and without the new fields; old daemon looks as today; the Engine fold; UI: More, change, confirm |
-| 3 `feat(ios): short task rows` | kit `FactoryProjectBoard.swift`, `FactoryProjectView` | ~100 | the reason for each stage, and for a `working` task that waits for quota; gray blocked; the folds; done order |
-| 4 `feat(ios): the project page says what needs you` | kit `FactoryProjectBoard.swift` (the counts), `FactoryProjectView`, `FactoryAgentsList.swift`, `FlockView` (head card) | ~270 | the sentence for each state, the stuck coordinator too; one counts line that adds up; buttons and menu per state; UI: the row, Stop confirms, a refused Resume shows |
+| 3 `feat(ios): short task rows` | kit `FactoryProjectBoard.swift`, `FactoryProjectView` | ~100 | the reason for each stage; gray blocked; the folds; done order |
+| 4 `feat(ios): a project opens its terminal` | `FactoryProjectView` (becomes the Board), `FactoryCoordinatorView`, kit `FactoryCoordinatorWindow.swift`, `FactoryProjectBoard.swift`, `FactoryAgentsList.swift` | ~280 | the status line for each state, in order; terminal or Board for each state; a draft survives a restart; counts add up; UI: Board, the ask sheet, Stop confirms |
+| 4b `feat(ios): terminal and board side by side` | `IPadRootView`, the two views | ~90 | 800 pt on either side; rotate with a draft |
+| 5 `feat(ios): start a project with a folder and a sentence` | `FactoryNewProjectSheet`, kit `FactoryNewProjectForm.swift`, the starting state | ~200 | checks run by themselves, and again after an edit; a late result for an old folder is dropped; only problems show; each starting state; UI: start lands in the terminal |
+| 6 `feat(factory): the coordinator can propose a setting` | `asks.go`, `settings.go`, the `ask` command | ~120 | `--set` fills the change; bad name or value refused; `rule` without it refused; a worker is refused; Save changes it, Keep does not; only the owner answers |
+| 7 `feat(factory): the coordinator sets a project up` | `coordinator.md`, `flow/project.go`, `wake.go`; app: Skip | ~110 | idle 5 minutes with no plan: told once per goal; never after a plan, or while it works; a restart does not repeat it; Skip shows only with no tasks |
+| 8 `fix(factory): keep what the owner typed` | `supervisor/window.go`, `asks.go`, `wake.go` | ~100 | logged once and redacted; a refused send is not; the handoff carries the last ones |
 
-1 → 2 and 3 → 4; the pairs are independent. PR 4 owns the button row; the graph's PR 3 adds **Graph** and lands first.
-UI tests to update: `FactorySettingsUITests` and its two extensions, `FactoryProjectBoardUITests`, `IPadFactoryUITests`,
-`FactoryTaskAndGoalUITests`, `FactorySayKeyboardUITests`. PR 1 updates the labels in Go and web tests, CONFIG.md,
-`docs/factory.md`, engine-v2 `design.md` and [slice14-wording.md](canvas/slice14-wording.md); 2 and 4, `docs/iphone-app.md` and [app-factory.md](app-factory.md).
+**Order.** The graph's PR 3 lands first (it adds **Graph**; PR 4 moves it to the Board's row). 1 → 2. 3 → 4 → 4b and 5. 6 → 7. 8 any time.
+**PRs 4 and 5 give the setup experience without 6 to 8:** form, starting, terminal, working. They lack the questions and the proposal.
+
+**PR 7 needs an eval and none covers it.** The suite in [eval/README.md](../eval/README.md) scores the voice's
+orchestrator; its factory scenarios (`internal/eval/simfactory*`) simulate the project. The coordinator's prompt runs in no
+eval. Before PR 7: a small one, the old and new prompt ×5 each on three goals (clear, vague, owner silent), counting plans
+applied, questions asked (0 to 3) and work started without an answer. A plan that never comes is a failure.
+
+Update: `FactorySettingsUITests` and extensions, `FactoryProjectBoardUITests`, `IPadFactoryUITests`, `FactoryTaskAndGoalUITests`,
+`FactoryNewProjectUITests`; `FactorySayKeyboardUITests` goes. PR 1 updates CONFIG.md, `docs/factory.md`, engine-v2 `design.md` and
+[slice14-wording.md](canvas/slice14-wording.md); 2, 4 and 5, `docs/iphone-app.md` and [app-factory.md](app-factory.md).
