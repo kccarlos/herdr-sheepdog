@@ -99,8 +99,8 @@ goal on a project with a plan, and a handoff, do not get these words.
 
 | Case | Engine, as it is | Result |
 |---|---|---|
-| The owner says start in the terminal | Words are enough: the coordinator runs `plan apply` | It plans. The card stays open until tapped: nothing cancels a card without a task before the project finishes (`asks.go:517`, `engine.go:877`). Accepted. |
-| The owner taps Start | An ordinary `gate` card: push, app and voice as for any other; the answer wakes the coordinator (`flow/asks.go:119`) | It plans. `decision` would not do: that kind goes to the coordinator, not the owner (`flow/asks.go:108`). |
+| The owner says start in the terminal | Words are enough: the coordinator runs `plan apply` | It plans. The card stays open until tapped: nothing cancels a card without a task before the project finishes (`asks.go:520`, `engine.go:877`). Accepted. |
+| The owner taps Start | An ordinary `gate` card: push, app and voice as for any other; the answer wakes the coordinator (`flow/asks.go:118`) | It plans. `decision` would not do: that kind goes to the coordinator, not the owner (`flow/asks.go:107`). |
 | No reply, or they walked away (CLI, voice, phone) | The card waits. The hourly heartbeat only says "No plan applied yet. Goal: …" (`wake.go:192`); its words do not push, and stay | **It waits, however long.** Each heartbeat costs a short turn. |
 | It waits, idle | J9 stops a coordinator only if a delivered wake gets no turn (`project.go:136`); the greeting is not a wake | Not stopped |
 | It crashes or restarts before the plan | J7, within J6's caps; no tasks, so the same prompt again. **The conversation is lost**; accepted for now. | It greets again; a Start not yet planned must be said again, and there may be two cards |
@@ -121,10 +121,10 @@ coordinator. The voice's "start the factory" only resumes a project; one that ne
 
 | Nobody replies to | What waits today | What goes on |
 |---|---|---|
-| A card for the owner, about a task | Only that task's merge, after its reviews pass (N31, `rows.go:642`), and the tasks after it | Its work and reviews; every other task |
+| A card for the owner, about a task | Only that task's merge, after its reviews pass (N31, `rows.go:644`), and the tasks after it | Its work and reviews; every other task |
 | A card for the owner, about no task | Nothing | Everything |
-| A worker's question | That worker, with no nudge (`rows.go:78`), keeping its slot (`slots.go:109`) | The rest. **The coordinator answers it**, woken at once (`flow/asks.go:108`). |
-| Findings of the plan review | The new tasks, for a few heartbeats; then they start (`project.go:108`) | Everything else |
+| A worker's question | That worker, with no nudge (`rows.go:78`), keeping its slot (`slots.go:109`) | The rest. **The coordinator answers it**, woken at once (`flow/asks.go:107`). |
+| Findings of the plan review | The new tasks, for two heartbeats; then they start (`project.go:107`) | Everything else |
 | A dialog in the coordinator's CLI | It is ended after `blocked_minutes` and restarted (J10, J7) | Running tasks |
 | **A question the coordinator typed in its terminal, or after the owner asked it one** | **The coordinator may sit**, told to "do nothing else until they say go" (`coordinator.md` line 3). Wakes still reach it (J12), and the heartbeat, but it may go on sitting. | The engine starts, reviews and merges planned tasks by itself; recaps, workers' questions and new tasks wait |
 
