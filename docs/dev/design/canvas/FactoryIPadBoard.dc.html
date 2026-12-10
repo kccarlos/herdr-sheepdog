@@ -62,27 +62,8 @@ button{cursor:pointer}
           <button aria-expanded="false" style="min-height: 44px; border: 0; border-top: 1px solid {{c.line}}; background: transparent; color: {{c.ink2}}; padding: 0 14px; display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; text-align: left"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg>done 9</button>
         </div>
       </div>
-      <section aria-label="task graph: 14 tasks in 4 layers" style="border-radius: 14px; background: {{c.surface}}; border: 1px solid {{c.line}}; display: flex; flex-direction: column; min-height: 0; overflow: hidden">
-        <span style="padding: 10px 14px 0; font-size: 12.5px; font-weight: 600; color: {{c.ink2}}">Graph</span>
-        <div style="position: relative; flex-grow: 1">
-          <svg width="560" height="700" aria-hidden="true" style="position: absolute; left: 0; top: 0">
-            <path d="M130 257 C140 257 140 59 150 59" fill="none" stroke="{{ c.chevron }}" stroke-width="1.5"></path>
-            <path d="M130 257 C140 257 140 125 150 125" fill="none" stroke="{{ c.chevron }}" stroke-width="1.5"></path>
-            <path d="M130 191 C140 191 140 191 150 191" fill="none" stroke="{{ c.chevron }}" stroke-width="1.5"></path>
-            <path d="M268 191 C278 191 278 59 288 59" fill="none" stroke="{{ c.chevron }}" stroke-width="1.5"></path>
-            <path d="M268 59 C278 59 278 59 288 59" fill="none" stroke="{{ c.chevron }}" stroke-width="1.5"></path>
-            <path d="M268 59 C278 59 278 125 288 125" fill="none" stroke="{{ c.ink }}" stroke-width="2"></path>
-            <path d="M268 125 C278 125 278 191 288 191" fill="none" stroke="{{ c.chevron }}" stroke-width="1.5"></path>
-            <path d="M406 125 C416 125 416 125 426 125" fill="none" stroke="{{ c.ink }}" stroke-width="2"></path>
-            <path d="M406 59 C416 59 416 59 426 59" fill="none" stroke="{{ c.chevron }}" stroke-width="1.5"></path>
-          </svg>
-          <sc-for list="{{ nodes }}" as="n" hint-placeholder-count="12">
-            <a href="FactoryTask.dc.html" aria-label="{{ n.aria }}" style="position: absolute; left: {{ n.x }}px; top: {{ n.y }}px; width: 118px; height: 46px; box-sizing: border-box; border-radius: 10px; background: {{c.surface}}; border: {{ n.border }}; padding: 4px 8px; display: flex; flex-direction: column; justify-content: center; gap: 1px; box-shadow: {{ n.ring }}; color: {{c.ink}}; text-decoration: none;">
-              <span style="display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700"><span style="width: 7px; height: 7px; border-radius: 4px; background: {{ n.dot }}"></span>{{ n.id }}</span>
-              <span style="font-size: 12px; color: {{c.ink2}}; white-space: nowrap">{{ n.word }}</span>
-            </a>
-          </sc-for>
-        </div>
+      <section aria-label="Task graph" style="border-radius: 14px; border: 1px solid {{c.line}}; align-self: start; overflow: hidden">
+        <dc-import name="FactoryGraph" card="{{ true }}" sel="T8" dark="{{ dark }}" w="{{ 556 }}" h="{{ 474 }}" style="display: block; width: 556px; height: 474px" hint-size="556px,474px"></dc-import>
       </section>
     </main>
     <div style="position: absolute; left: 310px; bottom: 26px; width: 366px; height: 60px; display: flex"><dc-import name="Dock" label="Work Mac" status="Listening" mode="quiet" dark="{{ dark }}" style="display: block; width: 366px; height: 60px" hint-size="366px,60px"></dc-import></div>
@@ -109,25 +90,7 @@ class Component extends DCLogic {
       group("waiting on others", "1", c.ink2, false),
       task("T11", "feat: sync", "ttttt", "planned, after T8", "")
     ];
-    const S = {
-      done: [c.green, "1px solid " + c.line, "done"], working: [c.blue, "1px solid " + c.line, "working"],
-      you: [c.blocked, "2px solid " + c.blocked, "waiting on you"], others: [c.slate, "1px solid " + c.line, "waiting on others"],
-      queued: [c.slate, "1px dashed " + c.dash, "queued"], split: [c.idle, "1px dashed " + c.dash, "split"], dropped: [c.idle, "1px dashed " + c.dash, "dropped"]
-    };
-    const X = [12, 150, 288, 426];
-    const N = (id, title, col, row, st, after) => ({ id, title, x: X[col], y: 14 + row * 66, st, after: after || [] });
-    const raw = [
-      N("T1", "Notes page", 0, 0, "done"), N("T2", "Note editor", 0, 1, "done"), N("T3", "Search index", 0, 2, "done"), N("T6", "Storage", 0, 3, "split"), N("T9", "Export to PDF", 0, 4, "dropped"),
-      N("T12", "Storage: tables", 1, 0, "done", ["T6"]), N("T13", "Storage: migration", 1, 1, "done", ["T6"]), N("T4", "Search box", 1, 2, "done", ["T3"]),
-      N("T7", "Search", 2, 0, "working", ["T4", "T12"]), N("T8", "Tags", 2, 1, "working", ["T12"]), N("T10", "Import", 2, 2, "you", ["T13"]),
-      N("T11", "Sync", 3, 1, "others", ["T8"]), N("T14", "Search filters", 3, 0, "queued", ["T7"])
-    ];
-    const by = {}; raw.forEach((n) => { by[n.id] = n; });
-    const nodes = raw.map((n) => {
-      const s = S[n.st];
-      return { id: n.id, x: n.x, y: n.y + 22, dot: s[0], border: s[1], word: s[2], ring: n.id === "T8" ? "0 0 0 3px " + c.blue : "none", aria: n.id + ", " + n.title + ", " + s[2] + (n.after.length ? ", after " + n.after.join(" and ") : "") };
-    });
-    return { c, dark: d, rows, nodes };
+    return { c, dark: d, rows };
   }
 }
 </script>

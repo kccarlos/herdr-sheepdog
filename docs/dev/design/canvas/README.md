@@ -70,7 +70,11 @@ is re-exported after every change.
   strings in [slice14-wording.md](slice14-wording.md) were replaced. After
   design review D10-1 the window got a largest-text cell and a finished
   state, and `FactoryWindowStates` has a second, dark PNG
-  (`png_dark` in `boards.json`). Their PNGs
+  (`png_dark` in `boards.json`). On 2026-12-10 the task graph
+  ([../task-graph.md](../task-graph.md)) got `FactoryGraph` (the iPhone
+  window), `FactoryGraphDark`, `FactoryGraphStates` and `FactoryGraphIPad`;
+  the graph card of `FactoryIPadBoard` was redrawn, and `FactoryProject` got
+  one **Graph** button. Their PNGs
   were rendered from
   the board sources in headless Chrome with the canvas runtime, not
   exported from the canvas.

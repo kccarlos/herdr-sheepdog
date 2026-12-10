@@ -114,7 +114,7 @@ button{cursor:pointer}
         <dc-import name="FactoryAskCard" kind="delete" dark="{{ dark }}" ax="{{ ax }}" w="{{ 358 }}" style="display: block; width: 358px; flex-shrink: 0" hint-size="358px,236px"></dc-import>
       </sc-if>
 
-      <h2 style="margin: 4px 4px 0; font-size: {{ f.small }}px; font-weight: 600; color: {{c.ink2}}">Tasks</h2>
+      <div style="flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px"><h2 style="margin: 0 4px; font-size: {{ f.small }}px; font-weight: 600; color: {{c.ink2}}">Tasks</h2><a href="FactoryGraph.dc.html" role="button" aria-label="Open the task graph" style="min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid {{c.line}}; background: {{c.surface}}; color: {{c.ink}}; display: flex; align-items: center; font-size: {{ f.btn }}px; font-weight: 600; text-decoration: none">Graph</a></div>
       <div style="flex-shrink: 0; border-radius: 14px; background: {{c.surface}}; border: 1px solid {{c.line}}; display: flex; flex-direction: column">
         <sc-for list="{{ rows }}" as="t" hint-placeholder-count="6">
           <sc-if value="{{ t.isGroup }}" hint-placeholder-val="{{ false }}">

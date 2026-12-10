@@ -1019,6 +1019,38 @@
    "h": 1032
   },
   {
+   "id": "FactoryGraph",
+   "title": "Factory — the task graph in full screen",
+   "file": "FactoryGraph.dc.html",
+   "png": "png/FactoryGraph.png",
+   "w": 390,
+   "h": 844
+  },
+  {
+   "id": "FactoryGraphDark",
+   "title": "Factory — the task graph, dark",
+   "file": "FactoryGraphDark.dc.html",
+   "png": "png/FactoryGraphDark.png",
+   "w": 390,
+   "h": 844
+  },
+  {
+   "id": "FactoryGraphStates",
+   "title": "Factory — the task graph: filters, 160 tasks, empty, no connection, largest text",
+   "file": "FactoryGraphStates.dc.html",
+   "png": "png/FactoryGraphStates.png",
+   "w": 2978,
+   "h": 964
+  },
+  {
+   "id": "FactoryGraphIPad",
+   "title": "Factory — iPad, the task graph in full screen",
+   "file": "FactoryGraphIPad.dc.html",
+   "png": "png/FactoryGraphIPad.png",
+   "w": 1376,
+   "h": 1032
+  },
+  {
    "id": "EngineOverview",
    "title": "Engine — how it works",
    "file": "EngineOverview.dc.html",

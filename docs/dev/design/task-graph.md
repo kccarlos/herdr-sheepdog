@@ -83,8 +83,7 @@ fades into its fold. With Reduce Motion, boxes change place without sliding.
   later one, with a small arrowhead there: from what comes first to what waits.
 - Next column: one curve, which stays in the gap. Further: the line gets its own
   empty place in every column it passes, and the order pass moves that place like
-  a box. So a line never runs through a box, and two lines share a path only
-  where they start or end. This replaces the five shared lanes of `edgePaths`.
+  a box. So a line never runs through a box. Two lines may cross in a gap between columns. This replaces the five shared lanes of `edgePaths`.
 - **Highlight:** tap a box. Its own lines and the boxes at their other ends stay
   strong; every other line and box is dimmed, except a box that needs you. A bar shows its ref, title and
   state, with **Open task**. Tap the background to end it. The pointer and the

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sheepdog — the task graph, every state</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Outfit:wght@500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 2978px; height: 964px; box-sizing: border-box; padding: 40px; display: flex; gap: 28px; background: {{ bg }}; color: {{ ink }}; font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
+  <div style="width: 390px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px">
+    <h2 style="margin: 0; height: 26px; font-family: ui-rounded, 'SF Pro Rounded', Outfit, sans-serif; font-size: 18px; font-weight: 700">Working</h2>
+    <div style="border-radius: 40px; overflow: hidden; outline: 1px solid {{ line }}"><dc-import name="FactoryGraph" dark="{{ dark }}" filter="working" sel="" w="{{ 390 }}" h="{{ 844 }}" style="display: block; width: 390px; height: 844px; flex-shrink: 0" hint-size="390px,844px"></dc-import></div>
+  </div>
+  <div style="width: 390px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px">
+    <h2 style="margin: 0; height: 26px; font-family: ui-rounded, 'SF Pro Rounded', Outfit, sans-serif; font-size: 18px; font-weight: 700">All, 160 tasks: how it opens</h2>
+    <div style="border-radius: 40px; overflow: hidden; outline: 1px solid {{ line }}"><dc-import name="FactoryGraph" dark="{{ dark }}" filter="all" sample="big" sel="" w="{{ 390 }}" h="{{ 844 }}" style="display: block; width: 390px; height: 844px; flex-shrink: 0" hint-size="390px,844px"></dc-import></div>
+  </div>
+  <div style="width: 390px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px">
+    <h2 style="margin: 0; height: 26px; font-family: ui-rounded, 'SF Pro Rounded', Outfit, sans-serif; font-size: 18px; font-weight: 700">All, 160 tasks: after Fit</h2>
+    <div style="border-radius: 40px; overflow: hidden; outline: 1px solid {{ line }}"><dc-import name="FactoryGraph" dark="{{ dark }}" filter="all" sample="big" sel="" fit="{{ true }}" w="{{ 390 }}" h="{{ 844 }}" style="display: block; width: 390px; height: 844px; flex-shrink: 0" hint-size="390px,844px"></dc-import></div>
+  </div>
+  <div style="width: 390px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px">
+    <h2 style="margin: 0; height: 26px; font-family: ui-rounded, 'SF Pro Rounded', Outfit, sans-serif; font-size: 18px; font-weight: 700">Not done, the same 160 tasks</h2>
+    <div style="border-radius: 40px; overflow: hidden; outline: 1px solid {{ line }}"><dc-import name="FactoryGraph" dark="{{ dark }}" sample="big" sel="" w="{{ 390 }}" h="{{ 844 }}" style="display: block; width: 390px; height: 844px; flex-shrink: 0" hint-size="390px,844px"></dc-import></div>
+  </div>
+  <div style="width: 390px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px">
+    <h2 style="margin: 0; height: 26px; font-family: ui-rounded, 'SF Pro Rounded', Outfit, sans-serif; font-size: 18px; font-weight: 700">Working, and nothing is</h2>
+    <div style="border-radius: 40px; overflow: hidden; outline: 1px solid {{ line }}"><dc-import name="FactoryGraph" dark="{{ dark }}" filter="working" sample="idle" sel="" msg="Nothing is being worked on." w="{{ 390 }}" h="{{ 844 }}" style="display: block; width: 390px; height: 844px; flex-shrink: 0" hint-size="390px,844px"></dc-import></div>
+  </div>
+  <div style="width: 390px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px">
+    <h2 style="margin: 0; height: 26px; font-family: ui-rounded, 'SF Pro Rounded', Outfit, sans-serif; font-size: 18px; font-weight: 700">Everything is done, and no connection</h2>
+    <div style="border-radius: 40px; overflow: hidden; outline: 1px solid {{ line }}"><dc-import name="FactoryGraph" dark="{{ dark }}" sample="done" sel="" msg="Can’t reach Work Mac. This graph may be out of date. Every task is done." w="{{ 390 }}" h="{{ 844 }}" style="display: block; width: 390px; height: 844px; flex-shrink: 0" hint-size="390px,844px"></dc-import></div>
+  </div>
+  <div style="width: 390px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px">
+    <h2 style="margin: 0; height: 26px; font-family: ui-rounded, 'SF Pro Rounded', Outfit, sans-serif; font-size: 18px; font-weight: 700">Largest text</h2>
+    <div style="border-radius: 40px; overflow: hidden; outline: 1px solid {{ line }}"><dc-import name="FactoryGraph" dark="{{ dark }}" ax="{{ true }}" sel="T10" w="{{ 390 }}" h="{{ 844 }}" style="display: block; width: 390px; height: 844px; flex-shrink: 0" hint-size="390px,844px"></dc-import></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark": {"editor": "boolean", "default": false}, "$preview": {"width": 2978, "height": 964}}'>
+class Component extends DCLogic {
+  renderVals() { const d = this.props.dark ?? false; return { dark: !!d, bg: d ? "#16181C" : "#FAF8F3", ink: d ? "#F5F2EA" : "#1F1F22", line: d ? "#2E3138" : "#E4E0D7" }; }
+}
+</script>
+</body>
+</html>
