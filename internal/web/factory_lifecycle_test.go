@@ -73,7 +73,7 @@ func TestFactoryStateTableCLIRoutes(t *testing.T) {
 	webExpect(t, len(ps) == 1 && ps[0].State == "running" && ps[0].RepoURL == "https://github.com/o/r", "after start: %+v", ps)
 	id := ps[0].ID
 	c, s = post("/api/factory/start", map[string]any{"folder": repo, "goal": "Goal 1", "max_running": 5})
-	webExpect(t, c != http.StatusOK && strings.Contains(s, "Change max running in the settings panel on the factory page."), "CLI diff max_running = %d %s", c, s)
+	webExpect(t, c != http.StatusOK && strings.Contains(s, "Change Tasks at once in the settings panel on the factory page."), "CLI diff max_running = %d %s", c, s)
 	c, _ = post("/api/factory/stop", map[string]any{"project": id})
 	webExpect(t, c == http.StatusOK && getProjectsWire(t, f)[0].State == "stopped", "CLI running stop: %d %+v", c, getProjectsWire(t, f))
 	c, _ = post("/api/factory/stop", map[string]any{"project": id})
@@ -134,7 +134,7 @@ func TestFactoryOwnerPageRoutesAndTickets_KB_ASK_19_KB_SET_2(t *testing.T) {
 	}
 	id := getProjectsWire(t, f)[0].ID
 	w = f.doLoopback(http.MethodPost, routes[1], map[string]any{"folder": repo, "goal": "g", "set": map[string]string{"max_running": "5"}}, ticket)
-	webExpect(t, w.Code == http.StatusBadRequest && strings.Contains(w.Body.String(), "Change max running in the settings panel on the factory page."), "paired start diff set = %d %s", w.Code, w.Body.String())
+	webExpect(t, w.Code == http.StatusBadRequest && strings.Contains(w.Body.String(), "Change Tasks at once in the settings panel on the factory page."), "paired start diff set = %d %s", w.Code, w.Body.String())
 	w = f.doLoopback(http.MethodPost, routes[2], map[string]any{"project": id}, ticket)
 	logBytes, _ := json.Marshal(f.log.Tail(100))
 	webExpect(t, w.Code == http.StatusOK && strings.Contains(string(logBytes), devID), "paired stop = %d %s (dev=%q logged=%v)", w.Code, w.Body.String(), devID, strings.Contains(string(logBytes), devID))

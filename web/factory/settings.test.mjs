@@ -831,3 +831,27 @@ test('style.css does not let .sname inside column-flex .srow-models inherit a pi
     '.sname inside column-flex .srow-models must not inherit a pixel flex-basis height (scope pixel flex-basis to .srow-top > .sname or reset .srow-models .sname { flex: none })',
   );
 });
+
+test('rows with words: the explanation sits under the name, groups head the fold, Engine is a closed fold, unknown groups still show', async (t) => {
+  const row = (name, label, help, group, extra = {}) => ({ name, label, help, group, value: '3', default: '3', min: 1, max: 9, ...extra });
+  const rows = [
+    row('max_running', 'Tasks at once', 'How many tasks run at the same time. <b>Higher</b> is faster.', 'main', { top: true }),
+    row('task_size_limit', 'Largest task', 'The biggest task the coordinator may plan.', 'Task size'),
+    row('start_minutes', 'Time to start', 'How many minutes an agent gets to start up.', 'Engine: Agents'),
+    row('review_minutes', 'Time for a review', 'How many minutes one review may take.', 'Engine: Reviews'),
+    row('brand_new', 'Brand new', 'A setting this page has never heard of.', 'Something new'),
+  ];
+  const page = await bootPage(t, fakeDaemon({ rows })), sec = findCard(page.doc, 'settings');
+  const box = (name) => sec.querySelector(`[data-row="${name}"]`);
+  for (const r of rows) {
+    assert.ok(box(r.name)?.textContent.includes(r.help), `help of ${r.name} must show in its row`);
+    assert.ok(box(r.name).textContent.indexOf(r.label) < box(r.name).textContent.indexOf(r.help.slice(0, 12)), `help of ${r.name} must come after its name`);
+  }
+  assert.ok(!sec.innerHTML.includes('<b>Higher</b>'), 'help text must be escaped');
+  const engine = sec.querySelectorAll('details').find((d) => /^Engine \(2\)/.test(d.querySelector('summary')?.textContent.trim() || ''));
+  assert.ok(engine && !engine.open, 'Engine (2) must be a closed fold');
+  assert.ok(engine.contains(box('start_minutes')) && engine.contains(box('review_minutes')) && !engine.contains(box('task_size_limit')) && !engine.contains(box('brand_new')));
+  assert.ok(engine.textContent.includes('Agents') && engine.textContent.includes('Reviews'), 'Engine fold has a small heading per group');
+  assert.ok(sec.textContent.includes('Task size') && sec.textContent.includes('Something new'), 'other groups, known or not, show under their own name');
+  assert.ok(!sec.textContent.includes('Engine: '), 'the "Engine: " prefix is not shown');
+});

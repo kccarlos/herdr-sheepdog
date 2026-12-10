@@ -88,7 +88,7 @@ func TestModelsSaveResolvesNextAndKeepsLiveRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ProposeSetting(models.worker): %v", err)
 	}
-	wantQ := "This project: worker models agy/gemini-4-neon/medium then claude/sonnet/medium (now claude/sonnet/medium). Save?"
+	wantQ := "This project: Worker models agy/gemini-4-neon/medium then claude/sonnet/medium (now claude/sonnet/medium). Save?"
 	if ask.Kind != flow.KindRule || ask.Question != wantQ || ask.Set == nil || ask.Set.Name != "models.worker" {
 		t.Fatalf("proposed models ask = %+v, want question %q", ask, wantQ)
 	}
@@ -154,7 +154,7 @@ func TestSettingRowsRunsNoCLIAndPopulatesModels(t *testing.T) {
 			byName[w.Name] = i
 		}
 		wi, ok := byName["models.worker"]
-		if !ok || !wire[wi].Top || wire[wi].Label != "worker models" {
+		if !ok || !wire[wi].Top || wire[wi].Label != "Worker models" {
 			t.Fatalf("SettingRows(%q) missing Top models.worker row", proj)
 		}
 		if !slices.Contains(wire[wi].CLIs, "claude") || !slices.Contains(wire[wi].CLIs, "codex") || !slices.Contains(wire[wi].CLIs, "agy") ||
