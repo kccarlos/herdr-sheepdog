@@ -941,7 +941,9 @@ tools run only in the owner's turn.
   coordinator; "stopped by" and a finished time on the head.
 - Projects in the Agents badge count and in the Live Activity.
 - The project log screen on the phone and the task view's own log card
-  (later); the task graph on the iPhone (the iPad gets list and graph).
+  (later). The task graph on the iPhone, its filter and its full-screen
+  window were left out here and are designed in
+  [task-graph.md](task-graph.md).
 - The space-page factory section of Part 3 (`FactoryPage` and its
   states), which predates `/factory`. The flat-list boards
   (`FactoryAgents`, `FactoryIPad`, `FactoryIPadSidebar`) were redrawn

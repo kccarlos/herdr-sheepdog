@@ -52,12 +52,13 @@ button{cursor:pointer}
       </div>
     </sc-if>
     <sc-if value="{{ s.board }}" hint-placeholder-val="{{ true }}">
-      <div role="group" aria-label="This project" style="flex-shrink: 0; display: flex; flex-direction: {{ barDir }}; align-items: {{ barAlign }}; gap: 8px; flex-wrap: wrap">
+      <div role="group" aria-label="This project" style="flex-shrink: 0; display: flex; flex-direction: {{ barDir }}; align-items: {{ barAlign }}; gap: 4px 8px; flex-wrap: wrap">
         <sc-for list="{{ s.actions }}" as="a" hint-placeholder-count="2">
           <button aria-label="{{ a.aria }}" style="min-height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid {{ a.border }}; background: {{c.surface}}; color: {{ a.color }}; font-size: {{ f.btn }}px; font-weight: 600">{{ a.label }}</button>
         </sc-for>
-        <span style="flex-grow: 1"></span>
+        <span style="flex-basis: {{ s.rowBreak }}"></span>
         <sc-if value="{{ s.coordBtn }}" hint-placeholder-val="{{ true }}"><a href="FactoryWindow.dc.html" aria-label="Open the notes coordinator's window" style="min-height: 40px; padding: 0 12px 0 10px; border-radius: 20px; border: 1px solid {{c.line}}; background: {{c.surface2}}; display: flex; align-items: center; gap: 6px; font-size: {{ f.small }}px; font-weight: 600; color: {{c.ink}}; text-decoration: none;"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M7 9l3 3-3 3M12.500 15H17"></path></svg>Coordinator</a></sc-if>
+        <a href="FactoryGraph.dc.html" role="button" aria-label="Open the task graph" style="min-height: 40px; padding: 0 12px 0 10px; border-radius: 20px; border: 1px solid {{c.line}}; background: {{c.surface2}}; display: flex; align-items: center; gap: 6px; font-size: {{ f.small }}px; font-weight: 600; color: {{c.ink}}; text-decoration: none"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="6" height="6" rx="1.5"></rect><rect x="15" y="3" width="6" height="6" rx="1.5"></rect><rect x="15" y="15" width="6" height="6" rx="1.5"></rect><path d="M9 12h3M15 6h-3v12h3"></path></svg>Graph</a>
       </div>
       <sc-if value="{{ s.barNote }}" hint-placeholder-val="{{ false }}">
         <span style="font-size: {{ f.small }}px; line-height: 1.4; color: {{c.ink2}}; padding: 0 4px">{{ s.barNoteText }}</span>
@@ -196,9 +197,10 @@ class Component extends DCLogic {
     const n = note[st] || note[kind] || note.running;
     const sheetIsStop = st === 'stopconfirm', sheetIsGoal = st === 'newgoal' || st === 'reopen';
     const s = {
+      rowBreak: ax ? '0' : '100%',
       word: { running: "running", stopped: "stopped", finished: "finished", loadfail: "running" }[kind],
       dot: { running: c.blue, stopped: c.idle, finished: c.green, loadfail: c.blue }[kind],
-      counts: { running: "3 working · 1 waiting on you · 9 of 14 done", stopped: "1 waiting on you · 9 of 14 done", finished: "14 of 14 done", loadfail: "" }[kind],
+      counts: { running: "2 working · 1 waiting on you · 9 of 14 done", stopped: "1 waiting on you · 9 of 14 done", finished: "14 of 14 done", loadfail: "" }[kind],
       coordBtn: kind === 'running' && st !== 'coordoff',
       loadfail: st === 'loadfail', loading: st === 'loading', board: kind !== 'loadfail', actions,
       oneLine: !ax && st !== 'toolong', areaEmpty: ax && st !== 'toolong', toolong: st === 'toolong',
@@ -240,6 +242,8 @@ class Component extends DCLogic {
         task("T7", "feat: search", "ddntt", "review round 2; needs 2 passing, at most 5", "reviewer · claude · 6 min", "working"),
         group("waiting on others", "1", c.ink2, false),
         task("T11", "feat: sync", "ttttt", "planned, after T8", "", "waiting on others"),
+        group("queued", "1", c.ink2, false),
+        task("T14", "feat: search filters", "ttttt", "planned, after T7", "", "queued"),
         fold("done 9", false)
       ];
     }
@@ -250,7 +254,7 @@ class Component extends DCLogic {
     ];
     return {
       c, dark: d, ax, s, rows, checks, barDir: ax ? "column" : "row", barAlign: ax ? "stretch" : "center",
-      h: ax ? 4150 : 844,
+      h: ax ? 4400 : 844,
       f: ax ? { h1: 53, body: 43, small: 40, mono: 34, row: 43, btn: 43 } : { h1: 30, body: 15, small: 12.5, mono: 11.5, row: 15, btn: 15 }
     };
   }

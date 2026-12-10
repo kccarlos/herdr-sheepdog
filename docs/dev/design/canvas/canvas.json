@@ -429,7 +429,7 @@
    "y": 23050
   },
   "FactoryProjectAX.dc.html": {
-   "h": 4150,
+   "h": 4400,
    "radius": 40,
    "title": "Factory — a project at the largest text size",
    "w": 390,
@@ -1342,6 +1342,36 @@
    "w": 1760,
    "h": 1558,
    "title": "Factory — the coordinator's window: not running, stopped (finished alike), dark, and largest text"
+  },
+  "FactoryGraph.dc.html": {
+   "h": 844,
+   "radius": 40,
+   "title": "Factory — the task graph in full screen",
+   "w": 390,
+   "x": 1456,
+   "y": 29350
+  },
+  "FactoryGraphDark.dc.html": {
+   "h": 844,
+   "radius": 40,
+   "title": "Factory — the task graph, dark",
+   "w": 390,
+   "x": 1926,
+   "y": 29350
+  },
+  "FactoryGraphStates.dc.html": {
+   "h": 964,
+   "title": "Factory — the task graph: filters, 160 tasks, empty, no connection, largest text",
+   "w": 3396,
+   "x": 4190,
+   "y": 28000
+  },
+  "FactoryGraphIPad.dc.html": {
+   "h": 1032,
+   "title": "Factory — iPad, the task graph in full screen",
+   "w": 1376,
+   "x": 4190,
+   "y": 29084
   }
  },
  "createdOnFiles": {
@@ -1700,7 +1730,11 @@
   "FactoryHeadStates.dc.html",
   "FactoryAskCardStates.dc.html",
   "FactorySettingsStates.dc.html",
-  "FactoryWindowStates.dc.html"
+  "FactoryWindowStates.dc.html",
+  "FactoryGraph.dc.html",
+  "FactoryGraphDark.dc.html",
+  "FactoryGraphStates.dc.html",
+  "FactoryGraphIPad.dc.html"
  ],
  "pages": [
   {

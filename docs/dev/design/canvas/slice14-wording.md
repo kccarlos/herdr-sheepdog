@@ -353,6 +353,31 @@ lowercase.
 | `app.load` | status | Loading notes from Work Mac… | first load of a project |
 | `app.cant` | error | Can't load notes. Trying again. | followed by "Work Mac did not answer in time. The rest of the app still works." |
 
+### The task graph in the app
+
+Boards: `FactoryGraph` and `FactoryGraph…`; rules: [task-graph.md](../task-graph.md).
+
+| Id | Kind | Text | Where and when |
+|---|---|---|---|
+| `app.gr.open` | button | Graph | iPhone, in the row with Coordinator and Settings, with two or more tasks; screen-reader label "Open the task graph" |
+| `app.gr.full` | screen-reader text | Full screen | iPad, the icon button in the graph card's corner |
+| `app.gr.title` | heading | notes graph | the window; the project's name |
+| `app.gr.close` | screen-reader text | Close | the window's X |
+| `app.gr.fit` | button | Fit | the window; shows the whole graph |
+| `app.gr.filter` | screen-reader text | Show tasks | label of the filter |
+| `app.gr.f.notdone` | option | Not done | the default |
+| `app.gr.f.working` | option | Working | working, waiting on CI and whatever needs you |
+| `app.gr.f.all` | option | All | nothing folded |
+| `app.gr.fold.done` | box text | 9 done | the fold of done tasks; screen-reader label "9 done tasks, folded, before T7, T8 and T10", hint "Shows all tasks" |
+| `app.gr.fold.wait` | box text | 2 not started | a fold of queued and waiting tasks (only in Working); screen-reader label "2 not started tasks, folded, after T5, before T9", hint "Shows the tasks that are not done" |
+| `app.gr.box` | screen-reader text | Task graph, 5 tasks shown, 9 folded | the label of the card and the window's graph; nothing folded: "Task graph, 14 tasks shown" |
+| `app.gr.node` | screen-reader text | T8, Tags, working, after T12 and T13, before T11 | a task's box, as `gr.node` with what waits for it; hint "Opens the task". After three refs: "and 4 more" |
+| `app.gr.task` | button | Open task | the bar of the highlighted task |
+| `app.gr.alldone` | empty state | Every task is done. | no task is shown and all are done |
+| `app.gr.nowork` | empty state | Nothing is being worked on. | Working, and no task is shown |
+| `app.gr.few` | empty state | Nothing to draw yet. The graph needs two tasks. | the window, when fewer than two tasks are left |
+| `app.gr.stale` | status | Can't reach Work Mac. This graph may be out of date. | the window, while the computer does not answer |
+
 ## Marks: never colour alone
 
 | Mark | Icon | Word | Colour (token) |
