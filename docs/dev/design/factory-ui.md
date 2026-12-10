@@ -1,7 +1,7 @@
 # The factory screens and Settings in the app
 
 Status: proposed 2026-12-10. The iPhone and iPad screens built from [app-factory.md](app-factory.md).
-The task graph has its own design, [task-graph.md](task-graph.md). Boards: `FactoryProject…`, `FactorySettings…` in Part 3.
+The task graph has its own design, [task-graph.md](task-graph.md). Boards: `FactorySettings…` in Part 3 of the canvas.
 
 ## 1. Who, why, and the smallest version
 
@@ -16,7 +16,9 @@ sentence, and keep 8 of the 44 on the main page. No new screen but one "More set
 **Left out:** search, presets, settings for all projects, progress charts, changes to the Agents list (but its counts), task page,
 asks, coordinator window, New project and models editor. They are fine.
 
-## 2. The project page
+## 2. The project page (being reconsidered)
+
+**On hold, with section 3 and PRs 3 and 4:** the owner is rethinking this page.
 
 In the first screenful, top to bottom:
 
@@ -67,9 +69,9 @@ timers and retries under five small headings. Nothing is out of reach: there is 
 | `max_running` | Tasks at once | How many tasks the factory works on at the same time. Higher finishes sooner but uses your quota faster; lower is slower and easier to follow. | main |
 | `review_rounds` | Reviews before a merge | How many times a change must pass review before it merges. Higher catches more mistakes but takes longer and uses more quota. | main |
 | `pool_floor_percent` | Quota to keep | Keeps the last part of your model quota for you. When an account has this percent left or less, no new agent starts on it, and its workers write notes and stop. Higher keeps more; lower lets the factory use more. | main |
-| `models.coordinator` | Coordinator models | Plan the project, hand out tasks, and decide what happens when one gets stuck. | main |
-| `models.worker` | Worker models | Write the code. | main |
-| `models.reviewer` | Reviewer models | Check every change before it merges. The model that wrote a change never reviews it. | main |
+| `models.coordinator` | Coordinator models | Plan the project, hand out tasks, and decide what happens when one gets stuck. A stronger model plans better but uses more quota. | main |
+| `models.worker` | Worker models | Write the code and fix what reviews find. A stronger model makes fewer mistakes but uses more quota. | main |
+| `models.reviewer` | Reviewer models | Check every change before it merges. The model that wrote a change never reviews it, so list at least two. | main |
 | `models.plan_reviewer` | Plan checker models | Check a plan before work starts. Not set: a reviewer model does it, if possible not the coordinator's. | main |
 | `models.retro` | Second look models | Take a fresh look at a task whose reviews keep failing, and say what to change. | main |
 | `task_size_limit` | Largest task | The biggest task the coordinator may plan, in changed lines of code. Higher allows bigger tasks, which are harder to review; lower means more, smaller ones. | Task size |
@@ -81,7 +83,7 @@ timers and retries under five small headings. Nothing is out of reach: there is 
 | `retros_per_task` | Second looks per task | When a task's reviews keep failing, a model can take a fresh look at what goes wrong. This is how many looks a task gets; checking the fix counts as one. 0 turns it off. | Reviews |
 | `build_hours` | Hours per try | How many hours a worker may work on one try before the task stops and the coordinator decides. Higher suits long tasks; lower catches a stuck one sooner. | Time, tests and disk |
 | `ci_fails_per_hour` | Failed tests per hour | GitHub runs a project's tests on each change. When this many of a task's commits fail them within an hour, the task stops and the coordinator decides. Higher is more patient. | Time, tests and disk |
-| `flake_reruns` | Test re-runs | Tests sometimes fail by chance. This is how many times failed tests run again before the worker is told to fix them. Higher wastes less of its work; 0 tells it at once. | Time, tests and disk |
+| `flake_reruns` | Test re-runs | Tests sometimes fail by chance. This is how many times failed tests run again before the worker is told to fix them. Higher hides more chance failures; 0 tells it at once. | Time, tests and disk |
 | `dispatch_workflow` | Tests to start | Some projects' tests do not start on their own. Name their GitHub workflow file here, such as tests.yml, and the factory starts it when a change shows no tests. | Time, tests and disk |
 | `ci_stalled_minutes` | Slow tests | When a change's tests have not finished after this many minutes, the coordinator is told to look. Raise it if your tests are slow. | Time, tests and disk |
 | `main_red_minutes` | Broken main branch | While tests fail on the main branch, waiting changes do not merge. After this many minutes a worker is told to update its change or fix it. Lower acts sooner. | Time, tests and disk |
@@ -93,14 +95,14 @@ timers and retries under five small headings. Nothing is out of reach: there is 
 | `blocked_minutes` | Stuck at a question | How many minutes an agent may wait at a question from its own program, such as a permission, before it is closed. Higher gives you longer to answer it. | Engine: Agents |
 | `worker_restarts` | Worker restarts | How many times a worker that crashed or closed early is started again on one try. After that the coordinator decides. Higher keeps trying; lower asks sooner. | Engine: Agents |
 | `review_minutes` | Time for a review | How many minutes one review, or one check of a plan, may take before it is stopped. Raise it if your changes are large. | Engine: Reviews |
-| `reviewer_retries` | Review retries | How many times a review that ended without a result is run again. After that the coordinator decides. | Engine: Reviews |
+| `reviewer_retries` | Review retries | How many times a review that ended without a result is run again. After that the coordinator decides. Higher keeps trying; lower asks sooner. | Engine: Reviews |
 | `retro_after_rounds_with_majors` | Failing reviews in a row | After this many reviews in a row with serious problems, a task gets a second look, or the coordinator decides. Lower steps in sooner. | Engine: Reviews |
 | `retro_from_round` | Earliest second look | Which review can first lead to that second look. At 3, the first two may fail without one. Higher lets a worker try longer alone. | Engine: Reviews |
 | `second_reviewer` | Old second reviewer | An older setting that picks the second reviewer model. It does nothing once Reviewer models are set; use those instead. | Engine: Reviews |
 | `design_gate` | Design approval | With "owner", a task planned as a design waits for your approval. The coordinator does not plan such tasks today, so this changes nothing yet. | Engine: Reviews |
 | `coordinator_starts_per_hour` | Starts per hour | How many times an hour the coordinator may be started. It keeps one that crashes again and again from burning quota. Higher keeps trying longer. | Engine: The coordinator |
 | `coordinator_gap_minutes` | Pause between starts | How many minutes must pass between two starts of the coordinator. Higher saves quota when it keeps crashing; lower brings it back sooner. | Engine: The coordinator |
-| `coordinator_silent_minutes` | Silent coordinator | When the coordinator is told something and does nothing for this many minutes, it is restarted. Lower recovers sooner. | Engine: The coordinator |
+| `coordinator_silent_minutes` | Silent coordinator | When the coordinator is told something and does nothing for this many minutes, it is restarted. Lower recovers sooner; higher waits longer before giving up on it. | Engine: The coordinator |
 | `heartbeat_minutes` | Regular check | When nothing has come up for this many minutes, the coordinator is asked to look over all tasks. Lower finds forgotten tasks sooner but uses more quota. | Engine: The coordinator |
 | `handoff_minutes` | Time to write notes | When quota runs low, a worker writes notes so the work can go on later. This is how many minutes it gets before it is closed. Higher leaves better notes but uses a little more quota. | Engine: Quota |
 | `pool_minutes` | Quota check | How many minutes the factory trusts its last look at your quota. Lower notices sooner that an account runs low; higher looks less often. | Engine: Quota |
@@ -132,7 +134,7 @@ The facts sent to the coordinator keep the code names (`Changed()`), so no promp
 
 | PR | Files | Production lines | Tests first |
 |---|---|---|---|
-| 1 `feat(factory): say what each setting changes` | `flow/settings.go`, new `flow/settings_words.go`, `flow/asks.go`, `web/factory/settings.js` | ~170 | every row has a label and help; 22 have a group; no unit in a name; read-back and refusals use the label; `Changed()` is unchanged; web draws help and groups |
+| 1 `feat(factory): say what each setting changes` | `flow/settings.go`, new `flow/settings_words.go`, `flow/asks.go`, `web/factory/settings.js` | ~210 | every row has a label and help; 22 have a group; no unit in a name; read-back and refusals use the label; `Changed()` is unchanged; web draws help and groups |
 | 2 `feat(ios): settings in plain words` | kit `Factory.swift`, `FactorySettingsView`, `FactoryTaskView` (white bands, the second ref) | ~190 | decode with and without the new fields; old daemon looks as today; the Engine fold; UI: More, change, confirm |
 | 3 `feat(ios): short task rows` | kit `FactoryProjectBoard.swift`, `FactoryProjectView` | ~100 | the reason for each stage, and for a `working` task that waits for quota; gray blocked; the folds; done order |
 | 4 `feat(ios): the project page says what needs you` | kit `FactoryProjectBoard.swift` (the counts), `FactoryProjectView`, `FactoryAgentsList.swift`, `FlockView` (head card) | ~270 | the sentence for each state, the stuck coordinator too; one counts line that adds up; buttons and menu per state; UI: the row, Stop confirms, a refused Resume shows |

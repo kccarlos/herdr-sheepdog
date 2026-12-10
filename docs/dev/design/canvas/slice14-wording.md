@@ -176,6 +176,19 @@ strings; a test's expected string is the **Text** column
 | `rb.cancelled` | status | Not saved: the project finished before you answered, so this change was cancelled. You can make it again. | the ask was cancelled with the others when the project finished |
 | `rb.card.meta` | card text | setting · the engine asks | the card's top line under asks for you |
 
+**The names and explanations of the 44 settings** are in [../factory-ui.md](../factory-ui.md) (section 4), for the app
+and the web. They replace the code names in this file's examples ("max running" is "Tasks at once"). In the app, Settings also has:
+
+| Id | Kind | Text | Where and when |
+|---|---|---|---|
+| `app.se.title` | heading | notes settings | the app's settings page |
+| `app.se.sub` | sentence | For this project only. You confirm every change. | under the heading, in place of `se.sub` |
+| `app.se.models` | sentence | In order: the first one that can start. | under "Models" |
+| `app.se.more` | link | More settings | opens the page of the same name |
+| `app.se.engine` | fold | Engine (22) | closed; under it "How the factory runs its agents. You rarely need these." |
+| `app.se.chg` | mark | Changed. Default 1. | a changed row, in place of `se.meta` and `se.chg` |
+| `app.se.range` | hint | From 1 to 20 | while the field has focus |
+
 ## Models per role
 
 | Id | Kind | Text | Where and when |

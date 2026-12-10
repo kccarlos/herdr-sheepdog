@@ -980,11 +980,35 @@
   },
   {
    "id": "FactorySettings",
-   "title": "Factory — Settings for one project, the read-back in the row",
+   "title": "Factory — Settings: the main page, an ask in progress, a changed row",
    "file": "FactorySettings.dc.html",
    "png": "png/FactorySettings.png",
    "w": 390,
-   "h": 844
+   "h": 1560
+  },
+  {
+   "id": "FactorySettingsMore",
+   "title": "Factory — More settings, the Engine fold open",
+   "file": "FactorySettingsMore.dc.html",
+   "png": "png/FactorySettingsMore.png",
+   "w": 390,
+   "h": 5560
+  },
+  {
+   "id": "FactorySettingsDark",
+   "title": "Factory — Settings, dark",
+   "file": "FactorySettingsDark.dc.html",
+   "png": "png/FactorySettingsDark.png",
+   "w": 390,
+   "h": 1560
+  },
+  {
+   "id": "FactorySettingsAX",
+   "title": "Factory — Settings at the largest text size",
+   "file": "FactorySettingsAX.dc.html",
+   "png": "png/FactorySettingsAX.png",
+   "w": 390,
+   "h": 7200
   },
   {
    "id": "FactoryModels",
