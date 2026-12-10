@@ -25,7 +25,7 @@ button{cursor:pointer}
       <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0">
         <span style="display: flex; align-items: center; gap: 10px"><h1 style="margin: 0; font-family: ui-rounded, 'SF Pro Rounded', Outfit, sans-serif; font-size: 26px; font-weight: 700">notes</h1><span style="display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; padding: 2px 9px; border-radius: 10px; background: {{c.surface2}}"><span style="width: 7px; height: 7px; border-radius: 4px; background: {{c.blue}}"></span>running</span></span>
         <span style="font-size: 15px">A notes page with search</span>
-        <span style="font-size: 12.5px; color: {{c.ink2}}">3 working · <span style="color: {{c.accentText}}; font-weight: 600">1 waiting on you</span> · 9 of 14 done · <span style="font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, monospace">~/code/notes</span></span>
+        <span style="font-size: 12.5px; color: {{c.ink2}}">2 working · <span style="color: {{c.accentText}}; font-weight: 600">1 waiting on you</span> · 9 of 14 done · <span style="font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, monospace">~/code/notes</span></span>
       </div>
       <div role="group" aria-label="This project" style="display: flex; gap: 8px; align-items: center; flex-shrink: 0">
         <button aria-label="Stop this project" style="min-height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid {{c.line}}; background: {{c.surface}}; color: {{c.ink}}; font-size: 15px; font-weight: 600">Stop</button>
@@ -63,7 +63,7 @@ button{cursor:pointer}
         </div>
       </div>
       <section aria-label="Task graph" style="border-radius: 14px; border: 1px solid {{c.line}}; align-self: start; overflow: hidden">
-        <dc-import name="FactoryGraph" card="{{ true }}" sel="T8" dark="{{ dark }}" w="{{ 556 }}" h="{{ 474 }}" style="display: block; width: 556px; height: 474px" hint-size="556px,474px"></dc-import>
+        <dc-import name="FactoryGraph" card="{{ true }}" sel="T8" dark="{{ dark }}" w="{{ 556 }}" h="{{ 496 }}" style="display: block; width: 556px; height: 496px" hint-size="556px,496px"></dc-import>
       </section>
     </main>
     <div style="position: absolute; left: 310px; bottom: 26px; width: 366px; height: 60px; display: flex"><dc-import name="Dock" label="Work Mac" status="Listening" mode="quiet" dark="{{ dark }}" style="display: block; width: 366px; height: 60px" hint-size="366px,60px"></dc-import></div>
@@ -88,7 +88,9 @@ class Component extends DCLogic {
       task("T8", "feat: tags", "dnttt", "implementing, sent back from review round 1", "worker · codex · 31 min", true),
       task("T7", "feat: search", "ddntt", "review round 2; needs 2 passing, at most 5", "reviewer · claude · 6 min"),
       group("waiting on others", "1", c.ink2, false),
-      task("T11", "feat: sync", "ttttt", "planned, after T8", "")
+      task("T11", "feat: sync", "ttttt", "planned, after T8", ""),
+      group("queued", "1", c.ink2, false),
+      task("T14", "feat: search filters", "ttttt", "planned, after T7", "")
     ];
     return { c, dark: d, rows };
   }

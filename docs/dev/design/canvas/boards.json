@@ -1008,7 +1008,7 @@
    "file": "FactoryProjectAX.dc.html",
    "png": "png/FactoryProjectAX.png",
    "w": 390,
-   "h": 4150
+   "h": 4400
   },
   {
    "id": "FactoryIPadBoardDark",
@@ -1039,7 +1039,7 @@
    "title": "Factory — the task graph: filters, 160 tasks, empty, no connection, largest text",
    "file": "FactoryGraphStates.dc.html",
    "png": "png/FactoryGraphStates.png",
-   "w": 2978,
+   "w": 3396,
    "h": 964
   },
   {

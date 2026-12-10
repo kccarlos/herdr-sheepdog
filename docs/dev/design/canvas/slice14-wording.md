@@ -359,7 +359,7 @@ Boards: `FactoryGraph` and `FactoryGraph…`; rules: [task-graph.md](../task-gra
 
 | Id | Kind | Text | Where and when |
 |---|---|---|---|
-| `app.gr.open` | button | Graph | iPhone, on the "Tasks" line, with two or more tasks; screen-reader label "Open the task graph" |
+| `app.gr.open` | button | Graph | iPhone, in the row with Coordinator and Settings, with two or more tasks; screen-reader label "Open the task graph" |
 | `app.gr.full` | screen-reader text | Full screen | iPad, the icon button in the graph card's corner |
 | `app.gr.title` | heading | notes graph | the window; the project's name |
 | `app.gr.close` | screen-reader text | Close | the window's X |
@@ -368,10 +368,10 @@ Boards: `FactoryGraph` and `FactoryGraph…`; rules: [task-graph.md](../task-gra
 | `app.gr.f.notdone` | option | Not done | the default |
 | `app.gr.f.working` | option | Working | working, waiting on CI and whatever needs you |
 | `app.gr.f.all` | option | All | nothing folded |
-| `app.gr.fold.done` | box text | 12 done | a fold of done tasks; screen-reader label "12 done tasks, folded, before T7", hint "Shows them" |
-| `app.gr.fold.wait` | box text | 2 waiting | a fold of tasks not started (only in Working); screen-reader label "2 waiting tasks, folded, after T5, before T9", hint "Shows them" |
-| `app.gr.again` | button | Fold again | after a fold was opened; folds all of them |
-| `app.gr.node` | screen-reader text | T8, Tags, working, after T12, before T11 | a task's box; hint "Opens the task". After three refs: "and 4 more" |
+| `app.gr.fold.done` | box text | 9 done | the fold of done tasks; screen-reader label "9 done tasks, folded, before T7, T8 and T10", hint "Shows all tasks" |
+| `app.gr.fold.wait` | box text | 2 not started | a fold of queued and waiting tasks (only in Working); screen-reader label "2 not started tasks, folded, after T5, before T9", hint "Shows the tasks that are not done" |
+| `app.gr.box` | screen-reader text | Task graph, 5 tasks shown, 9 folded | the label of the card and the window's graph; nothing folded: "Task graph, 14 tasks shown" |
+| `app.gr.node` | screen-reader text | T8, Tags, working, after T12 and T13, before T11 | a task's box, as `gr.node` with what waits for it; hint "Opens the task". After three refs: "and 4 more" |
 | `app.gr.task` | button | Open task | the bar of the highlighted task |
 | `app.gr.alldone` | empty state | Every task is done. | no task is shown and all are done |
 | `app.gr.nowork` | empty state | Nothing is being worked on. | Working, and no task is shown |

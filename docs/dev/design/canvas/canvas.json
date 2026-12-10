@@ -429,7 +429,7 @@
    "y": 23050
   },
   "FactoryProjectAX.dc.html": {
-   "h": 4150,
+   "h": 4400,
    "radius": 40,
    "title": "Factory — a project at the largest text size",
    "w": 390,
@@ -1362,7 +1362,7 @@
   "FactoryGraphStates.dc.html": {
    "h": 964,
    "title": "Factory — the task graph: filters, 160 tasks, empty, no connection, largest text",
-   "w": 2978,
+   "w": 3396,
    "x": 4190,
    "y": 28000
   },

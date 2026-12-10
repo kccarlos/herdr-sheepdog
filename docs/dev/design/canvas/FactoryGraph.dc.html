@@ -37,7 +37,6 @@ button{font:inherit;cursor:pointer}
       <div role="radiogroup" aria-label="Show tasks" style="box-sizing: border-box; width: 100%; max-width: 366px; display: flex; padding: 2px; border-radius: 10px; background: {{ c.surface2 }}">
         <sc-for list="{{ opts }}" as="o" hint-placeholder-count="3"><button role="radio" aria-checked="{{ o.on }}" style="flex: 1 1 0; min-height: 36px; border: 0; border-radius: 8px; padding: 0; background: {{ o.bg }}; color: {{ c.ink }}; font-size: 14px; font-weight: {{ o.wt }}">{{ o.label }}</button></sc-for>
       </div>
-      <sc-if value="{{ again }}" hint-placeholder-val="{{ false }}"><button style="min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid {{ c.line }}; background: {{ c.surface }}; color: {{ c.ink }}; font-size: 14px; font-weight: 600">Fold again</button></sc-if>
     </div>
   </sc-if>
   <sc-if value="{{ msg }}" hint-placeholder-val="{{ false }}"><div role="status" style="flex-shrink: 0; padding: 10px 16px; font-size: {{ f.body }}px; line-height: 1.35; text-align: center; color: {{ c.ink }}; background: {{ c.surface2 }}">{{ msg }}</div></sc-if>
@@ -50,8 +49,9 @@ button{font:inherit;cursor:pointer}
         <path d="{{ hotHeads }}" fill="{{ c.ink }}"></path>
       </svg>
       <sc-for list="{{ boxes }}" as="n" hint-placeholder-count="10">
-        <div role="button" aria-label="{{ n.aria }}" style="position: absolute; left: {{ n.x }}px; top: {{ n.y }}px; width: {{ cw }}px; height: {{ ch }}px; box-sizing: border-box; border-radius: 10px; background: {{ c.surface }}; border: {{ n.border }}; padding: 4px 8px; display: flex; flex-direction: column; justify-content: center; gap: 1px; box-shadow: {{ n.ring }}; opacity: {{ n.op }}">
+        <div role="button" aria-label="{{ n.aria }}" style="position: absolute; left: {{ n.x }}px; top: {{ n.y }}px; width: {{ cw }}px; height: {{ ch }}px; box-sizing: border-box; border-radius: 10px; background: {{ c.surface }}; border: {{ n.border }}; padding: 4px 8px; display: flex; flex-direction: column; justify-content: center; gap: 2px; overflow: hidden; box-shadow: {{ n.ring }}; opacity: {{ n.op }}">
           <span style="display: flex; align-items: center; gap: 5px; font-size: {{ f.node }}px; line-height: 1.15; font-weight: 700"><span style="flex-shrink: 0; width: {{ f.dot }}px; height: {{ f.dot }}px; border-radius: 50%; background: {{ n.dot }}"></span>{{ n.id }}</span>
+          <sc-if value="{{ n.title }}" hint-placeholder-val="{{ true }}"><span style="font-size: {{ f.node }}px; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; flex-shrink: 0">{{ n.title }}</span></sc-if>
           <sc-if value="{{ n.word }}" hint-placeholder-val="{{ true }}"><span style="font-size: {{ f.node }}px; line-height: 1.15; color: {{ c.ink2 }}">{{ n.word }}</span></sc-if>
         </div>
       </sc-for>
@@ -65,46 +65,43 @@ button{font:inherit;cursor:pointer}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"dark": {"editor": "boolean", "default": false}, "ax": {"editor": "boolean", "default": false}, "card": {"editor": "boolean", "default": false}, "filter": {"editor": "enum", "options": ["notDone", "working", "all"], "default": "notDone"}, "sample": {"editor": "enum", "options": ["notes", "big", "done", "idle"], "default": "notes"}, "sel": {"editor": "text", "default": "T8"}, "open": {"editor": "boolean", "default": false}, "fit": {"editor": "boolean", "default": false}, "msg": {"editor": "text", "default": ""}, "w": {"editor": "number", "default": 390}, "h": {"editor": "number", "default": 844}, "$preview": {"width": 390, "height": 844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"dark": {"editor": "boolean", "default": false}, "ax": {"editor": "boolean", "default": false}, "card": {"editor": "boolean", "default": false}, "filter": {"editor": "enum", "options": ["notDone", "working", "all"], "default": "notDone"}, "sample": {"editor": "enum", "options": ["notes", "big", "done", "idle", "dropped"], "default": "notes"}, "sel": {"editor": "text", "default": "T8"}, "fit": {"editor": "boolean", "default": false}, "msg": {"editor": "text", "default": ""}, "w": {"editor": "number", "default": 390}, "h": {"editor": "number", "default": 844}, "$preview": {"width": 390, "height": 844}}'>
 // The fold, column and line rules of docs/dev/design/task-graph.md.
-function buildGraph(tasks, show, opened){
-  const folding=tasks.some(t=>!show(t)), by={},idx={}; tasks.forEach((t,i)=>{by[t.ref]=t;idx[t.ref]=i;});
-  const preds={},succs={}; tasks.forEach(t=>{preds[t.ref]=[];succs[t.ref]=[];});
-  tasks.forEach(t=>new Set(t.after).forEach(a=>{ if(by[a]&&by[a].layer<t.layer&&!(folding&&t.stage==='done'&&by[a].stage!=='done')){preds[t.ref].push(a);succs[a].push(t.ref);} }));
-  const asc=tasks.slice().sort((a,b)=>a.layer-b.layer);
-  const U={},D={};
-  const reach=(list,next,R)=>list.forEach(t=>{const s=new Set();next[t.ref].forEach(p=>{R[p].forEach(x=>s.add(x));if(show(by[p]))s.add(p);});R[t.ref]=s;});
-  reach(asc,preds,U); reach(asc.slice().reverse(),succs,D);
-  const itemOf={},items={};
-  const reachKey=t=>'w'+[...U[t.ref]].sort().join()+'|'+[...D[t.ref]].sort().join();
-  const keep=t=>show(t)||opened.has(t.ref), waits=t=>t.stage!=='done'&&!show(t);
-  const openKeys=new Set(tasks.filter(t=>waits(t)&&opened.has(t.ref)).map(reachKey));
-  const part=t=>waits(t)&&!openKeys.has(reachKey(t))?reachKey(t):t.ref;
-  const doneKey=t=>'d'+[...new Set(succs[t.ref].filter(s=>by[s].stage!=='done').map(s=>part(by[s])))].sort().join();
-  tasks.forEach(t=>{ let id=t.ref;
-    if(!keep(t)&&!(waits(t)&&openKeys.has(reachKey(t)))){ const k=waits(t)?reachKey(t):doneKey(t); id='fold:'+k; }
-    itemOf[t.ref]=id; (items[id]=items[id]||{id,fold:id.startsWith('fold:'),tasks:[],ord:idx[t.ref]}).tasks.push(t); });
-  let E={}; tasks.forEach(t=>preds[t.ref].forEach(p=>{const a=itemOf[p],b=itemOf[t.ref]; if(a!==b)E[a+'>'+b]={from:a,to:b};})); E=Object.values(E).filter(e=>!(items[e.to].fold&&items[e.to].tasks[0].stage==='done'));
-  const out={}; const reo=()=>{Object.keys(items).forEach(i=>out[i]=[]);E.forEach(e=>out[e.from].push(e.to));}; reo();
-  const path=(a,b)=>{const st=out[a].filter(x=>x!==b),seen=new Set();while(st.length){const x=st.pop();if(x===b)return true;if(seen.has(x))continue;seen.add(x);out[x].forEach(y=>st.push(y));}return false;};
-  const drop=E.filter(e=>(items[e.from].fold||items[e.to].fold)&&path(e.from,e.to)); E=E.filter(e=>!drop.includes(e));
-  const col={}; const depth=(id,seen)=>{ if(col[id]!=null)return col[id]; if(seen.has(id))throw Error('cycle '+id); seen.add(id); let d=0; E.forEach(e=>{if(e.to===id)d=Math.max(d,depth(e.from,seen)+1);}); seen.delete(id); return col[id]=d; };
-  Object.keys(items).forEach(i=>depth(i,new Set()));
-  const linked=new Set();E.forEach(e=>{linked.add(e.from);linked.add(e.to);});
-  const all=Object.values(items).sort((a,b)=>a.ord-b.ord);
-  const loose=all.filter(i=>!linked.has(i.id)).sort((a,b)=>(a.fold-b.fold)||a.ord-b.ord);
-  const cols=[]; all.filter(i=>linked.has(i.id)).forEach(i=>(cols[col[i.id]]=cols[col[i.id]]||[]).push(i.id));
-  const P={},S={}; const link=(a,b)=>{(S[a]=S[a]||[]).push(b);(P[b]=P[b]||[]).push(a);};
-  E.forEach((e,n)=>{ let prev=e.from; e.via=[]; for(let c=col[e.from]+1;c<col[e.to];c++){const d='via:'+n+':'+c;cols[c].push(d);e.via.push(d);link(prev,d);prev=d;} link(prev,e.to); });
-  const pos={}; const num=c=>c.forEach((x,i)=>pos[x]=i); cols.forEach(num);
-  const avg=(l)=>l.reduce((s,x)=>s+pos[x],0)/l.length;
-  const sortBy=(c,N)=>{const k={};c.forEach(x=>k[x]=N[x]?avg(N[x]):pos[x]);c.sort((a,b)=>k[a]-k[b]||pos[a]-pos[b]);num(c);};
-  for(let r=0;r<2;r++){ for(let c=1;c<cols.length;c++)sortBy(cols[c],P); for(let c=cols.length-2;c>=0;c--)sortBy(cols[c],S); }
-  for(let c=1;c<cols.length;c++)sortBy(cols[c],P);
-  const row={}; let rows=0; cols.forEach((c,ci)=>{let next=0;c.forEach(x=>{const w=ci?Math.round(P[x].reduce((s,p)=>s+row[p],0)/P[x].length):0;row[x]=Math.max(next,w);next=row[x]+1;});});
-  for(let c=cols.length-2;c>=0;c--){let lim=Infinity;cols[c].slice().reverse().forEach(x=>{const w=S[x]?Math.round(S[x].reduce((s,p)=>s+row[p],0)/S[x].length):row[x];row[x]=Math.max(row[x],Math.min(lim-1,w));lim=row[x];});}
-  const used=[...new Set(Object.values(row))].sort((a,b)=>a-b);Object.keys(row).forEach(x=>row[x]=used.indexOf(row[x]));rows=used.length;
-  return {items,edges:E,cols,col,row,rows,loose,folds:all.filter(i=>i.fold)};
+function buildGraph(tasks, show, held, per) {
+  const by = {}, ord = {}; tasks.forEach((t, i) => { by[t.ref] = t; ord[t.ref] = i; });
+  const done = (t) => t.stage === 'done';
+  const blocks = (t) => ['dropped', 'split'].includes(t.word) && tasks.some((x) => !done(x) && x.after.includes(t.ref));
+  const keep = (t) => show(t) || t.ref === held || blocks(t), folding = tasks.some((t) => !show(t));
+  const preds = {}, succs = {}; tasks.forEach((t) => { preds[t.ref] = []; succs[t.ref] = []; });
+  tasks.forEach((t) => new Set(t.after).forEach((a) => { if (by[a] && by[a].layer < t.layer && !(folding && done(t))) { preds[t.ref].push(a); succs[a].push(t.ref); } }));
+  const asc = tasks.slice().sort((a, b) => a.layer - b.layer), U = {}, D = {};
+  const reach = (list, next, K) => list.forEach((t) => { const s = new Set(); next[t.ref].forEach((p) => { K[p].forEach((x) => s.add(x)); if (keep(by[p])) s.add(p); }); K[t.ref] = s; });
+  reach(asc, preds, U); reach(asc.slice().reverse(), succs, D);
+  const one = tasks.filter((t) => done(t) && !keep(t)).length === 1, items = {}, itemOf = {};
+  tasks.forEach((t) => {
+    const id = keep(t) || (done(t) && one) ? t.ref : done(t) ? 'fold:done' : 'fold:' + [...U[t.ref]].sort().join() + '|' + [...D[t.ref]].sort().join();
+    itemOf[t.ref] = id; (items[id] = items[id] || { id, fold: id.startsWith('fold:'), tasks: [], ord: ord[t.ref] }).tasks.push(t);
+  });
+  let E = {}; tasks.forEach((t) => preds[t.ref].forEach((p) => { const a = itemOf[p], b = itemOf[t.ref]; if (a !== b) E[a + '>' + b] = { from: a, to: b }; })); E = Object.values(E);
+  const out = {}; Object.keys(items).forEach((i) => out[i] = []); E.forEach((e) => out[e.from].push(e.to));
+  const long = (a, b) => { const st = out[a].filter((x) => x !== b), seen = new Set(); while (st.length) { const x = st.pop(); if (x === b) return true; if (seen.has(x)) continue; seen.add(x); out[x].forEach((y) => st.push(y)); } return false; };
+  E = E.filter((e) => !((items[e.from].fold || items[e.to].fold) && long(e.from, e.to)));
+  const col = {}, depth = (id, seen) => { if (col[id] != null) return col[id]; if (seen.has(id)) throw Error('cycle ' + id); seen.add(id); let d = 0; E.forEach((e) => { if (e.to === id) d = Math.max(d, depth(e.from, seen) + 1); }); seen.delete(id); return col[id] = d; };
+  Object.keys(items).forEach((i) => depth(i, new Set()));
+  const linked = new Set(); E.forEach((e) => { linked.add(e.from); linked.add(e.to); });
+  const all = Object.values(items).sort((a, b) => a.ord - b.ord), loose = all.filter((i) => !linked.has(i.id)).sort((a, b) => (a.fold - b.fold) || a.ord - b.ord);
+  const cols = [], P = {}, S = {}; all.filter((i) => linked.has(i.id)).forEach((i) => (cols[col[i.id]] = cols[col[i.id]] || []).push(i.id));
+  const link = (a, b) => { (S[a] = S[a] || []).push(b); (P[b] = P[b] || []).push(a); };
+  E.forEach((e, n) => { let prev = e.from; e.via = []; for (let c = col[e.from] + 1; c < col[e.to]; c++) { const v = 'via:' + n + ':' + c; cols[c].push(v); e.via.push(v); link(prev, v); prev = v; } link(prev, e.to); });
+  const pos = {}, num = (c) => c.forEach((x, i) => pos[x] = i), avg = (l, m) => l.reduce((s, x) => s + m[x], 0) / l.length; cols.forEach(num);
+  const sortBy = (c, N) => { const k = {}; c.forEach((x) => k[x] = N[x] ? avg(N[x], pos) : pos[x]); c.sort((a, b) => k[a] - k[b] || pos[a] - pos[b]); num(c); };
+  for (let r = 0; r < 2; r++) { for (let c = 1; c < cols.length; c++) sortBy(cols[c], P); for (let c = cols.length - 2; c >= 0; c--) sortBy(cols[c], S); }
+  for (let c = 1; c < cols.length; c++) sortBy(cols[c], P);
+  const row = {};
+  cols.forEach((c, ci) => { let next = 0; c.forEach((x) => { row[x] = Math.max(next, ci ? Math.round(avg(P[x], row)) : 0); next = row[x] + 1; }); });
+  for (let c = cols.length - 2; c >= 0; c--) { let lim = Infinity; cols[c].slice().reverse().forEach((x) => { const w = S[x] ? Math.round(avg(S[x], row)) : row[x]; row[x] = Math.max(row[x], Math.min(lim - 1, w)); lim = row[x]; }); }
+  const used = [...new Set(Object.values(row))].sort((a, b) => a - b); Object.keys(row).forEach((x) => row[x] = used.indexOf(row[x]));
+  return { items, edges: E, cols, row, rows: used.length, loose, per: Math.max(cols.length, per || 1), folds: all.filter((i) => i.fold) };
 }
 function real(seed){ let s=seed; const rnd=()=>(s=(s*1103515245+12345)%2147483648)/2147483648; const pick=a=>a[Math.floor(rnd()*a.length)];
  const sizes=[73,38,16,9,5,3,3,4,3,4,2], T=[],L=[]; let n=0; sizes.forEach((k,l)=>{L[l]=[];for(let i=0;i<k;i++){const t={ref:'T'+(++n),layer:l,after:[],stage:'done'};T.push(t);L[l].push(t);}});
@@ -119,55 +116,56 @@ class Component extends DCLogic {
     const light = {"bg": "#FAF8F3", "surface": "#FFFFFF", "surface2": "#F1EEE7", "ink": "#1F1F22", "ink2": "#6B6E75", "line": "#E4E0D7", "accentText": "#8A5700", "blocked": "#D99417", "blue": "#1F5F9E", "green": "#1D6B46", "idle": "#5C6370", "slate": "#8E929A", "chevron": "#8E929A", "dash": "#8E8A80", "selBg": "#E5DFD2"};
     const dark = {"bg": "#16181C", "surface": "#1F2126", "surface2": "#26292F", "ink": "#F5F2EA", "ink2": "#A3A7AF", "line": "#2E3138", "accentText": "#F5B83D", "blocked": "#F0A92A", "blue": "#6AA8EB", "green": "#5CC792", "idle": "#9AA1AD", "slate": "#8E929A", "chevron": "#8E929A", "dash": "#6B707A", "selBg": "#2C2F36"};
     const p = this.props, d = !!p.dark, ax = !!p.ax, card = !!p.card, c = d ? dark : light;
-    const w = p.w ?? 390, h = p.h ?? 844, pad = w > 600, filter = p.filter ?? 'notDone', sample = p.sample ?? 'notes', sel = p.sel ?? 'T8';
+    const w = p.w ?? 390, h = p.h ?? 844, wide = w > 600, filter = p.filter ?? 'notDone', sample = p.sample ?? 'notes', sel = p.sel ?? 'T8';
     const T = (ref, title, layer, stage, after, word) => ({ ref, title, layer, stage, after: after || [], word });
-    const notes = [
+    let tasks = [
       T("T1", "Notes page", 0, "done"), T("T2", "Note editor", 0, "done"), T("T3", "Search index", 0, "done"), T("T6", "Storage", 0, "done", [], "split"), T("T9", "Export to PDF", 0, "done", [], "dropped"),
       T("T4", "Search box", 1, "done", ["T3"]), T("T5", "Editor keys", 1, "done", ["T2"]), T("T12", "Storage: tables", 1, "done", ["T6"]), T("T13", "Storage: migration", 1, "done", ["T6"]),
       T("T7", "Search", 2, "working", ["T4", "T12"]), T("T8", "Tags", 2, "working", ["T12"]), T("T10", "Import", 2, "owner_answer", ["T13"]),
       T("T14", "Search filters", 3, "queued", ["T7"]), T("T11", "Sync", 3, "waiting_on_dep", ["T8"])
     ];
-    let tasks = notes;
-    if (sample === 'big') { tasks = real(42); tasks.filter((t) => t.stage === 'working')[3].stage = 'owner_answer'; }
-    if (sample === 'done') tasks = notes.map((t) => ({ ...t, stage: 'done' }));
-    if (sample === 'idle') tasks = notes.map((t) => (t.stage === 'working' || t.stage === 'owner_answer' ? { ...t, stage: 'queued' } : t));
+    if (sample === 'big') { const names = ["Notes list", "Tag colours", "Search results page", "Export settings", "Editor shortcuts", "Import from a folder of files"]; tasks = real(42).map((t, i) => ({ ...t, title: names[i % names.length] })); tasks.filter((t) => t.stage === 'working')[3].stage = 'owner_answer'; }
+    if (sample === 'done') tasks = tasks.map((t) => ({ ...t, stage: 'done' }));
+    if (sample === 'idle') tasks = tasks.map((t) => (t.stage === 'working' || t.stage === 'owner_answer' ? { ...t, stage: 'queued' } : t));
+    if (sample === 'dropped') tasks = tasks.map((t) => (t.ref === 'T8' ? { ...t, stage: 'done', word: 'dropped' } : t));
     const shows = { all: () => true, notDone: (t) => t.stage !== 'done', working: (t) => !['done', 'queued', 'waiting_on_dep'].includes(t.stage) }[filter];
-    const opened = new Set(p.open ? ["T3", "T6", "T1", "T2", "T9", "T5"] : []);
-    const g = buildGraph(tasks, shows, opened);
-    const cw = ax ? 250 : 118, ch = ax ? 160 : 46, gx = 44, gy = 14, stepX = cw + gx, stepY = ch + gy;
-    const at = {}; Object.keys(g.row).forEach((id) => { const ci = g.cols.findIndex((col) => col.includes(id)); at[id] = { x: ci * stepX, y: g.row[id] * stepY }; });
-    const per = Math.max(2, g.cols.length), y0 = g.rows * stepY + (g.rows ? 14 : 0);
-    g.loose.forEach((it, i) => { at[it.id] = { x: (i % per) * stepX, y: y0 + Math.floor(i / per) * stepY }; });
+    const cw = ax ? 250 : 132, ch = ax ? 226 : 78, gx = 44, gy = 14, stepX = cw + gx, stepY = ch + gy, m = 16;
+    const g = buildGraph(tasks, shows, p.sel === '' ? null : sel, Math.floor((w - 2 * m + gx) / stepX));
+    const at = {}; g.cols.forEach((col, ci) => col.forEach((id) => { at[id] = { x: ci * stepX, y: g.row[id] * stepY }; }));
+    const y0 = g.rows * stepY + (g.rows ? 14 : 0);
+    g.loose.forEach((it, i) => { at[it.id] = { x: (i % g.per) * stepX, y: y0 + Math.floor(i / g.per) * stepY }; });
     const xs = Object.values(at), gw = Math.max(...xs.map((q) => q.x)) + cw, gh = Math.max(...xs.map((q) => q.y)) + ch;
     const hotSel = g.items[sel] && p.sel !== '' ? sel : null, hotNodes = new Set(hotSel ? [hotSel] : []);
     let lines = "", heads = "", hotLines = "", hotHeads = "";
     g.edges.forEach((e) => {
       const hot = hotSel && (e.from === hotSel || e.to === hotSel); if (hot) { hotNodes.add(e.from); hotNodes.add(e.to); }
       let x = at[e.from].x + cw, y = at[e.from].y + ch / 2, s = "M" + x + " " + y;
-      const go = (x2, y2) => { const m = (x + x2) / 2; s += "C" + m + " " + y + " " + m + " " + y2 + " " + x2 + " " + y2; x = x2; y = y2; };
+      const go = (x2, y2) => { const mid = (x + x2) / 2; s += "C" + mid + " " + y + " " + mid + " " + y2 + " " + x2 + " " + y2; x = x2; y = y2; };
       e.via.forEach((v) => { go(at[v].x, at[v].y + ch / 2); x += cw; s += "H" + x; });
       const ex = at[e.to].x, ey = at[e.to].y + ch / 2; go(ex - 7, ey); s += "H" + (ex - 5);
       const hd = "M" + ex + " " + ey + "l-8 -4.5v9z";
       if (hot) { hotLines += s; hotHeads += hd; } else { lines += s; heads += hd; }
     });
     const S = { done: [c.green, "1px solid " + c.line, "done"], working: [c.blue, "1px solid " + c.line, "working"], owner_answer: [c.blocked, "2px solid " + c.blocked, "waiting on you"], queued: [c.slate, "1px dashed " + c.dash, "queued"], waiting_on_dep: [c.slate, "1px dashed " + c.dash, "waiting on others"] };
-    const list = (a) => a.length > 3 ? a.slice(0, 3).join(", ") + " and " + (a.length - 3) + " more" : a.join(" and ");
-    const refs = (it) => { const own = it.tasks.map((t) => t.ref), bef = tasks.filter((t) => own.some((r) => t.after.includes(r)) && !own.includes(t.ref) && (!it.fold || shows(t))).map((t) => t.ref), aft = [...new Set(it.tasks.flatMap((t) => t.after))].filter((r) => !own.includes(r) && (!it.fold || (it.tasks[0].stage !== 'done' && shows(tasks.find((t) => t.ref === r))))); return (aft.length ? ", after " + list(aft) : "") + (bef.length ? ", before " + list(bef) : ""); };
+    const look = (t) => t.word ? [c.idle, "1px dashed " + c.dash, t.word] : S[t.stage];
+    const list = (a) => a.length > 3 ? a.slice(0, 3).join(", ") + " and " + (a.length - 3) + " more" : a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0];
     const boxes = Object.values(g.items).map((it) => {
-      const t = it.tasks[0], s = t.word ? [c.idle, "1px dashed " + c.dash, t.word] : S[t.stage], q = at[it.id], n = it.tasks.length, isDone = t.stage === 'done';
-      const lab = n + (isDone ? " done" : " waiting");
-      return { id: it.fold ? lab : it.id, word: it.fold ? "" : s[2], x: q.x, y: q.y, dot: it.fold ? (isDone ? c.green : c.slate) : s[0], border: it.fold ? "1px solid " + c.dash : s[1],
+      const t = it.tasks[0], s = look(t), q = at[it.id], n = it.tasks.length, isDone = t.stage === 'done', own = it.tasks.map((x) => x.ref), what = isDone ? " done" : " not started";
+      const ids = (a) => a.filter((r) => g.items[r]), bef = tasks.filter((x) => !own.includes(x.ref) && x.after.some((r) => own.includes(r))).map((x) => x.ref), aft = [...new Set(it.tasks.flatMap((x) => x.after))].filter((r) => !own.includes(r));
+      const a2 = it.fold ? (isDone ? [] : ids(aft)) : aft, b2 = it.fold ? ids(bef) : bef;
+      return { id: it.fold ? n + what : it.id, title: it.fold ? "" : t.title, word: it.fold ? "" : s[2], x: q.x, y: q.y, dot: it.fold ? (isDone ? c.green : c.slate) : s[0], border: it.fold ? "1px solid " + c.dash : s[1],
         ring: it.id === hotSel ? "0 0 0 3px " + c.blue : it.fold ? "3px 3px 0 -1px " + c.surface + ", 3px 3px 0 0 " + c.dash : "none", op: hotSel && !hotNodes.has(it.id) && t.stage !== 'owner_answer' ? 0.45 : 1,
-        aria: (it.fold ? n + (isDone ? " done" : " waiting") + (n === 1 ? " task" : " tasks") + ", folded" : it.id + ", " + (t.title ? t.title + ", " : "") + s[2]) + refs(it) };
+        aria: (it.fold ? n + what + (n === 1 ? " task" : " tasks") + ", folded" : [it.id, t.title, s[2]].filter(Boolean).join(", ")) + (a2.length ? ", after " + list(a2) : "") + (b2.length ? ", before " + list(b2) : "") };
     });
-    const bar = !!hotSel, chrome = card ? 108 + (bar ? 90 : 0) : (ax ? 250 : pad ? 130 : 164) + (p.open ? 54 : 0) + (p.msg ? 44 : 0) + (bar ? (ax ? 260 : 110) : 0);
-    const m = 16, vw = w, vh = h - chrome, fit = Math.min((vw - 2 * m) / gw, (vh - 2 * m) / gh), scale = card ? 1 : p.fit ? Math.min(fit, 1) : ax ? 1 : Math.max(0.6, Math.min(1, fit));
-    const need = boxes.length && g.items && Object.values(g.items).find((it) => it.tasks[0].stage === 'owner_answer' && !it.fold), focus = need ? at[need.id] : { x: 0, y: 0 };
-    const place = (view, size, f) => size * scale <= view - 2 * m + 1 ? (view - size * scale) / 2 : Math.max(view - m - size * scale, Math.min(m, view / 2 - f * scale));
-    const tx = place(vw, gw, focus.x + cw / 2), ty = gh * scale <= vh - 2 * m + 1 ? (pad && !card ? (vh - gh * scale) / 2 : 20) : place(vh, gh, focus.y + ch / 2);
+    const bar = !!hotSel, chrome = (ax ? 250 : wide ? 130 : 164) + (p.msg ? 44 : 0) + (bar ? (ax ? 260 : 110) : 0);
+    const vh = h - chrome, fit = Math.min(1, (w - 2 * m) / gw, (vh - 2 * m) / gh), scale = p.fit ? fit : 1;
+    const its = Object.values(g.items), one = (f) => its.find((it) => !it.fold && f(it.tasks[0])), first = one((t) => t.stage === 'owner_answer') || one((t) => t.stage === 'working'), f0 = first ? at[first.id] : { x: 0, y: 0 };
+    const place = (view, size, a, len) => size * scale <= view - 2 * m + 1 ? (view - size * scale) / 2 : Math.min(m, view - m - (a + len) * scale);
+    const tx = place(w, gw, f0.x, cw), ty = gh * scale <= vh - 2 * m + 1 ? (wide && !card ? (vh - gh * scale) / 2 : 20) : place(vh, gh, f0.y, ch);
     const opts = [["notDone", "Not done"], ["working", "Working"], ["all", "All"]].map(([k, label]) => ({ label, on: k === filter ? "true" : "false", bg: k === filter ? c.surface : "transparent", wt: k === filter ? 600 : 400 }));
-    return { c, w, h, ax, card, win: !card, padTop: pad ? 30 : 54, seg: !ax, segPad: card ? "4px 14px 10px" : "10px 12px", segBg: card ? "transparent" : c.bg, again: !!p.open, opts, msg: p.msg || "", aria: "task graph: " + boxes.length + " boxes",
-      tx, ty, gw, gh, scale, cw, ch, lines, heads, hotLines, hotHeads, lineOp: hotSel ? 0.35 : 1, boxes, bar, grow: card ? 0 : 1, basis: card ? gh * scale + 40 + 'px' : '0px', barRef: hotSel, barTitle: hotSel ? g.items[hotSel].tasks[0].title : '', barWord: hotSel ? S[g.items[hotSel].tasks[0].stage][2] : '', barBottom: card ? 14 : 30, barW: Math.min(w - 24, 480), barDir: ax ? "column" : "row", barAlign: ax ? "stretch" : "center",
+    const ht = hotSel ? g.items[hotSel].tasks[0] : null, folded = g.folds.reduce((a, f) => a + f.tasks.length, 0);
+    return { c, w, h, ax, card, win: !card, padTop: wide ? 30 : 54, seg: !ax, segPad: card ? "4px 14px 10px" : "10px 12px", segBg: card ? "transparent" : c.bg, opts, msg: p.msg || "", aria: "Task graph, " + (tasks.length - folded) + " tasks shown" + (folded ? ", " + folded + " folded" : ""),
+      tx, ty: card ? 20 : ty, gw, gh, scale, cw, ch, lines, heads, hotLines, hotHeads, lineOp: hotSel ? 0.35 : 1, boxes, bar, grow: card ? 0 : 1, basis: card ? gh + 40 + "px" : "0px", barRef: hotSel, barTitle: ht ? ht.title : "", barWord: ht ? look(ht)[2] : "", barBottom: card ? 14 : 30, barW: Math.min(w - 24, 480), barDir: ax ? "column" : "row", barAlign: ax ? "stretch" : "center",
       f: ax ? { title: 34, body: 40, small: 36, mono: 34, node: 36, dot: 20 } : { title: 17, body: 15, small: 12.5, mono: 13, node: 12, dot: 7 } };
   }
 }
