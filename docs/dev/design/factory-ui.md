@@ -24,7 +24,7 @@ In the first screenful, top to bottom:
 |---|---|---|---|
 | 1 | Title bar: the project name, and a **More** button (…) | | Its menu: **New goal**, **Coordinator's window**, **Settings**, **Stop** (red, confirms as today). An item shows when its button does today. |
 | 2 | Status: the state chip and one sentence | Is it working? Does it need me? | First that fits: the alert and its fix; the stuck-coordinator card; the goal that was not delivered; "1 question for you"; when running, "Nothing needs you". |
-| 3 | Counts | | From the task list, so they add up: "5 working · 1 waiting on you · 1 blocked · 1 next · 152 of 160 done". Working includes CI. Next is queued and waiting on others. Zeros are left out. |
+| 3 | Counts | | From the task list, so they add up (the Agents list keeps its own short line): "5 working · 1 waiting on you · 1 blocked · 1 next · 152 of 160 done". Working includes CI. Next is queued and waiting on others. Zeros are left out. |
 | 4 | The goal, 2 lines | | A tap shows all of it, and the folder and computer. |
 | 5 | **Resume**, or **Reopen with a new goal** | | Only when stopped or finished: then it is the one thing to do. |
 | 6 | The asks | What do you need from me? | Today's cards. Voice answers stay as they are. |
@@ -37,21 +37,23 @@ and 640 pt today. Stop takes one more tap; it is rare and it confirms.
 
 **Other states.** Loading, failed, empty and gone: as today. Offline: the failure text as today; More keeps its items.
 **VoiceOver:** the status sentence is first, then as listed; More reads "More for notes". **Largest text:** the
-same order, the goal still 2 lines. **Dark:** `Theme` colours only.
+same order; the goal stays a 2-line fold, so that the status comes first: nothing is lost, a tap opens it. **Dark:** `Theme` colours only.
 
 ## 3. Task rows
 
 - Line 1: ref and title. Line 2: **one** reason: the waiting reason if the stage is waiting on you, blocked or waiting
   on others; else the step, with "worker, 18 min" when a run is live. An unknown stage: the reason, else the step.
 - The last decision leaves the row. It is on the task page, one tap away.
-- "blocked" turns gray: the coordinator handles it. Amber means *you*. The word and its place stay.
-- **next** (queued and waiting on others) becomes a fold like **done**, closed, with its count. It starts open when
+- "blocked" turns gray: every rule behind it waits on the coordinator or a worker, and an open ask moves the task to
+  "waiting on you" (`view.go`, `taskStageWhy`). Amber means *you*. The graph should color it the same.
+- **next** (queued and waiting on others; the graph calls them "waiting") becomes a fold like **done**, closed, with its count. It starts open when
   no other task is active. **done** lists the newest first, by its last decision's time; tasks without one come last.
 
 ## 4. Settings
 
 **Main page:** "For this project only. You confirm every change." Then three numbers, then **Models** (five rows), then
-**More settings (14)**. The title is "notes settings".
+**More settings (14)**. Main holds standing choices about speed, quality and quota. Of the five the owner changed, two are
+here; the other three fix one stuck task, and their defaults are being raised. The title is "notes settings".
 
 **A row:** the name, its sentence, the control. Only when changed: "Changed. Default 3." and a small **Back to the
 default**. Range text goes: the buttons already stop at the limits, VoiceOver still says the range, and a refusal still shows it.
@@ -125,9 +127,9 @@ The facts sent to the coordinator keep the code names (`Changed()`), so no promp
 ## 5. For the owner to decide (nothing here is changed)
 
 1. **The default reviewers have no fallback.** They are opus, then sonnet; the default worker is sonnet, and a worker's
-   model may not review. When opus has no quota, reviews wait (`flow/resolve.go`). Suggest a different second model.
+   model may not review. When opus has no quota, reviews wait (`DefaultModels`, `ResolveWithReason`). Suggest a different second model.
 2. **The plan checker's default is the weaker model:** it skips the coordinator's opus and takes sonnet. Suggest opus.
-3. **Remove `second_reviewer`:** Reviewer models replaced it.
+3. **Remove `second_reviewer`:** Reviewer models replaced it. Decide with 1: `codex` here is today's one-tap fix for it.
 4. **`design_gate` does almost nothing.** `owner` needs tasks of kind design, and the coordinator's prompt never mentions
    them; `review` is the same as not set. Remove it, or teach the coordinator (a prompt change, needs an eval).
 5. **`continue_lines` 60 → 400** also raises the limit of a retro's small fix to 400 lines (`engine.go`, the same field).
@@ -139,9 +141,9 @@ The facts sent to the coordinator keep the code names (`Changed()`), so no promp
 | 1 `feat(factory): say what each setting changes` | `flow/settings.go`, new `flow/settings_words.go`, `flow/asks.go`, `web/factory/settings.js` | ~170 | every row has a label and help; exactly 22 are grouped; read-back and refusals use the label; `Changed()` is unchanged; web draws help and groups |
 | 2 `feat(ios): settings in plain words` | kit `Factory.swift`, `FactorySettingsView`, `FactoryTaskView` (white bands) | ~190 | decode with and without the new fields; old daemon looks as today; hidden but changed, bad or asked rows show; UI: More, change, confirm |
 | 3 `feat(ios): short task rows` | kit `FactoryProjectBoard.swift`, `FactoryProjectView` | ~100 | the reason for each stage; gray blocked; next fold; done order |
-| 4 `feat(ios): the project page says what needs you` | kit `FactoryProjectBoard.swift`, `FactoryProjectView`, `FlockView` (head card), `IPadRootView` | ~230 | the sentence for each state; counts add up to all tasks; menu items per state; UI: menu, Stop confirms, ask above the field, iPad bar |
+| 4 `feat(ios): the project page says what needs you` | kit `FactoryProjectBoard.swift` (the counts), `FactoryProjectView`, `FlockView` (head card), `IPadRootView` | ~230 | the sentence for each state; counts add up to all tasks; menu items per state; UI: menu, Stop confirms, ask above the field, iPad bar |
 
 1 → 2 and 3 → 4; the pairs are independent. Pages change in `FactoryProjectView`, as in the graph's PR 4: land that first.
 UI tests to update: `FactorySettingsUITests` and its two extensions, `FactoryProjectBoardUITests`, `IPadFactoryUITests`,
-`FactoryTaskAndGoalUITests`, `FactorySayKeyboardUITests`. PR 1 updates the label strings in Go and web tests, CONFIG.md and
-`docs/factory.md`; 2 and 4 update `docs/iphone-app.md`, [app-factory.md](app-factory.md) and [slice14-wording.md](canvas/slice14-wording.md).
+`FactoryTaskAndGoalUITests`, `FactorySayKeyboardUITests`. PR 1 updates the labels in Go and web tests, CONFIG.md,
+`docs/factory.md`, engine-v2 `design.md` and [slice14-wording.md](canvas/slice14-wording.md); 2 and 4, `docs/iphone-app.md` and [app-factory.md](app-factory.md).
