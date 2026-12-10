@@ -29,13 +29,15 @@ coordinator…". Two things are added:
 
 - The header is the project's name and a **Board** button.
 - One status line under it. First that fits: "Can't reach Work Mac. This may be out of date."; "1 question for you"
-  (amber); "The coordinator is waiting at a prompt. Answer it with the keys." (amber); the project's alert (amber; gray
-  when the coordinator handles it: `ci_stalled`, `main_red`, `github_unavailable`, `hc_unavailable`); "No plan yet" when there are no tasks; else the counts. A tap opens the ask's card in a sheet, else the Board. It
-  replaces the strip above the keys. An alert kind the app does not know is amber.
+  (amber); "The coordinator is waiting at a prompt. Answer it with the keys." (amber); the project's alert (amber when it has a fix
+  for the owner, else gray); "No plan yet" when there are no tasks; else the counts. A tap opens the ask's card in a sheet, else the Board. It
+  replaces the strip above the keys.
 
 **Board.** One scroll: the state and the sentence above; the counts ("2 working · 1 waiting on you · 2 not started ·
 9 of 14 done", zeros left out, the same line as in the Agents list); the goal, 2 lines, a tap shows all; one row of
-buttons, **Graph** (iPhone) · **Settings** · **New goal** · **Stop**; the asks; the tasks. At large text sizes the row wraps.
+buttons, **Graph** (iPhone) · **Settings** · **New goal** · **Stop**; the asks; the tasks. **New goal** is hidden until a plan
+has been applied (no tasks): before that the owner just tells the coordinator, which the engine would not (`engine.go:301`). The
+web and the command line still offer it: a limit. At large text sizes the row wraps.
 Stop confirms, as today. There is no "Tell the factory" box and no Coordinator button.
 
 **No terminal.** The Board takes its place, with the one thing to do on top:
@@ -86,20 +88,23 @@ goal on a project with a plan, and a handoff, do not get these words.
 > No plan has been applied yet, so first talk with the owner, in their language. Look at the repo and at
 > `{sheepdog} factory settings`. Then say in two or three sentences what you understood and how you would run it, and ask at
 > most three short questions: what they want done, fast or saving quota, and what must wait for their yes (such a task gets
-> `"gate": "owner"`). Do not ask what you can find out.
+> `"gate": "owner"`). Do not ask what you can find out. Ask in plain text, never in a question dialog.
 > For a setting worth changing, say why and run `{sheepdog} factory settings propose <name> <value> --why "<why>"`. The owner
 > answers on a card; do not wait for it.
 > Then run `{sheepdog} factory ask --kind gate "Start with this plan? <the plan in one line>" --option "Start" --option "Not
 > yet" --recommend "Start"`, once, so that an owner who left hears of it, and tell them to say start, here or on the card.
-> Until one of the two, do not plan, apply or start anything, however long it takes. Silence, a question, a maybe or a
-> heartbeat wake is not a yes. A goal that says to start now is one. Once the plan is applied, a late answer on the card
-> changes nothing.
+> The owner's start counts wherever it comes from: typed here, in an "owner said" wake, on the card, or in the goal. It starts
+> the work; it does not answer the card. Until then, do not plan, apply or start anything, however long it takes: silence, a
+> question, a maybe or a heartbeat wake is not a yes. If they said it here or by voice, tell them either answer clears the
+> card; once the plan is applied, its answer changes nothing.
 
 ### What happens when
 
 | Case | Engine, as it is | Result |
 |---|---|---|
 | The owner says start in the terminal | Words are enough: the coordinator runs `plan apply` | It plans. The card stays open until tapped: nothing cancels a card without a task before the project finishes (`asks.go:520`, `engine.go:877`). Accepted. |
+| The owner tells the voice "tell notes to start" | An "owner said" wake. Line 4 of `coordinator.md` (a wake never answers an ask) still holds: the words start the work, the card stays. | It plans |
+| The owner tells the voice "start the factory" | Taken before any agent sees it (`supervisor/factory.go:338`): it resumes stopped projects. PR 5 adds one sentence to "No stopped factory project to start.": "If one is waiting to start, answer its question." | Nothing starts; they are told how |
 | The owner taps Start | An ordinary `gate` card: push, app and voice as for any other; the answer wakes the coordinator (`flow/asks.go:118`) | It plans. `decision` would not do: that kind goes to the coordinator, not the owner (`flow/asks.go:107`). |
 | No reply, or they walked away (CLI, voice, phone) | The card waits. The hourly heartbeat only says "No plan applied yet. Goal: …" (`wake.go:192`); its words do not push, and stay | **It waits, however long.** Each heartbeat costs a short turn. |
 | It waits, idle | J9 stops a coordinator only if a delivered wake gets no turn (`project.go:136`); the greeting is not a wake | Not stopped |
@@ -115,7 +120,7 @@ tap. It cannot change a setting. This is already so today, when it plans at once
 
 **Starts that nobody watches.** They say go in the goal: "Start now." Three scripts need it once PR 5 lands:
 `scripts/e2e/factory-exit-test.sh`, `factory-plan-review.sh` and `factory-retro.sh`. `internal/eval/simfactory*` has no real
-coordinator. The voice's "start the factory" only resumes a project; one that never had a plan greets again.
+coordinator. A stopped project that never had a plan greets again when resumed.
 
 ### Once it runs, silence never stops it
 
@@ -160,8 +165,8 @@ terminal without a run's token is the owner's command already (`server.go:616`, 
 
 None covers `coordinator.md`. The suite in [eval/README.md](../eval/README.md) scores the voice's orchestrator, and its factory
 scenarios (`internal/eval/simfactory_test.go`) simulate a project. PR 5 needs a small one first: old and new prompt, five runs each of a
-goal answered "start", a "maybe later", silence with two heartbeats, "start now" in the goal, and a running project whose owner asks
-a question and leaves. It passes when a plan comes only after a yes, one Start card is opened, and the running one goes on.
+goal answered "start", a "maybe later", silence with two heartbeats, "start now" in the goal, a start relayed by voice as an "owner said" wake, and a running project whose owner asks
+a question and leaves. It passes when a plan comes only after a yes, one Start card is opened, no question dialog is used, and the running one goes on.
 
 ### What each part reuses
 
@@ -262,13 +267,14 @@ The facts sent to the coordinator keep the code names (`Changed()`), so no promp
 | 3 `feat(ios): short task rows` | kit `FactoryProjectBoard.swift`, `FactoryProjectView` | ~100 | the reason for each stage; gray blocked; the folds; done order |
 | 4 `feat(ios): a project opens its terminal` | `FactoryProjectView` (becomes the Board), `FactoryCoordinatorView`, kit `FactoryCoordinatorWindow.swift`, `FactoryProjectBoard.swift`, `FactoryAgentsList.swift` | ~280 | the status line for each state, in order; terminal or Board for each state; a draft survives a restart; counts add up; UI: Board, the ask sheet, Stop confirms |
 | 4b `feat(ios): terminal and board side by side` | `IPadRootView`, the two views | ~90 | 800 pt on either side; rotate with a draft |
-| 5 `feat(factory): the coordinator greets a new project` | a new prompt text, `coordinator.md`, `engine.go`, the three e2e scripts | ~35 | the new text is used only with no tasks; a handoff and a new goal do not have it; the eval above |
+| 5 `feat(factory): the coordinator greets a new project` | a new prompt text, `coordinator.md`, `engine.go`, `supervisor/factory.go` (one sentence), the three e2e scripts | ~40 | the new text is used only with no tasks; a handoff and a new goal do not have it; the eval above |
+| 5a `test(eval): the coordinator's first minutes`, before 5 | `internal/eval` | 0 (tests, ~200) | the eval above, run on the old prompt |
 | 6 `feat(factory): propose a setting from the command line` | `settings.go`, `report.go`, `asks.go`, `cmd/sheepdog/factory.go`, `internal/web` | ~150 | opens the card and saves nothing; every refusal of the app's route; worker and reviewer refused; a second proposal replaces the first; `ask --kind rule` refused |
 | 7 `feat(factory): a skill for agents` | `cmd/sheepdog/factory.go`, one text | ~25 | prints the page and the whole help; every command it names exists |
 | 8 `feat(ios): a shorter New project` | `FactoryNewProjectSheet`, kit `FactoryNewProjectForm.swift` | ~120 | checks run when the folder and goal are there; a late result for another folder is dropped; only problems show; UI: Start lands in the terminal |
 
-**Order, engine first.** 1 → 6 → 5; 7 after 6. 2 after 1. The graph's PR 3 lands before 3 → 4 → 4b (it adds **Graph**; PR 4 moves
-it to the Board's row). 8 after 4. **First version: 1, 6, 5, 4.** Until 4 lands, the greeting waits behind
+**Order, engine first.** 1 → 6 → 5a → 5; 7 after 6. 2 after 1. The graph's PR 3 lands before 3 → 4 → 4b (it adds **Graph**; PR 4 moves
+it to the Board's row). 8 after 4. **First version: 1, 6, 5a, 5, 4.** Until 4 lands, the greeting waits behind
 today's Coordinator button.
 
 Update: `FactorySettingsUITests` and extensions, `FactoryProjectBoardUITests`, `IPadFactoryUITests`, `FactoryTaskAndGoalUITests`,
@@ -290,12 +296,12 @@ Files: `view.go` and `asks.go` are in `internal/factory`, `server.go` in `intern
 | Alert, cause and fix | `projectAlert`, `view.go:178` | yes |
 | "No plan yet", the counts | `counts`, `view.go:214` | yes |
 | Task rows | `GET …/graph`, `taskStageWhy`, `view.go:480`; "worker, 18 min": `view.go:313` | yes |
-| Settings | `GET` and `POST …/settings`, `server.go:585` | yes; words PR 1 |
+| Settings | `GET` and `POST …/settings`, `server.go:585` | yes; words PR 1. "Changed. Default 3." compares `value` and `default` |
 | New goal, Reopen, Resume | `POST …/projects/start`, `server.go:579` | yes |
 | Stop | `POST …/projects/stop`, `server.go:580` | yes |
 | Folder list | `GET /api/spaces`, `server.go:530` | yes |
 | Failed check and its fix | `POST …/projects/check`, `server.go:578` | yes |
 | Start, in the sheet | `POST …/projects/start`, `server.go:579` | yes |
 | The greeting in the terminal | the coordinator's own words, prompted | PR 5 |
-| The card: Start, Not yet | `GET /api/factory/asks`, an ordinary `gate` ask | yes; opened by PR 5 |
+| The card: Start, Not yet | `GET /api/factory/asks`, an ordinary `gate` ask | yes; opened by PR 5. Left open after a spoken start, it keeps the status line amber: accepted |
 | The setting's card: Save, Keep current | `ProposeSetting`'s ask, `settings.go:62` | yes; from the coordinator PR 6 |
