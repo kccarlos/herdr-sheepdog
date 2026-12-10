@@ -1293,7 +1293,7 @@
    "title": "Factory — project actions: stop, new goal, resume, reopen"
   },
   "FactoryProjectAX.dc.html": {
-   "x": 9400,
+   "x": 14040,
    "y": 24120,
    "w": 840,
    "h": 3000,
@@ -1395,24 +1395,24 @@
    "radius": 24,
    "title": "Factory — setting a project up with its coordinator, in order",
    "w": 2720,
-   "x": 3950,
-   "y": 26800
+   "x": 11280,
+   "y": 26980
   },
   "FactorySetupStates.dc.html": {
    "h": 964,
    "radius": 24,
    "title": "Factory — setting a project up: no reply, a failed check, signed out, a prompt",
    "w": 1820,
-   "x": 6750,
-   "y": 26800
+   "x": 6120,
+   "y": 26980
   },
   "FactorySetupStart.dc.html": {
    "h": 844,
    "radius": 40,
    "title": "Component — New project: a folder and one sentence",
    "w": 390,
-   "x": 8650,
-   "y": 26800
+   "x": 3960,
+   "y": 26980
   }
  },
  "createdOnFiles": {
