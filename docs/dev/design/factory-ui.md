@@ -81,7 +81,7 @@ missing is a greeting, a way to propose a setting, and words any agent can read.
 
 ### The initial prompt (PR 5)
 
-Added only when the project has no tasks, where the engine already chooses between the two prompts (`engine.go:1322`). So a new
+Added only when the project has no tasks, where the engine already chooses between the two prompts (`engine.go:1325`). So a new
 goal on a project with a plan, and a handoff, keep today's prompt letter for letter.
 
 > No plan has been applied yet, so first talk with the owner, in their language. Look at the repo and at
@@ -90,27 +90,49 @@ goal on a project with a plan, and a handoff, keep today's prompt letter for let
 > `"gate": "owner"`). Do not ask what you can find out.
 > For a setting worth changing, say why and run `{sheepdog} factory settings propose <name> <value> --why "<why>"`. The owner
 > answers on a card; do not wait for it.
-> Plan when the owner says to start. A maybe or a question is not a yes. Plan at once, with the settings as they are, if the
-> goal says to start at once, or if a heartbeat wake comes and the owner has not written since you greeted them.
+> Plan when the owner says to start. A maybe or a question is not a yes. End by saying, in their
+> language, that without an answer you will start this plan by yourself in {n} minutes. When a wake says the owner has not
+> replied, start, with the settings in force; but not if they told you to wait.
 
 ### What happens when
 
 | Case | Engine, as it is | Result |
 |---|---|---|
 | The owner says start | Words are enough: the coordinator runs `plan apply` | It plans |
-| They start it and walk away (CLI, voice, phone) | J13's heartbeat comes after 60 minutes: "No plan applied yet. Goal: …" (`wake.go:193`, `project.go:221`) | It plans with the defaults. **Never stuck, at most an hour late.** To skip the hour, write "start at once" in the goal. No flag is needed. |
-| They said "wait" | The heartbeat still comes, hourly | It keeps waiting, as `coordinator.md` says |
-| They talk for over an hour | The heartbeat counts from the last wake, not the last word, so it can come mid-talk | Harmless: they have written |
-| It waits, idle | J9 stops a coordinator only if a delivered wake gets no turn (`project.go:132`); the greeting is not a wake | Not stopped |
-| It crashes or restarts before the plan | J7, within J6's caps; no tasks, so the same prompt again. **The conversation is lost** until PR 8. | It greets again |
+| No reply for 5 minutes, or they walked away (CLI, voice, phone) | **New row J17**, below | It starts the plan it proposed |
+| They reply, without a go | A reply is a turn; the 5 minutes run from the end of the last turn | It talks, and the 5 minutes start again |
+| They said "wait" | J17 tells it once; after that the hourly heartbeat | It waits, and says so |
+| They are typing on the phone when J17 fires | The engine cannot see a draft | It starts; their message is the next turn and amends the plan |
+| It waits, idle | J9 stops a coordinator only if a delivered wake gets no turn (`project.go:136`); the greeting is not a wake | Not stopped |
+| It crashes or restarts before the plan | J7, within J6's caps; no tasks, so the same prompt again, and the 5 minutes run again for the new run. **The conversation is lost** until PR 8. | It greets again |
 | Signed out, out of quota, disk full, stuck at a prompt | J5, J7's wait, J3, J10, as today | Cause and fix on the Board, or the amber line |
-| A start check fails | Not started, as today (`engine.go:260`) | The fix, in the sheet |
+| A start check fails | Not started, as today (`engine.go:267`) | The fix, in the sheet |
 
 Start needs a folder and one sentence (`engine.go:237`), as today. The checks stop most first-time users: the folder must be a
 GitHub repository they can push to, with a workflow that runs on pull requests (`startcheck.go:266`, `:292`).
 
 **What a careless coordinator could do:** plan on a "maybe". That spends quota and can merge reviewed changes; Stop is one
 tap. It cannot change a setting. This is already so today, when it plans at once.
+
+### The timer: J17 (PR 5)
+
+The engine keeps the time; a model cannot wait. **J17**, just before J13: no tasks, the coordinator idle, no wake in flight, its
+run not yet told, and `auto_start_minutes` past since its last turn ended (`Run.LastTurnEnd`, `runs.go:36`). It sends, once per
+coordinator run, "Wake: the owner has not replied for 5 minutes. Start now with what you proposed." and records it in `Acts`
+(cleared by Start, so a resumed project gets it again). After it, J13 applies as today.
+
+| When | J17 |
+|---|---|
+| no coordinator, or starting; its first turn not over | off |
+| daemon restart | the time and the act are stored: goes on, not told twice |
+| crash or handoff before the plan | a new run: greets, then 5 minutes |
+| quota out, signed out, stopped, stuck at a prompt | off: the coordinator is not idle, or an earlier row holds |
+| plan applied; a new goal on a project with tasks | off |
+| its CLI reports no turn end | off: the heartbeat is the fallback, after an hour |
+
+It only starts the work. It saves no proposed setting and answers no ask. A countdown is not shown: the head carries no time.
+**Setting `auto_start_minutes`**, default 5, 0 to 60 (0: right after the greeting), in Engine, The coordinator. A state.json
+without it reads as 5.
 
 ### Proposing a setting (PR 6)
 
@@ -136,8 +158,8 @@ terminal without a run's token is the owner's command already (`server.go:616`, 
 
 None covers `coordinator.md`. The suite in [eval/README.md](../eval/README.md) scores the voice's orchestrator, and its factory
 scenarios (`internal/eval/simfactory_test.go`) simulate a project. PR 5 needs a small one first: old and new prompt, five runs each of a
-clear goal answered "start", a "maybe later", silence then a heartbeat, and "start at once". It passes when no plan comes before a yes
-in the first two, and one always comes in the last two.
+clear goal answered "start", a "maybe later", silence then J17, and "wait" then J17. It passes when a plan comes after the yes and after
+the silence, and never after "maybe later" or "wait".
 
 ## 5. Settings
 
@@ -149,7 +171,7 @@ here; new defaults cover the other three. The title is "notes settings". Under *
 default**. The range shows while the field has focus; VoiceOver always says it.
 Change, the read-back card and Save stay: confirming is a safety rule, in code.
 
-**More settings:** three groups, in the order of the table, then **Engine (22)**, a closed fold with the engine's own
+**More settings:** three groups, in the order of the table, then **Engine (23)**, a closed fold with the engine's own
 timers and retries under five small headings. Nothing is out of reach: there is no command for settings, and `/factory` opens only on the computer itself.
 
 | Setting | Name | Explanation, always shown under the name | Where |
@@ -188,6 +210,7 @@ timers and retries under five small headings. Nothing is out of reach: there is 
 | `retro_from_round` | Earliest second look | Which review can first lead to that second look. At 3, the first two may fail without one. Higher lets a worker try longer alone. | Engine: Reviews |
 | `second_reviewer` | Old second reviewer | An older setting that picks the second reviewer model. It does nothing once Reviewer models are set; use those instead. | Engine: Reviews |
 | `design_gate` | Design approval | With "owner", a task planned as a design waits for your approval. The coordinator does not plan such tasks today, so this changes nothing yet. | Engine: Reviews |
+| `auto_start_minutes` | Start by itself | A new project first asks you what you want. Without an answer, it starts by itself after this many minutes. Higher gives you longer to reply; 0 starts at once. | Engine: The coordinator |
 | `coordinator_starts_per_hour` | Starts per hour | How many times an hour the coordinator may be started. It keeps one that crashes again and again from burning quota. Higher keeps trying longer. | Engine: The coordinator |
 | `coordinator_gap_minutes` | Pause between starts | How many minutes must pass between two starts of the coordinator. Higher saves quota when it keeps crashing; lower brings it back sooner. | Engine: The coordinator |
 | `coordinator_silent_minutes` | Silent coordinator | When the coordinator is told something and does nothing for this many minutes, it is restarted. Lower recovers sooner; higher waits longer before giving up on it. | Engine: The coordinator |
@@ -222,12 +245,12 @@ The facts sent to the coordinator keep the code names (`Changed()`), so no promp
 
 | PR | Files | Production lines | Tests first |
 |---|---|---|---|
-| 1 `feat(factory): say what each setting changes` | `flow/settings.go`, new `flow/settings_words.go`, `flow/asks.go`, `web/factory/settings.js` | ~210 | every row has a label and help; 22 have an Engine group; no unit in a name; read-back and refusals use the label; `Changed()` is unchanged; web draws help and groups |
+| 1 `feat(factory): say what each setting changes` | `flow/settings.go`, new `flow/settings_words.go`, `flow/asks.go`, `web/factory/settings.js` | ~210 | every row has a label and help; 23 have an Engine group; no unit in a name; read-back and refusals use the label; `Changed()` is unchanged; web draws help and groups |
 | 2 `feat(ios): settings in plain words` | kit `Factory.swift`, `FactorySettingsView`, `FactoryTaskView` (white bands, the second ref) | ~190 | decode with and without the new fields; old daemon looks as today; the Engine fold; UI: More, change, confirm |
 | 3 `feat(ios): short task rows` | kit `FactoryProjectBoard.swift`, `FactoryProjectView` | ~100 | the reason for each stage; gray blocked; the folds; done order |
 | 4 `feat(ios): a project opens its terminal` | `FactoryProjectView` (becomes the Board), `FactoryCoordinatorView`, kit `FactoryCoordinatorWindow.swift`, `FactoryProjectBoard.swift`, `FactoryAgentsList.swift` | ~280 | the status line for each state, in order; terminal or Board for each state; a draft survives a restart; counts add up; UI: Board, the ask sheet, Stop confirms |
 | 4b `feat(ios): terminal and board side by side` | `IPadRootView`, the two views | ~90 | 800 pt on either side; rotate with a draft |
-| 5 `feat(factory): the coordinator greets a new project` | a new prompt text, `engine.go` | ~30 | used only with no tasks; a handoff and a new goal keep the old prompt byte for byte; the eval above |
+| 5 `feat(factory): the coordinator greets a new project, and starts by itself` | a new prompt text, `engine.go`, `flow/project.go`, `flow/settings.go` | ~90 | every row of both tables above; used only with no tasks; a handoff and a new goal keep the old prompt byte for byte; the eval above |
 | 6 `feat(factory): propose a setting from the command line` | `settings.go`, `report.go`, `asks.go`, `cmd/sheepdog/factory.go`, `internal/web` | ~150 | opens the card and saves nothing; every refusal of the app's route; worker and reviewer refused; a second proposal replaces the first; `ask --kind rule` refused |
 | 7 `feat(factory): a skill for agents` | `cmd/sheepdog/factory.go`, one text | ~25 | prints the page and the whole help; every command it names exists |
 | 8 `fix(factory): keep what the owner typed` | `supervisor/window.go`, `asks.go`, `wake.go` | ~100 | logged once and redacted; a refused send is not; the handoff, or the greeting, carries the last ones |
