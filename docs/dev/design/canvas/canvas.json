@@ -365,7 +365,7 @@
   "FactoryStates.dc.html": {
    "h": 964,
    "title": "Factory — every empty and error state, each with a plain fix",
-   "w": 3870,
+   "w": 3010,
    "x": 0,
    "y": 26800
   },
@@ -1259,7 +1259,7 @@
    "y": 25400,
    "w": 390,
    "h": 1100,
-   "title": "Factory — New project: pick a folder sheepdog knows, goal, models",
+   "title": "Factory — New project: pick a folder sheepdog knows, goal, models (today's form, until PR 8)",
    "radius": 40
   },
   "FactoryNewProjectChecks.dc.html": {
@@ -1267,7 +1267,7 @@
    "y": 25400,
    "w": 1760,
    "h": 1100,
-   "title": "Factory — New project: models in the form, start checks with fixes, then start"
+   "title": "Factory — New project: models in the form, start checks with fixes, then start (today's form, until PR 8)"
   },
   "FactorySettings.dc.html": {
    "x": 5692,

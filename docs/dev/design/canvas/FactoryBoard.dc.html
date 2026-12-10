@@ -191,7 +191,7 @@ class Component extends DCLogic {
       goal: st === 'starting' ? "Edit notes offline" : "Make notes fast and safe on a bad network: offline edits, sync that never loses a save, and search over every note. Keep the file format.",
       tasksH: st === 'starting' ? "" : "Tasks",
       hasAct: kind === 'stopped' || kind === 'finished', act: kind === 'stopped' ? "Resume" : "Reopen with a new goal",
-      menu: st === 'menu', dots: kind === 'running' || kind === 'stopped' || st === 'stuckfin', tell: false, live: kind === 'running', back: kind === 'running' && !["coordoff","starting","loading","loadfail"].includes(st) ? "notes" : "Agents",
+      menu: st === 'menu', dots: st !== 'starting' && kind === 'running' || kind === 'stopped' || st === 'stuckfin', tell: false, live: kind === 'running', back: kind === 'running' && !["coordoff","starting","loading","loadfail"].includes(st) ? "notes" : "Agents",
       word: { running: "running", stopped: "stopped", finished: "finished", loadfail: "running" }[kind],
       dot: { running: c.blue, stopped: c.idle, finished: c.green, loadfail: c.blue }[kind],
       counts: { running: st === 'starting' ? "No plan yet" : (asked ? "2 working · 1 waiting on you · 2 not started" : st === 'handled' ? "2 working · 1 blocked · 2 not started" : "3 working · 2 not started") + " · 9 of 14 done", stopped: "1 waiting on you · 4 not started · 9 of 14 done", finished: "14 of 14 done", loadfail: "" }[kind],

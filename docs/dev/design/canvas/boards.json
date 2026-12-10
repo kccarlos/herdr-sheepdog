@@ -894,7 +894,7 @@
    "title": "Factory — every empty and error state, each with a plain fix",
    "file": "FactoryStates.dc.html",
    "png": "png/FactoryStates.png",
-   "w": 3870,
+   "w": 3010,
    "h": 964
   },
   {
@@ -947,7 +947,7 @@
   },
   {
    "id": "FactoryNewProject",
-   "title": "Factory — New project: pick a folder sheepdog knows, goal, models",
+   "title": "Factory — New project: pick a folder sheepdog knows, goal, models (today's form, until PR 8)",
    "file": "FactoryNewProject.dc.html",
    "png": "png/FactoryNewProject.png",
    "w": 390,
@@ -955,7 +955,7 @@
   },
   {
    "id": "FactoryNewProjectChecks",
-   "title": "Factory — New project: models in the form, start checks with fixes, then start",
+   "title": "Factory — New project: models in the form, start checks with fixes, then start (today's form, until PR 8)",
    "file": "FactoryNewProjectChecks.dc.html",
    "png": "png/FactoryNewProjectChecks.png",
    "w": 1760,
