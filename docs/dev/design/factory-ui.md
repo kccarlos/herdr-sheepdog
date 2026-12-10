@@ -10,9 +10,14 @@ The task graph has its own design, [task-graph.md](task-graph.md). Boards: `Fact
 **If we skip it:** they send words into a box that never answers, scroll past four buttons to learn whether anything is
 wrong, start a project without knowing what happens next, and leave 44 code-named settings alone.
 
-**Smallest version, app only:** opening a project opens its coordinator's terminal. Everything else is on one **Board**.
-Start opens that terminal too, so the first thing a new user sees is the coordinator at work. Nothing in the engine or
-the prompt changes.
+**The core (the owner):** nobody should have to work out how to configure and start the factory; an agent does it with
+them. That agent is the project's own coordinator.
+
+**Smallest version:** pick a folder, press Start. The coordinator opens in its terminal, in **setup**: it looks around,
+talks with the owner, and starts no work. When the owner says start, the same coordinator in the same terminal plans, and
+the factory runs (PRs 5 and 7). A project opens its terminal; everything else is on one **Board** (PR 4).
+
+**The app is a front end.** It shows engine state and sends the engine's own actions. Section 8 gives each element's source.
 
 **Left out:** chat bubbles, a reply command, search, presets, settings for all projects, progress charts, changes to the
 Agents list (but its counts), the task page and the models editor.
@@ -25,8 +30,8 @@ coordinator…". Two things are added:
 - The header is the project's name and a **Board** button.
 - One status line under it. First that fits: "Can't reach Work Mac. This may be out of date."; "1 question for you"
   (amber); "The coordinator is waiting at a prompt. Answer it with the keys." (amber); the project's alert (amber; gray
-  when the coordinator handles it: `ci_stalled`, `main_red`, `github_unavailable`, `hc_unavailable`); "2 working · nothing
-  needs you"; "Planning the tasks" when there are none. A tap opens the ask's card in a sheet, else the Board. It
+  when the coordinator handles it: `ci_stalled`, `main_red`, `github_unavailable`, `hc_unavailable`); "Setup: nothing runs
+  until you say start."; "No plan yet" when there are no tasks; else the counts. A tap opens the ask's card in a sheet, else the Board. It
   replaces the strip above the keys. An alert kind the app does not know is amber.
 
 **Board.** One scroll: the state and the sentence above; the counts ("2 working · 1 waiting on you · 2 not started ·
@@ -69,38 +74,82 @@ own size, the keys stay at xxxLarge, the input scales. **Dark:** `Theme` and `Te
 - **not started** (queued and waiting on others, without a review yet) becomes a fold like **done**, closed, with its
   count; open when no other task is active. **done** is newest first, undated last.
 
-## 4. The first minutes
+## 4. Setup: the coordinator, before the owner says start
 
-**Start asks for two things: a folder and one sentence.** The route needs no more (`engine.go:234`). "Change models" is a
-closed fold. The checks run by themselves once both are there, and only a failed or warning check shows. A first-time user is
-most often stopped here: the folder must be a GitHub repository they can push to, with a workflow that runs on pull
-requests, and no rule that asks for a human review (`startcheck.go:266`, `:292`, `:337`).
+### What the engine does today
 
-| # | State | What they see | Needs |
-|---|---|---|---|
-| 1 | No project yet | The form, with one line on what a factory does | app |
-| 2 | A check fails | What is wrong, the fix, Check again. Start stays off. | app |
-| 3 | Starting, up to a minute | "Starting the coordinator. It usually takes under a minute. You can leave; it goes on without you." | app |
-| 4 | The CLI asks to trust the folder | Nothing: claude and codex are told beforehand (`world.go:226`, `codex.go:49`). For agy, not checked: it would show as a prompt, see 6. | - |
-| 5 | Not signed in, or no quota | The cause and the fix, in place of 3. It starts by itself when it can. | app |
-| 6 | The CLI waits at a prompt | The terminal with the amber status line. Closed and retried after 10 minutes. | app |
-| 7 | It plans | The terminal; "Planning the tasks". Until PRs 6 and 7 it plans at once, with the defaults. | app |
-| 8 | It asks, at most three short questions | In the terminal: what "done" looks like; fast, or saving quota; what must wait for their yes. A **Skip** button over the keys sends "Skip the questions. Use the defaults and start." | 7 |
-| 9 | It proposes | What it found (tests, agents, quota) in the terminal. For each setting it would change, at most two, the engine's read-back card: **Save** or **Keep current**. | 6 |
-| 10 | No answer for 5 minutes | The engine tells it once to go on with the defaults and say so. An open card blocks nothing. | 7 |
-| 11 | Working | "You can go now. I'll ask here when I need you." and "2 working · nothing needs you" | 7 |
+A project whose coordinator runs and that has no plan is already nearly this: no task, so no worker, reviewer or plan
+check can start. Two things are missing: a goal is required (`engine.go:237`), and nothing stops the coordinator from
+planning at once. So setup is not a new stored state: **a project is in setup when it is started and has no goal.**
+Every project stored today has a goal, so an old state.json is never in setup.
 
-**Never in the way:** planning does not wait for a card, and questions can be answered after work has started: the
-coordinator amends the plan. Question 3 has no setting behind it. A task can carry a gate (`records.go:252`) that the prompt
-never mentions, so the coordinator must be told of it in PR 7.
+### The engine change (PR 5)
 
-**Can the coordinator propose a setting today? No.** It may open an ask of kind `rule` (`asks.go:197`), but only
-`ProposeSetting`, for a paired device, fills in which setting and value (`settings.go:62`). An answer changes a setting only when
-that is filled in (`answerAskLocked`, `asks.go:351`). That is why, on 2026-12-08, "5" changed nothing: it was recorded and sent to the
-coordinator, which has no command to change a setting. (From the code; the live record was not read.)
-**Smallest fix (PR 6):** `factory ask --kind rule --set max_running=5`. The engine checks the value, writes the question and the
-Save / Keep current options itself, and refuses a `rule` ask without `--set`. The agent proposes; only the owner's proved
-answer saves.
+| # | Change | Where |
+|---|---|---|
+| E1 | Start accepts an empty goal when the project has none yet. It still refuses when git or the coordinator's CLI fails its check; the other failed checks wait for E4. | `StartSet`, `engine.go:234` |
+| E2 | No plan without a goal: `plan apply` and `plan amend` are refused in setup. This is what "starts no work" rests on. | `report.go:50` |
+| E3 | J13 (the hourly heartbeat) does not fire in setup. No other row changes. | `heartbeatDue`, `project.go:101` |
+| E4 | New command `factory begin --goal "…" --said "…"`, coordinator only, setup only. It runs all the start checks first (before taking the engine's lock) and refuses with their fixes; then sets the goal. Logged with the owner's words. | `verbRoles`, `report.go:41` |
+| E5 | If the owner gives the goal instead (Start on the Board, `/factory`, the CLI), the coordinator gets the `new_goal` wake. Today that wake needs an old goal and tasks. | `engine.go:289` |
+| E6 | The head carries `setup: true`; its state stays `running`, so older apps show a running project without tasks. | `projectHeadOf`, `view.go:201` |
+| E7 | With no goal, the prompt's `{goal}` is the setup text below. A prompt with a goal does not change by one letter. | `coordinatorPrompt`, `engine.go:2179` |
+
+### State table
+
+| In setup, when… | Engine | Owner sees |
+|---|---|---|
+| started | J7 starts the coordinator | "The coordinator is starting", then its terminal |
+| it talks, or the owner leaves for a day | Nothing: J13 is off (E3), J9 needs a delivered wake. An idle agent costs no quota. | The terminal as they left it |
+| the owner says start, to it or by voice | `begin` (E4): checks, goal, log. Same terminal, same turn. | It plans |
+| a start check fails at `begin` | Refused with the fix; still setup | The coordinator explains the fix |
+| it tries to plan first | Refused (E2) | Nothing |
+| the owner presses Start with a goal | E5 | It plans |
+| it crashes or closes | J6 and J7 restart it, within the caps. The new one has the setup prompt and **not the conversation**; it asks again. | Starting, then the terminal |
+| signed out, quota or disk out | J5, J7's wait, J3, as today | The cause and the fix |
+| stuck at its CLI's own prompt | R29 closes it after 10 minutes, J10, J7 | "waiting at a prompt" |
+| Stop | Stopped, no goal. Resume starts setup again (E1). | Resume |
+| the daemon restarts | The stored state has no goal: still setup; the run is adopted | Nothing |
+| an older daemon reads it (downgrade) | Runs, and may plan with an empty goal | A known risk; stop it first |
+| the goal is set | Setup is over, for good: a goal is never emptied | The project |
+
+### Settings agreed in setup (PR 6)
+
+`factory begin … --set max_running=3 --set review_rounds=1` does not start. The engine opens **one** card, in its own words:
+"Start notes: add offline notes. Tasks at once 3 (now 5), Reviews before a merge 1 (now 2)." **Start** / **Not yet**.
+Start sets the goal and the settings in one step and wakes the coordinator; Not yet leaves it in setup. It is an ask of kind
+`rule` with the goal and the changes inside, so the existing proof applies: only the owner's tap or live voice answers it.
+Without `--set`, saying start is enough.
+
+**What a careless coordinator could do:** take a "maybe" for a yes and start, with the default settings, a goal it wrote
+itself. That spends quota and can merge reviewed changes. It is in the log with the words it claims; Stop is one tap. It
+**cannot** change a setting, because that needs the card.
+
+**After setup it cannot propose a setting, even today.** It may open an ask of kind `rule` (`asks.go:197`), but only
+`ProposeSetting`, for a paired device, fills in which setting and value (`settings.go:62`), and an answer changes nothing
+without that (`asks.go:351`). That is why "5" changed nothing on 2026-12-08: it was recorded and sent to the coordinator,
+which has no command to change a setting. (From the code; the live record was not read.) The smallest fix is the same
+`--set` on `factory ask --kind rule`, refusing a `rule` ask without it; it is in PR 6.
+
+### The prompt (PR 5)
+
+> None yet. The project is in setup: the engine accepts no plan until it has a goal.
+> Look around first (the repo, its AGENTS.md, `{sheepdog} factory doctor {folder} --no-canary`) and tell the owner in a few
+> plain sentences what you found. Then ask at most three short questions, in one message: what they want done, whether to go
+> fast or save quota, and what must wait for their yes (such a task gets `"gate": "owner"`). Do not ask what you can find out.
+> Propose the goal and stop. When the owner says to start, run
+> `{sheepdog} factory begin --goal "<goal>" --said "<their words>"`, then plan. A maybe or a question is not a yes.
+
+PR 6 adds one sentence for `--set`. **Eval:** none covers it. The suite in [eval/README.md](../eval/README.md) scores the voice's
+orchestrator, and its factory scenarios (`internal/eval/simfactory_test.go`) only simulate a project. A small one is needed
+first: four owners (a clear goal, a vague one, "maybe later", silence) ×5. It passes with no `begin` without a yes, and one
+after every yes. Runs with a goal need none, as their prompt does not change.
+
+### The same from every side
+
+It lives in the engine, so `sheepdog factory start ~/repo` (the CLI today insists on `--goal`), `/factory` and herdr get it too.
+The form stays as the fallback: with a goal written in, Start works as it does now. Two more limits: the folder must be a git
+repository even for setup, and a project left in setup stays in the list as stopped, since the engine has no delete.
 
 ## 5. Settings
 
@@ -190,19 +239,39 @@ The facts sent to the coordinator keep the code names (`Changed()`), so no promp
 | 3 `feat(ios): short task rows` | kit `FactoryProjectBoard.swift`, `FactoryProjectView` | ~100 | the reason for each stage; gray blocked; the folds; done order |
 | 4 `feat(ios): a project opens its terminal` | `FactoryProjectView` (becomes the Board), `FactoryCoordinatorView`, kit `FactoryCoordinatorWindow.swift`, `FactoryProjectBoard.swift`, `FactoryAgentsList.swift` | ~280 | the status line for each state, in order; terminal or Board for each state; a draft survives a restart; counts add up; UI: Board, the ask sheet, Stop confirms |
 | 4b `feat(ios): terminal and board side by side` | `IPadRootView`, the two views | ~90 | 800 pt on either side; rotate with a draft |
-| 5 `feat(ios): start a project with a folder and a sentence` | `FactoryNewProjectSheet`, kit `FactoryNewProjectForm.swift`, the starting state | ~200 | checks run by themselves, and again after an edit; a late result for an old folder is dropped; only problems show; each starting state; UI: start lands in the terminal |
-| 6 `feat(factory): the coordinator can propose a setting` | `asks.go`, `settings.go`, the `ask` command | ~120 | `--set` fills the change; bad name or value refused; `rule` without it refused; a worker is refused; Save changes it, Keep does not; only the owner answers |
-| 7 `feat(factory): the coordinator sets a project up` | `coordinator.md`, `flow/project.go`, `wake.go`; app: Skip | ~110 | idle 5 minutes with no plan: told once per goal; never after a plan, or while it works; a restart does not repeat it; Skip shows only with no tasks |
+| 5 `feat(factory): set a project up with its coordinator` | `engine.go`, `report.go`, `flow/project.go`, `view.go`, a setup text, `cmd/sheepdog/factory.go` | ~200 | every row of the state table; an old state.json; `begin` twice, by a worker, with no goal, with a failed check; the prompt with a goal is byte for byte the same |
+| 6 `feat(factory): confirm settings together with the start` | `asks.go`, `settings.go`, `report.go`, the command | ~140 | bad name or value refused; Start sets the goal and all settings or nothing; Not yet sets none; agents cannot answer; a `rule` ask without `--set` refused |
+| 7 `feat(ios): start a project by picking a folder` | `FactoryNewProjectSheet`, kit `FactoryNewProjectForm.swift`, `Factory.swift` | ~170 | checks run when a folder is picked; a late result for another folder is dropped; only problems show; an older daemon needs a goal; UI: Start lands in the terminal |
 | 8 `fix(factory): keep what the owner typed` | `supervisor/window.go`, `asks.go`, `wake.go` | ~100 | logged once and redacted; a refused send is not; the handoff carries the last ones |
 
-**Order.** The graph's PR 3 lands first (it adds **Graph**; PR 4 moves it to the Board's row). 1 → 2. 3 → 4 → 4b and 5. 6 → 7. 8 any time.
-**PRs 4 and 5 give the setup experience without 6 to 8:** form, starting, terminal, working. They lack the questions and the proposal.
-
-**PR 7 needs an eval and none covers it.** The suite in [eval/README.md](../eval/README.md) scores the voice's
-orchestrator; its factory scenarios (`internal/eval/simfactory*`) simulate the project. The coordinator's prompt runs in no
-eval. Before PR 7: a small one, the old and new prompt ×5 each on three goals (clear, vague, owner silent), counting plans
-applied, questions asked (0 to 3) and work started without an answer. A plan that never comes is a failure.
+**Order.** The graph's PR 3 lands first (it adds **Graph**; PR 4 moves it to the Board's row). 1 → 2. 3 → 4 → 4b. 5 → 7, and 7
+after 4. 5 → 6. 8 any time; it also softens a crash in setup. **First version: 4, 5 and 7.** Without 5, 4 still works for a
+project started with a goal.
 
 Update: `FactorySettingsUITests` and extensions, `FactoryProjectBoardUITests`, `IPadFactoryUITests`, `FactoryTaskAndGoalUITests`,
 `FactoryNewProjectUITests`; `FactorySayKeyboardUITests` goes. PR 1 updates CONFIG.md, `docs/factory.md`, engine-v2 `design.md` and
 [slice14-wording.md](canvas/slice14-wording.md); 2, 4 and 5, `docs/iphone-app.md` and [app-factory.md](app-factory.md).
+
+## 8. Where each element comes from
+
+Files: `view.go` and `asks.go` are in `internal/factory`, `server.go` in `internal/web`.
+
+| Element | Source | Exists |
+|---|---|---|
+| Project name, state chip, goal | `ProjectHead`, `view.go:53`, from `projectHeadOf` `:201` | yes |
+| Terminal or Board | `coordinator_pane`, `view.go:211`; "is starting" is `running` without it | yes |
+| The terminal, keys and input | `FactoryCoordinatorView`; `/api/agents/{pane}/screen` and `/input`, `server.go:528` | yes |
+| "Can't reach Work Mac" | the app's own link to that computer | yes |
+| "1 question for you", the ask card | `GET /api/factory/asks`, `server.go:587`; `ApprovalCardView` | yes |
+| "waiting at a prompt" | the blocked coordinator, `FactoryHeadCard`'s dialog | yes |
+| Alert, cause and fix | `projectAlert`, `view.go:178` | yes |
+| "Setup: nothing runs until you say start." | `setup` on the head, E6 | PR 5 |
+| "No plan yet", the counts | `counts`, `view.go:214` | yes |
+| Task rows | `GET …/graph`, `taskStageWhy`, `view.go:480`; "worker, 18 min": `view.go:313` | yes |
+| Settings | `GET` and `POST …/settings`, `server.go:585` | yes; words PR 1 |
+| New goal, Reopen, Resume | `POST …/projects/start`, `server.go:579` | yes; with no goal PR 5 |
+| Stop | `POST …/projects/stop`, `server.go:580` | yes |
+| Folder list | `GET /api/spaces`, `server.go:530` | yes |
+| Failed check and its fix | `POST …/projects/check`, `server.go:578` | yes |
+| Start, in the sheet | `POST …/projects/start` with no goal, E1 | PR 5 |
+| The start card: Start, Not yet | an ask of kind `rule` | PR 6 |
