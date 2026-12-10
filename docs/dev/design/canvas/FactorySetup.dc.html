@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sheepdog — setting a project up, in order</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Outfit:wght@500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+button,input,textarea{font:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 2720px; height: 964px; box-sizing: border-box; padding: 40px; display: flex; gap: 60px; background: {{ bg }}; font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif">
+  <div style="display: flex; flex-direction: column; gap: 12px; width: 390px">
+    <h2 style="margin: 0; height: 28px; font-family: ui-rounded, 'SF Pro Rounded', Outfit, sans-serif; font-size: 20px; font-weight: 700; color: {{ ink }}; white-space: nowrap">1 · Start: a folder, a sentence</h2>
+    <div style="width: 390px; height: 844px; border-radius: 40px; overflow: hidden; box-shadow: 0 0 0 1px {{ line }}"><dc-import name="FactorySetupStart" dark="{{ dark }}" style="display: block" hint-size="390px,844px"></dc-import></div>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 12px; width: 390px">
+    <h2 style="margin: 0; height: 28px; font-family: ui-rounded, 'SF Pro Rounded', Outfit, sans-serif; font-size: 20px; font-weight: 700; color: {{ ink }}; white-space: nowrap">2 · Starting</h2>
+    <div style="width: 390px; height: 844px; border-radius: 40px; overflow: hidden; box-shadow: 0 0 0 1px {{ line }}"><dc-import name="FactoryBoard" state="starting" dark="{{ dark }}" style="display: block" hint-size="390px,844px"></dc-import></div>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 12px; width: 390px">
+    <h2 style="margin: 0; height: 28px; font-family: ui-rounded, 'SF Pro Rounded', Outfit, sans-serif; font-size: 20px; font-weight: 700; color: {{ ink }}; white-space: nowrap">3 · It asks (Start: as suggested)</h2>
+    <div style="width: 390px; height: 844px; border-radius: 40px; overflow: hidden; box-shadow: 0 0 0 1px {{ line }}"><dc-import name="FactoryProject" state="greet" dark="{{ dark }}" style="display: block" hint-size="390px,844px"></dc-import></div>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 12px; width: 390px">
+    <h2 style="margin: 0; height: 28px; font-family: ui-rounded, 'SF Pro Rounded', Outfit, sans-serif; font-size: 20px; font-weight: 700; color: {{ ink }}; white-space: nowrap">4 · It proposes a setting</h2>
+    <div style="width: 390px; height: 844px; border-radius: 40px; overflow: hidden; box-shadow: 0 0 0 1px {{ line }}"><dc-import name="FactoryProject" state="propose" dark="{{ dark }}" style="display: block" hint-size="390px,844px"></dc-import></div>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 12px; width: 390px">
+    <h2 style="margin: 0; height: 28px; font-family: ui-rounded, 'SF Pro Rounded', Outfit, sans-serif; font-size: 20px; font-weight: 700; color: {{ ink }}; white-space: nowrap">5 · Both cards answered</h2>
+    <div style="width: 390px; height: 844px; border-radius: 40px; overflow: hidden; box-shadow: 0 0 0 1px {{ line }}"><dc-import name="FactoryProject" state="plan" dark="{{ dark }}" style="display: block" hint-size="390px,844px"></dc-import></div>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 12px; width: 390px">
+    <h2 style="margin: 0; height: 28px; font-family: ui-rounded, 'SF Pro Rounded', Outfit, sans-serif; font-size: 20px; font-weight: 700; color: {{ ink }}; white-space: nowrap">6 · Working: go away</h2>
+    <div style="width: 390px; height: 844px; border-radius: 40px; overflow: hidden; box-shadow: 0 0 0 1px {{ line }}"><dc-import name="FactoryProject" state="running" dark="{{ dark }}" style="display: block" hint-size="390px,844px"></dc-import></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark": {"editor": "boolean", "default": false}, "$preview": {"width": 2720, "height": 964}}'>
+class Component extends DCLogic {
+  renderVals() { const d = !!this.props.dark; return { dark: d, bg: d ? "#0E0F12" : "#F3F0E8", ink: d ? "#F5F2EA" : "#1F1F22", line: d ? "#2E3138" : "#E4E0D7" }; }
+}
+</script>
+</body>
+</html>

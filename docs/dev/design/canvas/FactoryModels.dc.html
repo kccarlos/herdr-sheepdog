@@ -78,12 +78,12 @@ class Component extends DCLogic {
     };
     const cands = sets[ref] || sets.none;
     const refusal = { none: "", signin: "codex is not signed in", retro: "the engine cannot launch codex as retro yet", same: "the reviewer must differ from the worker: the worker models are claude/sonnet/medium" }[ref];
-    const title = role.charAt(0).toUpperCase() + role.slice(1) + " models";
-    const intro = "The CLI, model and effort each role uses. In order: the engine uses the first one it can start." + (role === 'retro' ? " A retro reviewer looks at a task whose reviews keep failing." : "");
+    const title = (role === 'retro' ? "Second look" : role.charAt(0).toUpperCase() + role.slice(1)) + " models";
+    const intro = "The CLI, model and effort each role uses. In order: the engine uses the first one it can start." + (role === 'retro' ? " They take a fresh look at a task whose reviews keep failing." : "");
     return {
-      c, cands, refusal, lower: role + " models", h: this.props.h ?? 844, refCmd: ref === 'signin', title, intro,
+      c, cands, refusal, lower: title, h: this.props.h ?? 844, refCmd: ref === 'signin', title, intro,
       back: isNew ? "FactoryNewProject.dc.html" : "FactorySettings.dc.html",
-      go: isNew ? "Done" : "Change", goAria: (isNew ? "Done with " : "Change ") + role + " models",
+      go: isNew ? "Done" : "Change", goAria: (isNew ? "Done with " : "Change ") + title,
       foot: isNew ? "Used when you start the project. Nothing is sent until then." : "Nothing changes yet: the new list is read back to you, and saved when you answer Save.",
       suggest: ref === 'none' ? "Model names agy offers on this account: gemini-4-carbon · gemini-4-neon · gemini-4-hydrogen · gemini-3.8-flash. The field also takes a typed name." : "sheepdog cannot list the models claude offers. This name is checked when an agent starts."
     };

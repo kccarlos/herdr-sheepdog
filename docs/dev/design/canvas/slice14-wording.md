@@ -176,6 +176,19 @@ strings; a test's expected string is the **Text** column
 | `rb.cancelled` | status | Not saved: the project finished before you answered, so this change was cancelled. You can make it again. | the ask was cancelled with the others when the project finished |
 | `rb.card.meta` | card text | setting · the engine asks | the card's top line under asks for you |
 
+**The names and explanations of the 44 settings** are in [../factory-ui.md](../factory-ui.md) (section 4), for the app
+and the web. They replace the code names in this file's examples ("max running" is "Tasks at once"). In the app, Settings also has:
+
+| Id | Kind | Text | Where and when |
+|---|---|---|---|
+| `app.se.title` | heading | notes settings | the app's settings page |
+| `app.se.sub` | sentence | For this project only. You confirm every change. | under the heading, in place of `se.sub` |
+| `app.se.models` | sentence | In order: the first one that can start. | under "Models" |
+| `app.se.more` | link | More settings | opens the page of the same name |
+| `app.se.engine` | fold | Engine (22) | closed; under it "How the factory runs its agents. You rarely need these." |
+| `app.se.chg` | mark | Changed. Default 1. | a changed row, in place of `se.meta` and `se.chg` |
+| `app.se.range` | hint | From 1 to 20 | while the field has focus |
+
 ## Models per role
 
 | Id | Kind | Text | Where and when |
@@ -297,10 +310,12 @@ strings; a test's expected string is the **Text** column
 
 ## The app (canvas Part 3)
 
+**Since 2026-12-10** a project opens its coordinator's terminal ([../factory-ui.md](../factory-ui.md)). The `app.tell.*`, `app.coord.btn`,
+`app.win.ask`, `app.win.off.body`, `app.win.stopped*`, `app.win.finished*`, `app.win.back` and `app.pair.say` rows below are gone once its PR 4 lands.
+
 Strings the iPhone and iPad app shows that `/factory` does not have. The
 boards are the Part 3 `Factory…` boards (`FactoryHead`, `FactoryProject`,
-`FactoryNewProject`, `FactoryModels`, `FactoryWindow`, `FactoryWindowStates`,
-`FactoryStates`).
+`FactoryBoard`, `FactorySetup`, `FactoryNewProject`, `FactoryModels`, `FactoryStates`).
 Every other string on those boards is a string of the tables above. The app
 uses the web's words with the app's casing for screen titles and section
 labels ("Settings", "Tasks", "Asks for you"); state and stage words stay

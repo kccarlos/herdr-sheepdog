@@ -74,7 +74,12 @@ is re-exported after every change.
   ([../task-graph.md](../task-graph.md)) got `FactoryGraph` (the iPhone
   window), `FactoryGraphDark`, `FactoryGraphStates` and `FactoryGraphIPad`;
   the graph card of `FactoryIPadBoard` was redrawn, and `FactoryProject` got
-  one **Graph** button. Their PNGs
+  one **Graph** button. The same day Settings
+  ([../factory-ui.md](../factory-ui.md)) was redrawn: `FactorySettings`,
+  `FactorySettingsMore`, `FactorySettingsDark` and `FactorySettingsAX`; and a project now opens its
+  coordinator's terminal (`FactoryProject`), with everything else on `FactoryBoard`
+  and the first minutes in `FactorySetup`, `FactorySetupStates` and
+  `FactorySetupStart`. They replace `FactoryWindow` and `FactoryWindowStates`. Their PNGs
   were rendered from
   the board sources in headless Chrome with the canvas runtime, not
   exported from the canvas.
