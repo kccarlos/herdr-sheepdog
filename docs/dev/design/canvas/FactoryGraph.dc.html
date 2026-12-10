@@ -75,14 +75,14 @@ function buildGraph(tasks, show, opened){
   const U={},D={};
   const reach=(list,next,R)=>list.forEach(t=>{const s=new Set();next[t.ref].forEach(p=>{R[p].forEach(x=>s.add(x));if(show(by[p]))s.add(p);});R[t.ref]=s;});
   reach(asc,preds,U); reach(asc.slice().reverse(),succs,D);
-  const itemOf={},items={},keyId={};
+  const itemOf={},items={};
   const reachKey=t=>'w'+[...U[t.ref]].sort().join()+'|'+[...D[t.ref]].sort().join();
   const keep=t=>show(t)||opened.has(t.ref), waits=t=>t.stage!=='done'&&!show(t);
   const openKeys=new Set(tasks.filter(t=>waits(t)&&opened.has(t.ref)).map(reachKey));
   const part=t=>waits(t)&&!openKeys.has(reachKey(t))?reachKey(t):t.ref;
   const doneKey=t=>'d'+[...new Set(succs[t.ref].filter(s=>by[s].stage!=='done').map(s=>part(by[s])))].sort().join();
   tasks.forEach(t=>{ let id=t.ref;
-    if(!keep(t)&&!(waits(t)&&openKeys.has(reachKey(t)))){ const k=waits(t)?reachKey(t):doneKey(t); id=keyId[k]=keyId[k]||'fold:'+t.ref; }
+    if(!keep(t)&&!(waits(t)&&openKeys.has(reachKey(t)))){ const k=waits(t)?reachKey(t):doneKey(t); id='fold:'+k; }
     itemOf[t.ref]=id; (items[id]=items[id]||{id,fold:id.startsWith('fold:'),tasks:[],ord:idx[t.ref]}).tasks.push(t); });
   let E={}; tasks.forEach(t=>preds[t.ref].forEach(p=>{const a=itemOf[p],b=itemOf[t.ref]; if(a!==b)E[a+'>'+b]={from:a,to:b};})); E=Object.values(E).filter(e=>!(items[e.to].fold&&items[e.to].tasks[0].stage==='done'));
   const out={}; const reo=()=>{Object.keys(items).forEach(i=>out[i]=[]);E.forEach(e=>out[e.from].push(e.to));}; reo();
@@ -151,12 +151,14 @@ class Component extends DCLogic {
       if (hot) { hotLines += s; hotHeads += hd; } else { lines += s; heads += hd; }
     });
     const S = { done: [c.green, "1px solid " + c.line, "done"], working: [c.blue, "1px solid " + c.line, "working"], owner_answer: [c.blocked, "2px solid " + c.blocked, "waiting on you"], queued: [c.slate, "1px dashed " + c.dash, "queued"], waiting_on_dep: [c.slate, "1px dashed " + c.dash, "waiting on others"] };
+    const list = (a) => a.length > 3 ? a.slice(0, 3).join(", ") + " and " + (a.length - 3) + " more" : a.join(" and ");
+    const refs = (it) => { const own = it.tasks.map((t) => t.ref), bef = tasks.filter((t) => own.some((r) => t.after.includes(r)) && !own.includes(t.ref) && (!it.fold || shows(t))).map((t) => t.ref), aft = [...new Set(it.tasks.flatMap((t) => t.after))].filter((r) => !own.includes(r) && (!it.fold || (it.tasks[0].stage !== 'done' && shows(tasks.find((t) => t.ref === r))))); return (aft.length ? ", after " + list(aft) : "") + (bef.length ? ", before " + list(bef) : ""); };
     const boxes = Object.values(g.items).map((it) => {
       const t = it.tasks[0], s = t.word ? [c.idle, "1px dashed " + c.dash, t.word] : S[t.stage], q = at[it.id], n = it.tasks.length, isDone = t.stage === 'done';
       const lab = n + (isDone ? " done" : " waiting");
       return { id: it.fold ? lab : it.id, word: it.fold ? "" : s[2], x: q.x, y: q.y, dot: it.fold ? (isDone ? c.green : c.slate) : s[0], border: it.fold ? "1px solid " + c.dash : s[1],
         ring: it.id === hotSel ? "0 0 0 3px " + c.blue : it.fold ? "3px 3px 0 -1px " + c.surface + ", 3px 3px 0 0 " + c.dash : "none", op: hotSel && !hotNodes.has(it.id) && t.stage !== 'owner_answer' ? 0.45 : 1,
-        aria: it.fold ? n + (isDone ? " done" : " waiting") + (n === 1 ? " task" : " tasks") + ", folded" : it.id + ", " + (t.title ? t.title + ", " : "") + s[2] + (t.after.length ? ", after " + t.after.join(" and ") : "") };
+        aria: (it.fold ? n + (isDone ? " done" : " waiting") + (n === 1 ? " task" : " tasks") + ", folded" : it.id + ", " + (t.title ? t.title + ", " : "") + s[2]) + refs(it) };
     });
     const bar = !!hotSel, chrome = card ? 108 + (bar ? 90 : 0) : (ax ? 250 : pad ? 130 : 164) + (p.open ? 54 : 0) + (p.msg ? 44 : 0) + (bar ? (ax ? 260 : 110) : 0);
     const m = 16, vw = w, vh = h - chrome, fit = Math.min((vw - 2 * m) / gw, (vh - 2 * m) / gh), scale = card ? 1 : p.fit ? Math.min(fit, 1) : ax ? 1 : Math.max(0.6, Math.min(1, fit));

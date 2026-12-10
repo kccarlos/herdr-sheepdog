@@ -371,7 +371,7 @@ Boards: `FactoryGraph` and `FactoryGraph…`; rules: [task-graph.md](../task-gra
 | `app.gr.fold.done` | box text | 12 done | a fold of done tasks; screen-reader label "12 done tasks, folded, before T7", hint "Shows them" |
 | `app.gr.fold.wait` | box text | 2 waiting | a fold of tasks not started (only in Working); screen-reader label "2 waiting tasks, folded, after T5, before T9", hint "Shows them" |
 | `app.gr.again` | button | Fold again | after a fold was opened; folds all of them |
-| `app.gr.node` | screen-reader text | T8, Tags, working, after T6, before T11 | a task's box; hint "Opens the task". After three refs: "and 4 more" |
+| `app.gr.node` | screen-reader text | T8, Tags, working, after T12, before T11 | a task's box; hint "Opens the task". After three refs: "and 4 more" |
 | `app.gr.task` | button | Open task | the bar of the highlighted task |
 | `app.gr.alldone` | empty state | Every task is done. | no task is shown and all are done |
 | `app.gr.nowork` | empty state | Nothing is being worked on. | Working, and no task is shown |

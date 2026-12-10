@@ -44,9 +44,9 @@ task is either done, or *waiting* (any other stage; only Working folds those).
 
 | Rule | Condition | What happens |
 |---|---|---|
-| F1 | Two folded done tasks, and the same boxes wait for them directly | They are in one fold. Done tasks that nothing unfinished waits for make one fold with no line. |
+| F1 | Two folded done tasks, and the same unfinished tasks (or the same waiting folds) wait for them directly | They are in one fold. Done tasks that nothing unfinished waits for make one fold with no line. |
 | F2 | Two folded waiting tasks come after the same kept tasks and before the same kept tasks, over any number of steps | They are in one fold, so a chain through them stays one line on each side. |
-| F3 | A fold is drawn | One box with a doubled edge: "12 done" or "2 waiting". One task can be a fold. Its id is `fold:` plus its first task's ref in the daemon's order. |
+| F3 | A fold is drawn | One box with a doubled edge: "12 done" or "2 waiting". One task can be a fold. Its id is what groups it: the refs of what waits for it (F1), or the kept refs around it (F2). So the id stays when a task joins. |
 | F4 | A task in one box waits for a task in another | One line between the two boxes, however many tasks it stands for. No line inside a box. |
 | F5 | A line would enter a fold of done tasks; or a filter is on and it would go from an unfinished task to a done one | No line: what is done waits for nothing. |
 | F6 | A line touches a fold, and other lines already join its two boxes the long way | No line. A line between two tasks is never left out this way. |
@@ -57,10 +57,9 @@ task is either done, or *waiting* (any other stage; only Working folds those).
 | F11 | No task is kept | The folds stay, with "Every task is done." above them, or "Nothing is being worked on." |
 
 The rules cannot make a circle. A done fold has no line coming in. For the
-rest, follow the lines: the set of kept tasks behind a box only grows, so a
-circle would need a kept task to come after itself. (A script ran 400 random
-graphs with opened tasks and found no circle. Folding by connected pieces, and
-opening part of a waiting fold, did make circles.)
+rest, the set of kept tasks behind a box only grows along a line, so a circle
+would need a kept task to come after itself. (A script ran 400 random graphs
+with opened tasks: no circle.)
 
 **Columns** are counted again from what is drawn: a box sits one column after
 the last box it waits for, so no column is empty. **Order:** as today, boxes
@@ -99,6 +98,7 @@ fades into its fold. With Reduce Motion, boxes change place without sliding.
 | Closes | The Close button, or Escape. The board is as it was. |
 | iPhone entry | One button; moving it later is a one-line change. It shows whenever the card is not drawn (compact width). With fewer than 2 tasks there is no button and no card. |
 | Opening view | The scale that fits everything, between 0.6 and 1; never under 1 at accessibility text sizes. If it does not fit, the first task that needs you is centred, else the first working one, else the top left. |
+| iPad card | No zoom. It grows to the graph's full height and the page scrolls; wider than the card, it scrolls sideways. For All in a large project, use full screen. |
 | Pan and pinch | Any direction. From the scale that fits (or 0.6 if smaller) up to 2. |
 | Double tap, Fit | Double tap: 1 at that point, or fit if already at 1 or more. **Fit** shows everything. |
 | Open task | Pushes `FactoryTaskView` inside the window. Back returns to the same place, scale and highlight. |
@@ -109,7 +109,7 @@ fades into its fold. With Reduce Motion, boxes change place without sliding.
 
 **VoiceOver order:** Close, filter, Fold again, Fit, the message, tasks that
 need you, the other tasks column by column, folds, the bar. A task reads "T8, Tags, working, after
-T6, before T11": real refs, so it does not depend on folds; after three refs,
+T12, before T11": real refs, so it does not depend on folds; after three refs,
 "and 4 more". A fold reads "5 done tasks, folded, before T7"; hint "Shows them".
 **Largest text:** the filter becomes a menu, boxes are at most 250 pt wide and
 wrap, the bar stacks. **Dark:** only `Theme` colours; a state is always a word too.
@@ -117,7 +117,7 @@ wrap, the bar stacks. **Dark:** only `Theme` colours; a state is always a word t
 ## 6. Worked examples
 
 1. **The real shape** (a script with the same counts, four random graphs):
-   *Not done* draws 12 boxes in 2 columns and 4 rows, plus a row without lines:
+   *Not done* draws 12 boxes in 2 columns and 4 rows, plus 2 rows without lines:
    7 tasks and 5 folds, the largest about 148. *Working* draws 10 boxes. *All*
    draws 160 boxes in 11 columns and about 47 rows, plus 4 rows without lines.
 2. **Nine tasks, one ask.** T1, T2 done; T3 done after T1; T4 done after T2; T5
@@ -136,8 +136,9 @@ wrap, the bar stacks. **Dark:** only `Theme` colours; a state is always a word t
 | PR | What | Production lines |
 |---|---|---|
 | 1 `feat(ios): fold the task graph` | `SheepdogKit/FactoryGraphFilter.swift` (`keeps(task:asks:)`); `FactoryTaskGraph.init(tasks:filter:asks:opened:held:)`: `Box`, folds, columns, slots, loose boxes, labels. The view still passes All. | ~250 |
-| 2 `feat(ios): filter the graph on iPad` | `SheepdogKit/FactoryGraphLayout.swift` (`frames`, `lines`, `openingView`, `anchorShift`); `FactoryTaskGraphView` on it: filter, folds, arrows, highlight bar. | ~280 |
-| 3 `feat(ios): the task graph in full screen` | `FactoryGraphWindow.swift`; `FactoryGraphScroll.swift` (a `UIScrollView`, as `ZoomableImage`); the entry in `FactoryProjectView`. | ~270 |
+| 2 `feat(ios): lay out the task graph` | `SheepdogKit/FactoryGraphLayout.swift`, pure: `frames`, `lines`, `openingView`, `anchorShift`. | ~150 |
+| 3 `feat(ios): filter the graph on iPad` | `FactoryTaskGraphView` on both: filter, folds, arrows, highlight bar. | ~220 |
+| 4 `feat(ios): the task graph in full screen` | `FactoryGraphWindow.swift`; `FactoryGraphScroll.swift` (a `UIScrollView`, as `ZoomableImage`); the entry in `FactoryProjectView`. | ~270 |
 
 Red tests first. Pure, in `FactoryGraphFilterTests` and `FactoryGraphLayoutTests`:
 each row of the filter table and a bad stored value; F1 and F4 the nine tasks;

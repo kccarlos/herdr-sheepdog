@@ -333,12 +333,33 @@
    "x": 4700,
    "y": 23050
   },
+  "FactoryAskCardStates.dc.html": {
+   "h": 430,
+   "title": "Factory — the ask card in its four kinds, including the read-back and the override",
+   "w": 1632,
+   "x": 9230,
+   "y": 23050
+  },
   "FactoryDesignLoop.dc.html": {
    "h": 640,
    "title": "Factory — design loop before implementation",
    "w": 1520,
    "x": 5700,
    "y": 24120
+  },
+  "FactoryHead.dc.html": {
+   "h": 140,
+   "title": "Component — a project's head",
+   "w": 358,
+   "x": 4700,
+   "y": 23406
+  },
+  "FactoryHeadStates.dc.html": {
+   "h": 1060,
+   "title": "Factory — a project head in every state: running, stopped, finished, stuck, a name tie, several computers, largest text",
+   "w": 1632,
+   "x": 6280,
+   "y": 23050
   },
   "FactoryIPad.dc.html": {
    "h": 1032,
@@ -347,6 +368,20 @@
    "w": 1376,
    "x": 0,
    "y": 25400
+  },
+  "FactoryIPadBoard.dc.html": {
+   "h": 1032,
+   "title": "Factory — iPad, a project: task list and graph side by side",
+   "w": 1376,
+   "x": 0,
+   "y": 24120
+  },
+  "FactoryIPadBoardDark.dc.html": {
+   "h": 1032,
+   "title": "Factory — iPad, a project: list and graph, dark",
+   "w": 1376,
+   "x": 0,
+   "y": 29350
   },
   "FactoryIPadSidebar.dc.html": {
    "h": 1032,
@@ -362,12 +397,89 @@
    "x": 4020,
    "y": 24120
   },
+  "FactoryModels.dc.html": {
+   "h": 844,
+   "radius": 40,
+   "title": "Factory — models per role: the candidate editor",
+   "w": 390,
+   "x": 6162,
+   "y": 25400
+  },
+  "FactoryNewProject.dc.html": {
+   "h": 1100,
+   "radius": 40,
+   "title": "Factory — New project: pick a folder sheepdog knows, goal, models",
+   "w": 390,
+   "x": 3382,
+   "y": 25400
+  },
+  "FactoryNewProjectChecks.dc.html": {
+   "h": 1100,
+   "title": "Factory — New project: models in the form, start checks with fixes, then start",
+   "w": 1760,
+   "x": 3852,
+   "y": 25400
+  },
+  "FactoryProject.dc.html": {
+   "h": 844,
+   "radius": 40,
+   "title": "Factory — a project: head, text box, asks, tasks in attention groups",
+   "w": 390,
+   "x": 2820,
+   "y": 23050
+  },
+  "FactoryProjectAX.dc.html": {
+   "h": 4150,
+   "radius": 40,
+   "title": "Factory — a project at the largest text size",
+   "w": 390,
+   "x": 9400,
+   "y": 24120
+  },
+  "FactoryProjectActions.dc.html": {
+   "h": 964,
+   "title": "Factory — project actions: told, stop, new goal, resume, reopen",
+   "w": 2270,
+   "x": 0,
+   "y": 28000
+  },
+  "FactoryProjectDark.dc.html": {
+   "h": 844,
+   "radius": 40,
+   "title": "Factory — a project, dark",
+   "w": 390,
+   "x": 3290,
+   "y": 23050
+  },
+  "FactorySettings.dc.html": {
+   "h": 844,
+   "radius": 40,
+   "title": "Factory — Settings for one project, the read-back in the row",
+   "w": 390,
+   "x": 5692,
+   "y": 25400
+  },
+  "FactorySettingsStates.dc.html": {
+   "h": 964,
+   "title": "Factory — Settings and models: edited, refused, saved, and the models rules",
+   "w": 2620,
+   "x": 6632,
+   "y": 25400
+  },
   "FactoryStates.dc.html": {
    "h": 964,
    "title": "Factory — every empty and error state, each with a plain fix",
    "w": 4770,
    "x": 0,
    "y": 26800
+  },
+  "FactoryTask.dc.html": {
+   "h": 844,
+   "radius": 40,
+   "title": "Factory — a task: steps, last decision and why, brief, task log",
+   "w": 390,
+   "x": 3760,
+   "y": 23050
   },
   "FactoryTerminal.dc.html": {
    "h": 980,
@@ -382,6 +494,13 @@
    "title": "Factory — Conversation: an instruction and status questions",
    "w": 390,
    "x": 2350,
+   "y": 23050
+  },
+  "FactoryVoiceWhy.dc.html": {
+   "h": 844,
+   "title": "Factory — Conversation: a judgement question from the project's record, and what stays quiet",
+   "w": 990,
+   "x": 8160,
    "y": 23050
   },
   "FactoryWindow.dc.html": {
@@ -1217,125 +1336,6 @@
    "title": "Factory web, life cycle — project overview and the needs-you indicator, 360 px wide",
    "expand": "fill"
   },
-  "FactoryProject.dc.html": {
-   "x": 2820,
-   "y": 23050,
-   "w": 390,
-   "h": 844,
-   "title": "Factory — a project: head, text box, asks, tasks in attention groups",
-   "radius": 40
-  },
-  "FactoryProjectDark.dc.html": {
-   "x": 3290,
-   "y": 23050,
-   "w": 390,
-   "h": 844,
-   "title": "Factory — a project, dark",
-   "radius": 40
-  },
-  "FactoryTask.dc.html": {
-   "x": 3760,
-   "y": 23050,
-   "w": 390,
-   "h": 844,
-   "title": "Factory — a task: steps, last decision and why, brief, task log",
-   "radius": 40
-  },
-  "FactoryHead.dc.html": {
-   "x": 4700,
-   "y": 23406,
-   "w": 358,
-   "h": 140,
-   "title": "Component — a project's head"
-  },
-  "FactoryVoiceWhy.dc.html": {
-   "x": 8160,
-   "y": 23050,
-   "w": 990,
-   "h": 844,
-   "title": "Factory — Conversation: a judgement question from the project's record, and what stays quiet"
-  },
-  "FactoryIPadBoard.dc.html": {
-   "x": 0,
-   "y": 24120,
-   "w": 1376,
-   "h": 1032,
-   "title": "Factory — iPad, a project: task list and graph side by side"
-  },
-  "FactoryNewProject.dc.html": {
-   "x": 3382,
-   "y": 25400,
-   "w": 390,
-   "h": 1100,
-   "title": "Factory — New project: pick a folder sheepdog knows, goal, models",
-   "radius": 40
-  },
-  "FactoryNewProjectChecks.dc.html": {
-   "x": 3852,
-   "y": 25400,
-   "w": 1760,
-   "h": 1100,
-   "title": "Factory — New project: models in the form, start checks with fixes, then start"
-  },
-  "FactorySettings.dc.html": {
-   "x": 5692,
-   "y": 25400,
-   "w": 390,
-   "h": 844,
-   "title": "Factory — Settings for one project, the read-back in the row",
-   "radius": 40
-  },
-  "FactoryModels.dc.html": {
-   "x": 6162,
-   "y": 25400,
-   "w": 390,
-   "h": 844,
-   "title": "Factory — models per role: the candidate editor",
-   "radius": 40
-  },
-  "FactoryProjectActions.dc.html": {
-   "x": 0,
-   "y": 28000,
-   "w": 2270,
-   "h": 964,
-   "title": "Factory — project actions: told, stop, new goal, resume, reopen"
-  },
-  "FactoryProjectAX.dc.html": {
-   "x": 9400,
-   "y": 24120,
-   "w": 390,
-   "h": 4150,
-   "title": "Factory — a project at the largest text size",
-   "radius": 40
-  },
-  "FactoryIPadBoardDark.dc.html": {
-   "x": 0,
-   "y": 29350,
-   "w": 1376,
-   "h": 1032,
-   "title": "Factory — iPad, a project: list and graph, dark"
-  },
-  "FactoryHeadStates.dc.html": {
-   "x": 6280,
-   "y": 23050,
-   "w": 1632,
-   "h": 1060,
-   "title": "Factory — a project head in every state: running, stopped, finished, stuck, a name tie, several computers, largest text"
-  },
-  "FactoryAskCardStates.dc.html": {
-   "x": 9230,
-   "y": 23050,
-   "w": 1632,
-   "h": 430,
-   "title": "Factory — the ask card in its four kinds, including the read-back and the override"
-  },
-  "FactorySettingsStates.dc.html": {
-   "x": 6632,
-   "y": 25400,
-   "w": 2620,
-   "h": 964,
-   "title": "Factory — Settings and models: edited, refused, saved, and the models rules"
-  },
   "FactoryWindowStates.dc.html": {
    "x": 2350,
    "y": 28000,
@@ -1515,47 +1515,47 @@
    "y": 8050
   },
   "engine1": {
-   "x": 0,
-   "y": -300,
-   "text": "Factory engine: the rule tables",
    "kind": "title1",
    "maxW": 9888,
-   "page": "engine"
+   "page": "engine",
+   "text": "Factory engine: the rule tables",
+   "x": 0,
+   "y": -300
   },
   "p4": {
-   "x": 0,
-   "y": 30442,
-   "text": "Part 4 — Factory web page (the first owner interface to build)",
    "kind": "title1",
-   "maxW": 9190
+   "maxW": 9190,
+   "text": "Part 4 — Factory web page (the first owner interface to build)",
+   "x": 0,
+   "y": 30442
   },
   "p4b": {
-   "x": 0,
-   "y": 34822,
-   "text": "Part 4b — Factory web: the whole life cycle (slice 14, PR 14.0), light",
    "kind": "title1",
-   "maxW": 16640
+   "maxW": 16640,
+   "text": "Part 4b — Factory web: the whole life cycle (slice 14, PR 14.0), light",
+   "x": 0,
+   "y": 34822
   },
   "p4bdark": {
-   "x": 0,
-   "y": 39771,
-   "text": "Part 4b — the same boards, dark",
    "kind": "title1",
-   "maxW": 16640
+   "maxW": 16640,
+   "text": "Part 4b — the same boards, dark",
+   "x": 0,
+   "y": 39771
   },
   "p4b360": {
-   "x": 0,
-   "y": 44720,
-   "text": "Part 4b — the same boards, 360 px wide",
    "kind": "title1",
-   "maxW": 16640
+   "maxW": 16640,
+   "text": "Part 4b — the same boards, 360 px wide",
+   "x": 0,
+   "y": 44720
   },
   "p4bnote": {
-   "x": 16760,
-   "y": 35062,
-   "w": 640,
    "fill": "orange",
-   "text": "Part 4b: decisions (slice 14, PR 14.0, round 2)\nDrawn from the page as built (web/factory), not from the older home board: no send box, no usage pools. New means proposed, not built.\n\n• Where things live. Main column: tasks with the list / graph switch, the goal, the project bar (state word, one sentence, only that state's actions), the task groups, log, settings. Under 760 px the order is: tasks and project bar, asks for you, the task groups, log, projects, settings, agents. Aside: projects (state word on each line, New project under the list), asks for you, agents.\n• New project opens a form in the main column, like the task view. Its models and max running rows are the settings rows with the defaults; nothing is stored before the start, so no Change and no read-back there.\n• Start checks show the check's own name, detail and fix. A fix that starts \"run:\" is a block with Copy, marked \"in a terminal\"; the block holds the command only, up to the first \" (\" or \", then \", and the rest is text under it.\n• Pairing: one box, opened beside the control that needed it. What was asked for is kept and sent after Pair. The missing-app help is a fold that is always there, because the page cannot see the menu bar.\n• Stop always asks first, in place. Focus lands on Keep it running. The page gives no count and no roles of running agents.\n• Settings: a row gets its Change button only while its field differs from the stored value; the read-back takes the row's place until answered. Save is recommended: bold outline and the word, never a fill (one orange button per screen: Start, or New project on the empty page).\n• Steps: words and icons, never colour alone. A fifth state, ended, for the last step of a dropped or closed task; parked is the now step with its text. The compact bar always has the current step written beside it.\n• Log marks: merged, held up, asked you, you. The toggle is \"show routine checks\".\n• Graph view takes the full width; the aside cards move under it. Nodes keep one size, so a wide layer scrolls inside the graph's own box. Focus or hover draws a node's own edges and neighbours strong and dims the rest.\n• Each light board has a dark copy and a 360 px copy below it.\n\nOpen questions are in docs/dev/design/canvas/slice14-wording.md and the design report."
+   "text": "Part 4b: decisions (slice 14, PR 14.0, round 2)\nDrawn from the page as built (web/factory), not from the older home board: no send box, no usage pools. New means proposed, not built.\n\n• Where things live. Main column: tasks with the list / graph switch, the goal, the project bar (state word, one sentence, only that state's actions), the task groups, log, settings. Under 760 px the order is: tasks and project bar, asks for you, the task groups, log, projects, settings, agents. Aside: projects (state word on each line, New project under the list), asks for you, agents.\n• New project opens a form in the main column, like the task view. Its models and max running rows are the settings rows with the defaults; nothing is stored before the start, so no Change and no read-back there.\n• Start checks show the check's own name, detail and fix. A fix that starts \"run:\" is a block with Copy, marked \"in a terminal\"; the block holds the command only, up to the first \" (\" or \", then \", and the rest is text under it.\n• Pairing: one box, opened beside the control that needed it. What was asked for is kept and sent after Pair. The missing-app help is a fold that is always there, because the page cannot see the menu bar.\n• Stop always asks first, in place. Focus lands on Keep it running. The page gives no count and no roles of running agents.\n• Settings: a row gets its Change button only while its field differs from the stored value; the read-back takes the row's place until answered. Save is recommended: bold outline and the word, never a fill (one orange button per screen: Start, or New project on the empty page).\n• Steps: words and icons, never colour alone. A fifth state, ended, for the last step of a dropped or closed task; parked is the now step with its text. The compact bar always has the current step written beside it.\n• Log marks: merged, held up, asked you, you. The toggle is \"show routine checks\".\n• Graph view takes the full width; the aside cards move under it. Nodes keep one size, so a wide layer scrolls inside the graph's own box. Focus or hover draws a node's own edges and neighbours strong and dims the rest.\n• Each light board has a dark copy and a 360 px copy below it.\n\nOpen questions are in docs/dev/design/canvas/slice14-wording.md and the design report.",
+   "w": 640,
+   "x": 16760,
+   "y": 35062
   }
  },
  "order": [
