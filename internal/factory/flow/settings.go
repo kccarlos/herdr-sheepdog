@@ -131,8 +131,8 @@ func DefaultSettings() Settings {
 		StartMinutes: 2, IdleGraceSeconds: 20, QuietMinutes: 20, InterruptSeconds: 90, ReviewMinutes: 45, BlockedMinutes: 10,
 		WorkerRestarts: 3, ReviewerRetries: 2, EnsureFailures: 3, EnsureBackoffMinutes: 1,
 		CoordinatorStartsPerHour: 3, CoordinatorGapMinutes: 10, CoordinatorSilentMinutes: 30, HandoffMinutes: 5, HeartbeatMinutes: 60,
-		ContinuesPerTask: 1, ContinueLines: 60, TaskSizeLimit: 400, SizeCapFactor: 2, MaxRunning: 3,
-		PoolFloorPercent: 5, PoolMinutes: 5, SweepMinutes: 5, DiskFullPercent: 90,
+		ContinuesPerTask: 3, ContinueLines: 400, TaskSizeLimit: 400, SizeCapFactor: 3, MaxRunning: 5,
+		PoolFloorPercent: 1, PoolMinutes: 5, SweepMinutes: 5, DiskFullPercent: 90,
 		SecondReviewer: "opus",
 	}
 }

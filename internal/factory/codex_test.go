@@ -87,7 +87,7 @@ func codexSetup(t *testing.T) (*hctest.Server, *Engine, Paths, string, string, s
 	id := eng.projectDirs()[0].Name()
 	eng.passProject(ctx, id, false) // J7
 	st, _ := LoadState(paths.State(id))
-	st.Settings.SecondReviewer = "codex"
+	st.Settings.SecondReviewer, st.Settings.PoolFloorPercent = "codex", 5 // pool tests set pools at 5%
 	st.Tasks = []flow.Task{{ID: "T1", Title: "feat: x", EstimateLines: 50}}
 	if err := SaveState(paths.State(id), st); err != nil {
 		t.Fatal(err)

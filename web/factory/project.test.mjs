@@ -50,7 +50,7 @@ const defaultRows = () => [
   { name: 'models.reviewer', label: 'reviewer models', value: 'claude/opus/medium, claude/sonnet/medium', default: 'claude/opus/medium, claude/sonnet/medium', min: 0, max: 0, top: true, clis: ['claude', 'codex', 'agy'], models: { agy: AGY_MODELS } },
   { name: 'models.retro', label: 'retro models', value: 'claude/opus/high', default: 'claude/opus/high', min: 0, max: 0, top: true, clis: ['claude', 'agy'], models: { agy: AGY_MODELS } },
   { name: 'models.plan_reviewer', label: 'plan reviewer models', value: '', default: '', min: 0, max: 0, top: true, clis: ['claude', 'agy'], models: { agy: AGY_MODELS } },
-  { name: 'max_running', label: 'max running', value: '3', default: '3', min: 1, max: 20, top: true },
+  { name: 'max_running', label: 'max running', value: '5', default: '5', min: 1, max: 20, top: true },
   { name: 'review_rounds', label: 'review rounds', value: '2', default: '2', min: 1, max: 5 },
   { name: 'max_rounds', label: 'max rounds', value: '5', default: '5', min: 2, max: 10 },
   { name: 'ci_stalled_minutes', label: 'ci stalled minutes', value: '90', default: '90', min: 10, max: 600 },
@@ -469,9 +469,9 @@ test('form renders only the Top rows of GET /api/factory/settings with no Change
   assert.equal(maxRun.ctrl.getAttribute('type'), 'number');
   assert.equal(maxRun.ctrl.getAttribute('min'), '1');
   assert.equal(maxRun.ctrl.getAttribute('max'), '20');
-  assert.equal(maxRun.ctrl.value, '3');
+  assert.equal(maxRun.ctrl.value, '5');
   assert.ok(maxRun.ctrl.getAttribute('aria-describedby'), 'max running must have aria-describedby');
-  assert.match(main.textContent, /default 3 · allowed 1–20/);
+  assert.match(main.textContent, /default 5 · allowed 1–20/);
 
   for (const el of main.querySelectorAll('input, select, textarea')) {
     const labeled = Boolean(el.getAttribute('aria-label')) || Boolean(el.id && main.querySelector(`label[for="${el.id}"]`)) || Boolean(el.closest('label'));

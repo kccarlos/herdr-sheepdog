@@ -281,7 +281,7 @@ function fakeDaemon({ tasks = sampleTasks(), asks = [] } = {}) {
       if (path === '/api/factory/projects/proj-demo/graph') return reply(200, { protocol: 1, project: 'proj-demo', tasks });
       if (path.startsWith('/api/factory/projects/proj-demo/log')) return reply(200, { protocol: 1, project: 'proj-demo', lines: [{ at: '2026-11-24T13:22:00Z', by: 'engine', task: 'T4', decision: 'started reviewer', why: 'review round 2' }] });
       if (path === '/api/factory/asks') return reply(200, { protocol: 1, asks });
-      if (path === '/api/factory/projects/proj-demo/settings') return reply(200, { protocol: 1, rows: [{ name: 'max_running', label: 'max running', value: '3', default: '3', min: 1, max: 20, top: true }] });
+      if (path === '/api/factory/projects/proj-demo/settings') return reply(200, { protocol: 1, rows: [{ name: 'max_running', label: 'max running', value: '5', default: '5', min: 1, max: 20, top: true }] });
       return reply(404, { error: 'not found' });
     } finally { inFlight--; }
   };

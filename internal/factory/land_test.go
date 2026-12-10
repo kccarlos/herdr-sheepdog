@@ -76,7 +76,8 @@ func newLanding(t *testing.T) *landing {
 	srv.Add(hc.Terminal{Address: "coord-elsewhere", Name: "coord-elsewhere", State: "live", Labels: testCoordLabels(l.id, "run-elsewhere"), Status: &hc.Status{App: "claude-code", State: "working"}})
 	l.edit(func(s *flow.State) {
 		s.Settings.PlanReviewRounds = 0
-		s.Project.RunID = "coord-elsewhere" // the coordinator is not this test's business
+		s.Settings.SizeCapFactor, s.Settings.ContinuesPerTask, s.Settings.ContinueLines = 2, 1, 60 // the size numbers these fixtures were written for
+		s.Project.RunID = "coord-elsewhere"                                                        // the coordinator is not this test's business
 		s.Tasks = []flow.Task{{ID: "T1", Title: "feat: x", EstimateLines: 50, Attempts: []flow.Attempt{{SizeCap: 100,
 			BaseCommit: base, Branch: l.branch, Worktree: l.wt, PR: 7, RunID: l.worker,
 			Ready: []flow.Ready{{Head: l.c1}},

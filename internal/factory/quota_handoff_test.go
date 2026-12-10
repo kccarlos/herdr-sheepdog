@@ -43,7 +43,7 @@ func newQuotaHistory(t *testing.T, models map[string][]flow.Candidate) *quotaHis
 	t.Helper()
 	isolateQuotaFixtureGit(t)
 	q := &quotaHistory{codexRoles: newCodexRoles(t, models, true), pools: newPoolFake(t)}
-	q.edit(func(s *flow.State) { s.Settings.PoolMinutes = 1 })
+	q.edit(func(s *flow.State) { s.Settings.PoolMinutes, s.Settings.PoolFloorPercent = 1, 5 }) // these tests set pools at 5%
 	q.pools.healthy(*q.now)
 	q.attachPools()
 	t.Cleanup(func() {

@@ -8,13 +8,13 @@ import (
 )
 
 // TestPoolSettings (PR 5b.6, design.md 10.1): pool_floor_percent is 0–50 and
-// pool_minutes 1–60, both default 5; each names itself and its range when
+// pool_minutes 1–60, floor default 1, minutes default 5; each names itself and its range when
 // refused, shows in Changed() only off its default, and round-trips by its
 // settings name.
 func TestPoolSettings(t *testing.T) {
 	def := DefaultSettings()
-	if def.PoolFloorPercent != 5 || def.PoolMinutes != 5 {
-		t.Fatalf("defaults = %d, %d, want 5, 5", def.PoolFloorPercent, def.PoolMinutes)
+	if def.PoolFloorPercent != 1 || def.PoolMinutes != 5 {
+		t.Fatalf("defaults = %d, %d, want 1, 5", def.PoolFloorPercent, def.PoolMinutes)
 	}
 	if err := def.Validate(); err != nil {
 		t.Fatal(err)
@@ -62,8 +62,13 @@ func TestPoolSettings(t *testing.T) {
 	}
 
 	raw, err := json.Marshal(DefaultSettings())
-	if err != nil || !strings.Contains(string(raw), `"pool_floor_percent":5`) || !strings.Contains(string(raw), `"pool_minutes":5`) {
+	if err != nil || !strings.Contains(string(raw), `"pool_floor_percent":1`) || !strings.Contains(string(raw), `"pool_minutes":5`) {
 		t.Errorf("settings JSON lacks the pool settings: %s (%v)", raw, err)
+	}
+	// A stored settings object without the field starts from the defaults: the new default. An explicit 0 stays 0.
+	missing := DefaultSettings()
+	if err := json.Unmarshal([]byte(`{"pool_minutes":30}`), &missing); err != nil || missing.PoolFloorPercent != 1 {
+		t.Errorf("missing field read as %d (%v), want the default 1", missing.PoolFloorPercent, err)
 	}
 	var back Settings
 	if err := json.Unmarshal([]byte(`{"pool_floor_percent":0,"pool_minutes":30}`), &back); err != nil || back.PoolFloorPercent != 0 || back.PoolMinutes != 30 {

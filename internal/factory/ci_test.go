@@ -543,7 +543,7 @@ func TestCINoRerunWhenATimeLimitIsDeduped(t *testing.T) {
 func TestN13CIRecapAndWindowReset(t *testing.T) {
 	t.Parallel()
 	l := newLanding(t).withTokens()
-	l.edit(func(s *flow.State) { s.Tasks[0].Attempts[0].Rounds = []flow.Round{} })
+	l.edit(func(s *flow.State) { s.Tasks[0].Attempts[0].Rounds, s.Settings.ContinuesPerTask = []flow.Round{}, 1 }) // the second recap must not offer continue
 	pushFail := func(file, rollup string) string {
 		c := commitFile(t, l.wt, file, file+"\n")
 		gitIn(t, l.wt, "push", "origin", c+":refs/heads/"+l.branch)

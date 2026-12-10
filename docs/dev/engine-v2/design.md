@@ -1010,8 +1010,8 @@ can produce duplicates.
 | `max_rounds` (per attempt) | 5 | `review_rounds`–10 | L12 |
 | `retro_after_rounds_with_majors`, `retro_from_round` | 2, 3 | 2–4, 2–6 | L11, L12 |
 | `retros_per_task` | 1 | 0–2 | L11 (every retro record counts, delta checks included; 0 disables retros) |
-| `continues_per_task`, `continue_lines` | 1, 60 | 0–3, 0–500 | recaps (N12–N14, section 4.9) |
-| `task_size_limit` (lines), `size_cap_factor` (× estimate) | 400, 2 | 50–2000, 1–5 | plan checks; N12 |
+| `continues_per_task`, `continue_lines` | 3, 400 | 0–3, 0–500 | recaps (N12–N14, section 4.9) |
+| `task_size_limit` (lines), `size_cap_factor` (× estimate) | 400, 3 | 50–2000, 1–5 | plan checks; N12 |
 | `plan_review_rounds` | 1 | 0–1 | J16 (section 11.7); 0 turns plan review off. More than one round is not built (slice 11) |
 | `ci_fails_per_hour`, `build_hours` | 3, 4 | 1–10, 1–48 | N13, N14 |
 | `flake_reruns`, `merge_tries` | 1, 3 | 0–3, 1–10 | N33, N34; N18, N41 |
@@ -1023,7 +1023,7 @@ can produce duplicates.
 | `background_job_minutes`, `blocked_minutes` | 30, 10 | 1–240, 1–120 | N29, N39 (not shipped); R29 |
 | `coordinator_starts_per_hour`, `coordinator_gap_minutes`, `coordinator_silent_minutes` | 3, 10, 30 | 1–10, 1–60, 5–240 | J6, J9 |
 | `rotate_after_hours`, `rotate_after_turns`, `handoff_minutes`, `heartbeat_minutes` | 4, 150, 5, 60 | 1–24, 20–1000, 1–30, 10–600 | J11, J13 |
-| `pool_floor_percent`, `pool_minutes`, `sweep_minutes` | 5, 5, 5 | 0–50, 1–60, 1–60 | section 7.3 |
+| `pool_floor_percent`, `pool_minutes`, `sweep_minutes` | 1, 5, 5 | 0–50, 1–60, 1–60 | section 7.3 |
 | `disk_full_percent` | 90 | 50–99 | section 6, 7.3 (`disk` alert) |
 
 Settings that are choices, not numbers, are set the same way: `design_gate` (review model or owner), `delegation` (kinds, scope, until), `notify_level`, `merge_policy`, `project_priority`, `models` per role, `verify` (section 11.6). Until `models` and candidate lists exist (slice 5b), `second_reviewer` (section 9.2) is the one choice built. From slice 14 each role's candidate list is a row of the same table, named `models.<role>` and written `<cli>/<model>/<effort>` in order.

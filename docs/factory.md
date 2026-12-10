@@ -33,7 +33,7 @@ Use your configured `web.port` if you changed it from `7777`. `/factory` opens o
 Click **New project** to set up your repository:
 
 1. **Pick the folder** (or choose one under **folders sheepdog knows**) and write the **goal** in plain words.
-2. **Choose models** if you want anything other than the Claude defaults, and set **max running** (how many tasks run at once; default `3`).
+2. **Choose models** if you want anything other than the Claude defaults, and set **max running** (how many tasks run at once; default `5`).
 3. **Check this folder.** The **start checks** card verifies git, your chosen coding CLIs, GitHub access, your PR workflow, branch review rules, and base protection. A warning does not stop you; every failure shows a fix, and terminal commands (`run:` fixes) include a **Copy** button. If a failure is for a CLI you do not use, change the models above and click **Check again**.
 4. **Click Start the project and its agents** once no check fails. On a Mac, the first time you start a project or answer an ask from `/factory`, the page asks for a one-time browser pairing code ([remote-access.md](remote-access.md#pair-a-phone-or-a-browser)).
 
@@ -154,7 +154,7 @@ Scroll down on a project's board to open **settings**. Everything here applies t
 </p>
 
 - **Models per role:** Click **Edit** on **coordinator models**, **worker models**, **reviewer models**, **retro models** (used when a task's reviews keep failing), or **plan reviewer models** (checks new plans before workers start) to choose an ordered list of CLI, model, and effort (`low`, `medium`, `high`). Coordinator, worker, and reviewer roles support `claude`, `codex`, and `agy`; **retro models** and **plan reviewer models** support `claude` and `agy` (not `codex`). The factory uses the first candidate it can start, and enforces as a hard rule that reviewers (and retro reviewers) differ from the worker—it refuses to start if no distinct reviewer candidate exists.
-- **Max running:** Sets how many tasks run concurrently (`1–20`, default `3`; one extra slot beyond `max_running` is granted at the cap for an urgent task or one you just answered).
+- **Max running:** Sets how many tasks run concurrently (`1–20`, default `5`; one extra slot beyond `max_running` is granted at the cap for an urgent task or one you just answered).
 - **All settings:** Expand **all settings** for review counts, timeouts, size caps, and quota floors—every key, default, and range is documented in [CONFIG.md](../CONFIG.md#factory-settings).
 
 When you change a setting on `/factory`, sheepdog reads back the new and current values on a confirmation card (**Save** / **Keep current**). Confirming **Save** applies the change on the next pass without restarting running agents.
