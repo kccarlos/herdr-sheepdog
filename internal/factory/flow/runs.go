@@ -26,6 +26,10 @@ const EvSession = "session"
 // CoordWakePromptPrefix identifies the submitted prompt for a J12 batch.
 const CoordWakePromptPrefix = "Wake: "
 
+// CoordWakeEnd is the last line of every wake. The coordinator's reply is read
+// after it, so it must stay short enough not to wrap in a narrow pane.
+const CoordWakeEnd = "[end of wake]"
+
 // WakeEvidenceUnavailable marks a blank or failed transcript read.
 const WakeEvidenceUnavailable = "wake evidence screen unavailable"
 

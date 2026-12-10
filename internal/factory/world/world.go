@@ -598,7 +598,7 @@ func coordWakeEvidence(cli, clean string) (seq int64, confirmed bool, reason str
 }
 
 func coordWakeReply(cli string, lines []string) (bool, string) {
-	settings, confirmed, blank := false, false, false
+	ended, confirmed, blank := false, false, false
 	for _, line := range lines {
 		trim := strings.TrimSpace(line)
 		subline, tool := strings.CutPrefix(trim, "⎿")
@@ -609,11 +609,13 @@ func coordWakeReply(cli string, lines []string) (bool, string) {
 				cli == "claude" && strings.HasPrefix(marker, "· What should Claude")) {
 			return false, "wake reply interrupted"
 		}
-		if strings.HasPrefix(trim, "Settings that differ") {
-			settings, blank = true, false
+		// The last marker wins: owner words can contain one too. Wakes sent
+		// before CoordWakeEnd existed end with the settings line.
+		if strings.HasPrefix(trim, flow.CoordWakeEnd) || strings.HasPrefix(trim, "Settings that differ") {
+			ended, confirmed, blank = true, false, false
 			continue
 		}
-		if !settings {
+		if !ended {
 			continue
 		}
 		switch cli {

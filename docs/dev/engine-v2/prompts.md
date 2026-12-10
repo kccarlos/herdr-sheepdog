@@ -75,7 +75,7 @@ Much of the old templates told an agent to do what the engine now does or checks
 | Worker: "say how it's going at least every 5 minutes" (a status command) | Status comes from the terminal; the engine reads it (run table) | 1 |
 | Worker and coordinator: pages on how to start, queue, merge, resume, schedule | The engine does all of it. The coordinator has about twelve commands (design.md 4.9) | 1 |
 | Coordinator: "accept is policy, kept in code… never merge on your own initiative" | It has no merge or accept command at all (7.2) | 1 |
-| Coordinator: a "Your settings" block of nine lines to remember | The facts block lists the settings that differ from the default, rebuilt at every wake (section 6) | 2 |
+| Coordinator: a "Your settings" block of nine lines to remember | The engine lists the settings that differ from the default, in the handoff and in the next wake after a change (section 6) | 2 |
 | Coordinator: "Decide yourself / Ask only for", kept in the template because chat was lost on compaction | The asks table: which kinds exist and who may answer them. What is left is three lines | 1 |
 | Reviewer: "state the number of major and blocker findings" | A field of the report; a pass with majors is refused (7.2) | 2 |
 | Retro: the whole filled-in case file | Kept. It was already layer 2: the engine fills every slot from records |
@@ -346,7 +346,7 @@ Every prompt ends with facts the engine builds from records at that moment. An a
 
 | Role | Facts |
 |---|---|
-| Coordinator, at every wake | What woke it and the named way out; tasks waiting on it and why; open asks; pools; free slots; settings that differ from their default; the retro table (design.md 11.2); the last journal entry on a fresh session |
+| Coordinator, at every wake | What woke it and the named way out; tasks waiting on it and why; open asks; pools; free slots; the settings that differ from their default, when this run was not told them yet (design.md 10, "Wakes"); the retro table (design.md 11.2); the last journal entry on a fresh session |
 | Worker | The brief; `not_doing`; the estimate and the cap; the base branch; the report commands with the task filled in; for a fix, the findings file; "pull first" when the engine moved the head |
 | Reviewer | The brief; `not_doing`; the diff range; earlier rounds with their verdicts; the worker's rejections, taken from its `reject` records and from the commit messages since the last round; the worker's proofs with their output; the one-time code, round, head and scratch findings path for its `factory report review` command (or `<report>` tag for Codex pending S-REV-2) |
 | Plan reviewer | The goal in the owner's words; the tasks under review with their scope fields; the titles of the tasks already accepted; the one-time code, the scratch findings path and the `factory report plan-review` command. The design note joins when milestones exist. The repo's size and layout are not listed: the run is in the project folder and looks itself |
