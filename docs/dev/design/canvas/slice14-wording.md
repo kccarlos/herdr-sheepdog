@@ -310,10 +310,12 @@ and the web. They replace the code names in this file's examples ("max running" 
 
 ## The app (canvas Part 3)
 
+**Since 2026-12-10** a project opens its coordinator's terminal ([../factory-ui.md](../factory-ui.md)). The `app.tell.*`, `app.coord.btn`,
+`app.win.ask`, `app.win.off.body`, `app.win.stopped*`, `app.win.finished*`, `app.win.back` and `app.pair.say` rows below are gone once its PR 4 lands.
+
 Strings the iPhone and iPad app shows that `/factory` does not have. The
 boards are the Part 3 `Factory…` boards (`FactoryHead`, `FactoryProject`,
-`FactoryNewProject`, `FactoryModels`, `FactoryWindow`, `FactoryWindowStates`,
-`FactoryStates`).
+`FactoryBoard`, `FactorySetup`, `FactoryNewProject`, `FactoryModels`, `FactoryStates`).
 Every other string on those boards is a string of the tables above. The app
 uses the web's words with the app's casing for screen titles and section
 labels ("Settings", "Tasks", "Asks for you"); state and stage words stay

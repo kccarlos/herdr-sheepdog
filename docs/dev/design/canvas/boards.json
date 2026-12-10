@@ -842,23 +842,6 @@
    "h": 844
   },
   {
-   "id": "FactoryWindow",
-   "title": "Factory — the coordinator's window: live, with the key bar and a box to type in (D10)",
-   "file": "FactoryWindow.dc.html",
-   "png": "png/FactoryWindow.png",
-   "w": 390,
-   "h": 844
-  },
-  {
-   "id": "FactoryWindowStates",
-   "title": "Factory — the coordinator's window: not running, stopped (finished alike), dark, and largest text",
-   "file": "FactoryWindowStates.dc.html",
-   "png": "png/FactoryWindowStates.png",
-   "w": 1760,
-   "h": 1558,
-   "png_dark": "png/FactoryWindowStates-dark.png"
-  },
-  {
    "id": "FactoryVoice",
    "title": "Factory — Conversation: an instruction and status questions",
    "file": "FactoryVoice.dc.html",
@@ -911,12 +894,12 @@
    "title": "Factory — every empty and error state, each with a plain fix",
    "file": "FactoryStates.dc.html",
    "png": "png/FactoryStates.png",
-   "w": 4770,
+   "w": 3870,
    "h": 964
   },
   {
    "id": "FactoryProject",
-   "title": "Factory — a project: head, text box, asks, tasks in attention groups",
+   "title": "Factory — a project opens its coordinator's terminal",
    "file": "FactoryProject.dc.html",
    "png": "png/FactoryProject.png",
    "w": 390,
@@ -924,7 +907,7 @@
   },
   {
    "id": "FactoryProjectDark",
-   "title": "Factory — a project, dark",
+   "title": "Factory — a project, its terminal, dark",
    "file": "FactoryProjectDark.dc.html",
    "png": "png/FactoryProjectDark.png",
    "w": 390,
@@ -956,7 +939,7 @@
   },
   {
    "id": "FactoryIPadBoard",
-   "title": "Factory — iPad, a project: task list and graph side by side",
+   "title": "Factory — iPad, a project: terminal and board side by side",
    "file": "FactoryIPadBoard.dc.html",
    "png": "png/FactoryIPadBoard.png",
    "w": 1376,
@@ -1020,23 +1003,23 @@
   },
   {
    "id": "FactoryProjectActions",
-   "title": "Factory — project actions: told, stop, new goal, resume, reopen",
+   "title": "Factory — project actions: stop, new goal, resume, reopen",
    "file": "FactoryProjectActions.dc.html",
    "png": "png/FactoryProjectActions.png",
-   "w": 2270,
+   "w": 1820,
    "h": 964
   },
   {
    "id": "FactoryProjectAX",
-   "title": "Factory — a project at the largest text size",
+   "title": "Factory — a project at the largest text size: terminal, board",
    "file": "FactoryProjectAX.dc.html",
    "png": "png/FactoryProjectAX.png",
-   "w": 390,
-   "h": 4400
+   "w": 840,
+   "h": 3000
   },
   {
    "id": "FactoryIPadBoardDark",
-   "title": "Factory — iPad, a project: list and graph, dark",
+   "title": "Factory — iPad, a project, dark",
    "file": "FactoryIPadBoardDark.dc.html",
    "png": "png/FactoryIPadBoardDark.png",
    "w": 1376,
@@ -1433,6 +1416,38 @@
    "png": "png/FactoryWebOverview360.png",
    "w": 360,
    "h": 5781
+  },
+  {
+   "id": "FactoryBoard",
+   "title": "Factory — a project's board: what it needs, tasks, graph, settings",
+   "file": "FactoryBoard.dc.html",
+   "png": "png/FactoryBoard.png",
+   "w": 390,
+   "h": 844
+  },
+  {
+   "id": "FactorySetup",
+   "title": "Factory — setting a project up with its coordinator, in order",
+   "file": "FactorySetup.dc.html",
+   "png": "png/FactorySetup.png",
+   "w": 2720,
+   "h": 964
+  },
+  {
+   "id": "FactorySetupStates",
+   "title": "Factory — setting a project up: no reply, a failed check, signed out, a prompt",
+   "file": "FactorySetupStates.dc.html",
+   "png": "png/FactorySetupStates.png",
+   "w": 1820,
+   "h": 964
+  },
+  {
+   "id": "FactorySetupStart",
+   "title": "Component — New project: a folder and one sentence",
+   "file": "FactorySetupStart.dc.html",
+   "png": "png/FactorySetupStart.png",
+   "w": 390,
+   "h": 844
   }
  ]
 }

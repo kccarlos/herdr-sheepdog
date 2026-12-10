@@ -365,7 +365,7 @@
   "FactoryStates.dc.html": {
    "h": 964,
    "title": "Factory — every empty and error state, each with a plain fix",
-   "w": 4770,
+   "w": 3870,
    "x": 0,
    "y": 26800
   },
@@ -382,14 +382,6 @@
    "title": "Factory — Conversation: an instruction and status questions",
    "w": 390,
    "x": 2350,
-   "y": 23050
-  },
-  "FactoryWindow.dc.html": {
-   "h": 844,
-   "radius": 40,
-   "title": "Factory — the coordinator's window: live, with the key bar and a box to type in (D10)",
-   "w": 390,
-   "x": 940,
    "y": 23050
   },
   "FileState.dc.html": {
@@ -1222,7 +1214,7 @@
    "y": 23050,
    "w": 390,
    "h": 844,
-   "title": "Factory — a project: head, text box, asks, tasks in attention groups",
+   "title": "Factory — a project opens its coordinator's terminal",
    "radius": 40
   },
   "FactoryProjectDark.dc.html": {
@@ -1230,7 +1222,7 @@
    "y": 23050,
    "w": 390,
    "h": 844,
-   "title": "Factory — a project, dark",
+   "title": "Factory — a project, its terminal, dark",
    "radius": 40
   },
   "FactoryTask.dc.html": {
@@ -1260,7 +1252,7 @@
    "y": 24120,
    "w": 1376,
    "h": 1032,
-   "title": "Factory — iPad, a project: task list and graph side by side"
+   "title": "Factory — iPad, a project: terminal and board side by side"
   },
   "FactoryNewProject.dc.html": {
    "x": 3382,
@@ -1296,16 +1288,16 @@
   "FactoryProjectActions.dc.html": {
    "x": 0,
    "y": 28000,
-   "w": 2270,
+   "w": 1820,
    "h": 964,
-   "title": "Factory — project actions: told, stop, new goal, resume, reopen"
+   "title": "Factory — project actions: stop, new goal, resume, reopen"
   },
   "FactoryProjectAX.dc.html": {
    "x": 9400,
    "y": 24120,
-   "w": 390,
-   "h": 4400,
-   "title": "Factory — a project at the largest text size",
+   "w": 840,
+   "h": 3000,
+   "title": "Factory — a project at the largest text size: terminal, board",
    "radius": 40
   },
   "FactoryIPadBoardDark.dc.html": {
@@ -1313,7 +1305,7 @@
    "y": 29350,
    "w": 1376,
    "h": 1032,
-   "title": "Factory — iPad, a project: list and graph, dark"
+   "title": "Factory — iPad, a project, dark"
   },
   "FactoryHeadStates.dc.html": {
    "x": 6280,
@@ -1335,13 +1327,6 @@
    "w": 2620,
    "h": 964,
    "title": "Factory — Settings and models: edited, refused, saved, and the models rules"
-  },
-  "FactoryWindowStates.dc.html": {
-   "x": 2350,
-   "y": 28000,
-   "w": 1760,
-   "h": 1558,
-   "title": "Factory — the coordinator's window: not running, stopped (finished alike), dark, and largest text"
   },
   "FactoryGraph.dc.html": {
    "h": 844,
@@ -1396,6 +1381,38 @@
    "w": 390,
    "x": 10840,
    "y": 25400
+  },
+  "FactoryBoard.dc.html": {
+   "h": 844,
+   "radius": 40,
+   "title": "Factory — a project's board: what it needs, tasks, graph, settings",
+   "w": 390,
+   "x": 940,
+   "y": 23050
+  },
+  "FactorySetup.dc.html": {
+   "h": 964,
+   "radius": 24,
+   "title": "Factory — setting a project up with its coordinator, in order",
+   "w": 2720,
+   "x": 3950,
+   "y": 26800
+  },
+  "FactorySetupStates.dc.html": {
+   "h": 964,
+   "radius": 24,
+   "title": "Factory — setting a project up: no reply, a failed check, signed out, a prompt",
+   "w": 1820,
+   "x": 6750,
+   "y": 26800
+  },
+  "FactorySetupStart.dc.html": {
+   "h": 844,
+   "radius": 40,
+   "title": "Component — New project: a folder and one sentence",
+   "w": 390,
+   "x": 8650,
+   "y": 26800
   }
  },
  "createdOnFiles": {
@@ -1685,7 +1702,6 @@
   "FactoryAskCard.dc.html",
   "FactoryAgents.dc.html",
   "FactoryAgentsDark.dc.html",
-  "FactoryWindow.dc.html",
   "FactoryVoice.dc.html",
   "FactoryTerminal.dc.html",
   "FactoryLifecycle.dc.html",
@@ -1754,14 +1770,17 @@
   "FactoryHeadStates.dc.html",
   "FactoryAskCardStates.dc.html",
   "FactorySettingsStates.dc.html",
-  "FactoryWindowStates.dc.html",
   "FactoryGraph.dc.html",
   "FactoryGraphDark.dc.html",
   "FactoryGraphStates.dc.html",
   "FactoryGraphIPad.dc.html",
   "FactorySettingsMore.dc.html",
   "FactorySettingsDark.dc.html",
-  "FactorySettingsAX.dc.html"
+  "FactorySettingsAX.dc.html",
+  "FactoryBoard.dc.html",
+  "FactorySetup.dc.html",
+  "FactorySetupStates.dc.html",
+  "FactorySetupStart.dc.html"
  ],
  "pages": [
   {
