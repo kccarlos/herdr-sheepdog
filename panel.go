@@ -14,3 +14,10 @@ var Panel embed.FS
 //
 //go:embed sheepdog-layout/layouts/sheepdog.json
 var Layout []byte
+
+// AgentGuide is docs/agent-setup.md: the guide an AI agent follows to set
+// sheepdog up for the person. `sheepdog agent-guide` prints it, so an
+// agent reads the one that matches the installed version.
+//
+//go:embed docs/agent-setup.md
+var AgentGuide []byte

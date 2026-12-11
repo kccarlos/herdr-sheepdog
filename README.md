@@ -102,6 +102,16 @@ brew install --cask kccarlos/tap/sheepdog-app                                   
 
 <p align="center"><img src="assets/readme/herdr-app.gif" alt="The one-line installer, sheepdog setup finding herdr-core and herdr-app, and herdr-app switching to the Sheepdog layout" width="800"></p>
 
+### Or let your coding agent set it up
+
+Paste this to Claude Code, Codex or another agent running on the computer:
+
+```text
+Set up Sheepdog on this computer for me: https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/docs/agent-setup.md
+```
+
+It looks at what is installed, asks you a few questions, and does the rest. It never asks for your API keys: you type each one in your own terminal with `sheepdog keys set`, where it is checked and not shown. [What the agent follows →](docs/agent-setup.md)
+
 `sheepdog setup` detects which herdr program is installed and running. It opens a page, checks your key on the spot, and ends with a button that starts talking. No agents yet? The last step's **Try it with demo agents** runs three scripted ones you can talk to (also `sheepdog demo`, once the key is saved). Over SSH with no browser, see [quick start →](docs/quick-start.md#over-ssh-with-no-browser).
 
 **iPhone app:** [join the TestFlight beta](https://testflight.apple.com/join/bjCaFYgK) (install the TestFlight app first), or [build it yourself](ios/README.md). To pair it, turn on phone access in the setup wizard (step 4), then run `sheepdog pair`. It has an offline demo mode that needs no computer. [iPhone app →](docs/iphone-app.md)
