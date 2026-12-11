@@ -43,6 +43,10 @@ Click **New project** to set up your repository:
 
 You can also start a project from the terminal (`sheepdog factory start ~/repo --goal "Add dark mode to the settings screen"`), which runs the same start checks first. See [commands.md](commands.md#factory) for all CLI flags.
 
+### The coordinator asks before it starts
+
+Before a project's first plan, the coordinator talks with you in its terminal, in your language: it says what it understood, asks at most three short questions, and waits. Nothing is planned or built until you say **start**, however long that takes. Say it in the coordinator's terminal, on the **Start with this plan?** card, or by voice through sheepdog (*"tell notes to start"*). To skip the talk, end the goal with *"Start now."* Once the factory runs, it does not stop because nobody replies.
+
 ## Watching it
 
 `/factory` refreshes automatically every few seconds.
@@ -143,7 +147,7 @@ Under the project's goal on `/factory`, the project bar controls its lifecycle:
 - **New goal** sends a fresh goal to the coordinator so it updates the plan while keeping your folder and settings.
 - **Reopen with a new goal** starts a new goal on a finished project (as shown on the `recipes` project above).
 
-By live voice, *"stop the factory"* stops running projects and *"start the factory"* only resumes a stopped project with its existing goal (it cannot set a new goal or reopen a finished project). From a terminal, use `sheepdog factory stop` and `sheepdog factory start` (passing the same `--goal` to resume or a new `--goal` to change direction; see [commands.md](commands.md#factory)).
+By live voice, *"stop the factory"* stops running projects and *"start the factory"* only resumes a stopped project with its existing goal (it cannot set a new goal, reopen a finished project, or start the first plan of a project that is waiting for you: answer its card for that). From a terminal, use `sheepdog factory stop` and `sheepdog factory start` (passing the same `--goal` to resume or a new `--goal` to change direction; see [commands.md](commands.md#factory)).
 
 ## Settings and models
 
@@ -158,6 +162,8 @@ Scroll down on a project's board to open **settings**. Everything here applies t
 - **All settings:** Expand **all settings** for review counts, timeouts, size caps, and quota floors—every key, default, and range is documented in [CONFIG.md](../CONFIG.md#factory-settings).
 
 When you change a setting on `/factory`, sheepdog reads back the new and current values on a confirmation card (**Save** / **Keep current**). Confirming **Save** applies the change on the next pass without restarting running agents.
+
+From a terminal in the project's folder, `sheepdog factory settings` prints every setting, and `sheepdog factory settings propose max_running 3 --why "small repo"` opens the same card; the reason goes in the project log, not on the card. The coordinator can propose a setting this way too, but only your **Save** changes it.
 
 ## Limits and safety
 

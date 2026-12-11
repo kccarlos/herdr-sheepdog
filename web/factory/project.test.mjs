@@ -28,7 +28,7 @@ const W = {
   startOff: 'Start turns on when no check fails.',
   quotaHint: 'Starting runs agents on your model accounts. They use your quota.',
   starting: 'Starting…',
-  started: 'Started. The coordinator is planning the tasks.',
+  started: 'Started. The coordinator asks you before it plans.',
   ckH: 'start checks',
   ckIntro: 'Every check must pass before a project can start. A warning does not stop it.',
   ckRunning: 'Checking the folder…',

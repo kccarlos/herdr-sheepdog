@@ -172,7 +172,7 @@ docs/dev/design/app-factory.md section 4): `DaemonState.factory`
 `PendingAction.factory` (`FactoryAskMeta` on a `fask-` card), and the reads
 `DaemonClient.factoryProjects()`, `factoryGraph(projectID:)`,
 `factoryAsks()`, `factorySettings(projectID:)` (`FactorySettingRow`,
-`FactoryModelCandidate`), and `proposeFactorySetting(projectID:name:value:)`
+`FactorySettingsLayout`, `FactoryModelCandidate`), and `proposeFactorySetting(projectID:name:value:)`
 (`FactoryRefusal`). An unknown project state word reads as `.unknown`.
 `DaemonState.factory` is nil for an omitted or non-array value and skips
 malformed heads in an array. A card with malformed factory metadata keeps the
@@ -366,7 +366,10 @@ accessibility text sizes. The voice capsule stays in place.
   `AgentScreenView` (without the agent menu, Stop or Attach) and show the
   project's off-state recovery screen when the coordinator is not running.
   From `FactoryProjectView`, **Settings** pushes `FactorySettingsView`
-  (available on running, stopped and finished projects) and presents
+  (available on running, stopped and finished projects).
+  `FactorySettingsLayout` puts each row on the main page, on **More
+  settings** or in its **Engine** fold by the daemon's `group`; rows without
+  `help` (an older daemon) keep the old fold. The page presents
   `FactoryModelsEditor` for per-role model candidates; proposals go through
   `POST /api/factory/projects/{id}/settings`, refusal fixes render in
   `FactoryFixView` (built on `FactoryCommandCopyRow`), and changes confirm
@@ -489,10 +492,11 @@ section 6.
     "Earlier", up to 3 older messages, `Agent.earlierWorkerMessages`); a
     factory project board (`IPadDetail.factoryProject`, including another
     computer's project directly per D12 without moving voice, laying out the
-    task list beside the layered dependency graph `FactoryTaskGraphView` over
-    Kit's `FactoryTaskGraph` (`BoardLayout`) when regular-width room allows
-    and stacking in narrow windows or at accessibility text sizes; tapping any
-    graph node pushes `FactoryTaskView`); or
+    task list beside the dependency graph `FactoryTaskGraphView` over Kit's
+    `FactoryGraph` and `FactoryGraphLayout` when regular-width room allows
+    (`FactoryBoardLayout`) and stacking in narrow windows or at accessibility
+    text sizes; the graph's filter, folds and taps are in
+    [task-graph.md](../../../docs/dev/design/task-graph.md)); or
     an agent's window as a pane (`AgentScreenView(pane:)` with a
     `PaneChrome`: its own header with the dot, name and space, ⋯, and
     Close instead of a pop). A shell pushes on the detail's own stack.

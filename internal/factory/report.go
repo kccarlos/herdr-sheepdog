@@ -41,7 +41,7 @@ const owner = "owner"
 var verbRoles = map[string]string{
 	"start": owner, "stop": owner, "check": owner,
 	"plan apply": flow.RoleCoordinator, "recap decide": flow.RoleCoordinator,
-	"plan amend": flow.RoleCoordinator, "plan reject": flow.RoleCoordinator, "task": flow.RoleCoordinator,
+	"plan amend": flow.RoleCoordinator, "plan reject": flow.RoleCoordinator, "task": flow.RoleCoordinator, "setting": flow.RoleCoordinator,
 	"ready": flow.RoleWorker, "review": flow.RoleReviewer, "retro": flow.RoleRetro, "plan-review": flow.RolePlanReviewer, "ask": "", "answer": flow.RoleCoordinator,
 }
 
@@ -91,6 +91,10 @@ func (e *Engine) Report(token, verb string, args json.RawMessage) error {
 		return e.acceptTaskLocked(id, &s, role, args)
 	case "plan amend":
 		return e.acceptAmendLocked(id, &s, role, args)
+	case "setting": // locks by itself: it may start CLIs, which never happens under the lock
+		e.mu.Unlock()
+		defer e.mu.Lock()
+		return e.proposeSettingReport(id, role, args)
 	}
 	if len(s.Tasks) > 0 {
 		return e.refuse(id, "plan_exists", "A plan already exists; change it with plan amend.")

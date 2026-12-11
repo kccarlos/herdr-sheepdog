@@ -374,7 +374,8 @@ Mac panel.
   project starts with your computer's default settings). Any failing start
   check shows its fix with **Copy** for terminal commands and keeps Start off
   until **Check again** passes; once started, the new project's board opens
-  automatically. Open a project in **Agents** to see its tasks, open asks,
+  automatically, and the coordinator waits for you to
+  [say start](factory.md#the-coordinator-asks-before-it-starts). Open a project in **Agents** to see its tasks, open asks,
   instruction box, and **Stop**, **Resume**, **New goal** or **Reopen with a
   new goal** controls (a finished project needs a new goal to reopen;
   start-check failures on **Resume**, **New goal** and **Reopen** show each
@@ -389,9 +390,14 @@ Mac panel.
   **Stop** and **Attach**. If the coordinator goes away while the window is
   open, the window shows the project's status and a button back to its page.
 - **Factory settings.** Tap **Settings** on a project's page (running,
-  stopped or finished) to review its settings and per-role models. Every
-  change is proposed to the daemon and read back as a confirmation ask
-  (**Save** or **Keep current**), never applied directly. When you propose a
+  stopped or finished). The page shows the few settings that matter most,
+  each with what it does under its name, then the models for each role.
+  **More settings** has the rest, and its closed **Engine** fold the
+  factory's own timers and retries, which you rarely need. A setting you
+  changed says so, with its default and **Back to the default**. (A sheepdog
+  too old to explain its settings shows a shorter list under their old names,
+  with the rest under **All settings**.) Every change is read back to you
+  first (**Save** or **Keep current**), never applied directly. When you propose a
   model list, the daemon checks that the role can launch each CLI and that
   it is installed and signed in (and keeps reviewers distinct from the
   worker when it starts them).
@@ -465,10 +471,11 @@ it looks exactly like the iPhone app.
   without moving the voice).
 - **Detail:** an agent's window (terminal, its question above the keys,
   the keys and a composer), a factory project's board (with the task list and
-  interactive dependency graph side by side; tap any task node to open its
-  details), the Conversation in a centred column, or **All agents**: every
-  factory project head and agent as a card in two columns (with **Stopped**
-  and collapsed **Done** for finished projects), the filters All, Waiting and
+  dependency graph side by side; in the graph, choose Not done, Working or
+  All, tap a task to follow its lines, and tap it again to open its details),
+  the Conversation in a centred column, or **All agents**: every factory
+  project head and agent as a card in two columns (with **Stopped** and
+  collapsed **Done** for finished projects), the filters All, Waiting and
   Working, and Expand all. Expanded cards also list up to three earlier
   messages.
 - **The voice capsule** floats at the bottom centre of the detail, as on

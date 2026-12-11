@@ -532,7 +532,7 @@ test('renderGraphSVG gives complete, unique node labels, task links, stage words
 test('board hides list/graph switch for no plan and for one task, and offers it from two tasks up', async (t) => {
   const emptyPage = await bootPage(t, fakeDaemon({ tasks: [] }));
   assert.equal(emptyPage.doc.querySelector(`[role="group"][aria-label="${W.group}"]`), null, 'no switch when there are 0 tasks');
-  assert.match(emptyPage.doc.getElementById('main').textContent, /no tasks yet/i);
+  assert.match(emptyPage.doc.getElementById('main').textContent, /no tasks yet.*The coordinator plans when you say start\./is);
 
   const oneTaskPage = await bootPage(t, fakeDaemon({ tasks: [makeTask('T1', 'Only task', 'working', 1)] }));
   assert.equal(oneTaskPage.doc.querySelector(`[role="group"][aria-label="${W.group}"]`), null, 'no switch when there is only 1 task');

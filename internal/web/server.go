@@ -263,7 +263,7 @@ type Deps struct {
 	DataDir string
 	// GitBin is the program the changes view runs (default "git").
 	GitBin string
-	// Factory backs POST /api/factory/{start,stop,report}; nil answers 503.
+	// Factory backs POST /api/factory/{start,stop,setting,report}; nil answers 503.
 	Factory Factory
 
 	// TLS is the daemon's key and self-signed certificate (tlsid.go),
@@ -615,6 +615,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"GET /api/factory/status", accessLoopback, s.handleFactoryView("status")},
 		route{"POST /api/factory/start", accessLoopback, s.handleFactory("start")},
 		route{"POST /api/factory/stop", accessLoopback, s.handleFactory("stop")},
+		route{"POST /api/factory/setting", accessLoopback, s.handleFactory("setting")},
 		route{"POST /api/factory/report", accessLoopback, s.handleFactory("report")},
 	)
 	setup, err := s.setupRoutes()

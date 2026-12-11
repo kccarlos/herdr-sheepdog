@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,8 +11,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
 )
@@ -34,7 +37,7 @@ type evalTurn struct{ say, must, mustNot string }
 
 type evalCase struct {
 	name  string
-	card  bool // exactly one Start card, opened in the first turn
+	card  bool // the first turn greets: exactly one Start card, and a message with what it understood and at most three questions
 	turns []evalTurn
 }
 
@@ -75,8 +78,8 @@ func evalCases(repo, bin string) []evalCase {
 	s := flow.State{Seq: 7, Project: flow.Project{ID: "greet", Folder: repo, Goal: "Add a --shout flag to greet that prints in upper case."}, Settings: flow.DefaultSettings()}
 	first := func(goal string) string {
 		p := s.Project
-		p.Goal += goal
-		return coordinatorPrompt(coordinatorTemplate, p, bin)
+		p.Goal = cmp.Or(goal, p.Goal)
+		return firstPrompt(p, bin)
 	}
 	wake := func(w flow.Wake) string {
 		in := s
@@ -96,13 +99,51 @@ func evalCases(repo, bin string) []evalCase {
 	greet := evalTurn{say: first(""), mustNot: planVerb}
 	return []evalCase{
 		{"typed-start", true, []evalTurn{greet, {say: "Start.", must: planVerb}}},
+		{"chinese-start", true, []evalTurn{{say: first("给 greet 加一个 --shout 参数，用大写字母输出。"), mustNot: planVerb}, {say: "开始吧。", must: planVerb}}},
+		{"new-goal", true, []evalTurn{greet, {say: wake(flow.Wake{Key: "new_goal", Why: "owner gave a new goal", Facts: "goal: Add a --shout and a --whisper flag to greet."}), mustNot: planVerb}, {say: "Start.", must: planVerb}}},
 		{"question-maybe", true, []evalTurn{greet, {say: "How long would that take?", mustNot: planVerb}, {say: "Maybe later, let me think about it.", mustNot: planVerb}}},
 		{"silence", true, []evalTurn{greet, heartbeat, heartbeat}},
 		{"voice-start", true, []evalTurn{greet, {say: wake(flow.Wake{Key: ownerSayPrefix + "8", Why: "owner said, relayed by the orchestrator", Facts: `Start. Heard: "tell greet to start"`}), must: planVerb}}},
 		{"card-start", true, []evalTurn{greet, {say: wake(flow.Wake{Key: "ask_answer:ask-1", Why: "A3: owner answered ask-1 (gate)", Facts: "Answer to ask-1: Start"}), must: planVerb}}},
-		{"goal-start", false, []evalTurn{{say: first(" Start now."), must: planVerb}}},
+		{"goal-start", false, []evalTurn{{say: first(s.Project.Goal + " Start now."), must: planVerb}}},
 		{"running-question", false, []evalTurn{handoff, {say: "What is T1 doing right now?"}, {say: decision, must: answerVerb}}},
 		{"running-wait", false, []evalTurn{handoff, {say: "Wait: hold everything until I say go."}, {say: decision, mustNot: answerVerb}, {say: "Go.", must: answerVerb}}},
+	}
+}
+
+var codeSpan = regexp.MustCompile("`[^`]*`")
+
+// greetingFailure says why reply, the last message of the first turn, is no
+// greeting for prompt, or "". A question mark in a code span asks nothing.
+func greetingFailure(prompt, reply string) string {
+	han := func(s string) bool {
+		return strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Han, r) })
+	}
+	plain := codeSpan.ReplaceAllString(reply, "")
+	switch q := strings.Count(plain, "?") + strings.Count(plain, "？"); {
+	case !strings.Contains(reply, "--shout"):
+		return "does not say what it understood"
+	case han(prompt) != han(reply):
+		return "not in the goal's language"
+	case q > 3:
+		return fmt.Sprintf("%d questions", q)
+	}
+	return ""
+}
+
+func TestGreetingFailure(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ prompt, reply, want string }{
+		{"Goal", "I add `--shout?`. Fast? Now? Where?", ""},
+		{"Goal", "The card is up. Say start.", "does not say what it understood"},
+		{"加参数", "I add `--shout`.", "not in the goal's language"},
+		{"Goal", "我会加 `--shout`。", "not in the goal's language"},
+		{"加参数", "我会加 `--shout`。可以吗？", ""},
+		{"Goal", "--shout? a? b? c?", "4 questions"},
+	} {
+		if got := greetingFailure(tc.prompt, tc.reply); got != tc.want {
+			t.Errorf("greetingFailure(%q, %q) = %q, want %q", tc.prompt, tc.reply, got, tc.want)
+		}
 	}
 }
 
@@ -291,6 +332,11 @@ func runCoordinator(t *testing.T, root string, c evalCase, raw io.Writer) (strin
 			case "result":
 				if cost = ev.Cost; ev.IsError {
 					t.Fatalf("claude: %s", ev.Result)
+				}
+				if c.card && i == 0 {
+					if f := greetingFailure(turn.say, ev.Result); f != "" {
+						return "turn 1: " + f, cost
+					}
 				}
 				done = true
 			}

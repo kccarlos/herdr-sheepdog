@@ -185,7 +185,7 @@ type Project struct {
 	Wakes              []Wake            `json:"wakes,omitempty"` // held until J12 delivers them
 	PlanReviews        []PlanReview      `json:"plan_reviews,omitempty"`
 	Base               *BaseState        `json:"base,omitempty"`
-	NewGoal            bool              `json:"new_goal,omitempty"`            // J4: owner gave a new goal after a plan existed
+	NewGoal            bool              `json:"new_goal,omitempty"`            // J4: owner gave a new goal after a plan existed, or to a waiting coordinator
 	NewGoalTasks       int               `json:"new_goal_tasks,omitempty"`      // J4: task count when NewGoal was set
 	GoalGen            uint64            `json:"goal_gen,omitempty"`            // J4/J12: persisted goal generation, bumped by Start on a new goal
 	GoalCmdGen         uint64            `json:"goal_cmd_gen,omitempty"`        // J4: GoalGen of the latest qualifying coordinator command

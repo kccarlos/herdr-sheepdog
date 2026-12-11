@@ -35,6 +35,7 @@ struct SheepdogApp: App {
             // next one (ReconnectUITests waits for "Listening").
             store.talkMode = .openMic
             store.defaults.removeObject(forKey: TechnicalEvents.key)
+            store.defaults.removeObject(forKey: FactoryTaskGraphView.filterKey)
             AIConsent(defaults: store.defaults).forget()
             try? FileManager.default.removeItem(at: ConversationCache.standard().directory)
             // The one-time hints are cleared by the view model (all of

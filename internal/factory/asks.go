@@ -218,6 +218,9 @@ func (e *Engine) acceptAskLocked(id string, s *flow.State, role string, ti int, 
 	if role != flow.RoleCoordinator && ask.Gated {
 		return e.refuse(id, "kind_not_allowed", fmt.Sprintf("A %s may open only decision asks, not %q.", role, ask.Kind))
 	}
+	if ask.Kind == flow.KindRule { // it would carry no setting, so its answer would change nothing
+		return e.refuse(id, "kind_not_allowed", fmt.Sprintf("To change a setting, run `%s factory settings propose <name> <value> --why \"<why>\"`; the owner answers its card.", cmp.Or(e.Bin, "sheepdog")))
+	}
 	ask.ID, ask.Project, ask.Folder, ask.AskedBy, ask.RunID = fmt.Sprintf("ask-%s-%d", id, s.Seq+1), id, s.Project.Folder, role, runID
 	if ti >= 0 {
 		ask.Task = s.Tasks[ti].ID
