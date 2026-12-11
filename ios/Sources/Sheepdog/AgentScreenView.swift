@@ -22,15 +22,14 @@ struct AgentScreenView: View {
     var computer: String? = nil
     /// On iPad: the window is a pane in the detail, with its own header.
     var pane: PaneChrome?
-    var coordinator: FactoryCoordinatorWindow?
-    var onCoordinatorAsks: (() -> Void)?
+    var coordinator: FactoryCoordinatorPage?
     @EnvironmentObject private var model: SessionViewModel
     @State private var paneID: String?
 
     var body: some View {
         let remote = computer == model.currentComputerID ? nil : computer
         let current = paneID.flatMap { id in model.flock.all.first { $0.paneID == id } } ?? agent
-        AgentWindowView(agent: current, computer: remote, pane: pane, coordinator: coordinator, onCoordinatorAsks: onCoordinatorAsks) { id in
+        AgentWindowView(agent: current, computer: remote, pane: pane, coordinator: coordinator) { id in
             if let switchTo = pane?.onSwitch { switchTo(id) } else { paneID = id }
         }
         .id("\(remote ?? "")|\(current.paneID)")
@@ -115,8 +114,7 @@ private struct AgentWindowView: View {
     let agent: Agent
     let computer: String?
     let pane: PaneChrome?
-    let coordinator: FactoryCoordinatorWindow?
-    let onCoordinatorAsks: (() -> Void)?
+    let coordinator: FactoryCoordinatorPage?
     let onSwitch: (String) -> Void
 
     @EnvironmentObject private var model: SessionViewModel
@@ -124,7 +122,7 @@ private struct AgentWindowView: View {
     var body: some View {
         let inputs = inputs
         AgentWindowContent(agent: agent, computer: computer, pane: pane, onSwitch: onSwitch, model: model,
-                           inputs: inputs, onCoordinatorAsks: onCoordinatorAsks)
+                           inputs: inputs, coordinatorPage: coordinator)
             .equatable()
             // Opening the window is looking at the agent: what it finished
             // is seen, and so is each turn that ends while it stays open.
@@ -154,7 +152,7 @@ private struct AgentWindowView: View {
                 : [],
             handshake: computer == nil ? model.linkModel.handshake : .idle,
             pane: pane?.key,
-            coordinator: coordinator
+            coordinator: coordinator?.window
         )
     }
 }
@@ -171,11 +169,15 @@ private struct AgentWindowContent: View, Equatable {
     /// For actions only; what the window shows comes from `inputs`.
     let model: SessionViewModel
     let inputs: AgentWindowInputs
-    let onCoordinatorAsks: (() -> Void)?
+    let coordinatorPage: FactoryCoordinatorPage?
 
     static func == (a: Self, b: Self) -> Bool {
         a.agent.paneID == b.agent.paneID && a.computer == b.computer && a.model === b.model && a.inputs == b.inputs
+            && a.boardIsBeside == b.boardIsBeside
     }
+
+    /// Nothing to go back to when the terminal ends.
+    private var boardIsBeside: Bool { coordinatorPage.map { $0.onBoard == nil } ?? false }
 
     @State private var box: LazyWindow
     private var window: AgentWindowController { box.controller }
@@ -184,7 +186,13 @@ private struct AgentWindowContent: View, Equatable {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openAgentWindow) private var openWindow
-    @State private var prompt = ""
+    @State private var ownDraft = FactoryCoordinatorPage.Draft()
+    /// A project's words are its page's, so a reply that comes after this view is gone still clears them.
+    private var draft: FactoryCoordinatorPage.Draft { coordinatorPage?.draft ?? ownDraft }
+    private var prompt: String {
+        get { draft.text }
+        nonmutating set { draft.text = newValue }
+    }
     @State private var showsMoreKeys = false
     @State private var action: AgentWindowAction?
     @State private var confirmTakeover = false
@@ -194,14 +202,14 @@ private struct AgentWindowContent: View, Equatable {
     @FocusState private var promptFocused: Bool
 
     init(agent: Agent, computer: String? = nil, pane: PaneChrome?, onSwitch: @escaping (String) -> Void, model: SessionViewModel,
-         inputs: AgentWindowInputs, onCoordinatorAsks: (() -> Void)?) {
+         inputs: AgentWindowInputs, coordinatorPage: FactoryCoordinatorPage?) {
         self.agent = agent
         self.computer = computer
         self.pane = pane
         self.onSwitch = onSwitch
         self.model = model
         self.inputs = inputs
-        self.onCoordinatorAsks = onCoordinatorAsks
+        self.coordinatorPage = coordinatorPage
         let paneID = agent.paneID
         _box = State(initialValue: LazyWindow { AgentWindowController(paneID: paneID, computer: computer) })
     }
@@ -249,7 +257,7 @@ private struct AgentWindowContent: View, Equatable {
 
     /// Back: the iPhone pops the window; an iPad pane goes away.
     private func leave() {
-        if let pane { pane.onGone() } else { dismiss() }
+        if let pane { pane.onGone() } else if let coordinatorPage { coordinatorPage.onBoard?() } else { dismiss() }
     }
 
     private var content: some View {
@@ -258,10 +266,11 @@ private struct AgentWindowContent: View, Equatable {
                 let endedCoordinator = state.phase == .ended ? coordinator : nil
                 NoticeBar(
                     notice: notice,
-                    text: endedCoordinator?.notRunningState.heading ?? state.noticeText ?? notice.text,
-                    actionTitle: endedCoordinator?.backButtonLabel,
-                    fill: noticeFill
-                ) { act(on: notice) }
+                    text: endedCoordinator?.endedHeading ?? state.noticeText ?? notice.text,
+                    actionTitle: endedCoordinator == nil ? nil : "Board",
+                    fill: noticeFill,
+                    action: endedCoordinator != nil && boardIsBeside ? nil : { act(on: notice) }
+                )
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             terminal
@@ -271,25 +280,6 @@ private struct AgentWindowContent: View, Equatable {
                     .padding(.horizontal, 12)
                     .padding(.top, 8)
                     .id(approval.pending.id)
-            }
-            if let text = coordinator?.askStrip, let onCoordinatorAsks {
-                Button(action: onCoordinatorAsks) {
-                    HStack(spacing: 8) {
-                        Text(text).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 14, weight: .semibold)).accessibilityHidden(true)
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink)
-                    .padding(10).frame(minHeight: 44)
-                    .background(Theme.blocked.opacity(0.12), in: .rect(cornerRadius: 12))
-                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.blocked) }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(text)
-                .accessibilityIdentifier("coordinatorWindow.askStrip")
-                .padding(.horizontal, 12)
-                .layoutPriority(1)
             }
             controls
         }
@@ -497,14 +487,15 @@ private struct AgentWindowContent: View, Equatable {
             } else if state.phase == .ended, !window.hasScreen {
                 // Closed before anything was drawn: say so in the middle,
                 // not over an empty terminal.
-                let off = coordinator?.notRunningState
                 ContentUnavailableView {
-                    Label(off?.heading ?? state.noticeText ?? "This agent closed.", systemImage: "terminal")
+                    Label(coordinator?.endedHeading ?? state.noticeText ?? "This agent closed.", systemImage: "terminal")
                 } description: {
-                    Text(off?.body ?? "Its pane closed, or sheepdog no longer tracks it.")
+                    if coordinator == nil { Text("Its pane closed, or sheepdog no longer tracks it.") }
                 } actions: {
-                    Button(coordinator?.backButtonLabel ?? (pane == nil ? "Back to agents" : "Close")) { leave() }
-                        .accessibilityIdentifier("agentScreen.ended.back")
+                    if !boardIsBeside {
+                        Button(coordinator != nil ? "Board" : (pane == nil ? "Back to agents" : "Close")) { leave() }
+                            .accessibilityIdentifier("agentScreen.ended.back")
+                    }
                 }
                 .background(background)
             }
@@ -542,7 +533,7 @@ private struct AgentWindowContent: View, Equatable {
                     .accessibilityIdentifier("agentScreen.typingHint")
             } else {
                 TerminalComposer(
-                    text: $prompt,
+                    text: Bindable(draft).text,
                     placeholder: state.phase == .observing ? "Take over to type" : (coordinator?.promptPlaceholder ?? "Ask \(name)…"),
                     enabled: window.canOperate,
                     sending: window.sending,
@@ -679,7 +670,7 @@ struct NoticeBar: View {
     let text: String
     var actionTitle: String? = nil
     let fill: Color
-    let action: () -> Void
+    let action: (() -> Void)?
 
     private var symbol: String {
         switch notice {
@@ -720,7 +711,7 @@ struct NoticeBar: View {
     }
 
     @ViewBuilder private var button: some View {
-        if let title = actionTitle ?? notice.action {
+        if let action, let title = actionTitle ?? notice.action {
             Button(title, action: action)
                 .font(.footnote.weight(.semibold))
                 .fixedSize()
@@ -930,16 +921,18 @@ final class AgentWindowController {
     func detach() {
         onEnded = nil
         run(mutate { $0.disappeared() })
+        // So that the window attaches again when the page pushed over it goes away; a shell would start anew.
+        if !isShell { model = nil }
         pushes?.end()
         pushes = nil
     }
 
     func enteredBackground() {
-        run(mutate { $0.enteredBackground() })
+        if model != nil { run(mutate { $0.enteredBackground() }) }  // detached: closed already, and stays so
         hub?.disconnectIfIdle()
     }
 
-    func becameActive() { run(mutate { $0.becameActive() }) }
+    func becameActive() { if model != nil { run(mutate { $0.becameActive() }) } }
 
     func availabilityChanged() {
         guard let model else { return }

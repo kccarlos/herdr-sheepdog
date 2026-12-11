@@ -35,9 +35,7 @@ coordinator…". Two things are added:
 
 **Board.** One scroll: the state and the sentence above; the counts ("2 working · 1 waiting on you · 2 not started ·
 9 of 14 done", zeros left out, the same line as in the Agents list); the goal, 2 lines, a tap shows all; one row of
-buttons, **Graph** (iPhone) · **Settings** · **New goal** · **Stop**; the asks; the tasks. **New goal** is hidden until a plan
-has been applied (no tasks): before that the owner just tells the coordinator, which the engine would not (`engine.go:301`). The
-web and the command line still offer it: a limit. At large text sizes the row wraps.
+buttons, **Graph** (iPhone) · **Settings** · **New goal** · **Stop**; the asks; the tasks. At large text sizes the row wraps.
 Stop confirms, as today. There is no "Tell the factory" box and no Coordinator button.
 
 **No terminal.** The Board takes its place, with the one thing to do on top:
@@ -46,13 +44,14 @@ Stop confirms, as today. There is no "Tell the factory" box and no Coordinator b
 |---|---|
 | Stopped | **Resume** · "Resume goes on with the same goal." A failed check shows under it. |
 | Finished | **Reopen with a new goal**. A finished project with a live agent keeps Stop. |
-| The coordinator is starting or restarting | "The coordinator is starting. This page turns into its terminal." Tasks go on. An alert shows its cause and fix. |
+| The coordinator is starting or restarting | "The coordinator is starting. Its terminal opens on the project's page.", unless an alert says why it cannot start. Tasks go on. |
 | Loading, offline, gone | Today's texts, with **Try again** |
 
-The terminal replaces the Board only if the owner has not opened the Board themselves; going away keeps the words in
-the input. **iPad:** terminal left, Board right, when the pane is 800 pt or wider; else as on iPhone. **VoiceOver:** the
-status line is read first, then Board, then the terminal. **Largest text:** the status line wraps, the terminal keeps its
-own size, the keys stay at xxxLarge, the input scales. **Dark:** `Theme` and `TerminalTheme` only.
+The terminal replaces the Board only if the owner has not opened the Board themselves; the words in the
+input stay until the owner leaves the project's page. **iPad:** terminal left, Board right, when the pane is 800 pt or wider; else as on iPhone. **VoiceOver:** the
+name and Board are read first, then the status line, then the terminal (beside the Board: the name, the status line, the terminal, the Board). **Largest text:** the status line wraps, the terminal keeps its
+own size, the keys stay at xxxLarge, the input scales; on the
+Board the buttons come before the goal. **Dark:** `Theme` and `TerminalTheme` only.
 
 **What the terminal is and is not (checked):**
 

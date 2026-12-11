@@ -523,7 +523,7 @@ struct IPadDetailView: View {
                         guard ui.detail == .factoryProject(computerID: computerID, projectID: projectID) else { return }
                         ui.detailPath = NavigationPath()
                         ui.detail = .allAgents
-                    })
+                    }, dock: AnyView(dock), draft: ui.coordinatorDraft)
                         .id("\(computerID)|\(projectID)")
                 } else {
                     Color.clear.onAppear {
@@ -541,22 +541,38 @@ struct IPadDetailView: View {
         // The question, the coach mark and the capsule float over the
         // detail, which scrolls under them.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if ui.detail.showsCapsule {
-                IPadDock(
-                    menus: menus,
-                    questionArea: questionArea,
-                    showsQuestions: ui.detail == .conversation,
-                    // In portrait the sidebar slides over the detail
-                    // instead of beside it.
-                    sidebarOverlays: portrait && ui.columns != .detailOnly
-                )
+            if showsCapsule {
+                dock
             }
         }
+        // The composer gives way for good: coming back by itself it would
+        // take the keyboard, and words for the terminal would go to Sheepdog.
+        .onChange(of: terminalIsInFront) { if terminalIsInFront { ui.typing = false } }
         // The detail above the keyboard, outside the floating stack: what
         // the questions decide inline or compact against.
         .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { questionArea = $0 }
         .animation(Theme.ease(reduceMotion: reduceMotion), value: model.floatingQuestions.map(\.pending.id))
     }
+
+    private var dock: some View {
+        IPadDock(
+            menus: menus,
+            questionArea: questionArea,
+            showsQuestions: ui.detail == .conversation,
+            // In portrait the sidebar slides over the detail
+            // instead of beside it.
+            sidebarOverlays: portrait && ui.columns != .detailOnly
+        )
+    }
+
+    /// Not over a project's terminal either, which has its own keys.
+    private var showsCapsule: Bool {
+        guard case let .factoryProject(computerID, projectID) = ui.detail else { return ui.detail.showsCapsule }
+        return model.fleet.model(computerID)?.snapshot.coordinatorPane(of: projectID) == nil
+    }
+
+    /// A terminal with its own keys is in front, no page over it.
+    private var terminalIsInFront: Bool { !showsCapsule && ui.detailPath.isEmpty }
 
     /// Show sidebar, when the sidebar is not beside the detail.
     private var leading: AnyView? {

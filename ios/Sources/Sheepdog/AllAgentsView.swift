@@ -80,6 +80,9 @@ struct AllAgentsView: View {
                     }
                 }
                 .frame(maxHeight: .infinity)
+                // Centred in the whole detail, not above the dock: when the
+                // dock's coach mark goes, Show all stays under the finger.
+                .ignoresSafeArea(.container, edges: .bottom)
                 // A container, so Show all keeps its own identifier.
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("allAgents.empty")

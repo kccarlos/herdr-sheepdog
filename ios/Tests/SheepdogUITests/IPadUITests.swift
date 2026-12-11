@@ -117,7 +117,9 @@ final class IPadUITests: XCTestCase {
 
     /// A filter that matches no agent shows its empty state, and its Show
     /// all brings every agent back. The demo is paused, so no agent asks
-    /// a question and Waiting stays empty however slow the Mac is.
+    /// a question and Waiting stays empty however slow the Mac is. Show all
+    /// stays where it is when the first-run coach mark goes: it goes by
+    /// itself after 9 s, and a button that moves then loses the tap.
     func testAllAgentsEmptyFilterShowsAll() throws {
         let app = launchDemo(["-sheepdogDemoPaused"])
         let all = element(app, "sidebar.allAgents")
@@ -131,6 +133,9 @@ final class IPadUITests: XCTestCase {
         shot("all-agents-waiting-empty")
         let showAll = element(app, "allAgents.showAll")
         XCTAssertTrue(showAll.exists)
+        let place = showAll.frame
+        XCTAssertTrue(app.buttons["controls.coachMark"].firstMatch.waitForNonExistence(timeout: 15), "the coach mark goes by itself")
+        XCTAssertEqual(showAll.frame, place, "Show all stays in place when the coach mark goes")
         showAll.tap()
         XCTAssertTrue(element(app, "flock.agent.codex-payments").waitForExistence(timeout: 5), "Show all lists every agent again")
         XCTAssertTrue(element(app, "flock.agent.claude-auth").exists)
@@ -156,6 +161,8 @@ final class IPadUITests: XCTestCase {
         sleep(1)
         let sidebarEdge = element(app, "sidebar.conversation").frame.maxX
         XCTAssertGreaterThanOrEqual(capsule.frame.minX, sidebarEdge, "the capsule moved clear of the sidebar")
+        let title = app.staticTexts.matching(NSPredicate(format: "label == 'Conversation'")).firstMatch
+        XCTAssertEqual(title.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 2, "the sidebar lies over the detail, which keeps the window's width")
         shot("portrait-sidebar")
         agent.tap()
         XCTAssertTrue(element(app, "agentScreen.terminal").waitForExistence(timeout: 10))

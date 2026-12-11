@@ -318,7 +318,7 @@ boards are the Part 3 `Factory…` boards (`FactoryHead`, `FactoryProject`,
 `FactoryBoard`, `FactorySetup`, `FactoryNewProject`, `FactoryModels`, `FactoryStates`).
 Every other string on those boards is a string of the tables above. The app
 uses the web's words with the app's casing for screen titles and section
-labels ("Settings", "Tasks", "Asks for you"); state and stage words stay
+labels ("Settings", "Tasks", "Questions for you"); state and stage words stay
 lowercase.
 
 | Id | Kind | Text | Where and when |
@@ -357,7 +357,11 @@ lowercase.
 | `app.win.back` | button | Back to notes | under either |
 | `app.task.last` | heading | Last decision | the task view: the last coordinator or owner decision and its why |
 | `app.run` | row text | worker · codex · 31 min | one run line under a task: role, CLI, time since it started |
-| `app.np.folders` | label | folders sheepdog knows on Work Mac | the folder list in New project |
+| `app.np.intro` | sentence | An agent, the coordinator, talks it over with you. Then it plans the tasks, and other agents build and review them. | at the top of New project |
+| `app.np.folders` | label | Folder on Work Mac | the folder list in New project |
+| `app.np.goal` | label | What do you want? | the goal field; while it is empty it says "One sentence is enough. The coordinator asks about the rest." |
+| `app.np.start` | button | Start | the one filled button |
+| `app.np.start.off` | hint | Start turns on when a folder is picked. / Start turns on when you say what you want. / Start turns on when no check fails. | under Start, the first that fits |
 | `app.np.known` | mark | already a project: open it to give it a new goal | a folder that is already a project; not pickable |
 | `app.np.none` | empty state | No folders to pick: herdr cannot be reached on Work Mac. Open herdr-app on Work Mac, then try again. | replaces `np.sugg.none`, which tells the reader to type a path |
 | `app.np.empty` | empty state | No folders to pick yet. Open a workspace in herdr on Work Mac, then try again. | GET /api/spaces succeeds with no folders and no existing projects |

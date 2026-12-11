@@ -97,7 +97,11 @@ final class SceneUI {
     var typing = false
 
     // iPad (IPadRootView)
-    var detail: IPadDetail = .conversation
+    var detail: IPadDetail = .conversation {
+        didSet { if detail != oldValue { coordinatorDraft = .init() } }
+    }
+    /// A project's unsent words. A rotation makes the detail anew (`SplitStyle`); they stay.
+    @ObservationIgnored var coordinatorDraft = FactoryCoordinatorPage.Draft()
     var columns: NavigationSplitViewVisibility = .all
     /// What is pushed over the detail: a shell, an agent or a project's page.
     var detailPath = NavigationPath()
@@ -171,7 +175,7 @@ struct FactoryProjectRoute: Hashable {
 
 /// A page pushed from a project's board, in the stack's path, so that clearing the path closes it.
 enum FactoryProjectPage: Hashable {
-    case coordinator, settings, task(FactoryTask)
+    case board, settings, task(FactoryTask)
 }
 
 /// Where an agent's or a shell's window opens.

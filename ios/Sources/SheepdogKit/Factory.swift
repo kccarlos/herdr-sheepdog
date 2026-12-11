@@ -145,6 +145,8 @@ public struct FactoryTask: Decodable, Hashable, Identifiable, Sendable {
     public var runRole: String?
     public var runCLI: String?
     public var runStartedAt: Date?
+    /// When a done task ended; nil from an older daemon.
+    public var endedAt: Date?
     /// The newest decision by the coordinator or the owner on this task.
     public var lastActorDecision: FactoryLogEntry?
 
@@ -158,6 +160,7 @@ public struct FactoryTask: Decodable, Hashable, Identifiable, Sendable {
         case runRole = "run_role"
         case runCLI = "run_cli"
         case runStartedAt = "run_started_at"
+        case endedAt = "ended_at"
         case lastActorDecision = "last_actor_decision"
     }
 }
@@ -498,7 +501,6 @@ extension DaemonClient {
         return try await factoryReply(Reply.self, request: req, what: "the start checks").results
     }
     public func resumeFactory(folder: String, goal: String) async throws { try await startFactory(folder: folder, goal: goal) }
-    public func sayFactory(projectID: String, text: String) async throws { try await factoryPost("/api/factory/projects/\(factoryPathSegment(projectID))/say", ["text": text]) }
     public func stopFactory(projectID: String) async throws { try await factoryPost("/api/factory/projects/stop", ["project": projectID]) }
 
     private func factoryPathSegment(_ id: String) -> String {

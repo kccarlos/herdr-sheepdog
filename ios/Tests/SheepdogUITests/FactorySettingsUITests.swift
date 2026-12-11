@@ -14,7 +14,7 @@ final class FactorySettingsUITests: XCTestCase {
         return app
     }
 
-    static let runningNotes = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":1,"done":2},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"}]"#
+    static let runningNotes = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":1,"done":2},"folder":"~/code/notes"}]"#
     /// A project that goes away while its settings are open takes them with it.
     func testSettingsCloseWhenTheirProjectIsGone() throws {
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))

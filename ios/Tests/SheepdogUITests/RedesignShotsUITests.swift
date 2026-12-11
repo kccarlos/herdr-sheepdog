@@ -210,8 +210,8 @@ final class RedesignShotsUITests: XCTestCase {
     }
 
     /// Factory screens for README and docs/iphone-app.md against `StubDaemon`
-    /// (no live daemon, no network, demo names only): project board with tasks
-    /// and the Tell box, coordinator window with the ask reminder strip,
+    /// (no live daemon, no network, demo names only): the project's
+    /// terminal with a question waiting, its board,
     /// project settings with a read-back ask, and the new-project sheet with
     /// start checks.
     func testFactorySet() throws {
@@ -273,36 +273,31 @@ final class RedesignShotsUITests: XCTestCase {
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)"]
         app.launch()
 
-        // 1. Project board with tasks and the Tell box.
+        // 1. The coordinator's terminal with a question waiting.
         showAgentsPane(app)
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "notes head")
-        XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 15))
+        stub.questionsState = "[\(sampleAsk)]"
+        stub.pendingActionState = sampleAsk
+        stub.emitFactoryChanged(project: "proj-1")
+        let terminal = app.descendants(matching: .any)["agentScreen.terminal"].firstMatch
+        XCTAssertTrue(terminal.waitForExistence(timeout: 15))
+        expectation(for: NSPredicate(format: "value CONTAINS 'notes coordinator'"), evaluatedWith: terminal)
+        waitForExpectations(timeout: 15)
+        XCTAssertFalse(app.descendants(matching: .any)["agentScreen.notice"].exists, "live coordinator window shows no snapshot banner")
+        XCTAssertTrue(app.buttons["1 question for you"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("factory-coordinator")
+
+        // 2. The board.
+        stub.questionsState = "[]"
+        stub.pendingActionState = nil
+        stub.emitFactoryChanged(project: "proj-1")
+        tapWhenTappable(app.buttons["factoryProject.openBoard"].firstMatch, "Board")
         XCTAssertTrue(app.descendants(matching: .any)["factoryProject.task.T7"].waitForExistence(timeout: 10))
         sleep(1)
         shot("factory-board")
 
-        // 2. Coordinator window with the ask reminder strip.
-        stub.questionsState = "[\(sampleAsk)]"
-        stub.pendingActionState = sampleAsk
-        stub.emitFactoryChanged(project: "proj-1")
-        let coordBtn = app.buttons["factoryProject.coordinator"].firstMatch
-        XCTAssertTrue(coordBtn.waitForExistence(timeout: 10))
-        tapWhenTappable(coordBtn, "Coordinator")
-        let terminal = app.descendants(matching: .any)["agentScreen.terminal"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
-        expectation(for: NSPredicate(format: "value CONTAINS 'notes coordinator'"), evaluatedWith: terminal)
-        waitForExpectations(timeout: 15)
-        XCTAssertFalse(app.descendants(matching: .any)["agentScreen.notice"].exists, "live coordinator window shows no snapshot banner")
-        XCTAssertTrue(app.descendants(matching: .any)["coordinatorWindow.askStrip"].waitForExistence(timeout: 10))
-        sleep(1)
-        shot("factory-coordinator")
-
         // 3. Project settings with a read-back confirmation ask.
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 10))
-        stub.questionsState = "[]"
-        stub.pendingActionState = nil
-        stub.emitFactoryChanged(project: "proj-1")
         tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings")
         XCTAssertTrue(app.staticTexts["For this project only. A change is read back to you and saved when you confirm."].waitForExistence(timeout: 10))
         let plusMaxRun = scrollToVisible(app, app.buttons["factorySettings.increment.max_running"].firstMatch)
@@ -317,17 +312,18 @@ final class RedesignShotsUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         showAgentsPane(app)
         let sheet = app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch
         tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
         tapWhenTappable(scrollToVisible(app, app.buttons["~/code/bookmarks, git repository"].firstMatch), "bookmarks folder")
         let goalField = scrollToVisible(app, app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch)
         typeWhenFocused(goalField, "Tag and search saved links")
-        // Dismiss software keyboard before running checks so the full start-checks card is visible.
+        // Dismiss the software keyboard so the failed check is visible.
         app.navigationBars["New project"].firstMatch.tap()
-        tapWhenTappable(scrollToVisible(app, app.buttons["Check this folder"].firstMatch), "Check this folder")
-        XCTAssertTrue(app.staticTexts["1 check failed. Fix it, then check again."].waitForExistence(timeout: 10))
-        _ = scrollToVisible(app, app.buttons["Start the project and its agents"].firstMatch)
+        XCTAssertTrue(app.buttons["Check again"].waitForExistence(timeout: 10))
+        _ = scrollToVisible(app, app.buttons["factoryNewProject.start"].firstMatch)
         sleep(1)
         shot("factory-new-project")
     }

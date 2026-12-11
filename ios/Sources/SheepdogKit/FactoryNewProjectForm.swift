@@ -1,6 +1,7 @@
 import Foundation
 
-/// Pure state and validation for the New factory project sheet (`docs/dev/design/app-factory.md` §8).
+/// What the New project sheet shows: a folder, one sentence, and only what stops Start
+/// (`docs/dev/design/factory-ui.md` §4).
 public struct FactoryNewProjectForm: Equatable, Sendable {
     public struct FolderOption: Identifiable, Equatable, Sendable {
         public let path: String
@@ -16,22 +17,22 @@ public struct FactoryNewProjectForm: Equatable, Sendable {
     }
 
     public static let notGitText = "This folder is not a git repository. Pick another folder, or make it one."
-    public static let goalHint = "What you want built, in your own words. The coordinator turns it into tasks."
+    public static let goalHint = "One sentence is enough. The coordinator asks about the rest."
+    public static let intro =
+        "An agent, the coordinator, talks it over with you. Then it plans the tasks, and other agents build and review them."
     public static let startedMessage = "Started. The coordinator asks you before it plans."
-    public static let firstProjectIntro =
-        "A project is one folder with a git repository and one goal. The coordinator plans the tasks, "
-        + "workers build them, reviewers check them, and you are asked only for decisions."
     public static let checkFailureMessage =
         "Can't run the start checks: sheepdog did not answer in time. Check that sheepdog is running, then check again."
 
     public let folders: [FolderOption]
     public let selectedFolder: String?
-    public let checks: [FactoryStartCheck]?
-    public let showsFirstProjectIntro: Bool
+    /// The failed checks of the picked folder. Warnings do not stop a project, so they are not shown.
+    public let problems: [FactoryStartCheck]
     private let hasGoal: Bool
 
+    /// `checks` are the results so far by folder: a late answer about another folder is never this one's.
     public init(spaces: SpacesView? = nil, heads: [FactoryProjectHead], selectedFolder: String?,
-                goal: String, checks: [FactoryStartCheck]? = nil, computerName _: String = "") {
+                goal: String, checks: [String: [FactoryStartCheck]] = [:]) {
         let existing = Set(heads.compactMap(\.folder).map(Self.normalizePath))
         var seen: Set<String> = []
         let candidates = (spaces?.spaces.map { ($0.path, $0.git) } ?? [])
@@ -43,44 +44,32 @@ public struct FactoryNewProjectForm: Equatable, Sendable {
             return FolderOption(path: clean, git: git, isExistingProject: existing.contains(clean))
         }
         self.selectedFolder = selectedFolder.map(Self.normalizePath)?.nonEmpty
-        self.checks = checks
-        showsFirstProjectIntro = heads.isEmpty
+        problems = (self.selectedFolder.flatMap { checks[$0] } ?? []).filter { $0.status == "fail" }
         hasGoal = !goal.trimmed.isEmpty
     }
 
     private var selected: FolderOption? { selectedFolder.flatMap { path in folders.first { $0.path == path } } }
     public var isEmptyFolders: Bool { folders.isEmpty }
-    public var hasFailedChecks: Bool { checks?.contains { $0.status == "fail" } == true }
-    public var hasPassedChecks: Bool { checks?.isEmpty == false && !hasFailedChecks }
-    public var canCheck: Bool { selected?.isSelectable == true && selected?.git == true }
-    public var canStart: Bool { canCheck && hasGoal && hasPassedChecks }
-    public var checkButtonLabel: String { checks == nil ? "Check this folder" : "Check again" }
+    private var hasFolder: Bool { selected?.isSelectable == true && selected?.git == true }
+    /// The folder to run the start checks in, once there is also something to start.
+    public var folderToCheck: String? { hasFolder && hasGoal ? selectedFolder : nil }
+    /// The daemon checks again at Start, so only a known problem turns it off.
+    public var canStart: Bool { folderToCheck != nil && problems.isEmpty }
     public var notGitMessage: String? {
         selected?.isSelectable == true && selected?.git == false ? Self.notGitText : nil
     }
     public var startHint: String {
-        if hasPassedChecks, !hasGoal {
-            return "Write a goal first."
-        }
-        return canStart
-            ? "Starting runs agents on your model accounts. They use your quota."
+        if !hasFolder { return "Start turns on when a folder is picked." }
+        if !hasGoal { return "Start turns on when you say what you want." }
+        return problems.isEmpty ? "Starting runs agents on your model accounts. They use your quota."
             : "Start turns on when no check fails."
     }
-    public var checksSummary: String? { Self.summarize(checks) }
-
-    public static func summarize(_ checks: [FactoryStartCheck]?) -> String? {
-        guard let checks, !checks.isEmpty else { return nil }
-        let counts = Dictionary(grouping: checks, by: \.status).mapValues(\.count)
-        let failed = counts["fail", default: 0]
-        if failed > 0 {
-            let noun = failed == 1 ? "check failed. Fix it" : "checks failed. Fix them"
-            return "\(failed) \(noun), then check again."
+    public var problemsSummary: String? {
+        switch problems.count {
+        case 0: nil
+        case 1: "1 check failed. Fix it, then check again."
+        case let count: "\(count) checks failed. Fix them, then check again."
         }
-        let warns = counts["warn", default: 0]
-        if warns > 0 {
-            return "\(counts["ok", default: 0]) pass, \(warns) \(warns == 1 ? "warning" : "warnings"). You can start."
-        }
-        return "All \(checks.count) checks pass."
     }
 
     public static func normalizePath(_ path: String) -> String {
