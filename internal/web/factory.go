@@ -37,7 +37,7 @@ type factoryAsker interface {
 type factorySettings interface {
 	SettingRows(project string) ([]flow.SettingRow, error)
 	ProposeSetting(project, name, value, deviceID string) (flow.Ask, error)
-	OwnerProposeSetting(project string, args json.RawMessage) error
+	ProposeSettingFromTerminal(project string, args json.RawMessage) error
 }
 
 // factoryOwner is the optional half of Factory backing ticketed page check/start/stop routes.
@@ -101,7 +101,7 @@ func (s *Server) handleFactory(cmd string) http.HandlerFunc {
 			err = s.deps.Factory.Report(req.Token, cmd, req.Args)
 		case cmd == "setting":
 			if f, ok := s.deps.Factory.(factorySettings); ok {
-				err = f.OwnerProposeSetting(req.Project, req.Args)
+				err = f.ProposeSettingFromTerminal(req.Project, req.Args)
 			} else {
 				err = errors.New("factory is not available")
 			}

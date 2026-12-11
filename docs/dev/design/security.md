@@ -582,7 +582,8 @@ These refuse any non-loopback caller with `403 {"error":"loopback_only"}`:
   `POST /api/devices/reset-pairing`;
 - factory: `POST /api/factory/start`, `POST /api/factory/stop`,
   `POST /api/factory/setting` (only opens a card the owner must answer with
-  proof; from a run's token, the coordinator's only),
+  proof; of the runs' tokens, only the coordinator's is accepted, and a call
+  with no token is logged as `terminal`),
   `POST /api/factory/report` (a run's report, named by the run's
   `SHEEPDOG_RUN_TOKEN`; a start or stop carrying a run's token is refused).
   Every run is the owner's own OS user, so the run token stops mistakes (a

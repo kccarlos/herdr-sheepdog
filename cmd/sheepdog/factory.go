@@ -262,7 +262,16 @@ func runFactorySettings(ctx context.Context, args []string, stdout, stderr io.Wr
 		return 1
 	}
 	for _, r := range resp.Rows {
-		fprintf(stdout, "%s: %s (default %s). %s\n", r.Name, cmp.Or(r.Value, "not set"), cmp.Or(r.Default, "not set"), r.Help)
+		about := "default"
+		if r.Value != r.Default {
+			about += " " + cmp.Or(r.Default, "not set")
+		}
+		if r.Max > 0 {
+			about += ", allowed " + strconv.Itoa(r.Min) + "–" + strconv.Itoa(r.Max)
+		} else if len(r.Allowed) > 0 {
+			about += ", allowed " + strings.TrimPrefix(strings.Join(r.Allowed, ", "), ", ") // "" means the default
+		}
+		fprintf(stdout, "%s: %s (%s). %s\n", r.Name, cmp.Or(r.Value, "not set"), about, r.Help)
 	}
 	return 0
 }
@@ -273,10 +282,10 @@ func runFactorySettingsPropose(ctx context.Context, args []string, stdout, stder
 		return exit
 	}
 	if strings.TrimSpace(why) == "" {
-		printFactoryUsage(stderr)
+		fprintln(stderr, `sheepdog factory settings propose: --why "<why>" is missing: say why the setting should change`)
 		return 2
 	}
-	// A run's token names the project; the owner's terminal has none.
+	// A run's token names the project; another terminal has none.
 	token, project, err := os.Getenv(runTokenEnv), "", error(nil)
 	if token == "" {
 		project, err = factoryProjectID(ctx, "")
@@ -306,8 +315,11 @@ func factoryProjectID(ctx context.Context, target string) (string, error) {
 	gctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	_, id, err := factoryGit().RepoProject(gctx, cmp.Or(target, "."), false)
-	if err == nil && id == "" {
-		err = errors.New("this folder has no factory project; run it in the project's folder, or pass the project")
+	var gitErr *world.GitError
+	if errors.As(err, &gitErr) && gitErr.RPC != nil {
+		err = errors.New("could not find this folder's project, because herdr-core does not answer; start it with: hc server start (or list a project's settings with: sheepdog factory settings <project id>)")
+	} else if err == nil && id == "" {
+		err = errors.New("this folder has no factory project; run it in the project's folder")
 	}
 	return id, err
 }

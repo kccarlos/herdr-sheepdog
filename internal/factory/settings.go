@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/world"
@@ -68,9 +69,10 @@ func (e *Engine) ProposeSetting(project, name, value, deviceID string) (flow.Ask
 	return e.proposeSetting(project, name, value, "engine", map[string]any{"device_id": deviceID}, "")
 }
 
-// OwnerProposeSetting opens a setting's card for a terminal with no run's token.
-func (e *Engine) OwnerProposeSetting(project string, args json.RawMessage) error {
-	return e.proposeSettingReport(project, owner, args)
+// ProposeSettingFromTerminal opens a setting's card for a terminal with no run's
+// token. That is no proof of the owner, so the log says "terminal".
+func (e *Engine) ProposeSettingFromTerminal(project string, args json.RawMessage) error {
+	return e.proposeSettingReport(project, "terminal", args)
 }
 
 func (e *Engine) proposeSettingReport(project, by string, args json.RawMessage) error {
@@ -157,15 +159,22 @@ func (e *Engine) proposeSetting(project, name, value, by string, input map[strin
 			}
 		}
 	}
+	chg := flow.SettingChange{Name: name, Value: after.Value, Was: before[idx].Value}
+	question := flow.RuleQuestion(chg)
+	if utf8.RuneCountInString(question) > flow.MaxAskQuestionLen { // a cut one would hide what Save saves
+		return flow.Ask{}, e.refuse(project, "out_of_range", fmt.Sprintf("%s: this is too long to show in full on the card that confirms it. Make it shorter.", after.Label))
+	}
 	now, cancelled := e.now(), []string(nil)
 	for ai, a := range s.Asks {
 		if a.Status == flow.AskStatusOpen && a.Set != nil && a.Set.Name == name {
+			if *a.Set == chg {
+				return flow.Ask{}, e.refuse(project, "unchanged", fmt.Sprintf("%s %s is already on a card, waiting for the owner's answer.", after.Label, flow.SettingValue(name, cmp.Or(after.Value, "empty"))))
+			}
 			s.Asks[ai], _, _ = flow.StepAsk(a, flow.AskEvent{Kind: flow.EvAskCancel}, now)
 			cancelled = append(cancelled, a.ID)
 		}
 	}
-	chg := flow.SettingChange{Name: name, Value: after.Value, Was: before[idx].Value}
-	ask, row, dec, code, why := e.openEngineAskLocked(project, &s, flow.Ask{Kind: flow.KindRule, Question: flow.RuleQuestion(chg), Options: []string{flow.RuleOptionSave, flow.RuleOptionKeep}, Recommend: flow.RuleOptionSave, AskedBy: "engine", Set: &chg})
+	ask, row, dec, code, why := e.openEngineAskLocked(project, &s, flow.Ask{Kind: flow.KindRule, Question: question, Options: []string{flow.RuleOptionSave, flow.RuleOptionKeep}, Recommend: flow.RuleOptionSave, AskedBy: "engine", Set: &chg})
 	if code != "" {
 		return flow.Ask{}, e.refuse(project, code, why)
 	}

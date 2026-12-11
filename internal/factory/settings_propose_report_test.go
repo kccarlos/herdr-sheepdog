@@ -112,10 +112,10 @@ func TestSettingProposeWhoAndRefusals(t *testing.T) {
 	// The owner's terminal has no run token and names the project; it opens the same card.
 	// Like start and stop it reaches its own method; a report without a token stays refused.
 	raw := json.RawMessage(`{"name":"max_running","value":"3","why":"x"}`)
-	if err := r.eng.OwnerProposeSetting("no-such-project", raw); refusalCode(err) != "not_found" {
+	if err := r.eng.ProposeSettingFromTerminal("no-such-project", raw); refusalCode(err) != "not_found" {
 		t.Errorf("owner CLI unknown project = %v, want not_found", err)
 	}
-	if err := r.eng.OwnerProposeSetting("", raw); refusalCode(err) != "not_found" {
+	if err := r.eng.ProposeSettingFromTerminal("", raw); refusalCode(err) != "not_found" {
 		t.Errorf("no token and no project = %v, want not_found", err)
 	}
 	if err := proposeVia(r, "", good); refusalCode(err) != "invalid_token" {
@@ -130,15 +130,15 @@ func TestSettingProposeWhoAndRefusals(t *testing.T) {
 		t.Fatalf("refused proposals opened asks: %+v", r.state().Asks)
 	}
 	was := r.state().Settings.MaxRunning
-	if err := r.eng.OwnerProposeSetting(r.id, raw); err != nil {
+	if err := r.eng.ProposeSettingFromTerminal(r.id, raw); err != nil {
 		t.Fatalf("owner CLI propose: %v", err)
 	}
 	if asks := r.state().Asks; len(asks) != 1 || asks[0].Set == nil || asks[0].Status != flow.AskStatusOpen || r.state().Settings.MaxRunning != was {
 		t.Fatalf("owner CLI asks = %+v, want one open setting card and nothing saved", asks)
 	}
 	lines := readRawLogLines(t, r.paths.Log(r.id))
-	if l := lines[len(lines)-1]; l.By != "owner" || !strings.Contains(l.Why, "(owner: x)") {
-		t.Errorf("owner CLI log line = %+v, want by=owner and the why", l)
+	if l := lines[len(lines)-1]; l.By != "terminal" || !strings.Contains(l.Why, "(terminal: x)") || logKind(l) != "asked_you" {
+		t.Errorf("terminal's log line = %+v (%s), want by=terminal, the why and asked_you: a run that drops its token looks the same", l, logKind(l))
 	}
 }
 
@@ -154,5 +154,54 @@ func TestAskKindRuleByCoordinatorRefusedNamesNewCommand(t *testing.T) {
 	}
 	if len(r.state().Asks) != 0 {
 		t.Fatalf("refused rule ask opened a card: %+v", r.state().Asks)
+	}
+}
+
+// TestSettingProposeRefusesWhatTheCardCannotShow (review 6-a): a read-back cut
+// at the card's limit would let the owner save a value they never saw. Nothing
+// opens, from any door, and an open card for the setting stays.
+func TestSettingProposeRefusesWhatTheCardCannotShow(t *testing.T) {
+	t.Parallel()
+	r := newAskRig(t)
+	long := strings.Repeat("claude/opus/high, ", 18) + "claude/sonnet/low"
+	if err := proposeVia(r, r.coordTok, map[string]string{"name": "models.worker", "value": "claude/sonnet/low", "why": "x"}); err != nil {
+		t.Fatal(err)
+	}
+	for who, err := range map[string]error{
+		"coordinator": proposeVia(r, r.coordTok, map[string]string{"name": "models.worker", "value": long, "why": "x"}),
+		"app":         func() error { _, err := r.eng.ProposeSetting(r.id, "models.worker", long, "dev-browser-1"); return err }(),
+	} {
+		if refusalCode(err) != "out_of_range" || !strings.Contains(err.Error(), "Worker models") || !strings.Contains(err.Error(), "card") {
+			t.Errorf("%s: too long = %v, want out_of_range naming Worker models and the card", who, err)
+		}
+	}
+	if asks := r.state().Asks; len(asks) != 1 || asks[0].Status != flow.AskStatusOpen || asks[0].Set.Value != "claude/sonnet/low" {
+		t.Fatalf("asks = %+v, want only the first card, still open", asks)
+	}
+}
+
+// TestSettingProposeSameAgainKeepsTheCard (review 6-a): the same proposal again
+// opens no new card and sends no new push, so a looping coordinator cannot
+// take the card from under the owner's finger.
+func TestSettingProposeSameAgainKeepsTheCard(t *testing.T) {
+	t.Parallel()
+	r := newAskRig(t)
+	same := map[string]string{"name": "max_running", "value": "3", "why": "x"}
+	if err := proposeVia(r, r.coordTok, same); err != nil {
+		t.Fatal(err)
+	}
+	if err := proposeVia(r, r.coordTok, same); refusalCode(err) != "unchanged" || !strings.Contains(err.Error(), "waiting") {
+		t.Errorf("same proposal again = %v, want unchanged and that it is waiting", err)
+	}
+	if asks := r.state().Asks; len(asks) != 1 || asks[0].Status != flow.AskStatusOpen {
+		t.Fatalf("asks = %+v, want the one open card", asks)
+	}
+	// Once answered, it can be proposed again.
+	prf, err := r.eng.MintProof(r.state().Asks[0].ID, flow.RuleOptionKeep, ProofInputTap, "dev-browser-1")
+	if err != nil || r.eng.Answer(r.state().Asks[0].ID, flow.RuleOptionKeep, prf) != nil {
+		t.Fatalf("Keep current: mint=%v", err)
+	}
+	if err := proposeVia(r, r.coordTok, same); err != nil {
+		t.Errorf("proposal after the answer = %v, want a new card", err)
 	}
 }

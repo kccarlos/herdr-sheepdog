@@ -36,8 +36,10 @@ func TestFactorySettingsListsEverySetting(t *testing.T) {
 	settingsStub(t, func(w http.ResponseWriter, r *http.Request, _ map[string]any) {
 		path = r.URL.Path
 		_, _ = w.Write([]byte(`{"protocol":1,"rows":[
-			{"name":"max_running","label":"Tasks at once","help":"How many tasks work in parallel.","value":"1","default":"3"},
-			{"name":"review_rounds","label":"Reviews before a merge","help":"How many reviews a change passes.","value":"2","default":"2"}]}`))
+			{"name":"max_running","label":"Tasks at once","help":"How many tasks work in parallel.","value":"1","default":"3","min":1,"max":20},
+			{"name":"review_rounds","label":"Reviews before a merge","help":"How many reviews a change passes.","value":"2","default":"2","min":1,"max":5},
+			{"name":"design_gate","help":"H.","value":"","default":"","allowed":["","owner","review"]},
+			{"name":"models.retro","help":"H.","value":"a/b/low","default":""}]}`))
 	})
 	var out, errBuf bytes.Buffer
 	if code := run(context.Background(), []string{"factory", "settings", "proj-demo"}, &out, &errBuf); code != 0 {
@@ -47,10 +49,11 @@ func TestFactorySettingsListsEverySetting(t *testing.T) {
 		t.Errorf("asked %s, want the project's settings route", path)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 2 {
+	if len(lines) != 4 {
 		t.Fatalf("output has %d lines, want one per setting:\n%s", len(lines), out.String())
 	}
-	for i, want := range [][]string{{"max_running", "1", "3", "How many tasks work in parallel."}, {"review_rounds", "2", "How many reviews a change passes."}} {
+	for i, want := range [][]string{{"max_running", "1", "3", "allowed 1–20", "How many tasks work in parallel."}, {"review_rounds: 2 (default, allowed 1–5). How many reviews a change passes."},
+		{"design_gate: not set (default, allowed owner, review). H."}, {"models.retro: a/b/low (default not set). H."}} {
 		for _, w := range want {
 			if !strings.Contains(lines[i], w) {
 				t.Errorf("line %d %q misses %q", i, lines[i], w)
@@ -93,9 +96,10 @@ func TestFactorySettingsProposeSendsOnlyAProposal(t *testing.T) {
 	if code := run(context.Background(), []string{"factory", "settings", "propose", "max_running", "99", "--why", "x"}, &out, &errBuf); code != 1 || !strings.Contains(errBuf.String(), "allowed 1–8") {
 		t.Errorf("refused propose: code=%d stderr=%q, want 1 and the reason", code, errBuf.String())
 	}
+	errBuf.Reset()
 	n := len(calls)
-	if code := run(context.Background(), []string{"factory", "settings", "propose", "max_running", "3"}, &out, &errBuf); code != 2 || len(calls) != n {
-		t.Errorf("propose without --why: code=%d, sent=%d, want 2 and nothing sent", code, len(calls)-n)
+	if code := run(context.Background(), []string{"factory", "settings", "propose", "max_running", "3"}, &out, &errBuf); code != 2 || len(calls) != n || !strings.HasPrefix(errBuf.String(), "sheepdog factory settings propose: --why") {
+		t.Errorf("propose without --why: code=%d, sent=%d stderr=%q, want 2, nothing sent and that --why is missing", code, len(calls)-n, errBuf.String())
 	}
 }
 
@@ -137,5 +141,27 @@ func TestFactorySettingsFindsTheFoldersProject(t *testing.T) {
 	}
 	if code, errOut := do("propose", "max_running", "2", "--why", "x"); code != 0 || last["project"] != "proj-here" || last["token"] != "" {
 		t.Errorf("owner propose: code=%d stderr=%q sent %v, want project proj-here and no token", code, errOut, last)
+	}
+}
+
+// TestFactorySettingsErrorsInPlainWords (review 6-b): herdr-core down and an
+// unknown project say so, not a socket path or a bare 404.
+func TestFactorySettingsErrorsInPlainWords(t *testing.T) {
+	settingsStub(t, func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":"project not found"}`))
+	})
+	t.Setenv("HC_SOCKET", filepath.Join(t.TempDir(), "none.sock"))
+	t.Setenv("SHEEPDOG_RUN_TOKEN", "")
+	t.Chdir(t.TempDir())
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{{nil, "herdr-core"}, {[]string{"propose", "max_running", "2", "--why", "x"}, "herdr-core"}, {[]string{"proj-none"}, "project not found"}} {
+		var out, errBuf bytes.Buffer
+		code := run(context.Background(), append([]string{"factory", "settings"}, tc.args...), &out, &errBuf)
+		if s := errBuf.String(); code != 1 || !strings.Contains(s, tc.want) || strings.Contains(s, "none.sock") || strings.Contains(s, "404") {
+			t.Errorf("settings %v: code=%d stderr=%q, want 1 and %q in plain words", tc.args, code, s, tc.want)
+		}
 	}
 }
