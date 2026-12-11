@@ -185,4 +185,33 @@ final class FactoryNewProjectUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["codex is not signed in"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch.value as? String, "Build search")
     }
+
+    /// A drag down from the top of the form, as a person puts the keyboard away, used to close the
+    /// sheet and lose the typed goal.
+    func testDragDownToHideKeyboardKeepsTheGoal() throws {
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: "[]"))
+        stub.helloFeatures = ["agent-actions"]
+        let host = try stub.start(); defer { stub.stop() }
+
+        let app = launch(host: host)
+        showAgentsPane(app)
+        XCTAssertTrue(app.descendants(matching: .any)["flock.empty"].waitForExistence(timeout: 15))
+        let sheet = app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch
+        tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
+        let goal = app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch
+        typeWhenFocused(goal, "A notes page with search")
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+
+        sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)),
+                   withVelocity: .default, thenHoldForDuration: 0.1)
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the drag puts the keyboard away")
+        XCTAssertFalse(sheet.waitForNonExistence(timeout: 2), "the drag closed New project")
+        XCTAssertEqual(goal.value as? String, "A notes page with search", "the goal is kept")
+
+        // Cancel still closes it with a goal typed.
+        tapWhenTappable(app.buttons["Cancel"].firstMatch, "Cancel")
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Cancel closes New project")
+    }
 }
