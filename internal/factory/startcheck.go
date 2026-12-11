@@ -108,7 +108,7 @@ func StartChecks(ctx context.Context, opts DoctorOptions) []onboard.Result {
 	}
 	gh := checkStartGH(ctx, o, &r)
 	r.empty = r.view != nil && r.view.DefaultBranchRef.Name == ""
-	out = append(append(out, checkStartCLIs(ctx, o, r, inHC)...), gh, checkStartRemote(ctx, o, r), checkPRWorkflow(ctx, o, r))
+	out = append(append(out, checkStartCLIs(ctx, o, r, inHC)...), gh, checkChecksRead(ctx, o, r), checkStartRemote(ctx, o, r), checkPRWorkflow(ctx, o, r))
 	if gitFailure != nil {
 		return gitFailure
 	}
@@ -261,6 +261,29 @@ func checkStartGH(ctx context.Context, o DoctorOptions, r *startRepo) onboard.Re
 	}
 	r.view = &v
 	return resOK(name, fmt.Sprintf("signed in; push access to %s", r.slug))
+}
+
+// checkChecksRead reads the overall checks state of the base, the least
+// the engine needs to see a PR's CI finish (it reads the check runs too
+// when it can; a fine-grained token cannot be given Checks). A token that
+// cannot read it never sees CI finish, so nothing merges.
+func checkChecksRead(ctx context.Context, o DoctorOptions, r startRepo) onboard.Result {
+	const name, fix = "gh checks read", "give the token read access to Commit statuses and Pull requests (a fine-grained token: Repository permissions, Read-only), or sign in with: gh auth login"
+	if r.view == nil || r.view.DefaultBranchRef.Name == "" {
+		return resSkip(name, "needs the gh check above to pass")
+	}
+	owner, repo, _ := strings.Cut(r.slug, "/")
+	c := o.run(ctx, r.root, "gh", "api", "graphql", "-f", "owner="+owner, "-f", "name="+repo, "-f", "head="+r.view.DefaultBranchRef.Name, "-f", "query="+world.RollupStateQuery)
+	reason := cleanReason(firstNonEmpty(c.Stderr, c.Stdout, errText(c.Err), "no answer"))
+	switch why, unknown := authProbeUnknown(c); {
+	case unknown:
+		return resWarn(name, "checks state of "+r.slug+" "+why, "run: sheepdog factory doctor again")
+	case cmdOK(c):
+		return resOK(name, "gh can read the checks state of "+r.slug)
+	case world.GHDenied(c.Stderr + "\n" + c.Stdout):
+		return resFail(name, "gh cannot read the checks state of "+r.slug+": "+reason, fix)
+	}
+	return resWarn(name, "could not read the checks state of "+r.slug+": "+reason, "run: sheepdog factory doctor again")
 }
 
 func checkStartRemote(ctx context.Context, o DoctorOptions, r startRepo) onboard.Result {

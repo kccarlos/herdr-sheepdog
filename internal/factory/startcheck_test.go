@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory/world"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc/hctest"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
@@ -40,6 +41,9 @@ func (f startFake) run(_ context.Context, _ string, _ []string, argv ...string) 
 
 func out(s string) CommandOutput { return CommandOutput{Stdout: s} }
 
+// rollupKey ends the argv of the checks-state read (gh api graphql).
+var rollupKey = "query=" + world.RollupStateQuery
+
 // runStart serves the workflow given from the remote base (not from disk) and
 // runs StartChecks over the fake, whose good defaults the overrides replace. It
 // returns each result by name.
@@ -61,6 +65,7 @@ func runStart(t *testing.T, workflow string, over startFake) map[string]onboard.
 		"gh repo view o/r --json defaultBranchRef,viewerPermission": out(repoView),
 		"gh api repos/o/r/branches/main/protection":                 {Exit: 1, Stderr: "HTTP 404: Branch not protected"},
 		"gh api repos/o/r/rules/branches/main":                      out("[]"),
+		rollupKey:                                                   out(`{"data":{"repository":{"object":{"statusCheckRollup":null}}}}`),
 		"fetch --prune origin":                                      out(""),
 	}
 	if workflow == "" {
@@ -97,6 +102,11 @@ func TestStartChecksStatuses(t *testing.T) {
 		{"gh ok", goodWorkflow, nil, "gh push access", onboard.OK},
 		{"gh no access", goodWorkflow, startFake{"viewerPermission": out(`{"defaultBranchRef":{"name":"main"},"viewerPermission":"READ"}`)}, "gh push access", onboard.Fail},
 		{"gh cannot see repo", goodWorkflow, startFake{"viewerPermission": {Exit: 1, Stderr: "Could not resolve"}}, "gh push access", onboard.Fail},
+		{"checks readable", goodWorkflow, nil, "gh checks read", onboard.OK},
+		{"check runs denied, checks state readable", goodWorkflow, startFake{"/check-runs?per_page=1": {Exit: 1, Stderr: "gh: Resource not accessible by personal access token (HTTP 403)"}}, "gh checks read", onboard.OK},
+		{"checks state denied to the token", goodWorkflow, startFake{rollupKey: {Exit: 1, Stderr: "gh: Resource not accessible by personal access token"}}, "gh checks read", onboard.Fail},
+		{"checks state unreadable for another reason", goodWorkflow, startFake{rollupKey: {Exit: 1, Stderr: "HTTP 502: Bad Gateway"}}, "gh checks read", onboard.Warn},
+		{"checks state rate limited", goodWorkflow, startFake{rollupKey: {Exit: 1, Stderr: "gh: API rate limit exceeded for user (HTTP 403)"}}, "gh checks read", onboard.Warn},
 		{"remote ok", goodWorkflow, nil, "github remote", onboard.OK},
 		{"remote none", goodWorkflow, startFake{"remote get-url --all origin": {Exit: 2}}, "github remote", onboard.Fail},
 		{"base differs from default", goodWorkflow, startFake{"refs/remotes/origin/HEAD": out("origin/dev")}, "github remote", onboard.Fail},
@@ -173,6 +183,9 @@ func TestStartChecksStatuses(t *testing.T) {
 			if r.Status != onboard.OK && r.Status != onboard.Skip && r.Fix == "" {
 				t.Errorf("%s has no fix: %+v", c.check, r)
 			}
+			if c.check == "gh checks read" && r.Status == onboard.Fail && (!strings.Contains(r.Fix, "Commit statuses") || strings.Contains(r.Fix, "Checks:")) {
+				t.Errorf("%s fix = %q, want a permission a fine-grained token can have (Commit statuses), never Checks", c.check, r.Fix)
+			}
 		})
 	}
 }
@@ -181,7 +194,7 @@ func TestStartChecksStatuses(t *testing.T) {
 // reports both failures, each with its own fix, and still checks the rest.
 func TestStartChecksNoPRWorkflowGivesEveryFix(t *testing.T) {
 	res := runStart(t, "", startFake{"claude auth status --json": out(`{"loggedIn":false}`)})
-	if !onboard.Failed([]onboard.Result{res["pr workflow"], res["start claude"]}) || len(res) != 7 {
+	if !onboard.Failed([]onboard.Result{res["pr workflow"], res["start claude"]}) || len(res) != 8 {
 		t.Fatalf("results = %+v", res)
 	}
 	for _, n := range []string{"pr workflow", "start claude"} {

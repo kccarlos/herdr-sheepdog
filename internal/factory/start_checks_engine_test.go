@@ -37,6 +37,7 @@ func makeStartCheckFake(repo string, over startFake) startFake {
 		"gh repo view o/r --json defaultBranchRef,viewerPermission": out(repoView),
 		"gh api repos/o/r/branches/main/protection":                 {Exit: 1, Stderr: "HTTP 404: Branch not protected"},
 		"gh api repos/o/r/rules/branches/main":                      out("[]"),
+		rollupKey:                                                   out(`{"data":{"repository":{"object":{"statusCheckRollup":null}}}}`),
 		"fetch --prune origin":                                      out(""),
 	}
 	for k, v := range over {

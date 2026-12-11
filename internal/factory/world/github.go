@@ -378,6 +378,12 @@ func escapeRef(ref string) string {
 
 var ghDenied = regexp.MustCompile(`(?i)\bHTTP(?:/\d(?:\.\d)?)? 403\b|Resource not accessible`)
 
+// GHDenied reports whether gh's output says the token was refused (403),
+// not rate limited or unreachable.
+func GHDenied(output string) bool {
+	return ghDenied.MatchString(output) && !ghOutage.MatchString(output)
+}
+
 func ghPermissionDenied(err error) bool {
 	var child *GitError
 	return gitExit(err, 1) && errors.As(err, &child) && child.command == "gh" &&
