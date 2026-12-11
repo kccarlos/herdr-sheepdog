@@ -126,11 +126,11 @@ final class FactoryGraphScrollView: UIScrollView, UIScrollViewDelegate {
 
     /// Scrolls, but never past the graph's edges.
     private func move(to point: CGPoint) {
-        func inside(_ value: CGFloat, _ inset: CGFloat, _ content: CGFloat, _ view: CGFloat) -> CGFloat {
-            max(-inset, min(value, content + inset - view))
+        func inside(_ value: CGFloat, _ start: CGFloat, _ end: CGFloat, _ content: CGFloat, _ view: CGFloat) -> CGFloat {
+            max(-start, min(value, content + end - view))
         }
-        contentOffset = CGPoint(x: inside(point.x, contentInset.left, contentSize.width, bounds.width),
-                                y: inside(point.y, contentInset.top, contentSize.height, bounds.height))
+        contentOffset = CGPoint(x: inside(point.x, contentInset.left, contentInset.right, contentSize.width, bounds.width),
+                                y: inside(point.y, contentInset.top, contentInset.bottom, contentSize.height, bounds.height))
     }
 
     /// A graph smaller than the window stays in the middle.
