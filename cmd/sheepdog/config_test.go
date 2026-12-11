@@ -82,6 +82,28 @@ func TestConfigShowRedactsSecrets(t *testing.T) {
 	}
 }
 
+// TestConfigShowCountsEnvFileKeys: the keys sheepdog setup saves live in
+// the env file; config show loads it as doctor does, so it counts them
+// instead of printing gemini.api_keys=0 while doctor says the key is ok.
+func TestConfigShowCountsEnvFileKeys(t *testing.T) {
+	noKeys(t)
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	if err := os.WriteFile(envPath, []byte("GEMINI_API_KEY=AIzaNotARealKeyJustForTesting\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Unsetenv("GEMINI_API_KEY")
+	t.Cleanup(func() { _ = os.Unsetenv("GEMINI_API_KEY") })
+	var stdout, stderr bytes.Buffer
+	if code := run(context.Background(), []string{"config", "show", "--config", filepath.Join(dir, "config.toml"), "--env-file", envPath}, &stdout, &stderr); code != 0 {
+		t.Fatalf("show: code=%d stderr=%s", code, stderr.String())
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "gemini.api_keys=1") || strings.Contains(out, "NotARealKey") {
+		t.Errorf("config show: %s", out)
+	}
+}
+
 func TestConfigUsageAndErrors(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := run(context.Background(), []string{"config"}, &out, &errb); code != 2 {

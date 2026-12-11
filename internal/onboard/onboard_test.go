@@ -179,11 +179,16 @@ func TestCheckPort(t *testing.T) {
 }
 
 func TestCheckBindPushVoice(t *testing.T) {
-	if r := CheckBind(config.Web{Bind: "127.0.0.1"}); r.Status != OK || !strings.Contains(r.Detail, "this machine only") {
+	if r := CheckBind(config.Web{Bind: "127.0.0.1"}, 0); r.Status != OK || !strings.Contains(r.Detail, "this machine only") {
 		t.Errorf("loopback = %+v", r)
 	}
-	if r := CheckBind(config.Web{Bind: "0.0.0.0"}); r.Status != OK || !strings.Contains(r.Detail, "paired devices") {
+	if r := CheckBind(config.Web{Bind: "0.0.0.0"}, 3); r.Status != OK || !strings.Contains(r.Detail, "paired devices") {
 		t.Errorf("0.0.0.0 = %+v", r)
+	}
+	// Phones paired over the network and the daemon on loopback: they
+	// cannot connect, so doctor warns and names the command that fixes it.
+	if r := CheckBind(config.Web{Bind: "127.0.0.1"}, 2); r.Status != Warn || !strings.Contains(r.Detail, "2 device(s)") || !strings.Contains(r.Command, "--phone-access on") {
+		t.Errorf("loopback with remote devices = %+v", r)
 	}
 
 	ctx := context.Background()
@@ -434,5 +439,56 @@ func TestCheckHerdrFollowsBackend(t *testing.T) {
 		if name, socket := HerdrTarget(tc.h); name != tc.name || socket != tc.socket {
 			t.Errorf("HerdrTarget(%+v) = %s %s, want %s %s", tc.h, name, socket, tc.name, tc.socket)
 		}
+	}
+}
+
+// TestRemoteDevices counts only devices that are not revoked and last came
+// in over Tailscale or the LAN; a browser on this machine does not count.
+func TestRemoteDevices(t *testing.T) {
+	dir := t.TempDir()
+	if n := RemoteDevices(dir); n != 0 {
+		t.Fatalf("no file = %d", n)
+	}
+	list := `[
+	 {"id":"a","last_network":"tailscale"},
+	 {"id":"b","last_network":"lan"},
+	 {"id":"c","last_network":"loopback"},
+	 {"id":"d","last_network":"tailscale","revoked":"2026-01-01T00:00:00Z"},
+	 {"id":"e"}
+	]`
+	if err := os.WriteFile(filepath.Join(dir, "devices.json"), []byte(list), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if n := RemoteDevices(dir); n != 2 {
+		t.Errorf("RemoteDevices = %d, want 2", n)
+	}
+}
+
+// TestLinkCauses: a set but rejected key makes the orchestrator fail as
+// caused by the key; a pool with one good key leaves the voice ok; with
+// openai set up the voice only warns.
+func TestLinkCauses(t *testing.T) {
+	cfg := config.Default()
+	cfg.Brain.Enabled = true
+	cfg.Brain.Provider = brain.ProviderDeepSeek
+	cfg.Voice.Provider = "gemini"
+	cfg.Gemini.Backend = "aistudio"
+	rs := linkCauses(cfg, []Result{
+		{Name: "gemini key 1/2", Status: Fail},
+		{Name: "gemini key 2/2", Status: OK},
+		{Name: "deepseek key", Status: Fail},
+		{Name: "orchestrator", Status: OK},
+		{Name: "voice", Status: OK},
+	})
+	if r := rs[3]; r.Status != Fail || r.CausedBy != "deepseek key" {
+		t.Errorf("orchestrator = %+v", r)
+	}
+	if r := rs[4]; r.Status != OK {
+		t.Errorf("voice with one good key = %+v", r)
+	}
+	cfg.Voice.OpenAI.APIKey = "set"
+	rs = linkCauses(cfg, []Result{{Name: "gemini key", Status: Fail}, {Name: "voice", Status: OK}})
+	if r := rs[1]; r.Status != Warn || r.CausedBy != "gemini key" || !strings.Contains(r.Line(), "fix gemini key first") {
+		t.Errorf("voice with openai = %+v", r)
 	}
 }

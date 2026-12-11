@@ -510,6 +510,27 @@ func TestFlowLegacyFlagsStillWork(t *testing.T) {
 	if r.code != 0 || r.env["MY_API_KEY"] != "sk-flow-mine" || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "mine" || !strings.Contains(r.cfg, `api_key_env = "MY_API_KEY"`) {
 		t.Fatalf("code %d\n%s\n%s", r.code, r.out, r.cfg)
 	}
+	// --skip-validate saved the keys unchecked: the run says so for each
+	// and names doctor, so a wrong key is not first found on the phone.
+	for _, env := range []string{"GEMINI_API_KEY", "MY_API_KEY"} {
+		if !strings.Contains(r.out, env+" saved without checking it") {
+			t.Errorf("no unchecked warning for %s:\n%s", env, r.out)
+		}
+	}
+	if !strings.Contains(r.out, "run sheepdog doctor") {
+		t.Errorf("no doctor pointer:\n%s", r.out)
+	}
+}
+
+// Non-interactive with a key missing: the error names the command the
+// person runs to type it, since an agent cannot type a key for them.
+func TestFlowMissingKeyNamesKeysSet(t *testing.T) {
+	fakeFlowAPI(t)
+	noOnboardKeys(t)
+	r := runFlow(t, "", "--non-interactive", "--orchestrator", "deepseek")
+	if r.code == 0 || !strings.Contains(r.out, "sheepdog keys set") {
+		t.Errorf("code %d\n%s", r.code, r.out)
+	}
 }
 
 // The state the page loads names the same cards and summary the terminal

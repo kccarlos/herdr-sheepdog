@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -225,5 +226,84 @@ func TestDoctorCommand(t *testing.T) {
 	}
 	if strings.Contains(s, initGeminiKey) {
 		t.Error("the key was printed")
+	}
+}
+
+// doctor --json gives an agent the same checks as fields: a rejected key
+// names `sheepdog keys set gemini` and is marked for the person, and the
+// voice check, which only looks at whether a key is set, fails as caused
+// by the key instead of saying ok.
+func TestDoctorJSON(t *testing.T) {
+	fakeKeyAPI(t)
+	noOnboardKeys(t)
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	if err := os.WriteFile(envPath, []byte("GEMINI_API_KEY=AIza-wrong\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Unsetenv("GEMINI_API_KEY")
+	t.Cleanup(func() { _ = os.Unsetenv("GEMINI_API_KEY") })
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := l.Addr().(*net.TCPAddr).Port
+	_ = l.Close()
+	cfgPath := filepath.Join(dir, "config.toml")
+	body := "[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = " + strconv.Itoa(port) + "\n"
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	code := runDoctor(context.Background(), []string{"--json", "--config", cfgPath, "--env-file", envPath}, &out, &errOut)
+	if code != 1 {
+		t.Errorf("code = %d", code)
+	}
+	var rep onboard.JSONReport
+	if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out.String())
+	}
+	if rep.OK {
+		t.Error("ok = true with failed checks")
+	}
+	got := map[string]onboard.JSONCheck{}
+	for _, c := range rep.Checks {
+		got[c.Name] = c
+	}
+	if c := got["gemini key"]; c.Status != "fail" || c.Command != "sheepdog keys set gemini" || !c.Person {
+		t.Errorf("gemini key = %+v", c)
+	}
+	if c := got["voice"]; c.Status != "fail" || c.CausedBy != "gemini key" {
+		t.Errorf("voice = %+v", c)
+	}
+	if c := got["config"]; c.Status != "ok" {
+		t.Errorf("config = %+v", c)
+	}
+	if strings.Contains(out.String(), "AIza-wrong") {
+		t.Error("the key was printed")
+	}
+
+	// A config that does not load is still one JSON object, ok false.
+	bad := filepath.Join(dir, "bad.toml")
+	if err := os.WriteFile(bad, []byte("[web\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if code := runDoctor(context.Background(), []string{"--json", "--config", bad, "--env-file", envPath}, &out, &errOut); code != 1 {
+		t.Errorf("bad config code = %d", code)
+	}
+	if err := json.Unmarshal(out.Bytes(), &rep); err != nil || rep.OK || len(rep.Checks) != 1 || rep.Checks[0].Name != "config" {
+		t.Errorf("bad config report %+v (%v)", rep, err)
+	}
+}
+
+// Run where nobody can answer (an agent's shell, a pipe), the questions
+// end at once with what to do instead, and nothing is saved.
+func TestInitWithoutATerminalSaysWhatToDo(t *testing.T) {
+	noOnboardKeys(t)
+	dir := t.TempDir()
+	code, out := runInitTest(t, "", "--config", filepath.Join(dir, "config.toml"))
+	if code == 0 || !strings.Contains(out, "no terminal to ask in") || !strings.Contains(out, "sheepdog setup --non-interactive") {
+		t.Errorf("code %d\n%s", code, out)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Errorf("files written: %v", entries)
 	}
 }

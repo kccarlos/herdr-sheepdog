@@ -42,12 +42,17 @@ func initAskKey(ctx context.Context, k initKey, existing map[string]string, in *
 			if k.optional {
 				return "", nil
 			}
+			if cmd := onboard.KeysSetCommand(k.env); cmd != "" {
+				return "", fmt.Errorf("%s: not set in the environment or the env file — fix: the person runs %s in their own terminal, then this again", k.env, cmd)
+			}
 			return "", fmt.Errorf("%s: not set in the environment or %s", k.env, "the env file")
 		}
-		if !skip {
-			if r := k.check(ctx, v); r.Status == onboard.Fail {
-				return "", fmt.Errorf("%s: %s — fix: %s", k.env, r.Detail, r.Fix)
-			}
+		if skip {
+			// Saved without a live check: say so, so a wrong key is not
+			// found only when the phone cannot talk.
+			fprintf(out, "  %s saved without checking it (--skip-validate): run sheepdog doctor to check it\n", k.env)
+		} else if r := k.check(ctx, v); r.Status == onboard.Fail {
+			return "", fmt.Errorf("%s: %s — fix: %s", k.env, r.Detail, r.Fix)
 		}
 		return v, nil
 	}

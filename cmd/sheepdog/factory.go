@@ -61,7 +61,7 @@ func printFactoryUsage(w io.Writer) {
 	fprintln(w, "           inside herdr-core, gh login and matching origin fetch and push URLs, and")
 	fprintln(w, "           codexbar. Exit 1 on FAIL.")
 	fprintln(w, "Agent? Run: sheepdog factory --skill")
-	fprintln(w, "flags: --goal TEXT, --max-running N, --proof OUTCOME=CMD, --artifact OUTCOME=PATH, --touched TEXT, --skipped TEXT, --reject WHY, --nothing-to-change, --code CODE, --head SHA, --self-check-misses N, --deletable TEXT, --class TEXT, --not-run TEXT, --cause CAUSE, --worker-change TEXT, --worker-change-kind KIND, --coordinator-change TEXT, --coordinator-change-kind KIND, --findings PATH, --why TEXT, --child JSON, --kind KIND, --task ID, --option TEXT, --recommend TEXT, --folder PATH, --config PATH, --hc-socket PATH, --no-canary")
+	fprintln(w, "flags: --goal TEXT, --max-running N, --proof OUTCOME=CMD, --artifact OUTCOME=PATH, --touched TEXT, --skipped TEXT, --reject WHY, --nothing-to-change, --code CODE, --head SHA, --self-check-misses N, --deletable TEXT, --class TEXT, --not-run TEXT, --cause CAUSE, --worker-change TEXT, --worker-change-kind KIND, --coordinator-change TEXT, --coordinator-change-kind KIND, --findings PATH, --why TEXT, --child JSON, --kind KIND, --task ID, --option TEXT, --recommend TEXT, --folder PATH, --config PATH, --hc-socket PATH, --no-canary, --json (factory doctor)")
 }
 
 // runFactory dispatches the `sheepdog factory` command group.
@@ -833,6 +833,7 @@ func runFactoryDoctor(ctx context.Context, args []string, stdout, stderr io.Writ
 	configPath := fs.String("config", "", "config file")
 	hcSocket := fs.String("hc-socket", "", "herdr-core socket")
 	noCanary := fs.Bool("no-canary", false, "skip agent CLI canary start")
+	asJSON := fs.Bool("json", false, "checks as JSON")
 	if err := fs.Parse(reorderFactoryArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -854,8 +855,7 @@ func runFactoryDoctor(ctx context.Context, args []string, stdout, stderr io.Writ
 
 	socket, dataDir, badCfg := resolveFactoryConfig(*hcSocket, *configPath, home)
 	if badCfg != nil {
-		fprintln(stdout, badCfg.Line())
-		return 1
+		return printDoctor(stdout, []onboard.Result{*badCfg}, *asJSON)
 	}
 
 	results := factoryDoctorRunner(ctx, factory.DoctorOptions{
@@ -865,13 +865,7 @@ func runFactoryDoctor(ctx context.Context, args []string, stdout, stderr io.Writ
 		Home:     home,
 		DataDir:  dataDir,
 	})
-	for _, r := range results {
-		fprintln(stdout, r.Line())
-	}
-	if onboard.Failed(results) {
-		return 1
-	}
-	return 0
+	return printDoctor(stdout, results, *asJSON)
 }
 
 // reorderFactoryArgs allows flags to follow positional arguments (e.g.

@@ -67,6 +67,22 @@ func TestFactoryCommandCLI(t *testing.T) {
 		}
 	})
 
+	t.Run("doctor --json", func(t *testing.T) {
+		stubResults = []onboard.Result{
+			{Name: "herdr-core", Status: onboard.OK, Detail: "hc on PATH"},
+			{Name: "gh", Status: onboard.Fail, Detail: "not signed in", Fix: "run gh auth login", Command: "gh auth login", Person: true},
+		}
+		var out, errBuf bytes.Buffer
+		code := run(context.Background(), []string{"factory", "doctor", "--no-canary", filepath.Join(home, "repo"), "--json"}, &out, &errBuf)
+		if code != 1 {
+			t.Fatalf("code = %d, stderr = %s", code, errBuf.String())
+		}
+		var rep onboard.JSONReport
+		if err := json.Unmarshal(out.Bytes(), &rep); err != nil || rep.OK || len(rep.Checks) != 2 || rep.Checks[1].Command != "gh auth login" || !rep.Checks[1].Person {
+			t.Errorf("report %+v (%v)\n%s", rep, err, out.String())
+		}
+	})
+
 	t.Run("doctor passes options and exits 0 on warn/ok", func(t *testing.T) {
 		stubResults = []onboard.Result{
 			{Name: "herdr-core", Status: onboard.OK, Detail: "hc on PATH"},

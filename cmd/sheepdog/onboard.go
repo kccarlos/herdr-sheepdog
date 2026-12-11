@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -43,6 +44,10 @@ func printDoctorUsage(w io.Writer) {
 	fprintln(w, "  --config PATH     config file (default ~/.config/sheepdog/config.toml)")
 	fprintln(w, "  --env-file PATH   env file (default ./.env, else ~/.config/sheepdog/.env, as serve)")
 	fprintln(w, "  --no-probe        skip the tool-calling probe (no tokens spent)")
+	fprintln(w, "  --json            print the checks as JSON for an agent: name, status")
+	fprintln(w, "                    (ok, warn, fail, skip), detail, fix, the command that")
+	fprintln(w, "                    fixes it, whether only a person can (a key, a sign-in), and")
+	fprintln(w, "                    which failed check caused it. Same exit code")
 	fprintln(w, "  --report          print a diagnostic bundle for a bug report instead: versions,")
 	fprintln(w, "                    OS, config, doctor, status and the last log lines, with every")
 	fprintln(w, "                    secret, key and token redacted")
@@ -61,6 +66,7 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	report := fs.Bool("report", false, "diagnostic bundle")
 	out := fs.String("out", "", "report file")
 	lines := fs.Int("lines", 200, "log lines in the report")
+	asJSON := fs.Bool("json", false, "checks as JSON")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -95,29 +101,46 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		fprintf(stdout, "wrote %s: review it, then paste it into a GitHub issue (https://github.com/%s/issues/new)\n", *out, releaseRepo)
 		return 0
 	}
+	results := []onboard.Result{}
 	if err != nil {
-		fprintf(stdout, "%s\n", onboard.Result{Name: "config", Status: onboard.Fail, Detail: err.Error(), Fix: "fix the file, or move it away and run sheepdog init"}.Line())
-		return 1
+		results = append(results, onboard.Result{Name: "config", Status: onboard.Fail, Detail: err.Error(), Fix: "fix the file, or move it away and run sheepdog init"})
+		return printDoctor(stdout, results, *asJSON)
 	}
 	src := cfgPath
 	if _, err := os.Stat(cfgPath); err != nil {
 		src = "defaults (no " + cfgPath + ")"
 	}
-	fprintln(stdout, onboard.Result{Name: "config", Status: onboard.OK, Detail: "loaded " + src}.Line())
+	results = append(results, onboard.Result{Name: "config", Status: onboard.OK, Detail: "loaded " + src})
 	probe := onboard.SystemProbe()
 	environment := onboard.Detect(cfg, probe, herdrsheepdog.Panel, herdrsheepdog.Layout)
 	svcInstalled, svcPATH := installedServicePATH()
-	results := onboard.Doctor(ctx, cfg, onboard.DoctorOptions{
+	results = append(results, onboard.Doctor(ctx, cfg, onboard.DoctorOptions{
 		Endpoints: onboardEndpoints(), Probe: !*noProbe, ConfigPath: cfgPath, EnvPath: envPath,
 		Environment: &environment, Home: probe.Home, TailscaleFunnel: onboardTailscaleFunnel(),
 		HerdrAppHomeEnv: os.Getenv("HERDR_APP_HOME"), HCSessionEnv: os.Getenv("HC_SESSION"),
 		ServiceInstalled: svcInstalled, ServicePATH: svcPATH,
-	})
+		RemoteDevices: onboard.RemoteDevices(cfg.DataDir),
+	})...)
 	if r, ok := envLocationCheck(cfg.DataDir, envPath); ok {
 		results = append(results, r)
 	}
-	for _, r := range results {
-		fprintln(stdout, r.Line())
+	return printDoctor(stdout, results, *asJSON)
+}
+
+// printDoctor prints doctor's results, one line each or as JSON, and
+// returns the exit code: 1 when any check failed.
+func printDoctor(stdout io.Writer, results []onboard.Result, asJSON bool) int {
+	if asJSON {
+		b, err := json.MarshalIndent(onboard.Report(results), "", "  ")
+		if err != nil {
+			fprintf(stdout, "{\"ok\": false}\n")
+			return 1
+		}
+		fprintln(stdout, string(b))
+	} else {
+		for _, r := range results {
+			fprintln(stdout, r.Line())
+		}
 	}
 	if onboard.Failed(results) {
 		return 1
@@ -184,6 +207,9 @@ func (p *prompter) line() (string, error) {
 	s, err := p.r.ReadString('\n')
 	if err != nil && (!errors.Is(err, io.EOF) || s == "") {
 		if errors.Is(err, io.EOF) {
+			if p.tty == nil {
+				return "", errors.New("input ended: no terminal to ask in. Run this in your own terminal, or ask nothing with sheepdog setup --non-interactive (see --help)")
+			}
 			return "", errors.New("input ended")
 		}
 		return "", err

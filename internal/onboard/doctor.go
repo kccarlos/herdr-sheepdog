@@ -39,6 +39,10 @@ type DoctorOptions struct {
 	// unit when present.
 	ServiceInstalled bool
 	ServicePATH      string
+	// RemoteDevices is the number of paired devices that reach the daemon
+	// over the network (RemoteDevices(cfg.DataDir)); with the daemon on
+	// loopback the bind check warns that they cannot connect.
+	RemoteDevices int
 }
 
 // Doctor runs every check on the effective config, in a fixed order.
@@ -89,7 +93,13 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 			if cfg.Brain.Provider == c.Name {
 				st = Fail
 			}
-			out = append(out, Result{Name: c.Name + " key", Status: st, Detail: c.APIKeyEnv + " is not set", Fix: "put the key in " + c.APIKeyEnv + " (sheepdog setup writes it)"})
+			r := Result{Name: c.Name + " key", Status: st, Detail: c.APIKeyEnv + " is not set"}
+			if st == Fail {
+				r = keyFix(r, c.APIKeyEnv, consoleOf(c.Name, c.BaseURL))
+			} else {
+				r.Fix = "put the key in " + c.APIKeyEnv + " (sheepdog setup writes it)"
+			}
+			out = append(out, r)
 			continue
 		}
 		out = append(out, CheckCompat(ctx, o.Endpoints, Compat{Name: c.Name, BaseURL: c.BaseURL, APIKey: c.APIKey, KeyEnv: c.APIKeyEnv, NoKey: c.KeyOptional(), Model: c.Model}, o.Probe)...)
@@ -98,7 +108,7 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	out = append(out, CheckOpenAIVoiceKey(ctx, o.Endpoints, cfg.Voice.OpenAI.APIKey))
 	out = append(out, CheckVoice(cfg))
 	out = append(out, CheckPort(ctx, o.PortClient, cfg.Web.Bind, cfg.Web.Port))
-	out = append(out, CheckBind(cfg.Web))
+	out = append(out, CheckBind(cfg.Web, o.RemoteDevices))
 	if o.TailscaleFunnel != nil {
 		if active, err := o.TailscaleFunnel(ctx, cfg.Web.Port); err == nil && active {
 			out = append(out, Result{
@@ -116,6 +126,68 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	}
 	if o.EnvPath != "" {
 		out = append(out, CheckSecretFile("env file", o.EnvPath))
+	}
+	return linkCauses(cfg, out)
+}
+
+// linkCauses marks the checks that only fail because another one did.
+// The voice and orchestrator checks look at whether a key is set; when the
+// key is set but its own check failed, they would say ok while the daemon
+// cannot use it. They then fail too and name the check to fix first, so a
+// reader (a person or an agent) fixes the cause and not the symptom.
+func linkCauses(cfg config.Config, out []Result) []Result {
+	// keyFailed reports whether every check named name (or "name i/n")
+	// failed, and the name of the first one.
+	keyFailed := func(name string) (string, bool) {
+		first, failed, any := "", true, false
+		for _, r := range out {
+			if r.Name != name && !strings.HasPrefix(r.Name, name+" ") {
+				continue
+			}
+			any = true
+			if r.Status != Fail {
+				failed = false
+			} else if first == "" {
+				first = r.Name
+			}
+		}
+		return first, any && failed
+	}
+	for i, r := range out {
+		if r.Status == Fail || r.Status == Skip {
+			continue
+		}
+		switch r.Name {
+		case "voice":
+			if cfg.Voice.Provider != "gemini" || cfg.Gemini.Backend == "vertex" {
+				continue
+			}
+			cause, bad := keyFailed("gemini key")
+			if !bad {
+				continue
+			}
+			r.Detail = "starts on gemini, but no Gemini key passed its check"
+			r.Status = Fail
+			if cfg.Voice.OpenAI.APIKey != "" {
+				r.Status = Warn
+				r.Detail += " (openai is set up and can be picked on the phone)"
+			}
+			r.CausedBy = cause
+			out[i] = r
+		case "orchestrator":
+			keyCheck := cfg.Brain.Provider + " key"
+			if cfg.Brain.Provider == brain.ProviderVertex {
+				keyCheck = "vertex"
+			}
+			cause, bad := keyFailed(keyCheck)
+			if !bad {
+				continue
+			}
+			r.Status = Fail
+			r.Detail = fmt.Sprintf("brain.provider %s: its key failed its check, so the orchestrator would be off", cfg.Brain.Provider)
+			r.CausedBy = cause
+			out[i] = r
+		}
 	}
 	return out
 }
@@ -269,7 +341,13 @@ func checkOrchestrator(cfg config.Config) Result {
 		}
 	}
 	if missing != "" {
-		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("brain.provider %s has no %s: the orchestrator would be off", p, missing), Fix: "set " + missing + " (sheepdog setup), or pick another brain.provider"}
+		r := Result{Name: name, Status: Fail, Detail: fmt.Sprintf("brain.provider %s has no %s: the orchestrator would be off", p, missing), Fix: "set " + missing + " (sheepdog setup), or pick another brain.provider"}
+		if cmd := KeysSetCommand(missing); cmd != "" {
+			r.Command = cmd
+			r.Person = true
+			r.Fix = "run " + cmd + " (it saves " + missing + "), or pick another brain.provider"
+		}
+		return r
 	}
 	return Result{Name: name, Status: OK, Detail: fmt.Sprintf("starts on %s/%s", p, cfg.Brain.Model)}
 }

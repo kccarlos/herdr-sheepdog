@@ -21,7 +21,7 @@ func anthropicModel(ep Endpoints, key string) (*brain.AnthropicModel, error) {
 
 // anthropicNoKey is the Result for a missing key.
 func anthropicNoKey(name string) Result {
-	return Result{Name: name, Status: Fail, Detail: anthropicService.KeyVar + " is not set", Fix: "create a key at " + anthropicService.Console + " and paste it (sheepdog setup writes it)"}
+	return keyFix(Result{Name: name, Status: Fail, Detail: anthropicService.KeyVar + " is not set"}, anthropicService.KeyVar, anthropicService.Console)
 }
 
 // CheckAnthropicKey validates an Anthropic key with GET /v1/models
