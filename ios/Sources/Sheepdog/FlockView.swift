@@ -1025,7 +1025,7 @@ struct FactoryHeadCard: View {
                 .accessibilityLabel(headLabel)
                 .accessibilityIdentifier("flock.factory.\(item.id)")
             } else {
-                NavigationLink(destination: FactoryProjectView(initialHead: item.head, computerID: computer?.id ?? model.currentComputerID)) {
+                NavigationLink(value: FactoryProjectRoute(head: item.head, computerID: computer?.id ?? model.currentComputerID)) {
                     summary.contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

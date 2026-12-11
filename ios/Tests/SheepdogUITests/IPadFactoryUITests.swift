@@ -626,6 +626,46 @@ final class IPadFactoryUITests: XCTestCase {
         )
     }
 
+    /// A page opened from a project belongs to it: anything else chosen in the sidebar, and the project going away, closes it,
+    /// so a setting is never changed on a project other than the one that is selected.
+    func testProjectPagesCloseWhenAnotherProjectIsChosenOrTheirsIsGone() throws {
+        let notes = #"{"id":"proj-1","name":"notes","goal":"A notes page","state":"running","counts":{},"folder":"~/code/notes","coordinator_pane":"coord-1"}"#
+        let photos = #"{"id":"proj-2","name":"photos","goal":"Faster thumbnails","state":"running","counts":{},"folder":"~/code/photos","coordinator_pane":"coord-2"}"#
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: "[\(notes),\(photos)]"))
+        stub.enableEvents = true
+        for (id, value) in [("proj-1", "3"), ("proj-2", "7")] {
+            stub.factoryGraphs[id] = #"{"protocol":1,"project":"\#(id)","tasks":[]}"#
+            stub.factorySettings[id] = #"{"protocol":1,"rows":[{"name":"max_running","label":"max running","value":"\#(value)","default":"5","min":1,"max":20,"top":true}]}"#
+        }
+        let host = try stub.start()
+        defer { stub.stop() }
+        let app = launch(computers: "Work Mac=\(host)")
+        let row = element(app, "factorySettings.row.max_running")
+        func openSettings() {
+            tapWhenTappable(app.buttons["factoryProject.settings"].firstMatch, "Settings", timeout: 15)
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+        }
+
+        tapWhenTappable(element(app, "sidebar.factory.proj-1"), "notes in sidebar", timeout: 15)
+        openSettings()
+        XCTAssertEqual(app.textFields["max running"].value as? String, "3")
+
+        tapWhenTappable(element(app, "sidebar.factory.proj-2"), "photos in sidebar")
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5), "another project closes the first one's settings")
+        openSettings()
+        XCTAssertEqual(app.textFields["max running"].value as? String, "7", "the selected project's own settings")
+
+        tapWhenTappable(element(app, "sidebar.allAgents"), "All agents")
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5), "All agents closes them")
+
+        tapWhenTappable(element(app, "sidebar.factory.proj-2"), "photos in sidebar again")
+        openSettings()
+        stub.factoryState = "[\(notes)]"
+        stub.emitFactoryChanged(project: "proj-2")
+        XCTAssertTrue(app.staticTexts["This project is gone."].waitForExistence(timeout: 10))
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5), "a project that is gone closes them")
+    }
+
     func testGoneFactoryProjectOnIPadShowsProjectGoneInsteadOfAgentGone() throws {
         let heads = #"""
         [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running",
