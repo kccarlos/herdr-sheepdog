@@ -161,6 +161,8 @@ final class IPadUITests: XCTestCase {
         sleep(1)
         let sidebarEdge = element(app, "sidebar.conversation").frame.maxX
         XCTAssertGreaterThanOrEqual(capsule.frame.minX, sidebarEdge, "the capsule moved clear of the sidebar")
+        let title = app.staticTexts.matching(NSPredicate(format: "label == 'Conversation'")).firstMatch
+        XCTAssertEqual(title.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 2, "the sidebar lies over the detail, which keeps the window's width")
         shot("portrait-sidebar")
         agent.tap()
         XCTAssertTrue(element(app, "agentScreen.terminal").waitForExistence(timeout: 10))

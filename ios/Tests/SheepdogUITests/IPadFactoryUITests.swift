@@ -60,7 +60,7 @@ final class IPadFactoryUITests: XCTestCase {
 
     func testSidebarListsFactoryProjectsOpensBoardWithGraphAndNavigatesToTask() throws {
         let heads = #"""
-        [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes","coordinator_pane":"coord-1"},
+        [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"},
          {"id":"proj-2","name":"photos","goal":"Faster thumbnails","state":"stopped","counts":{"done":2,"queued":4},"folder":"~/code/photos"},
          {"id":"proj-3","name":"recipes","goal":"Import recipes","state":"finished","counts":{"done":8},"folder":"~/code/recipes"}]
         """#
@@ -86,7 +86,6 @@ final class IPadFactoryUITests: XCTestCase {
 
         tapWhenTappable(notesRow, "notes in iPad sidebar")
         XCTAssertTrue(notesRow.isSelected)
-        tapWhenTappable(app.buttons["factoryProject.openBoard"].firstMatch, "Board")
 
         let board = element(app, "factoryProject.board")
         let graph = element(app, "factoryProject.graph")
@@ -152,32 +151,92 @@ final class IPadFactoryUITests: XCTestCase {
         tapWhenTappable(visibleT8, "task T8 on board")
         XCTAssertTrue(taskView.waitForExistence(timeout: 10))
         tapWhenTappable(notesRow, "selected notes project in sidebar")
-        XCTAssertTrue(element(app, "agentScreen.terminal").waitForExistence(timeout: 10))
+        XCTAssertTrue(board.waitForExistence(timeout: 10))
         XCTAssertTrue(
             taskView.waitForNonExistence(timeout: 5),
             "re-selecting the project in the sidebar pops pushed detail views"
         )
     }
 
-    /// A running project opens on its terminal: the voice capsule must not cover its keys, and the
-    /// detail, which has no navigation bar, must still offer the Board.
-    func testProjectOpensItsTerminalWithTheBoardOneTapAway() throws {
+    /// A running project shows its terminal, whose keys the voice capsule must not cover, with its
+    /// Board beside it. Turning the iPad keeps the words not sent.
+    func testProjectShowsItsTerminalWithTheBoardBesideIt() throws {
         let heads = #"[{"id":"proj-1","name":"notes","goal":"A notes page","state":"running","counts":{"working":2,"done":4},"folder":"~/code/notes","coordinator_pane":"coord-1"}]"#
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads))
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[\(Self.sampleAsk)]", factory: heads, pendingAction: Self.sampleAsk))
+        stub.enableTerm = true
+        stub.helloFeatures = ["agent-actions", "term"]
         stub.factoryGraphs["proj-1"] = Self.sampleGraph
+        stub.factoryGraphErrors["proj-1"] = (503, #"{"error":"factory is not available"}"#)
+        stub.factorySettings["proj-1"] = FactorySettingsUITests.settingsJSON()
         stub.screens["coord-1"] = "notes coordinator ready\n"
         let host = try stub.start(); defer { stub.stop() }
 
         let app = launch(computers: "Work Mac=\(host)")
         tapWhenTappable(element(app, "sidebar.factory.proj-1"), "notes in sidebar", timeout: 15)
-        XCTAssertTrue(element(app, "agentScreen.terminal").waitForExistence(timeout: 10))
+        let terminal = element(app, "agentScreen.terminal"), board = element(app, "factoryProject.board")
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
         XCTAssertTrue(element(app, "voice.capsule").waitForNonExistence(timeout: 5), "the capsule would cover the keys")
 
-        tapWhenTappable(app.buttons["factoryProject.openBoard"].firstMatch, "Board")
-        XCTAssertTrue(element(app, "factoryProject.graph").waitForExistence(timeout: 10))
-        XCTAssertTrue(element(app, "voice.capsule").isHittable, "the Board has no keys to cover")
-        tapWhenTappable(app.navigationBars.buttons.element(boundBy: 0), "Back")
-        tapWhenTappable(app.buttons["factoryProject.openBoard"].firstMatch, "Board, back on the terminal")
+        func assertSideBySide(_ place: String) {
+            XCTAssertTrue(board.waitForExistence(timeout: 15), "the Board, \(place)")
+            XCTAssertTrue(waitUntil(10) { terminal.frame.maxX <= board.frame.minX + 1 }, "terminal left, Board right, \(place)")
+            XCTAssertFalse(app.buttons["factoryProject.openBoard"].exists, "no Board button beside the Board")
+            let status = element(app, "factoryProject.status")
+            XCTAssertEqual(status.label, "1 question for you")
+            XCTAssertNotEqual(status.elementType, .button, "nothing to open: the Board and its question are there")
+        }
+        // With nothing wide on the Board, its half must not shrink and the terminal's grow.
+        let retry = app.buttons["factoryProject.retry"].firstMatch
+        XCTAssertTrue(retry.waitForExistence(timeout: 10))
+        let page = element(app, "factoryProject.status").frame
+        XCTAssertEqual(terminal.frame.midX, page.minX + page.width / 4, accuracy: 1, "half each")
+        stub.factoryGraphErrors["proj-1"] = nil
+        tapWhenTappable(retry, "Try again")
+        assertSideBySide("in landscape")
+
+        let field = element(app, "agentScreen.field"), words = "Keep the old notes"
+        func assertWords(_ place: String) {
+            XCTAssertTrue(waitUntil(15) { field.exists && field.value as? String == words }, "the words not sent, \(place): \(field.exists ? "\(field.value ?? "")" : "no field")")
+        }
+        typeWhenFocused(field, words)
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(waitUntil(15) { app.windows.firstMatch.frame.width < app.windows.firstMatch.frame.height }, "portrait")
+        assertWords("after turning to portrait")
+        assertSideBySide("in portrait")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(waitUntil(15) { app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height }, "landscape")
+        assertWords("after turning back to landscape")
+
+        tapWhenTappable(app.buttons["factoryProject.settings"].firstMatch, "Settings on the Board")
+        let setting = element(app, "factorySettings.row.max_running")
+        XCTAssertTrue(setting.waitForExistence(timeout: 10))
+        tapWhenTappable(element(app, "sidebar.factory.proj-1"), "the project again")
+        XCTAssertTrue(setting.waitForNonExistence(timeout: 10), "choosing the project again closes its settings")
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        assertWords("after its settings")
+    }
+
+    /// A composer left open on the capsule must not come back by itself: it would take the keyboard,
+    /// and words for the coordinator would go to Sheepdog.
+    func testTheComposerDoesNotComeBackWhenAProjectsTerminalGoes() throws {
+        func heads(_ pane: String) -> String { #"[{"id":"proj-1","name":"notes","goal":"A notes page","state":"running","counts":{"working":2},"folder":"~/code/notes"\#(pane)}]"# }
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads(#","coordinator_pane":"coord-1""#)))
+        stub.enableEvents = true
+        stub.factoryGraphs["proj-1"] = Self.sampleGraph
+        stub.screens["coord-1"] = "notes coordinator ready\n"
+        let host = try stub.start(); defer { stub.stop() }
+
+        let app = launch(computers: "Work Mac=\(host)")
+        XCTAssertTrue(element(app, "sidebar.factory.proj-1").waitForExistence(timeout: 15))
+        tapWhenTappable(element(app, "controls.type"), "the keyboard on the capsule")
+        XCTAssertTrue(element(app, "type.field").waitForExistence(timeout: 10))
+        tapWhenTappable(element(app, "sidebar.factory.proj-1"), "notes in sidebar")
+        XCTAssertTrue(element(app, "agentScreen.terminal").waitForExistence(timeout: 10))
+
+        stub.factoryState = heads("")
+        stub.emitFactoryChanged(project: "proj-1")
+        XCTAssertTrue(element(app, "voice.capsule").waitForExistence(timeout: 15), "the capsule, not its composer")
+        XCTAssertFalse(element(app, "type.field").exists)
     }
 
     func testAllAgentsHeadsBlockedCoordinatorDeduplicationAndRemoteProjectD12() throws {

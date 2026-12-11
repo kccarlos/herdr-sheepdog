@@ -173,7 +173,11 @@ private struct AgentWindowContent: View, Equatable {
 
     static func == (a: Self, b: Self) -> Bool {
         a.agent.paneID == b.agent.paneID && a.computer == b.computer && a.model === b.model && a.inputs == b.inputs
+            && a.boardIsBeside == b.boardIsBeside
     }
+
+    /// Nothing to go back to when the terminal ends.
+    private var boardIsBeside: Bool { coordinatorPage.map { $0.onBoard == nil } ?? false }
 
     @State private var box: LazyWindow
     private var window: AgentWindowController { box.controller }
@@ -182,7 +186,13 @@ private struct AgentWindowContent: View, Equatable {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openAgentWindow) private var openWindow
-    @State private var prompt: String
+    @State private var ownDraft = FactoryCoordinatorPage.Draft()
+    /// A project's words are its page's, so a reply that comes after this view is gone still clears them.
+    private var draft: FactoryCoordinatorPage.Draft { coordinatorPage?.draft ?? ownDraft }
+    private var prompt: String {
+        get { draft.text }
+        nonmutating set { draft.text = newValue }
+    }
     @State private var showsMoreKeys = false
     @State private var action: AgentWindowAction?
     @State private var confirmTakeover = false
@@ -200,7 +210,6 @@ private struct AgentWindowContent: View, Equatable {
         self.model = model
         self.inputs = inputs
         self.coordinatorPage = coordinatorPage
-        _prompt = State(initialValue: coordinatorPage?.draft.text ?? "")
         let paneID = agent.paneID
         _box = State(initialValue: LazyWindow { AgentWindowController(paneID: paneID, computer: computer) })
     }
@@ -248,7 +257,7 @@ private struct AgentWindowContent: View, Equatable {
 
     /// Back: the iPhone pops the window; an iPad pane goes away.
     private func leave() {
-        if let pane { pane.onGone() } else if let coordinatorPage { coordinatorPage.onBoard() } else { dismiss() }
+        if let pane { pane.onGone() } else if let coordinatorPage { coordinatorPage.onBoard?() } else { dismiss() }
     }
 
     private var content: some View {
@@ -259,8 +268,9 @@ private struct AgentWindowContent: View, Equatable {
                     notice: notice,
                     text: endedCoordinator?.endedHeading ?? state.noticeText ?? notice.text,
                     actionTitle: endedCoordinator == nil ? nil : "Board",
-                    fill: noticeFill
-                ) { act(on: notice) }
+                    fill: noticeFill,
+                    action: endedCoordinator != nil && boardIsBeside ? nil : { act(on: notice) }
+                )
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             terminal
@@ -289,7 +299,6 @@ private struct AgentWindowContent: View, Equatable {
             window.onActivity = pane?.onInteract
         }
         .onDisappear { window.detach() }
-        .onChange(of: prompt) { coordinatorPage?.draft.text = prompt }
         .sheet(item: $browser) { tab in
             BrowserSheet(
                 target: BrowserTarget(
@@ -483,8 +492,10 @@ private struct AgentWindowContent: View, Equatable {
                 } description: {
                     if coordinator == nil { Text("Its pane closed, or sheepdog no longer tracks it.") }
                 } actions: {
-                    Button(coordinator != nil ? "Board" : (pane == nil ? "Back to agents" : "Close")) { leave() }
-                        .accessibilityIdentifier("agentScreen.ended.back")
+                    if !boardIsBeside {
+                        Button(coordinator != nil ? "Board" : (pane == nil ? "Back to agents" : "Close")) { leave() }
+                            .accessibilityIdentifier("agentScreen.ended.back")
+                    }
                 }
                 .background(background)
             }
@@ -522,7 +533,7 @@ private struct AgentWindowContent: View, Equatable {
                     .accessibilityIdentifier("agentScreen.typingHint")
             } else {
                 TerminalComposer(
-                    text: $prompt,
+                    text: Bindable(draft).text,
                     placeholder: state.phase == .observing ? "Take over to type" : (coordinator?.promptPlaceholder ?? "Ask \(name)…"),
                     enabled: window.canOperate,
                     sending: window.sending,
@@ -659,7 +670,7 @@ struct NoticeBar: View {
     let text: String
     var actionTitle: String? = nil
     let fill: Color
-    let action: () -> Void
+    let action: (() -> Void)?
 
     private var symbol: String {
         switch notice {
@@ -700,7 +711,7 @@ struct NoticeBar: View {
     }
 
     @ViewBuilder private var button: some View {
-        if let title = actionTitle ?? notice.action {
+        if let action, let title = actionTitle ?? notice.action {
             Button(title, action: action)
                 .font(.footnote.weight(.semibold))
                 .fixedSize()

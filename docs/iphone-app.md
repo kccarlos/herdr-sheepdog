@@ -488,8 +488,9 @@ it looks exactly like the iPhone app.
   Tapping a factory project opens it directly (even on another computer,
   without moving the voice).
 - **Detail:** an agent's window (terminal, its question above the keys,
-  the keys and a composer), a factory project (its coordinator's terminal, or its Board with the task list and
-  dependency graph side by side; in the graph, choose Not done, Working or
+  the keys and a composer), a factory project (its coordinator's terminal with the Board beside it, or in a
+  narrow window the Board one tap away; the Board has the dependency graph
+  under its tasks, or beside them when there is room; in the graph, choose Not done, Working or
   All, tap a task to follow its lines, tap it again to open its details, and
   tap the arrows in the corner to see the graph over the whole screen),
   the Conversation in a centred column, or **All agents**: every factory

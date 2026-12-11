@@ -377,8 +377,9 @@ accessibility text sizes. The voice capsule stays in place.
   a computer that answers), `FactoryProjectView` shows
   `FactoryCoordinatorView`: the live terminal through `AgentScreenView`
   (without the agent menu, Stop or Attach) under one `FactoryStatusLine`,
-  with the Board pushed as `FactoryProjectPage.board`. Without a pane the
-  Board is the page in place. `FactoryProjectView` holds the sheets, the
+  with the Board pushed as `FactoryProjectPage.board`, or beside it on an
+  iPad page of 800 pt or wider (`FactoryBoardLayout.isBesideTerminal`).
+  Without a pane the Board is the page in place. `FactoryProjectView` holds the sheets, the
   pushed pages and the unsent message, so none of them goes when the pane
   comes, goes or changes. From `FactoryProjectView`, **Settings** pushes `FactorySettingsView`
   (available on running, stopped and finished projects).
@@ -488,7 +489,9 @@ section 6.
 - **The iPad layout** (`IPadRootView.swift`), at regular width: a
   `NavigationSplitView`, balanced in landscape and `prominentDetail` in
   portrait (the sidebar slides over; portrait opens on the detail).
-  - `IPadSidebar` (390 pt): the title with `+` and `⋯`, Conversation, All
+  Changing the style makes the detail anew, so what must outlive a
+  rotation is in `SceneUI` (a project's unsent words: `coordinatorDraft`).
+  - `IPadSidebar` (asks for 390 pt; an 11-inch iPad gives it 320): the title with `+` and `⋯`, Conversation, All
     agents with the waiting count, active factory projects above ordinary
     agents (`SidebarSections` in Kit: non-finished factory heads with waiting
     or state meta, then spaces by name and ordinary agents by alias, running

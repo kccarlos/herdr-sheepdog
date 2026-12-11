@@ -44,6 +44,13 @@ final class FactoryProjectPageTests: XCTestCase {
         }
     }
 
+    /// Terminal and Board together from 800 pt, on iPad only.
+    func testTheBoardIsBesideTheTerminalFrom800Points() {
+        for (isRegular, width, beside) in [(true, 799.0, false), (true, 800, true), (false, 900, false)] {
+            XCTAssertEqual(FactoryBoardLayout.isBesideTerminal(isRegular: isRegular, pageWidth: width), beside, "\(width)")
+        }
+    }
+
     /// The first that fits, in the design's order. Amber is only for what the owner can do something about.
     func testTheStatusLineIsTheFirstThatFits() throws {
         let signedOut = FactoryProjectAlert(kind: "agents_down", cause: "claude is signed out", fix: "sign in to claude")
