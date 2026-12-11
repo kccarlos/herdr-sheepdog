@@ -17,13 +17,18 @@ public struct FactoryStatusLine: Equatable, Sendable {
     }
 }
 
+extension FactoryProjectHead {
+    /// Set while a coordinator runs.
+    var livePane: String? { state == .running ? coordinatorPane?.trimmed.nonEmpty : nil }
+}
+
 extension ComputerSnapshot {
     private var isOffline: Bool { if case .offline = reachability { true } else { false } }
 
     /// The pane whose terminal is the project's page; nil when the page is the Board.
     public func coordinatorPane(of projectID: String) -> String? {
         guard !isOffline else { return nil }
-        return factoryHeads.first { $0.id == projectID }.flatMap { FactoryCoordinatorWindow(head: $0).coordinatorPane }
+        return factoryHeads.first { $0.id == projectID }?.livePane
     }
 
     /// The first that fits.

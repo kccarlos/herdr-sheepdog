@@ -172,6 +172,7 @@ final class IPadFactoryUITests: XCTestCase {
 
         tapWhenTappable(app.buttons["factoryProject.openBoard"].firstMatch, "Board")
         XCTAssertTrue(element(app, "factoryProject.graph").waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "voice.capsule").isHittable, "the Board has no keys to cover")
         tapWhenTappable(app.navigationBars.buttons.element(boundBy: 0), "Back")
         tapWhenTappable(app.buttons["factoryProject.openBoard"].firstMatch, "Board, back on the terminal")
     }

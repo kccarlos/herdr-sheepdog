@@ -293,7 +293,9 @@ written into [ws-contract.md](../ws-contract.md) with the code.
 - **No "idle" or "working" for the coordinator.** The head says running or
   not running; the live window shows the rest. The engine's view sends
   no such word today, and none is added.
-- **The Coordinator button shows only when a coordinator runs**, that is
+- **The Coordinator button shows only when a coordinator runs** (since
+  2026-12-10 there is no button: the project opens on the terminal,
+  [factory-ui.md](factory-ui.md)), that is
   when the entry has a coordinator pane. A stopped or finished project has
   no terminal and the screen read accepts only a pane the engine names, so
   there is no window to open. If the coordinator goes while its window is
@@ -1139,7 +1141,7 @@ spec's, each checked in code.
 | Data no route serves: heads kept fresh, the run's role and start time, the last decision in the task view | Section 4: the `factory` list in `/api/state`, and the fields on the graph. |
 | Model and effort on rows; coordinator idle or working; "stopped by", "finished yesterday" | Cut (sections 3.1, 4, 9): the views carry none of them. |
 | Why a coordinator is not running has no plain fix | Section 4: the engine's alert already has a cause and a fix (`internal/factory/alerts.go`). |
-| The Coordinator button opens a window that cannot exist | Section 4: shown only when a coordinator runs. |
+| The Coordinator button opens a window that cannot exist | Section 4: shown only when a coordinator runs. Superseded by [factory-ui.md](factory-ui.md). |
 | A dialog option that needs typed text | 5.1: answered as its key; the text goes in the project's text box. An ask has fixed options only. |
 | Badge and Live Activity | Section 4: unchanged in the first version. |
 

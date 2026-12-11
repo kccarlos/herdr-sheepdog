@@ -107,14 +107,15 @@ fades into its fold. With Reduce Motion, boxes change place without sliding.
 | iPad card | Full size, no zoom. It grows to the graph's height and the page scrolls; wider than the card, it scrolls sideways. For All in a large project, use full screen. |
 | Pan, pinch, Fit | Any direction, from the scale that fits (at most 1) up to 2. **Fit** shows everything. |
 | Open task | Pushes `FactoryTaskView` inside the window. Back returns to the same place, scale and highlight. |
-| Live update, iPad rotation | The scale stays. One box keeps its place on the screen: the highlighted one, else the one nearest the middle that is still drawn. If no box is left, the opening view. |
+| Live update | The scale stays. One box keeps its place on the screen: the highlighted one, else the one nearest the middle that is still drawn. If no box is left, the opening view. |
+| iPad rotation | The window closes for now (a later change): the split view has a style per orientation, so a rotation makes the detail anew. |
 | Voice | It goes on. The window has no voice capsule; close it to mute. |
 | Computer not reachable | The graph stays, with "Can't reach Work Mac. This graph may be out of date." |
 | Project gone | The window closes; the board says so, as today. |
 | Fewer than 2 tasks left | "Nothing to draw yet. The graph needs two tasks." |
 
 **VoiceOver:** the graph is "Task graph, 5 tasks shown, 9 folded". Order: Close,
-filter, Fit, the message, tasks that need you, the other tasks column by column,
+Fit, filter, the message, tasks that need you, the other tasks column by column,
 folds, the bar. A task reads "T8, Tags, working, after T12, before T11": real
 refs, whatever is folded; after three refs, "and 4 more". A fold reads "9 done
 tasks, folded, before T7, T8 and T10"; hint "Shows all tasks".
@@ -142,7 +143,7 @@ tasks, folded, before T7, T8 and T10"; hint "Shows all tasks".
 |---|---|---|
 | 1 `feat(ios): fold and lay out the task graph` | New, pure, not used yet: `SheepdogKit/FactoryGraph.swift` (`FactoryGraphFilter.keeps`, `FactoryGraph.init(tasks:filter:asks:held:)`) and `FactoryGraphLayout.swift` (`frames`, `lines`, `openingOffset`, `anchorShift`). The old types and tests stay. | ~290 |
 | 2 `feat(ios): filter the graph on iPad` | `FactoryTaskGraphView` on the new types: filter, folds, boxes, arrows, highlight bar. The old graph goes (`BoardLayout` stays); `FactoryIPadGraphTests` and `IPadFactoryUITests` move to the new labels, ids and default in the same PR. | ~210 |
-| 3 `feat(ios): the task graph in full screen` | `FactoryGraphWindow.swift`, `FactoryGraphScroll.swift` (a `UIScrollView`, as `ZoomableImage`), the entry in `FactoryProjectView`. First try 160 tasks at the largest text on a device; if it blurs or runs out of memory, cap zoom at 1 and draw only what is on screen. | ~200 |
+| 3 `feat(ios): the task graph in full screen` | `FactoryGraphWindow.swift`, `FactoryGraphScroll.swift` (a `UIScrollView`, as `ZoomableImage`), the entry in `FactoryProjectView`. First try 160 tasks at the largest text on a device; if it blurs or runs out of memory, cap zoom at 1 and draw only what is on screen. Tried on the iPhone 18 Pro and iPad Air simulators: no blank boxes and at most 191 MB, so nothing is culled and 2 stays; not tried on a device. | ~200 |
 
 Red tests first. PR 1: each filter row, a bad stored value, an ask on a done
 task, dropped, split and closed; F1 with many, one and none; F2 the diamond; F3

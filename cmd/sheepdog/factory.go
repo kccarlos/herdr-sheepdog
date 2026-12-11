@@ -60,6 +60,7 @@ func printFactoryUsage(w io.Writer) {
 	fprintln(w, "           logged-in agent CLI (claude, codex or agy) plus a canary start")
 	fprintln(w, "           inside herdr-core, gh login and matching origin fetch and push URLs, and")
 	fprintln(w, "           codexbar. Exit 1 on FAIL.")
+	fprintln(w, "Agent? Run: sheepdog factory --skill")
 	fprintln(w, "flags: --goal TEXT, --max-running N, --proof OUTCOME=CMD, --artifact OUTCOME=PATH, --touched TEXT, --skipped TEXT, --reject WHY, --nothing-to-change, --code CODE, --head SHA, --self-check-misses N, --deletable TEXT, --class TEXT, --not-run TEXT, --cause CAUSE, --worker-change TEXT, --worker-change-kind KIND, --coordinator-change TEXT, --coordinator-change-kind KIND, --findings PATH, --why TEXT, --child JSON, --kind KIND, --task ID, --option TEXT, --recommend TEXT, --folder PATH, --config PATH, --hc-socket PATH, --no-canary")
 }
 
@@ -92,6 +93,9 @@ func runFactory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		return runFactoryAnswer(ctx, args[1:], stdout, stderr)
 	case "doctor":
 		return runFactoryDoctor(ctx, args[1:], stdout, stderr)
+	case "--skill":
+		printFactorySkill(stdout)
+		return 0
 	case "help", "-h", "--help":
 		printFactoryUsage(stdout)
 		return 0

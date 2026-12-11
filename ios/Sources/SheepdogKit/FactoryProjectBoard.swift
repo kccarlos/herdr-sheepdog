@@ -70,17 +70,10 @@ public struct FactoryProjectBoard {
     public var head: FactoryProjectHead { summary.head }
     public var stateWord: String { summary.stateWord }
     public var countsLine: String { summary.countsLine }
-    public var asksHeading: String { "Asks for you · \(openAsks.count) open" }
+    public var asksHeading: String { "Questions for you · \(openAsks.count) open" }
     public var doneFoldLabel: String { "done \(doneTasks.count)" }
-    public var alertHeading: String? { summary.alertLine }
-    public var alertFix: String? { summary.alertFixLine }
     public var canStop: Bool { head.state == .running || (head.state == .finished && live) }
-    public var canResume: Bool { summary.resumableFolder != nil }
     public var canChangeGoal: Bool { head.folder?.trimmed.nonEmpty != nil }
-    /// Before a plan the owner just tells the coordinator.
-    public var showsGoalAction: Bool {
-        canChangeGoal && (!isEmptyTasks || head.state == .finished || goalUndeliveredNote != nil)
-    }
     public var goalUndeliveredNote: String? {
         head.state == .running && head.goalUndelivered ? "The coordinator did not get the new goal. Give it the goal again." : nil
     }
@@ -89,11 +82,13 @@ public struct FactoryProjectBoard {
     public func goalForm(draft: String) -> FactoryGoalForm { .init(state: head.state, hasFolder: canChangeGoal, draft: draft) }
     public var stopAccessibilityLabel: String { "Stop this project" }
     public var resumeAccessibilityLabel: String { "Resume this project" }
+    /// The engine's alerts that keep a coordinator from starting (flow.Alert.IsStopping, and agents_down).
+    private var stopsCoordinator: Bool { ["no_pool", "disk", "consent_prompt", "agents_down"].contains(head.alert?.kind) }
     public var barNote: String? {
         if head.state == .stopped { return "Stopped. No agent is running. Resume goes on with the same goal." }
         if head.state == .finished { return live ? "Finished. An agent is still running." : "Finished. To go on, reopen it with a new goal." }
-        if head.state == .running, head.alert == nil, FactoryCoordinatorWindow(head: head).coordinatorPane == nil {
-            return "The coordinator is starting. This page turns into its terminal."
+        if head.state == .running, head.livePane == nil, !stopsCoordinator {
+            return "The coordinator is starting. Its terminal opens on the project's page."
         }
         return nil
     }

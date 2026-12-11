@@ -523,7 +523,7 @@ struct IPadDetailView: View {
                         guard ui.detail == .factoryProject(computerID: computerID, projectID: projectID) else { return }
                         ui.detailPath = NavigationPath()
                         ui.detail = .allAgents
-                    })
+                    }, dock: AnyView(dock))
                         .id("\(computerID)|\(projectID)")
                 } else {
                     Color.clear.onAppear {
@@ -542,14 +542,7 @@ struct IPadDetailView: View {
         // detail, which scrolls under them.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if showsCapsule {
-                IPadDock(
-                    menus: menus,
-                    questionArea: questionArea,
-                    showsQuestions: ui.detail == .conversation,
-                    // In portrait the sidebar slides over the detail
-                    // instead of beside it.
-                    sidebarOverlays: portrait && ui.columns != .detailOnly
-                )
+                dock
             }
         }
         // The detail above the keyboard, outside the floating stack: what
@@ -558,10 +551,21 @@ struct IPadDetailView: View {
         .animation(Theme.ease(reduceMotion: reduceMotion), value: model.floatingQuestions.map(\.pending.id))
     }
 
-    /// Not over a project's terminal either, which has its own keys.
+    private var dock: some View {
+        IPadDock(
+            menus: menus,
+            questionArea: questionArea,
+            showsQuestions: ui.detail == .conversation,
+            // In portrait the sidebar slides over the detail
+            // instead of beside it.
+            sidebarOverlays: portrait && ui.columns != .detailOnly
+        )
+    }
+
+    /// Not over a project's terminal either, which has its own keys, unless words are being typed.
     private var showsCapsule: Bool {
         guard case let .factoryProject(computerID, projectID) = ui.detail else { return ui.detail.showsCapsule }
-        return model.fleet.model(computerID)?.snapshot.coordinatorPane(of: projectID) == nil
+        return ui.typing || model.fleet.model(computerID)?.snapshot.coordinatorPane(of: projectID) == nil
     }
 
     /// Show sidebar, when the sidebar is not beside the detail.

@@ -993,6 +993,7 @@ struct FactoryHeadCard: View {
     var onGone: (() -> Void)?
     var onGoal: (() -> Void)?
     var onSettings: (() -> Void)?
+    var onGraph: (() -> Void)?
     var onOpen: (() -> Void)?
 
     @EnvironmentObject private var model: SessionViewModel
@@ -1051,7 +1052,7 @@ struct FactoryHeadCard: View {
                 }
                 .font(.footnote.weight(.semibold)).foregroundStyle(Theme.blockedText)
             }
-            let canStop = project?.canStop == true, folder = canStop ? nil : item.resumableFolder, canGoal = project?.showsGoalAction == true && onGoal != nil
+            let canStop = project?.canStop == true, folder = canStop ? nil : item.resumableFolder, canGoal = project?.canChangeGoal == true && onGoal != nil
             let reopens = canGoal && item.head.state == .finished
             if project != nil, let folder { resumeButton(folder).buttonStyle(PillButtonStyle(prominent: true)) }
             if reopens, let project, let onGoal {
@@ -1060,6 +1061,10 @@ struct FactoryHeadCard: View {
             }
             if project != nil || folder != nil {
                 OptionFlow(spacing: 8) {
+                    if let onGraph {
+                        Button("Graph", action: onGraph)
+                            .accessibilityLabel("Open the task graph").accessibilityIdentifier("factoryProject.graphButton")
+                    }
                     if let onSettings {
                         Button("Settings", action: onSettings).accessibilityIdentifier("factoryProject.settings")
                     }
@@ -1086,6 +1091,7 @@ struct FactoryHeadCard: View {
                 Text($0).font(.footnote).foregroundStyle(Theme.danger)
                     .accessibilityIdentifier("factoryProject.actionError")
             }
+            if detailsLast { details }
             ForEach(actionChecks.indices, id: \.self) { FactoryStartCheckRow(check: actionChecks[$0], computerName: computer?.name) }
             project?.barNote.map { Text($0).font(.footnote).foregroundStyle(Theme.muted) }
             if item.coordinatorBlocked {
@@ -1156,10 +1162,17 @@ struct FactoryHeadCard: View {
                 HStack { layout { name; kind }.fixedSize(); Spacer(minLength: 8); state.fixedSize() }
                 VStack(alignment: .leading, spacing: 4) { layout { name; kind }; state }
             }
-            goal
-            Text(counts).font(.footnote).foregroundStyle(Theme.muted)
-            item.caption(computerName: computer?.name).map { Text($0).font(.caption.monospaced()).foregroundStyle(Theme.muted) }
+            if !detailsLast { details }
         }
+    }
+
+    /// At the largest text a long goal would push Stop off the Board's screen.
+    private var detailsLast: Bool { project != nil && dynamicTypeSize.isAccessibilitySize }
+
+    @ViewBuilder private var details: some View {
+        goal
+        Text(counts).font(.footnote).foregroundStyle(Theme.muted)
+        item.caption(computerName: computer?.name).map { Text($0).font(.caption.monospaced()).foregroundStyle(Theme.muted) }
     }
 
     /// Two lines on the Board; a tap shows all.

@@ -49,7 +49,7 @@ final class FactoryProjectBoardTests: XCTestCase {
         XCTAssertEqual(board.countsLine, "3 working · 1 waiting on you · 1 not started · 9 of 14 done")
         XCTAssertEqual(board.caption, "~/code/notes · Work Mac")
         XCTAssertEqual(board.openAsks.map(\.id), ["fask-1"])
-        XCTAssertEqual(board.asksHeading, "Asks for you · 1 open")
+        XCTAssertEqual(board.asksHeading, "Questions for you · 1 open")
 
         XCTAssertEqual(board.activeGroups.map(\.label), ["waiting on you", "waiting on CI", "working", "waiting on others"])
         XCTAssertTrue(board.activeGroups[0].isAlert)
@@ -80,20 +80,18 @@ final class FactoryProjectBoardTests: XCTestCase {
     /// Stop/Resume actions, confirm dialog copy, board alerts, empty/loading/error copy.
     func testStopResumeConfirmDialogAlertsAndEmptyErrorStates() throws {
         let running = FactoryProjectBoard(head: try head(state: .running, coordinatorPane: nil, alert: FactoryProjectAlert(kind: "agents_down", cause: "claude coordinator is signed out", fix: "sign in to claude at this Mac")), tasks: [], computerName: "Work Mac")
-        XCTAssertTrue(running.canStop && !running.canResume)
+        XCTAssertTrue(running.canStop)
         XCTAssertEqual(running.stopAccessibilityLabel, "Stop this project")
         XCTAssertEqual(running.stopConfirm.title, "Stop this project?")
         XCTAssertEqual(running.stopConfirm.message, "Its running agents end now. Resume goes on with the same goal.")
         XCTAssertEqual(running.stopConfirm.keepLabel, "Keep it running")
         XCTAssertEqual(running.stopConfirm.confirmLabel, "Stop the project")
-        XCTAssertEqual(running.alertHeading, "The notes coordinator is not running: claude coordinator is signed out")
-        XCTAssertEqual(running.alertFix, "Fix: sign in to claude at this Mac")
         XCTAssertTrue(running.isEmptyTasks)
         XCTAssertEqual(running.emptyTasksHeading, "no tasks yet")
         XCTAssertEqual(running.emptyTasksDetail, "The coordinator plans when you say start.")
 
         let stopped = FactoryProjectBoard(head: try head(state: .stopped, coordinatorPane: nil), tasks: [])
-        XCTAssertTrue(!stopped.canStop && stopped.canResume)
+        XCTAssertTrue(!stopped.canStop)
         XCTAssertEqual(stopped.resumeAccessibilityLabel, "Resume this project")
         XCTAssertEqual(stopped.emptyTasksDetail, "The coordinator has not planned this project yet.")
         XCTAssertEqual(stopped.barNote, "Stopped. No agent is running. Resume goes on with the same goal.")
@@ -191,6 +189,7 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
     private var suiteName: String!
     private var defaults: UserDefaults!
     private var cacheDir: URL!
+    private var transports: [CoordinatorTermTransport] = []
 
     private static let runningStateJSON = #"""
     {
@@ -252,12 +251,26 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
         try await verifyEndedTransition(closeReason: "refused:not_tracked", drawFrameFirst: false)
     }
 
-    private func verifyEndedTransition(closeReason: String, drawFrameFirst: Bool) async throws {
-        let initialState = try DaemonClient.decoder.decode(DaemonState.self, from: Data(Self.runningStateJSON.utf8))
-        let runningHead = try XCTUnwrap(initialState.factory?.first)
-        CoordinatorRefreshStub.stateJSON = Self.notRunningStateJSON
-        CoordinatorRefreshStub.hangState = true
+    /// A window under a pushed page has let go of its pane. Going to the background and back must not
+    /// take the pane again, or the computer keeps the phone's layout.
+    func testAWindowUnderAnotherPageStaysClosedThroughTheBackground() throws {
+        let (session, workMac, hub) = makeSession(try DaemonClient.decoder.decode(DaemonState.self, from: Data(Self.runningStateJSON.utf8)))
+        defer { hub.disconnect(); workMac.stop(); session.fleet.set([]) }
+        let window = AgentWindowController(paneID: "coord-notes-1", computer: "work-mac")
+        window.attach(model: session)
+        window.surface.onSizeChange?(58, 30)
+        XCTAssertEqual(hub.openChannels.count, 1)
 
+        window.detach()
+        window.enteredBackground()
+        window.becameActive()
+        XCTAssertEqual(hub.openChannels, [])
+
+        window.attach(model: session)
+        XCTAssertEqual(hub.openChannels.count, 1)
+    }
+
+    private func makeSession(_ state: DaemonState) -> (SessionViewModel, ComputerModel, TermHub) {
         let store = ComputerStore(defaults: defaults, secrets: InMemorySecretStore())
         let settings = SettingsStore(defaults: defaults, computers: store)
         settings.address = "127.0.0.1:7799"
@@ -279,17 +292,28 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
             scheduler: ManualLinkClock(),
             demand: LinkDemand(isCurrent: false)
         )
-        workMac.accept(initialState)
+        workMac.accept(state)
         workMac.features = ["term"]
         session.fleet.set([workMac])
 
-        var transports: [CoordinatorTermTransport] = []
-        let hub = TermHub(endpoint: endpoint) { request in
+        transports = []
+        let hub = TermHub(endpoint: endpoint) { [unowned self] request in
             let t = CoordinatorTermTransport(request: request)
             transports.append(t)
             return t
         }
         session.remoteHubs["work-mac"] = hub
+        return (session, workMac, hub)
+    }
+
+    private func verifyEndedTransition(closeReason: String, drawFrameFirst: Bool) async throws {
+        let initialState = try DaemonClient.decoder.decode(DaemonState.self, from: Data(Self.runningStateJSON.utf8))
+        let runningHead = try XCTUnwrap(initialState.factory?.first)
+        CoordinatorRefreshStub.stateJSON = Self.notRunningStateJSON
+        CoordinatorRefreshStub.hangState = true
+
+        let (session, workMac, hub) = makeSession(initialState)
+        defer { hub.disconnect(); workMac.stop(); session.fleet.set([]) }
 
         let root = NavigationStack {
             FactoryProjectView(initialHead: runningHead, computerID: "work-mac")
@@ -302,9 +326,6 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
         window.makeKeyAndVisible()
         host.view.layoutIfNeeded()
         defer {
-            hub.disconnect()
-            workMac.stop()
-            session.fleet.set([])
             window.isHidden = true
             window.rootViewController = nil
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
@@ -343,6 +364,8 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
         host.view.setNeedsLayout()
         host.view.layoutIfNeeded()
         let interimLabels = collectAccessibilityLabels(in: host.view)
+        XCTAssertTrue(interimLabels.contains("The notes coordinator is not running"), "got: \(interimLabels)")
+        XCTAssertTrue(interimLabels.contains("Board"), "got: \(interimLabels)")
         for forbidden in ["This agent closed.", "sheepdog no longer tracks this agent.", "Its pane closed, or sheepdog no longer tracks it.", "Back to agents"] {
             XCTAssertFalse(
                 interimLabels.contains { $0.contains(forbidden) },
@@ -359,8 +382,6 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
         host.view.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
 
-        let refreshedHead = try XCTUnwrap(workMac.factoryHeads.first)
-        XCTAssertEqual(refreshedHead.alert?.cause, "claude coordinator is signed out")
         XCTAssertNil(
             findView(accessibilityID: "agentScreen.terminal", in: host.view),
             "the Board must replace the terminal once /api/state refreshes (\(closeReason))"

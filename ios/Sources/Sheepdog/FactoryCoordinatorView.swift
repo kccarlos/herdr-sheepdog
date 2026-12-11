@@ -83,6 +83,19 @@ struct FactoryBoardButton: View {
     }
 }
 
+struct FactoryAskCards: View {
+    let asks: [PendingAction]
+    let computer: ComputerModel
+
+    var body: some View {
+        ForEach(asks, id: \.id) { ask in
+            ApprovalCardView(card: .init(pending: ask, phase: computer.phase(ask.id)), idPrefix: "question.\(ask.id)") {
+                computer.answer(question: ask.id, option: $0)
+            }
+        }
+    }
+}
+
 /// The project's open asks, over its terminal.
 private struct FactoryAskSheet: View {
     let asks: [PendingAction]
@@ -92,17 +105,14 @@ private struct FactoryAskSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 12) {
-                    ForEach(asks, id: \.id) { ask in
-                        ApprovalCardView(card: .init(pending: ask, phase: computer.phase(ask.id)), idPrefix: "question.\(ask.id)") {
-                            computer.answer(question: ask.id, option: $0)
-                        }
-                    }
+                VStack(alignment: .leading, spacing: 12) {
+                    FactoryAskCards(asks: asks, computer: computer)
+                    Text("Typing in the terminal does not answer a question.").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 .padding(16)
             }
             .background(Theme.surface)
-            .navigationTitle("For you")
+            .navigationTitle("Questions for you")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }

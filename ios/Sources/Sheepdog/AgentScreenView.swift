@@ -481,7 +481,7 @@ private struct AgentWindowContent: View, Equatable {
                 ContentUnavailableView {
                     Label(coordinator?.endedHeading ?? state.noticeText ?? "This agent closed.", systemImage: "terminal")
                 } description: {
-                    Text(coordinator?.endedBody ?? "Its pane closed, or sheepdog no longer tracks it.")
+                    if coordinator == nil { Text("Its pane closed, or sheepdog no longer tracks it.") }
                 } actions: {
                     Button(coordinator != nil ? "Board" : (pane == nil ? "Back to agents" : "Close")) { leave() }
                         .accessibilityIdentifier("agentScreen.ended.back")
@@ -910,18 +910,18 @@ final class AgentWindowController {
     func detach() {
         onEnded = nil
         run(mutate { $0.disappeared() })
-        // So that an agent's window attaches again when the page pushed over it goes away.
+        // So that the window attaches again when the page pushed over it goes away; a shell would start anew.
         if !isShell { model = nil }
         pushes?.end()
         pushes = nil
     }
 
     func enteredBackground() {
-        run(mutate { $0.enteredBackground() })
+        if model != nil { run(mutate { $0.enteredBackground() }) }  // detached: closed already, and stays so
         hub?.disconnectIfIdle()
     }
 
-    func becameActive() { run(mutate { $0.becameActive() }) }
+    func becameActive() { if model != nil { run(mutate { $0.becameActive() }) } }
 
     func availabilityChanged() {
         guard let model else { return }

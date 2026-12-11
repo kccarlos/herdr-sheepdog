@@ -108,16 +108,30 @@ final class FactoryProjectBoardUITests: XCTestCase {
 
         stub.factoryState = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":1},"folder":"~/code/notes"}]"#
         stub.emitFactoryChanged(project: "proj-1")
-        XCTAssertTrue(app.staticTexts["The coordinator is starting. This page turns into its terminal."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["The coordinator is starting. Its terminal opens on the project's page."].waitForExistence(timeout: 10))
         XCTAssertFalse(app.textFields["agentScreen.field"].exists)
 
         stub.factoryState = Self.runningNotes
         stub.emitFactoryChanged(project: "proj-1")
         waitForTerminal(app, "notes coordinator ready")
 
+    }
+
+    /// The Board was never opened, so it has no tasks to show and one thing to do.
+    func testGoingOfflineOnTheTerminalOffersTryAgain() throws {
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
+        stub.enableEvents = true
+        stub.screens["coord-notes-1"] = "notes coordinator ready\n"
+        let host = try stub.start(); defer { stub.stop() }
+
+        let app = launch(host: host)
+        open(app)
+        waitForTerminal(app, "notes coordinator ready")
+
         stub.stop()
         XCTAssertTrue(app.staticTexts["Can't reach Work Mac. This may be out of date."].waitForExistence(timeout: 60))
         XCTAssertTrue(app.buttons["factoryProject.reconnect"].exists)
+        XCTAssertFalse(app.buttons["factoryProject.retry"].exists, "one Try again, not two")
     }
 
     func testCoordinatorWindowControlsAndRestrictions() throws {
@@ -331,8 +345,8 @@ final class FactoryProjectBoardUITests: XCTestCase {
         stub.factoryGraphErrors["proj-1"] = nil
 
         // 404 project-gone dismisses with notice and refreshes the deleted head out of Agents.
-        stub.factoryState = "[]"
-        stub.stopHandler = { _ in (404, #"{"error":"factory project not found"}"#) }
+        // The list drops the project only with the refusal: dropped earlier, it would close the board before the tap.
+        stub.stopHandler = { [weak stub] _ in stub?.factoryState = "[]"; return (404, #"{"error":"factory project not found"}"#) }
         scrollToTop(app)
         tapWhenTappable(stopBtn, "Stop a deleted project")
         tapWhenTappable(app.buttons["Stop the project"].firstMatch, "Confirm Stop")

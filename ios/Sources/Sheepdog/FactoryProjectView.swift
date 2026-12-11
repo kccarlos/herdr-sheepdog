@@ -6,6 +6,8 @@ struct FactoryProjectView: View {
     let computerID: String
     var leading: AnyView? = nil
     var onDismiss: (() -> Void)? = nil
+    /// iPad: the voice capsule, which a pushed Board would cover.
+    var dock: AnyView? = nil
     @EnvironmentObject private var model: SessionViewModel
     @Environment(SceneUI.self) private var ui: SceneUI?
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -14,10 +16,13 @@ struct FactoryProjectView: View {
     @State private var boardWidth: CGFloat = 0
     @State private var draft = FactoryCoordinatorPage.Draft()
     @State private var showsGoalSheet = false
+    @State private var showsGraph = false
     @State private var showDone = false
 
     private var computer: ComputerModel? { model.fleet.model(computerID) }
     private var head: FactoryProjectHead { computer?.factoryHeads.first { $0.id == initialHead.id } ?? initialHead }
+    private var tasks: [FactoryTask] { (try? loaded?.get())?.0 ?? [] }
+    private var loadID: String { "\(computer?.factoryChanges[head.id] ?? 0):\(head.state.rawValue):\(head.goal):\(head.goalUndelivered)" }
     private var isRegular: Bool { sizeClass == .regular }
     private var boardLayout: FactoryBoardLayout {
         .init(
@@ -41,20 +46,29 @@ struct FactoryProjectView: View {
                 boardScroll
             }
         }
+        .onChange(of: computer?.factoryHeads.contains { $0.id == initialHead.id }) { _, listed in
+            if listed == false, computer?.lastState != nil { projectGone() }  // paired again: nothing is listed yet
+        }
         .toolbar(onDismiss == nil ? .visible : .hidden, for: .navigationBar)
         .navigationDestination(for: FactoryProjectPage.self) { page in
             Group {
                 switch page {
                 case .board:
-                    boardScroll
+                    boardScroll.safeAreaInset(edge: .bottom, spacing: 0) { dock }
                 case .settings:
                     FactorySettingsView(initialHead: head, computerID: computerID, onGone: projectGone)
                 case let .task(pushed):
-                    let current = (try? loaded?.get())?.0.first { $0.ref == pushed.ref } ?? pushed
+                    let current = tasks.first { $0.ref == pushed.ref } ?? pushed
                     FactoryTaskView(task: current, projectName: head.name, projectState: head.state)
                 }
             }
             .toolbar(.visible, for: .navigationBar)
+        }
+        .fullScreenCover(isPresented: $showsGraph) {
+            let offline = if case .offline = computer?.reachability { true } else { false }
+            FactoryGraphWindow(head: head, tasks: tasks, asks: (computer?.questions ?? []).filter { $0.factory?.project == head.id },
+                               unreachableComputer: offline ? computer?.name : nil)
+                .task(id: loadID) { await load() }  // the terminal may be under it
         }
         .sheet(isPresented: $showsGoalSheet) {
             if let computer {
@@ -66,7 +80,9 @@ struct FactoryProjectView: View {
     private var boardScroll: some View {
         ScrollView {
             let name = computer?.name ?? "your computer"
-            if case let .failure(error) = loaded {
+            let line = computer.flatMap { c in c.snapshot.factoryList.items.first { $0.id == head.id }.map(c.snapshot.statusLine) }
+            let result = try? loaded?.get(), isOffline = line?.kind == .offline
+            if case let .failure(error) = loaded, !isOffline {
                 let failure = FactoryProjectBoard.loadFailure(projectName: head.name, computerName: name, error: error, linkUsable: computer?.link.isUsable == true)
                 VStack(spacing: 12) {
                     Text(failure.heading)
@@ -78,24 +94,24 @@ struct FactoryProjectView: View {
                     Button(failure.retryLabel) { Task { await load() } }
                         .buttonStyle(PillButtonStyle(fullWidth: false)).accessibilityIdentifier("factoryProject.retry")
                 }.multilineTextAlignment(.center).padding()
-            } else if case let .success((tasks, live)) = loaded, let computer {
+            } else if result != nil || isOffline, let computer {
+                let (tasks, live) = result ?? ([], false)
                 let board = FactoryProjectBoard(head: head, tasks: tasks, asks: computer.questions, computerName: name, live: live)
                 VStack(alignment: .leading, spacing: 12) {
-                    if let item = computer.snapshot.factoryList.items.first(where: { $0.id == head.id }) {
-                        status(computer.snapshot.statusLine(of: item), on: computer)
-                    }
-                    FactoryHeadCard(item: board.summary, computer: computer.snapshot, dialog: nil, answer: { _, _ in }, project: board, onGone: projectGone, onGoal: { showsGoalSheet = true }, onSettings: { open(.settings) })
-                    let showsGraph = isRegular && tasks.count > 1
-                    let layout = boardLayout.sideBySide && showsGraph
+                    if let line { status(line, on: computer) }
+                    let graph = FactoryGraphPlacement(tasks: tasks, regularWidth: isRegular)
+                    FactoryHeadCard(item: board.summary, computer: computer.snapshot, dialog: nil, answer: { _, _ in }, project: board, onGone: projectGone, onGoal: { showsGoalSheet = true },
+                                    onSettings: { open(.settings) }, onGraph: graph == .button ? { showsGraph = true } : nil)
+                    let layout = boardLayout.sideBySide && graph == .card
                         ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
                         : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                    layout {
+                    if result != nil { layout {
                         tasksSection(board, on: computer)
-                            .frame(width: showsGraph ? boardLayout.listWidth : nil, alignment: .leading)
-                        if showsGraph {
-                            FactoryTaskGraphView(tasks: tasks, asks: board.openAsks) { open(.task($0)) }
+                            .frame(width: graph == .card ? boardLayout.listWidth : nil, alignment: .leading)
+                        if graph == .card {
+                            FactoryTaskGraphView(tasks: tasks, asks: board.openAsks, onSelect: { open(.task($0)) }, onFullScreen: { showsGraph = true })
                         }
-                    }
+                    } }
                 }
                 .frame(maxWidth: isRegular ? .infinity : 660, alignment: .leading)
                 .padding(16)
@@ -109,7 +125,7 @@ struct FactoryProjectView: View {
         .navigationTitle(head.name)
         .navigationBarTitleDisplayMode(.inline)
         .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { boardWidth = $0 }
-        .task(id: "\(computer?.factoryChanges[head.id] ?? 0):\(head.state.rawValue):\(head.goal):\(head.goalUndelivered)") { await load() }
+        .task(id: loadID) { await load() }
     }
 
     private func tasksSection(_ board: FactoryProjectBoard, on computer: ComputerModel) -> some View {
@@ -118,12 +134,7 @@ struct FactoryProjectView: View {
                 Text(board.asksHeading).font(.headline).foregroundStyle(Theme.blockedText)
                     .accessibilityAddTraits(.isHeader)
             }
-            ForEach(board.openAsks, id: \.id) { ask in
-                ApprovalCardView(card: .init(pending: ask, phase: computer.phase(ask.id)),
-                                 idPrefix: "question.\(ask.id)") {
-                    computer.answer(question: ask.id, option: $0)
-                }
-            }
+            FactoryAskCards(asks: board.openAsks, computer: computer)
             Text("Tasks").font(.headline).accessibilityAddTraits(.isHeader)
             if board.isEmptyTasks {
                 Text(board.emptyTasksHeading)
@@ -176,7 +187,7 @@ struct FactoryProjectView: View {
 
     /// What the card under it does not say already.
     @ViewBuilder private func status(_ line: FactoryStatusLine, on computer: ComputerModel) -> some View {
-        if [.offline, .question, .prompt].contains(line.kind) {
+        if [.offline, .question].contains(line.kind) {
             Text(line.text).font(.subheadline.weight(.semibold))
                 .foregroundStyle(line.isAmber ? Theme.blockedText : Theme.muted)
                 .accessibilityIdentifier("factoryProject.boardStatus")
@@ -210,6 +221,7 @@ struct FactoryProjectView: View {
     }
 
     private func projectGone() {
+        showsGraph = false
         model.notices.banner = .init(tone: .info, message: "This project is gone.")
         if let onDismiss {
             onDismiss()

@@ -79,21 +79,14 @@ final class FactoryProjectPageTests: XCTestCase {
                        "2 working · 1 blocked · 1 new stage · 1 waiting on CI · 2 waiting on you · 5 not started · 9 of 21 done")
     }
 
-    /// Before a plan the owner just tells the coordinator, so New goal waits for tasks; a goal that
-    /// never arrived and a finished project need it anyway.
-    func testNewGoalWaitsForAPlan() throws {
-        let task = try DaemonClient.decoder.decode(FactoryTask.self, from: Data(#"{"ref":"T1","title":"x","stage":"working","layer":0,"rounds":0,"steps":[]}"#.utf8))
-        XCTAssertFalse(FactoryProjectBoard(head: try head(), tasks: []).showsGoalAction)
-        XCTAssertTrue(FactoryProjectBoard(head: try head(), tasks: [task]).showsGoalAction)
-        XCTAssertTrue(FactoryProjectBoard(head: try head(goalUndelivered: true), tasks: []).showsGoalAction)
-        XCTAssertTrue(FactoryProjectBoard(head: try head(state: "finished", pane: nil), tasks: []).showsGoalAction)
-    }
-
-    /// The Board says what a missing coordinator means, unless an alert already does.
+    /// The Board says what a missing coordinator means, unless an alert that stops it already does.
     func testTheBoardSaysTheCoordinatorIsStarting() throws {
         XCTAssertEqual(FactoryProjectBoard(head: try head(pane: nil), tasks: []).barNote,
-                       "The coordinator is starting. This page turns into its terminal.")
+                       "The coordinator is starting. Its terminal opens on the project's page.")
         XCTAssertNil(FactoryProjectBoard(head: try head(), tasks: []).barNote)
-        XCTAssertNil(FactoryProjectBoard(head: try head(pane: nil, alert: .init(kind: "agents_down", cause: "signed out")), tasks: []).barNote)
+        for kind in ["agents_down", "no_pool", "disk", "consent_prompt"] {
+            XCTAssertNil(FactoryProjectBoard(head: try head(pane: nil, alert: .init(kind: kind, cause: "x")), tasks: []).barNote, kind)
+        }
+        XCTAssertNotNil(FactoryProjectBoard(head: try head(pane: nil, alert: .init(kind: "ci_stalled", cause: "x")), tasks: []).barNote)
     }
 }

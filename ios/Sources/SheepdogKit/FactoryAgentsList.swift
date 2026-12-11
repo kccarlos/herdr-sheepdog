@@ -37,7 +37,7 @@ public struct FactoryAgentsList: Equatable, Sendable {
         public var alertLine: String? {
             guard let alert = head.alert else { return nil }
             // Another coordinator may have taken over: never say "not running" over its terminal.
-            return alert.kind == "agents_down" && FactoryCoordinatorWindow(head: head).coordinatorPane == nil ? "The \(head.name) coordinator is not running: \(alert.cause)" : alert.cause
+            return alert.kind == "agents_down" && head.livePane == nil ? "The \(head.name) coordinator is not running: \(alert.cause)" : alert.cause
         }
         public var alertFixLine: String? { head.alert?.fix.map { "Fix: \($0)" } }
         /// Out of quota has no fix: the owner can only wait, so it stays gray.

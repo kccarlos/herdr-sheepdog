@@ -378,7 +378,9 @@ Mac panel.
   [say start](factory.md#the-coordinator-asks-before-it-starts). Open a running project in **Agents** and
   you are in its coordinator's live terminal: type there to ask or tell it
   something. It keeps Esc, Control-C and raw typing, and leaves out the agent
-  menu, **Stop** and **Attach**. The line above the terminal shows the one
+  menu, **Stop** and **Attach**. On iPad the voice capsule is not shown over
+  it (the voice goes on). Words you have not sent stay until you leave the
+  project's page. The line above the terminal shows the one
   thing to know: how many questions wait for you, a problem, or how the tasks
   are going. It is amber when there is something for you to do. Tap it to
   answer the questions; typing in the terminal does not answer them. Without
@@ -392,7 +394,10 @@ Mac panel.
   check and its fix, with **Copy** for terminal commands.) Tap any task to
   open its read-only task view with its steps, live run, review rounds, last
   decision and brief (worker and reviewer terminals are not opened on the
-  phone).
+  phone). With two or more tasks, tap **Graph** to see over the whole screen
+  which task waits for which: choose **Not done**, **Working** or **All**,
+  drag and pinch, tap **Fit** to see everything, and tap a task to follow its
+  lines, then **Open task**. The voice goes on; tap **Close** to come back.
 - **Factory settings.** Tap **Settings** on a project's Board (running,
   stopped or finished). The page shows the few settings that matter most,
   each with what it does under its name, then the models for each role.
@@ -476,7 +481,8 @@ it looks exactly like the iPhone app.
 - **Detail:** an agent's window (terminal, its question above the keys,
   the keys and a composer), a factory project (its coordinator's terminal, or its Board with the task list and
   dependency graph side by side; in the graph, choose Not done, Working or
-  All, tap a task to follow its lines, and tap it again to open its details),
+  All, tap a task to follow its lines, tap it again to open its details, and
+  tap the arrows in the corner to see the graph over the whole screen),
   the Conversation in a centred column, or **All agents**: every factory
   project head and agent as a card in two columns (with **Stopped** and
   collapsed **Done** for finished projects), the filters All, Waiting and
