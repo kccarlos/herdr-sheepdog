@@ -60,3 +60,10 @@ test("no cards: what is on screen, inline at first", () => {
   assert.equal(decide({ heights: [], area: AREA }, null), "inline");
   assert.equal(decide({ heights: [], area: AREA }, "compact"), "compact");
 });
+
+// A factory card's options are plain lines; one that wraps must count its
+// lines, or a card that does not fit stays inline.
+test("a factory question counts the wrapped lines of its options", () => {
+  const q = (label) => ({ summary: "Delete the old table?", factory: { project: "p1", kind: "delete" }, options: [{ label }, { label: "No" }] });
+  assert.ok(estimateHeight(q("Keep it and copy every row ".repeat(4)), { width: 340 }) > estimateHeight(q("Keep it"), { width: 340 }));
+});

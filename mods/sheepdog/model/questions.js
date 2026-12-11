@@ -30,7 +30,7 @@ export function openQuestions(app) {
 // docs/safety.md); the daemon refuses the panel's tap, so its card has no
 // buttons and says where to answer instead.
 export const ownerOnly = (q) => Boolean(q?.factory);
-export const ANSWER_ELSEWHERE = "Answer it on your phone, by voice or on the factory page.";
+export const ANSWER_ELSEWHERE = "Answer it in the Sheepdog app on your phone, by voice, or at /factory in a paired browser.";
 
 // What a card says, in plain words.
 export function summaryOf(q) {

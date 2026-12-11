@@ -134,7 +134,7 @@ You can answer an open ask in three ways:
 
 On Linux (or a Mac without `Sheepdog.app`), answer from the paired iPhone or iPad app or by live voice. Typed chat messages and agents can never answer a gated ask ([safety.md](safety.md#factory)).
 
-The Sheepdog panel in herdr-app shows an open ask too, but cannot answer it: its card lists the options and says to answer in one of the ways above, and keys 1-9 do nothing while it is the first question.
+The Sheepdog panel in herdr-app shows an open ask too, but cannot answer it: its card (behind **See question** when the panel is short) lists the options and says to answer in one of the ways above, and keys 1-9 do nothing while it is the first question.
 
 ### Merging early (overrides)
 

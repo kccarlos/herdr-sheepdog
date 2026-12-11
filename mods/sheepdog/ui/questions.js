@@ -137,7 +137,8 @@ export function questionSheet(t, cards, { busy, onAnswer, onClose }) {
     .child(div().id("questions-body").flex_1().min_h(0).w_full().overflow_y_scroll().py(10).child(questionStack(t, cards, { busy, onAnswer })));
 }
 
-// The compact bar:"Codex asked · Answer", or how many are waiting.
+// The compact bar:"Codex asked · Answer", or how many are waiting; "See
+// question" when the first is a factory question, which is answered elsewhere.
 export function questionBar(t, cards, { onOpen }) {
   const waiting = cards.filter((c) => c.phase === "open" || c.phase === "sending");
   const first = cards[0].pending;
@@ -163,6 +164,6 @@ export function questionBar(t, cards, { onOpen }) {
         .on_click(onOpen)
         .child(dot(waiting.length ? t.blocked : t.done, 8))
         .child(div().flex_1().truncate().text_size(12.5).font_semibold().text_color(t.foreground).child(words))
-        .child(div().text_size(12).font_semibold().text_color(t.blocked).child("Answer")),
+        .child(div().text_size(12).font_semibold().text_color(t.blocked).child(ownerOnly(first) ? "See question" : "Answer")),
     );
 }
