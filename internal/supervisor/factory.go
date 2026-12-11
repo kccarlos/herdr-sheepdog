@@ -504,7 +504,7 @@ func (s *Supervisor) factoryControl(start bool) voice.ToolResult {
 	}
 	path, spoken := "factory_stop", "No factory project is running."
 	if start {
-		path, spoken = "factory_start", "No stopped factory project to start."
+		path, spoken = "factory_start", "No stopped factory project to start. If one is waiting to start, answer its Start question."
 	}
 	s.log.Log(logSource, "supervisor.fast_path", "", map[string]any{"path": path, "projects": changed})
 	switch {

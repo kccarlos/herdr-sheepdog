@@ -278,7 +278,7 @@ final class FactoryProjectBoardUITests: XCTestCase {
         showAgentsPane(app)
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-empty"].firstMatch), "scratch head")
         XCTAssertTrue(app.staticTexts["no tasks yet"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["The coordinator has not planned this project yet."].exists)
+        XCTAssertTrue(app.staticTexts["The coordinator plans when you say start."].exists)
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-err"].firstMatch), "broken head")

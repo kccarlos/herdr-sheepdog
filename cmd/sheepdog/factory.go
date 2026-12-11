@@ -34,7 +34,7 @@ var factoryDoctorRunner = func(ctx context.Context, o factory.DoctorOptions) []o
 
 func printFactoryUsage(w io.Writer) {
 	fprintln(w, "usage: sheepdog factory <start|stop|status|log|plan|task|recap|report|ask|answer|doctor> [flags] [folder]")
-	fprintln(w, "  start <folder> --goal \"<sentence>\" [--max-running N]   start the factory coordinator for a repo")
+	fprintln(w, "  start <folder> --goal \"<sentence>\" [--max-running N]   start the factory coordinator for a repo; before its first plan it waits for your start (a goal ending in \"Start now.\" skips that)")
 	fprintln(w, "  stop [<folder>]                      stop a started factory project and its runs")
 	fprintln(w, "  status [<folder>]                    one line per task: id, title, stage, last logged rule, age and why")
 	fprintln(w, "  log [<folder>] [-n N]                each engine step: time, task, rule, asked, decision, why")
@@ -140,7 +140,7 @@ func runFactoryCmd(ctx context.Context, sub string, args []string, stdout, stder
 		return 1
 	}
 	if sub == "start" {
-		fprintf(stdout, "factory started for %s\n", folder)
+		fprintf(stdout, "factory started for %s; before its first plan, the coordinator waits for you to say start\n", folder)
 	} else if folder != "" {
 		fprintf(stdout, "factory stopped for %s\n", folder)
 	} else {
