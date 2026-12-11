@@ -201,7 +201,11 @@ final class FactoryNewProjectUITests: XCTestCase {
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)),
                    withVelocity: .default, thenHoldForDuration: 0.1)
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the drag puts the keyboard away")
-        XCTAssertTrue(sheet.exists, "the drag closed New project")
+        XCTAssertFalse(sheet.waitForNonExistence(timeout: 2), "the drag closed New project")
         XCTAssertEqual(goal.value as? String, "A notes page with search", "the goal is kept")
+
+        // Cancel still closes it with a goal typed.
+        tapWhenTappable(app.buttons["Cancel"].firstMatch, "Cancel")
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Cancel closes New project")
     }
 }
