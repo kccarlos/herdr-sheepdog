@@ -225,7 +225,7 @@ func TestFactoryStartAndStopCLI(t *testing.T) {
 	if lastPath != "/api/factory/start" || lastBody["folder"] != repo || lastBody["goal"] != "ship one task" {
 		t.Fatalf("start sent %s %+v", lastPath, lastBody)
 	}
-	if strings.Count(out.String(), "\n") != 1 || !strings.Contains(out.String(), repo) {
+	if strings.Count(out.String(), "\n") != 1 || !strings.Contains(out.String(), repo) || !strings.Contains(out.String(), "waits for you to say start") {
 		t.Fatalf("start stdout = %q, want one plain line", out.String())
 	}
 

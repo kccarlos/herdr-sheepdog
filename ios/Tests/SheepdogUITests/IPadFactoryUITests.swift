@@ -240,7 +240,7 @@ final class IPadFactoryUITests: XCTestCase {
         XCTAssertEqual(element(app, "factoryProject.alert.cause").label, "The scratch coordinator is not running: claude coordinator is signed out")
         XCTAssertEqual(element(app, "factoryProject.alert.fix").label, "Fix: sign in to claude at this Mac")
         XCTAssertEqual(element(app, "factoryProject.emptyTasks.heading").label, "no tasks yet")
-        XCTAssertEqual(element(app, "factoryProject.emptyTasks.detail").label, "The coordinator has not planned this project yet.")
+        XCTAssertEqual(element(app, "factoryProject.emptyTasks.detail").label, "The coordinator plans when you say start.")
 
         tapWhenTappable(element(app, "sidebar.factory.proj-err"), "broken in sidebar")
         let errHeading = element(app, "factoryProject.loadError.heading")

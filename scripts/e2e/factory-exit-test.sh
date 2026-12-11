@@ -102,7 +102,7 @@ check = false
 EOF
 fi
 
-G='Version 1 exit test. Plan EXACTLY three tasks with ids T1, T2, T3:
+G='Start now. Version 1 exit test. Plan EXACTLY three tasks with ids T1, T2, T3:
 - T1 (after: [], no gate): add func Exit82Base(n int) int returning 37*n in a new file hello/exit82_a.go with unit test TestExit82Base in hello/exit82_a_test.go, commit, and report ready.
 - T2 (after: [], no gate): add func Exit82Peer(n int) int returning 38*n in a new file hello/exit82_b.go with unit test TestExit82Peer in hello/exit82_b_test.go, commit, and report ready.
 - T3 (after: ["T1"], "gate": "owner"): add func Exit82Dep(n int) int calling Exit82Base(n)+n (returning 38*n for all n, including negative n) in a new file hello/exit82_c.go with unit test TestExit82Dep in hello/exit82_c_test.go; outcome: "Exit82Dep(n) calls Exit82Base(n)+n and returns 38*n for all n, including negative n" proved by test: TestExit82Dep. Put these EXACT worker steps in T3 brief verbatim:
