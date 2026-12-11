@@ -17,6 +17,8 @@ struct FactoryProjectView: View {
     @State private var draft = FactoryCoordinatorPage.Draft()
     @State private var showsGoalSheet = false
     @State private var showsGraph = false
+    /// nil until the owner opens or closes the fold.
+    @State private var showNotStarted: Bool?
     @State private var showDone = false
 
     private var computer: ComputerModel? { model.fleet.model(computerID) }
@@ -142,46 +144,57 @@ struct FactoryProjectView: View {
                 Text(board.emptyTasksDetail)
                     .foregroundStyle(Theme.muted)
                     .accessibilityIdentifier("factoryProject.emptyTasks.detail")
-            }
-            ForEach(board.activeGroups, id: \.stage) { group in
-                Text("\(group.label) \(group.tasks.count)").font(.subheadline.weight(.semibold))
-                    .foregroundStyle(group.isAlert ? Theme.blockedText : Theme.muted).accessibilityAddTraits(.isHeader)
-                ForEach(group.tasks, content: row)
-            }
-            if !board.doneTasks.isEmpty {
-                Button { showDone.toggle() } label: {
-                    HStack(spacing: 6) {
-                        Text(board.doneFoldLabel).font(.subheadline.weight(.semibold))
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
-                            .rotationEffect(.degrees(showDone ? 90 : 0)).accessibilityHidden(true)
-                    }
-                    .foregroundStyle(Theme.muted).frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(showDone ? "Shown" : "Hidden").accessibilityIdentifier("factoryProject.doneFold")
-                if showDone { ForEach(board.doneTasks, content: row) }
+            } else {
+                taskCard(board)
             }
         }
     }
 
-    private func row(_ row: FactoryProjectBoard.Row) -> some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(row.ref) \(row.task.title)").fontWeight(.semibold).accessibilityAddTraits(.isButton).accessibilityHint("Opens task details").accessibilityAction { open(.task(row.task)) }
-                Text(row.stepSummary).accessibilityValue(row.stepPosition ?? "")
-                if let why = row.whyWaiting { Text(why).foregroundStyle(Theme.muted) }
-                if let run = row.runLine { Text(run).foregroundStyle(Theme.muted) }
-                if let decision = row.lastDecisionLine { Text(decision).foregroundStyle(Theme.muted) }
+    /// One card: the tasks under way by stage, then the two folds.
+    private func taskCard(_ board: FactoryProjectBoard) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(board.activeGroups, id: \.stage) { group in
+                if group.stage != board.activeGroups.first?.stage { Divider() }
+                Text("\(group.label) \(group.tasks.count)").font(.subheadline.weight(.semibold))
+                    .foregroundStyle(group.isAlert ? Theme.blockedText : Theme.muted).accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, 12).padding(.top, 10)
+                ForEach(group.tasks, content: row)
             }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron).accessibilityHidden(true)
+            if !board.notStartedTasks.isEmpty {
+                if !board.activeGroups.isEmpty { Divider() }
+                let shown = showNotStarted ?? board.opensNotStarted
+                SectionFoldRow(title: board.notStartedFoldLabel, expanded: shown, identifier: "factoryProject.notStartedFold") { showNotStarted = !shown }
+                    .padding(.horizontal, 12)
+                if shown { ForEach(board.notStartedTasks, content: row) }
+            }
+            if !board.doneTasks.isEmpty {
+                if !board.activeGroups.isEmpty || !board.notStartedTasks.isEmpty { Divider() }
+                SectionFoldRow(title: board.doneFoldLabel, expanded: showDone, identifier: "factoryProject.doneFold") { showDone.toggle() }
+                    .padding(.horizontal, 12)
+                if showDone { ForEach(board.doneTasks, content: row) }
+            }
         }
-        .font(.subheadline).padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card, in: .rect(cornerRadius: Theme.Radius.card))
-        .contentShape(Rectangle())
-        .onTapGesture { open(.task(row.task)) }
-        .accessibilityElement(children: .contain)
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.line))
+    }
+
+    private func row(_ row: FactoryProjectBoard.Row) -> some View {
+        Button { open(.task(row.task)) } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(Text(row.ref).font(.footnote.monospaced()).foregroundStyle(Theme.muted)) \(Text(row.task.title).fontWeight(.semibold))")
+                    Text(row.reason).font(.footnote)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron).accessibilityHidden(true)
+            }
+            .font(.subheadline).padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens task details")
         .accessibilityIdentifier("factoryProject.task.\(row.ref)")
     }
 

@@ -356,7 +356,8 @@ accessibility text sizes. The voice capsule stays in place.
   questions. Resume sends the existing goal to the paired-device start
   route. On iPhone, tapping a head opens `FactoryProjectView` on that
   computer. `FactoryProjectBoard`, `FactoryGoalForm` and
-  `FactoryTaskDetail` present the tasks, open asks,
+  `FactoryTaskDetail` present the tasks (each row's one `reason`, the
+  not-started and done folds), open asks,
   Stop/Resume/New goal/Reopen controls (`FactoryGoalSheet`, shared
   `FactoryStartCheckRow` and `FactoryCommandCopyRow`) and the read-only task
   view (`FactoryTaskView`, without worker/reviewer windows in v1).

@@ -325,7 +325,7 @@ final class IPadFactoryUITests: XCTestCase {
             "at AX5 the graph must stack below the task list"
         )
         XCTAssertLessThan(
-            abs(doneFold.frame.minX - graph.frame.minX), 8,
+            abs(element(app, "factoryProject.task.T8").frame.minX - graph.frame.minX), 8,
             "at AX5 the graph aligns with the full-width task column"
         )
         let t7 = revealAboveCapsule(app, scrollToVisible(app, element(app, "factoryProject.graph.node.T7")))
