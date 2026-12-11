@@ -2999,9 +2999,18 @@ func (e *Engine) execTellCI(ctx context.Context, id string, s *flow.State, ti in
 			names = append(names, c.Name)
 		}
 	}
-	msg := fmt.Sprintf("%sCI failed on PR #%d at %s (run %s: %s) — fix it, commit, and run %s again.", pullPrefix(a, f), f.PR.Number, flow.H(*a), run, strings.Join(names, ", "), readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes))
+	msg := fmt.Sprintf("%sCI failed on PR #%d at %s (%s) — fix it, commit, and run %s again.", pullPrefix(a, f), f.PR.Number, flow.H(*a), ciFailedWhat(flow.H(*a), run, names), readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes))
 	dec, err := e.deliverWorkerLocked(ctx, id, t.ID, s, a, msg, false, "CI failed (run "+run+")")
 	return dec, false, err
+}
+
+// ciFailedWhat names the failing run and checks, or, when the token reads
+// only the checks' overall state, how the worker finds them.
+func ciFailedWhat(h, run string, names []string) string {
+	if slices.Equal(names, []string{flow.RollupOnlyCheck}) {
+		return "this token cannot read the check names: find the failed run with gh run list --commit " + h + ", then read it with gh run view <id> --log-failed"
+	}
+	return "run " + run + ": " + strings.Join(names, ", ")
 }
 
 // execTellBaseRed is N38 past main_red_minutes: tell the oldest held task's
