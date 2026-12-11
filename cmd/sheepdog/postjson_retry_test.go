@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -42,7 +43,7 @@ func TestPostJSONWaitsForARestartingDaemon(t *testing.T) {
 			}
 			return dial(ctx, network, addr)
 		}
-		if err := postJSON(context.Background(), url, "/api/factory/report", map[string]string{"verb": "ready"}); err != nil {
+		if err := postJSON(context.Background(), url, "/api/test", map[string]string{"verb": "ready"}); err != nil {
 			t.Fatalf("postJSON = %v, want it to wait for the daemon", err)
 		}
 		if n, d := got.Load(), dials.Load(); n != 1 || d != 4 {
@@ -50,7 +51,21 @@ func TestPostJSONWaitsForARestartingDaemon(t *testing.T) {
 		}
 	})
 
+	t.Run("stopped for good: a plain fix after the wait", func(t *testing.T) {
+		daemonRestartWait = 300 * time.Millisecond
+		t.Cleanup(func() { daemonRestartWait = time.Minute })
+		netDial = func(context.Context, string, string) (net.Conn, error) {
+			return nil, &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
+		}
+		err := postJSON(context.Background(), "http://127.0.0.1:1", "/api/test", map[string]string{"verb": "ready"})
+		if err == nil || !strings.Contains(err.Error(), "start it with: sheepdog start") || !strings.Contains(err.Error(), "127.0.0.1:1") {
+			t.Fatalf("postJSON = %v, want sheepdog is not running at the URL, with the start command", err)
+		}
+	})
+
 	t.Run("a dropped connection is not sent again", func(t *testing.T) {
+		daemonRestartWait = 2 * time.Second // a resend would fail fast
+		t.Cleanup(func() { daemonRestartWait = time.Minute })
 		netDial = dial
 		var got atomic.Int32
 		url := serve(func(w http.ResponseWriter, r *http.Request) {
@@ -59,7 +74,7 @@ func TestPostJSONWaitsForARestartingDaemon(t *testing.T) {
 				_ = c.Close()
 			}
 		})
-		if err := postJSON(context.Background(), url, "/api/factory/report", map[string]string{"verb": "ready"}); err == nil {
+		if err := postJSON(context.Background(), url, "/api/test", map[string]string{"verb": "ready"}); err == nil {
 			t.Fatal("postJSON = nil, want the dropped connection's error")
 		}
 		if n := got.Load(); n != 1 {

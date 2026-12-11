@@ -557,8 +557,11 @@ func postJSONTimeout(ctx context.Context, base, path string, in any, timeout tim
 	until := time.Now().Add(daemonRestartWait)
 	for {
 		err := postOnce(ctx, base, path, body, timeout)
-		if !errors.Is(err, syscall.ECONNREFUSED) || time.Now().After(until) {
+		if !errors.Is(err, syscall.ECONNREFUSED) {
 			return err
+		}
+		if time.Now().After(until) {
+			return fmt.Errorf("sheepdog is not running at %s (waited %s); start it with: sheepdog start", base, daemonRestartWait)
 		}
 		select {
 		case <-ctx.Done():
