@@ -121,3 +121,12 @@ func TestParseCandidatesMalformedMultiEntryDoesNotBlameComma(t *testing.T) {
 		t.Errorf("ParseCandidates(comma in model) = %v, want %q", err, "a model name cannot hold a comma")
 	}
 }
+
+// A name with spaces could read as two models on the owner's card.
+func TestParseCandidatesRefusesNamesThatReadAsSomethingElse(t *testing.T) {
+	for _, raw := range []string{"claude/opus/high then claude/haiku/low", "claude/op\xe2\x80\x8bus/high", "claude/op\tus/high"} {
+		if got, err := ParseCandidates(raw); err == nil || !strings.Contains(err.Error(), "spaces or invisible") {
+			t.Errorf("ParseCandidates(%q) = %+v, %v, want a refusal", raw, got, err)
+		}
+	}
+}
