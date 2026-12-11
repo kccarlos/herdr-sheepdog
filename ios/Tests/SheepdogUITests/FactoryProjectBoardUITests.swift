@@ -1,8 +1,7 @@
 import XCTest
 
-/// Failing UI tests for app-factory PR 9 against `StubDaemon` (no daemon
-/// checkout): board open, `/say` text box, Stop confirm & Resume, coordinator
-/// window controls & restrictions + off states, empty/error states & VoiceOver.
+/// A factory project on iPhone against `StubDaemon`: its coordinator's terminal, the status line and
+/// question sheet, and the Board.
 final class FactoryProjectBoardUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
@@ -14,76 +13,135 @@ final class FactoryProjectBoardUITests: XCTestCase {
     }
 
     private static let runningNotes = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":2,"owner_answer":1,"done":1},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"}]"#
+    /// Its coordinator is starting, so its page is the Board.
+    private static let startingNotes = runningNotes.replacingOccurrences(of: #","coordinator_pane":"coord-notes-1""#, with: "")
     private static let stoppedNotes = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"stopped","counts":{"owner_answer":1,"done":1},"folder":"~/code/notes"}]"#
     private static let finishedNotes = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"finished","counts":{"done":2},"folder":"~/code/notes"}]"#
     private static let sampleGraph = #"{"protocol":1,"project":"proj-1","folder":"~/code/notes","tasks":[{"ref":"T10","title":"feat: import","stage":"owner_answer","why_waiting":"Delete the old notes table?","after":[],"dependents":[],"layer":0,"rounds":0,"steps":[{"name":"planned","state":"done"},{"name":"implementing","state":"now"}]},{"ref":"T8","title":"feat: tags","stage":"working","why_waiting":"Worker is working","after":[],"dependents":[],"layer":0,"rounds":1,"run_role":"worker","run_cli":"codex","run_started_at":"2026-11-25T11:01:00Z","last_actor_decision":{"at":"2026-11-25T11:03:00Z","by":"coordinator","decision":"sent back","why":"the tag index must be case-insensitive"},"steps":[{"name":"planned","state":"done"},{"name":"implementing","state":"now","text":"sent back from review round 1; 1 round done"},{"name":"review","state":"todo"}]},{"ref":"T14","title":"feat: search filters","stage":"done","after":[],"dependents":[],"layer":0,"rounds":0,"steps":[{"name":"planned","state":"done"},{"name":"merged","state":"done"}]}]}"#
     private static let sampleAsk = #"{"id":"fask-del-1","pane_id":"factory:proj-1","kind":"answer_prompt","agent":"notes","question":"Delete the old notes table?","summary":"Delete the old notes table?","factory":{"project":"proj-1","task":"T10","kind":"delete"},"options":[{"index":1,"label":"Keep it","default":true,"recommended":true},{"index":2,"label":"Delete it"}]}"#
 
-    func testTapHeadOpensBoardSayBoxStopConfirmAndResume() throws {
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[\(Self.sampleAsk)]", factory: Self.runningNotes, pendingAction: Self.sampleAsk))
-        stub.factoryGraphs["proj-1"] = Self.sampleGraph
-        stub.stopHandler = { [weak stub] _ in stub?.factoryState = Self.stoppedNotes; return (200, #"{"ok":true}"#) }
-        stub.startHandler = { [weak stub] _ in stub?.factoryState = Self.runningNotes; return (200, #"{"ok":true}"#) }
-        let host = try stub.start(); defer { stub.stop() }
-
-        let app = launch(host: host)
+    private func open(_ app: XCUIApplication) {
         showAgentsPane(app)
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "notes head")
-
-        XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["A notes page with search"].exists)
-        XCTAssertTrue(scrollToVisible(app, app.descendants(matching: .any)["factoryProject.task.T8"].firstMatch).exists)
-        XCTAssertTrue(app.staticTexts["implementing, sent back from review round 1"].exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'the tag index must be case-insensitive'")).firstMatch.exists)
-        XCTAssertTrue(scrollToVisible(app, app.buttons["factoryProject.doneFold"].firstMatch).exists)
-
-        scrollToTop(app)
-        let send = app.buttons["factoryProject.say.send"].firstMatch
-        XCTAssertTrue(send.waitForExistence(timeout: 10))
-        XCTAssertEqual(send.label, "Send to the notes factory")
-        XCTAssertFalse(send.isEnabled, "empty text disables Send")
-        typeWhenFocused(app.textFields["factoryProject.say.field"].firstMatch, "Skip the export task")
-        tapWhenTappable(send, "Send instruction")
-        let status = app.descendants(matching: .any)["factoryProject.say.status"].firstMatch
-        XCTAssertTrue(status.waitForExistence(timeout: 10))
-        XCTAssertEqual(status.label, "Told the notes factory.")
-        XCTAssertTrue(stub.sayBodies().contains { $0.project == "proj-1" && $0.body.contains("Skip the export task") })
-
-        let stopBtn = app.buttons["factoryProject.stop"].firstMatch
-        XCTAssertEqual(stopBtn.label, "Stop this project")
-        tapWhenTappable(stopBtn, "Stop")
-        XCTAssertTrue(app.staticTexts["Stop this project?"].waitForExistence(timeout: 10))
-        tapWhenTappable(app.buttons["Keep it running"].firstMatch, "Keep it running")
-        XCTAssertEqual(stub.requests("POST /api/factory/projects/stop"), 0)
-
-        tapWhenTappable(stopBtn, "Stop again")
-        tapWhenTappable(app.buttons["Stop the project"].firstMatch, "Stop the project")
-        let resumeBtn = app.buttons["factoryProject.resume"].firstMatch
-        XCTAssertTrue(resumeBtn.waitForExistence(timeout: 10))
-        XCTAssertEqual(resumeBtn.label, "Resume this project")
-        XCTAssertFalse(app.buttons["factoryProject.coordinator"].exists)
-        XCTAssertTrue(stub.stopBodies().contains { $0.contains("proj-1") })
-
-        tapWhenTappable(resumeBtn, "Resume")
-        XCTAssertTrue(app.buttons["factoryProject.coordinator"].waitForExistence(timeout: 10))
-        XCTAssertTrue(stub.startBodies().contains { $0.contains("~/code/notes") && $0.contains("A notes page with search") })
     }
 
-    func testCoordinatorWindowLiveControlsRestrictionsAndOffStates() throws {
+    private func waitForTerminal(_ app: XCUIApplication, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        let terminal = app.descendants(matching: .any)["agentScreen.terminal"].firstMatch
+        XCTAssertTrue(terminal.waitForExistence(timeout: 15), "the terminal", file: file, line: line)
+        let shows = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", text), object: terminal)
+        XCTAssertEqual(XCTWaiter().wait(for: [shows], timeout: 15), .completed, "the terminal shows \(text)", file: file, line: line)
+    }
+
+    /// The owner's way through: the terminal, the question's card, the Board, Stop and Resume. What they were writing to the
+    /// coordinator is still there when a new one has replaced it.
+    func testProjectOpensItsTerminalQuestionSheetBoardStopAndResume() throws {
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[\(Self.sampleAsk)]", factory: Self.runningNotes, pendingAction: Self.sampleAsk))
         stub.enableEvents = true
         stub.factoryGraphs["proj-1"] = Self.sampleGraph
-        stub.screens["coord-notes-1"] = "● factory ask T10 \"Delete the old notes table?\"\n> Ready\n"
-        stub.screens["coord-notes-2"] = "● fresh coordinator session\n> Ready\n"
+        stub.screens["coord-notes-1"] = "first coordinator\n"
+        stub.screens["coord-notes-2"] = "second coordinator\n"
+        stub.stopHandler = { [weak stub] _ in stub?.factoryState = Self.stoppedNotes; return (200, #"{"ok":true}"#) }
+        stub.startHandler = { [weak stub] _ in
+            stub?.factoryState = Self.runningNotes.replacingOccurrences(of: "coord-notes-1", with: "coord-notes-2")
+            return (200, #"{"ok":true}"#)
+        }
+        stub.answerHandler = { [weak stub] _ in
+            stub?.questionsState = "[]"
+            stub?.pendingActionState = nil
+            stub?.factoryState = Self.runningNotes.replacingOccurrences(of: #","owner_answer":1"#, with: "")
+            return (200, #"{"ok":true,"spoken":"Answered."}"#)
+        }
         let host = try stub.start(); defer { stub.stop() }
 
         let app = launch(host: host)
-        showAgentsPane(app)
-        tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "notes head")
-        let coordBtn = app.buttons["factoryProject.coordinator"].firstMatch
-        XCTAssertTrue(coordBtn.waitForExistence(timeout: 15))
-        XCTAssertEqual(coordBtn.label, "Open the notes coordinator's window")
-        tapWhenTappable(coordBtn, "Coordinator")
+        open(app)
+        waitForTerminal(app, "first coordinator")
+        let status = app.buttons["factoryProject.status"].firstMatch
+        XCTAssertEqual(status.label, "1 question for you")
+        let draft = app.textFields["agentScreen.field"].firstMatch
+        typeWhenFocused(draft, "Skip the export")
+
+        tapWhenTappable(status, "status line")
+        tapWhenTappable(app.buttons["question.fask-del-1.option.1"].firstMatch, "Keep it")
+        XCTAssertTrue(app.buttons["question.fask-del-1.option.1"].waitForNonExistence(timeout: 10), "the last answer closes the sheet")
+        XCTAssertTrue(stub.answerBodies().contains { $0.contains("fask-del-1") })
+        let counts = app.buttons.matching(NSPredicate(format: "identifier == 'factoryProject.status' AND label == '2 working · 1 of 3 done'")).firstMatch
+        XCTAssertTrue(counts.waitForExistence(timeout: 10), status.label)
+
+        // Without a question the status line opens the Board; a terminal that was covered goes on when it is back.
+        tapWhenTappable(counts, "status line")
+        XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 10))
+        stub.screens["coord-notes-1"] = "first coordinator, later\n"
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        waitForTerminal(app, "first coordinator, later")
+
+        tapWhenTappable(app.buttons["factoryProject.openBoard"].firstMatch, "Board")
+        let stop = app.buttons["factoryProject.stop"].firstMatch
+        tapWhenTappable(stop, "Stop")
+        tapWhenTappable(app.buttons["Keep it running"].firstMatch, "Keep it running")
+        XCTAssertEqual(stub.requests("POST /api/factory/projects/stop"), 0)
+        tapWhenTappable(stop, "Stop again")
+        tapWhenTappable(app.buttons["Stop the project"].firstMatch, "Stop the project")
+        let resume = app.buttons["factoryProject.resume"].firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        XCTAssertTrue(stub.stopBodies().contains { $0.contains("proj-1") })
+        tapWhenTappable(resume, "Resume")
+        XCTAssertTrue(stop.waitForExistence(timeout: 10), "the Board the owner opened stays")
+        XCTAssertTrue(stub.startBodies().contains { $0.contains("~/code/notes") && $0.contains("A notes page with search") })
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        waitForTerminal(app, "second coordinator")
+        XCTAssertEqual(draft.value as? String, "Skip the export")
+    }
+
+    /// No terminal, no dead end: the Board takes its place and gives it back.
+    func testTheBoardTakesThePlaceOfATerminalThatGoesAway() throws {
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
+        stub.enableEvents = true
+        stub.factoryGraphs["proj-1"] = Self.sampleGraph
+        stub.screens["coord-notes-1"] = "notes coordinator ready\n"
+        let host = try stub.start(); defer { stub.stop() }
+
+        let app = launch(host: host)
+        open(app)
+        waitForTerminal(app, "notes coordinator ready")
+
+        stub.factoryState = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":1},"folder":"~/code/notes"}]"#
+        stub.emitFactoryChanged(project: "proj-1")
+        XCTAssertTrue(app.staticTexts["The coordinator is starting. Its terminal opens on the project's page."].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.textFields["agentScreen.field"].exists)
+
+        stub.factoryState = Self.runningNotes
+        stub.emitFactoryChanged(project: "proj-1")
+        waitForTerminal(app, "notes coordinator ready")
+
+    }
+
+    /// The Board was never opened, so it has no tasks to show and one thing to do.
+    func testGoingOfflineOnTheTerminalOffersTryAgain() throws {
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
+        stub.enableEvents = true
+        stub.screens["coord-notes-1"] = "notes coordinator ready\n"
+        let host = try stub.start(); defer { stub.stop() }
+
+        let app = launch(host: host)
+        open(app)
+        waitForTerminal(app, "notes coordinator ready")
+
+        stub.stop()
+        XCTAssertTrue(app.staticTexts["Can't reach Work Mac. This may be out of date."].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["factoryProject.reconnect"].exists)
+        XCTAssertFalse(app.buttons["factoryProject.retry"].exists, "one Try again, not two")
+    }
+
+    func testCoordinatorWindowControlsAndRestrictions() throws {
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
+        stub.factoryGraphs["proj-1"] = Self.sampleGraph
+        stub.screens["coord-notes-1"] = "● factory ask T10 \"Delete the old notes table?\"\n> Ready\n"
+        let host = try stub.start(); defer { stub.stop() }
+
+        let app = launch(host: host)
+        open(app)
 
         let header = app.descendants(matching: .any)["agentScreen.header"].firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 10))
@@ -93,7 +151,6 @@ final class FactoryProjectBoardUITests: XCTestCase {
         expectation(for: NSPredicate(format: "value CONTAINS 'factory ask T10'"), evaluatedWith: terminal)
         waitForExpectations(timeout: 15)
 
-        XCTAssertTrue(app.descendants(matching: .any)["coordinatorWindow.askStrip"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["agentScreen.keyBar"].exists)
         let field = app.textFields["agentScreen.field"].firstMatch
         XCTAssertTrue(field.exists && field.label == "Message to the notes coordinator")
@@ -104,51 +161,12 @@ final class FactoryProjectBoardUITests: XCTestCase {
         XCTAssertTrue(app.buttons["moreKeys.done"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["moreKeys.ctrlC"].exists, "no Interrupt row in coordinator More keys")
         tapWhenTappable(app.buttons["moreKeys.done"].firstMatch, "Done")
-
-        stub.factoryState = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":1},"folder":"~/code/notes","alert":{"kind":"agents_down","cause":"claude coordinator is signed out","fix":"sign in to claude at this Mac"}}]"#
-        stub.emitFactoryChanged(project: "proj-1")
-        XCTAssertTrue(app.staticTexts["The notes coordinator is not running"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["claude coordinator is signed out"].exists)
-        XCTAssertTrue(app.staticTexts["Fix: sign in to claude at this Mac"].exists)
-        XCTAssertFalse(app.descendants(matching: .any)["agentScreen.keyBar"].exists)
-        XCTAssertFalse(app.textFields["agentScreen.field"].exists)
-
-        stub.factoryState = Self.stoppedNotes
-        stub.emitFactoryChanged(project: "proj-1")
-        XCTAssertTrue(app.staticTexts["notes is stopped"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Resume notes on its page; it goes on with the same goal."].exists)
-        XCTAssertTrue(app.buttons["Back to notes"].exists)
-
-        stub.factoryState = Self.finishedNotes
-        stub.emitFactoryChanged(project: "proj-1")
-        XCTAssertTrue(app.staticTexts["notes is finished"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["To go on, reopen notes with a new goal on its page."].exists)
-        XCTAssertFalse(app.descendants(matching: .any)["agentScreen.keyBar"].exists)
-        XCTAssertFalse(app.textFields["agentScreen.field"].exists)
-        XCTAssertTrue(app.buttons["Back to notes"].exists)
-
-        // When a coordinator runs again (even on a rotated pane), the live window comes back.
-        stub.factoryState = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":1},"folder":"~/code/notes","coordinator_pane":"coord-notes-2"}]"#
-        stub.emitFactoryChanged(project: "proj-1")
-        let recovered = app.descendants(matching: .any)["agentScreen.terminal"].firstMatch
-        XCTAssertTrue(recovered.waitForExistence(timeout: 10))
-        expectation(for: NSPredicate(format: "value CONTAINS 'fresh coordinator session'"), evaluatedWith: recovered)
-        waitForExpectations(timeout: 15)
-        XCTAssertTrue(app.descendants(matching: .any)["agentScreen.keyBar"].exists)
-        XCTAssertTrue(app.textFields["agentScreen.field"].exists)
-
-        stub.factoryState = Self.stoppedNotes
-        stub.emitFactoryChanged(project: "proj-1")
-        let backBtn = app.buttons["Back to notes"].firstMatch
-        XCTAssertTrue(backBtn.waitForExistence(timeout: 10))
-        tapWhenTappable(backBtn, "Back to notes")
-        XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 10))
     }
 
     /// D10 interactive gaps: typing a clarifying prompt (without answering any ask or calling /say),
-    /// Esc and Ctrl-C via keyboard/More keys allowed, 409 blocked refusal keeping draft while keys
-    /// still reach the dialog, and tapping the ask reminder strip returning to the project board.
-    func testCoordinatorWindowInputKeysBlockedRefusalAndAskStripNavigation() throws {
+    /// Esc and Ctrl-C via keyboard/More keys allowed, and a 409 blocked refusal keeping the
+    /// draft while keys still reach the dialog.
+    func testCoordinatorWindowInputKeysAndBlockedRefusal() throws {
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[\(Self.sampleAsk)]", factory: Self.runningNotes, pendingAction: Self.sampleAsk))
         stub.enableEvents = true
         stub.factoryGraphs["proj-1"] = Self.sampleGraph
@@ -158,7 +176,6 @@ final class FactoryProjectBoardUITests: XCTestCase {
         let app = launch(host: host)
         showAgentsPane(app)
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "notes head")
-        tapWhenTappable(app.buttons["factoryProject.coordinator"].firstMatch, "Coordinator", timeout: 15)
 
         let terminal = app.descendants(matching: .any)["agentScreen.terminal"].firstMatch
         XCTAssertTrue(terminal.waitForExistence(timeout: 10))
@@ -213,14 +230,6 @@ final class FactoryProjectBoardUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) {
             stub.agentInputBodies().count > inputsBeforeKey && stub.agentInputBodies().last?.body.contains("\"enter\"") == true
         }, "keys still reach the coordinator's dialog while blocked")
-
-        // 4. Ask reminder strip carries exact app.win.ask copy and tapping it returns to the project board at its asks.
-        let strip = app.descendants(matching: .any)["coordinatorWindow.askStrip"].firstMatch
-        XCTAssertTrue(strip.exists)
-        XCTAssertEqual(strip.label, "T10 is waiting on your answer. Answer it on its card; typing here is not an answer.")
-        tapWhenTappable(strip, "Ask reminder strip")
-        XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["question.fask-del-1.option.1"].firstMatch.waitForExistence(timeout: 5))
     }
 
     /// D12: Opening another computer's project coordinator window talks to that computer
@@ -246,7 +255,6 @@ final class FactoryProjectBoardUITests: XCTestCase {
         XCTAssertTrue(workMarker.isSelected)
 
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-home"].firstMatch), "Home Mac photos head")
-        tapWhenTappable(app.buttons["factoryProject.coordinator"].firstMatch, "Home Mac Coordinator", timeout: 15)
 
         let terminal = app.descendants(matching: .any)["agentScreen.terminal"].firstMatch
         XCTAssertTrue(terminal.waitForExistence(timeout: 10))
@@ -259,8 +267,6 @@ final class FactoryProjectBoardUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { homeStub.agentInputBodies().contains { $0.pane == "coord-home-1" && $0.body.contains("Check album index") } })
         XCTAssertTrue(workStub.agentInputBodies().isEmpty)
 
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(workMarker.waitForExistence(timeout: 10))
         XCTAssertTrue(workMarker.isSelected)
@@ -291,14 +297,9 @@ final class FactoryProjectBoardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["no tasks yet"].waitForExistence(timeout: 15))
     }
 
-    /// Fix-round: VoiceOver labels (hidden decorative icon, non-duplicated Say label,
-    /// in-flight Resuming label), Stop refusal placed at Stop control rather than under
-    /// the Say box, Say refusal replacing rather than stacking `defaultNote`, clearing
-    /// stale `refusal`/`sent` on edits & state changes, keeping ask cards enabled during
-    /// in-flight Say, preserving loaded board on transient reload error, and refreshing
-    /// the deleted head away on `404` project-gone.
-    func testStopRefusalPlacementComposerStateVoiceOverAndTransientReload() throws {
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[\(Self.sampleAsk)]", factory: Self.runningNotes, pendingAction: Self.sampleAsk))
+    /// Stop refusal shown and cleared, Resume announced while it runs, a failed reload keeping the Board, and a project that is gone.
+    func testStopRefusalResumeProgressTransientReloadAndGone() throws {
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[\(Self.sampleAsk)]", factory: Self.startingNotes, pendingAction: Self.sampleAsk))
         stub.enableEvents = true
         stub.factoryGraphs["proj-1"] = Self.sampleGraph
         let host = try stub.start(); defer { stub.stop() }
@@ -309,26 +310,14 @@ final class FactoryProjectBoardUITests: XCTestCase {
 
         let board = app.descendants(matching: .any)["factoryProject.board"].firstMatch
         XCTAssertTrue(board.waitForExistence(timeout: 15))
-        let field = app.textFields["factoryProject.say.field"].firstMatch
-        let send = app.buttons["factoryProject.say.send"].firstMatch
         let stopBtn = app.buttons["factoryProject.stop"].firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-
-        // 1. VoiceOver: decorative header icon hidden; "Tell the notes factory" spoken once on the text field.
-        XCTAssertEqual(field.label, "Tell the notes factory")
-        XCTAssertFalse(board.staticTexts["Tell the notes factory"].exists, "visible label must be accessibilityHidden because the text field already carries accessibilityLabel")
-        let headerImages = board.images.allElementsBoundByIndex.filter { ((try? $0.snapshot().frame.maxY) ?? .infinity) < field.frame.minY }
-        XCTAssertTrue(headerImages.isEmpty, "decorative header icon must be hidden from VoiceOver")
-
-        // 2. Stop refusal appears at the Stop control above the Say box, not inside the composer.
         stub.stopHandler = { _ in (403, #"{"code":"proof_required","error":"proof_required"}"#) }
         tapWhenTappable(stopBtn, "Stop (unpaired)")
         tapWhenTappable(app.buttons["Stop the project"].firstMatch, "Confirm Stop (unpaired)")
         let stopRefusal = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Not stopped: Work Mac no longer knows this phone.")).firstMatch
         XCTAssertTrue(stopRefusal.waitForExistence(timeout: 10))
-        XCTAssertLessThanOrEqual(stopRefusal.frame.maxY, field.frame.minY, "Stop refusal must render at the Stop control, not under the Say box")
 
-        // 3. In-flight Resume on the board announces "Resuming…" to VoiceOver (and successful Stop clears stale Stop refusal).
+        // In-flight Resume on the board announces "Resuming…" to VoiceOver (and successful Stop clears stale Stop refusal).
         stub.stopHandler = { [weak stub] _ in stub?.factoryState = Self.stoppedNotes; return (200, #"{"ok":true}"#) }
         tapWhenTappable(stopBtn, "Stop")
         tapWhenTappable(app.buttons["Stop the project"].firstMatch, "Confirm Stop")
@@ -338,7 +327,7 @@ final class FactoryProjectBoardUITests: XCTestCase {
         XCTAssertEqual(resumeBtn.label, "Resume this project")
 
         stub.postDelay = 1.5
-        stub.startHandler = { [weak stub] _ in stub?.factoryState = Self.runningNotes; return (200, #"{"ok":true}"#) }
+        stub.startHandler = { [weak stub] _ in stub?.factoryState = Self.startingNotes; return (200, #"{"ok":true}"#) }
         let startsBefore = stub.requests("POST /api/factory/projects/start")
         tapWhenTappable(resumeBtn, "Resume")
         XCTAssertTrue(waitUntil(5) { stub.requests("POST /api/factory/projects/start") > startsBefore })
@@ -346,60 +335,21 @@ final class FactoryProjectBoardUITests: XCTestCase {
         XCTAssertTrue(stopBtn.waitForExistence(timeout: 10))
         stub.postDelay = 0
 
-        // 4. Say refusal replaces defaultNote (never stacks), preserves text, clears on edit; in-flight Say keeps ask cards enabled.
-        let defaultNote = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Delivered when the coordinator is next free. To answer an ask, use its card.")).firstMatch
-        XCTAssertTrue(defaultNote.waitForExistence(timeout: 5))
-
-        stub.sayHandler = { _, _ in (403, #"{"code":"proof_required","error":"proof_required"}"#) }
-        typeWhenFocused(field, "First try")
-        tapWhenTappable(send, "Send (unpaired)")
-        let sayRefusal = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Not sent: Work Mac no longer knows this phone.")).firstMatch
-        XCTAssertTrue(sayRefusal.waitForExistence(timeout: 10))
-        XCTAssertEqual(field.value as? String, "First try")
-        XCTAssertFalse(defaultNote.exists, "defaultNote must not stack under a Say refusal")
-
-        typeWhenFocused(field, "!")
-        XCTAssertTrue(waitUntil(3) { !sayRefusal.exists }, "editing text clears stale Say refusal")
-
-        stub.sayHandler = nil
-        stub.postDelay = 1.5
-        let saysBefore = stub.requests("POST /api/factory/projects/proj-1/say")
-        tapWhenTappable(send, "Send (valid)")
-        XCTAssertTrue(waitUntil(5) { stub.requests("POST /api/factory/projects/proj-1/say") > saysBefore })
-        XCTAssertTrue(app.buttons["question.fask-del-1.option.1"].firstMatch.isEnabled, "in-flight Say must not disable open ask cards")
-        let told = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Told the notes factory.")).firstMatch
-        XCTAssertTrue(told.waitForExistence(timeout: 10))
-        stub.postDelay = 0
-
-        // 5. Typing clears stale `sent`; transient reload error keeps loaded board & draft; state change clears stale `sent`.
         XCTAssertTrue(waitUntil(5) { stub.requests("GET /events") >= 1 })
-        typeWhenFocused(field, "Draft kept")
-        XCTAssertTrue(waitUntil(3) { !told.exists }, "typing a new instruction clears stale sent confirmation")
-
         let graphsBefore = stub.requests("GET /api/factory/projects/proj-1/graph")
         stub.factoryGraphErrors["proj-1"] = (503, #"{"error":"herdr busy"}"#)
         stub.emitFactoryChanged(project: "proj-1")
         XCTAssertTrue(waitUntil(5) { stub.requests("GET /api/factory/projects/proj-1/graph") > graphsBefore })
-        usleep(300_000)
         XCTAssertFalse(app.staticTexts["Can't load notes. Trying again."].exists, "transient reload failure must keep loaded board")
         XCTAssertTrue(app.descendants(matching: .any)["factoryProject.task.T8"].exists)
-        XCTAssertEqual(field.value as? String, "Draft kept", "transient reload failure must preserve unsent text")
         stub.factoryGraphErrors["proj-1"] = nil
 
-        tapWhenTappable(send, "Send draft")
-        XCTAssertTrue(told.waitForExistence(timeout: 10))
-
-        stub.factoryState = Self.stoppedNotes
-        stub.emitFactoryChanged(project: "proj-1")
-        XCTAssertTrue(app.staticTexts["notes is stopped. It gets this when you resume it."].waitForExistence(timeout: 10))
-        XCTAssertFalse(told.exists, "project state change clears stale sent confirmation")
-
-        // 6. 404 project-gone dismisses with notice and refreshes the deleted head out of Agents.
+        // 404 project-gone dismisses with notice and refreshes the deleted head out of Agents.
         // The list drops the project only with the refusal: dropped earlier, it would close the board before the tap.
-        stub.sayHandler = { [weak stub] _, _ in stub?.factoryState = "[]"; return (404, #"{"error":"factory project not found"}"#) }
+        stub.stopHandler = { [weak stub] _ in stub?.factoryState = "[]"; return (404, #"{"error":"factory project not found"}"#) }
         scrollToTop(app)
-        typeWhenFocused(field, "Still there?")
-        tapWhenTappable(send, "Send to deleted project")
+        tapWhenTappable(stopBtn, "Stop a deleted project")
+        tapWhenTappable(app.buttons["Stop the project"].firstMatch, "Confirm Stop")
         XCTAssertTrue(app.staticTexts["This project is gone."].waitForExistence(timeout: 10))
         let goneHead = app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch
         XCTAssertTrue(waitUntil(5) { !goneHead.exists }, "projectGone must refresh the computer so the deleted project head disappears")
@@ -421,6 +371,8 @@ final class FactoryProjectBoardUITests: XCTestCase {
         let app = launch(host: host)
         showAgentsPane(app)
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "notes head")
+        // The Board pushed over the terminal: its sheets must come up from there too.
+        tapWhenTappable(app.buttons["factoryProject.openBoard"].firstMatch, "Board", timeout: 15)
         XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 15))
 
         let notice = app.staticTexts["factoryProject.goalUndelivered"].firstMatch

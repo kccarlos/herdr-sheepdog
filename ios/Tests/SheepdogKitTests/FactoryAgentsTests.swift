@@ -117,8 +117,8 @@ final class FactoryAgentsTests: XCTestCase {
         let runningItem = try XCTUnwrap(FactoryAgentsList(agents: [], heads: [running], questions: []).workingHeads.first)
         XCTAssertEqual(runningItem.kindWord, "factory")
         XCTAssertEqual(runningItem.stateWord, "running")
-        XCTAssertEqual(runningItem.countsLine, "3 working · 1 waiting on you · 9 of 14 done")
-        XCTAssertEqual(runningItem.accessibilityLabel, "notes factory, A notes page with search, running, 3 working · 1 waiting on you · 9 of 14 done")
+        XCTAssertEqual(runningItem.countsLine, "3 working · 1 waiting on you · 1 not started · 9 of 14 done")
+        XCTAssertEqual(runningItem.accessibilityLabel, "notes factory, A notes page with search, running, 3 working · 1 waiting on you · 1 not started · 9 of 14 done")
 
         let noTasks = try head(id: "p0", name: "scratch", goal: "Plan the app", state: .running, counts: [:])
         let noTasksItem = try XCTUnwrap(FactoryAgentsList(agents: [], heads: [noTasks], questions: []).workingHeads.first)
@@ -140,7 +140,7 @@ final class FactoryAgentsTests: XCTestCase {
         )
         let stoppedItem = try XCTUnwrap(FactoryAgentsList(agents: [], heads: [stopped], questions: []).stoppedHeads.first)
         XCTAssertEqual(stoppedItem.stateWord, "stopped")
-        XCTAssertEqual(stoppedItem.countsLine, "2 of 6 done")
+        XCTAssertEqual(stoppedItem.countsLine, "4 not started · 2 of 6 done")
         XCTAssertEqual(stoppedItem.alertLine, "CI pending")
         XCTAssertNil(stoppedItem.alertFixLine)
 
@@ -154,8 +154,8 @@ final class FactoryAgentsTests: XCTestCase {
         let stuckHead = try head(id: "p5", name: "notes", goal: "A notes page with search", state: .running, counts: ["working": 3, "waiting_on_dep": 2, "done": 9], coordinatorPane: "c1")
         let stuckItem = try XCTUnwrap(FactoryAgentsList(agents: [blockedCoord], heads: [stuckHead], questions: []).needsYouHeads.first)
         XCTAssertEqual(stuckItem.stuckHeading, "The notes coordinator is stuck on a prompt")
-        XCTAssertEqual(stuckItem.stuckNoHint, "To say what to do instead, use the box on the notes page. The coordinator gets it when it is next free.")
-        XCTAssertEqual(stuckItem.accessibilityLabel, "notes factory, A notes page with search, running, 3 working · 9 of 14 done, the coordinator is stuck on a prompt")
+        XCTAssertEqual(stuckItem.stuckNoHint, "To say what to do instead, open notes and use the keys in its terminal.")
+        XCTAssertEqual(stuckItem.accessibilityLabel, "notes factory, A notes page with search, running, 3 working · 2 not started · 9 of 14 done, the coordinator is stuck on a prompt")
     }
 
     func testHeadCaptionUsesOnlyNonblankFolderAndComputerName() throws {

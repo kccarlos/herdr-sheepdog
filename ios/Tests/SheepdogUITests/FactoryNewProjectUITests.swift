@@ -23,7 +23,7 @@ final class FactoryNewProjectUITests: XCTestCase {
     private static let passingChecks = #"{"results":[{"name":"git version","status":"ok","detail":"git version 2.47.1"},{"name":"base protection","status":"warn","detail":"main has no branch protection"}]}"#
 
     private static let existingPhotos = #"[{"id":"proj-photos","name":"photos","goal":"Faster thumbnails","state":"stopped","counts":{"done":2,"queued":4},"folder":"~/code/photos"}]"#
-    private static let startedProjects = #"[{"id":"proj-notes","name":"notes","goal":"A notes page with search","state":"running","counts":{},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"},{"id":"proj-photos","name":"photos","goal":"Faster thumbnails","state":"stopped","counts":{"done":2,"queued":4},"folder":"~/code/photos"}]"#
+    private static let startedProjects = #"[{"id":"proj-notes","name":"notes","goal":"A notes page with search","state":"running","counts":{},"folder":"~/code/notes"},{"id":"proj-photos","name":"photos","goal":"Faster thumbnails","state":"stopped","counts":{"done":2,"queued":4},"folder":"~/code/photos"}]"#
     private static let spacesWithMixedFolders = #"""
     {"spaces":[
       {"id":"w1","name":"notes","path":"~/code/notes","git":true,"worktree":false,"agents":[],"shells":[],"commands":[]},

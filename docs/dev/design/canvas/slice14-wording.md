@@ -318,7 +318,7 @@ boards are the Part 3 `Factory…` boards (`FactoryHead`, `FactoryProject`,
 `FactoryBoard`, `FactorySetup`, `FactoryNewProject`, `FactoryModels`, `FactoryStates`).
 Every other string on those boards is a string of the tables above. The app
 uses the web's words with the app's casing for screen titles and section
-labels ("Settings", "Tasks", "Asks for you"); state and stage words stay
+labels ("Settings", "Tasks", "Questions for you"); state and stage words stay
 lowercase.
 
 | Id | Kind | Text | Where and when |

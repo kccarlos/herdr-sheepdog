@@ -171,7 +171,7 @@ struct FactoryProjectRoute: Hashable {
 
 /// A page pushed from a project's board, in the stack's path, so that clearing the path closes it.
 enum FactoryProjectPage: Hashable {
-    case coordinator, settings, task(FactoryTask)
+    case board, settings, task(FactoryTask)
 }
 
 /// Where an agent's or a shell's window opens.

@@ -70,7 +70,7 @@ final class FactoryAgentsUITests: XCTestCase {
         scrollToTop(app)
         let notesHead = scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch)
         XCTAssertTrue(notesHead.label.contains("notes factory"), "VoiceOver label on head: \(notesHead.label)")
-        XCTAssertTrue(notesHead.label.contains("3 working · 1 waiting on you · 9 of 14 done"), notesHead.label)
+        XCTAssertTrue(notesHead.label.contains("3 working · 1 waiting on you · 1 not started · 9 of 14 done"), notesHead.label)
 
         // Ask card meta line, VoiceOver label, and answering through `/api/pending/answer`.
         scrollToTop(app)
