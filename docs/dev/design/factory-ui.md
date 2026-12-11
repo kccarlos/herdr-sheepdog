@@ -190,7 +190,7 @@ timers and retries under five small headings. Nothing is out of reach: there is 
 | `models.coordinator` | Coordinator models | They plan the project, hand out tasks, and decide what happens when one gets stuck. A stronger model plans better but uses more quota. | main |
 | `models.worker` | Worker models | They write the code and fix what reviews find. A stronger model makes fewer mistakes but uses more quota. | main |
 | `models.reviewer` | Reviewer models | They check every change before it merges. The model that wrote a change never reviews it, so list at least two. | main |
-| `models.plan_reviewer` | Plan checker models | They check a plan before work starts. Not set: a reviewer model does it, if possible not the coordinator's. | main |
+| `models.plan_reviewer` | Plan checker models | They check a plan before work starts. Not set: Claude Opus does it, in a fresh session. Once you set Reviewer models, one of those does it, if possible not the coordinator's. | main |
 | `models.retro` | Second look models | They take a fresh look at a task whose reviews keep failing, and say what to change. | main |
 | `task_size_limit` | Largest task | The biggest task the coordinator may plan, in changed lines of code. Higher allows bigger tasks, which are harder to review; lower means more, smaller ones. | Task size |
 | `size_cap_factor` | Growth limit | How far a task may grow past its estimate. At 2, a task planned at 100 lines stops after 200, and the coordinator decides. Higher stops fewer tasks. Only for tasks that start later. | Task size |

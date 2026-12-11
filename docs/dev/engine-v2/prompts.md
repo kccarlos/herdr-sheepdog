@@ -105,14 +105,14 @@ A task whose `if_skipped` is "an optional item from the backlog" is refused by t
 | Step | Who | What |
 |---|---|---|
 | The coordinator submits a plan, or an amend that adds tasks | coordinator | `plan apply` or `plan amend`. The plan checks of design.md 11.7 run first |
-| Plan review | a model from the project's reviewers that is not the coordinator's when another is listed (`models.plan_reviewer` names a stronger one), in a fresh session, read-only | The template of section 5.2: which tasks can be deleted, which scope can be cut, which two tasks are one, which estimate is not believable, what should be designed first |
+| Plan review | on the default models, Claude Opus; once the project sets `models.plan_reviewer` or `models.reviewer`, one of those that is not the coordinator's when another is listed (design.md 11.7). A fresh session, read-only | The template of section 5.2: which tasks can be deleted, which scope can be cut, which two tasks are one, which estimate is not believable, what should be designed first |
 | Hold | the engine | The new tasks are `unreviewed` and none of them starts until the review is accepted (design.md 11.7, N10) |
 | Verdict | the plan reviewer | pass, or changes with findings. Each finding names a task and says: delete, shrink, merge, split, or design first |
 | Changes | coordinator | Woken once with the findings. It closes each one by what it does to the task: `task drop` (delete), `plan amend` on the task (shrink, merge, split, design first), or `plan reject <task> --why` with a one-line reason. When every finding is closed the plan is accepted. A finding still open twice `heartbeat_minutes` after the verdict is closed as `unanswered` and the plan is accepted. There is one round (`plan_review_rounds`, design.md 10.1) |
 | Accepted | the engine | The tasks start. A rejected finding stays in the plan review record with its why; the journal and the owner's digest read the records when they exist. Planning is reversible: a plan never waits for the owner |
 | No reviewer | the engine | No candidate resolves (out of quota included), or the run fails: the plan is accepted and the record says `unavailable` with the reason (design.md 11.7) |
 
-The plan reviewer is a run like any reviewer: started by the engine, a report command that carries a one-time code (`sheepdog factory report plan-review`, design.md 7.2), never the coordinator's own model when another candidate resolves (its candidates are `models.plan_reviewer`, else the project's reviewers; design.md 11.7).
+The plan reviewer is a run like any reviewer: started by the engine, a report command that carries a one-time code (`sheepdog factory report plan-review`, design.md 7.2), on the default models Opus in a fresh session, even beside an Opus coordinator; once the project sets `models.plan_reviewer` or `models.reviewer`, never the coordinator's own model when another candidate resolves (design.md 11.7).
 
 ### 3.3 A design note per milestone
 
