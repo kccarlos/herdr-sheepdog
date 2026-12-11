@@ -195,7 +195,7 @@ func TestProjectRepoURLStoredAndViewsNeverCallGit(t *testing.T) {
 // --max-running / set on an existing project while accepting the same value.
 func TestStartSetCheckStartAndMaxRunningRefusal_KB_LCH_23_KB_SET_2(t *testing.T) {
 	t.Parallel()
-	const wantFix = "Change max running in the settings panel on the factory page."
+	const wantFix = "Change Tasks at once in the settings panel on the factory page."
 	repo, paths := initGitRepo(t), testPaths(t)
 	chosen := flow.DefaultSettings()
 	chosen.Models = map[string][]flow.Candidate{flow.RoleWorker: {{CLI: "codex", Model: "gpt-6.2-sol", Effort: "medium"}}}

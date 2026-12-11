@@ -26,6 +26,9 @@ func TestSettingsRowsAndProposeRefusals(t *testing.T) {
 	if _, err := r.eng.SettingRows("no-such-project"); !errors.Is(err, ErrProjectNotFound) && refusalCode(err) != "not_found" {
 		t.Fatalf("SettingRows(unknown) = %v, want not_found", err)
 	}
+	if _, err := r.eng.ProposeSetting(r.id, "quiet_minutes", "20", "dev-browser-1"); err == nil || !strings.Contains(err.Error(), "Silent agent is already 20 minutes") {
+		t.Errorf("ProposeSetting(unchanged) = %v, want the unit", err)
+	}
 	for _, tc := range []struct{ key, val, dev, want string }{
 		{"review_rounds", "3", "", "proof_required"},
 		{"review_rounds", "3", "local", "proof_required"},
@@ -166,8 +169,8 @@ func TestSettingsGuardsCoordinatorTableMovedAndJ4Cancel(t *testing.T) {
 	}
 	r.edit(func(s *flow.State) { s.Settings.MaxRounds = 3 })
 	prfMoved, _ := r.eng.MintProof(prop.ID, flow.RuleOptionSave, ProofInputTap, "dev-browser-1")
-	if err := r.eng.Answer(prop.ID, flow.RuleOptionSave, prfMoved); refusalCode(err) != "out_of_range" || !strings.Contains(err.Error(), "review rounds") {
-		t.Fatalf("Save after table moved = %v, want out_of_range naming review rounds", err)
+	if err := r.eng.Answer(prop.ID, flow.RuleOptionSave, prfMoved); refusalCode(err) != "out_of_range" || !strings.Contains(err.Error(), "Reviews before a merge") {
+		t.Fatalf("Save after table moved = %v, want out_of_range naming Reviews before a merge", err)
 	}
 	if st := r.state(); st.Settings.ReviewRounds != 2 || st.Asks[1].Status != flow.AskStatusOpen {
 		t.Fatalf("Save after table moved mutated state: rounds=%d ask=%+v", st.Settings.ReviewRounds, st.Asks[1])

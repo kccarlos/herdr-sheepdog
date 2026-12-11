@@ -21,7 +21,7 @@ const W = {
   notGit: 'This folder is not a git repository. Pick another folder, or make it one.',
   goalHint: 'What you want built, in your own words. The coordinator turns it into tasks.',
   goalEmpty: 'Write a goal first.',
-  modelsHint: 'The CLI, model and effort each role uses. In order: the engine uses the first one it can start. A retro reviewer looks at a task whose reviews keep failing.',
+  modelsHint: 'The CLI, model and effort each role uses. In order: the engine uses the first one it can start.',
   checkBtn: 'Check this folder',
   checkAgain: 'Check again',
   startBtn: 'Start the project and its agents',

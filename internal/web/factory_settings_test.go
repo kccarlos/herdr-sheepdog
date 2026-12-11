@@ -52,14 +52,14 @@ func TestFactorySettingsRoutes(t *testing.T) {
 		t.Fatalf("ticketless POST = %d %s (asks=%d), want 403 proof_required", wNoTicket.Code, wNoTicket.Body.String(), len(f.eng.Asks(true)))
 	}
 	_, ticket := f.enrollAndSignInApp("Test Browser", DeviceBrowser)
-	if w := f.doLoopback(http.MethodPost, "/api/factory/projects/proj-demo/settings", map[string]string{"name": "review_rounds", "value": "0"}, ticket); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "review rounds 0: allowed 1–5") {
-		t.Fatalf("bad value POST = %d %s, want 400 review rounds 0: allowed 1–5", w.Code, w.Body.String())
+	if w := f.doLoopback(http.MethodPost, "/api/factory/projects/proj-demo/settings", map[string]string{"name": "review_rounds", "value": "0"}, ticket); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Reviews before a merge 0: allowed 1–5") {
+		t.Fatalf("bad value POST = %d %s, want 400 Reviews before a merge 0: allowed 1–5", w.Code, w.Body.String())
 	}
 	if w := f.doLoopback(http.MethodPost, "/api/factory/projects/proj-demo/settings", map[string]string{"name": "max_running", "value": "2"}, ticket); w.Code != http.StatusOK {
 		t.Fatalf("paired POST = %d %s, want 200", w.Code, w.Body.String())
 	}
 	asks := f.eng.Asks(true)
-	if len(asks) != 1 || asks[0].Question != "This project: max running 2 (now 1). Save?" || asks[0].Set == nil {
+	if len(asks) != 1 || asks[0].Question != "This project: Tasks at once 2 (now 1). Save?" || asks[0].Set == nil {
 		t.Fatalf("opened setting ask = %+v", asks)
 	}
 	if w := f.doLoopback(http.MethodPost, "/api/factory/asks/"+asks[0].ID+"/answer", map[string]string{"option": flow.RuleOptionSave}, ticket); w.Code != http.StatusOK {
@@ -90,7 +90,32 @@ func TestFactorySettingsModelsRouteRefusesUnlaunchable(t *testing.T) {
 	}
 	_, ticket := f.enrollAndSignInApp("Test Browser", DeviceBrowser)
 	wBad := f.doLoopback(http.MethodPost, "/api/factory/projects/proj-demo/settings", map[string]string{"name": "models.retro", "value": "codex/gpt-6.2-sol/medium"}, ticket)
-	if wBad.Code != http.StatusBadRequest || !strings.Contains(wBad.Body.String(), `"not_launchable"`) || !strings.Contains(wBad.Body.String(), "the engine cannot launch codex as retro yet") {
+	if wBad.Code != http.StatusBadRequest || !strings.Contains(wBad.Body.String(), `"not_launchable"`) || !strings.Contains(wBad.Body.String(), "Second look models: cannot use codex yet") {
 		t.Fatalf("POST models.retro=codex = %d %s, want 400 not_launchable", wBad.Code, wBad.Body.String())
+	}
+}
+
+// TestFactorySettingsRoutesSendWords: both GET routes send every row with its
+// name, explanation and group, the model rows included (they are decorated on the way).
+func TestFactorySettingsRoutesSendWords(t *testing.T) {
+	f := newBrowserEnrolFixture(t, nil)
+	if err := factory.SaveState(f.paths.State("proj-demo"), flow.State{
+		Seq: 1, Settings: flow.DefaultSettings(), Project: flow.Project{ID: "proj-demo", Folder: filepath.Join(f.dir, "repo"), Goal: "demo", Started: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/factory/settings", "/api/factory/projects/proj-demo/settings"} {
+		w := f.doLoopback(http.MethodGet, path, nil, "")
+		var resp struct {
+			Rows []struct{ Name, Label, Help, Group string }
+		}
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &resp) != nil || len(resp.Rows) != len(flow.DefaultSettings().Rows()) {
+			t.Fatalf("GET %s = %d %s", path, w.Code, w.Body.String())
+		}
+		for _, r := range resp.Rows {
+			if r.Label == "" || r.Help == "" || r.Group == "" {
+				t.Errorf("GET %s: row %s has no words: %+v", path, r.Name, r)
+			}
+		}
 	}
 }

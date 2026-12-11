@@ -63,8 +63,8 @@ func TestSettingsModelsRowsTopWithAndRuleQuestion(t *testing.T) {
 	def := DefaultSettings()
 	rows := def.Rows()
 	for _, wr := range []struct{ role, label string }{
-		{RoleCoordinator, "coordinator models"}, {RoleWorker, "worker models"},
-		{RoleReviewer, "reviewer models"}, {RoleRetro, "retro models"}, {RolePlanReviewer, "plan reviewer models"},
+		{RoleCoordinator, "Coordinator models"}, {RoleWorker, "Worker models"},
+		{RoleReviewer, "Reviewer models"}, {RoleRetro, "Second look models"}, {RolePlanReviewer, "Plan checker models"},
 	} {
 		r := findRow(t, rows, "models."+wr.role)
 		wantDef := FormatCandidates(DefaultModels(def)[wr.role])
@@ -85,7 +85,7 @@ func TestSettingsModelsRowsTopWithAndRuleQuestion(t *testing.T) {
 	} else if sPR0, err := sPR.With("models.plan_reviewer", ""); err != nil || len(sPR0.Models[RolePlanReviewer]) != 0 {
 		t.Fatalf("With(models.plan_reviewer, \"\") = (%+v, %v)", sPR0.Models, err)
 	}
-	if sRev, err := def.With("models.reviewer", "agy/gemini-4-neon/medium"); err != nil || findRow(t, sRev.Rows(), "second_reviewer").Note != "not used while reviewer models are set" {
+	if sRev, err := def.With("models.reviewer", "agy/gemini-4-neon/medium"); err != nil || findRow(t, sRev.Rows(), "second_reviewer").Note != "not used once you have changed Reviewer models" {
 		t.Fatalf("With(models.reviewer) err=%v note=%q", err, findRow(t, sRev.Rows(), "second_reviewer").Note)
 	}
 	for _, bad := range []string{"claud/sonnet/medium", "claude//medium", "claude/sonnet/max", "claude/a,b/medium", ","} {
@@ -93,7 +93,7 @@ func TestSettingsModelsRowsTopWithAndRuleQuestion(t *testing.T) {
 			t.Errorf("With(models.worker, %q) = %v, want refusal without raw key", bad, err)
 		}
 	}
-	wantQ := "This project: worker models agy/gemini-4-neon/medium then claude/sonnet/medium (now claude/sonnet/medium). Save?"
+	wantQ := "This project: Worker models agy/gemini-4-neon/medium then claude/sonnet/medium (now claude/sonnet/medium). Save?"
 	if got := RuleQuestion(SettingChange{Name: "models.worker", Value: "agy/gemini-4-neon/medium, claude/sonnet/medium", Was: "claude/sonnet/medium"}); got != wantQ {
 		t.Errorf("RuleQuestion(models.worker) = %q, want %q", got, wantQ)
 	}
@@ -102,7 +102,7 @@ func TestSettingsModelsRowsTopWithAndRuleQuestion(t *testing.T) {
 // TestSettingsWithCommaMatchesWordingTable verifies Settings.With prefixes
 // comma refusals with the row label to match slice14-wording.md mo.r.comma.
 func TestSettingsWithCommaMatchesWordingTable(t *testing.T) {
-	want := "worker models: a model name cannot hold a comma"
+	want := "Worker models: a model name cannot hold a comma"
 	if _, err := DefaultSettings().With("models.worker", "claude/sonnet,opus/medium"); err == nil || err.Error() != want {
 		t.Fatalf("With(models.worker, comma) = %v, want %q", err, want)
 	}

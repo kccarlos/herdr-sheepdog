@@ -27,10 +27,10 @@ func TestModelsProposeLaunchChecks(t *testing.T) {
 	}}
 	r.eng.probeLaunch = func(context.Context, []string) flow.ResolveFacts { return facts }
 
-	// Codex as retro and as plan_reviewer refused with launchCapability's sentence.
+	// Codex as retro and as plan_reviewer refused, naming the setting.
 	for _, tc := range []struct{ key, want string }{
-		{"models.retro", "the engine cannot launch codex as retro yet"},
-		{"models.plan_reviewer", "the engine cannot launch codex as plan_reviewer yet"},
+		{"models.retro", "Second look models: cannot use codex yet"},
+		{"models.plan_reviewer", "Plan checker models: cannot use codex yet"},
 	} {
 		if _, err := r.eng.ProposeSetting(r.id, tc.key, "codex/gpt-6.2-sol/medium", "dev-browser-1"); refusalCode(err) != "not_launchable" || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("ProposeSetting(%s, codex) = %v, want not_launchable containing %q", tc.key, err, tc.want)
@@ -88,7 +88,7 @@ func TestModelsSaveResolvesNextAndKeepsLiveRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ProposeSetting(models.worker): %v", err)
 	}
-	wantQ := "This project: worker models agy/gemini-4-neon/medium then claude/sonnet/medium (now claude/sonnet/medium). Save?"
+	wantQ := "This project: Worker models agy/gemini-4-neon/medium then claude/sonnet/medium (now claude/sonnet/medium). Save?"
 	if ask.Kind != flow.KindRule || ask.Question != wantQ || ask.Set == nil || ask.Set.Name != "models.worker" {
 		t.Fatalf("proposed models ask = %+v, want question %q", ask, wantQ)
 	}
@@ -154,7 +154,7 @@ func TestSettingRowsRunsNoCLIAndPopulatesModels(t *testing.T) {
 			byName[w.Name] = i
 		}
 		wi, ok := byName["models.worker"]
-		if !ok || !wire[wi].Top || wire[wi].Label != "worker models" {
+		if !ok || !wire[wi].Top || wire[wi].Label != "Worker models" {
 			t.Fatalf("SettingRows(%q) missing Top models.worker row", proj)
 		}
 		if !slices.Contains(wire[wi].CLIs, "claude") || !slices.Contains(wire[wi].CLIs, "codex") || !slices.Contains(wire[wi].CLIs, "agy") ||

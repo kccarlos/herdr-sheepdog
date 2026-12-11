@@ -141,6 +141,9 @@ func DefaultSettings() Settings {
 type SettingRow struct {
 	Name    string              `json:"name"`
 	Label   string              `json:"label"`
+	Help    string              `json:"help,omitempty"`
+	Group   string              `json:"group,omitempty"`
+	Unit    string              `json:"unit,omitempty"`
 	Value   string              `json:"value"`
 	Default string              `json:"default"`
 	Min     int                 `json:"min"`
@@ -157,13 +160,6 @@ type numSetting struct {
 	name      string
 	field     *int
 	low, high int
-}
-
-func settingLabel(name string) string {
-	if role, ok := strings.CutPrefix(name, "models."); ok {
-		return strings.ReplaceAll(role, "_", " ") + " models"
-	}
-	return strings.ReplaceAll(name, "_", " ")
 }
 
 func (s *Settings) numSettings() []numSetting {
@@ -233,7 +229,7 @@ func (s Settings) Validate() error {
 	return ValidateCandidates("models", s.Models)
 }
 
-// Rows returns every setting row in table order with its label, default, range and problem.
+// Rows returns every setting row in settingWords order with its words, default, range and problem.
 func (s Settings) Rows() []SettingRow {
 	d, dm := DefaultSettings(), DefaultModels(s)
 	dn, sn := d.numSettings(), s.numSettings()
@@ -253,19 +249,29 @@ func (s Settings) Rows() []SettingRow {
 	for i, r := range sn {
 		lbl, prob := settingLabel(r.name), ""
 		if *r.field < r.low || *r.field > r.high {
-			prob = fmt.Sprintf("%s %d: allowed %d–%d", lbl, *r.field, r.low, r.high)
+			prob = fmt.Sprintf("%s %d: allowed %s", lbl, *r.field, SettingValue(r.name, fmt.Sprintf("%d–%d", r.low, r.high)))
 		}
 		rows = append(rows, SettingRow{Name: r.name, Label: lbl, Value: strconv.Itoa(*r.field), Default: strconv.Itoa(*dn[i].field), Min: r.low, Max: r.high, Problem: prob, Top: r.name == "max_running"})
 	}
-	srProb := map[bool]string{true: fmt.Sprintf("second reviewer %q: allowed opus or codex", s.SecondReviewer)}[s.SecondReviewer != "opus" && s.SecondReviewer != "codex"]
-	srNote := map[bool]string{true: "not used while reviewer models are set"}[len(s.Models[RoleReviewer]) > 0]
-	dgProb := map[bool]string{true: fmt.Sprintf("design gate %q: allowed owner, review, or empty", s.DesignGate)}[s.DesignGate != "" && s.DesignGate != GateOwner && s.DesignGate != "review"]
-	dwProb := map[bool]string{true: fmt.Sprintf("dispatch workflow %q: a .yml or .yaml file name under .github/workflows (letters, digits, . _ -; no path)", s.DispatchWorkflow)}[s.DispatchWorkflow != "" && !WorkflowFile.MatchString(s.DispatchWorkflow)]
-	return append(rows,
-		SettingRow{Name: "second_reviewer", Label: "second reviewer", Value: s.SecondReviewer, Default: d.SecondReviewer, Allowed: []string{"opus", "codex"}, Problem: srProb, Note: srNote},
-		SettingRow{Name: "design_gate", Label: "design gate", Value: s.DesignGate, Default: d.DesignGate, Allowed: []string{"", GateOwner, "review"}, Problem: dgProb},
-		SettingRow{Name: "dispatch_workflow", Label: "dispatch workflow", Value: s.DispatchWorkflow, Default: d.DispatchWorkflow, Problem: dwProb},
+	srProb := map[bool]string{true: fmt.Sprintf("%s %q: allowed opus or codex", settingLabel("second_reviewer"), s.SecondReviewer)}[s.SecondReviewer != "opus" && s.SecondReviewer != "codex"]
+	srNote := map[bool]string{true: "not used once you have changed Reviewer models"}[len(s.Models[RoleReviewer]) > 0]
+	dgProb := map[bool]string{true: fmt.Sprintf("%s %q: allowed owner, review, or empty", settingLabel("design_gate"), s.DesignGate)}[s.DesignGate != "" && s.DesignGate != GateOwner && s.DesignGate != "review"]
+	dwProb := map[bool]string{true: fmt.Sprintf("%s %q: a .yml or .yaml file name under .github/workflows (letters, digits, . _ -; no path)", settingLabel("dispatch_workflow"), s.DispatchWorkflow)}[s.DispatchWorkflow != "" && !WorkflowFile.MatchString(s.DispatchWorkflow)]
+	rows = append(rows,
+		SettingRow{Name: "second_reviewer", Label: settingLabel("second_reviewer"), Value: s.SecondReviewer, Default: d.SecondReviewer, Allowed: []string{"opus", "codex"}, Problem: srProb, Note: srNote},
+		SettingRow{Name: "design_gate", Label: settingLabel("design_gate"), Value: s.DesignGate, Default: d.DesignGate, Allowed: []string{"", GateOwner, "review"}, Problem: dgProb},
+		SettingRow{Name: "dispatch_workflow", Label: settingLabel("dispatch_workflow"), Value: s.DispatchWorkflow, Default: d.DispatchWorkflow, Problem: dwProb},
 	)
+	for i := range rows {
+		w, _ := settingWordOf(rows[i].Name)
+		rows[i].Help, rows[i].Group, rows[i].Unit = w.help, w.group, w.unit
+	}
+	slices.SortStableFunc(rows, func(a, b SettingRow) int {
+		_, i := settingWordOf(a.Name)
+		_, j := settingWordOf(b.Name)
+		return i - j
+	})
+	return rows
 }
 
 // With returns s with one setting changed, checking row by row so unrelated bad rows do not block repair (SE4, SE6).
@@ -308,7 +314,7 @@ func (s Settings) With(name, value string) (Settings, error) {
 	default:
 		n, err := strconv.Atoi(value)
 		if err != nil {
-			return Settings{}, fmt.Errorf("%s %q: allowed %d–%d", before[idx].Label, value, before[idx].Min, before[idx].Max)
+			return Settings{}, fmt.Errorf("%s %q: allowed %s", before[idx].Label, value, SettingValue(name, fmt.Sprintf("%d–%d", before[idx].Min, before[idx].Max)))
 		}
 		ns := s.numSettings()
 		*ns[slices.IndexFunc(ns, func(r numSetting) bool { return r.name == name })].field = n

@@ -49,7 +49,7 @@ func TestSettingsEveryJSONFieldIsRowOrModels(t *testing.T) {
 	if RuleOptionSave != "Save" || RuleOptionKeep != "Keep current" {
 		t.Errorf("RuleOption = (%q, %q), want (Save, Keep current)", RuleOptionSave, RuleOptionKeep)
 	}
-	if q, want := RuleQuestion(SettingChange{Name: "review_rounds", Value: "3", Was: "2"}), "This project: review rounds 3 (now 2). Save?"; q != want {
+	if q, want := RuleQuestion(SettingChange{Name: "review_rounds", Value: "3", Was: "2"}), "This project: Reviews before a merge 3 (now 2). Save?"; q != want {
 		t.Errorf("RuleQuestion = %q, want %q", q, want)
 	}
 }
@@ -140,10 +140,10 @@ func TestSettingsWithRefusalsRepairProblemAndNote(t *testing.T) {
 		key, val string
 		want     []string
 	}{
-		{"review_rounds", "0", []string{"review rounds", "1–5"}},
-		{"review_rounds", "eleven", []string{"review rounds"}},
+		{"review_rounds", "0", []string{"Reviews before a merge", "1–5"}},
+		{"review_rounds", "eleven", []string{"Reviews before a merge"}},
 		{"no_such_setting", "1", []string{"no_such_setting"}},
-		{"second_reviewer", "Codex", []string{"second reviewer", "opus", "codex"}},
+		{"second_reviewer", "Codex", []string{"Old second reviewer", "opus", "codex"}},
 	} {
 		err := error(nil)
 		if _, err = def.With(tc.key, tc.val); err == nil {
@@ -162,7 +162,7 @@ func TestSettingsWithRefusalsRepairProblemAndNote(t *testing.T) {
 	sLowMax := DefaultSettings()
 	sLowMax.MaxRounds = 3
 	if _, err := sLowMax.With("review_rounds", "4"); err == nil ||
-		!strings.Contains(err.Error(), "review rounds") || !strings.Contains(err.Error(), "max rounds") {
+		!strings.Contains(err.Error(), "Reviews before a merge") || !strings.Contains(err.Error(), "Most reviews per try") {
 		t.Fatalf("With(review_rounds=4, max_rounds=3) = %v, want refusal naming review rounds and max rounds", err)
 	}
 	broken := DefaultSettings()
