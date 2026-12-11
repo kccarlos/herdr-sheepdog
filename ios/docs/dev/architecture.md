@@ -172,7 +172,7 @@ docs/dev/design/app-factory.md section 4): `DaemonState.factory`
 `PendingAction.factory` (`FactoryAskMeta` on a `fask-` card), and the reads
 `DaemonClient.factoryProjects()`, `factoryGraph(projectID:)`,
 `factoryAsks()`, `factorySettings(projectID:)` (`FactorySettingRow`,
-`FactoryModelCandidate`), and `proposeFactorySetting(projectID:name:value:)`
+`FactorySettingsLayout`, `FactoryModelCandidate`), and `proposeFactorySetting(projectID:name:value:)`
 (`FactoryRefusal`). An unknown project state word reads as `.unknown`.
 `DaemonState.factory` is nil for an omitted or non-array value and skips
 malformed heads in an array. A card with malformed factory metadata keeps the
@@ -366,7 +366,10 @@ accessibility text sizes. The voice capsule stays in place.
   `AgentScreenView` (without the agent menu, Stop or Attach) and show the
   project's off-state recovery screen when the coordinator is not running.
   From `FactoryProjectView`, **Settings** pushes `FactorySettingsView`
-  (available on running, stopped and finished projects) and presents
+  (available on running, stopped and finished projects).
+  `FactorySettingsLayout` puts each row on the main page, on **More
+  settings** or in its **Engine** fold by the daemon's `group`; rows without
+  `help` (an older daemon) keep the old fold. The page presents
   `FactoryModelsEditor` for per-role model candidates; proposals go through
   `POST /api/factory/projects/{id}/settings`, refusal fixes render in
   `FactoryFixView` (built on `FactoryCommandCopyRow`), and changes confirm

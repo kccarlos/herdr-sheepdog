@@ -12,7 +12,6 @@ struct FactoryTaskView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(detail.task.ref).font(.footnote.monospaced()).foregroundStyle(Theme.muted)
                     Text(detail.task.title).font(.title2.weight(.bold)).fontDesign(.rounded).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                     OptionFlow(spacing: 8) {
                         HStack(spacing: 5) { Circle().fill(stageColor(detail.task.stage)).frame(width: 7, height: 7).accessibilityHidden(true); Text(detail.stageLabel) }
@@ -51,7 +50,7 @@ struct FactoryTaskView: View {
                     card("Brief") { Text(brief).font(.subheadline).textSelection(.enabled) }.accessibilityElement(children: .contain).accessibilityIdentifier("factoryTask.brief")
                 }
             }
-            .frame(maxWidth: 660, alignment: .leading).padding(16).accessibilityElement(children: .contain).accessibilityIdentifier("factoryTask.view")
+            .frame(maxWidth: 660, alignment: .leading).padding(16).accessibilityElement(children: .contain).accessibilityIdentifier("factoryTask.view").frame(maxWidth: .infinity)
         }
         .background(Theme.surface).navigationTitle(detail.task.ref).navigationBarTitleDisplayMode(.inline)
     }
