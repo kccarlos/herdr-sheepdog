@@ -5,20 +5,16 @@ struct FactoryProjectView: View {
     let initialHead: FactoryProjectHead
     let computerID: String
     var leading: AnyView? = nil
-    var resetToken = 0
     var onDismiss: (() -> Void)? = nil
     @EnvironmentObject private var model: SessionViewModel
-    @Environment(\.dismiss) private var dismiss
+    @Environment(SceneUI.self) private var ui: SceneUI?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var loaded: Result<([FactoryTask], Bool), Error>?
     @State private var boardWidth: CGFloat = 0
     @State private var text = ""
     @State private var feedback: (message: String, color: Color)?
-    @State private var showsCoordinator = false
-    @State private var showsSettings = false
     @State private var showAsks = false
-    @State private var selectedTask: FactoryTask?
     @State private var showsGoalSheet = false
     @State private var showDone = false
     @FocusState private var sayFocused: Bool
@@ -48,30 +44,25 @@ struct FactoryProjectView: View {
                     }
             }
         }
-        .navigationDestination(isPresented: $showsCoordinator) {
-            FactoryCoordinatorView(initialHead: head, computerID: computerID) { showAsks = true }
-                .toolbar(.visible, for: .navigationBar)
-        }
-        .navigationDestination(isPresented: $showsSettings) {
-            FactorySettingsView(initialHead: head, computerID: computerID, onGone: projectGone)
-                .toolbar(.visible, for: .navigationBar)
-        }
-        .navigationDestination(isPresented: Binding(get: { selectedTask != nil }, set: { if !$0 { selectedTask = nil } })) {
-            if let task = selectedTask {
-                let current = (try? loaded?.get())?.0.first { $0.ref == task.ref } ?? task
-                FactoryTaskView(task: current, projectName: head.name, projectState: head.state)
-                    .toolbar(.visible, for: .navigationBar)
+        .navigationDestination(for: FactoryProjectPage.self) { page in
+            Group {
+                switch page {
+                case .coordinator:
+                    FactoryCoordinatorView(initialHead: head, computerID: computerID) { showAsks = true }
+                case .settings:
+                    FactorySettingsView(initialHead: head, computerID: computerID, onGone: projectGone)
+                case let .task(ref):
+                    if let task = (try? loaded?.get())?.0.first(where: { $0.ref == ref }) {
+                        FactoryTaskView(task: task, projectName: head.name, projectState: head.state)
+                    }
+                }
             }
+            .toolbar(.visible, for: .navigationBar)
         }
         .sheet(isPresented: $showsGoalSheet) {
             if let computer {
                 FactoryGoalSheet(head: head, computer: computer, onGone: projectGone)
             }
-        }
-        .onChange(of: resetToken) {
-            showsCoordinator = false
-            showsSettings = false
-            selectedTask = nil
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { boardWidth = $0 }
     }
@@ -97,12 +88,12 @@ struct FactoryProjectView: View {
                     FactoryHeadCard(item: board.summary, computer: computer.snapshot, dialog: nil, answer: { _, _ in }, project: board, onGone: projectGone, onGoal: { showsGoalSheet = true })
                     OptionFlow(spacing: 8) {
                         if board.showsCoordinatorButton {
-                            Button("Coordinator") { showsCoordinator = true }
+                            Button("Coordinator") { open(.coordinator) }
                                 .buttonStyle(.bordered).controlSize(.large)
                                 .accessibilityLabel(board.coordinatorAccessibilityLabel)
                                 .accessibilityIdentifier("factoryProject.coordinator")
                         }
-                        Button("Settings") { showsSettings = true }
+                        Button("Settings") { open(.settings) }
                             .buttonStyle(.bordered).controlSize(.large)
                             .accessibilityIdentifier("factoryProject.settings")
                     }
@@ -114,7 +105,7 @@ struct FactoryProjectView: View {
                         tasksSection(board, on: computer)
                             .frame(width: board.isEmptyTasks ? nil : boardLayout.listWidth, alignment: .leading)
                         if isRegular && !board.isEmptyTasks {
-                            FactoryTaskGraphView(graph: FactoryTaskGraph(tasks: tasks)) { selectedTask = $0 }
+                            FactoryTaskGraphView(graph: FactoryTaskGraph(tasks: tasks)) { open(.task(ref: $0.ref)) }
                         }
                     }
                 }
@@ -179,7 +170,7 @@ struct FactoryProjectView: View {
     private func row(_ row: FactoryProjectBoard.Row) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(row.ref) \(row.task.title)").fontWeight(.semibold).accessibilityAddTraits(.isButton).accessibilityHint("Opens task details").accessibilityAction { selectedTask = row.task }
+                Text("\(row.ref) \(row.task.title)").fontWeight(.semibold).accessibilityAddTraits(.isButton).accessibilityHint("Opens task details").accessibilityAction { open(.task(ref: row.ref)) }
                 Text(row.stepSummary).accessibilityValue(row.stepPosition ?? "")
                 if let why = row.whyWaiting { Text(why).foregroundStyle(Theme.muted) }
                 if let run = row.runLine { Text(run).foregroundStyle(Theme.muted) }
@@ -191,7 +182,7 @@ struct FactoryProjectView: View {
         .font(.subheadline).padding(10).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card, in: .rect(cornerRadius: Theme.Radius.card))
         .contentShape(Rectangle())
-        .onTapGesture { selectedTask = row.task }
+        .onTapGesture { open(.task(ref: row.ref)) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("factoryProject.task.\(row.ref)")
     }
@@ -265,12 +256,16 @@ struct FactoryProjectView: View {
         }
     }
 
+    private func open(_ page: FactoryProjectPage) {
+        if onDismiss != nil { ui?.detailPath.append(page) } else { model.navigation.path.append(page) }
+    }
+
     private func projectGone() {
         model.notices.banner = .init(tone: .info, message: "This project is gone.")
         if let onDismiss {
             onDismiss()
         } else {
-            dismiss()
+            model.navigation.path = NavigationPath()
         }
         Task { await computer?.refresh() }
     }

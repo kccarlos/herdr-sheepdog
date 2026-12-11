@@ -479,7 +479,6 @@ struct IPadSidebar: View {
 
     private func select(_ detail: IPadDetail) {
         withAnimation(Theme.ease) {
-            if ui.detail == detail { ui.detailReset += 1 }
             ui.detail = detail
             ui.detailPath = NavigationPath()
             // The overlay sidebar (portrait) gets out of the way.
@@ -520,8 +519,10 @@ struct IPadDetailView: View {
                 AgentPanes(panes: ui.detail.panes, leading: leading)
             case let .factoryProject(computerID, projectID):
                 if let head = model.fleet.model(computerID)?.factoryHeads.first(where: { $0.id == projectID }) {
-                    FactoryProjectView(initialHead: head, computerID: computerID, leading: leading,
-                                       resetToken: ui.detailReset, onDismiss: { ui.detail = .allAgents })
+                    FactoryProjectView(initialHead: head, computerID: computerID, leading: leading, onDismiss: {
+                        ui.detailPath = NavigationPath()
+                        ui.detail = .allAgents
+                    })
                         .id("\(computerID)|\(projectID)")
                 } else {
                     Color.clear.onAppear {

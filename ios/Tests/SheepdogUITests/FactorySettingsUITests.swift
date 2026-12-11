@@ -15,6 +15,29 @@ final class FactorySettingsUITests: XCTestCase {
     }
 
     static let runningNotes = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":1,"done":2},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"}]"#
+    /// A project that goes away while its settings are open takes them with it.
+    func testSettingsCloseWhenTheirProjectIsGone() throws {
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
+        stub.enableEvents = true
+        stub.factoryGraphs["proj-1"] = Self.emptyGraph
+        stub.factorySettings["proj-1"] = Self.settingsJSON()
+        let host = try stub.start()
+        defer { stub.stop() }
+        let app = launch(host: host)
+        showAgentsPane(app)
+        tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "notes head")
+        tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings")
+        let row = app.descendants(matching: .any)["factorySettings.row.max_running"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+
+        stub.factoryState = "[]"
+        stub.factoryGraphs["proj-1"] = nil
+        stub.factorySettings["proj-1"] = nil
+        stub.emitFactoryChanged(project: "proj-1")
+        XCTAssertTrue(row.waitForNonExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["factoryProject.settings"].exists, "the board closes too")
+    }
+
     static let emptyGraph = #"{"protocol":1,"project":"proj-1","folder":"~/code/notes","tasks":[]}"#
 
     static func settingsJSON(

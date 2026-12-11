@@ -99,10 +99,8 @@ final class SceneUI {
     // iPad (IPadRootView)
     var detail: IPadDetail = .conversation
     var columns: NavigationSplitViewVisibility = .all
-    /// A shell pushed over the detail.
+    /// What is pushed over the detail: a shell, an agent or a project's page.
     var detailPath = NavigationPath()
-    /// Incremented when re-selecting the current detail to pop pushed child views.
-    var detailReset = 0
     /// Of two panes, the one keys and ⌘ shortcuts act on.
     var focusedPane = 0
     /// The first of two panes' share of the room.
@@ -169,6 +167,11 @@ final class SceneUI {
 struct FactoryProjectRoute: Hashable {
     let head: FactoryProjectHead
     let computerID: String
+}
+
+/// A page pushed from a project's board, in the stack's path, so that clearing the path closes it.
+enum FactoryProjectPage: Hashable {
+    case coordinator, settings, task(ref: String)
 }
 
 /// Where an agent's or a shell's window opens.
