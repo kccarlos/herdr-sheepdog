@@ -369,9 +369,12 @@ Mac panel.
     tap Try again.
 - **Factory projects.** Start a new project from **+ ▸ New factory project**:
   pick a git repository folder sheepdog knows on your computer (folders that
-  are already a project cannot be picked again), write a goal, and run **Check
-  this folder** before pressing **Start the project and its agents** (a new
-  project starts with your computer's default settings). Any failing start
+  are already a project cannot be picked again), say what you want in a
+  sentence, and press **Start**. There is nothing to set up first: the project
+  starts with your computer's default settings, and its coordinator talks the
+  rest over with you. (To start with other models, use
+  [the factory page](factory.md#start-a-project-from-factory) on your computer.)
+  Sheepdog checks the folder by itself, and only what stops the project shows. Any failing start
   check shows its fix with **Copy** for terminal commands and keeps Start off
   until **Check again** passes; once started, the new project's board opens
   automatically, and the coordinator waits for you to

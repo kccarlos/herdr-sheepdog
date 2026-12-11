@@ -39,12 +39,6 @@ final class StubDaemon {
     /// How long a POST waits before its answer (a slow computer), so a
     /// second tap lands while the first is in flight.
     var postDelay: TimeInterval = 0
-    /// Optional response delay for `POST /api/factory/projects/check` alone.
-    var checkDelay: TimeInterval {
-        get { lock.withLock { _checkDelay } }
-        set { lock.withLock { _checkDelay = newValue } }
-    }
-    private var _checkDelay: TimeInterval = 0
     /// Optional response delay for `GET /api/factory/.../settings` alone.
     var settingsGetDelay: TimeInterval {
         get { lock.withLock { _settingsGetDelay } }
@@ -246,8 +240,6 @@ final class StubDaemon {
         let isSettingsGet = method == "GET" && (clean == "/api/factory/settings" || (clean.hasPrefix("/api/factory/projects/") && clean.hasSuffix("/settings")))
         let delay: TimeInterval = if isSettingsGet, settingsGetDelay > 0 {
             settingsGetDelay
-        } else if method == "POST", path.hasPrefix("/api/factory/projects/check"), checkDelay > 0 {
-            checkDelay
         } else {
             method == "POST" ? postDelay : 0
         }

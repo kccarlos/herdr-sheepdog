@@ -32,8 +32,7 @@ final class FactoryNewProjectTests: XCTestCase {
             try head(id: "p1", name: "photos", state: .stopped, folder: "~/code/photos"),
             try head(id: "p2", name: "recipes", state: .finished, folder: "~/code/recipes"),
         ]
-        let form = FactoryNewProjectForm(spaces: spaces, heads: heads, selectedFolder: nil, goal: "", computerName: "Work Mac")
-        XCTAssertFalse(form.showsFirstProjectIntro)
+        let form = FactoryNewProjectForm(spaces: spaces, heads: heads, selectedFolder: nil, goal: "")
         XCTAssertFalse(form.isEmptyFolders)
         XCTAssertEqual(form.folders.map(\.path), ["~/code/notes", "~/code/photos", "~/code/webapp", "~/Documents/drafts", "~/code/recipes"])
 
@@ -54,80 +53,74 @@ final class FactoryNewProjectTests: XCTestCase {
         XCTAssertEqual(form.folders[4].mark, "already a project: open it to give it a new goal")
     }
 
-    /// Empty/non-git validation, first-project intro, start-check status words & `run:` fix cuts,
-    /// and disabling Start while any check fails until retried without failures.
-    func testValidationCheckSummariesAndCommandFixParsing() throws {
+    /// A folder and a sentence are enough: checks run once both are there, a known failure turns Start
+    /// off, and only failures show (the daemon warns about every unprotected branch).
+    func testAFolderAndASentenceStartUnlessACheckOfThatFolderFails() throws {
         let spaces = try sampleSpaces()
-        let existing = [try head(id: "p1", name: "photos", state: .running, folder: "~/code/photos")]
-        let emptySpaces = SpacesView(spaces: [], folders: [], kinds: [], worktrees: true)
-        XCTAssertTrue(FactoryNewProjectForm(spaces: emptySpaces, heads: [], selectedFolder: nil, goal: "").showsFirstProjectIntro)
-        XCTAssertTrue(FactoryNewProjectForm(spaces: emptySpaces, heads: [], selectedFolder: nil, goal: "").isEmptyFolders)
+        let heads = [try head(id: "p1", name: "photos", state: .running, folder: "~/code/photos")]
+        func form(_ folder: String?, _ goal: String = "Goal", _ checks: [String: [FactoryStartCheck]] = [:]) -> FactoryNewProjectForm {
+            FactoryNewProjectForm(spaces: spaces, heads: heads, selectedFolder: folder, goal: goal, checks: checks)
+        }
+        let notes = "~/code/notes"
+        let pick = "Start turns on when a folder is picked.", say = "Start turns on when you say what you want."
+        let failing = "Start turns on when no check fails.", ready = "Starting runs agents on your model accounts. They use your quota."
 
-        XCTAssertFalse(FactoryNewProjectForm(spaces: spaces, heads: existing, selectedFolder: nil, goal: "Goal").canStart)
-        XCTAssertFalse(FactoryNewProjectForm(spaces: spaces, heads: existing, selectedFolder: "   ", goal: "Goal").canStart)
-        XCTAssertFalse(FactoryNewProjectForm(spaces: spaces, heads: existing, selectedFolder: "~/code/photos", goal: "Goal").canStart)
+        XCTAssertTrue(FactoryNewProjectForm(spaces: nil, heads: [], selectedFolder: nil, goal: "").isEmptyFolders)
+        let off: [(FactoryNewProjectForm, String)] = [
+            (form(nil), pick), (form("   "), pick), (form("~/code/gone"), pick),
+            (form("~/code/photos"), pick), (form("~/Documents/drafts"), pick),
+            (form(notes, " \n\t "), say),
+        ]
+        for (row, (form, hint)) in off.enumerated() {
+            XCTAssertFalse(form.canStart, "row \(row)")
+            XCTAssertNil(form.folderToCheck, "row \(row)")
+            XCTAssertEqual(form.startHint, hint, "row \(row)")
+        }
+        XCTAssertEqual(form("~/Documents/drafts").notGitMessage, "This folder is not a git repository. Pick another folder, or make it one.")
+        XCTAssertNil(form(notes).notGitMessage)
 
-        let notGit = FactoryNewProjectForm(spaces: spaces, heads: existing, selectedFolder: "~/Documents/drafts", goal: "Goal")
-        XCTAssertEqual(notGit.notGitMessage, "This folder is not a git repository. Pick another folder, or make it one.")
-        XCTAssertFalse(notGit.canCheck || notGit.canStart)
-
-        let blankGoal = FactoryNewProjectForm(spaces: spaces, heads: existing, selectedFolder: "~/code/notes", goal: "  \n\t ")
-        XCTAssertTrue(blankGoal.canCheck && !blankGoal.canStart)
-
-        let unchecked = FactoryNewProjectForm(
-            spaces: spaces, heads: existing, selectedFolder: "~/code/notes", goal: "A notes page with search"
-        )
-        XCTAssertTrue(unchecked.canCheck)
-        XCTAssertFalse(unchecked.canStart, "Start stays off until start checks pass")
-        XCTAssertEqual(unchecked.checkButtonLabel, "Check this folder")
-        XCTAssertEqual(unchecked.startHint, "Start turns on when no check fails.")
-
-        let emptyChecks = FactoryNewProjectForm(
-            spaces: spaces, heads: existing, selectedFolder: "~/code/notes", goal: "A notes page with search", checks: []
-        )
-        XCTAssertFalse(emptyChecks.canStart, "Empty check results must not enable Start")
-        XCTAssertNil(emptyChecks.checksSummary)
-        XCTAssertEqual(emptyChecks.startHint, "Start turns on when no check fails.")
+        // The daemon checks again at Start, so an unanswered check does not hold it back.
+        XCTAssertEqual(form("~/code/notes/", "G").folderToCheck, notes)
+        XCTAssertEqual(form(notes, "Goal, longer").folderToCheck, notes, "another letter of the goal is not another check")
+        XCTAssertTrue(form(notes).canStart)
+        XCTAssertEqual(form(notes).startHint, ready)
 
         let ok = FactoryStartCheck(name: "git version", status: "ok", detail: "git version 2.47.1")
-        let warn = FactoryStartCheck(name: "start fetch", status: "warn", detail: "stale", fix: "run: git fetch origin (sign in to git if it asks)")
-        let failCLI = FactoryStartCheck(name: "start codex", status: "fail", detail: "codex is not signed in", fix: "run: codex login")
-        let failPlain = FactoryStartCheck(name: "start agy", status: "fail", detail: "agy is not signed in", fix: "run agy without arguments and sign in")
-        let skip = FactoryStartCheck(name: "github remote", status: "skip", detail: "needs gh")
-        XCTAssertEqual([ok, warn, failCLI, skip].map(\.statusWord), ["pass", "warning", "fail", "skipped"])
-        XCTAssertEqual(failCLI.commandFix?.command, "codex login")
-        XCTAssertNil(failCLI.commandFix?.rest)
-        XCTAssertEqual(warn.commandFix?.command, "git fetch origin")
-        XCTAssertEqual(warn.commandFix?.rest, "(sign in to git if it asks)")
-        XCTAssertEqual(FactoryStartCheck(name: "hc", status: "fail", fix: "run: hc server start, then check again").commandFix?.rest, "then check again")
-        XCTAssertNil(failPlain.commandFix)
-        XCTAssertNil(FactoryStartCheck(name: "gh", status: "fail", fix: "install GitHub CLI, then run: gh auth login").commandFix)
+        let warn = FactoryStartCheck(name: "base protection", status: "warn", detail: "not required")
+        let skip = FactoryStartCheck(name: "github remote", status: "skip")
+        let fail = FactoryStartCheck(name: "start claude", status: "fail", detail: "claude is not installed")
+        let passed = form(notes, "Goal", [notes: [ok, warn, skip]])
+        XCTAssertTrue(passed.canStart && passed.problems.isEmpty)
+        XCTAssertNil(passed.problemsSummary)
+        let one = form(notes, "Goal", [notes: [ok, warn, fail]])
+        XCTAssertFalse(one.canStart)
+        XCTAssertEqual(one.problems, [fail])
+        XCTAssertEqual(one.startHint, failing)
+        XCTAssertEqual(one.problemsSummary, "1 check failed. Fix it, then check again.")
+        XCTAssertEqual(form(notes, "Goal", [notes: [fail, fail]]).problemsSummary, "2 checks failed. Fix them, then check again.")
 
-        let oneFail = FactoryNewProjectForm(spaces: spaces, heads: existing, selectedFolder: "~/code/notes", goal: "Goal", checks: [ok, failCLI])
-        XCTAssertTrue(oneFail.hasFailedChecks && !oneFail.canStart)
-        XCTAssertEqual(oneFail.checkButtonLabel, "Check again")
-        XCTAssertEqual(oneFail.startHint, "Start turns on when no check fails.")
-        XCTAssertEqual(oneFail.checksSummary, "1 check failed. Fix it, then check again.")
-        XCTAssertEqual(
-            FactoryNewProjectForm(spaces: spaces, heads: existing, selectedFolder: "~/code/notes", goal: "Goal", checks: [failCLI, failPlain]).checksSummary,
-            "2 checks failed. Fix them, then check again."
-        )
+        // A slow answer about the folder picked before says nothing about this one.
+        let late = form("~/code/webapp", "Goal", [notes: [fail]])
+        XCTAssertTrue(late.canStart && late.problems.isEmpty)
+        XCTAssertFalse(form(notes, "Goal", [notes: [fail], "~/code/webapp": [ok]]).canStart)
+    }
 
-        let warnPass = FactoryNewProjectForm(spaces: spaces, heads: existing, selectedFolder: "~/code/notes", goal: "Goal", checks: [ok, warn, skip])
-        XCTAssertTrue(!warnPass.hasFailedChecks && warnPass.canStart)
-        XCTAssertEqual(warnPass.startHint, "Starting runs agents on your model accounts. They use your quota.")
-        XCTAssertEqual(warnPass.checksSummary, "1 pass, 1 warning. You can start.")
-
-        let allPass = FactoryNewProjectForm(spaces: spaces, heads: existing, selectedFolder: "~/code/notes", goal: "Goal", checks: [ok])
-        XCTAssertTrue(allPass.canStart)
-        XCTAssertEqual(allPass.startHint, "Starting runs agents on your model accounts. They use your quota.")
-        XCTAssertEqual(allPass.checksSummary, "All 1 checks pass.")
-
-        let passWithSkip = FactoryNewProjectForm(
-            spaces: spaces, heads: existing, selectedFolder: "~/code/notes", goal: "Goal", checks: [ok, skip]
-        )
-        XCTAssertTrue(passWithSkip.canStart)
-        XCTAssertEqual(passWithSkip.checksSummary, "All 2 checks pass.")
+    /// What a check row says, and which fixes can be copied as a command.
+    func testCheckWordsAndCommandFixes() {
+        func check(_ status: String, _ fix: String? = nil) -> FactoryStartCheck { FactoryStartCheck(name: "x", status: status, fix: fix) }
+        XCTAssertEqual(["ok", "warn", "fail", "skip"].map { check($0).statusWord }, ["pass", "warning", "fail", "skipped"])
+        let rows: [(String, String?, String?)] = [
+            ("run: codex login", "codex login", nil),
+            ("run: git fetch origin (sign in to git if it asks)", "git fetch origin", "(sign in to git if it asks)"),
+            ("run: hc server start, then check again", "hc server start", "then check again"),
+            ("run agy without arguments and sign in", nil, nil),
+            ("install Claude Code, then run: claude auth login", nil, nil),
+        ]
+        for (fix, command, rest) in rows {
+            let cut = check("fail", fix).commandFix
+            XCTAssertEqual(cut?.command, command, fix)
+            XCTAssertEqual(cut?.rest, rest, fix)
+        }
     }
 
     /// `POST /api/factory/projects/start` and `/check` wire shapes, 400 `results`, 403 & 503 refusals.
