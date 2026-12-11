@@ -100,15 +100,22 @@ extension XCTestCase {
     /// screen closes a small menu it was meant to scroll. At the
     /// accessibility sizes a menu is taller than its platter and clips lower
     /// items even while their unclipped frames sit inside `app.frame`, so
-    /// check hittability (`isTappable`) rather than screen bounds and swipe
+    /// check hittability (`isTappable`) rather than screen bounds and drag
     /// up inside the open menu until the item can be tapped.
     private func scrollMenuToItem(_ app: XCUIApplication, _ items: XCUIElementQuery) {
         let settled = Date().addingTimeInterval(1)
         while !isAnyTappable(items), Date() < settled { usleep(150_000) }
         for _ in 0 ..< 4 {
             if isAnyTappable(items) { break }
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+            dragMenuUp(app)
         }
+    }
+
+    /// One drag up an open menu. It ends above the menu: in a menu that
+    /// fits on screen a drag scrolls nothing and chooses the item it is let
+    /// go on, which opened the wrong screen and left `tapMenuItem` stuck.
+    func dragMenuUp(_ app: XCUIApplication) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)))
     }
 
     /// Whether some match of `query` is hittable on screen. Indexing each
