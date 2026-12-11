@@ -200,6 +200,18 @@ final class FilesDemoUITests: XCTestCase {
 
     // MARK: Files | Changes
 
+    /// `tapMenuItem` drags up a menu whose item is not tappable yet. On a
+    /// menu that fits, that must not choose an item (it chose Changes).
+    func testDraggingUpTheMenuChoosesNothing() throws {
+        let app = launch()
+        showAgentsPane(app)
+        openAgentWindow(app, alias: "claude-auth")
+        tapWhenTappable(app.buttons["agentScreen.menu"], "the window menu")
+        XCTAssertTrue(app.buttons["agentScreen.menu.files"].waitForExistence(timeout: 10))
+        dragMenuUp(app)
+        tapMenuItem(app, menu: "agentScreen.menu", item: "agentScreen.menu.files", until: any(app, "files.list"))
+    }
+
     func testTheSwitchShowsChangesAndComesBack() throws {
         let app = openBrowser()
         let changes = app.buttons["browser.tab.changes"]
