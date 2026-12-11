@@ -356,7 +356,14 @@ accessibility text sizes. The voice capsule stays in place.
   `FactoryTaskDetail` present the tasks, open asks, instruction status,
   Stop/Resume/New goal/Reopen controls (`FactoryGoalSheet`, shared
   `FactoryStartCheckRow` and `FactoryCommandCopyRow`) and the read-only task
-  view (`FactoryTaskView`, without worker/reviewer windows in v1). **+ ▸ New
+  view (`FactoryTaskView`, without worker/reviewer windows in v1).
+  `FactoryGraphPlacement` shows the task graph as a card (regular width) or
+  behind the **Graph** button; both open `FactoryGraphWindow`, a full-screen
+  cover with a navigation stack of its own, over the same
+  `FactoryTaskGraphView`. There the boxes are in `FactoryGraphScroll`, a
+  `UIScrollView` (SwiftUI's has no zoom); its subclass
+  `FactoryGraphScrollView` keeps the place on the screen
+  ([task-graph.md](../../../docs/dev/design/task-graph.md) section 5). **+ ▸ New
   factory project** presents `FactoryNewProjectSheet`
   (`Presentation.newFactoryProject`), reuses `GET /api/spaces` and
   `FactoryNewProjectForm`, runs start checks via `checkFactory`, and on

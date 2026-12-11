@@ -16,11 +16,13 @@ struct FactoryProjectView: View {
     @State private var feedback: (message: String, color: Color)?
     @State private var showAsks = false
     @State private var showsGoalSheet = false
+    @State private var showsGraph = false
     @State private var showDone = false
     @FocusState private var sayFocused: Bool
 
     private var computer: ComputerModel? { model.fleet.model(computerID) }
     private var head: FactoryProjectHead { computer?.factoryHeads.first { $0.id == initialHead.id } ?? initialHead }
+    private var tasks: [FactoryTask] { (try? loaded?.get())?.0 ?? [] }
     private var isRegular: Bool { sizeClass == .regular }
     private var boardLayout: FactoryBoardLayout {
         .init(
@@ -52,11 +54,16 @@ struct FactoryProjectView: View {
                 case .settings:
                     FactorySettingsView(initialHead: head, computerID: computerID, onGone: projectGone)
                 case let .task(pushed):
-                    let current = (try? loaded?.get())?.0.first { $0.ref == pushed.ref } ?? pushed
+                    let current = tasks.first { $0.ref == pushed.ref } ?? pushed
                     FactoryTaskView(task: current, projectName: head.name, projectState: head.state)
                 }
             }
             .toolbar(.visible, for: .navigationBar)
+        }
+        .fullScreenCover(isPresented: $showsGraph) {
+            let offline = if case .offline = computer?.reachability { true } else { false }
+            FactoryGraphWindow(head: head, tasks: tasks, asks: (computer?.questions ?? []).filter { $0.factory?.project == head.id },
+                               unreachableComputer: offline ? computer?.name : nil)
         }
         .sheet(isPresented: $showsGoalSheet) {
             if let computer {
@@ -85,6 +92,7 @@ struct FactoryProjectView: View {
                 let board = FactoryProjectBoard(head: head, tasks: tasks, asks: computer.questions, computerName: name, live: live)
                 VStack(alignment: .leading, spacing: 12) {
                     FactoryHeadCard(item: board.summary, computer: computer.snapshot, dialog: nil, answer: { _, _ in }, project: board, onGone: projectGone, onGoal: { showsGoalSheet = true })
+                    let graph = FactoryGraphPlacement(tasks: tasks, regularWidth: isRegular)
                     OptionFlow(spacing: 8) {
                         if board.showsCoordinatorButton {
                             Button("Coordinator") { open(.coordinator) }
@@ -95,17 +103,22 @@ struct FactoryProjectView: View {
                         Button("Settings") { open(.settings) }
                             .buttonStyle(.bordered).controlSize(.large)
                             .accessibilityIdentifier("factoryProject.settings")
+                        if graph == .button {
+                            Button("Graph") { showsGraph = true }
+                                .buttonStyle(.bordered).controlSize(.large)
+                                .accessibilityLabel("Open the task graph")
+                                .accessibilityIdentifier("factoryProject.graphButton")
+                        }
                     }
                     composer(board, on: computer)
-                    let showsGraph = isRegular && tasks.count > 1
-                    let layout = boardLayout.sideBySide && showsGraph
+                    let layout = boardLayout.sideBySide && graph == .card
                         ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
                         : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                     layout {
                         tasksSection(board, on: computer)
-                            .frame(width: showsGraph ? boardLayout.listWidth : nil, alignment: .leading)
-                        if showsGraph {
-                            FactoryTaskGraphView(tasks: tasks, asks: board.openAsks) { open(.task($0)) }
+                            .frame(width: graph == .card ? boardLayout.listWidth : nil, alignment: .leading)
+                        if graph == .card {
+                            FactoryTaskGraphView(tasks: tasks, asks: board.openAsks, onSelect: { open(.task($0)) }, onFullScreen: { showsGraph = true })
                         }
                     }
                 }
@@ -264,6 +277,7 @@ struct FactoryProjectView: View {
     }
 
     private func projectGone() {
+        showsGraph = false
         model.notices.banner = .init(tone: .info, message: "This project is gone.")
         if let onDismiss {
             onDismiss()
