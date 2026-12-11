@@ -1512,6 +1512,30 @@
    "png": "png/HerdrAppDown.png",
    "w": 1280,
    "h": 800
+  },
+  {
+   "id": "HerdrAppQuestion",
+   "title": "herdr-app, a factory question, with and without Sheepdog.app",
+   "file": "HerdrAppQuestion.dc.html",
+   "png": "png/HerdrAppQuestion.png",
+   "w": 1280,
+   "h": 800
+  },
+  {
+   "id": "HerdrAppStates",
+   "title": "herdr-app, the panel: no agent, several projects, a stopped one",
+   "file": "HerdrAppStates.dc.html",
+   "png": "png/HerdrAppStates.png",
+   "w": 1280,
+   "h": 800
+  },
+  {
+   "id": "HerdrAppFloating",
+   "title": "herdr-app, the panel as a floating window",
+   "file": "HerdrAppFloating.dc.html",
+   "png": "png/HerdrAppFloating.png",
+   "w": 1280,
+   "h": 800
   }
  ]
 }

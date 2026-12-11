@@ -1,183 +1,148 @@
 # Sheepdog in herdr-app
 
-Status: proposed 2026-12-11. It replaces the earlier small design (herdr-factory.md) and, for herdr-app, the feature table of
+Status: proposed 2026-12-11, revised after one review. It replaces herdr-factory.md and, for herdr-app, the feature table of
 [desktop-client.md](desktop-client.md). Boards: `HerdrApp…` in [canvas/](canvas/README.md); not on the canvas yet.
-Facts are marked **T** (tried in a test VM on herdr-app 0.1.21), **C** (read in our code), **G** (herdr-app's guide, not tried).
+**T** = tried in a test VM on herdr-app 0.1.21, **C** = read in our code, **G** = herdr-app's guide, not tried.
 
-## 1. Who, why, and the smallest version
+## In five lines
 
-**Who:** someone who installed sheepdog today, and the owner at their Mac.
+1. **The window is yours, plus one panel** on the right, as wide as a phone, and one large window when something needs room.
+2. A factory project is its coordinator's own terminal in the middle and its board in the panel.
+3. **New for you:** an agent sets a factory up with you, a question is answered from this Mac, and nothing needs the web.
+4. Not more, because herdr-app already draws terminals, agents, files and changes; a second copy would age, as our frozen layout did.
+5. **You decide** the five questions in section 8. Building stops after PR 7, to try it on one new person.
 
-**If we skip it:** the window is a copy of an old herdr-app, the factory is invisible, and a factory question shows buttons that always fail.
+## 1. What is wrong today
 
-**The idea:** herdr-app already has terminals, agents, spaces and files. Sheepdog adds **one panel on the right**, as
-wide as a phone, so a phone screen fits in it. There are only three places:
-
-1. **The panel**, always there, with two tabs: **Conversation** and **Factory**.
-2. **One large window**, when something needs room: the graph, the history, settings.
-3. **herdr-app's own terminals**, in the middle. A project is already a herdr-app space with the coordinator and the workers as tabs (C).
-
-So a project's page is the coordinator's terminal in the middle and its status and board in the panel.
-
-**Smallest version:** PRs 1 to 6 in section 7. The engine does not change.
+The window is a copy of an old herdr-app, the factory is invisible, setup ends in a browser, and a factory question shows buttons that always fail.
+This is for someone who installed sheepdog today and for the owner at their Mac.
 
 ## 2. The window
 
-**Decision: a Sheepdog layout, built on the person's computer from the layout they use, plus our block.** A shipped copy never gets
-herdr-app's updates (T: ours is still 0.1.10). Building it from the installed `main.json` gave the new look and kept the panel's width (T).
+**Decision: a Sheepdog layout, built on the person's computer from herdr-app's own `main.json`, plus our block.** A shipped copy never gets
+herdr-app's updates (T: ours is still 0.1.10). Building it gave the new look and kept the panel's width (T).
 
 | Who | What they see |
 |---|---|
-| New, says yes in setup | Their own window with the panel added; the panel says Welcome (`HerdrAppFirst`) |
-| New, says no | Their window as it was. "Sheepdog" in the command palette (⇧⌘P) opens the panel as a floating window that comes back after a restart (T). Its top line offers **Dock it on the right** |
-| Has their own layout | The same, from theirs. If herdr-app already docked our panel in it (T: sometimes), we build nothing |
-| On our old layout | The same name, rewritten from `main.json` when the daemon is updated. Nothing to press |
+| Uses herdr-app's window, says yes in setup | that window with the panel added (`HerdrAppFirst`) |
+| Says no, or has their own layout | their window, untouched. **Sheepdog** in the command palette (⇧⌘P) opens the panel as a floating window (`HerdrAppFloating`). Before 0.1.18 there is no palette entry: the shortcut, or Sheepdog.app's **Open panel** |
+| On our old layout | rewritten from `main.json` if they never edited it |
 
-**Rejected:** a "Sheepdog" space with our tab. It works on every layout (T), but it is not beside the work, and if the mod goes
-it leaves a tab with a red error (T). And a board pane beside the coordinator: a restarted coordinator gets a new tab,
-and the old one would keep a lone board.
+**Rules**
 
-**How it is built**
+1. First time: herdr-app copies `main` as `sheepdog` (`layout.clone`, which keeps theme and sizes, G). If the name is taken or herdr-app is closed, we write the file ourselves.
+2. Our block goes into the row `work-body`, before its right margin; if that is missing, at the end of the top row; else we change nothing, and the panel says why.
+3. We rebuild only when the file is exactly what we wrote (sizes ignored, as today) and `main.json` is newer than the one last used.
+   Otherwise the panel says once: "herdr-app has a newer window. **Use it**". That keeps the old file as a backup.
+   Someone whose other mods were docked there sees this line after a change of herdr-app's window; we never move other mods' blocks.
+4. Opening the panel focuses one that is shown; only when none is does it call `mod.open`, which would close an open window (G).
+5. `sheepdog uninstall` returns to the earlier layout and deletes ours. From an edited one it removes only our block.
 
-- New: herdr-app duplicates the shown layout as `sheepdog` (`layout.clone`), which also copies the person's theme, sizes and
-  options (G). Then we add our block.
-- The block goes in the row `work-body`, before its right margin; if that is missing, at the end of the top row. If that is not a row either, we build
-  nothing and use the floating window.
-- The daemon compares the original layout file with the one it built from, at its start and when the panel connects. If it changed, it rebuilds.
-- **"Our file is unchanged" is no longer a safe test**, because herdr-app writes other mods' blocks into it (T). So a rebuild first sets aside
-  every block of a mod that is neither ours nor in the original. If the rest is what we wrote (sizes ignored, as today), it rebuilds and adds those blocks
-  again at the end of the top row. If not, the person edited it: we leave it alone, and the panel says so once.
+**Not chosen:** a "Sheepdog" space, or the graph in a tab: if the mod goes, a red error tab stays (T).
 
-**Removal:** `sheepdog uninstall` closes our window, switches back to the layout they had, then deletes the layout and the mod.
+## 3. The first ten minutes
 
-## 3. The screens
+1. **`sheepdog setup` ends with "The rest is in the panel" and opens no browser.** If herdr-app is closed, it says to open it and run setup again.
+   Over SSH, or without the panel, setup is as today.
+2. **Welcome** (`HerdrAppFirst`): build something, talk to your agents, use your iPhone, answer on this Mac (only where Sheepdog.app runs and is missing). It goes when there is a project, a key or a
+   phone; then **Add a key** stays as one line on Conversation until there is one.
+3. **Set up with an agent** (`HerdrAppNewProject`) opens a space on this Mac, in the focused terminal's folder, with this message: *"Help me set up a Sheepdog factory. Run
+   `sheepdog factory --skill` and follow it. Ask me which folder, and what I want built. When it runs, tell me to press the project in the panel."* It offers to make the GitHub repository and tests if they are missing.
+   - **Which agent:** one the factory can use (Claude Code, Codex, Antigravity CLI), found by the daemon; with two, "opens Claude Code · change". None: how to install one (`HerdrAppStates`).
+   - "Claude Code is setting it up" shows while that terminal exists and no new project has appeared.
+4. **The project appears; pressing it shows its coordinator**, which takes over and asks to start. The person presses **Answer…** or types *start*.
 
-**Panel, top line:** name, voice state, the one voice button that works now, and ⋯ (settings, pair a phone, new conversation). An open question is always above the tab's content.
+**A typed start must close the start card.** Today it stays open until the project ends (C). Change in the engine: when the first plan is applied, open `gate` questions without a task close, with "work has started" in the log.
+It is not recorded as the owner's answer, and applying a plan needs no proof today, so no rail moves.
 
-**Conversation** (`HerdrAppDay`): today's panel, with less on top. An ordinary agent question keeps its buttons and keys 1 to 9.
+## 4. The screens
 
-**Factory** (`HerdrAppProject`): the projects and **New project**. Pressing a project brings
-its coordinator's terminal forward (`agent.focus`, works across spaces, T) and shows its board: state, "1 question for you", counts, goal, **Graph · Settings ·
-History · ⋯** (new goal, stop), the question, the tasks. The words and their order are the phone's ([factory-ui.md](factory-ui.md), sections 2 and 3). Choosing its space on
-the left shows its board if the Factory tab is open.
+**Panel, top line:** name, voice state, the one voice button that works now, and ⋯. **Conversation** (`HerdrAppDay`): today's panel, with less on top; an ordinary agent question keeps its buttons and keys 1 to 9.
 
-**Welcome** (`HerdrAppFirst`) shows until there is a project, a voice key or a paired phone; then the two tabs.
+**Factory** (`HerdrAppProject`): the projects and **New project**. Pressing one shows its coordinator (`agent.focus`, across spaces, T) and its board: the open question
+first, then counts, goal, **Graph · Project settings · History · ⋯**, and the tasks. Pressing a task shows its worker's terminal, later its page first (steps, brief, log). The words are the phone's ([factory-ui.md](factory-ui.md)).
 
-**New project** (`HerdrAppNewProject`): opens a new space on this Mac with the first installed agent and one message: *"Help me set up a Sheepdog factory. Run
-`sheepdog factory --skill` and follow it. Ask me which folder, and what I want built."* Nothing is built until the owner says start. No agent: "Install Claude Code, Codex or Antigravity CLI, then press again."
-
-**Every phone screen:**
-
-| Phone | Here | Where, or why not |
-|---|---|---|
-| Conversation, typing, replies, voice buttons | ours | panel; Sheepdog.app has the microphone |
-| Questions | ours | panel; a factory question is confirmed in Sheepdog.app (section 5) |
-| Agents by state, pin | herdr-app's | Agents, in its sidebar |
-| Agent terminal, shell, two side by side | herdr-app's | tabs and split panes |
-| New, rename, stop, close an agent; worktrees | herdr-app's | its + menu, tab menu, the terminal |
-| Attach a file | herdr-app's | drag it into the terminal |
-| Spaces | herdr-app's | Spaces, in its sidebar |
-| Files, Changes | herdr-app's | top right |
-| Factory: projects, board, task, New project | ours | panel |
-| Factory: graph, settings | ours | large window |
-| Factory log (only the web has it) | ours | large window, **History** |
-| Voice and model settings, languages, replies, devices, pairing, updates | ours | settings window |
-| Voice minutes and cost | ours | settings; agents' account quota has no screen anywhere, and none is added |
-| Unread marks, muting a space, wrap-up commands | left out | about the phone's notifications, or one command in a terminal |
-| Several computers | left out | the panel serves this Mac; herdr-app already lists other machines |
-| Mark a bad moment, AI consent, earbuds, lock screen, push | left out | phone matters; here Sheepdog.app notifies |
-
-**Settings** (`HerdrAppSettings`): folds with their current value. Devices can be renamed, removed or reset, and the switches for phones (access, shell, Tailscale certificate) and start at login set, with the setup page's routes (C: open to this computer).
-**Keys and checks** opens `sheepdog init` or `sheepdog doctor` in a tab: no form for a key is drawn again, and no key enters the mod.
-
-**When something is wrong**
-
-| What | What they see |
+| On the phone | Here |
 |---|---|
-| Sheepdog is not running (`HerdrAppDown`) | What goes on, what waits, **Start Sheepdog** and **Fix it with an agent** (the same as New project, with `sheepdog doctor`) |
-| Coordinator starting, stopped or stuck; a failed list | the phone's words and fix ([factory-ui.md](factory-ui.md)) |
-| The agent is signed out | its own login screen; the panel keeps the message with **Copy** |
-| herdr-app is too old for something | that button is missing; the rest works |
-| No Sheepdog.app | the question says "Answer on your phone or by voice" and how to get the app |
+| Conversation, typing, replies, "Catch me up", cards | panel |
+| Questions | panel; a factory question is answered in Sheepdog.app (section 5) |
+| Factory: projects, board, tasks, New project, new goal, stop, resume, reopen | panel |
+| Factory: graph; settings and models; the log (web only today) | large window |
+| Voice and model settings, languages, devices, pairing, phone access, use and cost, updates, health | Sheepdog settings (`HerdrAppSettings`). **Keys and checks** opens `sheepdog init` or `doctor` in a tab: no key enters the mod |
+| Agents, terminals, spaces, worktrees, Files, Changes, attaching a file | herdr-app's own |
+| Microphone, notifications, herdr-tui or core | Sheepdog.app |
+| Unread marks, muting a space, marking a bad moment, earbuds, lock screen, several computers | left out: phone matters, or herdr-app does it |
 
-## 4. Which herdr-app features earn their place
+**By voice, hands free:** ask how a project is doing, answer its questions, stop and resume it, tell its coordinator anything (*"tell notes to start"*). Not by voice: a new project, showing a screen.
 
-| Feature | Use | Since |
-|---|---|---|
-| Built layout, docked block (T) | the panel | 0.1.12 |
-| `agent.focus` (T) | every "show" | 0.1.12 |
-| New space with an agent and a first message (T, with a fake agent) | New project, Fix it | 0.1.12 |
-| Graph drawing: 100 boxes with curved lines drew and took clicks (T) | the graph | 0.1.21 tried |
-| Floating window (T) | graph, history, settings; the panel when not docked | 0.1.12 |
-| Command palette (G) | Sheepdog, New project | 0.1.18 |
-| Dock badge, toast (G) | the number of questions; a new question while the window is in front | 0.1.16 |
-| One key, opt-in, to reach the panel | as today | 0.1.12 |
+| When | What they see |
+|---|---|
+| Sheepdog is not running (`HerdrAppDown`) | **Start Sheepdog**, and, if an agent is installed, **Fix it with an agent**. "If yours runs on another computer, don't start it here" |
+| Coordinator starting, stopped or stuck; a failed list | the phone's words and fix |
+| The agent is signed out | its login screen; the panel keeps the message with **Copy** |
+| herdr-app is too old for something | that button is missing |
 
-**Left out:** a terminal inside our window (the real one is one press away); a drawer; our own toast, terminal menu and link handling (they replace
-herdr-app's); layout options (the panel's edge can be dragged); sounds; herdr-app's live agent states (its sidebar shows them).
+**herdr-app features used:** docked block, `agent.focus`, floating window, drawing (T: 100 boxes), new space with an agent, palette, badge, toast. Left out: our own terminal, drawer, menus and sounds.
+One missing import stops a whole mod (T), so anything newer than 0.1.12 is read from `import * as herdr`.
 
-**A rule for the code:** one missing import stops the whole mod (T), and the daemon updates the panel by itself. So anything newer than 0.1.12 is
-read from `import * as herdr`, and its button is left out when missing.
+## 5. The owner's answer
 
-## 5. The owner's answer on the Mac
+Today only a paired device or live voice may answer. The panel must not become one: any program can command a mod or replace its code (T).
 
-Today the daemon takes a factory answer only from a paired device or live voice. The panel is neither, and must not become one: any program can command a mod or
-replace its code (T). On a Mac, only the web page helps.
-
-| Option | An agent's mistake, or one that answers itself | A program that attacks on purpose | Cost |
+| Option | An agent that answers itself | A program that attacks on purpose | Lines |
 |---|---|---|---|
-| **1. Sheepdog.app asks** (`HerdrAppAnswer`). **Answer…** opens it; it loads the question from the daemon itself and sends your click as the paired device it already is | stopped | not stopped: it can pair itself as a Mac today (C: no code is asked), or click for you if you allowed it Accessibility | ~220 lines; no new rule in the daemon |
-| 2. Option 1, plus Touch ID, and a new Mac must be approved by a paired device | stopped | mostly stopped | ~300 more; someone without a phone can lock themselves out |
-| 3. Let the panel answer | **not stopped**: one short command answers any question | not stopped | ~20 |
+| **1. Sheepdog.app asks** (`HerdrAppAnswer`): **Answer…** opens it; it loads the question from the daemon and sends your click as a paired device | stopped | not stopped: it can pair as a Mac with no code (C) | ~230 |
+| 2. Also Touch ID, and a paired device approves a new Mac | stopped | mostly stopped | +300; someone without a phone can lock themselves out |
+| 3. The panel answers | **not stopped** | not stopped | ~20 |
 
-**Recommended: 1.** Option 3 is not "the limit we already have": today an agent must pair a fake device on purpose, and your other devices are told (C).Option 2 can come later without changing 1.
+**Recommended: 1.** The link carries only the question's number; no answer is the default button. The app enrols itself at the first answer, as at Pair browser… today.
+**After its device is removed it must ask "This Mac was removed. Pair it again?"**; today it enrols again silently (C).
 
-Rules: the link carries the question's number and nothing else; no answer is the default button; if the question closed meanwhile, the app says so; a click never counts twice.
-**Stop**, **Resume** and **New goal** need no confirmation: the panel runs the `sheepdog factory` commands anyone can type. Resume sends the stored goal unchanged; one changed word is a new goal. Saving a
-setting is a question, so it goes through 1.
+**Sheepdog.app needs macOS 14 and Apple silicon.** What each person sees (`HerdrAppQuestion`):
+
+| Question | With Sheepdog.app | Intel Mac, Linux or no app: a phone or voice key | None of these |
+|---|---|---|---|
+| Start with this plan? | **Answer…**, or type *start* | "Answer on your phone or by voice", or type *start* | type *start*; the card closes |
+| A step kept for you: merge, release, delete, install, paid key, reset | **Answer…** | phone or voice | that step waits; other tasks go on |
+| Merge anyway? | **Answer…** | phone or voice | it waits; passing tests merge it without you |
+| Save a setting? | **Answer…** | phone or voice | the old value stays |
+| An agent's choice between options | the coordinator answers; no card | the same | the same |
+
+Without the app the card has **Pair a phone** and **Add a voice key** (and **Get Sheepdog.app** where it runs) in place of **Answer…**. Except for *start*, saying it in the terminal does not count.
+
+**Stop** confirms, as on the phone. Stop, Resume and New goal use the `sheepdog factory` commands; Resume sends the stored goal unchanged. Saving a setting is a question.
 
 ## 6. What still needs the web
 
-| Only on the web | Who misses it |
-|---|---|
-| The debug page (prompts, context, event lanes) | developers of sheepdog |
-| Talking without Sheepdog.app (`/voice`) | people on Linux |
-
-For a Mac owner the list is empty. The pages stay.
+On a Mac with Sheepdog.app: nothing but the debug page, for sheepdog's developers. On Linux and Intel: talking, and so **answering by voice**, is on `/voice`. The pages stay.
 
 ## 7. Pull requests
 
-**First, in a clean test VM:**
-
-| Try | If it fails |
-|---|---|
-| `layout.clone`, then adding our block: are theme, sizes and options kept? A rebuild across an app update? | build from `main.json`; the options start at their defaults |
-| A new space with a real Claude Code, Codex and Antigravity CLI, signed in and out: does the message arrive? | open the agent; show the message with **Copy** |
-| Uninstall after a restart: does our window close, with no red tab? | print the one step |
-| A project's space: is it named after its folder? | leave the name; the board says it |
-| `sheepdog://` from the panel: does Sheepdog.app come in front? | its notification, pressed |
-| Badge, toast, palette on screen; the panel on 0.1.12 | drop the one that fails |
+**First, in a clean VM** (if it fails): copying `main`, adding our block, a herdr-app update (write the file ourselves); a new space with real agents, signed in and out (show the message with **Copy**); uninstall after a restart
+(print the step); `sheepdog://` bringing Sheepdog.app forward (its notification); palette, badge, toast; the panel on 0.1.12.
 
 | PR | Lines | Its test, and what it catches |
 |---|---|---|
-| 1 `fix(panel): say where to answer a factory question` | ~60 | a factory question sends no answer, by button or key. Fails today |
-| 2 `feat(panel): build the Sheepdog layout from the installed one`; the frozen copy and its mirror go | ~270 | one table of layout files: new look, our block once, another mod's block kept, edited file untouched, no known row |
-| 3 `feat(factory): choose models at the first start` (`factory start --set`) | ~40 | with only Codex signed in, start is refused without it and works with it |
-| 4 `feat(panel): welcome, and set up with an agent` | ~210 | the first *installed* agent, always on this Mac; Welcome goes when any of the three is there |
-| 5 `feat(panel): factory projects and the board` | ~260 | which words win when two states are true; Resume sends the goal unchanged |
-| 6 `feat(mac): answer a factory question in Sheepdog.app` | ~220 | the question comes from the daemon, not the link; a closed question sends nothing |
-| *Stop here: one new person sets up a factory without help* | | |
-| 7 `feat(panel): the task graph` | ~280 | no task is lost by folding; no line runs into a done task |
-| 8 `feat(panel): devices, use and updates in settings` | ~190 | a refused change shows the daemon's reason and the old value |
-| 9 `feat(panel): task, history and project settings` | ~300 | a proposed setting never shows as saved before the answer |
-| 10 `feat(panel): palette, badge and toast` | ~60 | a question gives one toast, not one per copy of the panel |
+| 1 `fix(panel): say where to answer a factory question` | ~60 | no answer is sent, by button or key. Fails today |
+| 2 `fix(factory): close the start question when work starts` | ~30 | the first plan closes it, unanswered; a task's question stays open |
+| 3 `feat(mac): answer a factory question in Sheepdog.app` | ~230 | the question comes from the daemon, not the link; a closed one sends nothing; a removed Mac stays removed |
+| 4 `feat(factory): choose models at the first start` (`--set`) | ~50 | refused once the project exists, else it is a way round Save |
+| 5 `feat(panel): welcome, set up with an agent, no browser` | ~270 | always on this Mac; never an agent the factory cannot use |
+| 6 `feat(panel): factory projects and the board` | ~260 | which words win when two states are true; Resume keeps the goal |
+| 7 `feat(panel): build the layout; palette` (beside 5 and 6) | ~200 | table of layout files: our block once, an edited file untouched and kept at uninstall |
+| **Stop: one new person, on a clean Mac, starts a project and answers its first question** | **~1,100** | |
+| 8 `feat(panel): the task graph` | ~280 | the phone's graph cases, as shared data |
+| 9 `feat(panel): devices, use and updates` | ~190 | a refused change shows the reason and the old value |
+| 10 `feat(panel): project settings and models` | ~350 | a proposed value never shows as saved |
+| 11 `feat(panel): task page, history, badge and toast` | ~200 | one toast per question, not one per copy of the panel |
 
-About 1,900 lines. Tests are on plain-JS models, Go or Swift units. Each PR ends with a look in the VM.
-PR 3: a new project's models are all Claude, so someone with only Codex cannot start.
+About 2,100 lines. **History and project settings stay in the plan, after the trial:** without them something is left for the web. Each PR updates its docs and ends with a look in the VM.
+PR 4: a new project's models are all Claude, so someone with only Codex cannot start.
 
 ## 8. Questions for the owner
 
-1. **May we rebuild the Sheepdog layout from each person's own window, and keep it current?** People on our old one get the new look unasked. I suggest yes.
-2. **How should you answer factory questions on the Mac?** I suggest Sheepdog.app asks you (option 1). It stops an agent, not a program built to attack you.
-3. **May the setup agent choose the models at a first start, without your Save?** It tells you which. Later changes still need your Save. I suggest yes: otherwise someone without Claude Code cannot start.
-4. **May we take our frozen layout out of herdr-app's public gallery?** The panel stays listed, and setup builds the layout. I suggest yes: the copy there is the old window.
+1. **Is your window plus one panel the redesign you want?** I suggest yes.
+2. **Answer on the Mac through Sheepdog.app (option 1)?** It stops an agent, not an attacker. A Mac owner without a phone or voice key then needs the app; Intel and Linux need a phone or a key. I suggest yes.
+3. **May people on our old layout get the new window unasked?** Only if they never edited it. I suggest yes.
+4. **May the setup agent choose models at a first start, without your Save?** Later changes still need it. I suggest yes.
+5. **May we take our frozen layout out of herdr-app's gallery?** The panel stays listed. I suggest yes.
