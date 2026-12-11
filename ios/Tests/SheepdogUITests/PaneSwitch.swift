@@ -13,16 +13,35 @@ extension XCUIElement {
         // A finite frame can still have no activation point (an element laid
         // out beside the visible pane, or between two layouts), and
         // `isHittable` then records "Failed to determine hittability" as a
-        // failure, which stops a test with `continueAfterFailure = false`
-        // at once. Here that means "not tappable yet".
-        var hittable = false
-        let options = XCTExpectedFailure.Options()
-        options.isStrict = false
-        options.issueMatcher = { $0.compactDescription.contains("determine hittability") }
-        XCTExpectFailure("an element without an activation point is not tappable", options: options) {
-            hittable = isHittable
-        }
-        return hittable
+        // failure. Here that means "not tappable yet".
+        return HittabilityFailures.ignored { isHittable }
+    }
+}
+
+/// Keeps XCTest from recording a hittability failure. `XCTExpectFailure`
+/// cannot: an expected failure still ends the test at once, and the test
+/// counts as passed with its later checks never run.
+enum HittabilityFailures {
+    nonisolated(unsafe) fileprivate static var ignoring = false
+    private static let install: Void = {
+        let original = class_getInstanceMethod(XCTestCase.self, #selector(XCTestCase.record(_:)))!
+        let filtered = class_getInstanceMethod(XCTestCase.self, #selector(XCTestCase.recordUnlessIgnored(_:)))!
+        method_exchangeImplementations(original, filtered)
+    }()
+
+    static func ignored<T>(_ body: () -> T) -> T {
+        _ = install
+        ignoring = true
+        defer { ignoring = false }
+        return body()
+    }
+}
+
+extension XCTestCase {
+    /// Trades places with `record(_:)`, so the call inside is the original.
+    @objc fileprivate func recordUnlessIgnored(_ issue: XCTIssue) {
+        if HittabilityFailures.ignoring, issue.compactDescription.contains("determine hittability") { return }
+        recordUnlessIgnored(issue)
     }
 }
 
