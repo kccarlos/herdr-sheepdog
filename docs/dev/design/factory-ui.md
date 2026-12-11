@@ -98,6 +98,9 @@ goal on a project with a plan, and a handoff, do not get these words.
 > question, a maybe or a heartbeat wake is not a yes. If they said it here or by voice, tell them either answer clears the
 > card; once the plan is applied, its answer changes nothing.
 
+The words in use are `internal/factory/greeting.md`; without the settings lines until PR 6. The eval moved the card before the
+message: with the card last, 11 of 30 greetings never reached the owner.
+
 ### What happens when
 
 | Case | Engine, as it is | Result |

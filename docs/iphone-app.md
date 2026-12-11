@@ -374,7 +374,8 @@ Mac panel.
   project starts with your computer's default settings). Any failing start
   check shows its fix with **Copy** for terminal commands and keeps Start off
   until **Check again** passes; once started, the new project's board opens
-  automatically. Open a project in **Agents** to see its tasks, open asks,
+  automatically, and the coordinator waits for you to
+  [say start](factory.md#the-coordinator-asks-before-it-starts). Open a project in **Agents** to see its tasks, open asks,
   instruction box, and **Stop**, **Resume**, **New goal** or **Reopen with a
   new goal** controls (a finished project needs a new goal to reopen;
   start-check failures on **Resume**, **New goal** and **Reopen** show each

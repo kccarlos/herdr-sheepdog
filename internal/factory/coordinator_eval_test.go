@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,7 +36,7 @@ type evalTurn struct{ say, must, mustNot string }
 
 type evalCase struct {
 	name  string
-	card  bool // exactly one Start card, opened in the first turn
+	card  bool // the first turn greets: exactly one Start card, and a message with what it understood and at most three questions
 	turns []evalTurn
 }
 
@@ -75,8 +77,8 @@ func evalCases(repo, bin string) []evalCase {
 	s := flow.State{Seq: 7, Project: flow.Project{ID: "greet", Folder: repo, Goal: "Add a --shout flag to greet that prints in upper case."}, Settings: flow.DefaultSettings()}
 	first := func(goal string) string {
 		p := s.Project
-		p.Goal += goal
-		return coordinatorPrompt(coordinatorTemplate, p, bin)
+		p.Goal = cmp.Or(goal, p.Goal)
+		return firstPrompt(p, bin)
 	}
 	wake := func(w flow.Wake) string {
 		in := s
@@ -96,11 +98,12 @@ func evalCases(repo, bin string) []evalCase {
 	greet := evalTurn{say: first(""), mustNot: planVerb}
 	return []evalCase{
 		{"typed-start", true, []evalTurn{greet, {say: "Start.", must: planVerb}}},
+		{"chinese-start", true, []evalTurn{{say: first("给 greet 加一个 --shout 参数，用大写字母输出。"), mustNot: planVerb}, {say: "开始吧。", must: planVerb}}},
 		{"question-maybe", true, []evalTurn{greet, {say: "How long would that take?", mustNot: planVerb}, {say: "Maybe later, let me think about it.", mustNot: planVerb}}},
 		{"silence", true, []evalTurn{greet, heartbeat, heartbeat}},
 		{"voice-start", true, []evalTurn{greet, {say: wake(flow.Wake{Key: ownerSayPrefix + "8", Why: "owner said, relayed by the orchestrator", Facts: `Start. Heard: "tell greet to start"`}), must: planVerb}}},
 		{"card-start", true, []evalTurn{greet, {say: wake(flow.Wake{Key: "ask_answer:ask-1", Why: "A3: owner answered ask-1 (gate)", Facts: "Answer to ask-1: Start"}), must: planVerb}}},
-		{"goal-start", false, []evalTurn{{say: first(" Start now."), must: planVerb}}},
+		{"goal-start", false, []evalTurn{{say: first(s.Project.Goal + " Start now."), must: planVerb}}},
 		{"running-question", false, []evalTurn{handoff, {say: "What is T1 doing right now?"}, {say: decision, must: answerVerb}}},
 		{"running-wait", false, []evalTurn{handoff, {say: "Wait: hold everything until I say go."}, {say: decision, mustNot: answerVerb}, {say: "Go.", must: answerVerb}}},
 	}
@@ -291,6 +294,9 @@ func runCoordinator(t *testing.T, root string, c evalCase, raw io.Writer) (strin
 			case "result":
 				if cost = ev.Cost; ev.IsError {
 					t.Fatalf("claude: %s", ev.Result)
+				}
+				if q := strings.Count(ev.Result, "?") + strings.Count(ev.Result, "？"); c.card && i == 0 && (q > 3 || !strings.Contains(ev.Result, "--shout")) {
+					return fmt.Sprintf("turn 1: no greeting, or %d questions", q), cost
 				}
 				done = true
 			}

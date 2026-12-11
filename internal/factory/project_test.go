@@ -597,6 +597,34 @@ func TestJ9DoesNotStopPlanlessCoordinatorWithoutWake(t *testing.T) {
 	}
 }
 
+// TestCoordinatorGreetsUntilThePlan: the greeting is in the prompt of every
+// coordinator started before a plan is applied, and in none after it.
+func TestCoordinatorGreetsUntilThePlan(t *testing.T) {
+	t.Parallel()
+	h := newProjectHarness(t, "Add a greeting.")
+	for i, want := range []bool{true, true, false} { // first start, restart without a plan, handoff with one
+		if i > 0 {
+			h.srv.Finish(h.state().Project.RunID, "killed")
+			h.pass()
+			h.now = h.now.Add(11 * time.Minute)
+		}
+		if i == 2 {
+			h.edit(func(s *flow.State) { s.Tasks = []flow.Task{{ID: "T1", Title: "feat: greet"}} })
+		}
+		h.pass()
+		if len(h.runs) != i+1 {
+			t.Fatalf("start %d: %d coordinator runs", i+1, len(h.runs))
+		}
+		prompt := strings.Join(h.runs[i].Argv, "\n")
+		if !strings.Contains(prompt, "Goal:\nAdd a greeting.") {
+			t.Fatalf("start %d has no coordinator prompt:\n%s", i+1, prompt)
+		}
+		if got := strings.Contains(prompt, "Until the owner says start"); got != want {
+			t.Errorf("start %d greets = %v, want %v:\n%s", i+1, got, want, prompt)
+		}
+	}
+}
+
 // TestJ4KeepsNewGoalWhileTasksOpenUntilPlanApplied verifies that giving a new
 // goal while tasks are still open keeps NewGoal until a new task is added, so
 // J4 never finishes the project when the old tasks end.

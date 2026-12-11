@@ -30,6 +30,9 @@ import (
 //go:embed coordinator.md
 var coordinatorTemplate string
 
+//go:embed greeting.md
+var greetingTemplate string
+
 //go:embed worker.md
 var workerTemplate string
 
@@ -1322,7 +1325,7 @@ func (e *Engine) startCoordLocked(ctx context.Context, id string, s *flow.State,
 	termID, delivered, abort, err := e.launchRunLocked(ctx, id, s, &s.Project.RunTokenHash, &s.Project.Run, adopt, flow.RunRecord{Role: flow.RoleCoordinator, CLI: in.CLI}, world.RunSpec{
 		Name: coordName(id), Cwd: s.Project.Folder, ClaudeConfig: e.Paths.ClaudeConfig, Env: env,
 		Argv:   launchArgv(flow.RoleCoordinator, intentCandidate(in), s.Project.Folder, "", false),
-		Prompt: map[bool]string{true: coordinatorPrompt(coordinatorTemplate, s.Project, bin), false: coordSummary(*s, bin, false)}[len(s.Tasks) == 0],
+		Prompt: map[bool]string{true: firstPrompt(s.Project, bin), false: coordSummary(*s, bin, false)}[len(s.Tasks) == 0],
 		Labels: map[string]string{"sheepdog.project": id, "sheepdog.role": flow.RoleCoordinator, "sheepdog.model": in.Model, "sheepdog.effort": in.Effort},
 	}, hc.Terminal{})
 	if abort {
@@ -2181,6 +2184,11 @@ func fill(tmpl string, pairs ...string) string {
 
 func coordinatorPrompt(tmpl string, p flow.Project, bin string) string {
 	return fill(tmpl, "{folder}", p.Folder, "{goal}", p.Goal, "{sheepdog}", bin)
+}
+
+// firstPrompt is the coordinator's prompt until a plan is applied: it greets the owner and waits for start.
+func firstPrompt(p flow.Project, bin string) string {
+	return coordinatorPrompt(coordinatorTemplate+greetingTemplate, p, bin)
 }
 
 func workerPrompt(tmpl string, t flow.Task, a flow.Attempt, bin string) string {
