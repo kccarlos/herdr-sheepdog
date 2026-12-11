@@ -68,7 +68,7 @@ struct IPadRootView: View {
                         }
                 }
             }
-            .navigationSplitViewStyle(.automatic)  // one style for both: a style per orientation makes the detail anew
+            .modifier(SplitStyle(portrait: portrait))
             .onChange(of: portrait, initial: true) { _, portrait in
                 // Portrait opens on the detail; landscape shows both. (Set
                 // after the first layout: the split view ignores it before.)
@@ -90,6 +90,20 @@ extension GeometryProxy {
     var isPortrait: Bool {
         size.height + safeAreaInsets.top + safeAreaInsets.bottom
             > size.width + safeAreaInsets.leading + safeAreaInsets.trailing
+    }
+}
+
+/// Landscape: the sidebar beside the detail. Portrait: the detail keeps
+/// the whole width and the sidebar slides over it.
+private struct SplitStyle: ViewModifier {
+    let portrait: Bool
+
+    func body(content: Content) -> some View {
+        if portrait {
+            content.navigationSplitViewStyle(.prominentDetail)
+        } else {
+            content.navigationSplitViewStyle(.balanced)
+        }
     }
 }
 
@@ -509,7 +523,7 @@ struct IPadDetailView: View {
                         guard ui.detail == .factoryProject(computerID: computerID, projectID: projectID) else { return }
                         ui.detailPath = NavigationPath()
                         ui.detail = .allAgents
-                    }, dock: AnyView(dock))
+                    }, dock: AnyView(dock), draft: ui.coordinatorDraft)
                         .id("\(computerID)|\(projectID)")
                 } else {
                     Color.clear.onAppear {
@@ -531,6 +545,9 @@ struct IPadDetailView: View {
                 dock
             }
         }
+        // The composer gives way for good: coming back by itself it would
+        // take the keyboard, and words for the terminal would go to Sheepdog.
+        .onChange(of: terminalIsInFront) { if terminalIsInFront { ui.typing = false } }
         // The detail above the keyboard, outside the floating stack: what
         // the questions decide inline or compact against.
         .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { questionArea = $0 }
@@ -553,6 +570,9 @@ struct IPadDetailView: View {
         guard case let .factoryProject(computerID, projectID) = ui.detail else { return ui.detail.showsCapsule }
         return model.fleet.model(computerID)?.snapshot.coordinatorPane(of: projectID) == nil
     }
+
+    /// A terminal with its own keys is in front, no page over it.
+    private var terminalIsInFront: Bool { !showsCapsule && ui.detailPath.isEmpty }
 
     /// Show sidebar, when the sidebar is not beside the detail.
     private var leading: AnyView? {

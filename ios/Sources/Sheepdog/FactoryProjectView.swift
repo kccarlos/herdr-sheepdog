@@ -8,6 +8,7 @@ struct FactoryProjectView: View {
     var onDismiss: (() -> Void)? = nil
     /// iPad: the voice capsule, which a pushed Board would cover.
     var dock: AnyView? = nil
+    @State var draft = FactoryCoordinatorPage.Draft()
     @EnvironmentObject private var model: SessionViewModel
     @Environment(SceneUI.self) private var ui: SceneUI?
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -15,7 +16,6 @@ struct FactoryProjectView: View {
     @State private var loaded: Result<([FactoryTask], Bool), Error>?
     @State private var boardWidth: CGFloat = 0
     @State private var pageWidth: CGFloat = 0
-    @State private var draft = FactoryCoordinatorPage.Draft()
     @State private var showsGoalSheet = false
     @State private var showsGraph = false
     /// nil until the owner opens or closes the fold.
@@ -46,15 +46,8 @@ struct FactoryProjectView: View {
                 DetailHeader(title: head.name, leading: { leading }, trailing: { if pane != nil, !boardIsBeside { FactoryBoardButton { open(.board) } } })
             }
             if let computer, let snapshot, let item, let pane {
-                HStack(spacing: 0) {
-                    FactoryCoordinatorView(head: head, pane: pane, computer: computer, status: snapshot.statusLine(of: item), draft: draft,
-                                           onBoard: boardIsBeside ? nil : { open(.board) })
-                        .frame(maxWidth: .infinity)
-                    if boardIsBeside {
-                        Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea(edges: .bottom)
-                        boardScroll.frame(maxWidth: .infinity)  // half, whatever it shows: the terminal keeps its size
-                    }
-                }
+                FactoryCoordinatorView(head: head, pane: pane, computer: computer, status: snapshot.statusLine(of: item), draft: draft,
+                                       onBoard: boardIsBeside ? nil : { open(.board) }, board: boardIsBeside ? AnyView(boardScroll) : nil)
             } else {
                 boardScroll
             }

@@ -12,7 +12,7 @@ struct FactoryCoordinatorPage {
     let onBoard: (() -> Void)?
 }
 
-/// A running project's page: the status line over its coordinator's live terminal.
+/// A running project's page: the status line over its coordinator's live terminal, and the Board when there is room.
 struct FactoryCoordinatorView: View {
     let head: FactoryProjectHead
     let pane: String
@@ -20,6 +20,8 @@ struct FactoryCoordinatorView: View {
     let status: FactoryStatusLine
     let draft: FactoryCoordinatorPage.Draft
     let onBoard: (() -> Void)?
+    /// The Board, when it is beside the terminal.
+    let board: AnyView?
     @Environment(\.colorScheme) private var scheme
     @State private var showsAsks = false
 
@@ -29,11 +31,19 @@ struct FactoryCoordinatorView: View {
         let asks = computer.questions.filter { $0.factory?.project == head.id }
         VStack(spacing: 0) {
             statusLine
-            AgentScreenView(agent: Agent(paneID: pane, alias: head.name, state: .working), computer: computer.id,
-                            coordinator: .init(window: window, draft: draft, onBoard: onBoard))
+            HStack(spacing: 0) {  // half each, whatever the Board shows: the terminal keeps its size
+                AgentScreenView(agent: Agent(paneID: pane, alias: head.name, state: .working), computer: computer.id,
+                                coordinator: .init(window: window, draft: draft, onBoard: onBoard))
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .contain)  // read before the Board
+                    .accessibilityLabel("Coordinator's terminal")
+                if let board {
+                    Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea(edges: .bottom)
+                    board.frame(maxWidth: .infinity)
+                }
+            }
         }
         .background(background.ignoresSafeArea())
-        .accessibilityElement(children: .contain)  // read before a Board beside it
         .navigationTitle(head.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(background, for: .navigationBar)
@@ -56,7 +66,8 @@ struct FactoryCoordinatorView: View {
     }
 
     private var statusLine: some View {
-        let action = status.kind == .question ? { showsAsks = true } : onBoard
+        // Beside the Board it only says: what it would open is there.
+        let action = onBoard.map { onBoard in status.kind == .question ? { showsAsks = true } : onBoard }
         return Group {
             if let action {
                 Button(action: action) { statusLabel(opens: true) }

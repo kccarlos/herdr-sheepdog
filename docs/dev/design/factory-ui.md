@@ -49,7 +49,7 @@ Stop confirms, as today. There is no "Tell the factory" box and no Coordinator b
 
 The terminal replaces the Board only if the owner has not opened the Board themselves; the words in the
 input stay until the owner leaves the project's page. **iPad:** terminal left, Board right, when the pane is 800 pt or wider; else as on iPhone. **VoiceOver:** the
-name and Board are read first, then the status line, then the terminal. **Largest text:** the status line wraps, the terminal keeps its
+name and Board are read first, then the status line, then the terminal (beside the Board: the name, the status line, the terminal, the Board). **Largest text:** the status line wraps, the terminal keeps its
 own size, the keys stay at xxxLarge, the input scales; on the
 Board the buttons come before the goal. **Dark:** `Theme` and `TerminalTheme` only.
 

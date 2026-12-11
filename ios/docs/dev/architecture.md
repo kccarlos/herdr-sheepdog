@@ -487,11 +487,11 @@ section 6.
   shares). `PhoneRootView` is the iPhone layout, also used on iPad at
   compact width (Slide Over, a narrow split).
 - **The iPad layout** (`IPadRootView.swift`), at regular width: a
-  `NavigationSplitView` in the automatic style (in portrait the sidebar
-  slides over; portrait opens on the detail). One style for both: changing
-  the style with the orientation would make the detail anew, and lose the
-  words not sent.
-  - `IPadSidebar` (390 pt): the title with `+` and `⋯`, Conversation, All
+  `NavigationSplitView`, balanced in landscape and `prominentDetail` in
+  portrait (the sidebar slides over; portrait opens on the detail).
+  Changing the style makes the detail anew, so what must outlive a
+  rotation is in `SceneUI` (a project's unsent words: `coordinatorDraft`).
+  - `IPadSidebar` (asks for 390 pt; an 11-inch iPad gives it 320): the title with `+` and `⋯`, Conversation, All
     agents with the waiting count, active factory projects above ordinary
     agents (`SidebarSections` in Kit: non-finished factory heads with waiting
     or state meta, then spaces by name and ordinary agents by alias, running
