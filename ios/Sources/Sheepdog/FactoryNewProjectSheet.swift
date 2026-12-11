@@ -12,6 +12,7 @@ struct FactoryNewProjectSheet: View {
     @State private var goal = ""
     @State private var checks: [String: [FactoryStartCheck]] = [:]
     @State private var unanswered: String?
+    @State private var recheck: Task<Void, Never>?
     @State private var starting = false
     @State private var actionError: String?
     @State private var unavailable = false
@@ -44,12 +45,11 @@ struct FactoryNewProjectSheet: View {
                     } else {
                         folderSection
                         Text("What do you want?").font(.footnote.weight(.semibold)).accessibilityHidden(true)
-                        TextField("", text: $goal, axis: .vertical)
+                        TextField("", text: $goal, prompt: Text(FactoryNewProjectForm.goalHint).foregroundStyle(Theme.muted), axis: .vertical)
                             .font(.body).lineLimit(3...5).padding(10).focused($goalFocused)
                             .background(Theme.card, in: .rect(cornerRadius: 12))
                             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
                             .accessibilityLabel("What do you want?")
-                            .accessibilityHint(FactoryNewProjectForm.goalHint)
                             .accessibilityIdentifier("factoryNewProject.goal")
                         problemsCard
                         if let actionError {
@@ -80,6 +80,7 @@ struct FactoryNewProjectSheet: View {
             computerID = computerID ?? model.fleet.currentID
             await loadSpaces()
         }
+        .onDisappear { recheck?.cancel() }
         .task(id: unavailable ? nil : form.folderToCheck) {
             if let folder = form.folderToCheck, checks[folder] == nil {
                 await check(folder)
@@ -89,9 +90,9 @@ struct FactoryNewProjectSheet: View {
 
     @ViewBuilder
     private var problemsCard: some View {
-        if let folder = form.folderToCheck, !form.problems.isEmpty || unanswered == folder {
+        if let folder = form.folderToCheck, !form.problems.isEmpty {
             card(border: Theme.danger.opacity(0.45)) {
-                if form.problems.isEmpty {
+                if unanswered == folder {
                     Text(FactoryNewProjectForm.checkFailureMessage).font(.footnote)
                 }
                 ForEach(form.problems.indices, id: \.self) { index in
@@ -101,8 +102,13 @@ struct FactoryNewProjectSheet: View {
                     FactoryStartCheckRow(check: form.problems[index], computerName: host, framed: false)
                 }
                 Button(checking ? "Checking the folder…" : "Check again") {
-                    Task {
-                        if await check(folder), form.selectedFolder == folder, form.canStart {
+                    recheck = Task {
+                        let answered = await check(folder)
+                        unanswered = answered || unavailable ? nil : folder
+                        guard form.selectedFolder == folder, !Task.isCancelled else { return }
+                        if unanswered == folder {
+                            announce(FactoryNewProjectForm.checkFailureMessage)
+                        } else if form.canStart {
                             announce("No check fails. You can start.")
                         }
                     }
@@ -159,7 +165,9 @@ struct FactoryNewProjectSheet: View {
     private func folderRow(_ option: FactoryNewProjectForm.FolderOption) -> some View {
         let selected = form.selectedFolder == option.path
         let markColor = !option.isExistingProject && !option.git ? Theme.danger : Theme.muted
-        Divider().overlay(Theme.line)
+        if option.id != form.folders.first?.id {
+            Divider().overlay(Theme.line)
+        }
         Button {
             selectedFolder = option.path
             actionError = nil
@@ -213,21 +221,22 @@ struct FactoryNewProjectSheet: View {
     private func check(_ folder: String) async -> Bool {
         guard let computer else { return false }
         do {
-            checks[folder] = try await computer.actions.run(
+            let before = checks[folder]
+            let results = try await computer.actions.run(
                 checkKey(folder), .init(timeout: 45, keyed: false), as: DaemonClient.self
             ) { try await $0.checkFactory(folder: folder) }
-            unanswered = nil
-            if form.selectedFolder == folder {
-                announce(form.problemsSummary)
+            // A refused Start meanwhile is newer.
+            if checks[folder] == before {
+                checks[folder] = results
+                if form.selectedFolder == folder, !Task.isCancelled {
+                    announce(form.problemsSummary)
+                }
             }
             return true
         } catch where FactoryNewProjectForm.isFactoryUnavailable(error) {
             showUnavailable()
         } catch {
-            unanswered = folder
-            if form.selectedFolder == folder {
-                announce(FactoryNewProjectForm.checkFailureMessage)
-            }
+            // Start checks again and says what is wrong; only Check again needs an answer here.
         }
         return false
     }
@@ -264,6 +273,7 @@ struct FactoryNewProjectSheet: View {
             } catch let err as FactoryStartChecksError {
                 startAttempt = nil
                 checks[folder] = err.results
+                unanswered = nil
                 announce(form.problemsSummary)
             } catch {
                 if !ActionRunner.isTransport(error) {

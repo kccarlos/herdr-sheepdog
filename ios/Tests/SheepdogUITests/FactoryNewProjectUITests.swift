@@ -23,7 +23,7 @@ final class FactoryNewProjectUITests: XCTestCase {
     private static let passingChecks = #"{"results":[{"name":"git version","status":"ok","detail":"git version 2.47.1"},{"name":"base protection","status":"warn","detail":"main has no branch protection"}]}"#
 
     private static let existingPhotos = #"[{"id":"proj-photos","name":"photos","goal":"Faster thumbnails","state":"stopped","counts":{"done":2,"queued":4},"folder":"~/code/photos"}]"#
-    private static let startedProjects = #"[{"id":"proj-notes","name":"notes","goal":"A notes page with search","state":"running","counts":{},"folder":"~/code/notes"},{"id":"proj-photos","name":"photos","goal":"Faster thumbnails","state":"stopped","counts":{"done":2,"queued":4},"folder":"~/code/photos"}]"#
+    private static let startedProjects = #"[{"id":"proj-notes","name":"notes","goal":"A notes page with search","state":"running","counts":{},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"},{"id":"proj-photos","name":"photos","goal":"Faster thumbnails","state":"stopped","counts":{"done":2,"queued":4},"folder":"~/code/photos"}]"#
     private static let spacesWithMixedFolders = #"""
     {"spaces":[
       {"id":"w1","name":"notes","path":"~/code/notes","git":true,"worktree":false,"agents":[],"shells":[],"commands":[]},
@@ -87,11 +87,17 @@ final class FactoryNewProjectUITests: XCTestCase {
         XCTAssertEqual(stub.checkBodies().count, 1, "not once per letter")
         XCTAssertEqual(stub.requests("POST /api/factory/projects/start"), 0)
 
-        // 4. Check again clears them; a check that fails at Start comes back the same way.
+        // 4. Check again says when nobody answers, and clears what is fixed; a check that fails at Start
+        //    comes back the same way.
+        stub.checkHandler = { _ in (500, "{}") }
+        tapWhenTappable(scrollToVisible(app, app.buttons["Check again"].firstMatch), "Check again (no answer)")
+        let noAnswer = app.staticTexts["Can't run the start checks: sheepdog did not answer in time. Check that sheepdog is running, then check again."].firstMatch
+        XCTAssertTrue(noAnswer.waitForExistence(timeout: 10))
+        XCTAssertTrue(signedOut.exists && !startBtn.isEnabled, "the known failures stay")
         stub.checkHandler = { _ in (200, Self.passingChecks) }
         tapWhenTappable(scrollToVisible(app, app.buttons["Check again"].firstMatch), "Check again (passing)")
         waitUntilOn(startBtn, "passing checks turn Start on")
-        XCTAssertFalse(signedOut.exists)
+        XCTAssertFalse(signedOut.exists || noAnswer.exists)
 
         stub.startHandler = { _ in
             (400, #"{"error":"not starting; fix these first","results":[{"name":"start codex","status":"fail","detail":"codex is not signed in","fix":"run: codex login"}]}"#)
@@ -103,6 +109,7 @@ final class FactoryNewProjectUITests: XCTestCase {
 
         stub.startHandler = { [weak stub] _ in
             stub?.factoryState = Self.startedProjects
+            stub?.screens["coord-notes-1"] = "Here is what I understood\n"
             stub?.factoryGraphs["proj-notes"] = #"{"protocol":1,"project":"proj-notes","folder":"~/code/notes","tasks":[]}"#
             stub?.emitFactoryChanged(project: "proj-notes")
             return (200, #"{"ok":true,"device_id":"dev-1"}"#)
@@ -111,9 +118,10 @@ final class FactoryNewProjectUITests: XCTestCase {
         waitUntilOn(startBtn, "a fixed check turns Start on")
 
         tapWhenTappable(scrollToVisible(app, startBtn), "Start project (passing)")
-        XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["A notes page with search"].exists)
-        XCTAssertTrue(app.staticTexts["no tasks yet"].exists)
+        let terminal = app.descendants(matching: .any)["agentScreen.terminal"].firstMatch
+        XCTAssertTrue(terminal.waitForExistence(timeout: 15), "Start lands in the coordinator's terminal")
+        let greets = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS 'what I understood'"), object: terminal)
+        XCTAssertEqual(XCTWaiter().wait(for: [greets], timeout: 15), .completed)
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         showAgentsPane(app)
@@ -152,10 +160,10 @@ final class FactoryNewProjectUITests: XCTestCase {
 
         let goalField = scrollToVisible(app, app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch)
         typeWhenFocused(goalField, "Build search")
-        XCTAssertTrue(app.staticTexts["Can't run the start checks: sheepdog did not answer in time. Check that sheepdog is running, then check again."].waitForExistence(timeout: 10))
-
+        // That check is not answered: Start, which checks again, stays on.
         stub.startHandler = { _ in (403, #"{"code":"proof_required","error":"proof_required"}"#) }
         let startBtn = startButton(app)
+        waitUntilOn(startBtn, "Start is on")
         tapWhenTappable(scrollToVisible(app, startBtn), "Start (unpaired)")
         XCTAssertTrue(app.staticTexts["Not started: Work Mac no longer knows this phone. Pair this phone again in Settings ▸ Work Mac, then press Start again."].waitForExistence(timeout: 10))
 

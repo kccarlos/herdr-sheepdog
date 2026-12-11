@@ -2,9 +2,7 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 
-/// Failing unit tests for app-factory PR 12 (`docs/dev/design/app-factory.md` §8, §10 row 12;
-/// `PlusMenu`, `FactoryNewProject`, `FactoryNewProjectChecks`, `slice14-wording.md`;
-/// `internal/web/factory.go`, `internal/onboard`). Does not depend on PR 11 settings types.
+/// The New project sheet (`docs/dev/design/factory-ui.md` §4) and its two routes.
 final class FactoryNewProjectTests: XCTestCase {
     private func head(id: String, name: String, state: FactoryProjectState, folder: String) throws -> FactoryProjectHead {
         let obj: [String: Any] = ["id": id, "name": name, "goal": "Goal", "state": state.rawValue, "counts": [String: Int](), "folder": folder]
