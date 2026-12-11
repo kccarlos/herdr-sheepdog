@@ -117,6 +117,9 @@ func runService(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		}
 		if err := m.Install(ctx); err != nil {
 			fprintf(stderr, "sheepdog service: %v\n", err)
+			if errors.Is(err, service.ErrNoUserSession) {
+				fprintln(stderr, "sheepdog service: start at login is not available in this login (no systemd user session: a container, an su/sudo shell, or no logind); nothing was left installed. Run the daemon with: sheepdog start")
+			}
 			return 1
 		}
 		return 0
