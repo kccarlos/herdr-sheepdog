@@ -706,11 +706,11 @@ The daemon knows which run is calling from a token in the run's environment (`SH
 | `review_required` | bool | GitHub's review decision |
 | `checks`, failing run ids | below | the rollup |
 
-**Checks rollup,** first match wins, over the newest run per check name at `head`, with a fallback to the REST check-runs API when the first call is denied:
+**Checks rollup,** first match wins, over the newest run per check name at `head`, with a fallback to the REST check-runs API when the first call is denied, and then to the rollup's overall state alone (GraphQL `statusCheckRollup { state }`). A fine-grained token cannot be given Checks, so it reads only that state: one check stands for all, merges on green and waits on pending work as usual, but N33 and N34 can re-run no single job, so red goes to the worker:
 
 | Condition | `checks` |
 |---|---|
-| both API calls failed | `unreadable` |
+| all three reads failed | `unreadable` |
 | any FAILURE, ERROR, ACTION_REQUIRED, STARTUP_FAILURE | `red` |
 | any TIMED_OUT, or a job cancelled at its own time limit | `stopped_timeout` |
 | any CANCELLED that a newer run did not replace | `stopped_external` |
@@ -719,7 +719,7 @@ The daemon knows which run is calling from a token in the run's environment (`SH
 | at least one SUCCESS, and the rest SUCCESS, NEUTRAL or SKIPPED | `green` |
 | only NEUTRAL or SKIPPED | `absent` (nothing actually ran) |
 
-A failed read is not a snapshot. `gh` being unreachable, or a token refused the PR's checks, is the project fact `github_unavailable` (an outage episode, section 6: raised once, by the base read or one attempt's PR read, and cleared when that read works again, or, for a PR read, once no open attempt reads that PR); it holds merges and is never remembered as "not a GitHub repo".
+A failed read is not a snapshot. `gh` being unreachable, or a token that cannot read even the checks state, is the project fact `github_unavailable` (an outage episode, section 6: raised once, by the base read or one attempt's PR read, and cleared when that read works again, or, for a PR read, once no open attempt reads that PR); it holds merges and is never remembered as "not a GitHub repo".
 
 **Other observers.**
 

@@ -58,9 +58,10 @@ api\ *)
   */commits/*/status*) failif status; cat "$D/status$sfx.json" 2>/dev/null || echo '{"state":"pending","total_count":0,"statuses":[]}' ;;
   */git/ref/heads/*) failif base_ref; cat "$D/base-ref.json" 2>/dev/null || echo '{"object":{"sha":"deadbeef1234567890"}}' ;;
   */actions/runs/*/jobs*) failif run_jobs; cat "$D/run-jobs$sfx.json" 2>/dev/null || echo '{"jobs":[]}' ;;
-  */actions/runs*branch=*) failif base_runs; cat "$D/base-runs$sfx.json" 2>/dev/null || echo '{"workflow_runs":[]}' ;;
+  */actions/runs*branch=*) [ -f "$D/base_outage" ] && { echo "HTTP 502: Bad Gateway" >&2; exit 1; }; failif base_runs; cat "$D/base-runs$sfx.json" 2>/dev/null || echo '{"workflow_runs":[]}' ;;
   */actions/runs*) failif workflow_runs; cat "$D/workflow-runs$sfx.json" 2>/dev/null || echo '{"total_count":0,"workflow_runs":[]}' ;;
   */compare/*) failif compare; cat "$D/compare.json" 2>/dev/null || echo '{"behind_by":0}' ;;
+  graphql) [ -f "$D/rollup.json" ] && { cat "$D/rollup.json"; exit 0; }; echo "gh: Resource not accessible by personal access token" >&2; exit 1 ;;
   *) echo "unexpected gh api $2" >&2; exit 2 ;;
   esac ;;
 *) echo "unexpected gh $*" >&2; exit 2 ;;

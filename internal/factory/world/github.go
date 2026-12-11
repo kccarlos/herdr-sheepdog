@@ -305,7 +305,17 @@ func (g *Git) PRSnapshot(ctx context.Context, repoDir, branch string, number int
 		return p, nil, nil
 	}
 	if checksDenied && p.Head != "" {
-		if v.StatusCheckRollup, err = g.fetchCheckRuns(ctx, repoDir, repo, p.Head); err != nil {
+		if v.StatusCheckRollup, err = g.fetchCheckRuns(ctx, repoDir, repo, p.Head); ghPermissionDenied(err) {
+			// A fine-grained token cannot be given Checks at all; the
+			// rollup's own state is still readable, and enough to merge on
+			// green, wait on pending and stop on red (no check names, so no
+			// re-run of one job).
+			var state string
+			if state, err = g.rollupState(ctx, repoDir, repo, p.Head); err == nil && state != "" {
+				v.StatusCheckRollup = []flow.Check{{Kind: "StatusContext", Context: "checks rollup", State: state}}
+			}
+		}
+		if err != nil {
 			if ghPermissionDenied(err) {
 				err = fmt.Errorf("%w: %w", ErrChecksDenied, err)
 			}
@@ -426,6 +436,37 @@ func decodeSnapshot(data []byte) (rawPRView, flow.PR, error) {
 		Answered: true, Number: v.Number, State: state, Head: v.HeadRefOid, MergedCommit: v.MergeCommit.Oid,
 		Mergeable: cmp.Or(mergeable, flow.MergeableUnknown), ReviewRequired: v.ReviewDecision == "REVIEW_REQUIRED",
 	}, nil
+}
+
+// RollupStateQuery reads the overall state of a commit's checks (SUCCESS,
+// PENDING, EXPECTED, FAILURE, ERROR; null without checks). It needs no
+// access to the check runs themselves.
+const RollupStateQuery = `query($owner:String!,$name:String!,$head:String!){repository(owner:$owner,name:$name){object(expression:$head){... on Commit{statusCheckRollup{state}}}}}`
+
+// rollupState is the last fallback of the checks read: the rollup's state
+// of head, "" when head has no checks.
+func (g *Git) rollupState(ctx context.Context, dir, repo, head string) (string, error) {
+	owner, name, _ := strings.Cut(repo, "/")
+	out, err := g.ghCmd(ctx, dir, "api", "graphql", "-f", "query="+RollupStateQuery, "-f", "owner="+owner, "-f", "name="+name, "-f", "head="+head)
+	if err != nil {
+		return "", err
+	}
+	var resp struct {
+		Data struct {
+			Repository struct {
+				Object struct {
+					StatusCheckRollup *struct{ State string }
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &resp); err != nil {
+		return "", fmt.Errorf("world: gh api graphql: %w", err)
+	}
+	if r := resp.Data.Repository.Object.StatusCheckRollup; r != nil {
+		return r.State, nil
+	}
+	return "", nil
 }
 
 // fetchCheckRuns is the REST fallback: every check run of head (keyed by

@@ -69,6 +69,7 @@ api\ *)
   */actions/runs*branch=*) failif base_runs; cat "$D/base-runs$sfx.json" 2>/dev/null || echo '{"workflow_runs":[]}' ;;
   */actions/runs*) failif workflow_runs; cat "$D/workflow-runs$sfx.json" 2>/dev/null || echo '{"total_count":0,"workflow_runs":[]}' ;;
   */compare/*) failif compare; cat "$D/compare.json" 2>/dev/null || echo '{"behind_by":0}' ;;
+  graphql) [ -f "$D/rollup.json" ] && { cat "$D/rollup.json"; exit 0; }; echo "gh: Resource not accessible by personal access token" >&2; exit 1 ;;
   *) echo "unexpected gh api $2" >&2; exit 2 ;;
   esac ;;
 *) echo "unexpected gh $*" >&2; exit 2 ;;
@@ -438,13 +439,27 @@ func TestPRSnapshotDeniedFallbackAndUnreadable(t *testing.T) {
 	if len(ghCalls(t, gh, "api repos/acme/demo/commits/")) != 2 {
 		t.Fatalf("expected a REST check-runs and a status call, got %v", ghCalls(t, gh, ""))
 	}
-	// REST check-runs also denied -> unreadable + error.
+	// REST check-runs also denied (a fine-grained token cannot be given
+	// Checks: VM test 2026-12-11): the rollup's own state is still readable
+	// and is enough to merge on green, wait on pending, and stop on red.
 	if err := os.WriteFile(filepath.Join(gh, "check_runs_denied"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	for _, c := range []struct {
+		rollup string
+		want   flow.Checks
+	}{{`{"state":"SUCCESS"}`, flow.ChecksGreen}, {`{"state":"PENDING"}`, flow.ChecksPending}, {`{"state":"FAILURE"}`, flow.ChecksRed}, {"null", flow.ChecksAbsent}} {
+		writeGH(t, gh, "rollup.json", `{"data":{"repository":{"object":{"statusCheckRollup":`+c.rollup+`}}}}`)
+		p, _, err = fixtureGit(t).PRSnapshot(ctx, repo, "s06/green", 0)
+		if err != nil || !p.Answered || p.Checks != c.want {
+			t.Fatalf("rollup state %s = %+v, %v; want answered %s", c.rollup, p, err, c.want)
+		}
+	}
+	// The rollup state denied too -> unreadable + error.
+	_ = os.Remove(filepath.Join(gh, "rollup.json"))
 	p, _, err = fixtureGit(t).PRSnapshot(ctx, repo, "s06/green", 0)
 	if err == nil || p.Answered || p.Checks != flow.ChecksUnreadable {
-		t.Fatalf("both denied = %+v, %v; want unreadable + err", p, err)
+		t.Fatalf("all denied = %+v, %v; want unreadable + err", p, err)
 	}
 }
 
