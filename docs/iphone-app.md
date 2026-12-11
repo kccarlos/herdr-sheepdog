@@ -382,7 +382,11 @@ Mac panel.
   check and its fix, with **Copy** for terminal commands). Tap any task to
   open its read-only task view with its steps, live run, review rounds, last
   decision and brief (worker and reviewer terminals are not opened on the
-  phone). Tap **Coordinator** while a project is running to see its live
+  phone). With two or more tasks, tap **Graph** to see over the whole screen
+  which task waits for which: choose **Not done**, **Working** or **All**,
+  drag and pinch, tap **Fit** to see everything, and tap a task to follow its
+  lines, then **Open task**. The voice goes on; tap **Close** to come back.
+  Tap **Coordinator** while a project is running to see its live
   terminal and type a question. Typing there is for questions, not answering
   asks; when an ask is waiting, tap the reminder to return to its card and
   choose an answer.
@@ -472,7 +476,8 @@ it looks exactly like the iPhone app.
 - **Detail:** an agent's window (terminal, its question above the keys,
   the keys and a composer), a factory project's board (with the task list and
   dependency graph side by side; in the graph, choose Not done, Working or
-  All, tap a task to follow its lines, and tap it again to open its details),
+  All, tap a task to follow its lines, tap it again to open its details, and
+  tap the arrows in the corner to see the graph over the whole screen),
   the Conversation in a centred column, or **All agents**: every factory
   project head and agent as a card in two columns (with **Stopped** and
   collapsed **Done** for finished projects), the filters All, Waiting and

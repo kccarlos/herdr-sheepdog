@@ -83,7 +83,8 @@ final class FactoryGraphWindowUITests: XCTestCase {
 
     /// The Graph button (iPhone) or the card's full-screen button (iPad).
     private func openWindow(_ app: XCUIApplication) {
-        let entry = isPad ? element(app, "factoryProject.graph.full") : scrollToVisible(app, element(app, "factoryProject.graphButton"))
+        // At the largest text the iPad's card is below the tasks.
+        let entry = revealAboveCapsule(app, scrollToVisible(app, element(app, isPad ? "factoryProject.graph.full" : "factoryProject.graphButton")))
         tapWhenTappable(entry, isPad ? "full screen in the graph card" : "Graph button")
         XCTAssertTrue(element(app, "factoryGraph.window").waitForExistence(timeout: 10), "the window opens")
     }
@@ -198,7 +199,8 @@ final class FactoryGraphWindowUITests: XCTestCase {
 
         tapWhenTappable(open, "Open task")
         XCTAssertTrue(element(app, "factoryTask.view").waitForExistence(timeout: 10), "the task opens")
-        tapWhenTappable(app.navigationBars.buttons.element(boundBy: 0), "Back from the task")
+        // By its title: on iPhone the board's own bar, under the window, is in the tree too.
+        tapWhenTappable(app.navigationBars["T7"].buttons.element(boundBy: 0), "Back from the task")
         XCTAssertTrue(element(app, "factoryGraph.window").waitForExistence(timeout: 10), "Back returns to the window, not the board")
         XCTAssertTrue(element(app, "factoryGraph.bar").waitForExistence(timeout: 5))
         XCTAssertTrue(element(app, "factoryGraph.bar").label.contains("T7"), "the highlight is kept")

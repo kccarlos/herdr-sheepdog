@@ -356,7 +356,14 @@ accessibility text sizes. The voice capsule stays in place.
   `FactoryTaskDetail` present the tasks, open asks, instruction status,
   Stop/Resume/New goal/Reopen controls (`FactoryGoalSheet`, shared
   `FactoryStartCheckRow` and `FactoryCommandCopyRow`) and the read-only task
-  view (`FactoryTaskView`, without worker/reviewer windows in v1). **+ ▸ New
+  view (`FactoryTaskView`, without worker/reviewer windows in v1).
+  `FactoryGraphPlacement` shows the task graph as a card (regular width) or
+  behind the **Graph** button; both open `FactoryGraphWindow`, a full-screen
+  cover with a navigation stack of its own, over the same
+  `FactoryTaskGraphView`. There the boxes are in `FactoryGraphScroll`, a
+  `UIScrollView` (SwiftUI's has no zoom); its subclass
+  `FactoryGraphScrollView` keeps the place on the screen
+  ([task-graph.md](../../../docs/dev/design/task-graph.md) section 5). **+ ▸ New
   factory project** presents `FactoryNewProjectSheet`
   (`Presentation.newFactoryProject`), reuses `GET /api/spaces` and
   `FactoryNewProjectForm`, runs start checks via `checkFactory`, and on
@@ -471,8 +478,9 @@ section 6.
   shares). `PhoneRootView` is the iPhone layout, also used on iPad at
   compact width (Slide Over, a narrow split).
 - **The iPad layout** (`IPadRootView.swift`), at regular width: a
-  `NavigationSplitView`, balanced in landscape and `prominentDetail` in
-  portrait (the sidebar slides over; portrait opens on the detail).
+  `NavigationSplitView` in the automatic style: the sidebar beside the detail
+  in landscape, sliding over it in portrait, which opens on the detail. (A
+  style per orientation made the detail anew on every rotation.)
   - `IPadSidebar` (390 pt): the title with `+` and `⋯`, Conversation, All
     agents with the waiting count, active factory projects above ordinary
     agents (`SidebarSections` in Kit: non-finished factory heads with waiting

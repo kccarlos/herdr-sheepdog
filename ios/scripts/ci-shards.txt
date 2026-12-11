@@ -85,6 +85,7 @@ shard-5  SheepdogUITests/AgentAttentionLargestTextUITests
 shard-6  SheepdogUITests/IPadFactoryUITests
 shard-6  SheepdogUITests/IPadPortraitKeyboardUITests
 shard-7  SheepdogUITests/FactorySayKeyboardUITests
+shard-7  SheepdogUITests/FactoryGraphWindowUITests     # its iPad tests skip here
 shard-7  SheepdogUITests/FactoryTaskAndGoalUITests
 shard-7  SheepdogUITests/FactorySettingsUITests
 shard-7  SheepdogUITests/FactorySettingsWordsUITests
