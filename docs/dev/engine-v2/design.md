@@ -569,7 +569,7 @@ The owner is told once per alert episode, whoever is alive. While a stopping ale
 
 Held wakes merge only when their kind and their task are the same. The owner's words (`say`) are a wake marked as the owner's. `say` on a finished project is refused `already_closed`, with the fix to start a different goal.
 
-**Alerts.** An alert is a persisted episode: raised once with its cause and time, logged twice per episode, once when raised and once when cleared, and shown once, visible in `factory status` even with zero tasks, kept across a restart without repeating, cleared when its own clear evidence is seen, and raised again as a new episode if the cause returns. Every alert has one observer that both raises and clears it, and that keeps probing while it is active. A stopped project comes back by itself. The clear line carries the alert's own rule id, the kind, the decision `alert cleared: <kind>`, and as its reason the cause that ended and how long the episode lasted. It opens no ask and sends no wake: the owner is told once per episode, when it is raised. Outage signals (`github_unavailable`, `hc_unavailable`) use the same persisted episode: raised once per outage, kept across a restart without repeating, and cleared on the first good observation.
+**Alerts.** An alert is a persisted episode: raised once with its cause and time, logged twice per episode, once when raised and once when cleared, and shown once, visible in `factory status` even with zero tasks, kept across a restart without repeating, cleared when its own clear evidence is seen, and raised again as a new episode if the cause returns. Every alert has one observer that both raises and clears it, and that keeps probing while it is active. A stopped project comes back by itself. The clear line carries the alert's own rule id, the kind, the decision `alert cleared: <kind>`, and as its reason the cause that ended and how long the episode lasted. It opens no ask and sends no wake: the owner is told once per episode, when it is raised. Outage signals (`github_unavailable`, `hc_unavailable`) use the same persisted episode: raised once per outage, kept across a restart without repeating, and cleared on the first good observation of what failed (section 7.3).
 
 | Alert | Stops the factory | Raised when | Cleared when |
 |---|---|---|---|
@@ -719,7 +719,7 @@ The daemon knows which run is calling from a token in the run's environment (`SH
 | at least one SUCCESS, and the rest SUCCESS, NEUTRAL or SKIPPED | `green` |
 | only NEUTRAL or SKIPPED | `absent` (nothing actually ran) |
 
-A failed read is not a snapshot. `gh` being unreachable is the project fact `github_unavailable` (an outage episode, section 6: raised once per outage and cleared on the first good observation); it holds merges and is never remembered as "not a GitHub repo".
+A failed read is not a snapshot. `gh` being unreachable, or a token refused the PR's checks, is the project fact `github_unavailable` (an outage episode, section 6: raised once, by the base read or one attempt's PR read, and cleared when that read works again, or, for a PR read, once no open attempt reads that PR); it holds merges and is never remembered as "not a GitHub repo".
 
 **Other observers.**
 
