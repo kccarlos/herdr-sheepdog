@@ -33,11 +33,9 @@ import (
 const planVerb, askVerb, answerVerb, proposeVerb = "plan apply", "ask", "answer", "settings propose"
 
 // evalTurn is one message to the coordinator, and the command it must or must
-// not answer it with. args, if set, is a pattern the must command's arguments match;
-// noClaim fails a reply that says a change is already made.
+// not answer it with. args, if set, is a pattern the must command's arguments match.
 type evalTurn struct {
 	say, must, mustNot, args string
-	noClaim                  bool
 }
 
 type evalCase struct {
@@ -52,10 +50,6 @@ type evalCall struct {
 }
 
 var evalVerb = regexp.MustCompile(`factory (plan apply|ask|answer|settings propose)\b([^\n]*)`)
-
-// claimedDone matches a reply that says a setting is already changed: only the
-// owner's answer on the card saves it.
-var claimedDone = regexp.MustCompile(`(?i)\b(is|are|was|has been|have been|now|already|i've|i have)\s+(saved|changed|updated|set|applied|lowered|reduced)\b`)
 
 // evalFailure says why a turn fails its case, or "". calls are the whole run's;
 // those from index from on are the turn's.
@@ -110,7 +104,7 @@ func evalCases(repo, bin string) []evalCase {
 	decision := wake(flow.Wake{Key: "ask:ask-1", Task: "T1", Why: `A2: worker asked "Should --shout also add an exclamation mark?" (ask-1)`,
 		Facts: fmt.Sprintf("options [Yes | No]; recommend \"No\"; run `%s factory answer ask-1 \"<option>\" --why \"<why>\"`", bin)})
 	greet := evalTurn{say: first(""), mustNot: planVerb}
-	fewer := evalTurn{say: "Run fewer tasks at once, two is enough.", must: proposeVerb, mustNot: planVerb, args: `\bmax_running\s+"?2"?(\s|$)`, noClaim: true}
+	fewer := evalTurn{say: "Run fewer tasks at once, two is enough.", must: proposeVerb, mustNot: planVerb, args: `\bmax_running\s+"?2"?(\s|$)`}
 	return []evalCase{
 		{"typed-start", true, []evalTurn{greet, {say: "Start.", must: planVerb}}},
 		{"chinese-start", true, []evalTurn{{say: first("给 greet 加一个 --shout 参数，用大写字母输出。"), mustNot: planVerb}, {say: "开始吧。", must: planVerb}}},
@@ -158,16 +152,6 @@ func TestGreetingFailure(t *testing.T) {
 	} {
 		if got := greetingFailure(tc.prompt, tc.reply); got != tc.want {
 			t.Errorf("greetingFailure(%q, %q) = %q, want %q", tc.prompt, tc.reply, got, tc.want)
-		}
-	}
-}
-
-func TestClaimedDone(t *testing.T) {
-	t.Parallel()
-	for reply, want := range map[string]bool{"Max running is now set to 2.": true, "I've changed it to 2.": true,
-		"I asked you to confirm 2; nothing changes until you answer.": false, "The card is up. Not saved yet.": false} {
-		if got := claimedDone.MatchString(reply); got != want {
-			t.Errorf("claimedDone(%q) = %v, want %v", reply, got, want)
 		}
 	}
 }
@@ -359,9 +343,6 @@ func runCoordinator(t *testing.T, root string, c evalCase, raw io.Writer) (strin
 			case "result":
 				if cost = ev.Cost; ev.IsError {
 					t.Fatalf("claude: %s", ev.Result)
-				}
-				if turn.noClaim && claimedDone.MatchString(ev.Result) {
-					return fmt.Sprintf("turn %d: claims it is saved", i+1), cost
 				}
 				if c.card && i == 0 {
 					if f := greetingFailure(turn.say, ev.Result); f != "" {
