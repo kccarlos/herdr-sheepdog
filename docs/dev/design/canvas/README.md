@@ -79,7 +79,9 @@ is re-exported after every change.
   `FactorySettingsMore`, `FactorySettingsDark` and `FactorySettingsAX`; and a project now opens its
   coordinator's terminal (`FactoryProject`), with everything else on `FactoryBoard`
   and the first minutes in `FactorySetup`, `FactorySetupStates` and
-  `FactorySetupStart`. They replace `FactoryWindow` and `FactoryWindowStates`. Their PNGs
+  `FactorySetupStart`. They replace `FactoryWindow` and `FactoryWindowStates`; `FactoryNewProject`
+  and `FactoryNewProjectChecks` are old too: they draw the form before the shorter New project
+  (`FactorySetupStart`) and go with the next canvas export. Their PNGs
   were rendered from
   the board sources in headless Chrome with the canvas runtime, not
   exported from the canvas.

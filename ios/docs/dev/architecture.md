@@ -187,7 +187,10 @@ request path; `startFactory` decodes HTTP 400 start-check refusals into
 `FactoryStartChecksError` (`FactoryStartCheck`) while preserving plain
 400/403/409/503 `.rejected` errors. `FactoryNewProjectForm` (SheepdogKit)
 merges `SpacesView` and existing project heads, normalises trailing slashes,
-validates folder/goal/check state, and maps spaces/start/unavailable errors.
+runs the checks by itself once there is a folder and a goal, holds the results
+by folder (so a late answer never speaks for another folder), shows only the
+failed ones, and maps spaces/start/unavailable errors.
+The daemon repeats the checks at Start, so only a known failure turns Start off.
 
 ## Events
 

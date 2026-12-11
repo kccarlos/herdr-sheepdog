@@ -320,11 +320,10 @@ final class RedesignShotsUITests: XCTestCase {
         tapWhenTappable(scrollToVisible(app, app.buttons["~/code/bookmarks, git repository"].firstMatch), "bookmarks folder")
         let goalField = scrollToVisible(app, app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch)
         typeWhenFocused(goalField, "Tag and search saved links")
-        // Dismiss software keyboard before running checks so the full start-checks card is visible.
+        // Dismiss the software keyboard so the failed check is visible.
         app.navigationBars["New project"].firstMatch.tap()
-        tapWhenTappable(scrollToVisible(app, app.buttons["Check this folder"].firstMatch), "Check this folder")
-        XCTAssertTrue(app.staticTexts["1 check failed. Fix it, then check again."].waitForExistence(timeout: 10))
-        _ = scrollToVisible(app, app.buttons["Start the project and its agents"].firstMatch)
+        XCTAssertTrue(app.buttons["Check again"].waitForExistence(timeout: 10))
+        _ = scrollToVisible(app, app.buttons["factoryNewProject.start"].firstMatch)
         sleep(1)
         shot("factory-new-project")
     }

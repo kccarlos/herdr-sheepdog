@@ -558,7 +558,7 @@ At the finish every open ask is cancelled, a coordinator's open question include
 
 | ID | If | Then |
 |---|---|---|
-| J1a | every candidate of a role is on a CLI that is out | `fail`, one line per such CLI, naming the role and the one fix ("claude is not signed in, and no other coordinator candidate is usable. run: claude auth login"). The start is dropped |
+| J1a | every candidate of a role is on a CLI that is out | `fail`, one line per such CLI, naming the role and the one fix ("claude is not signed in, and no other coordinator candidate is usable; to use other models, open /factory on this computer. run: claude auth login"). The start is dropped |
 | J1b | a role has no candidate positively signed in, and at least one is `unknown` | `warn` with `unknown (<reason>)`. The start goes on. Unknown never counts as out and never as signed in; J5 and N10 hold later if the CLI is in fact out |
 | J1c | a CLI is out, and every role that lists it has another candidate that is signed in or `unknown` | `warn` with the same fix. The start goes on, and Resolve skips that candidate (section 9.1) |
 | J1d | a start is asked for a project that is running, or one that holds J5's `agents_down` | the same J1a–J1c. A start never clears `agents_down`. If J1a refuses, the project stays as it was: still running and held by J5, which recovers on the next positive check, or still stopped |

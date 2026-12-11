@@ -369,14 +369,19 @@ Mac panel.
     tap Try again.
 - **Factory projects.** Start a new project from **+ ▸ New factory project**:
   pick a git repository folder sheepdog knows on your computer (folders that
-  are already a project cannot be picked again), write a goal, and run **Check
-  this folder** before pressing **Start the project and its agents** (a new
-  project starts with your computer's default settings). Any failing start
-  check shows its fix with **Copy** for terminal commands and keeps Start off
-  until **Check again** passes; once started, the new project opens
-  automatically, and the coordinator waits for you to
-  [say start](factory.md#the-coordinator-asks-before-it-starts). Open a running project in **Agents** and
-  you are in its coordinator's live terminal: type there to ask or tell it
+  are already a project cannot be picked again), say what you want in a
+  sentence, and press **Start**. There is nothing to set up first: the project
+  starts with your computer's default settings, and its coordinator talks the
+  rest over with you. (To start with other models, use
+  [the factory page](factory.md#start-a-project-from-factory) on your
+  computer.) Sheepdog checks the folder by itself, and only what stops the
+  project shows. Any failing start check shows its fix with **Copy** for
+  terminal commands and keeps Start off until **Check again** passes; once
+  started, the project opens in its coordinator's terminal, and the
+  coordinator waits for you to
+  [say start](factory.md#the-coordinator-asks-before-it-starts). Open a
+  running project in **Agents** and you are in its coordinator's live
+  terminal: type there to ask or tell it
   something. It keeps Esc, Control-C and raw typing, and leaves out the agent
   menu, **Stop** and **Attach**. On iPad the voice capsule is not shown over
   it (the voice goes on). Words you have not sent stay until you leave the
