@@ -21,7 +21,7 @@ import (
 // reachable: the sheepdog it is told to run is a stub, the repo is a temp folder,
 // and every tool call Claude Code would ask about is refused.
 //
-//	SHEEPDOG_COORDINATOR_EVAL=<output folder> SHEEPDOG_COORDINATOR_EVAL_RUNS=5 \
+//	SHEEPDOG_COORDINATOR_EVAL=<fresh output folder> SHEEPDOG_COORDINATOR_EVAL_RUNS=5 \
 //	  go test ./internal/factory -run 'TestCoordinatorEval$' -parallel 4 -timeout 90m -v
 //
 // A failed case is a result, not a test failure: read results.tsv and the streams.
@@ -137,6 +137,16 @@ func TestCoordinatorEval(t *testing.T) {
 	if out == "" {
 		t.Skip("set SHEEPDOG_COORDINATOR_EVAL to a folder to run Claude on the coordinator's prompt")
 	}
+	if err := os.MkdirAll(out, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	results := filepath.Join(out, "results.tsv")
+	if _, err := os.Stat(results); err == nil {
+		t.Fatalf("%s exists: use a fresh folder for each run", results)
+	}
+	if err := os.WriteFile(results, []byte("case\trun\tresult\tusd\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	runs, _ := strconv.Atoi(os.Getenv("SHEEPDOG_COORDINATOR_EVAL_RUNS"))
 	for i, c := range evalCases("", "") {
 		for n := range max(runs, 1) {
@@ -158,7 +168,7 @@ func TestCoordinatorEval(t *testing.T) {
 				}
 				defer func() { _ = raw.Close() }()
 				failure, cost := runCoordinator(t, root, evalCases(filepath.Join(root, "greet"), filepath.Join(root, "sheepdog"))[i], raw)
-				res, err := os.OpenFile(filepath.Join(out, "results.tsv"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+				res, err := os.OpenFile(results, os.O_APPEND|os.O_WRONLY, 0o600)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -207,7 +217,8 @@ func runCoordinator(t *testing.T, root string, c evalCase, raw io.Writer) (strin
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
 	defer cancel()
 	// The coordinator's default model and effort, with no settings, CLAUDE.md or MCP
-	// servers of whoever runs this. stdio sends permission questions here.
+	// servers of whoever runs this (asked on 2026-12-10, Claude saw no instruction file;
+	// with --setting-sources user it saw ~/.claude/CLAUDE.md). stdio sends permission questions here.
 	cmd := exec.CommandContext(ctx, claude, "-p", "--model", "opus", "--effort", "medium", "--max-budget-usd", "3",
 		"--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-prompt-tool", "stdio",
 		"--permission-mode", "acceptEdits", "--add-dir", root, "--allowedTools", "Bash("+bin+":*)", "--tools", "Bash,Read,Write,Edit,Glob,Grep,AskUserQuestion",
