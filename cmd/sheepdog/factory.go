@@ -58,7 +58,7 @@ func printFactoryUsage(w io.Writer) {
 	fprintln(w, "           herdr-core (hc), timed project-volume probe inside herdr-core")
 	fprintln(w, "           (macOS consent prompts and external-disk stalls), at least one")
 	fprintln(w, "           logged-in agent CLI (claude, codex or agy) plus a canary start")
-	fprintln(w, "           inside herdr-core, gh login, checks state read, matching origin")
+	fprintln(w, "           inside herdr-core, gh login, CI state and run read, matching origin")
 	fprintln(w, "           fetch and push URLs, and")
 	fprintln(w, "           codexbar. Exit 1 on FAIL.")
 	fprintln(w, "Agent? Run: sheepdog factory --skill")

@@ -66,6 +66,7 @@ func runStart(t *testing.T, workflow string, over startFake) map[string]onboard.
 		"gh api repos/o/r/branches/main/protection":                 {Exit: 1, Stderr: "HTTP 404: Branch not protected"},
 		"gh api repos/o/r/rules/branches/main":                      out("[]"),
 		rollupKey:                                                   out(`{"data":{"repository":{"object":{"statusCheckRollup":null}}}}`),
+		"/actions/runs?per_page=1":                                  out(`{"total_count":0,"workflow_runs":[]}`),
 		"fetch --prune origin":                                      out(""),
 	}
 	if workflow == "" {
@@ -103,10 +104,10 @@ func TestStartChecksStatuses(t *testing.T) {
 		{"gh no access", goodWorkflow, startFake{"viewerPermission": out(`{"defaultBranchRef":{"name":"main"},"viewerPermission":"READ"}`)}, "gh push access", onboard.Fail},
 		{"gh cannot see repo", goodWorkflow, startFake{"viewerPermission": {Exit: 1, Stderr: "Could not resolve"}}, "gh push access", onboard.Fail},
 		{"checks readable", goodWorkflow, nil, "gh checks read", onboard.OK},
-		{"check runs denied, checks state readable", goodWorkflow, startFake{"/check-runs?per_page=1": {Exit: 1, Stderr: "gh: Resource not accessible by personal access token (HTTP 403)"}}, "gh checks read", onboard.OK},
 		{"checks state denied to the token", goodWorkflow, startFake{rollupKey: {Exit: 1, Stderr: "gh: Resource not accessible by personal access token"}}, "gh checks read", onboard.Fail},
 		{"checks state unreadable for another reason", goodWorkflow, startFake{rollupKey: {Exit: 1, Stderr: "HTTP 502: Bad Gateway"}}, "gh checks read", onboard.Warn},
 		{"checks state rate limited", goodWorkflow, startFake{rollupKey: {Exit: 1, Stderr: "gh: API rate limit exceeded for user (HTTP 403)"}}, "gh checks read", onboard.Warn},
+		{"workflow runs denied to the token", goodWorkflow, startFake{"/actions/runs?per_page=1": {Exit: 1, Stderr: "gh: Resource not accessible by personal access token (HTTP 403)"}}, "gh checks read", onboard.Fail},
 		{"remote ok", goodWorkflow, nil, "github remote", onboard.OK},
 		{"remote none", goodWorkflow, startFake{"remote get-url --all origin": {Exit: 2}}, "github remote", onboard.Fail},
 		{"base differs from default", goodWorkflow, startFake{"refs/remotes/origin/HEAD": out("origin/dev")}, "github remote", onboard.Fail},
@@ -183,8 +184,8 @@ func TestStartChecksStatuses(t *testing.T) {
 			if r.Status != onboard.OK && r.Status != onboard.Skip && r.Fix == "" {
 				t.Errorf("%s has no fix: %+v", c.check, r)
 			}
-			if c.check == "gh checks read" && r.Status == onboard.Fail && (!strings.Contains(r.Fix, "Commit statuses") || strings.Contains(r.Fix, "Checks:")) {
-				t.Errorf("%s fix = %q, want a permission a fine-grained token can have (Commit statuses), never Checks", c.check, r.Fix)
+			if c.check == "gh checks read" && r.Status == onboard.Fail && (!strings.Contains(r.Fix, "Pull requests, Commit statuses and Actions") || strings.Contains(r.Fix, "Checks")) {
+				t.Errorf("%s fix = %q, want the three permissions the engine reads with, never Checks", c.check, r.Fix)
 			}
 		})
 	}
