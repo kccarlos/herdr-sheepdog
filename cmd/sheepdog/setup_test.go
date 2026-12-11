@@ -22,6 +22,7 @@ import (
 // files os.RemoveAll cannot delete (about 120 MB left behind per run).
 func TestMain(m *testing.M) {
 	configEnvPath = func() string { return "" }
+	daemonRestartWait = 0 // tests that call a closed port fail at once; postjson_retry_test.go sets its own
 	pinGoCaches()
 	home, err := os.MkdirTemp("", "sheepdog-test-home-")
 	if err != nil {

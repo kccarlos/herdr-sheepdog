@@ -15,6 +15,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -526,18 +527,55 @@ func postJSON(ctx context.Context, base, path string, in any) error {
 	return postJSONTimeout(ctx, base, path, in, 15*time.Second)
 }
 
+// daemonRestartWait is how long a POST waits for a daemon that refuses
+// connections: the old daemon stops listening, then waits up to 5 s for
+// HTTP to drain and up to 5 s more for its loops (app.Options.Drain, twice),
+// then the new one starts and retries its listen for up to 2 s
+// (listenRetry). 20 s is startTimeout, the bound sheepdog restart already
+// gives a start; the VM test of 2026-12-11 measured gaps of 0.2 to 0.4 s.
+// The cost: a call to a daemon that is stopped for good fails after 20 s
+// instead of at once.
+var daemonRestartWait = 20 * time.Second
+
+// netDial is the daemon client's dialer (tests count its refusals).
+var netDial = (&net.Dialer{}).DialContext
+
+var daemonClient = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return netDial(ctx, network, addr)
+}}}
+
+// postJSONTimeout posts in as JSON. A refused connection means the daemon
+// is not listening (it is restarting), so the request never reached it: it
+// is sent again until daemonRestartWait has passed. Any other error, a
+// reset or a timeout included, may come after the daemon read the request,
+// so it is returned as it is.
 func postJSONTimeout(ctx context.Context, base, path string, in any, timeout time.Duration) error {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
 	body, err := json.Marshal(in)
 	if err != nil {
 		return err
 	}
+	until := time.Now().Add(daemonRestartWait)
+	for {
+		err := postOnce(ctx, base, path, body, timeout)
+		if !errors.Is(err, syscall.ECONNREFUSED) || time.Now().After(until) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+}
+
+func postOnce(ctx context.Context, base, path string, body []byte, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := daemonClient.Do(req)
 	if err != nil {
 		return err
 	}
