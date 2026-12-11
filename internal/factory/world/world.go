@@ -609,10 +609,11 @@ func coordWakeReply(cli string, lines []string) (bool, string) {
 				cli == "claude" && strings.HasPrefix(marker, "· What should Claude")) {
 			return false, "wake reply interrupted"
 		}
-		// The last marker wins: owner words can contain one too. Wakes sent
-		// before CoordWakeEnd existed end with the settings line.
+		// The settings line ends a wake sent before CoordWakeEnd existed; in a
+		// newer wake CoordWakeEnd follows it. Owner words and replies can contain
+		// either. Only agy needs the reset: its reply can look like echoed words.
 		if strings.HasPrefix(trim, flow.CoordWakeEnd) || strings.HasPrefix(trim, "Settings that differ") {
-			ended, confirmed, blank = true, false, false
+			ended, confirmed, blank = true, confirmed && cli != AgyCLI, false
 			continue
 		}
 		if !ended {

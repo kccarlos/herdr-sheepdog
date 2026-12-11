@@ -160,6 +160,7 @@ func wakeMessage(s flow.State) string {
 	return b.String() + untoldSettings(s) + flow.CoordWakeEnd
 }
 
+// settingsLine is the line, with its newline, that tells the coordinator the settings.
 func settingsLine(s flow.State) string {
 	return fmt.Sprintf("Settings that differ from their default: %s.\n", cmp.Or(strings.Join(s.Settings.Changed(), ", "), "none"))
 }

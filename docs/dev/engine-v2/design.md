@@ -895,7 +895,7 @@ These are mechanics: how a thing is done once a row has asked for it. They decid
 | What to do about a task that waits on it: retry, send back, re-plan, drop | Every rule; the accept bar; the merge; cleanup |
 | The "why" and "open risks" of each journal entry | Exactly one coordinator; rotation; the fact part of the journal |
 
-**Wakes.** The coordinator is woken by rules, each wake once per key, batched and delivered when it is idle (J12): a task waits on it (N3–N8, N12–N14, N18, N25, N30, N34, N35, N37, N38, N41, N43), a PR was merged outside the accept bar (N2), a worker asked, a retro finished, a plan review asked for changes, a milestone finished, a pool or the base changed, the owner spoke. A heartbeat covers silence (J13). Each wake starts with a facts block built in code: the tasks waiting on it and why, pools, slots, the settings that differ from their default, and the retro table (section 11.2). The settings ("none" included) are listed only when they differ from what this coordinator run was last told: in its first wake, and in the next wake after a change. The handoff (J7) always lists them and counts as telling. A wake that comes back unconfirmed does not count, so the next one lists them again. A heartbeat lists them if the run was not told and never counts as telling, because nothing confirms that it was read.
+**Wakes.** The coordinator is woken by rules, each wake once per key, batched and delivered when it is idle (J12): a task waits on it (N3–N8, N12–N14, N18, N25, N30, N34, N35, N37, N38, N41, N43), a PR was merged outside the accept bar (N2), a worker asked, a retro finished, a plan review asked for changes, a milestone finished, a pool or the base changed, the owner spoke. A heartbeat covers silence (J13). Each wake starts with a facts block built in code: the tasks waiting on it and why, pools, slots, the settings that differ from their default, and the retro table (section 11.2). The settings ("none" included) are listed only when they differ from what this coordinator run was last told: in its first wake, and in the next wake after a change. The handoff (J7) always lists them and counts as telling. A wake that comes back unconfirmed does not count, so the next one lists them again. A heartbeat lists them under the same rule and counts as telling once it is sent, although nothing confirms that it was read.
 
 **Proposed for PR 2b.** J12 keeps one batch in flight. In
 `flow/project.go`, add `len(in.CoordWakesInFlight) == 0` to J12 and J13
@@ -955,11 +955,15 @@ submitted numbered wake above the composer. When the anchor is absent,
 exclude a trailing input placeholder as the current observer does. Read that turn up to the
 next submitted prompt or the UI boundary. An agy submitted prompt must
 follow a rule line. Every wake ends with the fixed line `[end of wake]`,
-short enough not to wrap in a narrow pane. Look for output after the last
-such line in the turn, because an owner's words in the wake can contain it
-too: a false retry is harmless, a false confirm loses the wake. A line that
-starts `Settings that differ` also counts, because wakes sent before this
-marker existed end with it. Confirm Claude replies or tool
+short enough not to wrap in a narrow pane. Look for output after that
+line. A line that starts `Settings that differ` also counts, because wakes
+sent before this marker existed end with it. An owner's words in the wake,
+or the reply itself, can contain either line. That does not matter on
+Claude and Codex, where a reply starts at column zero and echoed words are
+indented. On agy a plain reply looks like echoed words, so only output
+after the last such line counts. The limit: an agy reply that ends with a
+quoted marker line reads as no reply, and the wake is sent once more. A
+false retry is harmless, a false confirm loses the wake. Confirm Claude replies or tool
 blocks that start with column-zero `⏺` or `●`. Codex uses column-zero `• `
 (the echoed list bullets are indented). In agy, accept a `● ` tool line,
 a `▸ Thought ` line, or a blank line followed by plain reply text, as

@@ -297,6 +297,35 @@ func TestHeartbeatToAnUntoldRunListsSettings(t *testing.T) {
 		t.Fatalf("want one heartbeat, got %q", sends)
 	}
 	h.wantListed(sends[0], "heartbeat to an untold run", ownerMax)
+
+	// It counts as telling, so the next one leaves them out.
+	h.setCoordWorking(coord)
+	h.now = h.now.Add(61 * time.Minute)
+	h.coordIdleWithStatus(coord, "idle")
+	sends = sendsTo(t, h.srv.Requests(), coord)
+	if len(sends) != 2 || !strings.Contains(sends[1], "heartbeat") {
+		t.Fatalf("want a second heartbeat, got %q", sends)
+	}
+	h.wantOmitted(sends[1], "second heartbeat")
+}
+
+// A change told by a heartbeat and then undone is told again.
+func TestSettingChangedBackAfterAHeartbeatIsListed(t *testing.T) {
+	t.Parallel()
+	h, coord := newWakeSettingsHarness(t, ownerSettings)
+	send1 := h.deliverWake(coord, "a")
+	h.confirmWake(coord, send1)
+	h.edit(func(s *flow.State) { s.Settings.MaxRunning = changedSettings.MaxRunning })
+	h.now = h.now.Add(61 * time.Minute)
+	h.pass()
+	sends := sendsTo(t, h.srv.Requests(), coord)
+	if len(sends) != 2 || !strings.Contains(sends[1], "heartbeat") {
+		t.Fatalf("want a heartbeat as send 2, got %q", sends)
+	}
+	h.wantListed(sends[1], "heartbeat after an owner change", changedMax)
+	h.setCoordWorking(coord)
+	h.edit(func(s *flow.State) { s.Settings.MaxRunning = ownerChoice.MaxRunning })
+	h.wantListed(h.deliverWake(coord, "b"), "wake after the change was undone", ownerMax)
 }
 
 func TestHandoffAlwaysListsSettingsAndCountsAsTelling(t *testing.T) {
@@ -507,7 +536,11 @@ var wakeCLIs = []string{"claude", world.CodexCLI, world.AgyCLI}
 // GUARD: the marker the engine writes is the marker the reader accepts, plain and in a narrow pane.
 func TestWakeReplyIsReadAfterTheMarkerOnEveryCLI(t *testing.T) {
 	t.Parallel()
-	sent := plainWakeMessage(42)
+	// Without the settings line, which the reader takes as the old marker.
+	sent := strings.Replace(plainWakeMessage(42), oldMarkerLine+"\n", "", 1)
+	if hasSettings(sent) {
+		t.Fatalf("the settings line is still in the wake:\n%s", sent)
+	}
 	for _, cli := range wakeCLIs {
 		for _, width := range []int{0, narrowPane} {
 			name := cli + "/wide"
@@ -562,6 +595,32 @@ func TestOwnerWordsContainingTheMarkerDoNotConfirmAWake(t *testing.T) {
 					t.Fatalf("answered wake with %q in owner text: seq=%d confirmed=%v reason=%q, want 42 true", fake, seq, ok, why)
 				}
 			})
+		}
+	}
+}
+
+// A reply that quotes a marker line is still a reply. On agy the quote must be
+// followed by more text (design.md 10), so that case is left out.
+func TestReplyQuotingTheMarkerConfirmsTheWake(t *testing.T) {
+	t.Parallel()
+	newWake := plainWakeMessage(42)
+	oldWake := strings.TrimSuffix(newWake, "\n"+markerLine())
+	quotes := map[string]string{"new_marker": markerLine(), "old_marker": settingsPrefix + " max_running 3."}
+	for wake, sent := range map[string]string{"new_wake": newWake, "old_wake": oldWake} {
+		for quote, line := range quotes {
+			for end, closing := range map[string]string{"closing_text": "\n\n  That is all.", "quote_last": ""} {
+				for _, cli := range wakeCLIs {
+					if cli == world.AgyCLI && closing == "" {
+						continue
+					}
+					t.Run(wake+"/"+quote+"/"+end+"/"+cli, func(t *testing.T) {
+						reply := "The answer:\n\n  " + line + closing
+						if seq, ok, why := observeWake(t, cli, wakeScreen(cli, sent, reply, 0)); seq != 42 || !ok {
+							t.Fatalf("reply quoting %q: seq=%d confirmed=%v reason=%q, want 42 true", line, seq, ok, why)
+						}
+					})
+				}
+			}
 		}
 	}
 }
