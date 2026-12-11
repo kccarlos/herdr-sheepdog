@@ -25,6 +25,7 @@ The Sheepdog block in herdr-app's sidebar contains:
   returns to it from the box).
 - **Questions with one button per answer.** Tap an option to answer the agent,
   or press 1-9 when the panel has focus. Suggested replies take 1-9 as well.
+  A factory question is answered elsewhere ([factory.md](factory.md#when-it-needs-you)).
   Long questions (or questions in a short window) shrink to an **Answer** bar
   that opens the options (click it, or press `a` when the panel has focus).
 - **Voice controls:** **Talk**, **Mute**, **Stop** and **Hold to talk**. The

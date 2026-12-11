@@ -134,6 +134,8 @@ You can answer an open ask in three ways:
 
 On Linux (or a Mac without `Sheepdog.app`), answer from the paired iPhone or iPad app or by live voice. Typed chat messages and agents can never answer a gated ask ([safety.md](safety.md#factory)).
 
+The Sheepdog panel in herdr-app shows an open ask too, but cannot answer it: its card (behind **See question** when the panel is short) lists the options and says to answer in one of the ways above, and keys 1-9 do nothing while it is the first question.
+
 ### Merging early (overrides)
 
 If you want to merge a ready task without waiting for review or CI, tell the coordinator in its terminal (for example, *"merge T1 now"*). The coordinator opens an **override** card filled directly from live git and GitHub state (task, PR, commit, CI state, and whether the worktree has unreported work) with **Yes, merge now** and **No, wait** (recommended). Confirming covers that commit (or clean base merges ahead of it), cancels itself if CI gets worse, and still respects merge conflicts, unmet dependencies, and one merge at a time ([safety.md](safety.md#factory)).
