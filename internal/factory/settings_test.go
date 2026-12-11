@@ -142,7 +142,7 @@ func TestSettingsSaveKeepLogsAndFailedWrite(t *testing.T) {
 }
 
 // TestSettingsGuardsCoordinatorTableMovedAndJ4Cancel verifies coordinator Save
-// proof_required, run rule ask rejecting set, free-text rule ask Save no-op,
+// proof_required, run rule ask refused, a stored free-text rule ask's Save no-op,
 // Save after table moved staying open, and J4 cancelling open proposals.
 func TestSettingsGuardsCoordinatorTableMovedAndJ4Cancel(t *testing.T) {
 	t.Parallel()
@@ -152,9 +152,14 @@ func TestSettingsGuardsCoordinatorTableMovedAndJ4Cancel(t *testing.T) {
 		t.Fatalf("coordinator rule ask with set = %v, want invalid_report", err)
 	}
 	freeRule := `{"kind":"rule","question":"This project: review rounds 4 (now 2). Save?","options":["Save","Keep current"],"recommend":"Save"}`
-	if err := r.eng.Report(r.coordTok, "ask", json.RawMessage(freeRule)); err != nil {
-		t.Fatalf("coordinator free-text rule ask: %v", err)
+	if err := r.eng.Report(r.coordTok, "ask", json.RawMessage(freeRule)); refusalCode(err) != "kind_not_allowed" || len(r.state().Asks) != 0 {
+		t.Fatalf("coordinator free-text rule ask = %v, want kind_not_allowed and no ask", err)
 	}
+	// One stored before that refusal existed still saves nothing.
+	r.edit(func(s *flow.State) {
+		s.Asks = []flow.Ask{{ID: "ask-free-1", Project: r.id, Folder: r.repo, Kind: flow.KindRule, Gated: true, Question: "This project: review rounds 4 (now 2). Save?",
+			Options: []string{flow.RuleOptionSave, flow.RuleOptionKeep}, Recommend: flow.RuleOptionSave, AskedBy: flow.RoleCoordinator, RunID: r.coordAddr, At: r.now, Status: flow.AskStatusOpen}}
+	})
 	freeAsk := r.state().Asks[0]
 	if prfFree, _ := r.eng.MintProof(freeAsk.ID, flow.RuleOptionSave, ProofInputTap, "dev-browser-1"); freeAsk.Set != nil ||
 		r.eng.Answer(freeAsk.ID, flow.RuleOptionSave, prfFree) != nil || r.state().Settings.ReviewRounds != 2 {

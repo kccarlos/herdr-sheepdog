@@ -3,6 +3,7 @@ package factory
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -58,12 +59,36 @@ func (e *Engine) SettingRows(project string) ([]flow.SettingRow, error) {
 	return e.decorateModelRows(s.Settings.Rows()), nil
 }
 
-// ProposeSetting opens an engine-written rule ask with Set{Name, Value, Was} for a paired session (SE1–SE6, SE13).
+// ProposeSetting opens a setting's card for a paired session (SE1–SE6, SE13).
 func (e *Engine) ProposeSetting(project, name, value, deviceID string) (flow.Ask, error) {
-	project, name, value, deviceID = strings.TrimSpace(project), strings.TrimSpace(name), strings.TrimSpace(value), strings.TrimSpace(deviceID)
+	deviceID = strings.TrimSpace(deviceID)
 	if !proofSourceOK(ProofInputTap, deviceID) {
 		return flow.Ask{}, e.refuse("", "proof_required", "Changing a setting requires a paired device or browser session.")
 	}
+	return e.proposeSetting(project, name, value, "engine", map[string]any{"device_id": deviceID}, "")
+}
+
+// OwnerProposeSetting opens a setting's card for a terminal with no run's token.
+func (e *Engine) OwnerProposeSetting(project string, args json.RawMessage) error {
+	return e.proposeSettingReport(project, owner, args)
+}
+
+func (e *Engine) proposeSettingReport(project, by string, args json.RawMessage) error {
+	var req struct{ Name, Value, Why string }
+	if decodeStrict(args, &req) != nil {
+		return e.refuse(project, "invalid_report", "A setting proposal must carry name, value and why.")
+	}
+	why, err := e.cleanWhy(project, req.Why, "setting proposal", "--why")
+	if err == nil {
+		_, err = e.proposeSetting(project, req.Name, req.Value, by, map[string]any{"why": why}, fmt.Sprintf(" (%s: %s)", by, why))
+	}
+	return err
+}
+
+// proposeSetting opens an engine-written rule ask with Set{Name, Value, Was}. It
+// saves nothing: only the owner's proven answer does (answerAskLocked).
+func (e *Engine) proposeSetting(project, name, value, by string, input map[string]any, note string) (flow.Ask, error) {
+	project, name, value = strings.TrimSpace(project), strings.TrimSpace(name), strings.TrimSpace(value)
 	var probed flow.ResolveFacts
 	var probedCLIs []string
 	role, isModels := strings.CutPrefix(name, "models.")
@@ -144,7 +169,8 @@ func (e *Engine) ProposeSetting(project, name, value, deviceID string) (flow.Ask
 	if code != "" {
 		return flow.Ask{}, e.refuse(project, code, why)
 	}
-	if err := e.commitLocked(project, &s, LogLine{By: "engine", Input: map[string]any{"verb": "set", "id": ask.ID, "name": chg.Name, "value": chg.Value, "was": chg.Was, "device_id": deviceID}, Rule: row, Asked: dec.Asked, Decision: "ask opened: " + ask.ID, Why: ask.Question}); err != nil {
+	maps.Copy(input, map[string]any{"verb": "set", "id": ask.ID, "name": chg.Name, "value": chg.Value, "was": chg.Was})
+	if err := e.commitLocked(project, &s, LogLine{By: by, Input: input, Rule: row, Asked: dec.Asked, Decision: "ask opened: " + ask.ID, Why: ask.Question + note}); err != nil {
 		return flow.Ask{}, err
 	}
 	for _, cid := range cancelled {

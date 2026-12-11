@@ -10,8 +10,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/world"
 )
 
-// proposeVia sends the settings-propose report the CLI sends: verb "setting",
-// args {name, value, why} (plus project, from the owner's terminal only).
+// proposeVia sends what a run's terminal sends: verb "setting", args {name, value, why}.
 func proposeVia(r *askRig, token string, args map[string]string) error {
 	raw, _ := json.Marshal(args)
 	return r.eng.Report(token, "setting", raw)
@@ -111,17 +110,35 @@ func TestSettingProposeWhoAndRefusals(t *testing.T) {
 	}
 
 	// The owner's terminal has no run token and names the project; it opens the same card.
-	if err := proposeVia(r, "", map[string]string{"project": r.id, "name": "max_running", "value": "3", "why": "x"}); err != nil {
-		t.Fatalf("owner CLI propose: %v", err)
-	}
-	if asks := r.state().Asks; len(asks) != 1 || asks[0].Set == nil || asks[0].Status != flow.AskStatusOpen {
-		t.Fatalf("owner CLI asks = %+v, want one open setting card", asks)
-	}
-	if err := proposeVia(r, "", map[string]string{"project": "no-such-project", "name": "max_running", "value": "3", "why": "x"}); refusalCode(err) != "not_found" {
+	// Like start and stop it reaches its own method; a report without a token stays refused.
+	raw := json.RawMessage(`{"name":"max_running","value":"3","why":"x"}`)
+	if err := r.eng.OwnerProposeSetting("no-such-project", raw); refusalCode(err) != "not_found" {
 		t.Errorf("owner CLI unknown project = %v, want not_found", err)
 	}
-	if err := proposeVia(r, "", good); err == nil {
-		t.Error("no token and no project was accepted")
+	if err := r.eng.OwnerProposeSetting("", raw); refusalCode(err) != "not_found" {
+		t.Errorf("no token and no project = %v, want not_found", err)
+	}
+	if err := proposeVia(r, "", good); refusalCode(err) != "invalid_token" {
+		t.Errorf("report without a token = %v, want invalid_token", err)
+	}
+	for _, why := range []string{"", "  "} {
+		if err := proposeVia(r, r.coordTok, map[string]string{"name": "max_running", "value": "3", "why": why}); refusalCode(err) != "why_missing" {
+			t.Errorf("propose with why %q = %v, want why_missing", why, err)
+		}
+	}
+	if len(r.state().Asks) != 0 {
+		t.Fatalf("refused proposals opened asks: %+v", r.state().Asks)
+	}
+	was := r.state().Settings.MaxRunning
+	if err := r.eng.OwnerProposeSetting(r.id, raw); err != nil {
+		t.Fatalf("owner CLI propose: %v", err)
+	}
+	if asks := r.state().Asks; len(asks) != 1 || asks[0].Set == nil || asks[0].Status != flow.AskStatusOpen || r.state().Settings.MaxRunning != was {
+		t.Fatalf("owner CLI asks = %+v, want one open setting card and nothing saved", asks)
+	}
+	lines := readRawLogLines(t, r.paths.Log(r.id))
+	if l := lines[len(lines)-1]; l.By != "owner" || !strings.Contains(l.Why, "(owner: x)") {
+		t.Errorf("owner CLI log line = %+v, want by=owner and the why", l)
 	}
 }
 

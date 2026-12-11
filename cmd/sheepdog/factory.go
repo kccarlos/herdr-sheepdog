@@ -33,11 +33,13 @@ var factoryDoctorRunner = func(ctx context.Context, o factory.DoctorOptions) []o
 }
 
 func printFactoryUsage(w io.Writer) {
-	fprintln(w, "usage: sheepdog factory <start|stop|status|log|plan|task|recap|report|ask|answer|doctor> [flags] [folder]")
+	fprintln(w, "usage: sheepdog factory <start|stop|status|log|settings|plan|task|recap|report|ask|answer|doctor> [flags] [folder]")
 	fprintln(w, "  start <folder> --goal \"<sentence>\" [--max-running N]   start the factory coordinator for a repo")
 	fprintln(w, "  stop [<folder>]                      stop a started factory project and its runs")
 	fprintln(w, "  status [<folder>]                    one line per task: id, title, stage, last logged rule, age and why")
 	fprintln(w, "  log [<folder>] [-n N]                each engine step: time, task, rule, asked, decision, why")
+	fprintln(w, "  settings [<project>]                 each setting's name, value, default and what it changes (a project id or folder; default: this folder's project)")
+	fprintln(w, "  settings propose <name> <value> --why \"<why>\"  (coordinator, or the owner in the project's folder) ask the owner to change a setting; \"\" means its default")
 	fprintln(w, "  plan apply <file>                    (coordinator only) apply a JSON plan")
 	fprintln(w, "  plan amend <file>                    (coordinator only) change tasks' title, brief, outcomes, estimate_lines or add tasks, with a why")
 	fprintln(w, "  plan reject <task> --why \"<why>\"     (coordinator only) reject open plan review findings on a task")
@@ -74,6 +76,8 @@ func runFactory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		return runFactoryStatus(ctx, args[1:], stdout, stderr)
 	case "log":
 		return runFactoryLog(ctx, args[1:], stdout, stderr)
+	case "settings":
+		return runFactorySettings(ctx, args[1:], stdout, stderr)
 	case "plan":
 		return runFactoryPlan(ctx, args[1:], stdout, stderr)
 	case "recap":
@@ -229,6 +233,88 @@ func runFactoryLog(ctx context.Context, args []string, stdout, stderr io.Writer)
 		fprintln(stdout, summary)
 	}
 	return 0
+}
+
+// runFactorySettings prints a project's settings, one per line, or with
+// `propose <name> <value> --why` opens the card on which the owner decides.
+func runFactorySettings(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "propose" {
+		return runFactorySettingsPropose(ctx, args[1:], stdout, stderr)
+	}
+	fs := factoryFlags("factory settings", stderr)
+	if err := fs.Parse(reorderFactoryArgs(fs, args)); err != nil {
+		return flagExit(err)
+	}
+	if fs.NArg() > 1 {
+		printFactoryUsage(stderr)
+		return 2
+	}
+	var resp struct{ Rows []flow.SettingRow }
+	project, err := factoryProjectID(ctx, fs.Arg(0))
+	if err == nil {
+		var base string
+		if base, err = factoryURL(); err == nil {
+			err = getJSON(ctx, base, "/api/factory/projects/"+url.PathEscape(project)+"/settings", &resp)
+		}
+	}
+	if err != nil {
+		fprintf(stderr, "sheepdog factory settings: %v\n", err)
+		return 1
+	}
+	for _, r := range resp.Rows {
+		fprintf(stdout, "%s: %s (default %s). %s\n", r.Name, cmp.Or(r.Value, "not set"), cmp.Or(r.Default, "not set"), r.Help)
+	}
+	return 0
+}
+
+func runFactorySettingsPropose(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	name, value, why, exit := parseTwoArgWhy("factory settings propose", args, stderr)
+	if exit >= 0 {
+		return exit
+	}
+	if strings.TrimSpace(why) == "" {
+		printFactoryUsage(stderr)
+		return 2
+	}
+	// A run's token names the project; the owner's terminal has none.
+	token, project, err := os.Getenv(runTokenEnv), "", error(nil)
+	if token == "" {
+		project, err = factoryProjectID(ctx, "")
+	}
+	var base string
+	if err == nil {
+		base, err = factoryURL()
+	}
+	if err == nil {
+		body := map[string]any{"project": project, "token": token, "args": map[string]string{"name": name, "value": value, "why": why}}
+		err = postJSONTimeout(ctx, base, "/api/factory/setting", body, 2*time.Minute)
+	}
+	if err != nil {
+		fprintf(stderr, "sheepdog factory settings propose: %v\n", err)
+		return 1
+	}
+	fprintf(stdout, "proposed %s %s: the owner decides on its card\n", name, cmp.Or(value, "(default)"))
+	return 0
+}
+
+// factoryProjectID is target when it is no folder, else the id of the project
+// whose folder, or the current one, it is in.
+func factoryProjectID(ctx context.Context, target string) (string, error) {
+	if st, err := os.Stat(target); target != "" && (err != nil || !st.IsDir()) {
+		return target, nil
+	}
+	gctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	_, id, err := factoryGit().RepoProject(gctx, cmp.Or(target, "."), false)
+	if err == nil && id == "" {
+		err = errors.New("this folder has no factory project; run it in the project's folder, or pass the project")
+	}
+	return id, err
+}
+
+func factoryGit() *world.Git {
+	socket := cmp.Or(os.Getenv("HC_SOCKET"), os.Getenv("SHEEPDOG_HC_SOCKET"), (config.Herdr{}).HCSocketPath())
+	return world.NewGit(hc.NewClient(socket), nil, nil)
 }
 
 // runTokenEnv names the run's token the engine puts in each run's environment.
@@ -396,8 +482,7 @@ func runFactoryReport(ctx context.Context, args []string, stdout, stderr io.Writ
 			return 1
 		}
 	}
-	socket := cmp.Or(os.Getenv("HC_SOCKET"), os.Getenv("SHEEPDOG_HC_SOCKET"), (config.Herdr{}).HCSocketPath())
-	git := world.NewGit(hc.NewClient(socket), nil, nil)
+	git := factoryGit()
 	head, err := gitRevParse(ctx, git, "--verify", "HEAD^{commit}")
 	if err == nil && len(proofs) > 0 {
 		err = runProofs(ctx, git, head, proofs)
@@ -705,15 +790,23 @@ func runFactoryAnswer(ctx context.Context, args []string, stdout, stderr io.Writ
 	return sendFactoryReport(ctx, "factory answer", "answer", map[string]string{"ask": a0, "option": a1, "why": why}, "answered "+a0, stdout, stderr)
 }
 
-func postFactoryReport(ctx context.Context, verb string, args json.RawMessage) error {
+// factoryURL is the running daemon's address.
+func factoryURL() (string, error) {
 	// In a run's terminal the engine set SHEEPDOG_WEB_PORT: no config file needed.
-	url := ""
 	if port, err := strconv.Atoi(os.Getenv("SHEEPDOG_WEB_PORT")); err == nil && port > 0 {
-		url = daemon.LocalURL("", port)
-	} else if cfg, err := config.Load(""); err != nil {
+		return daemon.LocalURL("", port), nil
+	}
+	cfg, err := config.Load("")
+	if err != nil {
+		return "", err
+	}
+	return daemon.LocalURL(cfg.Web.Bind, cfg.Web.Port), nil
+}
+
+func postFactoryReport(ctx context.Context, verb string, args json.RawMessage) error {
+	url, err := factoryURL()
+	if err != nil {
 		return err
-	} else {
-		url = daemon.LocalURL(cfg.Web.Bind, cfg.Web.Port)
 	}
 	return postJSON(ctx, url, "/api/factory/report", map[string]any{"token": os.Getenv(runTokenEnv), "verb": verb, "args": args})
 }

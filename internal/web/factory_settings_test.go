@@ -51,6 +51,22 @@ func TestFactorySettingsRoutes(t *testing.T) {
 	if wNoTicket.Code != http.StatusForbidden || !strings.Contains(wNoTicket.Body.String(), "proof_required") || len(f.eng.Asks(true)) != 0 {
 		t.Fatalf("ticketless POST = %d %s (asks=%d), want 403 proof_required", wNoTicket.Code, wNoTicket.Body.String(), len(f.eng.Asks(true)))
 	}
+	// The command line's route: a run's token goes to the engine's acceptance
+	// step; without one it opens the same card, saves nothing, and a program
+	// with no ticket cannot answer it.
+	args := map[string]string{"name": "max_running", "value": "4", "why": "x"}
+	if w := f.doLoopback(http.MethodPost, "/api/factory/setting", map[string]any{"project": "proj-demo", "token": "tok-x", "args": args}, ""); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_token") || len(f.eng.Asks(true)) != 0 {
+		t.Fatalf("setting with an unknown token = %d %s, want 400 invalid_token", w.Code, w.Body.String())
+	}
+	if w := f.doLoopback(http.MethodPost, "/api/factory/setting", map[string]any{"project": "proj-demo", "args": args}, ""); w.Code != http.StatusOK || len(f.eng.Asks(true)) != 1 {
+		t.Fatalf("owner's terminal setting = %d %s, want 200 and one card", w.Code, w.Body.String())
+	}
+	if w := f.doLoopback(http.MethodPost, "/api/factory/asks/"+f.eng.Asks(true)[0].ID+"/answer", map[string]string{"option": flow.RuleOptionSave}, ""); w.Code != http.StatusForbidden {
+		t.Fatalf("ticketless answer = %d %s, want 403", w.Code, w.Body.String())
+	}
+	if st, err := factory.LoadState(f.paths.State("proj-demo")); err != nil || st.Settings.MaxRunning != 1 {
+		t.Fatalf("a proposal saved MaxRunning = %d (err=%v), want 1", st.Settings.MaxRunning, err)
+	}
 	_, ticket := f.enrollAndSignInApp("Test Browser", DeviceBrowser)
 	if w := f.doLoopback(http.MethodPost, "/api/factory/projects/proj-demo/settings", map[string]string{"name": "review_rounds", "value": "0"}, ticket); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Reviews before a merge 0: allowed 1–5") {
 		t.Fatalf("bad value POST = %d %s, want 400 Reviews before a merge 0: allowed 1–5", w.Code, w.Body.String())

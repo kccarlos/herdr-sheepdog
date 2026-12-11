@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -79,7 +80,7 @@ func TestFactorySettingsProposeSendsOnlyAProposal(t *testing.T) {
 		t.Fatalf("propose code=%d stderr=%s", code, errBuf.String())
 	}
 	args, _ := calls[0]["args"].(map[string]any)
-	if paths[0] != "/api/factory/report" || calls[0]["verb"] != "setting" || calls[0]["token"] != "tok-coord" ||
+	if paths[0] != "/api/factory/setting" || calls[0]["token"] != "tok-coord" ||
 		args["name"] != "max_running" || args["value"] != "3" || args["why"] != "small repo" {
 		t.Fatalf("sent %s %+v", paths[0], calls[0])
 	}
@@ -95,5 +96,46 @@ func TestFactorySettingsProposeSendsOnlyAProposal(t *testing.T) {
 	n := len(calls)
 	if code := run(context.Background(), []string{"factory", "settings", "propose", "max_running", "3"}, &out, &errBuf); code != 2 || len(calls) != n {
 		t.Errorf("propose without --why: code=%d, sent=%d, want 2 and nothing sent", code, len(calls)-n)
+	}
+}
+
+// TestFactorySettingsFindsTheFoldersProject (PR 6): with no project named, both
+// commands use the project of the folder they run in, as a coordinator's
+// terminal does, and show or send nothing where there is none.
+func TestFactorySettingsFindsTheFoldersProject(t *testing.T) {
+	setFactoryGitSocket(t)
+	var paths []string
+	var last map[string]any
+	settingsStub(t, func(w http.ResponseWriter, r *http.Request, body map[string]any) {
+		paths, last = append(paths, r.URL.Path), body
+		_, _ = w.Write([]byte(`{"protocol":1,"rows":[{"name":"max_running","help":"H.","value":"1","default":"3"}]}`))
+	})
+	t.Setenv("SHEEPDOG_RUN_TOKEN", "")
+	do := func(args ...string) (int, string) {
+		var out, errBuf bytes.Buffer
+		code := run(context.Background(), append([]string{"factory", "settings"}, args...), &out, &errBuf)
+		return code, errBuf.String()
+	}
+	repo := t.TempDir()
+	t.Chdir(repo)
+	if b, err := exec.Command("git", "init", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, b)
+	}
+	for _, args := range [][]string{{}, {"propose", "max_running", "2", "--why", "x"}} {
+		if code, errOut := do(args...); code != 1 || !strings.Contains(errOut, "no factory project") || len(paths) != 0 {
+			t.Fatalf("settings %v outside a project: code=%d stderr=%q calls=%v, want 1, the reason and no call", args, code, errOut, paths)
+		}
+	}
+	if b, err := exec.Command("git", "-C", repo, "config", "--local", "sheepdog.projectId", "proj-here").CombinedOutput(); err != nil {
+		t.Fatalf("git config: %v: %s", err, b)
+	}
+	for _, args := range [][]string{{}, {"."}, {repo}} {
+		paths = nil
+		if code, errOut := do(args...); code != 0 || len(paths) != 1 || paths[0] != "/api/factory/projects/proj-here/settings" {
+			t.Errorf("settings %v: code=%d stderr=%q asked %v, want proj-here's settings", args, code, errOut, paths)
+		}
+	}
+	if code, errOut := do("propose", "max_running", "2", "--why", "x"); code != 0 || last["project"] != "proj-here" || last["token"] != "" {
+		t.Errorf("owner propose: code=%d stderr=%q sent %v, want project proj-here and no token", code, errOut, last)
 	}
 }

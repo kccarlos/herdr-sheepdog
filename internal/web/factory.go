@@ -37,6 +37,7 @@ type factoryAsker interface {
 type factorySettings interface {
 	SettingRows(project string) ([]flow.SettingRow, error)
 	ProposeSetting(project, name, value, deviceID string) (flow.Ask, error)
+	OwnerProposeSetting(project string, args json.RawMessage) error
 }
 
 // factoryOwner is the optional half of Factory backing ticketed page check/start/stop routes.
@@ -73,9 +74,10 @@ func (s *Server) handleFactorySay(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleFactory serves POST /api/factory/{start,stop,report}. A start or stop
-// carrying a run's token goes to the engine's acceptance step, which refuses
-// it (design.md 7.2).
+// handleFactory serves POST /api/factory/{start,stop,setting,report}. Any of
+// them carrying a run's token goes to the engine's acceptance step, which
+// refuses a start or stop, and a setting from any run but the coordinator
+// (design.md 7.2).
 func (s *Server) handleFactory(cmd string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
@@ -96,7 +98,13 @@ func (s *Server) handleFactory(cmd string) http.HandlerFunc {
 				status = http.StatusInternalServerError // a daemon fault, not a refusal
 			}
 		case req.Token != "":
-			err = s.deps.Factory.Report(req.Token, cmd, nil)
+			err = s.deps.Factory.Report(req.Token, cmd, req.Args)
+		case cmd == "setting":
+			if f, ok := s.deps.Factory.(factorySettings); ok {
+				err = f.OwnerProposeSetting(req.Project, req.Args)
+			} else {
+				err = errors.New("factory is not available")
+			}
 		case cmd == "start":
 			err = s.deps.Factory.Start(req.Folder, req.Goal, req.MaxRunning)
 		default:

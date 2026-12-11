@@ -38,6 +38,8 @@ Run and inspect the unattended factory over `herdr-core` ([factory.md](factory.m
 | `sheepdog factory start` | Start the factory coordinator for `<folder>` with `--goal "<sentence>"` (needs the running daemon and `herdr-core`). Runs the start checks first and refuses on any FAIL, printing each failing line with its fix. `--max-running N` (1–20, default 3, at a project's first start), `--config PATH`. |
 | `sheepdog factory status` | Print a factory project's tasks (id, title, stage, last logged rule, age, and why line matching `/factory`) plus any active project alerts or outages, even with zero tasks. Queries the running daemon (including in-memory alerts), or falls back to stored `state.json` and `log.jsonl` when stopped. `[folder]` (repo root or any subfolder) is optional when only one project is started or stored; `--config PATH`. |
 | `sheepdog factory log` | Print a factory project's step log (`log.jsonl`) and its first-look pass rate once any task has a reviewed round. `[folder]` is optional when only one project is started or stored; `-n N` shows the last N lines; `--config PATH`. |
+| `sheepdog factory settings` | Print a project's settings from the running daemon, one per line: name, value, default, and what it changes. `[project]` is a project id or folder; without it, the project of the folder you are in. |
+| `sheepdog factory settings propose` | Ask to change a setting: `<name> <value> --why "<why>"` (`""` means the default). Opens the same card as the app's **Change** and saves nothing until you answer **Save**. Run it in the project's folder; the project's coordinator can run it too, but a worker or reviewer cannot. |
 | `sheepdog factory stop` | Stop a started factory project (`[folder]`, optional when only one is running) and its runs. `--config PATH`. |
 
 ### Factory agent commands
@@ -58,7 +60,7 @@ These subcommands are called only by factory coordinator, worker, and reviewer r
 | `sheepdog factory report plan-review` | Plan reviewer | Submit a `pass` or `changes` verdict with `--code` and optional `--findings <path>`. |
 | `sheepdog factory plan reject <task> --why "<why>"` | Coordinator | Reject an open plan-review finding on a task, with the reason. |
 | `sheepdog factory report ask` | Worker / Reviewer | Send a `decision` question (2–9 options and a `--recommend` pick) to the coordinator and wake it. |
-| `sheepdog factory ask` | Coordinator | Open a structured ask (`--kind`), or open an engine-filled override card (`--kind override --task <task> [...]`). Gated kinds go to the owner. |
+| `sheepdog factory ask` | Coordinator | Open a structured ask (`--kind`; for a setting, use `sheepdog factory settings propose`), or open an engine-filled override card (`--kind override --task <task> [...]`). Gated kinds go to the owner. |
 | `sheepdog factory answer` | Coordinator | Answer an open `decision` ask (`<ask> "<option>" [--why "<why>"]`) and deliver it to the asking worker (or hold it for a replacement) or live reviewer (cancelling the ask if the reviewer already ended). Gated asks require an owner proof. |
 
 ## Manage

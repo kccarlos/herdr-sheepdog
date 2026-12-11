@@ -159,6 +159,8 @@ Scroll down on a project's board to open **settings**. Everything here applies t
 
 When you change a setting on `/factory`, sheepdog reads back the new and current values on a confirmation card (**Save** / **Keep current**). Confirming **Save** applies the change on the next pass without restarting running agents.
 
+From a terminal in the project's folder, `sheepdog factory settings` prints every setting, and `sheepdog factory settings propose max_running 3 --why "small repo"` opens the same card. The coordinator can propose a setting this way too, but only your **Save** changes it.
+
 ## Limits and safety
 
 - **It runs unattended and merges passing PRs.** Factory workers run without per-command approval prompts and squash-merge PRs into your base branch once review and CI pass.
