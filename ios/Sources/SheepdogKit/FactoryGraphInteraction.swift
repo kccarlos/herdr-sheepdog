@@ -1,10 +1,6 @@
 import Foundation
 
-// STUBS for task graph PR 2 (docs/dev/design/task-graph.md sections 3 and 4). They compile and
-// answer wrongly on purpose; the writer replaces them. Pure state, no SwiftUI.
-
-/// The board layout rule moves out of `FactoryTaskGraph` (which PR 2 deletes) under this name.
-public typealias FactoryBoardLayout = FactoryTaskGraph.BoardLayout
+// docs/dev/design/task-graph.md sections 3 and 4. Pure state, no SwiftUI.
 
 extension FactoryGraph {
     /// What a highlighted box makes strong (section 4): the box, the boxes at the other ends of
@@ -14,13 +10,15 @@ extension FactoryGraph {
         public let boxes: Set<String>
         public let lines: Set<Line>
 
-        public func dims(_ box: Box) -> Bool { false }
-        public func dims(_ line: Line) -> Bool { false }
+        public func dims(_ box: Box) -> Bool { isActive && !box.needsYou && !boxes.contains(box.id) }
+        public func dims(_ line: Line) -> Bool { isActive && !lines.contains(line) }
     }
 
     /// nil or an id that is not a box: nothing is highlighted.
     public func highlight(of id: String?) -> Highlight {
-        Highlight(isActive: false, boxes: [], lines: [])
+        guard let id, boxes.contains(where: { $0.id == id }) else { return Highlight(isActive: false, boxes: [], lines: []) }
+        let near = lines.filter { $0.from == id || $0.to == id }
+        return Highlight(isActive: true, boxes: Set([id] + near.flatMap { [$0.from, $0.to] }), lines: Set(near))
     }
 }
 
@@ -45,12 +43,23 @@ public struct FactoryGraphSelection: Equatable, Sendable {
 
     public init(highlighted: String? = nil) { self.highlighted = highlighted }
 
-    public mutating func tap(_ box: FactoryGraph.Box, input: Input) -> Outcome { .highlighted("") }
+    public mutating func tap(_ box: FactoryGraph.Box, input: Input) -> Outcome {
+        guard box.kind == .task else {
+            highlighted = nil
+            return .setFilter(box.kind == .doneFold ? .all : .notDone)
+        }
+        if input == .direct || highlighted == box.id { return .open(ref: box.id) }
+        highlighted = box.id
+        return .highlighted(box.id)
+    }
+
     /// Pointer hover or keyboard focus on a box; nil when it leaves.
-    public mutating func point(at id: String?) {}
-    public mutating func tapBackground() {}
+    public mutating func point(at id: String?) { highlighted = id }
+    public mutating func tapBackground() { highlighted = nil }
     /// F10: the filter changed.
-    public mutating func filterChanged() {}
+    public mutating func filterChanged() { highlighted = nil }
     /// F9: forget a highlighted task that is no longer in the graph.
-    public mutating func refresh(with graph: FactoryGraph) {}
+    public mutating func refresh(with graph: FactoryGraph) {
+        if !graph.boxes.contains(where: { $0.id == highlighted }) { highlighted = nil }
+    }
 }

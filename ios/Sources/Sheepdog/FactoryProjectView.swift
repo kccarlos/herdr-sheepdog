@@ -26,7 +26,7 @@ struct FactoryProjectView: View {
     private var computer: ComputerModel? { model.fleet.model(computerID) }
     private var head: FactoryProjectHead { computer?.factoryHeads.first { $0.id == initialHead.id } ?? initialHead }
     private var isRegular: Bool { sizeClass == .regular }
-    private var boardLayout: FactoryTaskGraph.BoardLayout {
+    private var boardLayout: FactoryBoardLayout {
         .init(
             isRegular: isRegular,
             isAccessibilitySize: dynamicTypeSize.isAccessibilitySize,
@@ -107,14 +107,15 @@ struct FactoryProjectView: View {
                             .accessibilityIdentifier("factoryProject.settings")
                     }
                     composer(board, on: computer)
-                    let layout = boardLayout.sideBySide && !board.isEmptyTasks
+                    let showsGraph = isRegular && tasks.count > 1
+                    let layout = boardLayout.sideBySide && showsGraph
                         ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
                         : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                     layout {
                         tasksSection(board, on: computer)
-                            .frame(width: board.isEmptyTasks ? nil : boardLayout.listWidth, alignment: .leading)
-                        if isRegular && !board.isEmptyTasks {
-                            FactoryTaskGraphView(graph: FactoryTaskGraph(tasks: tasks)) { selectedTask = $0 }
+                            .frame(width: showsGraph ? boardLayout.listWidth : nil, alignment: .leading)
+                        if showsGraph {
+                            FactoryTaskGraphView(tasks: tasks, asks: board.openAsks) { selectedTask = $0 }
                         }
                     }
                 }

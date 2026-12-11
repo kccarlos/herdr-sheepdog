@@ -15,7 +15,7 @@ struct FactoryTaskView: View {
                     Text(detail.task.ref).font(.footnote.monospaced()).foregroundStyle(Theme.muted)
                     Text(detail.task.title).font(.title2.weight(.bold)).fontDesign(.rounded).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                     OptionFlow(spacing: 8) {
-                        HStack(spacing: 5) { Circle().fill(stageColor(detail.task.stage)).frame(width: 7, height: 7).accessibilityHidden(true); Text(detail.stageLabel) }
+                        HStack(spacing: 5) { Circle().fill(Self.stageColor(detail.task.stage)).frame(width: 7, height: 7).accessibilityHidden(true); Text(detail.stageLabel) }
                             .font(.footnote.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 3).background(Theme.fill, in: Capsule())
                         detail.afterLine.map { Text($0).font(.footnote).foregroundStyle(Theme.muted) }
                         detail.roundsLine.map { Text($0).font(.footnote).foregroundStyle(Theme.muted) }
@@ -61,7 +61,7 @@ struct FactoryTaskView: View {
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Theme.card, in: .rect(cornerRadius: Theme.Radius.card)).overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.line))
     }
 
-    private func stageColor(_ s: String) -> Color { s == "working" || s == "ci" ? Theme.working : s == "done" ? Theme.done : ["owner_gate", "owner_answer", "blocked_or_failed"].contains(s) ? Theme.blocked : Theme.idle }
+    static func stageColor(_ s: String) -> Color { s == "working" || s == "ci" ? Theme.working : s == "done" ? Theme.done : ["owner_gate", "owner_answer", "blocked_or_failed"].contains(s) ? Theme.blocked : Theme.idle }
     private func stepIcon(_ s: String) -> String { ["done": "checkmark.circle.fill", "now": "circle.fill", "skipped": "minus.circle", "ended": "xmark.circle"][s] ?? "circle" }
     private func stepColor(_ s: String) -> Color { s == "done" ? Theme.done : s == "now" ? Theme.working : s == "ended" ? Theme.idle : Theme.muted }
 }

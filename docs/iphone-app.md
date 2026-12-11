@@ -465,8 +465,8 @@ it looks exactly like the iPhone app.
   without moving the voice).
 - **Detail:** an agent's window (terminal, its question above the keys,
   the keys and a composer), a factory project's board (with the task list and
-  interactive dependency graph side by side; tap any task node to open its
-  details), the Conversation in a centred column, or **All agents**: every
+  dependency graph side by side; in the graph, choose Not done, Working or
+  All, tap a task to follow its lines, and tap it again to open its details), the Conversation in a centred column, or **All agents**: every
   factory project head and agent as a card in two columns (with **Stopped**
   and collapsed **Done** for finished projects), the filters All, Waiting and
   Working, and Expand all. Expanded cards also list up to three earlier
