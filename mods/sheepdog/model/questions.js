@@ -26,6 +26,12 @@ export function openQuestions(app) {
   return list.filter(answerable);
 }
 
+// A factory question needs the owner's proof (a paired device or live voice,
+// docs/safety.md); the daemon refuses the panel's tap, so its card has no
+// buttons and says where to answer instead.
+export const ownerOnly = (q) => Boolean(q?.factory);
+export const ANSWER_ELSEWHERE = "Answer it on your phone, by voice or on the factory page.";
+
 // What a card says, in plain words.
 export function summaryOf(q) {
   for (const text of [q.summary, q.spoken_summary, q.question]) if (text?.trim()) return text.trim();
@@ -51,7 +57,7 @@ export function createAnswers({ http, newKey, now = Date.now, refresh = async ()
   // Taps `option` (an entry of the question's `options`) of question `q`.
   // One tap at a time; a tap on a question that is not open sends nothing.
   async function answer(q, option) {
-    if (busy() || phaseOf(q.id).phase !== "open") return;
+    if (busy() || ownerOnly(q) || phaseOf(q.id).phase !== "open") return;
     set(q.id, { phase: "sending", option, pending: q, at: now() });
     try {
       const res = await http.answer(q.id, option.index, newKey());

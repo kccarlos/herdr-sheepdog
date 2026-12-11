@@ -23,6 +23,12 @@ test("digits pick an option of the open question, else a suggested reply", () =>
   assert.equal(keyAction("1", { onPanel: true, suggestions, busy: true }), null, "not while an answer is on its way");
 });
 
+test("digits do nothing while a factory question is the first, not even a suggested reply", () => {
+  const factory = { phase: "open", pending: { ...question.pending, factory: { project: "p1", kind: "gate" } } };
+  assert.equal(keyAction("1", { onPanel: true, question: factory, suggestions }), null);
+  assert.equal(keyAction("1", { onPanel: true, question: factory, suggestions, sheet: "questions" }), null);
+});
+
 test("Cmd, Ctrl and Alt keep their own meaning", () => {
   assert.equal(keyAction("1", { onPanel: true, question, modified: true }), null);
   assert.equal(keyAction("enter", { onPanel: true, modified: true }), null);

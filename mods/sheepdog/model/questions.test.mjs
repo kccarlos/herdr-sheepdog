@@ -124,3 +124,13 @@ test("a phase for a question that left while open is forgotten", async () => {
   h.answers.prune({ questions: [] });
   assert.deepEqual(h.answers.getState().phases, {});
 });
+
+// A factory question needs the owner's proof, which the panel cannot give: the
+// daemon refuses its tap, so the panel must not send one.
+test("a factory question sends nothing and stays open", async () => {
+  const h = harness([{ ok: true }]);
+  const q = question("f", { factory: { project: "p1", kind: "gate" } });
+  await h.answers.answer(q, q.options[0]);
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.answers.cards({ questions: [q] })[0].phase, "open");
+});

@@ -8,7 +8,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { labelOf, summaryOf } from "../model/questions.js";
+import { ANSWER_ELSEWHERE, labelOf, ownerOnly, summaryOf } from "../model/questions.js";
 import { button, dot, stopDrag, tint } from "./widgets.js";
 
 // "Codex", or "An agent".
@@ -51,6 +51,17 @@ function optionRow(t, q, option, { sending, enabled, onAnswer }) {
     .when(sending, (el) => el.child(div().text_size(11).text_color(t.muted).child("Sending…")));
 }
 
+// A factory question's options, as plain lines (no press answers them), and
+// where to answer it.
+function ownerOnlyOptions(t, q) {
+  const line = (option) =>
+    div().text_size(12).text_color(t.foreground).child(`• ${labelOf(option)}${option.recommended ? " · recommended" : ""}`);
+  return v_flex()
+    .gap(2)
+    .children((q.options ?? []).map(line))
+    .child(div().pt(4).text_size(11.5).text_color(t.muted).child(ANSWER_ELSEWHERE));
+}
+
 // One question's card. `card`: { pending, phase, option, outcome, spoken,
 // message, error } from model/questions.js.
 export function questionCard(t, card, { primary, enabled, onAnswer }) {
@@ -83,7 +94,8 @@ export function questionCard(t, card, { primary, enabled, onAnswer }) {
       ),
     )
     .when(card.phase === "gone", (el) => el.child(div().text_size(12).text_color(t.muted).child(card.message)))
-    .when(!settled, (el) =>
+    .when(!settled && ownerOnly(q), (el) => el.child(ownerOnlyOptions(t, q)))
+    .when(!settled && !ownerOnly(q), (el) =>
       el.child(
         v_flex()
           .w_full()
