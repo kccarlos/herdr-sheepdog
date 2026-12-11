@@ -320,8 +320,9 @@ final class RedesignShotsUITests: XCTestCase {
         tapWhenTappable(scrollToVisible(app, app.buttons["~/code/bookmarks, git repository"].firstMatch), "bookmarks folder")
         let goalField = scrollToVisible(app, app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch)
         typeWhenFocused(goalField, "Tag and search saved links")
-        // Dismiss the software keyboard so the failed check is visible.
-        app.navigationBars["New project"].firstMatch.tap()
+        // Put the keyboard away with its Done button, so the failed check and Start are visible.
+        tapWhenTappable(app.buttons["factoryNewProject.goalDone"], "Done above the keyboard")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "the keyboard is gone")
         XCTAssertTrue(app.buttons["Check again"].waitForExistence(timeout: 10))
         _ = scrollToVisible(app, app.buttons["factoryNewProject.start"].firstMatch)
         sleep(1)

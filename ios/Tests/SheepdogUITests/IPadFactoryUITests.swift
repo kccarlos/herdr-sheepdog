@@ -168,7 +168,17 @@ final class IPadFactoryUITests: XCTestCase {
         stub.factoryGraphs["proj-1"] = Self.sampleGraph
         stub.factoryGraphErrors["proj-1"] = (503, #"{"error":"factory is not available"}"#)
         stub.factorySettings["proj-1"] = FactorySettingsUITests.settingsJSON()
-        stub.screens["coord-1"] = "notes coordinator ready\n"
+        stub.screens["coord-1"] = """
+        ● notes coordinator · 3 active tasks
+          T7  Search box and filters    review round 2 (claude)
+          T8  Tag index autocomplete    implementing (codex)
+          T10 Import legacy notes       waiting on your answer
+
+        ● factory ask T10 "Delete the old notes table?"
+          Options: Keep it (Recommended) · Delete it
+
+        > Monitoring T7 and T8 while waiting on T10.
+        """
         let host = try stub.start(); defer { stub.stop() }
 
         let app = launch(computers: "Work Mac=\(host)")
@@ -193,6 +203,8 @@ final class IPadFactoryUITests: XCTestCase {
         stub.factoryGraphErrors["proj-1"] = nil
         tapWhenTappable(retry, "Try again")
         assertSideBySide("in landscape")
+        _ = waitUntil { element(app, "factoryProject.graph").exists }
+        shot("13c-terminal-board")
 
         let field = element(app, "agentScreen.field"), words = "Keep the old notes"
         func assertWords(_ place: String) {

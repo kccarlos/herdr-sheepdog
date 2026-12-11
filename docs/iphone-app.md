@@ -52,9 +52,9 @@ When your computer runs sheepdog on `herdr-core`, the app shows your [factory](f
 
 <table>
   <tr>
-    <td align="center" valign="top"><img src="../assets/readme/app/factory-board.png" alt="A factory project board on iPhone: project state, Stop and New goal controls, and active tasks with step status" width="240"><br><sub>Project board</sub></td>
+    <td align="center" valign="top"><img src="../assets/readme/app/factory-board.png" alt="A factory project board on iPhone: project state, Graph, Settings, New goal and Stop controls, and the working tasks with one line each on why they wait" width="240"><br><sub>Project board</sub></td>
     <td align="center" valign="top"><img src="../assets/readme/app/factory-coordinator.png" alt="The coordinator's terminal on iPhone, with a waiting question, the keys and the prompt box" width="240"><br><sub>The coordinator's terminal</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/factory-new-project.png" alt="The New project sheet on iPhone: picked git repository folder, goal, and start checks with a failing check, copyable terminal fix, and disabled Start button" width="240"><br><sub>New project with start checks</sub></td>
+    <td align="center" valign="top"><img src="../assets/readme/app/factory-new-project.png" alt="The New project sheet on iPhone: a picked git repository folder, the goal, and one failing start check with a copyable terminal fix, Check again, and a Start button that stays off" width="240"><br><sub>New project with start checks</sub></td>
   </tr>
 </table>
 
@@ -65,7 +65,7 @@ When your computer runs sheepdog on `herdr-core`, the app shows your [factory](f
   </tr>
 </table>
 
-<p align="center"><img src="../assets/readme/app/ipad-factory.png" alt="On iPad the factory project board shows the sidebar, open asks, tasks and interactive dependency graph side by side" width="720"><br><sub>On iPad: the project board with open asks, tasks and the dependency graph side by side</sub></p>
+<p align="center"><img src="../assets/readme/app/ipad-factory.png" alt="On iPad a factory project shows the sidebar, the coordinator's terminal with its keys and prompt box on the left, and the Board with the open question and the tasks on the right" width="720"><br><sub>On iPad: the coordinator's terminal with the Board beside it</sub></p>
 
 ## Pair
 

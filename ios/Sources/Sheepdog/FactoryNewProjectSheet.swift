@@ -72,6 +72,12 @@ struct FactoryNewProjectSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
+                // The goal has several lines, so Return is a new line: this is the way to put the keyboard away.
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { goalFocused = false }
+                        .accessibilityIdentifier("factoryNewProject.goalDone")
+                }
             }
             .accessibilityElement(children: .contain).accessibilityIdentifier("factoryNewProject.sheet")
         }
