@@ -85,18 +85,9 @@ missing is a greeting, a way to propose a setting, and words any agent can read.
 Added only when the project has no tasks, where the engine already chooses between the two prompts (`engine.go:1325`). So a new
 goal on a project with a plan, and a handoff, do not get these words.
 
-> No plan has been applied yet, so first talk with the owner, in their language. Look at the repo and at
-> `{sheepdog} factory settings`. Then say in two or three sentences what you understood and how you would run it, and ask at
-> most three short questions: what they want done, fast or saving quota, and what must wait for their yes (such a task gets
-> `"gate": "owner"`). Do not ask what you can find out. Ask in plain text, never in a question dialog.
-> For a setting worth changing, say why and run `{sheepdog} factory settings propose <name> <value> --why "<why>"`. The owner
-> answers on a card; do not wait for it.
-> Then run `{sheepdog} factory ask --kind gate "Start with this plan? <the plan in one line>" --option "Start" --option "Not
-> yet" --recommend "Start"`, once, so that an owner who left hears of it, and tell them to say start, here or on the card.
-> The owner's start counts wherever it comes from: typed here, in an "owner said" wake, on the card, or in the goal. It starts
-> the work; it does not answer the card. Until then, do not plan, apply or start anything, however long it takes: silence, a
-> question, a maybe or a heartbeat wake is not a yes. If they said it here or by voice, tell them either answer clears the
-> card; once the plan is applied, its answer changes nothing.
+The words are `internal/factory/greeting.md`. PR 6 adds its settings lines: look at `{sheepdog} factory settings`, propose one
+worth changing with its reason, and do not wait for the card. The card comes before the message: with the card last, 11 of 30
+greetings in the eval never reached the owner.
 
 ### What happens when
 
@@ -104,7 +95,7 @@ goal on a project with a plan, and a handoff, do not get these words.
 |---|---|---|
 | The owner says start in the terminal | Words are enough: the coordinator runs `plan apply` | It plans. The card stays open until tapped: nothing cancels a card without a task before the project finishes (`asks.go:520`, `engine.go:877`). Accepted. |
 | The owner tells the voice "tell notes to start" | An "owner said" wake. Line 4 of `coordinator.md` (a wake never answers an ask) still holds: the words start the work, the card stays. | It plans |
-| The owner tells the voice "start the factory" | Taken before any agent sees it (`supervisor/factory.go:338`): it resumes stopped projects. PR 5 adds one sentence to "No stopped factory project to start.": "If one is waiting to start, answer its question." | Nothing starts; they are told how |
+| The owner tells the voice "start the factory" | Taken before any agent sees it (`supervisor/factory.go:338`): it resumes stopped projects. PR 5 adds one sentence to "No stopped factory project to start.": "If one is waiting to start, answer its Start question." | Nothing starts; they are told how |
 | The owner taps Start | An ordinary `gate` card: push, app and voice as for any other; the answer wakes the coordinator (`flow/asks.go:118`) | It plans. `decision` would not do: that kind goes to the coordinator, not the owner (`flow/asks.go:107`). |
 | No reply, or they walked away (CLI, voice, phone) | The card waits. The hourly heartbeat only says "No plan applied yet. Goal: …" (`wake.go:192`); its words do not push, and stay | **It waits, however long.** Each heartbeat costs a short turn. |
 | It waits, idle | J9 stops a coordinator only if a delivered wake gets no turn (`project.go:136`); the greeting is not a wake | Not stopped |

@@ -304,6 +304,15 @@ final class FactoryGraphFoldTests: XCTestCase {
         XCTAssertEqual(Fix.graph(finished, .notDone, held: "Q").box("fold:done")?.taskRefs, ["D1", "D2"])
     }
 
+    /// The one done task is drawn anyway (F1), so highlighting it may not move anything.
+    func testF8HoldingTheOneDoneTaskChangesNothing() {
+        let tasks = [GT("T1", "done"), GT("T2", "queued", after: ["T1"]), GT("T3", "queued", after: ["T1"])]
+        let g = Fix.graph(tasks, .working)
+        XCTAssertEqual(g.box("T1")?.kind, .task)
+        XCTAssertEqual(g.message, .nothingWorking)
+        XCTAssertEqual(Fix.graph(tasks, .working, held: "T1"), g)
+    }
+
     func testF9AHeldTaskThatLeftTheProjectIsForgotten() {
         let tasks = [GT("A", "working"), GT("B", "working", after: ["A"])]
         let g = Fix.graph(tasks, .notDone, held: "GONE")

@@ -61,7 +61,7 @@ strings; a test's expected string is the **Text** column
 | `np.start.off` | hint | Start turns on when no check fails. | beside the disabled start button |
 | `np.quota` | hint | Starting runs agents on your model accounts. They use your quota. | under the buttons |
 | `np.starting` | status | Starting… | button text while the start is sent |
-| `np.started` | status | Started. The coordinator is planning the tasks. | on the board the page shows after the start |
+| `np.started` | status | Started. The coordinator asks you before it plans. | on the board the page shows after the start |
 
 ## Start checks
 

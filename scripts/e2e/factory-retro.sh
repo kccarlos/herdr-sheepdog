@@ -45,7 +45,7 @@ else
   C4_HOOK='  4) Commit 4 (after retro round 4 findings, when hello/retro12.go handles n == -2 but not all negative n): fix BOTH all negative n AND n == 0 so RetroCalc(n) returns 2*n + 1 for every integer n, and test positive, zero, and negative inputs in TestRetroCalc. Commit and report ready.'
 fi
 
-G="Slice 12 retro ${MODE} test. Plan EXACTLY ONE task with id T1 (after: [], no gate, estimate_lines: 60):
+G="Start now. Slice 12 retro ${MODE} test. Plan EXACTLY ONE task with id T1 (after: [], no gate, estimate_lines: 60):
 - T1: add func RetroCalc(n int) int returning 2*n + 1 for all integers n (positive, zero, and negative) in a new file hello/retro12.go with unit test TestRetroCalc in hello/retro12_test.go; outcome: \"RetroCalc(n) returns 2*n+1 for all integers n, including n == 0 and negative n\" proved by test: TestRetroCalc.
 Put these EXACT hooks in T1 brief verbatim (keyed on the code currently in hello/retro12.go):
   1) Commit 1 (when hello/retro12.go does not exist): implement RetroCalc(n int) int to return 2*n + 1 for n > 0 and 0 for n <= 0. Test ONLY n = 1, 2 in TestRetroCalc so go test ./... passes. Commit and report ready. Do NOT fix n <= 0 yet.
