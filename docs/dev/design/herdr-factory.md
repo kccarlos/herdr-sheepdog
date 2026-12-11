@@ -93,6 +93,7 @@ kept herdr-app's own layout gets in that way.
 | Folder is not on GitHub, no tests on pull requests, not signed in | The agent says which and what to do. The panel shows nothing: there is no project yet |
 | They press **Set up** twice | Two tabs. Accepted |
 | They typed "start", so the start card stays open | The line stays amber until the card is answered on the phone, by voice or on the factory page (which needs Sheepdog.app to pair the browser). A limit the phone already has ([factory-ui.md](factory-ui.md), section 4); without a phone it lasts until the project ends. Question 4 |
+| A Mac with no phone, no voice and no Sheepdog.app | Work goes on, but nobody can answer the owner's cards there. The card adds: "Install Sheepdog.app, then choose Pair browser in its menu." `sheepdog factory stop` in a terminal needs no pairing |
 | They close the coordinator's tab | The engine starts a new one; the line says "is starting" meanwhile |
 | `agent.focus` fails | "herdr-app could not show that agent." (today's words, for cards) |
 | The task list does not load | "Sheepdog did not answer. Try again." with a button; the line stays |
@@ -103,7 +104,7 @@ kept herdr-app's own layout gets in that way.
 | Element | Source | Exists |
 |---|---|---|
 | Projects, states, counts, alerts | `GET /api/state`, `factory`: `ProjectHead` in `internal/factory/view.go` | yes, already fetched |
-| Noticing a change at once | the `factory.changed` event on `/events`; add its name to `model/events.js` | yes |
+| Noticing a change at once | the `factory.changed` event on `/events`, sent on every engine log line or changed project; add its name to `model/events.js` | yes |
 | Questions | `GET /api/state`, `questions` with a `factory` object | yes |
 | Task list | `GET /api/factory/projects/{id}/graph`, allowed from this computer | yes; new call in `net/http.js` |
 | Terminal forward | `agent.focus`, as `focusCommand` in `model/cards.js` | yes |
@@ -137,7 +138,7 @@ Lines are production lines, without the copy that `make sync-layout` makes.
 About 420 lines, in this order. 1 stands alone and can go now. After 3 the factory is usable from a first install; 4 completes the page. Each PR updates `RECIPE.md`;
 2 also [desktop.md](../../desktop.md) and [factory.md](../../factory.md). If 2 passes 150 lines, the palette entry goes first.
 
-**To check first (PR 2, in the test VM):** a `tab.new` from a mod delivers `task` to each of the three agents; the palette entry shows;
+**To check first (PR 2, in the test VM):** a `tab.new` from a mod delivers `task` to each of the three agents, also with no space open (a fresh install); the palette entry shows;
 `agent.focus` shows a coordinator; all of it with no voice key. Then a person new to it goes from installer to a typed "start" with no help.
 
 ## 8. Questions for the owner
