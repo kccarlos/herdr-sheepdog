@@ -45,7 +45,7 @@ You can also start a project from the terminal (`sheepdog factory start ~/repo -
 
 ### The coordinator asks before it starts
 
-Before a project's first plan, the coordinator talks with you in its terminal, in your language: it says what it understood, asks at most three short questions, and waits. Nothing is planned or built until you say **start**, however long that takes. Say it in the coordinator's terminal, on the **Start with this plan?** card, or by voice through sheepdog (*"tell notes to start"*). To skip the talk, end the goal with *"Start now."* Once the factory runs, it does not stop because nobody replies.
+Before a project's first plan, the coordinator talks with you in its terminal, in your language: it says what it understood, asks at most three short questions, and waits. Nothing is planned or built until you say **start**, however long that takes. Say it in the coordinator's terminal, on the **Start with this plan?** card, or by voice through sheepdog (*"tell notes to start"*). To skip the talk, end the goal with *"Start now."* Once the factory runs, it does not stop because nobody replies. An agent in herdr can set one up for you: it runs `sheepdog factory --skill` to learn the commands, and still waits for your start.
 
 ## Watching it
 
