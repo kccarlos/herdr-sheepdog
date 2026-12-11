@@ -957,7 +957,7 @@ func (e *Engine) passProjectRulesLocked(ctx context.Context, id string, s *flow.
 			case flow.AskCoordGoOn:
 				s.Project.CoordErrorAt, s.Project.CoordErrorTurn = now, s.Project.Run.Turn
 			case flow.AskHeartbeat:
-				s.Project.CoordLastWakeAt = now
+				s.Project.CoordLastWakeAt, s.Project.CoordTold = now, coordTold(*s)
 			}
 			commit(map[string]string{flow.AskFinalJournal: "asked coordinator for final journal line", flow.AskCoordGoOn: "told coordinator to go on", flow.AskHeartbeat: "sent heartbeat wake to coordinator"}[ask])
 		}
@@ -1319,7 +1319,7 @@ func (e *Engine) startCoordLocked(ctx context.Context, id string, s *flow.State,
 		why = d.Why
 	}
 	s.Project.WaitKey = ""
-	termID, _, abort, err := e.launchRunLocked(ctx, id, s, &s.Project.RunTokenHash, &s.Project.Run, adopt, flow.RunRecord{Role: flow.RoleCoordinator, CLI: in.CLI}, world.RunSpec{
+	termID, delivered, abort, err := e.launchRunLocked(ctx, id, s, &s.Project.RunTokenHash, &s.Project.Run, adopt, flow.RunRecord{Role: flow.RoleCoordinator, CLI: in.CLI}, world.RunSpec{
 		Name: coordName(id), Cwd: s.Project.Folder, ClaudeConfig: e.Paths.ClaudeConfig, Env: env,
 		Argv:   launchArgv(flow.RoleCoordinator, intentCandidate(in), s.Project.Folder, "", false),
 		Prompt: map[bool]string{true: coordinatorPrompt(coordinatorTemplate, s.Project, bin), false: coordSummary(*s, bin, false)}[len(s.Tasks) == 0],
@@ -1335,6 +1335,9 @@ func (e *Engine) startCoordLocked(ctx context.Context, id string, s *flow.State,
 	} else {
 		s.Project.RunID, s.Project.Acts = termID, append(s.Project.Acts, flow.Act{Key: flow.AskStartCoordinator, Result: "done", At: now})
 		clearCoordTrack(&s.Project, false, true)
+		if delivered && len(s.Tasks) > 0 { // a handoff, which lists the settings, not the start prompt
+			s.Project.CoordTold = coordTold(*s)
+		}
 		line.Asked, line.Decision, line.Why = []string{"coordinator:" + termID}, "started coordinator "+in.CLI+"/"+in.Model, why
 	}
 	e.commitLogLocked(id, s, line)

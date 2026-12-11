@@ -895,7 +895,7 @@ These are mechanics: how a thing is done once a row has asked for it. They decid
 | What to do about a task that waits on it: retry, send back, re-plan, drop | Every rule; the accept bar; the merge; cleanup |
 | The "why" and "open risks" of each journal entry | Exactly one coordinator; rotation; the fact part of the journal |
 
-**Wakes.** The coordinator is woken by rules, each wake once per key, batched and delivered when it is idle (J12): a task waits on it (N3–N8, N12–N14, N18, N25, N30, N34, N35, N37, N38, N41, N43), a PR was merged outside the accept bar (N2), a worker asked, a retro finished, a plan review asked for changes, a milestone finished, a pool or the base changed, the owner spoke. A heartbeat covers silence (J13). Each wake starts with a facts block built in code: the tasks waiting on it and why, pools, slots, every setting that differs from its default, and the retro table (section 11.2).
+**Wakes.** The coordinator is woken by rules, each wake once per key, batched and delivered when it is idle (J12): a task waits on it (N3–N8, N12–N14, N18, N25, N30, N34, N35, N37, N38, N41, N43), a PR was merged outside the accept bar (N2), a worker asked, a retro finished, a plan review asked for changes, a milestone finished, a pool or the base changed, the owner spoke. A heartbeat covers silence (J13). Each wake starts with a facts block built in code: the tasks waiting on it and why, pools, slots, the settings that differ from their default, and the retro table (section 11.2). The settings ("none" included) are listed only when they differ from what this coordinator run was last told: in its first wake, and in the next wake after a change. The handoff (J7) always lists them and counts as telling. A wake that comes back unconfirmed does not count, so the next one lists them again. A heartbeat lists them under the same rule and counts as telling once it is sent, although nothing confirms that it was read.
 
 **Proposed for PR 2b.** J12 keeps one batch in flight. In
 `flow/project.go`, add `len(in.CoordWakesInFlight) == 0` to J12 and J13
@@ -954,8 +954,16 @@ Reuse the CLI prompt recognizers and `uiAnchor` to find the newest
 submitted numbered wake above the composer. When the anchor is absent,
 exclude a trailing input placeholder as the current observer does. Read that turn up to the
 next submitted prompt or the UI boundary. An agy submitted prompt must
-follow a rule line. Look for output after the wake's echoed
-`Settings that differ from their default:` line. Confirm Claude replies or tool
+follow a rule line. Every wake ends with the fixed line `[end of wake]`,
+short enough not to wrap in a narrow pane. Look for output after that
+line. A line that starts `Settings that differ` also counts, because wakes
+sent before this marker existed end with it. An owner's words in the wake,
+or the reply itself, can contain either line. That does not matter on
+Claude and Codex, where a reply starts at column zero and echoed words are
+indented. On agy a plain reply looks like echoed words, so only output
+after the last such line counts. The limit: an agy reply that ends with a
+quoted marker line reads as no reply, and the wake is sent once more. A
+false retry is harmless, a false confirm loses the wake. Confirm Claude replies or tool
 blocks that start with column-zero `⏺` or `●`. Codex uses column-zero `• `
 (the echoed list bullets are indented). In agy, accept a `● ` tool line,
 a `▸ Thought ` line, or a blank line followed by plain reply text, as
@@ -991,7 +999,7 @@ can produce duplicates.
 
 **Rotation.** A long coordinator session was 41.5% of day one's Claude cost. J11 gives it a fresh session at an idle moment, with a written handoff.
 
-**Standing rules** reach it two ways: settings are enforced in code and listed in the facts block; text rules are a section of its prompt, rebuilt at every start.
+**Standing rules** reach it two ways: settings are enforced in code and listed in the handoff and in the next wake after a change ("Wakes" above); text rules are a section of its prompt, rebuilt at every start.
 
 ### 10.1 Settings: every number is tunable by the owner
 
@@ -1040,7 +1048,7 @@ Settings that are choices, not numbers, are set the same way: `design_gate` (rev
 | SE6 | An empty value means the default. Going back to the default is a change like any other; there is no revoke |
 | SE7 | A stored value that is not allowed (a hand edit) is marked in the settings view with its range; the engine does not stop a running project over it. A setting that is not used is marked too (`second_reviewer` while `models.reviewer` is set). `Validate` still refuses a bad value at the next start, so the owner repairs it in the panel before resuming |
 | SE8 | A saved value is in force from the next pass. A `models.<role>` change applies to the next run the engine starts for that role; a live run is not restarted |
-| SE9 | The ask reaches the phone and voice like every open gated ask (`A2`, O25), and may be confirmed there. Asking for a change by voice is not built. A saved change wakes no coordinator: the facts block already lists every setting that differs from its default |
+| SE9 | The ask reaches the phone and voice like every open gated ask (`A2`, O25), and may be confirmed there. Asking for a change by voice is not built. A saved change wakes no coordinator: the next wake lists every setting that differs from its default |
 | SE10 | A start or stop from the factory page goes through its own routes, which need a session ticket; checking a folder needs none and writes nothing. The terminal's loopback routes are unchanged (7.2), **so the ticket stops no local program from starting or stopping a project**: it puts the device in the log and gives a paired phone routes to use later. Settings may be chosen at a project's first start, as part of the owner's start, and the start checks judge them. On a project that exists a setting changes only through its ask, with no exception: a start that carries a different value, `--max-running` included, is refused, in a sentence that names the setting and the settings panel on the factory page |
 | SE11 | Reopening a finished project is a start with a new goal (J4). A project is in one of the states of the table in section 6, and the view carries that one state |
 | SE12 | The page's new screens are drawn on the design canvas and reviewed by a second reviewer before any code PR (plan.md PR 14.0) |
@@ -1055,7 +1063,7 @@ The engine's own machinery has a few fixed numbers that are not rules about work
 
 **Not a setting, ever:** the rows themselves, the acceptance table, the owner's proof, the invariants, "no checks is never green", "never merge a commit no reviewer passed, unless the owner overrode that very commit". Rails stay in code; a row change goes through review as a diff in `internal/factory/flow` (section 12.1 V3).
 
-**What this costs, and how it is contained.** Every tunable number adds combinations nobody ran. Three guards: ranges are enforced; the table checks run at each setting's minimum and maximum; and the coordinator's facts block lists every setting that differs from its default, so an odd value is visible. A version ships only the settings its own rows use.
+**What this costs, and how it is contained.** Every tunable number adds combinations nobody ran. Three guards: ranges are enforced; the table checks run at each setting's minimum and maximum; and the coordinator is told every setting that differs from its default when it starts work and after each change, so an odd value is visible. A version ships only the settings its own rows use.
 
 ## 11. Built in: journal, retro, evidence, plan, design loop, size caps
 

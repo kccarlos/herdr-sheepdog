@@ -199,6 +199,7 @@ type Project struct {
 	CoordWakeRetried   bool              `json:"coord_wake_retried,omitempty"` // summary of the in-flight batch
 	CoordWakeTurn      uint64            `json:"coord_wake_turn,omitempty"`    // J9: coordinator turn when CoordWakeAt was sent
 	CoordLastWakeAt    time.Time         `json:"coord_last_wake_at,omitempty"` // J13: last wake or heartbeat delivered
+	CoordTold          string            `json:"coord_told,omitempty"`         // J7/J12: run ID and the settings line that run was told
 	WaitKey            string            `json:"wait_key,omitempty"`           // episode key for J4/J6/J7 wait deduplication
 	Alerts             map[string]Alert  `json:"alerts,omitempty"`             // active persisted alert/outage episodes (design.md 6, 7.3)
 	Invariants         map[string]string `json:"invariants,omitempty"`         // active violation per invariant rule and subject (I1–I5)

@@ -138,8 +138,8 @@ func taskFacts(t flow.Task, f flow.Facts, now time.Time) string {
 }
 
 // wakeMessage is the one message a batch of wakes is delivered as. It is
-// all facts built in code: owner instructions, waking tasks, then every setting that
-// differs from its default.
+// all facts built in code: owner instructions, waking tasks, then the settings
+// if this run was not told them, then the line that ends every wake.
 func wakeMessage(s flow.State) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s#%d %d task wake(s) wait on you.\n", flow.CoordWakePromptPrefix, s.Seq+1, len(s.Project.Wakes))
@@ -157,9 +157,28 @@ func wakeMessage(s flow.State) string {
 		}
 		fmt.Fprintf(&b, "- %s: %s%s%s. (wake %s at %s)\n", cmp.Or(w.Task, "project"), w.Why, sep, facts, w.Key, w.At.Format(time.RFC3339))
 	}
-	changed := cmp.Or(strings.Join(s.Settings.Changed(), ", "), "none")
-	fmt.Fprintf(&b, "Settings that differ from their default: %s.", changed)
-	return b.String()
+	return b.String() + untoldSettings(s) + flow.CoordWakeEnd
+}
+
+// settingsLine is the line, with its newline, that tells the coordinator the settings.
+func settingsLine(s flow.State) string {
+	return fmt.Sprintf("Settings that differ from their default: %s.\n", cmp.Or(strings.Join(s.Settings.Changed(), ", "), "none"))
+}
+
+// coordTold is Project.CoordTold once the current run was told the current
+// settings. The run ID is part of it, so a new run counts as not told.
+func coordTold(s flow.State) string {
+	if s.Project.Run == nil {
+		return ""
+	}
+	return s.Project.Run.ID + " " + settingsLine(s)
+}
+
+func untoldSettings(s flow.State) string {
+	if told := coordTold(s); told != "" && told == s.Project.CoordTold {
+		return ""
+	}
+	return settingsLine(s)
 }
 
 // coordSummary builds J13's heartbeat wake (heartbeat=true) or J7's restart handoff (KB-COO-4, design.md 6).
@@ -187,13 +206,12 @@ func coordSummary(s flow.State, bin string, heartbeat bool) string {
 		}
 		planLine = fmt.Sprintf("Open plan findings (%d): %s.\n", len(pf), strings.Join(items, "; "))
 	}
-	changed := cmp.Or(strings.Join(s.Settings.Changed(), ", "), "none")
 	if heartbeat {
 		body := map[bool]string{true: fmt.Sprintf("No plan applied yet. Goal: %s\n", s.Project.Goal), false: fmt.Sprintf("Tasks: %d open, %d ended.\n%s", open, len(s.Tasks)-open, strings.Join(ls, ""))}[len(s.Tasks) == 0]
-		return fmt.Sprintf("Wake: heartbeat (no wake for %dm).\n%s%sSettings that differ from their default: %s.", s.Settings.HeartbeatMinutes, body, planLine, changed)
+		return fmt.Sprintf("Wake: heartbeat (no wake for %dm).\n%s%s%s%s", s.Settings.HeartbeatMinutes, body, planLine, untoldSettings(s), flow.CoordWakeEnd)
 	}
-	return fmt.Sprintf("Handoff from the store (replacement coordinator; held wakes follow once idle):\nLive workers: %s.\n%s%sSettings that differ from their default: %s.\n\n%s",
-		cmp.Or(strings.Join(ws, ", "), "none"), strings.Join(ls, ""), planLine, changed, coordinatorPrompt(coordinatorTemplate, s.Project, bin))
+	return fmt.Sprintf("Handoff from the store (replacement coordinator; held wakes follow once idle):\nLive workers: %s.\n%s%s%s\n%s",
+		cmp.Or(strings.Join(ws, ", "), "none"), strings.Join(ls, ""), planLine, settingsLine(s), coordinatorPrompt(coordinatorTemplate, s.Project, bin))
 }
 
 // deliverWakesLocked is J12: when the coordinator run is idle, one bounded batch
@@ -225,6 +243,7 @@ func (e *Engine) deliverWakesLocked(ctx context.Context, id string, s *flow.Stat
 	n := min(len(p.Wakes), maxFactsWakes)
 	p.CoordWakesInFlight, p.Wakes = p.Wakes[:n], p.Wakes[n:]
 	p.CoordWakeRetried = slices.ContainsFunc(p.CoordWakesInFlight, func(w flow.Wake) bool { return w.Retried })
+	p.CoordTold = coordTold(next)
 	p.CoordWakeAt, p.CoordLastWakeAt, p.CoordWakeTurn, p.CoordWakeSeq = now, now, run.Turn, next.Seq+1
 	keys := make([]string, n)
 	for i, w := range p.CoordWakesInFlight {
@@ -242,6 +261,7 @@ func clearCoordBatch(p *flow.Project) {
 }
 
 // returnCoordWakes gives newer held duplicates priority and leaves their retry bits intact.
+// The run may not have read the batch, so it counts as not told the settings.
 func returnCoordWakes(p *flow.Project, retry bool) (retried, exhausted []string) {
 	var returned []flow.Wake
 	for _, w := range p.CoordWakesInFlight {
@@ -262,6 +282,7 @@ func returnCoordWakes(p *flow.Project, retry bool) (retried, exhausted []string)
 		p.Wakes = append(returned, p.Wakes...)
 	}
 	clearCoordBatch(p)
+	p.CoordTold = ""
 	return retried, exhausted
 }
 
