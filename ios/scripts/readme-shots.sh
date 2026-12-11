@@ -3,7 +3,7 @@
 # StubDaemon factory scenes: conversation, an approval, Agents grouped by who
 # needs you, the agent window, Files, a Markdown file, Changes, dark mode,
 # iPad, and the factory views (board, coordinator window, new project checks,
-# settings read-back, dark board and iPad task graph). It reuses the screenshot
+# settings read-back, dark board and the iPad terminal beside the Board). It reuses the screenshot
 # hooks of the existing UI tests (docs/dev/development.md#readme-and-docs-images):
 #   LaunchReviewScreenshotsUITests/testAppStoreSet, RedesignShotsUITests,
 #   FilesDemoUITests, ChangesDemoUITests, IPadFactoryUITests.
@@ -11,7 +11,7 @@
 #   ios/scripts/readme-shots.sh [output dir]      # default: assets/readme/app
 #   SHOTS_SET=factory ios/scripts/readme-shots.sh # factory screenshots only
 #
-# Local only, never in CI. One simulator at a time, booted and shut down again:
+# Local only, never in CI. One simulator at a time, booted and shut down again (not if it was already booted):
 # the iPhone 18 Pro below for the phone shots and the iPad Air 11-inch (M4) for
 # the iPad shots. Status bar 9:41, full battery, light mode (dark for the dark
 # shots). Each PNG is scaled to 540 px wide (iPad: 1100) to stay well under 400 KB.
@@ -31,6 +31,9 @@ xcodegen generate >/dev/null
 run_tests() {
   local udid=$1 look=$2 dir=$3; shift 3
   mkdir -p "$dir"
+  local was_booted=0 was_look
+  xcrun simctl list devices | grep "$udid" | grep -q Booted && was_booted=1
+  was_look=$(xcrun simctl ui "$udid" appearance 2>/dev/null || echo light)
   xcrun simctl boot "$udid" 2>/dev/null || true
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl ui "$udid" appearance "$look"
@@ -47,7 +50,14 @@ run_tests() {
     ls "$dir"/*.png >/dev/null 2>&1 && break
     [ "$attempt" -eq 1 ] && echo "no screenshots written on attempt 1; retrying once..." >&2
   done
-  xcrun simctl shutdown "$udid" || true
+  # A simulator that was already running when we came (someone else may use it) stays running,
+  # with its own appearance and status bar back.
+  if [ "$was_booted" -eq 1 ]; then
+    xcrun simctl ui "$udid" appearance "$was_look" || true
+    xcrun simctl status_bar "$udid" clear || true
+  else
+    xcrun simctl shutdown "$udid" || true
+  fi
 }
 
 # pick <dir> <file> <name> <width>: the shot, scaled, as <out>/<name>.png
@@ -77,7 +87,7 @@ if [ "$set_filter" = all ]; then
     LaunchReviewScreenshotsUITests/testAppStoreSet RedesignShotsUITests/testFactorySet
   run_tests "$ipad" light "$raw/ipad" \
     LaunchReviewScreenshotsUITests/testAppStoreSet \
-    IPadFactoryUITests/testSidebarListsFactoryProjectsOpensBoardWithGraphAndNavigatesToTask
+    IPadFactoryUITests/testProjectShowsItsTerminalWithTheBoardBesideIt
 
   pick "$raw/light" 05-conversation.png conversation 540
   pick "$raw/light" 01-approval.png approval 540
@@ -93,7 +103,7 @@ elif [ "$set_filter" = factory ]; then
   run_tests "$phone" light "$raw/light" RedesignShotsUITests/testFactorySet
   run_tests "$phone" dark "$raw/dark" RedesignShotsUITests/testFactorySet
   run_tests "$ipad" light "$raw/ipad" \
-    IPadFactoryUITests/testSidebarListsFactoryProjectsOpensBoardWithGraphAndNavigatesToTask
+    IPadFactoryUITests/testProjectShowsItsTerminalWithTheBoardBesideIt
 else
   echo "unknown SHOTS_SET: $set_filter (expected all or factory)" >&2
   exit 1
@@ -104,6 +114,6 @@ pick "$raw/light" ui-factory-coordinator-light.png factory-coordinator 540
 pick "$raw/light" ui-factory-settings-light.png factory-settings 540
 pick "$raw/light" ui-factory-new-project-light.png factory-new-project 540
 pick "$raw/dark" ui-factory-board-dark.png dark-factory-board 540
-fix_ipad "$raw/ipad/13b-board-graph-light.png"
-pick "$raw/ipad" 13b-board-graph-light.png ipad-factory 1100
+fix_ipad "$raw/ipad/13c-terminal-board-light.png"
+pick "$raw/ipad" 13c-terminal-board-light.png ipad-factory 1100
 ls -l "$out"

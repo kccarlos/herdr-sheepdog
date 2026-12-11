@@ -92,7 +92,7 @@ greetings in the eval never reached the owner.
 
 | Case | Engine, as it is | Result |
 |---|---|---|
-| The owner says start in the terminal | Words are enough: the coordinator runs `plan apply` | It plans. The first plan cancels every open `gate` card without a task (`cancelStartAsksLocked`, `report.go`): cancelled, never answered, each logged with its question, since the engine cannot tell the Start card from another one asked before the plan. A task's card stays open. |
+| The owner says start in the terminal | Words are enough: the coordinator runs `plan apply` | It plans. The first plan cancels every open `gate` card without a task in the same save as the plan (`cancelStartAsks`, `report.go`): cancelled, never answered, their questions in the plan's log line, since the engine cannot tell the Start card from another one asked before the plan. A task's card stays open. |
 | The owner tells the voice "tell notes to start" | An "owner said" wake. Line 4 of `coordinator.md` (a wake never answers an ask) still holds: the words start the work, and the first plan cancels the card as above. | It plans |
 | The owner tells the voice "start the factory" | Taken before any agent sees it (`supervisor/factory.go:338`): it resumes stopped projects. PR 5 adds one sentence to "No stopped factory project to start.": "If one is waiting to start, answer its Start question." | Nothing starts; they are told how |
 | The owner taps Start | An ordinary `gate` card: push, app and voice as for any other; the answer wakes the coordinator (`flow/asks.go:118`) | It plans. `decision` would not do: that kind goes to the coordinator, not the owner (`flow/asks.go:107`). |
@@ -293,5 +293,5 @@ Files: `view.go` and `asks.go` are in `internal/factory`, `server.go` in `intern
 | Failed check and its fix | `POST …/projects/check`, `server.go:578` | yes |
 | Start, in the sheet | `POST …/projects/start`, `server.go:579` | yes |
 | The greeting in the terminal | the coordinator's own words, prompted | PR 5 |
-| The card: Start, Not yet | `GET /api/factory/asks`, an ordinary `gate` ask | yes; opened by PR 5. Left open after a spoken start, it keeps the status line amber: accepted |
+| The card: Start, Not yet | `GET /api/factory/asks`, an ordinary `gate` ask | yes; opened by PR 5. Left open after a spoken start, it keeps the status line amber, until the first plan cancels it ([herdr-app.md](herdr-app.md#3-the-first-ten-minutes), not built yet) |
 | The setting's card: Save, Keep current | `ProposeSetting`'s ask, `settings.go:62` | yes; from the coordinator PR 6 |

@@ -219,7 +219,7 @@ final class RedesignShotsUITests: XCTestCase {
         let started12m = iso.string(from: Date().addingTimeInterval(-12 * 60))
         let started6m = iso.string(from: Date().addingTimeInterval(-6 * 60))
         let runningProjects = #"""
-        [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":2,"done":4},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"},
+        [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":2,"done":2},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"},
          {"id":"proj-2","name":"photos","goal":"Faster thumbnails","state":"stopped","counts":{"done":2,"queued":4},"folder":"~/code/photos"}]
         """#
         let boardGraph = #"""
