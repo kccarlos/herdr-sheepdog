@@ -1,7 +1,7 @@
 # Sheepdog in herdr-app
 
 Status: proposed 2026-12-11, revised after one review. It replaces herdr-factory.md and, for herdr-app, the feature table of
-[desktop-client.md](desktop-client.md). Boards: `HerdrApp…` in [canvas/](canvas/README.md); not on the canvas yet.
+[desktop-client.md](desktop-client.md). Boards: `HerdrApp…` in [canvas/](canvas/README.md), section "herdr app" of the canvas.
 **T** = tried in a test VM on herdr-app 0.1.21, **C** = read in our code, **G** = herdr-app's guide, not tried.
 
 ## In five lines
