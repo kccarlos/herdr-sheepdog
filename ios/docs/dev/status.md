@@ -144,6 +144,11 @@ ports as `TEST_RUNNER_SHEEPDOG_FIXTURE_PORT` and
 `ReconnectUITests` with `scripts/fixture-daemon-restarter.sh` running. Only
 the opt-in recording and screenshot tests skip there.
 
+On a real iPad set to Full Screen Apps (Settings ▸ Multitasking & Gestures),
+run with `TEST_RUNNER_SHEEPDOG_FULL_SCREEN_APPS=1`: the window cannot be
+resized there, so `IPadUITests.testWindowedControlsClearHeaders` skips.
+Without the flag it fails when the window does not shrink.
+
 **A new UI test class** goes into [`scripts/ci-shards.txt`](../../scripts/ci-shards.txt),
 in the shortest shard (the plan job fails until it is listed); run
 `bash scripts/ci-plan_test.sh` to check.

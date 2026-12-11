@@ -396,11 +396,11 @@ final class IPadUITests: XCTestCase {
             dragCorner(to: regularTarget)
         }
         let regularWin = app.windows.firstMatch.frame
-        if regularWin.width >= screenW - 20, !wc.exists {
-            // The window did not shrink. On an iPad set to Full Screen Apps (Settings ▸ Multitasking
-            // & Gestures) there is no window to resize, so nothing here can be checked. A full-size
-            // window shows no window controls in Windowed Apps either, so this skips whenever the
-            // drags do not shrink the window.
+        // An iPad set to Full Screen Apps (Settings ▸ Multitasking & Gestures) has no window to
+        // resize. Nothing in the test can tell that setting apart from a resize that broke (a
+        // full-size window shows no window controls in either mode), so only a run that says so
+        // skips: TEST_RUNNER_SHEEPDOG_FULL_SCREEN_APPS=1. Everywhere else, CI too, it fails below.
+        if regularWin.width >= screenW - 20, ProcessInfo.processInfo.environment["SHEEPDOG_FULL_SCREEN_APPS"] == "1" {
             throw XCTSkip("The window cannot be resized: this iPad runs apps full screen. The test needs Windowed Apps (Settings ▸ Multitasking & Gestures).")
         }
         XCTAssertLessThan(regularWin.width, screenW - 20, "corner drag must shrink window from full screen (\(regularWin))")
