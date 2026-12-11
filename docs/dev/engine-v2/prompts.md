@@ -144,6 +144,7 @@ No template carries all the principles. Each role gets the few it can act on, ea
 | | Size a task as one complete change of 150 to 300 lines (software-factory) | Three engine tasks grew 10 to 20 times past their size |
 | | Sequence work that touches the same files (agent-delivery) | Parallel PRs on one area cost more than they saved |
 | | A contract task first when two tasks share an interface (software-factory) | Contract-first agreed first time with 38% less code |
+| | Few outcomes; a one-time check leaves no test (stable-tests: `wiki/lessons/stable-tests.md`) | Since 11-01 this repo gained 1,626 Go tests and lost 53 |
 | Coordinator, running | Two failed fixes on one idea: the idea is the problem (attack the premise) | Matching approval questions by text was patched for rounds and still leaked |
 | | Look before you say anything; believe the system, not the report (prove it works; old template) | Twice a PR was reported merged and was not |
 | | The owner's words are quoted, never paraphrased (old template: mandate) | — |
@@ -152,11 +153,13 @@ No template carries all the principles. Each role gets the few it can act on, ea
 | | List every place the change must reach before writing (Ponytail) | — |
 | | Fix the root cause once in the shared code (pstack; Ponytail) | A guard at every caller instead of one fix |
 | | Findings are claims to judge, not orders; never agree to end the loop (old template; agent-delivery) | Fixes for review findings were where designs grew most |
+| | Few, stable tests; change one before adding one (stable-tests) | — |
 | | Test the real thing, not a fixture you wrote (agent-delivery) | A truncate command had passing tests with invented fields; the API has no such command |
 | Reviewer | A finding needs a run or a reproduced state (old template; agy.md) | Findings proved by a run were the ones that mattered |
 | | A proposed fix gets the same restraint as the code (old template) | A fix added 69 lines of private API to satisfy a simulator quirk |
 | | A finding the worker rejected with a reason comes back only with a run that proves it (replay R2) | — |
 | | Bug, product choice or preference: only the first is a finding (agy.md) | — |
+| | Judge each test the diff adds, changes or removes (stable-tests) | — |
 | | A red check is a bug until shown otherwise (agent-delivery) | A "timing flake" was a regression that broke answering with 1 |
 | Retro | Write the shared premise down and test it (attack the premise) | G4: nine rounds; the recap found the premise in one pass |
 | | Prefer a check in the repo to a sentence in a brief (encode lessons in structure; the talk) | — |
@@ -192,6 +195,8 @@ Planning
   not doing, the size in lines, what is true when it is done, and how each of those will be
   proved (a command, a test, an artifact). A task you cannot fill in, or cannot say how to
   prove, is not ready to plan. [prompts.md 3.1; prove it works]
+- Few outcomes, each something a user would notice broken. `test:` is a guard worth running on
+  every later change; a one-time check is `cmd:` or `manual:` and leaves no test. [stable-tests]
 - Take the smallest version that does the core job. An idea from a backlog is not a need: one
   "optional" item became 852 lines with no users and was deleted before release. [Ponytail 1]
 - One task is one complete change of about 150 to 300 lines. Bigger: split it now. Smaller than a
@@ -239,8 +244,9 @@ Your one question for every task: should this exist, and at this size? [Ponytail
 - Check that the need survives the fix: after the task's own limits apply, does it still add
   something? A hook once passed two strict reviews at 535 lines and added nothing; the real
   cause was fixed in 22. [agent-delivery]
-- Look for two tasks that are one, one task that is two, and work that already exists in the
-  repo, the standard library or an installed dependency. [Ponytail 2-4]
+- Look for two tasks that are one, one task that is two, outcomes that repeat each other or ask
+  for a new test where an existing one would do, and work that already exists in the repo, the
+  standard library or an installed dependency. [Ponytail 2-4; stable-tests]
 - Doubt an estimate that has no basis. Say what it should rest on.
 - Ask what should be designed first: a task that changes saved state, recovery, concurrency or
   a safety rule needs its states written down before it is built. [retro doc: SDF-16]
@@ -276,7 +282,10 @@ The smallest complete change. Take the first that fully works: [Ponytail]
   bar here was once 1,260 lines; the same brief again came to 165.
 - Finish the callers, tests and fixtures your change breaks. A bug: find every caller of what
   you touch, then fix the cause once in the shared code.
-- New logic leaves one small test. Test the real thing, not a fixture you invented. [agent-delivery]
+- Few, stable tests that catch regressions: change one before adding one; at most one per outcome
+  that can break later, of the real thing, not a fixture you invented, at the lowest level that
+  can fail, edge cases as rows; delete any it replaces. A test waits for a state, never a fixed
+  time, and needs no other test, order, clock or network. [agent-delivery; stable-tests]
 - Never cut validation at a trust boundary, handling that prevents data loss, security or
   accessibility. [Ponytail]
 
@@ -320,6 +329,7 @@ Read only: never edit files, commit, push or switch branches, and leave the work
 Review round {round} ({kind}) at commit {head}: {diff}. Run each check as one plain command from your current folder (no cd, no &&, no pipes). [design.md 9.2]
 Read the worker's proofs, touched and skipped first; re-run each proof and judge whether it really shows its outcome: a proof that cannot fail, or an unhandled caller the worker did not list, is a major. [prove it works; prompts.md 3.4]
 A finding needs a run or a reproduced state, with the command and its real output; a risk you only reasoned out is not a finding. [old template; KB-REV-63]
+Judge every test the diff adds, changes or removes, and for these its own lines are the evidence: one that cannot fail without the change, repeats a test you can name, or depends on a fixed wait, an order or another test is a major; so is a removed test that no named test replaces. [stable-tests]
 `major:` is only for what is wrong, unsafe, loses data, breaks a caller or leaves an outcome unmet; a product choice or a preference is not a finding, and style is at most `minor:`. [agy.md]
 A fix you propose gets the same restraint as the code: the smallest complete change; never propose weakening validation, data-loss handling, security or accessibility. [old template]
 A check you cannot run here goes in `--not-run` with the reason; do not wait on it. [KB-WKT-11; replay R1]
