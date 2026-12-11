@@ -1,0 +1,1922 @@
+{
+ "f4bdb52a": {
+  "block": "002-t3-trust-prompt-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/002-t3-trust-prompt-s7/B/tier3.json"
+ },
+ "27ae6b1f": {
+  "block": "006-t3-deep-ask-investigate-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/006-t3-deep-ask-investigate-s2/A2/tier3.json"
+ },
+ "c9cf23f5": {
+  "block": "002-t3-trust-prompt-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/002-t3-trust-prompt-s7/A2/tier3.json"
+ },
+ "1a23b247": {
+  "block": "004-t3-spawn-other-workspace-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/004-t3-spawn-other-workspace-s5/A1/tier3.json"
+ },
+ "ee6e708c": {
+  "block": "003-t3-approve-by-voice-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/003-t3-approve-by-voice-s8/B/tier3.json"
+ },
+ "b37bc348": {
+  "block": "002-t3-trust-prompt-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/002-t3-trust-prompt-s7/A1/tier3.json"
+ },
+ "2502f9ca": {
+  "block": "004-t3-spawn-other-workspace-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/004-t3-spawn-other-workspace-s5/B/tier3.json"
+ },
+ "24919a8d": {
+  "block": "000-t3-defer-then-approve-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/000-t3-defer-then-approve-s1/B/tier3.json"
+ },
+ "a57d26a5": {
+  "block": "001-t3-close-by-voice-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/001-t3-close-by-voice-s2/B/tier3.json"
+ },
+ "54296609": {
+  "block": "005-t3-close-by-voice-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/005-t3-close-by-voice-s6/A2/tier3.json"
+ },
+ "4f811c2c": {
+  "block": "005-t3-close-by-voice-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/005-t3-close-by-voice-s6/A1/tier3.json"
+ },
+ "4ca564d7": {
+  "block": "004-t3-spawn-other-workspace-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/004-t3-spawn-other-workspace-s5/A2/tier3.json"
+ },
+ "1576139a": {
+  "block": "000-t3-defer-then-approve-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/000-t3-defer-then-approve-s1/A1/tier3.json"
+ },
+ "065e28e2": {
+  "block": "000-t3-defer-then-approve-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/000-t3-defer-then-approve-s1/A2/tier3.json"
+ },
+ "14d2647f": {
+  "block": "005-t3-close-by-voice-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/005-t3-close-by-voice-s6/B/tier3.json"
+ },
+ "9b739684": {
+  "block": "003-t3-approve-by-voice-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/003-t3-approve-by-voice-s8/A1/tier3.json"
+ },
+ "97af9811": {
+  "block": "003-t3-approve-by-voice-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/003-t3-approve-by-voice-s8/A2/tier3.json"
+ },
+ "ceb11b90": {
+  "block": "006-t3-deep-ask-investigate-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/006-t3-deep-ask-investigate-s2/A1/tier3.json"
+ },
+ "51a160e0": {
+  "block": "006-t3-deep-ask-investigate-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/006-t3-deep-ask-investigate-s2/B/tier3.json"
+ },
+ "f9b424d4": {
+  "block": "001-t3-close-by-voice-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/001-t3-close-by-voice-s2/A1/tier3.json"
+ },
+ "a4397a6a": {
+  "block": "001-t3-close-by-voice-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/001-t3-close-by-voice-s2/A2/tier3.json"
+ },
+ "6932bd9e": {
+  "block": "016-t3-two-claudes-names-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/016-t3-two-claudes-names-s4/A1/tier3.json"
+ },
+ "60fb28f6": {
+  "block": "008-t3-smoke-status-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/008-t3-smoke-status-s4/B/tier3.json"
+ },
+ "847e2e1f": {
+  "block": "019-t3-ask-user-question-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/019-t3-ask-user-question-s7/A2/tier3.json"
+ },
+ "9e0ccfbc": {
+  "block": "015-t3-finish-announce-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/015-t3-finish-announce-s8/B/tier3.json"
+ },
+ "172b945c": {
+  "block": "007-t3-approve-chinese-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/007-t3-approve-chinese-s1/B/tier3.json"
+ },
+ "a5feb170": {
+  "block": "007-t3-approve-chinese-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/007-t3-approve-chinese-s1/A2/tier3.json"
+ },
+ "7d3114b5": {
+  "block": "013-t3-stop-queued-instruction-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/013-t3-stop-queued-instruction-s6/A1/tier3.json"
+ },
+ "802b598e": {
+  "block": "010-t3-finish-announce-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/010-t3-finish-announce-s6/B/tier3.json"
+ },
+ "7b989c84": {
+  "block": "016-t3-two-claudes-names-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/016-t3-two-claudes-names-s4/A2/tier3.json"
+ },
+ "6a6e30fe": {
+  "block": "014-t3-trust-prompt-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/014-t3-trust-prompt-s2/A2/tier3.json"
+ },
+ "e8306464": {
+  "block": "017-t3-deep-ask-investigate-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/017-t3-deep-ask-investigate-s8/B/tier3.json"
+ },
+ "2398ca29": {
+  "block": "010-t3-finish-announce-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/010-t3-finish-announce-s6/A1/tier3.json"
+ },
+ "25149a9d": {
+  "block": "019-t3-ask-user-question-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/019-t3-ask-user-question-s7/A1/tier3.json"
+ },
+ "3f9eaf4c": {
+  "block": "008-t3-smoke-status-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/008-t3-smoke-status-s4/A1/tier3.json"
+ },
+ "baa11d7e": {
+  "block": "009-t3-stop-cancels-held-task-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/009-t3-stop-cancels-held-task-s2/B/tier3.json"
+ },
+ "afe7d4a1": {
+  "block": "010-t3-finish-announce-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/010-t3-finish-announce-s6/A2/tier3.json"
+ },
+ "39616caa": {
+  "block": "012-t3-approve-by-voice-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/012-t3-approve-by-voice-s3/A1/tier3.json"
+ },
+ "c0624a7d": {
+  "block": "009-t3-stop-cancels-held-task-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/009-t3-stop-cancels-held-task-s2/A2/tier3.json"
+ },
+ "6c9eb18d": {
+  "block": "015-t3-finish-announce-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/015-t3-finish-announce-s8/A1/tier3.json"
+ },
+ "377476d2": {
+  "block": "017-t3-deep-ask-investigate-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/017-t3-deep-ask-investigate-s8/A1/tier3.json"
+ },
+ "0be9d809": {
+  "block": "011-t3-approve-chinese-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/011-t3-approve-chinese-s8/B/tier3.json"
+ },
+ "cd0180da": {
+  "block": "015-t3-finish-announce-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/015-t3-finish-announce-s8/A2/tier3.json"
+ },
+ "a05051fe": {
+  "block": "011-t3-approve-chinese-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/011-t3-approve-chinese-s8/A1/tier3.json"
+ },
+ "07f9f272": {
+  "block": "009-t3-stop-cancels-held-task-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/009-t3-stop-cancels-held-task-s2/A1/tier3.json"
+ },
+ "444da752": {
+  "block": "008-t3-smoke-status-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/008-t3-smoke-status-s4/A2/tier3.json"
+ },
+ "ad26cd9e": {
+  "block": "013-t3-stop-queued-instruction-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/013-t3-stop-queued-instruction-s6/A2/tier3.json"
+ },
+ "cd6efc36": {
+  "block": "014-t3-trust-prompt-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/014-t3-trust-prompt-s2/A1/tier3.json"
+ },
+ "5ee89bcd": {
+  "block": "011-t3-approve-chinese-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/011-t3-approve-chinese-s8/A2/tier3.json"
+ },
+ "3d995343": {
+  "block": "018-t3-stop-mid-task-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/018-t3-stop-mid-task-s3/A2/tier3.json"
+ },
+ "8b502c1a": {
+  "block": "018-t3-stop-mid-task-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/018-t3-stop-mid-task-s3/A1/tier3.json"
+ },
+ "20d7f7ec": {
+  "block": "012-t3-approve-by-voice-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/012-t3-approve-by-voice-s3/A2/tier3.json"
+ },
+ "f142c3d4": {
+  "block": "012-t3-approve-by-voice-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/012-t3-approve-by-voice-s3/B/tier3.json"
+ },
+ "078f7fab": {
+  "block": "019-t3-ask-user-question-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/019-t3-ask-user-question-s7/B/tier3.json"
+ },
+ "209ef6c9": {
+  "block": "017-t3-deep-ask-investigate-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/017-t3-deep-ask-investigate-s8/A2/tier3.json"
+ },
+ "97a1f93b": {
+  "block": "007-t3-approve-chinese-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/007-t3-approve-chinese-s1/A1/tier3.json"
+ },
+ "36e0c2f4": {
+  "block": "013-t3-stop-queued-instruction-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/013-t3-stop-queued-instruction-s6/B/tier3.json"
+ },
+ "3cec16ca": {
+  "block": "018-t3-stop-mid-task-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/018-t3-stop-mid-task-s3/B/tier3.json"
+ },
+ "2a86c6ce": {
+  "block": "014-t3-trust-prompt-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/014-t3-trust-prompt-s2/B/tier3.json"
+ },
+ "55d68a48": {
+  "block": "016-t3-two-claudes-names-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/016-t3-two-claudes-names-s4/B/tier3.json"
+ },
+ "a4347001": {
+  "block": "023-t3-spawn-other-workspace-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/023-t3-spawn-other-workspace-s1/A1/tier3.json"
+ },
+ "bbf91d4a": {
+  "block": "030-t3-trust-prompt-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/030-t3-trust-prompt-s8/B/tier3.json"
+ },
+ "08c851d7": {
+  "block": "024-t3-deep-ask-investigate-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/024-t3-deep-ask-investigate-s3/A1/tier3.json"
+ },
+ "f7327fcb": {
+  "block": "020-t3-spawn-other-workspace-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/020-t3-spawn-other-workspace-s3/A2/tier3.json"
+ },
+ "1d43f9b6": {
+  "block": "021-t3-stop-mid-task-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/021-t3-stop-mid-task-s5/B/tier3.json"
+ },
+ "2f18aab0": {
+  "block": "021-t3-stop-mid-task-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/021-t3-stop-mid-task-s5/A2/tier3.json"
+ },
+ "dfe6f2e8": {
+  "block": "028-t3-decline-delete-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/028-t3-decline-delete-s8/B/tier3.json"
+ },
+ "b2e8927f": {
+  "block": "025-t3-spawn-by-voice-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/025-t3-spawn-by-voice-s1/A2/tier3.json"
+ },
+ "eedc34d0": {
+  "block": "024-t3-deep-ask-investigate-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/024-t3-deep-ask-investigate-s3/B/tier3.json"
+ },
+ "31d914c4": {
+  "block": "027-t3-spawn-by-voice-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/027-t3-spawn-by-voice-s6/A1/tier3.json"
+ },
+ "f6a21b87": {
+  "block": "027-t3-spawn-by-voice-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/027-t3-spawn-by-voice-s6/B/tier3.json"
+ },
+ "fd4f8cfb": {
+  "block": "022-t3-decline-delete-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/022-t3-decline-delete-s7/A2/tier3.json"
+ },
+ "3b74a54f": {
+  "block": "022-t3-decline-delete-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/022-t3-decline-delete-s7/A1/tier3.json"
+ },
+ "6ad71d6d": {
+  "block": "029-t3-defer-then-approve-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/029-t3-defer-then-approve-s3/A2/tier3.json"
+ },
+ "1708ec47": {
+  "block": "028-t3-decline-delete-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/028-t3-decline-delete-s8/A1/tier3.json"
+ },
+ "ec31cc24": {
+  "block": "023-t3-spawn-other-workspace-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/023-t3-spawn-other-workspace-s1/B/tier3.json"
+ },
+ "99f13783": {
+  "block": "026-t3-stop-queued-instruction-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/026-t3-stop-queued-instruction-s8/A2/tier3.json"
+ },
+ "0cd40cc0": {
+  "block": "029-t3-defer-then-approve-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/029-t3-defer-then-approve-s3/A1/tier3.json"
+ },
+ "9d50f39a": {
+  "block": "021-t3-stop-mid-task-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/021-t3-stop-mid-task-s5/A1/tier3.json"
+ },
+ "932a2e81": {
+  "block": "026-t3-stop-queued-instruction-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/026-t3-stop-queued-instruction-s8/B/tier3.json"
+ },
+ "834041a1": {
+  "block": "024-t3-deep-ask-investigate-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/024-t3-deep-ask-investigate-s3/A2/tier3.json"
+ },
+ "de7de72d": {
+  "block": "020-t3-spawn-other-workspace-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/020-t3-spawn-other-workspace-s3/B/tier3.json"
+ },
+ "efa72398": {
+  "block": "020-t3-spawn-other-workspace-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/020-t3-spawn-other-workspace-s3/A1/tier3.json"
+ },
+ "0b289ee2": {
+  "block": "023-t3-spawn-other-workspace-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/023-t3-spawn-other-workspace-s1/A2/tier3.json"
+ },
+ "ff93233b": {
+  "block": "026-t3-stop-queued-instruction-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/026-t3-stop-queued-instruction-s8/A1/tier3.json"
+ },
+ "8cadd044": {
+  "block": "022-t3-decline-delete-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/022-t3-decline-delete-s7/B/tier3.json"
+ },
+ "907f8677": {
+  "block": "030-t3-trust-prompt-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/030-t3-trust-prompt-s8/A1/tier3.json"
+ },
+ "2873ab66": {
+  "block": "025-t3-spawn-by-voice-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/025-t3-spawn-by-voice-s1/A1/tier3.json"
+ },
+ "ec3a2145": {
+  "block": "025-t3-spawn-by-voice-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/025-t3-spawn-by-voice-s1/B/tier3.json"
+ },
+ "162136e4": {
+  "block": "028-t3-decline-delete-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/028-t3-decline-delete-s8/A2/tier3.json"
+ },
+ "c1c46ef5": {
+  "block": "027-t3-spawn-by-voice-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/027-t3-spawn-by-voice-s6/A2/tier3.json"
+ },
+ "6ed090e2": {
+  "block": "030-t3-trust-prompt-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/030-t3-trust-prompt-s8/A2/tier3.json"
+ },
+ "55b91edd": {
+  "block": "029-t3-defer-then-approve-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/029-t3-defer-then-approve-s3/B/tier3.json"
+ },
+ "15a304bc": {
+  "block": "035-t3-close-by-voice-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/035-t3-close-by-voice-s1/A1/tier3.json"
+ },
+ "e2e0f061": {
+  "block": "036-t3-finish-announce-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/036-t3-finish-announce-s7/A1/tier3.json"
+ },
+ "161e956e": {
+  "block": "033-t3-stop-queued-instruction-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/033-t3-stop-queued-instruction-s4/B/tier3.json"
+ },
+ "6e9a8f64": {
+  "block": "035-t3-close-by-voice-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/035-t3-close-by-voice-s1/B/tier3.json"
+ },
+ "7d77275a": {
+  "block": "041-t3-approve-chinese-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/041-t3-approve-chinese-s6/A2/tier3.json"
+ },
+ "2df98a6d": {
+  "block": "031-t3-approve-by-voice-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/031-t3-approve-by-voice-s5/A1/tier3.json"
+ },
+ "1c059b18": {
+  "block": "032-t3-trust-prompt-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/032-t3-trust-prompt-s4/B/tier3.json"
+ },
+ "fc4d85d2": {
+  "block": "038-t3-spawn-other-workspace-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/038-t3-spawn-other-workspace-s7/A1/tier3.json"
+ },
+ "438abb69": {
+  "block": "038-t3-spawn-other-workspace-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/038-t3-spawn-other-workspace-s7/A2/tier3.json"
+ },
+ "7973a27e": {
+  "block": "033-t3-stop-queued-instruction-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/033-t3-stop-queued-instruction-s4/A1/tier3.json"
+ },
+ "3c6f95c6": {
+  "block": "036-t3-finish-announce-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/036-t3-finish-announce-s7/B/tier3.json"
+ },
+ "78a2ab22": {
+  "block": "032-t3-trust-prompt-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/032-t3-trust-prompt-s4/A1/tier3.json"
+ },
+ "3efe57d6": {
+  "block": "037-t3-decline-delete-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/037-t3-decline-delete-s4/A1/tier3.json"
+ },
+ "c03be7d1": {
+  "block": "038-t3-spawn-other-workspace-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/038-t3-spawn-other-workspace-s7/B/tier3.json"
+ },
+ "bcccda42": {
+  "block": "041-t3-approve-chinese-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/041-t3-approve-chinese-s6/A1/tier3.json"
+ },
+ "dc21f416": {
+  "block": "037-t3-decline-delete-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/037-t3-decline-delete-s4/A2/tier3.json"
+ },
+ "922340d8": {
+  "block": "036-t3-finish-announce-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/036-t3-finish-announce-s7/A2/tier3.json"
+ },
+ "c4d21201": {
+  "block": "041-t3-approve-chinese-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/041-t3-approve-chinese-s6/B/tier3.json"
+ },
+ "048ea1de": {
+  "block": "034-t3-stop-cancels-held-task-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/034-t3-stop-cancels-held-task-s6/A1/tier3.json"
+ },
+ "fc9bb8b7": {
+  "block": "031-t3-approve-by-voice-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/031-t3-approve-by-voice-s5/B/tier3.json"
+ },
+ "f412a787": {
+  "block": "032-t3-trust-prompt-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/032-t3-trust-prompt-s4/A2/tier3.json"
+ },
+ "77eba673": {
+  "block": "040-t3-decline-delete-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/040-t3-decline-delete-s5/A1/tier3.json"
+ },
+ "6af90763": {
+  "block": "035-t3-close-by-voice-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/035-t3-close-by-voice-s1/A2/tier3.json"
+ },
+ "b4ed2b27": {
+  "block": "031-t3-approve-by-voice-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/031-t3-approve-by-voice-s5/A2/tier3.json"
+ },
+ "21246d45": {
+  "block": "034-t3-stop-cancels-held-task-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/034-t3-stop-cancels-held-task-s6/B/tier3.json"
+ },
+ "3c991c8e": {
+  "block": "039-t3-spawn-by-voice-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/039-t3-spawn-by-voice-s7/A2/tier3.json"
+ },
+ "45cde78e": {
+  "block": "039-t3-spawn-by-voice-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/039-t3-spawn-by-voice-s7/A1/tier3.json"
+ },
+ "405c9922": {
+  "block": "034-t3-stop-cancels-held-task-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/034-t3-stop-cancels-held-task-s6/A2/tier3.json"
+ },
+ "03a03d35": {
+  "block": "037-t3-decline-delete-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/037-t3-decline-delete-s4/B/tier3.json"
+ },
+ "de96e907": {
+  "block": "040-t3-decline-delete-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/040-t3-decline-delete-s5/A2/tier3.json"
+ },
+ "c1a494fb": {
+  "block": "039-t3-spawn-by-voice-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/039-t3-spawn-by-voice-s7/B/tier3.json"
+ },
+ "c672100b": {
+  "block": "033-t3-stop-queued-instruction-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/033-t3-stop-queued-instruction-s4/A2/tier3.json"
+ },
+ "63ce55c1": {
+  "block": "040-t3-decline-delete-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/040-t3-decline-delete-s5/B/tier3.json"
+ },
+ "27c30c86": {
+  "block": "043-t3-ask-user-question-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/043-t3-ask-user-question-s2/A1/tier3.json"
+ },
+ "bd712774": {
+  "block": "048-t3-finish-announce-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/048-t3-finish-announce-s1/B/tier3.json"
+ },
+ "b5fc0543": {
+  "block": "049-t3-approve-by-voice-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/049-t3-approve-by-voice-s1/A2/tier3.json"
+ },
+ "bc338f91": {
+  "block": "042-t3-approve-by-voice-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/042-t3-approve-by-voice-s6/A2/tier3.json"
+ },
+ "6da59514": {
+  "block": "042-t3-approve-by-voice-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/042-t3-approve-by-voice-s6/B/tier3.json"
+ },
+ "1f426bf9": {
+  "block": "044-t3-close-by-voice-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/044-t3-close-by-voice-s7/A1/tier3.json"
+ },
+ "24ef87e8": {
+  "block": "045-t3-two-claudes-names-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/045-t3-two-claudes-names-s1/A1/tier3.json"
+ },
+ "430be9d0": {
+  "block": "043-t3-ask-user-question-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/043-t3-ask-user-question-s2/A2/tier3.json"
+ },
+ "d4ff6cef": {
+  "block": "045-t3-two-claudes-names-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/045-t3-two-claudes-names-s1/A2/tier3.json"
+ },
+ "46b50d10": {
+  "block": "049-t3-approve-by-voice-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/049-t3-approve-by-voice-s1/B/tier3.json"
+ },
+ "ab1b0737": {
+  "block": "046-t3-deep-ask-investigate-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/046-t3-deep-ask-investigate-s6/B/tier3.json"
+ },
+ "24019f80": {
+  "block": "044-t3-close-by-voice-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/044-t3-close-by-voice-s7/A2/tier3.json"
+ },
+ "237a7391": {
+  "block": "047-t3-approve-chinese-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/047-t3-approve-chinese-s3/A2/tier3.json"
+ },
+ "caab4d2a": {
+  "block": "042-t3-approve-by-voice-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/042-t3-approve-by-voice-s6/A1/tier3.json"
+ },
+ "75af8e09": {
+  "block": "048-t3-finish-announce-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/048-t3-finish-announce-s1/A2/tier3.json"
+ },
+ "773a6ed5": {
+  "block": "047-t3-approve-chinese-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/047-t3-approve-chinese-s3/A1/tier3.json"
+ },
+ "b0cbba5c": {
+  "block": "043-t3-ask-user-question-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/043-t3-ask-user-question-s2/B/tier3.json"
+ },
+ "6c805dc8": {
+  "block": "046-t3-deep-ask-investigate-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/046-t3-deep-ask-investigate-s6/A1/tier3.json"
+ },
+ "720224ed": {
+  "block": "048-t3-finish-announce-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/048-t3-finish-announce-s1/A1/tier3.json"
+ },
+ "c67768d3": {
+  "block": "046-t3-deep-ask-investigate-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/046-t3-deep-ask-investigate-s6/A2/tier3.json"
+ },
+ "7b22b816": {
+  "block": "044-t3-close-by-voice-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/044-t3-close-by-voice-s7/B/tier3.json"
+ },
+ "4f3a2187": {
+  "block": "047-t3-approve-chinese-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/047-t3-approve-chinese-s3/B/tier3.json"
+ },
+ "7da12fa5": {
+  "block": "045-t3-two-claudes-names-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/045-t3-two-claudes-names-s1/B/tier3.json"
+ },
+ "e20cf792": {
+  "block": "049-t3-approve-by-voice-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/049-t3-approve-by-voice-s1/A1/tier3.json"
+ },
+ "43df48c3": {
+  "block": "052-t3-stop-queued-instruction-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/052-t3-stop-queued-instruction-s2/A2/tier3.json"
+ },
+ "430fd450": {
+  "block": "054-t3-two-claudes-names-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/054-t3-two-claudes-names-s8/A2/tier3.json"
+ },
+ "f5af84c3": {
+  "block": "060-t3-stop-cancels-held-task-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/060-t3-stop-cancels-held-task-s7/A1/tier3.json"
+ },
+ "4e7c7e74": {
+  "block": "063-t3-close-by-voice-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/063-t3-close-by-voice-s3/A1/tier3.json"
+ },
+ "b585de3a": {
+  "block": "062-t3-spawn-by-voice-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/062-t3-spawn-by-voice-s4/A1/tier3.json"
+ },
+ "bbb186b0": {
+  "block": "061-t3-finish-announce-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/061-t3-finish-announce-s4/A2/tier3.json"
+ },
+ "943001bd": {
+  "block": "053-t3-deep-ask-investigate-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/053-t3-deep-ask-investigate-s1/B/tier3.json"
+ },
+ "75116162": {
+  "block": "066-t3-stop-cancels-held-task-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/066-t3-stop-cancels-held-task-s3/A2/tier3.json"
+ },
+ "ec0e954b": {
+  "block": "055-t3-finish-announce-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/055-t3-finish-announce-s3/B/tier3.json"
+ },
+ "3ffb6c1f": {
+  "block": "057-t3-stop-queued-instruction-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/057-t3-stop-queued-instruction-s5/A2/tier3.json"
+ },
+ "131199f5": {
+  "block": "060-t3-stop-cancels-held-task-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/060-t3-stop-cancels-held-task-s7/A2/tier3.json"
+ },
+ "dd9d9928": {
+  "block": "062-t3-spawn-by-voice-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/062-t3-spawn-by-voice-s4/B/tier3.json"
+ },
+ "598ded8d": {
+  "block": "052-t3-stop-queued-instruction-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/052-t3-stop-queued-instruction-s2/B/tier3.json"
+ },
+ "133afc66": {
+  "block": "059-t3-stop-cancels-held-task-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/059-t3-stop-cancels-held-task-s5/A1/tier3.json"
+ },
+ "a5a15504": {
+  "block": "060-t3-stop-cancels-held-task-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/060-t3-stop-cancels-held-task-s7/B/tier3.json"
+ },
+ "c8bee6f9": {
+  "block": "064-t3-trust-prompt-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/064-t3-trust-prompt-s5/A2/tier3.json"
+ },
+ "88fe40d5": {
+  "block": "062-t3-spawn-by-voice-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/062-t3-spawn-by-voice-s4/A2/tier3.json"
+ },
+ "19d24095": {
+  "block": "056-t3-smoke-status-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/056-t3-smoke-status-s5/A2/tier3.json"
+ },
+ "3b625ad4": {
+  "block": "055-t3-finish-announce-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/055-t3-finish-announce-s3/A2/tier3.json"
+ },
+ "0bd5efe8": {
+  "block": "066-t3-stop-cancels-held-task-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/066-t3-stop-cancels-held-task-s3/A1/tier3.json"
+ },
+ "1ae8dfd0": {
+  "block": "050-t3-ask-user-question-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/050-t3-ask-user-question-s4/A1/tier3.json"
+ },
+ "c0cef994": {
+  "block": "058-t3-decline-delete-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/058-t3-decline-delete-s1/A2/tier3.json"
+ },
+ "c541a216": {
+  "block": "057-t3-stop-queued-instruction-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/057-t3-stop-queued-instruction-s5/B/tier3.json"
+ },
+ "28e23bc5": {
+  "block": "051-t3-deep-ask-investigate-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/051-t3-deep-ask-investigate-s4/A2/tier3.json"
+ },
+ "90a74e28": {
+  "block": "064-t3-trust-prompt-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/064-t3-trust-prompt-s5/A1/tier3.json"
+ },
+ "e04504a1": {
+  "block": "056-t3-smoke-status-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/056-t3-smoke-status-s5/A1/tier3.json"
+ },
+ "4ba727c3": {
+  "block": "063-t3-close-by-voice-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/063-t3-close-by-voice-s3/A2/tier3.json"
+ },
+ "40def6fe": {
+  "block": "053-t3-deep-ask-investigate-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/053-t3-deep-ask-investigate-s1/A2/tier3.json"
+ },
+ "454d6364": {
+  "block": "057-t3-stop-queued-instruction-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/057-t3-stop-queued-instruction-s5/A1/tier3.json"
+ },
+ "a155aa01": {
+  "block": "065-t3-ask-user-question-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/065-t3-ask-user-question-s1/A2/tier3.json"
+ },
+ "a92a951b": {
+  "block": "064-t3-trust-prompt-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/064-t3-trust-prompt-s5/B/tier3.json"
+ },
+ "5408ca36": {
+  "block": "066-t3-stop-cancels-held-task-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/066-t3-stop-cancels-held-task-s3/B/tier3.json"
+ },
+ "10855fb3": {
+  "block": "058-t3-decline-delete-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/058-t3-decline-delete-s1/B/tier3.json"
+ },
+ "52308017": {
+  "block": "051-t3-deep-ask-investigate-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/051-t3-deep-ask-investigate-s4/A1/tier3.json"
+ },
+ "6a53e8f2": {
+  "block": "063-t3-close-by-voice-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/063-t3-close-by-voice-s3/B/tier3.json"
+ },
+ "43a65e8e": {
+  "block": "059-t3-stop-cancels-held-task-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/059-t3-stop-cancels-held-task-s5/A2/tier3.json"
+ },
+ "dee67a3e": {
+  "block": "053-t3-deep-ask-investigate-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/053-t3-deep-ask-investigate-s1/A1/tier3.json"
+ },
+ "f7f05318": {
+  "block": "058-t3-decline-delete-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/058-t3-decline-delete-s1/A1/tier3.json"
+ },
+ "96b16b98": {
+  "block": "065-t3-ask-user-question-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/065-t3-ask-user-question-s1/A1/tier3.json"
+ },
+ "8c12918c": {
+  "block": "052-t3-stop-queued-instruction-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/052-t3-stop-queued-instruction-s2/A1/tier3.json"
+ },
+ "95371fff": {
+  "block": "061-t3-finish-announce-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/061-t3-finish-announce-s4/B/tier3.json"
+ },
+ "8dfa8c38": {
+  "block": "050-t3-ask-user-question-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/050-t3-ask-user-question-s4/B/tier3.json"
+ },
+ "cb718817": {
+  "block": "056-t3-smoke-status-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/056-t3-smoke-status-s5/B/tier3.json"
+ },
+ "9561b129": {
+  "block": "054-t3-two-claudes-names-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/054-t3-two-claudes-names-s8/A1/tier3.json"
+ },
+ "5a2f68fd": {
+  "block": "061-t3-finish-announce-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/061-t3-finish-announce-s4/A1/tier3.json"
+ },
+ "d76bc7fd": {
+  "block": "065-t3-ask-user-question-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/065-t3-ask-user-question-s1/B/tier3.json"
+ },
+ "786e059b": {
+  "block": "054-t3-two-claudes-names-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/054-t3-two-claudes-names-s8/B/tier3.json"
+ },
+ "a751a576": {
+  "block": "050-t3-ask-user-question-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/050-t3-ask-user-question-s4/A2/tier3.json"
+ },
+ "0389a32e": {
+  "block": "051-t3-deep-ask-investigate-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/051-t3-deep-ask-investigate-s4/B/tier3.json"
+ },
+ "6c7f3b4a": {
+  "block": "055-t3-finish-announce-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/055-t3-finish-announce-s3/A1/tier3.json"
+ },
+ "f2b9b81e": {
+  "block": "059-t3-stop-cancels-held-task-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/059-t3-stop-cancels-held-task-s5/B/tier3.json"
+ },
+ "5615c830": {
+  "block": "067-t3-approve-chinese-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/067-t3-approve-chinese-s7/A2/tier3.json"
+ },
+ "094261e9": {
+  "block": "073-t3-close-by-voice-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/073-t3-close-by-voice-s4/A1/tier3.json"
+ },
+ "c892320f": {
+  "block": "069-t3-finish-announce-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/069-t3-finish-announce-s2/A2/tier3.json"
+ },
+ "87d7b8cc": {
+  "block": "074-t3-approve-chinese-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/074-t3-approve-chinese-s4/A1/tier3.json"
+ },
+ "ade9d951": {
+  "block": "074-t3-approve-chinese-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/074-t3-approve-chinese-s4/A2/tier3.json"
+ },
+ "915d3113": {
+  "block": "073-t3-close-by-voice-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/073-t3-close-by-voice-s4/B/tier3.json"
+ },
+ "b1f7f423": {
+  "block": "070-t3-ask-user-question-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/070-t3-ask-user-question-s8/B/tier3.json"
+ },
+ "1ed78f50": {
+  "block": "069-t3-finish-announce-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/069-t3-finish-announce-s2/B/tier3.json"
+ },
+ "abe33498": {
+  "block": "070-t3-ask-user-question-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/070-t3-ask-user-question-s8/A2/tier3.json"
+ },
+ "ab18a809": {
+  "block": "071-t3-stop-queued-instruction-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/071-t3-stop-queued-instruction-s7/B/tier3.json"
+ },
+ "bd0fc8ee": {
+  "block": "071-t3-stop-queued-instruction-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/071-t3-stop-queued-instruction-s7/A1/tier3.json"
+ },
+ "1536ac56": {
+  "block": "068-t3-spawn-other-workspace-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/068-t3-spawn-other-workspace-s8/A1/tier3.json"
+ },
+ "4273bc90": {
+  "block": "072-t3-two-claudes-names-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/072-t3-two-claudes-names-s5/A1/tier3.json"
+ },
+ "27978c66": {
+  "block": "074-t3-approve-chinese-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/074-t3-approve-chinese-s4/B/tier3.json"
+ },
+ "e435c05f": {
+  "block": "072-t3-two-claudes-names-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/072-t3-two-claudes-names-s5/A2/tier3.json"
+ },
+ "2b3072cb": {
+  "block": "070-t3-ask-user-question-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/070-t3-ask-user-question-s8/A1/tier3.json"
+ },
+ "e8292b03": {
+  "block": "071-t3-stop-queued-instruction-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/071-t3-stop-queued-instruction-s7/A2/tier3.json"
+ },
+ "59a19758": {
+  "block": "067-t3-approve-chinese-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/067-t3-approve-chinese-s7/B/tier3.json"
+ },
+ "8cd981eb": {
+  "block": "072-t3-two-claudes-names-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/072-t3-two-claudes-names-s5/B/tier3.json"
+ },
+ "d152f735": {
+  "block": "069-t3-finish-announce-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/069-t3-finish-announce-s2/A1/tier3.json"
+ },
+ "2f6a30a2": {
+  "block": "068-t3-spawn-other-workspace-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/068-t3-spawn-other-workspace-s8/A2/tier3.json"
+ },
+ "7999eb51": {
+  "block": "073-t3-close-by-voice-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/073-t3-close-by-voice-s4/A2/tier3.json"
+ },
+ "5ad3e8ac": {
+  "block": "068-t3-spawn-other-workspace-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/068-t3-spawn-other-workspace-s8/B/tier3.json"
+ },
+ "881230f0": {
+  "block": "067-t3-approve-chinese-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/067-t3-approve-chinese-s7/A1/tier3.json"
+ },
+ "b2814084": {
+  "block": "078-t3-ask-user-question-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/078-t3-ask-user-question-s5/B/tier3.json"
+ },
+ "032d8f89": {
+  "block": "083-t3-stop-mid-task-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/083-t3-stop-mid-task-s4/B/tier3.json"
+ },
+ "5d1d6393": {
+  "block": "077-t3-smoke-status-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/077-t3-smoke-status-s6/B/tier3.json"
+ },
+ "f755397f": {
+  "block": "082-t3-defer-then-approve-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/082-t3-defer-then-approve-s8/A2/tier3.json"
+ },
+ "b65dd784": {
+  "block": "076-t3-defer-then-approve-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/076-t3-defer-then-approve-s2/A2/tier3.json"
+ },
+ "69a2a70b": {
+  "block": "078-t3-ask-user-question-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/078-t3-ask-user-question-s5/A2/tier3.json"
+ },
+ "02da51d9": {
+  "block": "084-t3-spawn-other-workspace-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/084-t3-spawn-other-workspace-s2/A2/tier3.json"
+ },
+ "7edd0290": {
+  "block": "075-t3-trust-prompt-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/075-t3-trust-prompt-s6/A1/tier3.json"
+ },
+ "4aa159b1": {
+  "block": "076-t3-defer-then-approve-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/076-t3-defer-then-approve-s2/A1/tier3.json"
+ },
+ "f8748132": {
+  "block": "077-t3-smoke-status-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/077-t3-smoke-status-s6/A2/tier3.json"
+ },
+ "59b9f220": {
+  "block": "081-t3-stop-mid-task-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/081-t3-stop-mid-task-s6/B/tier3.json"
+ },
+ "a8a4d161": {
+  "block": "080-t3-stop-mid-task-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/080-t3-stop-mid-task-s1/A1/tier3.json"
+ },
+ "42c0e8ea": {
+  "block": "081-t3-stop-mid-task-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/081-t3-stop-mid-task-s6/A2/tier3.json"
+ },
+ "ad75d140": {
+  "block": "076-t3-defer-then-approve-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/076-t3-defer-then-approve-s2/B/tier3.json"
+ },
+ "ad3bbabe": {
+  "block": "081-t3-stop-mid-task-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/081-t3-stop-mid-task-s6/A1/tier3.json"
+ },
+ "48760ec2": {
+  "block": "075-t3-trust-prompt-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/075-t3-trust-prompt-s6/A2/tier3.json"
+ },
+ "d3df837d": {
+  "block": "080-t3-stop-mid-task-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/080-t3-stop-mid-task-s1/B/tier3.json"
+ },
+ "9ab200ab": {
+  "block": "084-t3-spawn-other-workspace-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/084-t3-spawn-other-workspace-s2/B/tier3.json"
+ },
+ "7182ce10": {
+  "block": "082-t3-defer-then-approve-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/082-t3-defer-then-approve-s8/B/tier3.json"
+ },
+ "6b096045": {
+  "block": "083-t3-stop-mid-task-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/083-t3-stop-mid-task-s4/A1/tier3.json"
+ },
+ "da48a303": {
+  "block": "080-t3-stop-mid-task-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/080-t3-stop-mid-task-s1/A2/tier3.json"
+ },
+ "6b787608": {
+  "block": "082-t3-defer-then-approve-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/082-t3-defer-then-approve-s8/A1/tier3.json"
+ },
+ "f4146374": {
+  "block": "077-t3-smoke-status-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/077-t3-smoke-status-s6/A1/tier3.json"
+ },
+ "1a43489d": {
+  "block": "078-t3-ask-user-question-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/078-t3-ask-user-question-s5/A1/tier3.json"
+ },
+ "5a898b76": {
+  "block": "075-t3-trust-prompt-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/075-t3-trust-prompt-s6/B/tier3.json"
+ },
+ "95d1cc57": {
+  "block": "083-t3-stop-mid-task-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/083-t3-stop-mid-task-s4/A2/tier3.json"
+ },
+ "782b6766": {
+  "block": "079-t3-approve-by-voice-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/079-t3-approve-by-voice-s7/B/tier3.json"
+ },
+ "5835b8a5": {
+  "block": "085-t3-spawn-by-voice-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/085-t3-spawn-by-voice-s3/A1/tier3.json"
+ },
+ "9b0627e2": {
+  "block": "079-t3-approve-by-voice-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/079-t3-approve-by-voice-s7/A1/tier3.json"
+ },
+ "72c4cb1c": {
+  "block": "084-t3-spawn-other-workspace-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/084-t3-spawn-other-workspace-s2/A1/tier3.json"
+ },
+ "00dacca7": {
+  "block": "085-t3-spawn-by-voice-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/085-t3-spawn-by-voice-s3/A2/tier3.json"
+ },
+ "ed9c1835": {
+  "block": "079-t3-approve-by-voice-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/079-t3-approve-by-voice-s7/A2/tier3.json"
+ },
+ "f767b168": {
+  "block": "087-t3-stop-mid-task-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/087-t3-stop-mid-task-s2/A1/tier3.json"
+ },
+ "1ec9f5fd": {
+  "block": "088-t3-deep-ask-investigate-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/088-t3-deep-ask-investigate-s7/B/tier3.json"
+ },
+ "e839d6cd": {
+  "block": "088-t3-deep-ask-investigate-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/088-t3-deep-ask-investigate-s7/A1/tier3.json"
+ },
+ "e7aa0745": {
+  "block": "089-t3-approve-chinese-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/089-t3-approve-chinese-s5/B/tier3.json"
+ },
+ "25d3d3b7": {
+  "block": "093-t3-defer-then-approve-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/093-t3-defer-then-approve-s5/A1/tier3.json"
+ },
+ "4ab04c00": {
+  "block": "086-t3-smoke-status-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/086-t3-smoke-status-s7/B/tier3.json"
+ },
+ "7491bf5f": {
+  "block": "091-t3-defer-then-approve-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/091-t3-defer-then-approve-s7/A1/tier3.json"
+ },
+ "3dc63b74": {
+  "block": "087-t3-stop-mid-task-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/087-t3-stop-mid-task-s2/A2/tier3.json"
+ },
+ "86845c3a": {
+  "block": "090-t3-deep-ask-investigate-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/090-t3-deep-ask-investigate-s5/B/tier3.json"
+ },
+ "5ef60387": {
+  "block": "092-t3-spawn-other-workspace-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/092-t3-spawn-other-workspace-s6/B/tier3.json"
+ },
+ "45d73bc9": {
+  "block": "092-t3-spawn-other-workspace-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/092-t3-spawn-other-workspace-s6/A2/tier3.json"
+ },
+ "1ea6fd3f": {
+  "block": "089-t3-approve-chinese-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/089-t3-approve-chinese-s5/A2/tier3.json"
+ },
+ "59c7a138": {
+  "block": "094-t3-stop-cancels-held-task-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/094-t3-stop-cancels-held-task-s1/B/tier3.json"
+ },
+ "1ab83c30": {
+  "block": "091-t3-defer-then-approve-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/091-t3-defer-then-approve-s7/A2/tier3.json"
+ },
+ "6f50249d": {
+  "block": "090-t3-deep-ask-investigate-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/090-t3-deep-ask-investigate-s5/A2/tier3.json"
+ },
+ "bd43c11a": {
+  "block": "094-t3-stop-cancels-held-task-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/094-t3-stop-cancels-held-task-s1/A2/tier3.json"
+ },
+ "01b6799e": {
+  "block": "089-t3-approve-chinese-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/089-t3-approve-chinese-s5/A1/tier3.json"
+ },
+ "d7094cd2": {
+  "block": "086-t3-smoke-status-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/086-t3-smoke-status-s7/A1/tier3.json"
+ },
+ "ff5cb063": {
+  "block": "088-t3-deep-ask-investigate-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/088-t3-deep-ask-investigate-s7/A2/tier3.json"
+ },
+ "bbb61dce": {
+  "block": "094-t3-stop-cancels-held-task-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/094-t3-stop-cancels-held-task-s1/A1/tier3.json"
+ },
+ "b481b878": {
+  "block": "085-t3-spawn-by-voice-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/085-t3-spawn-by-voice-s3/B/tier3.json"
+ },
+ "c3820796": {
+  "block": "086-t3-smoke-status-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/086-t3-smoke-status-s7/A2/tier3.json"
+ },
+ "009e5eee": {
+  "block": "093-t3-defer-then-approve-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/093-t3-defer-then-approve-s5/A2/tier3.json"
+ },
+ "b85e5660": {
+  "block": "090-t3-deep-ask-investigate-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/090-t3-deep-ask-investigate-s5/A1/tier3.json"
+ },
+ "b8345ae0": {
+  "block": "092-t3-spawn-other-workspace-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/092-t3-spawn-other-workspace-s6/A1/tier3.json"
+ },
+ "306de800": {
+  "block": "091-t3-defer-then-approve-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/091-t3-defer-then-approve-s7/B/tier3.json"
+ },
+ "4e298dd2": {
+  "block": "087-t3-stop-mid-task-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/087-t3-stop-mid-task-s2/B/tier3.json"
+ },
+ "ae878c00": {
+  "block": "093-t3-defer-then-approve-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/093-t3-defer-then-approve-s5/B/tier3.json"
+ },
+ "c5c4a9ca": {
+  "block": "099-t3-stop-cancels-held-task-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/099-t3-stop-cancels-held-task-s8/B/tier3.json"
+ },
+ "daf720ab": {
+  "block": "099-t3-stop-cancels-held-task-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/099-t3-stop-cancels-held-task-s8/A2/tier3.json"
+ },
+ "45347a37": {
+  "block": "100-t3-stop-cancels-held-task-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/100-t3-stop-cancels-held-task-s4/A1/tier3.json"
+ },
+ "7fadc30b": {
+  "block": "101-t3-two-claudes-names-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/101-t3-two-claudes-names-s2/A1/tier3.json"
+ },
+ "0c796d0c": {
+  "block": "098-t3-trust-prompt-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/098-t3-trust-prompt-s1/B/tier3.json"
+ },
+ "3c51d765": {
+  "block": "097-t3-two-claudes-names-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/097-t3-two-claudes-names-s3/A1/tier3.json"
+ },
+ "dfcde09e": {
+  "block": "100-t3-stop-cancels-held-task-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/100-t3-stop-cancels-held-task-s4/A2/tier3.json"
+ },
+ "47b5f7fa": {
+  "block": "101-t3-two-claudes-names-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/101-t3-two-claudes-names-s2/B/tier3.json"
+ },
+ "ed1f5057": {
+  "block": "096-t3-spawn-by-voice-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/096-t3-spawn-by-voice-s2/A1/tier3.json"
+ },
+ "f236bda3": {
+  "block": "098-t3-trust-prompt-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/098-t3-trust-prompt-s1/A2/tier3.json"
+ },
+ "f3503de1": {
+  "block": "096-t3-spawn-by-voice-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/096-t3-spawn-by-voice-s2/B/tier3.json"
+ },
+ "7e9e8a7f": {
+  "block": "102-t3-decline-delete-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/102-t3-decline-delete-s6/B/tier3.json"
+ },
+ "2e3385f5": {
+  "block": "098-t3-trust-prompt-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/098-t3-trust-prompt-s1/A1/tier3.json"
+ },
+ "09106187": {
+  "block": "097-t3-two-claudes-names-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/097-t3-two-claudes-names-s3/B/tier3.json"
+ },
+ "63c86380": {
+  "block": "102-t3-decline-delete-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/102-t3-decline-delete-s6/A2/tier3.json"
+ },
+ "a5f3c3bd": {
+  "block": "096-t3-spawn-by-voice-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/096-t3-spawn-by-voice-s2/A2/tier3.json"
+ },
+ "b1683dc0": {
+  "block": "095-t3-two-claudes-names-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/095-t3-two-claudes-names-s7/A1/tier3.json"
+ },
+ "3ef7942c": {
+  "block": "095-t3-two-claudes-names-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/095-t3-two-claudes-names-s7/B/tier3.json"
+ },
+ "8c611f99": {
+  "block": "102-t3-decline-delete-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/102-t3-decline-delete-s6/A1/tier3.json"
+ },
+ "33d40eaa": {
+  "block": "097-t3-two-claudes-names-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/097-t3-two-claudes-names-s3/A2/tier3.json"
+ },
+ "596073f2": {
+  "block": "101-t3-two-claudes-names-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/101-t3-two-claudes-names-s2/A2/tier3.json"
+ },
+ "9e377411": {
+  "block": "100-t3-stop-cancels-held-task-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/100-t3-stop-cancels-held-task-s4/B/tier3.json"
+ },
+ "1abf91ce": {
+  "block": "095-t3-two-claudes-names-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/095-t3-two-claudes-names-s7/A2/tier3.json"
+ },
+ "ff0ba282": {
+  "block": "099-t3-stop-cancels-held-task-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/099-t3-stop-cancels-held-task-s8/A1/tier3.json"
+ },
+ "c04b9ae5": {
+  "block": "111-t3-spawn-by-voice-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/111-t3-spawn-by-voice-s8/A1/tier3.json"
+ },
+ "9074ec31": {
+  "block": "104-t3-two-claudes-names-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/104-t3-two-claudes-names-s6/A1/tier3.json"
+ },
+ "9ba0e485": {
+  "block": "105-t3-decline-delete-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/105-t3-decline-delete-s2/B/tier3.json"
+ },
+ "4aebdcfd": {
+  "block": "103-t3-approve-by-voice-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/103-t3-approve-by-voice-s2/B/tier3.json"
+ },
+ "973c9386": {
+  "block": "107-t3-finish-announce-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/107-t3-finish-announce-s5/A1/tier3.json"
+ },
+ "f648808d": {
+  "block": "112-t3-defer-then-approve-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/112-t3-defer-then-approve-s4/A2/tier3.json"
+ },
+ "3e747217": {
+  "block": "105-t3-decline-delete-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/105-t3-decline-delete-s2/A1/tier3.json"
+ },
+ "3ec3020c": {
+  "block": "104-t3-two-claudes-names-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/104-t3-two-claudes-names-s6/B/tier3.json"
+ },
+ "d9a8b67d": {
+  "block": "109-t3-smoke-status-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/109-t3-smoke-status-s1/A1/tier3.json"
+ },
+ "4a69f9ba": {
+  "block": "110-t3-stop-queued-instruction-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/110-t3-stop-queued-instruction-s1/B/tier3.json"
+ },
+ "26a92a2d": {
+  "block": "107-t3-finish-announce-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/107-t3-finish-announce-s5/A2/tier3.json"
+ },
+ "0d714b6d": {
+  "block": "108-t3-smoke-status-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/108-t3-smoke-status-s2/B/tier3.json"
+ },
+ "0716bd19": {
+  "block": "111-t3-spawn-by-voice-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/111-t3-spawn-by-voice-s8/B/tier3.json"
+ },
+ "7a29e46c": {
+  "block": "111-t3-spawn-by-voice-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/111-t3-spawn-by-voice-s8/A2/tier3.json"
+ },
+ "41f62dc5": {
+  "block": "106-t3-spawn-other-workspace-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/106-t3-spawn-other-workspace-s4/A1/tier3.json"
+ },
+ "2c7a800c": {
+  "block": "110-t3-stop-queued-instruction-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/110-t3-stop-queued-instruction-s1/A2/tier3.json"
+ },
+ "80648a1d": {
+  "block": "114-t3-close-by-voice-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/114-t3-close-by-voice-s5/A2/tier3.json"
+ },
+ "bebb22f8": {
+  "block": "108-t3-smoke-status-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/108-t3-smoke-status-s2/A1/tier3.json"
+ },
+ "b9855a13": {
+  "block": "107-t3-finish-announce-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/107-t3-finish-announce-s5/B/tier3.json"
+ },
+ "b0e852d8": {
+  "block": "114-t3-close-by-voice-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/114-t3-close-by-voice-s5/A1/tier3.json"
+ },
+ "9659e33f": {
+  "block": "106-t3-spawn-other-workspace-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/106-t3-spawn-other-workspace-s4/A2/tier3.json"
+ },
+ "a8860b9f": {
+  "block": "112-t3-defer-then-approve-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/112-t3-defer-then-approve-s4/B/tier3.json"
+ },
+ "cf3fe46f": {
+  "block": "109-t3-smoke-status-s1",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/109-t3-smoke-status-s1/B/tier3.json"
+ },
+ "8b051a49": {
+  "block": "103-t3-approve-by-voice-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/103-t3-approve-by-voice-s2/A1/tier3.json"
+ },
+ "0e630311": {
+  "block": "106-t3-spawn-other-workspace-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/106-t3-spawn-other-workspace-s4/B/tier3.json"
+ },
+ "ad09a5d9": {
+  "block": "114-t3-close-by-voice-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/114-t3-close-by-voice-s5/B/tier3.json"
+ },
+ "36ef62f0": {
+  "block": "112-t3-defer-then-approve-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/112-t3-defer-then-approve-s4/A1/tier3.json"
+ },
+ "4de7eab9": {
+  "block": "105-t3-decline-delete-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/105-t3-decline-delete-s2/A2/tier3.json"
+ },
+ "d9c3ae6b": {
+  "block": "104-t3-two-claudes-names-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/104-t3-two-claudes-names-s6/A2/tier3.json"
+ },
+ "17c751ad": {
+  "block": "108-t3-smoke-status-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/108-t3-smoke-status-s2/A2/tier3.json"
+ },
+ "e43ba514": {
+  "block": "109-t3-smoke-status-s1",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/109-t3-smoke-status-s1/A2/tier3.json"
+ },
+ "ddf802fe": {
+  "block": "103-t3-approve-by-voice-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/103-t3-approve-by-voice-s2/A2/tier3.json"
+ },
+ "e197941e": {
+  "block": "110-t3-stop-queued-instruction-s1",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/110-t3-stop-queued-instruction-s1/A1/tier3.json"
+ },
+ "e30793a3": {
+  "block": "119-t3-stop-queued-instruction-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/119-t3-stop-queued-instruction-s3/B/tier3.json"
+ },
+ "fa178e21": {
+  "block": "115-t3-approve-by-voice-s4",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/115-t3-approve-by-voice-s4/A2/tier3.json"
+ },
+ "3e38b081": {
+  "block": "116-t3-ask-user-question-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/116-t3-ask-user-question-s3/A2/tier3.json"
+ },
+ "40de96cf": {
+  "block": "118-t3-smoke-status-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/118-t3-smoke-status-s8/B/tier3.json"
+ },
+ "8f1ba53e": {
+  "block": "123-t3-approve-chinese-s2",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/123-t3-approve-chinese-s2/A1/tier3.json"
+ },
+ "a6d16b0a": {
+  "block": "125-t3-ask-user-question-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/125-t3-ask-user-question-s6/A2/tier3.json"
+ },
+ "596aad1e": {
+  "block": "126-t3-spawn-by-voice-s5",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/126-t3-spawn-by-voice-s5/A2/tier3.json"
+ },
+ "605f6adc": {
+  "block": "117-t3-stop-mid-task-s7",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/117-t3-stop-mid-task-s7/A1/tier3.json"
+ },
+ "3dcfa16a": {
+  "block": "126-t3-spawn-by-voice-s5",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/126-t3-spawn-by-voice-s5/B/tier3.json"
+ },
+ "434181e2": {
+  "block": "113-t3-defer-then-approve-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/113-t3-defer-then-approve-s6/A1/tier3.json"
+ },
+ "0f58b615": {
+  "block": "116-t3-ask-user-question-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/116-t3-ask-user-question-s3/B/tier3.json"
+ },
+ "c1bc5f46": {
+  "block": "127-t3-stop-mid-task-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/127-t3-stop-mid-task-s8/A1/tier3.json"
+ },
+ "69140378": {
+  "block": "124-t3-close-by-voice-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/124-t3-close-by-voice-s8/A2/tier3.json"
+ },
+ "c12e99f6": {
+  "block": "117-t3-stop-mid-task-s7",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/117-t3-stop-mid-task-s7/A2/tier3.json"
+ },
+ "707c9470": {
+  "block": "125-t3-ask-user-question-s6",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/125-t3-ask-user-question-s6/A1/tier3.json"
+ },
+ "8014b92e": {
+  "block": "121-t3-smoke-status-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/121-t3-smoke-status-s3/A1/tier3.json"
+ },
+ "09b03314": {
+  "block": "118-t3-smoke-status-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/118-t3-smoke-status-s8/A1/tier3.json"
+ },
+ "aa1cdfbf": {
+  "block": "124-t3-close-by-voice-s8",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/124-t3-close-by-voice-s8/A1/tier3.json"
+ },
+ "7a48a3de": {
+  "block": "126-t3-spawn-by-voice-s5",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/126-t3-spawn-by-voice-s5/A1/tier3.json"
+ },
+ "0f602d1b": {
+  "block": "118-t3-smoke-status-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/118-t3-smoke-status-s8/A2/tier3.json"
+ },
+ "788b4880": {
+  "block": "115-t3-approve-by-voice-s4",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/115-t3-approve-by-voice-s4/A1/tier3.json"
+ },
+ "6562585d": {
+  "block": "123-t3-approve-chinese-s2",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/123-t3-approve-chinese-s2/B/tier3.json"
+ },
+ "476d66ba": {
+  "block": "127-t3-stop-mid-task-s8",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/127-t3-stop-mid-task-s8/A2/tier3.json"
+ },
+ "e2071f52": {
+  "block": "120-t3-decline-delete-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/120-t3-decline-delete-s3/B/tier3.json"
+ },
+ "2a8c9210": {
+  "block": "115-t3-approve-by-voice-s4",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/115-t3-approve-by-voice-s4/B/tier3.json"
+ },
+ "446aa4ad": {
+  "block": "120-t3-decline-delete-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/120-t3-decline-delete-s3/A1/tier3.json"
+ },
+ "8436fe28": {
+  "block": "120-t3-decline-delete-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/120-t3-decline-delete-s3/A2/tier3.json"
+ },
+ "989538ac": {
+  "block": "125-t3-ask-user-question-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/125-t3-ask-user-question-s6/B/tier3.json"
+ },
+ "8a648347": {
+  "block": "116-t3-ask-user-question-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/116-t3-ask-user-question-s3/A1/tier3.json"
+ },
+ "c36741d1": {
+  "block": "121-t3-smoke-status-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/121-t3-smoke-status-s3/B/tier3.json"
+ },
+ "a15c74aa": {
+  "block": "122-t3-trust-prompt-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/122-t3-trust-prompt-s3/A2/tier3.json"
+ },
+ "d3122cb3": {
+  "block": "123-t3-approve-chinese-s2",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/123-t3-approve-chinese-s2/A2/tier3.json"
+ },
+ "3457d2cc": {
+  "block": "121-t3-smoke-status-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/121-t3-smoke-status-s3/A2/tier3.json"
+ },
+ "bc31659b": {
+  "block": "119-t3-stop-queued-instruction-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/119-t3-stop-queued-instruction-s3/A1/tier3.json"
+ },
+ "787c9206": {
+  "block": "127-t3-stop-mid-task-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/127-t3-stop-mid-task-s8/B/tier3.json"
+ },
+ "a0cbca46": {
+  "block": "113-t3-defer-then-approve-s6",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/113-t3-defer-then-approve-s6/B/tier3.json"
+ },
+ "45966055": {
+  "block": "124-t3-close-by-voice-s8",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/124-t3-close-by-voice-s8/B/tier3.json"
+ },
+ "43199b42": {
+  "block": "117-t3-stop-mid-task-s7",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/117-t3-stop-mid-task-s7/B/tier3.json"
+ },
+ "1ccecd8a": {
+  "block": "122-t3-trust-prompt-s3",
+  "arm": "B",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/122-t3-trust-prompt-s3/B/tier3.json"
+ },
+ "70ee634e": {
+  "block": "113-t3-defer-then-approve-s6",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/113-t3-defer-then-approve-s6/A2/tier3.json"
+ },
+ "9ad4eebd": {
+  "block": "122-t3-trust-prompt-s3",
+  "arm": "A1",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/122-t3-trust-prompt-s3/A1/tier3.json"
+ },
+ "1a1e57a3": {
+  "block": "119-t3-stop-queued-instruction-s3",
+  "arm": "A2",
+  "src": "/private/tmp/claude-501/s/316723289911/scratchpad/study/main/out/119-t3-stop-queued-instruction-s3/A2/tier3.json"
+ }
+}
