@@ -107,7 +107,8 @@ fades into its fold. With Reduce Motion, boxes change place without sliding.
 | iPad card | Full size, no zoom. It grows to the graph's height and the page scrolls; wider than the card, it scrolls sideways. For All in a large project, use full screen. |
 | Pan, pinch, Fit | Any direction, from the scale that fits (at most 1) up to 2. **Fit** shows everything. |
 | Open task | Pushes `FactoryTaskView` inside the window. Back returns to the same place, scale and highlight. |
-| Live update, iPad rotation | The scale stays. One box keeps its place on the screen: the highlighted one, else the one nearest the middle that is still drawn. If no box is left, the opening view. |
+| Live update | The scale stays. One box keeps its place on the screen: the highlighted one, else the one nearest the middle that is still drawn. If no box is left, the opening view. |
+| iPad rotation | The window closes for now (a later change): the split view has a style per orientation, so a rotation makes the detail anew. |
 | Voice | It goes on. The window has no voice capsule; close it to mute. |
 | Computer not reachable | The graph stays, with "Can't reach Work Mac. This graph may be out of date." |
 | Project gone | The window closes; the board says so, as today. |
