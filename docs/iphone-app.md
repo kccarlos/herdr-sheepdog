@@ -390,9 +390,14 @@ Mac panel.
   **Stop** and **Attach**. If the coordinator goes away while the window is
   open, the window shows the project's status and a button back to its page.
 - **Factory settings.** Tap **Settings** on a project's page (running,
-  stopped or finished) to review its settings and per-role models. Every
-  change is proposed to the daemon and read back as a confirmation ask
-  (**Save** or **Keep current**), never applied directly. When you propose a
+  stopped or finished). The page shows the few settings that matter most,
+  each with what it does under its name, then the models for each role.
+  **More settings** has the rest, and its closed **Engine** fold the
+  factory's own timers and retries, which you rarely need. A setting you
+  changed says so, with its default and **Back to the default**. (A sheepdog
+  too old to explain its settings shows a shorter list under their old names,
+  with the rest under **All settings**.) Every change is read back to you
+  first (**Save** or **Keep current**), never applied directly. When you propose a
   model list, the daemon checks that the role can launch each CLI and that
   it is installed and signed in (and keeps reviewers distinct from the
   worker when it starts them).
