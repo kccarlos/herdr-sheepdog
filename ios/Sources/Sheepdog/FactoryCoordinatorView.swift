@@ -4,6 +4,7 @@ import SwiftUI
 /// What the agent window needs to be a project's page.
 struct FactoryCoordinatorPage {
     /// Words not sent yet. They outlive the terminal, which a new coordinator replaces.
+    @MainActor @Observable
     final class Draft { var text = "" }
 
     let window: FactoryCoordinatorWindow

@@ -186,7 +186,13 @@ private struct AgentWindowContent: View, Equatable {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openAgentWindow) private var openWindow
-    @State private var prompt: String
+    @State private var ownDraft = FactoryCoordinatorPage.Draft()
+    /// A project's words are its page's, so a reply that comes after this view is gone still clears them.
+    private var draft: FactoryCoordinatorPage.Draft { coordinatorPage?.draft ?? ownDraft }
+    private var prompt: String {
+        get { draft.text }
+        nonmutating set { draft.text = newValue }
+    }
     @State private var showsMoreKeys = false
     @State private var action: AgentWindowAction?
     @State private var confirmTakeover = false
@@ -204,7 +210,6 @@ private struct AgentWindowContent: View, Equatable {
         self.model = model
         self.inputs = inputs
         self.coordinatorPage = coordinatorPage
-        _prompt = State(initialValue: coordinatorPage?.draft.text ?? "")
         let paneID = agent.paneID
         _box = State(initialValue: LazyWindow { AgentWindowController(paneID: paneID, computer: computer) })
     }
@@ -294,7 +299,6 @@ private struct AgentWindowContent: View, Equatable {
             window.onActivity = pane?.onInteract
         }
         .onDisappear { window.detach() }
-        .onChange(of: prompt) { coordinatorPage?.draft.text = prompt }
         .sheet(item: $browser) { tab in
             BrowserSheet(
                 target: BrowserTarget(
@@ -529,7 +533,7 @@ private struct AgentWindowContent: View, Equatable {
                     .accessibilityIdentifier("agentScreen.typingHint")
             } else {
                 TerminalComposer(
-                    text: $prompt,
+                    text: Bindable(draft).text,
                     placeholder: state.phase == .observing ? "Take over to type" : (coordinator?.promptPlaceholder ?? "Ask \(name)…"),
                     enabled: window.canOperate,
                     sending: window.sending,
