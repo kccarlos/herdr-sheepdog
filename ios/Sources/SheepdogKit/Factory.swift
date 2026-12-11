@@ -498,7 +498,6 @@ extension DaemonClient {
         return try await factoryReply(Reply.self, request: req, what: "the start checks").results
     }
     public func resumeFactory(folder: String, goal: String) async throws { try await startFactory(folder: folder, goal: goal) }
-    public func sayFactory(projectID: String, text: String) async throws { try await factoryPost("/api/factory/projects/\(factoryPathSegment(projectID))/say", ["text": text]) }
     public func stopFactory(projectID: String) async throws { try await factoryPost("/api/factory/projects/stop", ["project": projectID]) }
 
     private func factoryPathSegment(_ id: String) -> String {

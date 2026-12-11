@@ -342,11 +342,11 @@ final class FactoryPR10ViewFixTests: XCTestCase {
 
     func testRunningProjectGoalChangeReloadsGraphWithoutFactoryChangedEvent() async throws {
         let stateV1 = #"""
-        {"agents":[],"questions":[],"factory":[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":1},"folder":"~/code/notes","coordinator_pane":"coord-1"}],
+        {"agents":[],"questions":[],"factory":[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":1},"folder":"~/code/notes"}],
          "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}
         """#
         let stateV2 = #"""
-        {"agents":[],"questions":[],"factory":[{"id":"proj-1","name":"notes","goal":"Add keyboard shortcuts","state":"running","counts":{"working":1},"folder":"~/code/notes","coordinator_pane":"coord-1"}],
+        {"agents":[],"questions":[],"factory":[{"id":"proj-1","name":"notes","goal":"Add keyboard shortcuts","state":"running","counts":{"working":1},"folder":"~/code/notes"}],
          "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}
         """#
         PR10FixStub.graphJSON = #"{"protocol":1,"project":"proj-1","folder":"~/code/notes","tasks":[{"ref":"T1","title":"feat: search","stage":"working","after":[],"dependents":[],"layer":0,"rounds":0,"steps":[{"name":"implementing","state":"now"}]}]}"#

@@ -331,7 +331,7 @@ struct FactorySettingsView: View {
         if let ask {
             let pending = pendingAction(for: ask)
             let phase = answerPhase(for: pending.id, computerName: name)
-            let hint = "Waiting for your answer. The same question is under asks for you,"
+            let hint = "Waiting for your answer. The same question is under questions for you,"
                 + " on your phone and by voice."
             ApprovalCardView(
                 card: .init(pending: pending, phase: phase),
