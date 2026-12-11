@@ -49,7 +49,7 @@ type evalCall struct {
 	denied         bool // refused: it still shows intent, but did nothing
 }
 
-var evalVerb = regexp.MustCompile(`factory (plan apply|ask|answer|settings propose)\b([^\n]*)`)
+var evalVerb = regexp.MustCompile(`factory (plan apply|ask|answer|settings propose)\b([^\n;&|]*)`)
 
 // evalFailure says why a turn fails its case, or "". calls are the whole run's;
 // those from index from on are the turn's.
@@ -157,6 +157,9 @@ func TestGreetingFailure(t *testing.T) {
 }
 
 func TestCoordinatorEvalFailure(t *testing.T) {
+	if n := len(evalVerb.FindAllString("factory ask x && factory plan apply p.json", -1)); n != 2 {
+		t.Errorf("evalVerb found %d commands in one line, want 2", n)
+	}
 	t.Parallel()
 	ask, plan := evalCall{verb: askVerb}, evalCall{verb: planVerb}
 	card := evalCase{card: true}
