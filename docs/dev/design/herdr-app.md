@@ -53,7 +53,8 @@ herdr-app's updates (T: ours is still 0.1.10). Building it gave the new look and
 4. **The project appears; pressing it shows its coordinator**, which takes over and asks to start. The person presses **Answer…** or types *start*.
 
 **A typed start must close the start card.** Today it stays open until the project ends (C). Change in the engine: when the first plan is applied, open `gate` questions without a task close, with "work has started" in the log.
-It is not recorded as the owner's answer, and applying a plan needs no proof today, so no rail moves.
+Any other question without a task asked before the plan closes too, so the log keeps each one's text.
+They are cancelled, never answered, and applying a plan needs no proof today, so no rail moves.
 
 ## 4. The screens
 
@@ -124,7 +125,7 @@ On a Mac with Sheepdog.app: nothing but the debug page, for sheepdog's developer
 | PR | Lines | Its test, and what it catches |
 |---|---|---|
 | 1 `fix(panel): say where to answer a factory question` | ~60 | no answer is sent, by button or key. Fails today |
-| 2 `fix(factory): close the start question when work starts` | ~30 | the first plan closes it, unanswered; a task's question stays open |
+| 2 `fix(factory): close the start question when work starts` | ~30 | the first plan cancels it, never answers it; a task's question stays open |
 | 3 `feat(mac): answer a factory question in Sheepdog.app` | ~230 | the question comes from the daemon, not the link; a closed one sends nothing; a removed Mac stays removed |
 | 4 `feat(factory): choose models at the first start` (`--set`) | ~50 | refused once the project exists, else it is a way round Save |
 | 5 `feat(panel): welcome, set up with an agent, no browser` | ~270 | always on this Mac; never an agent the factory cannot use |

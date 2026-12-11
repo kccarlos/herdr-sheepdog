@@ -92,7 +92,7 @@ greetings in the eval never reached the owner.
 
 | Case | Engine, as it is | Result |
 |---|---|---|
-| The owner says start in the terminal | Words are enough: the coordinator runs `plan apply` | It plans. The card stays open until tapped: nothing cancels a card without a task before the project finishes (`asks.go:520`, `engine.go:877`). Accepted. |
+| The owner says start in the terminal | Words are enough: the coordinator runs `plan apply` | It plans. The card stays open until tapped: nothing cancels a card without a task before the project finishes (`asks.go:520`, `engine.go:877`). To change: the first plan will cancel it ([herdr-app.md](herdr-app.md#3-the-first-ten-minutes)). |
 | The owner tells the voice "tell notes to start" | An "owner said" wake. Line 4 of `coordinator.md` (a wake never answers an ask) still holds: the words start the work, the card stays. | It plans |
 | The owner tells the voice "start the factory" | Taken before any agent sees it (`supervisor/factory.go:338`): it resumes stopped projects. PR 5 adds one sentence to "No stopped factory project to start.": "If one is waiting to start, answer its Start question." | Nothing starts; they are told how |
 | The owner taps Start | An ordinary `gate` card: push, app and voice as for any other; the answer wakes the coordinator (`flow/asks.go:118`) | It plans. `decision` would not do: that kind goes to the coordinator, not the owner (`flow/asks.go:107`). |
@@ -293,5 +293,5 @@ Files: `view.go` and `asks.go` are in `internal/factory`, `server.go` in `intern
 | Failed check and its fix | `POST …/projects/check`, `server.go:578` | yes |
 | Start, in the sheet | `POST …/projects/start`, `server.go:579` | yes |
 | The greeting in the terminal | the coordinator's own words, prompted | PR 5 |
-| The card: Start, Not yet | `GET /api/factory/asks`, an ordinary `gate` ask | yes; opened by PR 5. Left open after a spoken start, it keeps the status line amber: accepted |
+| The card: Start, Not yet | `GET /api/factory/asks`, an ordinary `gate` ask | yes; opened by PR 5. Left open after a spoken start, it keeps the status line amber, until the first plan cancels it ([herdr-app.md](herdr-app.md#3-the-first-ten-minutes), not built yet) |
 | The setting's card: Save, Keep current | `ProposeSetting`'s ask, `settings.go:62` | yes; from the coordinator PR 6 |
