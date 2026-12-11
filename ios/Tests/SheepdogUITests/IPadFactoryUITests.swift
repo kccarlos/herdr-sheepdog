@@ -42,7 +42,9 @@ final class IPadFactoryUITests: XCTestCase {
         try? upright.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name)-\(suffix).png"))
     }
 
-    private static let sampleGraph = #"""
+    private static let sampleGraph = graph.replacingOccurrences(of: "2026-11-25T11:26:00Z", with: Date(timeIntervalSinceNow: -370).ISO8601Format())
+        .replacingOccurrences(of: "2026-11-25T11:01:00Z", with: Date(timeIntervalSinceNow: -1090).ISO8601Format())
+    private static let graph = #"""
     {"protocol":1,"project":"proj-1","folder":"~/code/notes","tasks":[
       {"ref":"T1","title":"Notes page","stage":"done","after":[],"dependents":["T4","T7"],"layer":0,"rounds":0,"steps":[{"name":"planned","state":"done"},{"name":"merged","state":"done"}]},
       {"ref":"T6","title":"Storage","stage":"done","after":[],"dependents":["T8"],"layer":0,"rounds":0,"steps":[{"name":"planned","state":"done"},{"name":"split","state":"ended","text":"ended without merging"}]},
@@ -58,7 +60,7 @@ final class IPadFactoryUITests: XCTestCase {
 
     func testSidebarListsFactoryProjectsOpensBoardWithGraphAndNavigatesToTask() throws {
         let heads = #"""
-        [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"},
+        [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes","coordinator_pane":"coord-1"},
          {"id":"proj-2","name":"photos","goal":"Faster thumbnails","state":"stopped","counts":{"done":2,"queued":4},"folder":"~/code/photos"},
          {"id":"proj-3","name":"recipes","goal":"Import recipes","state":"finished","counts":{"done":8},"folder":"~/code/recipes"}]
         """#
@@ -84,6 +86,7 @@ final class IPadFactoryUITests: XCTestCase {
 
         tapWhenTappable(notesRow, "notes in iPad sidebar")
         XCTAssertTrue(notesRow.isSelected)
+        tapWhenTappable(app.buttons["factoryProject.openBoard"].firstMatch, "Board")
 
         let board = element(app, "factoryProject.board")
         let graph = element(app, "factoryProject.graph")
@@ -149,7 +152,7 @@ final class IPadFactoryUITests: XCTestCase {
         tapWhenTappable(visibleT8, "task T8 on board")
         XCTAssertTrue(taskView.waitForExistence(timeout: 10))
         tapWhenTappable(notesRow, "selected notes project in sidebar")
-        XCTAssertTrue(board.waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "agentScreen.terminal").waitForExistence(timeout: 10))
         XCTAssertTrue(
             taskView.waitForNonExistence(timeout: 5),
             "re-selecting the project in the sidebar pops pushed detail views"
