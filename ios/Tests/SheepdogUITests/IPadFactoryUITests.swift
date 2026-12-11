@@ -89,7 +89,8 @@ final class IPadFactoryUITests: XCTestCase {
         let graph = element(app, "factoryProject.graph")
         XCTAssertTrue(board.waitForExistence(timeout: 15))
         XCTAssertTrue(graph.waitForExistence(timeout: 10))
-        XCTAssertEqual(graph.label, "task graph: 7 tasks in 3 layers")
+        // Not done (the default): T1, T4 and T9 are done and fold into one box; T6 stays because T8 waits for it.
+        XCTAssertEqual(graph.label, "Task graph, 4 tasks shown, 3 folded")
 
         let taskT8 = element(app, "factoryProject.task.T8")
         XCTAssertTrue(taskT8.exists)
@@ -99,14 +100,10 @@ final class IPadFactoryUITests: XCTestCase {
         let nodeT7 = element(app, "factoryProject.graph.node.T7")
         let nodeT10 = element(app, "factoryProject.graph.node.T10")
         XCTAssertEqual(nodeT7.label, "T7, Search, working, after T1 and T4")
-        XCTAssertEqual(element(app, "factoryProject.graph.node.T6").label, "T6, Storage, split")
+        XCTAssertEqual(element(app, "factoryProject.graph.node.T6").label, "T6, Storage, split, before T8")
+        XCTAssertEqual(element(app, "factoryProject.graph.node.fold:done").label, "3 done tasks, folded, before T7 and T10")
+        XCTAssertTrue(app.segmentedControls["factoryProject.graph.filter"].exists, "the filter is a control of three choices")
         XCTAssertEqual(nodeT10.label, "T10, Import, waiting on you, after T4")
-        XCTAssertTrue(
-            element(app, "factoryProject.graph.layer.0").exists
-                && element(app, "factoryProject.graph.layer.1").exists
-                && element(app, "factoryProject.graph.layer.2").exists,
-            "graph groups nodes into per-layer containers for layer-by-layer VoiceOver order"
-        )
         XCTAssertLessThanOrEqual(
             nodeT7.frame.maxX, graph.frame.maxX - 1,
             "third layer node T7 fits inside the graph card without right-edge clipping"
@@ -117,9 +114,20 @@ final class IPadFactoryUITests: XCTestCase {
         )
         shot("13b-board-graph")
 
+        // T9 (dropped, nothing waits for it) is folded in Not done; All draws it.
+        XCTAssertFalse(element(app, "factoryProject.graph.node.T9").exists)
+        tapWhenTappable(app.segmentedControls["factoryProject.graph.filter"].buttons["All"], "All in the graph filter")
+        _ = waitUntil { graph.label == "Task graph, 7 tasks shown" }
+        XCTAssertEqual(graph.label, "Task graph, 7 tasks shown")
         let droppedNode = element(app, "factoryProject.graph.node.T9")
         XCTAssertEqual(droppedNode.label, "T9, Export to PDF, dropped")
+        // A touch highlights first; the bar offers Open task, and a second tap on the box opens it too.
         tapWhenTappable(droppedNode, "T9 node in graph")
+        XCTAssertTrue(element(app, "factoryProject.graph.bar").waitForExistence(timeout: 5))
+        // The bar is at the bottom of the card, below the fold here.
+        let openTask = revealAboveCapsule(app, scrollToVisible(app, element(app, "factoryProject.graph.open")))
+        shot("graph-bar")
+        tapWhenTappable(openTask, "Open task in the graph bar")
         let taskView = element(app, "factoryTask.view")
         XCTAssertTrue(taskView.waitForExistence(timeout: 10))
         XCTAssertTrue(element(app, "factoryTask.lastDecision").exists)
@@ -128,6 +136,7 @@ final class IPadFactoryUITests: XCTestCase {
 
         // Tap a dropped task in Done to push FactoryTaskView, verify its toolbar Back button pops cleanly,
         // and verify re-tapping the selected project in the sidebar also pops back to the board.
+        scrollToTop(app)
         let doneFold = revealAboveCapsule(app, scrollToVisible(app, app.buttons["factoryProject.doneFold"].firstMatch))
         tapWhenTappable(doneFold, "Done fold on board")
         let taskT9 = revealAboveCapsule(app, scrollToVisible(app, element(app, "factoryProject.task.T9")))
@@ -200,7 +209,7 @@ final class IPadFactoryUITests: XCTestCase {
         tapWhenTappable(homeSidebar, "Home Mac photos in sidebar")
         let homeGraph = element(app, "factoryProject.graph")
         XCTAssertTrue(homeGraph.waitForExistence(timeout: 15))
-        XCTAssertEqual(homeGraph.label, "task graph: 2 tasks in 2 layers")
+        XCTAssertEqual(homeGraph.label, "Task graph, 2 tasks shown", "one done task is drawn as itself, not folded")
         XCTAssertEqual(element(app, "computer.sidebarVoiceMarker.fixture-1").label, "Voice is on Work Mac")
 
         continueAfterFailure = true
@@ -284,7 +293,10 @@ final class IPadFactoryUITests: XCTestCase {
         XCTAssertTrue(notesRow.waitForExistence(timeout: 15))
         tapWhenTappable(notesRow, "notes at AX5")
         let graph = scrollToVisible(app, element(app, "factoryProject.graph"))
-        XCTAssertEqual(graph.label, "task graph: 7 tasks in 3 layers")
+        XCTAssertEqual(graph.label, "Task graph, 4 tasks shown, 3 folded")
+        // At the largest text the filter is a menu, not three segments.
+        XCTAssertFalse(app.segmentedControls["factoryProject.graph.filter"].exists)
+        XCTAssertTrue(element(app, "factoryProject.graph.filter").exists)
         let doneFold = app.buttons["factoryProject.doneFold"].firstMatch
         XCTAssertTrue(doneFold.exists)
         XCTAssertLessThanOrEqual(
@@ -295,8 +307,73 @@ final class IPadFactoryUITests: XCTestCase {
             abs(doneFold.frame.minX - graph.frame.minX), 8,
             "at AX5 the graph aligns with the full-width task column"
         )
-        XCTAssertTrue(scrollToVisible(app, element(app, "factoryProject.graph.node.T7")).exists)
+        let t7 = revealAboveCapsule(app, scrollToVisible(app, element(app, "factoryProject.graph.node.T7")))
         shot("13b-board-graph-ax5")
+        tapWhenTappable(t7, "T7 at AX5")
+        shot("graph-highlight-ax5")
+        let openTask = revealAboveCapsule(app, scrollToVisible(app, element(app, "factoryProject.graph.open")))
+        shot("graph-bar-ax5")
+        tapWhenTappable(openTask, "Open task at AX5")
+        XCTAssertTrue(element(app, "factoryTask.view").waitForExistence(timeout: 10))
+    }
+
+    /// Filter, fold, highlight and second tap (design sections 2 to 4) on the sample graph.
+    func testGraphFilterFoldTapAndSecondTapOpen() throws {
+        let heads = #"""
+        [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running",
+          "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"}]
+        """#
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads))
+        stub.factoryGraphs["proj-1"] = Self.sampleGraph
+        let host = try stub.start()
+        defer { stub.stop() }
+
+        let app = launch(computers: "Work Mac=\(host)")
+        tapWhenTappable(element(app, "sidebar.factory.proj-1"), "notes in iPad sidebar")
+        let graph = element(app, "factoryProject.graph")
+        XCTAssertTrue(graph.waitForExistence(timeout: 15))
+        let filter = app.segmentedControls["factoryProject.graph.filter"]
+        XCTAssertTrue(filter.buttons["Not done"].isSelected, "Not done is the default")
+        XCTAssertEqual(graph.label, "Task graph, 4 tasks shown, 3 folded")
+        shot("graph-not-done")
+
+        // F7: tapping the done fold moves the filter to All, and nothing is folded.
+        let fold = element(app, "factoryProject.graph.node.fold:done")
+        XCTAssertTrue(fold.waitForExistence(timeout: 5))
+        tapWhenTappable(fold, "the done fold")
+        _ = waitUntil { graph.label == "Task graph, 7 tasks shown" }
+        XCTAssertTrue(filter.buttons["All"].isSelected)
+        XCTAssertEqual(graph.label, "Task graph, 7 tasks shown")
+        XCTAssertFalse(fold.exists)
+        shot("graph-all")
+
+        // The filter is kept on the device: Working folds the done tasks again.
+        tapWhenTappable(filter.buttons["Working"], "Working in the graph filter")
+        _ = waitUntil { graph.label == "Task graph, 4 tasks shown, 3 folded" }
+        XCTAssertEqual(graph.label, "Task graph, 4 tasks shown, 3 folded")
+        shot("graph-working")
+
+        // A touch highlights and shows the bar; a second tap on the same box opens the task.
+        XCTAssertFalse(element(app, "factoryProject.graph.bar").exists)
+        tapWhenTappable(element(app, "factoryProject.graph.node.T7"), "T7 in the graph")
+        let bar = element(app, "factoryProject.graph.bar")
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        XCTAssertTrue(bar.label.contains("T7"), bar.label)
+        shot("graph-highlight")
+        // A tap on the background, left of T7 and above the fold, ends it.
+        let origin = graph.frame, node = element(app, "factoryProject.graph.node.T7").frame
+        graph.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: (node.minX - origin.minX) / 2, dy: node.midY - origin.minY)).tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
+        tapWhenTappable(element(app, "factoryProject.graph.node.T7"), "T7 in the graph")
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        XCTAssertFalse(element(app, "factoryTask.view").exists, "the first tap does not open the task")
+        // A change of filter ends the highlight (F10).
+        tapWhenTappable(filter.buttons["All"], "All in the graph filter")
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
+        tapWhenTappable(element(app, "factoryProject.graph.node.T7"), "T7 in the graph")
+        tapWhenTappable(element(app, "factoryProject.graph.node.T7"), "T7 again")
+        XCTAssertTrue(element(app, "factoryTask.view").waitForExistence(timeout: 10))
     }
 
     private static let skipEdgeWrappedGraph = #"""
@@ -318,32 +395,41 @@ final class IPadFactoryUITests: XCTestCase {
         let host = try stub.start()
         defer { stub.stop() }
 
-        let app = launch(computers: "Work Mac=\(host)")
+        // All, so the done task stays a box with its lines (Not done would draw no line into it).
+        let app = launch(computers: "Work Mac=\(host)", extra: ["-factoryGraphFilter", "all"])
         let notesRow = element(app, "sidebar.factory.proj-1")
         XCTAssertTrue(notesRow.waitForExistence(timeout: 15))
         tapWhenTappable(notesRow, "notes in iPad sidebar")
 
         let graph = element(app, "factoryProject.graph")
         XCTAssertTrue(graph.waitForExistence(timeout: 15))
-        XCTAssertEqual(graph.label, "task graph: 3 tasks in 3 layers")
+        XCTAssertEqual(graph.label, "Task graph, 3 tasks shown")
 
+        // Three columns are 132 pt boxes and 44 pt gaps, 516 pt with the card's padding. This iPad's
+        // card is narrower (472 pt in landscape beside the list), so it scrolls sideways to the last.
         func assertNodesFit(_ context: String) {
             let t1 = element(app, "factoryProject.graph.node.T1")
             let t2 = element(app, "factoryProject.graph.node.T2")
             let t3 = element(app, "factoryProject.graph.node.T3")
             XCTAssertTrue(t1.waitForExistence(timeout: 10), context)
             XCTAssertTrue(t2.exists && t3.exists, context)
-            XCTAssertGreaterThan(
-                t1.frame.height, t3.frame.height + 6,
-                "\(context): wrapped 'needs your approval' node must grow taller than single-line 'done' node"
-            )
+            XCTAssertEqual(t1.frame.height, t3.frame.height, accuracy: 1, "\(context): the tallest box sets the height of all")
+            XCTAssertEqual(t1.frame.width, t3.frame.width, accuracy: 1, "\(context): boxes are one width")
+            XCTAssertGreaterThanOrEqual(t1.frame.width, 131, "\(context): boxes are 132 pt")
             for (name, node) in [("T1", t1), ("T2", t2), ("T3", t3)] {
                 XCTAssertGreaterThanOrEqual(node.frame.minY, graph.frame.minY, "\(context): \(name) inside graph top")
                 XCTAssertLessThanOrEqual(node.frame.maxY, graph.frame.maxY - 4, "\(context): \(name) inside graph bottom")
-                XCTAssertLessThanOrEqual(node.frame.maxX, graph.frame.maxX, "\(context): \(name) inside graph right")
             }
             XCTAssertLessThan(t1.frame.maxX, t2.frame.minX, "\(context): T1 left of T2")
             XCTAssertLessThan(t2.frame.maxX, t3.frame.minX, "\(context): T2 left of T3")
+            let row = graph.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: 0, dy: t1.frame.midY - graph.frame.minY))
+            if t3.frame.maxX > graph.frame.maxX {
+                row.withOffset(CGVector(dx: graph.frame.width * 0.85, dy: 0))
+                    .press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: graph.frame.width * 0.15, dy: 0)))
+            }
+            _ = waitUntil { t3.frame.maxX <= graph.frame.maxX }
+            XCTAssertLessThanOrEqual(t3.frame.maxX, graph.frame.maxX, "\(context): T3 scrolls inside graph right")
         }
 
         assertNodesFit("landscape")
@@ -384,7 +470,7 @@ final class IPadFactoryUITests: XCTestCase {
 
         let app = launch(
             computers: "Work Mac=\(host)",
-            extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+            extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-factoryGraphFilter", "all"]
         )
         let notesRow = element(app, "sidebar.factory.proj-1")
         XCTAssertTrue(notesRow.waitForExistence(timeout: 15))
@@ -393,7 +479,7 @@ final class IPadFactoryUITests: XCTestCase {
         // Keep the landscape sidebar visible so 4 AX5 columns (4 × 250 pt + gaps > detail width)
         // genuinely exercise horizontal scrolling inside the graph card rather than fitting unclipped.
         let graph = scrollToVisible(app, element(app, "factoryProject.graph"))
-        XCTAssertEqual(graph.label, "task graph: 4 tasks in 4 layers")
+        XCTAssertEqual(graph.label, "Task graph, 4 tasks shown")
         let t1 = revealAboveCapsule(app, scrollToVisible(app, element(app, "factoryProject.graph.node.T1")))
         let t2 = element(app, "factoryProject.graph.node.T2")
         let t3 = element(app, "factoryProject.graph.node.T3")
@@ -407,14 +493,10 @@ final class IPadFactoryUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(node.frame.minY, graph.frame.minY, "AX5: \(name) inside graph top")
             XCTAssertLessThanOrEqual(node.frame.maxY, graph.frame.maxY - 4, "AX5: \(name) inside graph bottom")
         }
-        XCTAssertGreaterThan(
-            t1Height, t3Height + 20,
-            "AX5: wrapped 'needs your approval' node must grow taller than single-line 'done' node"
-        )
-        XCTAssertGreaterThan(
-            t2Height, t3Height + 20,
-            "AX5: wrapped 'waiting on others' node must grow taller than single-line 'done' node"
-        )
+        XCTAssertEqual(t1Height, t3Height, accuracy: 1, "AX5: the tallest box (wrapped 'needs your approval') sets the height of all")
+        XCTAssertEqual(t2Height, t3Height, accuracy: 1, "AX5: the tallest box sets the height of all")
+        XCTAssertGreaterThan(t1.frame.width, 132, "AX5: boxes grow with the text")
+        XCTAssertLessThanOrEqual(t1.frame.width, 250, "AX5: boxes stop at 250 pt")
         XCTAssertGreaterThan(
             t4.frame.maxX, graph.frame.maxX - 1,
             "AX5: 4-layer graph beside landscape sidebar must overflow horizontally instead of shrinking nodes"
@@ -427,6 +509,7 @@ final class IPadFactoryUITests: XCTestCase {
         for _ in 0 ..< 3 where !(t4.isTappable && t4.frame.maxX <= graph.frame.maxX) {
             dragFrom.press(forDuration: 0.05, thenDragTo: dragTo)
         }
+        _ = waitUntil { t4.isTappable && t4.frame.maxX <= graph.frame.maxX }
         XCTAssertTrue(t4.isTappable, "AX5: T4 becomes tappable after scrolling graph horizontally")
         XCTAssertLessThanOrEqual(t4.frame.maxX, graph.frame.maxX, "AX5: T4 scrolls inside graph right edge")
         XCTAssertGreaterThanOrEqual(t4.frame.minY, graph.frame.minY, "AX5: T4 inside graph top")

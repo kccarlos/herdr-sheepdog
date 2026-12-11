@@ -93,8 +93,8 @@ fades into its fold. With Reduce Motion, boxes change place without sliding.
   strong; the rest is dimmed, except a box that needs you. A bar shows its ref,
   title and state, with **Open task**. A second tap on the box opens it too. Tap
   the background to end it.
-- A pointer highlights on hover and a click opens at once. Keyboard focus
-  highlights and Return opens. VoiceOver opens at once.
+- A pointer highlights on hover and a click opens at once. With Full Keyboard
+  Access on, keyboard focus highlights and Return opens. VoiceOver opens at once.
 
 ## 5. The full-screen window
 
