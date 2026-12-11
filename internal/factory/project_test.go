@@ -625,6 +625,51 @@ func TestCoordinatorGreetsUntilThePlan(t *testing.T) {
 	}
 }
 
+// TestNewGoalBeforeThePlanReachesTheCoordinator: a live coordinator that waits
+// for the owner's start hears of a new goal, only of the newest one, and a
+// stopped project hears of it in its next coordinator's prompt instead.
+func TestNewGoalBeforeThePlanReachesTheCoordinator(t *testing.T) {
+	t.Parallel()
+	h := newProjectHarness(t, "Goal one")
+	h.pass() // J7
+	coord := h.state().Project.RunID
+	h.setCoordWorking(coord)
+	start := func(goal string) {
+		t.Helper()
+		if err := h.eng.Start(h.repo, goal, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start("Goal two")
+	h.coordIdleWithStatus(coord, "idle")
+	if sends := sendsTo(t, h.srv.Requests(), coord); len(sends) != 1 || !strings.Contains(sends[0], "owner gave a new goal") || !strings.Contains(sends[0], "Goal two") {
+		t.Fatalf("waiting coordinator got %q, want the new goal", sends)
+	}
+	h.completeWakeTurn(coord)
+	h.coordIdleWithStatus(coord, "idle")
+	if p := h.state().Project; p.NewGoal || len(p.Wakes)+len(p.CoordWakesInFlight) != 0 || p.RunID != coord {
+		t.Fatalf("new goal not settled by the reply: %+v", p)
+	}
+
+	h.setCoordWorking(coord)
+	start("Goal three")
+	if err := h.eng.Stop(h.id); err != nil {
+		t.Fatal(err)
+	}
+	start("Goal four") // the wake held for goal three must not outlive it
+	if p := h.state().Project; len(p.Wakes) != 1 || !strings.Contains(p.Wakes[0].Facts, "Goal four") {
+		t.Fatalf("held wakes after stop and start = %+v, want goal four's", p.Wakes)
+	}
+	if err := h.eng.Stop(h.id); err != nil {
+		t.Fatal(err)
+	}
+	h.edit(func(s *flow.State) { s.Project.Wakes = nil })
+	start("Goal five")
+	if p := h.state().Project; p.NewGoal || len(p.Wakes) != 0 {
+		t.Fatalf("stopped project with nothing held = %+v, want the goal in its next prompt only", p)
+	}
+}
+
 // TestJ4KeepsNewGoalWhileTasksOpenUntilPlanApplied verifies that giving a new
 // goal while tasks are still open keeps NewGoal until a new task is added, so
 // J4 never finishes the project when the old tasks end.

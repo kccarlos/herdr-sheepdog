@@ -17,7 +17,7 @@ public struct FactoryNewProjectForm: Equatable, Sendable {
 
     public static let notGitText = "This folder is not a git repository. Pick another folder, or make it one."
     public static let goalHint = "What you want built, in your own words. The coordinator turns it into tasks."
-    public static let startedMessage = "Started. The coordinator is planning the tasks."
+    public static let startedMessage = "Started. The coordinator asks you before it plans."
     public static let firstProjectIntro =
         "A project is one folder with a git repository and one goal. The coordinator plans the tasks, "
         + "workers build them, reviewers check them, and you are asked only for decisions."

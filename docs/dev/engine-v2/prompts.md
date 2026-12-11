@@ -170,6 +170,7 @@ Each is embedded Markdown. `{…}` is filled by the engine from records, never b
 
 The templates in use are `internal/factory/coordinator.md` (followed by `greeting.md` until a plan is applied), `worker.md`, `reviewer_cmd.md` (Claude and `agy`) and `reviewer.md` (Codex transitional, pending its S-REV-2 spike): these texts, one rule per line, already include `ask`, `answer`, `report ask`, and `ask --kind override` (only `show` is not built yet). Where the drafts below and the code differ, the code wins:
 
+- The coordinator does not wait for "go" after a question: only an explicit "wait" holds what the owner named (`coordinator.md` line 3).
 - A worker that needs a decision mid-task runs `report ask`; before its first commit, if the task needs no change, its check already passes, or it needs an owner choice, it reports `report ready --nothing-to-change --why` and the coordinator answers with `send-back` or `close`.
 - The reviewer runs in the task's worktree, not a scratch copy (design.md O10), one plain command per check, and a verdict from a changed worktree is thrown away. `minor:` lines are allowed beside `major:`.
 - Only the placeholders the engine fills are used: `{folder} {goal} {sheepdog}`; `{id} {title} {brief} {not_doing} {outcomes} {ready_cmd} {worktree} {branch}`; `{proofs} {rejections} {diff} {kind} {head} {round} {code} {findings_path}`. There is no `{facts}` yet: the coordinator's facts arrive with each wake.

@@ -64,5 +64,5 @@ func TestFactoryVoiceControlFinishedAndLiveStates(t *testing.T) {
 	expect(strings.Contains(res3.Spoken, "stopped-one") && !strings.Contains(res3.Spoken, "fin-") && !strings.Contains(res3.Spoken, "Could not") && stStop.Project.Started && stIdle.Project.Finished, "voice start = %q stopped=%v fin=%v", res3.Spoken, stStop.Project.Started, stIdle.Project.Finished)
 	h.clock.Advance(time.Second)
 	res4 := h.say("start the factory")
-	expect(res4.Spoken == "No stopped factory project to start. If one is waiting to start, answer its question.", "voice start with none stopped = %q", res4.Spoken)
+	expect(res4.Spoken == "No stopped factory project to start. If one is waiting to start, answer its Start question.", "voice start with none stopped = %q", res4.Spoken)
 }

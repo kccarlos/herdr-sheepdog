@@ -141,11 +141,12 @@ final class FactoryProjectBoardTests: XCTestCase {
         XCTAssertEqual(running.alertFix, "Fix: sign in to claude at this Mac")
         XCTAssertTrue(running.isEmptyTasks)
         XCTAssertEqual(running.emptyTasksHeading, "no tasks yet")
-        XCTAssertEqual(running.emptyTasksDetail, "The coordinator has not planned this project yet.")
+        XCTAssertEqual(running.emptyTasksDetail, "The coordinator plans when you say start.")
 
         let stopped = FactoryProjectBoard(head: try head(state: .stopped, coordinatorPane: nil), tasks: [])
         XCTAssertTrue(!stopped.canStop && stopped.canResume)
         XCTAssertEqual(stopped.resumeAccessibilityLabel, "Resume this project")
+        XCTAssertEqual(stopped.emptyTasksDetail, "The coordinator has not planned this project yet.")
         XCTAssertEqual(stopped.barNote, "Stopped. No agent is running. Resume goes on with the same goal.")
 
         let finLive = FactoryProjectBoard(head: try head(state: .finished, coordinatorPane: nil), tasks: [], live: true)

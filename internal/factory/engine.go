@@ -301,7 +301,7 @@ func (e *Engine) StartSet(folder, goal string, set map[string]string) error {
 	if goal != s.Project.Goal {
 		s.Project.GoalGen++
 	}
-	requeueNewGoal := s.Project.Goal != "" && goal != s.Project.Goal && len(s.Tasks) > 0
+	requeueNewGoal := s.Project.Goal != "" && goal != s.Project.Goal && (len(s.Tasks) > 0 || s.Project.RunID != "" || flow.HasNewGoalWake(s.Project.Wakes))
 	if requeueNewGoal {
 		s.Project.NewGoal, s.Project.NewGoalTasks = true, len(s.Tasks)
 	}

@@ -100,7 +100,9 @@ public struct FactoryProjectBoard {
 
     public var isEmptyTasks: Bool { activeGroups.isEmpty && doneTasks.isEmpty }
     public var emptyTasksHeading: String { "no tasks yet" }
-    public var emptyTasksDetail: String { "The coordinator has not planned this project yet." }
+    public var emptyTasksDetail: String {
+        head.state == .running ? "The coordinator plans when you say start." : "The coordinator has not planned this project yet."
+    }
     public static func loadingMessage(projectName: String, computerName: String) -> String { "Loading \(projectName) from \(computerName)…" }
     public static func loadFailure(projectName: String, computerName: String, error: Error, linkUsable: Bool = true) -> (heading: String, detail: String, retryLabel: String) {
         ("Can't load \(projectName). Trying again.", "\(RequestFailure(error, linkUsable: linkUsable, name: computerName).message) The rest of the app still works.", "Try again")
