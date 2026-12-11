@@ -92,13 +92,13 @@ greetings in the eval never reached the owner.
 
 | Case | Engine, as it is | Result |
 |---|---|---|
-| The owner says start in the terminal | Words are enough: the coordinator runs `plan apply` | It plans. The card stays open until tapped: nothing cancels a card without a task before the project finishes (`asks.go:520`, `engine.go:877`). Accepted. |
-| The owner tells the voice "tell notes to start" | An "owner said" wake. Line 4 of `coordinator.md` (a wake never answers an ask) still holds: the words start the work, the card stays. | It plans |
+| The owner says start in the terminal | Words are enough: the coordinator runs `plan apply` | It plans. The first plan cancels every open `gate` card without a task (`cancelStartAsksLocked`, `report.go`): cancelled, never answered, each logged with its question, since the engine cannot tell the Start card from another one asked before the plan. A task's card stays open. |
+| The owner tells the voice "tell notes to start" | An "owner said" wake. Line 4 of `coordinator.md` (a wake never answers an ask) still holds: the words start the work, and the first plan cancels the card as above. | It plans |
 | The owner tells the voice "start the factory" | Taken before any agent sees it (`supervisor/factory.go:338`): it resumes stopped projects. PR 5 adds one sentence to "No stopped factory project to start.": "If one is waiting to start, answer its Start question." | Nothing starts; they are told how |
 | The owner taps Start | An ordinary `gate` card: push, app and voice as for any other; the answer wakes the coordinator (`flow/asks.go:118`) | It plans. `decision` would not do: that kind goes to the coordinator, not the owner (`flow/asks.go:107`). |
 | No reply, or they walked away (CLI, voice, phone) | The card waits. The hourly heartbeat only says "No plan applied yet. Goal: …" (`wake.go:192`); its words do not push, and stay | **It waits, however long.** Each heartbeat costs a short turn. |
 | It waits, idle | J9 stops a coordinator only if a delivered wake gets no turn (`project.go:136`); the greeting is not a wake | Not stopped |
-| It crashes or restarts before the plan | J7, within J6's caps; no tasks, so the same prompt again. **The conversation is lost**; accepted for now. | It greets again; a Start not yet planned must be said again, and there may be two cards |
+| It crashes or restarts before the plan | J7, within J6's caps; no tasks, so the same prompt again. **The conversation is lost**; accepted for now. | It greets again; a Start not yet planned must be said again, and there may be two cards, which the first plan both cancels |
 | Signed out, out of quota, disk full, stuck at a prompt | J5, J7's wait, J3, J10, as today | Cause and fix on the Board, or the amber line |
 | A start check fails | Not started, as today (`engine.go:267`) | The fix, in the sheet |
 
