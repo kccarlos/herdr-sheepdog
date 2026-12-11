@@ -19,6 +19,12 @@ final class FactoryNewProjectUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 15), .completed, message)
     }
 
+    /// With the keyboard up the form scrolls from above the goal field (`revealInForm`).
+    private func revealBelowGoal(_ app: XCUIApplication, _ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        revealInForm(app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch, element,
+                     avoiding: app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch, file: file, line: line)
+    }
+
     private static let failingChecks = #"{"results":[{"name":"git version","status":"ok","detail":"git version 2.47.1"},{"name":"start codex","status":"fail","detail":"codex is not signed in","fix":"run: codex login"},{"name":"start agy","status":"fail","detail":"agy is not signed in","fix":"run agy without arguments and sign in"},{"name":"base protection","status":"warn","detail":"main has no branch protection"}]}"#
     private static let passingChecks = #"{"results":[{"name":"git version","status":"ok","detail":"git version 2.47.1"},{"name":"base protection","status":"warn","detail":"main has no branch protection"}]}"#
 
@@ -90,19 +96,19 @@ final class FactoryNewProjectUITests: XCTestCase {
         // 4. Check again says when nobody answers, and clears what is fixed; a check that fails at Start
         //    comes back the same way.
         stub.checkHandler = { _ in (500, "{}") }
-        tapWhenTappable(scrollToVisible(app, app.buttons["Check again"].firstMatch), "Check again (no answer)")
+        tapWhenTappable(revealBelowGoal(app, app.buttons["Check again"].firstMatch), "Check again (no answer)")
         let noAnswer = app.staticTexts["Can't run the start checks: sheepdog did not answer in time. Check that sheepdog is running, then check again."].firstMatch
         XCTAssertTrue(noAnswer.waitForExistence(timeout: 10))
         XCTAssertTrue(signedOut.exists && !startBtn.isEnabled, "the known failures stay")
         stub.checkHandler = { _ in (200, Self.passingChecks) }
-        tapWhenTappable(scrollToVisible(app, app.buttons["Check again"].firstMatch), "Check again (passing)")
+        tapWhenTappable(revealBelowGoal(app, app.buttons["Check again"].firstMatch), "Check again (passing)")
         waitUntilOn(startBtn, "passing checks turn Start on")
         XCTAssertFalse(signedOut.exists || noAnswer.exists)
 
         stub.startHandler = { _ in
             (400, #"{"error":"not starting; fix these first","results":[{"name":"start codex","status":"fail","detail":"codex is not signed in","fix":"run: codex login"}]}"#)
         }
-        tapWhenTappable(scrollToVisible(app, startBtn), "Start (refused by a check)")
+        tapWhenTappable(revealBelowGoal(app, startBtn), "Start (refused by a check)")
         XCTAssertTrue(signedOut.waitForExistence(timeout: 10))
         XCTAssertFalse(startBtn.isEnabled)
         XCTAssertTrue(stub.startBodies().contains { $0.contains("~/code/notes") && $0.contains("A notes page with search") })
@@ -114,10 +120,10 @@ final class FactoryNewProjectUITests: XCTestCase {
             stub?.emitFactoryChanged(project: "proj-notes")
             return (200, #"{"ok":true,"device_id":"dev-1"}"#)
         }
-        tapWhenTappable(scrollToVisible(app, app.buttons["Check again"].firstMatch), "Check again (fixed)")
+        tapWhenTappable(revealBelowGoal(app, app.buttons["Check again"].firstMatch), "Check again (fixed)")
         waitUntilOn(startBtn, "a fixed check turns Start on")
 
-        tapWhenTappable(scrollToVisible(app, startBtn), "Start project (passing)")
+        tapWhenTappable(revealBelowGoal(app, startBtn), "Start project (passing)")
         let terminal = app.descendants(matching: .any)["agentScreen.terminal"].firstMatch
         XCTAssertTrue(terminal.waitForExistence(timeout: 15), "Start lands in the coordinator's terminal")
         let greets = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS 'what I understood'"), object: terminal)

@@ -245,6 +245,31 @@ extension XCTestCase {
         return element
     }
 
+    /// Drags the upper part of `form` up until `element` can be tapped, as a person scrolls a form
+    /// with the keyboard up. The drag never starts on `field`: on an iPhone 13 a drag that starts on
+    /// a focused multi-line field (where `swipeUp` starts) does not move the form. Fails as soon as
+    /// a drag leaves `element` where it was, instead of dragging on.
+    @discardableResult
+    func revealInForm(_ form: XCUIElement, _ element: XCUIElement, avoiding field: XCUIElement, maxDrags: Int = 6, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        for _ in 0 ..< maxDrags {
+            if element.exists, element.isTappable { return element }
+            let before = element.exists ? element.frame.minY : nil
+            var from = form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            if field.exists, field.frame.insetBy(dx: 0, dy: -15).contains(from.screenPoint) {
+                from = form.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: form.frame.width / 2, dy: field.frame.maxY + 30 - form.frame.minY))
+            }
+            from.press(forDuration: 0.05, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)),
+                       withVelocity: .slow, thenHoldForDuration: 0.1)
+            if let before, element.exists, abs(element.frame.minY - before) < 1 {
+                XCTFail("the form did not move: \(element) stays at y \(before)", file: file, line: line)
+                return element
+            }
+        }
+        XCTAssertTrue(element.exists && element.isTappable, "\(element) is not on screen", file: file, line: line)
+        return element
+    }
+
     /// Swipes down until the top of the list shows, for a test that scrolled
     /// past what it needs next.
     func scrollToTop(_ app: XCUIApplication, maxSwipes: Int = 6) {
