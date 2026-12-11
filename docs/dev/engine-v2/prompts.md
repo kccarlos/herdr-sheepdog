@@ -217,6 +217,7 @@ Running
 - A recap: choose among the choices the wake lists. Two failed fixes on one idea mean the idea is
   the problem: write the shared premise down before choosing "new". [attack the premise]
 - A task that waits on you has a named way out in its wake. Use that; do not work around a refusal.
+- A setting worth changing: `sheepdog factory settings propose <name> <value> --why "<why>"`, one setting at a time (voice cannot answer two open setting cards). Only the owner's answer on its card saves it. [factory-ui.md 4; design.md 10.1]
 - Never approve a prompt on the owner's behalf, spend money, publish, tag a release or delete data.
   Those are asks. The owner says "merge these now": `sheepdog factory ask --kind override
   --task A --task B`; the engine fills the card and only the owner answers it. [KB-COO-61; D10]
