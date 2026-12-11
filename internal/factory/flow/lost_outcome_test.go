@@ -9,8 +9,9 @@ import (
 // TestLostGitHubOutcomeIsNeverADeadEnd: a daemon restart (an update) can
 // cut a re-run, a dispatch or a branch update after its intent was saved
 // ("asked") and before its outcome was. Merges retry (N42 test above);
-// these three are never sent twice, and the task must still move on: tell
-// the worker, wake the coordinator, or count a failed try.
+// a re-run and a dispatch are never sent twice, and a branch update is
+// sent again only after a failed try (pinned to H). The task must still
+// move on: tell the worker, wake the coordinator, or count a failed try.
 func TestLostGitHubOutcomeIsNeverADeadEnd(t *testing.T) {
 	grace := time.Duration(DefaultSettings().ChecksGraceMinutes) * time.Minute
 	asked := func(k string) func(*In) {
@@ -23,6 +24,7 @@ func TestLostGitHubOutcomeIsNeverADeadEnd(t *testing.T) {
 	}{
 		{"re-run", "N33", with(func(in *In) {
 			in.Facts.PR.Checks, in.Facts.PR.Failed = ChecksRed, []Failure{{Run: "42", Job: "100"}}
+			in.Settings.FlakeReruns = 2 // budget left: only the asked act stops a second re-run
 			in.Now = now.Add(grace)
 		}, asked("rerun_ci@42@100@c1")), []string{"tell_worker_ci@42@c1"}},
 		{"dispatch", "N35", with(func(in *In) {
