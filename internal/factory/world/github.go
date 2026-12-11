@@ -304,6 +304,7 @@ func (g *Git) PRSnapshot(ctx context.Context, repoDir, branch string, number int
 		p.Checks = flow.Rollup(v.StatusCheckRollup, false)
 		return p, nil, nil
 	}
+	rollupOnly := false
 	if checksDenied && p.Head != "" {
 		if v.StatusCheckRollup, err = g.fetchCheckRuns(ctx, repoDir, repo, p.Head); ghPermissionDenied(err) {
 			// A fine-grained token cannot be given Checks at all; the
@@ -312,7 +313,7 @@ func (g *Git) PRSnapshot(ctx context.Context, repoDir, branch string, number int
 			// re-run of one job).
 			var state string
 			if state, err = g.rollupState(ctx, repoDir, repo, p.Head); err == nil && state != "" {
-				v.StatusCheckRollup = []flow.Check{{Kind: "StatusContext", Context: "checks rollup", State: state}}
+				v.StatusCheckRollup, rollupOnly = []flow.Check{{Kind: "StatusContext", Context: flow.RollupOnlyCheck, State: state}}, true
 			}
 		}
 		if err != nil {
@@ -335,9 +336,9 @@ func (g *Git) PRSnapshot(ctx context.Context, repoDir, branch string, number int
 		}
 	}
 	checks := flow.LatestChecks(all)
-	wfPending, failedRuns := false, map[string]bool{}
+	wfPending, ranOK, failedRuns := false, false, map[string]bool{}
 	if p.Head != "" { // H's own workflow runs: an unfinished one waits, and only a failed one is re-run
-		if wfPending, failedRuns, err = g.headRuns(ctx, repoDir, repo, p.Head); err != nil {
+		if wfPending, ranOK, failedRuns, err = g.headRuns(ctx, repoDir, repo, p.Head); err != nil {
 			if snapshotInterrupted(err) {
 				return p, nil, err
 			}
@@ -347,6 +348,9 @@ func (g *Git) PRSnapshot(ctx context.Context, repoDir, branch string, number int
 			}
 		}
 		warns = append(warns, err)
+	}
+	if rollupOnly && !ranOK && flow.Rollup(checks, false) == flow.ChecksGreen {
+		checks = nil // the state alone says SUCCESS for skipped-only checks too: green needs a run that succeeded
 	}
 	p.Checks = flow.Rollup(checks, wfPending)
 	p.Failed, p.Running = flow.FailingRuns(all, p.Checks, repo, failedRuns)
@@ -538,10 +542,10 @@ func (g *Git) checkRunStop(ctx context.Context, dir, repo string, id int64) (str
 }
 
 // headRuns reads head's workflow runs: whether one is unfinished (seen
-// even if a later page fails) and the ids of those completed with a
-// failure or a cancel, the only runs N33/N34 may re-run.
-func (g *Git) headRuns(ctx context.Context, dir, repo, head string) (bool, map[string]bool, error) {
-	pending, failed := false, map[string]bool{}
+// even if a later page fails), whether one succeeded, and the ids of those
+// completed with a failure or a cancel, the only runs N33/N34 may re-run.
+func (g *Git) headRuns(ctx context.Context, dir, repo, head string) (bool, bool, map[string]bool, error) {
+	pending, ok, failed := false, false, map[string]bool{}
 	err := g.ghPages(ctx, dir, "repos/"+repo+"/actions/runs?head_sha="+head, 100, func(raw []byte) (int, error) {
 		var resp struct {
 			WorkflowRuns []struct {
@@ -552,12 +556,12 @@ func (g *Git) headRuns(ctx context.Context, dir, repo, head string) (bool, map[s
 		err := json.Unmarshal(raw, &resp)
 		for _, r := range resp.WorkflowRuns {
 			done := strings.EqualFold(r.Status, "completed")
-			pending = pending || !done
+			pending, ok = pending || !done, ok || done && strings.EqualFold(r.Conclusion, "success")
 			failed[fmt.Sprint(r.ID)] = done && slices.Contains([]string{"failure", "cancelled", "timed_out"}, strings.ToLower(r.Conclusion))
 		}
 		return len(resp.WorkflowRuns), err
 	})
-	return pending, failed, err
+	return pending, ok, failed, err
 }
 
 // BaseRun is the push workflow runs result on the base branch's head commit.

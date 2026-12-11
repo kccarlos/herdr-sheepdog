@@ -61,7 +61,9 @@ api\ *)
   */actions/runs*branch=*) [ -f "$D/base_outage" ] && { echo "HTTP 502: Bad Gateway" >&2; exit 1; }; failif base_runs; cat "$D/base-runs$sfx.json" 2>/dev/null || echo '{"workflow_runs":[]}' ;;
   */actions/runs*) failif workflow_runs; cat "$D/workflow-runs$sfx.json" 2>/dev/null || echo '{"total_count":0,"workflow_runs":[]}' ;;
   */compare/*) failif compare; cat "$D/compare.json" 2>/dev/null || echo '{"behind_by":0}' ;;
-  graphql) [ -f "$D/rollup.json" ] && { cat "$D/rollup.json"; exit 0; }; echo "gh: Resource not accessible by personal access token" >&2; exit 1 ;;
+  graphql) h=; for a in "$@"; do case "$a" in head=*) h=${a#head=} ;; esac; done
+    [ -n "$h" ] && [ -f "$D/rollup-$h.json" ] && { cat "$D/rollup-$h.json"; exit 0; }
+    echo "gh: Resource not accessible by personal access token" >&2; exit 1 ;;
   *) echo "unexpected gh api $2" >&2; exit 2 ;;
   esac ;;
 *) echo "unexpected gh $*" >&2; exit 2 ;;

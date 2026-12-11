@@ -706,7 +706,7 @@ The daemon knows which run is calling from a token in the run's environment (`SH
 | `review_required` | bool | GitHub's review decision |
 | `checks`, failing run ids | below | the rollup |
 
-**Checks rollup,** first match wins, over the newest run per check name at `head`, with a fallback to the REST check-runs API when the first call is denied, and then to the rollup's overall state alone (GraphQL `statusCheckRollup { state }`). A fine-grained token cannot be given Checks, so it reads only that state: one check stands for all, merges on green and waits on pending work as usual, but N33 and N34 can re-run no single job, so red goes to the worker:
+**Checks rollup,** first match wins, over the newest run per check name at `head`, with a fallback to the REST check-runs API when the first call is denied, and then to the rollup's overall state alone (GraphQL `statusCheckRollup { state }`). A fine-grained token cannot be given Checks, so it reads only that state (with Pull requests, Commit statuses and Actions read; doctor checks them): one check stands for all and waits on pending work as usual. SUCCESS counts as green only when a workflow run of `head` concluded success, since the state alone also says SUCCESS when every check was skipped; else it is `absent`. Red names no check, so N33 and N34 re-run no job and the worker is told to find the failed run with `gh run list --commit H`:
 
 | Condition | `checks` |
 |---|---|
