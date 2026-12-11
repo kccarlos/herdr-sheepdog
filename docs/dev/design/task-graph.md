@@ -114,7 +114,7 @@ fades into its fold. With Reduce Motion, boxes change place without sliding.
 | Fewer than 2 tasks left | "Nothing to draw yet. The graph needs two tasks." |
 
 **VoiceOver:** the graph is "Task graph, 5 tasks shown, 9 folded". Order: Close,
-filter, Fit, the message, tasks that need you, the other tasks column by column,
+Fit, filter, the message, tasks that need you, the other tasks column by column,
 folds, the bar. A task reads "T8, Tags, working, after T12, before T11": real
 refs, whatever is folded; after three refs, "and 4 more". A fold reads "9 done
 tasks, folded, before T7, T8 and T10"; hint "Shows all tasks".
@@ -142,7 +142,7 @@ tasks, folded, before T7, T8 and T10"; hint "Shows all tasks".
 |---|---|---|
 | 1 `feat(ios): fold and lay out the task graph` | New, pure, not used yet: `SheepdogKit/FactoryGraph.swift` (`FactoryGraphFilter.keeps`, `FactoryGraph.init(tasks:filter:asks:held:)`) and `FactoryGraphLayout.swift` (`frames`, `lines`, `openingOffset`, `anchorShift`). The old types and tests stay. | ~290 |
 | 2 `feat(ios): filter the graph on iPad` | `FactoryTaskGraphView` on the new types: filter, folds, boxes, arrows, highlight bar. The old graph goes (`BoardLayout` stays); `FactoryIPadGraphTests` and `IPadFactoryUITests` move to the new labels, ids and default in the same PR. | ~210 |
-| 3 `feat(ios): the task graph in full screen` | `FactoryGraphWindow.swift`, `FactoryGraphScroll.swift` (a `UIScrollView`, as `ZoomableImage`), the entry in `FactoryProjectView`. First try 160 tasks at the largest text on a device; if it blurs or runs out of memory, cap zoom at 1 and draw only what is on screen. | ~200 |
+| 3 `feat(ios): the task graph in full screen` | `FactoryGraphWindow.swift`, `FactoryGraphScroll.swift` (a `UIScrollView`, as `ZoomableImage`), the entry in `FactoryProjectView`. First try 160 tasks at the largest text on a device; if it blurs or runs out of memory, cap zoom at 1 and draw only what is on screen. Tried on the iPhone 18 Pro and iPad Air simulators: no blank boxes and at most 191 MB, so nothing is culled and 2 stays; not tried on a device. | ~200 |
 
 Red tests first. PR 1: each filter row, a bad stored value, an ask on a done
 task, dropped, split and closed; F1 with many, one and none; F2 the diamond; F3

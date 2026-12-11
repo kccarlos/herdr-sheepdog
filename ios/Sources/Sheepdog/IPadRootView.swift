@@ -571,7 +571,6 @@ struct IPadDetailView: View {
 struct DetailHeader<Leading: View, Trailing: View>: View {
     let title: String
     var subtitle: String?
-    var titleIdentifier = ""
     @ViewBuilder let leading: () -> Leading
     @ViewBuilder let trailing: () -> Trailing
 
@@ -593,7 +592,6 @@ struct DetailHeader<Leading: View, Trailing: View>: View {
             .layoutPriority(1)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier(titleIdentifier)
             HStack(spacing: 2) { trailing() }
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }

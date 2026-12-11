@@ -108,7 +108,8 @@ struct FactoryTaskGraphView: View {
                 Spacer()
             }
         }
-        .background { Theme.card.ignoresSafeArea(edges: .bottom) }    }
+        .background { Theme.card.ignoresSafeArea(edges: .bottom) }
+    }
 
     private func noticeLine(_ words: String) -> some View {
         Text(words)

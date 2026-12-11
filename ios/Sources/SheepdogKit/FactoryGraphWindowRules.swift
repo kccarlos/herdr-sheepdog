@@ -40,7 +40,7 @@ public struct FactoryGraphWindowContent: Equatable, Sendable {
     }
 }
 
-/// Pan and pinch: from the scale that fits up to 2; Fit goes back to the fitting scale, centred.
+/// Pan and pinch: from the scale that fits up to 2.
 public enum FactoryGraphZoom {
     public static let maximum: CGFloat = 2
 
@@ -48,16 +48,5 @@ public enum FactoryGraphZoom {
     public static func fit(content: CGSize, viewport: CGSize) -> CGFloat {
         guard min(content.width, content.height, viewport.width, viewport.height) > 0 else { return 1 }
         return min(1, viewport.width / content.width, viewport.height / content.height)
-    }
-
-    /// A pinch or a command, kept between the fit scale and the maximum.
-    public static func clamp(_ scale: CGFloat, content: CGSize, viewport: CGSize) -> CGFloat {
-        min(max(scale, fit(content: content, viewport: viewport)), maximum)
-    }
-
-    /// The scroll offset after Fit: the scaled content centred on an axis it does not fill.
-    public static func fitOffset(content: CGSize, viewport: CGSize) -> CGPoint {
-        let scale = fit(content: content, viewport: viewport)
-        return CGPoint(x: (content.width * scale - viewport.width) / 2, y: (content.height * scale - viewport.height) / 2)
     }
 }

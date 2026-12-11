@@ -39,9 +39,12 @@ final class FactoryGraphScrollView: UIScrollView, UIScrollViewDelegate {
     private var highlighted: String?
     private var fits = 0
     private var viewport = CGSize.zero
-    /// Until the owner moves the graph, the opening view follows what is measured after it
-    /// (the boxes' height, the window's width).
-    private var isOpening = true
+    /// The tallest at this width: the bar coming must not move a small graph.
+    private var tall: CGFloat = 0
+    /// Until something moves the graph (a hand, VoiceOver), the opening view follows what is
+    /// measured after it (the boxes' height, the window's width).
+    private var opened: CGPoint?
+    private var isOpening: Bool { zoomScale == 1 && contentOffset == opened }
 
     init(page: UIView) {
         self.page = page
@@ -59,20 +62,20 @@ final class FactoryGraphScrollView: UIScrollView, UIScrollViewDelegate {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     func show(_ new: FactoryGraph, _ newLayout: FactoryGraphLayout, filter newFilter: FactoryGraphFilter, highlighted id: String?, fits newFits: Int) {
-        let old = layout
-        isOpening = newFilter != filter || (isOpening && new == graph && id == nil)
-        (graph, layout, filter, highlighted) = (new, newLayout, newFilter, id)
+        let old = layout, fit = old != nil && newFits != fits
+        let opening = newFilter != filter || (isOpening && new == graph && id == nil)
+        (graph, layout, filter, highlighted, fits) = (new, newLayout, newFilter, id, newFits)
         guard viewport != .zero else { return }
         let middle = CGPoint(x: bounds.midX / zoomScale - Self.margin, y: bounds.midY / zoomScale - Self.margin)
         let shift = old.flatMap { FactoryGraphLayout.anchorShift(from: $0, to: newLayout, highlighted: id, center: middle) }
         resize()
-        if newFits != fits {
-            (fits, isOpening) = (newFits, false)
+        if fit || !opening { opened = nil }
+        if fit {
             animate {
                 self.zoomScale = self.minimumZoomScale
-                self.contentOffset = FactoryGraphZoom.fitOffset(content: self.page.bounds.size, viewport: self.viewport)
+                self.move(to: .zero)
             }
-        } else if isOpening || shift == nil {
+        } else if opening || shift == nil {
             showOpeningView()
         } else if let shift, shift != .zero {
             animate { self.move(to: CGPoint(x: self.contentOffset.x + shift.width * self.zoomScale, y: self.contentOffset.y + shift.height * self.zoomScale)) }
@@ -82,10 +85,11 @@ final class FactoryGraphScrollView: UIScrollView, UIScrollViewDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.size != viewport, !bounds.isEmpty, let layout else { return }
-        let old = viewport
+        let old = viewport, opening = isOpening
         viewport = bounds.size
+        tall = old.width == viewport.width ? max(tall, viewport.height) : viewport.height
         resize()
-        if isOpening || old == .zero {
+        if opening || old == .zero {
             showOpeningView()
         } else if let frame = highlighted.flatMap({ layout.frames[$0] }) {
             move(to: contentOffset)
@@ -109,7 +113,7 @@ final class FactoryGraphScrollView: UIScrollView, UIScrollViewDelegate {
             contentSize = CGSize(width: size.width * zoomScale, height: size.height * zoomScale)
         }
         minimumZoomScale = FactoryGraphZoom.fit(content: size, viewport: viewport)
-        zoomScale = FactoryGraphZoom.clamp(zoomScale, content: size, viewport: viewport)
+        zoomScale = max(zoomScale, minimumZoomScale)
         centre()
     }
 
@@ -117,6 +121,7 @@ final class FactoryGraphScrollView: UIScrollView, UIScrollViewDelegate {
         guard let graph, let layout else { return }
         zoomScale = 1
         move(to: layout.openingOffset(graph: graph, viewport: CGSize(width: viewport.width - 2 * Self.margin, height: viewport.height - 2 * Self.margin)))
+        opened = contentOffset
     }
 
     /// Scrolls, but never past the graph's edges.
@@ -130,8 +135,8 @@ final class FactoryGraphScrollView: UIScrollView, UIScrollViewDelegate {
 
     /// A graph smaller than the window stays in the middle.
     private func centre() {
-        let x = max(0, (bounds.width - contentSize.width) / 2), y = max(0, (bounds.height - contentSize.height) / 2)
-        contentInset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+        let x = max(0, (bounds.width - contentSize.width) / 2), y = max(0, (tall - contentSize.height) / 2)
+        contentInset = UIEdgeInsets(top: y, left: x, bottom: max(0, bounds.height - contentSize.height - y), right: x)
     }
 
     private func animate(_ changes: @escaping () -> Void) {
@@ -144,6 +149,4 @@ final class FactoryGraphScrollView: UIScrollView, UIScrollViewDelegate {
 
     func viewForZooming(in _: UIScrollView) -> UIView? { page }
     func scrollViewDidZoom(_: UIScrollView) { centre() }
-    func scrollViewWillBeginDragging(_: UIScrollView) { isOpening = false }
-    func scrollViewWillBeginZooming(_: UIScrollView, with _: UIView?) { isOpening = false }
 }

@@ -15,7 +15,7 @@ struct FactoryGraphWindow: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                DetailHeader(title: "\(head.name) graph", titleIdentifier: "factoryGraph.title") {
+                DetailHeader(title: "\(head.name) graph") {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
                         .keyboardShortcut(.cancelAction)
                         .accessibilityLabel("Close").accessibilityIdentifier("factoryGraph.close")
@@ -34,5 +34,6 @@ struct FactoryGraphWindow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("factoryGraph.window")
+        .accessibilityAction(.escape) { dismiss() }
     }
 }
