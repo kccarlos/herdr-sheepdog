@@ -119,6 +119,8 @@ shows the same `/api/conversation`, typed lines included. Back at the desk:
 
 ## 3. Feature table
 
+*Replaced for herdr-app by the table in [herdr-app.md](herdr-app.md#4-the-screens) (2026-12-11).*
+
 | Phone feature | Desktop | Why |
 |---|---|---|
 | Conversation timeline: dialogue, Needs you, agent outcomes, context, system notices, Details/thinking, technical-events toggle | Panel | Same classification as the phone ([conversation-timeline.md](conversation-timeline.md)), ported to JS. |

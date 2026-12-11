@@ -1448,6 +1448,94 @@
    "png": "png/FactorySetupStart.png",
    "w": 390,
    "h": 844
+  },
+  {
+   "id": "HerdrAppFirst",
+   "title": "herdr-app, right after install: nothing set up",
+   "file": "HerdrAppFirst.dc.html",
+   "png": "png/HerdrAppFirst.png",
+   "w": 1280,
+   "h": 800
+  },
+  {
+   "id": "HerdrAppDay",
+   "title": "herdr-app, a normal day: agents, and one question",
+   "file": "HerdrAppDay.dc.html",
+   "png": "png/HerdrAppDay.png",
+   "w": 1280,
+   "h": 800
+  },
+  {
+   "id": "HerdrAppProject",
+   "title": "herdr-app, a factory project: its terminal, status and board",
+   "file": "HerdrAppProject.dc.html",
+   "png": "png/HerdrAppProject.png",
+   "w": 1280,
+   "h": 800
+  },
+  {
+   "id": "HerdrAppGraphDark",
+   "title": "herdr-app, a project's graph, dark",
+   "file": "HerdrAppGraphDark.dc.html",
+   "png": "png/HerdrAppGraphDark.png",
+   "w": 1280,
+   "h": 800
+  },
+  {
+   "id": "HerdrAppNewProject",
+   "title": "herdr-app, a new project, set up with an agent",
+   "file": "HerdrAppNewProject.dc.html",
+   "png": "png/HerdrAppNewProject.png",
+   "w": 1280,
+   "h": 800
+  },
+  {
+   "id": "HerdrAppSettings",
+   "title": "herdr-app, Sheepdog settings with devices",
+   "file": "HerdrAppSettings.dc.html",
+   "png": "png/HerdrAppSettings.png",
+   "w": 1280,
+   "h": 800
+  },
+  {
+   "id": "HerdrAppAnswer",
+   "title": "herdr-app, the owner's answer: Sheepdog.app asks",
+   "file": "HerdrAppAnswer.dc.html",
+   "png": "png/HerdrAppAnswer.png",
+   "w": 1280,
+   "h": 800
+  },
+  {
+   "id": "HerdrAppDown",
+   "title": "herdr-app, an error: Sheepdog isn't running",
+   "file": "HerdrAppDown.dc.html",
+   "png": "png/HerdrAppDown.png",
+   "w": 1280,
+   "h": 800
+  },
+  {
+   "id": "HerdrAppQuestion",
+   "title": "herdr-app, a factory question, with and without Sheepdog.app",
+   "file": "HerdrAppQuestion.dc.html",
+   "png": "png/HerdrAppQuestion.png",
+   "w": 1280,
+   "h": 800
+  },
+  {
+   "id": "HerdrAppStates",
+   "title": "herdr-app, the panel: no agent, several projects, a stopped one",
+   "file": "HerdrAppStates.dc.html",
+   "png": "png/HerdrAppStates.png",
+   "w": 1280,
+   "h": 800
+  },
+  {
+   "id": "HerdrAppFloating",
+   "title": "herdr-app, the panel as a floating window",
+   "file": "HerdrAppFloating.dc.html",
+   "png": "png/HerdrAppFloating.png",
+   "w": 1280,
+   "h": 800
   }
  ]
 }
