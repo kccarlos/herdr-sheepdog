@@ -12,8 +12,8 @@ import (
 // wordRow is a row as the app and web read it: the wire names, so the test
 // also pins the json keys "help" and "group".
 type wordRow struct {
-	Name, Label, Help, Group string
-	Top                      bool
+	Name, Label, Help, Group, Unit string
+	Top                            bool
 }
 
 func wordRows(t *testing.T, s Settings) []wordRow {
@@ -52,6 +52,9 @@ func TestSettingRowsHaveWords(t *testing.T) {
 		}
 		if !slices.Contains(known, r.Group) {
 			t.Errorf("%s: group %q is not a known group", r.Name, r.Group)
+		}
+		if want := regexp.MustCompile(`(?:_(minutes|seconds|percent))?$`).FindStringSubmatch(r.Name)[1]; r.Unit != want {
+			t.Errorf("%s: unit = %q, want %q (its name shows none)", r.Name, r.Unit, want)
 		}
 		groups[strings.SplitN(r.Group, ":", 2)[0]]++
 	}
@@ -94,5 +97,37 @@ func TestSettingsChangedKeepsCodeNames(t *testing.T) {
 	}
 	if got, want := RuleQuestion(SettingChange{Name: "max_running", Value: "6", Was: "5"}), "This project: Tasks at once 6 (now 5). Save?"; got != want {
 		t.Errorf("RuleQuestion = %q, want %q", got, want)
+	}
+}
+
+// TestSettingValuesSayTheirUnit: the read-back and the refusals have no
+// explanation beside them, so they say the unit the name leaves out.
+func TestSettingValuesSayTheirUnit(t *testing.T) {
+	for _, c := range []struct{ name, value, was, want string }{
+		{"quiet_minutes", "30", "20", "This project: Silent agent 30 minutes (now 20 minutes). Save?"},
+		{"sweep_minutes", "1", "5", "This project: Cleanup 1 minute (now 5 minutes). Save?"},
+		{"idle_grace_seconds", "30", "20", "This project: Pause before moving on 30 seconds (now 20 seconds). Save?"},
+		{"pool_floor_percent", "50", "1", "This project: Quota to keep 50 percent (now 1 percent). Save?"},
+		{"dispatch_workflow", "ci.yml", "", "This project: Tests to start ci.yml (now empty). Save?"},
+	} {
+		if got := RuleQuestion(SettingChange{Name: c.name, Value: c.value, Was: c.was}); got != c.want {
+			t.Errorf("RuleQuestion(%s) = %q, want %q", c.name, got, c.want)
+		}
+	}
+	for value, want := range map[string]string{"999": "Silent agent 999: allowed 5–120 minutes", "x": "Silent agent \"x\": allowed 5–120 minutes"} {
+		if _, err := DefaultSettings().With("quiet_minutes", value); err == nil || err.Error() != want {
+			t.Errorf("With(quiet_minutes, %s) = %v, want %q", value, err, want)
+		}
+	}
+}
+
+// TestSettingRowWithoutWordsGoesLast: it must not head the main settings.
+func TestSettingRowWithoutWordsGoesLast(t *testing.T) {
+	all := settingWords
+	t.Cleanup(func() { settingWords = all })
+	settingWords = all[1:]
+	rows := DefaultSettings().Rows()
+	if r := rows[len(rows)-1]; r.Name != all[0].name || r.Label != r.Name {
+		t.Errorf("last row = %+v, want %s under its key", r, all[0].name)
 	}
 }

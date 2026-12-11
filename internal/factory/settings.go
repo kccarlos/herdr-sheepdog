@@ -118,13 +118,13 @@ func (e *Engine) ProposeSetting(project, name, value, deviceID string) (flow.Ask
 	}
 	after := next.Rows()[idx]
 	if after.Value == before[idx].Value {
-		return flow.Ask{}, e.refuse(project, "unchanged", fmt.Sprintf("%s is already %s", after.Label, cmp.Or(after.Value, "empty")))
+		return flow.Ask{}, e.refuse(project, "unchanged", fmt.Sprintf("%s is already %s", after.Label, flow.SettingValue(name, cmp.Or(after.Value, "empty"))))
 	}
 	if isModels && after.Value != "" {
 		cands, _ := flow.ParseCandidates(after.Value)
 		for _, c := range cands {
 			if r := launchCapability(role)(c); r.Why != "" {
-				return flow.Ask{}, e.refuse(project, "not_launchable", r.Why)
+				return flow.Ask{}, e.refuse(project, "not_launchable", fmt.Sprintf("%s: cannot use %s yet", after.Label, c.CLI))
 			} else if cf, ok := probed.CLIs[c.CLI]; ok && (!cf.Installed || !cf.SignedIn) {
 				return flow.Ask{}, e.refuse(project, "not_launchable", c.CLI+map[bool]string{true: " is not signed in", false: " is not installed"}[cf.Installed], cliAuthFix(c.CLI, cf.Installed))
 			} else if ok && len(cf.Models) > 0 && !cf.Models[c.Model] {

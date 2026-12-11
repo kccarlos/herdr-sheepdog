@@ -9,7 +9,7 @@ const W = {
   sub: 'For this project only. A change is read back to you and saved when you confirm.',
   loading: 'Loading the settings…', cant: "Can't load the settings. Trying again.", cantRest: 'The rest of the page still works.',
   badStalled: 'The stored value 0 is not allowed (allowed 10–600). Change it before the next start.',
-  unusedNote: 'not used while reviewer models are set', cardMeta: 'setting · the engine asks',
+  unusedNote: 'not used once you have changed Reviewer models', cardMeta: 'setting · the engine asks',
   wait: 'Waiting for your answer. The same question is under asks for you, on your phone and by voice.',
   saved: 'Saved. The engine uses it from now on.', kept: 'Kept at 2. Nothing changed.',
   pairH: 'pair this browser', pairHelp: 'No Sheepdog menu-bar app?', pairHelpLink: 'Download the Sheepdog menu-bar app',
@@ -600,7 +600,7 @@ test('models rows render above all-settings fold with Edit, candidate editor con
   const editBtn = wRow().querySelector('button[aria-label="Edit worker models"]');
   assert.ok(editBtn && editBtn.textContent.trim() === 'Edit', 'closed models row must offer Edit button');
   editBtn.click(); await page.flush();
-  assert.ok(wRow().textContent.includes('The CLI, model and effort each role uses. In order: the engine uses the first one it can start. A retro reviewer looks at a task whose reviews keep failing.'));
+  assert.ok(wRow().textContent.includes('The CLI, model and effort each role uses. In order: the engine uses the first one it can start.'));
   assert.equal(wRow().querySelectorAll('button').find((b) => b.textContent.trim() === 'Remove'), undefined, 'Remove must hide when one candidate is left');
   assert.equal(wRow().querySelectorAll('button').find((b) => b.textContent.trim() === 'Move up'), undefined, 'Move up must hide on first candidate');
   wRow().querySelectorAll('button').find((b) => b.textContent.trim() === 'Add a model').click(); await page.flush();
@@ -836,6 +836,7 @@ test('rows with words: the explanation sits under the name, groups head the fold
   const row = (name, label, help, group, extra = {}) => ({ name, label, help, group, value: '3', default: '3', min: 1, max: 9, ...extra });
   const rows = [
     row('max_running', 'Tasks at once', 'How many tasks run at the same time. <b>Higher</b> is faster.', 'main', { top: true }),
+    row('review_rounds', 'Reviews before a merge', 'How many times a change must pass review.', 'main'),
     row('task_size_limit', 'Largest task', 'The biggest task the coordinator may plan.', 'Task size'),
     row('start_minutes', 'Time to start', 'How many minutes an agent gets to start up.', 'Engine: Agents'),
     row('review_minutes', 'Time for a review', 'How many minutes one review may take.', 'Engine: Reviews'),
@@ -847,6 +848,9 @@ test('rows with words: the explanation sits under the name, groups head the fold
     assert.ok(box(r.name)?.textContent.includes(r.help), `help of ${r.name} must show in its row`);
     assert.ok(box(r.name).textContent.indexOf(r.label) < box(r.name).textContent.indexOf(r.help.slice(0, 12)), `help of ${r.name} must come after its name`);
   }
+  assert.ok(!sec.querySelector('details').contains(box('review_rounds')), 'a main row that is not top sits above the fold');
+  const helpId = box('task_size_limit').querySelectorAll('p').find((p) => p.textContent === rows[2].help).id;
+  assert.ok(helpId && box('task_size_limit').querySelector('input').getAttribute('aria-describedby').split(' ').includes(helpId), 'a screen reader reads the help in its field');
   assert.ok(!sec.innerHTML.includes('<b>Higher</b>'), 'help text must be escaped');
   const engine = sec.querySelectorAll('details').find((d) => /^Engine \(2\)/.test(d.querySelector('summary')?.textContent.trim() || ''));
   assert.ok(engine && !engine.open, 'Engine (2) must be a closed fold');

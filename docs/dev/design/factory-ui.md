@@ -197,22 +197,22 @@ timers and retries under five small headings. Nothing is out of reach: there is 
 | `max_running` | Tasks at once | How many tasks the factory works on at the same time. Higher finishes sooner but uses your quota faster; lower is slower and easier to follow. | main |
 | `review_rounds` | Reviews before a merge | How many times a change must pass review before it merges. Higher catches more mistakes but takes longer and uses more quota. | main |
 | `pool_floor_percent` | Quota to keep | Keeps the last part of your model quota for you. When an account has this percent left or less, no new agent starts on it, and its workers write notes and stop. Higher keeps more; lower lets the factory use more. | main |
-| `models.coordinator` | Coordinator models | Plan the project, hand out tasks, and decide what happens when one gets stuck. A stronger model plans better but uses more quota. | main |
-| `models.worker` | Worker models | Write the code and fix what reviews find. A stronger model makes fewer mistakes but uses more quota. | main |
-| `models.reviewer` | Reviewer models | Check every change before it merges. The model that wrote a change never reviews it, so list at least two. | main |
-| `models.plan_reviewer` | Plan checker models | Check a plan before work starts. Not set: a reviewer model does it, if possible not the coordinator's. | main |
-| `models.retro` | Second look models | Take a fresh look at a task whose reviews keep failing, and say what to change. | main |
+| `models.coordinator` | Coordinator models | They plan the project, hand out tasks, and decide what happens when one gets stuck. A stronger model plans better but uses more quota. | main |
+| `models.worker` | Worker models | They write the code and fix what reviews find. A stronger model makes fewer mistakes but uses more quota. | main |
+| `models.reviewer` | Reviewer models | They check every change before it merges. The model that wrote a change never reviews it, so list at least two. | main |
+| `models.plan_reviewer` | Plan checker models | They check a plan before work starts. Not set: a reviewer model does it, if possible not the coordinator's. | main |
+| `models.retro` | Second look models | They take a fresh look at a task whose reviews keep failing, and say what to change. | main |
 | `task_size_limit` | Largest task | The biggest task the coordinator may plan, in changed lines of code. Higher allows bigger tasks, which are harder to review; lower means more, smaller ones. | Task size |
 | `size_cap_factor` | Growth limit | How far a task may grow past its estimate. At 2, a task planned at 100 lines stops after 200, and the coordinator decides. Higher stops fewer tasks. Only for tasks that start later. | Task size |
 | `continues_per_task` | Extra chances | When a task stops because it grew too big, ran too long or kept failing its tests, the coordinator may let it go on this many times. At 0 it must be split, restarted or dropped. Counts from its next stop. | Task size |
 | `continue_lines` | Extra lines | How many more lines a task that stopped for size may add when it goes on. The fix after a second look gets the same. Higher means fewer stops but bigger changes. | Task size |
 | `max_rounds` | Most reviews per try | How many reviews one try at a task may have. If the last one fails, the task stops and the coordinator decides. Higher keeps trying; lower gives up sooner. | Reviews |
 | `plan_review_rounds` | Check the plan | 1: a model checks new tasks before work starts, if one can run. 0: work starts at once. | Reviews |
-| `retros_per_task` | Second looks per task | When a task's reviews keep failing, a model can take a fresh look at what goes wrong. This is how many looks a task gets; checking the fix counts as one. 0 turns it off. | Reviews |
+| `retros_per_task` | Second looks per task | When a task's reviews keep failing, a model can take a fresh look at what goes wrong. This is how many looks a task gets. The fix it asks for is checked too, even after the last look; that check uses one up. 0 turns it off. | Reviews |
 | `build_hours` | Hours per try | How many hours a worker may work on one try before the task stops and the coordinator decides. Higher suits long tasks; lower catches a stuck one sooner. | Time, tests and disk |
 | `ci_fails_per_hour` | Failed tests per hour | GitHub runs a project's tests on each change. When this many of a task's commits fail them within an hour, the task stops and the coordinator decides. Higher is more patient. | Time, tests and disk |
 | `flake_reruns` | Test re-runs | Tests sometimes fail by chance. This is how many times failed tests run again before the worker is told to fix them. Higher hides more chance failures; 0 tells it at once. | Time, tests and disk |
-| `dispatch_workflow` | Tests to start | Some projects' tests do not start on their own. Name their GitHub workflow file here, such as tests.yml, and the factory starts it when a change shows no tests. | Time, tests and disk |
+| `dispatch_workflow` | Tests to start | Some projects' tests do not start on their own. Name their GitHub workflow file here, such as tests.yml, and the factory starts it when a change shows no tests. Name only one that runs tests: one that deploys or releases would really do it. | Time, tests and disk |
 | `ci_stalled_minutes` | Slow tests | When a change's tests have not finished after this many minutes, the coordinator is told to look. Raise it if your tests are slow. | Time, tests and disk |
 | `main_red_minutes` | Broken main branch | While tests fail on the main branch, waiting changes do not merge. After this many minutes a worker is told to update its change or fix it. Lower acts sooner. | Time, tests and disk |
 | `disk_full_percent` | Full disk | When the disk is this percent full, no new agent starts and you are told. Lower leaves more room free. | Time, tests and disk |
@@ -226,7 +226,7 @@ timers and retries under five small headings. Nothing is out of reach: there is 
 | `reviewer_retries` | Review retries | How many times a review that ended without a result is run again. After that the coordinator decides. Higher keeps trying; lower asks sooner. | Engine: Reviews |
 | `retro_after_rounds_with_majors` | Failing reviews in a row | After this many reviews in a row with serious problems, a task gets a second look, or the coordinator decides. Lower steps in sooner. | Engine: Reviews |
 | `retro_from_round` | Earliest second look | Which review can first lead to that second look. At 3, the first two may fail without one. Higher lets a worker try longer alone. | Engine: Reviews |
-| `second_reviewer` | Old second reviewer | An older setting that picks the second reviewer model. It does nothing once Reviewer models are set; use those instead. | Engine: Reviews |
+| `second_reviewer` | Old second reviewer | An older setting that picks the second reviewer model. It does nothing once you have changed Reviewer models; use those instead. | Engine: Reviews |
 | `design_gate` | Design approval | With "owner", a task planned as a design waits for your approval. The coordinator does not plan such tasks today, so this changes nothing yet. | Engine: Reviews |
 | `coordinator_starts_per_hour` | Starts per hour | How many times an hour the coordinator may be started. It keeps one that crashes again and again from burning quota. Higher keeps trying longer. | Engine: The coordinator |
 | `coordinator_gap_minutes` | Pause between starts | How many minutes must pass between two starts of the coordinator. Higher saves quota when it keeps crashing; lower brings it back sooner. | Engine: The coordinator |
@@ -237,11 +237,11 @@ timers and retries under five small headings. Nothing is out of reach: there is 
 | `checks_grace_minutes` | Wait for GitHub | How many minutes to give GitHub to start a change's tests before deciding that there are none. Raise it if your tests start slowly. | Engine: Retries and cleanup |
 | `ensure_failures` | Failures before help | When a step fails, such as opening a terminal or a request to GitHub, the factory tries it again. After this many failures in a row it stops and tells the coordinator. Higher tries longer. | Engine: Retries and cleanup |
 | `ensure_backoff_minutes` | Wait before a retry | How many minutes to wait before trying a failed step again, or restarting a crashed worker. The wait doubles each time. Higher is gentler on a service that is down. | Engine: Retries and cleanup |
-| `sweep_minutes` | Cleanup | How often, in minutes, the factory clears away terminals, folders and branches that finished agents left behind. Lower tidies up more often. | Engine: Retries and cleanup |
+| `sweep_minutes` | Cleanup | How often, in minutes, the factory looks for terminals, folders and branches that were left behind, and tells the coordinator. Lower finds them sooner. | Engine: Retries and cleanup |
 
 **Where the words live: in the daemon.** `SettingRow` already feeds the web, the app and the read-back question.
-`label` becomes the Name, so voice also reads "This project: Tasks at once 6 (now 5). Save?". Two new optional fields:
-`help` and `group` (`main`, a group's name, or `Engine: ` and a heading; empty: Engine). The web shows both. A test fails when a setting has no words, a name holds a unit, or a group is unknown.
+`label` becomes the Name, so voice also reads "This project: Tasks at once 6 (now 5). Save?". Three new optional fields:
+`help`, `unit` (minutes, seconds or percent: the read-back and refusals say it, the name does not) and `group` (`main`, a group's name, or `Engine: ` and a heading; empty: Engine). The web shows both. A test fails when a setting has no words, a name holds a unit, or a group is unknown.
 
 | Versions | Result |
 |---|---|

@@ -54,7 +54,7 @@ strings; a test's expected string is the **Text** column
 | `np.goal.hint` | hint | What you want built, in your own words. The coordinator turns it into tasks. |  |
 | `np.goal.empty` | refusal | Write a goal first. | under the goal field, on start with an empty goal; focus moves to the field |
 | `np.models` | legend | models | the group of the four models rows |
-| `np.models.hint` | hint | The CLI, model and effort each role uses. In order: the engine uses the first one it can start. A retro reviewer looks at a task whose reviews keep failing. | under the legend, in the form and above the models rows of the panel |
+| `np.models.hint` | hint | The CLI, model and effort each role uses. In order: the engine uses the first one it can start. | under the legend, in the form and above the models rows of the panel |
 | `np.r.row` | refusal | Worker models: a model name cannot hold a comma | the daemon's sentence: check and start answer a refused settings pair as {name, message}; the page shows the message under the row with that name. At a first start the daemon refuses here what Settings.With can judge: the form of a value and whether the engine can launch that CLI for the role (for example codex as retro). Installed and signed in come from the start checks, and a model the account does not offer is found when an agent starts |
 | `np.check` | button | Check this folder |  |
 | `np.start` | button | Start the project and its agents | the one filled button of the form |
@@ -156,7 +156,7 @@ strings; a test's expected string is the **Text** column
 | `se.cant` | error | Can't load the settings. Trying again. | followed by the daemon's sentence when there is one |
 | `se.cant.rest` | sentence | The rest of the page still works. | under the cannot-load line |
 | `se.bad.p` | refusal | The stored value 0 is not allowed (allowed 1–5). Change it before the next start. | under a row marked not allowed |
-| `se.unused.p` | row text | not used while reviewer models are set | the row's note, as the daemon writes it (14.1) |
+| `se.unused.p` | row text | not used once you have changed Reviewer models | the row's note, as the daemon writes it (14.1) |
 | `se.r.range` | refusal | Reviews before a merge 0: allowed 1–5 | the daemon's sentence (14.1); the field's own min and max stop most of these first |
 | `se.r.other` | refusal | Reviews before a merge 6 does not fit: Most reviews per try is 5 (allowed 6–10). Raise Most reviews per try first. | the daemon's sentence (14.1) |
 | `se.r.same` | refusal | Reviews before a merge is already 3 | the daemon's sentence (14.2) |
@@ -210,7 +210,7 @@ and the web. They replace the code names in this file's examples ("max running" 
 | `mo.r.offer` | refusal | agy does not offer gemini-4-neo. It offers: gemini-4-carbon, gemini-4-neon, gemini-4-hydrogen, gemini-3.8-flash. | the list is the account's |
 | `mo.unknown` | hint | sheepdog cannot list the models claude offers. This name is checked when an agent starts. | under the model field when the list is unknown; never a refusal |
 | `mo.suggest` | hint | Model names agy offers on this account: gemini-4-carbon · gemini-4-neon · gemini-4-hydrogen · gemini-3.8-flash. The field also takes a typed name. | under the candidates, when the account's list is known; the names are also the field's suggestions |
-| `mo.r.retro` | refusal | the engine cannot launch codex as retro yet | the daemon's sentence (14.3); the editor does not offer that CLI for the role |
+| `mo.r.retro` | refusal | Second look models: cannot use codex yet | the daemon's sentence (14.3); the editor does not offer that CLI for the role |
 | `mo.r.cli` | refusal | unknown cli "claud" (allowed claude, codex, agy) | the daemon's sentence; the editor offers only allowed CLIs |
 | `mo.r.empty` | refusal | Type a model name. | Change with an empty model field |
 | `mo.r.comma` | refusal | Worker models: a model name cannot hold a comma | the daemon's sentence, the same in the panel and in the form |

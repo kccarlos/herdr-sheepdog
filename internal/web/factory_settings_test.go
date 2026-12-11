@@ -90,7 +90,7 @@ func TestFactorySettingsModelsRouteRefusesUnlaunchable(t *testing.T) {
 	}
 	_, ticket := f.enrollAndSignInApp("Test Browser", DeviceBrowser)
 	wBad := f.doLoopback(http.MethodPost, "/api/factory/projects/proj-demo/settings", map[string]string{"name": "models.retro", "value": "codex/gpt-6.2-sol/medium"}, ticket)
-	if wBad.Code != http.StatusBadRequest || !strings.Contains(wBad.Body.String(), `"not_launchable"`) || !strings.Contains(wBad.Body.String(), "the engine cannot launch codex as retro yet") {
+	if wBad.Code != http.StatusBadRequest || !strings.Contains(wBad.Body.String(), `"not_launchable"`) || !strings.Contains(wBad.Body.String(), "Second look models: cannot use codex yet") {
 		t.Fatalf("POST models.retro=codex = %d %s, want 400 not_launchable", wBad.Code, wBad.Body.String())
 	}
 }

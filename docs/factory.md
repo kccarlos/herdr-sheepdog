@@ -150,7 +150,7 @@ By live voice, *"stop the factory"* stops running projects and *"start the facto
 Scroll down on a project's board to open **settings**. Everything here applies to **this project only**.
 
 <p align="center">
-  <img src="../assets/readme/factory/settings.png" alt="The per-project settings card on /factory showing role model lists, max running, and the all settings fold" width="680">
+  <img src="../assets/readme/factory/settings.png" alt="The per-project settings card on /factory showing role model lists, Tasks at once, and the all settings fold" width="680">
 </p>
 
 - **Models per role:** Click **Edit** on **Coordinator models**, **Worker models**, **Reviewer models**, **Second look models** (used when a task's reviews keep failing), or **Plan checker models** (checks new plans before workers start) to choose an ordered list of CLI, model, and effort (`low`, `medium`, `high`). Coordinator, worker, and reviewer roles support `claude`, `codex`, and `agy`; **Second look models** and **Plan checker models** support `claude` and `agy` (not `codex`). The factory uses the first candidate it can start, and enforces as a hard rule that reviewers (and retro reviewers) differ from the worker—it refuses to start if no distinct reviewer candidate exists.

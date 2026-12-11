@@ -26,6 +26,9 @@ func TestSettingsRowsAndProposeRefusals(t *testing.T) {
 	if _, err := r.eng.SettingRows("no-such-project"); !errors.Is(err, ErrProjectNotFound) && refusalCode(err) != "not_found" {
 		t.Fatalf("SettingRows(unknown) = %v, want not_found", err)
 	}
+	if _, err := r.eng.ProposeSetting(r.id, "quiet_minutes", "20", "dev-browser-1"); err == nil || !strings.Contains(err.Error(), "Silent agent is already 20 minutes") {
+		t.Errorf("ProposeSetting(unchanged) = %v, want the unit", err)
+	}
 	for _, tc := range []struct{ key, val, dev, want string }{
 		{"review_rounds", "3", "", "proof_required"},
 		{"review_rounds", "3", "local", "proof_required"},

@@ -85,7 +85,7 @@ func TestSettingsModelsRowsTopWithAndRuleQuestion(t *testing.T) {
 	} else if sPR0, err := sPR.With("models.plan_reviewer", ""); err != nil || len(sPR0.Models[RolePlanReviewer]) != 0 {
 		t.Fatalf("With(models.plan_reviewer, \"\") = (%+v, %v)", sPR0.Models, err)
 	}
-	if sRev, err := def.With("models.reviewer", "agy/gemini-4-neon/medium"); err != nil || findRow(t, sRev.Rows(), "second_reviewer").Note != "not used while reviewer models are set" {
+	if sRev, err := def.With("models.reviewer", "agy/gemini-4-neon/medium"); err != nil || findRow(t, sRev.Rows(), "second_reviewer").Note != "not used once you have changed Reviewer models" {
 		t.Fatalf("With(models.reviewer) err=%v note=%q", err, findRow(t, sRev.Rows(), "second_reviewer").Note)
 	}
 	for _, bad := range []string{"claud/sonnet/medium", "claude//medium", "claude/sonnet/max", "claude/a,b/medium", ","} {
