@@ -719,7 +719,7 @@ The daemon knows which run is calling from a token in the run's environment (`SH
 | at least one SUCCESS, and the rest SUCCESS, NEUTRAL or SKIPPED | `green` |
 | only NEUTRAL or SKIPPED | `absent` (nothing actually ran) |
 
-A failed read is not a snapshot. `gh` being unreachable, or a token that cannot read even the checks state, is the project fact `github_unavailable` (an outage episode, section 6: raised once, by the base read or one attempt's PR read, and cleared when that read works again, or, for a PR read, once no open attempt reads that PR); it holds merges and is never remembered as "not a GitHub repo".
+A failed read is not a snapshot. `gh` being unreachable, or a token that cannot read even the checks state, is the project fact `github_unavailable` (an outage episode, section 6: raised once, by the base read or one attempt's PR read, and cleared when that read works again, or, for a PR read, once no open attempt reads that PR); it holds merges and is never remembered as "not a GitHub repo". Two extra episodes are accepted: an alert saved by a version that did not record its read clears on the first good read and is raised again by the read that still fails, and when two PR reads fail, the one that did not raise it raises a new episode once the first recovers.
 
 **Other observers.**
 

@@ -90,4 +90,21 @@ func TestGitHubUnavailableRaisedOnceWhileChecksDenied(t *testing.T) {
 	if r, c := episodes(); r != 2 || c != 2 || s.Project.HasAlert(flow.AlertGitHubUnavailable) {
 		t.Fatalf("no PR left to read: raised %d, cleared %d, active %t; want the second episode cleared", r, c, s.Project.HasAlert(flow.AlertGitHubUnavailable))
 	}
+
+	// Raised by the base read: good PR reads do not clear it; a good base read does.
+	for _, f := range []string{"view_denied", "check_runs_denied"} {
+		_ = os.Remove(filepath.Join(gh, f))
+	}
+	s.Tasks[0].Attempts[0].Ready = []flow.Ready{{Head: c1}}
+	writeGHFile(t, gh, "base_outage", "")
+	pass()
+	pass()
+	if r, c := episodes(); r != 3 || c != 2 || !s.Project.HasAlert(flow.AlertGitHubUnavailable) {
+		t.Fatalf("base unreachable, PR reads work: raised %d, cleared %d, active %t; want the third episode still active", r, c, s.Project.HasAlert(flow.AlertGitHubUnavailable))
+	}
+	_ = os.Remove(filepath.Join(gh, "base_outage"))
+	pass()
+	if r, c := episodes(); r != 3 || c != 3 || s.Project.HasAlert(flow.AlertGitHubUnavailable) {
+		t.Fatalf("base read works again: raised %d, cleared %d, active %t; want it cleared", r, c, s.Project.HasAlert(flow.AlertGitHubUnavailable))
+	}
 }
