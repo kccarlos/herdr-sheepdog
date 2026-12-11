@@ -232,19 +232,16 @@ public struct FactorySettingRow: Decodable, Equatable, Identifiable, Sendable {
     public var isChoice: Bool { !isModels && !allowed.isEmpty }
     public var isNumber: Bool { !isModels && !isChoice && max >= min && (min != 0 || max != 0) }
     public var isChanged: Bool { value != defaultValue && problem == nil }
-    public var displayDefault: String { defaultValue.nonEmpty ?? "not set" }
-    public var changedLine: String? {
-        guard isChanged else { return nil }
-        let models = FactoryModelCandidate.format(FactoryModelCandidate.parse(defaultValue), separator: " then ")
-        return "Changed. Default \(isModels ? models.nonEmpty ?? "not set" : withUnit(displayDefault))."
-    }
+    public var displayDefault: String { display(defaultValue) }
+    public var changedLine: String? { isChanged ? "Changed. Default \(withUnit(displayDefault))." : nil }
     public var rangeLine: String? { isNumber ? "From \(min) to \(withUnit(String(max)))" : nil }
     /// "1 minute", "5 minutes", "10 percent", as the daemon's read-back says it.
     public func withUnit(_ number: String) -> String {
         guard isNumber, let unit = unit?.nonEmpty else { return number }
         return "\(number) \(number == "1" && unit.hasSuffix("s") ? String(unit.dropLast()) : unit)"
     }
-    public var displayValue: String {
+    public var displayValue: String { display(value) }
+    private func display(_ value: String) -> String {
         guard isModels else { return value.nonEmpty ?? "not set" }
         let formatted = FactoryModelCandidate.parse(value)
             .map { "\($0.cli) · \($0.model) · \($0.effort)" }
@@ -354,7 +351,7 @@ public struct FactorySettingsLayout: Sendable {
     public private(set) var engine: [Section] = []
 
     public init(rows: [FactorySettingRow]) {
-        usesWords = rows.contains { $0.help?.nonEmpty != nil }
+        usesWords = rows.contains { $0.help?.trimmed.nonEmpty != nil }
         for row in rows {
             let group = row.group ?? ""
             if usesWords ? group == "main" : row.top {

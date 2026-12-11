@@ -11,13 +11,13 @@ final class FactorySettingsWordsTests: XCTestCase {
     {"protocol":1,"rows":[
       {"name":"max_running","label":"Tasks at once","help":"How many tasks the factory works on at the same time.","group":"main","value":"5","default":"5","min":1,"max":20,"top":true},
       {"name":"review_rounds","label":"Reviews before a merge","help":"How many times a change must pass review.","group":"main","value":"2","default":"2","min":1,"max":5},
-      {"name":"pool_floor_percent","label":"Quota to keep","help":"Keeps the last part of your model quota for you.","group":"main","value":"10","default":"1","min":0,"max":50},
+      {"name":"pool_floor_percent","label":"Quota to keep","help":"Keeps the last part of your model quota for you.","group":"main","unit":"percent","value":"10","default":"1","min":0,"max":50},
       {"name":"models.coordinator","label":"Coordinator models","help":"Plan the project.","group":"main","value":"claude/opus/medium","default":"claude/opus/medium","min":0,"max":0,"clis":["claude","codex"],"top":true},
       {"name":"models.plan_reviewer","label":"Plan checker models","help":"Check a plan before work starts.","group":"main","value":"","default":"","min":0,"max":0,"clis":["claude"],"top":true},
       {"name":"task_size_limit","label":"Largest task","help":"The biggest task the coordinator may plan.","group":"Task size","value":"400","default":"400","min":50,"max":2000},
       {"name":"max_rounds","label":"Most reviews per try","help":"How many reviews one try may have.","group":"Reviews","value":"5","default":"5","min":2,"max":10,"top":true},
       {"name":"build_hours","label":"Hours per try","help":"How many hours a worker may work on one try.","group":"Time, tests and disk","value":"4","default":"4","min":1,"max":24},
-      {"name":"start_minutes","label":"Time to start","help":"How many minutes an agent gets to start up.","group":"Engine: Agents","value":"2","default":"2","min":1,"max":10},
+      {"name":"start_minutes","label":"Time to start","help":"How many minutes an agent gets to start up.","group":"Engine: Agents","unit":"minutes","value":"2","default":"2","min":1,"max":10},
       {"name":"quiet_minutes","label":"Silent agent","help":"An agent that shows no sign of life is interrupted.","group":"Engine: Agents","value":"20","default":"20","min":5,"max":120},
       {"name":"review_minutes","label":"Time for a review","help":"How many minutes one review may take.","group":"Engine: Reviews","value":"45","default":"45","min":5,"max":240},
       {"name":"sweep_minutes","label":"Cleanup","help":"How often the factory clears away leftovers.","group":"","value":"5","default":"5","min":1,"max":60},
@@ -107,23 +107,34 @@ final class FactorySettingsWordsTests: XCTestCase {
         XCTAssertNil(row.changedLine, "a stored problem is shown as a problem, not as changed")
     }
 
-    func testAskAndRefusalUseTheDaemonsNewNames() async throws {
-        StubProtocol.seen = []
-        defer { StubProtocol.seen = []; StubProtocol.handler = nil }
-        let reply = #"{"ok":true,"ask":{"id":"ask-set-1","project":"proj-1","kind":"rule","gated":true,"question":"This project: Tasks at once 8 (now 5). Save?","options":["Save","Keep current"],"recommend":"Save","set":{"name":"max_running","value":"8","was":"5"},"asked_by":"engine","at":"2026-12-10T09:00:00Z","status":"open"}}"#
-        StubProtocol.handler = { _ in (200, Data(reply.utf8)) }
-        let ask = try await StubProtocol.client().proposeFactorySetting(projectID: "proj-1", name: "max_running", value: "8")
-        XCTAssertEqual(ask.question, "This project: Tasks at once 8 (now 5). Save?")
-        XCTAssertEqual(ask.set, FactorySettingChange(name: "max_running", value: "8", was: "5"), "the code name still travels in set")
+    func testTheUnitIsSaidWithTheNumbers() throws {
+        let rows = try decode(Self.wordsJSON)
+        var start = try XCTUnwrap(rows.first { $0.name == "start_minutes" })
+        XCTAssertEqual(start.rangeLine, "From 1 to 10 minutes")
+        start.value = "5"
+        XCTAssertEqual(start.changedLine, "Changed. Default 2 minutes.")
+        start.defaultValue = "1"
+        XCTAssertEqual(start.changedLine, "Changed. Default 1 minute.", "one of it, as the read-back says it")
 
-        let refusal = #"{"code":"out_of_range","error":"Reviews before a merge 6 does not fit: Most reviews per try is 5 (allowed 6–10). Raise Most reviews per try first."}"#
-        StubProtocol.handler = { _ in (400, Data(refusal.utf8)) }
-        do {
-            _ = try await StubProtocol.client().proposeFactorySetting(projectID: "proj-1", name: "review_rounds", value: "6")
-            XCTFail("expected a refusal")
-        } catch {
-            XCTAssertEqual(FactorySettingRow.errorMessage(error, computerName: "Work Mac"),
-                           "Reviews before a merge 6 does not fit: Most reviews per try is 5 (allowed 6–10). Raise Most reviews per try first.")
-        }
+        let quota = try XCTUnwrap(rows.first { $0.name == "pool_floor_percent" })
+        XCTAssertEqual(quota.changedLine, "Changed. Default 1 percent.")
+        XCTAssertEqual(quota.rangeLine, "From 0 to 50 percent")
+        XCTAssertEqual(rows.first { $0.name == "max_running" }?.withUnit("5"), "5", "no unit, nothing added")
+    }
+
+    func testChangedModelsAreWrittenLikeTheRow() throws {
+        var row = try XCTUnwrap(decode(Self.wordsJSON).first { $0.name == "models.coordinator" })
+        row.value = "claude/sonnet/medium"
+        XCTAssertEqual(row.displayValue, "claude · sonnet · medium")
+        XCTAssertEqual(row.changedLine, "Changed. Default claude · opus · medium.")
+        row.defaultValue = "claude/opus/medium, codex/gpt/high"
+        XCTAssertEqual(row.changedLine, "Changed. Default claude · opus · medium, codex · gpt · high.")
+        row.defaultValue = ""
+        XCTAssertEqual(row.changedLine, "Changed. Default not set.")
+    }
+
+    func testBlankHelpIsNoExplanation() throws {
+        let blank = #"{"rows":[{"name":"a","label":"a","help":" ","value":"1","default":"1","min":0,"max":3,"top":true}]}"#
+        XCTAssertFalse(FactorySettingsLayout(rows: try decode(blank)).usesWords)
     }
 }

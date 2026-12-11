@@ -7,8 +7,7 @@ struct FactorySettingsView: View {
     let onGone: () -> Void
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @AccessibilityFocusState private var focusedRow: String?
-    @FocusState private var editingRow: String?
+    @State private var focusedRow: String?
     @State private var loaded: Result<[FactorySettingRow], Error>?
     @State private var asks: [FactoryAsk] = []
     @State private var drafts: [String: String] = [:]
@@ -67,7 +66,7 @@ struct FactorySettingsView: View {
         }
     }
 
-    /// The main page and More settings. Each reloads by itself: a page under another one gets no updates.
+    /// The main page and More settings. Each reloads by itself: the task of a page under another one stops.
     private func page<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12, content: content)
@@ -133,6 +132,10 @@ struct FactorySettingsView: View {
                 }
             }
         }
+        .onAppear {
+            // Open on what waits for the owner in the fold.
+            if layout.engine.flatMap(\.rows).contains(where: { openAsk(for: $0.name) != nil || $0.problem != nil }) { foldOpen = true }
+        }
     }
 
     private func sections(_ list: [FactorySettingsLayout.Section], small: Bool = false) -> some View {
@@ -173,6 +176,12 @@ struct FactorySettingsView: View {
     }
 
     private func rowView(_ row: FactorySettingRow) -> some View {
+        RowFocus(name: row.name, target: $focusedRow) { rowCard(row, editing: $0, voiceOver: $1) }
+    }
+
+    private func rowCard(
+        _ row: FactorySettingRow, editing: FocusState<Bool>.Binding, voiceOver: AccessibilityFocusState<Bool>.Binding
+    ) -> some View {
         let ask = openAsk(for: row.name)
         let current = drafts[row.name] ?? ask?.set?.value ?? row.value
         let sending = busyRows.contains(row.name)
@@ -193,11 +202,12 @@ struct FactorySettingsView: View {
                     }
                 }
                 if !ax { Spacer(minLength: 4) }
-                rowControl(row, current: current, locked: ask != nil || sending, hasAsk: ask != nil)
+                rowControl(row, current: current, locked: ask != nil || sending, hasAsk: ask != nil,
+                           editing: editing, voiceOver: voiceOver)
             }
             if let help {
                 hint(help)
-                if ask == nil, dirty || editingRow == row.name, let range = row.rangeLine { hint(range) }
+                if ask == nil, dirty || editing.wrappedValue, let range = row.rangeLine { hint(range) }
             } else if row.isModels {
                 Text(row.metaLine).font(.caption).foregroundStyle(Theme.muted)
             }
@@ -249,7 +259,7 @@ struct FactorySettingsView: View {
                 .accessibilityLabel(
                     sending
                         ? "Asking… \(row.label)"
-                        : "Set \(row.label) back to the default, \(row.displayDefault)"
+                        : "Set \(row.label) back to the default, \(row.withUnit(row.displayDefault))"
                 )
             }
         }
@@ -257,7 +267,8 @@ struct FactorySettingsView: View {
 
     @ViewBuilder
     private func rowControl(
-        _ row: FactorySettingRow, current: String, locked: Bool, hasAsk: Bool
+        _ row: FactorySettingRow, current: String, locked: Bool, hasAsk: Bool,
+        editing: FocusState<Bool>.Binding, voiceOver: AccessibilityFocusState<Bool>.Binding
     ) -> some View {
         let binding = Binding(
             get: { drafts[row.name] ?? current },
@@ -272,7 +283,7 @@ struct FactorySettingsView: View {
                 .foregroundStyle(Theme.primaryText)
                 .frame(minWidth: 44, minHeight: 44, alignment: ax ? .leading : .trailing).contentShape(Rectangle())
                 .accessibilityLabel("Edit \(row.label)")
-                .accessibilityFocused($focusedRow, equals: row.name)
+                .accessibilityFocused(voiceOver)
         } else if row.isNumber {
             let num = Int(current) ?? row.min
             HStack(spacing: 0) {
@@ -283,14 +294,14 @@ struct FactorySettingsView: View {
                 TextField(row.label, text: binding)
                     .keyboardType(.numbersAndPunctuation)
                     .font(.subheadline.weight(.semibold)).monospacedDigit().multilineTextAlignment(.center)
-                    .focused($editingRow, equals: row.name)
+                    .focused(editing)
                     .padding(.horizontal, 6)
                     .frame(minWidth: 52, maxWidth: ax ? .infinity : 76, minHeight: 44)
                     .accessibilityLabel(row.label)
                     .accessibilityHint(
                         "default \(row.withUnit(row.displayDefault)), allowed \(row.min) to \(row.withUnit(String(row.max)))"
                     )
-                    .accessibilityFocused($focusedRow, equals: row.name)
+                    .accessibilityFocused(voiceOver)
                 Button("+") { binding.wrappedValue = String(max(row.min, min(row.max, num + 1))) }
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     .accessibilityLabel("One more \(row.label)")
@@ -304,13 +315,13 @@ struct FactorySettingsView: View {
                 ForEach(choices, id: \.self) { Text($0.isEmpty ? "not set" : $0).tag($0) }
             }
             .labelsHidden().frame(minHeight: 44).disabled(locked)
-            .accessibilityLabel(row.label).accessibilityFocused($focusedRow, equals: row.name)
+            .accessibilityLabel(row.label).accessibilityFocused(voiceOver)
         } else if !row.isModels {
             TextField("not set", text: binding)
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled().textInputAutocapitalization(.never)
                 .frame(maxWidth: ax ? .infinity : 160, minHeight: 44).disabled(locked)
-                .accessibilityLabel(row.label).accessibilityFocused($focusedRow, equals: row.name)
+                .accessibilityLabel(row.label).accessibilityFocused(voiceOver)
         }
     }
 
@@ -478,6 +489,25 @@ struct FactorySettingsView: View {
             }
             await load()
         }
+    }
+}
+
+/// A row's focus. A pushed page cannot set a focus state of the page under it, so each row has its own.
+private struct RowFocus<Content: View>: View {
+    let name: String
+    /// The row VoiceOver goes back to.
+    @Binding var target: String?
+    @ViewBuilder let content: (FocusState<Bool>.Binding, AccessibilityFocusState<Bool>.Binding) -> Content
+    @FocusState private var editing: Bool
+    @AccessibilityFocusState private var voiceOver: Bool
+
+    var body: some View {
+        content($editing, $voiceOver)
+            .onChange(of: target) {
+                guard target == name else { return }
+                voiceOver = true
+                target = nil
+            }
     }
 }
 
