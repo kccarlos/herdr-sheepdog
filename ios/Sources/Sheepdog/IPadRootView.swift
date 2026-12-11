@@ -68,7 +68,7 @@ struct IPadRootView: View {
                         }
                 }
             }
-            .modifier(SplitStyle(portrait: portrait))
+            .navigationSplitViewStyle(.automatic)  // one style for both: a style per orientation makes the detail anew
             .onChange(of: portrait, initial: true) { _, portrait in
                 // Portrait opens on the detail; landscape shows both. (Set
                 // after the first layout: the split view ignores it before.)
@@ -90,20 +90,6 @@ extension GeometryProxy {
     var isPortrait: Bool {
         size.height + safeAreaInsets.top + safeAreaInsets.bottom
             > size.width + safeAreaInsets.leading + safeAreaInsets.trailing
-    }
-}
-
-/// Landscape: the sidebar beside the detail. Portrait: the detail keeps
-/// the whole width and the sidebar slides over it.
-private struct SplitStyle: ViewModifier {
-    let portrait: Bool
-
-    func body(content: Content) -> some View {
-        if portrait {
-            content.navigationSplitViewStyle(.prominentDetail)
-        } else {
-            content.navigationSplitViewStyle(.balanced)
-        }
     }
 }
 

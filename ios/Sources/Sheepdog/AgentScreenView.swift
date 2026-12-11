@@ -173,7 +173,11 @@ private struct AgentWindowContent: View, Equatable {
 
     static func == (a: Self, b: Self) -> Bool {
         a.agent.paneID == b.agent.paneID && a.computer == b.computer && a.model === b.model && a.inputs == b.inputs
+            && a.boardIsBeside == b.boardIsBeside
     }
+
+    /// Nothing to go back to when the terminal ends.
+    private var boardIsBeside: Bool { coordinatorPage.map { $0.onBoard == nil } ?? false }
 
     @State private var box: LazyWindow
     private var window: AgentWindowController { box.controller }
@@ -248,7 +252,7 @@ private struct AgentWindowContent: View, Equatable {
 
     /// Back: the iPhone pops the window; an iPad pane goes away.
     private func leave() {
-        if let pane { pane.onGone() } else if let coordinatorPage { coordinatorPage.onBoard() } else { dismiss() }
+        if let pane { pane.onGone() } else if let coordinatorPage { coordinatorPage.onBoard?() } else { dismiss() }
     }
 
     private var content: some View {
@@ -259,8 +263,9 @@ private struct AgentWindowContent: View, Equatable {
                     notice: notice,
                     text: endedCoordinator?.endedHeading ?? state.noticeText ?? notice.text,
                     actionTitle: endedCoordinator == nil ? nil : "Board",
-                    fill: noticeFill
-                ) { act(on: notice) }
+                    fill: noticeFill,
+                    action: endedCoordinator != nil && boardIsBeside ? nil : { act(on: notice) }
+                )
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             terminal
@@ -483,8 +488,10 @@ private struct AgentWindowContent: View, Equatable {
                 } description: {
                     if coordinator == nil { Text("Its pane closed, or sheepdog no longer tracks it.") }
                 } actions: {
-                    Button(coordinator != nil ? "Board" : (pane == nil ? "Back to agents" : "Close")) { leave() }
-                        .accessibilityIdentifier("agentScreen.ended.back")
+                    if !boardIsBeside {
+                        Button(coordinator != nil ? "Board" : (pane == nil ? "Back to agents" : "Close")) { leave() }
+                            .accessibilityIdentifier("agentScreen.ended.back")
+                    }
                 }
                 .background(background)
             }
@@ -659,7 +666,7 @@ struct NoticeBar: View {
     let text: String
     var actionTitle: String? = nil
     let fill: Color
-    let action: () -> Void
+    let action: (() -> Void)?
 
     private var symbol: String {
         switch notice {
@@ -700,7 +707,7 @@ struct NoticeBar: View {
     }
 
     @ViewBuilder private var button: some View {
-        if let title = actionTitle ?? notice.action {
+        if let action, let title = actionTitle ?? notice.action {
             Button(title, action: action)
                 .font(.footnote.weight(.semibold))
                 .fixedSize()

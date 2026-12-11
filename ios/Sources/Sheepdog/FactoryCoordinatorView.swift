@@ -8,7 +8,8 @@ struct FactoryCoordinatorPage {
 
     let window: FactoryCoordinatorWindow
     let draft: Draft
-    let onBoard: () -> Void
+    /// Nil while the Board is beside the terminal.
+    let onBoard: (() -> Void)?
 }
 
 /// A running project's page: the status line over its coordinator's live terminal.
@@ -18,7 +19,7 @@ struct FactoryCoordinatorView: View {
     let computer: ComputerModel
     let status: FactoryStatusLine
     let draft: FactoryCoordinatorPage.Draft
-    let onBoard: () -> Void
+    let onBoard: (() -> Void)?
     @Environment(\.colorScheme) private var scheme
     @State private var showsAsks = false
 
@@ -32,6 +33,7 @@ struct FactoryCoordinatorView: View {
                             coordinator: .init(window: window, draft: draft, onBoard: onBoard))
         }
         .background(background.ignoresSafeArea())
+        .accessibilityElement(children: .contain)  // read before a Board beside it
         .navigationTitle(head.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(background, for: .navigationBar)
@@ -47,29 +49,38 @@ struct FactoryCoordinatorView: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("agentScreen.header")
             }
-            ToolbarItem(placement: .topBarTrailing) { FactoryBoardButton(action: onBoard) }
+            ToolbarItem(placement: .topBarTrailing) { if let onBoard { FactoryBoardButton(action: onBoard) } }
         }
         .sheet(isPresented: $showsAsks) { FactoryAskSheet(asks: asks, computer: computer) }
         .onChange(of: asks.isEmpty) { if asks.isEmpty { showsAsks = false } }
     }
 
     private var statusLine: some View {
-        Button { if status.kind == .question { showsAsks = true } else { onBoard() } } label: {
-            HStack(spacing: 8) {
-                Text(status.text).font(.subheadline.weight(status.isAmber ? .semibold : .regular))
-                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).accessibilityHidden(true)
+        let action = status.kind == .question ? { showsAsks = true } : onBoard
+        return Group {
+            if let action {
+                Button(action: action) { statusLabel(opens: true) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(status.kind == .question ? "Shows the question" : "Opens the Board")
+            } else {
+                statusLabel(opens: false)
             }
-            .foregroundStyle(status.isAmber ? Theme.blockedText : Theme.muted)
-            .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 44)
-            .background(status.isAmber ? Theme.accentSoft : .clear)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityHint(status.kind == .question ? "Shows the question" : "Opens the Board")
         .accessibilityIdentifier("factoryProject.status")
+    }
+
+    private func statusLabel(opens: Bool) -> some View {
+        HStack(spacing: 8) {
+            Text(status.text).font(.subheadline.weight(status.isAmber ? .semibold : .regular))
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if opens { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).accessibilityHidden(true) }
+        }
+        .foregroundStyle(status.isAmber ? Theme.blockedText : Theme.muted)
+        .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 44)
+        .background(status.isAmber ? Theme.accentSoft : .clear)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
+        .contentShape(Rectangle())
     }
 }
 

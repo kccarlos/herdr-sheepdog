@@ -14,6 +14,7 @@ struct FactoryProjectView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var loaded: Result<([FactoryTask], Bool), Error>?
     @State private var boardWidth: CGFloat = 0
+    @State private var pageWidth: CGFloat = 0
     @State private var draft = FactoryCoordinatorPage.Draft()
     @State private var showsGoalSheet = false
     @State private var showsGraph = false
@@ -32,20 +33,31 @@ struct FactoryProjectView: View {
         )
     }
 
+    private var boardIsBeside: Bool { FactoryBoardLayout.isBesideTerminal(isRegular: isRegular, pageWidth: pageWidth) }
+
     var body: some View {
         let snapshot = computer?.snapshot
         let item = snapshot?.factoryList.items.first { $0.id == head.id }
         let pane = snapshot?.coordinatorPane(of: head.id)
         VStack(spacing: 0) {
             if onDismiss != nil, leading != nil || pane != nil {
-                DetailHeader(title: head.name, leading: { leading }, trailing: { if pane != nil { FactoryBoardButton { open(.board) } } })
+                DetailHeader(title: head.name, leading: { leading }, trailing: { if pane != nil, !boardIsBeside { FactoryBoardButton { open(.board) } } })
             }
             if let computer, let snapshot, let item, let pane {
-                FactoryCoordinatorView(head: head, pane: pane, computer: computer, status: snapshot.statusLine(of: item), draft: draft) { open(.board) }
+                HStack(spacing: 0) {
+                    FactoryCoordinatorView(head: head, pane: pane, computer: computer, status: snapshot.statusLine(of: item), draft: draft,
+                                           onBoard: boardIsBeside ? nil : { open(.board) })
+                        .frame(maxWidth: .infinity)
+                    if boardIsBeside {
+                        Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea(edges: .bottom)
+                        boardScroll.frame(maxWidth: .infinity)  // half, whatever it shows: the terminal keeps its size
+                    }
+                }
             } else {
                 boardScroll
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { pageWidth = $0 }
         .onChange(of: computer?.factoryHeads.contains { $0.id == initialHead.id }) { _, listed in
             if listed == false, computer?.lastState != nil { projectGone() }  // paired again: nothing is listed yet
         }
