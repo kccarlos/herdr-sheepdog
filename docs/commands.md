@@ -40,6 +40,7 @@ Run and inspect the unattended factory over `herdr-core` ([factory.md](factory.m
 | `sheepdog factory log` | Print a factory project's step log (`log.jsonl`) and its first-look pass rate once any task has a reviewed round. `[folder]` is optional when only one project is started or stored; `-n N` shows the last N lines; `--config PATH`. |
 | `sheepdog factory settings` | Print a project's settings from the running daemon, one per line: name, value, default, allowed values, and what it changes. `[project]` is a project id or folder; without it, the project of the folder you are in. |
 | `sheepdog factory settings propose` | Ask to change a setting: `<name> <value> --why "<why>"` (`""` means the default). Opens the same card as the app's **Change** and saves nothing until you answer **Save**. The reason is kept in the project log (`sheepdog factory log`), not shown on the card. Run it in the project's folder; the project's coordinator can run it too, but a worker's or reviewer's terminal is refused. |
+| `sheepdog factory --skill` | Print a short page for an agent (what the factory is; set one up, start it, look after it; ask the owner, never answer for them), then the factory's own help text. Nothing is installed. Any agent in herdr can run it to start a factory for its user. |
 | `sheepdog factory stop` | Stop a started factory project (`[folder]`, optional when only one is running) and its runs. `--config PATH`. |
 
 ### Factory agent commands
