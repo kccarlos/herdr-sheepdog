@@ -565,7 +565,7 @@ struct IPadDetailView: View {
     /// Not over a project's terminal either, which has its own keys, unless words are being typed.
     private var showsCapsule: Bool {
         guard case let .factoryProject(computerID, projectID) = ui.detail else { return ui.detail.showsCapsule }
-        return ui.typing || model.fleet.model(computerID)?.snapshot.coordinatorPane(of: projectID) == nil
+        return model.fleet.model(computerID)?.snapshot.coordinatorPane(of: projectID) == nil
     }
 
     /// Show sidebar, when the sidebar is not beside the detail.
