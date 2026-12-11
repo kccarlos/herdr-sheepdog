@@ -54,7 +54,7 @@ When your computer runs sheepdog on `herdr-core`, the app shows your [factory](f
   <tr>
     <td align="center" valign="top"><img src="../assets/readme/app/factory-board.png" alt="A factory project board on iPhone: project state, Graph, Settings, New goal and Stop controls, and the working tasks with one line each on why they wait" width="240"><br><sub>Project board</sub></td>
     <td align="center" valign="top"><img src="../assets/readme/app/factory-coordinator.png" alt="The coordinator's terminal on iPhone, with a waiting question, the keys and the prompt box" width="240"><br><sub>The coordinator's terminal</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/factory-new-project.png" alt="The New project sheet on iPhone: a picked git repository folder, the goal, and one failing start check with a copyable terminal fix, Check again, and a Start button that stays off" width="240"><br><sub>New project with start checks</sub></td>
+    <td align="center" valign="top"><img src="../assets/readme/app/factory-new-project.png" alt="The New project sheet on iPhone: the goal typed with the keyboard open, one failing start check with a copyable terminal fix, Check again, and a Start button that stays off" width="240"><br><sub>New project with start checks</sub></td>
   </tr>
 </table>
 
