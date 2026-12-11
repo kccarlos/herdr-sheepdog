@@ -77,6 +77,8 @@ final class FactoryNewProjectUITests: XCTestCase {
         // 3. A sentence is there: the checks run once by themselves, and only the failures show.
         let goalField = scrollToVisible(app, app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch)
         typeWhenFocused(goalField, "A notes page with search")
+        tapWhenTappable(app.buttons["factoryNewProject.goalDone"], "Done above the keyboard")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "the keyboard is gone")
         let signedOut = app.staticTexts["codex is not signed in"].firstMatch
         XCTAssertTrue(signedOut.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Copy the command codex login"].firstMatch.exists)

@@ -161,7 +161,7 @@ final class IPadFactoryUITests: XCTestCase {
     /// A running project shows its terminal, whose keys the voice capsule must not cover, with its
     /// Board beside it. Turning the iPad keeps the words not sent.
     func testProjectShowsItsTerminalWithTheBoardBesideIt() throws {
-        let heads = #"[{"id":"proj-1","name":"notes","goal":"A notes page","state":"running","counts":{"working":2,"done":4},"folder":"~/code/notes","coordinator_pane":"coord-1"}]"#
+        let heads = #"[{"id":"proj-1","name":"notes","goal":"A notes page","state":"running","counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes","coordinator_pane":"coord-1"}]"#
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[\(Self.sampleAsk)]", factory: heads, pendingAction: Self.sampleAsk))
         stub.enableTerm = true
         stub.helloFeatures = ["agent-actions", "term"]
@@ -194,6 +194,7 @@ final class IPadFactoryUITests: XCTestCase {
             let status = element(app, "factoryProject.status")
             XCTAssertEqual(status.label, "1 question for you")
             XCTAssertNotEqual(status.elementType, .button, "nothing to open: the Board and its question are there")
+            XCTAssertFalse(element(app, "factoryProject.boardStatus").exists, "the question is said once, not again on the Board")
         }
         // With nothing wide on the Board, its half must not shrink and the terminal's grow.
         let retry = app.buttons["factoryProject.retry"].firstMatch
