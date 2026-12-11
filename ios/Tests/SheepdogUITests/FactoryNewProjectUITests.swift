@@ -19,6 +19,26 @@ final class FactoryNewProjectUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 15), .completed, message)
     }
 
+    /// Scrolls the form with the keyboard up, as a person does: drags the upper part of the form up.
+    /// On an iPhone 13 a drag that starts on the goal field (where `swipeUp` starts) does not move
+    /// the form, while a drag from the folder list does; so the drag never starts on the field.
+    private func revealBelowGoal(_ app: XCUIApplication, _ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let sheet = app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch
+        let goal = app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch
+        for _ in 0 ..< 6 {
+            if element.exists, element.isTappable { return element }
+            let top = sheet.coordinate(withNormalizedOffset: .zero)
+            var from = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            if goal.exists, goal.frame.insetBy(dx: 0, dy: -15).contains(from.screenPoint) {
+                from = top.withOffset(CGVector(dx: sheet.frame.width / 2, dy: goal.frame.maxY + 30 - sheet.frame.minY))
+            }
+            from.press(forDuration: 0.05, thenDragTo: sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)),
+                       withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        XCTAssertTrue(element.exists && element.isTappable, "\(element) is not on screen", file: file, line: line)
+        return element
+    }
+
     private static let failingChecks = #"{"results":[{"name":"git version","status":"ok","detail":"git version 2.47.1"},{"name":"start codex","status":"fail","detail":"codex is not signed in","fix":"run: codex login"},{"name":"start agy","status":"fail","detail":"agy is not signed in","fix":"run agy without arguments and sign in"},{"name":"base protection","status":"warn","detail":"main has no branch protection"}]}"#
     private static let passingChecks = #"{"results":[{"name":"git version","status":"ok","detail":"git version 2.47.1"},{"name":"base protection","status":"warn","detail":"main has no branch protection"}]}"#
 
@@ -90,19 +110,19 @@ final class FactoryNewProjectUITests: XCTestCase {
         // 4. Check again says when nobody answers, and clears what is fixed; a check that fails at Start
         //    comes back the same way.
         stub.checkHandler = { _ in (500, "{}") }
-        tapWhenTappable(scrollToVisible(app, app.buttons["Check again"].firstMatch), "Check again (no answer)")
+        tapWhenTappable(revealBelowGoal(app, app.buttons["Check again"].firstMatch), "Check again (no answer)")
         let noAnswer = app.staticTexts["Can't run the start checks: sheepdog did not answer in time. Check that sheepdog is running, then check again."].firstMatch
         XCTAssertTrue(noAnswer.waitForExistence(timeout: 10))
         XCTAssertTrue(signedOut.exists && !startBtn.isEnabled, "the known failures stay")
         stub.checkHandler = { _ in (200, Self.passingChecks) }
-        tapWhenTappable(scrollToVisible(app, app.buttons["Check again"].firstMatch), "Check again (passing)")
+        tapWhenTappable(revealBelowGoal(app, app.buttons["Check again"].firstMatch), "Check again (passing)")
         waitUntilOn(startBtn, "passing checks turn Start on")
         XCTAssertFalse(signedOut.exists || noAnswer.exists)
 
         stub.startHandler = { _ in
             (400, #"{"error":"not starting; fix these first","results":[{"name":"start codex","status":"fail","detail":"codex is not signed in","fix":"run: codex login"}]}"#)
         }
-        tapWhenTappable(scrollToVisible(app, startBtn), "Start (refused by a check)")
+        tapWhenTappable(revealBelowGoal(app, startBtn), "Start (refused by a check)")
         XCTAssertTrue(signedOut.waitForExistence(timeout: 10))
         XCTAssertFalse(startBtn.isEnabled)
         XCTAssertTrue(stub.startBodies().contains { $0.contains("~/code/notes") && $0.contains("A notes page with search") })
@@ -114,10 +134,10 @@ final class FactoryNewProjectUITests: XCTestCase {
             stub?.emitFactoryChanged(project: "proj-notes")
             return (200, #"{"ok":true,"device_id":"dev-1"}"#)
         }
-        tapWhenTappable(scrollToVisible(app, app.buttons["Check again"].firstMatch), "Check again (fixed)")
+        tapWhenTappable(revealBelowGoal(app, app.buttons["Check again"].firstMatch), "Check again (fixed)")
         waitUntilOn(startBtn, "a fixed check turns Start on")
 
-        tapWhenTappable(scrollToVisible(app, startBtn), "Start project (passing)")
+        tapWhenTappable(revealBelowGoal(app, startBtn), "Start project (passing)")
         let terminal = app.descendants(matching: .any)["agentScreen.terminal"].firstMatch
         XCTAssertTrue(terminal.waitForExistence(timeout: 15), "Start lands in the coordinator's terminal")
         let greets = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS 'what I understood'"), object: terminal)
