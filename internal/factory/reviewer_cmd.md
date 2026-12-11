@@ -10,6 +10,7 @@ Read only: never edit files, commit, push or switch branches, and leave the work
 Review round {round} ({kind}) at commit {head}: {diff}. Run each check as one plain command from your current folder (no cd, no &&, no pipes). [design.md 9.2]
 Read the worker's proofs, touched and skipped first; re-run each proof and judge whether it really shows its outcome: a proof that cannot fail, or an unhandled caller the worker did not list, is a major. [prove it works; prompts.md 3.4]
 A finding needs a run or a reproduced state, with the command and its real output; a risk you only reasoned out is not a finding. [old template; KB-REV-63]
+Judge every test the diff adds, changes or removes, and for these its own lines are the evidence: one that cannot fail without the change, repeats a test you can name, or depends on a fixed wait, an order or another test is a major; so is a removed test that no named test replaces. [stable-tests]
 `major:` is only for what is wrong, unsafe, loses data, breaks a caller or leaves an outcome unmet; a product choice or a preference is not a finding, and style is at most `minor:`. [agy.md]
 A fix you propose gets the same restraint as the code: the smallest complete change; never propose weakening validation, data-loss handling, security or accessibility. [old template]
 A check you cannot run here goes in `--not-run` with the reason; do not wait on it. [KB-WKT-11; replay R1]
