@@ -27,7 +27,7 @@ func TestN14BuildHoursRecapResetAndIdleExcluded(t *testing.T) {
 	l.eng.Now = func() time.Time { return now }
 	l.eng.PassInterval = 5 * time.Minute // 10m per-pass cap so 10m steps run in a few passes
 	l.edit(func(s *flow.State) {
-		s.Settings.BuildHours = 1
+		s.Settings.BuildHours, s.Settings.ContinuesPerTask = 1, 1 // the second recap must not offer continue
 		s.Tasks[0].Attempts[0].Ready = nil
 		s.Tasks[0].Attempts[0].Rounds = nil
 		s.Tasks[0].Attempts[0].Run = &flow.RunRecord{Address: l.worker, Role: flow.RoleWorker, CLI: "claude", State: flow.PhaseStarting, StartedAt: now, LastActivity: now}

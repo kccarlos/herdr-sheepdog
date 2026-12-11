@@ -21,7 +21,7 @@ const W = {
 };
 
 const baseRows = () => [
-  { name: 'max_running', label: 'max running', value: '4', default: '3', min: 1, max: 20, top: true },
+  { name: 'max_running', label: 'max running', value: '4', default: '5', min: 1, max: 20, top: true },
   { name: 'review_rounds', label: 'review rounds', value: '2', default: '2', min: 1, max: 5 },
   { name: 'max_rounds', label: 'max rounds', value: '3', default: '5', min: 2, max: 10 },
   { name: 'ci_stalled_minutes', label: 'ci stalled minutes', value: '0', default: '90', min: 10, max: 600, problem: 'ci stalled minutes 0: allowed 10–600' },
@@ -279,8 +279,8 @@ test('GET settings renders top rows first, all settings fold, plain labels, defa
   assert.match(fold.querySelector('summary')?.textContent || '', /all settings \(6\)/);
   const maxRun = rowOf(sec, 'max running', page.doc);
   assert.ok(!fold.contains(maxRun.box), 'top row max running must render above the fold');
-  assert.match(maxRun.box.textContent, /default 3 · allowed 1–20/); assert.match(maxRun.box.textContent, /\bchanged\b/);
-  assert.equal(maxRun.box.querySelectorAll('button').find((b) => b.textContent.trim() === 'Back to the default')?.getAttribute('aria-label'), 'Set max running back to the default, 3');
+  assert.match(maxRun.box.textContent, /default 5 · allowed 1–20/); assert.match(maxRun.box.textContent, /\bchanged\b/);
+  assert.equal(maxRun.box.querySelectorAll('button').find((b) => b.textContent.trim() === 'Back to the default')?.getAttribute('aria-label'), 'Set max running back to the default, 5');
   const rev = rowOf(sec, 'review rounds', page.doc);
   assert.ok(fold.contains(rev.box), 'non-top row review rounds must sit inside all settings fold');
   assert.equal(rev.ctrl.getAttribute('type'), 'number'); assert.equal(rev.ctrl.getAttribute('min'), '1'); assert.equal(rev.ctrl.getAttribute('max'), '5');

@@ -52,7 +52,9 @@ func TestPlanEstimateRequiredAndLimited(t *testing.T) {
 func TestSizeCapRecapContinue(t *testing.T) {
 	l := newLanding(t).withTokens()
 	writePRJSON(t, l.gh, "view.json", l.c1, "[]") // no checks yet: N36 waits, nothing merges
-	l.edit(func(s *flow.State) { s.Tasks[0].Attempts[0].SizeCap = 1 })
+	l.edit(func(s *flow.State) {
+		s.Tasks[0].Attempts[0].SizeCap, s.Settings.ContinuesPerTask, s.Settings.ContinueLines = 1, 1, 60
+	}) // the test counts on one continue of 60 lines
 	l.pass()
 	if st := l.state(); len(st.Tasks[0].Recaps) != 0 {
 		t.Fatalf("1 changed line at cap 1 opened a recap: %+v", st.Tasks[0].Recaps)

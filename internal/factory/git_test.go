@@ -42,7 +42,7 @@ func newGitTestEngine(t *testing.T, paths Paths, client *hc.Client) *Engine {
 
 func noPlanReview(t *testing.T, p Paths, id string) {
 	st, _ := LoadState(p.State(id))
-	st.Settings.PlanReviewRounds = 0
+	st.Settings.PlanReviewRounds, st.Settings.PoolFloorPercent = 0, 5 // pool tests set pools at 5%
 	if err := SaveState(p.State(id), st); err != nil {
 		t.Fatal(err)
 	}

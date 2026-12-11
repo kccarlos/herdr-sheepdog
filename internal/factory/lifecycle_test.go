@@ -231,14 +231,14 @@ func TestStartSetCheckStartAndMaxRunningRefusal_KB_LCH_23_KB_SET_2(t *testing.T)
 		eng.StartCheck = noopStartCheck
 		errBad := ss.StartSet(repo, "goal", map[string]string{"max_running": "0"})
 		lcExpect(t, errBad != nil && strings.Contains(errBad.Error(), "1–20") && len(eng.Projects()) == 0, "StartSet(0) = %v projs=%d", errBad, len(eng.Projects()))
-		if err := ss.StartSet(repo, "goal", map[string]string{"max_running": "5"}); err != nil {
+		if err := ss.StartSet(repo, "goal", map[string]string{"max_running": "4"}); err != nil {
 			t.Fatalf("StartSet(first start): %v", err)
 		}
 		id := eng.projectDirs()[0].Name()
 		e1, e2 := ss.StartSet(repo, "goal", map[string]string{"max_running": "2"}), eng.Start(repo, "goal", 2)
 		st, _ := LoadState(paths.State(id))
-		lcExpect(t, e1 != nil && strings.Contains(e1.Error(), wantFix) && e2 != nil && strings.Contains(e2.Error(), wantFix) && st.Settings.MaxRunning == 5, "existing diff max_running: e1=%v e2=%v stored=%d", e1, e2, st.Settings.MaxRunning)
-		lcExpect(t, ss.StartSet(repo, "goal", map[string]string{"max_running": "5"}) == nil && eng.Start(repo, "goal", 5) == nil, "same max_running refused")
+		lcExpect(t, e1 != nil && strings.Contains(e1.Error(), wantFix) && e2 != nil && strings.Contains(e2.Error(), wantFix) && st.Settings.MaxRunning == 4, "existing diff max_running: e1=%v e2=%v stored=%d", e1, e2, st.Settings.MaxRunning)
+		lcExpect(t, ss.StartSet(repo, "goal", map[string]string{"max_running": "4"}) == nil && eng.Start(repo, "goal", 4) == nil, "same max_running refused")
 	}
 	h2 := newProjectHarness(t, "Existing max_running")
 	errFlag := h2.eng.Start(h2.repo, "Existing max_running", 5)

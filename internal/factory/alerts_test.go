@@ -156,6 +156,14 @@ func newAlertWorld(t *testing.T, goal string, everyStepRestart bool) *alertWorld
 		t.Fatal(err)
 	}
 	w.id = w.eng.projectDirs()[0].Name()
+	st, err := LoadState(w.paths.State(w.id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Settings.PoolFloorPercent = 5 // the alert tests set pools at 5%
+	if err := SaveState(w.paths.State(w.id), st); err != nil {
+		t.Fatal(err)
+	}
 	return w
 }
 
