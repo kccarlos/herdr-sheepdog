@@ -1913,7 +1913,8 @@ the single source of truth for factory JSON shapes.
   (`404` if unknown), refuses empty text or text over 1,000 characters with `400`, and
   refuses a finished project with `409 already_closed`.
 - **Loopback only (`accessLoopback`):** `GET /api/factory/status`,
-  `POST /api/factory/start`, `POST /api/factory/stop`, and
+  `POST /api/factory/start`, `POST /api/factory/stop`,
+  `POST /api/factory/setting` (opens a setting's card, saves nothing), and
   `POST /api/factory/report`.
 
 `GET /api/state` includes `factory` when there are projects. Each entry has

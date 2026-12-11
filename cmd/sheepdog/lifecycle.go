@@ -507,9 +507,18 @@ func getJSON(ctx context.Context, base, path string, v any) error {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: %s", path, resp.Status)
+		return apiError(path, resp)
 	}
 	return json.NewDecoder(resp.Body).Decode(v)
+}
+
+// apiError is the daemon's own sentence, else the path and status.
+func apiError(path string, resp *http.Response) error {
+	var apiErr struct{ Error string }
+	if json.NewDecoder(resp.Body).Decode(&apiErr) == nil && apiErr.Error != "" {
+		return errors.New(apiErr.Error)
+	}
+	return fmt.Errorf("%s: %s", path, resp.Status)
 }
 
 // postJSON posts in as JSON to base+path on loopback.
@@ -534,11 +543,7 @@ func postJSONTimeout(ctx context.Context, base, path string, in any, timeout tim
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		var apiErr struct{ Error string }
-		if json.NewDecoder(resp.Body).Decode(&apiErr) == nil && apiErr.Error != "" {
-			return errors.New(apiErr.Error)
-		}
-		return fmt.Errorf("%s: %s", path, resp.Status)
+		return apiError(path, resp)
 	}
 	return nil
 }
