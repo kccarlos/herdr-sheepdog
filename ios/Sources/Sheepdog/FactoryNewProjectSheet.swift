@@ -75,6 +75,8 @@ struct FactoryNewProjectSheet: View {
             }
             .accessibilityElement(children: .contain).accessibilityIdentifier("factoryNewProject.sheet")
         }
+        // A drag down that puts the keyboard away must not close the sheet and lose the goal.
+        .interactiveDismissDisabled(goal.trimmedOrNil != nil)
         .onChange(of: goal) { actionError = nil }
         .task {
             computerID = computerID ?? model.fleet.currentID
