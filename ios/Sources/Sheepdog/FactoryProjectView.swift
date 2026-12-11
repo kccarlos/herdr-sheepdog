@@ -51,10 +51,9 @@ struct FactoryProjectView: View {
                     FactoryCoordinatorView(initialHead: head, computerID: computerID) { showAsks = true }
                 case .settings:
                     FactorySettingsView(initialHead: head, computerID: computerID, onGone: projectGone)
-                case let .task(ref):
-                    if let task = (try? loaded?.get())?.0.first(where: { $0.ref == ref }) {
-                        FactoryTaskView(task: task, projectName: head.name, projectState: head.state)
-                    }
+                case let .task(pushed):
+                    let current = (try? loaded?.get())?.0.first { $0.ref == pushed.ref } ?? pushed
+                    FactoryTaskView(task: current, projectName: head.name, projectState: head.state)
                 }
             }
             .toolbar(.visible, for: .navigationBar)
@@ -105,7 +104,7 @@ struct FactoryProjectView: View {
                         tasksSection(board, on: computer)
                             .frame(width: board.isEmptyTasks ? nil : boardLayout.listWidth, alignment: .leading)
                         if isRegular && !board.isEmptyTasks {
-                            FactoryTaskGraphView(graph: FactoryTaskGraph(tasks: tasks)) { open(.task(ref: $0.ref)) }
+                            FactoryTaskGraphView(graph: FactoryTaskGraph(tasks: tasks)) { open(.task($0)) }
                         }
                     }
                 }
@@ -170,7 +169,7 @@ struct FactoryProjectView: View {
     private func row(_ row: FactoryProjectBoard.Row) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(row.ref) \(row.task.title)").fontWeight(.semibold).accessibilityAddTraits(.isButton).accessibilityHint("Opens task details").accessibilityAction { open(.task(ref: row.ref)) }
+                Text("\(row.ref) \(row.task.title)").fontWeight(.semibold).accessibilityAddTraits(.isButton).accessibilityHint("Opens task details").accessibilityAction { open(.task(row.task)) }
                 Text(row.stepSummary).accessibilityValue(row.stepPosition ?? "")
                 if let why = row.whyWaiting { Text(why).foregroundStyle(Theme.muted) }
                 if let run = row.runLine { Text(run).foregroundStyle(Theme.muted) }
@@ -182,7 +181,7 @@ struct FactoryProjectView: View {
         .font(.subheadline).padding(10).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card, in: .rect(cornerRadius: Theme.Radius.card))
         .contentShape(Rectangle())
-        .onTapGesture { open(.task(ref: row.ref)) }
+        .onTapGesture { open(.task(row.task)) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("factoryProject.task.\(row.ref)")
     }

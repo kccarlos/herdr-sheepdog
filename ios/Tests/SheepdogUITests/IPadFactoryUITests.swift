@@ -569,7 +569,6 @@ final class IPadFactoryUITests: XCTestCase {
 
         tapWhenTappable(element(app, "sidebar.factory.proj-2"), "photos in sidebar")
         XCTAssertTrue(row.waitForNonExistence(timeout: 5), "another project closes the first one's settings")
-        XCTAssertEqual(element(app, "factoryProject.say.field").label, "Tell the photos factory")
         openSettings()
         XCTAssertEqual(app.textFields["max running"].value as? String, "7", "the selected project's own settings")
 

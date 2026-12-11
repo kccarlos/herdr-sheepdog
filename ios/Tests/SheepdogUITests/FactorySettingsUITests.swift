@@ -35,7 +35,7 @@ final class FactorySettingsUITests: XCTestCase {
         stub.factorySettings["proj-1"] = nil
         stub.emitFactoryChanged(project: "proj-1")
         XCTAssertTrue(row.waitForNonExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["factoryProject.settings"].exists, "the board closes too")
+        XCTAssertTrue(app.buttons["factoryProject.settings"].waitForNonExistence(timeout: 10), "the board closes too")
     }
 
     static let emptyGraph = #"{"protocol":1,"project":"proj-1","folder":"~/code/notes","tasks":[]}"#

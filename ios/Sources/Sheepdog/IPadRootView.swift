@@ -520,6 +520,7 @@ struct IPadDetailView: View {
             case let .factoryProject(computerID, projectID):
                 if let head = model.fleet.model(computerID)?.factoryHeads.first(where: { $0.id == projectID }) {
                     FactoryProjectView(initialHead: head, computerID: computerID, leading: leading, onDismiss: {
+                        guard ui.detail == .factoryProject(computerID: computerID, projectID: projectID) else { return }
                         ui.detailPath = NavigationPath()
                         ui.detail = .allAgents
                     })
