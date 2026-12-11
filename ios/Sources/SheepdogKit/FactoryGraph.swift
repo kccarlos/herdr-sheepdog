@@ -68,11 +68,15 @@ public struct FactoryGraph: Equatable, Sendable {
         let shown = Set(tasks.filter { filter.keeps($0, hasAsk: asked.contains($0.ref)) }.map(\.ref))
         let folding = filter != .all
         let awaited = Set(tasks.filter { $0.stage != "done" }.flatMap(\.after))
-        let kept = Set(tasks.filter { t in
+        var kept = Set(tasks.filter { t in
             // A dropped or split task still holds up what waits for it.
-            shown.contains(t.ref) || t.ref == held
+            shown.contains(t.ref)
                 || (t.stage == "done" && awaited.contains(t.ref) && ["dropped", "split"].contains(Self.endedStep(of: t)))
         }.map(\.ref))
+        // A held task is kept too, but not the one done task: it is drawn anyway (F1).
+        if let held, byRef[held] != nil, tasks.filter({ $0.stage == "done" && !kept.contains($0.ref) }).map(\.ref) != [held] {
+            kept.insert(held)
+        }
 
         // What each task waits for, and what waits for it. F4: a missing or repeated ref adds nothing;
         // only a lower layer counts, so a bad input cannot make a circle. F5: no line enters a done task.

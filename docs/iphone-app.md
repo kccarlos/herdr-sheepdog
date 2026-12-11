@@ -466,9 +466,10 @@ it looks exactly like the iPhone app.
 - **Detail:** an agent's window (terminal, its question above the keys,
   the keys and a composer), a factory project's board (with the task list and
   dependency graph side by side; in the graph, choose Not done, Working or
-  All, tap a task to follow its lines, and tap it again to open its details), the Conversation in a centred column, or **All agents**: every
-  factory project head and agent as a card in two columns (with **Stopped**
-  and collapsed **Done** for finished projects), the filters All, Waiting and
+  All, tap a task to follow its lines, and tap it again to open its details),
+  the Conversation in a centred column, or **All agents**: every factory
+  project head and agent as a card in two columns (with **Stopped** and
+  collapsed **Done** for finished projects), the filters All, Waiting and
   Working, and Expand all. Expanded cards also list up to three earlier
   messages.
 - **The voice capsule** floats at the bottom centre of the detail, as on

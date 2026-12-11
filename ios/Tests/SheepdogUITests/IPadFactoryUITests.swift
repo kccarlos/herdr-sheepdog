@@ -428,6 +428,7 @@ final class IPadFactoryUITests: XCTestCase {
                 row.withOffset(CGVector(dx: graph.frame.width * 0.85, dy: 0))
                     .press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: graph.frame.width * 0.15, dy: 0)))
             }
+            _ = waitUntil { t3.frame.maxX <= graph.frame.maxX }
             XCTAssertLessThanOrEqual(t3.frame.maxX, graph.frame.maxX, "\(context): T3 scrolls inside graph right")
         }
 
@@ -508,6 +509,7 @@ final class IPadFactoryUITests: XCTestCase {
         for _ in 0 ..< 3 where !(t4.isTappable && t4.frame.maxX <= graph.frame.maxX) {
             dragFrom.press(forDuration: 0.05, thenDragTo: dragTo)
         }
+        _ = waitUntil { t4.isTappable && t4.frame.maxX <= graph.frame.maxX }
         XCTAssertTrue(t4.isTappable, "AX5: T4 becomes tappable after scrolling graph horizontally")
         XCTAssertLessThanOrEqual(t4.frame.maxX, graph.frame.maxX, "AX5: T4 scrolls inside graph right edge")
         XCTAssertGreaterThanOrEqual(t4.frame.minY, graph.frame.minY, "AX5: T4 inside graph top")

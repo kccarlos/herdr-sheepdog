@@ -107,15 +107,16 @@ struct FactoryTaskGraphView: View {
         let order = Dictionary(uniqueKeysWithValues: graph.accessibilityOrder.enumerated().map { ($1, -Double($0)) })
         return ScrollView(.horizontal) {
             ZStack(alignment: .topLeading) {
-                Canvas { context, _ in
-                    let lines = Array(zip(graph.lines, layout.lines))
-                    for hot in [false, true] {
-                        for (line, route) in lines where highlight.lines.contains(line) == hot {
-                            let color = hot ? Theme.ink : Theme.chevron.opacity(highlight.dims(line) ? 0.35 : 1)
-                            let path = Self.path(route.points)
-                            context.stroke(path.line, with: .color(color), lineWidth: hot ? 2 : 1.5)
-                            context.fill(path.head, with: .color(color))
+                // A view for each line: one drawing as large as a long graph at the largest text stays blank.
+                ZStack {
+                    ForEach(Array(zip(graph.lines, layout.lines)), id: \.0) { line, route in
+                        let hot = highlight.lines.contains(line), path = Self.path(route.points)
+                        let color = hot ? Theme.ink : Theme.chevron.opacity(highlight.dims(line) ? 0.35 : 1)
+                        ZStack {
+                            path.line.stroke(color, lineWidth: hot ? 2 : 1.5)
+                            path.head.fill(color)
                         }
+                        .zIndex(hot ? 1 : 0)
                     }
                 }
                 .allowsHitTesting(false)
