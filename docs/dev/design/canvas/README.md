@@ -85,3 +85,10 @@ is re-exported after every change.
   were rendered from
   the board sources in headless Chrome with the canvas runtime, not
   exported from the canvas.
+- The `HerdrApp…` boards are Sheepdog inside herdr-app on the Mac
+  ([../herdr-app.md](../herdr-app.md)): `First`, `Day`, `Project`, `GraphDark`,
+  `NewProject`, `Settings`, `Answer`, `Down`, `Question`, `States` and
+  `Floating`. They are on the UI page of the canvas since 2026-12-11, in the
+  section **herdr app** at the bottom. They are plain HTML at 1280×800; the PNGs
+  were rendered in headless Chrome, not exported from the canvas. herdr-app's own parts follow pictures and the layout file of
+  0.1.21 (light) and its release-note pictures (dark).
