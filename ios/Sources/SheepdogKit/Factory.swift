@@ -221,6 +221,10 @@ public struct FactorySettingRow: Decodable, Equatable, Identifiable, Sendable {
     @FactoryDefaultEmpty public var models: [String: [String]]
     public var problem: String?
     public var note: String?
+    /// What the setting does, where it belongs and what it counts; an older daemon sends none of them.
+    public var help: String?
+    public var group: String?
+    public var unit: String?
     @FactoryDefaultEmpty public var top: Bool
 
     public var id: String { name }
@@ -228,8 +232,16 @@ public struct FactorySettingRow: Decodable, Equatable, Identifiable, Sendable {
     public var isChoice: Bool { !isModels && !allowed.isEmpty }
     public var isNumber: Bool { !isModels && !isChoice && max >= min && (min != 0 || max != 0) }
     public var isChanged: Bool { value != defaultValue && problem == nil }
-    public var displayDefault: String { defaultValue.nonEmpty ?? "not set" }
-    public var displayValue: String {
+    public var displayDefault: String { display(defaultValue) }
+    public var changedLine: String? { isChanged ? "Changed. Default \(withUnit(displayDefault))." : nil }
+    public var rangeLine: String? { isNumber ? "From \(min) to \(withUnit(String(max)))" : nil }
+    /// "1 minute", "5 minutes", "10 percent", as the daemon's read-back says it.
+    public func withUnit(_ number: String) -> String {
+        guard isNumber, let unit = unit?.nonEmpty else { return number }
+        return "\(number) \(number == "1" && unit.hasSuffix("s") ? String(unit.dropLast()) : unit)"
+    }
+    public var displayValue: String { display(value) }
+    private func display(_ value: String) -> String {
         guard isModels else { return value.nonEmpty ?? "not set" }
         let formatted = FactoryModelCandidate.parse(value)
             .map { "\($0.cli) · \($0.model) · \($0.effort)" }
@@ -319,8 +331,57 @@ public struct FactorySettingRow: Decodable, Equatable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, label, value, min, max, allowed, clis, models, problem, note, top
+        case name, label, value, min, max, allowed, clis, models, problem, note, help, group, unit, top
         case defaultValue = "default"
+    }
+}
+
+/// Where each setting is shown. A daemon that explains its settings (`help`) also groups them;
+/// an older one only marks the `top` rows, and the rest stay in one fold.
+public struct FactorySettingsLayout: Sendable {
+    public struct Section: Sendable {
+        public let title: String?
+        public var rows: [FactorySettingRow]
+    }
+
+    public let usesWords: Bool
+    /// The main page, in the daemon's order.
+    public private(set) var main: [FactorySettingRow] = []
+    public private(set) var more: [Section] = []
+    public private(set) var engine: [Section] = []
+
+    public init(rows: [FactorySettingRow]) {
+        usesWords = rows.contains { $0.help?.trimmed.nonEmpty != nil }
+        for row in rows {
+            let group = row.group ?? ""
+            if usesWords ? group == "main" : row.top {
+                main.append(row)
+            } else if !usesWords {
+                Self.add(row, under: nil, to: &more)
+            } else if group.isEmpty || group == "Engine" {
+                Self.add(row, under: nil, to: &engine)
+            } else if group.hasPrefix("Engine: ") {
+                Self.add(row, under: String(group.dropFirst("Engine: ".count)), to: &engine)
+            } else {
+                Self.add(row, under: group, to: &more)
+            }
+        }
+    }
+
+    public var numbers: [FactorySettingRow] { main.filter { !$0.isModels } }
+    public var models: [FactorySettingRow] { main.filter(\.isModels) }
+    public var engineCount: Int { engine.reduce(0) { $0 + $1.rows.count } }
+    public var engineTitle: String { "Engine (\(engineCount))" }
+    public var moreTitle: String {
+        usesWords ? "More settings" : "All settings (\(more.reduce(0) { $0 + $1.rows.count }))"
+    }
+
+    private static func add(_ row: FactorySettingRow, under title: String?, to sections: inout [Section]) {
+        if let index = sections.firstIndex(where: { $0.title == title }) {
+            sections[index].rows.append(row)
+        } else {
+            sections.append(Section(title: title, rows: [row]))
+        }
     }
 }
 

@@ -87,3 +87,4 @@ shard-6  SheepdogUITests/IPadPortraitKeyboardUITests
 shard-7  SheepdogUITests/FactorySayKeyboardUITests
 shard-7  SheepdogUITests/FactoryTaskAndGoalUITests
 shard-7  SheepdogUITests/FactorySettingsUITests
+shard-7  SheepdogUITests/FactorySettingsWordsUITests
