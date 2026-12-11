@@ -8,13 +8,12 @@ writes itself (0.1.21), and section 6 lists what to check first.
 
 **Who:** someone who installed sheepdog today, and the owner at their Mac.
 
-**If we skip it:** the factory stays behind a web address or a command that one has to know about. Nothing in the window says it exists.
+**If we skip it:** nothing in the window says the factory exists.
 
 **The core (the owner):** nobody should have to work out how to configure and start the factory; an agent does it with them.
 
-**Smallest version:** one line in the panel. Press it and a coding agent opens, already told to help set up a factory. When the
-project exists, its name and state are in the panel. Press that and the coordinator's terminal comes forward, with the board beside
-it in the panel. The engine keeps no new state; one command gets one new flag (section 3).
+**Smallest version:** one line in the panel. Press it and a coding agent opens, told to help set up a factory. Then the project's
+name and state are in the panel; press that and the coordinator's terminal comes forward, with the board beside it. The engine keeps no new state; one command gets one new flag (section 3).
 
 **Why a mod and not a layout.** herdr-app's own layouts cannot be changed, and a changed copy stops getting herdr-app's updates (ours is still of 0.1.10).
 The Sheepdog panel is already a mod, which works in any layout and which our layout already shows, so the factory goes there.
@@ -31,9 +30,8 @@ The Sheepdog panel is already a mod, which works in any layout and which our lay
 | 6 | Types "start" | It plans, and work begins. No pairing needed: a typed start counts | no |
 
 The message: *"Help me set up a sheepdog factory. Run `<path>/sheepdog factory --skill` and follow it. Ask me which folder, and what I
-want built."* The path is the one the panel already finds for **Run setup**.
-
-**Which agent:** the first installed one in herdr-app's list. It need not be one the factory uses. **Where:** `space.new` with
+want built."*
+**Which agent:** the first installed one in herdr-app's list. **Where:** `space.new` with
 `machine: ""` and the home folder. A new tab would open in the selected space, which can be on another computer or a project's own.
 
 ```
@@ -66,8 +64,7 @@ sheepdog factory start <folder> --goal "…" --set models.coordinator=codex/<mod
   --set models.worker=codex/<model>/medium --set models.reviewer=codex/<another model>/medium
 ```
 
-`StartSet` takes only the models and the number of tasks at once, only on a first start, and runs the same checks before it
-writes anything. Changing a running project still needs the owner's Save.
+`StartSet` takes only models and the number of tasks at once, only at a first start, and checks before it writes. Later changes still need the owner's Save.
 
 **The skill adds:** a FAIL about Claude Code only concerns the default models; when the owner uses another, start with `--set`, tell them which
 models, and give the reviewer a different model from the worker, or no task can start. Also: with no GitHub repository, or no tests
@@ -108,18 +105,15 @@ the factory page", with **Open the factory page**; the start question adds "or t
 
 | What | What they see |
 |---|---|
-| Daemon not running | Today's screen with **Start Sheepdog**; no factory lines |
 | No coding agent installed | "No coding agent found. Install Claude Code, Codex or Antigravity CLI, then press again." |
 | The agent is signed out, or asks to trust the folder | Its own screen, in front of them. The message may be lost; then they close the space and press again |
 | herdr-app cannot look for agents, is too old to, or cannot open the space | "herdr-app could not open an agent." The rest of the panel works |
-| A check fails, or the models are refused | The agent says which and what to do. There is no project yet, so no line |
 | They typed "start" and the start card stays | Question 2. Until then it clears from the phone, by voice or on the factory page |
 | A Mac with no phone, no voice and no Sheepdog.app | Work goes on, but nobody can answer cards. The card adds: "Install Sheepdog.app, then choose Pair browser in its menu." |
-| `agent.focus` fails | "herdr-app could not show that agent." (today's words) |
 | The task list does not load | "Sheepdog did not answer. Try again." with a button; the line stays |
 
-**Left out:** answering, Resume, Stop, settings, graph and log in the panel (the page and the phone have them); a palette entry; a board in a split pane
-(a restarted coordinator gets a new tab, and the old one would keep a lone board); herdr-tui, which has no mods; projects on other computers.
+**Left out:** answering, Resume, Stop, settings, graph and log in the panel (the page and the phone have them); a
+palette entry; a board in a split pane (a restarted coordinator gets a new tab, and the old one keeps a lone board); herdr-tui; other computers.
 
 ## 6. Pull requests
 
@@ -138,8 +132,8 @@ the factory page", with **Open the factory page**; the start question adds "or t
 | 4 `feat(panel): factory projects in the panel` | `model/factory.js`, `ui/factory.js`, `model/events.js` (`factory.changed`), `main.js` | ~100 | one table: which words win when two states are true; finished projects are not listed |
 | 5 `feat(panel): a project's board` | `net/http.js` (the graph route, already open to this computer), `model/factory.js`, new `ui/board.js`, `main.js` | ~110 | a late answer for another project is dropped; the needy task is first |
 
-Panel files are in `mods/sheepdog`. About 420 lines, without the copy that `make sync-layout` makes. PRs 1 and 2 stand alone and can go now. After 4 a first-time user
-can go all the way: one new person does, without help, with and without Claude Code. PR 5 comes after that. Each PR updates its docs.
+Panel files are in `mods/sheepdog`. About 420 lines. PR 1 can go now; PR 2 waits only for question 3. After 4, one new
+person sets up a factory without help, with and without Claude Code. PR 5 comes after that. Each PR updates its docs.
 
 ## 7. Questions for the owner
 
@@ -148,5 +142,4 @@ can go all the way: one new person does, without help, with and without Claude C
 2. **May the start card close by itself once the work has started?** Today it stays after you type "start", and someone with only a Mac
    cannot easily clear it. A small engine change; I suggest yes.
 3. **May the agent choose the models at a first start, without your Save?** It tells you which. Later changes still need your Save. I suggest yes: otherwise
-   someone without Claude Code cannot start from here.
-4. **May the Factory line always be there, also for people who never use the factory?** I suggest yes: it is one line.
+   someone without Claude Code cannot start.
