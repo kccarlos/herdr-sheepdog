@@ -223,6 +223,7 @@ final class FactoryPR10ViewFixTests: XCTestCase {
     private var suiteName: String!
     private var defaults: UserDefaults!
     private var cacheDir: URL!
+    private var shownWindow: UIWindow?
 
     override func setUp() async throws {
         try await super.setUp()
@@ -266,6 +267,77 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         workMac.accept(initialState)
         session.fleet.set([workMac])
         return (session, workMac)
+    }
+
+    /// A resize between the iPad and iPhone layouts rebuilds the stack from its path, over a board that has loaded nothing.
+    func testTaskPageRestoredFromThePathIsNotBlank() async throws {
+        let state = #"""
+        {"agents":[],"questions":[],"factory":[{"id":"proj-1","name":"notes","goal":"Search","state":"running","counts":{},"folder":"~/code/notes"}],
+         "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}
+        """#
+        PR10FixStub.graphJSON = #"{"protocol":1,"project":"proj-1","folder":"~/code/notes","tasks":[]}"#
+        let task = try DaemonClient.decoder.decode(FactoryTask.self, from: Data(#"{"ref":"T1","title":"feat: search","stage":"working","layer":0,"rounds":0}"#.utf8))
+        let (session, workMac) = try makeSessionAndComputer(initialStateJSON: state)
+        let head = try XCTUnwrap(workMac.factoryHeads.first)
+        session.navigation.path.append(FactoryProjectRoute(head: head, computerID: "work-mac"))
+        session.navigation.path.append(FactoryProjectPage.task(task))
+        let host = try show(session)
+        defer { close(session, workMac) }
+        func bar(_ controller: UIViewController) -> UINavigationController? {
+            controller as? UINavigationController ?? controller.children.lazy.compactMap(bar).first
+        }
+        let shown = await waitBriefly(timeout: 10) { bar(host)?.topViewController?.navigationItem.title == "T1" }
+        XCTAssertTrue(shown, "the task page shows its task, not an empty page: \(bar(host)?.topViewController?.navigationItem.title ?? "nil")")
+    }
+
+    /// The computer's list can drop a project before any request about it is refused.
+    func testProjectPageClosesWithNoticeWhenProjectLeavesTheList() async throws {
+        let state = #"""
+        {"agents":[],"questions":[],"factory":[{"id":"proj-1","name":"notes","goal":"Search","state":"running","counts":{},"folder":"~/code/notes"}],
+         "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}
+        """#
+        PR10FixStub.graphJSON = #"{"protocol":1,"project":"proj-1","folder":"~/code/notes","tasks":[]}"#
+        let (session, workMac) = try makeSessionAndComputer(initialStateJSON: state)
+        let head = try XCTUnwrap(workMac.factoryHeads.first)
+        session.navigation.path.append(FactoryProjectRoute(head: head, computerID: "work-mac"))
+        _ = try show(session)
+        defer { close(session, workMac) }
+        let loaded = await waitBriefly(timeout: 10) { PR10FixStub.graphRequests >= 1 }
+        XCTAssertTrue(loaded)
+
+        let gone = #"""
+        {"agents":[],"questions":[],"factory":[],
+         "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}
+        """#
+        workMac.accept(try DaemonClient.decoder.decode(DaemonState.self, from: Data(gone.utf8)))
+        let closed = await waitBriefly(timeout: 10) { session.navigation.path.isEmpty }
+        XCTAssertTrue(closed)
+        XCTAssertEqual(session.notices.banner?.message, "This project is gone.")
+    }
+
+    /// Shows the pages in the session's path, as the iPhone layout does.
+    private func show(_ session: SessionViewModel) throws -> UIViewController {
+        // A stack makes its navigation controller only in a window with a scene.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let host = UIHostingController(rootView: NavigationStack(path: Bindable(session.navigation).path) {
+            Color.clear.navigationDestination(for: FactoryProjectRoute.self) {
+                FactoryProjectView(initialHead: $0.head, computerID: $0.computerID)
+            }
+        }.environmentObject(session))
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        shownWindow = window
+        return host
+    }
+
+    private func close(_ session: SessionViewModel, _ workMac: ComputerModel) {
+        workMac.stop()
+        session.fleet.set([])
+        shownWindow?.isHidden = true
+        shownWindow?.rootViewController = nil
+        shownWindow = nil
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
     }
 
     func testRunningProjectGoalChangeReloadsGraphWithoutFactoryChangedEvent() async throws {

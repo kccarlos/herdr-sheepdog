@@ -395,8 +395,8 @@ final class FactoryProjectBoardUITests: XCTestCase {
         XCTAssertFalse(told.exists, "project state change clears stale sent confirmation")
 
         // 6. 404 project-gone dismisses with notice and refreshes the deleted head out of Agents.
-        stub.factoryState = "[]"
-        stub.sayHandler = { _, _ in (404, #"{"error":"factory project not found"}"#) }
+        // The list drops the project only with the refusal: dropped earlier, it would close the board before the tap.
+        stub.sayHandler = { [weak stub] _, _ in stub?.factoryState = "[]"; return (404, #"{"error":"factory project not found"}"#) }
         scrollToTop(app)
         typeWhenFocused(field, "Still there?")
         tapWhenTappable(send, "Send to deleted project")
