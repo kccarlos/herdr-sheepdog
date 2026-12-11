@@ -108,36 +108,41 @@ func (e *Engine) Report(token, verb string, args json.RawMessage) error {
 			tasks[i].Unreviewed = true
 		}
 	}
-	if err := e.cancelStartAsksLocked(id, &s); err != nil {
-		return err
-	}
+	var cancelled []flow.Ask
+	s.Asks, cancelled = cancelStartAsks(s.Asks, e.now())
 	s.Tasks, s.Project.GoalCmdGen = tasks, s.Project.GoalGen
 	titles := make([]string, len(tasks))
 	for i, t := range tasks {
 		titles[i] = t.ID + " " + t.Title
 	}
-	return e.commitLocked(id, &s, LogLine{By: role, Input: map[string]any{"verb": verb, "tasks": tasks}, Rule: "plan apply",
-		Decision: "plan applied", Why: fmt.Sprintf("%d task(s): %s", len(tasks), strings.Join(titles, ", "))})
-}
-
-// cancelStartAsksLocked cancels open gate asks with no task when the first plan
-// is applied: work has started, so the Start card closes (factory-ui.md 4). The
-// engine cannot tell the Start card from another such ask, so each is logged
-// with its text. It is a cancel (A4), never an answer; a task's ask stays open.
-func (e *Engine) cancelStartAsksLocked(id string, s *flow.State) error {
-	now := e.now()
-	for ai, a := range s.Asks {
-		if a.Task != "" || a.Kind != flow.KindGate || a.Status != flow.AskStatusOpen {
-			continue
-		}
-		next, row, dec := flow.StepAsk(a, flow.AskEvent{Kind: flow.EvAskCancel}, now)
-		s.Asks[ai] = next
-		if err := e.commitChangeLocked(id, s, LogLine{By: "engine", Rule: row, Asked: dec.Asked, Decision: "cancelled start ask " + next.ID, Why: "work has started: " + a.Question}, Change{Kind: flow.EvAskCancel, AskID: next.ID}); err != nil {
-			s.Asks[ai] = a
-			return err
-		}
+	why := fmt.Sprintf("%d task(s): %s", len(tasks), strings.Join(titles, ", "))
+	for _, a := range cancelled {
+		why += fmt.Sprintf("; work has started, cancelled %s: %s", a.ID, a.Question)
+	}
+	if err := e.commitLocked(id, &s, LogLine{By: role, Input: map[string]any{"verb": verb, "tasks": tasks}, Rule: "plan apply", Decision: "plan applied", Why: why}); err != nil {
+		return err
+	}
+	for _, a := range cancelled {
+		e.notifyChangeLocked(id, s.Seq, Change{Kind: flow.EvAskCancel, AskID: a.ID})
 	}
 	return nil
+}
+
+// cancelStartAsks returns a copy of asks with every open gate ask without a
+// task cancelled (A4, never an answer), and the ones it cancelled. The first
+// plan saves it, so the Start card closes when work starts (factory-ui.md 4);
+// the engine cannot tell that card from another such ask, so the plan's log
+// line names each with its question. A task's ask stays open.
+func cancelStartAsks(asks []flow.Ask, now time.Time) ([]flow.Ask, []flow.Ask) {
+	asks = slices.Clone(asks)
+	var cancelled []flow.Ask
+	for ai, a := range asks {
+		if a.Task == "" && a.Kind == flow.KindGate && a.Status == flow.AskStatusOpen {
+			asks[ai], _, _ = flow.StepAsk(a, flow.AskEvent{Kind: flow.EvAskCancel}, now)
+			cancelled = append(cancelled, asks[ai])
+		}
+	}
+	return asks, cancelled
 }
 
 func decodeStrict(raw []byte, dst any) error {

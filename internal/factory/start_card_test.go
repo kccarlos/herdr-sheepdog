@@ -2,6 +2,7 @@ package factory
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -56,16 +57,39 @@ func TestFirstPlanCancelsStartCard(t *testing.T) {
 	if !hasCancelChangeForAsk(drainChanges(sub), startID, "") {
 		t.Fatalf("no cancel change for %s", startID)
 	}
-	var logged []LogLine
-	for _, l := range logRules(t, w.paths.Log(w.id), "A4") {
-		if strings.Contains(l.Decision, startID) && strings.Contains(l.Why, startQ) {
-			logged = append(logged, l)
-		}
-	}
-	if len(logged) != 1 {
-		t.Fatalf("A4 log lines for %s with its question = %+v, want 1", startID, logged)
+	if plan := logRules(t, w.paths.Log(w.id), "plan apply"); len(plan) != 1 || !strings.Contains(plan[0].Why, startID+": "+startQ) {
+		t.Fatalf("plan apply log lines = %+v, want 1 naming %s with its question", plan, startID)
 	}
 	if err := w.eng.Answer(startID, "Start", prf); refusalCode(err) != flow.RefuseClosed {
 		t.Fatalf("Answer after the plan = %v, want %s", err, flow.RefuseClosed)
+	}
+}
+
+// TestFailedPlanSaveKeepsStartCard: the cancel is saved with the plan, so a
+// plan that cannot be saved leaves the Start card open and sends no cancel;
+// otherwise the owner's card would vanish with no plan behind it.
+func TestFailedPlanSaveKeepsStartCard(t *testing.T) {
+	t.Parallel()
+	w := newRestartWorld(t, "Keep the start card")
+	w.pass() // J7 starts the coordinator
+	if err := w.eng.Report(w.coordTok, "ask", json.RawMessage(`{"kind":"gate","question":"Start?","options":["Start","Not yet"],"recommend":"Start"}`)); err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	sub := w.eng.Changes()
+	w.eng.writeState = func(path string, s flow.State) error { // only the save that carries the plan fails
+		if len(s.Tasks) > 0 {
+			return errors.New("state write failed")
+		}
+		return SaveState(path, s)
+	}
+	body := `{"tasks":[{"id":"T1","estimate_lines":50,"title":"feat: demo change","brief":"Add demo.go.",` + testScopeJSON + `,"outcomes":[{"text":"demo exists","proved_by":"manual: demo.go"}]}]}`
+	if err := w.eng.Report(w.coordTok, "plan apply", json.RawMessage(body)); err == nil {
+		t.Fatal("plan apply succeeded with a failing save")
+	}
+	if changes := drainChanges(sub); len(changes) != 0 {
+		t.Fatalf("changes after a failed plan = %+v, want none", changes)
+	}
+	if st := w.state(); len(st.Tasks) != 0 || st.Asks[0].Status != flow.AskStatusOpen {
+		t.Fatalf("after a failed plan: tasks %+v, ask %+v; want no tasks and the card open", st.Tasks, st.Asks[0])
 	}
 }
