@@ -235,23 +235,17 @@ extension FactorySettingsUITests {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The daemon refused' OR label CONTAINS 'proof_required' OR label CONTAINS 'Saved.'")).firstMatch.exists)
 
         // 3. In-flight duplicate tap + 409 Conflict (.gone) must NEVER flash or show "Saved…" (Opus #3, Carbon §2.1).
-        stub.postDelay = 1.5
-        stub.answerHandler = { [weak stub] _ in
-            stub?.factoryAsks = #"{"protocol":1,"asks":[]}"#
-            stub?.questionsState = "[]"
-            stub?.pendingActionState = nil
-            return (409, #"{"error":"that question is no longer open"}"#)
-        }
-        stub.askAnswerHandler = { [weak stub] _, _ in
-            stub?.factoryAsks = #"{"protocol":1,"asks":[]}"#
-            stub?.questionsState = "[]"
-            stub?.pendingActionState = nil
-            return (409, #"{"code":"already_closed","error":"Ask \"ask-rule-1\" is already cancelled."}"#)
+        stub.holdPosts()
+        stub.answerHandler = { _ in (409, #"{"error":"that question is no longer open"}"#) }
+        stub.askAnswerHandler = { _, _ in
+            (409, #"{"code":"already_closed","error":"Ask \"ask-rule-1\" is already cancelled."}"#)
         }
         let answersBefore = stub.answerBodies().count
-        tapWhenTappable(saveBtn, "Save first tap (delayed 409)")
-        // Rapid second tap while the first answer is still in flight (`computer.answer` returns `nil`).
-        if saveBtn.exists { saveBtn.tap() }
+        tapWhenTappable(saveBtn, "Save first tap (held 409)")
+        // Second tap while the first answer is in flight (`computer.answer` returns `nil`). The stub holds that
+        // answer, so the card is still there however slow the Mac is. Not `doubleTap()`: its second tap never
+        // reaches the button.
+        saveBtn.tap()
         XCTAssertTrue(
             waitUntil(5) { stub.answerBodies().count > answersBefore },
             "first Save tap must reach StubDaemon before checking duplicate-tap drop"
@@ -266,10 +260,13 @@ extension FactorySettingsUITests {
             app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Saved.' OR label CONTAINS 'Kept at'")).firstMatch.exists,
             "duplicate tap while answer is in flight must never flash 'Saved…'"
         )
-        // Wait positively for the delayed 409 (.gone) reply to settle on screen.
+        // The question goes and the held 409 (.gone) arrives; wait for it to settle on screen.
+        stub.factoryAsks = #"{"protocol":1,"asks":[]}"#
+        stub.questionsState = "[]"
+        stub.pendingActionState = nil
+        stub.releasePosts()
         let goneNotice = app.staticTexts["That question was already answered or has gone."].firstMatch
         XCTAssertTrue(goneNotice.waitForExistence(timeout: 10), "409 Conflict (.gone) must settle the row to the gone notice")
-        stub.postDelay = 0
         XCTAssertFalse(saveBtn.exists, "409 Conflict (.gone) must dismiss the open read-back card")
         XCTAssertEqual(stub.answerBodies().count, answersBefore + 1, "only one answer POST may be sent across the duplicate tap")
         XCTAssertFalse(
