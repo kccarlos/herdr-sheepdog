@@ -1053,8 +1053,13 @@ func (e *Engine) observePlanReviewLocked(ctx context.Context, id string, s *flow
 }
 
 func (e *Engine) startPlanReviewLocked(ctx context.Context, id string, s *flow.State, asked []string, now time.Time) {
+	// Unset plan_reviewer and reviewer models mean Claude Opus, the head of the
+	// default reviewer list, in a fresh session even beside an Opus coordinator
+	// (owner, 2026-12-11). A project that names its models still steps past the
+	// coordinator's model while another candidate resolves.
 	var avoid []string
-	if s.Project.Run != nil && s.Project.Run.Model != "" {
+	named := len(s.Settings.Models[flow.RolePlanReviewer]) > 0 || len(s.Settings.Models[flow.RoleReviewer]) > 0
+	if named && s.Project.Run != nil && s.Project.Run.Model != "" {
 		avoid = []string{cmp.Or(s.Project.Run.CLI, "claude") + "/" + s.Project.Run.Model}
 	}
 	in, env, reason := e.resolveLaunch(ctx, id, flow.RolePlanReviewer, flow.Task{}, *s, launchCapability(flow.RolePlanReviewer), func(f flow.ResolveFacts) (flow.Intent, flow.ResolveReason) {

@@ -21,7 +21,7 @@ var settingWords = []settingWord{
 	{"models.reviewer", "Reviewer models", "main", "",
 		"They check every change before it merges. The model that wrote a change never reviews it, so list at least two."},
 	{"models.plan_reviewer", "Plan checker models", "main", "",
-		"They check a plan before work starts. Not set: a reviewer model does it, if possible not the coordinator's."},
+		"They check a plan before work starts. Not set: Claude Opus does it, in a fresh session. Once you set Reviewer models, one of those does it, if possible not the coordinator's."},
 	{"models.retro", "Second look models", "main", "",
 		"They take a fresh look at a task whose reviews keep failing, and say what to change."},
 	{"task_size_limit", "Largest task", "Task size", "",
