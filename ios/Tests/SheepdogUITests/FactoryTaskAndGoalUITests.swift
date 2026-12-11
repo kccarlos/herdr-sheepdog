@@ -54,7 +54,11 @@ final class FactoryTaskAndGoalUITests: XCTestCase {
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         scrollToTop(app)
-        tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["factoryProject.task.T11"].firstMatch), "T11 empty row")
+        let notStarted = scrollToVisible(app, app.buttons["factoryProject.notStartedFold"].firstMatch)
+        XCTAssertEqual(notStarted.value as? String, "Hidden", "closed while another task is under way")
+        XCTAssertFalse(app.buttons["factoryProject.task.T11"].exists)
+        tapWhenTappable(notStarted, "not started fold")
+        tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.task.T11"].firstMatch), "T11 empty row")
         XCTAssertTrue(app.staticTexts["No steps recorded yet."].waitForExistence(timeout: 10))
         XCTAssertFalse(app.descendants(matching: .any)["factoryTask.lastDecision"].exists || app.descendants(matching: .any)["factoryTask.brief"].exists)
     }
