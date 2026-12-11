@@ -12,12 +12,9 @@ struct FactoryProjectView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var loaded: Result<([FactoryTask], Bool), Error>?
     @State private var boardWidth: CGFloat = 0
-    @State private var text = ""
-    @State private var feedback: (message: String, color: Color)?
-    @State private var showAsks = false
+    @State private var draft = FactoryCoordinatorPage.Draft()
     @State private var showsGoalSheet = false
     @State private var showDone = false
-    @FocusState private var sayFocused: Bool
 
     private var computer: ComputerModel? { model.fleet.model(computerID) }
     private var head: FactoryProjectHead { computer?.factoryHeads.first { $0.id == initialHead.id } ?? initialHead }
@@ -31,24 +28,25 @@ struct FactoryProjectView: View {
     }
 
     var body: some View {
+        let snapshot = computer?.snapshot
+        let item = snapshot?.factoryList.items.first { $0.id == head.id }
+        let pane = snapshot?.coordinatorPane(of: head.id)
         VStack(spacing: 0) {
-            if let leading {
-                DetailHeader(title: head.name, leading: { leading }, trailing: { EmptyView() })
+            if onDismiss != nil, leading != nil || pane != nil {
+                DetailHeader(title: head.name, leading: { leading }, trailing: { if pane != nil { FactoryBoardButton { open(.board) } } })
             }
-            ScrollViewReader { proxy in
+            if let computer, let snapshot, let item, let pane {
+                FactoryCoordinatorView(head: head, pane: pane, computer: computer, status: snapshot.statusLine(of: item), draft: draft) { open(.board) }
+            } else {
                 boardScroll
-                    .onChange(of: showAsks) {
-                        guard showAsks else { return }
-                        proxy.scrollTo("factoryProject.asks", anchor: .top)
-                        showAsks = false
-                    }
             }
         }
+        .toolbar(onDismiss == nil ? .visible : .hidden, for: .navigationBar)
         .navigationDestination(for: FactoryProjectPage.self) { page in
             Group {
                 switch page {
-                case .coordinator:
-                    FactoryCoordinatorView(initialHead: head, computerID: computerID) { showAsks = true }
+                case .board:
+                    boardScroll
                 case .settings:
                     FactorySettingsView(initialHead: head, computerID: computerID, onGone: projectGone)
                 case let .task(pushed):
@@ -63,7 +61,6 @@ struct FactoryProjectView: View {
                 FactoryGoalSheet(head: head, computer: computer, onGone: projectGone)
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { boardWidth = $0 }
     }
 
     private var boardScroll: some View {
@@ -84,19 +81,10 @@ struct FactoryProjectView: View {
             } else if case let .success((tasks, live)) = loaded, let computer {
                 let board = FactoryProjectBoard(head: head, tasks: tasks, asks: computer.questions, computerName: name, live: live)
                 VStack(alignment: .leading, spacing: 12) {
-                    FactoryHeadCard(item: board.summary, computer: computer.snapshot, dialog: nil, answer: { _, _ in }, project: board, onGone: projectGone, onGoal: { showsGoalSheet = true })
-                    OptionFlow(spacing: 8) {
-                        if board.showsCoordinatorButton {
-                            Button("Coordinator") { open(.coordinator) }
-                                .buttonStyle(.bordered).controlSize(.large)
-                                .accessibilityLabel(board.coordinatorAccessibilityLabel)
-                                .accessibilityIdentifier("factoryProject.coordinator")
-                        }
-                        Button("Settings") { open(.settings) }
-                            .buttonStyle(.bordered).controlSize(.large)
-                            .accessibilityIdentifier("factoryProject.settings")
+                    if let item = computer.snapshot.factoryList.items.first(where: { $0.id == head.id }) {
+                        status(computer.snapshot.statusLine(of: item), on: computer)
                     }
-                    composer(board, on: computer)
+                    FactoryHeadCard(item: board.summary, computer: computer.snapshot, dialog: nil, answer: { _, _ in }, project: board, onGone: projectGone, onGoal: { showsGoalSheet = true }, onSettings: { open(.settings) })
                     let showsGraph = isRegular && tasks.count > 1
                     let layout = boardLayout.sideBySide && showsGraph
                         ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
@@ -120,16 +108,15 @@ struct FactoryProjectView: View {
         .background(Theme.surface)
         .navigationTitle(head.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(onDismiss == nil ? .visible : .hidden, for: .navigationBar)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { boardWidth = $0 }
         .task(id: "\(computer?.factoryChanges[head.id] ?? 0):\(head.state.rawValue):\(head.goal):\(head.goalUndelivered)") { await load() }
-        .onChange(of: head.state) { feedback = nil }
     }
 
     private func tasksSection(_ board: FactoryProjectBoard, on computer: ComputerModel) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if !board.openAsks.isEmpty {
                 Text(board.asksHeading).font(.headline).foregroundStyle(Theme.blockedText)
-                    .accessibilityAddTraits(.isHeader).id("factoryProject.asks")
+                    .accessibilityAddTraits(.isHeader)
             }
             ForEach(board.openAsks, id: \.id) { ask in
                 ApprovalCardView(card: .init(pending: ask, phase: computer.phase(ask.id)),
@@ -187,35 +174,17 @@ struct FactoryProjectView: View {
         .accessibilityIdentifier("factoryProject.task.\(row.ref)")
     }
 
-    private func composer(_ board: FactoryProjectBoard, on computer: ComputerModel) -> some View {
-        let box = board.sayBox(text: text)
-        let instruction = text.trimmedOrNil ?? ""
-        let key = "say:\(board.head.id):\(instruction)"
-        let message = box.tooLongMessage ?? feedback?.message
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(box.label).font(.subheadline.weight(.semibold)).accessibilityRepresentation { EmptyView() }
-            HStack {
-                TextField(box.placeholder, text: Binding(get: { text }, set: edit), axis: .vertical)
-                    .font(.body).lineLimit(1...4).focused($sayFocused)
-                    .accessibilityLabel(box.label).accessibilityIdentifier("factoryProject.say.field")
-                Button { send(instruction, box: box, on: computer, key: key) } label: { Image(systemName: "arrow.up") }
-                    .buttonStyle(PillButtonStyle(fullWidth: false)).disabled(!box.canSend || computer.actions.isInFlight(key))
-                    .accessibilityLabel(box.sendAccessibilityLabel).accessibilityIdentifier("factoryProject.say.send")
-            }.padding(8).background(Theme.card, in: .rect(cornerRadius: Theme.Radius.card)).disabled(box.isFinished)
-            box.counterText.map { Text($0).foregroundStyle(box.isTooLong ? Theme.danger : Theme.muted).accessibilityLabel(box.counterAccessibilityLabel) }
-            Text(message ?? box.defaultNote)
-                .foregroundStyle(box.isTooLong ? Theme.danger : feedback?.color ?? Theme.muted)
-                .accessibilityIdentifier(feedback == nil ? "" : "factoryProject.say.status")
-            Text(box.questionHint).foregroundStyle(Theme.muted)
+    /// What the card under it does not say already.
+    @ViewBuilder private func status(_ line: FactoryStatusLine, on computer: ComputerModel) -> some View {
+        if [.offline, .question, .prompt].contains(line.kind) {
+            Text(line.text).font(.subheadline.weight(.semibold))
+                .foregroundStyle(line.isAmber ? Theme.blockedText : Theme.muted)
+                .accessibilityIdentifier("factoryProject.boardStatus")
         }
-        .font(.footnote)
-        .onChange(of: message) { if let message { AccessibilityNotification.Announcement(message).post() } }
-    }
-
-    private func edit(_ draft: String) {
-        guard draft != text else { return }
-        text = draft
-        feedback = nil
+        if line.kind == .offline {
+            Button("Try again") { computer.retry() }
+                .buttonStyle(PillButtonStyle(fullWidth: false)).accessibilityIdentifier("factoryProject.reconnect")
+        }
     }
 
     private func load() async {
@@ -233,26 +202,6 @@ struct FactoryProjectView: View {
             if Task.isCancelled { return }
             if FactoryProjectBoard.isProjectGone(error) { projectGone() }
             else if (try? loaded?.get()) == nil { loaded = .failure(error) }
-        }
-    }
-
-    private func send(_ instruction: String, box: FactorySayBox, on computer: ComputerModel, key: String) {
-        feedback = nil
-        Task {
-            do {
-                let id = initialHead.id
-                try await computer.actions.run(key, .agent, as: DaemonClient.self) { try await $0.sayFactory(projectID: id, text: instruction) }
-                guard text == box.text else { return }
-                text = ""
-                sayFocused = false
-                if head.state == box.state { feedback = (box.sentStatus, box.hasCoordinator ? Theme.done : Theme.muted) }
-            } catch where FactoryProjectBoard.isProjectGone(error) {
-                sayFocused = false
-                projectGone()
-            } catch {
-                guard text == box.text, head.state == box.state else { return }
-                feedback = (FactoryProjectBoard.sayErrorMessage(error, projectName: box.projectName, computerName: computer.name, linkUsable: computer.link.isUsable), Theme.danger)
-            }
         }
     }
 

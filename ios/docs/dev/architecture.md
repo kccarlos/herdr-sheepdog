@@ -181,7 +181,7 @@ card and reads `PendingAction.factory` as nil. The factory routes return
 `factory.changed` re-reads `/api/state`
 (`AttentionEvents.refreshesState`). `ComputerModel.factoryChanges` also
 tracks these events by project so an open board can reload its graph.
-`DaemonClient.sayFactory`, `stopFactory`, `startFactory` and `checkFactory`
+`DaemonClient.stopFactory`, `startFactory` and `checkFactory`
 send factory requests through the originating computer's action runner or
 request path; `startFactory` decodes HTTP 400 start-check refusals into
 `FactoryStartChecksError` (`FactoryStartCheck`) while preserving plain
@@ -352,20 +352,24 @@ accessibility text sizes. The voice capsule stays in place.
   Factory asks use the same answer route and tap phases as ordinary
   questions. Resume sends the existing goal to the paired-device start
   route. On iPhone, tapping a head opens `FactoryProjectView` on that
-  computer. `FactoryProjectBoard`, `FactorySayBox`, `FactoryGoalForm` and
-  `FactoryTaskDetail` present the tasks, open asks, instruction status,
+  computer. `FactoryProjectBoard`, `FactoryGoalForm` and
+  `FactoryTaskDetail` present the tasks, open asks,
   Stop/Resume/New goal/Reopen controls (`FactoryGoalSheet`, shared
   `FactoryStartCheckRow` and `FactoryCommandCopyRow`) and the read-only task
   view (`FactoryTaskView`, without worker/reviewer windows in v1). **+ ▸ New
   factory project** presents `FactoryNewProjectSheet`
   (`Presentation.newFactoryProject`), reuses `GET /api/spaces` and
   `FactoryNewProjectForm`, runs start checks via `checkFactory`, and on
-  start dismisses into `FactoryProjectRoute` to push the new project's
-  board (or sets `IPadDetail.factoryProject` on regular-width iPad). When a running head has a coordinator pane, `FactoryCoordinatorView` and
-  `FactoryCoordinatorWindow` open its live terminal through
-  `AgentScreenView` (without the agent menu, Stop or Attach) and show the
-  project's off-state recovery screen when the coordinator is not running.
-  From `FactoryProjectView`, **Settings** pushes `FactorySettingsView`
+  start dismisses into `FactoryProjectRoute` to push the new
+  project (or sets `IPadDetail.factoryProject` on regular-width iPad). While
+  `ComputerSnapshot.coordinatorPane(of:)` has a pane (a running project on
+  a computer that answers), `FactoryProjectView` shows
+  `FactoryCoordinatorView`: the live terminal through `AgentScreenView`
+  (without the agent menu, Stop or Attach) under one `FactoryStatusLine`,
+  with the Board pushed as `FactoryProjectPage.board`. Without a pane the
+  Board is the page in place. `FactoryProjectView` holds the sheets, the
+  pushed pages and the unsent message, so none of them goes when the pane
+  comes, goes or changes. From `FactoryProjectView`, **Settings** pushes `FactorySettingsView`
   (available on running, stopped and finished projects).
   `FactorySettingsLayout` puts each row on the main page, on **More
   settings** or in its **Engine** fold by the daemon's `group`; rows without
@@ -490,7 +494,7 @@ section 6.
     Waiting / Working with a plain empty state and Show all; Expand all fills
     `expandedAgents` with every card that has no question; expanded cards add
     "Earlier", up to 3 older messages, `Agent.earlierWorkerMessages`); a
-    factory project board (`IPadDetail.factoryProject`, including another
+    factory project (`IPadDetail.factoryProject`: its terminal or its Board, including another
     computer's project directly per D12 without moving voice, laying out the
     task list beside the dependency graph `FactoryTaskGraphView` over Kit's
     `FactoryGraph` and `FactoryGraphLayout` when regular-width room allows
@@ -512,8 +516,8 @@ section 6.
     sidebar when the sidebar lies over the detail in portrait; beside it
     the detail's own bounds already exclude the sidebar). The offset
     animates with `Theme.ease`, none under Reduce Motion. The dock shows
-    on the Conversation, All agents and factory project boards
-    (`IPadDetail.showsCapsule`; the questions only on the Conversation, as
+    on the Conversation, All agents and a factory project without a terminal
+    (`IPadDetailView.showsCapsule`; the questions only on the Conversation, as
     on iPhone, where they sit on the Agents cards): an agent's terminal has its own composer and key
     bar, which a floating capsule must never cover, so, as on iPhone, a
     terminal has no capsule (its voice controls are a later task).

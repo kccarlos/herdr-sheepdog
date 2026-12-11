@@ -992,11 +992,13 @@ struct FactoryHeadCard: View {
     var project: FactoryProjectBoard?
     var onGone: (() -> Void)?
     var onGoal: (() -> Void)?
+    var onSettings: (() -> Void)?
     var onOpen: (() -> Void)?
 
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var confirmingStop = false
+    @State private var showsWholeGoal = false
     @State private var actionError: String?
     @State private var actionChecks: [FactoryStartCheck] = []
 
@@ -1034,6 +1036,7 @@ struct FactoryHeadCard: View {
             }
             item.alertLine.map {
                 Text($0).font(.subheadline.weight(.semibold))
+                    .foregroundStyle(item.alertIsAmber ? Theme.blockedText : Theme.muted)
                     .accessibilityIdentifier("factoryProject.alert.cause")
             }
             item.alertFixLine.map {
@@ -1048,12 +1051,26 @@ struct FactoryHeadCard: View {
                 }
                 .font(.footnote.weight(.semibold)).foregroundStyle(Theme.blockedText)
             }
-            let canStop = project?.canStop == true, folder = canStop ? nil : item.resumableFolder, canGoal = project?.canChangeGoal == true && onGoal != nil
-            if canStop || folder != nil || canGoal {
+            let canStop = project?.canStop == true, folder = canStop ? nil : item.resumableFolder, canGoal = project?.showsGoalAction == true && onGoal != nil
+            let reopens = canGoal && item.head.state == .finished
+            if project != nil, let folder { resumeButton(folder).buttonStyle(PillButtonStyle(prominent: true)) }
+            if reopens, let project, let onGoal {
+                Button(project.goalActionLabel, action: onGoal)
+                    .buttonStyle(PillButtonStyle(prominent: true)).accessibilityIdentifier("factoryProject.reopen")
+            }
+            if project != nil || folder != nil {
                 OptionFlow(spacing: 8) {
+                    if let onSettings {
+                        Button("Settings", action: onSettings).accessibilityIdentifier("factoryProject.settings")
+                    }
+                    if let project, canGoal, !reopens, let onGoal {
+                        Button(project.goalActionLabel, action: onGoal).accessibilityIdentifier("factoryProject.newGoal")
+                    }
+                    if project == nil, let folder { resumeButton(folder) }
                     if let project, canStop {
                         let confirm = project.stopConfirm
                         Button("Stop") { confirmingStop = true }
+                            .tint(Theme.danger)
                             .disabled(session?.actions.isInFlight("stop:\(item.id)") == true)
                             .accessibilityLabel(project.stopAccessibilityLabel).accessibilityIdentifier("factoryProject.stop")
                             .alert(confirm.title, isPresented: $confirmingStop) {
@@ -1062,17 +1079,6 @@ struct FactoryHeadCard: View {
                                     changeProject("stop") { [id = item.id] in try await $0.stopFactory(projectID: id) }
                                 }
                             } message: { Text(confirm.message) }
-                    } else if let folder {
-                        let resuming = session?.actions.isInFlight("resume:\(item.id)") == true
-                        Button(resuming ? "Resuming…" : "Resume") {
-                            changeProject("resume") { [goal = item.head.goal] in try await $0.resumeFactory(folder: folder, goal: goal) }
-                        }
-                        .disabled(resuming).accessibilityLabel(resuming ? "Resuming \(item.head.name)" : project?.resumeAccessibilityLabel ?? "Resume \(item.head.name)")
-                        .accessibilityIdentifier(project == nil ? "" : "factoryProject.resume")
-                    }
-                    if let project, canGoal, let onGoal {
-                        Button(project.goalActionLabel, action: onGoal)
-                            .accessibilityIdentifier(item.head.state == .finished ? "factoryProject.reopen" : "factoryProject.newGoal")
                     }
                 }.buttonStyle(.bordered).tint(Theme.ink).controlSize(.large)
             }
@@ -1103,6 +1109,15 @@ struct FactoryHeadCard: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(item.coordinatorBlocked ? Theme.blocked : Theme.line))
         .onChange(of: actionError) { if let actionError { AccessibilityNotification.Announcement(actionError).post() } }
         .onChange(of: item.head.state) { actionError = nil; actionChecks = [] }
+    }
+
+    private func resumeButton(_ folder: String) -> some View {
+        let resuming = session?.actions.isInFlight("resume:\(item.id)") == true
+        return Button(resuming ? "Resuming…" : "Resume") {
+            changeProject("resume") { [goal = item.head.goal] in try await $0.resumeFactory(folder: folder, goal: goal) }
+        }
+        .disabled(resuming).accessibilityLabel(resuming ? "Resuming \(item.head.name)" : project?.resumeAccessibilityLabel ?? "Resume \(item.head.name)")
+        .accessibilityIdentifier(project == nil ? "" : "factoryProject.resume")
     }
 
     private var counts: AttributedString {
@@ -1141,9 +1156,17 @@ struct FactoryHeadCard: View {
                 HStack { layout { name; kind }.fixedSize(); Spacer(minLength: 8); state.fixedSize() }
                 VStack(alignment: .leading, spacing: 4) { layout { name; kind }; state }
             }
-            Text(item.head.goal).font(.subheadline)
+            goal
             Text(counts).font(.footnote).foregroundStyle(Theme.muted)
             item.caption(computerName: computer?.name).map { Text($0).font(.caption.monospaced()).foregroundStyle(Theme.muted) }
+        }
+    }
+
+    /// Two lines on the Board; a tap shows all.
+    @ViewBuilder private var goal: some View {
+        let text = Text(item.head.goal).font(.subheadline)
+        if project == nil { text } else {
+            text.lineLimit(showsWholeGoal || dynamicTypeSize.isAccessibilitySize ? nil : 2).onTapGesture { showsWholeGoal.toggle() }
         }
     }
 

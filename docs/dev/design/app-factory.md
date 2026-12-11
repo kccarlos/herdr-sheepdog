@@ -610,7 +610,9 @@ text box on the project head: `POST /api/factory/projects/{id}/say`.
   per line. Line breaks become spaces, and the text is capped (proposed:
   1,000 characters) and refused when longer. The same holds for the voice
   path.
-- **One confirmation, by voice and on the phone.** The box is labelled
+- **One confirmation, by voice and on the phone.** (The phone's box went
+  when a project began to open on its terminal:
+  [factory-ui.md](factory-ui.md).) The box is labelled
   "Tell the notes factory", and on success the app shows "Told the notes
   factory.", the sentence the voice says (6.1). The head is the project,
   not a terminal, so neither says "coordinator" here. The other sentences

@@ -58,7 +58,7 @@ final class IPadFactoryUITests: XCTestCase {
 
     func testSidebarListsFactoryProjectsOpensBoardWithGraphAndNavigatesToTask() throws {
         let heads = #"""
-        [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"},
+        [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"},
          {"id":"proj-2","name":"photos","goal":"Faster thumbnails","state":"stopped","counts":{"done":2,"queued":4},"folder":"~/code/photos"},
          {"id":"proj-3","name":"recipes","goal":"Import recipes","state":"finished","counts":{"done":8},"folder":"~/code/recipes"}]
         """#
@@ -95,8 +95,6 @@ final class IPadFactoryUITests: XCTestCase {
         let taskT8 = element(app, "factoryProject.task.T8")
         XCTAssertTrue(taskT8.exists)
         XCTAssertLessThanOrEqual(taskT8.frame.maxX, graph.frame.minX + 2, "task list and graph sit side by side")
-        XCTAssertEqual(element(app, "factoryProject.say.field").label, "Tell the notes factory")
-        XCTAssertEqual(element(app, "factoryProject.coordinator").label, "Open the notes coordinator's window")
         let nodeT7 = element(app, "factoryProject.graph.node.T7")
         let nodeT10 = element(app, "factoryProject.graph.node.T10")
         XCTAssertEqual(nodeT7.label, "T7, Search, working, after T1 and T4")
@@ -156,6 +154,26 @@ final class IPadFactoryUITests: XCTestCase {
             taskView.waitForNonExistence(timeout: 5),
             "re-selecting the project in the sidebar pops pushed detail views"
         )
+    }
+
+    /// A running project opens on its terminal: the voice capsule must not cover its keys, and the
+    /// detail, which has no navigation bar, must still offer the Board.
+    func testProjectOpensItsTerminalWithTheBoardOneTapAway() throws {
+        let heads = #"[{"id":"proj-1","name":"notes","goal":"A notes page","state":"running","counts":{"working":2,"done":4},"folder":"~/code/notes","coordinator_pane":"coord-1"}]"#
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads))
+        stub.factoryGraphs["proj-1"] = Self.sampleGraph
+        stub.screens["coord-1"] = "notes coordinator ready\n"
+        let host = try stub.start(); defer { stub.stop() }
+
+        let app = launch(computers: "Work Mac=\(host)")
+        tapWhenTappable(element(app, "sidebar.factory.proj-1"), "notes in sidebar", timeout: 15)
+        XCTAssertTrue(element(app, "agentScreen.terminal").waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "voice.capsule").waitForNonExistence(timeout: 5), "the capsule would cover the keys")
+
+        tapWhenTappable(app.buttons["factoryProject.openBoard"].firstMatch, "Board")
+        XCTAssertTrue(element(app, "factoryProject.graph").waitForExistence(timeout: 10))
+        tapWhenTappable(app.navigationBars.buttons.element(boundBy: 0), "Back")
+        tapWhenTappable(app.buttons["factoryProject.openBoard"].firstMatch, "Board, back on the terminal")
     }
 
     func testAllAgentsHeadsBlockedCoordinatorDeduplicationAndRemoteProjectD12() throws {
@@ -277,8 +295,7 @@ final class IPadFactoryUITests: XCTestCase {
     func testBoardGraphAtLargestText() throws {
         let heads = #"""
         [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running",
-          "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes",
-          "coordinator_pane":"coord-notes-1"}]
+          "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"}]
         """#
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads))
         stub.factoryGraphs["proj-1"] = Self.sampleGraph
@@ -321,7 +338,7 @@ final class IPadFactoryUITests: XCTestCase {
     func testGraphFilterFoldTapAndSecondTapOpen() throws {
         let heads = #"""
         [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running",
-          "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"}]
+          "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"}]
         """#
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads))
         stub.factoryGraphs["proj-1"] = Self.sampleGraph
@@ -387,8 +404,7 @@ final class IPadFactoryUITests: XCTestCase {
     func testGraphNodeGrowthAndSkipEdgeLayout() throws {
         let heads = #"""
         [{"id":"proj-1","name":"notes","goal":"Verify graph nodes and skip edges","state":"running",
-          "counts":{"owner_gate":1,"waiting_on_dep":1,"done":1},"folder":"~/code/notes",
-          "coordinator_pane":"coord-notes-1"}]
+          "counts":{"owner_gate":1,"waiting_on_dep":1,"done":1},"folder":"~/code/notes"}]
         """#
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads))
         stub.factoryGraphs["proj-1"] = Self.skipEdgeWrappedGraph
@@ -452,8 +468,7 @@ final class IPadFactoryUITests: XCTestCase {
     func testGraphNodeGrowthAndSkipEdgeAtLargestText() throws {
         let heads = #"""
         [{"id":"proj-1","name":"notes","goal":"Verify graph nodes at AX5","state":"running",
-          "counts":{"owner_gate":1,"waiting_on_dep":1,"done":1,"queued":1},"folder":"~/code/notes",
-          "coordinator_pane":"coord-notes-1"}]
+          "counts":{"owner_gate":1,"waiting_on_dep":1,"done":1,"queued":1},"folder":"~/code/notes"}]
         """#
         let ax5WideGraph = #"""
         {"protocol":1,"project":"proj-1","folder":"~/code/notes","tasks":[
@@ -520,8 +535,7 @@ final class IPadFactoryUITests: XCTestCase {
     func testSecondaryComputerWithoutFactoryProjectsKeepsTwoColumnGridAndOnlineTotals() throws {
         let workHeads = #"""
         [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running",
-          "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes",
-          "coordinator_pane":"coord-notes-1"}]
+          "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"}]
         """#
         let workAgents = #"""
         [{"pane_id":"p-pay","alias":"payments","kind":"claude","state":"working","workspace_label":"webapp"}]
@@ -580,8 +594,7 @@ final class IPadFactoryUITests: XCTestCase {
     func testAnsweredFactoryAskLingersInAllAgents() throws {
         let heads = #"""
         [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running",
-          "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes",
-          "coordinator_pane":"coord-notes-1"}]
+          "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"}]
         """#
         let agents = #"""
         [{"pane_id":"p-pay","alias":"payments","kind":"claude","state":"working","workspace_label":"webapp"}]
@@ -629,8 +642,8 @@ final class IPadFactoryUITests: XCTestCase {
     /// A page opened from a project belongs to it: anything else chosen in the sidebar, and the project going away, closes it,
     /// so a setting is never changed on a project other than the one that is selected.
     func testProjectPagesCloseWhenAnotherProjectIsChosenOrTheirsIsGone() throws {
-        let notes = #"{"id":"proj-1","name":"notes","goal":"A notes page","state":"running","counts":{},"folder":"~/code/notes","coordinator_pane":"coord-1"}"#
-        let photos = #"{"id":"proj-2","name":"photos","goal":"Faster thumbnails","state":"running","counts":{},"folder":"~/code/photos","coordinator_pane":"coord-2"}"#
+        let notes = #"{"id":"proj-1","name":"notes","goal":"A notes page","state":"running","counts":{},"folder":"~/code/notes"}"#
+        let photos = #"{"id":"proj-2","name":"photos","goal":"Faster thumbnails","state":"running","counts":{},"folder":"~/code/photos"}"#
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: "[\(notes),\(photos)]"))
         stub.enableEvents = true
         for (id, value) in [("proj-1", "3"), ("proj-2", "7")] {
@@ -669,8 +682,7 @@ final class IPadFactoryUITests: XCTestCase {
     func testGoneFactoryProjectOnIPadShowsProjectGoneInsteadOfAgentGone() throws {
         let heads = #"""
         [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running",
-          "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes",
-          "coordinator_pane":"coord-notes-1"}]
+          "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"}]
         """#
         let agents = #"""
         [{"pane_id":"p-pay","alias":"payments","kind":"claude","state":"working","workspace_label":"webapp"}]
@@ -701,8 +713,7 @@ final class IPadFactoryUITests: XCTestCase {
     func testSidebarAndAllAgentsAtLargestText() throws {
         let workHeads = #"""
         [{"id":"proj-1","name":"customer-portal-migration","goal":"Migrate portal","state":"running",
-          "counts":{"working":2,"owner_answer":1,"done":1},"folder":"~/code/customer-portal-migration",
-          "coordinator_pane":"coord-1"},
+          "counts":{"working":2,"owner_answer":1,"done":1},"folder":"~/code/customer-portal-migration"},
          {"id":"proj-2","name":"recipes","goal":"Import recipes","state":"finished",
           "counts":{"done":4},"folder":"~/code/recipes"}]
         """#
