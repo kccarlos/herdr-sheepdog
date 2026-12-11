@@ -1,5 +1,5 @@
 // Paints over the iPadOS window resize handle (a small arc in the bottom-right corner that
-// the simulator draws on every iPad frame) by copying, row by row, the pixels just left of it.
+// the simulator draws on every iPad frame) by extending, column by column, the row of pixels just above it, so a card edge or the page colour carries on down the corner.
 //   swift scripts/hide-resize-handle.swift <png>...
 import CoreGraphics
 import Foundation
@@ -16,9 +16,9 @@ for path in CommandLine.arguments.dropFirst() {
     let stride = ctx.bytesPerRow
     let boxWidth = 62, boxHeight = 54
     for y in (image.height - boxHeight) ..< image.height {
-        let from = y * stride + (image.width - boxWidth - 6) * 4
+        let above = (image.height - boxHeight - 1) * stride
         for x in (image.width - boxWidth) ..< image.width {
-            for c in 0 ..< 4 { buffer[y * stride + x * 4 + c] = buffer[from + c] }
+            for c in 0 ..< 4 { buffer[y * stride + x * 4 + c] = buffer[above + x * 4 + c] }
         }
     }
     let out = ctx.makeImage()!

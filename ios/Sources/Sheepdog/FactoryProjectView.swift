@@ -205,7 +205,8 @@ struct FactoryProjectView: View {
 
     /// What the card under it does not say already.
     @ViewBuilder private func status(_ line: FactoryStatusLine, on computer: ComputerModel) -> some View {
-        if [.offline, .question].contains(line.kind) {
+        // Beside the terminal, the line over both halves already says the question.
+        if line.kind == .offline || (line.kind == .question && !boardIsBeside) {
             Text(line.text).font(.subheadline.weight(.semibold))
                 .foregroundStyle(line.isAmber ? Theme.blockedText : Theme.muted)
                 .accessibilityIdentifier("factoryProject.boardStatus")

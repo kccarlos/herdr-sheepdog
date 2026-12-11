@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { foldApproval, foldFragment, foldQuestions, noRuns } from "./fragments.js";
 import { eventEffect } from "./events.js";
+import { ownerOnly } from "./questions.js";
 
 const ev = (type, payload = {}) => ({ type, ts: "t", payload });
 
@@ -133,4 +134,13 @@ test("a held question promoted by a kept promise or a finished instruction becom
   assert.equal(foldQuestions(promoted, ev("pending.promoted", { id: "held" })), promoted, "nothing changes twice");
   assert.equal(foldQuestions(held, ev("pending.promoted", { id: "unknown" })), held, "an id not listed waits for the state");
   assert.equal(foldQuestions(null, ev("pending.promoted", { id: "held" })), null);
+});
+
+// Without the factory field the card built from the event would get answer
+// buttons and keys that the daemon refuses.
+test("a factory question listed from pending.created stays one only the owner answers", () => {
+  const app = { agents: [], questions: [], pending_action: null };
+  const [q] = foldQuestions(app, created({ factory: { project: "p1", kind: "gate" } })).questions;
+  assert.equal(ownerOnly(q), true);
+  assert.equal(ownerOnly(foldQuestions(app, created()).questions[0]), false);
 });

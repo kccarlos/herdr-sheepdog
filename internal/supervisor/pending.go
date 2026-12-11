@@ -149,6 +149,10 @@ func (s *Supervisor) pendingCreated(p state.PendingAction) map[string]any {
 	if p.Command != "" {
 		created["command"] = p.Command
 	}
+	if p.Factory != nil {
+		// Only the owner answers it: the panel draws it without buttons.
+		created["factory"] = p.Factory
+	}
 	return created
 }
 
