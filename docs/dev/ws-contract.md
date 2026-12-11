@@ -1933,7 +1933,8 @@ part of the folder path and falls back to the id when there is no folder.
 Factory question cards include `factory` with `project` (the id), `kind`
 and `task` when the ask is about a task. Their `agent` is the project name.
 Graph tasks can include `run_role`, `run_cli` and `run_started_at` from
-the live run, plus `last_actor_decision` with `by`, `decision`, `at` and
+the live run (left out while the task is held, for example for quota),
+`ended_at` on a done task (the time of the engine's last rule on it), plus `last_actor_decision` with `by`, `decision`, `at` and
 `why` when available. It is the most recent nonempty decision for the task
 by the coordinator or owner. `last_rule` and `last_decision` still carry
 the engine's task rule and decision.

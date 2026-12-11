@@ -400,10 +400,10 @@ Mac panel.
   line under its title: who works on it and for how long, or what it waits
   for. An amber heading means it waits for you; a blocked task is gray, because
   it waits for the coordinator or a worker. Tasks that have not started are
-  folded under **not started**, and finished ones under **done**, the newest
-  first. Tap any task to open its read-only task view with its steps, live run, review rounds, last
-  decision and brief (worker and reviewer terminals are not opened on the
-  phone). With two or more tasks, tap **Graph** to see over the whole screen
+  folded under **not started**, which is open when no other task is under way,
+  and finished ones under **done**, the newest first. Tap any task to open its
+  read-only task view with its steps, live run, review rounds, last decision
+  and brief (worker and reviewer terminals are not opened on the phone). With two or more tasks, tap **Graph** to see over the whole screen
   which task waits for which: choose **Not done**, **Working** or **All**,
   drag and pinch, tap **Fit** to see everything, and tap a task to follow its
   lines, then **Open task**. The voice goes on; tap **Close** to come back.

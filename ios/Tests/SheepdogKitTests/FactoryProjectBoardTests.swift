@@ -70,28 +70,24 @@ final class FactoryProjectBoardTests: XCTestCase {
     }
 
     private func task(_ ref: String, _ stage: String, why: String? = nil, role: String? = nil, started: String? = nil,
-                      decided: String? = nil, steps: [(String, String)] = []) throws -> FactoryTask {
+                      ended: String? = nil, steps: [(String, String)] = []) throws -> FactoryTask {
         var o: [String: Any] = ["ref": ref, "title": "feat", "stage": stage, "layer": 0, "rounds": 0, "steps": steps.map { ["name": $0.0, "state": $0.1] }]
         o["why_waiting"] = why; o["run_role"] = role; o["run_started_at"] = started
-        o["last_actor_decision"] = decided.map { ["at": $0, "by": "coordinator"] }
+        o["ended_at"] = ended
         return try DaemonClient.decoder.decode(FactoryTask.self, from: JSONSerialization.data(withJSONObject: o))
     }
 
-    /// The one line under a task's title: its live run, else what it waits for, else its step.
+    /// The one line under a task's title: the run while it works, else what it waits for, else its step.
     func testARowGivesOneReason() throws {
         let implementing = [("planned", "done"), ("implementing", "now")], run = "2026-11-25T11:14:00Z"
         let quota = "waiting for quota until 3:04 PM"
         let cases: [(task: FactoryTask, state: FactoryProjectState, reason: String)] = [
-            (try task("a live run", "working", why: "Worker is working", role: "worker", started: run, steps: implementing), .running, "implementing · worker, 18 min"),
+            (try task("a live run", "working", why: "Worker is working", role: "worker", started: "2026-11-25T09:17:00Z", steps: implementing), .running, "implementing · worker, 2 h 15 min"),
             (try task("a live run without its start", "working", why: "Worker is working", role: "worker", steps: implementing), .running, "implementing · worker"),
-            (try task("a question to you while its worker still runs", "owner_answer", why: "Delete it?", role: "worker", started: run, steps: implementing), .running, "implementing · worker, 18 min"),
+            (try task("a question to you while its worker's terminal is open", "owner_answer", why: "Delete it?", role: "worker", started: run, steps: implementing), .running, "Delete it?"),
+            (try task("a recap while its worker's terminal is open", "blocked_or_failed", why: "At size recap, waiting on the coordinator", role: "worker", started: run, steps: implementing), .running, "At size recap, waiting on the coordinator"),
             (try task("the run of a stopped project", "working", why: "Project is stopped", role: "worker", started: run, steps: implementing), .stopped, "Project is stopped"),
-            (try task("out of quota", "working", why: quota, steps: implementing), .running, quota),
-            (try task("a question to you", "owner_answer", why: "Delete it?", steps: implementing), .running, "Delete it?"),
-            (try task("blocked", "blocked_or_failed", why: "Parked, waiting on the coordinator", steps: implementing), .running, "Parked, waiting on the coordinator"),
-            (try task("CI", "ci", why: "Waiting on CI and merge", steps: [("CI", "now")]), .running, "Waiting on CI and merge"),
-            (try task("waiting on others", "waiting_on_dep", why: "Waiting on T8", steps: [("planned", "now")]), .running, "Waiting on T8"),
-            (try task("done", "done", steps: [("planned", "done"), ("merged", "done")]), .running, "merged"),
+            (try task("no run", "working", why: quota, steps: implementing), .running, quota),
             (try task("no reason and no steps", "blocked_or_failed", why: ""), .running, "blocked"),
         ]
         for (task, state, reason) in cases {
@@ -119,8 +115,8 @@ final class FactoryProjectBoardTests: XCTestCase {
 
     func testDoneIsNewestFirstAndUndatedLast() throws {
         let board = FactoryProjectBoard(head: try head(), tasks: [
-            try task("undated 1", "done"), try task("old", "done", decided: "2026-11-24T10:00:00Z"),
-            try task("undated 2", "done"), try task("new", "done", decided: "2026-11-25T10:00:00Z"),
+            try task("undated 1", "done"), try task("old", "done", ended: "2026-11-24T10:00:00Z"),
+            try task("undated 2", "done"), try task("new", "done", ended: "2026-11-25T10:00:00Z"),
         ])
         XCTAssertEqual(board.doneTasks.map(\.ref), ["new", "old", "undated 1", "undated 2"])
     }

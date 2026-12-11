@@ -3,7 +3,7 @@ import Foundation
 public struct FactoryProjectBoard {
     public struct Row: Identifiable {
         public let task: FactoryTask
-        /// The one line under the title: the live run, else what the task waits for, else its step.
+        /// The one line under the title: the run while the task works, else what the task waits for, else its step.
         public var reason: String { run.map { "\(stepSummary) · \($0)" } ?? task.whyWaiting?.trimmed.nonEmpty ?? stepSummary }
         public var id: String { task.ref }
         public var ref: String { task.ref }
@@ -44,9 +44,9 @@ public struct FactoryProjectBoard {
         caption = summary.caption(computerName: computerName)
         self.live = live
         let rows = tasks.sorted { $0.layer < $1.layer }.map { task in
-            let elapsed = task.runStartedAt.map { "\(Int(max(0, now.timeIntervalSince($0)) / 60)) min" }
+            let elapsed = task.runStartedAt.map { Agent.duration(now.timeIntervalSince($0)) }
             let run = task.runRole.map { [$0, elapsed].compactMap { $0 }.joined(separator: ", ") }
-            return Row(task: task, run: head.state == .running ? run : nil)
+            return Row(task: task, run: head.state == .running && task.stage == "working" ? run : nil)
         }
         notStartedTasks = rows.filter(\.isNotStarted)
         let groups = Dictionary(grouping: rows.filter { !$0.isNotStarted }, by: \.task.stage)
@@ -54,11 +54,7 @@ public struct FactoryProjectBoard {
         activeGroups = (Self.stageOrder + unknown.map { ($0, Self.stageLabel(for: $0), false) }).compactMap { stage, label, alert in
             groups[stage].map { (stage, label, alert, $0) }
         }
-        // The engine gives a done task no date of its own; the last decision on it is the nearest.
-        doneTasks = (groups["done"] ?? []).enumerated().sorted { a, b in
-            let (x, y) = (a.element.task.lastActorDecision?.at ?? .distantPast, b.element.task.lastActorDecision?.at ?? .distantPast)
-            return x != y ? x > y : a.offset < b.offset
-        }.map(\.element)
+        doneTasks = (groups["done"] ?? []).sorted { ($0.task.endedAt ?? .distantPast) > ($1.task.endedAt ?? .distantPast) }
     }
 
     private static let stageOrder = [
@@ -177,7 +173,7 @@ public struct FactoryTaskDetail: Equatable, Sendable {
         let role = task.runRole?.trimmed.nonEmpty, cli = task.runCLI?.trimmed.nonEmpty
         if projectState == .running, role != nil || cli != nil || task.runStartedAt != nil {
             let mins = task.runStartedAt.map { Int(max(0, now.timeIntervalSince($0)) / 60) }, model = task.model?.trimmed.nonEmpty
-            runLine = [role, cli, model, mins.map { "\($0) min" }].compactMap { $0 }.joined(separator: " · ").nonEmpty
+            runLine = [role, cli, model, task.runStartedAt.map { Agent.duration(now.timeIntervalSince($0)) }].compactMap { $0 }.joined(separator: " · ").nonEmpty
             let started = mins.map { "started \($0) \($0 == 1 ? "minute" : "minutes") ago" }
             let spoken = [role, cli, model, started].compactMap { $0 }.joined(separator: ", ")
             runAccessibilityLabel = spoken.isEmpty ? nil : "Running now: \(spoken)"

@@ -94,6 +94,7 @@ type TaskView struct {
 	RunRole           string     `json:"run_role,omitempty"`
 	RunCLI            string     `json:"run_cli,omitempty"`
 	RunStartedAt      time.Time  `json:"run_started_at,omitzero"`
+	EndedAt           time.Time  `json:"ended_at,omitzero"`
 	LastActorDecision *LogEntry  `json:"last_actor_decision,omitempty"`
 	Ref               string     `json:"ref"`
 	Title             string     `json:"title"`
@@ -309,8 +310,11 @@ func graphViewOf(s flow.State, lastRow map[string]LogLine, lastActor map[string]
 			Layer: layers[i], Rounds: rounds, Model: model, Terminal: term, LastRule: l.Rule, LastDecision: l.Decision, Steps: taskSteps(t, s, att, stage, why, row, rounds),
 			LastActorDecision: lastActor[t.ID],
 		}
-		if run != nil && flow.RunLive("", run) {
+		if run != nil && flow.RunLive("", run) && t.HoldWhy == "" { // a held task's worker only keeps its terminal open
 			tv.RunRole, tv.RunCLI, tv.RunStartedAt = run.Role, run.CLI, run.StartedAt
+		}
+		if stage == "done" {
+			tv.EndedAt = l.At
 		}
 		tasks = append(tasks, tv)
 	}
