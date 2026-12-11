@@ -124,7 +124,7 @@ struct FactoryProjectView: View {
         .task(id: "\(computer?.factoryChanges[head.id] ?? 0):\(head.state.rawValue):\(head.goal):\(head.goalUndelivered)") { await load() }
         .onChange(of: head.state) { feedback = nil }
         .onChange(of: computer?.factoryHeads.contains { $0.id == initialHead.id }) { _, listed in
-            if listed == false { projectGone() }
+            if listed == false, computer?.lastState != nil { projectGone() }  // paired again: nothing is listed yet
         }
     }
 
