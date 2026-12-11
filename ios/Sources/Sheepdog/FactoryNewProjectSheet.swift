@@ -2,10 +2,6 @@ import SheepdogKit
 import SwiftUI
 
 struct FactoryNewProjectSheet: View {
-    private enum Busy {
-        case check, start
-    }
-
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -14,8 +10,10 @@ struct FactoryNewProjectSheet: View {
     @State private var spaces: Result<SpacesView, Error>?
     @State private var selectedFolder: String?
     @State private var goal = ""
-    @State private var checks: [FactoryStartCheck]?
-    @State private var busy: Busy?
+    @State private var checks: [String: [FactoryStartCheck]] = [:]
+    @State private var unanswered: String?
+    @State private var recheck: Task<Void, Never>?
+    @State private var starting = false
     @State private var actionError: String?
     @State private var unavailable = false
     @State private var startAttempt: (target: String, key: String)?
@@ -23,6 +21,9 @@ struct FactoryNewProjectSheet: View {
 
     private var computer: ComputerModel? { computerID.map(model.fleet.model) ?? model.fleet.current }
     private var host: String { computer?.name ?? model.currentComputerName }
+    private var checking: Bool {
+        form.selectedFolder.map { computer?.actions.isInFlight(checkKey($0)) == true } ?? false
+    }
     private var form: FactoryNewProjectForm {
         FactoryNewProjectForm(
             spaces: try? spaces?.get(), heads: computer?.factoryHeads ?? [],
@@ -38,58 +39,28 @@ struct FactoryNewProjectSheet: View {
                         Text("New project").font(.title2.weight(.bold)).fontDesign(.rounded)
                             .accessibilityAddTraits(.isHeader)
                     }
-                    if form.showsFirstProjectIntro {
-                        card(spacing: 4) {
-                            Text("No project yet").font(.title3.weight(.bold)).fontDesign(.rounded)
-                                .accessibilityAddTraits(.isHeader)
-                            Text(FactoryNewProjectForm.firstProjectIntro)
-                                .font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                    }
+                    Text(FactoryNewProjectForm.intro).font(.footnote).foregroundStyle(Theme.muted)
                     if unavailable {
                         unavailableCard
                     } else {
                         folderSection
-                        Text("Goal").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                            .accessibilityHidden(true)
-                        TextField("", text: $goal, axis: .vertical)
-                            .font(.body).lineLimit(2...5).padding(10).focused($goalFocused)
+                        Text("What do you want?").font(.footnote.weight(.semibold)).accessibilityHidden(true)
+                        TextField("", text: $goal, prompt: Text(FactoryNewProjectForm.goalHint).foregroundStyle(Theme.muted), axis: .vertical)
+                            .font(.body).lineLimit(3...5).padding(10).focused($goalFocused)
                             .background(Theme.card, in: .rect(cornerRadius: 12))
                             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
-                            .accessibilityLabel("Goal").accessibilityHint(FactoryNewProjectForm.goalHint)
+                            .accessibilityLabel("What do you want?")
                             .accessibilityIdentifier("factoryNewProject.goal")
-                        if checks == nil {
-                            Text(FactoryNewProjectForm.goalHint).font(.caption).foregroundStyle(Theme.muted)
-                        }
-                        if let checks {
-                            card(padding: 12, border: form.hasFailedChecks ? Theme.danger.opacity(0.45) : Theme.line) {
-                                Text("Start checks · on \(host)").font(.footnote.weight(.semibold))
-                                    .foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
-                                ForEach(checks.indices, id: \.self) { index in
-                                    if index > 0 {
-                                        Divider().overlay(Theme.line)
-                                    }
-                                    FactoryStartCheckRow(check: checks[index], computerName: host, framed: false)
-                                }
-                                if let summary = form.checksSummary {
-                                    Text(summary).font(.footnote.weight(.semibold))
-                                        .foregroundStyle(form.hasFailedChecks ? Theme.danger : Theme.done)
-                                }
-                            }
-                        }
+                        problemsCard
                         if let actionError {
                             Text(actionError).font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
                         }
-                        Button(busy == .check ? "Checking the folder…" : form.checkButtonLabel) {
-                            run(start: false)
-                        }
-                        .buttonStyle(PillButtonStyle(prominent: false)).disabled(!form.canCheck || busy != nil)
-                        Button(busy == .start ? "Starting…" : "Start the project and its agents") {
-                            run(start: true)
-                        }
-                        .buttonStyle(PillButtonStyle(prominent: true)).disabled(!form.canStart || busy != nil)
-                        .accessibilityHint(form.canStart ? "" : form.startHint)
-                        Text(form.startHint).font(.caption).foregroundStyle(Theme.muted)
+                        Button(starting ? "Starting…" : "Start", action: start)
+                            .buttonStyle(PillButtonStyle(prominent: true)).disabled(!form.canStart || starting)
+                            .accessibilityHint(form.canStart ? "" : form.startHint)
+                            .accessibilityIdentifier("factoryNewProject.start")
+                        Text(checking && form.canStart ? "Checking the folder…" : form.startHint)
+                            .font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
                 .frame(maxWidth: 660, alignment: .leading).padding(16)
@@ -109,6 +80,42 @@ struct FactoryNewProjectSheet: View {
             computerID = computerID ?? model.fleet.currentID
             await loadSpaces()
         }
+        .onDisappear { recheck?.cancel() }
+        .task(id: unavailable ? nil : form.folderToCheck) {
+            if let folder = form.folderToCheck, checks[folder] == nil {
+                await check(folder)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var problemsCard: some View {
+        if let folder = form.folderToCheck, !form.problems.isEmpty {
+            card(border: Theme.danger.opacity(0.45)) {
+                if unanswered == folder {
+                    Text(FactoryNewProjectForm.checkFailureMessage).font(.footnote)
+                }
+                ForEach(form.problems.indices, id: \.self) { index in
+                    if index > 0 {
+                        Divider().overlay(Theme.line)
+                    }
+                    FactoryStartCheckRow(check: form.problems[index], computerName: host, framed: false)
+                }
+                Button(checking ? "Checking the folder…" : "Check again") {
+                    recheck = Task {
+                        let answered = await check(folder)
+                        unanswered = answered || unavailable ? nil : folder
+                        guard form.selectedFolder == folder, !Task.isCancelled else { return }
+                        if unanswered == folder {
+                            announce(FactoryNewProjectForm.checkFailureMessage)
+                        } else if form.canStart {
+                            announce("No check fails. You can start.")
+                        }
+                    }
+                }
+                .buttonStyle(PillButtonStyle(fullWidth: false)).disabled(checking || starting)
+            }
+        }
     }
 
     private var unavailableCard: some View {
@@ -123,13 +130,13 @@ struct FactoryNewProjectSheet: View {
             Button("Check again") {
                 Task { await loadSpaces() }
             }
-            .buttonStyle(PillButtonStyle(fullWidth: false)).disabled(busy != nil)
+            .buttonStyle(PillButtonStyle(fullWidth: false))
         }
     }
 
     @ViewBuilder
     private var folderSection: some View {
-        Text("Folder").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
+        Text("Folder on \(host)").font(.footnote.weight(.semibold)).accessibilityAddTraits(.isHeader)
         switch spaces {
         case nil:
             card { ProgressView("Loading folders…") }
@@ -146,7 +153,6 @@ struct FactoryNewProjectSheet: View {
             }
         case .success:
             card(spacing: 0, padding: 0) {
-                Text("folders sheepdog knows on \(host)").font(.caption).foregroundStyle(Theme.muted).padding(12)
                 ForEach(form.folders, content: folderRow)
             }
         }
@@ -159,10 +165,11 @@ struct FactoryNewProjectSheet: View {
     private func folderRow(_ option: FactoryNewProjectForm.FolderOption) -> some View {
         let selected = form.selectedFolder == option.path
         let markColor = !option.isExistingProject && !option.git ? Theme.danger : Theme.muted
-        Divider().overlay(Theme.line)
+        if option.id != form.folders.first?.id {
+            Divider().overlay(Theme.line)
+        }
         Button {
             selectedFolder = option.path
-            checks = nil
             actionError = nil
             if !option.git {
                 announce(FactoryNewProjectForm.notGitText)
@@ -207,30 +214,47 @@ struct FactoryNewProjectSheet: View {
         }
     }
 
-    private func run(start: Bool) {
-        guard let computer, let folder = form.selectedFolder, busy == nil,
-              start ? form.canStart : form.canCheck else { return }
+    private func checkKey(_ folder: String) -> String { "check:\(folder)" }
+
+    /// Whether the daemon answered.
+    @discardableResult
+    private func check(_ folder: String) async -> Bool {
+        guard let computer else { return false }
+        do {
+            let before = checks[folder]
+            let results = try await computer.actions.run(
+                checkKey(folder), .init(timeout: 45, keyed: false), as: DaemonClient.self
+            ) { try await $0.checkFactory(folder: folder) }
+            // A refused Start meanwhile is newer.
+            if checks[folder] == before {
+                checks[folder] = results
+                if form.selectedFolder == folder, !Task.isCancelled {
+                    announce(form.problemsSummary)
+                }
+            }
+            return true
+        } catch where FactoryNewProjectForm.isFactoryUnavailable(error) {
+            showUnavailable()
+        } catch {
+            // Start checks again and says what is wrong; only Check again needs an answer here.
+        }
+        return false
+    }
+
+    private func start() {
+        guard let computer, let folder = form.selectedFolder, !starting, form.canStart else { return }
         goalFocused = false
-        busy = start ? .start : .check
+        starting = true
         actionError = nil
-        unavailable = false
         let trimmedGoal = goal.trimmedOrNil ?? ""
         let target = "\(folder)\u{1F}\(trimmedGoal)"
-        if start, startAttempt?.target != target {
+        if startAttempt?.target != target {
             startAttempt = (target, UUID().uuidString)
         }
-        let key = start ? startAttempt?.key : nil
+        let key = startAttempt?.key
         Task {
-            defer { busy = nil }
+            defer { starting = false }
             do {
-                if !start {
-                    let results = try await computer.actions.run(
-                        "check:\(folder)", .init(timeout: 45, keyed: false), as: DaemonClient.self
-                    ) { try await $0.checkFactory(folder: folder) }
-                    checks = results
-                    announce(FactoryNewProjectForm.summarize(results))
-                    return
-                }
                 try await computer.actions.run(
                     "new:\(folder)", .init(timeout: 60, keyed: true), as: DaemonClient.self, idempotencyKey: key
                 ) { try await $0.startFactory(folder: folder, goal: trimmedGoal) }
@@ -245,26 +269,27 @@ struct FactoryNewProjectSheet: View {
                 }
             } catch where FactoryNewProjectForm.isFactoryUnavailable(error) {
                 startAttempt = nil
-                if start {
-                    checks = nil
-                }
-                unavailable = true
-                announce("The factory is not available on \(host)")
+                showUnavailable()
             } catch let err as FactoryStartChecksError {
                 startAttempt = nil
-                checks = err.results
-                announce(FactoryNewProjectForm.summarize(err.results))
+                checks[folder] = err.results
+                unanswered = nil
+                announce(form.problemsSummary)
             } catch {
                 if !ActionRunner.isTransport(error) {
                     startAttempt = nil
                 }
-                actionError = start
-                    ? FactoryNewProjectForm.startErrorMessage(
-                        error, computerName: host, linkUsable: computer.link.isUsable)
-                    : FactoryNewProjectForm.checkFailureMessage
+                actionError = FactoryNewProjectForm.startErrorMessage(
+                    error, computerName: host, linkUsable: computer.link.isUsable)
                 announce(actionError)
             }
         }
+    }
+
+    private func showUnavailable() {
+        checks = [:]
+        unavailable = true
+        announce("The factory is not available on \(host)")
     }
 
     private func announce(_ text: String?) {

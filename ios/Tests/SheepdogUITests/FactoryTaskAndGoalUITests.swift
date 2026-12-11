@@ -14,7 +14,7 @@ final class FactoryTaskAndGoalUITests: XCTestCase {
         return app
     }
 
-    private static let runningNotes = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":1,"queued":1,"done":1},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"}]"#
+    private static let runningNotes = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":1,"queued":1,"done":1},"folder":"~/code/notes"}]"#
     private static let stoppedNotes = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"stopped","counts":{"queued":1,"done":1},"folder":"~/code/notes"}]"#
     private static let finishedNotes = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"finished","counts":{"done":2},"folder":"~/code/notes"}]"#
     private static let sampleGraph = #"{"protocol":1,"project":"proj-1","folder":"~/code/notes","tasks":[{"ref":"T8","title":"feat: tags","brief":"Tags on a note, and a tag filter on the notes page.","stage":"working","why_waiting":"Worker is working","after":["T6"],"dependents":["T11"],"layer":1,"rounds":2,"model":"gpt-6.2-sol","terminal":"w-8","run_role":"worker","run_cli":"codex","run_started_at":"2026-11-25T11:01:00Z","last_actor_decision":{"at":"2026-11-25T11:05:00Z","by":"coordinator","decision":"sent back","why":"the tag index must be case-insensitive"},"steps":[{"name":"planned","state":"done"},{"name":"implementing","state":"now","text":"sent back from review round 1; 1 round done"},{"name":"review","state":"todo","text":"needs 2 passing, at most 5"}]},{"ref":"T11","title":"feat: sync","stage":"queued","after":[],"dependents":[],"layer":2,"rounds":0,"steps":[]},{"ref":"T9","title":"feat: export to PDF","stage":"done","after":[],"dependents":[],"layer":0,"rounds":0,"last_actor_decision":{"at":"2026-11-25T11:04:00Z","by":"coordinator","decision":"dropped T9","why":"owner said to skip the export"},"steps":[{"name":"planned","state":"done"},{"name":"dropped","state":"ended","text":"ended without merging"}]}]}"#
@@ -65,7 +65,7 @@ final class FactoryTaskAndGoalUITests: XCTestCase {
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.stoppedNotes))
         stub.factoryGraphs["proj-1"] = Self.sampleGraph
         stub.startHandler = { [weak stub] _ in
-            stub?.factoryState = #"[{"id":"proj-1","name":"notes","goal":"Add keyboard shortcuts","state":"running","counts":{"working":1,"done":1},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"}]"#
+            stub?.factoryState = #"[{"id":"proj-1","name":"notes","goal":"Add keyboard shortcuts","state":"running","counts":{"working":1,"done":1},"folder":"~/code/notes"}]"#
             return (200, #"{"ok":true,"device_id":"dev-1"}"#)
         }
         let host = try stub.start(); defer { stub.stop() }
@@ -100,7 +100,7 @@ final class FactoryTaskAndGoalUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Copy the command claude auth login"].exists, "command fix must offer Copy")
 
         stub.startHandler = { [weak stub] _ in
-            stub?.factoryState = #"[{"id":"proj-1","name":"notes","goal":"Add keyboard shortcuts","state":"running","counts":{"working":1,"done":1},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"}]"#
+            stub?.factoryState = #"[{"id":"proj-1","name":"notes","goal":"Add keyboard shortcuts","state":"running","counts":{"working":1,"done":1},"folder":"~/code/notes"}]"#
             return (200, #"{"ok":true,"device_id":"dev-1"}"#)
         }
         tapWhenTappable(newGoalBtn, "New goal again")
@@ -154,7 +154,7 @@ final class FactoryTaskAndGoalUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Copy the command claude auth login"].exists, "goal sheet command fix must offer Copy")
 
         stub.startHandler = { [weak stub] _ in
-            stub?.factoryState = #"[{"id":"proj-1","name":"notes","goal":"Add dark mode","state":"running","counts":{"working":1,"done":2},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"}]"#
+            stub?.factoryState = #"[{"id":"proj-1","name":"notes","goal":"Add dark mode","state":"running","counts":{"working":1,"done":2},"folder":"~/code/notes"}]"#
             return (200, #"{"ok":true,"device_id":"dev-1"}"#)
         }
         tapWhenTappable(submit, "Reopen with dark mode")

@@ -327,7 +327,7 @@ final class FactoryIPadAppModelTests: XCTestCase {
            "factory":{"project":"proj-1","task":"T10","kind":"delete"},
            "options":[{"index":1,"label":"Keep it","default":true,"recommended":true},{"index":2,"label":"Delete it"}]}],
          "factory":[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running",
-           "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"},
+           "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"},
           {"id":"proj-2","name":"photos","goal":"Faster thumbnails","state":"stopped",
            "counts":{"done":2,"queued":4},"folder":"~/code/photos"}],
          "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}

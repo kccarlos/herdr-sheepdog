@@ -109,14 +109,14 @@ public struct FactoryProject: Decodable, Equatable, Identifiable, Sendable {
 }
 
 /// One step of a task (`done`, `now`, `todo`, `skipped`, `ended`).
-public struct FactoryStep: Decodable, Equatable, Sendable {
+public struct FactoryStep: Decodable, Hashable, Sendable {
     public var name: String
     public var state: String
     public var text: String?
 }
 
 /// A log line (Go `LogEntry`): `last_actor_decision` on a task.
-public struct FactoryLogEntry: Decodable, Equatable, Sendable {
+public struct FactoryLogEntry: Decodable, Hashable, Sendable {
     public var at: Date?
     public var by: String
     public var task: String?
@@ -126,7 +126,7 @@ public struct FactoryLogEntry: Decodable, Equatable, Sendable {
 }
 
 /// A task of the graph (Go `TaskView`).
-public struct FactoryTask: Decodable, Equatable, Identifiable, Sendable {
+public struct FactoryTask: Decodable, Hashable, Identifiable, Sendable {
     public var ref: String
     public var title: String
     public var brief: String?
@@ -498,7 +498,6 @@ extension DaemonClient {
         return try await factoryReply(Reply.self, request: req, what: "the start checks").results
     }
     public func resumeFactory(folder: String, goal: String) async throws { try await startFactory(folder: folder, goal: goal) }
-    public func sayFactory(projectID: String, text: String) async throws { try await factoryPost("/api/factory/projects/\(factoryPathSegment(projectID))/say", ["text": text]) }
     public func stopFactory(projectID: String) async throws { try await factoryPost("/api/factory/projects/stop", ["project": projectID]) }
 
     private func factoryPathSegment(_ id: String) -> String {

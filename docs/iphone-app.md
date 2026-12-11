@@ -48,12 +48,12 @@ Captured on an iPhone 18 Pro and an iPad Air 11-inch from the [offline demo](#tr
 
 ### Factory
 
-When your computer runs sheepdog on `herdr-core`, the app shows your [factory](factory.md) projects alongside your agents: start a project after its start checks pass, watch tasks and send an instruction in the Tell box, look into the coordinator's window, and confirm setting changes read back to you.
+When your computer runs sheepdog on `herdr-core`, the app shows your [factory](factory.md) projects alongside your agents: start a project after its start checks pass, talk to the coordinator in its terminal, watch tasks on the Board, and confirm setting changes read back to you.
 
 <table>
   <tr>
-    <td align="center" valign="top"><img src="../assets/readme/app/factory-board.png" alt="A factory project board on iPhone: project state, Stop and New goal controls, the Tell the notes factory box, and active tasks with step status" width="240"><br><sub>Project board: tasks and the Tell box</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/factory-coordinator.png" alt="The coordinator window on iPhone: terminal view, an ask reminder strip pointing back to the ask card, keys, and prompt box" width="240"><br><sub>Coordinator window with an ask reminder</sub></td>
+    <td align="center" valign="top"><img src="../assets/readme/app/factory-board.png" alt="A factory project board on iPhone: project state, Stop and New goal controls, and active tasks with step status" width="240"><br><sub>Project board</sub></td>
+    <td align="center" valign="top"><img src="../assets/readme/app/factory-coordinator.png" alt="The coordinator's terminal on iPhone, with a waiting question, the keys and the prompt box" width="240"><br><sub>The coordinator's terminal</sub></td>
     <td align="center" valign="top"><img src="../assets/readme/app/factory-new-project.png" alt="The New project sheet on iPhone: picked git repository folder, goal, and start checks with a failing check, copyable terminal fix, and disabled Start button" width="240"><br><sub>New project with start checks</sub></td>
   </tr>
 </table>
@@ -369,27 +369,41 @@ Mac panel.
     tap Try again.
 - **Factory projects.** Start a new project from **+ ▸ New factory project**:
   pick a git repository folder sheepdog knows on your computer (folders that
-  are already a project cannot be picked again), write a goal, and run **Check
-  this folder** before pressing **Start the project and its agents** (a new
-  project starts with your computer's default settings). Any failing start
-  check shows its fix with **Copy** for terminal commands and keeps Start off
-  until **Check again** passes; once started, the new project's board opens
-  automatically, and the coordinator waits for you to
-  [say start](factory.md#the-coordinator-asks-before-it-starts). Open a project in **Agents** to see its tasks, open asks,
-  instruction box, and **Stop**, **Resume**, **New goal** or **Reopen with a
-  new goal** controls (a finished project needs a new goal to reopen;
+  are already a project cannot be picked again), say what you want in a
+  sentence, and press **Start**. There is nothing to set up first: the project
+  starts with your computer's default settings, and its coordinator talks the
+  rest over with you. (To start with other models, use
+  [the factory page](factory.md#start-a-project-from-factory) on your
+  computer.) Sheepdog checks the folder by itself, and only what stops the
+  project shows. Any failing start check shows its fix with **Copy** for
+  terminal commands and keeps Start off until **Check again** passes; once
+  started, the project opens in its coordinator's terminal, and the
+  coordinator waits for you to
+  [say start](factory.md#the-coordinator-asks-before-it-starts). Open a
+  running project in **Agents** and you are in its coordinator's live
+  terminal: type there to ask or tell it
+  something. It keeps Esc, Control-C and raw typing, and leaves out the agent
+  menu, **Stop** and **Attach**. On iPad the voice capsule is not shown over
+  it (the voice goes on). Words you have not sent stay until you leave the
+  project's page. The line above the terminal shows the one
+  thing to know: how many questions wait for you, a problem, or how the tasks
+  are going. It is amber when there is something for you to do. Tap it to
+  answer the questions; typing in the terminal does not answer them. Without
+  a question it opens the **Board**, which is also one tap away at the top.
+  The Board has the project's tasks, open questions, and the **Stop**,
+  **Resume**, **New goal** or **Reopen with a new goal** controls. It is the
+  page itself while there is no terminal: the project is stopped or finished,
+  its coordinator is starting, or your computer cannot be reached.
+  (A finished project needs a new goal to reopen;
   start-check failures on **Resume**, **New goal** and **Reopen** show each
-  check and its fix, with **Copy** for terminal commands). Tap any task to
+  check and its fix, with **Copy** for terminal commands.) Tap any task to
   open its read-only task view with its steps, live run, review rounds, last
   decision and brief (worker and reviewer terminals are not opened on the
-  phone). Tap **Coordinator** while a project is running to see its live
-  terminal and type a question. Typing there is for questions, not answering
-  asks; when an ask is waiting, tap the reminder to return to its card and
-  choose an answer.
-  It keeps Esc, Control-C and raw typing, and leaves out the agent menu,
-  **Stop** and **Attach**. If the coordinator goes away while the window is
-  open, the window shows the project's status and a button back to its page.
-- **Factory settings.** Tap **Settings** on a project's page (running,
+  phone). With two or more tasks, tap **Graph** to see over the whole screen
+  which task waits for which: choose **Not done**, **Working** or **All**,
+  drag and pinch, tap **Fit** to see everything, and tap a task to follow its
+  lines, then **Open task**. The voice goes on; tap **Close** to come back.
+- **Factory settings.** Tap **Settings** on a project's Board (running,
   stopped or finished). The page shows the few settings that matter most,
   each with what it does under its name, then the models for each role.
   **More settings** has the rest, and its closed **Engine** fold the
@@ -467,12 +481,13 @@ it looks exactly like the iPhone app.
 - **Sidebar:** Conversation, All agents (with how many are waiting), active
   factory projects, then your agents under their spaces. A waiting agent shows
   a hand and "waiting"; the others show how long they have been in their state.
-  Tapping a factory project opens its board directly (even on another computer,
+  Tapping a factory project opens it directly (even on another computer,
   without moving the voice).
 - **Detail:** an agent's window (terminal, its question above the keys,
-  the keys and a composer), a factory project's board (with the task list and
+  the keys and a composer), a factory project (its coordinator's terminal, or its Board with the task list and
   dependency graph side by side; in the graph, choose Not done, Working or
-  All, tap a task to follow its lines, and tap it again to open its details),
+  All, tap a task to follow its lines, tap it again to open its details, and
+  tap the arrows in the corner to see the graph over the whole screen),
   the Conversation in a centred column, or **All agents**: every factory
   project head and agent as a card in two columns (with **Stopped** and
   collapsed **Done** for finished projects), the filters All, Waiting and
