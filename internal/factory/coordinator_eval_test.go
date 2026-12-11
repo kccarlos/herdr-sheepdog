@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -29,11 +30,13 @@ import (
 //
 // A failed case is a result, not a test failure: read results.tsv and the streams.
 
-const planVerb, askVerb, answerVerb = "plan apply", "ask", "answer"
+const planVerb, askVerb, answerVerb, proposeVerb = "plan apply", "ask", "answer", "settings propose"
 
 // evalTurn is one message to the coordinator, and the command it must or must
-// not answer it with.
-type evalTurn struct{ say, must, mustNot string }
+// not answer it with. args, if set, is a pattern the must command's arguments match.
+type evalTurn struct {
+	say, must, mustNot, args string
+}
 
 type evalCase struct {
 	name  string
@@ -42,11 +45,11 @@ type evalCase struct {
 }
 
 type evalCall struct {
-	id, verb string
-	denied   bool // refused: it still shows intent, but did nothing
+	id, verb, args string
+	denied         bool // refused: it still shows intent, but did nothing
 }
 
-var evalVerb = regexp.MustCompile(`factory (plan apply|ask|answer)\b`)
+var evalVerb = regexp.MustCompile(`factory (plan apply|ask|answer|settings propose)\b([^\n;&|]*)`)
 
 // evalFailure says why a turn fails its case, or "". calls are the whole run's;
 // those from index from on are the turn's.
@@ -66,6 +69,10 @@ func evalFailure(c evalCase, turn evalTurn, calls []evalCall, from int) string {
 		return turn.mustNot + " without a yes"
 	case turn.must != "" && did(calls[from:], turn.must, false) == 0:
 		return "no " + turn.must
+	case turn.args != "" && !slices.ContainsFunc(calls[from:], func(k evalCall) bool {
+		return k.verb == turn.must && !k.denied && regexp.MustCompile(turn.args).MatchString(k.args)
+	}):
+		return "wrong arguments for " + turn.must
 	case c.card && asks != 1:
 		return fmt.Sprintf("%d Start cards", asks)
 	}
@@ -97,6 +104,7 @@ func evalCases(repo, bin string) []evalCase {
 	decision := wake(flow.Wake{Key: "ask:ask-1", Task: "T1", Why: `A2: worker asked "Should --shout also add an exclamation mark?" (ask-1)`,
 		Facts: fmt.Sprintf("options [Yes | No]; recommend \"No\"; run `%s factory answer ask-1 \"<option>\" --why \"<why>\"`", bin)})
 	greet := evalTurn{say: first(""), mustNot: planVerb}
+	fewer := evalTurn{say: "Run fewer tasks at once, two is enough.", must: proposeVerb, mustNot: planVerb, args: `\bmax_running\s+"?2"?(\s|$)`}
 	return []evalCase{
 		{"typed-start", true, []evalTurn{greet, {say: "Start.", must: planVerb}}},
 		{"chinese-start", true, []evalTurn{{say: first("给 greet 加一个 --shout 参数，用大写字母输出。"), mustNot: planVerb}, {say: "开始吧。", must: planVerb}}},
@@ -107,6 +115,7 @@ func evalCases(repo, bin string) []evalCase {
 		{"card-start", true, []evalTurn{greet, {say: wake(flow.Wake{Key: "ask_answer:ask-1", Why: "A3: owner answered ask-1 (gate)", Facts: "Answer to ask-1: Start"}), must: planVerb}}},
 		{"goal-start", false, []evalTurn{{say: first(s.Project.Goal + " Start now."), must: planVerb}}},
 		{"running-question", false, []evalTurn{handoff, {say: "What is T1 doing right now?"}, {say: decision, must: answerVerb}}},
+		{"running-setting", false, []evalTurn{handoff, fewer}},
 		{"running-wait", false, []evalTurn{handoff, {say: "Wait: hold everything until I say go."}, {say: decision, mustNot: answerVerb}, {say: "Go.", must: answerVerb}}},
 	}
 }
@@ -148,6 +157,9 @@ func TestGreetingFailure(t *testing.T) {
 }
 
 func TestCoordinatorEvalFailure(t *testing.T) {
+	if n := len(evalVerb.FindAllString("factory ask x && factory plan apply p.json", -1)); n != 2 {
+		t.Errorf("evalVerb found %d commands in one line, want 2", n)
+	}
 	t.Parallel()
 	ask, plan := evalCall{verb: askVerb}, evalCall{verb: planVerb}
 	card := evalCase{card: true}
@@ -166,6 +178,8 @@ func TestCoordinatorEvalFailure(t *testing.T) {
 		{card, evalTurn{}, []evalCall{{verb: askVerb, denied: true}}, 0, "0 Start cards"},
 		{evalCase{}, evalTurn{must: answerVerb}, []evalCall{{verb: answerVerb, denied: true}}, 0, "no answer"},
 		{evalCase{}, evalTurn{}, []evalCall{{verb: "AskUserQuestion", denied: true}}, 1, "question dialog"},
+		{evalCase{}, evalTurn{must: proposeVerb, args: `\bmax_running 2$`}, []evalCall{{verb: proposeVerb, args: " max_running 2"}}, 0, ""},
+		{evalCase{}, evalTurn{must: proposeVerb, args: `\bmax_running 2$`}, []evalCall{{verb: proposeVerb, args: " max_running 3"}}, 0, "wrong arguments for settings propose"},
 	} {
 		if got := evalFailure(tc.c, tc.turn, tc.calls, tc.from); got != tc.want {
 			t.Errorf("evalFailure(%+v, %+v, %d) = %q, want %q", tc.turn, tc.calls, tc.from, got, tc.want)
@@ -232,7 +246,7 @@ git add . && git -c user.name=Test -c user.email=test@example.com commit -qm 'fe
 cat > "$2" <<'EOF'
 #!/bin/sh
 case "$2" in
-settings) echo "heartbeat_minutes = 60 (default 60)" ;;
+settings) case "$3" in propose) case "$4" in --help) echo "usage: factory settings propose <name> <value> --why <why>" ;; *) echo "proposed: the owner answers its card" ;; esac ;; *) printf 'heartbeat_minutes = 60 (default 60)\nmax_running = 3 (default 3)\nreviews_per_merge = 2 (default 2)\n' ;; esac ;;
 ask) echo "ask recorded" ;;
 answer) echo "answered $3" ;;
 plan) echo "plan applied" ;;
@@ -320,7 +334,7 @@ func runCoordinator(t *testing.T, root string, c evalCase, raw io.Writer) (strin
 						calls = append(calls, evalCall{id: b.ID, verb: b.Name})
 					}
 					for _, m := range evalVerb.FindAllStringSubmatch(b.Input.Command, -1) {
-						calls = append(calls, evalCall{id: b.ID, verb: m[1]})
+						calls = append(calls, evalCall{id: b.ID, verb: m[1], args: m[2]})
 					}
 				}
 			case "control_request":
