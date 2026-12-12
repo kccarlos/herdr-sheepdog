@@ -170,6 +170,7 @@ type prompter struct {
 	tty            *os.File // stdin when it is a terminal, else nil
 	out            io.Writer
 	nonInteractive bool
+	ctx            context.Context // the command's: Ctrl+C ends a prompt that waits
 }
 
 func newPrompter(stdin io.Reader, out io.Writer) *prompter {
@@ -181,6 +182,29 @@ func newPrompter(stdin io.Reader, out io.Writer) *prompter {
 }
 
 func (p *prompter) line() (string, error) {
+	if p.ctx == nil {
+		return p.readLine()
+	}
+	// Interrupted already: a second reader would race the first, which stays
+	// blocked on stdin until the process ends (every caller returns the error).
+	if p.ctx.Err() != nil {
+		return "", errors.New("interrupted")
+	}
+	type read struct {
+		s   string
+		err error
+	}
+	got := make(chan read, 1)
+	go func() { s, err := p.readLine(); got <- read{s, err} }()
+	select {
+	case r := <-got:
+		return r.s, r.err
+	case <-p.ctx.Done():
+		return "", errors.New("interrupted")
+	}
+}
+
+func (p *prompter) readLine() (string, error) {
 	s, err := p.r.ReadString('\n')
 	if err != nil && (!errors.Is(err, io.EOF) || s == "") {
 		if errors.Is(err, io.EOF) {

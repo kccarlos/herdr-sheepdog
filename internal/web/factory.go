@@ -140,6 +140,10 @@ func (s *Server) handleFactory(cmd string) http.HandlerFunc {
 			err = s.deps.Factory.Stop(req.Project)
 		}
 		if err != nil {
+			if cmd == "start" && req.Token == "" {
+				// For the panel's setting-up card: why no project appeared (mods/sheepdog).
+				s.log.Log(logSource, "web.factory.start_refused", "", map[string]string{"folder": strings.TrimSpace(req.Folder), "error": err.Error()})
+			}
 			writeError(w, status, err.Error())
 			return
 		}

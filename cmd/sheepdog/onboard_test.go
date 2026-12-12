@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
@@ -225,5 +226,30 @@ func TestDoctorCommand(t *testing.T) {
 	}
 	if strings.Contains(s, initGeminiKey) {
 		t.Error("the key was printed")
+	}
+}
+
+// TestPrompterStopsOnInterrupt: Ctrl+C (the command's context ending) ends a
+// prompt that waits for a line; before, `sheepdog setup --terminal` ignored
+// it at every prompt (new-user trial row 19).
+func TestPrompterStopsOnInterrupt(t *testing.T) {
+	r, w := io.Pipe() // input that never comes
+	defer func() { _ = w.Close() }()
+	ctx, cancel := context.WithCancel(context.Background())
+	p := newPrompter(r, io.Discard)
+	p.ctx = ctx
+	cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := p.chooseDef("Starting point", []string{"a", "b"}, []string{"A", "B"}, "a")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("an interrupted prompt returned a choice")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the prompt still waits for a line after the interrupt")
 	}
 }

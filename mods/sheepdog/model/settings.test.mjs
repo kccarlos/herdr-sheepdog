@@ -14,7 +14,6 @@ import {
   brainCatalogLoading,
   brainNeedsCatalog,
   emptySettingsForm,
-  setupOpened,
   toggleBrainProvider,
   finishSettingsAction,
   languageChoices,
@@ -194,12 +193,8 @@ test("the current provider's row names the chosen model without opening", () => 
   assert.equal(openai.available, false);
 });
 
-test("Open Setup leaves a notice when it worked and an alert with the address when it did not", () => {
-  const form = emptySettingsForm();
-  assert.equal(setupOpened(form, { ok: true }).notice, "Setup opened in your browser.");
-  const failed = setupOpened(form, { ok: false, error: "Open http://x/setup yourself" });
-  assert.equal(failed.alert, "Open http://x/setup yourself");
-  assert.equal(beginSettingsAction(failed, "voice").alert, "");
+test("a new action clears the last alert", () => {
+  assert.equal(beginSettingsAction({ ...emptySettingsForm(), alert: "It did not answer." }, "voice").alert, "");
 });
 
 test("provider detail says what the daemon reported", () => {

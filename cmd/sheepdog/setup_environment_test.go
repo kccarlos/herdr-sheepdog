@@ -161,6 +161,42 @@ func writeTestMain(t *testing.T, appHome string) {
 	}
 }
 
+// TestSetupHidesHerdrAppCheckWarnings: a check that passed prints no engine
+// WARN line (the trial's "a reload stranded script tasks …" read like a
+// failure); a failed check still prints its last line.
+func TestSetupHidesHerdrAppCheckWarnings(t *testing.T) {
+	// As herdr-app 0.1.21 prints it, at the start of the line.
+	const warn = "WARN  herdr_shell::engine::quickjs::scheduler: a reload stranded script tasks that will never settle"
+	for _, tc := range []struct {
+		err        error
+		extra      string
+		want, hide string
+	}{
+		{nil, "", "", "stranded"},
+		{errors.New("exit status 1"), "", "stranded", ""},
+		// Another warning is not known to be harmless: it stays.
+		{nil, "WARN  herdr_shell: something new\n", "something new", ""},
+	} {
+		dir := t.TempDir()
+		appHome := filepath.Join(dir, "herdr-app")
+		writeTestMain(t, appHome)
+		var out bytes.Buffer
+		_, err := setupEnvironment(context.Background(), setupTestConfig(), filepath.Join(dir, ".env"), setupEnvironmentOptions{
+			Probe: setupTestProbe(appHome, true, true), Panel: setupTestPanel(), Layout: []byte("layout"),
+			Prompt: newPrompter(strings.NewReader(""), &out), Out: &out,
+			HerdrAppCheck: func(context.Context, string) (string, error) {
+				return "loaded sheepdog\n" + warn + "\n" + tc.extra, tc.err
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.hide != "" && strings.Contains(out.String(), tc.hide) || tc.want != "" && !strings.Contains(out.String(), tc.want) {
+			t.Errorf("check err %v: output\n%s", tc.err, out.String())
+		}
+	}
+}
+
 func TestSetupEnvironmentNonInteractive(t *testing.T) {
 	dir := t.TempDir()
 	appHome, envPath := filepath.Join(dir, "herdr-app"), filepath.Join(dir, ".env")

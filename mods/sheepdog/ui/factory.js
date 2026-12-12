@@ -6,7 +6,7 @@ import { div } from "gpui-kit";
 import { h_flex, Textarea, v_flex } from "gpui-base";
 import { actions, barNote, countsLine, statusLine } from "../model/factory.js";
 import { button, command, dot, stopDrag } from "./widgets.js";
-import { newProjectCard } from "./welcome.js";
+import { needsLine, newProjectCard } from "./welcome.js";
 
 // The board's dots: amber when the project needs you, blue running, gray stopped, green finished.
 const dotColor = (t, item) => (statusLine(item).amber ? t.blocked : { running: t.ansi4 ?? t.working, finished: t.done }[item.head.state] ?? t.dim);
@@ -45,12 +45,13 @@ function projectList(t, items, setup) {
   if (!items.length) {
     // Boards HerdrAppNewProject and HerdrAppStates: the agent setting it up and what comes next.
     const next = ["The project shows up here.", "Press it. Its coordinator takes over and says what it understood.", "It asks to start. Nothing is built before that."];
+    const active = Boolean(setup?.settingUp) && !setup.settingUp.ended;
     return v_flex().gap(8)
       .child(div().text_size(14).font_semibold().text_color(t.foreground).child(setup ? "New project" : "No factory projects yet"))
-      .when(!setup?.settingUp, (el) => el.child(small(t, "A factory project plans, writes, reviews and merges work toward one goal in a folder.")))
+      .when(!active, (el) => el.child(small(t, "A factory project plans, writes, reviews and merges work toward one goal in a folder.")).when(!setup, (e) => e.child(needsLine(t, null))))
       .when(Boolean(setup), (el) => el.child(newProjectCard(t, setup)))
-      .when(Boolean(setup?.settingUp), (el) => el.child(small(t, "What happens next", t.dim)).children(next.map((s, i) => small(t, `${i + 1}  ${s}`))))
-      .when(!setup?.settingUp, (el) => el
+      .when(active, (el) => el.child(small(t, "What happens next", t.dim)).children(next.map((s, i) => small(t, `${i + 1}  ${s}`))))
+      .when(!active, (el) => el
         .child(small(t, setup ? "Or run this in the project's folder:" : "To start one, run this in the project's folder:"))
         .child(command(t, 'sheepdog factory start . --goal "What you want built"'))
         .child(small(t, "It shows up here by itself.", t.dim)));

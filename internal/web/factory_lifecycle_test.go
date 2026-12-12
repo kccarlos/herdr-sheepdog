@@ -92,6 +92,25 @@ func TestFactoryStateTableCLIRoutes(t *testing.T) {
 	webExpect(t, c == http.StatusOK && getProjectsWire(t, f)[0].State == "running", "CLI finished reopen = %d %s", c, s)
 }
 
+// TestFactoryStartRefusalIsLogged: a refused start (here a failed start check)
+// is on the event stream with its folder and error, so the panel's setting-up
+// card can say why no project appeared (trial row 15).
+func TestFactoryStartRefusalIsLogged(t *testing.T) {
+	f, _, repo := setupWebFactory(t)
+	f.eng.StartCheck = func(context.Context, factory.DoctorOptions) []onboard.Result {
+		return []onboard.Result{{Name: "github remote", Status: onboard.Fail, Detail: "no GitHub remote named origin"}}
+	}
+	w := f.doLoopback(http.MethodPost, "/api/factory/start", map[string]any{"folder": repo, "goal": "Goal 1"}, "")
+	webExpect(t, w.Code == http.StatusBadRequest, "start with a failed check = %d %s", w.Code, w.Body.String())
+	var got map[string]string
+	for _, ev := range f.log.Tail(100) {
+		if ev.Type == "web.factory.start_refused" {
+			_ = json.Unmarshal(ev.Payload, &got)
+		}
+	}
+	webExpect(t, got["folder"] == repo && strings.Contains(got["error"], "no GitHub remote named origin"), "start_refused payload = %v", got)
+}
+
 // TestFactoryCLIStartChoosesModelsFirstStartOnly: the terminal start route
 // (the setup agent's) may choose models at a project's first start only; once
 // the project exists another value is refused, so it is no way round Save.
