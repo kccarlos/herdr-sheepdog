@@ -518,7 +518,7 @@ func taskStageWhy(t flow.Task, tasks []flow.Task, asks []flow.Ask, settings flow
 			stage = r.Stage
 		}
 	}
-	return stage, taskWhy(t, a, unmet, p.Started, stage, r, p.PlanReviewHeldByTurn(settings)), r
+	return stage, taskWhy(t, a, unmet, p.Started, stage, r, p.PlanReviewHold(settings)), r
 }
 
 func stepFromRow(t flow.Task, st flow.State, att *flow.Attempt, r flow.Row[flow.In], hasRetro bool) string {
@@ -612,7 +612,7 @@ func taskSteps(t flow.Task, st flow.State, att *flow.Attempt, stage, why string,
 	return steps
 }
 
-func taskWhy(t flow.Task, a *flow.Attempt, unmet []string, started bool, stage string, r flow.Row[flow.In], turnHolds bool) string {
+func taskWhy(t flow.Task, a *flow.Attempt, unmet []string, started bool, stage string, r flow.Row[flow.In], hold string) string {
 	switch {
 	case stage == "done":
 		return ""
@@ -628,8 +628,8 @@ func taskWhy(t flow.Task, a *flow.Attempt, unmet []string, started bool, stage s
 		return "Waiting on " + strings.Join(unmet, ", ")
 	case t.HoldWhy != "":
 		return t.HoldWhy
-	case a == nil && t.Unreviewed && turnHolds:
-		return "Waiting for the coordinator to finish its turn; the plan review starts then"
+	case a == nil && t.Unreviewed && hold != "":
+		return "Waiting for the coordinator to " + hold + "; the plan review starts then"
 	case a == nil && t.Unreviewed:
 		return "Waiting on the plan review"
 	case r.ID == "N19b":
