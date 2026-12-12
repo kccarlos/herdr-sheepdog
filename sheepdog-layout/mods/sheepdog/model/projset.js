@@ -138,9 +138,11 @@ export async function readProject(http, project, prev) {
 }
 
 // A refusal in the engine's words, with its fix; "already on a card" is no error.
-// The loopback route puts the code in front of the words ("unchanged: …").
+// POST /api/factory/setting answers {error: "<code>: <why>"} (Refusal.Error)
+// with no code field; strip that code, never a first word of the words.
 export function refusalWords(e) {
-  const [, code = e?.code, words = e?.message] = /^([a-z_]+): (.*)$/s.exec(e?.message ?? "") ?? [];
+  const m = /^([a-z]+(?:_[a-z]+)*): (.*)$/s.exec(e?.message ?? "");
+  const [code, words] = m && (!e?.code || e.code === m[1]) ? [m[1], m[2]] : [e?.code, e?.message];
   if (code === "unchanged" && /on a card/.test(words)) return "";
   const fix = text(e?.fix);
   return `Not changed: ${words || "Sheepdog did not answer."}${fix ? ` Fix: ${fix}` : ""}`;

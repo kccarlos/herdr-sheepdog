@@ -85,5 +85,6 @@ test("rows are placed as the phone places them", () => {
 test("a refusal reads as words", () => {
   assert.equal(refusalWords({ message: "unchanged: Worker models is already claude/sonnet/medium" }), "Not changed: Worker models is already claude/sonnet/medium");
   assert.equal(refusalWords({ message: "unchanged: Tasks at once 6 is already on a card, waiting for the owner's answer." }), "");
-  assert.equal(refusalWords({ message: "codex is not installed", code: "not_launchable", fix: "brew install codex" }), "Not changed: codex is not installed Fix: brew install codex");
+  assert.equal(refusalWords({ message: "not_launchable: Worker models: codex is not on PATH" }), "Not changed: Worker models: codex is not on PATH");
+  assert.equal(refusalWords({ message: "codex: not on PATH", code: "not_launchable", fix: "install codex" }), "Not changed: codex: not on PATH Fix: install codex");
 });
