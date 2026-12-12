@@ -161,6 +161,7 @@ export async function proposeRow(http, ps, r, value) {
 export const WAITING = "Waiting for your answer. The same question is under questions for you, on your phone and by voice.";
 export function answerWhere(mode, { devices, setup } = {}) {
   if (mode === "answer") return "app";
-  const voiceKey = setup?.keys?.[setup?.voice?.provider];
-  return devices?.length === 0 && voiceKey === false ? "none" : "elsewhere";
+  // Unknown (a read failed) keeps the usual words; a voice that is off has no key.
+  if (!Array.isArray(devices) || !setup) return "elsewhere";
+  return devices.length === 0 && setup.keys?.[setup.voice?.provider] !== true ? "none" : "elsewhere";
 }

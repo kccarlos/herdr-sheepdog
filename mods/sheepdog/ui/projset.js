@@ -40,7 +40,7 @@ function control(t, r, v, s, a, input) {
     return h_flex().gap(4).items_center().child(smallButton(t, `dec-${r.name}`, "−", step(-1), { disabled: off })).child(div().min_w(28).text_size(12.5).font_semibold().text_color(t.foreground).child(v.draft)).child(smallButton(t, `inc-${r.name}`, "+", step(1), { disabled: off }));
   }
   if (v.kind === "choice") return h_flex().gap(4).flex_wrap().children((r.allowed.includes(v.draft) ? r.allowed : [v.draft, ...r.allowed]).map((o) => pick(t, `opt-${r.name}-${o}`, o || "not set", o === v.draft, (_e, cx) => a.draft(r.name, o, cx), off)));
-  if (s.editor?.name === r.name && input) return div().w(180).child(Input.new(input));
+  if (s.editor?.name === r.name && input) return div().w(180).text_size(12.5).child(Input.new(input));
   return h_flex().gap(6).items_center().child(div().text_size(12.5).text_color(t.foreground).child(v.shownDraft)).when(!off, (el) => el.child(smallButton(t, `edit-${r.name}`, "Edit", (_e, cx) => a.open(r, cx))));
 }
 

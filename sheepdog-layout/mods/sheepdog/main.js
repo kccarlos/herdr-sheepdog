@@ -952,7 +952,7 @@ export default class Sheepdog extends View {
         this.newProjsetInput(chosen() ? chosen().model : null, "Model name");
         done(cx);
       },
-      cancel: (cx) => done(cx, (ps.editor = null), this.newProjsetInput(null)),
+      cancel: (cx) => done(cx, (ps.errors = { ...ps.errors, [ps.editor?.name]: "" }), (ps.editor = null), this.newProjsetInput(null)),
       change: (r, cx) => {
         keepTyped();
         const kind = kindOf(r);
@@ -1060,7 +1060,11 @@ export default class Sheepdog extends View {
       onShow: (_e, cx) => focus(item.pane, cx),
       // Graph, with two tasks or more and a herdr-app that can draw lines (ui/graph.js).
       onGraph: canDraw() && !fewTasks(this.boardRows()) ? () => openOverlay({ mod: "sheepdog", kind: "window", key: "sheepdog-graph", width: 920, height: 620, props: this.overlayProps({ role: "graph", project: item.id, name: item.name }) }) : null,
-      onSettings: () => openOverlay({ mod: "sheepdog", kind: "window", key: `sheepdog-settings-${item.id}`, width: 560, height: 680, props: this.overlayProps({ role: "projset", project: item.id, name: item.name, folder: item.head.folder || "", answerMode: answersInApp(this.host()) }) }),
+      onSettings: () => {
+        openOverlay({ mod: "sheepdog", kind: "window", key: `sheepdog-settings-${item.id}`, width: 560, height: 680, props: this.overlayProps({ role: "projset", project: item.id, name: item.name, folder: item.head.folder || "", answerMode: answersInApp(this.host()) }) });
+        // The palette's panel is a popup (mod.open), drawn above every window: it goes, so the new window shows.
+        if (props().overlay === "mod-sheepdog") this.closeOverlaySelf();
+      },
       onTask: (r, cx) => focus(r.terminal, cx),
       onRetry: set({ data: null }),
       onFold: (id, cx) => {

@@ -109,5 +109,7 @@ test("a card says who can answer it", () => {
   assert.equal(answerWhere(null, { devices: [], setup: noKey }), "none");
   assert.equal(answerWhere(null, { devices: [{ id: "phone" }], setup: noKey }), "elsewhere");
   assert.equal(answerWhere(null, { devices: [], setup: { ...noKey, keys: { gemini: true } } }), "elsewhere");
+  assert.equal(answerWhere(null, { devices: [], setup: { ...noKey, voice: { provider: "off" } } }), "none");
+  assert.equal(answerWhere(null, { devices: undefined, setup: noKey }), "elsewhere");
   assert.equal(answerWhere("update", {}), "elsewhere");
 });
