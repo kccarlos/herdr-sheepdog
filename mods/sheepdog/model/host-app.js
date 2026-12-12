@@ -14,10 +14,20 @@ export const INSTALL_COMMAND = "brew install --cask kccarlos/tap/sheepdog-app";
 export const RUNNING_COMMAND = ["pgrep", ["-x", APP_PROCESS]];
 export const runningFrom = (res) => (res?.code === 0 ? true : res?.code === 1 ? false : null);
 
-// Sheepdog.app's version, read-only from its Info.plist: the first version
-// that opens sheepdog://answer links (an older one ignores them, so Answer…
-// would do nothing).
-export const ANSWER_APP_VERSION = "0.2.15";
+// Sheepdog.app's version, read-only from its Info.plist. A release build takes
+// the daemon's version (scripts/release-sign-app.sh: MARKETING_VERSION from the
+// tag), a local build ios/project.yml's 0.2.x. The first of each that opens
+// sheepdog://answer links (an older one ignores them, so Answer… would do
+// nothing): 0.1.34 released, 0.2.15 local. Before the daemon reaches 0.2.0,
+// the two lines overlap: change this rule then (a released 0.2.x below 0.2.15
+// would be told to update).
+export const ANSWER_APP_RELEASE = "0.1.34";
+export const ANSWER_APP_LOCAL = "0.2.15";
+export function canAnswerApp(version) {
+  const [major, minor] = String(version).split(".").map((n) => Number.parseInt(n, 10) || 0);
+  if (major === 0 && minor === 1) return atLeast(version, ANSWER_APP_RELEASE);
+  return atLeast(version, ANSWER_APP_LOCAL);
+}
 export const versionCommand = (app) => ["plutil", ["-extract", "CFBundleShortVersionString", "raw", "-o", "-", app + "/Contents/Info.plist"]];
 export function atLeast(version, min) {
   const parts = (v) => String(v).split(".").map((n) => Number.parseInt(n, 10) || 0);

@@ -4,8 +4,6 @@
 // the engine opens a "Save … ?" card and only the owner's answer saves
 // (docs/dev/design/herdr-app.md, section 5). Pure, so node tests it.
 
-import { ANSWER_APP_VERSION } from "./host-app.js";
-
 export const EFFORTS = ["low", "medium", "high"];
 // The reason the engine logs with a proposal made here.
 export const WHY = "asked from the Sheepdog panel in herdr-app";
@@ -170,7 +168,7 @@ const ELSEWHERE = "on a paired phone, by voice, or at /factory in a paired brows
 // `mode` "update": this Mac has a Sheepdog.app too old to answer, so it is named.
 export function confirmLine(where, mode = null) {
   if (where === "app") return `Change opens a Save question. Answer… in Sheepdog.app confirms it, or confirm it ${ELSEWHERE}.`;
-  if (where === "none") return `Change opens a Save question. Nothing can confirm it yet: Pair a phone or add a voice key${mode === "update" ? `, or get Sheepdog.app ${ANSWER_APP_VERSION} or newer` : ""}. Until then the old value stays.`;
+  if (where === "none") return `Change opens a Save question. Nothing can confirm it yet: Pair a phone or add a voice key${mode === "update" ? `, or get the latest Sheepdog.app (brew upgrade --cask sheepdog-app)` : ""}. Until then the old value stays.`;
   return `Change opens a Save question. Confirm it ${ELSEWHERE}.`;
 }
 export function answerWhere(mode, { devices, setup } = {}) {
