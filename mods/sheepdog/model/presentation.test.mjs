@@ -67,3 +67,10 @@ test("a factory question counts the wrapped lines of its options", () => {
   const q = (label) => ({ summary: "Delete the old table?", factory: { project: "p1", kind: "delete" }, options: [{ label }, { label: "No" }] });
   assert.ok(estimateHeight(q("Keep it and copy every row ".repeat(4)), { width: 340 }) > estimateHeight(q("Keep it"), { width: 340 }));
 });
+
+// Answer… adds a button row; a card that does not count it can push the
+// composer away instead of going compact.
+test("a factory card with Answer… counts its button", () => {
+  const q = { summary: "Publish v2.0?", factory: { project: "p1", kind: "release" }, options: [{ label: "Publish" }, { label: "Hold" }] };
+  assert.ok(estimateHeight(q, { width: 340, inApp: true }) > estimateHeight(q, { width: 340 }));
+});

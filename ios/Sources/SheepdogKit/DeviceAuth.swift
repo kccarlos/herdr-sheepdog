@@ -118,6 +118,9 @@ public struct DeviceAuth: Sendable {
         let body = try JSONSerialization.data(withJSONObject: ["code": code, "public_key": publicKey, "name": name, "kind": kind, "hardware": hardware])
         let (data, status) = try await send("/api/devices/enroll", method: "POST", body: body)
         if status == 410 { throw PairingProblem.codeUsed }
+        // 403 device_revoked: a Mac removed on the computer cannot enrol again with its old key.
+        if status == 403, let reason = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["reason"] as? String,
+           let problem = PairingProblem(reason: reason) { throw problem }
         guard status == 200 else { throw DaemonError.rejected(status: status, message: Self.errorText(data)) }
         return try JSONDecoder().decode(Enrolled.self, from: data)
     }

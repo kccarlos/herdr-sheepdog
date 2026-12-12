@@ -87,7 +87,11 @@ the QR once more.
   can read or edit the daemon's data directory and keys, talk to loopback,
   and enrol a `kind: "macos"` key on loopback without a code (the backstop
   is visibility in `/setup`'s Devices list and `web.device.enroll` /
-  `device_id` audit logs). The agents themselves run as the user too.
+  `device_id` audit logs). Such a device can answer a factory ask, as
+  `Sheepdog.app` does after the owner's click; this stops an agent that
+  answers for itself, not a program that attacks on purpose
+  ([herdr-app.md](herdr-app.md) section 5). A removed Mac's key cannot enrol
+  again without a code. The agents themselves run as the user too.
 - **Someone using the computer's unlocked session.** They can open the
   setup page and pair their own phone. The setup page is loopback-only,
   so this needs the computer itself, and the other devices get the
@@ -516,7 +520,7 @@ run the whole path against the pair fixture daemon.
 |---|---|---|---|
 | iPhone, iPad | Secure Enclave P-256 (`kSecAttrTokenIDSecureEnclave`), `.privateKeyUsage`, accessible after first unlock, this device only. One key per daemon, tagged `sheepdog.device.<daemon id>`. | Daemon id, name, addresses, pin, next pin, certificate expiry, device id, paired date in the Keychain (this device only). The ticket in memory only. | "After first unlock" lets a notification's Approve work while the phone is locked. The key is not in backups and not in iCloud Keychain; a restored or new phone pairs again. |
 | iOS Simulator | Software P-256 key in the Keychain, same attributes | Same | No Secure Enclave. The enroll call says `hardware: false`. |
-| macOS menu-bar app (`Sheepdog.app`) | Software P-256 key in the Login Keychain (`hardware: false`), one key per daemon, tagged `sheepdog.device.<daemon id>`, isolated by the signed app's code-signing ACL. | Device id in the Login Keychain (`KeychainSecretStore`, keyed `mac.device.<daemon id>`); ticket in memory only; TLS pin read from `GET /api/hello` at sign-in. | Enrols on demand over unproxied loopback (`kind: "macos"`, no code) on first **Pair browser…** click; does not use `kSecAttrAccessControl` or Data Protection Keychain. |
+| macOS menu-bar app (`Sheepdog.app`) | Software P-256 key in the Login Keychain (`hardware: false`), one key per daemon, tagged `sheepdog.device.<daemon id>`, isolated by the signed app's code-signing ACL. | Device id in the Login Keychain (`KeychainSecretStore`, keyed `mac.device.<daemon id>`); ticket in memory only; TLS pin read from `GET /api/hello` at sign-in. | Enrols on demand over unproxied loopback (`kind: "macos"`, no code) on the first **Pair browser…** click or factory answer; after a removal only with a new key, once the owner chooses **Pair Again**; does not use `kSecAttrAccessControl` or Data Protection Keychain. |
 | Browser | WebCrypto ECDSA P-256, `extractable: false`, `["sign"]`, stored as a `CryptoKey` in IndexedDB, keyed by daemon id | Device id in IndexedDB; ticket in the `HttpOnly` cookie | Per origin: `https://192.168.1.20:7777`, `https://100.x:7777` and `https://mac.tailnet.ts.net:7777` are three devices. Private windows keep nothing. Clearing site data, or Safari's tracking prevention after long disuse, removes the key; the browser scans a new QR. |
 | Daemon | Not applicable | `<data_dir>/tls/` (TLS key, certificate, next key during rotation, daemon id), `<data_dir>/devices.json` (0600: id, name, kind, public key, created, last seen, last network kind, hardware flag). | The push device list gets a `device_id` link, so revoking a device also drops its push registration and content key. `web.token` is removed from the config. |
 

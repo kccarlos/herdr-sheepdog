@@ -343,6 +343,13 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "macos enrolment does not take a code")
 			return
 		}
+		// A removed Mac stays removed: Sheepdog.app asks "Pair it again?"
+		// and makes a new key (docs/dev/design/herdr-app.md section 5).
+		if s.devices.removedKey(pub) {
+			s.log.Log(logSource, "web.pair.code_refused", "", map[string]any{"reason": "device_revoked", "remote": r.RemoteAddr})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "This Mac was removed from sheepdog. Update Sheepdog.app and choose Pair it again.", "reason": "device_revoked"})
+			return
+		}
 	} else {
 		if remote && req.Kind == DeviceBrowser && isBrowserShortCode(req.Code) {
 			s.log.Log(logSource, "web.pair.code_refused", "", map[string]any{"reason": "loopback_only", "remote": r.RemoteAddr})

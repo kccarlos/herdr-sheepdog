@@ -2,12 +2,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DaemonError } from "../net/http.js";
-import { createAnswers, GONE, labelOf, LINGER_MS, openQuestions, summaryOf } from "./questions.js";
+import { answersInApp, APP_DID_NOT_OPEN, createAnswers, GONE, labelOf, LINGER_MS, openQuestions, summaryOf } from "./questions.js";
 
 const option = (index, label, extra = {}) => ({ index, label, keys: [String(index)], default: index === 1, ...extra });
 const question = (id, extra = {}) => ({ id, kind: "answer_prompt", agent: "Codex", summary: "Allow it?", options: [option(1, "Yes"), option(2, "No")], ...extra });
 
-function harness(outcomes) {
+function harness(outcomes, exec = null) {
   let clock = 1000;
   const calls = [];
   let refreshed = 0;
@@ -20,7 +20,7 @@ function harness(outcomes) {
       return outcome;
     },
   };
-  const answers = createAnswers({ http, newKey: () => `k${++n}`, now: () => clock, refresh: async () => { refreshed++; } });
+  const answers = createAnswers({ http, newKey: () => `k${++n}`, exec, now: () => clock, refresh: async () => { refreshed++; } });
   return { answers, calls, advance: (ms) => { clock += ms; }, refreshed: () => refreshed };
 }
 
@@ -133,4 +133,33 @@ test("a factory question sends nothing and stays open", async () => {
   await h.answers.answer(q, q.options[0]);
   assert.equal(h.calls.length, 0);
   assert.equal(h.answers.cards({ questions: [q] })[0].phase, "open");
+});
+
+// Answer… only where Sheepdog.app runs; on Linux, or before the look, the
+// factory card stays as it was (words, no button).
+test("Answer… is offered only on a Mac with Sheepdog.app installed", () => {
+  assert.equal(answersInApp({ platform: "macos", installed: true }), true);
+  assert.equal(answersInApp({ platform: "macos", installed: false }), false);
+  assert.equal(answersInApp({ platform: "macos", installed: null }), false);
+  assert.equal(answersInApp({ platform: "linux", installed: true }), false);
+});
+
+// The link names the question and nothing else: the app reads the question
+// from the daemon. The panel sends no answer itself.
+test("Answer… opens the app with the question's id only and sends nothing", async () => {
+  const runs = [];
+  const h = harness([], async (...args) => { runs.push(args); return { code: 0 }; });
+  const q = question("fask-ask 1/x", { factory: { project: "p1", kind: "gate" } });
+  await h.answers.openApp(q);
+  await h.answers.openApp(question("plain"));
+  assert.deepEqual(runs, [["open", ["sheepdog://answer/fask-ask%201%2Fx"]]]);
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.answers.cards({ questions: [q] })[0].phase, "open");
+});
+
+test("when Sheepdog.app does not open, the card says so", async () => {
+  const h = harness([], async () => ({ code: 1, stderr: "no app" }));
+  const q = question("f", { factory: { project: "p1", kind: "gate" } });
+  await h.answers.openApp(q);
+  assert.equal(h.answers.cards({ questions: [q] })[0].error, APP_DID_NOT_OPEN);
 });

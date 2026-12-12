@@ -1029,7 +1029,20 @@ the mono brand logo) so the icon follows light and dark; dimmed states use
 `application(_:open:)`. `talk`, `mute`, `stop` and `end` go to the voice
 (`AppRoute.actions` says what each means for the session as it is: `talk`
 connects `/ws`, which takes the voice from the phone, or unmutes the session
-that runs); the agent and window routes are the panel's and are ignored. The
+that runs); the agent and window routes are the panel's and are ignored.
+`answer/<id>` (the panel's **Answer…** on a factory question) goes to
+`FactoryAnswerFlow`: the link names only the question, so the flow reads it
+from the daemon's `/api/state` (loopback, no ticket), and one that is no longer
+listed, or is not a factory question, shows "This question is closed" and
+sends nothing. Otherwise an alert shows the daemon's words with **Not now** as
+the default button and one button per option (`FactoryAnswerPrompt` maps a
+button to the daemon's option index); the pick goes to `/api/pending/answer`
+with this Mac's ticket, so the daemon's own owner rule decides. The Mac enrols
+(`kind: "macos"`, no code) only when the owner picks an option or chooses
+**Pair browser…** (`MacDeviceSessionProvider`, which both share). A Mac
+removed on the computer stays removed: a `device_revoked` sign-in keeps the
+stored device id and throws `.removed`, and only **Pair Again** in "This Mac
+was removed. Pair it again?" forgets it and enrols a new key. The
 unit tests are hosted in the app, which skips its set-up when
 `XCTestConfigurationFilePath` is set, so tests never ask a daemon anything or
 open the microphone.

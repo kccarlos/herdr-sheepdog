@@ -27,6 +27,8 @@ public struct BrowserPairingCode: Equatable, Sendable, Decodable {
 /// Failures when asking the local daemon for a browser pairing code.
 public enum BrowserPairingError: Error, Equatable, Sendable {
     case daemonDown, notEnrolled, rateLimited, serverError(status: Int, message: String)
+    /// Removed on this computer: stays removed until the owner says "Pair it again".
+    case removed
 
     public var title: String {
         switch self {
@@ -34,6 +36,7 @@ public enum BrowserPairingError: Error, Equatable, Sendable {
         case .notEnrolled: return "This Mac app isn't paired with Sheepdog"
         case .rateLimited: return "Too many pairing attempts"
         case .serverError: return "Sheepdog couldn't create a pairing code"
+        case .removed: return "This Mac was removed"
         }
     }
 
@@ -42,6 +45,7 @@ public enum BrowserPairingError: Error, Equatable, Sendable {
         case .daemonDown: return "Start the sheepdog daemon (sheepdog start), then choose Pair browser… again."
         case .notEnrolled: return "Sheepdog couldn't verify this Mac app's session. Restart sheepdog (sheepdog restart), check sheepdog logs, and choose Pair browser… again."
         case .rateLimited: return "Wait 5 minutes, then choose Pair browser… again."
+        case .removed: return "Sheepdog no longer accepts this Mac. Pair it again to answer from this Mac or pair a browser."
         case let .serverError(status, detail):
             if status > 0 {
                 let text = detail.isEmpty ? "HTTP \(status)." : "HTTP \(status): \(detail)."
@@ -55,6 +59,7 @@ public enum BrowserPairingError: Error, Equatable, Sendable {
     public static func map(_ error: Error) -> BrowserPairingError {
         switch error {
         case let err as BrowserPairingError: return err
+        case PairingProblem.revoked: return .removed
         case is URLError, DaemonError.unreachable, DaemonError.timedOut: return .daemonDown
         case DaemonError.unauthorized, is PairingProblem: return .notEnrolled
         case let DaemonError.rejected(s, m): return s == 429 ? .rateLimited : s == 401 ? .notEnrolled : .serverError(status: s, message: m)
@@ -64,7 +69,7 @@ public enum BrowserPairingError: Error, Equatable, Sendable {
         }
     }
 
-    fileprivate static func run<T>(_ work: () async throws -> T) async throws -> T {
+    static func run<T>(_ work: () async throws -> T) async throws -> T {
         do { return try await work() } catch { throw map(error) }
     }
 }
@@ -88,6 +93,27 @@ public struct BrowserPairingPresentation: Equatable, Sendable {
 public protocol BrowserPairingSessionProviding {
     func sessionTicket(base: URL) async throws -> SessionTicket
     func invalidateTicket()
+    /// After "Pair it again?": forget the removed device and its key, so the next ticket enrols a new one.
+    func pairAgain()
+}
+
+/// Sends one request as this Mac's paired device: the ticket, and once more with a new ticket after a 401.
+struct DeviceRequest {
+    let sessions: BrowserPairingSessionProviding; let urlSession: URLSession
+
+    func send(_ request: URLRequest, base: URL) async throws -> (Data, Int) {
+        for attempt in 0 ... 1 {
+            let ticket = try await BrowserPairingError.run { try await sessions.sessionTicket(base: base) }
+            var req = request
+            req.setValue(ticket.header, forHTTPHeaderField: "Authorization")
+            let (data, response) = try await BrowserPairingError.run { try await urlSession.data(for: req) }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 401, attempt == 0 { sessions.invalidateTicket(); continue }
+            if status == 401 { throw BrowserPairingError.notEnrolled }
+            return (data, status)
+        }
+        throw BrowserPairingError.notEnrolled
+    }
 }
 
 /// Injectable seam over `DeviceKey` so tests can supply an ephemeral in-memory `SecKey`.
@@ -113,6 +139,8 @@ public struct SystemDeviceKeyProvider: DeviceKeyProviding {
 public protocol BrowserPairingPresenting: AnyObject {
     func showCode(_ presentation: BrowserPairingPresentation)
     func showError(_ error: BrowserPairingError)
+    /// "This Mac was removed. Pair it again?" True for Pair Again.
+    func confirmPairAgain() -> Bool
 }
 
 /// Requests a one-time browser-pairing short code over an authenticated device session.
@@ -128,27 +156,17 @@ public final class BrowserPairingClient {
         guard let base = locator.endpoint.url(path: ""), let url = locator.endpoint.url(path: "/api/pair/browser-code") else {
             throw BrowserPairingError.daemonDown
         }
-        for attempt in 0 ... 1 {
-            let ticket = try await BrowserPairingError.run { try await sessionProvider.sessionTicket(base: base) }
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
-            req.setValue(ticket.header, forHTTPHeaderField: "Authorization")
-            let (data, response) = try await BrowserPairingError.run { try await urlSession.data(for: req) }
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if status == 200 {
-                do { return try JSONDecoder().decode(BrowserPairingCode.self, from: data) }
-                catch { throw BrowserPairingError.serverError(status: 200, message: "invalid pairing code response") }
-            }
-            if status == 401 {
-                if attempt == 0 { sessionProvider.invalidateTicket(); continue }
-                throw BrowserPairingError.notEnrolled
-            }
-            let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-            if status == 403 && (obj["reason"] as? String) == "device_session_required" { throw BrowserPairingError.notEnrolled }
-            if status == 429 { throw BrowserPairingError.rateLimited }
-            throw BrowserPairingError.serverError(status: status, message: obj["error"] as? String ?? "")
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        let (data, status) = try await DeviceRequest(sessions: sessionProvider, urlSession: urlSession).send(req, base: base)
+        if status == 200 {
+            do { return try JSONDecoder().decode(BrowserPairingCode.self, from: data) }
+            catch { throw BrowserPairingError.serverError(status: 200, message: "invalid pairing code response") }
         }
-        throw BrowserPairingError.notEnrolled
+        let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        if status == 403 && (obj["reason"] as? String) == "device_session_required" { throw BrowserPairingError.notEnrolled }
+        if status == 429 { throw BrowserPairingError.rateLimited }
+        throw BrowserPairingError.serverError(status: status, message: obj["error"] as? String ?? "")
     }
 }
 
@@ -157,7 +175,7 @@ public final class MacDeviceSessionProvider: BrowserPairingSessionProviding {
     private static let refreshMargin: TimeInterval = 30 * 60
     private let secrets: SecretStore; private let keys: DeviceKeyProviding; private let urlSession: URLSession
     private let deviceName: @Sendable () -> String
-    private let lock = NSLock(); private var cached: (base: URL, ticket: SessionTicket)?
+    private let lock = NSLock(); private var cached: (base: URL, ticket: SessionTicket)?; private var daemonID: String?
 
     public init(
         secrets: SecretStore = KeychainSecretStore(service: "com.github.kccarlos.herdr-sheepdog-mac.daemon", accessibleAfterFirstUnlock: true),
@@ -170,6 +188,11 @@ public final class MacDeviceSessionProvider: BrowserPairingSessionProviding {
 
     public func invalidateTicket() { lock.withLock { cached = nil } }
 
+    public func pairAgain() {
+        guard let id = lock.withLock({ daemonID }) else { return }
+        secrets.setSecret(nil, for: "mac.device.\(id)"); keys.delete(daemonID: id); invalidateTicket()
+    }
+
     public func sessionTicket(base: URL) async throws -> SessionTicket {
         if let hit = lock.withLock({ cached }), hit.base == base, hit.ticket.expires.timeIntervalSinceNow > Self.refreshMargin {
             return hit.ticket
@@ -179,9 +202,11 @@ public final class MacDeviceSessionProvider: BrowserPairingSessionProviding {
               let pin = (hello["security"] as? [String: Any])?["pin"] as? String, !pin.isEmpty
         else { throw BrowserPairingError.notEnrolled }
         let auth = DeviceAuth(base: base, session: urlSession), account = "mac.device.\(daemonID)"
+        lock.withLock { self.daemonID = daemonID }
         if let deviceID = secrets.secret(for: account), let key = keys.load(daemonID: daemonID) {
+            // A removed Mac keeps its record and asks before it pairs again (docs/dev/design/herdr-app.md section 5).
             do { return cache(try await auth.signIn(daemonID: daemonID, pin: pin, deviceID: deviceID, key: key), for: base) }
-            catch PairingProblem.revoked, PairingProblem.unknownDevice { secrets.setSecret(nil, for: account); invalidateTicket() }
+            catch PairingProblem.unknownDevice { secrets.setSecret(nil, for: account); invalidateTicket() }
             catch { throw BrowserPairingError.map(error) }
         }
         let (deviceID, key) = try await enroll(daemonID: daemonID, auth: auth)
@@ -231,7 +256,7 @@ public final class BrowserPairingAlertPresenter: BrowserPairingPresenting {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: max(36, ceil(field.fittingSize.height) + 8)))
         field.frame = container.bounds.insetBy(dx: 0, dy: 4); container.addSubview(field)
         let info = "Enter this code on the Sheepdog factory page in your browser.\n\(presentation.expiryText)"
-        if runAlert(.informational, title: presentation.title, message: info, accessory: container, buttons: ["Done", "Copy Code"]) == .alertSecondButtonReturn {
+        if Self.runAlert(.informational, title: presentation.title, message: info, accessory: container, buttons: ["Done", "Copy Code"]) == .alertSecondButtonReturn {
             let item = NSPasteboardItem()
             item.setString(presentation.code, forType: .string)
             for type in ["org.nspasteboard.TransientType", "org.nspasteboard.ConcealedType"] { item.setData(Data(), forType: .init(type)) }
@@ -240,10 +265,15 @@ public final class BrowserPairingAlertPresenter: BrowserPairingPresenting {
     }
 
     public func showError(_ error: BrowserPairingError) {
-        _ = runAlert(.warning, title: error.title, message: error.message, accessory: nil, buttons: ["OK"])
+        _ = Self.runAlert(.warning, title: error.title, message: error.message, accessory: nil, buttons: ["OK"])
     }
 
-    private func runAlert(_ style: NSAlert.Style, title: String, message: String, accessory: NSView?, buttons: [String]) -> NSApplication.ModalResponse {
+    public func confirmPairAgain() -> Bool {
+        Self.runAlert(.warning, title: "This Mac was removed. Pair it again?", message: "It was removed from sheepdog's paired devices. Pair Again adds it as a new device.",
+                      accessory: nil, buttons: ["Cancel", "Pair Again"]) == .alertSecondButtonReturn
+    }
+
+    static func runAlert(_ style: NSAlert.Style, title: String, message: String, accessory: NSView?, buttons: [String]) -> NSApplication.ModalResponse {
         NSApp?.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.alertStyle = style; alert.messageText = title; alert.informativeText = message; alert.accessoryView = accessory
