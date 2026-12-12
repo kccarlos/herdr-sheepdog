@@ -19,7 +19,6 @@ import (
 	herdrsheepdog "github.com/kccarlos/herdr-sheepdog"
 	"github.com/kccarlos/herdr-sheepdog/internal/app"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
-	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/panelsync"
 )
@@ -100,7 +99,6 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		AppRunning:    setupHerdrAppRunning,
 		Setenv:        os.Setenv,
 		Out:           stdout,
-		Log:           runtimeLog(daemon.LogFile(l.cfg.DataDir)),
 		Chosen:        &chosen,
 		Shown:         &shown,
 	})
@@ -195,7 +193,6 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 		AppRunning:    setupHerdrAppRunning,
 		Setenv:        os.Setenv,
 		Out:           stdout,
-		Log:           runtimeLog(daemon.LogFile(l.cfg.DataDir)),
 		Chosen:        &chosen,
 	}); err != nil {
 		fprintf(stderr, "sheepdog setup: %v\n", err)
@@ -275,26 +272,9 @@ type setupEnvironmentOptions struct {
 	LayoutClone   setupLayoutSwitchFunc
 	Setenv        func(string, string) error
 	Out           io.Writer
-	Log           io.Writer // gets what Out leaves out (a passed herdr-app check's WARN lines); nil drops it
 	Chosen        *string
 	Shown         *string // set to "panel" when herdr-app runs and shows the panel
 	AppRunning    func(context.Context) bool
-}
-
-// runtimeLog appends each write to the daemon's runtime log (`sheepdog logs`
-// shows it), opening the file only when there is something to write.
-type runtimeLog string
-
-func (path runtimeLog) Write(p []byte) (int, error) {
-	if err := os.MkdirAll(filepath.Dir(string(path)), 0o700); err != nil {
-		return 0, err
-	}
-	f, err := os.OpenFile(string(path), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = f.Close() }()
-	return f.Write(p)
 }
 
 // These three seams are replaced in focused tests. They stay variables so
@@ -423,20 +403,23 @@ func setupEnvironment(ctx context.Context, cfg config.Config, envPath string, o 
 			if o.HerdrAppCheck != nil && probeHasCommand(o.Probe, "herdr-app") {
 				dir := filepath.Join(env.HerdrAppHome, "mods", "sheepdog")
 				line, err := o.HerdrAppCheck(ctx, dir)
+				hidden := 0
 				if err == nil {
 					// A passed check's engine WARN lines read like a failure (new-user
-					// trials 1 and 2), so they go to the log, not the screen.
-					var kept []string
+					// trials 1 and 2), so the screen gets only how many and where.
 					for _, l := range strings.Split(line, "\n") {
-						if f := strings.Fields(l); !slices.Contains(f[:min(len(f), 2)], "WARN") {
-							kept = append(kept, l)
-						} else if o.Log != nil {
-							fprintln(o.Log, "herdr-app check: "+l)
+						if f := strings.Fields(l); slices.Contains(f[:min(len(f), 2)], "WARN") {
+							hidden++
 						}
 					}
-					line = strings.Join(kept, "\n")
 				}
-				if text := setupLastLine(line); text != "" {
+				if hidden > 0 {
+					noun := "warnings"
+					if hidden == 1 {
+						noun = "warning"
+					}
+					fprintf(o.Out, "herdr-app check passed (%d %s hidden; herdr-app check %s shows them)\n", hidden, noun, dir)
+				} else if text := setupLastLine(line); text != "" {
 					fprintln(o.Out, "herdr-app check: "+text)
 				}
 				if err != nil {
