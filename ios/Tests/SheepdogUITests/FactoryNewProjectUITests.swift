@@ -218,7 +218,7 @@ final class FactoryNewProjectUITests: XCTestCase {
         let failure = app.staticTexts["codex is not signed in"].firstMatch
         XCTAssertTrue(failure.waitForExistence(timeout: 10))
         waitAboveKeyboard(failure, keyboard, "the first failed check")
-        XCTAssertTrue(goal.isHittable, "the goal field stays on screen")
+        XCTAssertTrue(goal.isTappable, "the goal field stays on screen")
         shot("new-project-checks-keyboard")
         let checkAgain = app.buttons["Check again"].firstMatch
         if pad {
@@ -240,22 +240,17 @@ final class FactoryNewProjectUITests: XCTestCase {
     private func waitAboveKeyboard(_ element: XCUIElement, _ keyboard: XCUIElement, _ what: String,
                                    file: StaticString = #filePath, line: UInt = #line) {
         let above = NSPredicate { _, _ in
-            element.exists && element.isHittable && element.frame.maxY <= keyboard.frame.minY
+            element.isTappable && element.frame.maxY <= keyboard.frame.minY
         }
         let wait = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: above, object: nil)], timeout: 5)
         XCTAssertEqual(wait, .completed, "\(what) is under the keyboard: \(element.frame) vs \(keyboard.frame)", file: file, line: line)
     }
 
     private func shot(_ name: String) {
-        let idiom = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
-        let screenshot = XCUIScreen.main.screenshot()
-        // Kept in the result bundle too: on a real device the folder is not there.
-        let attachment = XCTAttachment(screenshot: screenshot)
-        attachment.name = "\(name)-\(idiom)"
-        attachment.lifetime = .keepAlways
-        add(attachment)
         guard let dir = ProcessInfo.processInfo.environment["SHEEPDOG_SHOTS"], !dir.isEmpty else { return }
-        try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(idiom).png"))
+        let idiom = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        try? XCUIScreen.main.screenshot().pngRepresentation
+            .write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(idiom).png"))
     }
 
     /// A drag down from the top of the form, as a person puts the keyboard away, used to close the

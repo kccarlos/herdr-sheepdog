@@ -25,15 +25,9 @@ final class IPadPortraitKeyboardUITests: XCTestCase {
 
     private func shot(_ name: String) {
         let environment = ProcessInfo.processInfo.environment
-        let screenshot = XCUIScreen.main.screenshot()
-        // Kept in the result bundle too: on a real device the folder is not there.
-        let attachment = XCTAttachment(screenshot: screenshot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
         guard let dir = environment["SHEEPDOG_IPAD_SHOTS"] else { return }
         let suffix = environment["SHEEPDOG_SHOTS_SUFFIX"] ?? "light"
-        try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(suffix).png"))
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(suffix).png"))
     }
 
     /// Portrait demo with an agent's window open in the detail.
@@ -109,7 +103,7 @@ final class IPadPortraitKeyboardUITests: XCTestCase {
         tapWhenTappable(app.buttons["Cancel"].firstMatch, "Cancel")
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
         XCTAssertTrue(element(app, "sidebar.show").waitForExistence(timeout: 10), "portrait hides the sidebar")
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == false"), object: row)
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !row.isTappable }, object: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "the sidebar stays out over the page")
         shot("ipad-upright-after-sheet-keyboard")
     }
