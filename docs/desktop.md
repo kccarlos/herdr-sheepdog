@@ -154,7 +154,8 @@ Factory tab, Settings and the ⋯ menu.
   the same.
 - **Use your iPhone:** **Show a code** opens the pairing code. With phone access
   off (the default), it first offers **Turn on phone access**, the setup page's
-  step: Sheepdog restarts on your network and the code follows.
+  step: Sheepdog restarts on your network and the code follows. To turn it off:
+  the setup page (`sheepdog setup`), **Turn phone access off**.
 - **Answer on this Mac**, on a Mac without Sheepdog.app: **Get Sheepdog.app**
   runs the Homebrew line in a tab.
 

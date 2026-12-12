@@ -208,8 +208,7 @@ export function loadPair(host, cx, fresh) {
   });
 }
 
-// Turn on phone access, as the setup page's step does: the daemon saves the
-// bind and restarts; the code is asked for again until it answers.
+// Turn on phone access (the setup page's step), then ask for the code again.
 export function turnOnPhone(host, cx) {
   host.pairForm = { ...host.pairForm, busy: true, error: "" };
   cx.notify();

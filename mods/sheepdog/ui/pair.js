@@ -55,11 +55,11 @@ export function pairOverlay(t, { form, onClose, onRefresh, onPhoneAccess }) {
     .items_center()
     .when(Boolean(message), (el) => el.child(errorText(t, message).w_full()))
     .when(rows.length > 0, (el) => el.child(matrixView(rows)))
-    // Loopback only (the default): the setup page's phone access step, here.
     .when(Boolean(form.phoneOff), (el) => el
       .child(div().text_size(13).font_semibold().text_color(t.foreground).child("First, let your phone reach Sheepdog"))
       .child(mutedText(t, "Sheepdog then listens on your network (Wi-Fi, Tailscale), encrypted and for paired devices only. It restarts, then shows the code."))
-      .child(overlayButton(t, "pair-phone-access", form.busy ? "Turning on…" : "Turn on phone access", onPhoneAccess, { primary: true, disabled: form.busy })))
+      .child(overlayButton(t, "pair-phone-access", form.busy ? "Turning on…" : "Turn on phone access", onPhoneAccess, { primary: true, disabled: form.busy }))
+      .child(mutedText(t, "To turn it off: the setup page (sheepdog setup), Turn phone access off.")))
     .when(!form.phoneOff, (el) => el
       .child(div().text_size(13).font_semibold().text_color(t.foreground).child("Scan this with the Sheepdog app"))
       .child(mutedText(t, "Open the iPhone app, choose Scan a new code, and point the camera here."))

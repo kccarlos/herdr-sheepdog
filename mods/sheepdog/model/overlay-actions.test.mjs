@@ -222,3 +222,18 @@ test("the catalog refetch is dropped when it fails or the choice has moved on", 
   await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.chooseBrainModel(moved.host, "claude", "c-1", cx));
   assert.equal(moved.host.settingsForm.brain.provider, "gemini", "a late answer for the old choice is not shown");
 });
+
+test("phone access off: no code is asked; Turn on phone access posts once, then shows the code", async () => {
+  const { host, calls } = fakeHost();
+  let on = false;
+  host.http.pair = async () => (calls.push(["pair"]), on ? { link: "sheepdog://y" } : { addresses: [], error: "loopback only", phone_access_off: true });
+  host.http.setupPhone = async () => (calls.push(["setupPhone"]), (on = true), { ok: true, restarting: true });
+  const cx = { notify() {}, sleep: async () => {}, spawn: (body) => body(cx) };
+  await actions.loadPair(host, cx, false);
+  assert.equal(host.pairForm.phoneOff, true);
+  assert.equal(calls.some((c) => c[0] === "pairQR"), false);
+  await actions.turnOnPhone(host, cx);
+  assert.equal(calls.filter((c) => c[0] === "setupPhone").length, 1);
+  assert.equal(host.pairForm.link, "sheepdog://y");
+  assert.deepEqual(host.pairForm.matrix, { rows: [] });
+});

@@ -138,7 +138,6 @@ export default class Sheepdog extends View {
         cx.notify();
       });
       this.live = createLive({
-        seen: (type) => this.welcome && (type === "factory.changed" || type.startsWith("web.device.")) && (this.welcome.at = 0),
         store: this.store,
         connect,
         endpoint: hostPort(base),
@@ -598,7 +597,7 @@ export default class Sheepdog extends View {
   }
 
   // Welcome's facts (model/welcome.js), asked while a card that needs them
-  // shows (`want`, set by render), at most every AGENTS_MS or after an event.
+  // shows (`want`, set by render), at most every AGENTS_MS.
   initWelcome() {
     this.welcome = { agents: null, herdr: null, phones: null, note: null, want: null, at: 0, loading: false, program: "sheepdog" };
   }
@@ -618,7 +617,6 @@ export default class Sheepdog extends View {
     });
   }
 
-  // "… is setting it up" lasts while its new space is there (model/welcome.js).
   trackSetup() {
     const record = shared(SETTING_UP_KEY);
     if (!record) return;
@@ -989,6 +987,7 @@ export default class Sheepdog extends View {
         .on_size_change(onSize)
         .when(Boolean(this.panelFocus), (el) => el.track_focus(this.panelFocus).on_key_down((event, cx) => this.onKey(event, cx)));
     }
+    if (this.welcome) this.welcome.want = null; // the rail shows no card
     return railView(t, status, { onOpen: () => this.openPanel() }).on_size_change(onSize);
   }
 }

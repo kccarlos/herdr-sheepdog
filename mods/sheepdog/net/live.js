@@ -27,7 +27,7 @@ export const CHECK_MS = 30000;
 
 const ALL = { state: true, conversation: true };
 
-export function createLive({ store, connect, endpoint, clock, kinds = KINDS, seen }) {
+export function createLive({ store, connect, endpoint, clock, kinds = KINDS }) {
   let stopped = false;
   let live = false; // the stream is delivering
   let pending = null; // what is waiting for the next round
@@ -59,7 +59,6 @@ export function createLive({ store, connect, endpoint, clock, kinds = KINDS, see
 
   function onEvent(event, id) {
     store.observe(event, id);
-    seen?.(event.type);
     switch (eventEffect(event.type)) {
       case "now": request(ALL); break;
       case "state": request({ state: true, conversation: false }); break;

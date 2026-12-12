@@ -122,6 +122,8 @@ function down(t, status, retryMs, { onStart, onSetup, note }) {
     .child(div().text_size(11.5).text_color(t.dim).child(`Looking again every ${retryMs / 1000} seconds.`));
 }
 
+// The daemon's words, less the heading and the command Add a key runs.
+const keyWords = (d) => String(d ?? "").replace(/^Setup needed:\s*/, "").replace(/\s*Run `sheepdog setup`\.?$/, "");
 // Setup needed: the daemon's own words.
 function setup(t, status, onSetup, compact) {
   if (compact) {
@@ -133,7 +135,7 @@ function setup(t, status, onSetup, compact) {
       .items_center()
       .border_b(1)
       .border_color(t.border)
-      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(`Setup needed: ${status.detail}`))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(`Setup needed: ${keyWords(status.detail)}`))
       .child(button(t, "run-setup", "Add a key", onSetup, true));
   }
   return v_flex()
@@ -143,7 +145,7 @@ function setup(t, status, onSetup, compact) {
     .border_b(1)
     .border_color(t.border)
     .child(div().text_size(13).font_semibold().text_color(t.blocked).child("Setup needed"))
-    .child(div().text_size(12.5).text_color(t.muted).child(status.detail))
+    .child(div().text_size(12.5).text_color(t.muted).child(keyWords(status.detail)))
     .child(h_flex().child(button(t, "run-setup", "Add a key", onSetup, true)));
 }
 
