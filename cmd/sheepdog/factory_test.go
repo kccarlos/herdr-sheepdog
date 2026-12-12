@@ -269,6 +269,19 @@ func TestFactoryStartAndStopCLI(t *testing.T) {
 	if anyBody["max_running"] != float64(2) {
 		t.Fatalf("max_running sent = %#v, want 2", anyBody["max_running"])
 	}
+	// --set is repeatable, keeps a value with commas, and is start only.
+	if code := run(context.Background(), []string{"factory", "start", repo, "--set", "models.worker=codex/a/medium, claude/b/medium", "--goal", "ship", "--set", "models.coordinator=agy/c/high", "--config", cfgFile2}, &out, &errBuf); code != 0 {
+		t.Fatalf("start --set code=%d stderr=%s", code, errBuf.String())
+	}
+	if set, _ := anyBody["set"].(map[string]any); len(set) != 2 || set["models.worker"] != "codex/a/medium, claude/b/medium" || set["models.coordinator"] != "agy/c/high" {
+		t.Fatalf("set sent = %#v", anyBody["set"])
+	}
+	for _, bad := range [][]string{{"start", repo, "--goal", "ship", "--set", "models.worker"}, {"stop", "--set", "max_running=2"}, {"start", repo, "--goal", "ship", "--max-running", "2", "--set", "max_running=3"}} {
+		anyBody = nil
+		if code := run(context.Background(), append([]string{"factory"}, append(bad, "--config", cfgFile2)...), &out, &errBuf); code != 2 || anyBody != nil {
+			t.Fatalf("factory %q code=%d body=%v, want 2 and no request", bad, code, anyBody)
+		}
+	}
 	if code := run(context.Background(), []string{"factory", "stop", "--max-running", "2", "--config", cfgFile2}, &out, &errBuf); code != 2 {
 		t.Fatalf("stop --max-running 2 code=%d, want 2", code)
 	}

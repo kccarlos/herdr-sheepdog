@@ -29,7 +29,7 @@ func webExpect(t *testing.T, ok bool, m string, a ...any) {
 	}
 }
 
-func setupWebFactory(t *testing.T, origin string) (*browserEnrolFixture, *hctest.Server, string) {
+func setupWebFactory(t *testing.T) (*browserEnrolFixture, *hctest.Server, string) {
 	t.Helper()
 	f, hcSrv := newBrowserEnrolFixture(t, nil), hctest.New(t)
 	hcSrv.OnExec = hctest.GitExec
@@ -37,7 +37,7 @@ func setupWebFactory(t *testing.T, origin string) (*browserEnrolFixture, *hctest
 	eng.Now, eng.StartCheck = f.eng.Now, func(context.Context, factory.DoctorOptions) []onboard.Result { return nil }
 	f.eng, f.srv.deps.Factory = eng, eng
 	repo := filepath.Join(t.TempDir(), "repo")
-	for _, args := range [][]string{{"init", "-b", "main", repo}, {"-C", repo, "remote", "add", "origin", origin}} {
+	for _, args := range [][]string{{"init", "-b", "main", repo}, {"-C", repo, "remote", "add", "origin", "https://github.com/o/r.git"}} {
 		if b, err := exec.Command("git", args...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v: %s", args, err, b)
 		}
@@ -60,7 +60,7 @@ func getProjectsWire(t *testing.T, f *browserEnrolFixture) []webProjWire {
 // TestFactoryStateTableCLIRoutes verifies the project state table and
 // --max-running refusal through the CLI loopback routes POST /api/factory/{start,stop}.
 func TestFactoryStateTableCLIRoutes(t *testing.T) {
-	f, hcSrv, repo := setupWebFactory(t, "https://github.com/o/r.git")
+	f, hcSrv, repo := setupWebFactory(t)
 	post := func(p string, b any) (int, string) {
 		w := f.doLoopback(http.MethodPost, p, b, "")
 		return w.Code, w.Body.String()
@@ -92,11 +92,50 @@ func TestFactoryStateTableCLIRoutes(t *testing.T) {
 	webExpect(t, c == http.StatusOK && getProjectsWire(t, f)[0].State == "running", "CLI finished reopen = %d %s", c, s)
 }
 
+// TestFactoryCLIStartChoosesModelsFirstStartOnly: the terminal start route
+// (the setup agent's) may choose models at a project's first start only; once
+// the project exists another value is refused, so it is no way round Save.
+func TestFactoryCLIStartChoosesModelsFirstStartOnly(t *testing.T) {
+	f, _, repo := setupWebFactory(t)
+	post := func(set map[string]string) (int, string) {
+		w := f.doLoopback(http.MethodPost, "/api/factory/start", map[string]any{"folder": repo, "goal": "Goal 1", "set": set}, "")
+		return w.Code, w.Body.String()
+	}
+	c, s := post(map[string]string{"models.retro": "codex/gpt-6.2-sol/high"})
+	webExpect(t, c != http.StatusOK && strings.Contains(s, "cannot use codex") && len(getProjectsWire(t, f)) == 0, "retro on codex = %d %s", c, s)
+	w := f.doLoopback(http.MethodPost, "/api/factory/start", map[string]any{"folder": repo, "goal": "Goal 1", "max_running": 3, "set": map[string]string{"max_running": "4"}}, "")
+	webExpect(t, w.Code != http.StatusOK && len(getProjectsWire(t, f)) == 0, "max_running 3 with set 4 = %d %s", w.Code, w.Body.String())
+	c, s = post(map[string]string{"plan_review_rounds": "0"})
+	webExpect(t, c != http.StatusOK && strings.Contains(s, "in the settings panel") && len(getProjectsWire(t, f)) == 0, "a setting other than models = %d %s", c, s)
+	const worker = "codex/gpt-6.2-sol/medium, agy/gemini-4-neon-medium/medium"
+	c, s = post(map[string]string{"models.worker": worker, "max_running": "3"})
+	if c != http.StatusOK {
+		t.Fatalf("first start with models = %d %s", c, s)
+	}
+	id := getProjectsWire(t, f)[0].ID
+	c, s = post(map[string]string{"models.worker": "claude/sonnet/medium"})
+	webExpect(t, c != http.StatusOK && strings.Contains(s, "in the settings panel"), "later start with other models = %d %s", c, s)
+	c, s = post(map[string]string{"models.worker": worker})
+	webExpect(t, c == http.StatusOK, "later start with the same models = %d %s", c, s)
+	w = f.doLoopback(http.MethodPost, "/api/factory/stop", map[string]any{"project": id}, "")
+	c, s = post(map[string]string{"models.worker": "claude/sonnet/medium"})
+	webExpect(t, w.Code == http.StatusOK && c != http.StatusOK && strings.Contains(s, "in the settings panel"), "stopped project, start with other models = %d %s", c, s)
+	// A stored value the engine cannot launch (saved before it could) does not block a start that repeats it.
+	const retro = "codex/gpt-6.2-sol/high"
+	st, _ := factory.LoadState(f.paths.State(id))
+	st.Settings.Models[flow.RoleRetro], _ = flow.ParseCandidates(retro)
+	_ = factory.SaveState(f.paths.State(id), st)
+	c, s = post(map[string]string{"models.worker": worker, "models.retro": retro})
+	webExpect(t, c == http.StatusOK, "restart repeating a stored retro = %d %s", c, s)
+	st, _ = factory.LoadState(f.paths.State(id))
+	webExpect(t, flow.FormatCandidates(st.Settings.Models[flow.RoleWorker]) == worker && st.Settings.MaxRunning == 3, "stored worker %q max_running %d", flow.FormatCandidates(st.Settings.Models[flow.RoleWorker]), st.Settings.MaxRunning)
+}
+
 // TestFactoryOwnerPageRoutesAndTickets_KB_ASK_19_KB_SET_2 verifies POST
 // /api/factory/projects/{check,start,stop}: ticketless check, 403 proof_required,
 // run token kind_not_allowed, {name, message}, ac.refused.set, and device_id log.
 func TestFactoryOwnerPageRoutesAndTickets_KB_ASK_19_KB_SET_2(t *testing.T) {
-	f, _, repo := setupWebFactory(t, "https://github.com/o/r.git")
+	f, _, repo := setupWebFactory(t)
 	routes := []string{"/api/factory/projects/check", "/api/factory/projects/start", "/api/factory/projects/stop"}
 	for _, p := range routes {
 		webExpect(t, f.doRemote(http.MethodPost, p, map[string]any{"folder": repo}, "").Code == http.StatusUnauthorized, "remote %s want 401", p)

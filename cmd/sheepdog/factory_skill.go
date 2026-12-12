@@ -22,6 +22,14 @@ Do not add "Start now." to the goal unless the owner asked for it. A project
 that already had a plan goes back to work at once, and another goal replaces
 its goal: ask the owner first.
 
+Models: a new project uses Claude for every role. If the owner uses another
+agent, or a start check says no other candidate is usable, ask the owner which
+models to use and add them to the first start, one --set per role:
+--set "models.worker=<cli>/<model>/<effort>, ...", with a reviewer model other
+than the worker's. Tell the owner first that
+with only Codex there is no second look and plans are accepted unchecked.
+Later changes are settings proposals.
+
 Look after it: sheepdog factory status and sheepdog factory log show what
 happened. When something needs a decision, tell the owner and wait for the
 answer; never answer for them.

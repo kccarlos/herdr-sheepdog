@@ -244,3 +244,30 @@ func TestStartSetCheckStartAndMaxRunningRefusal_KB_LCH_23_KB_SET_2(t *testing.T)
 	errFlag := h2.eng.Start(h2.repo, "Existing max_running", 5)
 	lcExpect(t, errFlag != nil && strings.Contains(errFlag.Error(), wantFix), "Start(existing, --max-running=5 when 2) = %v", errFlag)
 }
+
+// TestStartSetSecondStartLosesRace: two first starts of one folder with other
+// models; the one that commits second must be refused under the lock, and the
+// first one's models stay (the under-lock check in StartSet).
+func TestStartSetSecondStartLosesRace(t *testing.T) {
+	t.Parallel()
+	repo, paths := initGitRepo(t), testPaths(t)
+	eng := newGitTestEngine(t, paths, nil)
+	const a, b = "codex/gpt-6.2-sol/medium", "agy/gemini-4-neon-medium/medium"
+	var errA error
+	nested := false
+	eng.StartCheck = func(context.Context, DoctorOptions) []onboard.Result {
+		if !nested { // B's checks run; A starts and commits meanwhile
+			nested = true
+			errA = eng.StartSet(repo, "goal", map[string]string{"models.worker": a})
+		}
+		return nil
+	}
+	errB := eng.StartSet(repo, "goal", map[string]string{"models.worker": b})
+	if errA != nil || errB == nil || !strings.Contains(errB.Error(), "settings panel") {
+		t.Fatalf("A = %v, B = %v; want A started and B refused", errA, errB)
+	}
+	st, err := LoadState(paths.State(eng.projectDirs()[0].Name()))
+	if err != nil || flow.FormatCandidates(st.Settings.Models[flow.RoleWorker]) != a {
+		t.Fatalf("stored worker = %q (%v), want %q", flow.FormatCandidates(st.Settings.Models[flow.RoleWorker]), err, a)
+	}
+}
