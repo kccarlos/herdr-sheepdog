@@ -13,11 +13,11 @@ test("macOS: installed but not running offers to open the app", () => {
   assert.deepEqual(v.action, { id: "open-app", label: "Open Sheepdog.app" });
 });
 
-test("macOS: not installed points to the cask in the tap, and Open Setup", () => {
+test("macOS: not installed points to the cask in the tap, and Run setup", () => {
   const v = noHolderView({ platform: "macos", installed: false, running: false });
   assert.equal(v.install, "brew install --cask kccarlos/tap/sheepdog-app");
   assert.equal(v.install, INSTALL_COMMAND);
-  assert.deepEqual(v.action, { id: "open-setup", label: "Open Setup" });
+  assert.deepEqual(v.action, { id: "open-setup", label: "Run setup" });
 });
 
 test("macOS: running but not connected yet is Connecting, with no button", () => {
@@ -81,7 +81,7 @@ function controller(codes) {
     if (codes.length === 0) throw new Error("no pgrep");
     return { code: codes.shift(), stdout: "", stderr: "" };
   };
-  const voice = createVoice({ http: {}, exec, exists: async () => true, home: () => "/h", newKey: () => "k", now: () => at, refresh: async () => {}, openSetup: async () => ({ ok: true }) });
+  const voice = createVoice({ http: {}, exec, exists: async () => true, home: () => "/h", newKey: () => "k", now: () => at, refresh: async () => {}, runSetup: async () => ({ ok: true }) });
   return { voice, log, advance: (ms) => (at += ms) };
 }
 
@@ -120,8 +120,8 @@ test("Open Sheepdog.app runs open -a Sheepdog and looks again at once", async ()
   assert.equal(voice.getState().running, true, "no wait for the next interval");
 });
 
-test("Open Setup uses the setup opener; a failure is a note", async () => {
-  const bad = createVoice({ http: {}, exec: async () => ({ code: 0 }), exists: async () => true, home: () => "/h", newKey: () => "k", openSetup: async () => ({ ok: false, error: "Open http://x/setup yourself" }) });
+test("Run setup runs sheepdog setup in a tab; a failure is a note", async () => {
+  const bad = createVoice({ http: {}, exec: async () => ({ code: 0 }), exists: async () => true, home: () => "/h", newKey: () => "k", runSetup: async () => ({ ok: false, error: "Run sheepdog setup --terminal yourself" }) });
   await bad.send("open-setup");
   assert.match(bad.getState().notice.text, /yourself/);
 });

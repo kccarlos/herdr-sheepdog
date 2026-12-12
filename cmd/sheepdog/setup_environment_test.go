@@ -169,10 +169,13 @@ func TestSetupHidesHerdrAppCheckWarnings(t *testing.T) {
 	const warn = "WARN  herdr_shell::engine::quickjs::scheduler: a reload stranded script tasks that will never settle"
 	for _, tc := range []struct {
 		err        error
+		extra      string
 		want, hide string
 	}{
-		{nil, "", "stranded"},
-		{errors.New("exit status 1"), "stranded", ""},
+		{nil, "", "", "stranded"},
+		{errors.New("exit status 1"), "", "stranded", ""},
+		// Another warning is not known to be harmless: it stays.
+		{nil, "WARN  herdr_shell: something new\n", "something new", ""},
 	} {
 		dir := t.TempDir()
 		appHome := filepath.Join(dir, "herdr-app")
@@ -181,7 +184,9 @@ func TestSetupHidesHerdrAppCheckWarnings(t *testing.T) {
 		_, err := setupEnvironment(context.Background(), setupTestConfig(), filepath.Join(dir, ".env"), setupEnvironmentOptions{
 			Probe: setupTestProbe(appHome, true, true), Panel: setupTestPanel(), Layout: []byte("layout"),
 			Prompt: newPrompter(strings.NewReader(""), &out), Out: &out,
-			HerdrAppCheck: func(context.Context, string) (string, error) { return "loaded sheepdog\n" + warn + "\n", tc.err },
+			HerdrAppCheck: func(context.Context, string) (string, error) {
+				return "loaded sheepdog\n" + warn + "\n" + tc.extra, tc.err
+			},
 		})
 		if err != nil {
 			t.Fatal(err)

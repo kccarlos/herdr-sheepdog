@@ -34,7 +34,7 @@ import { emptySettingsForm, SETTINGS_OPEN_KEY } from "./model/settings.js";
 import { INSTALL_COMMAND, sheepdogProgram, startDaemon } from "./model/host-app.js";
 import { later } from "./model/later.js";
 import { layoutNotice, panelUpdateNotice, showsNotice } from "./model/panel-update.js";
-import { openCommand, openSetup } from "./model/setup-link.js";
+import { openCommand } from "./model/setup-link.js";
 import { deriveStatus } from "./model/status.js";
 import { createStore } from "./model/store.js";
 import { layoutEntries } from "./model/timeline.js";
@@ -49,6 +49,21 @@ import { panelView, WINDOW } from "./ui/panel.js";
 import { resetOverlay } from "./ui/reset.js";
 import { settingsOverlay } from "./ui/settings.js";
 import { railView } from "./ui/rail.js";
+
+
+// A new empty folder for a project under the home folder: the first
+// new-project[-N] that is missing (made with mkdir) or empty (one a stopped
+// setup left), as { folder, fresh: true }; else null.
+async function freshProjectFolder(homeDir) {
+  const taken = [];
+  for (let path = freshFolder(homeDir, taken); path && taken.length < 50; path = freshFolder(homeDir, taken)) {
+    if (!(await exists(path).catch(() => true))) return (await exec("mkdir", [path]).catch(() => null))?.code === 0 ? { folder: path, fresh: true } : null;
+    const ls = await exec("ls", ["-A", path]).catch(() => null);
+    if (ls?.code === 0 && !String(ls.stdout ?? "").trim()) return { folder: path, fresh: true };
+    taken.push(path);
+  }
+  return null;
+}
 
 export default class Sheepdog extends View {
   init(_props, cx) {
@@ -263,7 +278,7 @@ export default class Sheepdog extends View {
       },
     });
     this.answers = createAnswers({ http, newKey, exec, refresh });
-    this.voice = createVoice({ http, exec, exists, home, newKey, refresh, platform: this.platform, openSetup: () => openSetup({ exec, platform: this.platform(), base: this.base }) });
+    this.voice = createVoice({ http, exec, exists, home, newKey, refresh, platform: this.platform, runSetup: () => this.setupInTab(["--terminal"]) });
     // Is Sheepdog.app installed? (Read-only; the timer looks again.)
     this.voice.check();
     this.composer = TextareaState.new({ placeholder: "Message Sheepdog…", rows: 1 });
@@ -613,6 +628,17 @@ export default class Sheepdog extends View {
     });
   }
 
+  // runSetup without a click: { ok } as model/voice.js's runSetup wants.
+  async setupInTab(extra) {
+    try {
+      const program = await sheepdogProgram({ exists, exec, home: home() });
+      run(...setupCall([program, "setup", ...extra], spaces().length));
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Could not open a tab for sheepdog setup. Run sheepdog setup --terminal in a terminal." };
+    }
+  }
+
   // The layout notice is said once per herdr-app window (model/panel-update.js).
   doneNotice(notice, cx, act) {
     if (act) this.runSetup(cx, notice.args);
@@ -659,15 +685,14 @@ export default class Sheepdog extends View {
     const homeDir = home();
     later(cx, async (acx) => {
       let at = { folder: projectFolder({ cwd: focus?.cwd, branch, local: Boolean(space) && space.machine == null }, homeDir), fresh: false };
-      if (!at.folder) {
-        const taken = [];
-        while (await exists(freshFolder(homeDir, taken)).catch(() => false)) taken.push(freshFolder(homeDir, taken));
-        const path = freshFolder(homeDir, taken);
-        const made = await exec("mkdir", [path]).catch(() => null);
-        at = made?.code === 0 ? { folder: path, fresh: true } : null;
+      if (!at.folder) at = await freshProjectFolder(homeDir);
+      if (!at) {
+        // Never the home folder: its trust prompt is about everything (trial row 9).
+        this.welcome.note = "Sheepdog could not make a new folder for the project. Make one, open a terminal in it, and press Set up with an agent again.";
+        return acx.notify();
       }
       try {
-        setShared(SETTING_UP_KEY, { cli: choice.cli, name: choice.name, before: all.map((s) => s.id), projects: this.store.getState().app?.factory?.length ?? 0, at: Date.now(), folder: at?.folder ?? null, where: whereOf(at) });
+        setShared(SETTING_UP_KEY, { cli: choice.cli, key: choice.key, name: choice.name, before: all.map((s) => s.id), projects: this.store.getState().app?.factory?.length ?? 0, at: Date.now(), folder: at?.folder ?? null, where: whereOf(at) });
         run("space.new", spaceArgs(choice, at, this.welcome.program));
         Object.assign(this.welcome, { note: null, copied: false });
         this.tab = "factory"; // where "… is setting it up" shows (board HerdrAppNewProject)
@@ -701,14 +726,14 @@ export default class Sheepdog extends View {
       choice,
       install,
       note: w.note,
-      message: setupMessage(w.program, record?.where),
+      message: setupMessage(w.program, record?.where, record?.folder),
       copied: w.copied,
       here: this.platform() === "macos" ? "this Mac" : "this computer",
       settingUp: record?.space || record?.ended ? record : null,
       refused: refusalFor(record, this.store.getState().refused),
       onCopy: (_e, cx) => {
         if (typeof cx.write_to_clipboard !== "function") return;
-        cx.write_to_clipboard(setupMessage(w.program, record?.where));
+        cx.write_to_clipboard(setupMessage(w.program, record?.where, record?.folder));
         w.copied = true;
         cx.notify();
       },

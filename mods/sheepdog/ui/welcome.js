@@ -37,14 +37,15 @@ export function newProjectCard(t, w) {
       h_flex().gap(8).flex_wrap()
         .when(Boolean(w.choice), (el) => el.child(button(t, "welcome-setup-again", "Set up again", w.onSetUp, true)))
         .when(s.ended === "quit", (el) => el.child(button(t, "welcome-show", "Show it", w.onShow)))
-        .child(button(t, "welcome-setup-dismiss", "Not now", w.onDismiss)));
+        .child(button(t, "welcome-setup-dismiss", "Not now", w.onDismiss)),
+      ...(w.note ? [div().text_size(12).text_color(t.blocked).child(w.note)] : []));
   }
   if (s) {
     return card(t, "welcome-setting-up", `${s.name} is setting it up`,
       `Answer it in its terminal${s.folder ? `, in ${s.folder}` : ""}. If it asks whether you trust the folder, choose Yes. It asks what you want built, and fixes what is missing.`,
       ...(w.refused ? [v_flex().gap(4)
-        .child(div().text_size(12).text_color(t.blocked).child("The start was refused:"))
-        .children(w.refused.map((line) => div().text_size(11.5).text_color(t.blocked).child(line)))
+        .child(div().text_size(12).text_color(t.blocked).child(w.refused.folder ? `The start in ${w.refused.folder} was refused:` : "The start was refused:"))
+        .children(w.refused.lines.map((line) => div().text_size(11.5).text_color(t.blocked).child(line)))
         .child(needsLine(t, w))] : []),
       h_flex().child(button(t, "welcome-show", "Show it", w.onShow)),
       div().text_size(11.5).text_color(t.dim).child(`If it asked you to sign in first, then send it: ${w.message}`),

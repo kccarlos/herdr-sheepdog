@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"time"
 
@@ -404,10 +403,11 @@ func setupEnvironment(ctx context.Context, cfg config.Config, envPath string, o 
 				dir := filepath.Join(env.HerdrAppHome, "mods", "sheepdog")
 				line, err := o.HerdrAppCheck(ctx, dir)
 				if err == nil {
-					// A passed check's engine WARN lines read like a failure (new-user trial).
+					// herdr-app's harmless "a reload stranded script tasks" WARN on a
+					// passed check reads like a failure (new-user trial); other lines stay.
 					var kept []string
 					for _, l := range strings.Split(line, "\n") {
-						if f := strings.Fields(l); !slices.Contains(f[:min(len(f), 2)], "WARN") {
+						if !strings.Contains(l, "a reload stranded script tasks") {
 							kept = append(kept, l)
 						}
 					}

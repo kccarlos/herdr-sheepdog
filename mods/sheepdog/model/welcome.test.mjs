@@ -53,9 +53,11 @@ test("no installed agent, or no answer from the daemon: the install list, nothin
 test("the space is always on this Mac, in the folder it was given", () => {
   const claude = setupChoice(daemon.map((a) => ({ ...a, signed_in: false })), herdr).choice;
   const here = spaceArgs(claude, { folder: "/Users/me/notes", fresh: false }, "/Users/me/.local/bin/sheepdog");
-  assert.deepEqual(here, { name: "New project", argv: ["/opt/bin/claude"], task: setupMessage("/Users/me/.local/bin/sheepdog", "here"), machine: "", folder: "/Users/me/notes" });
+  assert.deepEqual(here, { name: "New project", argv: ["/opt/bin/claude"], task: setupMessage("/Users/me/.local/bin/sheepdog", "here", "/Users/me/notes"), machine: "", folder: "/Users/me/notes" });
   assert.match(here.task, /Run `\/Users\/me\/\.local\/bin\/sheepdog factory --skill`/);
   assert.match(spaceArgs(claude, { folder: "/Users/me/new-project", fresh: true }).task, /new and empty/);
+  // A repository the user had open is asked about, never assumed.
+  assert.match(here.task, /Ask me whether to use \/Users\/me\/notes for the project/);
   assert.equal("folder" in spaceArgs(claude, null), false);
   const agy = spaceArgs(setupChoice(daemon, herdr).choice, null);
   assert.deepEqual(agy.argv, ["agy", "-i=" + setupMessage()]);
@@ -74,6 +76,8 @@ test("the agent opens in the focused terminal's repository, else in a new empty 
   assert.equal(projectFolder(null, "/Users/me"), null);
   assert.equal(freshFolder("/Users/me", []), "/Users/me/new-project");
   assert.equal(freshFolder("/Users/me/", ["/Users/me/new-project", "/Users/me/new-project-2"]), "/Users/me/new-project-3");
+  // No home folder: nothing, never "/new-project".
+  assert.equal(freshFolder("", []), null);
 });
 
 const space = (id, tabs = []) => ({ id, tabs: tabs.map((tab) => ({ id: tab })) });
@@ -90,34 +94,67 @@ test("is setting it up: while its new space is there and no project was added", 
   assert.equal(trackSetup(null, [space("s1")], [], 0, 0), null);
 });
 
+// Feeds readings, every 250 ms like the panel, from `at`; returns the last record.
+function readings(record, spaces, panes, from, to) {
+  for (let now = from; now <= to; now += 250) record = trackSetup(record, spaces, panes, 0, now);
+  return record;
+}
+
 // "Claude Code is setting it up" stayed after the agent quit and after its space closed (trial row 10).
-test("setting it up ends with what happened: no space came, the space closed, the agent quit", () => {
+test("setting it up ends once a closed space or a quit agent lasts, not on one reading", () => {
   const pressed = { cli: "claude", name: "Claude Code", before: ["s1"], projects: 0, at: 0 };
   assert.equal(trackSetup(pressed, [space("s1")], [], 0, 30_000).ended, "none");
-  const found = { ...pressed, space: "s2" };
-  const closed = trackSetup(found, [space("s1")], [], 0, 99_000);
-  assert.equal(closed.ended, "closed");
-  assert.equal(trackSetup(closed, [space("s1")], [], 0, 199_000), closed);
-  assert.equal(trackSetup(closed, [space("s1")], [], 1, 199_000), null);
   const spaces = [space("s1", ["t1"]), space("s2", ["t2"])];
-  // A shell before the agent has shown (its first moment, or an older herdr-app without
-  // program) is not a quit.
-  assert.equal(trackSetup(found, spaces, [pane("t2", true)], 0, 2000), found);
-  assert.equal(trackSetup(found, spaces, [{ tab: "t2" }], 0, 2000), found);
-  const seen = trackSetup(found, spaces, [pane("t2", false), pane("t1", true)], 0, 2000);
+  const found = { ...pressed, space: "s2" };
+  // The space is missing for one second (a reload), then back: still setting it up.
+  let r = readings(found, [space("s1")], [], 1000, 2000);
+  assert.equal(r.ended, undefined);
+  r = readings(r, spaces, [], 2250, 2250);
+  assert.equal(r.ended, undefined);
+  assert.equal(readings(r, [space("s1")], [], 3000, 6000).ended, "closed");
+  // The agent shows, then a shell is in front for one second (a restart): no quit.
+  const seen = readings(found, spaces, [pane("t2", false)], 1000, 1000);
   assert.equal(seen.agentSeen, true);
-  assert.equal(trackSetup(seen, spaces, [pane("t2", false)], 0, 3000), seen);
-  assert.equal(trackSetup(seen, spaces, [pane("t2", true), pane("t1", false)], 0, 4000).ended, "quit");
+  r = readings(seen, spaces, [pane("t2", true)], 1250, 2250);
+  assert.equal(r.ended, undefined);
+  r = readings(r, spaces, [pane("t2", false)], 2500, 2500);
+  // A shell for good: quit; the agent started again in that tab clears it.
+  r = readings(r, spaces, [pane("t2", true), pane("t1", false)], 3000, 6500);
+  assert.equal(r.ended, "quit");
+  assert.equal(readings(r, spaces, [pane("t2", false)], 6750, 6750).ended, undefined);
+});
+
+// herdr-app's program.agent is an agent's own report (OSC 7501); one that does not report
+// shows as its programs.json key, which knownAgents gave the press (`key`).
+test("the launched agent's program key counts as the agent", () => {
+  const found = { cli: "claude", key: "claude", name: "Claude Code", before: [], projects: 0, at: 0, space: "s2" };
+  const spaces = [space("s2", ["t2"])];
+  const seen = readings(found, spaces, [{ tab: "t2", program: { key: "claude", shell: false, agent: false } }], 0, 500);
+  assert.equal(seen.agentSeen, true);
+  assert.equal(readings(seen, spaces, [pane("t2", true)], 750, 5000).ended, "quit");
+  // The choice carries herdr-app's key for the agent it runs.
+  const { choice } = setupChoice([{ cli: "agy", installed: true }], [{ key: "antigravity", run: ["agy"], installed: true }]);
+  assert.equal(choice.key, "antigravity");
+});
+
+// herdr-app shows a wrapper's shell (zsh -c claude), or an older herdr-app no program.agent.
+test("an agent never read as one is never a quit", () => {
+  const found = { cli: "claude", name: "Claude Code", before: [], projects: 0, at: 0, space: "s2" };
+  const spaces = [space("s2", ["t2"])];
+  assert.equal(readings(found, spaces, [pane("t2", true)], 0, 10_000).ended, undefined);
+  // A program that is not a shell and not an agent (a git or an ls in its tab) is not the agent.
+  const other = readings(found, spaces, [{ tab: "t2", program: { shell: false, agent: false } }], 0, 1000);
+  assert.equal(readings(other, spaces, [pane("t2", true)], 1250, 10_000).ended, undefined);
 });
 
 // A refused start was only in the agent's terminal (trial row 15).
 test("a start the daemon refused after the press is shown, with its failed checks", () => {
   const record = { space: "s2", at: Date.parse("2026-12-12T08:00:00Z") };
   const refused = { at: Date.parse("2026-12-12T08:05:00Z"), error: "not starting; fix these first (sheepdog factory doctor /x shows every check):\nFAIL  github remote      no GitHub remote named origin" };
-  assert.deepEqual(refusalFor(record, refused), ["FAIL  github remote      no GitHub remote named origin"]);
+  assert.deepEqual(refusalFor(record, { ...refused, folder: "/x" }), { folder: "/x", lines: ["FAIL  github remote      no GitHub remote named origin"] });
   assert.equal(refusalFor(record, { ...refused, at: record.at - 1 }), null);
   assert.equal(refusalFor(null, refused), null);
-  assert.deepEqual(refusalFor(record, { at: refused.at, error: "folder and goal are required" }), ["folder and goal are required"]);
+  assert.deepEqual(refusalFor(record, { at: refused.at, error: "folder and goal are required" }).lines, ["folder and goal are required"]);
 });
 
 test("setup runs in a tab, or in a new space when none is open", () => {

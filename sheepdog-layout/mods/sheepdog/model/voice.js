@@ -88,13 +88,13 @@ export function commandFor(action) {
 
 // What a failed command tells the user.
 function failure(err, action) {
-  if (action === "open-setup") return { tone: "error", text: err.message || "Could not open the setup page.", code: "setup" };
+  if (action === "open-setup") return { tone: "error", text: err.message || "Could not run sheepdog setup.", code: "setup" };
   if (action === "use-here" || action === "open-app") return { tone: "error", text: "Sheepdog.app did not start. Install it with: " + INSTALL_COMMAND, code: "exec" };
   if (err.status === 409) return { tone: "error", text: NO_VOICE, code: "no-voice" };
   return { tone: "error", text: err.status ? err.message : "Sheepdog did not answer. Try again.", code: "http" };
 }
 
-export function createVoice({ http, exec, exists, home, newKey, openSetup = async () => ({ ok: true }), now = Date.now, refresh = async () => {}, platform = () => null }) {
+export function createVoice({ http, exec, exists, home, newKey, runSetup = async () => ({ ok: true }), now = Date.now, refresh = async () => {}, platform = () => null }) {
   let snapshot = {
     running: null, // a process named Sheepdog exists; null until looked (model/host-app.js)
     installed: null, // Sheepdog.app is in /Applications or ~/Applications; null until looked
@@ -124,7 +124,7 @@ export function createVoice({ http, exec, exists, home, newKey, openSetup = asyn
     set({ busy: action, notice: null });
     try {
       if (command.setup) {
-        const res = await openSetup();
+        const res = await runSetup();
         if (!res.ok) throw new Error(res.error);
       } else if (command.exec) {
         const res = await exec(...command.exec);

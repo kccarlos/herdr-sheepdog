@@ -185,6 +185,11 @@ func (p *prompter) line() (string, error) {
 	if p.ctx == nil {
 		return p.readLine()
 	}
+	// Interrupted already: a second reader would race the first, which stays
+	// blocked on stdin until the process ends (every caller returns the error).
+	if p.ctx.Err() != nil {
+		return "", errors.New("interrupted")
+	}
 	type read struct {
 		s   string
 		err error
