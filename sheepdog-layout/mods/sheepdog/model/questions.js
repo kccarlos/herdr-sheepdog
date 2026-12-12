@@ -11,7 +11,7 @@
 // answer can be read. It asks the daemon through `http` and tells subscribers
 // when something changed; it never draws. No herdr imports: node tests it.
 
-import { ANSWER_APP_VERSION, atLeast } from "./host-app.js";
+import { canAnswerApp } from "./host-app.js";
 import { projects } from "./factory.js";
 
 // How long an answered or gone question stays once /api/state no longer has it.
@@ -43,12 +43,12 @@ export const ANSWER_ELSEWHERE = "Answer it in the Sheepdog app on your phone, by
 // card as it is.
 export function answersInApp({ platform, installed, appVersion } = {}) {
   if (platform !== "macos" || installed !== true || appVersion == null) return null;
-  return atLeast(appVersion, ANSWER_APP_VERSION) ? "answer" : "update";
+  return canAnswerApp(appVersion) ? "answer" : "update";
 }
 export const answerLink = (id) => "sheepdog://answer/" + encodeURIComponent(id);
 export const ANSWER_IN_APP = "Answer… opens Sheepdog.app. You can also answer on your phone or by voice.";
-// The cask may not have that app yet, so no update is promised.
-export const UPDATE_TO_ANSWER = `Sheepdog.app ${ANSWER_APP_VERSION} or newer answers here. Until then, answer on your phone, by voice, or at /factory in a paired browser.`;
+// Names no version: the user can only get the latest release.
+export const UPDATE_TO_ANSWER = `Get the latest Sheepdog.app (brew upgrade --cask sheepdog-app) to answer here. Until then, answer on your phone, by voice, or at /factory in a paired browser.`;
 // The start card: the project's gate with no task, the one the first plan
 // cancels (internal/factory/report.go cancelStartAsks). "start" typed in the
 // coordinator's terminal counts for it (internal/factory/greeting.md), and

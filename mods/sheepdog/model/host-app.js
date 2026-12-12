@@ -18,7 +18,9 @@ export const runningFrom = (res) => (res?.code === 0 ? true : res?.code === 1 ? 
 // the daemon's version (scripts/release-sign-app.sh: MARKETING_VERSION from the
 // tag), a local build ios/project.yml's 0.2.x. The first of each that opens
 // sheepdog://answer links (an older one ignores them, so Answer… would do
-// nothing): 0.1.34 released, 0.2.15 local.
+// nothing): 0.1.34 released, 0.2.15 local. Before the daemon reaches 0.2.0,
+// the two lines overlap: change this rule then (a released 0.2.x below 0.2.15
+// would be told to update).
 export const ANSWER_APP_RELEASE = "0.1.34";
 export const ANSWER_APP_LOCAL = "0.2.15";
 export function canAnswerApp(version) {

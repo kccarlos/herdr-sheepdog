@@ -4,7 +4,6 @@
 // the engine opens a "Save … ?" card and only the owner's answer saves
 // (docs/dev/design/herdr-app.md, section 5). Pure, so node tests it.
 
-
 export const EFFORTS = ["low", "medium", "high"];
 // The reason the engine logs with a proposal made here.
 export const WHY = "asked from the Sheepdog panel in herdr-app";
