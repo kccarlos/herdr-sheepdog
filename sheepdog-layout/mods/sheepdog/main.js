@@ -604,11 +604,12 @@ export default class Sheepdog extends View {
 
   // Run in a tab: `sheepdog setup` starts the daemon if needed; with
   // --terminal it asks for the key there and restarts the running daemon.
-  runSetup(cx, extra = []) {
+  runSetup(cx, extra = [], after = () => {}) {
     later(cx, async () => {
       const program = await sheepdogProgram({ exists, exec, home: home() });
       const argv = [program, "setup", ...extra];
       run(...setupCall(argv, spaces().length));
+      after();
     });
   }
 
@@ -654,7 +655,7 @@ export default class Sheepdog extends View {
     const focus = focused();
     const all = spaces();
     const space = all.find((s) => s.id === focus?.space);
-    const branch = panes().find((p) => p.pane === focus?.pane)?.branch;
+    const branch = panes().find((p) => (focus?.terminal ? p.terminal === focus.terminal : p.pane === focus?.pane))?.branch;
     const homeDir = home();
     later(cx, async (acx) => {
       let at = { folder: projectFolder({ cwd: focus?.cwd, branch, local: Boolean(space) && space.machine == null }, homeDir), fresh: false };
@@ -972,7 +973,8 @@ export default class Sheepdog extends View {
           cancelRemove: (cx) => overlay.cancelRemoveDevice(this, cx),
           remove: (id, cx) => overlay.removeDevice(this, id, cx),
           // The banner's way: sheepdog setup --terminal in a tab, not the browser (trial row 18).
-          addKey: (cx) => (this.closeOverlaySelf(), this.runSetup(cx, ["--terminal"])),
+          // Closed after the tab opens: closing first ends this window's task.
+          addKey: (cx) => this.runSetup(cx, ["--terminal"], () => this.closeOverlaySelf()),
         },
       });
       return view.track_focus(this.overlayFocus).on_key_down((event, cx) => {

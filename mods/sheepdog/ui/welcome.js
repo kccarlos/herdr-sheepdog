@@ -18,7 +18,7 @@ function card(t, id, heading, words, ...rest) {
 
 // What a factory project needs, with the docs' link when `onNeeds` is there.
 export function needsLine(t, w, color = t.muted) {
-  return h_flex().gap(6).flex_wrap().items_center().child(div().text_size(12).text_color(color).child(NEEDS))
+  return v_flex().w_full().gap(2).child(div().w_full().text_size(12).text_color(color).child(NEEDS))
     .when(Boolean(w?.onNeeds), (el) => el.child(div().id("welcome-needs").text_size(12).text_color(t.accent ?? t.foreground).underline().cursor_pointer().on_mouse_down("left", stopDrag).on_click(w.onNeeds).child("What it needs")));
 }
 
