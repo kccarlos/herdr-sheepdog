@@ -87,7 +87,8 @@ function projectBoard(t, f) {
   const { item } = f;
   const state = item.head.state;
   const line = statusLine(item);
-  const live = Boolean(item.pane) || Boolean(f.data.board?.live);
+  // A finished project's coordinator can still run: its head keeps the pane.
+  const live = Boolean(item.head.coordinator_pane) || Boolean(f.data.board?.live);
   const note = barNote(item, live);
   const can = actions(item, live);
   const buttons = h_flex().gap(6).flex_wrap()

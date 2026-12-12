@@ -672,7 +672,7 @@ export default class Sheepdog extends View {
       data: this.fac.data?.id === item?.id ? this.fac.data : { phase: "loading" },
       folds: this.fac.folds[item?.id] ?? {},
       panel: this.fac.panel,
-      note: this.fac.note?.id === item?.id ? this.fac.note.text : null,
+      note: this.fac.note && this.fac.note.id === item?.id ? this.fac.note.text : null,
       busy: this.fac.busy[item?.id] ?? null,
       goalState: this.goal,
       onOpen: (id, cx) => {
