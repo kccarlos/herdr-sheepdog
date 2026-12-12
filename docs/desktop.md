@@ -118,6 +118,32 @@ collapsed to the narrow rail) without overwriting an existing binding unless you
 confirm. After a "no" to the shortcut, setup does not ask again until the panel is removed (`sheepdog uninstall`) and installed anew. The layout is herdr-app's usual window with the panel docked on the
 right.
 
+When the panel is shown, setup ends with "Done. The rest is in the panel." and
+opens no browser. If the switch to the layout failed (herdr-app closed), it says
+to open herdr-app and run setup again. Over SSH, without herdr-app, or when you
+say no to the panel or the layout, it ends on the setup page as before.
+
+#### Welcome
+
+Until there is a factory project, a voice key or a paired phone, the panel shows
+Welcome:
+
+- **Build something:** **Set up with an agent** opens a new space on this Mac,
+  in the focused terminal's folder, with a coding agent the factory can use
+  (Claude Code, Codex or Antigravity CLI, as the daemon finds them installed;
+  with more than one, **change** picks another). The agent gets one message:
+  run `sheepdog factory --skill`, ask which folder and what to build. While that
+  space is open and no project has appeared, the card says "Claude Code is
+  setting it up" with **Show it**. If the agent asked you to sign in first, send
+  it the message the card shows. With no agent installed the card lists the three
+  with **How to install**, and notices one within about two minutes.
+- **Talk to your agents:** **Add a key** runs `sheepdog setup --terminal` in a
+  tab: it asks for the key and restarts the daemon. The Setup needed banner does
+  the same.
+- **Use your iPhone:** **Show a code** opens the pairing code.
+- **Answer on this Mac**, on a Mac without Sheepdog.app: **Get Sheepdog.app**
+  runs the Homebrew line in a tab.
+
 #### Updating the panel
 
 The panel comes with the `sheepdog` program. After you upgrade sheepdog (and

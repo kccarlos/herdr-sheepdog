@@ -249,10 +249,11 @@ func TestSetupSheepdogLayout(t *testing.T) {
 		wantWritten bool
 		wantSwitch  int
 		wantText    []string
+		wantShown   string // where setup ends: "panel", "failed" or "" (the browser)
 	}{
 		{
 			name: "yes writes and switches", answer: "y\n", interactive: true,
-			wantWritten: true, wantSwitch: 1,
+			wantWritten: true, wantSwitch: 1, wantShown: "panel",
 			wantText: []string{"Installed the Sheepdog layout for herdr-app.", "Switched herdr-app to the Sheepdog layout."},
 		},
 		{
@@ -266,16 +267,16 @@ func TestSetupSheepdogLayout(t *testing.T) {
 		},
 		{
 			name: "different file is kept", answer: "y\n", interactive: true,
-			existing: "mine", wantSwitch: 1,
+			existing: "mine", wantSwitch: 1, wantShown: "panel",
 			wantText: []string{"differs from this version, so setup kept it.", "Switched herdr-app to the Sheepdog layout."},
 		},
 		{
-			name: "already docked does nothing", existing: "mine", shownDocked: true,
+			name: "already docked does nothing", existing: "mine", shownDocked: true, wantShown: "panel",
 			wantText: []string{"docked in herdr-app's main layout"},
 		},
 		{
 			name: "switch failure is a warning", answer: "y\n", interactive: true,
-			switchErr: errors.New("exit status 1"), wantWritten: true, wantSwitch: 1,
+			switchErr: errors.New("exit status 1"), wantWritten: true, wantSwitch: 1, wantShown: "failed",
 			wantText: []string{
 				"Warning: could not switch herdr-app to the Sheepdog layout: exit status 1",
 				`herdr-app do layout.switch '{"name":"sheepdog"}'`,
@@ -284,12 +285,12 @@ func TestSetupSheepdogLayout(t *testing.T) {
 		},
 		{
 			name: "an ok answer without the switch is a warning", answer: "y\n", interactive: true,
-			noSwitch: true, wantWritten: true, wantSwitch: 1,
+			noSwitch: true, wantWritten: true, wantSwitch: 1, wantShown: "failed",
 			wantText: []string{"Warning: could not switch herdr-app to the Sheepdog layout: herdr-app did not show it"},
 		},
 		{
 			name: "herdr-app's error is said", answer: "y\n", interactive: true,
-			answer2: "{\n  \"error\": \"no layout \\\"sheepdog\\\"\"\n}\n", noSwitch: true, wantWritten: true, wantSwitch: 1,
+			answer2: "{\n  \"error\": \"no layout \\\"sheepdog\\\"\"\n}\n", noSwitch: true, wantWritten: true, wantSwitch: 1, wantShown: "failed",
 			wantText: []string{`Warning: could not switch herdr-app to the Sheepdog layout: no layout "sheepdog"`},
 		},
 	} {
@@ -317,7 +318,7 @@ func TestSetupSheepdogLayout(t *testing.T) {
 
 			var out bytes.Buffer
 			prompt := newPrompter(strings.NewReader(tc.answer), &out)
-			switches := 0
+			switches, shown := 0, ""
 			_, err := setupEnvironment(context.Background(), baseConfig, envPath, setupEnvironmentOptions{
 				Probe:       setupTestProbe(appHome, false, false),
 				Panel:       panel,
@@ -338,10 +339,14 @@ func TestSetupSheepdogLayout(t *testing.T) {
 					}
 					return "{\n  \"ok\": true\n}\n", tc.switchErr
 				},
-				Out: &out,
+				Out:   &out,
+				Shown: &shown,
 			})
 			if err != nil {
 				t.Fatal(err)
+			}
+			if shown != tc.wantShown {
+				t.Errorf("shown = %q, want %q", shown, tc.wantShown)
 			}
 			if switches != tc.wantSwitch {
 				t.Errorf("layout switches = %d, want %d\n%s", switches, tc.wantSwitch, out.String())
@@ -1091,5 +1096,28 @@ func TestDevNullIsNotATerminal(t *testing.T) {
 	defer func() { _ = f.Close() }()
 	if newPrompter(f, io.Discard).tty != nil {
 		t.Fatal("/dev/null counted as a terminal, so setup would prompt with no one to answer")
+	}
+}
+
+// TestFinishSetupPanelOpensNoBrowser: with the panel shown, or a switch to it
+// that failed, setup ends there and opens no browser; otherwise the setup page.
+func TestFinishSetupPanelOpensNoBrowser(t *testing.T) {
+	var opened []string
+	orig := openBrowser
+	openBrowser = func(u string) error { opened = append(opened, u); return nil }
+	t.Cleanup(func() { openBrowser = orig })
+	for _, tc := range []struct{ shown, want string }{
+		{"panel", "The rest is in the panel."},
+		{"failed", "open it and run sheepdog setup again"},
+		{"", "Set up sheepdog in your browser:"},
+	} {
+		opened = nil
+		var out, errb bytes.Buffer
+		if code := finishSetup(tc.shown, "http://127.0.0.1:7777/setup", false, &out, &errb); code != 0 || !strings.Contains(out.String(), tc.want) {
+			t.Errorf("%q: exit %d\n%s", tc.shown, code, out.String())
+		}
+		if browser := len(opened) == 1; browser != (tc.shown == "") {
+			t.Errorf("%q: opened %v", tc.shown, opened)
+		}
 	}
 }

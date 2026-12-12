@@ -81,6 +81,8 @@ export function createHttp({ fetch, base }) {
     // Chattiness and languages.
     settings: () => requestJson("/api/settings"),
     setSettings: (patch) => requestJson("/api/settings", { method: "PUT", body: patch }),
+    // The agents the factory can launch, for Welcome's Set up with an agent.
+    factoryAgents: () => requestJson("/api/factory/agents"),
     // The setup page's paired devices. A remove is final once confirmed.
     async devices() {
       const answer = await requestJson("/api/devices");

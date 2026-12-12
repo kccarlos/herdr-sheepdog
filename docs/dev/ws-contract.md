@@ -1908,6 +1908,11 @@ the single source of truth for factory JSON shapes.
   `GET /api/factory/asks`, and `POST /api/factory/asks/{id}/answer` (refuses
   ticketless loopback with `403 proof_required` and mints an in-process
   `AnswerProof` for paired devices).
+- `GET /api/factory/agents` (`accessDevice`, read only) lists the agent
+  programs the factory can launch (`claude`, `codex`, `agy`) as
+  `{"agents":[{"cli","name","installed","signed_in","prompt_flag","install"}]}`,
+  probed in herdr-core's shell at most every 2 minutes; a probe that cannot tell
+  is `installed: false`. The herdr-app panel's Welcome opens only an installed one.
 - To tell a project, `POST /api/factory/projects/{id}/say` takes
   `{"text":"…"}` and returns `{"ok":true}` when it queues an instruction,
   including while stopped. It requires a paired-device identity and returns

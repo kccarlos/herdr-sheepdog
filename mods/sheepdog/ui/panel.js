@@ -17,6 +17,7 @@ import { notice, rowView } from "./rows.js";
 import { paused } from "./rail.js";
 import { shortcutsSheet } from "./shortcuts.js";
 import { voiceBar } from "./voice.js";
+import { welcomeView } from "./welcome.js";
 import { button, command, dot, logo, toneColor } from "./widgets.js";
 
 // What a window opens at.
@@ -213,8 +214,13 @@ function empty(t, text, minHeight = 0) {
 // block's, { note, onCopyLayout }, else null. `sheet`: what is open over the
 // list, or null: { type: "card", card, note, onFocus, onClose } or { type:
 // "questions", onClose } or { type: "shortcuts", platform, onClose }.
-export function panelView(t, { status, entries, paging, technical, retryMs, compose, questions, voice, layout, dock, panelNotice, sheet, onSetup, onStart, downNote, onToggleTechnical, onShortcuts, onMenu, onClose, onEndShown, onOpenRow }) {
+export function panelView(t, { status, entries, paging, technical, retryMs, compose, questions, voice, layout, dock, panelNotice, sheet, welcome, onSetup, onAddKey, onStart, downNote, onToggleTechnical, onShortcuts, onMenu, onClose, onEndShown, onOpenRow }) {
   const up = status.phase === "ok" || status.phase === "setup";
+  const head = header(t, status, { technical, onToggleTechnical, onShortcuts, onMenu, onClose }).flex_none();
+  // Welcome (ui/welcome.js) is the whole panel until it goes.
+  if (welcome && up && !sheet) {
+    return v_flex().id("sheepdog-panel").size_full().min_h(0).bg(t.chrome).child(head).when(Boolean(dock), (el) => el.child(dockHint(t, dock, layout.compactBanners))).child(welcomeView(t, welcome));
+  }
   let body;
   if (sheet?.type === "shortcuts") body = shortcutsSheet(t, sheet);
   else if (status.phase === "loading") body = empty(t, "Looking for Sheepdog…");
@@ -234,7 +240,7 @@ export function panelView(t, { status, entries, paging, technical, retryMs, comp
     .when(layout.detailsScroll, (el) => el.overflow_y_scroll())
     .when(Boolean(dock), (el) => el.child(dockHint(t, dock, layout.compactBanners)))
     .when(showPanelNotice, (el) => el.child(panelUpdate(t, panelNotice, onSetup, layout.compactBanners)))
-    .when(status.phase === "setup", (el) => el.child(setup(t, status, onSetup, layout.compactBanners)))
+    .when(status.phase === "setup", (el) => el.child(setup(t, status, onAddKey, layout.compactBanners)))
     .when(status.paused && status.phase !== "down", (el) => el.child(div().w_full().px(12).pt(8).child(paused(t))))
     .when(status.phase === "ok", (el) => el.child(voiceBar(t, voice.controls, voice.state, voice.on)))
     // The question floats at the top, where it cannot be missed.
@@ -245,7 +251,7 @@ export function panelView(t, { status, entries, paging, technical, retryMs, comp
     .size_full()
     .min_h(0)
     .bg(t.chrome)
-    .child(header(t, status, { technical, onToggleTechnical, onShortcuts, onMenu, onClose }).flex_none())
+    .child(head)
     .when(topVisible, (el) => el.child(top.flex_none()))
     .when(up && sheet?.type !== "shortcuts", (el) => el.child(composerView(t, compose)))
     .child(body);
