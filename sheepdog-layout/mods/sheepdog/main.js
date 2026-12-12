@@ -32,13 +32,13 @@ import * as overlay from "./model/overlay-actions.js";
 import { emptySettingsForm, SETTINGS_OPEN_KEY } from "./model/settings.js";
 import { INSTALL_COMMAND, sheepdogProgram, startDaemon } from "./model/host-app.js";
 import { later } from "./model/later.js";
-import { layoutNotice, panelUpdateNotice } from "./model/panel-update.js";
+import { layoutNotice, panelUpdateNotice, showsNotice } from "./model/panel-update.js";
 import { openCommand, openSetup } from "./model/setup-link.js";
 import { deriveStatus } from "./model/status.js";
 import { createStore } from "./model/store.js";
 import { layoutEntries } from "./model/timeline.js";
 import { createVoice, voiceControls } from "./model/voice.js";
-import { AGENTS_MS, phoneCount, SETTING_UP_KEY, setupChoice, setupMessage, showWelcome, SKIPPED_KEY, spaceArgs, trackSetup } from "./model/welcome.js";
+import { AGENTS_MS, phoneCount, SETTING_UP_KEY, setupCall, setupChoice, setupMessage, showWelcome, SKIPPED_KEY, spaceArgs, trackSetup } from "./model/welcome.js";
 import { agentOverlay } from "./ui/agent.js";
 import { factoryView } from "./ui/factory.js";
 import { menuOverlay } from "./ui/menu.js";
@@ -605,9 +605,7 @@ export default class Sheepdog extends View {
     later(cx, async () => {
       const program = await sheepdogProgram({ exists, exec, home: home() });
       const argv = [program, "setup", ...extra];
-      // terminal.open needs a space; a first-time user may have none yet.
-      if (spaces().length === 0) run("space.new", { name: "Sheepdog setup", argv, machine: "" });
-      else run("terminal.open", { argv, place: "tab" });
+      run(...setupCall(argv, spaces().length));
     });
   }
 
@@ -923,7 +921,7 @@ export default class Sheepdog extends View {
       const questionCards = this.answers.cards(snapshot.app);
       const appMode = answersInApp(this.host());
       const questionHeights = questionCards.map((card) => estimateHeight(card.pending, { width: this.size.width, appMode }));
-      const panelNotice = status.phase === "ok" || status.phase === "setup" ? panelUpdateNotice(snapshot.app?.panel) ?? layoutNotice(snapshot.app?.panel, shared("sheepdog.layoutSeen")) : null;
+      const panelNotice = showsNotice(status.phase) ? panelUpdateNotice(snapshot.app?.panel) ?? layoutNotice(snapshot.app?.panel, shared("sheepdog.layoutSeen")) : null;
       const bannerHeights = [];
       if (this.offerDock) bannerHeights.push(150);
       if (panelNotice) bannerHeights.push(120);

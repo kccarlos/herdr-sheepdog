@@ -190,7 +190,8 @@ docked another mod into it, it stays as it is and the panel says once
 `sheepdog uninstall` (preview with `sheepdog uninstall --dry-run`) removes an
 unchanged panel, layout and setup-installed shortcut, and switches herdr-app
 back to your previous layout when `sheepdog` is still active; modified files are
-preserved. From a layout you edited it takes out only the Sheepdog block.
+preserved. From a layout you edited it takes out only the Sheepdog block, and
+`sheepdog setup` later puts the block back into that layout.
 
 You can also ask a coding agent to add the panel:
 

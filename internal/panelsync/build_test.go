@@ -136,8 +136,22 @@ func TestLayoutFiles(t *testing.T) {
 			if tc.wantGone {
 				return
 			}
+			if err := InstallPanel(home, src.Panel); err != nil {
+				t.Fatal(err)
+			}
+			if err := Record(home, src); err != nil {
+				t.Fatal(err)
+			}
 			if added, err := RestoreBlock(home); err != nil || !added {
 				t.Fatalf("restore: added %v, %v", added, err)
+			}
+			restored := read(t, layoutPath(home))
+			put(t, mainPath(home), main21) // herdr-app's window changes again
+			if _, err := Sync(home, src); err != nil {
+				t.Fatal(err)
+			}
+			if read(t, layoutPath(home)) != restored || Evaluate(home, src).Layout != "newer" {
+				t.Fatalf("the restored edited file was rebuilt or not said (%q)", Evaluate(home, src).Layout)
 			}
 			if got := read(t, layoutPath(home)); !strings.Contains(got, `"mod": "sheepdog"`) || !strings.Contains(got, `"notes"`) || LayoutOwner(home, src) != "edited" {
 				t.Fatalf("after setup again (%s):\n%s", LayoutOwner(home, src), got)

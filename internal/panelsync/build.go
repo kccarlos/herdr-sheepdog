@@ -139,8 +139,8 @@ func writeBuilt(home string, from, base []byte, mk *Marker) error {
 }
 
 // RestoreBlock puts our block back into an edited layout that uninstall took it
-// out of, and says whether it did. The file stays the person's: the marker is
-// not changed, so it is never rebuilt over their changes.
+// out of, and says whether it did. The file stays the person's: it is never
+// rebuilt over their changes.
 func RestoreBlock(home string) (bool, error) {
 	disk, err := os.ReadFile(layoutPath(home))
 	if err != nil {
@@ -149,7 +149,18 @@ func RestoreBlock(home string) (bool, error) {
 	if root, err := decodeLayout(disk); err != nil || find(root, func(n map[string]any) bool { return isOurs(n) }) != nil {
 		return false, nil // not a layout we can read, or the panel is there
 	}
-	return true, writeBuilt(home, disk, nil, nil)
+	if err := writeBuilt(home, disk, nil, nil); err != nil {
+		return true, err
+	}
+	// Mark the layout as the person had it, which never matches the file again,
+	// so it stays theirs and the panel still says when herdr-app's window changes.
+	mk, err := ReadMarker(modDir(home))
+	if err != nil {
+		return true, nil
+	}
+	base, _ := os.ReadFile(mainPath(home))
+	mk.Layout, mk.LayoutBase = LayoutHash(disk), sum(base)
+	return true, writeMarker(modDir(home), mk)
 }
 
 // LayoutOwner says whose layouts/sheepdog.json is: "" (there is none),

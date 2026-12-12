@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { layoutNotice, panelUpdateNotice } from "./panel-update.js";
+import { layoutNotice, panelUpdateNotice, showsNotice } from "./panel-update.js";
 
 const base = { installed: true, version: "v1.0.0", modified: false, update_available: true, auto_update: true };
 
@@ -43,4 +43,8 @@ test("layoutNotice: once per herdr-app window", () => {
   assert.notEqual(layoutNotice({ ...panel, layout_base: "def" }, "abc"), null);
   assert.equal(layoutNotice({ ...base }, null), null);
   assert.equal(layoutNotice({ ...panel, layout: "no_place" }, null).action, undefined);
+});
+
+test("notices show to a first-time user too (no voice key yet), not while Sheepdog is down", () => {
+  assert.deepEqual(["ok", "setup", "down", "loading"].map(showsNotice), [true, true, false, false]);
 });

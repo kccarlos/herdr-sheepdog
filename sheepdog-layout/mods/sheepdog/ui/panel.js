@@ -20,6 +20,7 @@ import { voiceBar } from "./voice.js";
 import { welcomeView } from "./welcome.js";
 import { button, command, dot, logo, toneColor } from "./widgets.js";
 import { tabs } from "./factory.js";
+import { showsNotice } from "../model/panel-update.js";
 
 // What a window opens at.
 export const WINDOW = { width: 420, height: 640 };
@@ -244,7 +245,7 @@ export function panelView(t, { status, entries, paging, technical, retryMs, comp
   else if (entries.length === 0) body = empty(t, "Nothing has been said yet.", layout.timelineMinHeight);
   else body = timeline(t, { entries, ...paging, minHeight: layout.timelineMinHeight, onEndShown, onOpenRow });
   const floating = up && sheet?.type !== "questions" && questions.cards.length > 0;
-  const showPanelNotice = Boolean(panelNotice) && (status.phase === "ok" || status.phase === "setup"); // a first-time user has no key yet
+  const showPanelNotice = Boolean(panelNotice) && showsNotice(status.phase);
   const topVisible = up && sheet?.type !== "shortcuts" && (dock || showPanelNotice || status.phase === "setup" || status.paused || status.phase === "ok" || floating);
   const top = v_flex()
     .w_full()

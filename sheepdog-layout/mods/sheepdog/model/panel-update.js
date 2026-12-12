@@ -41,3 +41,9 @@ export function panelUpdateNotice(panel) {
     command: PANEL_UPDATE_COMMAND,
   };
 }
+
+// The panel's notices show once Sheepdog answers, also before a voice key
+// (phase "setup"), when a first-time user sees Welcome.
+export function showsNotice(phase) {
+  return phase === "ok" || phase === "setup";
+}
