@@ -207,17 +207,27 @@ func applyStartSet(s flow.Settings, set map[string]string, existing bool) (flow.
 		if err != nil {
 			return s, &SettingError{Name: name, Message: err.Error()}
 		}
-		if role, ok := strings.CutPrefix(name, "models."); ok {
-			cands, _ := flow.ParseCandidates(next.Rows()[i].Value)
-			for _, c := range cands {
-				if launchCapability(role)(c).Why != "" {
-					return s, &SettingError{Name: name, Message: fmt.Sprintf("%s: cannot use %s yet", rows[i].Label, c.CLI)}
-				}
-			}
-		}
 		s = next
 	}
 	return s, nil
+}
+
+// startLaunchable refuses, for a new project, a chosen model list holding a CLI
+// its role cannot launch. A stored list is not checked again.
+func startLaunchable(s flow.Settings, set map[string]string) error {
+	for _, r := range s.Rows() {
+		role, ok := strings.CutPrefix(r.Name, "models.")
+		if _, chosen := set[r.Name]; !ok || !chosen {
+			continue
+		}
+		cands, _ := flow.ParseCandidates(r.Value)
+		for _, c := range cands {
+			if launchCapability(role)(c).Why != "" {
+				return &SettingError{Name: r.Name, Message: fmt.Sprintf("%s: cannot use %s yet", r.Label, c.CLI)}
+			}
+		}
+	}
+	return nil
 }
 
 // CheckStart runs StartChecks for folder against set (Top keys) without writing state (plan.md 14.4).
@@ -226,6 +236,9 @@ func (e *Engine) CheckStart(folder string, set map[string]string) ([]onboard.Res
 		return nil, errors.New("folder is required")
 	}
 	chosen, err := applyStartSet(flow.DefaultSettings(), set, false)
+	if err == nil {
+		err = startLaunchable(chosen, set)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -263,6 +276,8 @@ func (e *Engine) StartSet(folder, goal string, set map[string]string) error {
 			if _, err = applyStartSet(prev.Settings, set, true); err != nil {
 				return err
 			}
+		} else if err = startLaunchable(chosen, set); err != nil {
+			return err
 		} else {
 			checkSettings = &chosen
 		}
@@ -288,6 +303,9 @@ func (e *Engine) StartSet(folder, goal string, set map[string]string) error {
 	defer e.mu.Unlock()
 	s, err := LoadState(e.Paths.State(id))
 	if os.IsNotExist(err) {
+		if err = startLaunchable(chosen, set); err != nil {
+			return err
+		}
 		s = flow.State{Project: flow.Project{ID: id}, Settings: chosen}
 	} else if err != nil {
 		return err

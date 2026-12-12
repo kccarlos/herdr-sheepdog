@@ -111,10 +111,15 @@ func (s *Server) handleFactory(cmd string) http.HandlerFunc {
 			if fo, ok := s.deps.Factory.(factoryOwner); !ok {
 				err = errors.New("factory is not available")
 			} else {
-				if req.MaxRunning != 0 {
-					req.Set["max_running"] = strconv.Itoa(req.MaxRunning)
+				mr, had := req.Set["max_running"]
+				if req.MaxRunning != 0 && had && strings.TrimSpace(mr) != strconv.Itoa(req.MaxRunning) {
+					err = errors.New("max_running and set.max_running differ: send one")
+				} else {
+					if req.MaxRunning != 0 {
+						req.Set["max_running"] = strconv.Itoa(req.MaxRunning)
+					}
+					err = fo.StartSet(req.Folder, req.Goal, req.Set)
 				}
-				err = fo.StartSet(req.Folder, req.Goal, req.Set)
 			}
 		case cmd == "start":
 			err = s.deps.Factory.Start(req.Folder, req.Goal, req.MaxRunning)

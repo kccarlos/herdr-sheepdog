@@ -103,6 +103,8 @@ func TestFactoryCLIStartChoosesModelsFirstStartOnly(t *testing.T) {
 	}
 	c, s := post(map[string]string{"models.retro": "codex/gpt-6.2-sol/high"})
 	webExpect(t, c != http.StatusOK && strings.Contains(s, "cannot use codex") && len(getProjectsWire(t, f)) == 0, "retro on codex = %d %s", c, s)
+	w := f.doLoopback(http.MethodPost, "/api/factory/start", map[string]any{"folder": repo, "goal": "Goal 1", "max_running": 3, "set": map[string]string{"max_running": "4"}}, "")
+	webExpect(t, w.Code != http.StatusOK && len(getProjectsWire(t, f)) == 0, "max_running 3 with set 4 = %d %s", w.Code, w.Body.String())
 	c, s = post(map[string]string{"plan_review_rounds": "0"})
 	webExpect(t, c != http.StatusOK && strings.Contains(s, "in the settings panel") && len(getProjectsWire(t, f)) == 0, "a setting other than models = %d %s", c, s)
 	const worker = "codex/gpt-6.2-sol/medium, agy/gemini-4-neon-medium/medium"
@@ -115,7 +117,17 @@ func TestFactoryCLIStartChoosesModelsFirstStartOnly(t *testing.T) {
 	webExpect(t, c != http.StatusOK && strings.Contains(s, "in the settings panel"), "later start with other models = %d %s", c, s)
 	c, s = post(map[string]string{"models.worker": worker})
 	webExpect(t, c == http.StatusOK, "later start with the same models = %d %s", c, s)
+	w = f.doLoopback(http.MethodPost, "/api/factory/stop", map[string]any{"project": id}, "")
+	c, s = post(map[string]string{"models.worker": "claude/sonnet/medium"})
+	webExpect(t, w.Code == http.StatusOK && c != http.StatusOK && strings.Contains(s, "in the settings panel"), "stopped project, start with other models = %d %s", c, s)
+	// A stored value the engine cannot launch (saved before it could) does not block a start that repeats it.
+	const retro = "codex/gpt-6.2-sol/high"
 	st, _ := factory.LoadState(f.paths.State(id))
+	st.Settings.Models[flow.RoleRetro], _ = flow.ParseCandidates(retro)
+	_ = factory.SaveState(f.paths.State(id), st)
+	c, s = post(map[string]string{"models.worker": worker, "models.retro": retro})
+	webExpect(t, c == http.StatusOK, "restart repeating a stored retro = %d %s", c, s)
+	st, _ = factory.LoadState(f.paths.State(id))
 	webExpect(t, flow.FormatCandidates(st.Settings.Models[flow.RoleWorker]) == worker && st.Settings.MaxRunning == 3, "stored worker %q max_running %d", flow.FormatCandidates(st.Settings.Models[flow.RoleWorker]), st.Settings.MaxRunning)
 }
 

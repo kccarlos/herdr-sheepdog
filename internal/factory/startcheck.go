@@ -195,7 +195,7 @@ func checkStartCLIs(ctx context.Context, o DoctorOptions, r startRepo, inHC bool
 		}
 		if res.Status == onboard.Fail {
 			if roles := blocked[cli]; len(roles) > 0 {
-				res.Detail = fmt.Sprintf("%s, and no other %s candidate is usable; to use other models, choose them when you start the project", res.Detail, strings.Join(roles, ", "))
+				res.Detail = fmt.Sprintf("%s, and no other %s candidate is usable; to use other models, choose them when you start the project (the second look and plan check need claude or agy)", res.Detail, strings.Join(roles, ", "))
 			} else {
 				res.Status = onboard.Warn
 			}
