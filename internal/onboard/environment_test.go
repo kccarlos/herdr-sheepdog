@@ -190,7 +190,7 @@ func TestDetect(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := Detect(config.Config{Herdr: testHerdr()}, tc.probe.probe(), panel, nil)
+			got := Detect(config.Config{Herdr: testHerdr()}, tc.probe.probe(), panel)
 			if got != tc.want {
 				t.Errorf("Detect() = %+v, want %+v", got, tc.want)
 			}
@@ -208,7 +208,6 @@ func TestDetectHerdrAppLayout(t *testing.T) {
 		files  map[string]string
 		shown  string
 		docked bool
-		layout LayoutState
 	}{
 		{name: "shared absent", shown: "main"},
 		{name: "shared present", files: map[string]string{
@@ -229,16 +228,16 @@ func TestDetectHerdrAppLayout(t *testing.T) {
 		{name: "sheepdog layout current", files: map[string]string{
 			home + "/shared.json":           `{"layout":"sheepdog"}`,
 			home + "/layouts/sheepdog.json": string(wantLayout),
-		}, shown: "sheepdog", docked: true, layout: LayoutCurrent},
+		}, shown: "sheepdog", docked: true},
 		{name: "sheepdog layout resized is still current", files: map[string]string{
 			home + "/shared.json":           `{"layout":"sheepdog"}`,
 			home + "/layouts/sheepdog.json": `{"id":"root","type":"row","active":"panel","children":[{"id":"panel","type":"block","size":{"px":420},"hidden":true,"content":{"mod":"sheepdog"}}]}`,
-		}, shown: "sheepdog", docked: true, layout: LayoutCurrent},
+		}, shown: "sheepdog", docked: true},
 		{name: "sheepdog layout different", files: map[string]string{
 			home + "/shared.json":           `{"layout":"work"}`,
 			home + "/layouts/work.json":     notDocked,
 			home + "/layouts/sheepdog.json": `{"id":"root","type":"row"}`,
-		}, shown: "work", layout: LayoutDifferent},
+		}, shown: "work"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			probe := &fakeProbe{
@@ -247,10 +246,10 @@ func TestDetectHerdrAppLayout(t *testing.T) {
 				paths: map[string]bool{"herdr-app": true},
 				files: tc.files,
 			}
-			got := Detect(config.Config{Herdr: testHerdr()}, probe.probe(), testPanel(nil), wantLayout)
-			if got.ShownLayout != tc.shown || got.PanelDocked != tc.docked || got.Layout != tc.layout {
-				t.Errorf("layout detection = shown %q docked %v %v, want %q %v %v",
-					got.ShownLayout, got.PanelDocked, got.Layout, tc.shown, tc.docked, tc.layout)
+			got := Detect(config.Config{Herdr: testHerdr()}, probe.probe(), testPanel(nil))
+			if got.ShownLayout != tc.shown || got.PanelDocked != tc.docked {
+				t.Errorf("layout detection = shown %q docked %v, want %q %v",
+					got.ShownLayout, got.PanelDocked, tc.shown, tc.docked)
 			}
 		})
 	}
@@ -353,7 +352,7 @@ func TestInstallPanel(t *testing.T) {
 		ReadFile:      os.ReadFile,
 		SocketAnswers: func(string) bool { return false },
 	}
-	if got := Detect(config.Config{Herdr: testHerdr()}, p, panel, nil).Panel; got != PanelCurrent {
+	if got := Detect(config.Config{Herdr: testHerdr()}, p, panel).Panel; got != PanelCurrent {
 		t.Errorf("panel after install = %v, want current", got)
 	}
 }

@@ -7,6 +7,27 @@
 
 export const PANEL_UPDATE_COMMAND = "sheepdog setup";
 
+// herdr-app's window changed but the Sheepdog layout was edited, so the
+// daemon did not build it again ("newer"), or that window has no row for the
+// panel ("no_place"): /api/state's panel.layout. Said once per window
+// (`seen` is the layout_base last dismissed); Use it keeps the edited file.
+export function layoutNotice(panel, seen) {
+  if (!panel?.layout || !panel.layout_base || panel.layout_base === seen) return null;
+  if (panel.layout === "newer") {
+    return {
+      title: "herdr-app has a newer window",
+      text: "Your Sheepdog layout was changed, so it was not built again. Use it keeps yours as a backup.",
+      action: "Use it", args: ["setup", "--layout"], seen: panel.layout_base,
+    };
+  }
+  if (panel.layout !== "no_place") return null;
+  return {
+    title: "No place for the panel",
+    text: "herdr-app's new window has no row for Sheepdog, so your layout stays as it was. Open Sheepdog from the command palette (⇧⌘P) as a window.",
+    seen: panel.layout_base,
+  };
+}
+
 // { title, text, command } or null.
 export function panelUpdateNotice(panel) {
   if (!panel || !panel.installed || !panel.update_available) return null;

@@ -163,27 +163,34 @@ or `~/.config/herdr-app`), with `panel.auto_update` on:
   not, and a single-syscall atomic directory swap (`renamex_np(..., RENAME_SWAP)` on macOS,
   `renameat2(..., RENAME_EXCHANGE)` on Linux, falling back to two renames with rollback on filesystems
   that return `ENOSYS`/`ENOTSUP`/`EINVAL`) swaps it in without a missing-directory window.
-  `panel.updated {from, to, files, layout, layout_sidecar}` is logged; a failure logs
+  `panel.updated {from, to, files, layout}` is logged; a failure logs
   `panel.update_failed` and leaves the old panel.
-- The layout is replaced atomically when its normalized hash (`LayoutHash`) still matches the marker's
-  (so pane resizes or folds herdr-app saved at runtime do not block layout updates). If the user edited
-  the layout's pane structure (`LayoutHash` differs from the marker) and the binary ships a structurally
-  different layout, the user's `layouts/sheepdog.json` is preserved and the new template is written
-  alongside it at `layouts/sheepdog.json.new` (`layout_sidecar: true`).
+- The layout is built on this computer (`panelsync.AddBlock`): herdr-app's `layouts/main.json` plus our
+  block, in the row `work-body` before its right margin, else at the end of a top row, never twice. The
+  marker keeps `layout` (the normalized hash, `LayoutHash`, of what we wrote) and `layout_base` (that of
+  the `main.json` it came from). When `main.json`'s hash differs from `layout_base` and the file still
+  matches `layout` (sizes, folds and `active` ignored), it is built again, here and on each refresh of
+  the panel state, so an herdr-app update is followed without a restart. The frozen layout older
+  versions shipped (`sheepdog-layout/layouts/sheepdog.json`, embedded only to recognise it) counts as
+  ours. An edited file is never written; `/api/state` says `layout: "newer"` instead.
 - A changed file, a missing file, no marker, a marker that does not parse, or a symlinked folder (a
   development checkout): nothing is written.
 - **On `sheepdog uninstall`** (`panelsync.Uninstall`, with `--dry-run` preview): removes `mods/sheepdog`
   only if `.sheepdog-install.json` is present and every file still matches its hash; removes
-  `layouts/sheepdog.json` if its normalized hash matches the marker or embedded layout (plus any
-  `layouts/sheepdog.json.new` sidecar); removes or restores the recorded `keys.json` shortcut if still
+  `layouts/sheepdog.json` if its normalized hash matches the marker or the old frozen layout, and from
+  an edited one only our block (plus any `layouts/sheepdog.json.new` sidecar of older versions); removes or restores the recorded `keys.json` shortcut if still
   pointing at `"sheepdog.focus"`; and switches `shared.json` `"layout"` back to `previous_layout`
   (default `"main"`) only if `"layout"` is still `"sheepdog"`. Modified files are preserved and reported.
 
-**`/api/state`** has `panel` `{installed, version, modified, update_available, auto_update}`
+**`/api/state`** has `panel` `{installed, version, modified, update_available, auto_update, layout,
+layout_base}`
 (re-read from disk at most every 10 s, so it follows a user's edits and `sheepdog setup`). The panel
 shows "A newer panel is available" when `update_available && (modified || !auto_update)`. A
 panel with no marker that is identical to the binary's reports `modified: false, update_available:
-false`. `sheepdog status` prints the same as a `panel` line. The panel does not read its own version:
+false`. `layout` is `"newer"` (herdr-app's window changed under an edited layout) or `"no_place"` (it
+has no row for our block); the panel says it once per `layout_base`, and its **Use it** runs
+`sheepdog setup --layout` (`panelsync.RebuildLayout`, which keeps the edited file as
+`layouts/sheepdog.json.old-<time>`). `sheepdog status` prints the same as a `panel` line. The panel does not read its own version:
 the daemon compares the files, which is the same fact and also covers a panel herdr-app has not
 reloaded yet.
 

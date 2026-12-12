@@ -13,14 +13,14 @@ import { View } from "gpui-kit";
 import { TextareaState } from "gpui-base";
 import { exists } from "fs/promises";
 import { connect } from "net";
-import { closeOverlay, exec, focused, home, nextCommand, openOverlay, props, run, setShared, shared, theme, window as appWindow } from "herdr";
+import { closeOverlay, exec, focused, home, layout as shownLayout, nextCommand, openOverlay, props, run, setShared, shared, theme, window as appWindow } from "herdr";
 import { baseUrl, hostPort } from "./net/config.js";
 import { createHttp } from "./net/http.js";
 import { createLive, POLL_MS } from "./net/live.js";
 import { focusCommand } from "./model/cards.js";
 import { board, boardDue, failureNote, projects, startArgs, stopArgs, timedOut } from "./model/factory.js";
 import { DRAFT_KEY, keyMaker, readDraft, restored, serializeDraft, submission } from "./model/composer.js";
-import { DOCKED_WIDTH, layoutMode, needsDock, resolvePanelLayout } from "./model/layout.js";
+import { DOCKED_WIDTH, dockedIn, layoutMode, needsDock, resolvePanelLayout } from "./model/layout.js";
 import { createOutbox, OUTBOX_KEY, PANEL_WINDOW_FRESH_MS, PANEL_WINDOW_KEY, pendingItems } from "./model/outbox.js";
 import { atMemoryLimit, canLoadOlder } from "./model/history.js";
 import { amber } from "./model/palette.js";
@@ -32,7 +32,7 @@ import * as overlay from "./model/overlay-actions.js";
 import { emptySettingsForm, SETTINGS_OPEN_KEY } from "./model/settings.js";
 import { sheepdogProgram, startDaemon } from "./model/host-app.js";
 import { later } from "./model/later.js";
-import { panelUpdateNotice } from "./model/panel-update.js";
+import { layoutNotice, panelUpdateNotice } from "./model/panel-update.js";
 import { openSetup } from "./model/setup-link.js";
 import { deriveStatus } from "./model/status.js";
 import { createStore } from "./model/store.js";
@@ -66,6 +66,18 @@ export default class Sheepdog extends View {
     this.platform = () => appWindow()?.platform;
     this.sized = Boolean(this.overlay);
     this.size = this.overlay ? { width: WINDOW.width, height: WINDOW.height } : { width: DOCKED_WIDTH, height: 640 };
+    if (this.overlayRole === "panel" && !p.docked) {
+      // The palette's Sheepdog opens this window; a docked panel on screen
+      // takes the keyboard instead (docs/dev/design/herdr-app.md, section 2).
+      try {
+        if (dockedIn(shownLayout())) {
+          closeOverlay(p.overlay);
+          run("sheepdog.focus");
+        }
+      } catch {
+        // an herdr-app that cannot tell keeps the window
+      }
+    }
     if (this.overlayRole === "panel") {
       try {
         setShared(PANEL_WINDOW_KEY, Date.now());
@@ -579,11 +591,18 @@ export default class Sheepdog extends View {
   }
 
   // Run in a tab: `sheepdog setup` starts the daemon if needed and walks through the key.
-  runSetup(cx) {
+  runSetup(cx, args = ["setup"]) {
     later(cx, async () => {
       const program = await sheepdogProgram({ exists, exec, home: home() });
-      run("terminal.open", { argv: [program, "setup"], place: "tab" });
+      run("terminal.open", { argv: [program, ...args], place: "tab" });
     });
+  }
+
+  // The layout notice is said once per herdr-app window (model/panel-update.js).
+  doneNotice(notice, cx, act) {
+    if (act) this.runSetup(cx, notice.args);
+    setShared("sheepdog.layoutSeen", notice.seen);
+    cx.notify();
   }
 
   // The open project: the one pressed, or the only one.
@@ -809,7 +828,7 @@ export default class Sheepdog extends View {
       const questionCards = this.answers.cards(snapshot.app);
       const appMode = answersInApp(this.host());
       const questionHeights = questionCards.map((card) => estimateHeight(card.pending, { width: this.size.width, appMode }));
-      const panelNotice = status.phase === "ok" ? panelUpdateNotice(snapshot.app?.panel) : null;
+      const panelNotice = status.phase === "ok" ? panelUpdateNotice(snapshot.app?.panel) ?? layoutNotice(snapshot.app?.panel, shared("sheepdog.layoutSeen")) : null;
       const bannerHeights = [];
       if (this.offerDock) bannerHeights.push(150);
       if (panelNotice) bannerHeights.push(120);
@@ -870,6 +889,7 @@ export default class Sheepdog extends View {
               ? { ...this.sheet, platform: this.platform(), onClose: closeSheet }
               : this.sheet && { ...this.sheet, onClose: closeSheet },
         onSetup: (_e, cx) => this.runSetup(cx),
+        onNotice: (act) => (_e, cx) => (panelNotice?.seen ? this.doneNotice(panelNotice, cx, act) : this.runSetup(cx)),
         onStart: (_e, cx) => this.startDaemon(cx),
         downNote: this.downNote ?? null,
         onToggleTechnical: (_e, cx) => {

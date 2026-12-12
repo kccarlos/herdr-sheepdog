@@ -84,6 +84,7 @@ func TestSetupEnvironmentInteractive(t *testing.T) {
 	panel := setupTestPanel()
 	var out bytes.Buffer
 	prompt := newPrompter(strings.NewReader("2\n\ny\n"), &out)
+	writeTestMain(t, appHome)
 	var checked string
 	var restartedBackend string
 	changed, err := setupEnvironment(context.Background(), setupTestConfig(), envPath, setupEnvironmentOptions{
@@ -149,6 +150,17 @@ func TestSetupEnvironmentInteractive(t *testing.T) {
 	}
 }
 
+// writeTestMain writes herdr-app's own window, which the Sheepdog layout is built from.
+func writeTestMain(t *testing.T, appHome string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(appHome, "layouts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appHome, "layouts", "main.json"), []byte(`{"id":"root","type":"row","children":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSetupEnvironmentNonInteractive(t *testing.T) {
 	dir := t.TempDir()
 	appHome, envPath := filepath.Join(dir, "herdr-app"), filepath.Join(dir, ".env")
@@ -156,6 +168,7 @@ func TestSetupEnvironmentNonInteractive(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
+	writeTestMain(t, appHome)
 	checks := 0
 	changed, err := setupEnvironment(context.Background(), setupTestConfig(), envPath, setupEnvironmentOptions{
 		Probe:  setupTestProbe(appHome, true, true),
@@ -188,7 +201,7 @@ func TestSetupEnvironmentNonInteractive(t *testing.T) {
 		t.Errorf("panel was not installed: %v", err)
 	}
 	// Setup says what it installed, so the daemon can update it later.
-	if m, err := panelsync.ReadMarker(filepath.Join(appHome, "mods", "sheepdog")); err != nil || m.Version != version || m.Layout == "" || len(m.Files) == 0 {
+	if m, err := panelsync.ReadMarker(filepath.Join(appHome, "mods", "sheepdog")); err != nil || m.Version != version || m.Layout == "" || m.LayoutBase == "" || len(m.Files) == 0 {
 		t.Errorf("install marker = %+v, %v", m, err)
 	}
 	text := out.String()
@@ -246,6 +259,8 @@ func TestSetupSheepdogLayout(t *testing.T) {
 		switchErr   error
 		answer2     string // herdr-app's answer; "" is {"ok": true}
 		noSwitch    bool   // herdr-app answers but does not show the layout
+		clone       string // what herdr-app's layout.clone writes; "-" for nothing
+		wantClone   bool   // the written layout is that clone with our block
 		wantWritten bool
 		wantSwitch  int
 		wantText    []string
@@ -254,6 +269,16 @@ func TestSetupSheepdogLayout(t *testing.T) {
 			name: "yes writes and switches", answer: "y\n", interactive: true,
 			wantWritten: true, wantSwitch: 1,
 			wantText: []string{"Installed the Sheepdog layout for herdr-app.", "Switched herdr-app to the Sheepdog layout."},
+		},
+		{
+			name: "yes on main: herdr-app's copy of main gets our block", answer: "y\n", interactive: true,
+			clone: `{"id":"root","type":"row","cloned_from":{"name":"main"},"children":[]}`, wantClone: true, wantWritten: true, wantSwitch: 1,
+			wantText: []string{"Installed the Sheepdog layout for herdr-app."},
+		},
+		{
+			name: "a copy that never appears: built from main.json", answer: "y\n", interactive: true,
+			clone: "-", wantWritten: true, wantSwitch: 1,
+			wantText: []string{"Installed the Sheepdog layout for herdr-app."},
 		},
 		{
 			name: "no writes nothing and says how to dock later", answer: "n\n", interactive: true,
@@ -267,7 +292,7 @@ func TestSetupSheepdogLayout(t *testing.T) {
 		{
 			name: "different file is kept", answer: "y\n", interactive: true,
 			existing: "mine", wantSwitch: 1,
-			wantText: []string{"differs from this version, so setup kept it.", "Switched herdr-app to the Sheepdog layout."},
+			wantText: []string{"was changed, so setup kept it.", "Switched herdr-app to the Sheepdog layout."},
 		},
 		{
 			name: "already docked does nothing", existing: "mine", shownDocked: true,
@@ -318,12 +343,24 @@ func TestSetupSheepdogLayout(t *testing.T) {
 			var out bytes.Buffer
 			prompt := newPrompter(strings.NewReader(tc.answer), &out)
 			switches := 0
+			var clone setupLayoutSwitchFunc
+			if tc.clone != "" {
+				clone = func(context.Context) (string, error) {
+					if tc.clone != "-" {
+						if err := os.WriteFile(filepath.Join(appHome, "layouts", "sheepdog.json"), []byte(tc.clone), 0o644); err != nil {
+							t.Fatal(err)
+						}
+					}
+					return `{"ok":true}`, nil
+				}
+			}
 			_, err := setupEnvironment(context.Background(), baseConfig, envPath, setupEnvironmentOptions{
 				Probe:       setupTestProbe(appHome, false, false),
 				Panel:       panel,
 				Layout:      []byte("layout"),
 				Prompt:      prompt,
 				Interactive: tc.interactive,
+				LayoutClone: clone,
 				// Like herdr-app: a JSON answer, and the shown layout in
 				// shared.json changes when the switch really happened.
 				LayoutSwitch: func(context.Context) (string, error) {
@@ -348,7 +385,7 @@ func TestSetupSheepdogLayout(t *testing.T) {
 			}
 			got, readErr := os.ReadFile(filepath.Join(appHome, "layouts", "sheepdog.json"))
 			if tc.wantWritten {
-				if readErr != nil || string(got) != "layout" {
+				if readErr != nil || strings.Count(string(got), `"mod": "sheepdog"`) != 1 || tc.wantClone != strings.Contains(string(got), "cloned_from") {
 					t.Errorf("written layout = %q, %v", got, readErr)
 				}
 				if st, err := os.Stat(filepath.Join(appHome, "layouts", "sheepdog.json")); err != nil || st.Mode().Perm() != 0o644 {
@@ -390,6 +427,7 @@ func TestSetupEnvironmentKeybindingOptInAndConflict(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(appHome, "keys.json"), []byte(`{"global":{"cmd-shift-s":"app.palette"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	writeTestMain(t, appHome)
 	var out bytes.Buffer
 	// Answers: install panel (y), switch layout (y), add shortcut (y), overwrite existing binding (n)
 	prompt := newPrompter(strings.NewReader("y\ny\ny\nn\n"), &out)

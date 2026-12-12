@@ -23,7 +23,7 @@ import (
 )
 
 func printSetupUsage(w io.Writer) {
-	fprintln(w, "usage: sheepdog setup [--terminal] [--no-open] [--config PATH] [--env-file PATH]")
+	fprintln(w, "usage: sheepdog setup [--terminal] [--no-open] [--layout] [--config PATH] [--env-file PATH]")
 	fprintln(w, "")
 	fprintln(w, "Sets sheepdog up in your browser: starts the daemon if it is not running (it")
 	fprintln(w, "comes up without keys) and opens its setup page, http://127.0.0.1:<port>/setup:")
@@ -36,6 +36,8 @@ func printSetupUsage(w io.Writer) {
 	fprintln(w, "flags:")
 	fprintln(w, "  --terminal        ask in the terminal, no browser")
 	fprintln(w, "  --no-open         print the page's URL without opening a browser")
+	fprintln(w, "  --layout          only build the Sheepdog layout again from herdr-app's window;")
+	fprintln(w, "                    a layout you changed is kept as layouts/sheepdog.json.old-<time>")
 	fprintln(w, "  --config PATH     config file (default ~/.config/sheepdog/config.toml)")
 	fprintln(w, "  --env-file PATH   secret file (default ~/.config/sheepdog/.env)")
 }
@@ -61,8 +63,12 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	configPath, envFile := lifecycleFlags(fs)
 	terminal := fs.Bool("terminal", false, "terminal prompts")
 	noOpen := fs.Bool("no-open", false, "do not open a browser")
+	layoutOnly := fs.Bool("layout", false, "only build the Sheepdog layout again")
 	if err := fs.Parse(args); err != nil {
 		return flagExit(err)
+	}
+	if *layoutOnly {
+		return setupLayoutAgain(panelHome(), stdout, stderr)
 	}
 	if *terminal || !hasDisplay() {
 		return setupTerminal(ctx, *configPath, *envFile, *terminal, stdin, stdout, stderr)
@@ -84,6 +90,7 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		Interactive:   prompt.tty != nil,
 		HerdrAppCheck: setupHerdrAppCheck,
 		LayoutSwitch:  setupLayoutSwitch,
+		LayoutClone:   setupLayoutClone,
 		Setenv:        os.Setenv,
 		Out:           stdout,
 		Chosen:        &chosen,
@@ -163,6 +170,7 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 		Interactive:   shared.tty != nil,
 		HerdrAppCheck: setupHerdrAppCheck,
 		LayoutSwitch:  setupLayoutSwitch,
+		LayoutClone:   setupLayoutClone,
 		Setenv:        os.Setenv,
 		Out:           stdout,
 		Chosen:        &chosen,
@@ -241,6 +249,7 @@ type setupEnvironmentOptions struct {
 	Interactive   bool
 	HerdrAppCheck setupHerdrAppCheckFunc
 	LayoutSwitch  setupLayoutSwitchFunc
+	LayoutClone   setupLayoutSwitchFunc
 	Setenv        func(string, string) error
 	Out           io.Writer
 	Chosen        *string
@@ -264,6 +273,13 @@ var (
 		out, err := exec.CommandContext(ctx, "herdr-app", "do", "layout.switch", `{"name":"sheepdog"}`).CombinedOutput()
 		return string(out), err
 	}
+	// layout.clone keeps main's theme, sizes and options, and switches to the copy.
+	setupLayoutClone setupLayoutSwitchFunc = func(ctx context.Context) (string, error) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, "herdr-app", "do", "layout.clone", `{"name":"main","as":"sheepdog"}`).CombinedOutput()
+		return string(out), err
+	}
 )
 
 // setupEnvironment detects herdr-tui, herdr-core, herdr-app and Sheepdog.app,
@@ -273,7 +289,7 @@ func setupEnvironment(ctx context.Context, cfg config.Config, envPath string, o 
 	if o.Out == nil {
 		return false, fmt.Errorf("no output writer")
 	}
-	env := onboard.Detect(cfg, o.Probe, o.Panel, o.Layout)
+	env := onboard.Detect(cfg, o.Probe, o.Panel)
 	fprintln(o.Out, "Your setup:")
 	fprintf(o.Out, "  %-23s %s\n", "herdr-tui", setupPresence(env.OldHerdr))
 	fprintf(o.Out, "  %-23s %s\n", "herdr-core", setupPresence(env.HerdrCore))
@@ -371,12 +387,12 @@ func setupEnvironment(ctx context.Context, cfg config.Config, envPath string, o 
 	}
 	if env.HerdrApp && installedPanel {
 		prevShown := env.ShownLayout
-		switched := setupSheepdogLayout(ctx, env, o)
 		// Say what was installed, so the daemon can keep it current after an
-		// upgrade (docs/dev/update.md).
+		// upgrade (docs/dev/update.md); the layout step adds the layout to it.
 		if err := panelsync.Record(env.HerdrAppHome, src); err != nil {
 			fprintf(o.Out, "Warning: could not record the panel install: %v\n", err)
 		}
+		switched := setupSheepdogLayout(ctx, env, o)
 		if _, err := panelsync.ReadMarker(filepath.Join(env.HerdrAppHome, "mods", "sheepdog")); err == nil {
 			if switched && prevShown != "" && prevShown != "sheepdog" {
 				if err := panelsync.RecordPreviousLayout(env.HerdrAppHome, prevShown); err != nil {
@@ -452,16 +468,7 @@ func setupSheepdogLayout(ctx context.Context, env onboard.Environment, o setupEn
 		return false
 	}
 	if !switchNow {
-		switch env.Layout {
-		case onboard.LayoutMissing:
-			if err := onboard.InstallLayout(env.HerdrAppHome, o.Layout); err != nil {
-				fprintf(o.Out, "Warning: could not install the Sheepdog layout: %v\n", err)
-			} else {
-				fprintln(o.Out, "Installed the Sheepdog layout for herdr-app.")
-			}
-		case onboard.LayoutDifferent:
-			fprintln(o.Out, "The Sheepdog layout already exists but differs from this version, so setup kept it.")
-		}
+		setupWriteLayout(ctx, env, o, false)
 		if probeHasCommand(o.Probe, "herdr-app") {
 			fprintln(o.Out, "To switch herdr-app to it, run:")
 			fprintln(o.Out, `  herdr-app do layout.switch '{"name":"sheepdog"}'`)
@@ -471,15 +478,8 @@ func setupSheepdogLayout(ctx context.Context, env onboard.Environment, o setupEn
 		return false
 	}
 
-	switch env.Layout {
-	case onboard.LayoutMissing:
-		if err := onboard.InstallLayout(env.HerdrAppHome, o.Layout); err != nil {
-			fprintf(o.Out, "Warning: could not install the Sheepdog layout: %v\n", err)
-			return false
-		}
-		fprintln(o.Out, "Installed the Sheepdog layout for herdr-app.")
-	case onboard.LayoutDifferent:
-		fprintln(o.Out, "The Sheepdog layout already exists but differs from this version, so setup kept it.")
+	if !setupWriteLayout(ctx, env, o, true) {
+		return false
 	}
 	if !probeHasCommand(o.Probe, "herdr-app") {
 		fprintln(o.Out, "Open herdr-app's layout picker and choose Sheepdog, or press Ctrl+Shift+L to cycle to it.")
@@ -571,6 +571,60 @@ func herdrAppAnswerError(out string) error {
 		return errors.New(answer.Error)
 	}
 	return nil
+}
+
+// setupWriteLayout builds the Sheepdog layout from herdr-app's own window
+// (docs/dev/design/herdr-app.md, section 2): herdr-app's copy of main when the
+// person switches to it from main, else layouts/main.json. Our unedited layout
+// is built again; an edited one is kept.
+func setupWriteLayout(ctx context.Context, env onboard.Environment, o setupEnvironmentOptions, clone bool) bool {
+	home := env.HerdrAppHome
+	owner := panelsync.LayoutOwner(home, panelsync.Source{Layout: o.Layout})
+	if owner == "edited" {
+		fprintln(o.Out, "The Sheepdog layout was changed, so setup kept it. To build it again from herdr-app's window, keeping yours as a backup: sheepdog setup --layout")
+		return true
+	}
+	var from []byte
+	if owner == "" && clone && env.ShownLayout == "main" && o.LayoutClone != nil && probeHasCommand(o.Probe, "herdr-app") {
+		from = setupCloneMain(ctx, home, o)
+	}
+	if err := panelsync.WriteLayout(home, from); err != nil {
+		fprintf(o.Out, "Warning: could not build the Sheepdog layout: %v\n", err)
+		return false
+	}
+	fprintln(o.Out, "Installed the Sheepdog layout for herdr-app.")
+	return true
+}
+
+// setupCloneMain has herdr-app copy main as sheepdog and returns the copy, or
+// nil when none appeared (the name was taken, or herdr-app is closed).
+func setupCloneMain(ctx context.Context, home string, o setupEnvironmentOptions) []byte {
+	if out, err := o.LayoutClone(ctx); err != nil || herdrAppAnswerError(out) != nil {
+		return nil
+	}
+	for i := 0; ; i++ {
+		if b, err := os.ReadFile(filepath.Join(home, "layouts", "sheepdog.json")); err == nil {
+			return b
+		}
+		if i >= layoutConfirmTries {
+			return nil
+		}
+		time.Sleep(layoutConfirmDelay)
+	}
+}
+
+// setupLayoutAgain is `sheepdog setup --layout`, the panel's "Use it".
+func setupLayoutAgain(home string, stdout, stderr io.Writer) int {
+	backup, err := panelsync.RebuildLayout(home, panelSource(), time.Now())
+	if err != nil {
+		fprintf(stderr, "sheepdog setup: could not build the Sheepdog layout: %v\n", err)
+		return 1
+	}
+	if backup != "" {
+		fprintf(stdout, "Kept your layout as %s.\n", backup)
+	}
+	fprintln(stdout, "Built the Sheepdog layout again from herdr-app's window.")
+	return 0
 }
 
 func printLayoutSwitchManual(w io.Writer, err error) {

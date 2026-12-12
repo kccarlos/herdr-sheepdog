@@ -23,6 +23,15 @@ export const COMPACT_QUESTION_HEIGHT = 44;
 // "rail" or "panel" for a block of `width` px. An overlay is always the panel.
 export const layoutMode = ({ width, overlay }) => (!overlay && width < COMPACT_BELOW ? "rail" : "panel");
 
+// Whether the shown layout tree (herdr's `layout()`) has a sheepdog block on
+// screen: none of its parents hidden, and the active child of any stack.
+export function dockedIn(node, shown = true) {
+  if (!node || typeof node !== "object" || node.hidden || !shown) return false;
+  if (node.content?.mod === "sheepdog") return true;
+  const kids = Array.isArray(node.children) ? node.children : [];
+  return kids.some((c, i) => dockedIn(c, node.type !== "stack" || (node.active ? c?.id === node.active : i === 0)));
+}
+
 // Whether the panel offers to be docked: it is a window, and not the one the
 // docked rail opened (`docked` is the prop that opening sets).
 export const needsDock = ({ overlay, docked }) => Boolean(overlay) && !docked;

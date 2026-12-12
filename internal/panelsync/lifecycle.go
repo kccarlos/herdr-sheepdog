@@ -210,11 +210,7 @@ func InstallPanel(home string, panel fs.FS) error {
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
 	if hasPrev {
-		updated := newMarker(Source{Version: prev.Version}, emb, prev.Layout)
-		updated.PreviousLayout = prev.PreviousLayout
-		updated.Keybinding = prev.Keybinding
-		updated.KeyDeclined = prev.KeyDeclined
-		if err := writeMarker(stage, updated); err != nil {
+		if err := writeMarker(stage, newMarker(prev, prev.Version, emb)); err != nil {
 			return err
 		}
 	}
@@ -454,6 +450,17 @@ func Uninstall(home string, src Source, dryRun bool) (UninstallPlan, error) {
 				}
 				plan.Actions = append(plan.Actions, "removed "+layoutPath)
 			}
+		} else if stripped, ok := RemoveBlock(disk); ok && !isSymlink(layoutPath) {
+			// An edited layout stays, without our block: a missing mod would show an error there.
+			if dryRun {
+				plan.Actions = append(plan.Actions, "would remove the Sheepdog block from "+layoutPath)
+			} else {
+				if err := writeAtomic(filepath.Dir(layoutPath), layoutFile, stripped); err != nil {
+					return plan, err
+				}
+				plan.Actions = append(plan.Actions, "removed the Sheepdog block from "+layoutPath)
+			}
+			plan.Kept = append(plan.Kept, "kept "+layoutPath+" (modified)")
 		} else {
 			plan.Kept = append(plan.Kept, "kept "+layoutPath+" (modified)")
 		}

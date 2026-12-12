@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { panelUpdateNotice } from "./panel-update.js";
+import { layoutNotice, panelUpdateNotice } from "./panel-update.js";
 
 const base = { installed: true, version: "v1.0.0", modified: false, update_available: true, auto_update: true };
 
@@ -30,4 +30,17 @@ test("with auto update off the notice shows for an unchanged panel too", () => {
 
 test("an older daemon that does not say auto_update counts as on", () => {
   assert.equal(panelUpdateNotice({ installed: true, modified: false, update_available: true }), null);
+});
+
+// herdr-app's window changed under an edited Sheepdog layout: said once per
+// window, and Use it runs `sheepdog setup --layout`.
+test("layoutNotice: once per herdr-app window", () => {
+  const panel = { ...base, update_available: false, layout: "newer", layout_base: "abc" };
+  const n = layoutNotice(panel, null);
+  assert.equal(n.title, "herdr-app has a newer window");
+  assert.deepEqual([n.action, n.args, n.seen], ["Use it", ["setup", "--layout"], "abc"]);
+  assert.equal(layoutNotice(panel, "abc"), null);
+  assert.notEqual(layoutNotice({ ...panel, layout_base: "def" }, "abc"), null);
+  assert.equal(layoutNotice({ ...base }, null), null);
+  assert.equal(layoutNotice({ ...panel, layout: "no_place" }, null).action, undefined);
 });

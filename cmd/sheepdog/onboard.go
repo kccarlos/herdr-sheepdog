@@ -105,7 +105,7 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	}
 	fprintln(stdout, onboard.Result{Name: "config", Status: onboard.OK, Detail: "loaded " + src}.Line())
 	probe := onboard.SystemProbe()
-	environment := onboard.Detect(cfg, probe, herdrsheepdog.Panel, herdrsheepdog.Layout)
+	environment := onboard.Detect(cfg, probe, herdrsheepdog.Panel)
 	svcInstalled, svcPATH := installedServicePATH()
 	results := onboard.Doctor(ctx, cfg, onboard.DoctorOptions{
 		Endpoints: onboardEndpoints(), Probe: !*noProbe, ConfigPath: cfgPath, EnvPath: envPath,
