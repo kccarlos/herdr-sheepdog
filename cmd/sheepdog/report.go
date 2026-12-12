@@ -106,7 +106,7 @@ func buildReport(ctx context.Context, o reportOptions) string {
 		h("Doctor")
 		var lines []string
 		probe := onboard.SystemProbe()
-		environment := onboard.Detect(o.cfg, probe, herdrsheepdog.Panel, herdrsheepdog.Layout)
+		environment := onboard.Detect(o.cfg, probe, herdrsheepdog.Panel)
 		svcInstalled, svcPATH := installedServicePATH()
 		results := onboard.Doctor(ctx, o.cfg, onboard.DoctorOptions{
 			Endpoints: onboardEndpoints(), Probe: false, ConfigPath: o.configPath, EnvPath: o.envPath,

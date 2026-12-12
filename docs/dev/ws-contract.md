@@ -983,7 +983,8 @@ control messages; the daemon resamples for GPT-Live (which runs at
   speaks it ([`update.md`](update.md#the-update-button-post-apiupdate)). `panel` is the herdr-app panel installed on
   this computer against the one built into the daemon (omitted when the
   daemon does not track it): `{installed, version, modified,
-  update_available, auto_update}`; `version` is the sheepdog that installed
+  update_available, auto_update, layout, layout_base}` (`layout`, when set:
+  `newer` or `no_place`, see [`update.md`](update.md#the-panel-after-an-upgrade)); `version` is the sheepdog that installed
   it (empty without an install marker), `modified`: not exactly what setup
   wrote, so the daemon never replaces it ([`update.md`](update.md#the-panel-after-an-upgrade)).
 - `GET /api/state`'s `voice` object reports `speaking`: true while the

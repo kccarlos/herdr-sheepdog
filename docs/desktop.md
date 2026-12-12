@@ -126,7 +126,12 @@ adds a keyboard shortcut (`Cmd+Shift+S` on macOS, `Ctrl+Shift+S` on Linux) in
 `~/.config/herdr-app/keys.json` that focuses the panel (or opens its window when
 collapsed to the narrow rail) without overwriting an existing binding unless you
 confirm. After a "no" to the shortcut, setup does not ask again until the panel is removed (`sheepdog uninstall`) and installed anew. The layout is herdr-app's usual window with the panel docked on the
-right.
+right. Setup builds it on your computer from herdr-app's own window (`layouts/main.json`; when you
+switch from herdr-app's main layout it has herdr-app copy it first, which keeps its theme and sizes), so
+it has herdr-app's current look. If you say no, or keep your own layout, choose **Sheepdog** in herdr-app's
+command palette (herdr-app 0.1.18 or newer) to open the panel as a window; when the
+panel is docked on screen (not as the narrow rail) it takes the keyboard instead. The panel is
+checked on herdr-app 0.1.21; 0.1.12 cannot load it (its `gpui-base` has no `ScrollHandle`).
 
 When herdr-app is running and shows the panel, setup ends with "Done. The rest
 is in the panel." and opens no browser; it prints the setup page's address for
@@ -173,15 +178,22 @@ never creates the panel folder; that is setup's job. Turn it off with
 If you changed a panel file, or installed the panel another way (herdr.dev, by
 hand, an agent), sheepdog leaves it alone. The panel then says "A newer panel is
 available" with a button that runs `sheepdog setup`; `sheepdog status` says it
-too. Setup replaces the panel with the new one (it asks first). Resizing or
-hiding panes in the Sheepdog layout does not block layout updates; if you edited
-the layout's pane structure, sheepdog keeps your layout and writes the updated
-template next to it at `~/.config/herdr-app/layouts/sheepdog.json.new`.
+too. Setup replaces the panel with the new one (it asks first).
+
+When herdr-app's own window changes (an herdr-app update), the daemon builds the
+Sheepdog layout again from it, if the layout is still exactly what sheepdog
+wrote (resizing or hiding panes does not count). A layout from an older sheepdog
+that you never edited is built the same way. If you edited it, or herdr-app
+docked another mod into it, it stays as it is and the panel says once
+"herdr-app has a newer window" with **Use it**, which runs
+`sheepdog setup --layout`: your layout is kept as
+`layouts/sheepdog.json.old-<time>` and a new one is built.
 
 `sheepdog uninstall` (preview with `sheepdog uninstall --dry-run`) removes an
 unchanged panel, layout and setup-installed shortcut, and switches herdr-app
 back to your previous layout when `sheepdog` is still active; modified files are
-preserved.
+preserved. From a layout you edited it takes out only the Sheepdog block, and
+keeps the file as it was in `layouts/sheepdog.json.old-<time>`.
 
 You can also ask a coding agent to add the panel:
 
@@ -189,26 +201,19 @@ You can also ask a coding agent to add the panel:
 Read ~/.config/herdr-app/AGENTS.md, then add this mod: https://github.com/kccarlos/herdr-sheepdog
 ```
 
-or the layout:
+It is listed on https://herdr.dev/mods/. A panel added this way is not updated
+by the daemon; run `sheepdog setup` to hand its updates, and the layout, to
+sheepdog.
 
-```text
-Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/kccarlos/herdr-sheepdog/tree/main/sheepdog-layout
-```
-
-Both are listed on https://herdr.dev/mods/ and https://herdr.dev/layouts/. A
-panel added this way is not updated by the daemon; run `sheepdog setup` to
-hand its updates to sheepdog.
-
-If you need to install it by hand from a checkout of this repository, copy both
-the panel and the layout:
+If you need to install it by hand from a checkout of this repository, copy the
+panel, then let setup build the layout:
 
 ```sh
 HERDR_APP_HOME="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
-mkdir -p "$HERDR_APP_HOME/mods" "$HERDR_APP_HOME/layouts"
+mkdir -p "$HERDR_APP_HOME/mods"
 cp -R mods/sheepdog "$HERDR_APP_HOME/mods/"
-cp sheepdog-layout/layouts/sheepdog.json "$HERDR_APP_HOME/layouts/"
 herdr-app check "$HERDR_APP_HOME/mods/sheepdog"
-herdr-app do layout.switch '{"name":"sheepdog"}'
+sheepdog setup
 ```
 
 As a last fallback, you can open the panel with

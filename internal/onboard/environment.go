@@ -70,26 +70,6 @@ func (s PanelState) String() string {
 	}
 }
 
-// LayoutState is the Sheepdog layout compared with the one in this binary.
-type LayoutState int
-
-const (
-	LayoutMissing LayoutState = iota
-	LayoutCurrent
-	LayoutDifferent
-)
-
-func (s LayoutState) String() string {
-	switch s {
-	case LayoutCurrent:
-		return "current"
-	case LayoutDifferent:
-		return "different"
-	default:
-		return "missing"
-	}
-}
-
 // Environment is the herdr setup found on this computer.
 type Environment struct {
 	OS           string
@@ -100,13 +80,12 @@ type Environment struct {
 	Panel        PanelState
 	ShownLayout  string
 	PanelDocked  bool
-	Layout       LayoutState
 	SheepdogApp  bool
 }
 
 // Detect inspects the installed herdr tools and compares the panel in panel
-// and the layout in layout with the copies installed for herdr-app.
-func Detect(cfg config.Config, p Probe, panel fs.FS, layout []byte) Environment {
+// with the copy installed for herdr-app.
+func Detect(cfg config.Config, p Probe, panel fs.FS) Environment {
 	env := Environment{
 		OS:           p.GOOS,
 		OldHerdr:     Presence{Installed: probeLookPath(p, "herdr"), Answers: probeSocket(p, cfg.Herdr.Socket)},
@@ -127,7 +106,6 @@ func Detect(cfg config.Config, p Probe, panel fs.FS, layout []byte) Environment 
 	env.Panel = detectPanel(env.HerdrApp, env.HerdrAppHome, p, panel)
 	env.ShownLayout = detectShownLayout(env.HerdrAppHome, p)
 	env.PanelDocked = detectPanelDocked(env.HerdrAppHome, env.ShownLayout, p)
-	env.Layout = detectLayout(env.HerdrAppHome, p, layout)
 	return env
 }
 
@@ -256,50 +234,6 @@ func jsonReferencesMod(value any, mod string) bool {
 		}
 	}
 	return false
-}
-
-func detectLayout(home string, p Probe, want []byte) LayoutState {
-	if p.ReadFile == nil {
-		return LayoutMissing
-	}
-	got, err := p.ReadFile(filepath.Join(home, "layouts", "sheepdog.json"))
-	if err != nil {
-		return LayoutMissing
-	}
-	if panelsync.LayoutsEqual(got, want) {
-		return LayoutCurrent
-	}
-	return LayoutDifferent
-}
-
-// InstallLayout writes the embedded Sheepdog layout atomically with mode
-// 0644. Setup calls it only when the layout file is missing.
-func InstallLayout(home string, layout []byte) error {
-	dir := filepath.Join(home, "layouts")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, ".sheepdog-layout-*")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	defer func() { _ = os.Remove(tmpName) }()
-	if err := tmp.Chmod(0o644); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(layout); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpName, filepath.Join(dir, "sheepdog.json")); err != nil {
-		return err
-	}
-	return os.Chmod(filepath.Join(dir, "sheepdog.json"), 0o644)
 }
 
 // InstallPanel stages the panel files under home and swaps home/mods/sheepdog

@@ -64,3 +64,9 @@ export function trackSetup(record, spaceIds, projects, now) {
   if (space) return { ...record, space };
   return now - record.at < FIND_SPACE_MS ? record : null;
 }
+
+// How the panel runs `sheepdog setup …`: in a tab, or in a new space when
+// none is open, since herdr-app opens no terminal without a space.
+export function setupCall(argv, spaceCount) {
+  return spaceCount === 0 ? ["space.new", { name: "Sheepdog setup", argv, machine: "" }] : ["terminal.open", { argv, place: "tab" }];
+}
