@@ -628,8 +628,8 @@ export default class Sheepdog extends View {
         const program = await sheepdogProgram({ exists, exec, home: home() });
         const res = await exec(program, args, { timeout: 180000 });
         if (res.code !== 0) note = (res.stderr || res.stdout).trim().split("\n").pop() || `sheepdog factory ${args[1]} failed.`;
-      } catch {
-        note = "Could not run sheepdog. Is it installed? Run setup to check.";
+      } catch (e) {
+        note = /time/i.test(String(e?.message)) ? "sheepdog factory did not finish in 3 minutes. Run sheepdog factory status in a terminal to see where it is." : "Could not run sheepdog. Is it installed? Run setup to check.";
       }
       Object.assign(this.fac, { busy: null, note, data: { ...this.fac.data, at: 0 } });
       if (!note && busy === "goal") this.goal.set_value("");
@@ -649,7 +649,7 @@ export default class Sheepdog extends View {
       try {
         if (c) run(c.name, c.args);
       } catch {
-        // an older herdr-app, or the terminal is gone: the board stays
+        this.fac.note = "herdr-app could not show that terminal.";
       }
     };
     return {
@@ -663,11 +663,15 @@ export default class Sheepdog extends View {
       goalState: this.goal,
       onOpen: (id, cx) => {
         Object.assign(this.fac, { id, panel: null, note: null });
+        this.goal.set_value("");
         const it = items.find((i) => i.id === id);
         if (it?.pane) focus(it.pane);
         cx.notify();
       },
-      onBack: set({ id: "", panel: null, note: null }),
+      onBack: (e, cx) => {
+        this.goal.set_value("");
+        set({ id: "", panel: null, note: null })(e, cx);
+      },
       onShow: () => focus(item.pane),
       onTask: (r) => focus(r.terminal),
       onRetry: set({ data: null }),
@@ -802,7 +806,7 @@ export default class Sheepdog extends View {
       const { layout, presentation } = resolvePanelLayout(
         {
           height: this.size.height,
-          header: 54,
+          header: status.phase === "ok" || status.phase === "setup" ? 94 : 54, // with the Conversation | Factory row
           banners: bannerHeights,
           voice: voiceHeight,
           composer: composerHeight,

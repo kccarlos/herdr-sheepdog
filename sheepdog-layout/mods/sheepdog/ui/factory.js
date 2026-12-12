@@ -7,7 +7,8 @@ import { h_flex, Textarea, v_flex } from "gpui-base";
 import { barNote, countsLine, statusLine } from "../model/factory.js";
 import { button, command, dot, stopDrag } from "./widgets.js";
 
-const STATE_TONE = { running: "working", stopped: "dim", finished: "done" };
+// The board's dots: amber when the project needs you, blue running, gray stopped, green finished.
+const dotColor = (t, item) => (statusLine(item).amber ? t.blocked : { running: t.ansi4 ?? t.working, finished: t.done }[item.head.state] ?? t.dim);
 const small = (t, words, color = t.muted) => div().text_size(12).text_color(color).child(words);
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
@@ -29,7 +30,7 @@ function projectCard(t, item, onOpen) {
     .on_mouse_down("left", stopDrag)
     .on_click((_e, cx) => onOpen(item.id, cx))
     .child(h_flex().gap(8).items_center()
-      .child(dot(t[STATE_TONE[item.head.state]] ?? t.dim))
+      .child(dot(dotColor(t, item)))
       .child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(item.name))
       .child(small(t, item.head.state || "unknown", t.dim)))
     .child(small(t, line.text, line.amber ? t.blocked : t.muted))
@@ -101,7 +102,7 @@ function projectBoard(t, f) {
     .child(h_flex().gap(8).items_center()
       .when(Boolean(f.onBack), (el) => el.child(div().id("board-back").cursor_pointer().text_size(14).text_color(t.dim).on_mouse_down("left", stopDrag).on_click(f.onBack).child("‹")))
       .child(div().text_size(16).font_semibold().text_color(t.foreground).child(item.name))
-      .child(h_flex().gap(5).px(8).h(20).items_center().rounded(10).bg(t.raised).child(dot(t[STATE_TONE[state]] ?? t.dim, 6)).child(div().text_size(11).text_color(t.muted).child(state || "unknown"))))
+      .child(h_flex().gap(5).px(8).h(20).items_center().rounded(10).bg(t.raised).child(dot(dotColor(t, item), 6)).child(div().text_size(11).text_color(t.muted).child(state || "unknown"))))
     .when(Boolean(note), (el) => el.child(small(t, note)))
     .child(small(t, line.text, line.amber ? t.blocked : t.muted))
     .when(line.amber, (el) => el.child(small(t, countsLine(item))))
