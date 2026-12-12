@@ -216,7 +216,7 @@ final class IPadFactoryUITests: XCTestCase {
         XCTAssertTrue(waitUntil(15) { app.windows.firstMatch.frame.width < app.windows.firstMatch.frame.height }, "portrait")
         assertWords("after turning to portrait")
         assertSideBySide("in portrait")
-        XCTAssertTrue(waitUntil(5) { !element(app, "sidebar.factory.proj-1").isTappable }, "the sidebar stays out over the page")
+        XCTAssertTrue(element(app, "sidebar.show").waitForExistence(timeout: 10), "the sidebar stays out over the page")
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertTrue(waitUntil(15) { app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height }, "landscape")
         assertWords("after turning back to landscape")

@@ -103,7 +103,7 @@ final class IPadPortraitKeyboardUITests: XCTestCase {
         tapWhenTappable(app.buttons["Cancel"].firstMatch, "Cancel")
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
         XCTAssertTrue(element(app, "sidebar.show").waitForExistence(timeout: 10), "portrait hides the sidebar")
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !row.isTappable }, object: nil)
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !(row.exists && row.isTappable) }, object: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "the sidebar stays out over the page")
         shot("ipad-upright-after-sheet-keyboard")
     }

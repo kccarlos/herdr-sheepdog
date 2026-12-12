@@ -5,6 +5,7 @@ struct FactoryNewProjectSheet: View {
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var computerID: String?
     @State private var spaces: Result<SpacesView, Error>?
@@ -76,7 +77,6 @@ struct FactoryNewProjectSheet: View {
                 showBelowGoal()
             }
             .onChange(of: form.problems) { showBelowGoal() }
-            .onChange(of: actionError) { showBelowGoal() }
             .navigationTitle(dynamicTypeSize.isAccessibilitySize ? "" : "New project")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -102,10 +102,12 @@ struct FactoryNewProjectSheet: View {
     }
 
     /// With the keyboard up, moves the goal field to the top so the most of what follows it shows
-    /// above the keyboard; the field itself, and the caret in it, stay on screen.
+    /// above the keyboard; the field itself, and the caret in it, stay on screen. Not at the
+    /// accessibility sizes: there the field alone can fill the room above the keyboard, and its
+    /// top at the top would put the caret on its last line under the keyboard.
     private func showBelowGoal() {
-        guard goalFocused else { return }
-        withAnimation { scroll.scrollTo(id: Self.goalAnchor, anchor: .top) }
+        guard goalFocused, !dynamicTypeSize.isAccessibilitySize else { return }
+        withAnimation(Theme.ease(reduceMotion: reduceMotion)) { scroll.scrollTo(id: Self.goalAnchor, anchor: .top) }
     }
 
     @ViewBuilder

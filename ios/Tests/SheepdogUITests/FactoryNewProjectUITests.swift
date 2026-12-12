@@ -228,7 +228,7 @@ final class FactoryNewProjectUITests: XCTestCase {
         waitAboveKeyboard(checkAgain, keyboard, "Check again, below the failed checks")
 
         stub.checkHandler = { _ in (200, Self.passingChecks) }
-        checkAgain.tap()
+        tapWhenTappable(checkAgain, "Check again")
         let start = startButton(app)
         waitUntilOn(start, "passing checks turn Start on")
         XCTAssertTrue(keyboard.exists, "the keyboard is still up")
