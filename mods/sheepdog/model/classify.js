@@ -120,9 +120,7 @@ export function approvalOutcome(item) {
     case "confirmed": {
       const label = trimmed(item.answer);
       const how = describeVia(item.via);
-      // A yes approves and a no declines; any other menu item was a choice (trial 2, finding 3).
-      const verb = isNegative(label) ? "You declined — " : /^yes\b/i.test(label) ? "You approved — " : "You chose: ";
-      let out = label ? verb + label : "Answered";
+      let out = label ? `${isNegative(label) ? "You declined" : "You approved"} — ${label}` : "Answered";
       if (how) out += ` · ${how}`;
       return out;
     }
