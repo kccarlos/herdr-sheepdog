@@ -258,7 +258,13 @@ public final class StatusItemController: NSObject {
             pairBrowserTask = Task {
                 defer { self.pairBrowserTask = nil }
                 do { browserPairingPresenter.showCode(BrowserPairingPresentation(code: try await browserPairing.requestCode())) }
-                catch {
+                catch BrowserPairingError.removed {
+                    // Cancel ends here; Pair Again forgets the removed Mac and enrols a new key.
+                    guard browserPairingPresenter.confirmPairAgain() else { return }
+                    browserPairing.sessionProvider.pairAgain()
+                    do { browserPairingPresenter.showCode(BrowserPairingPresentation(code: try await browserPairing.requestCode())) }
+                    catch { browserPairingPresenter.showError(BrowserPairingError.map(error)) }
+                } catch {
                     let failure = BrowserPairingError.map(error)
                     log.log("could not get browser pairing code: \(failure.title)")
                     browserPairingPresenter.showError(failure)

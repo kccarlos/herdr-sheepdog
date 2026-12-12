@@ -142,6 +142,8 @@ PR 4: a new project's models are all Claude, so someone with only Codex cannot s
 
 ## 8. Questions for the owner
 
+The owner answered yes to all five on 2026-12-11.
+
 1. **Is your window plus one panel the redesign you want?** I suggest yes.
 2. **Answer on the Mac through Sheepdog.app (option 1)?** It stops an agent, not an attacker. A Mac owner without a phone or voice key then needs the app; Intel and Linux need a phone or a key. I suggest yes.
 3. **May people on our old layout get the new window unasked?** Only if they never edited it. I suggest yes.

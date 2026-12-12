@@ -144,6 +144,23 @@ func (st *deviceStore) enroll(pub, name, kind string, hardware bool, now time.Ti
 	return *d, st.saveLocked()
 }
 
+// removedKey says whether pub belongs only to removed devices: a Mac that
+// enrols without a code must not come back with the key it was removed with.
+func (st *deviceStore) removedKey(pub string) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	removed := false
+	for _, d := range st.devs {
+		if d.PublicKey == pub {
+			if d.Revoked == nil {
+				return false
+			}
+			removed = true
+		}
+	}
+	return removed
+}
+
 // seen notes a device's last contact (saved when persist is set).
 func (st *deviceStore) seen(id, network string, now time.Time, persist bool) {
 	st.mu.Lock()

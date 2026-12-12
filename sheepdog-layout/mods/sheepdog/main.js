@@ -24,7 +24,7 @@ import { createOutbox, OUTBOX_KEY, PANEL_WINDOW_FRESH_MS, PANEL_WINDOW_KEY, pend
 import { atMemoryLimit, canLoadOlder } from "./model/history.js";
 import { amber } from "./model/palette.js";
 import { estimateHeight } from "./model/presentation.js";
-import { createAnswers } from "./model/questions.js";
+import { answersInApp, createAnswers } from "./model/questions.js";
 import { keyAction, leaveCommand } from "./model/keys.js";
 import { liveSuggestions } from "./model/replies.js";
 import * as overlay from "./model/overlay-actions.js";
@@ -235,7 +235,7 @@ export default class Sheepdog extends View {
         setShared(OUTBOX_KEY, value);
       },
     });
-    this.answers = createAnswers({ http, newKey, refresh });
+    this.answers = createAnswers({ http, newKey, exec, refresh });
     this.voice = createVoice({ http, exec, exists, home, newKey, refresh, platform: this.platform, openSetup: () => openSetup({ exec, platform: this.platform(), base: this.base }) });
     // Is Sheepdog.app installed? (Read-only; the timer looks again.)
     this.voice.check();
@@ -405,6 +405,9 @@ export default class Sheepdog extends View {
       presentation: this.presentation,
       busy: this.answers.busy(),
       onAnswer: (q, option, cx) => this.answer(q, option, cx),
+      // Only where Sheepdog.app runs; elsewhere the factory card only says where to answer.
+      appMode: answersInApp(this.host()),
+      onOpenApp: (q) => this.answers.openApp(q),
       onOpen: (_e, cx) => {
         this.sheet = { type: "questions" };
         this.panelFocus?.focus();
@@ -536,8 +539,8 @@ export default class Sheepdog extends View {
   // The facts about this computer that model/host-app.js words: where the
   // app is looked for and whether it runs. Read-only.
   host() {
-    const { installed, running } = this.voice.getState();
-    return { platform: this.platform(), installed, running };
+    const { installed, running, appVersion } = this.voice.getState();
+    return { platform: this.platform(), installed, running, appVersion };
   }
 
   // Is "is Sheepdog.app running" worth asking: macOS, daemon up, no holder.
@@ -667,7 +670,8 @@ export default class Sheepdog extends View {
       const controls = voiceControls({ phase: status.phase, voice: snapshot.app?.voice, view: status.voice, installed: voice.installed, noVoice: voice.notice?.code === "no-voice", platform: this.platform() });
       const outbox = this.outbox.getState();
       const questionCards = this.answers.cards(snapshot.app);
-      const questionHeights = questionCards.map((card) => estimateHeight(card.pending, { width: this.size.width }));
+      const appMode = answersInApp(this.host());
+      const questionHeights = questionCards.map((card) => estimateHeight(card.pending, { width: this.size.width, appMode }));
       const panelNotice = status.phase === "ok" ? panelUpdateNotice(snapshot.app?.panel) : null;
       const bannerHeights = [];
       if (this.offerDock) bannerHeights.push(150);

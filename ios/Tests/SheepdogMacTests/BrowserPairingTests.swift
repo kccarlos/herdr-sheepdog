@@ -156,6 +156,8 @@ private final class FakeBrowserPairingSessionProvider: BrowserPairingSessionProv
     func invalidateTicket() {
         invalidateCalls += 1
     }
+
+    func pairAgain() {}
 }
 
 /// Suspends the first `sessionTicket` call until `release` is invoked, for deterministic double-click tests.
@@ -172,6 +174,8 @@ private final class GatedSessionProvider: BrowserPairingSessionProviding {
     }
 
     func invalidateTicket() {}
+
+    func pairAgain() {}
 
     func releaseAll(ticket: String = "mac-session-ticket") {
         let pending = continuations
@@ -193,6 +197,8 @@ private final class FakeBrowserPairingPresenter: BrowserPairingPresenting {
     func showError(_ error: BrowserPairingError) {
         shownErrors.append(error)
     }
+
+    func confirmPairAgain() -> Bool { false }
 }
 
 @MainActor
@@ -432,18 +438,18 @@ final class BrowserPairingTests: XCTestCase {
         }
     }
 
-    func testMacSessionProviderReenrolsAsMacOSWhenDeviceRevoked() async throws {
-        let lock = NSLock()
-        nonisolated(unsafe) var sessionAttempts = 0
-        StubBrowserPairDaemon.reset { req, _ in
+    // A Mac removed on the computer stays removed (docs/dev/design/herdr-app.md
+    // section 5): it does not enrol again unasked, even from a daemon that
+    // would let it, and only Pair it again enrols, with a new key.
+    func testMacSessionProviderStaysRemovedUntilPairAgain() async throws {
+        StubBrowserPairDaemon.reset { req, body in
             switch req.url?.path {
             case "/api/hello":
                 return .json(status: 200, body: #"{"computer":{"id":"daemon-1"},"security":{"pin":"pin-1"}}"#)
             case "/api/auth/challenge":
                 return .json(status: 200, body: #"{"nonce":"nonce-1","daemon_id":"daemon-1","expires_in":60}"#)
             case "/api/auth/session":
-                let attempt = lock.withLock { sessionAttempts += 1; return sessionAttempts }
-                if attempt == 1 {
+                if String(decoding: body, as: UTF8.self).contains("mac-dev-1") {
                     return .json(status: 401, body: #"{"error":"unauthorized","reason":"device_revoked"}"#)
                 }
                 return .json(status: 200, body: #"{"ticket":"fresh-ticket","expires_in":43200,"device":{"id":"mac-dev-2","name":"Studio Mac"}}"#)
@@ -456,18 +462,69 @@ final class BrowserPairingTests: XCTestCase {
         let secrets = MemorySecretStore()
         secrets.setSecret("mac-dev-1", for: "mac.device.daemon-1")
         let keys = FakeDeviceKeyProvider()
-        _ = try keys.loadOrCreate(daemonID: "daemon-1")
-
+        let oldKey = try keys.loadOrCreate(daemonID: "daemon-1")
         let provider = MacDeviceSessionProvider(secrets: secrets, keys: keys, urlSession: stubSession(), deviceName: { "Studio Mac" })
-        let ticket = try await provider.sessionTicket(base: URL(string: "http://127.0.0.1:7777")!)
+        let base = URL(string: "http://127.0.0.1:7777")!
 
+        for _ in 0 ..< 2 {
+            do {
+                _ = try await provider.sessionTicket(base: base)
+                XCTFail("a removed Mac got a ticket")
+            } catch let err as BrowserPairingError {
+                XCTAssertEqual(err, .removed)
+            }
+        }
+        XCTAssertFalse(StubBrowserPairDaemon.requests.contains { $0.url?.path == "/api/devices/enroll" }, "enrolled again unasked")
+
+        provider.pairAgain()
+        let ticket = try await provider.sessionTicket(base: base)
         XCTAssertEqual(ticket.ticket, "fresh-ticket")
         XCTAssertEqual(secrets.secret(for: "mac.device.daemon-1"), "mac-dev-2")
-        XCTAssertFalse(StubBrowserPairDaemon.requests.contains { $0.url?.path == "/api/pair" })
+        XCTAssertNotEqual(keys.publicKey(try XCTUnwrap(keys.load(daemonID: "daemon-1"))), keys.publicKey(oldKey), "Pair it again makes a new key")
         let enrollReq = try XCTUnwrap(StubBrowserPairDaemon.recorded.first { $0.request.url?.path == "/api/devices/enroll" })
         let enrollObj = try XCTUnwrap(try JSONSerialization.jsonObject(with: enrollReq.body) as? [String: Any])
         XCTAssertEqual(enrollObj["kind"] as? String, "macos")
         XCTAssertEqual(enrollObj["code"] as? String, "")
+    }
+
+    // A daemon that refuses the removed Mac's key at enrolment (403
+    // device_revoked, internal/web/pair.go) makes the same "removed", not an
+    // HTTP error, and keeps the key until Pair it again makes a new one.
+    func testMacSessionProviderTreatsRefusedEnrolmentAsRemoved() async throws {
+        let keys = FakeDeviceKeyProvider()
+        let oldPub = try XCTUnwrap(keys.publicKey(try keys.loadOrCreate(daemonID: "daemon-1")))
+        StubBrowserPairDaemon.reset { req, body in
+            switch req.url?.path {
+            case "/api/hello":
+                return .json(status: 200, body: #"{"computer":{"id":"daemon-1"},"security":{"pin":"pin-1"}}"#)
+            case "/api/devices/enroll":
+                if String(decoding: body, as: UTF8.self).contains(oldPub) {
+                    return .json(status: 403, body: #"{"error":"This Mac was removed from sheepdog.","reason":"device_revoked"}"#)
+                }
+                return .json(status: 200, body: #"{"device_id":"mac-dev-2","daemon_id":"daemon-1","name":"Studio Mac"}"#)
+            case "/api/auth/challenge":
+                return .json(status: 200, body: #"{"nonce":"nonce-1","daemon_id":"daemon-1","expires_in":60}"#)
+            case "/api/auth/session":
+                return .json(status: 200, body: #"{"ticket":"fresh-ticket","expires_in":43200,"device":{"id":"mac-dev-2","name":"Studio Mac"}}"#)
+            default:
+                return .json(status: 404, body: #"{"error":"not found"}"#)
+            }
+        }
+        let secrets = MemorySecretStore()
+        let provider = MacDeviceSessionProvider(secrets: secrets, keys: keys, urlSession: stubSession(), deviceName: { "Studio Mac" })
+        let base = URL(string: "http://127.0.0.1:7777")!
+        do {
+            _ = try await provider.sessionTicket(base: base)
+            XCTFail("a refused Mac got a ticket")
+        } catch let err as BrowserPairingError {
+            XCTAssertEqual(err, .removed)
+        }
+        XCTAssertEqual(keys.deletedDaemonIDs, [], "the key stays until Pair it again")
+
+        provider.pairAgain()
+        let ticket = try await provider.sessionTicket(base: base)
+        XCTAssertEqual(ticket.ticket, "fresh-ticket")
+        XCTAssertNotEqual(keys.publicKey(try XCTUnwrap(keys.load(daemonID: "daemon-1"))), oldPub)
     }
 
     func testMacSessionProviderDeletesNewKeyAndSurfacesRateLimitedOn429() async throws {

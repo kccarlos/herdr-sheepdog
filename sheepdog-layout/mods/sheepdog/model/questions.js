@@ -11,6 +11,8 @@
 // answer can be read. It asks the daemon through `http` and tells subscribers
 // when something changed; it never draws. No herdr imports: node tests it.
 
+import { ANSWER_APP_VERSION, atLeast } from "./host-app.js";
+
 // How long an answered or gone question stays once /api/state no longer has it.
 export const LINGER_MS = 4000;
 
@@ -32,6 +34,24 @@ export function openQuestions(app) {
 export const ownerOnly = (q) => Boolean(q?.factory);
 export const ANSWER_ELSEWHERE = "Answer it in the Sheepdog app on your phone, by voice, or at /factory in a paired browser.";
 
+// Where Sheepdog.app runs (macOS, the app installed) a factory card has
+// Answer…, which opens the app with the question's id and nothing else: the
+// app reads the question from the daemon and answers as this Mac's paired
+// device (docs/dev/design/herdr-app.md section 5). "answer", "update" (an
+// app too old to open the link), or null: anything not known yet keeps the
+// card as it is.
+export function answersInApp({ platform, installed, appVersion } = {}) {
+  if (platform !== "macos" || installed !== true || appVersion == null) return null;
+  return atLeast(appVersion, ANSWER_APP_VERSION) ? "answer" : "update";
+}
+export const answerLink = (id) => "sheepdog://answer/" + encodeURIComponent(id);
+export const ANSWER_IN_APP = "Answer… opens Sheepdog.app. You can also answer on your phone or by voice.";
+export const UPDATE_TO_ANSWER = "Update Sheepdog.app to answer here, or answer on your phone, by voice, or at /factory in a paired browser.";
+// What a factory card says under its options, for answersInApp's mode.
+export const whereToAnswer = (mode) => (mode === "answer" ? ANSWER_IN_APP : mode === "update" ? UPDATE_TO_ANSWER : ANSWER_ELSEWHERE);
+export const APP_DID_NOT_OPEN = "Sheepdog.app did not open. Answer on your phone or by voice.";
+
+
 // What a card says, in plain words.
 export function summaryOf(q) {
   for (const text of [q.summary, q.spoken_summary, q.question]) if (text?.trim()) return text.trim();
@@ -42,7 +62,7 @@ export function summaryOf(q) {
 // it off (the card shows a "Recommended" tag instead).
 export const labelOf = (option) => option.title?.trim() || option.label;
 
-export function createAnswers({ http, newKey, now = Date.now, refresh = async () => {} }) {
+export function createAnswers({ http, newKey, exec = null, now = Date.now, refresh = async () => {} }) {
   // phases: id -> { phase: "sending" | "answered" | "gone", option, outcome, spoken, message, pending, at } or { phase: "open", error }
   let snapshot = { phases: {} };
   const listeners = new Set();
@@ -68,6 +88,17 @@ export function createAnswers({ http, newKey, now = Date.now, refresh = async ()
     }
     // The question is settled either way; the state says what is still open.
     await refresh();
+  }
+
+  // Answer…: opens Sheepdog.app on factory question `q`. Nothing goes to the
+  // daemon from here; when the app did not open, the card says so.
+  async function openApp(q) {
+    if (!ownerOnly(q) || !exec) return;
+    let opened = false;
+    try {
+      opened = (await exec("open", [answerLink(q.id)]))?.code === 0;
+    } catch {}
+    set(q.id, { phase: "open", error: opened ? null : APP_DID_NOT_OPEN });
   }
 
   // The cards to float: the open questions with their phases, and in front of
@@ -103,6 +134,7 @@ export function createAnswers({ http, newKey, now = Date.now, refresh = async ()
       return () => listeners.delete(listener);
     },
     answer,
+    openApp,
     cards,
     prune,
     busy,
