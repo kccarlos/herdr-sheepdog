@@ -626,6 +626,10 @@ func setupWriteLayout(ctx context.Context, env onboard.Environment, o setupEnvir
 			fprintf(o.Out, "Put the Sheepdog panel back into your Sheepdog layout (it was kept as %s).\n", backup)
 			return true
 		}
+		if disk, _ := os.ReadFile(filepath.Join(home, "layouts", "sheepdog.json")); !panelsync.HasBlock(disk) {
+			fprintln(o.Out, "Your Sheepdog layout (layouts/sheepdog.json) has no Sheepdog panel, and setup did not write it, so it kept it and did not switch to it. To get the panel, build the layout from herdr-app's window, keeping yours as a backup: sheepdog setup --layout")
+			return false
+		}
 		fprintln(o.Out, "The Sheepdog layout was changed, so setup kept it. To build it again from herdr-app's window, keeping yours as a backup: sheepdog setup --layout")
 		return true
 	}

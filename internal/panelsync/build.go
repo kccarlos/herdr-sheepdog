@@ -159,6 +159,16 @@ func AddBlock(layout []byte) ([]byte, error) {
 	}
 }
 
+// HasBlock says whether a layout has our block.
+func HasBlock(layout []byte) bool {
+	root, err := parseLayout(layout)
+	if err != nil {
+		return false
+	}
+	hit, _ := root.find(isOurs)
+	return hit != nil || root.ours
+}
+
 // RemoveBlock takes our block out of a layout; false when there was none.
 func RemoveBlock(layout []byte) ([]byte, bool) {
 	root, err := parseLayout(layout)

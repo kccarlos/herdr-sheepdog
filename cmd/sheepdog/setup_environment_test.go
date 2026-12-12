@@ -264,6 +264,7 @@ func TestSetupSheepdogLayout(t *testing.T) {
 		wantWritten bool
 		wantSwitch  int
 		wantText    []string
+		notText     []string
 		wantShown   string // where setup ends: "panel" or "" (the browser)
 		appClosed   bool   // herdr-app is not running
 	}{
@@ -293,13 +294,14 @@ func TestSetupSheepdogLayout(t *testing.T) {
 		},
 		{
 			name: "different file is kept", answer: "y\n", interactive: true,
-			existing: "mine", wantSwitch: 1, wantShown: "panel",
+			existing: `{"id":"root","type":"row","children":[{"id":"mine","type":"block","content":{"mod":"sheepdog"}}]}`, wantSwitch: 1, wantShown: "panel",
 			wantText: []string{"was changed, so setup kept it.", "Switched herdr-app to the Sheepdog layout."},
 		},
 		{
-			name: "a layout we did not write (no marker hash) is kept, even without the panel", answer: "y\n", interactive: true,
-			existing: `{"id":"root","type":"row","children":[{"id":"mine","type":"block"}]}`, wantSwitch: 1, wantShown: "panel",
-			wantText: []string{"was changed, so setup kept it.", "sheepdog setup --layout"},
+			name: "a layout we did not write and without the panel is kept, not switched to", answer: "y\n", interactive: true,
+			existing: `{"id":"root","type":"row","children":[{"id":"mine","type":"block"}]}`,
+			wantText: []string{"has no Sheepdog panel", "did not switch to it", "sheepdog setup --layout"},
+			notText:  []string{"Done. The rest is in the panel.", "Switched herdr-app"},
 		},
 		{
 			name: "our old frozen copy with no marker hash is built again", answer: "y\n", interactive: true,
@@ -427,6 +429,11 @@ func TestSetupSheepdogLayout(t *testing.T) {
 			for _, want := range tc.wantText {
 				if !strings.Contains(out.String(), want) {
 					t.Errorf("output missing %q:\n%s", want, out.String())
+				}
+			}
+			for _, not := range tc.notText {
+				if strings.Contains(out.String(), not) {
+					t.Errorf("output says %q:\n%s", not, out.String())
 				}
 			}
 		})
