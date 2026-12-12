@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -67,5 +68,32 @@ func TestPanelTrackerDisabledByConfig(t *testing.T) {
 	}
 	if s := tr.State(); !s.UpdateAvailable || s.Modified || s.AutoUpdate {
 		t.Fatalf("state: %+v", s)
+	}
+}
+
+// herdr-app updated its window while the daemon runs: the next refresh of the
+// panel state builds our unedited layout again, without a restart.
+func TestPanelTrackerFollowsHerdrAppWindow(t *testing.T) {
+	tr, _ := panelTrackerFixture(t, true)
+	layouts := filepath.Join(tr.home, "layouts")
+	if err := os.MkdirAll(layouts, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	window := func(id string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(layouts, "main.json"), []byte(`{"id":"root","type":"row","children":[{"id":"`+id+`","type":"block"}]}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	window("before")
+	if err := panelsync.WriteLayout(tr.home, nil); err != nil {
+		t.Fatal(err)
+	}
+	rec := &eventRecorder{}
+	tr.log = rec
+	window("after")
+	tr.State()
+	if b, _ := os.ReadFile(filepath.Join(layouts, "sheepdog.json")); !strings.Contains(string(b), "after") || len(rec.types) != 1 || rec.types[0] != "panel.updated" {
+		t.Fatalf("not followed: %s, events %v", b, rec.types)
 	}
 }

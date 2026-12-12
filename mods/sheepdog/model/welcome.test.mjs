@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { phoneCount, setupChoice, setupMessage, showWelcome, spaceArgs, trackSetup } from "./welcome.js";
+import { phoneCount, setupCall, setupChoice, setupMessage, showWelcome, spaceArgs, trackSetup } from "./welcome.js";
 
 const fresh = { voice: { setup_needed: true }, factory: [] };
 
@@ -74,4 +74,10 @@ test("is setting it up: while its new space is there and no project was added", 
   assert.equal(trackSetup(found, ["s1"], 0, 99_000), null);
   assert.equal(trackSetup(found, ["s1", "s2"], 1, 99_000), null);
   assert.equal(trackSetup(null, ["s1"], 0, 0), null);
+});
+
+test("setup runs in a tab, or in a new space when none is open", () => {
+  const argv = ["sheepdog", "setup", "--layout"];
+  assert.deepEqual(setupCall(argv, 2), ["terminal.open", { argv, place: "tab" }]);
+  assert.deepEqual(setupCall(argv, 0), ["space.new", { name: "Sheepdog setup", argv, machine: "" }]);
 });

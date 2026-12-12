@@ -4,6 +4,11 @@ Manage your Herdr agents by voice. This is Herdr's usual window with the Sheepdo
 
 ![Sheepdog](preview.png)
 
+This frozen copy is no longer offered. `sheepdog setup` builds the Sheepdog
+layout on your computer from herdr-app's own window, so it keeps herdr-app's
+current look; sheepdog keeps this file only to recognise it and replace it with
+the built one when it was never edited.
+
 ## What you see
 
 The window starts with herdr-app's own main layout from version 0.1.10: spaces

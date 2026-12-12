@@ -13,7 +13,7 @@ import { View } from "gpui-kit";
 import { ScrollHandle, TextareaState } from "gpui-base";
 import { exists } from "fs/promises";
 import { connect } from "net";
-import { closeOverlay, exec, focused, home, knownAgents, nextCommand, openOverlay, props, run, setShared, shared, spaces, theme, window as appWindow } from "herdr";
+import { closeOverlay, exec, focused, home, knownAgents, layout as shownLayout, nextCommand, openOverlay, props, run, setShared, shared, spaces, theme, window as appWindow } from "herdr";
 import { baseUrl, hostPort } from "./net/config.js";
 import { createHttp } from "./net/http.js";
 import { createLive, POLL_MS } from "./net/live.js";
@@ -21,7 +21,7 @@ import { focusCommand } from "./model/cards.js";
 import { board, boardDue, failureNote, projects, startArgs, stopArgs, timedOut } from "./model/factory.js";
 import { boxAction, fewTasks, FILTER_KEY, openingBox, readFilter } from "./model/graph.js";
 import { DRAFT_KEY, keyMaker, readDraft, restored, serializeDraft, submission } from "./model/composer.js";
-import { DOCKED_WIDTH, layoutMode, needsDock, resolvePanelLayout } from "./model/layout.js";
+import { DOCKED_WIDTH, dockedIn, layoutMode, needsDock, resolvePanelLayout } from "./model/layout.js";
 import { createOutbox, OUTBOX_KEY, PANEL_WINDOW_FRESH_MS, PANEL_WINDOW_KEY, pendingItems } from "./model/outbox.js";
 import { atMemoryLimit, canLoadOlder } from "./model/history.js";
 import { amber } from "./model/palette.js";
@@ -33,13 +33,13 @@ import * as overlay from "./model/overlay-actions.js";
 import { emptySettingsForm, SETTINGS_OPEN_KEY } from "./model/settings.js";
 import { INSTALL_COMMAND, sheepdogProgram, startDaemon } from "./model/host-app.js";
 import { later } from "./model/later.js";
-import { panelUpdateNotice } from "./model/panel-update.js";
+import { layoutNotice, panelUpdateNotice, showsNotice } from "./model/panel-update.js";
 import { openCommand, openSetup } from "./model/setup-link.js";
 import { deriveStatus } from "./model/status.js";
 import { createStore } from "./model/store.js";
 import { layoutEntries } from "./model/timeline.js";
 import { createVoice, voiceControls } from "./model/voice.js";
-import { AGENTS_MS, phoneCount, SETTING_UP_KEY, setupChoice, setupMessage, showWelcome, SKIPPED_KEY, spaceArgs, trackSetup } from "./model/welcome.js";
+import { AGENTS_MS, phoneCount, SETTING_UP_KEY, setupCall, setupChoice, setupMessage, showWelcome, SKIPPED_KEY, spaceArgs, trackSetup } from "./model/welcome.js";
 import { agentOverlay } from "./ui/agent.js";
 import { factoryView } from "./ui/factory.js";
 import { canDraw, graphWindow, scene } from "./ui/graph.js";
@@ -69,6 +69,18 @@ export default class Sheepdog extends View {
     this.platform = () => appWindow()?.platform;
     this.sized = Boolean(this.overlay);
     this.size = this.overlay ? { width: WINDOW.width, height: WINDOW.height } : { width: DOCKED_WIDTH, height: 640 };
+    if (this.overlayRole === "panel" && !p.docked) {
+      // The palette's Sheepdog opens this window; a docked panel on screen
+      // takes the keyboard instead (docs/dev/design/herdr-app.md, section 2).
+      try {
+        if (dockedIn(shownLayout())) {
+          closeOverlay(p.overlay);
+          run("sheepdog.focus");
+        }
+      } catch {
+        // an herdr-app that cannot tell keeps the window
+      }
+    }
     if (this.overlayRole === "panel") {
       try {
         setShared(PANEL_WINDOW_KEY, Date.now());
@@ -595,8 +607,16 @@ export default class Sheepdog extends View {
   runSetup(cx, extra = []) {
     later(cx, async () => {
       const program = await sheepdogProgram({ exists, exec, home: home() });
-      run("terminal.open", { argv: [program, "setup", ...extra], place: "tab" });
+      const argv = [program, "setup", ...extra];
+      run(...setupCall(argv, spaces().length));
     });
+  }
+
+  // The layout notice is said once per herdr-app window (model/panel-update.js).
+  doneNotice(notice, cx, act) {
+    if (act) this.runSetup(cx, notice.args);
+    setShared("sheepdog.layoutSeen", notice.seen);
+    cx.notify();
   }
 
   // Welcome's facts (model/welcome.js), asked while a card that needs them
@@ -993,7 +1013,7 @@ export default class Sheepdog extends View {
       const questionCards = this.answers.cards(snapshot.app);
       const appMode = answersInApp(this.host());
       const questionHeights = questionCards.map((card) => estimateHeight(card.pending, { width: this.size.width, appMode }));
-      const panelNotice = status.phase === "ok" ? panelUpdateNotice(snapshot.app?.panel) : null;
+      const panelNotice = showsNotice(status.phase) ? panelUpdateNotice(snapshot.app?.panel) ?? layoutNotice(snapshot.app?.panel, shared("sheepdog.layoutSeen")) : null;
       const bannerHeights = [];
       if (this.offerDock) bannerHeights.push(150);
       if (panelNotice) bannerHeights.push(120);
@@ -1054,6 +1074,7 @@ export default class Sheepdog extends View {
               ? { ...this.sheet, platform: this.platform(), onClose: closeSheet }
               : this.sheet && { ...this.sheet, onClose: closeSheet },
         onSetup: (_e, cx) => this.runSetup(cx),
+        onNotice: (act) => (_e, cx) => (panelNotice?.seen ? this.doneNotice(panelNotice, cx, act) : this.runSetup(cx)),
         onAddKey: (_e, cx) => this.runSetup(cx, ["--terminal"]),
         welcome: this.welcomeProps(snapshot.app, questionCards),
         onStart: (_e, cx) => this.startDaemon(cx),

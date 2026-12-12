@@ -50,9 +50,13 @@ type Marker struct {
 	// Files maps each file (slash path inside the panel folder) to the
 	// SHA-256 of what was written.
 	Files map[string]string `json:"files"`
-	// Layout is the normalized SHA-256 of layouts/sheepdog.json as written;
+	// Layout is the normalized SHA-256 of layouts/sheepdog.json as written,
+	// "edited" once we changed a file that is the person's (RestoreBlock), or
 	// empty when setup did not write that file.
 	Layout string `json:"layout,omitempty"`
+	// LayoutBase is the normalized SHA-256 of herdr-app's layouts/main.json
+	// that file was built from.
+	LayoutBase string `json:"layout_base,omitempty"`
 	// PreviousLayout is the layout herdr-app showed before setup switched to
 	// sheepdog, restored by uninstall when sheepdog is still shown.
 	PreviousLayout string `json:"previous_layout,omitempty"`
@@ -75,6 +79,11 @@ type State struct {
 	UpdateAvailable bool `json:"update_available"`
 	// AutoUpdate: panel.auto_update is on (set by the daemon).
 	AutoUpdate bool `json:"auto_update"`
+	// Layout: "newer" when herdr-app's window changed but the Sheepdog layout
+	// was edited, so it is not rebuilt; "no_place" when that window has no
+	// row for the panel. LayoutBase names that window, so the panel says it once.
+	Layout     string `json:"layout,omitempty"`
+	LayoutBase string `json:"layout_base,omitempty"`
 }
 
 // Home is herdr-app's home: $HERDR_APP_HOME, else ~/.config/herdr-app.
@@ -155,6 +164,8 @@ type evaluation struct {
 	emb    map[string]file
 	// layoutUnmodified: the layout file exists and structurally matches what setup wrote.
 	layoutUnmodified bool
+	// base: herdr-app's main.json when it changed since the layout was built.
+	base []byte
 }
 
 func evaluate(home string, src Source) (evaluation, error) {
@@ -195,8 +206,20 @@ func evaluate(home string, src Source) (evaluation, error) {
 		ev.state.Modified = !unmodified
 	}
 	if ev.hasMk && ev.marker.Layout != "" && !isSymlink(dir) {
-		if disk, err := os.ReadFile(filepath.Join(home, "layouts", layoutFile)); err == nil {
+		if disk, err := os.ReadFile(layoutPath(home)); err == nil {
 			ev.layoutUnmodified = layoutMatchesMarker(disk, ev.marker.Layout, src.Layout)
+			if base, err := os.ReadFile(mainPath(home)); err == nil && LayoutHash(base) != ev.marker.LayoutBase {
+				_, err := AddBlock(base)
+				switch {
+				case errors.Is(err, ErrNoPlace):
+					ev.state.Layout, ev.state.LayoutBase = "no_place", LayoutHash(base)
+				case err != nil: // read while herdr-app writes it: the next refresh sees it whole
+				case !ev.layoutUnmodified:
+					ev.state.Layout, ev.state.LayoutBase = "newer", LayoutHash(base)
+				default:
+					ev.base = base
+				}
+			}
 		}
 	}
 	return ev, nil
@@ -216,64 +239,22 @@ type Result struct {
 	Updated  bool
 	From, To string
 	Files    int
-	// LayoutUpdated: layouts/sheepdog.json was replaced.
+	// LayoutUpdated: layouts/sheepdog.json was built again from herdr-app's window.
 	LayoutUpdated bool
-	// LayoutSidecar: layouts/sheepdog.json had structural user edits, so the
-	// new shipped layout was written beside it as layouts/sheepdog.json.new.
-	LayoutSidecar bool
 }
 
-// Sync replaces the installed panel and layout with this binary's when
-// setup installed them and they are unchanged. It never creates the panel
-// folder and never touches a file the user changed.
+// Sync replaces the installed panel with this binary's, and rebuilds the
+// layout from herdr-app's window, when setup installed them and they are
+// unchanged. It never creates the panel folder and never touches a file the
+// user changed.
 func Sync(home string, src Source) (Result, error) {
 	ev, err := evaluate(home, src)
 	res := Result{State: ev.state}
 	if err != nil || !ev.state.Installed {
 		return res, err
 	}
-	dir := modDir(home)
-	layoutsDir := filepath.Join(home, "layouts")
-	if ev.hasMk && ev.marker.Layout != "" && !isSymlink(dir) && len(src.Layout) > 0 {
-		wantHash := LayoutHash(src.Layout)
-		disk, diskErr := os.ReadFile(filepath.Join(layoutsDir, layoutFile))
-		if ev.layoutUnmodified {
-			_ = os.Remove(filepath.Join(layoutsDir, layoutSidecarFile))
-			if diskErr == nil && LayoutsEqual(disk, src.Layout) {
-				if ev.marker.Layout != wantHash {
-					ev.marker.Layout = wantHash
-					if !ev.state.UpdateAvailable || ev.state.Modified {
-						if err := writeMarker(dir, ev.marker); err != nil {
-							return res, err
-						}
-					}
-				}
-			} else if wantHash != ev.marker.Layout || diskErr != nil {
-				// The layout first, and its new hash into the marker at once, so a
-				// failure later cannot leave a layout the marker does not know.
-				if err := writeAtomic(layoutsDir, layoutFile, src.Layout); err != nil {
-					return res, fmt.Errorf("replace the layout: %w", err)
-				}
-				ev.marker.Layout = wantHash
-				if err := writeMarker(dir, ev.marker); err != nil {
-					return res, err
-				}
-				res.LayoutUpdated = true
-			}
-		} else if diskErr == nil && !LayoutsEqual(disk, src.Layout) && wantHash != ev.marker.Layout {
-			if existing, err := os.ReadFile(filepath.Join(layoutsDir, layoutSidecarFile)); err != nil || string(existing) != string(src.Layout) {
-				if err := writeAtomic(layoutsDir, layoutSidecarFile, src.Layout); err != nil {
-					return res, fmt.Errorf("write layout sidecar: %w", err)
-				}
-				res.LayoutSidecar = true
-			}
-			ev.marker.Layout = wantHash
-			if !ev.state.UpdateAvailable || ev.state.Modified {
-				if err := writeMarker(dir, ev.marker); err != nil {
-					return res, err
-				}
-			}
-		}
+	if res.LayoutUpdated, err = syncLayout(home, &ev); err != nil {
+		return res, err
 	}
 	if ev.state.UpdateAvailable && !ev.state.Modified {
 		n, err := replacePanel(home, ev, src)
@@ -286,8 +267,31 @@ func Sync(home string, src Source) (Result, error) {
 	return res, nil
 }
 
-func newMarker(src Source, emb map[string]file, layoutHash string) Marker {
-	m := Marker{Version: src.Version, Files: map[string]string{}, Layout: layoutHash}
+// SyncLayout is Sync for the layout only: our unedited layout follows
+// herdr-app's window (rule 3 of section 2). It reports whether it rebuilt it.
+func SyncLayout(home string, src Source) (bool, error) {
+	ev, err := evaluate(home, src)
+	if err != nil {
+		return false, err
+	}
+	return syncLayout(home, &ev)
+}
+
+func syncLayout(home string, ev *evaluation) (bool, error) {
+	if ev.base == nil {
+		return false, nil
+	}
+	if err := writeBuilt(home, ev.base, ev.base, &ev.marker); err != nil {
+		return false, fmt.Errorf("rebuild the layout: %w", err)
+	}
+	return true, nil
+}
+
+// newMarker is prev (the layout, shortcut and answers it remembers) for
+// these files at version.
+func newMarker(prev Marker, version string, emb map[string]file) Marker {
+	m := prev
+	m.Version, m.Files = version, map[string]string{}
 	for rel, f := range emb {
 		m.Files[rel] = f.hash
 	}
@@ -382,10 +386,7 @@ func buildStage(home, dir string, emb map[string]file, prev Marker, hasPrev bool
 // failure leaves the old folder in place.
 func replacePanel(home string, ev evaluation, src Source) (int, error) {
 	dir := modDir(home)
-	mk := newMarker(src, ev.emb, ev.marker.Layout)
-	mk.PreviousLayout = ev.marker.PreviousLayout
-	mk.Keybinding = ev.marker.Keybinding
-	mk.KeyDeclined = ev.marker.KeyDeclined
+	mk := newMarker(ev.marker, src.Version, ev.emb)
 	stage, err := buildStage(home, dir, ev.emb, ev.marker, ev.hasMk, &mk)
 	if err != nil {
 		return 0, err
@@ -434,13 +435,8 @@ func Record(home string, src Source) error {
 	if existing, err := ReadMarker(dir); err == nil {
 		prev = existing
 	}
-	m := Marker{
-		Version:        src.Version,
-		Files:          map[string]string{},
-		PreviousLayout: prev.PreviousLayout,
-		Keybinding:     prev.Keybinding,
-		KeyDeclined:    prev.KeyDeclined,
-	}
+	m := prev
+	m.Version, m.Files, m.Layout, m.LayoutBase = src.Version, map[string]string{}, "", ""
 	rels := make([]string, 0, len(emb))
 	for rel := range emb {
 		rels = append(rels, rel)
@@ -451,8 +447,12 @@ func Record(home string, src Source) error {
 			m.Files[rel] = h
 		}
 	}
-	if got, err := os.ReadFile(filepath.Join(home, "layouts", layoutFile)); err == nil && len(src.Layout) > 0 && LayoutsEqual(got, src.Layout) {
-		m.Layout = LayoutHash(src.Layout)
+	if got, err := os.ReadFile(layoutPath(home)); err == nil {
+		if prev.Layout != "" {
+			m.Layout, m.LayoutBase = prev.Layout, prev.LayoutBase // what we wrote, even if edited since
+		} else if len(src.Layout) > 0 && LayoutsEqual(got, src.Layout) {
+			m.Layout = LayoutHash(src.Layout) // our old shipped copy
+		}
 	}
 	if len(m.Files) != len(emb) {
 		// Not what this binary ships: no claim that it is ours.
