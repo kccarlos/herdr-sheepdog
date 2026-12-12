@@ -131,7 +131,7 @@ switch from herdr-app's main layout it has herdr-app copy it first, which keeps 
 it has herdr-app's current look. If you say no, or keep your own layout, choose **Sheepdog** in herdr-app's
 command palette (herdr-app 0.1.18 or newer) to open the panel as a window; when the
 panel is docked on screen (not as the narrow rail) it takes the keyboard instead. The panel is
-tested on herdr-app 0.1.12 and newer.
+checked on herdr-app 0.1.21; 0.1.12 cannot load it (its `gpui-base` has no `ScrollHandle`).
 
 When herdr-app is running and shows the panel, setup ends with "Done. The rest
 is in the panel." and opens no browser; it prints the setup page's address for

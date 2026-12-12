@@ -71,6 +71,13 @@ func TestBlockEditsKeepTheText(t *testing.T) {
 	if !ok || string(back) != mine {
 		t.Fatalf("removed:\n%s", back)
 	}
+	// Before work-body's margin, with a blank line the person left there.
+	margin := "{\"id\": \"root\", \"type\": \"row\", \"children\": [\n  {\"id\": \"work-body\", \"type\": \"row\", \"children\": [\n    {\"id\": \"sheet\"},\n\n    {\"id\": \"sheet-right-margin\"}\n  ]}\n]}\n"
+	if added, err := AddBlock([]byte(margin)); err != nil || ids(t, added, "work-body") != "sheet,sheepdog,sheet-right-margin" {
+		t.Fatalf("added before the margin: %v\n%s", err, added)
+	} else if back, _ := RemoveBlock(added); string(back) != margin {
+		t.Fatalf("removed before the margin:\n%s", back)
+	}
 }
 
 // The layout files a person can have, what the daemon does when herdr-app's

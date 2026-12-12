@@ -171,10 +171,10 @@ func RemoveBlock(layout []byte) ([]byte, bool) {
 	}
 	i := slices.Index(parent.kids, hit)
 	from, to := hit.start, hit.end
-	if i > 0 {
+	if i+1 < len(parent.kids) {
+		to = parent.kids[i+1].start // what AddBlock wrote before a margin
+	} else if i > 0 {
 		from = parent.kids[i-1].end
-	} else if len(parent.kids) > 1 {
-		to = parent.kids[1].start
 	}
 	return splice(layout, from, to, ""), true
 }
