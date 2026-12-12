@@ -30,6 +30,8 @@ const STATE = new Set([
   // other event.
   "herdr.transition", "agent.attention", "space.muted", "pending.promoted",
   "brain.account_problem", "web.account_problem",
+  // A factory project changed: its head in /api/state follows.
+  "factory.changed",
 ]);
 
 export function eventEffect(type) {
