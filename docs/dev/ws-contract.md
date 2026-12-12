@@ -793,7 +793,9 @@ https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<name>&k=<pin>&e=<code
 Only this computer gets one (loopback only):
 
 - `GET /api/pair` answers `{"link":"…","expires":"…","addresses":[{"url":"https://…","kind":"tailscale"|"lan"|"advertised"}]}`,
-  or `{"addresses":[],"error":"…"}` when there is no reachable address.
+  or `{"addresses":[],"error":"…"}` when there is no reachable address, with
+  `"phone_access_off":true` when the daemon listens on loopback only
+  (`POST /api/setup/phone {"enable":true}` turns phone access on and restarts it).
   Reading it again returns the same code until it expires or is used;
   `?new=1` makes a new one, which invalidates the old one.
 - `GET /api/pair/qr.svg` is the current code as SVG (`?new=1` as above).
@@ -1908,6 +1910,12 @@ the single source of truth for factory JSON shapes.
   `GET /api/factory/asks`, and `POST /api/factory/asks/{id}/answer` (refuses
   ticketless loopback with `403 proof_required` and mints an in-process
   `AnswerProof` for paired devices).
+- `GET /api/factory/agents` (`accessDevice`, read only) lists the agent
+  programs the factory can launch (`claude`, `codex`, `agy`) as
+  `{"agents":[{"cli","name","known","installed","signed_in","prompt_flag","install"}]}`,
+  probed in herdr-core's shell and cached with the launches' probes for 2
+  minutes. `known: false` means no probe could tell yet (it is asked again next
+  time), not "not installed". The herdr-app panel's Welcome opens only an installed one.
 - To tell a project, `POST /api/factory/projects/{id}/say` takes
   `{"text":"…"}` and returns `{"ok":true}` when it queues an instruction,
   including while stopped. It requires a paired-device identity and returns

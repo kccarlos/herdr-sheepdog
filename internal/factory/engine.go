@@ -112,6 +112,7 @@ type Engine struct {
 	planReady         sync.Map                        // project id -> J16's last "a plan reviewer resolves" answer, for the view's words only
 	onInvariant       func([]flow.InvariantViolation) // test hook; nil in production
 	changes           ChangeStream                    // Ask/Answer/Say subscribers
+	setupMu           sync.Mutex                      // one SetupAgents probe at a time, apart from mu
 }
 
 func (e *Engine) now() time.Time {

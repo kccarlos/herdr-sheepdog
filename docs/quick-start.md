@@ -63,6 +63,9 @@ brew install --cask kccarlos/tap/sheepdog-app
 The installer downloads the latest release, verifies its sha256, puts
 `sheepdog` in `~/.local/bin`, and offers to run `sheepdog setup` (which
 installs the panel and offers to switch herdr-app to the Sheepdog layout).
+With the panel shown, setup ends with "The rest is in the panel" and opens no
+browser: the panel's Welcome sets up a factory with a coding agent, adds a
+voice key and pairs a phone ([desktop.md](desktop.md#welcome)).
 Sheepdog.app provides the microphone, speaker, notifications and global
 shortcut on the Mac. Keep the conversation in herdr-app's sidebar and use
 Sheepdog.app for voice: [Sheepdog on your Mac](desktop.md).
