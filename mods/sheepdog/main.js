@@ -13,7 +13,8 @@ import { View } from "gpui-kit";
 import { InputState, TextareaState } from "gpui-base";
 import { exists } from "fs/promises";
 import { connect } from "net";
-import { closeOverlay, exec, focused, home, knownAgents, layout as shownLayout, nextCommand, openOverlay, panes, props, run, setShared, shared, spaces, theme, window as appWindow } from "herdr";
+import { closeOverlay, exec, focused, home, knownAgents, layout as shownLayout, nextCommand, notify, openOverlay, panes, props, run, setShared, shared, spaces, theme, window as appWindow } from "herdr";
+import * as herdr from "herdr"; // setBadge: herdr-app 0.1.16 and newer
 import { baseUrl, hostPort } from "./net/config.js";
 import { createHttp } from "./net/http.js";
 import { createLive, POLL_MS } from "./net/live.js";
@@ -32,7 +33,9 @@ import { keyAction, leaveCommand } from "./model/keys.js";
 import { liveSuggestions } from "./model/replies.js";
 import * as overlay from "./model/overlay-actions.js";
 import { emptySettingsForm, SETTINGS_OPEN_KEY } from "./model/settings.js";
-import { INSTALL_COMMAND, sheepdogProgram, startDaemon } from "./model/host-app.js";
+import { badgeStep, badgeText, COPIES_KEY, logView, taskPage, TOAST_KEY, toastPlan } from "./model/task.js";
+import { sameValue } from "./model/equal.js";
+import { INSTALL_COMMAND, palettePopupOf, sheepdogProgram, startDaemon } from "./model/host-app.js";
 import { later } from "./model/later.js";
 import { layoutNotice, panelUpdateNotice, showsNotice } from "./model/panel-update.js";
 import { openCommand } from "./model/setup-link.js";
@@ -50,6 +53,7 @@ import { projsetWindow } from "./ui/projset.js";
 import { panelView, WINDOW } from "./ui/panel.js";
 import { resetOverlay } from "./ui/reset.js";
 import { settingsOverlay } from "./ui/settings.js";
+import { historyWindow } from "./ui/task.js";
 import { railView } from "./ui/rail.js";
 
 
@@ -75,6 +79,7 @@ export default class Sheepdog extends View {
     // details, New conversation and the header menu are separate overlays.
     this.overlay = p.overlay;
     this.overlayRole = typeof p.role === "string" ? p.role : p.overlay ? "panel" : "block";
+    this.palettePopup = palettePopupOf(this.overlayRole, p);
     const panelCopy = this.overlayRole === "block" || this.overlayRole === "panel";
     this.offerDock = panelCopy && needsDock({ overlay: p.overlay, docked: p.docked });
     this.dockNote = null;
@@ -111,6 +116,7 @@ export default class Sheepdog extends View {
     const http = (this.http = createHttp({ fetch, base }));
     if (panelCopy) {
       this.store = createStore({ http, conversation: true });
+      this.copyId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; // for the badge (model/task.js badgeStep)
       this.initPanel(http, cx);
       this.initLive(cx, base);
       this.initWelcome();
@@ -118,6 +124,8 @@ export default class Sheepdog extends View {
       cx.timer.every(250, (cx) => {
         this.pageBack(cx);
         this.loadBoard(cx);
+        this.loadTaskLog(cx);
+        this.alerts();
         // What has stayed long enough (a note, a settled card) goes.
         this.outbox.prune();
         this.answers.prune(this.store.getState().app);
@@ -130,6 +138,7 @@ export default class Sheepdog extends View {
     else if (this.overlayRole === "agent") this.initAgent(p.agent, cx);
     else if (this.overlayRole === "reset") this.initReset();
     else if (this.overlayRole === "graph") this.initGraph(p, cx);
+    else if (this.overlayRole === "history") this.initHistory(p, cx);
     else if (this.overlayRole === "projset") this.initProjset(p, cx);
     if (!panelCopy && this.overlayRole !== "menu") {
       this.overlayFocus = cx.focus_handle();
@@ -263,7 +272,7 @@ export default class Sheepdog extends View {
     this.focusNote = null;
     // The Factory tab: the open project, its tasks, and what is open on its board.
     this.tab = "conversation";
-    this.fac = { id: null, data: null, folds: {}, panel: null, note: null, busy: {} };
+    this.fac = { id: null, data: null, folds: {}, panel: null, note: null, busy: {}, task: null, log: null };
     this.goal = TextareaState.new({ placeholder: "What should it build now?", rows: 2 });
     const newKey = keyMaker();
     const refresh = () => this.store.refresh();
@@ -479,6 +488,8 @@ export default class Sheepdog extends View {
       }
     }
     this.live?.stop();
+    // The badge does not outlive the last copy of the panel (model/task.js badgeStep).
+    if (this.store) this.applyBadge(badgeStep({ copies: shared(COPIES_KEY), self: this.copyId, now: Date.now(), closing: true }));
     // A held hold-to-talk must not leave the microphone open.
     this.voice?.pttUp();
     this.composer?.release();
@@ -507,12 +518,20 @@ export default class Sheepdog extends View {
     closeOverlay(props().overlay);
   }
 
+  // The palette's panel is herdr-app's mod.open popup, drawn above every
+  // window: once a window opens from it (or from its menu), it goes, so the
+  // window shows (as Project settings does, PR 10).
+  openWindow(spec) {
+    openOverlay(spec);
+    if (this.palettePopup) closeOverlay(this.palettePopup);
+  }
+
   openHeaderMenu() {
     openOverlay({
       mod: "sheepdog",
       kind: "popup",
       width: 240,
-      props: this.overlayProps({ role: "menu" }),
+      props: this.overlayProps({ role: "menu", popup: this.palettePopup }),
     });
   }
 
@@ -524,7 +543,7 @@ export default class Sheepdog extends View {
   // Settings, pairing or New conversation, over the layout.
   openRole(role) {
     if (role === "reset") {
-      openOverlay({
+      this.openWindow({
         mod: "sheepdog",
         kind: "dialog",
         width: 400,
@@ -532,7 +551,7 @@ export default class Sheepdog extends View {
       });
     } else {
       const size = role === "settings" ? { width: 540, height: 700 } : { width: 410, height: 650 };
-      openOverlay({
+      this.openWindow({
         mod: "sheepdog",
         kind: "window",
         key: `sheepdog-${role}`,
@@ -543,7 +562,7 @@ export default class Sheepdog extends View {
   }
 
   openAgentDetails(name) {
-    openOverlay({
+    this.openWindow({
       mod: "sheepdog",
       kind: "window",
       key: "sheepdog-agent-details",
@@ -1016,6 +1035,66 @@ export default class Sheepdog extends View {
     });
   }
 
+  // The open task's own log, asked as the board is (model/factory.js boardDue).
+  loadTaskLog(cx) {
+    const { item } = this.tab === "factory" ? this.openProject() : {};
+    const ref = this.fac.task;
+    const key = `${item?.id}/${ref}`;
+    const app = this.store.getState().app;
+    if (!item || !ref || this.fac.logLoading || appWindow()?.visible === false || !boardDue(this.fac.log, key, app, Date.now())) return;
+    this.fac.logLoading = true;
+    cx.spawn(async (acx) => {
+      const last = this.fac.log?.id === key ? this.fac.log.view : null;
+      const view = await this.http.log(item.id, { task: ref }).then((b) => logView(b, { forTask: true }), (e) => logView(null, { error: e.message, last }));
+      Object.assign(this.fac, { log: { id: key, view, at: Date.now(), app }, logLoading: false });
+      if (!sameValue(view, last)) acx.notify();
+    });
+  }
+
+  // History: its own window, read every 3 s while herdr-app is shown. A project that is gone closes it.
+  initHistory(p, cx) {
+    this.hw = { id: p.project, name: p.name || p.project, observations: false, view: null };
+    this.loadHistory(cx);
+    cx.timer.every(3000, (cx) => this.loadHistory(cx));
+  }
+
+  // `now` (Show routine checks) reads at once, even with a read in flight; only the newest read is shown.
+  loadHistory(cx, now = false) {
+    const hw = this.hw;
+    if ((hw.loading && !now) || appWindow()?.visible === false) return;
+    const seq = (hw.seq = (hw.seq ?? 0) + 1);
+    const observations = hw.observations;
+    hw.loading = true;
+    cx.spawn(async (acx) => {
+      const view = await this.http.log(hw.id, { observations }).then((b) => logView(b, { observations }), (e) => (e.status === 404 ? null : logView(null, { error: e.message, last: hw.view })));
+      if (seq !== hw.seq) return;
+      hw.loading = false;
+      if (!view) return this.closeOverlaySelf();
+      if (sameValue(view, hw.view)) return;
+      hw.view = view;
+      acx.notify();
+    });
+  }
+
+  // The Dock badge (open questions) and one toast per new factory question,
+  // however many copies of the panel run (model/task.js toastPlan).
+  alerts() {
+    const app = this.store.getState().app;
+    if (!app) return;
+    this.applyBadge(badgeStep({ count: badgeText(app), shown: this.shownBadge, copies: shared(COPIES_KEY), self: this.copyId, now: Date.now() }));
+    // Read, plan and write with no await between (why copies cannot race: model/task.js toastPlan).
+    const { toasts, seen, save } = toastPlan(app, shared(TOAST_KEY));
+    if (save) setShared(TOAST_KEY, seen);
+    for (const n of toasts) notify({ title: n.title, body: n.body, level: "warning", action: { name: "sheepdog.focus" } });
+  }
+
+  // Applies a badgeStep: setBadge is herdr-app 0.1.16 or later.
+  applyBadge({ set, copies }) {
+    if (copies) setShared(COPIES_KEY, copies);
+    if (set === null || typeof herdr.setBadge !== "function") return;
+    herdr.setBadge((this.shownBadge = set));
+  }
+
   boardRows(b = this.fac.data?.board) {
     return b ? [...b.groups.flatMap((g) => g.rows), ...b.notStarted, ...b.done] : [];
   }
@@ -1027,6 +1106,9 @@ export default class Sheepdog extends View {
       Object.assign(this.fac, patch);
       cx.notify();
     };
+    // The open task's page, from the board's own row (a task gone from the board shows the board).
+    const row = item && this.fac.task ? this.boardRows().find((r) => r.ref === this.fac.task) : null;
+    const page = row ? taskPage(row.task, item.head.state, Date.now()) : null;
     const focus = (pane_id, cx) => {
       const c = focusCommand({ pane_id });
       try {
@@ -1047,7 +1129,7 @@ export default class Sheepdog extends View {
       busy: this.fac.busy[item?.id] ?? null,
       goalState: this.goal,
       onOpen: (id, cx) => {
-        Object.assign(this.fac, { id, panel: null });
+        Object.assign(this.fac, { id, panel: null, task: null });
         this.goal.set_value("");
         const it = items.find((i) => i.id === id);
         if (it?.pane) focus(it.pane, cx);
@@ -1055,17 +1137,15 @@ export default class Sheepdog extends View {
       },
       onBack: (e, cx) => {
         this.goal.set_value("");
-        set({ id: "", panel: null })(e, cx);
+        set({ id: "", panel: null, task: null })(e, cx);
       },
       onShow: (_e, cx) => focus(item.pane, cx),
       // Graph, with two tasks or more and a herdr-app that can draw lines (ui/graph.js).
-      onGraph: canDraw() && !fewTasks(this.boardRows()) ? () => openOverlay({ mod: "sheepdog", kind: "window", key: "sheepdog-graph", width: 920, height: 620, props: this.overlayProps({ role: "graph", project: item.id, name: item.name }) }) : null,
-      onSettings: () => {
-        openOverlay({ mod: "sheepdog", kind: "window", key: `sheepdog-settings-${item.id}`, width: 560, height: 680, props: this.overlayProps({ role: "projset", project: item.id, name: item.name, folder: item.head.folder || "", answerMode: answersInApp(this.host()) }) });
-        // The palette's panel is a popup (mod.open), drawn above every window: it goes, so the new window shows.
-        if (props().overlay === "mod-sheepdog") this.closeOverlaySelf();
-      },
-      onTask: (r, cx) => focus(r.terminal, cx),
+      onGraph: canDraw() && !fewTasks(this.boardRows()) ? () => this.openWindow({ mod: "sheepdog", kind: "window", key: "sheepdog-graph", width: 920, height: 620, props: this.overlayProps({ role: "graph", project: item.id, name: item.name }) }) : null,
+      onHistory: () => this.openWindow({ mod: "sheepdog", kind: "window", key: `sheepdog-history-${item.id}`, width: 620, height: 640, props: this.overlayProps({ role: "history", project: item.id, name: item.name }) }),
+      onSettings: () => this.openWindow({ mod: "sheepdog", kind: "window", key: `sheepdog-settings-${item.id}`, width: 560, height: 680, props: this.overlayProps({ role: "projset", project: item.id, name: item.name, folder: item.head.folder || "", answerMode: answersInApp(this.host()) }) }),
+      task: page && { page, log: this.fac.log?.id === `${item.id}/${page.ref}` ? this.fac.log.view : null, onBack: set({ task: null }), onShow: page.terminal ? (_e, cx) => focus(page.terminal, cx) : null },
+      onTask: (r, cx) => set({ task: r.ref })(null, cx),
       onRetry: set({ data: null }),
       onFold: (id, cx) => {
         const b = this.fac.data?.board;
@@ -1106,6 +1186,16 @@ export default class Sheepdog extends View {
     }
     if (this.overlayRole === "graph") {
       return graphWindow(t, this.graphProps()).track_focus(this.overlayFocus).on_key_down((event, cx) => {
+        if (event.key === "escape") this.closeOverlaySelf();
+      });
+    }
+    if (this.overlayRole === "history") {
+      const onRoutine = (_e, cx) => {
+        Object.assign(this.hw, { observations: !this.hw.observations, view: null });
+        this.loadHistory(cx, true);
+        cx.notify();
+      };
+      return historyWindow(t, { ...this.hw, onRoutine }).track_focus(this.overlayFocus).on_key_down((event) => {
         if (event.key === "escape") this.closeOverlaySelf();
       });
     }

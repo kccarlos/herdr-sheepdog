@@ -117,6 +117,8 @@ export function createHttp({ fetch, base }) {
     setupChecks: () => requestJson("/api/setup/checks"),
     // A factory project's tasks, as the phone's board reads them.
     graph: (id) => requestJson(`/api/factory/projects/${encodeURIComponent(id)}/graph`),
+    // Its log, oldest first (the newest 100 lines; one task's, routine checks too).
+    log: (id, { task, observations } = {}) => requestJson(`/api/factory/projects/${encodeURIComponent(id)}/log`, { query: { n: 100, task, observations: observations ? 1 : "" } }),
     // A typed line for the orchestrator: { reply, turn_id, acted }. It lasts
     // as long as the orchestrator's turn; a retry with the same `key` replays
     // the reply instead of running the turn again.

@@ -50,7 +50,10 @@ The Sheepdog block in herdr-app's sidebar contains:
   shows its coordinator's terminal and its board: the goal, **Stop** (after you
   confirm), **Resume**, which starts it again with the same goal, **New goal**
   and the tasks by stage. **Graph** (two tasks or more; herdr-app 0.1.21 or later, which can draw its lines) opens the task graph as on
-  the phone: Not done, Working or All, **Fit**, and a task's worker on a click.
+  the phone: Not done, Working or All, **Fit**, and a task's worker on a click. Pressing a task opens its page, as on the phone:
+  its stage, steps, last decision and when, brief and log, with **Show the worker** while it has a terminal. **History** opens the
+  project's log (newest first, **Show routine checks**). A new factory question also puts a herdr-app notice up once, and
+  herdr-app's Dock icon counts the open questions (herdr-app 0.1.16 or later).
   **Project settings** opens the project's settings and models as on the
   phone. A change is proposed, not saved: Sheepdog asks "Save …?" as a question,
   and the row keeps its old value, with the new one shown as proposed, until you

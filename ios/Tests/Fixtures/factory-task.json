@@ -1,0 +1,376 @@
+{
+  "about": "The task page's words, shared by the phone (FactoryTaskDetail, ios/Tests/SheepdogKitTests/FactoryTaskFixtureTests.swift) and the herdr-app panel (mods/sheepdog/model/task.js, task.test.mjs). A null in expect means the line is left out; last.at is the decision's time, which each side words its own way.",
+  "cases": [
+    {
+      "name": "a working task while the project runs",
+      "state": "running",
+      "now": "2026-11-25T11:32:00Z",
+      "task": {
+        "ref": "T8",
+        "title": "feat: tags",
+        "brief": "Tags on a note, and a tag filter on the notes page.",
+        "stage": "working",
+        "why_waiting": "Worker is working",
+        "after": [
+          "T6"
+        ],
+        "dependents": [
+          "T11"
+        ],
+        "layer": 1,
+        "rounds": 2,
+        "model": "gpt-6.2-sol",
+        "terminal": "w-8",
+        "run_role": "worker",
+        "run_cli": "codex",
+        "run_started_at": "2026-11-25T11:01:00Z",
+        "last_actor_decision": {
+          "at": "2026-11-25T11:05:00Z",
+          "by": "coordinator",
+          "decision": "sent back",
+          "why": "the tag index must be case-insensitive"
+        },
+        "steps": [
+          {
+            "name": "planned",
+            "state": "done"
+          },
+          {
+            "name": "implementing",
+            "state": "now",
+            "text": "sent back from review round 1; 1 round done"
+          },
+          {
+            "name": "review",
+            "state": "todo",
+            "text": "needs 2 passing, at most 5"
+          },
+          {
+            "name": "CI",
+            "state": "skipped",
+            "text": "skipped by your override"
+          },
+          {
+            "name": "merged",
+            "state": "todo"
+          }
+        ]
+      },
+      "expect": {
+        "stage": "working",
+        "after": "after T6",
+        "rounds": "2 review rounds",
+        "run": "worker · codex · gpt-6.2-sol · 31 min",
+        "brief": "Tags on a note, and a tag filter on the notes page.",
+        "steps": [
+          [
+            "planned",
+            "done"
+          ],
+          [
+            "implementing",
+            "now"
+          ],
+          [
+            "review",
+            "to come"
+          ],
+          [
+            "CI",
+            "skipped"
+          ],
+          [
+            "merged",
+            "to come"
+          ]
+        ],
+        "last": {
+          "actor": "coordinator",
+          "decision": "sent back",
+          "why": "Why: the tag index must be case-insensitive",
+          "at": "2026-11-25T11:05:00Z"
+        }
+      }
+    },
+    {
+      "name": "no run line once the project stopped",
+      "state": "stopped",
+      "now": "2026-11-25T11:32:00Z",
+      "task": {
+        "ref": "T8",
+        "title": "feat: tags",
+        "brief": "Tags on a note, and a tag filter on the notes page.",
+        "stage": "working",
+        "why_waiting": "Worker is working",
+        "after": [
+          "T6"
+        ],
+        "dependents": [
+          "T11"
+        ],
+        "layer": 1,
+        "rounds": 2,
+        "model": "gpt-6.2-sol",
+        "terminal": "w-8",
+        "run_role": "worker",
+        "run_cli": "codex",
+        "run_started_at": "2026-11-25T11:01:00Z",
+        "last_actor_decision": {
+          "at": "2026-11-25T11:05:00Z",
+          "by": "coordinator",
+          "decision": "sent back",
+          "why": "the tag index must be case-insensitive"
+        },
+        "steps": [
+          {
+            "name": "planned",
+            "state": "done"
+          },
+          {
+            "name": "implementing",
+            "state": "now",
+            "text": "sent back from review round 1; 1 round done"
+          },
+          {
+            "name": "review",
+            "state": "todo",
+            "text": "needs 2 passing, at most 5"
+          },
+          {
+            "name": "CI",
+            "state": "skipped",
+            "text": "skipped by your override"
+          },
+          {
+            "name": "merged",
+            "state": "todo"
+          }
+        ]
+      },
+      "expect": {
+        "stage": "working",
+        "after": "after T6",
+        "rounds": "2 review rounds",
+        "run": null,
+        "brief": "Tags on a note, and a tag filter on the notes page.",
+        "steps": [
+          [
+            "planned",
+            "done"
+          ],
+          [
+            "implementing",
+            "now"
+          ],
+          [
+            "review",
+            "to come"
+          ],
+          [
+            "CI",
+            "skipped"
+          ],
+          [
+            "merged",
+            "to come"
+          ]
+        ],
+        "last": {
+          "actor": "coordinator",
+          "decision": "sent back",
+          "why": "Why: the tag index must be case-insensitive",
+          "at": "2026-11-25T11:05:00Z"
+        }
+      }
+    },
+    {
+      "name": "a dropped task the owner decided, one round, the decision without a time",
+      "state": "finished",
+      "now": "2026-11-25T11:32:00Z",
+      "task": {
+        "after": [],
+        "dependents": [],
+        "layer": 0,
+        "rounds": 1,
+        "steps": [
+          {
+            "name": "planned",
+            "state": "done"
+          },
+          {
+            "name": "dropped",
+            "state": "ended",
+            "text": "ended without merging"
+          }
+        ],
+        "ref": "T9",
+        "title": "feat: export to PDF",
+        "stage": "done",
+        "last_actor_decision": {
+          "by": "owner",
+          "decision": "answered ask-1"
+        }
+      },
+      "expect": {
+        "stage": "done",
+        "after": null,
+        "rounds": "1 review round",
+        "run": null,
+        "brief": null,
+        "steps": [
+          [
+            "planned",
+            "done"
+          ],
+          [
+            "dropped",
+            "ended"
+          ]
+        ],
+        "last": {
+          "actor": "you",
+          "decision": "answered ask-1",
+          "why": null,
+          "at": null
+        }
+      }
+    },
+    {
+      "name": "nothing yet: no steps, a blank brief, no decision",
+      "state": "running",
+      "now": "2026-11-25T11:32:00Z",
+      "task": {
+        "after": [
+          "T7",
+          "T8"
+        ],
+        "dependents": [],
+        "layer": 2,
+        "rounds": 0,
+        "steps": [],
+        "ref": "T11",
+        "title": "feat: sync",
+        "brief": "  \n ",
+        "stage": "waiting_on_dep"
+      },
+      "expect": {
+        "stage": "waiting on others",
+        "after": "after T7, T8",
+        "rounds": null,
+        "run": null,
+        "brief": null,
+        "steps": [],
+        "last": null
+      }
+    },
+    {
+      "name": "a run under a minute, role only",
+      "state": "running",
+      "now": "2026-11-25T11:32:00Z",
+      "task": {
+        "after": [],
+        "dependents": [],
+        "layer": 0,
+        "rounds": 0,
+        "steps": [],
+        "ref": "T3",
+        "title": "fix: menu",
+        "stage": "ci",
+        "run_role": "reviewer",
+        "run_started_at": "2026-11-25T11:31:30Z"
+      },
+      "expect": {
+        "stage": "waiting on CI",
+        "after": null,
+        "rounds": null,
+        "run": "reviewer · just now",
+        "brief": null,
+        "steps": [],
+        "last": null
+      }
+    },
+    {
+      "name": "a run of exactly two hours, start time only",
+      "state": "running",
+      "now": "2026-11-25T11:32:00Z",
+      "task": {
+        "after": [],
+        "dependents": [],
+        "layer": 0,
+        "rounds": 0,
+        "steps": [],
+        "ref": "T4",
+        "title": "feat: share",
+        "stage": "owner_gate",
+        "run_started_at": "2026-11-25T09:32:00Z"
+      },
+      "expect": {
+        "stage": "needs your approval",
+        "after": null,
+        "rounds": null,
+        "run": "2 h",
+        "brief": null,
+        "steps": [],
+        "last": null
+      }
+    },
+    {
+      "name": "a run of more than two days, and a stage the phone does not name",
+      "state": "running",
+      "now": "2026-11-25T11:32:00Z",
+      "task": {
+        "after": [],
+        "dependents": [],
+        "layer": 0,
+        "rounds": 0,
+        "steps": [],
+        "ref": "T5",
+        "title": "feat: import",
+        "stage": "needs_rebase",
+        "run_cli": "claude",
+        "model": "opus",
+        "run_started_at": "2026-11-23T09:00:00Z",
+        "last_actor_decision": {
+          "at": "2026-11-25T11:04:00Z",
+          "by": "engine",
+          "decision": "  "
+        }
+      },
+      "expect": {
+        "stage": "needs rebase",
+        "after": null,
+        "rounds": null,
+        "run": "claude · opus · 2 days",
+        "brief": null,
+        "steps": [],
+        "last": null
+      }
+    },
+    {
+      "name": "a run of an hour and a quarter",
+      "state": "running",
+      "now": "2026-11-25T11:32:00Z",
+      "task": {
+        "after": [],
+        "dependents": [],
+        "layer": 0,
+        "rounds": 0,
+        "steps": [],
+        "ref": "T6",
+        "title": "feat: tags index",
+        "stage": "working",
+        "run_role": "worker",
+        "run_started_at": "2026-11-25T10:17:00Z"
+      },
+      "expect": {
+        "stage": "working",
+        "after": null,
+        "rounds": null,
+        "run": "worker · 1 h 15 min",
+        "brief": null,
+        "steps": [],
+        "last": null
+      }
+    }
+  ]
+}

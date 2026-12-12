@@ -6,6 +6,7 @@ import { div } from "gpui-kit";
 import { h_flex, Textarea, v_flex } from "gpui-base";
 import { actions, barNote, countsLine, statusLine } from "../model/factory.js";
 import { button, command, dot, stopDrag } from "./widgets.js";
+import { taskView } from "./task.js";
 import { needsLine, newProjectCard } from "./welcome.js";
 
 // The board's dots: amber when the project needs you, blue running, gray stopped, green finished.
@@ -67,7 +68,7 @@ function projectList(t, items, setup) {
 function taskRows(t, rows, onTask) {
   return rows.map((r) =>
     v_flex().id(`task-${r.ref}`).px(12).py(4)
-      .when(Boolean(r.terminal), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_mouse_down("left", stopDrag).on_click((_e, cx) => onTask(r, cx)))
+      .cursor_pointer().hover((s) => s.bg(t.hover)).on_mouse_down("left", stopDrag).on_click((_e, cx) => onTask(r, cx))
       .child(h_flex().gap(6).child(div().text_size(11.5).text_color(t.dim).child(r.ref)).child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(r.title)))
       .child(div().text_size(11.5).text_color(t.muted).child(r.reason)));
 }
@@ -108,6 +109,7 @@ function projectBoard(t, f) {
   const buttons = h_flex().gap(6).flex_wrap()
     .when(Boolean(f.onGraph), (el) => el.child(button(t, "graph", "Graph", f.onGraph)))
     .child(button(t, "project-settings", "Project settings", f.onSettings))
+    .child(button(t, "history", "History", f.onHistory))
     .when(Boolean(item.pane), (el) => el.child(button(t, "show-coordinator", "Show the coordinator", f.onShow)))
     .when(can.resume, (el) => el.child(button(t, "resume", f.busy === "resume" ? "Resuming…" : "Resume", f.onResume, true)))
     .when(can.goal, (el) => el.child(button(t, "new-goal", f.busy === "goal" ? "Starting…" : state === "finished" ? "Reopen with a new goal" : "New goal", f.onGoal)))
@@ -138,6 +140,6 @@ function projectBoard(t, f) {
 
 // `f`: { items, item (the open project or null), onOpen, and the board's state and handlers }.
 export function factoryView(t, f) {
-  const body = f.item ? projectBoard(t, f) : projectList(t, Object.assign([...f.items], { onOpen: f.onOpen }), f.setup);
+  const body = f.task ? taskView(t, f.task) : f.item ? projectBoard(t, f) : projectList(t, Object.assign([...f.items], { onOpen: f.onOpen }), f.setup);
   return v_flex().id("factory").flex_1().min_h(0).w_full().px(12).pb(12).overflow_y_scroll().child(body);
 }
