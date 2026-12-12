@@ -18,6 +18,7 @@ import { baseUrl, hostPort } from "./net/config.js";
 import { createHttp } from "./net/http.js";
 import { createLive, POLL_MS } from "./net/live.js";
 import { focusCommand } from "./model/cards.js";
+import { board, projects, startArgs, stopArgs } from "./model/factory.js";
 import { DRAFT_KEY, keyMaker, readDraft, restored, serializeDraft, submission } from "./model/composer.js";
 import { DOCKED_WIDTH, layoutMode, needsDock, resolvePanelLayout } from "./model/layout.js";
 import { createOutbox, OUTBOX_KEY, PANEL_WINDOW_FRESH_MS, PANEL_WINDOW_KEY, pendingItems } from "./model/outbox.js";
@@ -38,6 +39,7 @@ import { createStore } from "./model/store.js";
 import { layoutEntries } from "./model/timeline.js";
 import { createVoice, voiceControls } from "./model/voice.js";
 import { agentOverlay } from "./ui/agent.js";
+import { factoryView } from "./ui/factory.js";
 import { menuOverlay } from "./ui/menu.js";
 import { pairOverlay } from "./ui/pair.js";
 import { panelView, WINDOW } from "./ui/panel.js";
@@ -82,6 +84,7 @@ export default class Sheepdog extends View {
       this.initKeys(cx);
       cx.timer.every(250, (cx) => {
         this.pageBack(cx);
+        this.loadBoard(cx);
         // What has stayed long enough (a note, a settled card) goes.
         this.outbox.prune();
         this.answers.prune(this.store.getState().app);
@@ -180,6 +183,7 @@ export default class Sheepdog extends View {
     });
     if (!action) return;
     cx.stop_propagation();
+    if (this.tab === "factory" && (action.type === "composer" || action.type === "send")) return;
     if (action.type === "composer") this.composer.focus();
     else if (action.type === "panel") this.panelFocus.focus();
     else if (action.type === "shortcuts") this.toggleShortcuts(cx);
@@ -220,6 +224,10 @@ export default class Sheepdog extends View {
     this.sheet = null; // what is open over the list: a card, the questions, or shortcuts
     this.presentation = null; // inline | compact, once decided (model/presentation.js)
     this.focusNote = null;
+    // The Factory tab: the open project, its tasks, and what is open on its board.
+    this.tab = "conversation";
+    this.fac = { id: null, data: null, folds: {}, panel: null, note: null, busy: null };
+    this.goal = TextareaState.new({ placeholder: "What should it build now?", rows: 2 });
     const newKey = keyMaker();
     const refresh = () => this.store.refresh();
     this.outbox = createOutbox({
@@ -578,6 +586,112 @@ export default class Sheepdog extends View {
     });
   }
 
+  // The open project: the one pressed, or the only one.
+  openProject() {
+    const items = projects(this.store.getState().app);
+    const item = items.find((i) => i.id === this.fac.id) ?? (items.length === 1 && this.fac.id !== "" ? items[0] : null);
+    return { items, item };
+  }
+
+  // The board's tasks, asked while it is shown: when the state changed (a
+  // factory.changed event refreshes it) at most every 2 s, else every 15 s.
+  loadBoard(cx) {
+    const { item } = this.tab === "factory" ? this.openProject() : {};
+    const d = this.fac.data;
+    const app = this.store.getState().app;
+    if (!item || this.fac.loading || appWindow()?.visible === false) return;
+    const age = Date.now() - (d?.at ?? 0);
+    if (d?.id === item.id && !(d.app !== app && age > 2000) && age < 15000) return;
+    this.fac.loading = true;
+    if (d?.id !== item.id) this.fac.data = { id: item.id, phase: "loading", at: Date.now() };
+    cx.spawn(async (acx) => {
+      try {
+        const g = await this.http.graph(item.id);
+        this.fac.data = { id: item.id, phase: "ok", board: board(g.tasks, item.head), at: Date.now(), app };
+      } catch (e) {
+        this.fac.data = { id: item.id, phase: "error", error: e.status === 404 ? "This project is gone." : e.message, at: Date.now(), app };
+      }
+      this.fac.loading = false;
+      acx.notify();
+    });
+  }
+
+  // `sheepdog factory …` for Stop, Resume and New goal: the engine's own
+  // commands, as in a terminal. Start waits for the start checks, so up to 3 min.
+  runFactory(args, busy, cx) {
+    if (!args || this.fac.busy) return;
+    Object.assign(this.fac, { busy, note: null, panel: null });
+    cx.notify();
+    later(cx, async (acx) => {
+      let note = null;
+      try {
+        const program = await sheepdogProgram({ exists, exec, home: home() });
+        const res = await exec(program, args, { timeout: 180000 });
+        if (res.code !== 0) note = (res.stderr || res.stdout).trim().split("\n").pop() || `sheepdog factory ${args[1]} failed.`;
+      } catch {
+        note = "Could not run sheepdog. Is it installed? Run setup to check.";
+      }
+      Object.assign(this.fac, { busy: null, note, data: { ...this.fac.data, at: 0 } });
+      if (!note && busy === "goal") this.goal.set_value("");
+      await this.store.refresh().catch(() => {});
+      acx.notify();
+    });
+  }
+
+  factoryProps() {
+    const { items, item } = this.openProject();
+    const set = (patch) => (_e, cx) => {
+      Object.assign(this.fac, patch);
+      cx.notify();
+    };
+    const focus = (pane_id) => {
+      const c = focusCommand({ pane_id });
+      try {
+        if (c) run(c.name, c.args);
+      } catch {
+        // an older herdr-app, or the terminal is gone: the board stays
+      }
+    };
+    return {
+      items,
+      item,
+      data: this.fac.data?.id === item?.id ? this.fac.data : { phase: "loading" },
+      folds: this.fac.folds,
+      panel: this.fac.panel,
+      note: this.fac.note,
+      busy: this.fac.busy,
+      goalState: this.goal,
+      onOpen: (id, cx) => {
+        Object.assign(this.fac, { id, panel: null, note: null });
+        const it = items.find((i) => i.id === id);
+        if (it?.pane) focus(it.pane);
+        cx.notify();
+      },
+      onBack: set({ id: "", panel: null, note: null }),
+      onShow: () => focus(item.pane),
+      onTask: (r) => focus(r.terminal),
+      onRetry: set({ data: null }),
+      onFold: (id, cx) => {
+        const b = this.fac.data?.board;
+        const open = this.fac.folds[id] ?? (id === "not started" && !b?.groups.length);
+        this.fac.folds = { ...this.fac.folds, [id]: !open };
+        cx.notify();
+      },
+      onStop: set({ panel: "stop", note: null }),
+      onGoal: set({ panel: "goal", note: null }),
+      onCancel: set({ panel: null }),
+      onStopConfirmed: (_e, cx) => this.runFactory(stopArgs(item.head), "stop", cx),
+      onResume: (_e, cx) => this.runFactory(startArgs(item.head), "resume", cx),
+      onGoalSubmit: (_e, cx) => {
+        const goal = this.goal.value();
+        if (!goal.trim()) {
+          this.fac.note = "Write a goal first.";
+          cx.notify();
+        } else this.runFactory(startArgs(item.head, goal), "goal", cx);
+      },
+    };
+  }
+
   render() {
     // "Needs you" is the phone's amber, not the theme's red `blocked`.
     const base = theme();
@@ -746,6 +860,12 @@ export default class Sheepdog extends View {
           this.wantOlder = true;
         },
         onOpenRow: (key, cx) => this.openRow(key, cx),
+        tab: this.tab,
+        onTab: (tab, cx) => {
+          this.tab = tab;
+          cx.notify();
+        },
+        factory: this.tab === "factory" ? factoryView(t, this.factoryProps()) : null,
       })
         .on_size_change(onSize)
         .when(Boolean(this.panelFocus), (el) => el.track_focus(this.panelFocus).on_key_down((event, cx) => this.onKey(event, cx)));

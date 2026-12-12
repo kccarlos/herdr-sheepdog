@@ -103,7 +103,7 @@ test("events: what changes the conversation, only the state, or nothing", () => 
 });
 
 test("the stream asks only for the kinds those events come from", () => {
-  assert.deepEqual(KINDS, ["agent", "brain", "card", "conversation", "daemon", "herdr", "pending", "space", "voice", "web"]);
+  assert.deepEqual(KINDS, ["agent", "brain", "card", "conversation", "daemon", "factory", "herdr", "pending", "space", "voice", "web"]);
 });
 
 test("the status carries the agents per group and their line, while the badge stays the open questions", () => {

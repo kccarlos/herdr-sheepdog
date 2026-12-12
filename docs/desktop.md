@@ -40,6 +40,13 @@ The Sheepdog block in herdr-app's sidebar contains:
   start over"* or *"confirm reset"*).
 - **Agent details** when you tap an agent's name, and cards the orchestrator
   shows. A card can bring its agent forward in herdr-app.
+- **Factory**, the panel's second tab: your [factory](factory.md) projects, each
+  with its state and one line (a question for you first, then a coordinator
+  stuck at a prompt, then a problem, then the task counts). Pressing a project
+  shows its coordinator's terminal and its board: the goal, **Stop** (after you
+  confirm), **Resume**, which starts it again with the same goal, **New goal**
+  and the tasks by stage. These buttons run `sheepdog factory stop` and
+  `sheepdog factory start` for you; a question is answered as above.
 
 In a narrow sidebar the panel becomes a small rail with the Sheepdog logo, a
 voice dot and a count of agents that need you. Click the rail to open the full
