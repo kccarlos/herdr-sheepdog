@@ -20,14 +20,14 @@ import { createLive, POLL_MS } from "./net/live.js";
 import { focusCommand } from "./model/cards.js";
 import { board, boardDue, failureNote, projects, startArgs, stopArgs, timedOut } from "./model/factory.js";
 import { boxAction, fewTasks, FILTER_KEY, openingBox, readFilter } from "./model/graph.js";
-import { checkValue, editModels, formatCandidates, kindOf, parseCandidates, readProject, refusalWords, WHY } from "./model/projset.js";
+import { answerWhere, checkValue, editModels, formatCandidates, kindOf, parseCandidates, proposeRow, readProject } from "./model/projset.js";
 import { DRAFT_KEY, keyMaker, readDraft, restored, serializeDraft, submission } from "./model/composer.js";
 import { DOCKED_WIDTH, dockedIn, layoutMode, needsDock, resolvePanelLayout } from "./model/layout.js";
 import { createOutbox, OUTBOX_KEY, PANEL_WINDOW_FRESH_MS, PANEL_WINDOW_KEY, pendingItems } from "./model/outbox.js";
 import { atMemoryLimit, canLoadOlder } from "./model/history.js";
 import { amber } from "./model/palette.js";
 import { estimateHeight } from "./model/presentation.js";
-import { answersInApp, createAnswers } from "./model/questions.js";
+import { answerLink, answersInApp, APP_DID_NOT_OPEN, createAnswers } from "./model/questions.js";
 import { keyAction, leaveCommand } from "./model/keys.js";
 import { liveSuggestions } from "./model/replies.js";
 import * as overlay from "./model/overlay-actions.js";
@@ -822,28 +822,38 @@ export default class Sheepdog extends View {
   // (model/projset.js readProject). A project that is gone closes it; a failed
   // read keeps the last rows and says so.
   initProjset(p, cx) {
-    this.ps = { id: p.project, name: p.name || p.project, folder: p.folder || "", d: null, error: "", drafts: {}, errors: {}, notes: {}, busy: "", editor: null, more: false, engine: false };
+    this.ps = { id: p.project, name: p.name || p.project, folder: p.folder || "", d: null, error: "", drafts: {}, errors: {}, notes: {}, busy: "", editor: null, more: false, engine: false, where: answerWhere(p.answerMode) };
     this.loadProjset(cx);
+    // Who could answer a card: once, from the paired devices and the voice's key.
+    cx.spawn(async (acx) => {
+      const [devices, setup] = await Promise.allSettled([this.http.devices(), this.http.setupState()]);
+      this.ps.where = answerWhere(p.answerMode, { devices: devices.value, setup: setup.value });
+      acx.notify();
+    });
     cx.timer.every(3000, (cx) => this.loadProjset(cx));
   }
 
   loadProjset(cx) {
     const ps = this.ps;
     if (ps.loading || appWindow()?.visible === false) return;
+    cx.spawn(async (acx) => (await this.readProjset()) && acx.notify());
+  }
+
+  // One read of the rows and cards; false when the window closed instead.
+  async readProjset() {
+    const ps = this.ps;
     ps.loading = true;
-    cx.spawn(async (acx) => {
-      try {
-        const d = await readProject(this.http, ps.id, ps.d);
-        for (const name of Object.keys(d.notes)) delete ps.drafts[name];
-        Object.assign(ps, { d, error: "", notes: { ...ps.notes, ...d.notes } });
-      } catch (e) {
-        if (e.status === 404) return this.closeOverlaySelf();
-        ps.error = e.message || "Sheepdog did not answer.";
-      } finally {
-        ps.loading = false;
-      }
-      acx.notify();
-    });
+    try {
+      const d = await readProject(this.http, ps.id, ps.d);
+      for (const name of Object.keys(d.notes)) delete ps.drafts[name];
+      Object.assign(ps, { d, error: "", notes: { ...ps.notes, ...d.notes } });
+    } catch (e) {
+      if (e.status === 404) return this.closeOverlaySelf(), false;
+      ps.error = e.message || "Sheepdog did not answer.";
+    } finally {
+      ps.loading = false;
+    }
+    return true;
   }
 
   // The one text field (a typed value, or the chosen model's name), made in a press.
@@ -860,13 +870,8 @@ export default class Sheepdog extends View {
     Object.assign(ps, { busy: r.name, errors: { ...ps.errors, [r.name]: "" }, notes: { ...ps.notes, [r.name]: "" } });
     cx.notify();
     later(cx, async (acx) => {
-      try {
-        await this.http.proposeSetting(ps.id, r.name, value, WHY);
-        delete ps.drafts[r.name];
-        if (ps.editor?.name === r.name) ps.editor = null;
-      } catch (e) {
-        ps.errors = { ...ps.errors, [r.name]: refusalWords(e) };
-      }
+      // Its card shows at once, not at the next 3-second read.
+      if ((await proposeRow(this.http, ps, r, value)) && !ps.loading) await this.readProjset();
       ps.busy = "";
       acx.notify();
     });
@@ -906,6 +911,13 @@ export default class Sheepdog extends View {
         this.proposeSetting(r, kind === "models" ? formatCandidates(value) : value, cx);
       },
       propose: (r, value, cx) => this.proposeSetting(r, value, cx),
+      // Answer…: Sheepdog.app opens on the card (its pending id); nothing is sent from here.
+      answer: (ask, cx) =>
+        later(cx, async (acx) => {
+          const res = await exec("open", [answerLink("fask-" + ask.id)]).catch(() => null);
+          ps.errors = { ...ps.errors, [ask.set.name]: res?.code === 0 ? "" : APP_DID_NOT_OPEN };
+          acx.notify();
+        }),
       doctor: (_e, cx) => this.runInTab(cx, ["factory", "doctor", ps.folder, "--no-canary"]),
     };
   }
@@ -997,7 +1009,7 @@ export default class Sheepdog extends View {
       onShow: (_e, cx) => focus(item.pane, cx),
       // Graph, with two tasks or more and a herdr-app that can draw lines (ui/graph.js).
       onGraph: canDraw() && !fewTasks(this.boardRows()) ? () => openOverlay({ mod: "sheepdog", kind: "window", key: "sheepdog-graph", width: 920, height: 620, props: this.overlayProps({ role: "graph", project: item.id, name: item.name }) }) : null,
-      onSettings: () => openOverlay({ mod: "sheepdog", kind: "window", key: `sheepdog-settings-${item.id}`, width: 560, height: 680, props: this.overlayProps({ role: "projset", project: item.id, name: item.name, folder: item.head.folder || "" }) }),
+      onSettings: () => openOverlay({ mod: "sheepdog", kind: "window", key: `sheepdog-settings-${item.id}`, width: 560, height: 680, props: this.overlayProps({ role: "projset", project: item.id, name: item.name, folder: item.head.folder || "", answerMode: answersInApp(this.host()) }) }),
       onTask: (r, cx) => focus(r.terminal, cx),
       onRetry: set({ data: null }),
       onFold: (id, cx) => {

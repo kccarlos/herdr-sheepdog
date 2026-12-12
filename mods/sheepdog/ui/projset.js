@@ -5,7 +5,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, Input, v_flex } from "gpui-base";
-import { EFFORTS, layout, openAsk, rowView } from "../model/projset.js";
+import { EFFORTS, layout, openAsk, rowView, WAITING } from "../model/projset.js";
 import { errorText, foldSection, mutedText, overlayButton, overlayFrame, smallButton } from "./overlay-widgets.js";
 
 const chip = (t, label, color) => div().px(7).rounded(8).bg(t.raised).border(1).border_color(color).text_size(10.5).font_semibold().text_color(color).child(label);
@@ -53,25 +53,25 @@ function rowCard(t, r, s, a, input) {
     .child(h_flex().gap(8).items_center()
       .child(v_flex().flex_1().min_w(0)
         .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child(r.label))
-        .when(v.kind === "models" || !help, (el) => el.child(div().text_size(11).text_color(t.muted).child(v.kind === "models" ? v.value : v.meta))))
+        .when(v.kind === "models", (el) => el.child(div().text_size(11).text_color(t.muted).child(v.value))))
       .child(control(t, r, v, s, a, input)))
     .when(Boolean(help), (el) => el.child(mutedText(t, help)))
-    .when(Boolean(help) && v.kind === "models", (el) => el.child(div().text_size(11).text_color(t.dim).child(v.meta)))
+    .when(v.kind === "models", (el) => el.child(div().text_size(11).text_color(t.dim).child(v.meta)))
     .when(dirty && Boolean(v.range), (el) => el.child(mutedText(t, v.range)))
-    .when(Boolean(r.problem || r.note || (!help && v.changed)), (el) => el.child(h_flex().gap(6)
+    .when(Boolean(r.problem || r.note), (el) => el.child(h_flex().gap(6)
       .when(Boolean(r.problem), (e) => e.child(chip(t, "not allowed", t.blocked)))
-      .when(!r.problem && !help && Boolean(v.changed), (e) => e.child(chip(t, "changed", t.working)))
       .when(Boolean(r.note), (e) => e.child(chip(t, "not used", t.muted)))))
     .when(Boolean(r.note), (el) => el.child(mutedText(t, r.note)))
     .when(editing && v.kind === "models", (el) => el.child(modelsEditor(t, r, s.editor, a, input)))
     .when(!ask && (dirty || Boolean(v.changed)), (el) => el.child(h_flex().gap(6).items_center().flex_wrap()
       .when(dirty, (e) => e.child(overlayButton(t, `change-${r.name}`, busy ? "Asking…" : "Change", (_e, cx) => a.change(r, cx), { primary: true, disabled: busy })))
       .when(editing, (e) => e.child(overlayButton(t, `cancel-${r.name}`, "Cancel", (_e, cx) => a.cancel(cx))))
-      .when(Boolean(help && v.changed), (e) => e.child(div().text_size(11.5).font_semibold().text_color(t.foreground).child(v.changed)))
+      .when(Boolean(v.changed), (e) => e.child(div().text_size(11.5).font_semibold().text_color(t.foreground).child(v.changed)))
       .when(Boolean(v.changed) && v.kind !== "models" && !dirty, (e) => e.child(smallButton(t, `default-${r.name}`, busy ? "Asking…" : "Back to the default", (_e, cx) => a.propose(r, r.default, cx), { disabled: busy })))))
     .when(Boolean(ask), (el) => el.child(v_flex().gap(3).p(8).rounded(6).bg(t.chrome)
       .child(div().text_size(12).font_semibold().text_color(t.foreground).child(`Proposed: ${v.proposed}`))
-      .child(mutedText(t, "Waiting for your answer. The same question is in the Sheepdog panel, on your phone and by voice. Until you answer Save, the value above stays."))))
+      .child(mutedText(t, s.where === "none" ? "Pair a phone or add a voice key to answer. Until then the old value stays." : WAITING))
+      .when(s.where === "app", (e) => e.child(h_flex().child(overlayButton(t, `answer-${r.name}`, "Answer…", (_e, cx) => a.answer(ask, cx), { primary: true }))))))
     .when(Boolean(v.note), (el) => el.child(v.bad ? errorText(t, v.note) : div().text_size(11.5).font_semibold().text_color(t.done).child(v.note)));
 }
 
@@ -85,12 +85,12 @@ export function projsetWindow(t, s, a, input) {
   else if (s.d) {
     const l = layout(s.d.rows), card = (r) => rowCard(t, r, s, a, input);
     const sections = (list) => list.flatMap((sec) => [...(sec.title ? [div().pt(6).text_size(12.5).font_semibold().text_color(t.foreground).child(sec.title)] : []), ...sec.rows.map(card)]);
-    parts.push(mutedText(t, l.usesWords ? "For this project only. You confirm every change." : "For this project only. A change is read back to you and saved when you confirm."));
-    parts.push(...(l.usesWords ? l.numbers : l.main).map(card));
-    if (l.usesWords && l.models.length) parts.push(div().pt(6).text_size(13).font_semibold().text_color(t.foreground).child("Models"), mutedText(t, "In order: the first one that can start."), ...l.models.map(card));
+    parts.push(mutedText(t, "For this project only. You confirm every change."));
+    parts.push(...l.numbers.map(card));
+    if (l.models.length) parts.push(div().pt(6).text_size(13).font_semibold().text_color(t.foreground).child("Models"), mutedText(t, "In order: the first one that can start."), ...l.models.map(card));
     if (l.more.length || l.engine.length) {
       const engine = l.engine.length ? [foldSection(t, "projset-engine", { title: l.engineTitle, summary: "", open: s.engine, onToggle: (_e, cx) => a.fold("engine", cx), content: s.engine ? { rows: [mutedText(t, "How the factory runs its agents. You rarely need these."), ...sections(l.engine)] } : null })] : [];
-      parts.push(foldSection(t, "projset-more", { title: l.moreTitle, summary: "", open: s.more, onToggle: (_e, cx) => a.fold("more", cx), content: s.more ? { rows: [...sections(l.more), ...engine] } : null }));
+      parts.push(foldSection(t, "projset-more", { title: "More settings", summary: "", open: s.more, onToggle: (_e, cx) => a.fold("more", cx), content: s.more ? { rows: [...sections(l.more), ...engine] } : null }));
     }
   }
   const body = v_flex().id("projset-body").flex_1().min_h(0).w_full().overflow_y_scrollbar().p(14).gap(10).children(parts);

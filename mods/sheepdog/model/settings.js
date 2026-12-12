@@ -339,14 +339,6 @@ export function voiceUse({ stats = [], billed = [] } = {}, provider = "") {
 // Keys and checks: the doctor's failing and warning checks (no key in them).
 export const checksToFix = (form) => (Array.isArray(form.checks) ? form.checks.filter((c) => c.status === "fail" || c.status === "warn") : []);
 
-// Whether the voice's own key is saved (/api/setup/state's keys), or null.
-export function voiceKey(form) {
-  const id = form.voice?.provider, has = form.setup?.keys?.[id];
-  if (typeof has !== "boolean") return null;
-  const label = form.voice.providers?.find((p) => p.id === id)?.label || id;
-  return has ? `The ${label} key is saved.` : `No ${label} key yet, so the voice cannot start. Add one.`;
-}
-
 // Whether phones may connect (/api/setup/state), or null when unknown.
 export const phoneAccess = (form) => (typeof form.setup?.phone?.enabled === "boolean" ? form.setup.phone.enabled : null);
 

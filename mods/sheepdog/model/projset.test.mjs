@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkValue, editModels, formatCandidates, layout, parseCandidates, readProject, refusalWords, rowView } from "./projset.js";
+import { answerWhere, checkValue, editModels, formatCandidates, layout, parseCandidates, proposeRow, readProject, refusalWords, rowView, WHY } from "./projset.js";
 
 const num = { name: "max_running", label: "Agents at once", value: "3", default: "3", min: 1, max: 8, unit: "agents", help: "How many run together.", group: "main" };
 const models = { name: "models.worker", label: "Worker", value: "claude/opus/high", default: "claude/opus/high", clis: ["claude", "codex"], models: { codex: ["gpt-6"] }, help: "Writes the code.", group: "main" };
@@ -51,7 +51,8 @@ test("only a value the row allows is proposed", () => {
   assert.match(checkValue(models, [c("agy", "x")]), /cannot use agy/);
   assert.match(checkValue(models, [c("claude", " ")]), /Type a model name/);
   assert.match(checkValue(models, [c("claude", "a,b")]), /cannot hold a comma/);
-  assert.match(checkValue(models, [c("claude", "a/b")]), /cannot hold a slash/);
+  assert.equal(checkValue(models, [c("claude", "org/opus")]), ""); // the engine splits on the first and last "/"
+  assert.match(checkValue(models, [c("claude", "opus 4")]), /cannot hold spaces/);
   assert.match(checkValue(models, [c("claude", "opus", "max")]), /low, medium or high/);
   assert.match(checkValue(models, []), /at least one/);
 });
@@ -75,16 +76,38 @@ test("rows are placed as the phone places them", () => {
   assert.deepEqual([l.numbers.map((r) => r.name), l.models.map((r) => r.name)], [["max_running"], ["models.worker"]]);
   assert.deepEqual(l.more.map((s) => [s.title, s.rows.length]), [["Reviews", 1]]);
   assert.deepEqual(l.engine.map((s) => [s.title, s.rows.length]), [["Timing", 1]]);
-  assert.equal(l.moreTitle, "More settings");
-  const old = layout([{ ...num, help: undefined, group: undefined, top: true }, { name: "c", label: "C", value: "", default: "" }]);
-  assert.equal(old.moreTitle, "All settings (1)");
 });
 
-// The engine's refusal in its words, without the code the loopback route puts
-// in front; a value already on a card is no error. Seen in the VM.
+// The engine's refusal in its words and fix; a value already on a card is no
+// error. Catches a refusal shown as a bare code, or its fix dropped.
 test("a refusal reads as words", () => {
-  assert.equal(refusalWords({ message: "unchanged: Worker models is already claude/sonnet/medium" }), "Not changed: Worker models is already claude/sonnet/medium");
-  assert.equal(refusalWords({ message: "unchanged: Tasks at once 6 is already on a card, waiting for the owner's answer." }), "");
-  assert.equal(refusalWords({ message: "not_launchable: Worker models: codex is not on PATH" }), "Not changed: Worker models: codex is not on PATH");
-  assert.equal(refusalWords({ message: "codex: not on PATH", code: "not_launchable", fix: "install codex" }), "Not changed: codex: not on PATH Fix: install codex");
+  assert.equal(refusalWords({ code: "unchanged", message: "Tasks at once 6 is already on a card, waiting for the owner's answer." }), "");
+  assert.equal(refusalWords({ code: "unchanged", message: "Worker models is already claude/sonnet/medium" }), "Not changed: Worker models is already claude/sonnet/medium");
+  assert.equal(refusalWords({ code: "not_launchable", message: "Worker models: codex is not signed in", fix: "codex login" }), "Not changed: Worker models: codex is not signed in Fix: codex login");
+});
+
+// A change is proposed, never saved: the engine's card opens or it refuses.
+// Catches a draft dropped on a refusal (the typed value lost) or kept after
+// the engine took it, and a call to anything but proposeSetting.
+test("a refusal keeps the typed value, a proposal clears it", async () => {
+  const calls = [];
+  const http = (fail) => ({ proposeSetting: async (...args) => { calls.push(args); if (fail) throw Object.assign(new Error("Tasks at once 9: allowed 1–8"), { code: "out_of_range" }); } });
+  const ps = { id: "p1", drafts: { max_running: "9" }, errors: {}, editor: null };
+  assert.equal(await proposeRow(http(true), ps, num, "9"), false);
+  assert.deepEqual([ps.drafts.max_running, ps.errors.max_running], ["9", "Not changed: Tasks at once 9: allowed 1–8"]);
+  ps.drafts.max_running = "5";
+  assert.equal(await proposeRow(http(false), ps, num, "5"), true);
+  assert.equal(ps.drafts.max_running, undefined);
+  assert.deepEqual(calls.at(-1), ["p1", "max_running", "5", WHY]);
+});
+
+// Under a card: Answer… where Sheepdog.app can take it; "pair a phone or add a
+// voice key" only when it is known that nothing can answer.
+test("a card says who can answer it", () => {
+  const noKey = { keys: { gemini: false }, voice: { provider: "gemini" } };
+  assert.equal(answerWhere("answer", { devices: [], setup: noKey }), "app");
+  assert.equal(answerWhere(null, { devices: [], setup: noKey }), "none");
+  assert.equal(answerWhere(null, { devices: [{ id: "phone" }], setup: noKey }), "elsewhere");
+  assert.equal(answerWhere(null, { devices: [], setup: { ...noKey, keys: { gemini: true } } }), "elsewhere");
+  assert.equal(answerWhere("update", {}), "elsewhere");
 });

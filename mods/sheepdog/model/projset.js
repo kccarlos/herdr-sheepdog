@@ -48,22 +48,20 @@ export function storedProblem(r) {
 const keptNotice = (r, was) => `Kept at ${isModels(r) ? shown(parseCandidates(was), " then ") || "not set" : text(was) || "not set"}. Nothing changed.`;
 const savedNotice = (r) => (isModels(r) ? "Saved. The next agent started for this role uses it. Running agents keep their model." : "Saved. The engine uses it from now on.");
 
-// Where each row shows (FactorySettingsLayout): a daemon that explains its
-// rows groups them; an older one marks only the top rows.
+// Where each row shows (FactorySettingsLayout). The panel ships inside the
+// daemon it talks to, so every row has its help and group.
 export function layout(rows) {
-  const usesWords = rows.some((r) => text(r.help));
   const main = [], more = [], engine = [];
   const add = (list, title, r) => (list.find((s) => s.title === title) ?? (list.push({ title, rows: [] }), list.at(-1))).rows.push(r);
   for (const r of rows) {
     const g = r.group ?? "";
-    if (usesWords ? g === "main" : r.top) main.push(r);
-    else if (!usesWords) add(more, null, r);
+    if (g === "main") main.push(r);
     else if (g === "" || g === "Engine") add(engine, null, r);
     else if (g.startsWith("Engine: ")) add(engine, g.slice(8), r);
     else add(more, g, r);
   }
   const count = (l) => l.reduce((n, s) => n + s.rows.length, 0);
-  return { usesWords, main, numbers: main.filter((r) => !isModels(r)), models: main.filter(isModels), more, engine, moreTitle: usesWords ? "More settings" : `All settings (${count(more)})`, engineTitle: `Engine (${count(engine)})` };
+  return { numbers: main.filter((r) => !isModels(r)), models: main.filter(isModels), more, engine, engineTitle: `Engine (${count(engine)})` };
 }
 
 export const openAsk = (asks, project, name) => (asks || []).find((a) => a.status === "open" && a.project === project && a.set?.name === name) ?? null;
@@ -116,7 +114,7 @@ export function checkValue(r, value) {
     if (!r.clis.includes(c.cli)) return `${r.label} cannot use ${c.cli}.`;
     if (!c.model.trim()) return "Type a model name.";
     if (c.model.includes(",")) return "A model name cannot hold a comma.";
-    if (c.model.includes("/")) return "A model name cannot hold a slash.";
+    if (/\s/.test(c.model.trim())) return "A model name cannot hold spaces.";
     if (!EFFORTS.includes(c.effort)) return "The effort is low, medium or high.";
   }
   return "";
@@ -138,12 +136,31 @@ export async function readProject(http, project, prev) {
 }
 
 // A refusal in the engine's words, with its fix; "already on a card" is no error.
-// POST /api/factory/setting answers {error: "<code>: <why>"} (Refusal.Error)
-// with no code field; strip that code, never a first word of the words.
 export function refusalWords(e) {
-  const m = /^([a-z]+(?:_[a-z]+)*): (.*)$/s.exec(e?.message ?? "");
-  const [code, words] = m && (!e?.code || e.code === m[1]) ? [m[1], m[2]] : [e?.code, e?.message];
-  if (code === "unchanged" && /on a card/.test(words)) return "";
+  if (e?.code === "unchanged" && /on a card/.test(e.message)) return "";
   const fix = text(e?.fix);
-  return `Not changed: ${words || "Sheepdog did not answer."}${fix ? ` Fix: ${fix}` : ""}`;
+  return `Not changed: ${e?.message || "Sheepdog did not answer."}${fix ? ` Fix: ${fix}` : ""}`;
+}
+
+// Proposes `value` for row `r` of window state `ps`. The typed value goes
+// only when the engine took it (its card is open); a refusal keeps it.
+export async function proposeRow(http, ps, r, value) {
+  try {
+    await http.proposeSetting(ps.id, r.name, value, WHY);
+    delete ps.drafts[r.name];
+    if (ps.editor?.name === r.name) ps.editor = null;
+    return true;
+  } catch (e) {
+    ps.errors = { ...ps.errors, [r.name]: refusalWords(e) };
+    return false;
+  }
+}
+
+// Under an open card: where it is answered. `mode` is answersInApp's; with no
+// paired device and no voice key nothing can answer it yet.
+export const WAITING = "Waiting for your answer. The same question is under questions for you, on your phone and by voice.";
+export function answerWhere(mode, { devices, setup } = {}) {
+  if (mode === "answer") return "app";
+  const voiceKey = setup?.keys?.[setup?.voice?.provider];
+  return devices?.length === 0 && voiceKey === false ? "none" : "elsewhere";
 }

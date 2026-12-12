@@ -17,7 +17,6 @@ import {
   sectionOpen,
   sectionSummary,
   updateNotice,
-  voiceKey,
   voiceProviderDetail,
 } from "../model/settings.js";
 import {
@@ -363,11 +362,10 @@ function devicesBody(t, form, actions, input) {
   });
 }
 
-// Keys and checks: the voice's key, what the doctor says to fix, and the
-// terminal commands that change keys or run every check. No key enters the panel.
+// Keys and checks: what the doctor says to fix, and the terminal commands
+// that change keys or run every check. No key enters the panel.
 function checksBody(t, form, actions) {
-  const all = Array.isArray(form.checks) ? form.checks : [], fix = checksToFix(form), key = voiceKey(form);
-  const rows = key ? [mutedText(t, key)] : [];
+  const all = Array.isArray(form.checks) ? form.checks : [], fix = checksToFix(form), rows = [];
   if (form.checks === "loading") rows.push(mutedText(t, "Running the checks…"));
   else if (fix.length) for (const c of fix) rows.push(v_flex().gap(1).child(div().text_size(12).text_color(c.status === "fail" ? t.blocked : t.foreground).child(`${c.name}: ${c.detail}`)).when(Boolean(c.fix), (el) => el.child(mutedText(t, `Fix: ${c.fix}`))));
   else if (all.length) rows.push(mutedText(t, `All ${all.length} checks pass.`));
