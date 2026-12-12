@@ -186,6 +186,73 @@ final class FactoryNewProjectUITests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch.value as? String, "Build search")
     }
 
+    /// Typing the goal brings the keyboard up over the bottom of the form; the failed checks that come
+    /// back while typing, Check again and then Start used to stay under it until the form was dragged.
+    func testFailedChecksAndStartShowAboveTheKeyboard() throws {
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: "[]"))
+        stub.helloFeatures = ["agent-actions"]
+        stub.spacesJSON = Self.spacesWithMixedFolders
+        stub.checkHandler = { _ in (200, Self.failingChecks) }
+        let host = try stub.start(); defer { stub.stop() }
+
+        // On iPad the keyboard takes most of a landscape screen, and the + menu is in the sidebar.
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        if pad {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        }
+        let app = launch(host: host)
+        if pad {
+            XCTAssertTrue(app.descendants(matching: .any)["sidebar.empty"].waitForExistence(timeout: 15))
+        } else {
+            showAgentsPane(app)
+            XCTAssertTrue(app.descendants(matching: .any)["flock.empty"].waitForExistence(timeout: 15))
+        }
+        let sheet = app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch
+        tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
+        tapWhenTappable(scrollToVisible(app, app.buttons["~/code/notes, git repository"].firstMatch), "notes git folder")
+        let goal = app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch
+        typeWhenFocused(goal, "A notes page with search")
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        let failure = app.staticTexts["codex is not signed in"].firstMatch
+        XCTAssertTrue(failure.waitForExistence(timeout: 10))
+        waitAboveKeyboard(failure, keyboard, "the first failed check")
+        XCTAssertTrue(goal.isTappable, "the goal field stays on screen")
+        shot("new-project-checks-keyboard")
+        let checkAgain = app.buttons["Check again"].firstMatch
+        if pad {
+            // A landscape iPad has room above its keyboard for the field and one check: the rest is a drag away.
+            _ = revealBelowGoal(app, checkAgain)
+        }
+        waitAboveKeyboard(checkAgain, keyboard, "Check again, below the failed checks")
+
+        stub.checkHandler = { _ in (200, Self.passingChecks) }
+        tapWhenTappable(checkAgain, "Check again")
+        let start = startButton(app)
+        waitUntilOn(start, "passing checks turn Start on")
+        XCTAssertTrue(keyboard.exists, "the keyboard is still up")
+        waitAboveKeyboard(start, keyboard, "Start")
+        shot("new-project-start-keyboard")
+    }
+
+    /// Waits until the element can be tapped above the keyboard, without a drag.
+    private func waitAboveKeyboard(_ element: XCUIElement, _ keyboard: XCUIElement, _ what: String,
+                                   file: StaticString = #filePath, line: UInt = #line) {
+        let above = NSPredicate { _, _ in
+            element.isTappable && element.frame.maxY <= keyboard.frame.minY
+        }
+        let wait = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: above, object: nil)], timeout: 5)
+        XCTAssertEqual(wait, .completed, "\(what) is under the keyboard: \(element.frame) vs \(keyboard.frame)", file: file, line: line)
+    }
+
+    private func shot(_ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["SHEEPDOG_SHOTS"], !dir.isEmpty else { return }
+        let idiom = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        try? XCUIScreen.main.screenshot().pngRepresentation
+            .write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(idiom).png"))
+    }
+
     /// A drag down from the top of the form, as a person puts the keyboard away, used to close the
     /// sheet and lose the typed goal.
     func testDragDownToHideKeyboardKeepsTheGoal() throws {

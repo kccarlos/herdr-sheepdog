@@ -5,6 +5,7 @@ struct FactoryNewProjectSheet: View {
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var computerID: String?
     @State private var spaces: Result<SpacesView, Error>?
@@ -18,6 +19,9 @@ struct FactoryNewProjectSheet: View {
     @State private var unavailable = false
     @State private var startAttempt: (target: String, key: String)?
     @FocusState private var goalFocused: Bool
+    @State private var scroll = ScrollPosition(idType: String.self)
+    /// The goal field's place in the form, for `showBelowGoal`.
+    private static let goalAnchor = "factoryNewProject.goalAnchor"
 
     private var computer: ComputerModel? { computerID.map(model.fleet.model) ?? model.fleet.current }
     private var host: String { computer?.name ?? model.currentComputerName }
@@ -51,6 +55,7 @@ struct FactoryNewProjectSheet: View {
                             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
                             .accessibilityLabel("What do you want?")
                             .accessibilityIdentifier("factoryNewProject.goal")
+                            .id(Self.goalAnchor)
                         problemsCard
                         if let actionError {
                             Text(actionError).font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
@@ -65,7 +70,13 @@ struct FactoryNewProjectSheet: View {
                 }
                 .frame(maxWidth: 660, alignment: .leading).padding(16)
             }
+            .scrollPosition($scroll)
             .scrollDismissesKeyboard(.interactively).background(Theme.surface)
+            // The keyboard covers what is below the goal: the checks that fail, Start and its hint.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                showBelowGoal()
+            }
+            .onChange(of: form.problems) { showBelowGoal() }
             .navigationTitle(dynamicTypeSize.isAccessibilitySize ? "" : "New project")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -88,6 +99,15 @@ struct FactoryNewProjectSheet: View {
                 await check(folder)
             }
         }
+    }
+
+    /// With the keyboard up, moves the goal field to the top so the most of what follows it shows
+    /// above the keyboard; the field itself, and the caret in it, stay on screen. Not at the
+    /// accessibility sizes: there the field alone can fill the room above the keyboard, and its
+    /// top at the top would put the caret on its last line under the keyboard.
+    private func showBelowGoal() {
+        guard goalFocused, !dynamicTypeSize.isAccessibilitySize else { return }
+        withAnimation(Theme.ease(reduceMotion: reduceMotion)) { scroll.scrollTo(id: Self.goalAnchor, anchor: .top) }
     }
 
     @ViewBuilder

@@ -111,13 +111,12 @@ daemon (`PairingE2ETests`, `PairingLinkUITests`).
   for you. This difference is deliberate.
 - `SheepdogUITests` sometimes fails with "Timed out while evaluating UI
   query" while the app is reconnecting. A re-run passes.
-- **iPad, turning to portrait.** On a factory project's page the sidebar
-  opens over the page after the turn; one tap on the page closes it. With
-  the keyboard up, any terminal (a project's or an agent's) also loses the
-  keyboard on the turn, and a tap in the field brings it back. A project's
-  page keeps its unsent words. Both happen in ios-v0.2.13 too (checked
-  2026-12-11 on the iPad Air simulator; main also on a real iPad), so they
-  are not from the side-by-side project page.
+- **iPad, turning to portrait.** With the keyboard up, any terminal (a
+  project's or an agent's) loses the keyboard on the turn, and a tap in the
+  field brings it back. A project's page keeps its unsent words. This
+  happens in ios-v0.2.13 too (checked 2026-12-11 on the iPad Air simulator;
+  main also on a real iPad), so it is not from the side-by-side project
+  page.
 
 ## Running the tests
 

@@ -43,10 +43,14 @@ struct IPadRootView: View {
     @Environment(SceneUI.self) private var ui
     private let scenes = SceneCoordinator.shared
     @Environment(\.sceneID) private var sceneID
+    /// The orientation the split view was made for. A turn sets it together with the columns,
+    /// so the split view made for the new orientation starts with them: set after it was made, a
+    /// sheet's keyboard delayed its first layout and it put back the sidebar (`.all`).
+    @State private var turned: Bool?
 
     var body: some View {
         GeometryReader { proxy in
-            let portrait = proxy.isPortrait
+            let portrait = turned ?? proxy.isPortrait
             NavigationSplitView(columnVisibility: Bindable(ui).columns) {
                 IPadSidebar(portrait: portrait)
                     .navigationSplitViewColumnWidth(390)
@@ -69,12 +73,16 @@ struct IPadRootView: View {
                 }
             }
             .modifier(SplitStyle(portrait: portrait))
-            .onChange(of: portrait, initial: true) { _, portrait in
-                // Portrait opens on the detail; landscape shows both. (Set
-                // after the first layout: the split view ignores it before.)
-                DispatchQueue.main.async {
-                    ui.columns = portrait ? .detailOnly : .all
+            .onGeometryChange(for: Bool.self, of: \.isPortrait) { portrait in
+                // Portrait opens on the detail; landscape shows both.
+                guard turned != nil else {
+                    // At launch, after the first layout: the split view ignores it before.
+                    turned = portrait
+                    DispatchQueue.main.async { ui.columns = portrait ? .detailOnly : .all }
+                    return
                 }
+                turned = portrait
+                ui.columns = portrait ? .detailOnly : .all
             }
         }
         .background(Theme.surface)
