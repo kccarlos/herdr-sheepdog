@@ -121,6 +121,9 @@ test("before Change, the window says what will confirm it", () => {
   const app = confirmLine("app"), elsewhere = confirmLine("elsewhere"), none = confirmLine("none");
   assert.match(app, /Answer… in Sheepdog\.app/);
   for (const line of [app, elsewhere]) assert.match(line, /phone.*voice.*\/factory in a paired browser/);
+  // It may show with no phone paired (devices not read yet, or a voice key
+  // only), so it never claims one: "a paired phone", not "your".
+  for (const line of [app, elsewhere]) assert.doesNotMatch(line, /your/);
   assert.doesNotMatch(elsewhere, /Sheepdog\.app/);
   assert.match(none, /Nothing can confirm it yet/);
   assert.match(none, /Pair a phone or add a voice key/);
