@@ -99,15 +99,17 @@ func (a *App) wire() error {
 	case !cfg.Brain.Enabled:
 		a.brainOff = "brain.enabled=false"
 	case cfg.Brain.Provider == brain.ProviderGemini && len(cfg.Gemini.APIKeys) == 0:
-		a.brainOff = "no Gemini key"
+		a.brainOff, a.brainOffKey = "no Gemini key", "GEMINI_API_KEY"
 	case cfg.Brain.Provider == brain.ProviderDeepSeek && cfg.DeepSeek.APIKey == "":
-		a.brainOff = "no DEEPSEEK_API_KEY"
+		a.brainOff, a.brainOffKey = "no DEEPSEEK_API_KEY", "DEEPSEEK_API_KEY"
 	case cfg.Brain.Provider == brain.ProviderAnthropic && cfg.Anthropic.APIKey == "":
-		a.brainOff = "no ANTHROPIC_API_KEY"
+		a.brainOff, a.brainOffKey = "no ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"
 	case cfg.Brain.Provider == brain.ProviderVertex && VertexBrainMissing(cfg.Gemini.Vertex) != "":
-		a.brainOff = "no " + VertexBrainMissing(cfg.Gemini.Vertex)
+		a.brainOffKey = VertexBrainMissing(cfg.Gemini.Vertex)
+		a.brainOff = "no " + a.brainOffKey
 	case compatMissing(cfg, cfg.Brain.Provider) != "":
-		a.brainOff = "no " + compatMissing(cfg, cfg.Brain.Provider)
+		a.brainOffKey = compatMissing(cfg, cfg.Brain.Provider)
+		a.brainOff = "no " + a.brainOffKey
 	default:
 		b, err := buildBrain(cfg, a.prompts, a.log)
 		if err != nil {
@@ -266,6 +268,7 @@ func (a *App) wire() error {
 		ReloadPrompts:  a.ReloadPrompts,
 		Brain:          a.brain,
 		BrainOffReason: a.brainOff,
+		BrainOffKey:    a.brainOffKey,
 		Accounts:       accountsOf(a.brain),
 		BrainProviders: a.brainProviders,
 		VoiceContext:   a.voiceCtx,

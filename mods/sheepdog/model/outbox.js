@@ -218,13 +218,17 @@ export function createOutbox({
       }
       let errorText;
       let reuseKey = false;
-      // The daemon's 503 names the orchestrator and why it is off (internal/web/brain.go); "no …" is a missing key.
+      // The daemon's 503 names the orchestrator and why it is off, and a missing key in "key" (internal/web/brain.go).
       const off = err.status === 503 ? /^the orchestrator is off \((.*)\)$/.exec(err.message ?? "") : null;
-      const needsKey = Boolean(off && off[1].startsWith("no "));
+      const missing = err.status === 503 && typeof err.key === "string" ? err.key : "";
+      // Only the voice key has Add a key: setup adds that one and no other.
+      const needsKey = missing === "GEMINI_API_KEY";
       if (err.status === 409 && /Idempotency-Key/.test(err.message)) {
         errorText = "Sheepdog could not repeat that send. Retry to send it again.";
+      } else if (missing) {
+        errorText = needsKey ? "Sheepdog needs a voice key to answer." : `Sheepdog needs ${missing} to answer.`;
       } else if (off) {
-        errorText = needsKey ? "Sheepdog needs a voice key to answer." : `Sheepdog cannot answer typed lines now (${off[1]}).`;
+        errorText = `Sheepdog cannot answer typed lines now (${off[1]}).`;
       } else if (err.status) {
         errorText = err.message;
       } else {

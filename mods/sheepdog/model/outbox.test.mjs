@@ -64,6 +64,9 @@ const reply = (text) => ({ reply: text, turn_id: "u1", acted: false });
 const line = (id, text) => ({ id, kind: "shepherd", via: "typed", text });
 const answer = (id, text) => ({ id, kind: "dog", via: "typed", text });
 
+// The daemon's 503 when the orchestrator is off for a missing key.
+const keyless = (key, reason) => Object.assign(new DaemonError("http", `the orchestrator is off (${reason})`, 503), { key });
+
 test("a send shows as a pending line at once, then with the reply", async () => {
   const h = harness([reply("Done.")]);
   const sent = h.outbox.submit("run the tests");
@@ -183,7 +186,7 @@ test("editing a failed send moves its text back, preserving the key only if subm
 });
 
 test("503 keeps the failed entry with the daemon's reason and clears the error when removed", async () => {
-  const h = harness([new DaemonError("http", "the orchestrator is off (no brain key)", 503)]);
+  const h = harness([keyless("GEMINI_API_KEY", "no Gemini key")]);
   await h.outbox.submit("hello");
   const s = h.outbox.getState();
   assert.equal(s.entries.length, 1);
@@ -582,20 +585,38 @@ test("a failed turn whose exchange already appeared in the stream is reconciled 
 });
 
 // Trial 2, row 17: a line not sent because no key is set says so in plain
-// words, with no "orchestrator", and offers Add a key. Another reason the
-// daemon gives does not claim a key is missing.
-test("a 503 without a key says Sheepdog needs a voice key", async () => {
-  const h = harness([new DaemonError("http", "the orchestrator is off (no Gemini key)", 503), new DaemonError("http", "the orchestrator is off (--brain=off)", 503)]);
-  await h.outbox.submit("what is going on?");
-  const [noKey] = h.outbox.getState().entries;
-  assert.equal(noKey.error, "Sheepdog needs a voice key to answer.");
-  assert.equal(noKey.needsKey, true);
+// words, with no "orchestrator", and names the key from the 503's own "key"
+// field (internal/web/brain.go), never from the reason's wording. Only the
+// voice key offers Add a key: setup adds that one and no other.
+test("a 503 for a missing key names that key", async () => {
+  const h = harness([
+    keyless("GEMINI_API_KEY", "no Gemini key"),
+    keyless("ANTHROPIC_API_KEY", "no ANTHROPIC_API_KEY"),
+    keyless("DEEPSEEK_API_KEY", "no DEEPSEEK_API_KEY"),
+    new DaemonError("http", "the orchestrator is off (--brain=off)", 503),
+    new DaemonError("http", "the orchestrator is off (no Gemini key)", 503),
+  ]);
+  const next = async (words) => {
+    for (const e of h.outbox.getState().entries) h.outbox.remove(e.key);
+    await h.outbox.submit(words);
+    return h.outbox.getState().entries[0];
+  };
+  const voice = await next("what is going on?");
+  assert.equal(voice.error, "Sheepdog needs a voice key to answer.");
+  assert.equal(voice.needsKey, true);
   // A mod reload keeps Add a key on it.
   const reloaded = harness([], { saved: h.saves.at(-1), t0: h.clock() });
   assert.equal(reloaded.outbox.getState().entries[0].needsKey, true);
-  h.outbox.remove(noKey.key);
-  await h.outbox.submit("again");
-  const [off] = h.outbox.getState().entries;
-  assert.doesNotMatch(off.error, /orchestrator/);
+  for (const key of ["ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY"]) {
+    const e = await next("again");
+    assert.equal(e.error, `Sheepdog needs ${key} to answer.`);
+    assert.equal(Boolean(e.needsKey), false, key);
+  }
+  const off = await next("again");
+  assert.doesNotMatch(off.error, /orchestrator|needs/);
   assert.equal(Boolean(off.needsKey), false);
+  // Without the field, the wording alone claims no key.
+  const worded = await next("again");
+  assert.doesNotMatch(worded.error, /needs/);
+  assert.equal(Boolean(worded.needsKey), false);
 });

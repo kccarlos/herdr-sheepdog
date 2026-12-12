@@ -269,7 +269,9 @@ speech synthesis.
   `voice.push` at `urgency: silent` saying what was typed and answered, so its
   next spoken turn knows. `turn_id` is the utterance id on the turn's `brain.*`
   events. A missing, empty or non-string `text` is `400`; with the orchestrator
-  off it is `503` with `{"error":"the orchestrator is off (<reason>)"}`; if a
+  off it is `503` with `{"error":"the orchestrator is off (<reason>)"}`, plus
+  `"key"` naming the variable when a missing key is the reason
+  (`"GEMINI_API_KEY"`, `"ANTHROPIC_API_KEY"`, …); if a
   spoken turn claimed the typed words first (it answers them), `409`. It
   takes an `Idempotency-Key` like any device `POST`. `GET /api/conversation`
   shows the typed line (`kind:"shepherd"`, `via:"typed"`) and the reply

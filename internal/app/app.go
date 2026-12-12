@@ -191,10 +191,11 @@ type App struct {
 	mutes    *attention.Mutes
 	mutedLog *mutedLogger
 	// term backs /term (the live terminal); nil in mock mode.
-	term     *web.TermDeps
-	sup      *supervisor.Supervisor
-	brain    *brain.Brain // nil when off
-	brainOff string       // why the orchestrator is off (web.Deps.BrainOffReason)
+	term        *web.TermDeps
+	sup         *supervisor.Supervisor
+	brain       *brain.Brain // nil when off
+	brainOff    string       // why the orchestrator is off (web.Deps.BrainOffReason)
+	brainOffKey string       // the key it is off for, "" for another reason (web.Deps.BrainOffKey)
 	// brainProviders lists the orchestrator's providers for the picker,
 	// unavailable ones with the reason (web.Deps.BrainProviders).
 	brainProviders []web.ProviderInfo

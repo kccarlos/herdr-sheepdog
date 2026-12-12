@@ -166,7 +166,10 @@ test("the voice's controls are POSTed to /api/voice/*, each with a key; stop has
 
 test("a refused POST carries the daemon's own words and its status", async () => {
   const off = createHttp({ fetch: recordingFetch(503, { error: "the orchestrator is off (no brain key)" }).fetch, base: DEFAULT_URL });
-  await assert.rejects(off.turn("hi", "k"), (e) => e.kind === "http" && e.status === 503 && e.message === "the orchestrator is off (no brain key)");
+  await assert.rejects(off.turn("hi", "k"), (e) => e.kind === "http" && e.status === 503 && e.message === "the orchestrator is off (no brain key)" && e.key === undefined);
+  // A missing key comes in its own field (internal/web/brain.go).
+  const noKey = createHttp({ fetch: recordingFetch(503, { error: "the orchestrator is off (no ANTHROPIC_API_KEY)", key: "ANTHROPIC_API_KEY" }).fetch, base: DEFAULT_URL });
+  await assert.rejects(noKey.turn("hi", "k"), (e) => e.status === 503 && e.key === "ANTHROPIC_API_KEY");
 
   const stale = createHttp({ fetch: recordingFetch(409, { error: "that question is no longer open" }).fetch, base: DEFAULT_URL });
   await assert.rejects(stale.answer("p1", 1, "k"), (e) => e.status === 409);

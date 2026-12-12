@@ -41,7 +41,7 @@ export function createHttp({ fetch, base }) {
     } catch {
       // No JSON body: an error status still has a useful status to show.
     }
-    if (!res.ok) throw Object.assign(new DaemonError("http", answer?.error || `Sheepdog answered ${path} with HTTP ${res.status}`, res.status), { code: answer?.code, fix: answer?.fix });
+    if (!res.ok) throw Object.assign(new DaemonError("http", answer?.error || `Sheepdog answered ${path} with HTTP ${res.status}`, res.status), { code: answer?.code, fix: answer?.fix, key: answer?.key });
     if (!answer || typeof answer !== "object") throw new DaemonError("invalid", `${path} did not answer JSON: is this sheepdog?`);
     return answer;
   }

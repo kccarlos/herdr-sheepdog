@@ -38,6 +38,20 @@ func TestBrainEndpointsOff(t *testing.T) {
 	}
 }
 
+// A refusal for a missing key names the key in its own field, so a client
+// (the panel's Add a key) need not read the reason's wording; another reason
+// has no key.
+func TestBrainOffNamesTheMissingKey(t *testing.T) {
+	var body map[string]string
+	if code, raw := newHarness(t, harnessOpts{voice: true, brainOffKey: "ANTHROPIC_API_KEY"}).postJSON("/api/turn", map[string]any{"text": "status"}, &body); code != http.StatusServiceUnavailable || body["key"] != "ANTHROPIC_API_KEY" {
+		t.Errorf("POST /api/turn without the key = %d %s", code, raw)
+	}
+	body = nil
+	if code, raw := newHarness(t, harnessOpts{voice: true}).postJSON("/api/turn", map[string]any{"text": "status"}, &body); code != http.StatusServiceUnavailable || body["key"] != "" || strings.Contains(raw, "\"key\"") {
+		t.Errorf("POST /api/turn with --brain=off = %d %s", code, raw)
+	}
+}
+
 // With an orchestrator (the reflex fake model) the inject chain feeds the
 // transcript, an ask runs a real turn, and the three endpoints report it:
 // the transcript with seqs (incrementally), the window with a pruned
