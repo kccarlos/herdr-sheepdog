@@ -82,6 +82,7 @@ function loadSavedEntries(saved, nowMs) {
           phase: "failed",
           error: typeof raw.error === "string" && raw.error ? raw.error : "Sheepdog did not answer.",
           reuseKey: Boolean(raw.reuseKey),
+          needsKey: raw.needsKey === true,
         }),
       );
     }
@@ -92,7 +93,7 @@ function loadSavedEntries(saved, nowMs) {
 function serializeEntries(entries) {
   const persisted = entries
     .filter((e) => e.phase === "sending" || e.phase === "queued" || e.phase === "failed")
-    .map(({ key, text, at, phase, error, reuseKey }) => ({ key, text, at, phase, error, reuseKey }));
+    .map(({ key, text, at, phase, error, reuseKey, needsKey }) => ({ key, text, at, phase, error, reuseKey, needsKey }));
   return persisted.length > 0 ? { entries: persisted } : null;
 }
 
@@ -217,8 +218,13 @@ export function createOutbox({
       }
       let errorText;
       let reuseKey = false;
+      // The daemon's 503 names the orchestrator and why it is off (internal/web/brain.go); "no …" is a missing key.
+      const off = err.status === 503 ? /^the orchestrator is off \((.*)\)$/.exec(err.message ?? "") : null;
+      const needsKey = Boolean(off && off[1].startsWith("no "));
       if (err.status === 409 && /Idempotency-Key/.test(err.message)) {
         errorText = "Sheepdog could not repeat that send. Retry to send it again.";
+      } else if (off) {
+        errorText = needsKey ? "Sheepdog needs a voice key to answer." : `Sheepdog cannot answer typed lines now (${off[1]}).`;
       } else if (err.status) {
         errorText = err.message;
       } else {
@@ -229,7 +235,7 @@ export function createOutbox({
       set(
         {
           entries: snapshot.entries.map((e) =>
-            e.key === entryKey ? { ...e, phase: "failed", error: errorText, reuseKey, resumed: false } : e,
+            e.key === entryKey ? { ...e, phase: "failed", error: errorText, reuseKey, needsKey, resumed: false } : e,
           ),
           busy: false,
           notice: { tone: "error", text: errorText, at: now() },

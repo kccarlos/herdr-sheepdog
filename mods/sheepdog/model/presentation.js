@@ -10,7 +10,7 @@
 // while the user is mid-answer. The phone's largest-text rule has no
 // counterpart: the panel has no text-size setting. Pure. No herdr imports.
 
-import { labelOf, ownerOnly, whereToAnswer } from "./questions.js";
+import { isStartCard, labelOf, ownerOnly, whereToAnswer } from "./questions.js";
 
 // The share of the window the inline cards may take, and the share of that
 // budget they must fit in to come back from compact (hysteresis: a size near
@@ -44,7 +44,7 @@ export function estimateHeight(question, { width, appMode = null }) {
   // A factory question's options are plain lines, then where to answer.
   if (ownerOnly(question)) {
     for (const option of question.options ?? []) h += lines(`• ${labelOf(option)} · recommended`, perLine) * LINE;
-    return h + 4 + (appMode === "answer" ? 28 + 8 : 0) + lines(whereToAnswer(appMode), perLine) * SMALL_LINE;
+    return h + 4 + (appMode === "answer" ? 28 + 8 : 0) + (isStartCard(question) ? 28 + 6 : 0) + lines(whereToAnswer(appMode, question), perLine) * SMALL_LINE;
   }
   for (const option of question.options ?? []) {
     h += OPTION_CHROME;

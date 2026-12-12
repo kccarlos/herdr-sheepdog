@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DaemonError } from "../net/http.js";
-import { answersInApp, APP_DID_NOT_OPEN, whereToAnswer, createAnswers, GONE, labelOf, LINGER_MS, openQuestions, summaryOf } from "./questions.js";
+import { answersInApp, APP_DID_NOT_OPEN, coordinatorPane, whereToAnswer, createAnswers, GONE, labelOf, LINGER_MS, openQuestions, summaryOf } from "./questions.js";
 
 const option = (index, label, extra = {}) => ({ index, label, keys: [String(index)], default: index === 1, ...extra });
 const question = (id, extra = {}) => ({ id, kind: "answer_prompt", agent: "Codex", summary: "Allow it?", options: [option(1, "Yes"), option(2, "No")], ...extra });
@@ -147,7 +147,9 @@ test("Answer… opens a new enough Sheepdog.app with the question's id only", as
   assert.equal(mac(true, null), null);
   assert.equal(mac(null, "0.3.0"), null);
   assert.equal(answersInApp({ platform: "linux", installed: true, appVersion: "0.3.0" }), null);
-  assert.match(whereToAnswer("update"), /^Update Sheepdog\.app/);
+  // No update is promised: the cask may not have one yet (trial 2, finding 4).
+  assert.match(whereToAnswer("update"), /^Sheepdog\.app 0\.2\.15 or newer answers here/);
+  assert.doesNotMatch(whereToAnswer("update"), /Update/);
 
   const runs = [];
   const h = harness([], async (...args) => { runs.push(args); return { code: 0 }; });
@@ -164,4 +166,24 @@ test("when Sheepdog.app does not open, the card says so", async () => {
   const q = question("f", { factory: { project: "p1", kind: "gate" } });
   await h.answers.openApp(q);
   assert.equal(h.answers.cards({ questions: [q] })[0].error, APP_DID_NOT_OPEN);
+});
+
+// Trial 2, finding 4: a panel-only user had no route on the start card. Only
+// the start card (a project's gate with no task) offers the coordinator's
+// terminal, since only "start" counts when typed there; a setting card or a
+// task's gate must not. The pane is the running coordinator's, else none.
+test("the start card offers the coordinator's terminal, and no other card does", () => {
+  const start = question("s", { factory: { project: "p1", kind: "gate" } });
+  const taskGate = question("g", { factory: { project: "p1", kind: "gate", task: "T2" } });
+  const setting = question("r", { factory: { project: "p1", kind: "rule" } });
+  const app = { factory: [{ id: "p1", state: "running", coordinator_pane: "t9" }, { id: "p2", state: "stopped", coordinator_pane: "t4" }] };
+  for (const mode of [null, "answer", "update"]) {
+    assert.match(whereToAnswer(mode, start), /say start in the coordinator's terminal/, String(mode));
+    assert.doesNotMatch(whereToAnswer(mode, taskGate), /coordinator/, String(mode));
+    assert.doesNotMatch(whereToAnswer(mode, setting), /coordinator/, String(mode));
+  }
+  assert.equal(coordinatorPane(start, app), "t9");
+  assert.equal(coordinatorPane(taskGate, app), "");
+  assert.equal(coordinatorPane(setting, app), "");
+  assert.equal(coordinatorPane(question("s2", { factory: { project: "p2", kind: "gate" } }), app), "", "a stopped project's pane is not shown");
 });

@@ -12,6 +12,7 @@
 // when something changed; it never draws. No herdr imports: node tests it.
 
 import { ANSWER_APP_VERSION, atLeast } from "./host-app.js";
+import { projects } from "./factory.js";
 
 // How long an answered or gone question stays once /api/state no longer has it.
 export const LINGER_MS = 4000;
@@ -46,9 +47,20 @@ export function answersInApp({ platform, installed, appVersion } = {}) {
 }
 export const answerLink = (id) => "sheepdog://answer/" + encodeURIComponent(id);
 export const ANSWER_IN_APP = "Answer… opens Sheepdog.app. You can also answer on your phone or by voice.";
-export const UPDATE_TO_ANSWER = "Update Sheepdog.app to answer here, or answer on your phone, by voice, or at /factory in a paired browser.";
+// The cask may not have that app yet, so no update is promised.
+export const UPDATE_TO_ANSWER = `Sheepdog.app ${ANSWER_APP_VERSION} or newer answers here. Until then, answer on your phone, by voice, or at /factory in a paired browser.`;
+// The start card: the project's gate with no task, the one the first plan
+// cancels (internal/factory/report.go cancelStartAsks). "start" typed in the
+// coordinator's terminal counts for it (internal/factory/greeting.md), and
+// for no other card.
+export const isStartCard = (q) => q?.factory?.kind === "gate" && !q.factory.task;
+export const SAY_START = "Or say start in the coordinator's terminal.";
 // What a factory card says under its options, for answersInApp's mode.
-export const whereToAnswer = (mode) => (mode === "answer" ? ANSWER_IN_APP : mode === "update" ? UPDATE_TO_ANSWER : ANSWER_ELSEWHERE);
+export const whereToAnswer = (mode, q = null) =>
+  (mode === "answer" ? ANSWER_IN_APP : mode === "update" ? UPDATE_TO_ANSWER : ANSWER_ELSEWHERE) + (isStartCard(q) ? " " + SAY_START : "");
+// The start card's project's running coordinator terminal (the board's own
+// rule, model/factory.js), for Show the coordinator; "" for any other card.
+export const coordinatorPane = (q, app) => (isStartCard(q) ? projects(app).find((p) => p.id === q.factory.project)?.pane ?? "" : "");
 export const APP_DID_NOT_OPEN = "Sheepdog.app did not open. Answer on your phone or by voice.";
 
 

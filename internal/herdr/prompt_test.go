@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 )
@@ -585,5 +586,19 @@ func TestParsePromptLongClaudeBashCommand(t *testing.T) {
 	p, ok = herdr.ParsePrompt(borderedCut)
 	if !ok || p.Command != "" {
 		t.Errorf("bordered truncated box leaked old command: %+v (ok=%v)", p, ok)
+	}
+}
+
+// Trial 2, finding 2: a question whose first character takes more than one
+// byte (Claude's menus start with a dash or a box) came out as "Claude is
+// asking ��� …", since Phrase cut the first byte, not the first character.
+func TestPhraseKeepsAMultiByteFirstCharacter(t *testing.T) {
+	p := herdr.Prompt{Question: "— What do you want the factory to build?"}
+	got := p.Summary("Claude")
+	if !utf8.ValidString(got) || got != "Claude is asking — What do you want the factory to build." {
+		t.Errorf("Summary = %q", got)
+	}
+	if got := (herdr.Prompt{Question: "Énorme?"}).Phrase(); got != "énorme" {
+		t.Errorf("Phrase = %q, want the first letter lower-cased", got)
 	}
 }

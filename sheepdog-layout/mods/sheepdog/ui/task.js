@@ -5,6 +5,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { button, stopDrag } from "./widgets.js";
+import { overlayButton } from "./overlay-widgets.js";
 
 const small = (t, words, color = t.muted) => div().text_size(12).text_color(color).child(words);
 const card = (t, heading, body) => v_flex().w_full().p(12).gap(6).rounded(10).bg(t.background).border(1).border_color(t.border).child(small(t, heading, t.dim)).children(body);
@@ -21,7 +22,8 @@ export function logRows(t, v, onRoutine) {
       .when(Boolean(r.mark), (e) => e.child(div().flex_none().px(5).rounded(4).bg(t.raised).text_color(r.mark === "merged" || r.mark === "you" ? t.muted : t.blocked).child(r.mark)))
       // The web's line: who muted, the decision bold, why muted under it (wrapped, never cut); a routine check all muted.
       .child(v_flex().flex_1().min_w(0)
-        .child(h_flex().flex_wrap().gap_x(6).children([[r.by], [r.task], [r.decision, true]].filter(([s]) => s).map(([s, b]) => div().text_color(r.decision && b ? t.foreground : t.muted).when(Boolean(b), (e) => e.font_semibold()).child(s))))
+        // The decision takes the rest of the line and wraps in it, as the why does, instead of running off the edge (trial 2, finding 10).
+        .child(h_flex().items_start().gap_x(6).children([[r.by], [r.task], [r.decision, true]].filter(([s]) => s).map(([s, b]) => div().text_color(r.decision && b ? t.foreground : t.muted).when(Boolean(b), (e) => e.flex_1().min_w(0).font_semibold()).when(!b, (e) => e.flex_none()).child(s))))
         .when(Boolean(r.why), (e) => e.child(div().w_full().text_color(r.decision ? t.muted : t.dim).child(r.why))))),
     ...(v.more ? [small(t, v.more, t.dim)] : [])];
 }
@@ -48,11 +50,12 @@ export function taskView(t, f) {
     .child(card(t, "Log for this task", f.log ? logRows(t, f.log) : [small(t, "Loading the log…", t.dim)]));
 }
 
-// `h`: { name, view (logView or null while loading), observations, onRoutine }. Escape or the window's own close closes it.
+// `h`: { name, view (logView or null while loading), observations, onRoutine, onClose }. Close or Escape closes it (trial 2, finding 9: a mouse needs a button).
 export function historyWindow(t, h) {
   const head = h_flex().w_full().px(16).h(48).gap(10).items_center().border_b(1).border_color(t.border)
     .child(div().flex_1().min_w(0).truncate().text_size(14).font_semibold().text_color(t.foreground).child(`${h.name} history`))
-    .child(button(t, "log-routine", h.observations ? "Hide routine checks" : "Show routine checks", h.onRoutine));
+    .child(button(t, "log-routine", h.observations ? "Hide routine checks" : "Show routine checks", h.onRoutine))
+    .child(overlayButton(t, "log-close", "Close", h.onClose));
   return v_flex().size_full().bg(t.background).child(head)
     .child(v_flex().id("log-scroll").flex_1().min_h(0).px(16).py(8).gap(4).overflow_y_scroll()
       .children(h.view ? logRows(t, h.view, h.onRoutine) : [small(t, `Loading the ${h.name} log…`, t.dim)]));

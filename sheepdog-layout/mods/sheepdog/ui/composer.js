@@ -31,7 +31,7 @@ function smallAction(t, id, label, onClick, primary = false) {
 // Interactive rows for failed and queued outbox items. Rendered here rather
 // than inside timeline `list()` because GPUI list rows only deliver item-level
 // clicks, not child button clicks.
-function outboxItems(t, entries, { busy, onRetry, onEdit, onRemove }) {
+function outboxItems(t, entries, { busy, onRetry, onEdit, onRemove, onAddKey }) {
   const firstFailed = entries.findIndex((e) => e.phase === "failed");
   return v_flex()
     .w_full()
@@ -83,7 +83,8 @@ function outboxItems(t, entries, { busy, onRetry, onEdit, onRemove }) {
                 ),
               )
               .child(smallAction(t, `outbox-edit-${entry.key}`, "Edit", (_e, cx) => onEdit?.(entry.key, cx)))
-              .child(smallAction(t, `outbox-remove-${entry.key}`, "Remove", (_e, cx) => onRemove?.(entry.key, cx))),
+              .child(smallAction(t, `outbox-remove-${entry.key}`, "Remove", (_e, cx) => onRemove?.(entry.key, cx)))
+              .when(failed && Boolean(entry.needsKey && onAddKey), (el) => el.child(smallAction(t, `outbox-key-${entry.key}`, "Add a key", onAddKey))),
           );
       }),
     );
@@ -123,7 +124,7 @@ function suggestions(t, live, { busy, compact, onSend }) {
 // suggestions take one row and scroll sideways instead of wrapping. `maxHeight`
 // is the share of the vertical budget reserved for it: a multiline draft or
 // wrapped note scrolls here instead of pushing the timeline down.
-export function composerView(t, { state, live, entries = [], notice, busy, compact, maxHeight, onSend, onRetry, onEdit, onRemove }) {
+export function composerView(t, { state, live, entries = [], notice, busy, compact, maxHeight, onSend, onRetry, onEdit, onRemove, onAddKey }) {
   const pending = entries.filter((e) => e.phase === "failed" || e.phase === "queued");
   const hasFailed = pending.some((e) => e.phase === "failed");
   const showNotice = notice && !(notice.tone === "error" && hasFailed);
@@ -145,7 +146,7 @@ export function composerView(t, { state, live, entries = [], notice, busy, compa
     .border_b(1)
     .border_color(t.border)
     .when(Boolean(live), (el) => el.child(suggestions(t, live, { busy, compact, onSend })))
-    .when(pending.length > 0, (el) => el.child(outboxItems(t, pending, { busy, onRetry, onEdit, onRemove })))
+    .when(pending.length > 0, (el) => el.child(outboxItems(t, pending, { busy, onRetry, onEdit, onRemove, onAddKey })))
     .child(div().w_full().px(10).py(6).rounded(8).bg(input).border(1).border_color(t.border).text_size(13).text_color(t.foreground).on_mouse_down("left", stopDrag).child(Textarea.new(state).w_full()))
     .child(
       showNotice

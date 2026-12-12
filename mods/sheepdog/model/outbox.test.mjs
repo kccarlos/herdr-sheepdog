@@ -189,7 +189,7 @@ test("503 keeps the failed entry with the daemon's reason and clears the error w
   assert.equal(s.entries.length, 1);
   assert.equal(s.entries[0].phase, "failed");
   assert.equal(s.busy, false);
-  assert.deepEqual([s.notice.tone, s.notice.text], ["error", "the orchestrator is off (no brain key)"]);
+  assert.deepEqual([s.notice.tone, s.notice.text], ["error", "Sheepdog needs a voice key to answer."]);
   h.outbox.remove(s.entries[0].key);
   assert.deepEqual(h.outbox.getState().entries, []);
   assert.equal(h.outbox.getState().notice, null);
@@ -579,4 +579,23 @@ test("a failed turn whose exchange already appeared in the stream is reconciled 
   await outbox.submit("hello");
   assert.deepEqual(outbox.getState().entries, []);
   assert.equal(outbox.getState().notice, null);
+});
+
+// Trial 2, row 17: a line not sent because no key is set says so in plain
+// words, with no "orchestrator", and offers Add a key. Another reason the
+// daemon gives does not claim a key is missing.
+test("a 503 without a key says Sheepdog needs a voice key", async () => {
+  const h = harness([new DaemonError("http", "the orchestrator is off (no Gemini key)", 503), new DaemonError("http", "the orchestrator is off (--brain=off)", 503)]);
+  await h.outbox.submit("what is going on?");
+  const [noKey] = h.outbox.getState().entries;
+  assert.equal(noKey.error, "Sheepdog needs a voice key to answer.");
+  assert.equal(noKey.needsKey, true);
+  // A mod reload keeps Add a key on it.
+  const reloaded = harness([], { saved: h.saves.at(-1), t0: h.clock() });
+  assert.equal(reloaded.outbox.getState().entries[0].needsKey, true);
+  h.outbox.remove(noKey.key);
+  await h.outbox.submit("again");
+  const [off] = h.outbox.getState().entries;
+  assert.doesNotMatch(off.error, /orchestrator/);
+  assert.equal(Boolean(off.needsKey), false);
 });
