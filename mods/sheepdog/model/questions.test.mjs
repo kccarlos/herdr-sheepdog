@@ -171,16 +171,17 @@ test("when Sheepdog.app does not open, the card says so", async () => {
 // Trial 2, finding 4: a panel-only user had no route on the start card. Only
 // the start card (a project's gate with no task) offers the coordinator's
 // terminal, since only "start" counts when typed there; a setting card or a
-// task's gate must not. The pane is the running coordinator's, else none.
+// task's gate must not. The pane is the running coordinator's, else none, and
+// with none the card does not send the user to a terminal that is not there.
 test("the start card offers the coordinator's terminal, and no other card does", () => {
   const start = question("s", { factory: { project: "p1", kind: "gate" } });
   const taskGate = question("g", { factory: { project: "p1", kind: "gate", task: "T2" } });
   const setting = question("r", { factory: { project: "p1", kind: "rule" } });
+  const stopped = question("s2", { factory: { project: "p2", kind: "gate" } });
   const app = { factory: [{ id: "p1", state: "running", coordinator_pane: "t9" }, { id: "p2", state: "stopped", coordinator_pane: "t4" }] };
   for (const mode of [null, "answer", "update"]) {
-    assert.match(whereToAnswer(mode, start), /say start in the coordinator's terminal/, String(mode));
-    assert.doesNotMatch(whereToAnswer(mode, taskGate), /coordinator/, String(mode));
-    assert.doesNotMatch(whereToAnswer(mode, setting), /coordinator/, String(mode));
+    assert.match(whereToAnswer(mode, coordinatorPane(start, app)), /say start in the coordinator's terminal/, String(mode));
+    for (const q of [taskGate, setting, stopped]) assert.doesNotMatch(whereToAnswer(mode, coordinatorPane(q, app)), /coordinator/, `${mode} ${q.id}`);
   }
   assert.equal(coordinatorPane(start, app), "t9");
   assert.equal(coordinatorPane(taskGate, app), "");

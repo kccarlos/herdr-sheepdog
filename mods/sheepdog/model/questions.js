@@ -55,9 +55,10 @@ export const UPDATE_TO_ANSWER = `Sheepdog.app ${ANSWER_APP_VERSION} or newer ans
 // for no other card.
 export const isStartCard = (q) => q?.factory?.kind === "gate" && !q.factory.task;
 export const SAY_START = "Or say start in the coordinator's terminal.";
-// What a factory card says under its options, for answersInApp's mode.
-export const whereToAnswer = (mode, q = null) =>
-  (mode === "answer" ? ANSWER_IN_APP : mode === "update" ? UPDATE_TO_ANSWER : ANSWER_ELSEWHERE) + (isStartCard(q) ? " " + SAY_START : "");
+// What a factory card says under its options, for answersInApp's mode; the
+// start card adds SAY_START only with its coordinator's terminal (coordinatorPane).
+export const whereToAnswer = (mode, coordinator = "") =>
+  (mode === "answer" ? ANSWER_IN_APP : mode === "update" ? UPDATE_TO_ANSWER : ANSWER_ELSEWHERE) + (coordinator ? " " + SAY_START : "");
 // The start card's project's running coordinator terminal (the board's own
 // rule, model/factory.js), for Show the coordinator; "" for any other card.
 export const coordinatorPane = (q, app) => (isStartCard(q) ? projects(app).find((p) => p.id === q.factory.project)?.pane ?? "" : "");

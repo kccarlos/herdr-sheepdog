@@ -28,8 +28,9 @@ The Sheepdog block in herdr-app's sidebar contains:
   A factory question has no option buttons: where Sheepdog.app is installed its
   card has **Answer…**, which opens the question in Sheepdog.app (an older
   Sheepdog.app gets "Sheepdog.app 0.2.15 or newer answers here"); elsewhere it says
-  where to answer ([factory.md](factory.md#when-it-needs-you)). The start card
-  also offers the coordinator's terminal: say start there (**Show the coordinator**).
+  where to answer ([factory.md](factory.md#when-it-needs-you)). While the
+  coordinator's terminal runs, the start card also offers it: say start there
+  (**Show the coordinator**).
   Long questions (or questions in a short window) shrink to an **Answer** bar
   that opens the options (click it, or press `a` when the panel has focus).
 - **Voice controls:** **Talk**, **Mute**, **Stop** and **Hold to talk**. The

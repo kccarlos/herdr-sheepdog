@@ -1301,7 +1301,7 @@ export default class Sheepdog extends View {
       const outbox = this.outbox.getState();
       const questionCards = this.answers.cards(snapshot.app);
       const appMode = answersInApp(this.host());
-      const questionHeights = questionCards.map((card) => estimateHeight(card.pending, { width: this.size.width, appMode }));
+      const questionHeights = questionCards.map((card) => estimateHeight(card.pending, { width: this.size.width, appMode, coordinator: coordinatorPane(card.pending, snapshot.app) }));
       const panelNotice = showsNotice(status.phase) ? panelUpdateNotice(snapshot.app?.panel) ?? layoutNotice(snapshot.app?.panel, shared("sheepdog.layoutSeen")) : null;
       const bannerHeights = [];
       if (this.offerDock) bannerHeights.push(150);

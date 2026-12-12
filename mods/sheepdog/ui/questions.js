@@ -64,7 +64,7 @@ function ownerOnlyOptions(t, q, { appMode, onOpenApp, coordinatorOf, onShowCoord
     .gap(2)
     .children((q.options ?? []).map(line))
     .when(appMode === "answer", (el) => el.child(h_flex().pt(6).child(named(button(t, `answer-in-app-${q.id}`, "Answer…", (_e, cx) => onOpenApp(q, cx), true)))))
-    .child(div().pt(4).text_size(11.5).text_color(t.muted).child(whereToAnswer(appMode, q)))
+    .child(div().pt(4).text_size(11.5).text_color(t.muted).child(whereToAnswer(appMode, pane)))
     .when(Boolean(pane), (el) => el.child(h_flex().pt(6).child(button(t, `show-coordinator-${q.id}`, "Show the coordinator", (_e, cx) => onShowCoordinator(pane, cx)))));
 }
 
