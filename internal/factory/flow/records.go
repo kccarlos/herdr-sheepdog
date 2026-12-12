@@ -181,6 +181,7 @@ type Project struct {
 	RunID              string            `json:"run_id,omitempty"`           // coordinator terminal identity
 	RunTokenHash       string            `json:"run_token_sha256,omitempty"` // SHA-256 hex of the coordinator's SHEEPDOG_RUN_TOKEN
 	Run                *RunRecord        `json:"run,omitempty"`
+	PlanReviewerReady  bool              `json:"-"` // J16's last answer, set by the engine's view only (never stored)
 	Acts               []Act             `json:"acts,omitempty"`
 	Wakes              []Wake            `json:"wakes,omitempty"` // held until J12 delivers them
 	PlanReviews        []PlanReview      `json:"plan_reviews,omitempty"`
@@ -461,6 +462,24 @@ func (p Project) lastPlanReview() *PlanReview {
 		return &p.PlanReviews[n-1]
 	}
 	return nil
+}
+
+// PlanReviewHold says what J16 waits for before it starts the next plan review ("" if it is not
+// holding): it starts one only when the coordinator is idle, and only when a plan reviewer resolves.
+func (p Project) PlanReviewHold(s Settings) string {
+	pr := p.lastPlanReview()
+	if s.PlanReviewRounds == 0 || !p.PlanReviewerReady || pr != nil && pr.Accepted.IsZero() {
+		return ""
+	}
+	switch {
+	case p.Run == nil || p.Run.State == PhaseEnded:
+		return "start"
+	case p.Run.State == PhaseWorking:
+		return "finish its turn"
+	case p.Run.State == PhaseIdle:
+		return ""
+	}
+	return "be ready"
 }
 
 // OpenPlanFindings returns the open findings on p's newest unaccepted plan review.
