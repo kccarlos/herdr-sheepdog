@@ -18,7 +18,7 @@ test("the common choices start open and the rest start folded", () => {
 });
 
 test("every section of the form is one of SECTIONS, so each setting stays reachable", () => {
-  assert.deepEqual(SECTIONS.map((s) => s.id).sort(), ["brain", "devices", "languages", "replies", "updates", "use", "voice"]);
+  assert.deepEqual(SECTIONS.map((s) => s.id).sort(), ["brain", "checks", "devices", "languages", "replies", "updates", "use", "voice"]);
 });
 
 test("a toggle opens a folded section and folds an open one; others stay", () => {
@@ -32,7 +32,7 @@ test("a toggle opens a folded section and folds an open one; others stay", () =>
 
 test("what was saved overrides the defaults; junk in it is ignored", () => {
   assert.deepEqual(openSections({ voice: false, brain: true, languages: "yes", nope: true }), {
-    voice: false, devices: true, brain: true, languages: false, replies: false, use: false, updates: null,
+    voice: false, devices: true, brain: true, languages: false, replies: false, checks: false, use: false, updates: null,
   });
   assert.equal(sectionOpen(emptySettingsForm({ replies: true }), "replies"), true);
   assert.deepEqual(openSections(null), openSections(undefined));

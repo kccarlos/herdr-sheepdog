@@ -139,6 +139,10 @@ func (s *Server) handleFactory(cmd string) http.HandlerFunc {
 		default:
 			err = s.deps.Factory.Stop(req.Project)
 		}
+		if err != nil && cmd == "setting" && req.Token == "" && errors.As(err, &ref) {
+			writeFactoryRefusal(w, err) // its code and fix words, as the other settings routes send them
+			return
+		}
 		if err != nil {
 			if cmd == "start" && req.Token == "" {
 				// For the panel's setting-up card: why no project appeared (mods/sheepdog).

@@ -108,6 +108,7 @@ function projectBoard(t, f) {
   const can = actions(item, live);
   const buttons = h_flex().gap(6).flex_wrap()
     .when(Boolean(f.onGraph), (el) => el.child(button(t, "graph", "Graph", f.onGraph)))
+    .child(button(t, "project-settings", "Project settings", f.onSettings))
     .child(button(t, "history", "History", f.onHistory))
     .when(Boolean(item.pane), (el) => el.child(button(t, "show-coordinator", "Show the coordinator", f.onShow)))
     .when(can.resume, (el) => el.child(button(t, "resume", f.busy === "resume" ? "Resuming…" : "Resume", f.onResume, true)))

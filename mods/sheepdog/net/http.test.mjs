@@ -175,6 +175,17 @@ test("a refused POST carries the daemon's own words and its status", async () =>
   await assert.rejects(bare.turn("hi", "k"), (e) => e.status === 500 && /HTTP 500/.test(e.message));
 });
 
+// Project settings propose through the loopback CLI route, never PUT or the
+// paired route; a refusal keeps the engine's code and fix.
+test("a project setting is proposed to /api/factory/setting with project and args", async () => {
+  const { fetch, calls } = recordingFetch(200, { ok: true });
+  await createHttp({ fetch, base: DEFAULT_URL }).proposeSetting("p1", "max_running", "5", "asked from the panel");
+  assert.deepEqual([calls[0].url, calls[0].options.method], [`${DEFAULT_URL}/api/factory/setting`, "POST"]);
+  assert.deepEqual(JSON.parse(calls[0].options.body), { project: "p1", args: { name: "max_running", value: "5", why: "asked from the panel" } });
+  const refused = createHttp({ fetch: recordingFetch(400, { code: "not_launchable", error: "codex is not signed in", fix: "codex login" }).fetch, base: DEFAULT_URL });
+  await assert.rejects(refused.proposeSetting("p1", "models.worker", "codex/x/low", "w"), (e) => e.code === "not_launchable" && e.message === "codex is not signed in" && e.fix === "codex login");
+});
+
 test("a POST nothing answered is 'down'; a 200 that is not JSON is 'invalid'", async () => {
   const refused = createHttp({ fetch: async () => { throw new Error("connection refused"); }, base: DEFAULT_URL });
   await assert.rejects(refused.turn("hi", "k"), (e) => e instanceof DaemonError && e.kind === "down" && e.status === 0);
