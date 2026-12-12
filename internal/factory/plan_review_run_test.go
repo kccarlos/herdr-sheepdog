@@ -260,3 +260,18 @@ func TestPlanReviewStartFailedSaveTokenRestartSweepAndStop(t *testing.T) {
 		}
 	})
 }
+
+// TestPlanReviewWaitWordsFromPasses runs real passes: a long coordinator turn holds the plan
+// review, and the engine's graph view must say so (on main it says "Waiting on the plan review").
+func TestPlanReviewWaitWordsFromPasses(t *testing.T) {
+	w, runs := seedPlanReviewRunWorld(t, flow.Candidate{CLI: "claude", Model: "opus", Effort: "medium"})
+	w.srv.SetStatus("coord1", &hc.Status{App: "claude-code", State: "working"})
+	w.edit(func(s *flow.State) { s.Project.Run.State, s.Project.Run.Status = flow.PhaseWorking, "working" })
+	w.pass()
+	w.pass()
+	g, err := w.eng.Graph(w.id)
+	const want = "Waiting for the coordinator to finish its turn; the plan review starts then"
+	if err != nil || len(*runs) != 0 || len(g.Tasks) != 1 || g.Tasks[0].WhyWaiting != want {
+		t.Fatalf("graph = %+v (err %v, runs %d), want WhyWaiting %q", g.Tasks, err, len(*runs), want)
+	}
+}

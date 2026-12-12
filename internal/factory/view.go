@@ -439,6 +439,7 @@ func (e *Engine) Graph(project string) (GraphView, error) {
 	if err != nil {
 		return GraphView{}, err
 	}
+	_, s.Project.PlanReviewerReady = e.planReady.Load(project)
 	return GraphViewOf(s, logs), nil
 }
 
