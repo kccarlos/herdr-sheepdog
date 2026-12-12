@@ -74,6 +74,40 @@ final class IPadPortraitKeyboardUITests: XCTestCase {
         XCTAssertTrue(element(app, "voice.capsule").waitForExistence(timeout: 5), "the capsule comes back")
     }
 
+    /// Turning the iPad upright while a sheet's keyboard is up: portrait shows the page alone. The
+    /// sidebar used to stay out over the page, also after the sheet closed.
+    func testTurningUprightWithASheetsKeyboardUpKeepsTheSidebarAway() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: "[]"))
+        stub.helloFeatures = ["agent-actions"]
+        let host = try stub.start(); defer { stub.stop() }
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)"]
+        app.launch()
+        let row = element(app, "sidebar.conversation")
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "the sidebar shows in landscape")
+        let sheet = element(app, "factoryNewProject.sheet")
+        tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
+        typeWhenFocused(element(app, "factoryNewProject.goal"), "A notes page")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard comes up")
+
+        XCUIDevice.shared.orientation = .portrait
+        // The turn has ended once the keyboard is back, as wide as the upright screen.
+        let keyboard = app.keyboards.firstMatch
+        let upright = NSPredicate { _, _ in
+            let screen = app.windows.firstMatch.frame
+            return screen.width < screen.height && keyboard.exists && abs(keyboard.frame.width - screen.width) < 1
+        }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: upright, object: nil)], timeout: 10), .completed,
+                       "the keyboard comes back upright")
+        tapWhenTappable(app.buttons["Cancel"].firstMatch, "Cancel")
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(element(app, "sidebar.show").waitForExistence(timeout: 10), "portrait hides the sidebar")
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == false"), object: row)
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "the sidebar stays out over the page")
+        shot("ipad-upright-after-sheet-keyboard")
+    }
+
     func testClosingTypingBoxRepeatedlyInPortrait() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoPaused", "-sheepdogOpenDemo"]
