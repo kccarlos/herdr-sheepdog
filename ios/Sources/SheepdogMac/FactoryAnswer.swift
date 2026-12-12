@@ -151,7 +151,9 @@ public final class FactoryAnswerAlertPresenter: FactoryAnswerPresenting {
         return alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
     }
 
-    /// Not now first, the default (Return); no option button has a key.
+    /// Not now first, the default (Return); no option button has a key. Not now
+    /// also takes the focus, so with Keyboard navigation on a Space typed as the
+    /// alert opens presses Not now, never an option.
     static func makeAlert(_ prompt: FactoryAnswerPrompt) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .informational; alert.messageText = prompt.title; alert.informativeText = prompt.message
@@ -160,6 +162,8 @@ public final class FactoryAnswerAlertPresenter: FactoryAnswerPresenting {
             button.keyEquivalent = n == 0 ? "\r" : ""
             button.keyEquivalentModifierMask = []
         }
+        alert.layout()
+        alert.window.initialFirstResponder = alert.buttons.first
         return alert
     }
 

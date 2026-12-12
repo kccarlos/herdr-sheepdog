@@ -9,9 +9,15 @@ private final class StubAnswerDaemon: URLProtocol {
     nonisolated(unsafe) private static var _requests: [(URLRequest, Data)] = []
     nonisolated(unsafe) static var state = "{}"
     nonisolated(unsafe) static var answerStatus = 200
+    nonisolated(unsafe) private static var held: (gate: DispatchSemaphore, reached: () -> Void)?
 
     static func reset(state: String, answerStatus: Int = 200) {
-        lock.withLock { _requests = []; self.state = state; self.answerStatus = answerStatus }
+        lock.withLock { _requests = []; self.state = state; self.answerStatus = answerStatus; held = nil }
+    }
+
+    /// The next /api/state read calls `reached` and then waits for `gate`.
+    static func holdNextRead(_ gate: DispatchSemaphore, reached: @escaping () -> Void) {
+        lock.withLock { held = (gate, reached) }
     }
 
     static var requests: [(URLRequest, Data)] { lock.withLock { _requests } }
@@ -20,6 +26,13 @@ private final class StubAnswerDaemon: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        if request.url?.path == "/api/state", let hold = Self.lock.withLock({ () -> (gate: DispatchSemaphore, reached: () -> Void)? in
+            defer { Self.held = nil }
+            return Self.held
+        }) {
+            hold.reached()
+            hold.gate.wait()
+        }
         var body = request.httpBody ?? Data()
         if body.isEmpty, let stream = request.httpBodyStream {
             stream.open(); defer { stream.close() }
@@ -134,6 +147,7 @@ final class FactoryAnswerTests: XCTestCase {
         let alert = FactoryAnswerAlertPresenter.makeAlert(FactoryAnswerPrompt(q))
         XCTAssertEqual(alert.buttons.map(\.title), ["Not now", "Cancel", "Don't Save"])
         XCTAssertEqual(alert.buttons.map(\.keyEquivalent), ["\r", "", ""])
+        XCTAssertIdentical(alert.window.initialFirstResponder, alert.buttons[0], "Space presses Not now")
     }
 
     // A pick that reaches a question closed meanwhile (409) says so.
@@ -147,14 +161,22 @@ final class FactoryAnswerTests: XCTestCase {
 
     // A second link for the question being answered brings the open alert
     // forward instead of a second alert.
+    // The first flow is held while it reads the question, so the second link
+    // surely arrives while the first is open.
     func testRepeatedLinkFocusesTheOpenQuestion() async {
         StubAnswerDaemon.reset(state: Self.openState)
+        let reading = expectation(description: "the first flow reads the question")
+        let gate = DispatchSemaphore(value: 0)
+        StubAnswerDaemon.holdNextRead(gate) { reading.fulfill() }
         let flow = flow()
-        async let first: Void = flow.open(id: "fask-ask-1")
-        async let second: Void = flow.open(id: "fask-ask-1")
-        _ = await (first, second)
-        XCTAssertEqual(presenter.asked.count, 1)
+        let first = Task { await flow.open(id: "fask-ask-1") }
+        await fulfillment(of: [reading], timeout: 10)
+        await flow.open(id: "fask-ask-1")
         XCTAssertEqual(presenter.focused, 1)
+        XCTAssertTrue(presenter.asked.isEmpty, "the second link opened no alert")
+        gate.signal()
+        await first.value
+        XCTAssertEqual(presenter.asked.count, 1)
         await flow.open(id: "fask-ask-1")
         XCTAssertEqual(presenter.asked.count, 2, "a link after the first flow ended opens again")
     }
