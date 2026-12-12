@@ -207,6 +207,14 @@ func applyStartSet(s flow.Settings, set map[string]string, existing bool) (flow.
 		if err != nil {
 			return s, &SettingError{Name: name, Message: err.Error()}
 		}
+		if role, ok := strings.CutPrefix(name, "models."); ok {
+			cands, _ := flow.ParseCandidates(next.Rows()[i].Value)
+			for _, c := range cands {
+				if launchCapability(role)(c).Why != "" {
+					return s, &SettingError{Name: name, Message: fmt.Sprintf("%s: cannot use %s yet", rows[i].Label, c.CLI)}
+				}
+			}
+		}
 		s = next
 	}
 	return s, nil

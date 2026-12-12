@@ -34,7 +34,7 @@ var factoryDoctorRunner = func(ctx context.Context, o factory.DoctorOptions) []o
 
 func printFactoryUsage(w io.Writer) {
 	fprintln(w, "usage: sheepdog factory <start|stop|status|log|settings|plan|task|recap|report|ask|answer|doctor> [flags] [folder]")
-	fprintln(w, "  start <folder> --goal \"<sentence>\" [--max-running N]   start the factory coordinator for a repo; before its first plan it waits for your start (a goal ending in \"Start now.\" skips that)")
+	fprintln(w, "  start <folder> --goal \"<sentence>\" [--max-running N] [--set NAME=VALUE ...]   start the factory coordinator for a repo; before its first plan it waits for your start (a goal ending in \"Start now.\" skips that); --set chooses models.<role> or max_running at its first start only")
 	fprintln(w, "  stop [<folder>]                      stop a started factory project and its runs")
 	fprintln(w, "  status [<folder>]                    one line per task: id, title, stage, last logged rule, age and why")
 	fprintln(w, "  log [<folder>] [-n N]                each engine step: time, task, rule, asked, decision, why")
@@ -62,7 +62,7 @@ func printFactoryUsage(w io.Writer) {
 	fprintln(w, "           fetch and push URLs, and")
 	fprintln(w, "           codexbar. Exit 1 on FAIL.")
 	fprintln(w, "Agent? Run: sheepdog factory --skill")
-	fprintln(w, "flags: --goal TEXT, --max-running N, --proof OUTCOME=CMD, --artifact OUTCOME=PATH, --touched TEXT, --skipped TEXT, --reject WHY, --nothing-to-change, --code CODE, --head SHA, --self-check-misses N, --deletable TEXT, --class TEXT, --not-run TEXT, --cause CAUSE, --worker-change TEXT, --worker-change-kind KIND, --coordinator-change TEXT, --coordinator-change-kind KIND, --findings PATH, --why TEXT, --child JSON, --kind KIND, --task ID, --option TEXT, --recommend TEXT, --folder PATH, --config PATH, --hc-socket PATH, --no-canary")
+	fprintln(w, "flags: --goal TEXT, --max-running N, --set NAME=VALUE, --proof OUTCOME=CMD, --artifact OUTCOME=PATH, --touched TEXT, --skipped TEXT, --reject WHY, --nothing-to-change, --code CODE, --head SHA, --self-check-misses N, --deletable TEXT, --class TEXT, --not-run TEXT, --cause CAUSE, --worker-change TEXT, --worker-change-kind KIND, --coordinator-change TEXT, --coordinator-change-kind KIND, --findings PATH, --why TEXT, --child JSON, --kind KIND, --task ID, --option TEXT, --recommend TEXT, --folder PATH, --config PATH, --hc-socket PATH, --no-canary")
 }
 
 // runFactory dispatches the `sheepdog factory` command group.
@@ -117,12 +117,21 @@ func factoryFlags(name string, stderr io.Writer) *flag.FlagSet {
 func runFactoryCmd(ctx context.Context, sub string, args []string, stdout, stderr io.Writer) int {
 	fs := factoryFlags("factory "+sub, stderr)
 	configPath, goal, maxRunning := fs.String("config", "", "config file"), fs.String("goal", "", "project goal"), fs.Int("max-running", 0, "maximum concurrent tasks")
+	set := map[string]string{}
+	fs.Func("set", "NAME=VALUE: a setting chosen at a project's first start", func(v string) error {
+		name, value, ok := strings.Cut(v, "=")
+		if !ok || strings.TrimSpace(name) == "" {
+			return errors.New("want NAME=VALUE")
+		}
+		set[strings.TrimSpace(name)] = value
+		return nil
+	})
 	if err := fs.Parse(reorderFactoryArgs(fs, args)); err != nil {
 		return flagExit(err)
 	}
 	maxSet := false
 	fs.Visit(func(f *flag.Flag) { maxSet = maxSet || f.Name == "max-running" })
-	if (sub == "start" && (fs.NArg() != 1 || strings.TrimSpace(*goal) == "")) || (sub == "stop" && (fs.NArg() > 1 || *goal != "" || maxSet)) {
+	if (sub == "start" && (fs.NArg() != 1 || strings.TrimSpace(*goal) == "")) || (sub == "stop" && (fs.NArg() > 1 || *goal != "" || maxSet || len(set) > 0)) || (maxSet && set["max_running"] != "") {
 		printFactoryUsage(stderr)
 		return 2
 	}
@@ -138,6 +147,9 @@ func runFactoryCmd(ctx context.Context, sub string, args []string, stdout, stder
 	cfg, err := config.Load(*configPath)
 	if err == nil {
 		body := map[string]any{"folder": folder, "project": folder, "goal": strings.TrimSpace(*goal), "token": os.Getenv(runTokenEnv), "max_running": *maxRunning}
+		if len(set) > 0 {
+			body["set"] = set
+		}
 		timeout := 15 * time.Second
 		if sub == "start" {
 			timeout = 2 * time.Minute

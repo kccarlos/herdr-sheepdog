@@ -151,7 +151,7 @@ func TestStartChecksO31Roles_KB_STA_18(t *testing.T) {
 		})
 		rs := StartChecks(context.Background(), DoctorOptions{Folder: repo, DataDir: paths.DataDir, RunCommand: fake.run})
 		r := findResult(t, rs, "start claude")
-		if !strings.HasSuffix(r.Detail, "; to use other models, open /factory on this computer") {
+		if !strings.HasSuffix(r.Detail, "; to use other models, choose them when you start the project") {
 			t.Errorf("J1a detail = %q, want the way on for a user of another CLI", r.Detail)
 		}
 		if r.Status != onboard.Fail || !strings.Contains(strings.ToLower(r.Detail), "coordinator") || !strings.Contains(r.Fix, "claude auth login") {

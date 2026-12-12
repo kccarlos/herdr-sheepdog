@@ -84,6 +84,7 @@ func (s *Server) handleFactory(cmd string) http.HandlerFunc {
 			Folder, Goal, Project, Token, Verb string
 			MaxRunning                         int `json:"max_running"`
 			Args                               json.RawMessage
+			Set                                map[string]string
 		}
 		if s.deps.Factory == nil {
 			writeError(w, http.StatusServiceUnavailable, "factory is not available")
@@ -104,6 +105,16 @@ func (s *Server) handleFactory(cmd string) http.HandlerFunc {
 				err = f.ProposeSettingFromTerminal(req.Project, req.Args)
 			} else {
 				err = errors.New("factory is not available")
+			}
+		case cmd == "start" && len(req.Set) > 0:
+			// The engine allows a chosen setting at a first start only (SE10).
+			if fo, ok := s.deps.Factory.(factoryOwner); !ok {
+				err = errors.New("factory is not available")
+			} else {
+				if req.MaxRunning != 0 {
+					req.Set["max_running"] = strconv.Itoa(req.MaxRunning)
+				}
+				err = fo.StartSet(req.Folder, req.Goal, req.Set)
 			}
 		case cmd == "start":
 			err = s.deps.Factory.Start(req.Folder, req.Goal, req.MaxRunning)
