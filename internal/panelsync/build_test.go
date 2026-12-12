@@ -3,6 +3,7 @@ package panelsync
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -149,8 +150,12 @@ func TestLayoutFiles(t *testing.T) {
 			if s := Evaluate(home, src); s.Layout != tc.wantState {
 				t.Fatalf("state layout = %q, want %q", s.Layout, tc.wantState)
 			}
+			pre := read(t, layoutPath(home))
 			if _, err := Uninstall(home, src, false); err != nil {
 				t.Fatal(err)
+			}
+			if olds, _ := filepath.Glob(layoutPath(home) + ".old-*"); !tc.wantGone && (len(olds) != 1 || read(t, olds[0]) != pre) {
+				t.Fatalf("uninstall changed the edited file without a backup of it: %v", olds)
 			}
 			got, err := os.ReadFile(layoutPath(home))
 			if tc.wantGone != os.IsNotExist(err) {
@@ -201,6 +206,11 @@ func TestRestoredLayoutStaysThePersons(t *testing.T) {
 	backup, err := RestoreBlock(home, time.Unix(1700000000, 0))
 	if err != nil || read(t, backup) != string(edited) || !strings.Contains(read(t, layoutPath(home)), ourBlock) {
 		t.Fatalf("restore: %q, %v:\n%s", backup, err, read(t, layoutPath(home)))
+	}
+	restored := read(t, layoutPath(home))
+	put(t, mainPath(home), main22) // the window changes with our block still in
+	if _, err := Sync(home, src); err != nil || read(t, layoutPath(home)) != restored || Evaluate(home, src).Layout != "newer" {
+		t.Fatalf("Sync over the restored layout: %v, state %q:\n%s", err, Evaluate(home, src).Layout, read(t, layoutPath(home)))
 	}
 	put(t, layoutPath(home), string(edited)) // the block is out again
 	put(t, mainPath(home), main22)
