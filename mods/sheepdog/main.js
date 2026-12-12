@@ -10,7 +10,7 @@
 // (docs/dev/design/desktop-client.md, section 6).
 
 import { View } from "gpui-kit";
-import { ScrollHandle, TextareaState } from "gpui-base";
+import { TextareaState } from "gpui-base";
 import { exists } from "fs/promises";
 import { connect } from "net";
 import { closeOverlay, exec, focused, home, knownAgents, nextCommand, openOverlay, props, run, setShared, shared, spaces, theme, window as appWindow } from "herdr";
@@ -42,7 +42,7 @@ import { createVoice, voiceControls } from "./model/voice.js";
 import { AGENTS_MS, phoneCount, SETTING_UP_KEY, setupChoice, setupMessage, showWelcome, SKIPPED_KEY, spaceArgs, trackSetup } from "./model/welcome.js";
 import { agentOverlay } from "./ui/agent.js";
 import { factoryView } from "./ui/factory.js";
-import { canDraw, graphWindow, scene } from "./ui/graph.js";
+import { canDraw, graphWindow, scene, scrollHandle } from "./ui/graph.js";
 import { menuOverlay } from "./ui/menu.js";
 import { pairOverlay } from "./ui/pair.js";
 import { panelView, WINDOW } from "./ui/panel.js";
@@ -712,7 +712,7 @@ export default class Sheepdog extends View {
   // and questions itself, every 3 s while herdr-app is shown. A project that is
   // gone closes it; a failed ask keeps the last graph and says so.
   initGraph(p, cx) {
-    this.gw = { id: p.project, name: p.name || p.project, filter: readFilter(shared(FILTER_KEY)), held: null, fit: false, view: null, scroll: ScrollHandle.new(), d: null, error: null };
+    this.gw = { id: p.project, name: p.name || p.project, filter: readFilter(shared(FILTER_KEY)), held: null, fit: false, view: null, scroll: scrollHandle(), d: null, error: null };
     this.loadGraph(cx);
     cx.timer.every(3000, (cx) => this.loadGraph(cx));
   }

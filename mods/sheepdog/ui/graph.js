@@ -4,14 +4,17 @@
 // state, asks the daemon and runs Open task.
 
 import * as kit from "gpui-kit";
+import * as base from "gpui-base";
 import { h_flex, v_flex } from "gpui-base";
 import { buildGraph, fewTasks, FILTERS, highlight, layOut, METRICS, notice, fitScale } from "../model/graph.js";
 import { button, dot, stopDrag } from "./widgets.js";
 
 const PAD = 24;
 const painter = () => globalThis.window;
-// herdr-app draws lines only where it has PathBuilder (read here, never imported by name: one missing import stops the mod).
-export const canDraw = () => Boolean(kit.PathBuilder) && typeof painter()?.paint_path === "function";
+// The graph needs PathBuilder and paint_path for its lines and ScrollHandle for its scroll area (herdr-app 0.1.21;
+// 0.1.12 has no ScrollHandle). Read here, never imported by name: one missing import stops the whole mod.
+export const canDraw = () => Boolean(kit.PathBuilder && base.ScrollHandle) && typeof painter()?.paint_path === "function";
+export const scrollHandle = () => base.ScrollHandle.new();
 
 // What the window shows for its data, filter, hold and size; `index` of a box is its place among the scroll area's children.
 export function scene(d, filter, held, view, fit) {
