@@ -25,9 +25,15 @@ final class IPadPortraitKeyboardUITests: XCTestCase {
 
     private func shot(_ name: String) {
         let environment = ProcessInfo.processInfo.environment
+        let screenshot = XCUIScreen.main.screenshot()
+        // Kept in the result bundle too: on a real device the folder is not there.
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
         guard let dir = environment["SHEEPDOG_IPAD_SHOTS"] else { return }
         let suffix = environment["SHEEPDOG_SHOTS_SUFFIX"] ?? "light"
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(suffix).png"))
+        try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(suffix).png"))
     }
 
     /// Portrait demo with an agent's window open in the detail.

@@ -247,10 +247,15 @@ final class FactoryNewProjectUITests: XCTestCase {
     }
 
     private func shot(_ name: String) {
-        guard let dir = ProcessInfo.processInfo.environment["SHEEPDOG_SHOTS"], !dir.isEmpty else { return }
         let idiom = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
-        try? XCUIScreen.main.screenshot().pngRepresentation
-            .write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(idiom).png"))
+        let screenshot = XCUIScreen.main.screenshot()
+        // Kept in the result bundle too: on a real device the folder is not there.
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "\(name)-\(idiom)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        guard let dir = ProcessInfo.processInfo.environment["SHEEPDOG_SHOTS"], !dir.isEmpty else { return }
+        try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(idiom).png"))
     }
 
     /// A drag down from the top of the form, as a person puts the keyboard away, used to close the
