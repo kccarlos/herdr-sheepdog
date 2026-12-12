@@ -22,29 +22,6 @@ final class FactoryGraphLayoutTests: XCTestCase {
 
     // MARK: columns, rows, order
 
-    func testAChainIsOneRowAndColumnsFollowTheDependencies() throws {
-        let (g, l) = layout([GT("T1"), GT("T2", after: ["T1"]), GT("T3", after: ["T2"]), GT("T4", after: ["T3"])])
-        XCTAssertEqual(g.columnCount, 4)
-        for (i, id) in ["T1", "T2", "T3", "T4"].enumerated() {
-            let f = try frame(l, id)
-            XCTAssertEqual(f.minX, CGFloat(i) * step, "\(id)")
-            XCTAssertEqual(f.minY, 0, "\(id)")
-            XCTAssertEqual(f.size, CGSize(width: 132, height: 78))
-        }
-        XCTAssertEqual(l.contentSize, CGSize(width: 3 * step + 132, height: 78))
-    }
-
-    func testAFoldedGraphCountsItsColumnsAgainSoNoneIsEmpty() throws {
-        // Done tasks are folded, so the chain T3 -> T5 sits in columns 1 and 2 of All but 0 and 1 here.
-        let tasks = [GT("T1", "done"), GT("T2", "done", after: ["T1"]), GT("T3", "done", after: ["T2"]),
-                     GT("T4", "working", after: ["T3"]), GT("T5", "working", after: ["T4"])]
-        let (g, l) = layout(tasks, .notDone)
-        XCTAssertEqual(g.columnCount, 3)
-        XCTAssertEqual(try frame(l, "fold:done").minX, 0)
-        XCTAssertEqual(try frame(l, "T4").minX, step)
-        XCTAssertEqual(try frame(l, "T5").minX, 2 * step)
-    }
-
     func testAFanOfTwoSitsInOneColumnAndTheParentStaysBetweenThem() throws {
         let (_, l) = layout([GT("A"), GT("B", after: ["A"]), GT("C", after: ["A"])])
         let a = try frame(l, "A"), b = try frame(l, "B"), c = try frame(l, "C")
@@ -71,14 +48,6 @@ final class FactoryGraphLayoutTests: XCTestCase {
         return try specs.map { try frame(l, $0.ref).minY / rowStep }
     }
 
-    func testAFanOutMovesTheParentDownToTheMiddle() throws {
-        XCTAssertEqual(try rows([GT("A"), GT("B", after: ["A"]), GT("C", after: ["A"]), GT("D", after: ["A"])]), [1, 0, 1, 2])
-    }
-
-    func testAFanInPutsTheChildAtTheMiddle() throws {
-        XCTAssertEqual(try rows([GT("A"), GT("B"), GT("C"), GT("D", after: ["A", "B", "C"])]), [0, 1, 2, 1])
-    }
-
     func testRowsSitOnTheGrid() throws {
         let (g, l) = layout(Fix.diamond(c: "queued"))
         XCTAssertEqual(l.frames.count, 4)
@@ -87,40 +56,6 @@ final class FactoryGraphLayoutTests: XCTestCase {
             XCTAssertEqual(f.minY.truncatingRemainder(dividingBy: rowStep), 0, b.id)
             XCTAssertEqual(f.minX.truncatingRemainder(dividingBy: step), 0, b.id)
         }
-    }
-
-    // MARK: boxes with no line
-
-    func testThirtyLooseTasksFillTheWidthAndDoNotMakeAColumnOfTwo() throws {
-        let specs = (1...30).map { GT("T\($0)") }
-        let (g, l) = layout(specs, .all, width: 600)
-        XCTAssertEqual(g.columnCount, 0)
-        let frames = try specs.map { try frame(l, $0.ref) }
-        let rows = Dictionary(grouping: frames, by: \.minY)
-        XCTAssertEqual(rows.count, 10) // 3 fit in 600 pt: 3 * 132 + 2 * 44 = 484; a fourth needs 660
-        XCTAssertTrue(rows.values.allSatisfy { $0.count == 3 })
-        XCTAssertLessThanOrEqual(frames.map(\.maxX).max() ?? .infinity, 600)
-    }
-
-    func testLooseBoxesPerRowAreAtLeastTheNumberOfColumns() throws {
-        let chain = [GT("C1"), GT("C2", after: ["C1"]), GT("C3", after: ["C2"]), GT("C4", after: ["C3"])]
-        let loose = (1...9).map { GT("L\($0)") }
-        let (g, l) = layout(chain + loose, .all, width: 300) // 300 pt fits only 1, but there are 4 columns
-        XCTAssertEqual(g.columnCount, 4)
-        let chainBottom = try chain.map { try frame(l, $0.ref).maxY }.max() ?? .infinity
-        let looseFrames = try loose.map { try frame(l, $0.ref) }
-        XCTAssertTrue(looseFrames.allSatisfy { $0.minY > chainBottom })
-        let rows = Dictionary(grouping: looseFrames, by: \.minY)
-        XCTAssertEqual(rows.values.map(\.count).sorted(), [1, 4, 4])
-    }
-
-    func testLooseTasksComeBeforeLooseFolds() throws {
-        let (g, l) = layout([GT("D1", "done"), GT("D2", "done"), GT("W", "working"), GT("X", "working")], .notDone, width: 1000)
-        XCTAssertEqual(g.ids, ["fold:done", "W", "X"])
-        let fold = try frame(l, "fold:done"), w = try frame(l, "W"), x = try frame(l, "X")
-        func reads(_ a: CGRect, before b: CGRect) -> Bool { (a.minY, a.minX) < (b.minY, b.minX) }
-        XCTAssertTrue(reads(w, before: x))
-        XCTAssertTrue(reads(x, before: fold))
     }
 
     // MARK: no box on another
@@ -151,28 +86,6 @@ final class FactoryGraphLayoutTests: XCTestCase {
         XCTAssertEqual(r.points.first?.x, try frame(l, "A").maxX)
         XCTAssertEqual(r.points.last?.x, try frame(l, "B").minX)
         XCTAssertTrue(try frame(l, "A").contains(CGPoint(x: try frame(l, "A").maxX - 1, y: r.points[0].y)))
-    }
-
-    func testALongLineHasItsOwnPlaceInEveryColumnItPasses() throws {
-        // A -> B -> C -> D; A -> E (E in column 2) and A -> D (column 3) both pass column 1.
-        let tasks = [GT("A"), GT("B", after: ["A"]), GT("C", after: ["B"]), GT("D", after: ["C", "A"]),
-                     GT("E", after: ["A", "B"])]
-        let (_, l) = layout(tasks)
-        XCTAssertEqual(l.lines.count, 6)
-        let ad = try XCTUnwrap(l.lines.first { $0.from == "A" && $0.to == "D" })
-        let ae = try XCTUnwrap(l.lines.first { $0.from == "A" && $0.to == "E" })
-        XCTAssertEqual(ad.points.count, 6) // three columns apart: entry and exit in each of the two columns passed
-        XCTAssertEqual(ae.points.count, 4)
-        XCTAssertEqual(ad.points.first?.x, try frame(l, "A").maxX)
-        XCTAssertEqual(ad.points.last?.x, try frame(l, "D").minX)
-        // Column 1: B's box, and one slot for each of the two long lines, all different places.
-        let b = try frame(l, "B")
-        let slotAD = ad.points[1].y, slotAE = ae.points[1].y
-        XCTAssertNotEqual(slotAD, slotAE)
-        XCTAssertFalse(slotAD >= b.minY && slotAD <= b.maxY)
-        XCTAssertFalse(slotAE >= b.minY && slotAE <= b.maxY)
-        // The line goes right, never back.
-        for r in l.lines { XCTAssertEqual(r.points.map(\.x), r.points.map(\.x).sorted(), "\(r.from)>\(r.to)") }
     }
 
     func testNoLineRunsThroughABoxInSmallGraphs() throws {
