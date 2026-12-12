@@ -296,7 +296,7 @@ test("a refused change shows the reason and the old value", async () => {
       reason: (f) => updateNotice(f.state.update).text,
       want: "The update to sheepdog 0.1.47 did not finish: no newer release.",
       old: (f) => sectionSummary(f, "updates"),
-      was: "0.1.46",
+      was: "0.1.46 · update did not finish",
     },
   ];
   for (const c of cases) {

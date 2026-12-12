@@ -308,10 +308,13 @@ export function updateNotice(update) {
   return notice(`sheepdog ${latest} is available. Update it on your computer.`, { after });
 }
 
-// Beside the Updates title: the running version; the notice says the rest.
+// Beside the Updates title: the running version, and a short word while a
+// notice waits, so a folded section never hides an update.
 function updateSummary(update) {
-  if (!update?.current) return "Version unknown";
-  return updateNotice(update) ? update.current : `${update.current}, up to date`;
+  const notice = updateNotice(update);
+  const word = update?.state === "installing" ? "updating" : notice?.action === "Try again" ? "update did not finish" : notice?.action === "Restart now" ? "restart to finish" : "update available";
+  if (!update?.current) return notice ? `Version unknown · ${word}` : "Version unknown";
+  return notice ? `${update.current} · ${word}` : `${update.current}, up to date`;
 }
 
 // The voice's billed time as the phone's Health says it, or "" when the phone

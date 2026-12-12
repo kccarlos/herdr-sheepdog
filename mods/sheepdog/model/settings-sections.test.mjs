@@ -74,3 +74,14 @@ test("Updates opens for a notice or an error, and a press folds it", () => {
   assert.equal(sectionOpen(emptySettingsForm(), "updates"), false);
   assert.equal(sectionOpen(settingsFailed(emptySettingsForm(), "state", "nothing answered"), "updates"), true);
 });
+
+// Folded, the header still says an update waits; without one it says up to date.
+test("a folded Updates header never hides a waiting update", () => {
+  const at = (update) => sectionSummary(settingsLoaded(emptySettingsForm(), "state", { update }), "updates");
+  assert.equal(at({ current: "v0.1.20", latest: "v0.1.21", available: true, can_install: true }), "v0.1.20 · update available");
+  assert.equal(at({ current: "v0.1.20", latest: "v0.1.21", available: true, how: "brew upgrade sheepdog" }), "v0.1.20 · update available");
+  assert.equal(at({ current: "v0.1.20", restart_pending: true, restart_to: "v0.1.21" }), "v0.1.20 · restart to finish");
+  assert.equal(at({ current: "v0.1.20", latest: "v0.1.21", state: "installing" }), "v0.1.20 · updating");
+  assert.equal(at({ current: "v0.1.20", latest: "v0.1.20" }), "v0.1.20, up to date");
+  assert.equal(at(null), "Version unknown");
+});
