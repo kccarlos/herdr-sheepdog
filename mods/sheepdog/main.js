@@ -656,7 +656,7 @@ export default class Sheepdog extends View {
       items,
       item,
       data: this.fac.data?.id === item?.id ? this.fac.data : { phase: "loading" },
-      folds: this.fac.folds,
+      folds: this.fac.folds[item?.id] ?? {},
       panel: this.fac.panel,
       note: this.fac.note,
       busy: this.fac.busy,
@@ -673,8 +673,9 @@ export default class Sheepdog extends View {
       onRetry: set({ data: null }),
       onFold: (id, cx) => {
         const b = this.fac.data?.board;
-        const open = this.fac.folds[id] ?? (id === "not started" && !b?.groups.length);
-        this.fac.folds = { ...this.fac.folds, [id]: !open };
+        const mine = this.fac.folds[item.id] ?? {};
+        const open = mine[id] ?? (id === "not started" && !b?.groups.length);
+        this.fac.folds = { ...this.fac.folds, [item.id]: { ...mine, [id]: !open } };
         cx.notify();
       },
       onStop: set({ panel: "stop", note: null }),
