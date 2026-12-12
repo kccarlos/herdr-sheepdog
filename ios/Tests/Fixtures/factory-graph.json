@@ -1,0 +1,833 @@
+{
+  "about": "The task graph's cases, shared by the phone (ios/Tests/SheepdogKitTests/FactoryGraphFixtureTests.swift) and the herdr-app panel (mods/sheepdog/model/graph.test.mjs). Each case: tasks (ref, stage, after, ended = the name of an ended step, layer when given; layer is otherwise the longest path to a root), a filter, asks (refs of tasks with an open question), held, and what is drawn. ids: box ids in order; lines: from>to, any order; folds: the tasks in a box, in order; cells: [column, row] at 132 x 78 boxes with gaps 44 and 14 and the given width; points: how many points a line's route has. Source: docs/dev/design/task-graph.md and the phone's tests named in source.",
+  "cases": [
+    {
+      "name": "nine tasks, not done",
+      "source": "testNineTasksNotDone",
+      "filter": "notDone",
+      "tasks": [
+        {"ref":"T1","stage":"done"},
+        {"ref":"T2","stage":"done"},
+        {"ref":"T3","stage":"done","after":["T1"]},
+        {"ref":"T4","stage":"done","after":["T2"]},
+        {"ref":"T5","stage":"working","after":["T3"]},
+        {"ref":"T6","stage":"owner_answer","after":["T3","T4"]},
+        {"ref":"T7","stage":"waiting_on_dep","after":["T5"]},
+        {"ref":"T8","stage":"queued","after":["T6"]},
+        {"ref":"T9","stage":"done","ended":"dropped"}
+      ],
+      "expect": {
+        "ids": ["fold:done","T5","T6","T7","T8"],
+        "lines": ["fold:done>T5","fold:done>T6","T5>T7","T6>T8"],
+        "folds": {"fold:done":["T1","T2","T3","T4","T9"]},
+        "boxes": {"T6":{"needsYou":true},"T5":{"needsYou":false,"working":true}},
+        "message": null,
+        "shown": 4,
+        "folded": 5
+      }
+    },
+    {
+      "name": "nine tasks, working: the two queued ones fold apart",
+      "source": "testNineTasksWorkingFoldsTheTwoQueuedOnesApart",
+      "filter": "working",
+      "tasks": [
+        {"ref":"T1","stage":"done"},
+        {"ref":"T2","stage":"done"},
+        {"ref":"T3","stage":"done","after":["T1"]},
+        {"ref":"T4","stage":"done","after":["T2"]},
+        {"ref":"T5","stage":"working","after":["T3"]},
+        {"ref":"T6","stage":"owner_answer","after":["T3","T4"]},
+        {"ref":"T7","stage":"waiting_on_dep","after":["T5"]},
+        {"ref":"T8","stage":"queued","after":["T6"]},
+        {"ref":"T9","stage":"done","ended":"dropped"}
+      ],
+      "expect": {
+        "ids": ["fold:done","T5","T6","fold:T5|","fold:T6|"],
+        "lines": ["fold:done>T5","fold:done>T6","T5>fold:T5|","T6>fold:T6|"],
+        "folds": {"fold:T5|":["T7"],"fold:T6|":["T8"]},
+        "boxes": {"fold:T5|":{"kind":"notStartedFold"}}
+      }
+    },
+    {
+      "name": "a dropped task something waits for is kept: not done",
+      "source": "testADroppedTaskThatSomethingStillWaitsForIsKeptInEveryFilter",
+      "filter": "notDone",
+      "tasks": [
+        {"ref":"T1","stage":"done"},
+        {"ref":"T2","stage":"done"},
+        {"ref":"T3","stage":"done","after":["T1"]},
+        {"ref":"T4","stage":"done","after":["T2"]},
+        {"ref":"T5","stage":"working","after":["T3"]},
+        {"ref":"T6","stage":"owner_answer","after":["T3","T4"]},
+        {"ref":"T7","stage":"waiting_on_dep","after":["T5","T9"]},
+        {"ref":"T8","stage":"queued","after":["T6"]},
+        {"ref":"T9","stage":"done","ended":"dropped"}
+      ],
+      "expect": {
+        "lines": ["fold:done>T5","fold:done>T6","T5>T7","T9>T7","T6>T8"],
+        "folds": {"fold:done":["T1","T2","T3","T4"]},
+        "boxes": {"T9":{"kind":"task","word":"dropped","dashed":true}}
+      }
+    },
+    {
+      "name": "a dropped task something waits for is kept: working",
+      "source": "testADroppedTaskThatSomethingStillWaitsForIsKeptInEveryFilter",
+      "filter": "working",
+      "tasks": [
+        {"ref":"T1","stage":"done"},
+        {"ref":"T2","stage":"done"},
+        {"ref":"T3","stage":"done","after":["T1"]},
+        {"ref":"T4","stage":"done","after":["T2"]},
+        {"ref":"T5","stage":"working","after":["T3"]},
+        {"ref":"T6","stage":"owner_answer","after":["T3","T4"]},
+        {"ref":"T7","stage":"waiting_on_dep","after":["T5","T9"]},
+        {"ref":"T8","stage":"queued","after":["T6"]},
+        {"ref":"T9","stage":"done","ended":"dropped"}
+      ],
+      "expect": {
+        "lines": ["fold:done>T5","fold:done>T6","T5>fold:T5,T9|","T9>fold:T5,T9|","T6>fold:T6|"],
+        "boxes": {"T9":{"kind":"task","word":"dropped","dashed":true}}
+      }
+    },
+    {
+      "name": "a dropped task something waits for is kept: all",
+      "source": "testADroppedTaskThatSomethingStillWaitsForIsKeptInEveryFilter",
+      "filter": "all",
+      "tasks": [
+        {"ref":"T1","stage":"done"},
+        {"ref":"T2","stage":"done"},
+        {"ref":"T3","stage":"done","after":["T1"]},
+        {"ref":"T4","stage":"done","after":["T2"]},
+        {"ref":"T5","stage":"working","after":["T3"]},
+        {"ref":"T6","stage":"owner_answer","after":["T3","T4"]},
+        {"ref":"T7","stage":"waiting_on_dep","after":["T5","T9"]},
+        {"ref":"T8","stage":"queued","after":["T6"]},
+        {"ref":"T9","stage":"done","ended":"dropped"}
+      ],
+      "expect": {"boxes":{"T9":{"kind":"task","word":"dropped","dashed":true}},"has_lines":["T9>T7"],"folded":0}
+    },
+    {
+      "name": "a split task is kept like a dropped one, a closed one is not",
+      "source": "testASplitTaskIsKeptLikeADroppedOneAndAClosedOneIsNot",
+      "filter": "notDone",
+      "tasks": [
+        {"ref":"A","stage":"done","ended":"split"},
+        {"ref":"B","stage":"done","ended":"closed"},
+        {"ref":"C","stage":"done"},
+        {"ref":"W","stage":"working","after":["A","B","C"]}
+      ],
+      "expect": {"lines":["A>W","fold:done>W"],"folds":{"fold:done":["B","C"]},"boxes":{"A":{"kind":"task","word":"split"}}}
+    },
+    {
+      "name": "a dropped task nothing unfinished waits for is just done",
+      "source": "testADroppedTaskNothingUnfinishedWaitsForIsJustDone",
+      "filter": "notDone",
+      "tasks": [
+        {"ref":"A","stage":"done","ended":"dropped"},
+        {"ref":"B","stage":"done"},
+        {"ref":"W","stage":"working"},
+        {"ref":"X","stage":"done","after":["A"]}
+      ],
+      "expect": {"ids":["fold:done","W"],"folds":{"fold:done":["A","B","X"]}}
+    },
+    {
+      "name": "a diamond with a hidden middle",
+      "source": "testDiamondWithAHiddenMiddle",
+      "filter": "working",
+      "tasks": [
+        {"ref":"A","stage":"working"},
+        {"ref":"B","stage":"queued","after":["A"]},
+        {"ref":"C","stage":"queued","after":["A"]},
+        {"ref":"D","stage":"blocked_or_failed","after":["B","C"]}
+      ],
+      "expect": {"ids":["A","fold:A|D","D"],"lines":["A>fold:A|D","fold:A|D>D"],"folds":{"fold:A|D":["B","C"]}}
+    },
+    {
+      "name": "a diamond with C in CI keeps both ways",
+      "source": "testDiamondWithCInCIKeepsBothWays",
+      "filter": "working",
+      "tasks": [
+        {"ref":"A","stage":"working"},
+        {"ref":"B","stage":"queued","after":["A"]},
+        {"ref":"C","stage":"ci","after":["A"]},
+        {"ref":"D","stage":"blocked_or_failed","after":["B","C"]}
+      ],
+      "expect": {"ids":["A","fold:A|D","C","D"],"lines":["A>fold:A|D","A>C","fold:A|D>D","C>D"],"folds":{"fold:A|D":["B"]}}
+    },
+    {
+      "name": "all shows every task and every line",
+      "source": "testAllShowsEveryTaskAndEveryLine",
+      "filter": "all",
+      "tasks": [
+        {"ref":"A","stage":"working"},
+        {"ref":"B","stage":"queued","after":["A"]},
+        {"ref":"C","stage":"queued","after":["A"]},
+        {"ref":"D","stage":"blocked_or_failed","after":["B","C"]}
+      ],
+      "expect": {"ids":["A","B","C","D"],"lines":["A>B","A>C","B>D","C>D"],"folded":0}
+    },
+    {
+      "name": "F1 many done tasks are one fold",
+      "source": "testF1ManyDoneTasksAreOneFoldWithAFixedId",
+      "filter": "notDone",
+      "tasks": [
+        {"ref":"D1","stage":"done"},
+        {"ref":"D2","stage":"done"},
+        {"ref":"D3","stage":"done"},
+        {"ref":"W","stage":"working","after":["D1","D3"]}
+      ],
+      "expect": {
+        "ids": ["fold:done","W"],
+        "lines": ["fold:done>W"],
+        "folds": {"fold:done":["D1","D2","D3"]},
+        "boxes": {"fold:done":{"kind":"doneFold"}}
+      }
+    },
+    {
+      "name": "F1 exactly one done task is drawn as itself",
+      "source": "testF1ExactlyOneDoneTaskIsDrawnAsItself",
+      "filter": "notDone",
+      "tasks": [{"ref":"D1","stage":"done"},{"ref":"W","stage":"working","after":["D1"]}],
+      "expect": {"ids":["D1","W"],"lines":["D1>W"],"boxes":{"D1":{"kind":"task"}},"shown":2}
+    },
+    {
+      "name": "F1 no done task, no done fold",
+      "source": "testF1NoDoneTaskMeansNoDoneFold",
+      "filter": "notDone",
+      "tasks": [{"ref":"A","stage":"working"},{"ref":"B","stage":"queued","after":["A"]}],
+      "expect": {"ids":["A","B"]}
+    },
+    {
+      "name": "an ask on a done task keeps it shown",
+      "source": "testAnAskOnADoneTaskKeepsItShown",
+      "filter": "notDone",
+      "tasks": [
+        {"ref":"D1","stage":"done"},
+        {"ref":"D2","stage":"done"},
+        {"ref":"D3","stage":"done"},
+        {"ref":"W","stage":"working"}
+      ],
+      "asks": ["D2"],
+      "expect": {"boxes":{"D2":{"kind":"task","needsYou":true}},"folds":{"fold:done":["D1","D3"]}}
+    },
+    {
+      "name": "F2 a chain of unfinished tasks is one fold",
+      "source": "testF2AChainOfUnfinishedTasksIsOneFoldWithOneLineEachSide",
+      "filter": "working",
+      "tasks": [
+        {"ref":"A","stage":"working"},
+        {"ref":"Q1","stage":"queued","after":["A"]},
+        {"ref":"Q2","stage":"waiting_on_dep","after":["Q1"]},
+        {"ref":"D","stage":"blocked_or_failed","after":["Q2"]}
+      ],
+      "expect": {"folds":{"fold:A|D":["Q1","Q2"]},"lines":["A>fold:A|D","fold:A|D>D"]}
+    },
+    {
+      "name": "F2 tasks between different kept tasks stay apart",
+      "source": "testF2TasksBetweenDifferentKeptTasksStayApart",
+      "filter": "working",
+      "tasks": [
+        {"ref":"A","stage":"working"},
+        {"ref":"B","stage":"working"},
+        {"ref":"Q1","stage":"queued","after":["A"]},
+        {"ref":"Q2","stage":"queued","after":["B"]}
+      ],
+      "expect": {"ids":["A","B","fold:A|","fold:B|"]}
+    },
+    {
+      "name": "F3 a fold is named by the kept tasks on both sides",
+      "source": "testF2F3AFoldIsNamedByTheKeptTasksOnBothSides",
+      "filter": "working",
+      "tasks": [
+        {"ref":"A","stage":"working"},
+        {"ref":"Q1","stage":"queued","after":["A"]},
+        {"ref":"Q2","stage":"queued","after":["A"]},
+        {"ref":"D1","stage":"blocked_or_failed","after":["Q1"]},
+        {"ref":"D2","stage":"blocked_or_failed","after":["Q2"]}
+      ],
+      "expect": {"ids":["A","fold:A|D1","fold:A|D2","D1","D2"]}
+    },
+    {
+      "name": "F3 the refs in a fold id are sorted",
+      "source": "testF3TheRefsInAFoldIdAreSorted",
+      "filter": "working",
+      "tasks": [
+        {"ref":"K8","stage":"working"},
+        {"ref":"K7","stage":"working"},
+        {"ref":"K6","stage":"working"},
+        {"ref":"K5","stage":"working"},
+        {"ref":"K4","stage":"working"},
+        {"ref":"K3","stage":"working"},
+        {"ref":"K2","stage":"working"},
+        {"ref":"K1","stage":"working"},
+        {"ref":"Q","stage":"queued","after":["K8","K7","K6","K5","K4","K3","K2","K1"]}
+      ],
+      "expect": {"folds":{"fold:K1,K2,K3,K4,K5,K6,K7,K8|":["Q"]}}
+    },
+    {
+      "name": "F4 a missing ref draws nothing",
+      "source": "testF4AMissingRefDrawsNothingAndATaskIsNotLost",
+      "filter": "all",
+      "tasks": [{"ref":"T1","stage":"working"},{"ref":"T2","stage":"working","after":["GONE","T1"]}],
+      "expect": {"ids":["T1","T2"],"lines":["T1>T2"],"shown":2}
+    },
+    {
+      "name": "F4 a repeated dependency is one line",
+      "source": "testF4ARepeatedDependencyIsOneLine",
+      "filter": "all",
+      "tasks": [{"ref":"T1","stage":"working"},{"ref":"T2","stage":"working","after":["T1","T1"]}],
+      "expect": {"lines":["T1>T2"]}
+    },
+    {
+      "name": "F4 one line between two boxes",
+      "source": "testF4OneLineBetweenTwoBoxesHoweverManyTasksTheyHold",
+      "filter": "notDone",
+      "tasks": [
+        {"ref":"D1","stage":"done"},
+        {"ref":"D2","stage":"done"},
+        {"ref":"D3","stage":"done"},
+        {"ref":"W1","stage":"working","after":["D1","D2"]},
+        {"ref":"W2","stage":"working","after":["D3"]}
+      ],
+      "expect": {"lines":["fold:done>W1","fold:done>W2"]}
+    },
+    {
+      "name": "two tasks with one ref: the last wins",
+      "source": "testTheLastOfTwoTasksWithOneRefWins",
+      "filter": "notDone",
+      "tasks": [
+        {"ref":"T1","stage":"working","title":"First"},
+        {"ref":"T1","stage":"ci","title":"Last"},
+        {"ref":"T2","stage":"working","after":["T1"]}
+      ],
+      "expect": {"ids":["T1","T2"],"boxes":{"T1":{"word":"waiting on CI"}},"shown":2}
+    },
+    {
+      "name": "F5 nothing enters the done fold or a done task: not done",
+      "source": "testF5NothingEntersTheDoneFoldOrADoneTaskWhileFolding",
+      "filter": "notDone",
+      "tasks": [
+        {"ref":"D1","stage":"done"},
+        {"ref":"D2","stage":"done","after":["D1"]},
+        {"ref":"W","stage":"working","after":["D2"]},
+        {"ref":"X","stage":"done","after":["D1"],"ended":"dropped"},
+        {"ref":"Y","stage":"queued","after":["X"]}
+      ],
+      "expect": {"lines":["fold:done>W","X>Y"],"folds":{"fold:done":["D1","D2"]}}
+    },
+    {
+      "name": "F5 nothing enters the done fold or a done task: working",
+      "source": "testF5NothingEntersTheDoneFoldOrADoneTaskWhileFolding",
+      "filter": "working",
+      "tasks": [
+        {"ref":"D1","stage":"done"},
+        {"ref":"D2","stage":"done","after":["D1"]},
+        {"ref":"W","stage":"working","after":["D2"]},
+        {"ref":"X","stage":"done","after":["D1"],"ended":"dropped"},
+        {"ref":"Y","stage":"queued","after":["X"]}
+      ],
+      "expect": {"lines":["fold:done>W","X>fold:X|"]}
+    },
+    {
+      "name": "F5 in all the same dependencies are drawn",
+      "source": "testF5NothingEntersTheDoneFoldOrADoneTaskWhileFolding",
+      "filter": "all",
+      "tasks": [
+        {"ref":"D1","stage":"done"},
+        {"ref":"D2","stage":"done","after":["D1"]},
+        {"ref":"W","stage":"working","after":["D2"]},
+        {"ref":"X","stage":"done","after":["D1"],"ended":"dropped"},
+        {"ref":"Y","stage":"queued","after":["X"]}
+      ],
+      "expect": {"lines":["D1>D2","D2>W","D1>X","X>Y"]}
+    },
+    {
+      "name": "F5 holds when nothing is folded",
+      "source": "testF5HoldsWhenNothingIsFolded",
+      "filter": "notDone",
+      "tasks": [{"ref":"A","stage":"working"},{"ref":"B","stage":"done","after":["A"]}],
+      "asks": ["B"],
+      "expect": {"ids":["A","B"],"lines":[]}
+    },
+    {
+      "name": "F6 a line to a fold goes when others join the boxes the long way",
+      "source": "testF6ALineToAFoldIsLeftOutWhenOtherLinesJoinTheTwoBoxesTheLongWay",
+      "filter": "notDone",
+      "tasks": [
+        {"ref":"D1","stage":"done"},
+        {"ref":"D2","stage":"done"},
+        {"ref":"W1","stage":"working","after":["D1"]},
+        {"ref":"W2","stage":"working","after":["D1","W1"]}
+      ],
+      "expect": {"lines":["fold:done>W1","W1>W2"]}
+    },
+    {
+      "name": "F6 a line between two tasks is never left out",
+      "source": "testF6ALineBetweenTwoTasksIsNeverLeftOut",
+      "filter": "notDone",
+      "tasks": [
+        {"ref":"A","stage":"working"},
+        {"ref":"B","stage":"working","after":["A"]},
+        {"ref":"C","stage":"working","after":["A","B"]}
+      ],
+      "expect": {"lines":["A>B","B>C","A>C"]}
+    },
+    {
+      "name": "F8 a held task is kept",
+      "source": "testF8AHeldTaskIsKeptUntilTheHoldEnds",
+      "filter": "working",
+      "tasks": [
+        {"ref":"A","stage":"working"},
+        {"ref":"Q","stage":"queued","after":["A"]},
+        {"ref":"D1","stage":"done"},
+        {"ref":"D2","stage":"done"}
+      ],
+      "held": "Q",
+      "expect": {"boxes":{"Q":{"kind":"task"}}}
+    },
+    {
+      "name": "F8 without the hold it folds",
+      "source": "testF8AHeldTaskIsKeptUntilTheHoldEnds",
+      "filter": "working",
+      "tasks": [
+        {"ref":"A","stage":"working"},
+        {"ref":"Q","stage":"queued","after":["A"]},
+        {"ref":"D1","stage":"done"},
+        {"ref":"D2","stage":"done"}
+      ],
+      "expect": {"folds":{"fold:A|":["Q"]}}
+    },
+    {
+      "name": "F8 a held task that finished stays",
+      "source": "testF8AHeldTaskIsKeptUntilTheHoldEnds",
+      "filter": "notDone",
+      "tasks": [
+        {"ref":"A","stage":"working"},
+        {"ref":"Q","stage":"done","after":["A"]},
+        {"ref":"D1","stage":"done"},
+        {"ref":"D2","stage":"done"}
+      ],
+      "held": "Q",
+      "expect": {"boxes":{"Q":{"kind":"task"}},"folds":{"fold:done":["D1","D2"]}}
+    },
+    {
+      "name": "F8 a finished task without the hold folds",
+      "source": "testF8AHeldTaskIsKeptUntilTheHoldEnds",
+      "filter": "notDone",
+      "tasks": [
+        {"ref":"A","stage":"working"},
+        {"ref":"Q","stage":"done","after":["A"]},
+        {"ref":"D1","stage":"done"},
+        {"ref":"D2","stage":"done"}
+      ],
+      "expect": {"folds":{"fold:done":["Q","D1","D2"]}}
+    },
+    {
+      "name": "F8 holding the one done task changes nothing",
+      "source": "testF8HoldingTheOneDoneTaskChangesNothing",
+      "filter": "working",
+      "tasks": [
+        {"ref":"T1","stage":"done"},
+        {"ref":"T2","stage":"queued","after":["T1"]},
+        {"ref":"T3","stage":"queued","after":["T1"]}
+      ],
+      "held": "T1",
+      "expect": {"ids":["T1","fold:|"],"boxes":{"T1":{"kind":"task"}},"message":"nothingWorking"}
+    },
+    {
+      "name": "F9 a held task that left the project is forgotten",
+      "source": "testF9AHeldTaskThatLeftTheProjectIsForgotten",
+      "filter": "notDone",
+      "tasks": [{"ref":"A","stage":"working"},{"ref":"B","stage":"working","after":["A"]}],
+      "held": "GONE",
+      "expect": {"ids":["A","B"],"lines":["A>B"]}
+    },
+    {
+      "name": "F11 every task done keeps the fold and says so",
+      "source": "testF11EveryTaskDoneKeepsTheFoldAndSaysSo",
+      "filter": "notDone",
+      "tasks": [{"ref":"A","stage":"done"},{"ref":"B","stage":"done","after":["A"]},{"ref":"C","stage":"done"}],
+      "expect": {"ids":["fold:done"],"folds":{"fold:done":["A","B","C"]},"message":"everyTaskDone","columns":0}
+    },
+    {
+      "name": "F11 nothing working keeps the folds and says so",
+      "source": "testF11NothingWorkingKeepsTheFoldsAndSaysSo",
+      "filter": "working",
+      "tasks": [
+        {"ref":"A","stage":"done"},
+        {"ref":"B","stage":"done"},
+        {"ref":"Q1","stage":"queued"},
+        {"ref":"Q2","stage":"waiting_on_dep","after":["Q1"]}
+      ],
+      "expect": {"message":"nothingWorking","boxes":{"fold:done":{"kind":"doneFold"}}}
+    },
+    {
+      "name": "F11 no message while something works",
+      "source": "testF11NothingWorkingKeepsTheFoldsAndSaysSo",
+      "filter": "working",
+      "tasks": [{"ref":"A","stage":"done"},{"ref":"B","stage":"done"},{"ref":"W","stage":"working"}],
+      "expect": {"message":null,"boxes":{"W":{"kind":"task"}}}
+    },
+    {
+      "name": "F11 the message stays above a lone done task",
+      "source": "testF11TheMessageStaysAboveALoneDoneTask",
+      "filter": "notDone",
+      "tasks": [{"ref":"A","stage":"done"}],
+      "expect": {"ids":["A"],"message":"everyTaskDone"}
+    },
+    {
+      "name": "F11 a lone done task before a parked one",
+      "source": "testF11TheMessageStaysAboveALoneDoneTask",
+      "filter": "working",
+      "tasks": [{"ref":"A","stage":"done"},{"ref":"Q","stage":"queued","after":["A"]}],
+      "expect": {"boxes":{"A":{"kind":"task"}},"message":"nothingWorking"}
+    },
+    {
+      "name": "F11 all shows no message",
+      "source": "testF11AllShowsNoMessage",
+      "filter": "all",
+      "tasks": [{"ref":"A","stage":"done"},{"ref":"B","stage":"done"}],
+      "expect": {"ids":["A","B"],"message":null}
+    },
+    {
+      "name": "the flags of each stage",
+      "source": "testTheFlagsOfEachStage",
+      "filter": "all",
+      "tasks": [
+        {"ref":"owner_gate","stage":"owner_gate"},
+        {"ref":"owner_answer","stage":"owner_answer"},
+        {"ref":"blocked_or_failed","stage":"blocked_or_failed"},
+        {"ref":"working","stage":"working"},
+        {"ref":"ci","stage":"ci"},
+        {"ref":"queued","stage":"queued"},
+        {"ref":"waiting_on_dep","stage":"waiting_on_dep"},
+        {"ref":"done","stage":"done"},
+        {"ref":"mystery","stage":"mystery"}
+      ],
+      "expect": {
+        "boxes": {
+          "owner_gate": {"needsYou":true,"working":false,"dashed":false},
+          "owner_answer": {"needsYou":true,"working":false,"dashed":false},
+          "blocked_or_failed": {"needsYou":false,"working":false,"dashed":false},
+          "working": {"needsYou":false,"working":true,"dashed":false},
+          "ci": {"needsYou":false,"working":true,"dashed":false},
+          "queued": {"needsYou":false,"working":false,"dashed":true},
+          "waiting_on_dep": {"needsYou":false,"working":false,"dashed":true},
+          "done": {"needsYou":false,"working":false,"dashed":false},
+          "mystery": {"needsYou":false,"working":false,"dashed":false}
+        }
+      }
+    },
+    {
+      "name": "an unknown stage is shown in not done",
+      "source": "testAnUnknownStageIsShownInNotDoneAndWorking",
+      "filter": "notDone",
+      "tasks": [{"ref":"T1","stage":"mystery"},{"ref":"T2","stage":"done"}],
+      "expect": {"boxes":{"T1":{"kind":"task","word":"mystery"}}}
+    },
+    {
+      "name": "an unknown stage is shown in working",
+      "source": "testAnUnknownStageIsShownInNotDoneAndWorking",
+      "filter": "working",
+      "tasks": [{"ref":"T1","stage":"mystery"},{"ref":"T2","stage":"done"}],
+      "expect": {"boxes":{"T1":{"kind":"task","word":"mystery"}}}
+    },
+    {
+      "name": "a cycle in the input does not lose a task",
+      "source": "testACycleInTheInputDoesNotHangOrLoseATask",
+      "filter": "all",
+      "tasks": [
+        {"ref":"A","stage":"working","after":["B"],"layer":0},
+        {"ref":"B","stage":"working","after":["A"],"layer":0},
+        {"ref":"C","stage":"working","after":["A"],"layer":1}
+      ],
+      "expect": {"ids":["A","B","C"],"lines":["A>C"]}
+    },
+    {
+      "name": "layout: a chain is one row",
+      "source": "testAChainIsOneRowAndColumnsFollowTheDependencies",
+      "filter": "all",
+      "tasks": [
+        {"ref":"T1","stage":"working"},
+        {"ref":"T2","stage":"working","after":["T1"]},
+        {"ref":"T3","stage":"working","after":["T2"]},
+        {"ref":"T4","stage":"working","after":["T3"]}
+      ],
+      "width": 1000,
+      "expect": {"columns":4,"cells":{"T1":[0,0],"T2":[1,0],"T3":[2,0],"T4":[3,0]}}
+    },
+    {
+      "name": "layout: a folded graph counts its columns again",
+      "source": "testAFoldedGraphCountsItsColumnsAgainSoNoneIsEmpty",
+      "filter": "notDone",
+      "tasks": [
+        {"ref":"T1","stage":"done"},
+        {"ref":"T2","stage":"done","after":["T1"]},
+        {"ref":"T3","stage":"done","after":["T2"]},
+        {"ref":"T4","stage":"working","after":["T3"]},
+        {"ref":"T5","stage":"working","after":["T4"]}
+      ],
+      "width": 1000,
+      "expect": {"columns":3,"cells":{"fold:done":[0,0],"T4":[1,0],"T5":[2,0]}}
+    },
+    {
+      "name": "layout: a fan out moves the parent to the middle",
+      "source": "testAFanOutMovesTheParentDownToTheMiddle",
+      "filter": "all",
+      "tasks": [
+        {"ref":"A","stage":"working"},
+        {"ref":"B","stage":"working","after":["A"]},
+        {"ref":"C","stage":"working","after":["A"]},
+        {"ref":"D","stage":"working","after":["A"]}
+      ],
+      "width": 1000,
+      "expect": {"cells":{"A":[0,1],"B":[1,0],"C":[1,1],"D":[1,2]}}
+    },
+    {
+      "name": "layout: a fan in puts the child at the middle",
+      "source": "testAFanInPutsTheChildAtTheMiddle",
+      "filter": "all",
+      "tasks": [
+        {"ref":"A","stage":"working"},
+        {"ref":"B","stage":"working"},
+        {"ref":"C","stage":"working"},
+        {"ref":"D","stage":"working","after":["A","B","C"]}
+      ],
+      "width": 1000,
+      "expect": {"cells":{"A":[0,0],"B":[0,1],"C":[0,2],"D":[1,1]}}
+    },
+    {
+      "name": "layout: thirty loose tasks fill the width",
+      "source": "testThirtyLooseTasksFillTheWidthAndDoNotMakeAColumnOfTwo",
+      "filter": "all",
+      "tasks": [
+        {"ref":"T1","stage":"working"},
+        {"ref":"T2","stage":"working"},
+        {"ref":"T3","stage":"working"},
+        {"ref":"T4","stage":"working"},
+        {"ref":"T5","stage":"working"},
+        {"ref":"T6","stage":"working"},
+        {"ref":"T7","stage":"working"},
+        {"ref":"T8","stage":"working"},
+        {"ref":"T9","stage":"working"},
+        {"ref":"T10","stage":"working"},
+        {"ref":"T11","stage":"working"},
+        {"ref":"T12","stage":"working"},
+        {"ref":"T13","stage":"working"},
+        {"ref":"T14","stage":"working"},
+        {"ref":"T15","stage":"working"},
+        {"ref":"T16","stage":"working"},
+        {"ref":"T17","stage":"working"},
+        {"ref":"T18","stage":"working"},
+        {"ref":"T19","stage":"working"},
+        {"ref":"T20","stage":"working"},
+        {"ref":"T21","stage":"working"},
+        {"ref":"T22","stage":"working"},
+        {"ref":"T23","stage":"working"},
+        {"ref":"T24","stage":"working"},
+        {"ref":"T25","stage":"working"},
+        {"ref":"T26","stage":"working"},
+        {"ref":"T27","stage":"working"},
+        {"ref":"T28","stage":"working"},
+        {"ref":"T29","stage":"working"},
+        {"ref":"T30","stage":"working"}
+      ],
+      "width": 600,
+      "expect": {
+        "columns": 0,
+        "cells": {
+          "T1": [0,0],
+          "T2": [1,0],
+          "T3": [2,0],
+          "T4": [0,1],
+          "T5": [1,1],
+          "T6": [2,1],
+          "T7": [0,2],
+          "T8": [1,2],
+          "T9": [2,2],
+          "T10": [0,3],
+          "T11": [1,3],
+          "T12": [2,3],
+          "T13": [0,4],
+          "T14": [1,4],
+          "T15": [2,4],
+          "T16": [0,5],
+          "T17": [1,5],
+          "T18": [2,5],
+          "T19": [0,6],
+          "T20": [1,6],
+          "T21": [2,6],
+          "T22": [0,7],
+          "T23": [1,7],
+          "T24": [2,7],
+          "T25": [0,8],
+          "T26": [1,8],
+          "T27": [2,8],
+          "T28": [0,9],
+          "T29": [1,9],
+          "T30": [2,9]
+        }
+      }
+    },
+    {
+      "name": "layout: loose boxes per row are at least the columns",
+      "source": "testLooseBoxesPerRowAreAtLeastTheNumberOfColumns",
+      "filter": "all",
+      "tasks": [
+        {"ref":"C1","stage":"working"},
+        {"ref":"C2","stage":"working","after":["C1"]},
+        {"ref":"C3","stage":"working","after":["C2"]},
+        {"ref":"C4","stage":"working","after":["C3"]},
+        {"ref":"L1","stage":"working"},
+        {"ref":"L2","stage":"working"},
+        {"ref":"L3","stage":"working"},
+        {"ref":"L4","stage":"working"},
+        {"ref":"L5","stage":"working"},
+        {"ref":"L6","stage":"working"},
+        {"ref":"L7","stage":"working"},
+        {"ref":"L8","stage":"working"},
+        {"ref":"L9","stage":"working"}
+      ],
+      "width": 300,
+      "expect": {
+        "columns": 4,
+        "cells": {
+          "C1": [0,0],
+          "C2": [1,0],
+          "C3": [2,0],
+          "C4": [3,0],
+          "L1": [0,1],
+          "L2": [1,1],
+          "L3": [2,1],
+          "L4": [3,1],
+          "L5": [0,2],
+          "L6": [1,2],
+          "L7": [2,2],
+          "L8": [3,2],
+          "L9": [0,3]
+        }
+      }
+    },
+    {
+      "name": "layout: loose tasks come before loose folds",
+      "source": "testLooseTasksComeBeforeLooseFolds",
+      "filter": "notDone",
+      "tasks": [
+        {"ref":"D1","stage":"done"},
+        {"ref":"D2","stage":"done"},
+        {"ref":"W","stage":"working"},
+        {"ref":"X","stage":"working"}
+      ],
+      "width": 1000,
+      "expect": {"ids":["fold:done","W","X"],"cells":{"W":[0,0],"X":[1,0],"fold:done":[2,0]}}
+    },
+    {
+      "name": "layout: a long line has its own place in every column it passes",
+      "source": "testALongLineHasItsOwnPlaceInEveryColumnItPasses",
+      "filter": "all",
+      "tasks": [
+        {"ref":"A","stage":"working"},
+        {"ref":"B","stage":"working","after":["A"]},
+        {"ref":"C","stage":"working","after":["B"]},
+        {"ref":"D","stage":"working","after":["C","A"]},
+        {"ref":"E","stage":"working","after":["A","B"]}
+      ],
+      "width": 1000,
+      "expect": {"points":{"A>D":6,"A>E":4,"A>B":2}}
+    },
+    {
+      "name": "layout: twelve tasks whose lines cross",
+      "source": "review of PR 8: pins the ordering passes and the row rounding",
+      "filter": "all",
+      "width": 1000,
+      "tasks": [
+        {"ref":"A","stage":"done"},
+        {"ref":"B","stage":"working"},
+        {"ref":"C","stage":"queued","after":["B"]},
+        {"ref":"D","stage":"waiting_on_dep"},
+        {"ref":"E","stage":"done","after":["B","D"]},
+        {"ref":"F","stage":"working"},
+        {"ref":"G","stage":"queued","after":["C","F"]},
+        {"ref":"H","stage":"waiting_on_dep","after":["F"]},
+        {"ref":"I","stage":"done","after":["H"]},
+        {"ref":"J","stage":"working","after":["A"]},
+        {"ref":"K","stage":"queued","after":["H"]},
+        {"ref":"L","stage":"waiting_on_dep","after":["C","F","J"]}
+      ],
+      "expect": {
+        "columns": 3,
+        "cells": {
+          "A": [0,0],
+          "B": [0,4],
+          "C": [1,4],
+          "D": [0,5],
+          "E": [1,5],
+          "F": [0,2],
+          "G": [2,3],
+          "H": [1,3],
+          "I": [2,4],
+          "J": [1,0],
+          "K": [2,5],
+          "L": [2,2]
+        },
+        "points": {"B>C":2,"B>E":2,"D>E":2,"C>G":2,"F>G":4,"F>H":2,"H>I":2,"A>J":2,"H>K":2,"C>L":2,"F>L":4,"J>L":2}
+      }
+    },
+    {
+      "name": "layout: the fourteen-task notes board",
+      "source": "review of PR 8: pins the ordering passes and the row rounding",
+      "filter": "all",
+      "width": 872,
+      "tasks": [
+        {"ref":"T1","stage":"done"},
+        {"ref":"T2","stage":"done"},
+        {"ref":"T3","stage":"done","after":["T1"]},
+        {"ref":"T4","stage":"done","after":["T2"]},
+        {"ref":"T9","stage":"done","after":["T2"]},
+        {"ref":"T5","stage":"done","after":["T3"]},
+        {"ref":"T6","stage":"done","after":["T3","T4"]},
+        {"ref":"T10","stage":"owner_answer","after":["T4"]},
+        {"ref":"T8","stage":"working","after":["T6"]},
+        {"ref":"T7","stage":"working","after":["T5","T13"]},
+        {"ref":"T12","stage":"done"},
+        {"ref":"T13","stage":"done","after":["T12"]},
+        {"ref":"T11","stage":"waiting_on_dep","after":["T8"]},
+        {"ref":"T14","stage":"waiting_on_dep","after":["T7"]}
+      ],
+      "expect": {
+        "columns": 5,
+        "cells": {
+          "T1": [0,0],
+          "T2": [0,2],
+          "T3": [1,0],
+          "T4": [1,1],
+          "T9": [1,2],
+          "T5": [2,0],
+          "T6": [2,1],
+          "T10": [2,2],
+          "T8": [3,1],
+          "T7": [3,2],
+          "T12": [0,3],
+          "T13": [1,3],
+          "T11": [4,1],
+          "T14": [4,2]
+        },
+        "points": {
+          "T1>T3": 2,
+          "T2>T4": 2,
+          "T2>T9": 2,
+          "T3>T5": 2,
+          "T3>T6": 2,
+          "T4>T6": 2,
+          "T4>T10": 2,
+          "T6>T8": 2,
+          "T5>T7": 2,
+          "T13>T7": 4,
+          "T12>T13": 2,
+          "T8>T11": 2,
+          "T7>T14": 2
+        }
+      }
+    }
+  ]
+}

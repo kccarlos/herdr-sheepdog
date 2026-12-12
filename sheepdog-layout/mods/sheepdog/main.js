@@ -10,7 +10,7 @@
 // (docs/dev/design/desktop-client.md, section 6).
 
 import { View } from "gpui-kit";
-import { TextareaState } from "gpui-base";
+import { ScrollHandle, TextareaState } from "gpui-base";
 import { exists } from "fs/promises";
 import { connect } from "net";
 import { closeOverlay, exec, focused, home, knownAgents, nextCommand, openOverlay, props, run, setShared, shared, spaces, theme, window as appWindow } from "herdr";
@@ -19,6 +19,7 @@ import { createHttp } from "./net/http.js";
 import { createLive, POLL_MS } from "./net/live.js";
 import { focusCommand } from "./model/cards.js";
 import { board, boardDue, failureNote, projects, startArgs, stopArgs, timedOut } from "./model/factory.js";
+import { boxAction, fewTasks, FILTER_KEY, openingBox, readFilter } from "./model/graph.js";
 import { DRAFT_KEY, keyMaker, readDraft, restored, serializeDraft, submission } from "./model/composer.js";
 import { DOCKED_WIDTH, layoutMode, needsDock, resolvePanelLayout } from "./model/layout.js";
 import { createOutbox, OUTBOX_KEY, PANEL_WINDOW_FRESH_MS, PANEL_WINDOW_KEY, pendingItems } from "./model/outbox.js";
@@ -41,6 +42,7 @@ import { createVoice, voiceControls } from "./model/voice.js";
 import { AGENTS_MS, phoneCount, SETTING_UP_KEY, setupChoice, setupMessage, showWelcome, SKIPPED_KEY, spaceArgs, trackSetup } from "./model/welcome.js";
 import { agentOverlay } from "./ui/agent.js";
 import { factoryView } from "./ui/factory.js";
+import { canDraw, graphWindow, scene } from "./ui/graph.js";
 import { menuOverlay } from "./ui/menu.js";
 import { pairOverlay } from "./ui/pair.js";
 import { panelView, WINDOW } from "./ui/panel.js";
@@ -98,6 +100,7 @@ export default class Sheepdog extends View {
     else if (this.overlayRole === "pair") this.initPair(cx);
     else if (this.overlayRole === "agent") this.initAgent(p.agent, cx);
     else if (this.overlayRole === "reset") this.initReset();
+    else if (this.overlayRole === "graph") this.initGraph(p, cx);
     if (!panelCopy && this.overlayRole !== "menu") {
       this.overlayFocus = cx.focus_handle();
       this.overlayFocus.focus();
@@ -705,6 +708,84 @@ export default class Sheepdog extends View {
     });
   }
 
+  // The graph window: its own copy of the mod, so it asks for the project's tasks
+  // and questions itself, every 3 s while herdr-app is shown. A project that is
+  // gone closes it; a failed ask keeps the last graph and says so.
+  initGraph(p, cx) {
+    this.gw = { id: p.project, name: p.name || p.project, filter: readFilter(shared(FILTER_KEY)), held: null, fit: false, view: null, scroll: ScrollHandle.new(), d: null, error: null };
+    this.loadGraph(cx);
+    cx.timer.every(3000, (cx) => this.loadGraph(cx));
+  }
+
+  loadGraph(cx) {
+    const gw = this.gw;
+    if (gw.loading || appWindow()?.visible === false) return;
+    gw.loading = true;
+    cx.spawn(async (acx) => {
+      try {
+        const [g, app] = await Promise.all([this.http.graph(gw.id), this.http.state()]);
+        const head = (app.factory ?? []).find((h) => h.id === gw.id);
+        if (!head) return this.closeOverlaySelf();
+        const rows = new Map(this.boardRows(board(g.tasks, head)).map((r) => [r.ref, r]));
+        const asks = (app.questions ?? []).filter((q) => q?.factory?.project === gw.id && q.factory.task).map((q) => q.factory.task);
+        const first = !gw.d;
+        Object.assign(gw, { d: { tasks: g.tasks ?? [], asks, rows }, error: null, name: head.name || gw.name });
+        if (first) this.openingView();
+      } catch (e) {
+        if (e.status === 404) return this.closeOverlaySelf();
+        gw.error = e.message || "Sheepdog did not answer.";
+      } finally {
+        gw.loading = false;
+      }
+      acx.notify();
+    });
+  }
+
+  // The opening view shows the first box that needs you, else the first working one.
+  openingView() {
+    const sc = scene(this.gw.d, this.gw.filter, null, this.gw.view, this.gw.fit);
+    const id = openingBox(sc.graph, sc.lay.frames);
+    if (id) this.gw.scroll.scroll_to_item(sc.index(id));
+  }
+
+  graphProps() {
+    const gw = this.gw;
+    const set = (patch, cx) => (Object.assign(gw, patch), cx.notify());
+    const p = {
+      ...gw,
+      onFilter: (filter, cx) => {
+        setShared(FILTER_KEY, filter);
+        set({ filter, held: null }, cx); // F10
+        if (gw.d) this.openingView();
+      },
+      onFit: (_e, cx) => set({ fit: !gw.fit }, cx),
+      onClose: () => this.closeOverlaySelf(),
+      onRetry: (_e, cx) => this.loadGraph(cx),
+      onSize: (v, cx) => (Math.round(v.width) !== Math.round(gw.view?.width ?? 0) || Math.round(v.height) !== Math.round(gw.view?.height ?? 0)) && set({ view: v }, cx),
+      onHover: (id, cx) => gw.held !== id && set({ held: id }, cx),
+      onBackground: (cx) => set({ held: null, note: null }, cx),
+      onBox: (box, cx) => {
+        const a = boxAction(box, gw.d.rows.get(box.id)?.terminal);
+        gw.note = null;
+        if (a.filter) p.onFilter(a.filter, cx);
+        else if (a.open) p.onOpen(a.open, cx);
+        else set({ held: a.hold }, cx);
+      },
+      // Open task shows its worker's terminal, as a task on the board does, and closes the window over it.
+      onOpen: (terminal, cx) => {
+        try {
+          const c = focusCommand({ pane_id: terminal });
+          if (!c) throw new Error("no terminal");
+          run(c.name, c.args);
+          this.closeOverlaySelf();
+        } catch {
+          set({ note: "herdr-app could not show that terminal. Open it from the board." }, cx);
+        }
+      },
+    };
+    return p;
+  }
+
   // `sheepdog factory …` for Stop, Resume and New goal: the engine's own
   // commands, as typed in a terminal here. A start runs the start checks
   // first, so exec gets up to 3 minutes (herdr.d.ts: exec's `timeout`, which
@@ -738,6 +819,10 @@ export default class Sheepdog extends View {
       await this.store.refresh().catch(() => {});
       acx.notify();
     });
+  }
+
+  boardRows(b = this.fac.data?.board) {
+    return b ? [...b.groups.flatMap((g) => g.rows), ...b.notStarted, ...b.done] : [];
   }
 
   factoryProps() {
@@ -778,6 +863,8 @@ export default class Sheepdog extends View {
         set({ id: "", panel: null })(e, cx);
       },
       onShow: (_e, cx) => focus(item.pane, cx),
+      // Graph, with two tasks or more and a herdr-app that can draw lines (ui/graph.js).
+      onGraph: canDraw() && !fewTasks(this.boardRows()) ? () => openOverlay({ mod: "sheepdog", kind: "window", key: "sheepdog-graph", width: 920, height: 620, props: this.overlayProps({ role: "graph", project: item.id, name: item.name }) }) : null,
       onTask: (r, cx) => focus(r.terminal, cx),
       onRetry: set({ data: null }),
       onFold: (id, cx) => {
@@ -815,6 +902,11 @@ export default class Sheepdog extends View {
         onSettings: (_e, cx) => this.chooseMenu("settings", cx),
         onPair: (_e, cx) => this.chooseMenu("pair", cx),
         onReset: (_e, cx) => this.chooseMenu("reset", cx),
+      });
+    }
+    if (this.overlayRole === "graph") {
+      return graphWindow(t, this.graphProps()).track_focus(this.overlayFocus).on_key_down((event, cx) => {
+        if (event.key === "escape") this.closeOverlaySelf();
       });
     }
     if (this.overlayRole === "settings") {
