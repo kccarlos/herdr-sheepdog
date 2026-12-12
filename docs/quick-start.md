@@ -264,6 +264,16 @@ Turn that off with `update.auto_restart = false` ([CONFIG.md](../CONFIG.md));
 
 `update.check = false` turns the daily check and its notices off.
 
+A running [factory](factory.md) carries on through an update. The daemon is
+away for a few seconds; agents keep working in their herdr-core terminals, and
+the new daemon reads its records and GitHub again and goes on where the old one
+stopped. A `sheepdog factory` report, start, stop or settings propose sent in
+that gap waits up to 20 seconds for the daemon instead of failing (other
+factory commands, such as status or settings, fail at once; run them again). A GitHub call the restart cuts short is either asked
+for again, where repeating it is safe (a push, opening, updating or merging the
+PR), or never sent twice (a CI re-run, a workflow dispatch), and the factory
+moves on without it.
+
 ## Other ways to install
 
 The installer above is the supported path. The daemon is also a plain binary:

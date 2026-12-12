@@ -69,6 +69,9 @@ api\ *)
   */actions/runs*branch=*) failif base_runs; cat "$D/base-runs$sfx.json" 2>/dev/null || echo '{"workflow_runs":[]}' ;;
   */actions/runs*) failif workflow_runs; cat "$D/workflow-runs$sfx.json" 2>/dev/null || echo '{"total_count":0,"workflow_runs":[]}' ;;
   */compare/*) failif compare; cat "$D/compare.json" 2>/dev/null || echo '{"behind_by":0}' ;;
+  graphql) h=; for a in "$@"; do case "$a" in head=*) h=${a#head=} ;; esac; done
+    [ -n "$h" ] && [ -f "$D/rollup-$h.json" ] && { cat "$D/rollup-$h.json"; exit 0; }
+    echo "gh: Resource not accessible by personal access token" >&2; exit 1 ;;
   *) echo "unexpected gh api $2" >&2; exit 2 ;;
   esac ;;
 *) echo "unexpected gh $*" >&2; exit 2 ;;
@@ -438,13 +441,51 @@ func TestPRSnapshotDeniedFallbackAndUnreadable(t *testing.T) {
 	if len(ghCalls(t, gh, "api repos/acme/demo/commits/")) != 2 {
 		t.Fatalf("expected a REST check-runs and a status call, got %v", ghCalls(t, gh, ""))
 	}
-	// REST check-runs also denied -> unreadable + error.
+	// REST check-runs also denied (a fine-grained token cannot be given
+	// Checks: VM test 2026-12-11): the rollup's own state is still readable
+	// and is enough to merge on green, wait on pending, and stop on red.
 	if err := os.WriteFile(filepath.Join(gh, "check_runs_denied"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	head := p.Head // the state is read for the PR head only (the fake answers nothing else)
+	skippedOnly := `{"total_count":1,"workflow_runs":[{"id":9,"status":"completed","conclusion":"skipped"}]}`
+	for _, c := range []struct {
+		name, rollup, runs string
+		runsFail           bool
+		want               flow.Checks
+	}{
+		{"success with a successful run", `{"state":"SUCCESS"}`, "", false, flow.ChecksGreen},
+		{"success with only skipped runs is not green", `{"state":"SUCCESS"}`, skippedOnly, false, flow.ChecksAbsent},
+		{"success with the runs unreadable is not green", `{"state":"SUCCESS"}`, "", true, flow.ChecksAbsent},
+		{"pending", `{"state":"PENDING"}`, "", false, flow.ChecksPending},
+		{"expected", `{"state":"EXPECTED"}`, "", false, flow.ChecksPending},
+		{"failure", `{"state":"FAILURE"}`, "", false, flow.ChecksRed},
+		{"error", `{"state":"ERROR"}`, "", false, flow.ChecksRed},
+		{"no checks", "null", "", false, flow.ChecksAbsent},
+	} {
+		copySnap(t, "green.workflow-runs.json", filepath.Join(gh, "workflow-runs.json"))
+		if c.runs != "" {
+			writeGH(t, gh, "workflow-runs.json", c.runs)
+		}
+		_ = os.Remove(filepath.Join(gh, "workflow_runs_fail"))
+		if c.runsFail {
+			writeGH(t, gh, "workflow_runs_fail", "")
+		}
+		writeGH(t, gh, "rollup-"+head+".json", `{"data":{"repository":{"object":{"statusCheckRollup":`+c.rollup+`}}}}`)
+		p, _, err = fixtureGit(t).PRSnapshot(ctx, repo, "s06/green", 0)
+		if err != nil || !p.Answered || p.Checks != c.want {
+			t.Fatalf("%s: %+v, %v; want answered %s", c.name, p, err, c.want)
+		}
+		if c.want == flow.ChecksRed && (len(p.Failed) != 1 || p.Failed[0].Name != flow.RollupOnlyCheck || p.Failed[0].Run != "") {
+			t.Fatalf("%s: failed = %+v, want one unnamed failure (%s) and no run to re-run", c.name, p.Failed, flow.RollupOnlyCheck)
+		}
+	}
+	_ = os.Remove(filepath.Join(gh, "workflow_runs_fail"))
+	// The rollup state denied too -> unreadable + error.
+	_ = os.Remove(filepath.Join(gh, "rollup-"+head+".json"))
 	p, _, err = fixtureGit(t).PRSnapshot(ctx, repo, "s06/green", 0)
 	if err == nil || p.Answered || p.Checks != flow.ChecksUnreadable {
-		t.Fatalf("both denied = %+v, %v; want unreadable + err", p, err)
+		t.Fatalf("all denied = %+v, %v; want unreadable + err", p, err)
 	}
 }
 

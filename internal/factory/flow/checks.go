@@ -23,6 +23,11 @@ type Check struct {
 	Stop         string `json:"-"` // why CANCELLED, from annotations: "timeout", "external" (canceled by someone), else unknown
 }
 
+// RollupOnlyCheck names the one check that stands for all when a token can
+// read only the checks' overall state (a fine-grained token cannot be
+// given Checks): the check names and runs cannot be read.
+const RollupOnlyCheck = "CI (check names unreadable with this token)"
+
 // LatestChecks keeps the newest run per check, keyed by kind, workflow and name:
 // same-named checks of two workflows are two checks. An unfinished run (not
 // completed) is the newest, so a queued re-run (gh prints its start as

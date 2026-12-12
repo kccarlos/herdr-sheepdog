@@ -3004,9 +3004,18 @@ func (e *Engine) execTellCI(ctx context.Context, id string, s *flow.State, ti in
 			names = append(names, c.Name)
 		}
 	}
-	msg := fmt.Sprintf("%sCI failed on PR #%d at %s (run %s: %s) — fix it, commit, and run %s again.", pullPrefix(a, f), f.PR.Number, flow.H(*a), run, strings.Join(names, ", "), readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes))
+	msg := fmt.Sprintf("%sCI failed on PR #%d at %s (%s) — fix it, commit, and run %s again.", pullPrefix(a, f), f.PR.Number, flow.H(*a), ciFailedWhat(flow.H(*a), run, names), readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes))
 	dec, err := e.deliverWorkerLocked(ctx, id, t.ID, s, a, msg, false, "CI failed (run "+run+")")
 	return dec, false, err
+}
+
+// ciFailedWhat names the failing run and checks, or, when the token reads
+// only the checks' overall state, how the worker finds them.
+func ciFailedWhat(h, run string, names []string) string {
+	if slices.Equal(names, []string{flow.RollupOnlyCheck}) {
+		return "this token cannot read the check names: find the failed run with gh run list --commit " + h + ", then read it with gh run view <id> --log-failed"
+	}
+	return "run " + run + ": " + strings.Join(names, ", ")
 }
 
 // execTellBaseRed is N38 past main_red_minutes: tell the oldest held task's
@@ -3036,7 +3045,7 @@ func (e *Engine) observeBaseLocked(ctx context.Context, id string, s *flow.State
 		e.passBaseHCErr = ge.RPC
 	}
 	wasRed, now := s.Project.Base != nil && s.Project.Base.Red, e.now()
-	e.observeGitHubLocked(id, s, err)
+	e.observeGitHubLocked(id, s, "base", err)
 	if e.logOnce("factory.base_error", id, id, err); err != nil || !res.Known || res.Red == wasRed {
 		b := s.Project.Base
 		mainRed := b != nil && b.Red && now.Sub(b.Since) >= time.Duration(s.Settings.MainRedMinutes)*time.Minute
@@ -3121,7 +3130,7 @@ func (e *Engine) readPRLocked(ctx context.Context, id string, s *flow.State, ti 
 	last := e.prs[a.Worktree]
 	p, warn, err := e.git.PRSnapshot(gctx, s.Project.Folder, a.Branch, a.PR)
 	e.logOnce("factory.gh_partial", id, a.Worktree, warn)
-	e.observeGitHubLocked(id, s, err)
+	e.observeGitHubLocked(id, s, "pr:"+a.Worktree, err)
 	if e.logOnce("factory.gh_error", id, a.Worktree, err); err != nil {
 		if p.State == flow.PRNone {
 			p = last
@@ -3226,11 +3235,34 @@ func (e *Engine) logError(typ, id string, err error) {
 	e.logEvent(typ, map[string]string{"project": id, "error": err.Error()})
 }
 
-func (e *Engine) observeGitHubLocked(id string, s *flow.State, err error) {
-	if err == nil || world.GitHubUnavailable(err) || errors.Is(err, world.ErrChecksDenied) {
-		setFlag(&e.ghUnavail, id, err != nil)
-		e.reconcileAlertLocked(id, s, flow.AlertGitHubUnavailable, err != nil, flow.Alert{Kind: flow.AlertGitHubUnavailable, Cause: cmp.Or(flow.CleanErr(errText(err)), "GitHub is unreachable"), At: e.now()}, "alert", "")
+// observeGitHubLocked raises github_unavailable on a failed GitHub read
+// and clears it only when the read that raised it (src: "base", or "pr:"
+// and the attempt's worktree) works again, so a token that can read the
+// base, or a merged PR, but not an open PR's checks raises it once instead
+// of every pass. An alert raised by a PR read also clears on any good read
+// once no open attempt reads that PR; one saved without a source clears on
+// any good read.
+func (e *Engine) observeGitHubLocked(id string, s *flow.State, src string, err error) {
+	if err != nil && !world.GitHubUnavailable(err) && !errors.Is(err, world.ErrChecksDenied) {
+		return
 	}
+	cur, active := s.Project.Alerts[flow.AlertGitHubUnavailable]
+	if err != nil {
+		setFlag(&e.ghUnavail, id, true)
+		if !active {
+			e.reconcileAlertLocked(id, s, flow.AlertGitHubUnavailable, true, flow.Alert{Kind: flow.AlertGitHubUnavailable, Cause: cmp.Or(flow.CleanErr(errText(err)), "GitHub is unreachable"), At: e.now(), Scope: src}, "alert", "")
+		}
+		return
+	}
+	wt, isPR := strings.CutPrefix(cur.Scope, "pr:")
+	if active && cur.Scope != "" && cur.Scope != src && (!isPR || slices.ContainsFunc(s.Tasks, func(t flow.Task) bool {
+		a := flow.OpenAttempt(t)
+		return a != nil && len(a.Ready) > 0 && a.Worktree == wt
+	})) {
+		return
+	}
+	setFlag(&e.ghUnavail, id, false)
+	e.reconcileAlertLocked(id, s, flow.AlertGitHubUnavailable, false, flow.Alert{}, "", "")
 }
 
 // logOnce logs err unless it repeats the last error of typ for key; a nil

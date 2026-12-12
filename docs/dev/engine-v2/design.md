@@ -569,7 +569,7 @@ The owner is told once per alert episode, whoever is alive. While a stopping ale
 
 Held wakes merge only when their kind and their task are the same. The owner's words (`say`) are a wake marked as the owner's. `say` on a finished project is refused `already_closed`, with the fix to start a different goal.
 
-**Alerts.** An alert is a persisted episode: raised once with its cause and time, logged twice per episode, once when raised and once when cleared, and shown once, visible in `factory status` even with zero tasks, kept across a restart without repeating, cleared when its own clear evidence is seen, and raised again as a new episode if the cause returns. Every alert has one observer that both raises and clears it, and that keeps probing while it is active. A stopped project comes back by itself. The clear line carries the alert's own rule id, the kind, the decision `alert cleared: <kind>`, and as its reason the cause that ended and how long the episode lasted. It opens no ask and sends no wake: the owner is told once per episode, when it is raised. Outage signals (`github_unavailable`, `hc_unavailable`) use the same persisted episode: raised once per outage, kept across a restart without repeating, and cleared on the first good observation.
+**Alerts.** An alert is a persisted episode: raised once with its cause and time, logged twice per episode, once when raised and once when cleared, and shown once, visible in `factory status` even with zero tasks, kept across a restart without repeating, cleared when its own clear evidence is seen, and raised again as a new episode if the cause returns. Every alert has one observer that both raises and clears it, and that keeps probing while it is active. A stopped project comes back by itself. The clear line carries the alert's own rule id, the kind, the decision `alert cleared: <kind>`, and as its reason the cause that ended and how long the episode lasted. It opens no ask and sends no wake: the owner is told once per episode, when it is raised. Outage signals (`github_unavailable`, `hc_unavailable`) use the same persisted episode: raised once per outage, kept across a restart without repeating, and cleared on the first good observation of what failed (section 7.3).
 
 | Alert | Stops the factory | Raised when | Cleared when |
 |---|---|---|---|
@@ -706,11 +706,11 @@ The daemon knows which run is calling from a token in the run's environment (`SH
 | `review_required` | bool | GitHub's review decision |
 | `checks`, failing run ids | below | the rollup |
 
-**Checks rollup,** first match wins, over the newest run per check name at `head`, with a fallback to the REST check-runs API when the first call is denied:
+**Checks rollup,** first match wins, over the newest run per check name at `head`, with a fallback to the REST check-runs API when the first call is denied, and then to the rollup's overall state alone (GraphQL `statusCheckRollup { state }`). A fine-grained token cannot be given Checks, so it reads only that state (with Pull requests, Commit statuses and Actions read; doctor checks them): one check stands for all and waits on pending work as usual. SUCCESS counts as green only when a workflow run of `head` concluded success, since the state alone also says SUCCESS when every check was skipped; else it is `absent`. Red names no check, so N33 and N34 re-run no job and the worker is told to find the failed run with `gh run list --commit H`:
 
 | Condition | `checks` |
 |---|---|
-| both API calls failed | `unreadable` |
+| all three reads failed | `unreadable` |
 | any FAILURE, ERROR, ACTION_REQUIRED, STARTUP_FAILURE | `red` |
 | any TIMED_OUT, or a job cancelled at its own time limit | `stopped_timeout` |
 | any CANCELLED that a newer run did not replace | `stopped_external` |
@@ -719,7 +719,7 @@ The daemon knows which run is calling from a token in the run's environment (`SH
 | at least one SUCCESS, and the rest SUCCESS, NEUTRAL or SKIPPED | `green` |
 | only NEUTRAL or SKIPPED | `absent` (nothing actually ran) |
 
-A failed read is not a snapshot. `gh` being unreachable is the project fact `github_unavailable` (an outage episode, section 6: raised once per outage and cleared on the first good observation); it holds merges and is never remembered as "not a GitHub repo".
+A failed read is not a snapshot. `gh` being unreachable, or a token that cannot read even the checks state, is the project fact `github_unavailable` (an outage episode, section 6: raised once, by the base read or one attempt's PR read, and cleared when that read works again, or, for a PR read, once no open attempt reads that PR); it holds merges and is never remembered as "not a GitHub repo". Two extra episodes are accepted: an alert saved by a version that did not record its read clears on the first good read and is raised again by the read that still fails, and when two PR reads fail, the one that did not raise it raises a new episode once the first recovers.
 
 **Other observers.**
 
@@ -1324,6 +1324,7 @@ Deleted against this: about 3,250 lines of Go glue, 21,460 lines of Python and 1
 | A store write fails | No further write or send for that project until the store is trimmed and written back; inputs are refused (`stop` still stops the runs first) | Section 14, S2–S5 |
 | Daemon crash or restart | One pass over every open task reads the stored records and fresh facts and lands on the same rows | Nothing depends on what a previous pass meant to do |
 | Crash after an executor acted, before its result was stored | The same thing is asked for again; the executor finds it already done | Keys; executors ask the world first |
+| An update restarts the daemon while a GitHub call runs | Executors run to their end even when the pass stops, but the old daemon waits only 5 s for them, so a call can be cut and its outcome lost. A push, a PR open (it adopts the branch's PR first), a merge (pinned to `H`, saved `asked` first, retried after back-off; N2 reads merged), a branch update (saved `asked` first; N40 counts a failed try after `checks_grace_minutes` and sends it again, pinned to `H`), a PR close (reads the PR first) and a branch delete (reads the remote first) are asked again and find the world done or refuse a moved head. A re-run and a dispatch are saved `asked` first and never sent twice: N33 tells the worker, N35 wakes the coordinator. Two gaps are accepted: a PR close cut between its note and the close leaves the note twice, and an N19 override merge cut after GitHub merged ends the task at N2 without its override `accept` record (written only when the merge call returns) | Keys; intent saved before an at-most-once call |
 | An executor keeps failing | Back-off per key; after `ensure_failures`, row N5: the task waits on the coordinator and nothing re-fires | Section 8 |
 | Merge sent, result unknown | The next snapshot says merged (N2) or still open (N41) | The PR's state is the only proof |
 | Agent crashed, terminal gone, reboot, hc restart | The run ends (R33); the task's row still wants it; section 4.8 restarts it with resume, else a handoff | Restarts are counted |
