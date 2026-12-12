@@ -17,8 +17,8 @@ function card(t, id, heading, words, ...rest) {
 }
 
 // The first card: Set up with an agent, the agent setting it up, or the
-// agents to install.
-function build(t, w) {
+// agents to install. The Factory tab shows it too, for a new project.
+export function newProjectCard(t, w) {
   if (w.settingUp) {
     return card(t, "welcome-setting-up", `${w.settingUp.name} is setting it up`,
       "Answer it in its terminal. It asks for the folder and what you want built, and fixes what is missing.",
@@ -54,7 +54,7 @@ export function welcomeView(t, w) {
     .overflow_y_scroll()
     .child(div().text_size(17).font_semibold().text_color(t.foreground).child("Welcome"))
     .child(text(t, "Sheepdog looks after your coding agents. Start with any of these."))
-    .child(build(t, w))
+    .child(newProjectCard(t, w))
     .child(card(t, "welcome-talk", "Talk to your agents", "Ask what is going on and say what to do. Needs a key from a voice service.", h_flex().child(button(t, "welcome-key", "Add a key", w.onKey))))
     .child(card(t, "welcome-phone", "Use your iPhone", "Follow your agents and answer them when you are away.", h_flex().child(button(t, "welcome-pair", "Show a code", w.onPair))))
     .when(w.appMissing, (el) =>

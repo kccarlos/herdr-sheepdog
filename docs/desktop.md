@@ -40,6 +40,15 @@ The Sheepdog block in herdr-app's sidebar contains:
   start over"* or *"confirm reset"*).
 - **Agent details** when you tap an agent's name, and cards the orchestrator
   shows. A card can bring its agent forward in herdr-app.
+- **Factory**, the panel's second tab: your [factory](factory.md) projects, each
+  with its state and one line (a question for you first, then a coordinator
+  stuck at a prompt, then a problem, then the task counts). Pressing a project
+  shows its coordinator's terminal and its board: the goal, **Stop** (after you
+  confirm), **Resume**, which starts it again with the same goal, **New goal**
+  and the tasks by stage. These buttons run `sheepdog factory stop` and
+  `sheepdog factory start` for you, the same as typing them in a terminal on
+  this Mac; they are not the owner's proof a paired phone gives, and a
+  question is still answered as above. The Factory tab is mouse only for now.
 
 In a narrow sidebar the panel becomes a small rail with the Sheepdog logo, a
 voice dot and a count of agents that need you. Click the rail to open the full
@@ -128,7 +137,8 @@ say no to the panel or the layout, it ends on the setup page as before.
 Until there is a factory project, a voice key or a paired phone, the panel shows
 Welcome:
 
-- **Build something:** **Set up with an agent** opens a new space on this Mac,
+- **Build something** (also in the Factory tab: the empty list, or **New project**
+  above the projects): **Set up with an agent** opens a new space on this Mac,
   in the focused terminal's folder, with a coding agent the factory can use
   (Claude Code, Codex or Antigravity CLI, as the daemon finds them installed;
   with more than one, **change** picks another). The agent gets one message:

@@ -19,6 +19,7 @@ import { shortcutsSheet } from "./shortcuts.js";
 import { voiceBar } from "./voice.js";
 import { welcomeView } from "./welcome.js";
 import { button, command, dot, logo, toneColor } from "./widgets.js";
+import { tabs } from "./factory.js";
 
 // What a window opens at.
 export const WINDOW = { width: 420, height: 640 };
@@ -214,7 +215,8 @@ function empty(t, text, minHeight = 0) {
 // block's, { note, onCopyLayout }, else null. `sheet`: what is open over the
 // list, or null: { type: "card", card, note, onFocus, onClose } or { type:
 // "questions", onClose } or { type: "shortcuts", platform, onClose }.
-export function panelView(t, { status, entries, paging, technical, retryMs, compose, questions, voice, layout, dock, panelNotice, sheet, welcome, onSetup, onAddKey, onStart, downNote, onToggleTechnical, onShortcuts, onMenu, onClose, onEndShown, onOpenRow }) {
+// `tab`: "conversation" or "factory"; `factory`: the Factory tab's body (ui/factory.js), drawn in place of the composer and the list.
+export function panelView(t, { status, entries, paging, technical, retryMs, compose, questions, voice, layout, dock, panelNotice, sheet, onSetup, onStart, downNote, onToggleTechnical, onShortcuts, onMenu, onClose, onEndShown, onOpenRow, tab, onTab, factory, welcome, onAddKey }) {
   const up = status.phase === "ok" || status.phase === "setup";
   const head = header(t, status, { technical, onToggleTechnical, onShortcuts, onMenu, onClose }).flex_none();
   // Welcome (ui/welcome.js) is the whole panel until it goes.
@@ -226,6 +228,7 @@ export function panelView(t, { status, entries, paging, technical, retryMs, comp
   else if (status.phase === "loading") body = empty(t, "Looking for Sheepdog…");
   else if (status.phase === "down") body = down(t, status, retryMs, { onStart, onSetup, note: downNote });
   else if (sheet?.type === "card") body = cardSheet(t, sheet.card, sheet);
+  else if (factory && !sheet) body = factory;
   else if (sheet?.type === "questions") body = questionSheet(t, questions.cards, { busy: questions.busy, onAnswer: questions.onAnswer, appMode: questions.appMode, onOpenApp: questions.onOpenApp, onClose: sheet.onClose });
   else if (!paging.synced) body = empty(t, "Loading the conversation…");
   else if (entries.length === 0) body = empty(t, "Nothing has been said yet.", layout.timelineMinHeight);
@@ -252,7 +255,8 @@ export function panelView(t, { status, entries, paging, technical, retryMs, comp
     .min_h(0)
     .bg(t.chrome)
     .child(head)
+    .when(up && sheet?.type !== "shortcuts", (el) => el.child(tabs(t, tab, onTab).flex_none()))
     .when(topVisible, (el) => el.child(top.flex_none()))
-    .when(up && sheet?.type !== "shortcuts", (el) => el.child(composerView(t, compose)))
+    .when(up && sheet?.type !== "shortcuts" && !factory, (el) => el.child(composerView(t, compose)))
     .child(body);
 }
