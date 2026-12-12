@@ -1,5 +1,5 @@
-// The panel's Settings form: daemon-owned choices, paired devices and the
-// update notice. The views replace one part at a time, so a route that is
+// The panel's Settings form: daemon-owned choices, devices, the voice's
+// billed time and updates. The views replace one part at a time, so a route that is
 // missing or off does not hide the rest. Pure, so node tests it. No herdr
 // imports.
 
@@ -9,6 +9,8 @@ const EMPTY_ERRORS = {
   brain: "",
   settings: "",
   devices: "",
+  setup: "",
+  use: "",
 };
 
 // The form's sections, in order. `part` is the daemon route a section reads
@@ -17,10 +19,12 @@ const EMPTY_ERRORS = {
 // start folded to their title and current choice.
 export const SECTIONS = [
   { id: "voice", title: "Voice", part: "voice", open: true },
-  { id: "devices", title: "Paired devices", part: "devices", open: true },
+  { id: "devices", title: "Devices", part: "devices", open: true },
   { id: "brain", title: "Orchestrator", part: "brain", open: false },
   { id: "languages", title: "Languages", part: "settings", open: false },
   { id: "replies", title: "Replies", part: "settings", open: false },
+  { id: "use", title: "Voice use", part: "use", open: false },
+  { id: "updates", title: "Updates", part: "update", open: false },
 ];
 
 // The shared value (herdr's `shared`) that remembers which sections are open.
@@ -34,9 +38,11 @@ export function openSections(saved) {
   return open;
 }
 
-// A section with an error is shown open, so the error is not hidden.
+// A section with an error is shown open, so the error is not hidden; so is
+// Updates while it has something to say.
 export function sectionOpen(form, id) {
   const section = SECTIONS.find((s) => s.id === id);
+  if (id === "updates" && updateNotice(form.state?.update)) return true;
   return Boolean(form.open[id]) || Boolean(section && form.errors[section.part]);
 }
 
@@ -67,6 +73,10 @@ export function sectionSummary(form, id) {
       return form.settings ? String(form.settings.chattiness || "") : "";
     case "devices":
       return form.devices.length === 0 ? "None paired" : `${form.devices.length} paired`;
+    case "use":
+      return form.use || "Nothing billed per minute";
+    case "updates":
+      return updateSummary(form.state?.update);
     default:
       return "";
   }
@@ -82,6 +92,9 @@ export function emptySettingsForm(saved) {
     brain: null,
     settings: null,
     devices: [],
+    setup: null, // /api/setup/state: phone access
+    use: "", // the voice's billed time, in the phone's words
+    renaming: "",
     loading: true,
     busy: "",
     errors: { ...EMPTY_ERRORS },
@@ -129,7 +142,7 @@ export function finishSettingsAction(form, name, { error = "", notice = "" } = {
   };
 }
 
-// Removing a phone is two presses: Unpair asks, then Remove confirms.
+// Removing a device is two presses: Remove asks, then Remove confirms.
 export function askToRemoveDevice(form, id) {
   return { ...form, deviceToRemove: id };
 }
@@ -276,20 +289,62 @@ export function voiceProviderDetail(provider) {
   return parts.join(" · ");
 }
 
-// The same words the phone's UpdateInfo.notice uses. The desktop cannot
-// update the daemon; it only shows the command to run on this computer.
+// The phone's UpdateInfo.notice, word for word: a sentence, a command to
+// run, a sentence after it, and the button that sends POST /api/update.
 export function updateNotice(update) {
   const trimmed = (value) => (typeof value === "string" && value.trim() ? value.trim() : "");
   if (!update) return null;
-  if (update.restart_pending) {
-    const to = trimmed(update.restart_to) ? `sheepdog ${trimmed(update.restart_to)}` : "A new sheepdog";
-    if (update.auto_restart) return { text: `${to} is installed and restarts itself when no one is using it.`, command: "", after: "" };
-    return { text: `${to} is installed. To finish, run this on your computer:`, command: "sheepdog update", after: "" };
-  }
-  if (!update.available || !trimmed(update.latest)) return null;
+  const version = trimmed(update.restart_to) || trimmed(update.latest);
+  const to = version ? `sheepdog ${version}` : "A new sheepdog";
+  const notice = (text, { command = "", after = "", action = "" } = {}) => ({ text, command, after, action });
+  if (update.state === "installing") return notice(`Installing ${to}… Sheepdog restarts when it is done.`);
+  if (update.state === "failed") return notice(`The update to ${to} did not finish: ${trimmed(update.error) || "no reason given"}.`, { action: "Try again" });
+  if (update.restart_pending) return notice(`${to} is installed.`, { action: "Restart now" });
+  const latest = trimmed(update.latest);
+  if (!update.available || !latest) return null;
+  if (update.can_install) return notice(`sheepdog ${latest} is available.`, { action: "Update" });
   const after = update.auto_restart ? "It then restarts itself when idle." : "";
-  if (trimmed(update.how)) {
-    return { text: `sheepdog ${trimmed(update.latest)} is available. To update, run this on your computer:`, command: trimmed(update.how), after };
-  }
-  return { text: `sheepdog ${trimmed(update.latest)} is available. Update it on your computer.`, command: "", after };
+  if (trimmed(update.how)) return notice(`sheepdog ${latest} is available. To update, run this on your computer:`, { command: trimmed(update.how), after });
+  return notice(`sheepdog ${latest} is available. Update it on your computer.`, { after });
+}
+
+// Beside the Updates title: the running version and what is happening.
+function updateSummary(update) {
+  if (!update?.current) return "Version unknown";
+  const state = { installing: "updating", failed: "did not update" }[update.state];
+  if (state) return `${update.current}, ${state}`;
+  if (update.restart_pending) return `${update.current}, restart to finish`;
+  return updateNotice(update) ? `${update.current}, ${update.latest} available` : `${update.current}, up to date`;
+}
+
+// The voice's billed time as the phone's Health says it, or "" when the phone
+// shows no row: web.client.stats (the switcher's total) wins over
+// voice.billed_seconds (the order loadHealth folds them), shown when something
+// was billed or the voice is GPT-Live. `events` holds the newest of each.
+export function voiceUse({ stats = [], billed = [] } = {}, provider = "") {
+  const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const seconds = num(stats.at(-1)?.payload?.voice_billed_seconds) ?? num(billed.at(-1)?.payload?.total_s);
+  if (seconds == null || (seconds <= 0 && provider !== "openai")) return "";
+  const s = Math.round(seconds);
+  return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s · ≈ $${((seconds / 60) * 0.05).toFixed(2)}`;
+}
+
+// Whether phones may connect (/api/setup/state), or null when unknown.
+export const phoneAccess = (form) => (typeof form.setup?.phone?.enabled === "boolean" ? form.setup.phone.enabled : null);
+
+// One device's row: the setup page's words (web/setup/phone.js). Sheepdog.app
+// on this Mac comes in over loopback; its name is the computer's, so it is
+// named for what it does and is not renamed.
+export function deviceLine(device, now) {
+  if (device?.kind === "macos" && device.last_network === "loopback") return { title: "Sheepdog.app on this Mac", detail: "Takes your answers", renamable: false };
+  const kind = { ios: "iPhone", ipados: "iPad", macos: "Mac", browser: "Browser" }[device?.kind] || "Device";
+  return { title: String(device?.name || kind), detail: `${kind} · ${lastSeen(device, now)}`, renamable: true };
+}
+
+function lastSeen(d, now) {
+  if (!d?.last_seen) return "Not seen yet";
+  const net = { tailscale: "Tailscale", lan: "Wi-Fi", loopback: "this computer", proxy: "proxy" }[d.last_network] || "";
+  const s = Math.max(0, Math.floor((Number(now) - Date.parse(d.last_seen)) / 1000));
+  const ago = s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
+  return net ? `${net} · ${ago}` : ago;
 }

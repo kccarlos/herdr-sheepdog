@@ -23,6 +23,8 @@ import {
   settingsFailed,
   settingsLoaded,
   updateNotice,
+  deviceLine,
+  voiceUse,
   voiceProviderDetail,
 } from "./settings.js";
 
@@ -202,10 +204,46 @@ test("Open Setup leaves a notice when it worked and an alert with the address wh
 test("provider detail and update notices say what the daemon reported", () => {
   assert.equal(voiceProviderDetail({ model: "gpt-live-1", billing: "per_minute" }), "gpt-live-1 · Billed per minute");
   assert.equal(voiceProviderDetail({ available: false, reason: "no key" }), "Unavailable — no key");
-  assert.deepEqual(updateNotice({ available: true, latest: "1.2.3", how: "brew upgrade sheepdog" }), {
-    text: "sheepdog 1.2.3 is available. To update, run this on your computer:",
-    command: "brew upgrade sheepdog",
-    after: "",
-  });
   assert.equal(updateNotice({ available: false }), null);
+});
+
+// The phone's UpdateInfo.notice (ios/Sources/SheepdogKit/DaemonModels.swift),
+// ported: catches the panel's words drifting from what this code had.
+test("update notices use the phone's words and buttons", () => {
+  const n = (u) => updateNotice(u);
+  assert.deepEqual(n({ available: true, latest: "1.2.3", how: "brew upgrade sheepdog" }), {
+    text: "sheepdog 1.2.3 is available. To update, run this on your computer:", command: "brew upgrade sheepdog", after: "", action: "",
+  });
+  assert.equal(n({ available: true, latest: "1.2.3", can_install: true }).action, "Update");
+  assert.equal(n({ available: true, latest: "1.2.3", how: "x", auto_restart: true }).after, "It then restarts itself when idle.");
+  assert.deepEqual(n({ restart_pending: true, restart_to: "1.2.3" }), { text: "sheepdog 1.2.3 is installed.", command: "", after: "", action: "Restart now" });
+  assert.equal(n({ latest: "1.2.3", state: "installing" }).text, "Installing sheepdog 1.2.3… Sheepdog restarts when it is done.");
+  assert.deepEqual(n({ latest: "1.2.3", state: "failed", error: "disk full" }), {
+    text: "The update to sheepdog 1.2.3 did not finish: disk full.", command: "", after: "", action: "Try again",
+  });
+  assert.equal(n({ state: "failed" }).text, "The update to A new sheepdog did not finish: no reason given.");
+});
+
+// The phone's Health rule (loadHealth folds voice.billed_seconds, then
+// web.client.stats, so the stats total wins), and the row shows only when
+// something was billed or the voice is GPT-Live.
+test("voice use follows the phone's rule and words", () => {
+  const stats = [{ type: "web.client.stats", payload: { voice_billed_seconds: 725 } }];
+  const billed = [{ type: "voice.billed_seconds", payload: { total_s: 30 } }];
+  assert.equal(voiceUse({ stats, billed }, "gemini"), "12 min 05 s · ≈ $0.60");
+  assert.equal(voiceUse({ stats: [], billed }, "gemini"), "0 min 30 s · ≈ $0.03");
+  assert.equal(voiceUse({ stats: [{ payload: { voice_billed_seconds: 0 } }], billed: [] }, "gemini"), "");
+  assert.equal(voiceUse({ stats: [{ payload: { voice_billed_seconds: 0 } }], billed: [] }, "openai"), "0 min 00 s · ≈ $0.00");
+  assert.equal(voiceUse({ stats: [], billed: [] }, "openai"), "");
+});
+
+test("a device says what it is and when it was last seen; this Mac's app is named and cannot be renamed", () => {
+  const now = Date.parse("2026-12-12T10:00:00Z");
+  assert.deepEqual(deviceLine({ name: "iPhone", kind: "ios", last_seen: "2026-12-12T09:55:00Z", last_network: "lan" }, now), {
+    title: "iPhone", detail: "iPhone · Wi-Fi · 5 min ago", renamable: true,
+  });
+  assert.deepEqual(deviceLine({ name: "Mac mini", kind: "macos", last_seen: "2026-12-12T09:59:30Z", last_network: "loopback" }, now), {
+    title: "Sheepdog.app on this Mac", detail: "Takes your answers", renamable: false,
+  });
+  assert.equal(deviceLine({ name: "x", kind: "browser" }, now).detail, "Browser · Not seen yet");
 });

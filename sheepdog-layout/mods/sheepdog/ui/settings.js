@@ -1,13 +1,16 @@
 // Settings, opened from the panel's header menu. It uses the same daemon
 // routes as the phone's Settings: voice and orchestrator models, languages,
-// chattiness, paired devices and the update notice. AI-service consent is
-// phone-local today, so there is no daemon control to show here.
+// chattiness, devices (the setup page's), the voice's billed time and
+// updates. AI-service consent is phone-local today, so there is no daemon
+// control to show here.
 
 import { div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex, Input, v_flex } from "gpui-base";
 import {
   brainProviderGroups,
+  deviceLine,
   languageChoices,
+  phoneAccess,
   SECTIONS,
   sectionOpen,
   sectionSummary,
@@ -29,10 +32,10 @@ import {
 const body = (rows, { footer = "", error = "" } = {}) => ({ rows, footer, error });
 
 // Which function builds each section of model/settings.js.
-const BODIES = { voice: voiceBody, brain: brainBody, languages: languagesBody, replies: repliesBody, devices: devicesBody };
+const BODIES = { voice: voiceBody, brain: brainBody, languages: languagesBody, replies: repliesBody, devices: devicesBody, use: useBody, updates: updatesBody };
 
-function updateBlock(t, update) {
-  const notice = updateNotice(update);
+function updateBlock(t, form, actions) {
+  const notice = updateNotice(form.state?.update);
   if (!notice) return null;
   return v_flex()
     .w_full()
@@ -44,7 +47,8 @@ function updateBlock(t, update) {
     .bg(t.raised)
     .child(div().text_size(12).text_color(t.foreground).child(notice.text))
     .when(Boolean(notice.command), (el) => el.child(div().px(8).py(6).rounded(6).bg(t.input).font_family("monospace").text_size(11).selectable().child(notice.command)))
-    .when(Boolean(notice.after), (el) => el.child(mutedText(t, notice.after)));
+    .when(Boolean(notice.after), (el) => el.child(mutedText(t, notice.after)))
+    .when(Boolean(notice.action), (el) => el.child(h_flex().child(smallButton(t, "settings-update", notice.action, (_e, cx) => actions.update(cx), { disabled: Boolean(form.busy) }))));
 }
 
 // A provider that cannot be chosen: greyed out with the daemon's reason, and a
@@ -261,50 +265,109 @@ function repliesBody(t, form, actions) {
   });
 }
 
-function devicesBody(t, form, actions) {
-  const rows = [];
-  if (form.errors.devices) rows.push(errorText(t, form.errors.devices));
-  if (form.devices.length === 0 && !form.errors.devices) rows.push(mutedText(t, "No phones or browsers are paired."));
-  for (const device of form.devices) {
-    const id = String(device.id || "");
-    const asking = form.deviceToRemove === id;
-    rows.push(
+// The Devices section: each paired device with Rename and Remove (asked
+// twice), Let phones connect and Pair a phone.
+function deviceRow(t, form, device, actions, input) {
+  const id = String(device.id || "");
+  const line = deviceLine(device, Date.now());
+  const asking = form.deviceToRemove === id;
+  const renaming = form.renaming === id && input;
+  const busy = { disabled: Boolean(form.busy) };
+  return h_flex()
+    .w_full()
+    .min_h(38)
+    .px(9)
+    .py(6)
+    .gap(8)
+    .items_center()
+    .rounded(7)
+    .bg(t.raised)
+    .border(1)
+    .border_color(asking ? t.blocked : t.border)
+    .child(
+      renaming
+        ? div().flex_1().min_w(0).child(Input.new(input))
+        : v_flex()
+          .flex_1()
+          .min_w(0)
+          .child(div().text_size(12.5).text_color(t.foreground).child(line.title))
+          .child(div().text_size(10.5).text_color(t.muted).child(line.detail)),
+    )
+    .when(Boolean(renaming), (el) =>
+      el
+        .child(smallButton(t, `device-rename-save-${id}`, "Save", (_e, cx) => actions.renameSave(id, cx), busy))
+        .child(smallButton(t, `device-rename-cancel-${id}`, "Cancel", (_e, cx) => actions.renameCancel(cx))))
+    .when(!renaming && asking, (el) =>
+      el
+        .child(smallButton(t, `device-keep-${id}`, "Keep", (_e, cx) => actions.cancelRemove(cx)))
+        .child(smallButton(t, `device-remove-confirm-${id}`, "Remove", (_e, cx) => actions.remove(id, cx), busy)))
+    .when(!renaming && !asking, (el) =>
+      el
+        .when(line.renamable, (e) => e.child(smallButton(t, `device-rename-${id}`, "Rename", (_e, cx) => actions.rename(id, String(device.name || ""), cx), busy)))
+        .child(smallButton(t, `device-remove-${id}`, "Remove", (_e, cx) => actions.askRemove(id, cx), busy)));
+}
+
+// A switch drawn with boxes (herdr-app 0.1.12 has no settled Switch props).
+function phoneRow(t, form, actions) {
+  const on = phoneAccess(form);
+  if (on === null) return form.errors.setup ? mutedText(t, `Whether phones can connect is unknown: ${form.errors.setup}`) : null;
+  return h_flex()
+    .id("settings-phone-access")
+    .w_full()
+    .px(9)
+    .py(6)
+    .gap(8)
+    .items_center()
+    .rounded(7)
+    .bg(t.raised)
+    .border(1)
+    .border_color(t.border)
+    .when(!form.busy, (el) => el.cursor_pointer().on_click((_e, cx) => actions.phone(!on, cx)))
+    .child(
+      v_flex()
+        .flex_1()
+        .min_w(0)
+        .child(div().text_size(12.5).text_color(t.foreground).child("Let phones connect"))
+        .child(div().text_size(10.5).text_color(t.muted).child(on ? "Your phone can reach this Mac" : "Only this computer can reach Sheepdog")),
+    )
+    .child(
       h_flex()
-        .w_full()
-        .min_h(38)
-        .px(9)
-        .py(6)
-        .gap(8)
-        .items_center()
-        .rounded(7)
-        .bg(t.raised)
-        .border(1)
-        .border_color(asking ? t.blocked : t.border)
-        .child(
-          v_flex()
-            .flex_1()
-            .min_w(0)
-            .child(div().text_size(12.5).text_color(t.foreground).child(device.name || "Paired device"))
-            .child(div().text_size(10.5).text_color(t.muted).child(`${device.kind || "device"}${device.last_seen ? ` · last seen ${device.last_seen}` : ""}`)),
-        )
-        .when(asking, (el) =>
-          el
-            .child(smallButton(t, `device-keep-${id}`, "Keep", (_e, cx) => actions.cancelRemove(cx)))
-            .child(smallButton(t, `device-remove-confirm-${id}`, "Remove", (_e, cx) => actions.remove(id, cx), { disabled: Boolean(form.busy) })),
-        )
-        .when(!asking, (el) => el.child(smallButton(t, `device-unpair-${id}`, "Unpair", (_e, cx) => actions.askRemove(id, cx), { disabled: Boolean(form.busy) }))),
+        .w(34)
+        .h(20)
+        .p(2)
+        .rounded(10)
+        .bg(on ? t.done : t.border)
+        .when(on, (el) => el.justify_end())
+        .child(div().w(16).h(16).rounded(8).bg(t.chrome)),
     );
-  }
+}
+
+function devicesBody(t, form, actions, input) {
+  const rows = [];
+  if (form.devices.length === 0 && !form.loading && !form.errors.devices) rows.push(mutedText(t, "No phones or browsers are paired. Press Pair a phone to show a code."));
+  for (const device of form.devices) rows.push(deviceRow(t, form, device, actions, input));
+  const phone = phoneRow(t, form, actions);
+  if (phone) rows.push(phone);
+  rows.push(h_flex().child(smallButton(t, "settings-pair", "Pair a phone", (_e, cx) => actions.pair(cx))));
   return body(rows, {
-    footer: "Removing a device takes away its access. You can pair it again with a new code.",
+    footer: "Removing a device takes away its access. You can pair it again with a new code. Disconnect all and Reset pairing are on the setup page.",
+    error: form.errors.devices,
   });
 }
 
-export function settingsOverlay(t, { form, onClose, onReload, actions }) {
+function useBody(t, form) {
+  const rows = [mutedText(t, form.use ? `GPT-Live billed: ${form.use}` : "Nothing was billed per minute in this daemon run.")];
+  return body(rows, { footer: "GPT-Live bills every second a session is open, this daemon run so far.", error: form.errors.use });
+}
+
+function updatesBody(t, form, actions) {
+  const current = form.state?.update?.current;
+  const words = form.errors.state ? `Sheepdog did not say its version: ${form.errors.state}` : current ? `Sheepdog ${current} is up to date.` : "This Sheepdog does not report updates.";
+  return body([updateBlock(t, form, actions) || mutedText(t, words)]);
+}
+
+export function settingsOverlay(t, { form, onClose, onReload, actions, renameInput }) {
   const sections = [];
-  const update = updateBlock(t, form.state?.update);
-  if (update) sections.push(update);
-  if (form.errors.state) sections.push(mutedText(t, `The update notice is unavailable: ${form.errors.state}`));
   if (form.loading) sections.push(mutedText(t, "Loading settings from Sheepdog…"));
   // Each section is folded to its title and current choice until it is
   // opened; a folded section builds none of its rows.
@@ -316,7 +379,7 @@ export function settingsOverlay(t, { form, onClose, onReload, actions }) {
         summary: sectionSummary(form, id),
         open,
         onToggle: (_e, cx) => actions.toggleSection(id, cx),
-        content: open ? BODIES[id](t, form, actions) : null,
+        content: open ? BODIES[id](t, form, actions, renameInput) : null,
       }),
     );
   }
