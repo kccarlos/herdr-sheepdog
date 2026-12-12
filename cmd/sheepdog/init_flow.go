@@ -90,7 +90,9 @@ type initKey struct {
 
 // runInit implements `sheepdog init`.
 func runInit(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	return runInitWith(ctx, args, newPrompter(stdin, stdout), stdout, stderr)
+	p := newPrompter(stdin, stdout)
+	p.ctx = ctx
+	return runInitWith(ctx, args, p, stdout, stderr)
 }
 
 // runInitWith is init with a prompter the caller shares (one reader per

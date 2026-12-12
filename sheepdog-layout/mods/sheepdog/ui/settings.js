@@ -79,7 +79,7 @@ function unavailableRow(t, id, { title, detail, onSetup, busy }) {
         .child(div().text_size(12.5).text_color(t.muted).child(title))
         .when(Boolean(detail), (el) => el.child(div().text_size(11).text_color(t.muted).child(detail))),
     )
-    .child(smallButton(t, `${id}-setup`, "Add a key in Setup", (_e, cx) => onSetup(cx), { disabled: Boolean(busy) }));
+    .child(smallButton(t, `${id}-setup`, "Add a key", (_e, cx) => onSetup(cx), { disabled: Boolean(busy) }));
 }
 
 function voiceBody(t, form, actions) {
@@ -93,7 +93,7 @@ function voiceBody(t, form, actions) {
     for (const provider of list.providers) {
       const id = String(provider.id || "");
       if (provider.available === false) {
-        rows.push(unavailableRow(t, `settings-voice-${id}`, { title: provider.label || id, detail: voiceProviderDetail(provider), onSetup: actions.openSetup }));
+        rows.push(unavailableRow(t, `settings-voice-${id}`, { title: provider.label || id, detail: voiceProviderDetail(provider), onSetup: actions.addKey }));
         continue;
       }
       rows.push(
@@ -117,7 +117,7 @@ function voiceBody(t, form, actions) {
 // whether it is available); pressing it lists only that provider's models.
 function brainProviderRow(t, form, group, actions) {
   if (!group.available) {
-    return unavailableRow(t, `settings-brain-provider-${group.id}`, { title: group.label, detail: group.summary, onSetup: actions.openSetup });
+    return unavailableRow(t, `settings-brain-provider-${group.id}`, { title: group.label, detail: group.summary, onSetup: actions.addKey });
   }
   return h_flex()
     .id(`settings-brain-provider-${group.id}`)
@@ -181,8 +181,8 @@ function brainBody(t, form, actions) {
       .w_full()
       .gap(8)
       .items_center()
-      .child(div().flex_1().min_w(0).text_size(11).text_color(t.dim).child("API keys are added in the Setup page."))
-      .child(smallButton(t, "settings-open-setup", "Open Setup", (_e, cx) => actions.openSetup(cx))),
+      .child(div().flex_1().min_w(0).text_size(11).text_color(t.dim).child("API keys are added with sheepdog setup --terminal, in a new tab."))
+      .child(smallButton(t, "settings-open-setup", "Add a key", (_e, cx) => actions.addKey(cx))),
   );
   return body(rows, {
     footer: "The model that decides what the voice says and does. It takes effect on the next turn.",
@@ -369,7 +369,7 @@ function checksBody(t, form, actions) {
   if (form.checks === "loading") rows.push(mutedText(t, "Running the checks…"));
   else if (fix.length) for (const c of fix) rows.push(v_flex().gap(1).child(div().text_size(12).text_color(c.status === "fail" ? t.blocked : t.foreground).child(`${c.name}: ${c.detail}`)).when(Boolean(c.fix), (el) => el.child(mutedText(t, `Fix: ${c.fix}`))));
   else if (all.length) rows.push(mutedText(t, `All ${all.length} checks pass.`));
-  rows.push(h_flex().gap(6).child(smallButton(t, "settings-keys", "Add or change a key", (_e, cx) => actions.keys(cx))).child(smallButton(t, "settings-doctor", "Run the checks in a tab", (_e, cx) => actions.doctor(cx))));
+  rows.push(h_flex().gap(6).child(smallButton(t, "settings-keys", "Add or change a key", (_e, cx) => actions.addKey(cx))).child(smallButton(t, "settings-doctor", "Run the checks in a tab", (_e, cx) => actions.doctor(cx))));
   return body(rows, { footer: "Keys are typed in the terminal, never in this panel. A project's factory checks are in its Project settings.", error: form.errors.checks });
 }
 

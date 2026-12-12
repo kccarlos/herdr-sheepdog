@@ -54,6 +54,8 @@ https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a
 
 Point sheepdog at a GitHub repository and give it a goal: a **coordinator** plans the work into small tasks, **workers** build each task in its own worktree, independent **reviewers** check the diffs, CI runs on every pull request, and finished PRs squash-merge into your base branch. Watch progress at `/factory`—on a live task list or dependency graph—and step in only when an ask needs the owner, on the card, on your phone, or by voice. [Factory guide →](docs/factory.md)
 
+A factory project needs a GitHub repository with CI (a workflow that runs tests on each pull request); [what it needs →](docs/factory.md#what-you-need)
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/factory/graph-dark.png">
@@ -75,7 +77,7 @@ Point sheepdog at a GitHub repository and give it a goal: a **coordinator** plan
 
 **You need:**
 
-- [herdr-tui](https://github.com/herdrdev/herdr), or herdr-core (`hc`) and optionally herdr-app
+- [herdr-tui](https://github.com/herdrdev/herdr), or herdr-core (`hc`) and optionally herdr-app ([how to install them](docs/quick-start.md#herdr-app-on-herdr-core))
 - macOS (Apple silicon) or Linux (x86-64); Windows is not supported
 - a microphone, in a browser, the iPhone app, or Sheepdog.app
 - one free Gemini key from <https://aistudio.google.com/apikey>, or [another model](docs/models.md)

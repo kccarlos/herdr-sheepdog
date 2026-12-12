@@ -46,7 +46,7 @@ function pick({ platform, installed = null, running = null }) {
     return { label: "Connecting to Sheepdog.app", note: "Sheepdog.app is open and should connect in a moment. If not, check its menu-bar icon.", tone: "working", action: null, install: null };
   }
   if (installed === false) {
-    return { label: "Sheepdog.app isn't installed", note: "Install it to talk from this Mac, or use your phone.", tone: "dim", action: { id: "open-setup", label: "Open Setup" }, install: INSTALL_COMMAND };
+    return { label: "Sheepdog.app isn't installed", note: "Install it to talk from this Mac, or use your phone.", tone: "dim", action: { id: "open-setup", label: "Run setup" }, install: INSTALL_COMMAND };
   }
   if (installed === true && running === false) {
     return { label: "Sheepdog.app isn't running", note: "Open it to talk from this Mac, or use your phone.", tone: "dim", action: { id: "open-app", label: "Open Sheepdog.app" }, install: null };

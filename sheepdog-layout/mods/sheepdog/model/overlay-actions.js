@@ -10,7 +10,6 @@
 
 import { agentDetails } from "./agents.js";
 import { later } from "./later.js";
-import { openSetup } from "./setup-link.js";
 import {
   addLanguage as withLanguage,
   PHONE_ASK,
@@ -26,7 +25,6 @@ import {
   finishSettingsAction,
   moveLanguage as withMovedLanguage,
   removeLanguage as withoutLanguage,
-  setupOpened,
   settingsFailed,
   settingsLoadFinished,
   settingsLoaded,
@@ -270,14 +268,6 @@ export function installUpdate(host, cx) {
 export function toggleSettingsSection(host, id, cx) {
   setSettings(host, toggleSection(host.settingsForm, id), cx);
   if (id === "checks" && sectionOpen(host.settingsForm, "checks") && host.settingsForm.checks === null) loadChecks(host, cx);
-}
-
-// "Open Setup" / "Add a key in Setup": the daemon's setup page in the browser.
-export function openSetupPage(host, cx) {
-  return later(cx, async (cx) => {
-    const result = await openSetup({ exec: host.exec, platform: host.platform(), base: host.base });
-    setSettings(host, setupOpened(host.settingsForm, result), cx);
-  });
 }
 
 export function loadPair(host, cx, fresh) {
