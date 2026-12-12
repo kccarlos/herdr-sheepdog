@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkValue, editModels, formatCandidates, layout, parseCandidates, readProject, rowView } from "./projset.js";
+import { checkValue, editModels, formatCandidates, layout, parseCandidates, readProject, refusalWords, rowView } from "./projset.js";
 
 const num = { name: "max_running", label: "Agents at once", value: "3", default: "3", min: 1, max: 8, unit: "agents", help: "How many run together.", group: "main" };
 const models = { name: "models.worker", label: "Worker", value: "claude/opus/high", default: "claude/opus/high", clis: ["claude", "codex"], models: { codex: ["gpt-6"] }, help: "Writes the code.", group: "main" };
@@ -78,4 +78,12 @@ test("rows are placed as the phone places them", () => {
   assert.equal(l.moreTitle, "More settings");
   const old = layout([{ ...num, help: undefined, group: undefined, top: true }, { name: "c", label: "C", value: "", default: "" }]);
   assert.equal(old.moreTitle, "All settings (1)");
+});
+
+// The engine's refusal in its words, without the code the loopback route puts
+// in front; a value already on a card is no error. Seen in the VM.
+test("a refusal reads as words", () => {
+  assert.equal(refusalWords({ message: "unchanged: Worker models is already claude/sonnet/medium" }), "Not changed: Worker models is already claude/sonnet/medium");
+  assert.equal(refusalWords({ message: "unchanged: Tasks at once 6 is already on a card, waiting for the owner's answer." }), "");
+  assert.equal(refusalWords({ message: "codex is not installed", code: "not_launchable", fix: "brew install codex" }), "Not changed: codex is not installed Fix: brew install codex");
 });

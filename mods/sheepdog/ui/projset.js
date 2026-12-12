@@ -25,7 +25,7 @@ function modelsEditor(t, r, ed, a, input) {
     .when(Boolean(c), (el) => el
       .child(h_flex().gap(4).flex_wrap().child(mutedText(t, "CLI")).children(r.clis.map((x) => pick(t, `cli-${x}`, x, x === c.cli, (_e, cx) => a.edit({ cli: x }, cx)))))
       .child(h_flex().gap(4).flex_wrap().child(mutedText(t, "model")).children(known.map((m) => pick(t, `model-${m}`, m, m === c.model, (_e, cx) => a.edit({ model: m }, cx)))))
-      .child(div().child(Input.new(input)))
+      .child(div().text_size(12.5).child(Input.new(input)))
       .child(mutedText(t, known.length ? `Model names ${c.cli} offers on this account: ${known.join(" · ")}. The field also takes a typed name.` : `sheepdog cannot list the models ${c.cli} offers. This name is checked when an agent starts.`))
       .child(h_flex().gap(4).child(mutedText(t, "effort")).children(EFFORTS.map((e) => pick(t, `effort-${e}`, e, e === c.effort, (_e, cx) => a.edit({ effort: e }, cx))))))
     .child(h_flex().gap(6).child(smallButton(t, "cand-add", "Add a model", (_e, cx) => a.edit({ add: true }, cx))).child(smallButton(t, "cand-default", "Back to the default", (_e, cx) => a.edit({ reset: true }, cx))))
@@ -34,7 +34,7 @@ function modelsEditor(t, r, ed, a, input) {
 
 function control(t, r, v, s, a, input) {
   const busy = s.busy === r.name, off = v.locked || busy;
-  if (v.kind === "models") return v.locked || s.editor?.name === r.name ? null : smallButton(t, `edit-${r.name}`, "Edit", (_e, cx) => a.open(r, cx), { disabled: busy });
+  if (v.kind === "models") return v.locked || s.editor?.name === r.name ? div() : smallButton(t, `edit-${r.name}`, "Edit", (_e, cx) => a.open(r, cx), { disabled: busy });
   if (v.kind === "number") {
     const n = Number(v.draft), step = (d) => (_e, cx) => a.draft(r.name, String(Math.max(r.min, Math.min(r.max, (Number.isFinite(n) ? n : r.min) + d))), cx);
     return h_flex().gap(4).items_center().child(smallButton(t, `dec-${r.name}`, "−", step(-1), { disabled: off })).child(div().min_w(28).text_size(12.5).font_semibold().text_color(t.foreground).child(v.draft)).child(smallButton(t, `inc-${r.name}`, "+", step(1), { disabled: off }));
