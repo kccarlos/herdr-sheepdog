@@ -52,6 +52,9 @@ export function createHttp({ fetch, base }) {
     return requestJson(path, { method: "POST", body, key });
   }
 
+  // Phone access on or off (the setup page's step): { ok, restarting }.
+  const setPhone = (enable) => postJson("/api/setup/phone", { enable });
+
   return {
     // The daemon's state. Anything without a `voice` is not sheepdog.
     async state() {
@@ -90,13 +93,21 @@ export function createHttp({ fetch, base }) {
       return answer.devices;
     },
     removeDevice: (id) => requestJson(`/api/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    renameDevice: (id, name) => requestJson(`/api/devices/${encodeURIComponent(id)}`, { method: "PATCH", body: { name } }),
+    // The setup page's state, for whether phones may connect (no key in it).
+    setupState: () => requestJson("/api/setup/state"),
+    // The newest event whose type starts with `type` (a list of at most one).
+    recentEvents: (type) => requestJson("/api/events", { query: { type, n: 1 } }),
+    // Install the newest release, or restart into an installed one.
+    installUpdate: () => postJson("/api/update", {}),
     // The plain pairing link (the fallback under the QR) and its matrix.
     // Only the link request makes a new code: asking both with new=1 would
     // invalidate the code the other had just drawn.
     pair: (fresh = false) => requestJson("/api/pair", { query: fresh ? { new: 1 } : {} }),
     pairQR: () => requestJson("/api/pair/qr.json"),
     // Phone access on (the setup page's step): { ok, restarting }.
-    setupPhone: () => postJson("/api/setup/phone", { enable: true }),
+    setupPhone: () => setPhone(true),
+    setPhone,
     // A factory project's tasks, as the phone's board reads them.
     graph: (id) => requestJson(`/api/factory/projects/${encodeURIComponent(id)}/graph`),
     // A typed line for the orchestrator: { reply, turn_id, acted }. It lasts

@@ -11,8 +11,8 @@ by hand.
 
 ## Settings fold and remember
 
-1. Open the panel menu, Settings. Expect sections Voice, Paired devices,
-   Orchestrator, Languages, Replies. First time, Voice and Paired devices are
+1. Open the panel menu, Settings. Expect sections Voice, Devices,
+   Orchestrator, Languages, Replies, Voice use, Updates. First time, Voice and Devices are
    open and the rest folded; sections fold independently (not one at a time).
 2. Open Languages, close the window's Settings, reopen it. Expect Languages
    still open (the state is saved in the shared key `sheepdog.settings.open`

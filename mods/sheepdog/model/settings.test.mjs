@@ -1,6 +1,7 @@
 // Settings' form state and choices: `make test-panel`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   addLanguage,
   askToRemoveDevice,
@@ -23,6 +24,8 @@ import {
   settingsFailed,
   settingsLoaded,
   updateNotice,
+  deviceLine,
+  voiceUse,
   voiceProviderDetail,
 } from "./settings.js";
 
@@ -199,13 +202,39 @@ test("Open Setup leaves a notice when it worked and an alert with the address wh
   assert.equal(beginSettingsAction(failed, "voice").alert, "");
 });
 
-test("provider detail and update notices say what the daemon reported", () => {
+test("provider detail says what the daemon reported", () => {
   assert.equal(voiceProviderDetail({ model: "gpt-live-1", billing: "per_minute" }), "gpt-live-1 · Billed per minute");
   assert.equal(voiceProviderDetail({ available: false, reason: "no key" }), "Unavailable — no key");
-  assert.deepEqual(updateNotice({ available: true, latest: "1.2.3", how: "brew upgrade sheepdog" }), {
-    text: "sheepdog 1.2.3 is available. To update, run this on your computer:",
-    command: "brew upgrade sheepdog",
-    after: "",
+});
+
+// The update words, shared with the phone (UpdateNoticeFixtureTests.swift):
+// catches the panel and the phone saying different things for one update.
+const updateCases = JSON.parse(readFileSync(new URL("../../../ios/Tests/Fixtures/update-notice.json", import.meta.url), "utf8")).cases;
+test("update notices say what the phone says (shared cases)", () => {
+  for (const c of updateCases) assert.deepEqual(updateNotice(c.update), c.notice, c.name);
+});
+
+// The phone's Health rule (loadHealth folds voice.billed_seconds, then
+// web.client.stats, so the stats total wins), and the row shows only when
+// something was billed or the voice is GPT-Live.
+test("voice use follows the phone's rule and words", () => {
+  const stats = [{ type: "web.client.stats", payload: { voice_billed_seconds: 725 } }];
+  const billed = [{ type: "voice.billed_seconds", payload: { total_s: 30 } }];
+  assert.equal(voiceUse({ stats, billed }, "gemini"), "12 min 05 s · ≈ $0.60");
+  assert.equal(voiceUse({ stats: [], billed }, "gemini"), "0 min 30 s · ≈ $0.03");
+  assert.equal(voiceUse({ stats: [{ payload: { voice_billed_seconds: 0 } }], billed: [] }, "gemini"), "");
+  assert.equal(voiceUse({ stats: [{ payload: { voice_billed_seconds: 0 } }], billed: [] }, "openai"), "0 min 00 s · ≈ $0.00");
+  assert.equal(voiceUse({ stats: [], billed: [] }, "openai"), "");
+});
+
+test("a device says what it is and when it was last seen; this Mac's app is named and cannot be renamed", () => {
+  const now = Date.parse("2026-12-12T10:00:00Z");
+  assert.deepEqual(deviceLine({ name: "iPhone", kind: "ios", last_seen: "2026-12-12T09:55:00Z", last_network: "lan" }, now), {
+    title: "iPhone", detail: "iPhone · Wi-Fi · 5 min ago", renamable: true, removing: "It disconnects now and needs a new code to come back.",
   });
-  assert.equal(updateNotice({ available: false }), null);
+  assert.deepEqual(deviceLine({ name: "Mac mini", kind: "macos", last_seen: "2026-12-12T09:59:30Z", last_network: "loopback" }, now), {
+    title: "Sheepdog.app on this Mac", detail: "Takes your answers", renamable: false,
+    removing: "This Mac's Sheepdog.app stops taking your answers until you pair it again.",
+  });
+  assert.equal(deviceLine({ name: "x", kind: "browser" }, now).detail, "Browser · Not seen yet");
 });

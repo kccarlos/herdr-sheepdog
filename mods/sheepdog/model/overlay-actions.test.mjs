@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as actions from "./overlay-actions.js";
-import { brainProviderGroups, emptySettingsForm, sectionSummary, settingsLoaded } from "./settings.js";
+import { brainProviderGroups, emptySettingsForm, phoneAccess, phoneQuestion, sectionSummary, settingsLoaded, updateNotice } from "./settings.js";
 
 // A cx for one host call: valid until the call returns. `spawn` hands its
 // body an async context that stays valid across awaits.
@@ -70,6 +70,11 @@ function fakeHost() {
       pairQR: ok("pairQR", { rows: [] }),
       agents: ok("agents", []),
       reset: ok("reset", {}),
+      renameDevice: ok("renameDevice", (id, name) => ({ id, name })),
+      setupState: ok("setupState", { phone: { enabled: true } }),
+      setPhone: ok("setPhone", { ok: true, restarting: true }),
+      installUpdate: ok("installUpdate", { current: "0.1.46", latest: "0.1.47", state: "installing" }),
+      recentEvents: ok("recentEvents", []),
     },
     settingsForm: settingsLoaded(settingsLoaded(emptySettingsForm(), "brain", brain), "devices", [{ id: "d1", name: "Phone" }]),
     pairForm: { loading: true, error: "", link: "", matrix: null },
@@ -108,6 +113,12 @@ const handlers = {
   turnOnPhone: (h, cx) => actions.turnOnPhone(h, cx),
   loadAgent: (h, cx) => actions.loadAgent(h, cx),
   resetConversation: (h, cx) => actions.resetConversation(h, cx),
+  startRename: (h, cx) => actions.startRename(h, "d1", cx),
+  cancelRename: (h, cx) => actions.cancelRename(h, cx),
+  saveRename: (h, cx) => actions.saveRename(h, "d1", "Kitchen", cx),
+  setPhoneAccess: (h, cx) => actions.setPhoneAccess(h, false, cx),
+  askPhoneAccess: (h, cx) => actions.askPhoneAccess(h, cx),
+  installUpdate: (h, cx) => actions.installUpdate(h, cx),
 };
 
 test("every exported handler is covered below", () => {
@@ -236,4 +247,113 @@ test("phone access off: no code is asked; Turn on phone access posts once, then 
   assert.equal(calls.filter((c) => c[0] === "setupPhone").length, 1);
   assert.equal(host.pairForm.link, "sheepdog://y");
   assert.deepEqual(host.pairForm.matrix, { rows: [] });
+});
+
+// Row 9 of docs/dev/design/herdr-app.md: a change the daemon refuses keeps what
+// was there and says why, in plain words. Catches a change shown before the daemon
+// took it, a reason that is dropped, and a file path shown to the person.
+test("a refused change shows the reason and the old value", async () => {
+  const refuse = (message, status = 400) => async () => {
+    throw Object.assign(new Error(message), { kind: "http", status });
+  };
+  const cases = [
+    {
+      http: { renameDevice: refuse("the name is too long") },
+      run: (h, cx) => actions.saveRename(h, "d1", "Kitchen", cx),
+      reason: (f) => f.errors.devices,
+      want: "Sheepdog could not save that: the name is too long",
+      old: (f) => [f.devices[0].name, f.renaming],
+      was: ["Phone", "d1"],
+    },
+    {
+      http: { removeDevice: refuse("could not write devices.json", 500) },
+      run: (h, cx) => actions.removeDevice(h, "d1", cx),
+      reason: (f) => f.errors.devices,
+      want: "Sheepdog could not save that: could not write devices.json",
+      old: (f) => f.devices.map((d) => d.name),
+      was: ["Phone"],
+    },
+    {
+      http: { setPhone: refuse("open /Users/someone/.config/sheepdog/.env-1: permission denied", 500) },
+      run: (h, cx) => actions.setPhoneAccess(h, false, cx),
+      reason: (f) => f.errors.devices,
+      want: "Sheepdog could not save that: permission denied",
+      old: (f) => phoneAccess(f),
+      was: true,
+    },
+    {
+      http: { setPhone: refuse("bad body: unexpected EOF") },
+      run: (h, cx) => actions.setPhoneAccess(h, true, cx),
+      before: { setup: { phone: { enabled: false } } },
+      reason: (f) => f.errors.devices,
+      want: "Sheepdog could not save that: bad body: unexpected EOF",
+      old: (f) => phoneAccess(f),
+      was: false,
+    },
+    {
+      http: { installUpdate: refuse("no newer release", 409) },
+      run: (h, cx) => actions.installUpdate(h, cx),
+      reason: (f) => updateNotice(f.state.update).text,
+      want: "The update to sheepdog 0.1.47 did not finish: no newer release.",
+      old: (f) => sectionSummary(f, "updates"),
+      was: "0.1.46 · update did not finish",
+    },
+  ];
+  for (const c of cases) {
+    const { host } = fakeHost();
+    Object.assign(host.http, c.http);
+    host.settingsForm = {
+      ...host.settingsForm,
+      renaming: "d1",
+      setup: { phone: { enabled: true } },
+      state: { update: { current: "0.1.46", latest: "0.1.47", available: true, can_install: true } },
+      ...c.before,
+    };
+    await click({ notifies: 0, async: 0, tasks: [] }, (cx) => c.run(host, cx));
+    assert.equal(c.reason(host.settingsForm), c.want);
+    assert.deepEqual(c.old(host.settingsForm), c.was, c.want);
+    assert.equal(host.settingsForm.busy, "");
+  }
+});
+
+// Let phones connect restarts Sheepdog and opens or closes it to the network, so
+// it asks first, as Remove does. Catches a single press changing it.
+test("Let phones connect asks first, in plain words, both ways", async () => {
+  for (const on of [true, false]) {
+    const { host, calls } = fakeHost();
+    host.settingsForm = { ...host.settingsForm, setup: { phone: { enabled: !on } } };
+    await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.askPhoneAccess(host, cx));
+    assert.equal(calls.length, 0);
+    assert.match(phoneQuestion(host.settingsForm), on ? /network.*paired devices.*restarts/ : /phones.*lose Sheepdog.*restarts/);
+    await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.setPhoneAccess(host, on, cx));
+    assert.deepEqual(calls, [["setPhone", on]]);
+    assert.equal(phoneQuestion(host.settingsForm), "");
+  }
+});
+
+test("an empty name is not sent; a refused device that is gone says so plainly", async () => {
+  const { host, calls } = fakeHost();
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.saveRename(host, "d1", "  ", cx));
+  assert.equal(calls.length, 0);
+  assert.equal(host.settingsForm.errors.devices, "Type a name first.");
+  host.http.renameDevice = async () => { throw Object.assign(new Error("no such device"), { kind: "http", status: 404 }); };
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.saveRename(host, "d1", "Kitchen", cx));
+  assert.equal(host.settingsForm.errors.devices, "That device is no longer paired. Press Refresh.");
+});
+
+// The daemon answers restarting: false when it has no way to restart itself.
+test("Let phones connect says to restart when Sheepdog cannot restart itself", async () => {
+  const { host } = fakeHost();
+  host.http.setPhone = async () => ({ ok: true, restarting: false });
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.setPhoneAccess(host, true, cx));
+  assert.equal(host.settingsForm.notice, "Phones can connect now. Restart Sheepdog to use it: sheepdog restart");
+});
+
+// The notice after removing this Mac's app names it as the row did, not by the
+// computer's name.
+test("removing this Mac's app says so in the notice", async () => {
+  const { host } = fakeHost();
+  host.settingsForm = { ...host.settingsForm, devices: [{ id: "m1", name: "Work Mac", kind: "macos", last_network: "loopback" }] };
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.removeDevice(host, "m1", cx));
+  assert.equal(host.settingsForm.notice, "Sheepdog.app on this Mac was removed.");
 });

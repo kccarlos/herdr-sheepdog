@@ -134,7 +134,7 @@ On a Mac with Sheepdog.app: nothing but the debug page, for sheepdog's developer
 | **Stop: one new person, on a clean Mac, starts a project and answers its first question** | **~1,100** | |
 | 8 `feat(panel): the task graph` | ~280 | the phone's graph cases, as shared data |
 | 9 `feat(panel): devices, use and updates` | ~190 | a refused change shows the reason and the old value |
-| 10 `feat(panel): project settings and models` | ~350 | a proposed value never shows as saved |
+| 10 `feat(panel): project settings and models` (with Keys and checks) | ~350 | a proposed value never shows as saved |
 | 11 `feat(panel): task page, history, badge and toast` | ~200 | one toast per question, not one per copy of the panel |
 
 About 2,100 lines. **History and project settings stay in the plan, after the trial:** without them something is left for the web. Each PR updates its docs and ends with a look in the VM.
