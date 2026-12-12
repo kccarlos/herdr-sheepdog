@@ -18,7 +18,7 @@ import { baseUrl, hostPort } from "./net/config.js";
 import { createHttp } from "./net/http.js";
 import { createLive, POLL_MS } from "./net/live.js";
 import { focusCommand } from "./model/cards.js";
-import { board, projects, startArgs, stopArgs } from "./model/factory.js";
+import { board, boardDue, failureNote, projects, startArgs, stopArgs, timedOut } from "./model/factory.js";
 import { DRAFT_KEY, keyMaker, readDraft, restored, serializeDraft, submission } from "./model/composer.js";
 import { DOCKED_WIDTH, layoutMode, needsDock, resolvePanelLayout } from "./model/layout.js";
 import { createOutbox, OUTBOX_KEY, PANEL_WINDOW_FRESH_MS, PANEL_WINDOW_KEY, pendingItems } from "./model/outbox.js";
@@ -226,7 +226,7 @@ export default class Sheepdog extends View {
     this.focusNote = null;
     // The Factory tab: the open project, its tasks, and what is open on its board.
     this.tab = "conversation";
-    this.fac = { id: null, data: null, folds: {}, panel: null, note: null, busy: null };
+    this.fac = { id: null, data: null, folds: {}, panel: null, note: null, busy: {} };
     this.goal = TextareaState.new({ placeholder: "What should it build now?", rows: 2 });
     const newKey = keyMaker();
     const refresh = () => this.store.refresh();
@@ -593,15 +593,13 @@ export default class Sheepdog extends View {
     return { items, item };
   }
 
-  // The board's tasks, asked while it is shown: when the state changed (a
-  // factory.changed event refreshes it) at most every 2 s, else every 15 s.
+  // The board's tasks, asked while it is shown (model/factory.js boardDue). A
+  // failed ask keeps the last board and says so above it.
   loadBoard(cx) {
     const { item } = this.tab === "factory" ? this.openProject() : {};
     const d = this.fac.data;
     const app = this.store.getState().app;
-    if (!item || this.fac.loading || appWindow()?.visible === false) return;
-    const age = Date.now() - (d?.at ?? 0);
-    if (d?.id === item.id && !(d.app !== app && age > 2000) && age < 15000) return;
+    if (!item || this.fac.loading || appWindow()?.visible === false || !boardDue(d, item.id, app, Date.now())) return;
     this.fac.loading = true;
     if (d?.id !== item.id) this.fac.data = { id: item.id, phase: "loading", at: Date.now() };
     cx.spawn(async (acx) => {
@@ -609,7 +607,9 @@ export default class Sheepdog extends View {
         const g = await this.http.graph(item.id);
         this.fac.data = { id: item.id, phase: "ok", board: board(g.tasks, item.head), at: Date.now(), app };
       } catch (e) {
-        this.fac.data = { id: item.id, phase: "error", error: e.status === 404 ? "This project is gone." : e.message, at: Date.now(), app };
+        const error = e.status === 404 ? "This project is gone." : e.message;
+        const last = this.fac.data?.id === item.id ? this.fac.data.board : null;
+        this.fac.data = { id: item.id, phase: last ? "ok" : "error", board: last, error, at: Date.now(), app };
       }
       this.fac.loading = false;
       acx.notify();
@@ -617,22 +617,35 @@ export default class Sheepdog extends View {
   }
 
   // `sheepdog factory …` for Stop, Resume and New goal: the engine's own
-  // commands, as in a terminal. Start waits for the start checks, so up to 3 min.
-  runFactory(args, busy, cx) {
-    if (!args || this.fac.busy) return;
-    Object.assign(this.fac, { busy, note: null, panel: null });
+  // commands, as typed in a terminal here. A start runs the start checks
+  // first, so exec gets up to 3 minutes (herdr.d.ts: exec's `timeout`, which
+  // rejects when it runs out). Busy and the result are per project.
+  runFactory(item, args, busy, cx) {
+    const id = item.id;
+    if (this.fac.busy[id]) return;
+    const verb = { stop: "Stop", resume: "Resume", goal: "New goal" }[busy];
+    if (!args) {
+      this.fac.note = { id, text: busy === "resume" ? "No goal on record. Use New goal." : "This project has no folder on record. Use sheepdog factory in a terminal." };
+      cx.notify();
+      return;
+    }
+    this.fac.busy = { ...this.fac.busy, [id]: busy };
+    Object.assign(this.fac, { note: null, panel: null });
     cx.notify();
     later(cx, async (acx) => {
-      let note = null;
+      let text = null;
       try {
         const program = await sheepdogProgram({ exists, exec, home: home() });
         const res = await exec(program, args, { timeout: 180000 });
-        if (res.code !== 0) note = (res.stderr || res.stdout).trim().split("\n").pop() || `sheepdog factory ${args[1]} failed.`;
+        if (res.code !== 0) text = failureNote(res.stderr || res.stdout, verb);
       } catch (e) {
-        note = /time/i.test(String(e?.message)) ? "sheepdog factory did not finish in 3 minutes. Run sheepdog factory status in a terminal to see where it is." : "Could not run sheepdog. Is it installed? Run setup to check.";
+        text = timedOut(e) ? "sheepdog factory did not finish in 3 minutes. Run sheepdog factory status in a terminal to see where it is." : "Could not run sheepdog. Is it installed? Run setup to check.";
       }
-      Object.assign(this.fac, { busy: null, note, data: { ...this.fac.data, at: 0 } });
-      if (!note && busy === "goal") this.goal.set_value("");
+      const { [id]: _done, ...rest } = this.fac.busy;
+      this.fac.busy = rest;
+      this.fac.note = text ? { id, text } : null;
+      if (this.fac.data?.id === id) this.fac.data = { ...this.fac.data, at: 0 };
+      if (!text && busy === "goal") this.goal.set_value("");
       await this.store.refresh().catch(() => {});
       acx.notify();
     });
@@ -644,12 +657,13 @@ export default class Sheepdog extends View {
       Object.assign(this.fac, patch);
       cx.notify();
     };
-    const focus = (pane_id) => {
+    const focus = (pane_id, cx) => {
       const c = focusCommand({ pane_id });
       try {
         if (c) run(c.name, c.args);
       } catch {
-        this.fac.note = "herdr-app could not show that terminal.";
+        this.fac.note = { id: item?.id, text: "herdr-app could not show that terminal." };
+        cx?.notify();
       }
     };
     return {
@@ -658,22 +672,22 @@ export default class Sheepdog extends View {
       data: this.fac.data?.id === item?.id ? this.fac.data : { phase: "loading" },
       folds: this.fac.folds[item?.id] ?? {},
       panel: this.fac.panel,
-      note: this.fac.note,
-      busy: this.fac.busy,
+      note: this.fac.note?.id === item?.id ? this.fac.note.text : null,
+      busy: this.fac.busy[item?.id] ?? null,
       goalState: this.goal,
       onOpen: (id, cx) => {
-        Object.assign(this.fac, { id, panel: null, note: null });
+        Object.assign(this.fac, { id, panel: null });
         this.goal.set_value("");
         const it = items.find((i) => i.id === id);
-        if (it?.pane) focus(it.pane);
+        if (it?.pane) focus(it.pane, cx);
         cx.notify();
       },
       onBack: (e, cx) => {
         this.goal.set_value("");
-        set({ id: "", panel: null, note: null })(e, cx);
+        set({ id: "", panel: null })(e, cx);
       },
-      onShow: () => focus(item.pane),
-      onTask: (r) => focus(r.terminal),
+      onShow: (_e, cx) => focus(item.pane, cx),
+      onTask: (r, cx) => focus(r.terminal, cx),
       onRetry: set({ data: null }),
       onFold: (id, cx) => {
         const b = this.fac.data?.board;
@@ -683,16 +697,20 @@ export default class Sheepdog extends View {
         cx.notify();
       },
       onStop: set({ panel: "stop", note: null }),
-      onGoal: set({ panel: "goal", note: null }),
+      // The goal the coordinator did not get is filled in, as on the phone.
+      onGoal: (e, cx) => {
+        this.goal.set_value(item.head.goal_undelivered ? item.head.goal ?? "" : "");
+        set({ panel: "goal", note: null })(e, cx);
+      },
       onCancel: set({ panel: null }),
-      onStopConfirmed: (_e, cx) => this.runFactory(stopArgs(item.head), "stop", cx),
-      onResume: (_e, cx) => this.runFactory(startArgs(item.head), "resume", cx),
+      onStopConfirmed: (_e, cx) => this.runFactory(item, stopArgs(item.head), "stop", cx),
+      onResume: (_e, cx) => this.runFactory(item, startArgs(item.head), "resume", cx),
       onGoalSubmit: (_e, cx) => {
         const goal = this.goal.value();
         if (!goal.trim()) {
-          this.fac.note = "Write a goal first.";
+          this.fac.note = { id: item.id, text: "Write a goal first." };
           cx.notify();
-        } else this.runFactory(startArgs(item.head, goal), "goal", cx);
+        } else this.runFactory(item, startArgs(item.head, goal), "goal", cx);
       },
     };
   }
@@ -806,10 +824,10 @@ export default class Sheepdog extends View {
       const { layout, presentation } = resolvePanelLayout(
         {
           height: this.size.height,
-          header: status.phase === "ok" || status.phase === "setup" ? 94 : 54, // with the Conversation | Factory row
+          header: status.phase === "ok" || status.phase === "setup" ? 98 : 54, // with the 44 px Conversation | Factory row
           banners: bannerHeights,
           voice: voiceHeight,
-          composer: composerHeight,
+          composer: this.tab === "factory" ? 0 : composerHeight, // the Factory tab has no composer
           questionHeights,
           held,
         },

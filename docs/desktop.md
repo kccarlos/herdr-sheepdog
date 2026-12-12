@@ -46,7 +46,9 @@ The Sheepdog block in herdr-app's sidebar contains:
   shows its coordinator's terminal and its board: the goal, **Stop** (after you
   confirm), **Resume**, which starts it again with the same goal, **New goal**
   and the tasks by stage. These buttons run `sheepdog factory stop` and
-  `sheepdog factory start` for you; a question is answered as above.
+  `sheepdog factory start` for you, the same as typing them in a terminal on
+  this Mac; they are not the owner's proof a paired phone gives, and a
+  question is still answered as above. The Factory tab is mouse only for now.
 
 In a narrow sidebar the panel becomes a small rail with the Sheepdog logo, a
 voice dot and a count of agents that need you. Click the rail to open the full

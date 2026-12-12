@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { board, projects, startArgs, statusLine, stopArgs } from "./factory.js";
+import { actions, barNote, board, boardDue, failureNote, projects, startArgs, statusLine, stopArgs } from "./factory.js";
 
 const head = (over = {}) => ({ id: "notes", name: "notes", goal: "Make notes fast.", state: "running", counts: { working: 2, done: 1 }, folder: "/Users/me/notes", coordinator_pane: "t9", ...over });
 
@@ -14,8 +14,10 @@ test("the status line: a question beats a stuck coordinator, which beats the ale
   assert.deepEqual(line(app({ questions: [ask] })), { text: "1 question for you", amber: true });
   assert.deepEqual(line(app({})), { text: "The coordinator is waiting at a prompt. Answer it with the keys.", amber: true });
   // A stopped project's pane is not its coordinator any more: never stuck.
-  assert.deepEqual(statusLine(projects({ factory: [head({ alert, state: "stopped" })], agents: [{ pane_id: "t9", state: "blocked" }] })[0]), { text: "Out of quota until 3:04 PM.", amber: false });
-  assert.deepEqual(line(app({ agents: [] })), { text: "Out of quota until 3:04 PM.", amber: false });
+  assert.deepEqual(statusLine(projects({ factory: [head({ alert, state: "stopped" })], agents: [{ pane_id: "t9", state: "blocked" }] })[0]), { text: "Out of quota until 3:04 PM.", amber: false, fix: null });
+  assert.deepEqual(line(app({ agents: [] })), { text: "Out of quota until 3:04 PM.", amber: false, fix: null });
+  // An alert with a fix is amber and says the fix, as the phone's "Fix: …".
+  assert.deepEqual(line(app({ agents: [], factory: [head({ alert: { kind: "disk", cause: "The disk is full.", fix: "free 5 GB" } })] })), { text: "The disk is full.", amber: true, fix: "Fix: free 5 GB" });
   assert.deepEqual(line(app({ agents: [], factory: [head()] })), { text: "2 working · 1 of 3 done", amber: false });
   assert.deepEqual(line(app({ agents: [], factory: [head({ counts: {} })] })), { text: "No plan yet", amber: false });
 });
@@ -39,4 +41,34 @@ test("the board: a reviewed queued task is not 'not started'; done is newest fir
   assert.deepEqual(b.groups.map((g) => [g.label, g.rows.map((r) => r.ref)]), [["queued", ["T1"]]]);
   assert.deepEqual(b.notStarted.map((r) => r.ref), ["T2"]);
   assert.deepEqual(b.done.map((r) => r.ref), ["T4", "T3"]);
+});
+
+// The phone's words and buttons per state (FactoryProjectBoard barNote, canStop, canChangeGoal).
+test("the board's note and buttons: stopped, finished with and without a live agent, starting, no folder", () => {
+  const item = (over, pane = "") => ({ ...projects({ factory: [head(over)] })[0], pane });
+  const row = (it, live) => [barNote(it, live), actions(it, live)];
+  assert.deepEqual(row(item({ state: "stopped" }), false), ["Stopped. No agent is running. Resume goes on with the same goal.", { stop: false, resume: true, goal: true }]);
+  assert.deepEqual(row(item({ state: "finished" }), false), ["Finished. To go on, reopen it with a new goal.", { stop: false, resume: false, goal: true }]);
+  assert.deepEqual(row(item({ state: "finished" }), true), ["Finished. An agent is still running.", { stop: true, resume: false, goal: true }]);
+  assert.deepEqual(row(item({}), false), ["The coordinator is starting. Its terminal opens on the project's page.", { stop: true, resume: false, goal: true }]);
+  assert.equal(barNote(item({ alert: { kind: "disk", cause: "full" } })), null, "an alert that stops the coordinator says why instead");
+  assert.equal(barNote(item({ goal_undelivered: true }, "t9")), "The coordinator did not get the new goal. Give it the goal again.");
+  assert.equal(barNote(item({}, "t9")), null);
+  assert.deepEqual(actions(item({ folder: "" })), { stop: false, resume: false, goal: false });
+});
+
+test("a refused start shows every failed check, not only the last", () => {
+  const out = "sheepdog factory start: not starting; fix these first:\nFAIL github remote — fix: add one\nFAIL tests — fix: add a test\n";
+  assert.equal(failureNote(out, "Resume"), "Not started: a start check failed. Fix it, then press Resume again.\nFAIL github remote — fix: add one\nFAIL tests — fix: add a test");
+  assert.equal(failureNote("sheepdog factory stop: no such project\n", "Stop"), "sheepdog factory stop: no such project");
+});
+
+test("the board is asked again for another project, 2 s after a state change, else every 15 s", () => {
+  const app = {};
+  const d = { id: "notes", at: 1000, app };
+  assert.equal(boardDue(d, "blog", app, 1001), true);
+  assert.equal(boardDue(d, "notes", app, 15999), false);
+  assert.equal(boardDue(d, "notes", app, 16000), true);
+  assert.equal(boardDue(d, "notes", {}, 2500), false, "a burst of changes waits");
+  assert.equal(boardDue(d, "notes", {}, 3001), true);
 });

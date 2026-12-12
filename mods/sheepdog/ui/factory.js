@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, Textarea, v_flex } from "gpui-base";
-import { barNote, countsLine, statusLine } from "../model/factory.js";
+import { actions, barNote, countsLine, statusLine } from "../model/factory.js";
 import { button, command, dot, stopDrag } from "./widgets.js";
 
 // The board's dots: amber when the project needs you, blue running, gray stopped, green finished.
@@ -34,6 +34,7 @@ function projectCard(t, item, onOpen) {
       .child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(item.name))
       .child(small(t, item.head.state || "unknown", t.dim)))
     .child(small(t, line.text, line.amber ? t.blocked : t.muted))
+    .when(Boolean(line.fix), (el) => el.child(small(t, line.fix)))
     .when(line.amber, (el) => el.child(small(t, countsLine(item))))
     .when(Boolean(item.head.goal), (el) => el.child(div().truncate().text_size(12).text_color(t.dim).child(item.head.goal)));
 }
@@ -60,6 +61,7 @@ function taskRows(t, rows, onTask) {
 function tasks(t, f) {
   const { data } = f;
   if (data.phase === "loading") return small(t, `Loading ${f.item.name}…`, t.dim);
+  const stale = data.error && data.board ? small(t, `Can't load ${f.item.name}. Trying again. ${data.error}`, t.blocked) : null;
   if (data.phase === "error") return v_flex().gap(6).child(small(t, `Can't load ${f.item.name}. ${data.error}`, t.blocked)).child(h_flex().child(button(t, "board-retry", "Try again", f.onRetry)));
   const b = data.board;
   if (!b.groups.length && !b.notStarted.length && !b.done.length) {
@@ -76,7 +78,8 @@ function tasks(t, f) {
     const open = f.folds[id] ?? (id === "not started" && !b.groups.length);
     parts.push(head(id, id, rows.length, t.muted, open ? "open" : "shut"), ...(open ? taskRows(t, rows, f.onTask) : []));
   }
-  return v_flex().w_full().pb(8).rounded(10).bg(t.background).border(1).border_color(t.border).children(parts);
+  const card = v_flex().w_full().pb(8).rounded(10).bg(t.background).border(1).border_color(t.border).children(parts);
+  return stale ? v_flex().gap(6).child(stale).child(card) : card;
 }
 
 // One project: its state, the one line, the goal, what can be done, the tasks.
@@ -84,15 +87,17 @@ function projectBoard(t, f) {
   const { item } = f;
   const state = item.head.state;
   const line = statusLine(item);
-  const note = barNote(item);
-  const actions = h_flex().gap(6).flex_wrap()
+  const live = Boolean(item.pane) || Boolean(f.data.board?.live);
+  const note = barNote(item, live);
+  const can = actions(item, live);
+  const buttons = h_flex().gap(6).flex_wrap()
     .when(Boolean(item.pane), (el) => el.child(button(t, "show-coordinator", "Show the coordinator", f.onShow)))
-    .when(state === "stopped", (el) => el.child(button(t, "resume", f.busy === "resume" ? "Resuming…" : "Resume", f.onResume, true)))
-    .when(state !== "unknown", (el) => el.child(button(t, "new-goal", state === "finished" ? "Reopen with a new goal" : "New goal", f.onGoal)))
-    .when(state === "running", (el) => el.child(button(t, "stop", f.busy === "stop" ? "Stopping…" : "Stop", f.onStop)));
+    .when(can.resume, (el) => el.child(button(t, "resume", f.busy === "resume" ? "Resuming…" : "Resume", f.onResume, true)))
+    .when(can.goal, (el) => el.child(button(t, "new-goal", f.busy === "goal" ? "Starting…" : state === "finished" ? "Reopen with a new goal" : "New goal", f.onGoal)))
+    .when(can.stop, (el) => el.child(button(t, "stop", f.busy === "stop" ? "Stopping…" : "Stop", f.onStop)));
   const confirm = v_flex().gap(6).p(10).rounded(8).border(1).border_color(t.border)
     .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child("Stop this project?"))
-    .child(small(t, "Its running agents end now. Resume goes on with the same goal."))
+    .child(small(t, state === "finished" ? "Its last running agent ends now. The project stays finished." : "Its running agents end now. Resume goes on with the same goal."))
     .child(h_flex().gap(6).child(button(t, "stop-keep", "Keep it running", f.onCancel)).child(button(t, "stop-confirm", "Stop the project", f.onStopConfirmed, true)));
   const goalForm = v_flex().gap(6)
     .child(div().px(10).py(6).rounded(8).bg(t.background).border(1).border_color(t.border).text_size(12.5).on_mouse_down("left", stopDrag).child(Textarea.new(f.goalState).w_full()))
@@ -105,11 +110,12 @@ function projectBoard(t, f) {
       .child(h_flex().gap(5).px(8).h(20).items_center().rounded(10).bg(t.raised).child(dot(dotColor(t, item), 6)).child(div().text_size(11).text_color(t.muted).child(state || "unknown"))))
     .when(Boolean(note), (el) => el.child(small(t, note)))
     .child(small(t, line.text, line.amber ? t.blocked : t.muted))
+    .when(Boolean(line.fix), (el) => el.child(small(t, line.fix)))
     .when(line.amber, (el) => el.child(small(t, countsLine(item))))
     .when(Boolean(item.head.goal), (el) => el.child(div().text_size(12.5).text_color(t.foreground).child(clip(item.head.goal, 180))))
     .when(!item.head.folder, (el) => el.child(small(t, "This project has no folder on record, so it cannot be stopped or started here. Use sheepdog factory in a terminal.", t.dim)))
-    .child(f.panel === "stop" ? confirm : f.panel === "goal" ? goalForm : actions)
-    .when(Boolean(f.note), (el) => el.child(small(t, f.note, t.blocked)))
+    .child(f.panel === "stop" ? confirm : f.panel === "goal" ? goalForm : buttons)
+    .when(Boolean(f.note), (el) => el.children(String(f.note).split("\n").map((l) => small(t, l, t.blocked))))
     .child(tasks(t, f));
 }
 

@@ -52,7 +52,7 @@ export function statusLine(item) {
   const alert = item.head.alert;
   if (text(alert?.cause)) {
     const words = alert.kind === "agents_down" && !item.pane ? `The ${item.name} coordinator is not running: ${alert.cause}` : alert.cause;
-    return { text: words, amber: Boolean(text(alert.fix)) };
+    return { text: words, amber: Boolean(text(alert.fix)), fix: text(alert.fix) ? `Fix: ${text(alert.fix)}` : null };
   }
   const hasTasks = Object.values(item.head.counts ?? {}).some((n) => n > 0);
   return { text: hasTasks ? countsLine(item) : "No plan yet", amber: false };
@@ -62,12 +62,40 @@ export function statusLine(item) {
 const STOPPING = ["no_pool", "disk", "consent_prompt", "agents_down"];
 
 // What the board says above its tasks, for a project without a terminal.
-export function barNote(item) {
+// `live`: an agent of the project still runs (its coordinator or a task's run).
+export function barNote(item, live = false) {
   const state = item.head.state;
   if (state === "stopped") return "Stopped. No agent is running. Resume goes on with the same goal.";
-  if (state === "finished") return "Finished. To go on, reopen it with a new goal.";
+  if (state === "finished") return live ? "Finished. An agent is still running." : "Finished. To go on, reopen it with a new goal.";
+  if (state === "running" && item.head.goal_undelivered) return "The coordinator did not get the new goal. Give it the goal again.";
   if (state === "running" && !item.pane && !STOPPING.includes(item.head.alert?.kind)) return "The coordinator is starting. Its terminal opens on the project's page.";
   return null;
+}
+
+// Which buttons the board has, as the phone's: Stop while running or while a
+// finished project's agent still runs; Resume when stopped; New goal (Reopen
+// when finished). None without a folder: the commands name the folder.
+export function actions(item, live = false) {
+  const { state } = item.head;
+  const folder = Boolean(text(item.head.folder));
+  return { stop: folder && (state === "running" || (state === "finished" && live)), resume: folder && state === "stopped", goal: folder && state !== "unknown" };
+}
+
+// What a failed `sheepdog factory start|stop` says: a refused start prints
+// one line, then one line per failed check; show every check.
+export function failureNote(output, verb) {
+  const lines = String(output || "").trim().split("\n").map((l) => l.trim()).filter(Boolean);
+  if (lines.length > 1) return [`Not started: a start check failed. Fix it, then press ${verb} again.`, ...lines.slice(1)].join("\n");
+  return lines[0] || `sheepdog factory did not ${verb === "Stop" ? "stop" : "start"} it.`;
+}
+export const timedOut = (error) => /timed? ?out|timeout/i.test(String(error?.message ?? error));
+
+// Whether the board's tasks are asked again: another project, nothing yet, or
+// the state changed (a factory.changed event) at least 2 s ago, else every 15 s.
+export function boardDue(data, id, app, now) {
+  if (data?.id !== id) return true;
+  const age = now - (data.at ?? 0);
+  return age >= 15000 || (data.app !== app && age > 2000);
 }
 
 // `sheepdog factory …` arguments: start the folder with `goal` (Resume passes
@@ -114,5 +142,5 @@ export function board(tasks, head, now = Date.now()) {
   const extra = [...new Set(active.map((r) => r.task.stage))].filter((s) => !STAGES.some(([k]) => k === s)).sort().map((s) => ({ stage: s, label: stageLabel(s), amber: false }));
   const groups = [...known, ...extra].map((g) => ({ ...g, rows: active.filter((r) => r.task.stage === g.stage) })).filter((g) => g.rows.length);
   const done = rows.filter((r) => r.task.stage === "done").sort((a, b) => (Date.parse(b.task.ended_at) || 0) - (Date.parse(a.task.ended_at) || 0));
-  return { groups, notStarted: rows.filter(notStartedRow), done };
+  return { groups, notStarted: rows.filter(notStartedRow), done, live: rows.some((r) => text(r.task.run_role)) };
 }
