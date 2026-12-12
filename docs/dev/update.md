@@ -172,9 +172,14 @@ or `~/.config/herdr-app`), with `panel.auto_update` on:
   matches `layout` (sizes, folds and `active` ignored), it is built again, here and on each refresh of
   the panel state, so an herdr-app update is followed without a restart. The frozen layout older
   versions shipped (`sheepdog-layout/layouts/sheepdog.json`, embedded only to recognise it) counts as
-  ours. An edited file is never rebuilt; `/api/state` says `layout: "newer"` instead. The one write
-  to an edited file: `sheepdog setup` puts our block back into one that uninstall took it out of
-  (`panelsync.RestoreBlock`), and marks it so that it stays the person's.
+  ours. An edited file is never rebuilt; `/api/state` says `layout: "newer"` instead. Changes to
+  an edited file edit its text in place (key order, escapes and numbers stay) after a copy to
+  `layouts/sheepdog.json.old-<time>`: uninstall takes our block out, and `sheepdog setup` puts it
+  back into a layout the marker says we wrote (`panelsync.RestoreBlock`), then records `layout:
+  "edited"`, which no hash matches, so the file stays the person's. A layout we did not write is
+  kept, with the pointer to `sheepdog setup --layout`. A `main.json` read halfway through
+  herdr-app's write is skipped until the next refresh; only a whole one without a row says
+  `no_place`.
 - A changed file, a missing file, no marker, a marker that does not parse, or a symlinked folder (a
   development checkout): nothing is written.
 - **On `sheepdog uninstall`** (`panelsync.Uninstall`, with `--dry-run` preview): removes `mods/sheepdog`

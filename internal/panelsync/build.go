@@ -5,6 +5,7 @@ package panelsync
 // section 2). A copy we shipped would never get herdr-app's updates.
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,91 +16,167 @@ import (
 	"time"
 )
 
-// ErrNoPlace: herdr-app's window has neither the row work-body nor a top row
-// for our block, so nothing is built.
+// ErrNoPlace: herdr-app's window has neither the row work-body nor a top row.
 var ErrNoPlace = errors.New("herdr-app's window has no row for the Sheepdog panel")
 
-func ourBlock() map[string]any {
-	return map[string]any{"id": "sheepdog", "type": "block", "size": map[string]any{"px": 340}, "min": 44, "max": 720,
-		"content": map[string]any{"mod": "sheepdog"}}
+// ourBlock is the panel's block, written into a layout's text as it is.
+const ourBlock = `{"id": "sheepdog", "type": "block", "size": {"px": 340}, "min": 44, "max": 720, "content": {"mod": "sheepdog"}}`
+
+// node is one node of a layout and where it is in the file's text, so a change
+// edits that text and keeps the rest of the file as the person wrote it.
+type node struct {
+	id, typ    string
+	ours       bool // a block of the mod sheepdog
+	start, end int
+	open       int // offset of the children array's "[", or -1
+	kids       []*node
 }
 
-func decodeLayout(raw []byte) (map[string]any, error) {
-	var root map[string]any
-	if err := json.Unmarshal(raw, &root); err != nil || root == nil {
-		return nil, fmt.Errorf("not a layout: %v", err)
+func parseLayout(raw []byte) (*node, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	n, err := parseNode(dec, raw)
+	if err != nil {
+		return nil, fmt.Errorf("not a layout: %w", err)
 	}
-	return root, nil
+	return n, nil
 }
 
-func encodeLayout(root map[string]any) []byte {
-	out, _ := json.MarshalIndent(root, "", "  ")
-	return append(out, '\n')
-}
-
-func idOf(node any) string { n, _ := node.(map[string]any); s, _ := n["id"].(string); return s }
-
-func children(n map[string]any) []any { c, _ := n["children"].([]any); return c }
-
-func isOurs(node any) bool {
-	n, _ := node.(map[string]any)
-	c, _ := n["content"].(map[string]any)
-	return c != nil && c["mod"] == "sheepdog"
-}
-
-// find returns the first node (depth first) that ok accepts.
-func find(n map[string]any, ok func(map[string]any) bool) map[string]any {
-	if ok(n) {
-		return n
+// next is the offset of the next token: past spaces, commas and colons.
+func next(raw []byte, dec *json.Decoder) int {
+	i := int(dec.InputOffset())
+	for i < len(raw) && strings.IndexByte(" \t\r\n,:", raw[i]) >= 0 {
+		i++
 	}
-	for _, c := range children(n) {
-		if m, _ := c.(map[string]any); m != nil {
-			if hit := find(m, ok); hit != nil {
-				return hit
+	return i
+}
+
+func parseNode(dec *json.Decoder, raw []byte) (*node, error) {
+	n := &node{start: next(raw, dec), open: -1}
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, fmt.Errorf("a node is not an object (%v)", err)
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		if key == "children" {
+			n.open = next(raw, dec)
+			if t, err := dec.Token(); err != nil || t != json.Delim('[') {
+				return nil, fmt.Errorf("children is not a list (%v)", err)
 			}
+			for dec.More() {
+				kid, err := parseNode(dec, raw)
+				if err != nil {
+					return nil, err
+				}
+				n.kids = append(n.kids, kid)
+			}
+		} else {
+			var v any
+			if err := dec.Decode(&v); err != nil {
+				return nil, err
+			}
+			switch key {
+			case "id":
+				n.id, _ = v.(string)
+			case "type":
+				n.typ, _ = v.(string)
+			case "content":
+				c, _ := v.(map[string]any)
+				n.ours = c != nil && c["mod"] == "sheepdog"
+			}
+			continue
+		}
+		if _, err := dec.Token(); err != nil { // the children's "]"
+			return nil, err
 		}
 	}
-	return nil
+	if _, err := dec.Token(); err != nil { // "}"
+		return nil, err
+	}
+	n.end = int(dec.InputOffset())
+	return n, nil
+}
+
+// find returns the first node (depth first) that ok accepts, and its parent.
+func (n *node) find(ok func(*node) bool) (hit, parent *node) {
+	for _, k := range n.kids {
+		if ok(k) {
+			return k, n
+		}
+		if hit, parent := k.find(ok); hit != nil {
+			return hit, parent
+		}
+	}
+	return nil, nil
+}
+
+func isOurs(n *node) bool { return n.ours }
+
+func splice(raw []byte, from, to int, text string) []byte {
+	return slices.Concat(raw[:from], []byte(text), raw[to:])
+}
+
+// indent is the run of spaces before offset i when it starts a line, else "".
+func indent(raw []byte, i int) string {
+	j := bytes.LastIndexByte(raw[:i], '\n')
+	if j < 0 || len(bytes.TrimLeft(raw[j+1:i], " \t")) > 0 {
+		return " "
+	}
+	return "\n" + string(raw[j+1:i])
 }
 
 // AddBlock adds our block to a layout once: into the row work-body before its
 // right margin, else at the end of a top row; else ErrNoPlace.
 func AddBlock(layout []byte) ([]byte, error) {
-	root, err := decodeLayout(layout)
+	root, err := parseLayout(layout)
 	if err != nil {
 		return nil, err
 	}
-	if find(root, func(n map[string]any) bool { return isOurs(n) }) != nil {
-		return encodeLayout(root), nil
+	if hit, _ := root.find(isOurs); hit != nil || root.ours {
+		return layout, nil
 	}
-	row := find(root, func(n map[string]any) bool { return n["id"] == "work-body" && n["type"] == "row" })
-	if row == nil && root["type"] == "row" {
+	row, _ := root.find(func(n *node) bool { return n.id == "work-body" && n.typ == "row" })
+	if row == nil && root.typ == "row" {
 		row = root
 	}
-	if row == nil {
+	if row == nil || row.open < 0 {
 		return nil, ErrNoPlace
 	}
-	kids := children(row)
+	kids := row.kids
 	at := len(kids)
-	if row["id"] == "work-body" && at > 0 && strings.HasSuffix(idOf(kids[at-1]), "margin") {
+	if row.id == "work-body" && at > 0 && strings.HasSuffix(kids[at-1].id, "margin") {
 		at--
 	}
-	row["children"] = append(kids[:at:at], append([]any{ourBlock()}, kids[at:]...)...)
-	return encodeLayout(root), nil
+	switch {
+	case at < len(kids):
+		return splice(layout, kids[at].start, kids[at].start, ourBlock+","+indent(layout, kids[at].start)), nil
+	case at > 0:
+		return splice(layout, kids[at-1].end, kids[at-1].end, ","+indent(layout, kids[at-1].start)+ourBlock), nil
+	default:
+		return splice(layout, row.open+1, row.open+1, ourBlock), nil
+	}
 }
 
 // RemoveBlock takes our block out of a layout; false when there was none.
 func RemoveBlock(layout []byte) ([]byte, bool) {
-	root, err := decodeLayout(layout)
+	root, err := parseLayout(layout)
 	if err != nil {
 		return nil, false
 	}
-	parent := find(root, func(n map[string]any) bool { return slices.ContainsFunc(children(n), isOurs) })
-	if parent == nil {
+	hit, parent := root.find(isOurs)
+	if hit == nil {
 		return nil, false
 	}
-	parent["children"] = slices.DeleteFunc(children(parent), isOurs)
-	return encodeLayout(root), true
+	i := slices.Index(parent.kids, hit)
+	from, to := hit.start, hit.end
+	if i > 0 {
+		from = parent.kids[i-1].end
+	} else if len(parent.kids) > 1 {
+		to = parent.kids[1].start
+	}
+	return splice(layout, from, to, ""), true
 }
 
 func layoutPath(home string) string { return filepath.Join(home, "layouts", layoutFile) }
@@ -134,33 +211,55 @@ func writeBuilt(home string, from, base []byte, mk *Marker) error {
 	if mk == nil {
 		return nil
 	}
-	mk.Layout, mk.LayoutBase = LayoutHash(built), sum(base) // main.json's sizes are herdr-app's, not clicks
+	mk.Layout, mk.LayoutBase = LayoutHash(built), LayoutHash(base)
 	return writeMarker(modDir(home), *mk)
 }
 
-// RestoreBlock puts our block back into an edited layout that uninstall took it
-// out of, and says whether it did. The file stays the person's: it is never
-// rebuilt over their changes.
-func RestoreBlock(home string) (bool, error) {
+// editedLayout in the marker's layout says the file is the person's: no hash
+// equals it, so it is never rebuilt or removed, and the panel still says when
+// herdr-app's window changes.
+const editedLayout = "edited"
+
+// backupLayout copies layouts/sheepdog.json to a new sheepdog.json.old-<time>
+// before we change a file that is the person's, and returns its path.
+func backupLayout(home string, now time.Time) (string, error) {
+	path := fmt.Sprintf("%s.old-%d", layoutPath(home), now.Unix())
+	for i := 2; ; i++ {
+		if _, err := os.Lstat(path); os.IsNotExist(err) {
+			break
+		}
+		path = fmt.Sprintf("%s.old-%d-%d", layoutPath(home), now.Unix(), i)
+	}
 	disk, err := os.ReadFile(layoutPath(home))
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	if root, err := decodeLayout(disk); err != nil || find(root, func(n map[string]any) bool { return isOurs(n) }) != nil {
-		return false, nil // not a layout we can read, or the panel is there
-	}
-	if err := writeBuilt(home, disk, nil, nil); err != nil {
-		return true, err
-	}
-	// Mark the layout as the person had it, which never matches the file again,
-	// so it stays theirs and the panel still says when herdr-app's window changes.
+	return path, os.WriteFile(path, disk, 0o644)
+}
+
+// RestoreBlock puts our block back into a layout we wrote that has lost it
+// (taken out by hand, or by an uninstall that kept the panel's marker). It
+// keeps a backup, which it returns, and leaves the rest of the file's text as
+// it was. A layout we did not write is not changed: "", nil.
+func RestoreBlock(home string, now time.Time) (string, error) {
 	mk, err := ReadMarker(modDir(home))
-	if err != nil {
-		return true, nil
+	disk, readErr := os.ReadFile(layoutPath(home))
+	if err != nil || mk.Layout == "" || readErr != nil {
+		return "", nil
 	}
-	base, _ := os.ReadFile(mainPath(home))
-	mk.Layout, mk.LayoutBase = LayoutHash(disk), sum(base)
-	return true, writeMarker(modDir(home), mk)
+	built, err := AddBlock(disk)
+	if err != nil || bytes.Equal(built, disk) {
+		return "", nil // not a layout we can read or place in, or the panel is there
+	}
+	backup, err := backupLayout(home, now)
+	if err != nil {
+		return "", err
+	}
+	if err := writeAtomic(filepath.Join(home, "layouts"), layoutFile, built); err != nil {
+		return backup, err
+	}
+	mk.Layout = editedLayout
+	return backup, writeMarker(modDir(home), mk)
 }
 
 // LayoutOwner says whose layouts/sheepdog.json is: "" (there is none),
@@ -179,20 +278,11 @@ func LayoutOwner(home string, src Source) string {
 
 // RebuildLayout builds the layout again from herdr-app's window. An edited one
 // is kept beside it as sheepdog.json.old-<time>, which it returns.
-func RebuildLayout(home string, src Source, now time.Time) (string, error) {
-	base, err := os.ReadFile(mainPath(home))
-	if err != nil {
-		return "", WriteLayout(home, nil) // says that main.json is missing
-	}
-	if _, err := AddBlock(base); err != nil {
-		return "", err
-	}
-	backup := ""
+func RebuildLayout(home string, src Source, now time.Time) (backup string, err error) {
 	if LayoutOwner(home, src) == "edited" {
-		backup = fmt.Sprintf("%s.old-%d", layoutPath(home), now.Unix())
-		if err := os.Rename(layoutPath(home), backup); err != nil {
+		if backup, err = backupLayout(home, now); err != nil {
 			return "", err
 		}
 	}
-	return backup, WriteLayout(home, nil)
+	return backup, WriteLayout(home, nil) // on an error the edited file is still there
 }

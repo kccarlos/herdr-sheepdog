@@ -129,8 +129,9 @@ confirm. After a "no" to the shortcut, setup does not ask again until the panel 
 right. Setup builds it on your computer from herdr-app's own window (`layouts/main.json`; when you
 switch from herdr-app's main layout it has herdr-app copy it first, which keeps its theme and sizes), so
 it has herdr-app's current look. If you say no, or keep your own layout, choose **Sheepdog** in herdr-app's
-command palette (`Shift+Cmd+P`, herdr-app 0.1.18 or newer) to open the panel as a window; when the
-panel is docked on screen it takes the keyboard instead.
+command palette (herdr-app 0.1.18 or newer) to open the panel as a window; when the
+panel is docked on screen (not as the narrow rail) it takes the keyboard instead. The panel is
+tested on herdr-app 0.1.12 and newer.
 
 When herdr-app is running and shows the panel, setup ends with "Done. The rest
 is in the panel." and opens no browser; it prints the setup page's address for
@@ -192,7 +193,7 @@ docked another mod into it, it stays as it is and the panel says once
 unchanged panel, layout and setup-installed shortcut, and switches herdr-app
 back to your previous layout when `sheepdog` is still active; modified files are
 preserved. From a layout you edited it takes out only the Sheepdog block, and
-`sheepdog setup` later puts the block back into that layout.
+keeps the file as it was in `layouts/sheepdog.json.old-<time>`.
 
 You can also ask a coding agent to add the panel:
 

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
 )
 
 const (
@@ -455,10 +456,14 @@ func Uninstall(home string, src Source, dryRun bool) (UninstallPlan, error) {
 			if dryRun {
 				plan.Actions = append(plan.Actions, "would remove the Sheepdog block from "+layoutPath)
 			} else {
-				if err := writeAtomic(filepath.Dir(layoutPath), layoutFile, stripped); err != nil {
+				backup, err := backupLayout(home, time.Now())
+				if err == nil {
+					err = writeAtomic(filepath.Dir(layoutPath), layoutFile, stripped)
+				}
+				if err != nil {
 					return plan, err
 				}
-				plan.Actions = append(plan.Actions, "removed the Sheepdog block from "+layoutPath)
+				plan.Actions = append(plan.Actions, "removed the Sheepdog block from "+layoutPath+" (before: "+backup+")")
 			}
 			plan.Kept = append(plan.Kept, "kept "+layoutPath+" (modified)")
 		} else {

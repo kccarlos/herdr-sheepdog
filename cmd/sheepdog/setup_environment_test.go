@@ -297,9 +297,19 @@ func TestSetupSheepdogLayout(t *testing.T) {
 			wantText: []string{"was changed, so setup kept it.", "Switched herdr-app to the Sheepdog layout."},
 		},
 		{
-			name: "an edited layout uninstall took the panel out of gets it back", answer: "y\n", interactive: true,
-			existing: `{"id":"root","type":"row","children":[{"id":"mine","type":"block"}]}`, wantWritten: true, wantSwitch: 1, wantShown: "panel",
-			wantText: []string{"Put the Sheepdog panel back into your Sheepdog layout.", "Switched herdr-app to the Sheepdog layout."},
+			name: "a layout we did not write (no marker hash) is kept, even without the panel", answer: "y\n", interactive: true,
+			existing: `{"id":"root","type":"row","children":[{"id":"mine","type":"block"}]}`, wantSwitch: 1, wantShown: "panel",
+			wantText: []string{"was changed, so setup kept it.", "sheepdog setup --layout"},
+		},
+		{
+			name: "our old frozen copy with no marker hash is built again", answer: "y\n", interactive: true,
+			existing: "layout", wantWritten: true, wantSwitch: 1, wantShown: "panel",
+			wantText: []string{"Installed the Sheepdog layout for herdr-app."},
+		},
+		{
+			name: "a copy herdr-app has written only halfway: built from main.json", answer: "y\n", interactive: true,
+			clone: `{"id":"root","type":"row","cloned_from":{"na`, wantWritten: true, wantSwitch: 1, wantShown: "panel",
+			wantText: []string{"Installed the Sheepdog layout for herdr-app."},
 		},
 		{
 			name: "already docked does nothing", existing: "mine", shownDocked: true, wantShown: "panel",
@@ -401,7 +411,7 @@ func TestSetupSheepdogLayout(t *testing.T) {
 			}
 			got, readErr := os.ReadFile(filepath.Join(appHome, "layouts", "sheepdog.json"))
 			if tc.wantWritten {
-				if readErr != nil || strings.Count(string(got), `"mod": "sheepdog"`) != 1 || tc.wantClone != strings.Contains(string(got), "cloned_from") || (tc.existing != "" && !strings.Contains(string(got), `"mine"`)) {
+				if readErr != nil || strings.Count(string(got), `"mod": "sheepdog"`) != 1 || tc.wantClone != strings.Contains(string(got), "cloned_from") {
 					t.Errorf("written layout = %q, %v", got, readErr)
 				}
 				if st, err := os.Stat(filepath.Join(appHome, "layouts", "sheepdog.json")); err != nil || st.Mode().Perm() != 0o644 {

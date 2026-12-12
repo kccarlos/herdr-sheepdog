@@ -617,12 +617,13 @@ func setupWriteLayout(ctx context.Context, env onboard.Environment, o setupEnvir
 	home := env.HerdrAppHome
 	owner := panelsync.LayoutOwner(home, panelsync.Source{Layout: o.Layout})
 	if owner == "edited" {
-		if added, err := panelsync.RestoreBlock(home); err != nil || added {
-			if err != nil {
-				fprintf(o.Out, "Warning: could not put the panel back into your Sheepdog layout: %v\n", err)
-				return false
-			}
-			fprintln(o.Out, "Put the Sheepdog panel back into your Sheepdog layout.")
+		backup, err := panelsync.RestoreBlock(home, time.Now())
+		if err != nil {
+			fprintf(o.Out, "Warning: could not put the panel back into your Sheepdog layout: %v\n", err)
+			return false
+		}
+		if backup != "" {
+			fprintf(o.Out, "Put the Sheepdog panel back into your Sheepdog layout (it was kept as %s).\n", backup)
 			return true
 		}
 		fprintln(o.Out, "The Sheepdog layout was changed, so setup kept it. To build it again from herdr-app's window, keeping yours as a backup: sheepdog setup --layout")
@@ -648,7 +649,9 @@ func setupCloneMain(ctx context.Context, home string, o setupEnvironmentOptions)
 	}
 	for i := 0; ; i++ {
 		if b, err := os.ReadFile(filepath.Join(home, "layouts", "sheepdog.json")); err == nil {
-			return b
+			if _, err := panelsync.AddBlock(b); err == nil {
+				return b // whole: one written halfway waits for the next try, then main.json
+			}
 		}
 		if i >= layoutConfirmTries {
 			return nil
@@ -660,12 +663,12 @@ func setupCloneMain(ctx context.Context, home string, o setupEnvironmentOptions)
 // setupLayoutAgain is `sheepdog setup --layout`, the panel's "Use it".
 func setupLayoutAgain(home string, stdout, stderr io.Writer) int {
 	backup, err := panelsync.RebuildLayout(home, panelSource(), time.Now())
+	if backup != "" {
+		fprintf(stdout, "Kept your layout as %s.\n", backup)
+	}
 	if err != nil {
 		fprintf(stderr, "sheepdog setup: could not build the Sheepdog layout: %v\n", err)
 		return 1
-	}
-	if backup != "" {
-		fprintf(stdout, "Kept your layout as %s.\n", backup)
 	}
 	fprintln(stdout, "Built the Sheepdog layout again from herdr-app's window.")
 	return 0

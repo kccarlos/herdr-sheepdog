@@ -173,4 +173,6 @@ test("dockedIn: only a shown sheepdog block counts", () => {
   assert.equal(dockedIn(row(stack("files"))), false);
   assert.equal(dockedIn(row(stack("sheepdog"))), true);
   assert.equal(dockedIn(null), false); // herdr-app without layout()
+  assert.equal(dockedIn(row({ ...block, size: { px: 44 } })), false); // the rail: the window stays
+  assert.equal(dockedIn(row({ ...block, size: { px: 340 } })), true);
 });

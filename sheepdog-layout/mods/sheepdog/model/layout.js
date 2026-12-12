@@ -24,10 +24,11 @@ export const COMPACT_QUESTION_HEIGHT = 44;
 export const layoutMode = ({ width, overlay }) => (!overlay && width < COMPACT_BELOW ? "rail" : "panel");
 
 // Whether the shown layout tree (herdr's `layout()`) has a sheepdog block on
-// screen: none of its parents hidden, and the active child of any stack.
+// screen: none of its parents hidden, and the active child of any stack. A
+// block set narrower than the rail's limit does not count: the window stays.
 export function dockedIn(node, shown = true) {
   if (!node || typeof node !== "object" || node.hidden || !shown) return false;
-  if (node.content?.mod === "sheepdog") return true;
+  if (node.content?.mod === "sheepdog") return !(Number(node.size?.px) < COMPACT_BELOW);
   const kids = Array.isArray(node.children) ? node.children : [];
   return kids.some((c, i) => dockedIn(c, node.type !== "stack" || (node.active ? c?.id === node.active : i === 0)));
 }

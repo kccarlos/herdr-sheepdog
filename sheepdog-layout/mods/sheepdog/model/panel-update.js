@@ -23,7 +23,7 @@ export function layoutNotice(panel, seen) {
   if (panel.layout !== "no_place") return null;
   return {
     title: "No place for the panel",
-    text: "herdr-app's new window has no row for Sheepdog, so your layout stays as it was. Open Sheepdog from the command palette (⇧⌘P) as a window.",
+    text: "herdr-app's new window has no row for Sheepdog, so your layout stays as it was. Open Sheepdog from herdr-app's command palette as a window.",
     seen: panel.layout_base,
   };
 }

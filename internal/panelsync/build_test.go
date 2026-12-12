@@ -16,14 +16,17 @@ const main22 = `{"id":"root","type":"row","children":[{"id":"sidebar","type":"bl
 
 func ids(t *testing.T, layout []byte, parent string) string {
 	t.Helper()
-	root, err := decodeLayout(layout)
+	root, err := parseLayout(layout)
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := find(root, func(n map[string]any) bool { return n["id"] == parent })
+	n := root
+	if root.id != parent {
+		n, _ = root.find(func(n *node) bool { return n.id == parent })
+	}
 	var out []string
-	for _, c := range children(n) {
-		out = append(out, c.(map[string]any)["id"].(string))
+	for _, c := range n.kids {
+		out = append(out, c.id)
 	}
 	return strings.Join(out, ",")
 }
@@ -43,7 +46,7 @@ func TestAddBlock(t *testing.T) {
 			if g := ids(t, got, tc.parent); g != tc.want {
 				t.Fatalf("%s children = %s, want %s", tc.parent, g, tc.want)
 			}
-			if n := strings.Count(string(got), `"mod": "sheepdog"`); n != 1 {
+			if n := strings.Count(string(got), `"sheepdog"}`); n != 1 {
 				t.Fatalf("%d sheepdog blocks:\n%s", n, got)
 			}
 		})
@@ -53,12 +56,29 @@ func TestAddBlock(t *testing.T) {
 	}
 }
 
+// A person's layout file keeps its text: key order, escapes, big numbers and
+// spacing, when our block goes in and out again.
+func TestBlockEditsKeepTheText(t *testing.T) {
+	mine := "{\n  \"type\": \"row\",\n  \"id\": \"root\",\n  \"title\": \"R&D <x>\",\n  \"seed\": 12345678901234567890,\n  \"children\": [\n    {\"id\": \"notes\", \"type\": \"block\"}\n  ]\n}\n"
+	added, err := AddBlock([]byte(mine))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "{\"id\": \"notes\", \"type\": \"block\"},\n    " + ourBlock + "\n  ]"; !strings.Contains(string(added), want) || !strings.HasPrefix(string(added), mine[:90]) {
+		t.Fatalf("added:\n%s", added)
+	}
+	back, ok := RemoveBlock(added)
+	if !ok || string(back) != mine {
+		t.Fatalf("removed:\n%s", back)
+	}
+}
+
 // The layout files a person can have, what the daemon does when herdr-app's
 // window changes, and what uninstall leaves (docs/dev/design/herdr-app.md, PR 7).
 func TestLayoutFiles(t *testing.T) {
 	legacy := `{"id":"root","type":"row","children":[{"id":"sheepdog","type":"block","content":{"mod":"sheepdog"}}]}`
 	other := func(t *testing.T, s string) string { // herdr-app docks another mod into the file
-		return strings.Replace(s, `"children": [`, `"children": [{"id":"notes","type":"block","content":{"mod":"notes"}},`, 1)
+		return strings.Replace(s, `"children":[`, `"children":[{"id":"notes","type":"block","content":{"mod":"notes"}},`, 1)
 	}
 	resize := func(t *testing.T, s string) string { return strings.Replace(s, `"px": 340`, `"px": 420`, 1) }
 	for _, tc := range []struct {
@@ -132,7 +152,8 @@ func TestLayoutFiles(t *testing.T) {
 			if !tc.wantGone && (strings.Contains(string(got), `"sheepdog"`) || !strings.Contains(string(got), `"notes"`)) {
 				t.Fatalf("uninstall kept the edited file but not as it should:\n%s", got)
 			}
-			// Setup again puts the panel back into the edited file and keeps it theirs.
+			// Setup again after uninstall: the marker that said we wrote it is
+			// gone, so the file is not ours to change.
 			if tc.wantGone {
 				return
 			}
@@ -142,25 +163,93 @@ func TestLayoutFiles(t *testing.T) {
 			if err := Record(home, src); err != nil {
 				t.Fatal(err)
 			}
-			if added, err := RestoreBlock(home); err != nil || !added {
-				t.Fatalf("restore: added %v, %v", added, err)
+			kept := read(t, layoutPath(home))
+			if backup, err := RestoreBlock(home, time.Unix(1700000000, 0)); err != nil || backup != "" || read(t, layoutPath(home)) != kept {
+				t.Fatalf("a layout we no longer own was changed (%q, %v)", backup, err)
 			}
-			restored := read(t, layoutPath(home))
-			put(t, mainPath(home), main21) // herdr-app's window changes again
-			if _, err := Sync(home, src); err != nil {
+		})
+	}
+}
+
+// Our block came out of a layout we wrote and the person edited (by hand, or an
+// uninstall that kept the panel's marker): setup puts it back with a backup,
+// and from then on the file is the person's for Sync, Uninstall and Use it,
+// also once the block is out again.
+func TestRestoredLayoutStaysThePersons(t *testing.T) {
+	home := t.TempDir()
+	src := Source{Panel: panelFS("main", ""), Version: "v1"}
+	if err := InstallPanel(home, src.Panel); err != nil {
+		t.Fatal(err)
+	}
+	put(t, mainPath(home), main21)
+	if err := Record(home, src); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteLayout(home, nil); err != nil {
+		t.Fatal(err)
+	}
+	built := read(t, layoutPath(home))
+	edited, _ := RemoveBlock([]byte(strings.Replace(built, `"children":[`, `"children":[{"id":"notes","type":"block","content":{"mod":"notes"}},`, 1)))
+	put(t, layoutPath(home), string(edited))
+	backup, err := RestoreBlock(home, time.Unix(1700000000, 0))
+	if err != nil || read(t, backup) != string(edited) || !strings.Contains(read(t, layoutPath(home)), ourBlock) {
+		t.Fatalf("restore: %q, %v:\n%s", backup, err, read(t, layoutPath(home)))
+	}
+	put(t, layoutPath(home), string(edited)) // the block is out again
+	put(t, mainPath(home), main22)
+	if _, err := Sync(home, src); err != nil || read(t, layoutPath(home)) != string(edited) || Evaluate(home, src).Layout != "newer" {
+		t.Fatalf("Sync: %v, state %q:\n%s", err, Evaluate(home, src).Layout, read(t, layoutPath(home)))
+	}
+	if _, err := Uninstall(home, src, false); err != nil || read(t, layoutPath(home)) != string(edited) {
+		t.Fatalf("Uninstall: %v", err)
+	}
+	if backup, err := RebuildLayout(home, src, time.Unix(1700000000, 0)); err != nil || read(t, backup) != string(edited) {
+		t.Fatalf("Use it: %q, %v", backup, err)
+	}
+}
+
+// What herdr-app's window can do under our unedited layout.
+func TestLayoutWindowChanges(t *testing.T) {
+	for _, tc := range []struct{ name, main, wantState string }{
+		{"only sizes changed: not built again", strings.Replace(main21, `"px":8`, `"px":12`, 1), ""},
+		{"no row for the panel: said, file kept, the panel still updates", `{"id":"root","type":"column","children":[]}`, "no_place"},
+		{"read while herdr-app writes it: nothing until it is whole", main21[:60], ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			src := Source{Panel: panelFS("main", ""), Version: "v1"}
+			if err := InstallPanel(home, src.Panel); err != nil {
 				t.Fatal(err)
 			}
-			if read(t, layoutPath(home)) != restored || Evaluate(home, src).Layout != "newer" {
-				t.Fatalf("the restored edited file was rebuilt or not said (%q)", Evaluate(home, src).Layout)
+			put(t, mainPath(home), main21)
+			if err := Record(home, src); err != nil {
+				t.Fatal(err)
 			}
-			if got := read(t, layoutPath(home)); !strings.Contains(got, `"mod": "sheepdog"`) || !strings.Contains(got, `"notes"`) || LayoutOwner(home, src) != "edited" {
-				t.Fatalf("after setup again (%s):\n%s", LayoutOwner(home, src), got)
+			if err := WriteLayout(home, nil); err != nil {
+				t.Fatal(err)
+			}
+			before := read(t, layoutPath(home))
+			put(t, mainPath(home), tc.main)
+			newer := Source{Panel: panelFS("main v2", ""), Version: "v2"}
+			res, err := Sync(home, newer)
+			if err != nil || !res.Updated || res.LayoutUpdated || read(t, layoutPath(home)) != before {
+				t.Fatalf("Sync: %+v, %v:\n%s", res, err, read(t, layoutPath(home)))
+			}
+			if s := Evaluate(home, newer); s.Layout != tc.wantState {
+				t.Fatalf("state %q, want %q", s.Layout, tc.wantState)
 			}
 		})
 	}
 }
 
 func TestRebuildLayoutKeepsAnEditedOne(t *testing.T) {
+	// Our old frozen copy, with no panel marker at all, is ours: no backup.
+	old := t.TempDir()
+	put(t, mainPath(old), main21)
+	put(t, layoutPath(old), `{"id":"old"}`)
+	if backup, err := RebuildLayout(old, Source{Layout: []byte(`{"id": "old"}`)}, time.Unix(1700000000, 0)); err != nil || backup != "" {
+		t.Fatalf("old copy: %q, %v", backup, err)
+	}
 	home := t.TempDir()
 	put(t, mainPath(home), main21)
 	put(t, layoutPath(home), `{"id":"root","type":"row","children":[{"id":"mine","type":"block"}]}`)
@@ -173,5 +262,9 @@ func TestRebuildLayoutKeepsAnEditedOne(t *testing.T) {
 	}
 	if want, _ := AddBlock([]byte(main21)); read(t, layoutPath(home)) != string(want) {
 		t.Fatalf("not built from main.json")
+	}
+	put(t, layoutPath(home), `{"id":"root","type":"row","children":[{"id":"again","type":"block"}]}`)
+	if second, err := RebuildLayout(home, Source{}, time.Unix(1700000000, 0)); err != nil || second == backup || !strings.Contains(read(t, second), "again") || !strings.Contains(read(t, backup), "mine") {
+		t.Fatalf("a second backup in the same second: %q, %v", second, err)
 	}
 }

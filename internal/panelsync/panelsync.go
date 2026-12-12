@@ -50,7 +50,8 @@ type Marker struct {
 	// Files maps each file (slash path inside the panel folder) to the
 	// SHA-256 of what was written.
 	Files map[string]string `json:"files"`
-	// Layout is the normalized SHA-256 of layouts/sheepdog.json as written;
+	// Layout is the normalized SHA-256 of layouts/sheepdog.json as written,
+	// "edited" once we changed a file that is the person's (RestoreBlock), or
 	// empty when setup did not write that file.
 	Layout string `json:"layout,omitempty"`
 	// LayoutBase is the normalized SHA-256 of herdr-app's layouts/main.json
@@ -207,12 +208,16 @@ func evaluate(home string, src Source) (evaluation, error) {
 	if ev.hasMk && ev.marker.Layout != "" && !isSymlink(dir) {
 		if disk, err := os.ReadFile(layoutPath(home)); err == nil {
 			ev.layoutUnmodified = layoutMatchesMarker(disk, ev.marker.Layout, src.Layout)
-			if base, err := os.ReadFile(mainPath(home)); err == nil && sum(base) != ev.marker.LayoutBase {
-				ev.base = base
-				if !ev.layoutUnmodified {
-					ev.state.Layout, ev.state.LayoutBase = "newer", sum(base)
-				} else if _, err := AddBlock(base); err != nil {
-					ev.state.Layout, ev.state.LayoutBase = "no_place", sum(base)
+			if base, err := os.ReadFile(mainPath(home)); err == nil && LayoutHash(base) != ev.marker.LayoutBase {
+				_, err := AddBlock(base)
+				switch {
+				case errors.Is(err, ErrNoPlace):
+					ev.state.Layout, ev.state.LayoutBase = "no_place", LayoutHash(base)
+				case err != nil: // read while herdr-app writes it: the next refresh sees it whole
+				case !ev.layoutUnmodified:
+					ev.state.Layout, ev.state.LayoutBase = "newer", LayoutHash(base)
+				default:
+					ev.base = base
 				}
 			}
 		}
@@ -262,8 +267,6 @@ func Sync(home string, src Source) (Result, error) {
 	return res, nil
 }
 
-// newMarker is prev (the layout, shortcut and answers it remembers) for
-// these files at version.
 // SyncLayout is Sync for the layout only: our unedited layout follows
 // herdr-app's window (rule 3 of section 2). It reports whether it rebuilt it.
 func SyncLayout(home string, src Source) (bool, error) {
@@ -275,7 +278,7 @@ func SyncLayout(home string, src Source) (bool, error) {
 }
 
 func syncLayout(home string, ev *evaluation) (bool, error) {
-	if !ev.layoutUnmodified || ev.base == nil || ev.state.Layout != "" {
+	if ev.base == nil {
 		return false, nil
 	}
 	if err := writeBuilt(home, ev.base, ev.base, &ev.marker); err != nil {
@@ -284,6 +287,8 @@ func syncLayout(home string, ev *evaluation) (bool, error) {
 	return true, nil
 }
 
+// newMarker is prev (the layout, shortcut and answers it remembers) for
+// these files at version.
 func newMarker(prev Marker, version string, emb map[string]file) Marker {
 	m := prev
 	m.Version, m.Files = version, map[string]string{}
