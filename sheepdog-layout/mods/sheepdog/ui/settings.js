@@ -8,6 +8,7 @@ import { div } from "gpui-kit";
 import { h_flex, Input, v_flex } from "gpui-base";
 import {
   brainProviderGroups,
+  checksToFix,
   deviceLine,
   languageChoices,
   phoneAccess,
@@ -16,6 +17,7 @@ import {
   sectionOpen,
   sectionSummary,
   updateNotice,
+  voiceKey,
   voiceProviderDetail,
 } from "../model/settings.js";
 import {
@@ -33,7 +35,7 @@ import {
 const body = (rows, { footer = "", error = "" } = {}) => ({ rows, footer, error });
 
 // Which function builds each section of model/settings.js.
-const BODIES = { voice: voiceBody, brain: brainBody, languages: languagesBody, replies: repliesBody, devices: devicesBody, use: useBody, updates: updatesBody };
+const BODIES = { voice: voiceBody, brain: brainBody, languages: languagesBody, replies: repliesBody, devices: devicesBody, checks: checksBody, use: useBody, updates: updatesBody };
 
 function updateBlock(t, form, actions) {
   const notice = updateNotice(form.state?.update);
@@ -359,6 +361,18 @@ function devicesBody(t, form, actions, input) {
     footer: "Removing a device takes away its access. You can pair it again with a new code. Disconnect all and Reset pairing are on the setup page.",
     error: form.errors.devices,
   });
+}
+
+// Keys and checks: the voice's key, what the doctor says to fix, and the
+// terminal commands that change keys or run every check. No key enters the panel.
+function checksBody(t, form, actions) {
+  const all = Array.isArray(form.checks) ? form.checks : [], fix = checksToFix(form), key = voiceKey(form);
+  const rows = key ? [mutedText(t, key)] : [];
+  if (form.checks === "loading") rows.push(mutedText(t, "Running the checks…"));
+  else if (fix.length) for (const c of fix) rows.push(v_flex().gap(1).child(div().text_size(12).text_color(c.status === "fail" ? t.blocked : t.foreground).child(`${c.name}: ${c.detail}`)).when(Boolean(c.fix), (el) => el.child(mutedText(t, `Fix: ${c.fix}`))));
+  else if (all.length) rows.push(mutedText(t, `All ${all.length} checks pass.`));
+  rows.push(h_flex().gap(6).child(smallButton(t, "settings-keys", "Add or change a key", (_e, cx) => actions.keys(cx))).child(smallButton(t, "settings-doctor", "Run the checks in a tab", (_e, cx) => actions.doctor(cx))));
+  return body(rows, { footer: "Keys are typed in the terminal, never in this panel. A project's factory checks are in its Project settings.", error: form.errors.checks });
 }
 
 function useBody(t, form) {

@@ -35,7 +35,10 @@ The Sheepdog block in herdr-app's sidebar contains:
   buttons control whichever device holds the voice, including your phone.
 - **Settings** for models, languages, reply style, **Devices** (rename,
   remove, **Let phones connect**), **Voice use** (GPT-Live minutes and about
-  what they cost) and **Updates** (the phone's **Update** button). **Let phones
+  what they cost), **Keys and checks** (whether the voice's key is saved and
+  what `sheepdog doctor` says to fix; **Add or change a key** and **Run the
+  checks in a tab** open the terminal, so no key is typed in the panel) and
+  **Updates** (the phone's **Update** button). **Let phones
   connect** asks first. A change Sheepdog refuses keeps the old value and says why. **Pair a phone** shows a QR code and link. **New conversation**
   clears Sheepdog's working memory after you confirm (or say *"new
   conversation"* or *"start over"* and confirm within 20 seconds with *"yes,
@@ -48,7 +51,12 @@ The Sheepdog block in herdr-app's sidebar contains:
   shows its coordinator's terminal and its board: the goal, **Stop** (after you
   confirm), **Resume**, which starts it again with the same goal, **New goal**
   and the tasks by stage. **Graph** (two tasks or more; herdr-app 0.1.21 or later, which can draw its lines) opens the task graph as on
-  the phone: Not done, Working or All, **Fit**, and a task's worker on a click. These buttons run `sheepdog factory stop` and
+  the phone: Not done, Working or All, **Fit**, and a task's worker on a click.
+  **Project settings** opens the project's settings and models as on the
+  phone. A change is proposed, not saved: Sheepdog asks "Save …?" as a question,
+  and the row keeps its old value, with the new one shown as proposed, until you
+  answer it (in Sheepdog.app, on your phone or by voice). **Run the factory
+  checks** runs `sheepdog factory doctor` on the project's folder in a tab. The Stop and Start buttons run `sheepdog factory stop` and
   `sheepdog factory start` for you, the same as typing them in a terminal on
   this Mac; they are not the owner's proof a paired phone gives, and a
   question is still answered as above. The Factory tab is mouse only for now.

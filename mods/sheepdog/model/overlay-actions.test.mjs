@@ -75,6 +75,7 @@ function fakeHost() {
       setPhone: ok("setPhone", { ok: true, restarting: true }),
       installUpdate: ok("installUpdate", { current: "0.1.46", latest: "0.1.47", state: "installing" }),
       recentEvents: ok("recentEvents", []),
+      setupChecks: ok("setupChecks", { checks: [{ name: "gemini key", status: "fail", detail: "rejected", fix: "run: sheepdog setup --terminal" }, { name: "herdr", status: "ok", detail: "" }] }),
     },
     settingsForm: settingsLoaded(settingsLoaded(emptySettingsForm(), "brain", brain), "devices", [{ id: "d1", name: "Phone" }]),
     pairForm: { loading: true, error: "", link: "", matrix: null },
@@ -119,6 +120,7 @@ const handlers = {
   setPhoneAccess: (h, cx) => actions.setPhoneAccess(h, false, cx),
   askPhoneAccess: (h, cx) => actions.askPhoneAccess(h, cx),
   installUpdate: (h, cx) => actions.installUpdate(h, cx),
+  loadChecks: (h, cx) => actions.loadChecks(h, cx),
 };
 
 test("every exported handler is covered below", () => {
@@ -356,4 +358,19 @@ test("removing this Mac's app says so in the notice", async () => {
   host.settingsForm = { ...host.settingsForm, devices: [{ id: "m1", name: "Work Mac", kind: "macos", last_network: "loopback" }] };
   await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.removeDevice(host, "m1", cx));
   assert.equal(host.settingsForm.notice, "Sheepdog.app on this Mac was removed.");
+});
+
+// The doctor tries each key live, so it can take seconds: Settings asks it only
+// while Keys and checks is open. Catches a Settings window that waits on it.
+test("Keys and checks asks the doctor only when its section opens", async () => {
+  const { host, calls } = fakeHost();
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.loadSettings(host, cx));
+  assert.equal(calls.filter((c) => c[0] === "setupChecks").length, 0);
+  assert.equal(sectionSummary(host.settingsForm, "checks"), "");
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.toggleSettingsSection(host, "checks", cx));
+  assert.equal(calls.filter((c) => c[0] === "setupChecks").length, 1);
+  assert.equal(sectionSummary(host.settingsForm, "checks"), "1 needs a fix");
+  // Open: Refresh asks again.
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.loadSettings(host, cx));
+  assert.equal(calls.filter((c) => c[0] === "setupChecks").length, 2);
 });
