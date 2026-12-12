@@ -127,4 +127,27 @@ final class FactoryGraphFixtureTests: XCTestCase {
             }
         }
     }
+
+    /// The geometry the fixture's grid cells and point counts cannot see: the box size, loose boxes
+    /// inside the width, a long line's slots off the boxes it passes, and no line going back left.
+    func testBoxesStayInsideTheWidthAndLongLinesKeepClearOfBoxes() throws {
+        let loose = (1...30).map { GT("L\($0)") }
+        let looseLayout = FactoryGraphLayout(graph: GraphFixtures.graph(loose, .all), metrics: .init(availableWidth: 600))
+        let looseFrames = try loose.map { try XCTUnwrap(looseLayout.frames[$0.ref], $0.ref) }
+        XCTAssertTrue(looseFrames.allSatisfy { $0.size == CGSize(width: 132, height: 78) }, "every box is 132 x 78")
+        XCTAssertLessThanOrEqual(looseFrames.map(\.maxX).max() ?? .infinity, 600, "loose boxes stay inside the width")
+        XCTAssertEqual(Set(looseFrames.map(\.minY)).count, 10, "three boxes fit in 600 pt, so 30 make ten rows")
+
+        // A -> B -> C -> D; A -> E (column 2) and A -> D (column 3) both pass column 1, where B is.
+        let tasks = [GT("A"), GT("B", after: ["A"]), GT("C", after: ["B"]), GT("D", after: ["C", "A"]),
+                     GT("E", after: ["A", "B"])]
+        let l = FactoryGraphLayout(graph: GraphFixtures.graph(tasks, .all), metrics: .init(availableWidth: 1000))
+        let ad = try XCTUnwrap(l.lines.first { $0.from == "A" && $0.to == "D" })
+        let ae = try XCTUnwrap(l.lines.first { $0.from == "A" && $0.to == "E" })
+        let b = try XCTUnwrap(l.frames["B"])
+        let slots = [ad.points[1].y, ae.points[1].y]
+        XCTAssertNotEqual(slots[0], slots[1], "each long line has its own slot")
+        for y in slots { XCTAssertFalse(y >= b.minY && y <= b.maxY, "a slot at y \(y) runs through B") }
+        for r in l.lines { XCTAssertEqual(r.points.map(\.x), r.points.map(\.x).sorted(), "\(r.from)>\(r.to) goes back left") }
+    }
 }
