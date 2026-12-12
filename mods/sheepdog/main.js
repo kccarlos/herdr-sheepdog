@@ -958,6 +958,7 @@ export default class Sheepdog extends View {
           rename: (id, name, cx) => this.startRename(id, name, cx),
           renameSave: (id, cx) => overlay.saveRename(this, id, this.renameInput?.value(), cx),
           renameCancel: (cx) => overlay.cancelRename(this, cx),
+          askPhone: (cx) => overlay.askPhoneAccess(this, cx),
           phone: (on, cx) => overlay.setPhoneAccess(this, on, cx),
           pair: () => this.openRole("pair"),
           update: (cx) => overlay.installUpdate(this, cx),

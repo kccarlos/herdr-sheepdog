@@ -32,7 +32,7 @@ test("a toggle opens a folded section and folds an open one; others stay", () =>
 
 test("what was saved overrides the defaults; junk in it is ignored", () => {
   assert.deepEqual(openSections({ voice: false, brain: true, languages: "yes", nope: true }), {
-    voice: false, devices: true, brain: true, languages: false, replies: false, use: false, updates: false,
+    voice: false, devices: true, brain: true, languages: false, replies: false, use: false, updates: null,
   });
   assert.equal(sectionOpen(emptySettingsForm({ replies: true }), "replies"), true);
   assert.deepEqual(openSections(null), openSections(undefined));
@@ -62,4 +62,15 @@ test("a folded section says its current choice", () => {
   assert.equal(sectionSummary(form, "devices"), "2 paired");
   form = settingsLoaded(form, "settings", { chattiness: "normal", languages: [], language_options: [] });
   assert.equal(sectionSummary(form, "languages"), "Follows what you speak");
+});
+
+// Updates opens by itself while it has a notice and still folds when pressed;
+// a failed /api/state opens it to show why there is no version.
+test("Updates opens for a notice or an error, and a press folds it", () => {
+  let form = settingsLoaded(emptySettingsForm(), "state", { update: { current: "1", latest: "2", available: true, can_install: true } });
+  assert.equal(sectionOpen(form, "updates"), true);
+  form = toggleSection(form, "updates");
+  assert.equal(sectionOpen(form, "updates"), false);
+  assert.equal(sectionOpen(emptySettingsForm(), "updates"), false);
+  assert.equal(sectionOpen(settingsFailed(emptySettingsForm(), "state", "nothing answered"), "updates"), true);
 });

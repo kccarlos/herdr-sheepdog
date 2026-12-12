@@ -24,7 +24,7 @@ export const SECTIONS = [
   { id: "languages", title: "Languages", part: "settings", open: false },
   { id: "replies", title: "Replies", part: "settings", open: false },
   { id: "use", title: "Voice use", part: "use", open: false },
-  { id: "updates", title: "Updates", part: "update", open: false },
+  { id: "updates", title: "Updates", part: "state", open: null },
 ];
 
 // The shared value (herdr's `shared`) that remembers which sections are open.
@@ -38,12 +38,12 @@ export function openSections(saved) {
   return open;
 }
 
-// A section with an error is shown open, so the error is not hidden; so is
-// Updates while it has something to say.
+// A section with an error is shown open, so the error is not hidden; Updates
+// opens by itself while it has a notice, until it is folded.
 export function sectionOpen(form, id) {
   const section = SECTIONS.find((s) => s.id === id);
-  if (id === "updates" && updateNotice(form.state?.update)) return true;
-  return Boolean(form.open[id]) || Boolean(section && form.errors[section.part]);
+  const open = form.open[id] ?? (id === "updates" && updateNotice(form.state?.update));
+  return Boolean(open) || Boolean(section && form.errors[section.part]);
 }
 
 export function toggleSection(form, id) {
@@ -308,13 +308,10 @@ export function updateNotice(update) {
   return notice(`sheepdog ${latest} is available. Update it on your computer.`, { after });
 }
 
-// Beside the Updates title: the running version and what is happening.
+// Beside the Updates title: the running version; the notice says the rest.
 function updateSummary(update) {
   if (!update?.current) return "Version unknown";
-  const state = { installing: "updating", failed: "did not update" }[update.state];
-  if (state) return `${update.current}, ${state}`;
-  if (update.restart_pending) return `${update.current}, restart to finish`;
-  return updateNotice(update) ? `${update.current}, ${update.latest} available` : `${update.current}, up to date`;
+  return updateNotice(update) ? update.current : `${update.current}, up to date`;
 }
 
 // The voice's billed time as the phone's Health says it, or "" when the phone
@@ -332,13 +329,22 @@ export function voiceUse({ stats = [], billed = [] } = {}, provider = "") {
 // Whether phones may connect (/api/setup/state), or null when unknown.
 export const phoneAccess = (form) => (typeof form.setup?.phone?.enabled === "boolean" ? form.setup.phone.enabled : null);
 
+// Changing it is asked for like a removal, with this id, and says what follows.
+export const PHONE_ASK = "*phone";
+export function phoneQuestion(form) {
+  if (form.deviceToRemove !== PHONE_ASK) return "";
+  return phoneAccess(form)
+    ? "Turn off phone access? Your phones lose Sheepdog until you turn it on again. Sheepdog restarts."
+    : "Let phones on your network reach Sheepdog? Only paired devices can use it. Sheepdog restarts.";
+}
+
 // One device's row: the setup page's words (web/setup/phone.js). Sheepdog.app
 // on this Mac comes in over loopback; its name is the computer's, so it is
 // named for what it does and is not renamed.
 export function deviceLine(device, now) {
-  if (device?.kind === "macos" && device.last_network === "loopback") return { title: "Sheepdog.app on this Mac", detail: "Takes your answers", renamable: false };
+  if (device?.kind === "macos" && device.last_network === "loopback") return { title: "Sheepdog.app on this Mac", detail: "Takes your answers", renamable: false, removing: "This Mac's Sheepdog.app stops taking your answers until you pair it again." };
   const kind = { ios: "iPhone", ipados: "iPad", macos: "Mac", browser: "Browser" }[device?.kind] || "Device";
-  return { title: String(device?.name || kind), detail: `${kind} · ${lastSeen(device, now)}`, renamable: true };
+  return { title: String(device?.name || kind), detail: `${kind} · ${lastSeen(device, now)}`, renamable: true, removing: "It disconnects now and needs a new code to come back." };
 }
 
 function lastSeen(d, now) {

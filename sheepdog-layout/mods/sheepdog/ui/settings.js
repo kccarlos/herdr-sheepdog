@@ -11,6 +11,7 @@ import {
   deviceLine,
   languageChoices,
   phoneAccess,
+  phoneQuestion,
   SECTIONS,
   sectionOpen,
   sectionSummary,
@@ -48,6 +49,7 @@ function updateBlock(t, form, actions) {
     .child(div().text_size(12).text_color(t.foreground).child(notice.text))
     .when(Boolean(notice.command), (el) => el.child(div().px(8).py(6).rounded(6).bg(t.input).font_family("monospace").text_size(11).selectable().child(notice.command)))
     .when(Boolean(notice.after), (el) => el.child(mutedText(t, notice.after)))
+    .when(form.state.update.state === "installing", (el) => el.child(mutedText(t, "Press Refresh in a minute to see it finish.")))
     .when(Boolean(notice.action), (el) => el.child(h_flex().child(smallButton(t, "settings-update", notice.action, (_e, cx) => actions.update(cx), { disabled: Boolean(form.busy) }))));
 }
 
@@ -291,7 +293,7 @@ function deviceRow(t, form, device, actions, input) {
           .flex_1()
           .min_w(0)
           .child(div().text_size(12.5).text_color(t.foreground).child(line.title))
-          .child(div().text_size(10.5).text_color(t.muted).child(line.detail)),
+          .child(div().text_size(10.5).text_color(asking ? t.blocked : t.muted).child(asking ? line.removing : line.detail)),
     )
     .when(Boolean(renaming), (el) =>
       el
@@ -308,9 +310,11 @@ function deviceRow(t, form, device, actions, input) {
 }
 
 // A switch drawn with boxes (herdr-app 0.1.12 has no settled Switch props).
+// A press asks first (phoneQuestion), with Keep and Turn on or Turn off.
 function phoneRow(t, form, actions) {
   const on = phoneAccess(form);
   if (on === null) return form.errors.setup ? mutedText(t, `Whether phones can connect is unknown: ${form.errors.setup}`) : null;
+  const question = phoneQuestion(form);
   return h_flex()
     .id("settings-phone-access")
     .w_full()
@@ -321,15 +325,17 @@ function phoneRow(t, form, actions) {
     .rounded(7)
     .bg(t.raised)
     .border(1)
-    .border_color(t.border)
-    .when(!form.busy, (el) => el.cursor_pointer().on_click((_e, cx) => actions.phone(!on, cx)))
+    .border_color(question ? t.blocked : t.border)
+    .when(!form.busy && !question, (el) => el.cursor_pointer().on_click((_e, cx) => actions.askPhone(cx)))
     .child(
       v_flex()
         .flex_1()
         .min_w(0)
         .child(div().text_size(12.5).text_color(t.foreground).child("Let phones connect"))
-        .child(div().text_size(10.5).text_color(t.muted).child(on ? "Your phone can reach this Mac" : "Only this computer can reach Sheepdog")),
+        .child(div().text_size(10.5).text_color(question ? t.blocked : t.muted).child(question || (on ? "Your phone can reach this Mac" : "Only this computer can reach Sheepdog"))),
     )
+    .when(Boolean(question), (el) => el.child(smallButton(t, "phone-keep", "Keep", (_e, cx) => actions.cancelRemove(cx))))
+    .when(Boolean(question), (el) => el.child(smallButton(t, "phone-confirm", on ? "Turn off" : "Turn on", (_e, cx) => actions.phone(!on, cx), { disabled: Boolean(form.busy) })))
     .child(
       h_flex()
         .w(34)

@@ -13,6 +13,7 @@ import { later } from "./later.js";
 import { openSetup } from "./setup-link.js";
 import {
   addLanguage as withLanguage,
+  PHONE_ASK,
   askToRemoveDevice,
   beginSettingsAction,
   brainCatalogFailed,
@@ -21,6 +22,7 @@ import {
   brainNeedsCatalog,
   brainSelectionMatches,
   cancelDeviceRemoval,
+  deviceLine,
   finishSettingsAction,
   moveLanguage as withMovedLanguage,
   removeLanguage as withoutLanguage,
@@ -34,6 +36,14 @@ import {
 } from "./settings.js";
 
 export const words = (error) => error?.message || String(error || "It did not answer.");
+
+// A refusal's reason without a file path (the part after the last colon), and
+// a refused change in plain words.
+const reasonOf = (error) => {
+  const m = String(error?.message || "");
+  return error?.kind === "http" && m.includes("/") && m.includes(": ") ? m.slice(m.lastIndexOf(": ") + 2) : words(error);
+};
+const refused = (error) => (error?.kind === "http" ? `Sheepdog could not save that: ${reasonOf(error)}` : words(error));
 
 export function setSettings(host, form, cx) {
   host.settingsForm = form;
@@ -175,10 +185,12 @@ export function cancelRemoveDevice(host, cx) {
 
 export function removeDevice(host, id, cx) {
   if (host.settingsForm.busy) return;
-  const name = host.settingsForm.devices.find((device) => device.id === id)?.name || "The device";
+  const device = host.settingsForm.devices.find((d) => d.id === id);
+  const name = device ? deviceLine(device, 0).title : "The device";
   return change(host, cx, {
     name: "devices",
     notice: `${name} was removed.`,
+    plain: deviceWords,
     call: () => host.http.removeDevice(id),
     done: (form) => cancelDeviceRemoval(settingsLoaded(form, "devices", form.devices.filter((device) => device.id !== id))),
   });
@@ -193,7 +205,7 @@ export function cancelRename(host, cx) {
   setSettings(host, { ...host.settingsForm, renaming: "" }, cx);
 }
 
-const deviceWords = (error) => (error?.status === 404 ? "That device is no longer paired. Press Refresh." : words(error));
+const deviceWords = (error) => (error?.status === 404 ? "That device is no longer paired. Press Refresh." : refused(error));
 
 export function saveRename(host, id, typed, cx) {
   const name = String(typed || "").trim();
@@ -208,14 +220,21 @@ export function saveRename(host, id, typed, cx) {
   });
 }
 
-// Let phones connect: the daemon saves it and restarts.
+// Let phones connect: asked first (model/settings.js phoneQuestion); the
+// daemon saves it and restarts.
+export function askPhoneAccess(host, cx) {
+  setSettings(host, askToRemoveDevice(host.settingsForm, PHONE_ASK), cx);
+}
+
 export function setPhoneAccess(host, on, cx) {
   if (host.settingsForm.busy) return;
   return change(host, cx, {
     name: "devices",
     notice: (res) => `${on ? "Phones can connect" : "Only this computer can reach Sheepdog"} now. ${res?.restarting ? "Sheepdog is restarting." : "Restart Sheepdog to use it: sheepdog restart"}`,
+    plain: refused,
     call: () => host.http.setPhone(on),
-    done: (form) => ({ ...form, setup: { ...form.setup, phone: { ...form.setup?.phone, enabled: on } } }),
+    done: (form) => cancelDeviceRemoval({ ...form, setup: { ...form.setup, phone: { ...form.setup?.phone, enabled: on } } }),
+    failed: cancelDeviceRemoval,
   });
 }
 
@@ -227,6 +246,7 @@ export function installUpdate(host, cx) {
   const withUpdate = (form, update) => ({ ...form, state: { ...form.state, update } });
   return change(host, cx, {
     name: "update",
+    plain: reasonOf,
     call: () => host.http.installUpdate(),
     done: (form, update) => withUpdate(form, update),
     failed: (form, reason) => ({ ...withUpdate(form, { ...form.state?.update, state: "failed", error: reason }), errors: { ...form.errors, update: "" } }),

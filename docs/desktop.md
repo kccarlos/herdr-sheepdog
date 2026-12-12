@@ -35,8 +35,8 @@ The Sheepdog block in herdr-app's sidebar contains:
   buttons control whichever device holds the voice, including your phone.
 - **Settings** for models, languages, reply style, **Devices** (rename,
   remove, **Let phones connect**), **Voice use** (GPT-Live minutes and about
-  what they cost) and **Updates** (the phone's **Update** button). A change
-  Sheepdog refuses keeps the old value and says why. **Pair a phone** shows a QR code and link. **New conversation**
+  what they cost) and **Updates** (the phone's **Update** button). **Let phones
+  connect** asks first. A change Sheepdog refuses keeps the old value and says why. **Pair a phone** shows a QR code and link. **New conversation**
   clears Sheepdog's working memory after you confirm (or say *"new
   conversation"* or *"start over"* and confirm within 20 seconds with *"yes,
   start over"* or *"confirm reset"*).
