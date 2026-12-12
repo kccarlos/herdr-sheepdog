@@ -907,7 +907,7 @@ export default class Sheepdog extends View {
       const bannerHeights = [];
       if (this.offerDock) bannerHeights.push(150);
       if (panelNotice) bannerHeights.push(120);
-      if (status.phase === "setup") bannerHeights.push(150);
+      if (status.phase === "setup") bannerHeights.push(130 + 22 * Math.ceil(String(status.detail ?? "").length / 48)); // the daemon's words wrap
       if (status.paused && status.phase !== "down") bannerHeights.push(40);
       const voiceHeight = status.phase === "ok"
         ? (controls.action ? 130 : controls.useHere || controls.hint || controls.install || voice.notice ? 88 : 58)
