@@ -348,3 +348,12 @@ test("Let phones connect says to restart when Sheepdog cannot restart itself", a
   await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.setPhoneAccess(host, true, cx));
   assert.equal(host.settingsForm.notice, "Phones can connect now. Restart Sheepdog to use it: sheepdog restart");
 });
+
+// The notice after removing this Mac's app names it as the row did, not by the
+// computer's name.
+test("removing this Mac's app says so in the notice", async () => {
+  const { host } = fakeHost();
+  host.settingsForm = { ...host.settingsForm, devices: [{ id: "m1", name: "Work Mac", kind: "macos", last_network: "loopback" }] };
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.removeDevice(host, "m1", cx));
+  assert.equal(host.settingsForm.notice, "Sheepdog.app on this Mac was removed.");
+});
