@@ -822,10 +822,9 @@ credential) `{"code":"…","public_key":"<base64url>","name":"iPhone","kind":"io
   unproxied loopback with a loopback `Host` (`403 loopback_only` /
   `host_not_allowed` otherwise, `400` with a non-empty `code`), defaulting the
   name to `"Mac"`. Wrong-code guesses on loopback are rate-limited like remote
-  callers (`429 rate_limited` on the 6th wrong guess in a minute). A key that
-  belongs only to removed devices is refused (`403 {"reason":"device_revoked"}`):
-  a removed Mac comes back only with a new key, after the owner chose **Pair
-  Again** in `Sheepdog.app`.
+  callers (`429 rate_limited` on the 6th wrong guess in a minute). A removed
+  Mac's key is refused with `403 {"reason":"device_revoked"}`
+  ([security.md](design/security.md#what-we-do-not-defend-against)).
 
 **Local browser short code.** `POST /api/pair/browser-code` (`accessDevice`,
 refusing ticketless loopback with `403 device_session_required`) issues a

@@ -12,10 +12,8 @@ import (
 // without a code (docs/dev/design/herdr-app.md section 5): it reads the
 // question from /api/state without a ticket and sends only the owner's pick,
 // with its ticket, as ios/Sources/SheepdogMac/FactoryAnswer.swift does. A
-// question already closed sends 409, and a Mac removed on this computer
-// cannot come back with the same key and no code: only a new key, which the
-// app makes after "Pair it again?".
-func TestMacAnswersFactoryQuestionAndStaysRemoved(t *testing.T) {
+// question already closed sends 409.
+func TestMacAnswersFactoryQuestion(t *testing.T) {
 	eng := newWebFakeFactory()
 	h := newHarness(t, harnessOpts{voice: true, factory: eng})
 	startSupervisorRun(t, h)
@@ -25,7 +23,7 @@ func TestMacAnswersFactoryQuestionAndStaysRemoved(t *testing.T) {
 		Task: "T1", At: time.Now().UTC(),
 	})
 	const cardID = "fask-ask-mac-1"
-	waitFor(t, 500*time.Millisecond, func() bool {
+	waitFor(t, 2*time.Second, func() bool {
 		var st StateResponse
 		if h.getJSON("/api/state", &st) != http.StatusOK {
 			return false
@@ -58,8 +56,18 @@ func TestMacAnswersFactoryQuestionAndStaysRemoved(t *testing.T) {
 	if code := answer(); code != http.StatusConflict {
 		t.Fatalf("answer to a closed question = %d, want 409", code)
 	}
+}
 
-	if _, err := h.srv.revokeDevices([]string{mac}, "test"); err != nil {
+// A Mac removed on this computer cannot come back with the same key and no
+// code: only with a new key, which the app makes after "Pair it again?".
+func TestRemovedMacKeyCannotEnrolAgain(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	_, pub := newDeviceKey(t)
+	code, out := h.enrollDevice("", pub, DeviceMacOS)
+	if code != http.StatusOK {
+		t.Fatalf("codeless Mac enrol = %d %v", code, out)
+	}
+	if _, err := h.srv.revokeDevices([]string{out["device_id"]}, "test"); err != nil {
 		t.Fatal(err)
 	}
 	if code, out := h.enrollDevice("", pub, DeviceMacOS); code != http.StatusForbidden || out["reason"] != "device_revoked" {

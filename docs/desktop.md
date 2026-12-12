@@ -26,8 +26,9 @@ The Sheepdog block in herdr-app's sidebar contains:
 - **Questions with one button per answer.** Tap an option to answer the agent,
   or press 1-9 when the panel has focus. Suggested replies take 1-9 as well.
   A factory question has no option buttons: where Sheepdog.app is installed its
-  card has **Answer…**, which opens the question in Sheepdog.app; elsewhere it
-  says where to answer ([factory.md](factory.md#when-it-needs-you)).
+  card has **Answer…**, which opens the question in Sheepdog.app (an older
+  Sheepdog.app gets "Update Sheepdog.app to answer here"); elsewhere it says
+  where to answer ([factory.md](factory.md#when-it-needs-you)).
   Long questions (or questions in a short window) shrink to an **Answer** bar
   that opens the options (click it, or press `a` when the panel has focus).
 - **Voice controls:** **Talk**, **Mute**, **Stop** and **Hold to talk**. The
@@ -57,10 +58,10 @@ state and how many agents need you. From its menu you can:
 - **Open the panel**, choose **Launch at login**, or quit the app. Launch at
   login is off until you turn it on.
 - **Answer a factory question** from the panel's **Answer…**: Sheepdog.app
-  shows the question with its options and **Not now**, and sends your choice
-  as this Mac. If the Mac was removed from the Devices list, it asks "This Mac
-  was removed. Pair it again?" first and sends nothing unless you choose
-  **Pair Again**.
+  shows the question with its options and **Not now** (Return and Escape are
+  Not now too). If you removed this Mac from the Devices list, it asks "This
+  Mac was removed. Pair it again?" and sends nothing unless you choose **Pair
+  Again**.
 - **Pair browser…** to get a one-time short code for a local browser (for
   example the `/factory` page). On first use, Sheepdog.app enrols itself with
   the local daemon over loopback — no phone access required — and appears as

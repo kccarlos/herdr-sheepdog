@@ -126,16 +126,16 @@ Whenever any project has an open ask, the **needs you** button in the top right 
   <img src="../assets/readme/factory/needs-you.png" alt="The needs you panel at the top of /factory listing an open ask across projects" width="760">
 </p>
 
-You can answer an open ask in these ways:
+You can answer an open ask in four ways:
 
-1. **In Sheepdog.app (Mac).** Press **Answer…** on the ask's card in the Sheepdog panel in herdr-app. Sheepdog.app shows the question and its options; **Not now** is the default and sends nothing. The first answer pairs Sheepdog.app with sheepdog as this Mac, with no code.
-1. **On the card in `/factory` (Mac).** Click an option button on the card. If the browser is not paired yet, pair it with a one-time code from **Sheepdog.app** ([remote-access.md](remote-access.md#pair-a-phone-or-a-browser)), and your answer sends automatically.
-2. **On the card in the iPhone or iPad app.** Factory asks arrive as push notifications and appear as question cards. Tap the notification to open the card and choose an option—factory notifications deliberately have no lock-screen **Approve** or **Decline** buttons ([iphone-app.md](iphone-app.md#notifications)).
-3. **By live voice.** While a voice session is live, sheepdog reads open asks with their options and recommendation. Say the option label, or *"option 1"* through *"option 3"* (*"first"* through *"third"*) to pick options 1–3 on any ask; bare numbers like *"1"* are not matched, and options 4 and above require the exact label. If more than one ask is open, name it too—a task ask is named by its task ID, and a project-wide ask by its project ID.
+1. **In Sheepdog.app (Mac).** Press **Answer…** on the ask's card in the Sheepdog panel in herdr-app. Sheepdog.app shows the question and its options; **Not now** (also Return and Escape) sends nothing. The first answer adds this Mac to sheepdog's paired devices, with no code.
+2. **On the card in `/factory` (Mac).** Click an option button on the card. If the browser is not paired yet, pair it with a one-time code from **Sheepdog.app** ([remote-access.md](remote-access.md#pair-a-phone-or-a-browser)), and your answer sends automatically.
+3. **On the card in the iPhone or iPad app.** Factory asks arrive as push notifications and appear as question cards. Tap the notification to open the card and choose an option—factory notifications deliberately have no lock-screen **Approve** or **Decline** buttons ([iphone-app.md](iphone-app.md#notifications)).
+4. **By live voice.** While a voice session is live, sheepdog reads open asks with their options and recommendation. Say the option label, or *"option 1"* through *"option 3"* (*"first"* through *"third"*) to pick options 1–3 on any ask; bare numbers like *"1"* are not matched, and options 4 and above require the exact label. If more than one ask is open, name it too—a task ask is named by its task ID, and a project-wide ask by its project ID.
 
 On Linux (or a Mac without `Sheepdog.app`), answer from the paired iPhone or iPad app or by live voice. Typed chat messages and agents can never answer a gated ask ([safety.md](safety.md#factory)).
 
-The Sheepdog panel in herdr-app shows an open ask too, but does not answer it itself: its card (behind **See question** when the panel is short) lists the options, and keys 1-9 do nothing while it is the first question. On a Mac with Sheepdog.app installed the card has **Answer…**, which opens the ask in Sheepdog.app (the link names only the ask; the app reads it from sheepdog). Elsewhere the card says to answer in one of the other ways.
+The Sheepdog panel in herdr-app shows an open ask too, but does not answer it itself: its card (behind **See question** when the panel is short) lists the options, and keys 1-9 do nothing while it is the first question. On a Mac with Sheepdog.app installed the card has **Answer…**, which opens the ask in Sheepdog.app; with an older Sheepdog.app it says "Update Sheepdog.app to answer here". Elsewhere the card says to answer in one of the other ways.
 
 ### Merging early (overrides)
 

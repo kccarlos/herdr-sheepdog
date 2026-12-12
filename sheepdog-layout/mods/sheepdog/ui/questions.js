@@ -8,7 +8,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ANSWER_ELSEWHERE, ANSWER_IN_APP, labelOf, ownerOnly, summaryOf } from "../model/questions.js";
+import { labelOf, ownerOnly, summaryOf, whereToAnswer } from "../model/questions.js";
 import { button, dot, stopDrag, tint } from "./widgets.js";
 
 // "Codex", or "An agent".
@@ -52,20 +52,22 @@ function optionRow(t, q, option, { sending, enabled, onAnswer }) {
 }
 
 // A factory question's options, as plain lines (no press answers them), and
-// where to answer it: Answer… where Sheepdog.app runs (`onOpenApp`), else words.
-function ownerOnlyOptions(t, q, onOpenApp) {
+// where to answer it: Answer… where Sheepdog.app runs (`appMode` "answer"), else words.
+function ownerOnlyOptions(t, q, { appMode, onOpenApp }) {
+  // Each card's button says which question it opens (VoiceOver); older herdr-app has no accessibility_label.
+  const named = (el) => (typeof el.accessibility_label === "function" ? el.accessibility_label(`Answer in Sheepdog.app: ${summaryOf(q)}`) : el);
   const line = (option) =>
     div().text_size(12).text_color(t.foreground).child(`• ${labelOf(option)}${option.recommended ? " · recommended" : ""}`);
   return v_flex()
     .gap(2)
     .children((q.options ?? []).map(line))
-    .when(Boolean(onOpenApp), (el) => el.child(h_flex().pt(6).child(button(t, `answer-in-app-${q.id}`, "Answer…", (_e, cx) => onOpenApp(q, cx), true))))
-    .child(div().pt(4).text_size(11.5).text_color(t.muted).child(onOpenApp ? ANSWER_IN_APP : ANSWER_ELSEWHERE));
+    .when(appMode === "answer", (el) => el.child(h_flex().pt(6).child(named(button(t, `answer-in-app-${q.id}`, "Answer…", (_e, cx) => onOpenApp(q, cx), true)))))
+    .child(div().pt(4).text_size(11.5).text_color(t.muted).child(whereToAnswer(appMode)));
 }
 
 // One question's card. `card`: { pending, phase, option, outcome, spoken,
 // message, error } from model/questions.js.
-export function questionCard(t, card, { primary, enabled, onAnswer, onOpenApp }) {
+export function questionCard(t, card, { primary, enabled, onAnswer, appMode, onOpenApp }) {
   const q = card.pending;
   const settled = card.phase === "answered" || card.phase === "gone";
   return v_flex()
@@ -95,7 +97,7 @@ export function questionCard(t, card, { primary, enabled, onAnswer, onOpenApp })
       ),
     )
     .when(card.phase === "gone", (el) => el.child(div().text_size(12).text_color(t.muted).child(card.message)))
-    .when(!settled && ownerOnly(q), (el) => el.child(ownerOnlyOptions(t, q, onOpenApp)))
+    .when(!settled && ownerOnly(q), (el) => el.child(ownerOnlyOptions(t, q, { appMode, onOpenApp })))
     .when(!settled && !ownerOnly(q), (el) =>
       el.child(
         v_flex()
@@ -108,17 +110,17 @@ export function questionCard(t, card, { primary, enabled, onAnswer, onOpenApp })
 }
 
 // The stack of cards, inline.
-export function questionStack(t, cards, { busy, onAnswer, onOpenApp }) {
+export function questionStack(t, cards, { busy, onAnswer, appMode, onOpenApp }) {
   return v_flex()
     .w_full()
     .px(12)
     .pb(8)
     .gap(8)
-    .children(cards.map((card, i) => questionCard(t, card, { primary: i === 0, enabled: card.phase === "open" && !busy, onAnswer, onOpenApp })));
+    .children(cards.map((card, i) => questionCard(t, card, { primary: i === 0, enabled: card.phase === "open" && !busy, onAnswer, appMode, onOpenApp })));
 }
 
 // The compact bar's sheet: the cards, scrolling, over the timeline.
-export function questionSheet(t, cards, { busy, onAnswer, onOpenApp, onClose }) {
+export function questionSheet(t, cards, { busy, onAnswer, appMode, onOpenApp, onClose }) {
   return v_flex()
     .flex_1()
     .min_h(0)
@@ -135,7 +137,7 @@ export function questionSheet(t, cards, { busy, onAnswer, onOpenApp, onClose }) 
         .child(div().flex_1().text_size(13).font_semibold().text_color(t.foreground).child(cards.length === 1 ? "A question for you" : "Questions for you"))
         .child(button(t, "questions-close", "Close", onClose)),
     )
-    .child(div().id("questions-body").flex_1().min_h(0).w_full().overflow_y_scroll().py(10).child(questionStack(t, cards, { busy, onAnswer, onOpenApp })));
+    .child(div().id("questions-body").flex_1().min_h(0).w_full().overflow_y_scroll().py(10).child(questionStack(t, cards, { busy, onAnswer, appMode, onOpenApp })));
 }
 
 // The compact bar:"Codex asked · Answer", or how many are waiting; "See

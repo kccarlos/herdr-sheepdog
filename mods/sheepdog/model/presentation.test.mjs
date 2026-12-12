@@ -72,5 +72,5 @@ test("a factory question counts the wrapped lines of its options", () => {
 // composer away instead of going compact.
 test("a factory card with Answer… counts its button", () => {
   const q = { summary: "Publish v2.0?", factory: { project: "p1", kind: "release" }, options: [{ label: "Publish" }, { label: "Hold" }] };
-  assert.ok(estimateHeight(q, { width: 340, inApp: true }) > estimateHeight(q, { width: 340 }));
+  assert.ok(estimateHeight(q, { width: 340, appMode: "answer" }) > estimateHeight(q, { width: 340, appMode: "update" }));
 });

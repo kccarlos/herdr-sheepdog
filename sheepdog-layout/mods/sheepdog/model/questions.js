@@ -11,6 +11,8 @@
 // answer can be read. It asks the daemon through `http` and tells subscribers
 // when something changed; it never draws. No herdr imports: node tests it.
 
+import { ANSWER_APP_VERSION, atLeast } from "./host-app.js";
+
 // How long an answered or gone question stays once /api/state no longer has it.
 export const LINGER_MS = 4000;
 
@@ -35,11 +37,18 @@ export const ANSWER_ELSEWHERE = "Answer it in the Sheepdog app on your phone, by
 // Where Sheepdog.app runs (macOS, the app installed) a factory card has
 // Answer…, which opens the app with the question's id and nothing else: the
 // app reads the question from the daemon and answers as this Mac's paired
-// device (docs/dev/design/herdr-app.md section 5). `installed` null (not
-// looked yet) keeps the card as it is.
-export const answersInApp = ({ platform, installed } = {}) => platform === "macos" && installed === true;
+// device (docs/dev/design/herdr-app.md section 5). "answer", "update" (an
+// app too old to open the link), or null: anything not known yet keeps the
+// card as it is.
+export function answersInApp({ platform, installed, appVersion } = {}) {
+  if (platform !== "macos" || installed !== true || appVersion == null) return null;
+  return atLeast(appVersion, ANSWER_APP_VERSION) ? "answer" : "update";
+}
 export const answerLink = (id) => "sheepdog://answer/" + encodeURIComponent(id);
 export const ANSWER_IN_APP = "Answer… opens Sheepdog.app. You can also answer on your phone or by voice.";
+export const UPDATE_TO_ANSWER = "Update Sheepdog.app to answer here, or answer on your phone, by voice, or at /factory in a paired browser.";
+// What a factory card says under its options, for answersInApp's mode.
+export const whereToAnswer = (mode) => (mode === "answer" ? ANSWER_IN_APP : mode === "update" ? UPDATE_TO_ANSWER : ANSWER_ELSEWHERE);
 export const APP_DID_NOT_OPEN = "Sheepdog.app did not open. Answer on your phone or by voice.";
 
 

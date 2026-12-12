@@ -14,6 +14,18 @@ export const INSTALL_COMMAND = "brew install --cask kccarlos/tap/sheepdog-app";
 export const RUNNING_COMMAND = ["pgrep", ["-x", APP_PROCESS]];
 export const runningFrom = (res) => (res?.code === 0 ? true : res?.code === 1 ? false : null);
 
+// Sheepdog.app's version, read-only from its Info.plist: the first version
+// that opens sheepdog://answer links (an older one ignores them, so Answer…
+// would do nothing).
+export const ANSWER_APP_VERSION = "0.2.15";
+export const versionCommand = (app) => ["plutil", ["-extract", "CFBundleShortVersionString", "raw", "-o", "-", app + "/Contents/Info.plist"]];
+export function atLeast(version, min) {
+  const parts = (v) => String(v).split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const [a, b] = [parts(version), parts(min)];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  return true;
+}
+
 // Opens the app by its name (LaunchServices finds it in either Applications).
 export const OPEN_COMMAND = ["open", ["-a", APP_NAME]];
 

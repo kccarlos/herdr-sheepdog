@@ -78,6 +78,8 @@ public final class FactoryAnswerClient {
 public protocol FactoryAnswerPresenting: AnyObject {
     /// The button pressed, 0 for the first.
     func ask(_ prompt: FactoryAnswerPrompt) -> Int
+    /// A repeated link for the question already on screen: bring it forward.
+    func focus()
     func confirmPairAgain() -> Bool
     func show(title: String, message: String)
 }
@@ -86,12 +88,16 @@ public protocol FactoryAnswerPresenting: AnyObject {
 public final class FactoryAnswerFlow {
     static let closed = (title: "This question is closed", message: "It was answered or has gone. Nothing was sent.")
     private let client: FactoryAnswerClient; private let presenter: FactoryAnswerPresenting; private let log: AppLogging
+    /// One flow per question: a double click or a looping program opens one alert, not a stack.
+    private var inFlight: Set<String> = []
 
     public init(client: FactoryAnswerClient, presenter: FactoryAnswerPresenting, log: AppLogging) {
         self.client = client; self.presenter = presenter; self.log = log
     }
 
     public func open(id: String) async {
+        guard inFlight.insert(id).inserted else { return presenter.focus() }
+        defer { inFlight.remove(id) }
         do {
             guard let question = try await client.question(id: id) else { return presenter.show(title: Self.closed.title, message: Self.closed.message) }
             let prompt = FactoryAnswerPrompt(question)
@@ -132,8 +138,34 @@ public final class FactoryAnswerAlertPresenter: FactoryAnswerPresenting {
     public init() {}
 
     public func ask(_ prompt: FactoryAnswerPrompt) -> Int {
-        let response = BrowserPairingAlertPresenter.runAlert(.informational, title: prompt.title, message: prompt.message, accessory: nil, buttons: prompt.buttons)
-        return response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        NSApp?.activate(ignoringOtherApps: true)
+        let alert = Self.makeAlert(prompt)
+        // Escape is Not now. AppKit gives Escape to a button titled "Cancel" and
+        // Cmd-D to "Don't Save", and an option may carry either label.
+        let escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.keyCode == 53 else { return event }
+            NSApp.stopModal(withCode: .alertFirstButtonReturn)
+            return nil
+        }
+        defer { escape.map(NSEvent.removeMonitor) }
+        return alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+    }
+
+    /// Not now first, the default (Return); no option button has a key.
+    static func makeAlert(_ prompt: FactoryAnswerPrompt) -> NSAlert {
+        let alert = NSAlert()
+        alert.alertStyle = .informational; alert.messageText = prompt.title; alert.informativeText = prompt.message
+        prompt.buttons.forEach { alert.addButton(withTitle: $0) }
+        for (n, button) in alert.buttons.enumerated() {
+            button.keyEquivalent = n == 0 ? "\r" : ""
+            button.keyEquivalentModifierMask = []
+        }
+        return alert
+    }
+
+    public func focus() {
+        NSApp?.activate(ignoringOtherApps: true)
+        NSApp?.modalWindow?.makeKeyAndOrderFront(nil)
     }
 
     public func confirmPairAgain() -> Bool { pairing.confirmPairAgain() }

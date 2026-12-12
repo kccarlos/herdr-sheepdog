@@ -1034,15 +1034,18 @@ that runs); the agent and window routes are the panel's and are ignored.
 `FactoryAnswerFlow`: the link names only the question, so the flow reads it
 from the daemon's `/api/state` (loopback, no ticket), and one that is no longer
 listed, or is not a factory question, shows "This question is closed" and
-sends nothing. Otherwise an alert shows the daemon's words with **Not now** as
-the default button and one button per option (`FactoryAnswerPrompt` maps a
-button to the daemon's option index); the pick goes to `/api/pending/answer`
+sends nothing. One flow runs per id: a repeated link brings the open alert
+forward. Otherwise an alert shows the daemon's words with **Not now** as the
+default button and one button per option (`FactoryAnswerPrompt` maps a
+button to the daemon's option number). No option button has a key, since a
+coordinator may label one "Cancel" (AppKit's Escape) or "Don't Save" (Cmd-D),
+and a key monitor makes Escape Not now. The pick goes to `/api/pending/answer`
 with this Mac's ticket, so the daemon's own owner rule decides. The Mac enrols
 (`kind: "macos"`, no code) only when the owner picks an option or chooses
-**Pair browser…** (`MacDeviceSessionProvider`, which both share). A Mac
-removed on the computer stays removed: a `device_revoked` sign-in keeps the
-stored device id and throws `.removed`, and only **Pair Again** in "This Mac
-was removed. Pair it again?" forgets it and enrols a new key. The
+**Pair browser…** (`MacDeviceSessionProvider`, which both share). A removed
+Mac (a `device_revoked` sign-in or enrolment) throws `.removed` and keeps
+its record until **Pair Again** (the rule:
+[security.md](../../../docs/dev/design/security.md#what-we-do-not-defend-against)). The
 unit tests are hosted in the app, which skips its set-up when
 `XCTestConfigurationFilePath` is set, so tests never ask a daemon anything or
 open the microphone.

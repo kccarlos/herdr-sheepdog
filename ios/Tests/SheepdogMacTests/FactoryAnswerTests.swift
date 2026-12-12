@@ -54,8 +54,9 @@ private final class TicketSessions: BrowserPairingSessionProviding {
 @MainActor
 private final class ScriptedPresenter: FactoryAnswerPresenting {
     var press = 0, pairAgain = false
-    private(set) var asked: [FactoryAnswerPrompt] = [], shown: [String] = [], pairAgainAsked = 0
+    private(set) var asked: [FactoryAnswerPrompt] = [], shown: [String] = [], pairAgainAsked = 0, focused = 0
     func ask(_ prompt: FactoryAnswerPrompt) -> Int { asked.append(prompt); return press }
+    func focus() { focused += 1 }
     func confirmPairAgain() -> Bool { pairAgainAsked += 1; return pairAgain }
     func show(title: String, message: String) { shown.append(title) }
 }
@@ -65,7 +66,7 @@ final class FactoryAnswerTests: XCTestCase {
     private static let openState = #"""
     {"agents":[],"voice":{"mode":"gemini","status":"connected"},"questions":[
      {"id":"fask-ask-1","pane_id":"","kind":"answer_prompt","summary":"Publish v2.0?","factory":{"project":"notes","kind":"release"},
-      "options":[{"index":1,"label":"Publish","keys":["1"],"default":true},{"index":2,"label":"Hold","keys":["2"],"default":false}]},
+      "options":[{"index":3,"label":"Publish","keys":["3"],"default":true},{"index":7,"label":"Cancel","keys":["7"],"default":false}]},
      {"id":"q-agent","pane_id":"w1:p1","kind":"answer_prompt","summary":"Run tests?",
       "options":[{"index":1,"label":"Yes","keys":["1"],"default":true}]}]}
     """#
@@ -88,7 +89,7 @@ final class FactoryAnswerTests: XCTestCase {
     private var answers: [(URLRequest, Data)] { StubAnswerDaemon.requests.filter { $0.0.url?.path == "/api/pending/answer" } }
 
     // The words come from the daemon, read without a ticket; the second
-    // button sends the daemon's index of the second option, with the ticket.
+    // option button sends the daemon's number for that option (7, not 2), with the ticket.
     func testQuestionComesFromTheDaemonAndThePickGoesAsThisMac() async throws {
         StubAnswerDaemon.reset(state: Self.openState)
         presenter.press = 2
@@ -96,13 +97,13 @@ final class FactoryAnswerTests: XCTestCase {
 
         let prompt = try XCTUnwrap(presenter.asked.first)
         XCTAssertEqual(prompt.title, "Publish v2.0?")
-        XCTAssertEqual(prompt.buttons, ["Not now", "Publish", "Hold"])
+        XCTAssertEqual(prompt.buttons, ["Not now", "Publish", "Cancel"])
         XCTAssertNil(StubAnswerDaemon.requests.first?.0.value(forHTTPHeaderField: "Authorization"), "reading the question needs no ticket")
         let (req, body) = try XCTUnwrap(answers.first)
         XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), SessionTicket(ticket: "mac-ticket", expires: Date()).header)
         let sent = try XCTUnwrap(try JSONSerialization.jsonObject(with: body) as? [String: Any])
         XCTAssertEqual(sent["id"] as? String, "fask-ask-1")
-        XCTAssertEqual(sent["option"] as? Int, 2)
+        XCTAssertEqual(sent["option"] as? Int, 7, "the daemon's option number, not the button's")
         XCTAssertEqual(presenter.shown, ["Answered"])
     }
 
@@ -123,6 +124,39 @@ final class FactoryAnswerTests: XCTestCase {
         XCTAssertTrue(presenter.asked.isEmpty)
         XCTAssertTrue(answers.isEmpty)
         XCTAssertEqual(presenter.shown, [FactoryAnswerFlow.closed.title, FactoryAnswerFlow.closed.title])
+    }
+
+    // An option the coordinator labelled "Cancel" or "Don't Save" gets no key:
+    // Escape and Cmd-D must not answer. Return is Not now.
+    func testNoKeyPressesAnOption() {
+        let q = PendingAction(id: "fask-1", paneID: "", kind: "answer_prompt", options: [PendingOption(index: 1, label: "Cancel"), PendingOption(index: 2, label: "Don't Save")],
+                              summary: "Delete the table?", factory: FactoryAskMeta(project: "p", kind: "delete"))
+        let alert = FactoryAnswerAlertPresenter.makeAlert(FactoryAnswerPrompt(q))
+        XCTAssertEqual(alert.buttons.map(\.title), ["Not now", "Cancel", "Don't Save"])
+        XCTAssertEqual(alert.buttons.map(\.keyEquivalent), ["\r", "", ""])
+    }
+
+    // A pick that reaches a question closed meanwhile (409) says so.
+    func testAnswerToAClosedQuestionSaysClosed() async {
+        StubAnswerDaemon.reset(state: Self.openState, answerStatus: 409)
+        presenter.press = 1
+        await flow().open(id: "fask-ask-1")
+        XCTAssertEqual(answers.count, 1)
+        XCTAssertEqual(presenter.shown, [FactoryAnswerFlow.closed.title])
+    }
+
+    // A second link for the question being answered brings the open alert
+    // forward instead of a second alert.
+    func testRepeatedLinkFocusesTheOpenQuestion() async {
+        StubAnswerDaemon.reset(state: Self.openState)
+        let flow = flow()
+        async let first: Void = flow.open(id: "fask-ask-1")
+        async let second: Void = flow.open(id: "fask-ask-1")
+        _ = await (first, second)
+        XCTAssertEqual(presenter.asked.count, 1)
+        XCTAssertEqual(presenter.focused, 1)
+        await flow.open(id: "fask-ask-1")
+        XCTAssertEqual(presenter.asked.count, 2, "a link after the first flow ended opens again")
     }
 
     // A removed Mac asks before it pairs again; Cancel sends nothing.

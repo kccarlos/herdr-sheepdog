@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DaemonError } from "../net/http.js";
-import { answersInApp, APP_DID_NOT_OPEN, createAnswers, GONE, labelOf, LINGER_MS, openQuestions, summaryOf } from "./questions.js";
+import { answersInApp, APP_DID_NOT_OPEN, whereToAnswer, createAnswers, GONE, labelOf, LINGER_MS, openQuestions, summaryOf } from "./questions.js";
 
 const option = (index, label, extra = {}) => ({ index, label, keys: [String(index)], default: index === 1, ...extra });
 const question = (id, extra = {}) => ({ id, kind: "answer_prompt", agent: "Codex", summary: "Allow it?", options: [option(1, "Yes"), option(2, "No")], ...extra });
@@ -135,18 +135,20 @@ test("a factory question sends nothing and stays open", async () => {
   assert.equal(h.answers.cards({ questions: [q] })[0].phase, "open");
 });
 
-// Answer… only where Sheepdog.app runs; on Linux, or before the look, the
-// factory card stays as it was (words, no button).
-test("Answer… is offered only on a Mac with Sheepdog.app installed", () => {
-  assert.equal(answersInApp({ platform: "macos", installed: true }), true);
-  assert.equal(answersInApp({ platform: "macos", installed: false }), false);
-  assert.equal(answersInApp({ platform: "macos", installed: null }), false);
-  assert.equal(answersInApp({ platform: "linux", installed: true }), false);
-});
+// Answer… only where a new enough Sheepdog.app runs; an older one ignores the
+// link, so its card says to update. On Linux, or before the look, the card
+// stays as PR 1 left it. The link names the question and nothing else, and
+// the panel sends no answer itself.
+test("Answer… opens a new enough Sheepdog.app with the question's id only", async () => {
+  const mac = (installed, appVersion) => answersInApp({ platform: "macos", installed, appVersion });
+  assert.equal(mac(true, "0.2.15"), "answer");
+  assert.equal(mac(true, "0.10.0"), "answer");
+  assert.equal(mac(true, "0.2.14"), "update");
+  assert.equal(mac(true, null), null);
+  assert.equal(mac(null, "0.3.0"), null);
+  assert.equal(answersInApp({ platform: "linux", installed: true, appVersion: "0.3.0" }), null);
+  assert.match(whereToAnswer("update"), /^Update Sheepdog\.app/);
 
-// The link names the question and nothing else: the app reads the question
-// from the daemon. The panel sends no answer itself.
-test("Answer… opens the app with the question's id only and sends nothing", async () => {
   const runs = [];
   const h = harness([], async (...args) => { runs.push(args); return { code: 0 }; });
   const q = question("fask-ask 1/x", { factory: { project: "p1", kind: "gate" } });

@@ -220,7 +220,7 @@ export function panelView(t, { status, entries, paging, technical, retryMs, comp
   else if (status.phase === "loading") body = empty(t, "Looking for Sheepdog…");
   else if (status.phase === "down") body = down(t, status, retryMs, { onStart, onSetup, note: downNote });
   else if (sheet?.type === "card") body = cardSheet(t, sheet.card, sheet);
-  else if (sheet?.type === "questions") body = questionSheet(t, questions.cards, { busy: questions.busy, onAnswer: questions.onAnswer, onOpenApp: questions.onOpenApp, onClose: sheet.onClose });
+  else if (sheet?.type === "questions") body = questionSheet(t, questions.cards, { busy: questions.busy, onAnswer: questions.onAnswer, appMode: questions.appMode, onOpenApp: questions.onOpenApp, onClose: sheet.onClose });
   else if (!paging.synced) body = empty(t, "Loading the conversation…");
   else if (entries.length === 0) body = empty(t, "Nothing has been said yet.", layout.timelineMinHeight);
   else body = timeline(t, { entries, ...paging, minHeight: layout.timelineMinHeight, onEndShown, onOpenRow });

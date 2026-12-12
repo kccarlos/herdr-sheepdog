@@ -9,7 +9,7 @@
 // `exec`, both passed in, and tells subscribers when something changed; it
 // never draws. No herdr imports: node tests it.
 
-import { INSTALL_COMMAND, OPEN_COMMAND, pathExists, RUNNING_COMMAND, runningFrom } from "./host-app.js";
+import { INSTALL_COMMAND, OPEN_COMMAND, pathExists, RUNNING_COMMAND, runningFrom, versionCommand } from "./host-app.js";
 export { INSTALL_COMMAND };
 export const TALK_URL = "sheepdog://talk";
 
@@ -98,6 +98,7 @@ export function createVoice({ http, exec, exists, home, newKey, openSetup = asyn
   let snapshot = {
     running: null, // a process named Sheepdog exists; null until looked (model/host-app.js)
     installed: null, // Sheepdog.app is in /Applications or ~/Applications; null until looked
+    appVersion: null, // its CFBundleShortVersionString; null until read, or when it cannot be
     busy: null, // the action on its way (mute, stop and Use here go one at a time)
     ptt: false, // the hold-to-talk button is held
     pttAt: 0,
@@ -174,11 +175,17 @@ export function createVoice({ http, exec, exists, home, newKey, openSetup = asyn
     checking = true;
     lastCheck = now();
     try {
-      const found = await Promise.all(appPaths(home()).map((path) => pathExists(path, { exists, exec })));
+      const paths = appPaths(home());
+      const found = await Promise.all(paths.map((path) => pathExists(path, { exists, exec })));
       // One place with the app is enough; with none and a place that could not
       // be told, it stays unknown rather than "not installed".
       const installed = found.includes(true) ? true : found.includes(null) ? null : false;
       if (installed != null && installed !== snapshot.installed) set({ installed });
+      if (installed === true) {
+        const res = await exec(...versionCommand(paths[found.indexOf(true)])).catch(() => null);
+        const appVersion = res?.code === 0 && /^\d+(\.\d+)*$/.test(res.stdout?.trim() ?? "") ? res.stdout.trim() : null;
+        if (appVersion !== snapshot.appVersion) set({ appVersion });
+      }
     } catch {
       // Unknown stays unknown: the buttons are not turned off on a guess.
     } finally {
