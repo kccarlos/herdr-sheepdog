@@ -229,7 +229,9 @@ export function panelView(t, { status, entries, paging, technical, retryMs, comp
   const head = header(t, status, { technical, onToggleTechnical, onShortcuts, onMenu, onClose }).flex_none();
   // Welcome (ui/welcome.js) is the whole panel until it goes.
   if (welcome && up && !sheet) {
-    return v_flex().id("sheepdog-panel").size_full().min_h(0).bg(t.chrome).child(head).when(Boolean(dock), (el) => el.child(dockHint(t, dock, layout.compactBanners))).child(welcomeView(t, welcome));
+    return v_flex().id("sheepdog-panel").size_full().min_h(0).bg(t.chrome).child(head).when(Boolean(dock), (el) => el.child(dockHint(t, dock, layout.compactBanners)))
+      .when(Boolean(panelNotice), (el) => el.child(panelUpdate(t, panelNotice, onNotice, false)))
+      .child(welcomeView(t, welcome));
   }
   let body;
   if (sheet?.type === "shortcuts") body = shortcutsSheet(t, sheet);
@@ -242,7 +244,7 @@ export function panelView(t, { status, entries, paging, technical, retryMs, comp
   else if (entries.length === 0) body = empty(t, "Nothing has been said yet.", layout.timelineMinHeight);
   else body = timeline(t, { entries, ...paging, minHeight: layout.timelineMinHeight, onEndShown, onOpenRow });
   const floating = up && sheet?.type !== "questions" && questions.cards.length > 0;
-  const showPanelNotice = Boolean(panelNotice) && status.phase === "ok";
+  const showPanelNotice = Boolean(panelNotice) && (status.phase === "ok" || status.phase === "setup"); // a first-time user has no key yet
   const topVisible = up && sheet?.type !== "shortcuts" && (dock || showPanelNotice || status.phase === "setup" || status.paused || status.phase === "ok" || floating);
   const top = v_flex()
     .w_full()

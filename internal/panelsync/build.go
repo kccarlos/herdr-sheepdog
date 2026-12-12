@@ -138,6 +138,20 @@ func writeBuilt(home string, from, base []byte, mk *Marker) error {
 	return writeMarker(modDir(home), *mk)
 }
 
+// RestoreBlock puts our block back into an edited layout that uninstall took it
+// out of, and says whether it did. The file stays the person's: the marker is
+// not changed, so it is never rebuilt over their changes.
+func RestoreBlock(home string) (bool, error) {
+	disk, err := os.ReadFile(layoutPath(home))
+	if err != nil {
+		return false, err
+	}
+	if root, err := decodeLayout(disk); err != nil || find(root, func(n map[string]any) bool { return isOurs(n) }) != nil {
+		return false, nil // not a layout we can read, or the panel is there
+	}
+	return true, writeBuilt(home, disk, nil, nil)
+}
+
 // LayoutOwner says whose layouts/sheepdog.json is: "" (there is none),
 // "ours" (what we wrote, sizes ignored, or our old shipped copy) or "edited".
 func LayoutOwner(home string, src Source) string {

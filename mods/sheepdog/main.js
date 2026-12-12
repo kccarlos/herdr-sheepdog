@@ -604,7 +604,10 @@ export default class Sheepdog extends View {
   runSetup(cx, extra = []) {
     later(cx, async () => {
       const program = await sheepdogProgram({ exists, exec, home: home() });
-      run("terminal.open", { argv: [program, "setup", ...extra], place: "tab" });
+      const argv = [program, "setup", ...extra];
+      // terminal.open needs a space; a first-time user may have none yet.
+      if (spaces().length === 0) run("space.new", { name: "Sheepdog setup", argv, machine: "" });
+      else run("terminal.open", { argv, place: "tab" });
     });
   }
 
@@ -920,7 +923,7 @@ export default class Sheepdog extends View {
       const questionCards = this.answers.cards(snapshot.app);
       const appMode = answersInApp(this.host());
       const questionHeights = questionCards.map((card) => estimateHeight(card.pending, { width: this.size.width, appMode }));
-      const panelNotice = status.phase === "ok" ? panelUpdateNotice(snapshot.app?.panel) ?? layoutNotice(snapshot.app?.panel, shared("sheepdog.layoutSeen")) : null;
+      const panelNotice = status.phase === "ok" || status.phase === "setup" ? panelUpdateNotice(snapshot.app?.panel) ?? layoutNotice(snapshot.app?.panel, shared("sheepdog.layoutSeen")) : null;
       const bannerHeights = [];
       if (this.offerDock) bannerHeights.push(150);
       if (panelNotice) bannerHeights.push(120);

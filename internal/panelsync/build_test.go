@@ -132,6 +132,16 @@ func TestLayoutFiles(t *testing.T) {
 			if !tc.wantGone && (strings.Contains(string(got), `"sheepdog"`) || !strings.Contains(string(got), `"notes"`)) {
 				t.Fatalf("uninstall kept the edited file but not as it should:\n%s", got)
 			}
+			// Setup again puts the panel back into the edited file and keeps it theirs.
+			if tc.wantGone {
+				return
+			}
+			if added, err := RestoreBlock(home); err != nil || !added {
+				t.Fatalf("restore: added %v, %v", added, err)
+			}
+			if got := read(t, layoutPath(home)); !strings.Contains(got, `"mod": "sheepdog"`) || !strings.Contains(got, `"notes"`) || LayoutOwner(home, src) != "edited" {
+				t.Fatalf("after setup again (%s):\n%s", LayoutOwner(home, src), got)
+			}
 		})
 	}
 }

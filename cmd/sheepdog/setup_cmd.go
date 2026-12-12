@@ -617,6 +617,14 @@ func setupWriteLayout(ctx context.Context, env onboard.Environment, o setupEnvir
 	home := env.HerdrAppHome
 	owner := panelsync.LayoutOwner(home, panelsync.Source{Layout: o.Layout})
 	if owner == "edited" {
+		if added, err := panelsync.RestoreBlock(home); err != nil || added {
+			if err != nil {
+				fprintf(o.Out, "Warning: could not put the panel back into your Sheepdog layout: %v\n", err)
+				return false
+			}
+			fprintln(o.Out, "Put the Sheepdog panel back into your Sheepdog layout.")
+			return true
+		}
 		fprintln(o.Out, "The Sheepdog layout was changed, so setup kept it. To build it again from herdr-app's window, keeping yours as a backup: sheepdog setup --layout")
 		return true
 	}
