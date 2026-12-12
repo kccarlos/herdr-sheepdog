@@ -111,9 +111,7 @@ type Engine struct {
 	hcUnavail         map[string]bool                 // project fact hc_unavailable (design.md 7.3)
 	onInvariant       func([]flow.InvariantViolation) // test hook; nil in production
 	changes           ChangeStream                    // Ask/Answer/Say subscribers
-	setupMu           sync.Mutex                      // SetupAgents' cache, apart from mu
-	setupAt           time.Time
-	setupAgents       []SetupAgent
+	setupMu           sync.Mutex                      // one SetupAgents probe at a time, apart from mu
 }
 
 func (e *Engine) now() time.Time {

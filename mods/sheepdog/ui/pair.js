@@ -31,7 +31,7 @@ function matrixView(rows) {
     );
 }
 
-export function pairOverlay(t, { form, onClose, onRefresh }) {
+export function pairOverlay(t, { form, onClose, onRefresh, onPhoneAccess }) {
   let rows = [];
   let codeError = "";
   // No matrix yet is loading (or the link failed, which says why), not a
@@ -55,9 +55,15 @@ export function pairOverlay(t, { form, onClose, onRefresh }) {
     .items_center()
     .when(Boolean(message), (el) => el.child(errorText(t, message).w_full()))
     .when(rows.length > 0, (el) => el.child(matrixView(rows)))
-    .child(div().text_size(13).font_semibold().text_color(t.foreground).child("Scan this with the Sheepdog app"))
-    .child(mutedText(t, "Open the iPhone app, choose Scan a new code, and point the camera here."))
-    .child(mutedText(t, "This code works once and expires in 10 minutes."))
+    // Loopback only (the default): the setup page's phone access step, here.
+    .when(Boolean(form.phoneOff), (el) => el
+      .child(div().text_size(13).font_semibold().text_color(t.foreground).child("First, let your phone reach Sheepdog"))
+      .child(mutedText(t, "Sheepdog then listens on your network (Wi-Fi, Tailscale), encrypted and for paired devices only. It restarts, then shows the code."))
+      .child(overlayButton(t, "pair-phone-access", form.busy ? "Turning on…" : "Turn on phone access", onPhoneAccess, { primary: true, disabled: form.busy })))
+    .when(!form.phoneOff, (el) => el
+      .child(div().text_size(13).font_semibold().text_color(t.foreground).child("Scan this with the Sheepdog app"))
+      .child(mutedText(t, "Open the iPhone app, choose Scan a new code, and point the camera here."))
+      .child(mutedText(t, "This code works once and expires in 10 minutes.")))
     .when(Boolean(form.link), (el) =>
       el.child(
         v_flex()

@@ -8,50 +8,73 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/world"
 )
 
-// SetupAgent is an agent program the factory can launch, and what its probe
-// found: the herdr-app panel's Set up with an agent opens an installed one
-// (GET /api/factory/agents). PromptFlag is how it takes a first message: empty
-// for its last argument, else this flag joined to the message (agy -i=).
-// Install is its maker's install page.
+// SetupAgent is a CLI the factory launches, as probed (GET /api/factory/agents).
+// Known false: no probe could tell yet. PromptFlag takes the first message
+// (agy -i=); empty means the last argument. Install is its maker's page.
 type SetupAgent struct {
 	CLI        string `json:"cli"`
 	Name       string `json:"name"`
+	Known      bool   `json:"known"`
 	Installed  bool   `json:"installed"`
 	SignedIn   bool   `json:"signed_in"`
 	PromptFlag string `json:"prompt_flag,omitempty"`
 	Install    string `json:"install"`
 }
 
+// The CLIs of cliProbeArgv, in the order the panel lists them.
 var setupAgentNames = []SetupAgent{
 	{CLI: "claude", Name: "Claude Code", Install: "https://code.claude.com/docs/en/setup"},
 	{CLI: world.CodexCLI, Name: "Codex", Install: "https://github.com/openai/codex"},
 	{CLI: world.AgyCLI, Name: "Antigravity CLI", PromptFlag: "-i=", Install: "https://antigravity.google/cli"},
 }
 
-// SetupAgents probes the factory's CLIs in herdr-core's shell, where the
-// factory launches them, at most once per cliProbeTTL; a probe that could not
-// tell counts as not installed. It does not take e.mu, so a slow probe never
-// holds a pass.
+// SetupAgents reads the launches' cache (e.cliProbes) and probes the CLIs with
+// no fresh answer, outside e.mu and past a cancelled request; only answers are
+// cached, so a failed probe is asked again next time.
 func (e *Engine) SetupAgents(ctx context.Context) []SetupAgent {
+	ctx = context.WithoutCancel(ctx)
 	e.setupMu.Lock()
 	defer e.setupMu.Unlock()
-	if now := e.now(); e.setupAt.IsZero() || now.Before(e.setupAt) || now.Sub(e.setupAt) >= cliProbeTTL {
-		clis := make([]string, len(setupAgentNames))
-		for i, a := range setupAgentNames {
-			clis[i] = a.CLI
+	fresh := func() (out []SetupAgent, stale []string) {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		now := e.now()
+		out = slices.Clone(setupAgentNames)
+		for i, a := range out {
+			p, ok := e.cliProbes[a.CLI]
+			if !ok || !p.known || now.Before(p.at) || now.Sub(p.at) >= cliProbeTTL {
+				stale = append(stale, a.CLI)
+			}
+			if ok && p.known {
+				out[i].Known, out[i].Installed, out[i].SignedIn = true, p.facts.Installed, p.facts.SignedIn
+			}
 		}
-		var probed map[string]flow.CLIFacts
-		switch {
-		case e.probeLaunch != nil:
-			probed = e.probeLaunch(ctx, clis).CLIs
-		case e.HC != nil && e.HC.Socket != "":
-			probed = probeResolveFacts(ctx, clis, hcExecRunner(e.HC.Socket)).CLIs
-		}
-		e.setupAgents, e.setupAt = slices.Clone(setupAgentNames), now
-		for i := range e.setupAgents {
-			f := probed[e.setupAgents[i].CLI]
-			e.setupAgents[i].Installed, e.setupAgents[i].SignedIn = f.Installed, f.SignedIn
+		return out, stale
+	}
+	out, stale := fresh()
+	if len(stale) > 0 {
+		e.probeSetup(ctx, stale)
+		out, _ = fresh()
+	}
+	return out
+}
+
+func (e *Engine) probeSetup(ctx context.Context, stale []string) {
+	var probed flow.ResolveFacts
+	switch {
+	case e.probeLaunch != nil:
+		probed = e.probeLaunch(ctx, stale)
+	case e.HC != nil && e.HC.Socket != "":
+		probed = probeResolveFacts(ctx, stale, hcExecRunner(e.HC.Socket))
+	}
+	e.mu.Lock()
+	for _, cli := range stale {
+		if f, ok := probed.CLIs[cli]; ok {
+			if e.cliProbes == nil {
+				e.cliProbes = make(map[string]cachedCLIProbe)
+			}
+			e.cliProbes[cli] = cachedCLIProbe{at: e.now(), facts: f, known: true}
 		}
 	}
-	return slices.Clone(e.setupAgents)
+	e.mu.Unlock()
 }

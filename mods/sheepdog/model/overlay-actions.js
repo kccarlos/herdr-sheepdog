@@ -195,12 +195,41 @@ export function loadPair(host, cx, fresh) {
     try {
       // The first request may mint the code; the matrix request reuses it.
       const pair = await host.http.pair(fresh);
+      if (pair.phone_access_off) {
+        host.pairForm = { loading: false, error: "", link: "", matrix: null, phoneOff: true };
+        return cx.notify();
+      }
       const matrix = await host.http.pairQR();
       host.pairForm = { loading: false, error: "", link: String(pair.link || ""), matrix };
     } catch (error) {
       host.pairForm = { loading: false, error: words(error), link: "", matrix: null };
     }
     cx.notify();
+  });
+}
+
+// Turn on phone access, as the setup page's step does: the daemon saves the
+// bind and restarts; the code is asked for again until it answers.
+export function turnOnPhone(host, cx) {
+  host.pairForm = { ...host.pairForm, busy: true, error: "" };
+  cx.notify();
+  return later(cx, async (cx) => {
+    try {
+      const res = await host.http.setupPhone();
+      if (!res.restarting) throw new Error("Phone access is on. Restart Sheepdog to use it: sheepdog restart");
+      for (let i = 0; i < 15; i++) {
+        await cx.sleep(2000);
+        const pair = await host.http.pair(false).catch(() => ({})); // restarting
+        if (pair.link) {
+          host.pairForm = { loading: false, error: "", link: pair.link, matrix: await host.http.pairQR() };
+          return cx.notify();
+        }
+      }
+      throw new Error("Sheepdog did not come back. Run sheepdog status in a terminal.");
+    } catch (error) {
+      host.pairForm = { ...host.pairForm, busy: false, error: words(error) };
+      cx.notify();
+    }
   });
 }
 

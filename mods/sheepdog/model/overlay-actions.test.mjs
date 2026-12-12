@@ -105,6 +105,7 @@ const handlers = {
   toggleSettingsSection: (h, cx) => actions.toggleSettingsSection(h, "brain", cx),
   openSetupPage: (h, cx) => actions.openSetupPage(h, cx),
   loadPair: (h, cx) => actions.loadPair(h, cx, true),
+  turnOnPhone: (h, cx) => actions.turnOnPhone(h, cx),
   loadAgent: (h, cx) => actions.loadAgent(h, cx),
   resetConversation: (h, cx) => actions.resetConversation(h, cx),
 };

@@ -6,7 +6,6 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { SETUP_MESSAGE } from "../model/welcome.js";
 import { button, stopDrag } from "./widgets.js";
 
 const title = (t, text) => div().text_size(13.5).font_semibold().text_color(t.foreground).child(text);
@@ -23,17 +22,16 @@ export function newProjectCard(t, w) {
     return card(t, "welcome-setting-up", `${w.settingUp.name} is setting it up`,
       "Answer it in its terminal. It asks for the folder and what you want built, and fixes what is missing.",
       h_flex().child(button(t, "welcome-show", "Show it", w.onShow)),
-      div().text_size(11.5).text_color(t.dim).child(`If it asked you to sign in first, then send it: ${SETUP_MESSAGE}`));
+      div().text_size(11.5).text_color(t.dim).child(`If it asked you to sign in first, then send it: ${w.message}`));
   }
   if (w.choice) {
     return card(t, "welcome-build", "Build something", "You give the goal. Agents plan it, write it, check each other and merge. An agent sets it up with you.",
       h_flex().gap(8).items_center().flex_wrap()
         .child(button(t, "welcome-setup", "Set up with an agent", w.onSetUp, true))
-        .child(div().text_size(11.5).text_color(t.dim).child(`opens ${w.choice.name}`))
-        .when(Boolean(w.next), (el) => el.child(div().id("welcome-change").text_size(11.5).text_color(t.accent).cursor_pointer().on_mouse_down("left", stopDrag).on_click(w.onChange).child("change"))),
+        .child(div().text_size(11.5).text_color(t.dim).child(`opens ${w.choice.name}`)),
       ...(w.note ? [div().text_size(12).text_color(t.blocked).child(w.note)] : []));
   }
-  if (!w.install.length) return card(t, "welcome-build", "Build something", "Looking for the coding agents on this Mac…");
+  if (!w.install.length) return card(t, "welcome-build", "Build something", `Looking for the coding agents on ${w.here}…`);
   return card(t, "welcome-install", "First, install a coding agent", "It sets the project up with you and does the work. Any one of these is enough.",
     ...w.install.map((a) =>
       h_flex().w_full().items_center().pt(8).border_t(1).border_color(t.border)
@@ -52,7 +50,9 @@ export function welcomeView(t, w) {
     .p(14)
     .gap(12)
     .overflow_y_scroll()
-    .child(div().text_size(17).font_semibold().text_color(t.foreground).child("Welcome"))
+    .child(h_flex().items_center()
+      .child(div().flex_1().text_size(17).font_semibold().text_color(t.foreground).child("Welcome"))
+      .child(div().id("welcome-skip").text_size(12).text_color(t.muted).cursor_pointer().on_mouse_down("left", stopDrag).on_click(w.onSkip).child("Skip")))
     .child(text(t, "Sheepdog looks after your coding agents. Start with any of these."))
     .child(newProjectCard(t, w))
     .child(card(t, "welcome-talk", "Talk to your agents", "Ask what is going on and say what to do. Needs a key from a voice service.", h_flex().child(button(t, "welcome-key", "Add a key", w.onKey))))

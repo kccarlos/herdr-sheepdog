@@ -3,10 +3,14 @@
 // GET /api/factory/agents, the only ones the factory can launch; herdr-app's
 // knownAgents() only says how to run one. No herdr imports.
 
-export const SETUP_MESSAGE =
-  "Help me set up a Sheepdog factory. Run `sheepdog factory --skill` and follow it. Ask me which folder, and what I want built. When it runs, tell me to press the project in the panel.";
-export const CHOICE_KEY = "sheepdog.setupAgent";
+// The agent's first message. `program` is sheepdog's path as the panel found
+// it: a new space's shell may not have ~/.local/bin on its PATH.
+export const setupMessage = (program = "sheepdog") =>
+  `Help me set up a Sheepdog factory. Run \`${program} factory --skill\` and follow it. Ask me which folder, and what I want built. When it runs, tell me to press the project in the panel.`;
 export const SETTING_UP_KEY = "sheepdog.settingUp";
+export const SKIPPED_KEY = "sheepdog.welcomeSkipped";
+// How often the agents are asked again while a card that needs them shows.
+export const AGENTS_MS = 30_000;
 // How long herdr-app may take to show the space it was asked for.
 const FIND_SPACE_MS = 15_000;
 
@@ -24,28 +28,27 @@ export function showWelcome(app, phones) {
 
 const base = (path) => String(path).split("/").pop();
 
-// What Set up with an agent opens: `choice` (an installed agent the daemon
-// lists, signed in ones first, the remembered one when it still is), with
-// `run` from herdr-app's entry for that program; `next` for "change";
-// `install` (every agent, to install one) when none is installed.
-export function setupChoice(agents, herdr, remembered) {
+// What Set up with an agent opens: `choice`, the first installed agent the
+// daemon lists, a signed in one first, with `run` from herdr-app's entry for
+// that program; else `install` (every agent, to install one), but only once
+// every probe could tell (`known`): until then, nothing (still looking).
+export function setupChoice(agents, herdr) {
   const listed = (Array.isArray(agents) ? agents : []).filter((a) => typeof a?.cli === "string" && a.cli);
   const offered = listed.filter((a) => a.installed);
-  const ordered = [...offered.filter((a) => a.signed_in), ...offered.filter((a) => !a.signed_in)];
-  const picked = ordered.find((a) => a.cli === remembered) ?? ordered[0];
-  if (!picked) return { choice: null, next: null, install: listed };
+  const picked = offered.find((a) => a.signed_in) ?? offered[0];
+  if (!picked) return { choice: null, install: listed.length && listed.every((a) => a.known !== false) ? listed : [] };
   const known = (Array.isArray(herdr) ? herdr : []).find((p) => p?.installed && Array.isArray(p.run) && p.run.length && base(p.run[0]) === picked.cli);
-  const next = ordered.length > 1 ? ordered[(ordered.indexOf(picked) + 1) % ordered.length].cli : null;
-  return { choice: { ...picked, run: known ? [...known.run] : [picked.cli] }, next, install: [] };
+  return { choice: { ...picked, run: known ? [...known.run] : [picked.cli] }, install: [] };
 }
 
 // herdr-app's space.new: always this Mac (`machine: ""`), in the focused
 // terminal's folder when that terminal is on this Mac; the message as the
 // agent's first one (its task), or behind its flag.
-export function spaceArgs(choice, focus) {
+export function spaceArgs(choice, focus, program) {
   const flag = choice.prompt_flag;
-  const args = { name: "New project", argv: flag ? [...choice.run, flag + SETUP_MESSAGE] : [...choice.run] };
-  if (!flag) args.task = SETUP_MESSAGE;
+  const message = setupMessage(program);
+  const args = { name: "New project", argv: flag ? [...choice.run, flag + message] : [...choice.run] };
+  if (!flag) args.task = message;
   args.machine = "";
   if (focus?.local && focus.cwd) args.folder = focus.cwd;
   return args;

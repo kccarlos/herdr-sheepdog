@@ -249,7 +249,8 @@ func TestSetupSheepdogLayout(t *testing.T) {
 		wantWritten bool
 		wantSwitch  int
 		wantText    []string
-		wantShown   string // where setup ends: "panel", "failed" or "" (the browser)
+		wantShown   string // where setup ends: "panel" or "" (the browser)
+		appClosed   bool   // herdr-app is not running
 	}{
 		{
 			name: "yes writes and switches", answer: "y\n", interactive: true,
@@ -275,8 +276,12 @@ func TestSetupSheepdogLayout(t *testing.T) {
 			wantText: []string{"docked in herdr-app's main layout"},
 		},
 		{
+			name: "docked while herdr-app is closed ends on the page", existing: "mine", shownDocked: true, appClosed: true,
+			wantText: []string{"herdr-app is not running: open it to see the panel."},
+		},
+		{
 			name: "switch failure is a warning", answer: "y\n", interactive: true,
-			switchErr: errors.New("exit status 1"), wantWritten: true, wantSwitch: 1, wantShown: "failed",
+			switchErr: errors.New("exit status 1"), wantWritten: true, wantSwitch: 1, wantShown: "",
 			wantText: []string{
 				"Warning: could not switch herdr-app to the Sheepdog layout: exit status 1",
 				`herdr-app do layout.switch '{"name":"sheepdog"}'`,
@@ -285,12 +290,12 @@ func TestSetupSheepdogLayout(t *testing.T) {
 		},
 		{
 			name: "an ok answer without the switch is a warning", answer: "y\n", interactive: true,
-			noSwitch: true, wantWritten: true, wantSwitch: 1, wantShown: "failed",
+			noSwitch: true, wantWritten: true, wantSwitch: 1, wantShown: "",
 			wantText: []string{"Warning: could not switch herdr-app to the Sheepdog layout: herdr-app did not show it"},
 		},
 		{
 			name: "herdr-app's error is said", answer: "y\n", interactive: true,
-			answer2: "{\n  \"error\": \"no layout \\\"sheepdog\\\"\"\n}\n", noSwitch: true, wantWritten: true, wantSwitch: 1, wantShown: "failed",
+			answer2: "{\n  \"error\": \"no layout \\\"sheepdog\\\"\"\n}\n", noSwitch: true, wantWritten: true, wantSwitch: 1, wantShown: "",
 			wantText: []string{`Warning: could not switch herdr-app to the Sheepdog layout: no layout "sheepdog"`},
 		},
 	} {
@@ -339,8 +344,9 @@ func TestSetupSheepdogLayout(t *testing.T) {
 					}
 					return "{\n  \"ok\": true\n}\n", tc.switchErr
 				},
-				Out:   &out,
-				Shown: &shown,
+				Out:        &out,
+				Shown:      &shown,
+				AppRunning: func(context.Context) bool { return !tc.appClosed },
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -1108,7 +1114,6 @@ func TestFinishSetupPanelOpensNoBrowser(t *testing.T) {
 	t.Cleanup(func() { openBrowser = orig })
 	for _, tc := range []struct{ shown, want string }{
 		{"panel", "The rest is in the panel."},
-		{"failed", "open it and run sheepdog setup again"},
 		{"", "Set up sheepdog in your browser:"},
 	} {
 		opened = nil

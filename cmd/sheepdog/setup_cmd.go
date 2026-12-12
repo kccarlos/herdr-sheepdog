@@ -87,6 +87,7 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		Interactive:   prompt.tty != nil,
 		HerdrAppCheck: setupHerdrAppCheck,
 		LayoutSwitch:  setupLayoutSwitch,
+		AppRunning:    setupHerdrAppRunning,
 		Setenv:        os.Setenv,
 		Out:           stdout,
 		Chosen:        &chosen,
@@ -123,14 +124,9 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 // finishSetup ends a setup with a display: in the herdr-app panel when it is
 // shown (no browser), else on the setup page.
 func finishSetup(shown, url string, noOpen bool, stdout, stderr io.Writer) int {
-	switch shown {
-	case "panel":
+	if shown == "panel" {
+		// Start at login is still only on the page.
 		fprintln(stdout, "\nDone. The rest is in the panel.")
-	case "failed":
-		fprintln(stdout, "\nThe rest is in the Sheepdog panel. If herdr-app is closed, open it and run sheepdog setup again.")
-	}
-	if shown != "" {
-		// Phone access and start at login are still only on the page.
 		fprintf(stdout, "Phone access and start at login are on the setup page: %s\n", url)
 		return 0
 	}
@@ -183,6 +179,7 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 		Interactive:   shared.tty != nil,
 		HerdrAppCheck: setupHerdrAppCheck,
 		LayoutSwitch:  setupLayoutSwitch,
+		AppRunning:    setupHerdrAppRunning,
 		Setenv:        os.Setenv,
 		Out:           stdout,
 		Chosen:        &chosen,
@@ -264,7 +261,8 @@ type setupEnvironmentOptions struct {
 	Setenv        func(string, string) error
 	Out           io.Writer
 	Chosen        *string
-	Shown         *string // set to "panel" when the panel is shown, "failed" when the switch to it failed
+	Shown         *string // set to "panel" when herdr-app runs and shows the panel
+	AppRunning    func(context.Context) bool
 }
 
 // These three seams are replaced in focused tests. They stay variables so
@@ -284,6 +282,11 @@ var (
 		defer cancel()
 		out, err := exec.CommandContext(ctx, "herdr-app", "do", "layout.switch", `{"name":"sheepdog"}`).CombinedOutput()
 		return string(out), err
+	}
+	setupHerdrAppRunning = func(ctx context.Context) bool {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		return exec.CommandContext(ctx, "herdr-app", "status").Run() == nil
 	}
 )
 
@@ -454,7 +457,11 @@ func formatDaemonHerdr(h statusHerdr, chosenKind string) string {
 func setupSheepdogLayout(ctx context.Context, env onboard.Environment, o setupEnvironmentOptions) bool {
 	if env.PanelDocked {
 		fprintf(o.Out, "The Sheepdog panel is docked in herdr-app's %s layout.\n", env.ShownLayout)
-		setShown(o, "panel")
+		if o.AppRunning != nil && o.AppRunning(ctx) {
+			setShown(o, "panel")
+		} else {
+			fprintln(o.Out, "herdr-app is not running: open it to see the panel.")
+		}
 		return false
 	}
 
@@ -517,7 +524,6 @@ func setupSheepdogLayout(ctx context.Context, env onboard.Environment, o setupEn
 	}
 	if err != nil {
 		printLayoutSwitchManual(o.Out, err)
-		setShown(o, "failed")
 		return false
 	}
 	// herdr-app answers ok even for a layout it does not have, so the
@@ -534,7 +540,6 @@ func setupSheepdogLayout(ctx context.Context, env onboard.Environment, o setupEn
 		time.Sleep(layoutConfirmDelay)
 	}
 	printLayoutSwitchManual(o.Out, errors.New("herdr-app did not show it"))
-	setShown(o, "failed")
 	return false
 }
 

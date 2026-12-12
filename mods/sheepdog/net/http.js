@@ -95,6 +95,8 @@ export function createHttp({ fetch, base }) {
     // invalidate the code the other had just drawn.
     pair: (fresh = false) => requestJson("/api/pair", { query: fresh ? { new: 1 } : {} }),
     pairQR: () => requestJson("/api/pair/qr.json"),
+    // Phone access on (the setup page's step): { ok, restarting }.
+    setupPhone: () => postJson("/api/setup/phone", { enable: true }),
     // A factory project's tasks, as the phone's board reads them.
     graph: (id) => requestJson(`/api/factory/projects/${encodeURIComponent(id)}/graph`),
     // A typed line for the orchestrator: { reply, turn_id, acted }. It lasts

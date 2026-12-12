@@ -134,7 +134,7 @@ function setup(t, status, onSetup, compact) {
       .border_b(1)
       .border_color(t.border)
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(`Setup needed: ${status.detail}`))
-      .child(button(t, "run-setup", "Setup", onSetup, true));
+      .child(button(t, "run-setup", "Add a key", onSetup, true));
   }
   return v_flex()
     .w_full()
@@ -144,7 +144,7 @@ function setup(t, status, onSetup, compact) {
     .border_color(t.border)
     .child(div().text_size(13).font_semibold().text_color(t.blocked).child("Setup needed"))
     .child(div().text_size(12.5).text_color(t.muted).child(status.detail))
-    .child(h_flex().child(button(t, "run-setup", "Run sheepdog setup", onSetup, true)));
+    .child(h_flex().child(button(t, "run-setup", "Add a key", onSetup, true)));
 }
 
 // The panel on this computer is older than the daemon's and was not replaced
@@ -240,7 +240,8 @@ export function panelView(t, { status, entries, paging, technical, retryMs, comp
     .w_full()
     .min_h(0)
     .max_h(layout.detailsHeight)
-    .when(layout.detailsScroll, (el) => el.overflow_y_scroll())
+    // The heights are estimates: what does not fit scrolls, never overlaps.
+    .overflow_y_scroll()
     .when(Boolean(dock), (el) => el.child(dockHint(t, dock, layout.compactBanners)))
     .when(showPanelNotice, (el) => el.child(panelUpdate(t, panelNotice, onSetup, layout.compactBanners)))
     .when(status.phase === "setup", (el) => el.child(setup(t, status, onAddKey, layout.compactBanners)))
