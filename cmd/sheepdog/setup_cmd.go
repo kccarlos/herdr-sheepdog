@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -406,7 +407,7 @@ func setupEnvironment(ctx context.Context, cfg config.Config, envPath string, o 
 					// A passed check's engine WARN lines read like a failure (new-user trial).
 					var kept []string
 					for _, l := range strings.Split(line, "\n") {
-						if !strings.Contains(l, " WARN ") {
+						if f := strings.Fields(l); !slices.Contains(f[:min(len(f), 2)], "WARN") {
 							kept = append(kept, l)
 						}
 					}

@@ -165,7 +165,8 @@ func writeTestMain(t *testing.T, appHome string) {
 // WARN line (the trial's "a reload stranded script tasks …" read like a
 // failure); a failed check still prints its last line.
 func TestSetupHidesHerdrAppCheckWarnings(t *testing.T) {
-	const warn = "2026-12-12T08:00:00Z WARN herdr_shell::engine::quickjs::scheduler: a reload stranded script tasks that will never settle"
+	// As herdr-app 0.1.21 prints it, at the start of the line.
+	const warn = "WARN  herdr_shell::engine::quickjs::scheduler: a reload stranded script tasks that will never settle"
 	for _, tc := range []struct {
 		err        error
 		want, hide string
