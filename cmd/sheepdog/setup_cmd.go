@@ -585,7 +585,7 @@ func setupWriteLayout(ctx context.Context, env onboard.Environment, o setupEnvir
 		return true
 	}
 	var from []byte
-	if owner == "" && clone && env.ShownLayout == "main" && o.LayoutClone != nil && probeHasCommand(o.Probe, "herdr-app") {
+	if owner == "" && clone && env.ShownLayout == "main" && o.LayoutClone != nil {
 		from = setupCloneMain(ctx, home, o)
 	}
 	if err := panelsync.WriteLayout(home, from); err != nil {

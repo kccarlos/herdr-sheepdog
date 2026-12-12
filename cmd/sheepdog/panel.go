@@ -59,7 +59,7 @@ func (t *panelTracker) State() panelsync.State {
 func (t *panelTracker) refresh() {
 	if t.auto && t.log != nil {
 		// herdr-app may have updated its window since the start: follow it.
-		if res, err := panelsync.Sync(t.home, t.src); err == nil && res.LayoutUpdated {
+		if rebuilt, err := panelsync.SyncLayout(t.home, t.src); err == nil && rebuilt {
 			t.log.Log("daemon", "panel.updated", "", map[string]any{"layout": true})
 		}
 	}

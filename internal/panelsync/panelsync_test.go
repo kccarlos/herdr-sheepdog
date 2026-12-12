@@ -410,7 +410,11 @@ func TestRecordPartialPanelWritesNoMarker(t *testing.T) {
 }
 
 func TestRecordKeepsADifferentLayoutOutOfTheMarker(t *testing.T) {
-	home, old := installOld(t)
+	home := t.TempDir()
+	old := Source{Panel: panelFS("old main", ""), Layout: []byte(`{"v":1}`), Version: "v1.0.0"}
+	if err := InstallPanel(home, old.Panel); err != nil {
+		t.Fatal(err)
+	}
 	put(t, filepath.Join(home, "layouts", "sheepdog.json"), "custom")
 	if err := Record(home, old); err != nil {
 		t.Fatal(err)

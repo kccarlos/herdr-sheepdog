@@ -207,12 +207,12 @@ func evaluate(home string, src Source) (evaluation, error) {
 	if ev.hasMk && ev.marker.Layout != "" && !isSymlink(dir) {
 		if disk, err := os.ReadFile(layoutPath(home)); err == nil {
 			ev.layoutUnmodified = layoutMatchesMarker(disk, ev.marker.Layout, src.Layout)
-			if base, err := os.ReadFile(mainPath(home)); err == nil && LayoutHash(base) != ev.marker.LayoutBase {
+			if base, err := os.ReadFile(mainPath(home)); err == nil && sum(base) != ev.marker.LayoutBase {
 				ev.base = base
 				if !ev.layoutUnmodified {
-					ev.state.Layout, ev.state.LayoutBase = "newer", LayoutHash(base)
+					ev.state.Layout, ev.state.LayoutBase = "newer", sum(base)
 				} else if _, err := AddBlock(base); err != nil {
-					ev.state.Layout, ev.state.LayoutBase = "no_place", LayoutHash(base)
+					ev.state.Layout, ev.state.LayoutBase = "no_place", sum(base)
 				}
 			}
 		}
@@ -248,12 +248,8 @@ func Sync(home string, src Source) (Result, error) {
 	if err != nil || !ev.state.Installed {
 		return res, err
 	}
-	// Our unedited layout follows herdr-app's window (rule 3 of section 2).
-	if ev.layoutUnmodified && ev.base != nil && ev.state.Layout == "" {
-		if err := writeBuilt(home, ev.base, ev.base, &ev.marker); err != nil {
-			return res, fmt.Errorf("rebuild the layout: %w", err)
-		}
-		res.LayoutUpdated = true
+	if res.LayoutUpdated, err = syncLayout(home, &ev); err != nil {
+		return res, err
 	}
 	if ev.state.UpdateAvailable && !ev.state.Modified {
 		n, err := replacePanel(home, ev, src)
@@ -268,6 +264,26 @@ func Sync(home string, src Source) (Result, error) {
 
 // newMarker is prev (the layout, shortcut and answers it remembers) for
 // these files at version.
+// SyncLayout is Sync for the layout only: our unedited layout follows
+// herdr-app's window (rule 3 of section 2). It reports whether it rebuilt it.
+func SyncLayout(home string, src Source) (bool, error) {
+	ev, err := evaluate(home, src)
+	if err != nil {
+		return false, err
+	}
+	return syncLayout(home, &ev)
+}
+
+func syncLayout(home string, ev *evaluation) (bool, error) {
+	if !ev.layoutUnmodified || ev.base == nil || ev.state.Layout != "" {
+		return false, nil
+	}
+	if err := writeBuilt(home, ev.base, ev.base, &ev.marker); err != nil {
+		return false, fmt.Errorf("rebuild the layout: %w", err)
+	}
+	return true, nil
+}
+
 func newMarker(prev Marker, version string, emb map[string]file) Marker {
 	m := prev
 	m.Version, m.Files = version, map[string]string{}
@@ -427,8 +443,8 @@ func Record(home string, src Source) error {
 		}
 	}
 	if got, err := os.ReadFile(layoutPath(home)); err == nil {
-		if layoutMatchesMarker(got, prev.Layout, nil) {
-			m.Layout, m.LayoutBase = prev.Layout, prev.LayoutBase // the layout we built
+		if prev.Layout != "" {
+			m.Layout, m.LayoutBase = prev.Layout, prev.LayoutBase // what we wrote, even if edited since
 		} else if len(src.Layout) > 0 && LayoutsEqual(got, src.Layout) {
 			m.Layout = LayoutHash(src.Layout) // our old shipped copy
 		}

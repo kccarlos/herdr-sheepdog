@@ -65,6 +65,7 @@ func TestLayoutFiles(t *testing.T) {
 		name      string
 		legacy    bool                                    // the file is our old shipped copy
 		change    func(t *testing.T, built string) string // what happened to the file after we wrote it
+		rerun     bool                                    // sheepdog setup ran again (Record) after the change
 		update    bool                                    // herdr-app's window changed
 		wantBuilt bool                                    // the daemon rebuilt it from the new window
 		wantState string
@@ -75,6 +76,7 @@ func TestLayoutFiles(t *testing.T) {
 		{name: "ours, window unchanged: not rewritten", wantGone: true},
 		{name: "our old shipped copy, unedited: rebuilt", legacy: true, update: true, wantBuilt: true, wantGone: true},
 		{name: "edited: untouched, the panel says once", change: other, update: true, wantState: "newer"},
+		{name: "edited, setup run again: still untouched and said", change: other, rerun: true, update: true, wantState: "newer"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
@@ -96,6 +98,11 @@ func TestLayoutFiles(t *testing.T) {
 			}
 			if tc.change != nil {
 				put(t, layoutPath(home), tc.change(t, read(t, layoutPath(home))))
+			}
+			if tc.rerun {
+				if err := Record(home, src); err != nil {
+					t.Fatal(err)
+				}
 			}
 			before := read(t, layoutPath(home))
 			if tc.update {

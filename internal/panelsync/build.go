@@ -37,6 +37,8 @@ func encodeLayout(root map[string]any) []byte {
 	return append(out, '\n')
 }
 
+func idOf(node any) string { n, _ := node.(map[string]any); s, _ := n["id"].(string); return s }
+
 func children(n map[string]any) []any { c, _ := n["children"].([]any); return c }
 
 func isOurs(node any) bool {
@@ -79,7 +81,7 @@ func AddBlock(layout []byte) ([]byte, error) {
 	}
 	kids := children(row)
 	at := len(kids)
-	if row["id"] == "work-body" && at > 0 && strings.HasSuffix(fmt.Sprint(kids[at-1].(map[string]any)["id"]), "margin") {
+	if row["id"] == "work-body" && at > 0 && strings.HasSuffix(idOf(kids[at-1]), "margin") {
 		at--
 	}
 	row["children"] = append(kids[:at:at], append([]any{ourBlock()}, kids[at:]...)...)
@@ -132,7 +134,7 @@ func writeBuilt(home string, from, base []byte, mk *Marker) error {
 	if mk == nil {
 		return nil
 	}
-	mk.Layout, mk.LayoutBase = LayoutHash(built), LayoutHash(base)
+	mk.Layout, mk.LayoutBase = LayoutHash(built), sum(base) // main.json's sizes are herdr-app's, not clicks
 	return writeMarker(modDir(home), *mk)
 }
 
