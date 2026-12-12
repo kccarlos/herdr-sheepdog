@@ -5,7 +5,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, Input, v_flex } from "gpui-base";
-import { EFFORTS, layout, openAsk, rowView, WAITING } from "../model/projset.js";
+import { confirmLine, EFFORTS, layout, openAsk, rowView, WAITING } from "../model/projset.js";
 import { errorText, foldSection, mutedText, overlayButton, overlayFrame, smallButton } from "./overlay-widgets.js";
 
 const chip = (t, label, color) => div().px(7).rounded(8).bg(t.raised).border(1).border_color(color).text_size(10.5).font_semibold().text_color(color).child(label);
@@ -68,6 +68,7 @@ function rowCard(t, r, s, a, input) {
       .when(editing, (e) => e.child(overlayButton(t, `cancel-${r.name}`, "Cancel", (_e, cx) => a.cancel(cx))))
       .when(Boolean(v.changed), (e) => e.child(div().text_size(11.5).font_semibold().text_color(t.foreground).child(v.changed)))
       .when(Boolean(v.changed) && v.kind !== "models" && !dirty, (e) => e.child(smallButton(t, `default-${r.name}`, busy ? "Asking…" : "Back to the default", (_e, cx) => a.propose(r, r.default, cx), { disabled: busy })))))
+    .when(!ask && dirty, (el) => el.child(mutedText(t, confirmLine(s.where, s.mode))))
     .when(Boolean(ask), (el) => el.child(v_flex().gap(3).p(8).rounded(6).bg(t.chrome)
       .child(div().text_size(12).font_semibold().text_color(t.foreground).child(`Proposed: ${v.proposed}`))
       .child(mutedText(t, s.where === "none" ? "Pair a phone or add a voice key to answer. Until then the old value stays." : WAITING))

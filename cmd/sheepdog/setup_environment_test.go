@@ -162,8 +162,9 @@ func writeTestMain(t *testing.T, appHome string) {
 }
 
 // TestSetupHidesHerdrAppCheckWarnings: a check that passed prints no engine
-// WARN line (the trial's "a reload stranded script tasks …" read like a
-// failure); a failed check still prints its last line.
+// WARN line (trial 1's "a reload stranded script tasks …" and trial 2's "mod
+// exec'd `test`" read like a failure), only one line with how many it hid and
+// the command that shows them; a failed check still prints its last line.
 func TestSetupHidesHerdrAppCheckWarnings(t *testing.T) {
 	// As herdr-app 0.1.21 prints it, at the start of the line.
 	const warn = "WARN  herdr_shell::engine::quickjs::scheduler: a reload stranded script tasks that will never settle"
@@ -172,14 +173,15 @@ func TestSetupHidesHerdrAppCheckWarnings(t *testing.T) {
 		extra      string
 		want, hide string
 	}{
-		{nil, "", "", "stranded"},
-		{errors.New("exit status 1"), "", "stranded", ""},
-		// Another warning is not known to be harmless: it stays.
-		{nil, "WARN  herdr_shell: something new\n", "something new", ""},
+		{nil, "", "herdr-app check passed (1 warning hidden; herdr-app check %s shows them)", "stranded"},
+		{errors.New("exit status 1"), "", "stranded", "hidden"},
+		// Any other WARN of a passed check is hidden too (trial 2, row 4).
+		{nil, "WARN  herdr_app::mods: check: mod exec'd `test`; the child runs for real\n", "(2 warnings hidden;", "exec'd"},
 	} {
 		dir := t.TempDir()
 		appHome := filepath.Join(dir, "herdr-app")
 		writeTestMain(t, appHome)
+		tc.want = strings.ReplaceAll(tc.want, "%s", filepath.Join(appHome, "mods", "sheepdog"))
 		var out bytes.Buffer
 		_, err := setupEnvironment(context.Background(), setupTestConfig(), filepath.Join(dir, ".env"), setupEnvironmentOptions{
 			Probe: setupTestProbe(appHome, true, true), Panel: setupTestPanel(), Layout: []byte("layout"),
@@ -191,7 +193,7 @@ func TestSetupHidesHerdrAppCheckWarnings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if tc.hide != "" && strings.Contains(out.String(), tc.hide) || tc.want != "" && !strings.Contains(out.String(), tc.want) {
+		if strings.Contains(out.String(), tc.hide) || !strings.Contains(out.String(), tc.want) {
 			t.Errorf("check err %v: output\n%s", tc.err, out.String())
 		}
 	}

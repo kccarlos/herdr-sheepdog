@@ -241,7 +241,8 @@ func (p Prompt) Phrase() string {
 	if q == "" {
 		return ""
 	}
-	return strings.ToLower(q[:1]) + q[1:]
+	_, n := utf8.DecodeRuneInString(q) // the first character, not its first byte
+	return strings.ToLower(q[:n]) + q[n:]
 }
 
 // Summary is the sentence the daemon speaks about the prompt when the

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -402,18 +403,23 @@ func setupEnvironment(ctx context.Context, cfg config.Config, envPath string, o 
 			if o.HerdrAppCheck != nil && probeHasCommand(o.Probe, "herdr-app") {
 				dir := filepath.Join(env.HerdrAppHome, "mods", "sheepdog")
 				line, err := o.HerdrAppCheck(ctx, dir)
+				hidden := 0
 				if err == nil {
-					// herdr-app's harmless "a reload stranded script tasks" WARN on a
-					// passed check reads like a failure (new-user trial); other lines stay.
-					var kept []string
+					// A passed check's engine WARN lines read like a failure (new-user
+					// trials 1 and 2), so the screen gets only how many and where.
 					for _, l := range strings.Split(line, "\n") {
-						if !strings.Contains(l, "a reload stranded script tasks") {
-							kept = append(kept, l)
+						if f := strings.Fields(l); slices.Contains(f[:min(len(f), 2)], "WARN") {
+							hidden++
 						}
 					}
-					line = strings.Join(kept, "\n")
 				}
-				if text := setupLastLine(line); text != "" {
+				if hidden > 0 {
+					noun := "warnings"
+					if hidden == 1 {
+						noun = "warning"
+					}
+					fprintf(o.Out, "herdr-app check passed (%d %s hidden; herdr-app check %s shows them)\n", hidden, noun, dir)
+				} else if text := setupLastLine(line); text != "" {
 					fprintln(o.Out, "herdr-app check: "+text)
 				}
 				if err != nil {

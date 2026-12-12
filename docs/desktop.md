@@ -27,8 +27,10 @@ The Sheepdog block in herdr-app's sidebar contains:
   or press 1-9 when the panel has focus. Suggested replies take 1-9 as well.
   A factory question has no option buttons: where Sheepdog.app is installed its
   card has **Answer…**, which opens the question in Sheepdog.app (an older
-  Sheepdog.app gets "Update Sheepdog.app to answer here"); elsewhere it says
-  where to answer ([factory.md](factory.md#when-it-needs-you)).
+  Sheepdog.app gets "Sheepdog.app 0.2.15 or newer answers here"); elsewhere it says
+  where to answer ([factory.md](factory.md#when-it-needs-you)). While the
+  coordinator's terminal runs, the start card also offers it: say start there
+  (**Show the coordinator**).
   Long questions (or questions in a short window) shrink to an **Answer** bar
   that opens the options (click it, or press `a` when the panel has focus).
 - **Voice controls:** **Talk**, **Mute**, **Stop** and **Hold to talk**. The
@@ -52,13 +54,13 @@ The Sheepdog block in herdr-app's sidebar contains:
   and the tasks by stage. **Graph** (two tasks or more; herdr-app 0.1.21 or later, which can draw its lines) opens the task graph as on
   the phone: Not done, Working or All, **Fit**, and a task's worker on a click. Pressing a task opens its page, as on the phone:
   its stage, steps, last decision and when, brief and log, with **Show the worker** while it has a terminal. **History** opens the
-  project's log (newest first, **Show routine checks**). A new factory question also puts a herdr-app notice up once, and
+  project's log (newest first, **Show routine checks**, **Close**). A new factory question also puts a herdr-app notice up once, and
   herdr-app's Dock icon counts the open questions (herdr-app 0.1.16 or later).
   **Project settings** opens the project's settings and models as on the
   phone. A change is proposed, not saved: Sheepdog asks "Save …?" as a question,
   and the row keeps its old value, with the new one shown as proposed, until you
   answer it: **Answer…** opens it in Sheepdog.app, or answer on your phone or by
-  voice. With no paired phone and no voice key, the row says to add one. **Run the factory
+  voice, or at /factory in a paired browser; the row says so before you press **Change**. With no paired phone and no voice key, the row says to add one. **Run the factory
   checks** runs `sheepdog factory doctor` on the project's folder in a tab. The Stop and Start buttons run `sheepdog factory stop` and
   `sheepdog factory start` for you, the same as typing them in a terminal on
   this Mac; they are not the owner's proof a paired phone gives, and a

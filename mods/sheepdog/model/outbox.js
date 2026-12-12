@@ -82,6 +82,7 @@ function loadSavedEntries(saved, nowMs) {
           phase: "failed",
           error: typeof raw.error === "string" && raw.error ? raw.error : "Sheepdog did not answer.",
           reuseKey: Boolean(raw.reuseKey),
+          needsKey: raw.needsKey === true,
         }),
       );
     }
@@ -92,7 +93,7 @@ function loadSavedEntries(saved, nowMs) {
 function serializeEntries(entries) {
   const persisted = entries
     .filter((e) => e.phase === "sending" || e.phase === "queued" || e.phase === "failed")
-    .map(({ key, text, at, phase, error, reuseKey }) => ({ key, text, at, phase, error, reuseKey }));
+    .map(({ key, text, at, phase, error, reuseKey, needsKey }) => ({ key, text, at, phase, error, reuseKey, needsKey }));
   return persisted.length > 0 ? { entries: persisted } : null;
 }
 
@@ -217,8 +218,17 @@ export function createOutbox({
       }
       let errorText;
       let reuseKey = false;
+      // The daemon's 503 names the orchestrator and why it is off, and a missing key in "key" (internal/web/brain.go).
+      const off = err.status === 503 ? /^the orchestrator is off \((.*)\)$/.exec(err.message ?? "") : null;
+      const missing = err.status === 503 && typeof err.key === "string" ? err.key : "";
+      // Only the voice key has Add a key: setup adds that one and no other.
+      const needsKey = missing === "GEMINI_API_KEY";
       if (err.status === 409 && /Idempotency-Key/.test(err.message)) {
         errorText = "Sheepdog could not repeat that send. Retry to send it again.";
+      } else if (missing) {
+        errorText = needsKey ? "Sheepdog needs a voice key to answer." : `Sheepdog needs ${missing} to answer.`;
+      } else if (off) {
+        errorText = `Sheepdog cannot answer typed lines now (${off[1]}).`;
       } else if (err.status) {
         errorText = err.message;
       } else {
@@ -229,7 +239,7 @@ export function createOutbox({
       set(
         {
           entries: snapshot.entries.map((e) =>
-            e.key === entryKey ? { ...e, phase: "failed", error: errorText, reuseKey, resumed: false } : e,
+            e.key === entryKey ? { ...e, phase: "failed", error: errorText, reuseKey, needsKey, resumed: false } : e,
           ),
           busy: false,
           notice: { tone: "error", text: errorText, at: now() },

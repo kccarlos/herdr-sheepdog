@@ -74,3 +74,12 @@ test("a factory card with Answer… counts its button", () => {
   const q = { summary: "Publish v2.0?", factory: { project: "p1", kind: "release" }, options: [{ label: "Publish" }, { label: "Hold" }] };
   assert.ok(estimateHeight(q, { width: 340, appMode: "answer" }) > estimateHeight(q, { width: 340, appMode: "update" }));
 });
+
+// The start card's Show the coordinator and its line come only with a known
+// coordinator terminal; without one the card is as tall as any other gate.
+test("a start card counts Show the coordinator only when its terminal is known", () => {
+  const start = { summary: "Start with this plan?", factory: { project: "p1", kind: "gate" }, options: [{ label: "Start" }] };
+  const gate = { ...start, factory: { ...start.factory, task: "T2" } };
+  assert.ok(estimateHeight(start, { width: 340, coordinator: "t9" }) > estimateHeight(start, { width: 340 }));
+  assert.equal(estimateHeight(start, { width: 340 }), estimateHeight(gate, { width: 340 }));
+});

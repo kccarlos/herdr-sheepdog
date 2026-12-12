@@ -28,7 +28,7 @@ import { createOutbox, OUTBOX_KEY, PANEL_WINDOW_FRESH_MS, PANEL_WINDOW_KEY, pend
 import { atMemoryLimit, canLoadOlder } from "./model/history.js";
 import { amber } from "./model/palette.js";
 import { estimateHeight } from "./model/presentation.js";
-import { answerLink, answersInApp, APP_DID_NOT_OPEN, createAnswers } from "./model/questions.js";
+import { answerLink, answersInApp, APP_DID_NOT_OPEN, coordinatorPane, createAnswers } from "./model/questions.js";
 import { keyAction, leaveCommand } from "./model/keys.js";
 import { liveSuggestions } from "./model/replies.js";
 import * as overlay from "./model/overlay-actions.js";
@@ -471,6 +471,9 @@ export default class Sheepdog extends View {
       // Only where Sheepdog.app runs; elsewhere the factory card only says where to answer.
       appMode: answersInApp(this.host()),
       onOpenApp: (q) => this.answers.openApp(q),
+      // The start card's Show the coordinator, as an agent card's Show does.
+      coordinatorOf: (q) => coordinatorPane(q, this.store.getState().app),
+      onShowCoordinator: (pane, cx) => this.focusAgent({ pane_id: pane }, cx),
       onOpen: (_e, cx) => {
         this.sheet = { type: "questions" };
         this.panelFocus?.focus();
@@ -892,7 +895,7 @@ export default class Sheepdog extends View {
   // (model/projset.js readProject). A project that is gone closes it; a failed
   // read keeps the last rows and says so.
   initProjset(p, cx) {
-    this.ps = { id: p.project, name: p.name || p.project, folder: p.folder || "", d: null, error: "", drafts: {}, errors: {}, notes: {}, busy: "", editor: null, more: false, engine: false, where: answerWhere(p.answerMode) };
+    this.ps = { id: p.project, name: p.name || p.project, folder: p.folder || "", d: null, error: "", drafts: {}, errors: {}, notes: {}, busy: "", editor: null, more: false, engine: false, where: answerWhere(p.answerMode), mode: p.answerMode };
     this.loadProjset(cx);
     // Who could answer a card: once, from the paired devices and the voice's key.
     cx.spawn(async (acx) => {
@@ -1195,7 +1198,7 @@ export default class Sheepdog extends View {
         this.loadHistory(cx, true);
         cx.notify();
       };
-      return historyWindow(t, { ...this.hw, onRoutine }).track_focus(this.overlayFocus).on_key_down((event) => {
+      return historyWindow(t, { ...this.hw, onRoutine, onClose: () => this.closeOverlaySelf() }).track_focus(this.overlayFocus).on_key_down((event) => {
         if (event.key === "escape") this.closeOverlaySelf();
       });
     }
@@ -1298,7 +1301,7 @@ export default class Sheepdog extends View {
       const outbox = this.outbox.getState();
       const questionCards = this.answers.cards(snapshot.app);
       const appMode = answersInApp(this.host());
-      const questionHeights = questionCards.map((card) => estimateHeight(card.pending, { width: this.size.width, appMode }));
+      const questionHeights = questionCards.map((card) => estimateHeight(card.pending, { width: this.size.width, appMode, coordinator: coordinatorPane(card.pending, snapshot.app) }));
       const panelNotice = showsNotice(status.phase) ? panelUpdateNotice(snapshot.app?.panel) ?? layoutNotice(snapshot.app?.panel, shared("sheepdog.layoutSeen")) : null;
       const bannerHeights = [];
       if (this.offerDock) bannerHeights.push(150);
@@ -1347,6 +1350,7 @@ export default class Sheepdog extends View {
           onRetry: (key, cx) => this.retryOutbox(key, cx),
           onEdit: (key, cx) => this.editOutbox(key, cx),
           onRemove: (key, cx) => this.removeOutbox(key, cx),
+          onAddKey: (_e, cx) => this.runSetup(cx, ["--terminal"]),
         },
         questions,
         voice: { controls, state: voice, on: this.voiceHandlers(controls) },

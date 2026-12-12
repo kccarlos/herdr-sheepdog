@@ -134,6 +134,10 @@ type Deps struct {
 	// ("--brain=off", "brain.enabled=false", "no Gemini key").
 	Brain          *brain.Brain
 	BrainOffReason string
+	// BrainOffKey names the variable the orchestrator is off for
+	// ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", …; "" for another reason).
+	// The 503 carries it as "key", so a client need not read the reason.
+	BrainOffKey string
 	// Accounts is the daemon's set of account problems (an invalid key,
 	// a used-up quota or balance) shared with the orchestrator; the hub
 	// shows each one to the client once and again to a client that

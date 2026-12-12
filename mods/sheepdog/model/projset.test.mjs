@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answerWhere, checkValue, editModels, formatCandidates, layout, parseCandidates, proposeRow, readProject, refusalWords, rowView, WHY } from "./projset.js";
+import { answerWhere, checkValue, confirmLine, editModels, formatCandidates, layout, parseCandidates, proposeRow, readProject, refusalWords, rowView, WHY } from "./projset.js";
 
 const num = { name: "max_running", label: "Agents at once", value: "3", default: "3", min: 1, max: 8, unit: "agents", help: "How many run together.", group: "main" };
 const models = { name: "models.worker", label: "Worker", value: "claude/opus/high", default: "claude/opus/high", clis: ["claude", "codex"], models: { codex: ["gpt-6"] }, help: "Writes the code.", group: "main" };
@@ -112,4 +112,23 @@ test("a card says who can answer it", () => {
   assert.equal(answerWhere(null, { devices: [], setup: { ...noKey, voice: { provider: "off" } } }), "none");
   assert.equal(answerWhere(null, { devices: undefined, setup: noKey }), "elsewhere");
   assert.equal(answerWhere("update", {}), "elsewhere");
+});
+
+// Trial 2, finding 7: before Change, the window says what confirms a change.
+// It names only what can answer a setting card (the owner's proof): never the
+// panel or the coordinator, and Sheepdog.app only where it can answer.
+test("before Change, the window says what will confirm it", () => {
+  const app = confirmLine("app"), elsewhere = confirmLine("elsewhere"), none = confirmLine("none");
+  assert.match(app, /Answer… in Sheepdog\.app/);
+  for (const line of [app, elsewhere]) assert.match(line, /phone.*voice.*\/factory in a paired browser/);
+  // It may show with no phone paired (devices not read yet, or a voice key
+  // only), so it never claims one: "a paired phone", not "your".
+  for (const line of [app, elsewhere]) assert.doesNotMatch(line, /your/);
+  assert.doesNotMatch(elsewhere, /Sheepdog\.app/);
+  assert.match(none, /Nothing can confirm it yet/);
+  assert.match(none, /Pair a phone or add a voice key/);
+  for (const line of [app, elsewhere, none]) assert.doesNotMatch(line, /coordinator|this panel can/i);
+  // Trial 2's own case: a Mac with an older Sheepdog.app, no phone and no key.
+  assert.match(confirmLine("none", "update"), /Sheepdog\.app 0\.2\.15 or newer/);
+  assert.doesNotMatch(none, /Sheepdog\.app/, "Linux or a Mac without the app is not told about it");
 });
