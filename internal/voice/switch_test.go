@@ -640,3 +640,36 @@ func TestSwitcherSetProviderExpectsFlushAckWhenClientAttached(t *testing.T) {
 		t.Fatalf("new provider run consumed by switch flush ack: empty=%v last=%+v", empty, last)
 	}
 }
+
+// A bad provider id is a 400 for the caller even while a start or a
+// switch is running: the daemon starts the voice in the background, and a
+// PUT that lands in that window used to get "a provider switch is already
+// in progress" (a 502) instead of the unavailable-provider answer.
+func TestSwitcherSetProviderRejectsBadIDWhileStarting(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	g := newFake("gemini")
+	sw, err := NewSwitcher([]Provider{
+		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func() (Session, error) {
+			close(entered)
+			<-release
+			return g, nil
+		}},
+		{ProviderInfo: ProviderInfo{ID: "other", Available: false, Reason: "no key"}},
+	}, "gemini", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan error, 1)
+	go func() { started <- sw.Start(context.Background()) }()
+	<-entered // Start is now in progress, blocked inside the provider
+	if err := sw.SetProvider("other", "test"); !errors.Is(err, ErrUnavailableProvider) {
+		t.Errorf("unavailable during start: %v", err)
+	}
+	if err := sw.SetProvider("nope", "test"); !errors.Is(err, ErrUnknownProvider) {
+		t.Errorf("unknown during start: %v", err)
+	}
+	close(release)
+	if err := <-started; err != nil {
+		t.Fatal(err)
+	}
+}
