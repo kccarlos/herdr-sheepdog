@@ -146,14 +146,24 @@ Welcome. **Skip** goes back to the conversation for good; the rest stays in the
 Factory tab, Settings and the ⋯ menu.
 
 - **Build something** (also in the Factory tab: the empty list, or **New project**
-  above the projects): **Set up with an agent** opens a new space on this Mac,
-  in the focused terminal's folder, with a coding agent the factory can use
-  (Claude Code, Codex or Antigravity CLI, as the daemon finds them installed,
-  a signed-in one first). The agent gets one message: run `sheepdog factory
-  --skill` (by its full path), ask which folder and what to build. While that
-  space is open and no project has appeared, the panel's Factory tab says
-  "Claude Code is setting it up" with **Show it** and what happens next. If the agent asked you to sign in first, send
-  it the message the card shows. With no agent installed the card lists the three
+  above the projects): it says first that a factory project needs a GitHub
+  repository with CI ([what it needs](factory.md#what-you-need)).
+  **Set up with an agent** opens a new space on this Mac with a coding agent
+  the factory can use (Claude Code, Codex or Antigravity CLI, as the daemon
+  finds them installed, a signed-in one first). It opens in the focused
+  terminal's folder when that is a git repository, else in a new empty folder
+  it makes in your home folder (`~/new-project`, then `~/new-project-2`, …),
+  never the home folder itself; if the agent asks whether you trust the folder,
+  choose Yes. The agent gets one message: run `sheepdog factory --skill` (by
+  its full path), that the project needs GitHub with CI, use this folder unless
+  you name another, and ask what to build. While that space is open and no
+  project has appeared, the panel's Factory tab says "Claude Code is setting it
+  up" with **Show it** and what happens next. If the agent asked you to sign in
+  first, send it the message the card shows (**Copy** copies it). If the daemon
+  refuses the start (`sheepdog factory start` names the failed checks), the
+  card lists them. If the space closes, the agent quits, or herdr-app does not
+  open the space, the card says **Setup stopped** and what happened, with **Set
+  up again** and **Not now**. With no agent installed the card lists the three
   with **How to install**, and notices one within about two minutes while it shows.
 - **Talk to your agents:** **Add a key** runs `sheepdog setup --terminal` in a
   tab: it asks for the key and restarts the daemon. The Setup needed banner does

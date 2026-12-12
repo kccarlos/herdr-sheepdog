@@ -13,7 +13,7 @@ import { View } from "gpui-kit";
 import { TextareaState } from "gpui-base";
 import { exists } from "fs/promises";
 import { connect } from "net";
-import { closeOverlay, exec, focused, home, knownAgents, layout as shownLayout, nextCommand, openOverlay, props, run, setShared, shared, spaces, theme, window as appWindow } from "herdr";
+import { closeOverlay, exec, focused, home, knownAgents, layout as shownLayout, nextCommand, openOverlay, panes, props, run, setShared, shared, spaces, theme, window as appWindow } from "herdr";
 import { baseUrl, hostPort } from "./net/config.js";
 import { createHttp } from "./net/http.js";
 import { createLive, POLL_MS } from "./net/live.js";
@@ -39,7 +39,7 @@ import { deriveStatus } from "./model/status.js";
 import { createStore } from "./model/store.js";
 import { layoutEntries } from "./model/timeline.js";
 import { createVoice, voiceControls } from "./model/voice.js";
-import { AGENTS_MS, phoneCount, SETTING_UP_KEY, setupCall, setupChoice, setupMessage, showWelcome, SKIPPED_KEY, spaceArgs, trackSetup } from "./model/welcome.js";
+import { AGENTS_MS, freshFolder, NEEDS_URL, phoneCount, projectFolder, refusalFor, SETTING_UP_KEY, setupCall, setupChoice, setupMessage, showWelcome, SKIPPED_KEY, spaceArgs, trackSetup, whereOf } from "./model/welcome.js";
 import { agentOverlay } from "./ui/agent.js";
 import { factoryView } from "./ui/factory.js";
 import { canDraw, graphWindow, scene, scrollHandle } from "./ui/graph.js";
@@ -643,31 +643,46 @@ export default class Sheepdog extends View {
   trackSetup() {
     const record = shared(SETTING_UP_KEY);
     if (!record) return;
-    const next = trackSetup(record, spaces().map((s) => s.id), this.store.getState().app?.factory?.length ?? 0, Date.now());
+    const next = trackSetup(record, spaces(), panes(), this.store.getState().app?.factory?.length ?? 0, Date.now());
     if (next !== record) setShared(SETTING_UP_KEY, next);
   }
 
-  // Set up with an agent: a new space on this computer with the agent and its message.
+  // Set up with an agent: a new space on this computer with the agent and its
+  // message, in the focused repository or else a new empty folder it makes
+  // (`mkdir`), never the home folder (model/welcome.js projectFolder).
   setUpWithAgent(choice, cx) {
     const focus = focused();
     const all = spaces();
     const space = all.find((s) => s.id === focus?.space);
-    try {
-      setShared(SETTING_UP_KEY, { cli: choice.cli, name: choice.name, before: all.map((s) => s.id), projects: this.store.getState().app?.factory?.length ?? 0, at: Date.now() });
-      run("space.new", spaceArgs(choice, { cwd: focus?.cwd, local: Boolean(space) && space.machine == null }, this.welcome.program));
-      this.welcome.note = null;
-      this.tab = "factory"; // where "… is setting it up" shows (board HerdrAppNewProject)
-    } catch {
-      setShared(SETTING_UP_KEY, null);
-      this.welcome.note = `herdr-app could not open ${choice.name}. Start it in a new space yourself and send it the message below.`;
-    }
-    cx.notify();
+    const branch = panes().find((p) => p.pane === focus?.pane)?.branch;
+    const homeDir = home();
+    later(cx, async (acx) => {
+      let at = { folder: projectFolder({ cwd: focus?.cwd, branch, local: Boolean(space) && space.machine == null }, homeDir), fresh: false };
+      if (!at.folder) {
+        const taken = [];
+        while (await exists(freshFolder(homeDir, taken)).catch(() => false)) taken.push(freshFolder(homeDir, taken));
+        const path = freshFolder(homeDir, taken);
+        const made = await exec("mkdir", [path]).catch(() => null);
+        at = made?.code === 0 ? { folder: path, fresh: true } : null;
+      }
+      try {
+        setShared(SETTING_UP_KEY, { cli: choice.cli, name: choice.name, before: all.map((s) => s.id), projects: this.store.getState().app?.factory?.length ?? 0, at: Date.now(), folder: at?.folder ?? null, where: whereOf(at) });
+        run("space.new", spaceArgs(choice, at, this.welcome.program));
+        Object.assign(this.welcome, { note: null, copied: false });
+        this.tab = "factory"; // where "… is setting it up" shows (board HerdrAppNewProject)
+      } catch {
+        setShared(SETTING_UP_KEY, null);
+        this.welcome.note = `herdr-app could not open ${choice.name}. Start it in a new space yourself and send it the message below.`;
+      }
+      acx.notify();
+    });
   }
 
   welcomeProps(app, questionCards) {
     const w = this.welcome;
     if (!w) return null;
-    const shown = questionCards.length === 0 && !shared(SKIPPED_KEY) && showWelcome(app, w.phones) && !shared(SETTING_UP_KEY)?.space;
+    const record = shared(SETTING_UP_KEY);
+    const shown = questionCards.length === 0 && !shared(SKIPPED_KEY) && showWelcome(app, w.phones) && !(record?.space && !record.ended);
     w.want = shown ? "welcome" : null;
     if (!shown) return null;
     return {
@@ -685,9 +700,19 @@ export default class Sheepdog extends View {
       choice,
       install,
       note: w.note,
-      message: setupMessage(w.program),
+      message: setupMessage(w.program, record?.where),
+      copied: w.copied,
       here: this.platform() === "macos" ? "this Mac" : "this computer",
-      settingUp: record?.space ? record : null,
+      settingUp: record?.space || record?.ended ? record : null,
+      refused: refusalFor(record, this.store.getState().refused),
+      onCopy: (_e, cx) => {
+        if (typeof cx.write_to_clipboard !== "function") return;
+        cx.write_to_clipboard(setupMessage(w.program, record?.where));
+        w.copied = true;
+        cx.notify();
+      },
+      onDismiss: (_e, cx) => (setShared(SETTING_UP_KEY, null), cx.notify()),
+      onNeeds: () => exec(...openCommand(this.platform(), NEEDS_URL)).catch(() => {}),
       appMissing: this.platform() === "macos" && this.voice.getState().installed === false,
       onSetUp: (_e, cx) => this.setUpWithAgent(choice, cx),
       onShow: () => run("space.select", { id: record.space }),
@@ -946,7 +971,8 @@ export default class Sheepdog extends View {
           askRemove: (id, cx) => overlay.askRemoveDevice(this, id, cx),
           cancelRemove: (cx) => overlay.cancelRemoveDevice(this, cx),
           remove: (id, cx) => overlay.removeDevice(this, id, cx),
-          openSetup: (cx) => overlay.openSetupPage(this, cx),
+          // The banner's way: sheepdog setup --terminal in a tab, not the browser (trial row 18).
+          addKey: (cx) => (this.closeOverlaySelf(), this.runSetup(cx, ["--terminal"])),
         },
       });
       return view.track_focus(this.overlayFocus).on_key_down((event, cx) => {

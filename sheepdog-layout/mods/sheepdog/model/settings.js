@@ -258,11 +258,6 @@ export function brainCatalogFailed(form, id, message) {
   return { ...form, brainCatalogs: { ...form.brainCatalogs, [id]: { models: [], error: String(message || "It did not answer."), loading: false } } };
 }
 
-// "Open Setup" worked, or did not: a failure says where to go instead.
-export function setupOpened(form, result) {
-  return result.ok ? { ...form, alert: "", notice: "Setup opened in your browser." } : { ...form, notice: "", alert: result.error };
-}
-
 export function brainSelectionMatches(brain, provider, model) {
   return String(brain?.provider || "") === String(provider || "") &&
     String(brain?.model || "") === String(model || "");

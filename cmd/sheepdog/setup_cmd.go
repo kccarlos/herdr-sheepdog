@@ -84,6 +84,7 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	l.useEnvFile(envPath)
 	l.fromSetup = true
 	prompt := newPrompter(stdin, stdout)
+	prompt.ctx = ctx
 	var chosen, shown string
 	wrote, err := setupEnvironment(ctx, l.cfg, envPath, setupEnvironmentOptions{
 		Probe:         setupEnvironmentProbe(),
@@ -168,6 +169,7 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 		initArgs = append(initArgs, "--env-file", envFile)
 	}
 	shared := newPrompter(stdin, stdout)
+	shared.ctx = ctx
 	if code := runInitWith(ctx, initArgs, shared, stdout, stderr); code != 0 {
 		return code
 	}
@@ -400,6 +402,16 @@ func setupEnvironment(ctx context.Context, cfg config.Config, envPath string, o 
 			if o.HerdrAppCheck != nil && probeHasCommand(o.Probe, "herdr-app") {
 				dir := filepath.Join(env.HerdrAppHome, "mods", "sheepdog")
 				line, err := o.HerdrAppCheck(ctx, dir)
+				if err == nil {
+					// A passed check's engine WARN lines read like a failure (new-user trial).
+					var kept []string
+					for _, l := range strings.Split(line, "\n") {
+						if !strings.Contains(l, " WARN ") {
+							kept = append(kept, l)
+						}
+					}
+					line = strings.Join(kept, "\n")
+				}
 				if text := setupLastLine(line); text != "" {
 					fprintln(o.Out, "herdr-app check: "+text)
 				}

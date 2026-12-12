@@ -103,7 +103,6 @@ const handlers = {
   cancelRemoveDevice: (h, cx) => actions.cancelRemoveDevice(h, cx),
   removeDevice: (h, cx) => actions.removeDevice(h, "d1", cx),
   toggleSettingsSection: (h, cx) => actions.toggleSettingsSection(h, "brain", cx),
-  openSetupPage: (h, cx) => actions.openSetupPage(h, cx),
   loadPair: (h, cx) => actions.loadPair(h, cx, true),
   turnOnPhone: (h, cx) => actions.turnOnPhone(h, cx),
   loadAgent: (h, cx) => actions.loadAgent(h, cx),
@@ -158,18 +157,6 @@ test("opening another provider's row fetches its models once", async () => {
   assert.equal(host.settingsForm.brainOpen, "");
   await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.toggleBrainRow(host, "claude", cx));
   assert.equal(calls.filter((c) => c[0] === "brainModels").length, 1);
-});
-
-test("Open Setup runs the platform's opener on the setup page and says when it fails", async () => {
-  const { host } = fakeHost();
-  const seen = [];
-  host.exec = async (...a) => { seen.push(a); return { code: 0 }; };
-  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.openSetupPage(host, cx));
-  assert.deepEqual(seen, [["open", ["http://127.0.0.1:7777/setup"]]]);
-  assert.equal(host.settingsForm.notice, "Setup opened in your browser.");
-  host.exec = async () => { throw new Error("no such program"); };
-  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.openSetupPage(host, cx));
-  assert.match(host.settingsForm.alert, /http:\/\/127\.0\.0\.1:7777\/setup/);
 });
 
 test("New conversation closes its window when it worked, and a failed key is replaced", async () => {

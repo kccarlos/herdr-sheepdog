@@ -5,8 +5,8 @@
 | You use | Install | Then |
 |---|---|---|
 | [herdr-tui](https://github.com/herdrdev/herdr) | the herdr plugin | `sheepdog setup` |
-| herdr-app (Mac) on herdr-core | the one-line installer | `sheepdog setup` (installs the panel and switches to the Sheepdog layout), then Sheepdog.app |
-| herdr-core without herdr-app, or a Linux server | the one-line installer | `sheepdog setup` (over SSH: `sheepdog setup --terminal`) |
+| [herdr-app (Mac) on herdr-core](#herdr-app-on-herdr-core) | the one-line installer | `sheepdog setup` (installs the panel and switches to the Sheepdog layout), then Sheepdog.app |
+| [herdr-core without herdr-app, or a Linux server](#herdr-core-without-herdr-app-or-on-a-linux-server) | the one-line installer | `sheepdog setup` (over SSH: `sheepdog setup --terminal`) |
 
 You need macOS on Apple silicon or Linux on x86-64, a microphone in a
 browser, the iPhone app or Sheepdog.app, and one free Gemini API key ([other
@@ -53,6 +53,21 @@ needs [Go](https://go.dev/dl/); without Go it stops and says so
 
 ## herdr-app on herdr-core
 
+If you do not have herdr-app yet, install it as [herdr.dev/download](https://herdr.dev/download/)
+says: download Herdr.dmg there, or run its install line. It sets up herdr-core
+if you do not have it:
+
+```sh
+curl -fsSL https://releases.herdr.dev/app/install.sh | sh
+```
+
+herdr-core on its own (for a server, or without the app) has its own line on
+[herdr.dev/core](https://herdr.dev/core/):
+
+```sh
+curl -fsSL https://releases.herdr.dev/core/install.sh | sh
+```
+
 Install the sheepdog daemon on the same Mac as herdr-app:
 
 ```sh
@@ -65,14 +80,16 @@ The installer downloads the latest release, verifies its sha256, puts
 installs the panel and offers to switch herdr-app to the Sheepdog layout).
 With the panel shown, setup ends with "The rest is in the panel" and opens no
 browser: the panel's Welcome sets up a factory with a coding agent, adds a
-voice key and pairs a phone ([desktop.md](desktop.md#welcome)).
+voice key and pairs a phone ([desktop.md](desktop.md#welcome)). A factory
+project needs a GitHub repository with CI; see [what it needs](factory.md#what-you-need).
 Sheepdog.app provides the microphone, speaker, notifications and global
 shortcut on the Mac. Keep the conversation in herdr-app's sidebar and use
 Sheepdog.app for voice: [Sheepdog on your Mac](desktop.md).
 
 ## herdr-core without herdr-app, or on a Linux server
 
-Install the sheepdog daemon directly:
+Install herdr-core first if you do not have it (the line above, from
+[herdr.dev/core](https://herdr.dev/core/)). Then install the sheepdog daemon:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh | sh

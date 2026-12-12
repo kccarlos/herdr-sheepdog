@@ -7,6 +7,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { button, stopDrag } from "./widgets.js";
+import { NEEDS } from "../model/welcome.js";
 
 const title = (t, text) => div().text_size(13.5).font_semibold().text_color(t.foreground).child(text);
 const text = (t, words) => div().text_size(12.5).text_color(t.muted).child(words);
@@ -15,17 +16,43 @@ function card(t, id, heading, words, ...rest) {
   return v_flex().id(id).w_full().p(14).gap(8).rounded(10).bg(t.raised).border(1).border_color(t.border).child(title(t, heading)).child(text(t, words)).children(rest);
 }
 
-// The first card: Set up with an agent, the agent setting it up, or the
-// agents to install. The Factory tab shows it too, for a new project.
+// What a factory project needs, with the docs' link when `onNeeds` is there.
+export function needsLine(t, w, color = t.muted) {
+  return h_flex().gap(6).flex_wrap().items_center().child(div().text_size(12).text_color(color).child(NEEDS))
+    .when(Boolean(w?.onNeeds), (el) => el.child(div().id("welcome-needs").text_size(12).text_color(t.accent ?? t.foreground).underline().cursor_pointer().on_mouse_down("left", stopDrag).on_click(w.onNeeds).child("What it needs")));
+}
+
+const ENDED = {
+  none: (name) => `herdr-app did not open ${name}.`,
+  closed: (name) => `The ${name} space closed before a project was made.`,
+  quit: (name) => `${name} quit before a project was made. Its space is still open.`,
+};
+
+// The first card: Set up with an agent, the agent setting it up (or how that
+// stopped), or the agents to install. The Factory tab shows it too.
 export function newProjectCard(t, w) {
-  if (w.settingUp) {
-    return card(t, "welcome-setting-up", `${w.settingUp.name} is setting it up`,
-      "Answer it in its terminal. It asks for the folder and what you want built, and fixes what is missing.",
+  const s = w.settingUp;
+  if (s?.ended) {
+    return card(t, "welcome-setup-ended", "Setup stopped", ENDED[s.ended]?.(s.name) ?? ENDED.closed(s.name),
+      h_flex().gap(8).flex_wrap()
+        .when(Boolean(w.choice), (el) => el.child(button(t, "welcome-setup-again", "Set up again", w.onSetUp, true)))
+        .when(s.ended === "quit", (el) => el.child(button(t, "welcome-show", "Show it", w.onShow)))
+        .child(button(t, "welcome-setup-dismiss", "Not now", w.onDismiss)));
+  }
+  if (s) {
+    return card(t, "welcome-setting-up", `${s.name} is setting it up`,
+      `Answer it in its terminal${s.folder ? `, in ${s.folder}` : ""}. If it asks whether you trust the folder, choose Yes. It asks what you want built, and fixes what is missing.`,
+      ...(w.refused ? [v_flex().gap(4)
+        .child(div().text_size(12).text_color(t.blocked).child("The start was refused:"))
+        .children(w.refused.map((line) => div().text_size(11.5).text_color(t.blocked).child(line)))
+        .child(needsLine(t, w))] : []),
       h_flex().child(button(t, "welcome-show", "Show it", w.onShow)),
-      div().text_size(11.5).text_color(t.dim).child(`If it asked you to sign in first, then send it: ${w.message}`));
+      div().text_size(11.5).text_color(t.dim).child(`If it asked you to sign in first, then send it: ${w.message}`),
+      h_flex().child(button(t, "welcome-copy", w.copied ? "Copied" : "Copy", w.onCopy)));
   }
   if (w.choice) {
     return card(t, "welcome-build", "Build something", "You give the goal. Agents plan it, write it, check each other and merge. An agent sets it up with you.",
+      needsLine(t, w),
       h_flex().gap(8).items_center().flex_wrap()
         .child(button(t, "welcome-setup", "Set up with an agent", w.onSetUp, true))
         .child(div().text_size(11.5).text_color(t.dim).child(`opens ${w.choice.name}`)),
