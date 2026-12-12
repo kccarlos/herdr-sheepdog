@@ -11,6 +11,7 @@ const EMPTY_ERRORS = {
   devices: "",
   setup: "",
   use: "",
+  checks: "",
 };
 
 // The form's sections, in order. `part` is the daemon route a section reads
@@ -23,6 +24,7 @@ export const SECTIONS = [
   { id: "brain", title: "Orchestrator", part: "brain", open: false },
   { id: "languages", title: "Languages", part: "settings", open: false },
   { id: "replies", title: "Replies", part: "settings", open: false },
+  { id: "checks", title: "Keys and checks", part: "checks", open: false },
   { id: "use", title: "Voice use", part: "use", open: false },
   { id: "updates", title: "Updates", part: "state", open: null },
 ];
@@ -73,6 +75,10 @@ export function sectionSummary(form, id) {
       return form.settings ? String(form.settings.chattiness || "") : "";
     case "devices":
       return form.devices.length === 0 ? "None paired" : `${form.devices.length} paired`;
+    case "checks": {
+      const bad = checksToFix(form).length;
+      return form.checks === "loading" ? "Checking…" : !Array.isArray(form.checks) ? "" : bad ? `${bad} ${bad === 1 ? "needs" : "need"} a fix` : "All working";
+    }
     case "use":
       return form.use || "Nothing billed per minute";
     case "updates":
@@ -94,6 +100,7 @@ export function emptySettingsForm(saved) {
     devices: [],
     setup: null, // /api/setup/state: phone access
     use: "", // the voice's billed time, in the phone's words
+    checks: null, // the doctor's results once asked, "loading" while asked
     renaming: "",
     loading: true,
     busy: "",
@@ -323,6 +330,9 @@ export function voiceUse({ stats = [], billed = [] } = {}, provider = "") {
   const s = Math.round(seconds);
   return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s · ≈ $${((seconds / 60) * 0.05).toFixed(2)}`;
 }
+
+// Keys and checks: the doctor's failing and warning checks (no key in them).
+export const checksToFix = (form) => (Array.isArray(form.checks) ? form.checks.filter((c) => c.status === "fail" || c.status === "warn") : []);
 
 // Whether phones may connect (/api/setup/state), or null when unknown.
 export const phoneAccess = (form) => (typeof form.setup?.phone?.enabled === "boolean" ? form.setup.phone.enabled : null);

@@ -28,6 +28,7 @@ import {
   settingsFailed,
   settingsLoadFinished,
   settingsLoaded,
+  sectionOpen,
   toggleBrainProvider,
   toggleSection,
   voiceUse,
@@ -50,6 +51,7 @@ export function setSettings(host, form, cx) {
 
 export function loadSettings(host, cx) {
   setSettings(host, { ...host.settingsForm, loading: true, notice: "", alert: "" }, cx);
+  if (sectionOpen(host.settingsForm, "checks")) loadChecks(host, cx);
   return later(cx, async (cx) => {
     const { http } = host;
     const [state, voice, brain, settings, devices, setup, stats, billed] = await Promise.allSettled([
@@ -69,6 +71,18 @@ export function loadSettings(host, cx) {
     const use = [stats, billed].find((r) => r.status === "rejected");
     form = use ? settingsFailed(form, "use", words(use.reason)) : settingsLoaded(form, "use", voiceUse({ stats: stats.value, billed: billed.value }, form.voice?.provider));
     setSettings(host, settingsLoadFinished(form), cx);
+  });
+}
+
+// Keys and checks: the doctor's results, asked only while the section is open
+// (it tries each key live, so it can take seconds).
+export function loadChecks(host, cx) {
+  setSettings(host, { ...host.settingsForm, checks: "loading" }, cx);
+  return later(cx, async (cx) => {
+    const [res] = await Promise.allSettled([host.http.setupChecks()]);
+    const ok = res.status === "fulfilled";
+    const form = host.settingsForm;
+    setSettings(host, { ...form, checks: ok ? res.value.checks ?? [] : null, errors: { ...form.errors, checks: ok ? "" : words(res.reason) } }, cx);
   });
 }
 
@@ -253,6 +267,7 @@ export function installUpdate(host, cx) {
 
 export function toggleSettingsSection(host, id, cx) {
   setSettings(host, toggleSection(host.settingsForm, id), cx);
+  if (id === "checks" && sectionOpen(host.settingsForm, "checks") && host.settingsForm.checks === null) loadChecks(host, cx);
 }
 
 export function loadPair(host, cx, fresh) {

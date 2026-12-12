@@ -20,13 +20,14 @@ import { createLive, POLL_MS } from "./net/live.js";
 import { focusCommand } from "./model/cards.js";
 import { board, boardDue, failureNote, projects, startArgs, stopArgs, timedOut } from "./model/factory.js";
 import { boxAction, fewTasks, FILTER_KEY, openingBox, readFilter } from "./model/graph.js";
+import { answerWhere, checkValue, editModels, formatCandidates, kindOf, parseCandidates, proposeRow, readProject } from "./model/projset.js";
 import { DRAFT_KEY, keyMaker, readDraft, restored, serializeDraft, submission } from "./model/composer.js";
 import { DOCKED_WIDTH, dockedIn, layoutMode, needsDock, resolvePanelLayout } from "./model/layout.js";
 import { createOutbox, OUTBOX_KEY, PANEL_WINDOW_FRESH_MS, PANEL_WINDOW_KEY, pendingItems } from "./model/outbox.js";
 import { atMemoryLimit, canLoadOlder } from "./model/history.js";
 import { amber } from "./model/palette.js";
 import { estimateHeight } from "./model/presentation.js";
-import { answersInApp, createAnswers } from "./model/questions.js";
+import { answerLink, answersInApp, APP_DID_NOT_OPEN, createAnswers } from "./model/questions.js";
 import { keyAction, leaveCommand } from "./model/keys.js";
 import { liveSuggestions } from "./model/replies.js";
 import * as overlay from "./model/overlay-actions.js";
@@ -45,6 +46,7 @@ import { factoryView } from "./ui/factory.js";
 import { canDraw, graphWindow, scene, scrollHandle } from "./ui/graph.js";
 import { menuOverlay } from "./ui/menu.js";
 import { pairOverlay } from "./ui/pair.js";
+import { projsetWindow } from "./ui/projset.js";
 import { panelView, WINDOW } from "./ui/panel.js";
 import { resetOverlay } from "./ui/reset.js";
 import { settingsOverlay } from "./ui/settings.js";
@@ -128,6 +130,7 @@ export default class Sheepdog extends View {
     else if (this.overlayRole === "agent") this.initAgent(p.agent, cx);
     else if (this.overlayRole === "reset") this.initReset();
     else if (this.overlayRole === "graph") this.initGraph(p, cx);
+    else if (this.overlayRole === "projset") this.initProjset(p, cx);
     if (!panelCopy && this.overlayRole !== "menu") {
       this.overlayFocus = cx.focus_handle();
       this.overlayFocus.focus();
@@ -866,6 +869,118 @@ export default class Sheepdog extends View {
     return p;
   }
 
+  // Project settings: its own window, read every 3 s while herdr-app is shown
+  // (model/projset.js readProject). A project that is gone closes it; a failed
+  // read keeps the last rows and says so.
+  initProjset(p, cx) {
+    this.ps = { id: p.project, name: p.name || p.project, folder: p.folder || "", d: null, error: "", drafts: {}, errors: {}, notes: {}, busy: "", editor: null, more: false, engine: false, where: answerWhere(p.answerMode) };
+    this.loadProjset(cx);
+    // Who could answer a card: once, from the paired devices and the voice's key.
+    cx.spawn(async (acx) => {
+      const [devices, setup] = await Promise.allSettled([this.http.devices(), this.http.setupState()]);
+      this.ps.where = answerWhere(p.answerMode, { devices: devices.value, setup: setup.value });
+      acx.notify();
+    });
+    cx.timer.every(3000, (cx) => this.loadProjset(cx));
+  }
+
+  loadProjset(cx) {
+    const ps = this.ps;
+    if (ps.loading || appWindow()?.visible === false) return;
+    cx.spawn(async (acx) => (await this.readProjset()) && acx.notify());
+  }
+
+  // One read of the rows and cards; false when the window closed instead.
+  async readProjset() {
+    const ps = this.ps;
+    ps.loading = true;
+    try {
+      const d = await readProject(this.http, ps.id, ps.d);
+      for (const name of Object.keys(d.notes)) delete ps.drafts[name];
+      Object.assign(ps, { d, error: "", notes: { ...ps.notes, ...d.notes } });
+    } catch (e) {
+      if (e.status === 404) return this.closeOverlaySelf(), false;
+      ps.error = e.message || "Sheepdog did not answer.";
+    } finally {
+      ps.loading = false;
+    }
+    return true;
+  }
+
+  // The one text field (a typed value, or the chosen model's name), made in a press.
+  newProjsetInput(value, placeholder) {
+    this.psInput?.release();
+    this.psInput = value === null ? null : InputState.new({ value, placeholder });
+    this.psInput?.focus();
+  }
+
+  // A change is proposed, never saved here: the engine opens its card.
+  proposeSetting(r, value, cx) {
+    const ps = this.ps;
+    if (ps.busy) return;
+    Object.assign(ps, { busy: r.name, errors: { ...ps.errors, [r.name]: "" }, notes: { ...ps.notes, [r.name]: "" } });
+    cx.notify();
+    later(cx, async (acx) => {
+      // Its card shows at once, not at the next 3-second read.
+      if ((await proposeRow(this.http, ps, r, value)) && !ps.loading) await this.readProjset();
+      ps.busy = "";
+      acx.notify();
+    });
+  }
+
+  projsetActions() {
+    const ps = this.ps;
+    const row = (name) => ps.d?.rows.find((r) => r.name === name);
+    const chosen = () => ps.editor?.list?.[ps.editor.sel];
+    // The typed model name goes into its line before any other press.
+    const keepTyped = () => chosen() && this.psInput && (chosen().model = this.psInput.value().trim());
+    const done = (cx) => cx.notify();
+    return {
+      close: () => this.closeOverlaySelf(),
+      retry: (_e, cx) => this.loadProjset(cx),
+      fold: (k, cx) => done(cx, (ps[k] = !ps[k])),
+      draft: (name, value, cx) => done(cx, Object.assign(ps, { drafts: { ...ps.drafts, [name]: value }, errors: { ...ps.errors, [name]: "" }, notes: { ...ps.notes, [name]: "" } })),
+      open: (r, cx) => {
+        const models = kindOf(r) === "models";
+        ps.editor = models ? { name: r.name, list: parseCandidates(r.value), sel: 0 } : { name: r.name };
+        this.newProjsetInput(models ? ps.editor.list[0]?.model ?? "" : r.value, models ? "Model name" : "not set");
+        done(cx, (ps.errors = { ...ps.errors, [r.name]: "" }));
+      },
+      edit: (op, cx) => {
+        keepTyped();
+        ps.editor = editModels(ps.editor, op, row(ps.editor.name));
+        this.newProjsetInput(chosen() ? chosen().model : null, "Model name");
+        done(cx);
+      },
+      cancel: (cx) => done(cx, (ps.errors = { ...ps.errors, [ps.editor?.name]: "" }), (ps.editor = null), this.newProjsetInput(null)),
+      change: (r, cx) => {
+        keepTyped();
+        const kind = kindOf(r);
+        const value = kind === "models" ? ps.editor.list : ps.editor?.name === r.name ? this.psInput.value().trim() : ps.drafts[r.name];
+        const why = checkValue(r, value);
+        if (why) return done(cx, (ps.errors = { ...ps.errors, [r.name]: why }));
+        this.proposeSetting(r, kind === "models" ? formatCandidates(value) : value, cx);
+      },
+      propose: (r, value, cx) => this.proposeSetting(r, value, cx),
+      // Answer…: Sheepdog.app opens on the card (its pending id); nothing is sent from here.
+      answer: (ask, cx) =>
+        later(cx, async (acx) => {
+          const res = await exec("open", [answerLink("fask-" + ask.id)]).catch(() => null);
+          ps.errors = { ...ps.errors, [ask.set.name]: res?.code === 0 ? "" : APP_DID_NOT_OPEN };
+          acx.notify();
+        }),
+      doctor: (_e, cx) => this.runInTab(cx, ["factory", "doctor", ps.folder, "--no-canary"]),
+    };
+  }
+
+  // A sheepdog command in a new terminal tab (Keys and checks, the factory checks).
+  runInTab(cx, args) {
+    later(cx, async () => {
+      const program = await sheepdogProgram({ exists, exec, home: home() });
+      run(...setupCall([program, ...args], spaces().length));
+    });
+  }
+
   // `sheepdog factory …` for Stop, Resume and New goal: the engine's own
   // commands, as typed in a terminal here. A start runs the start checks
   // first, so exec gets up to 3 minutes (herdr.d.ts: exec's `timeout`, which
@@ -945,6 +1060,11 @@ export default class Sheepdog extends View {
       onShow: (_e, cx) => focus(item.pane, cx),
       // Graph, with two tasks or more and a herdr-app that can draw lines (ui/graph.js).
       onGraph: canDraw() && !fewTasks(this.boardRows()) ? () => openOverlay({ mod: "sheepdog", kind: "window", key: "sheepdog-graph", width: 920, height: 620, props: this.overlayProps({ role: "graph", project: item.id, name: item.name }) }) : null,
+      onSettings: () => {
+        openOverlay({ mod: "sheepdog", kind: "window", key: `sheepdog-settings-${item.id}`, width: 560, height: 680, props: this.overlayProps({ role: "projset", project: item.id, name: item.name, folder: item.head.folder || "", answerMode: answersInApp(this.host()) }) });
+        // The palette's panel is a popup (mod.open), drawn above every window: it goes, so the new window shows.
+        if (props().overlay === "mod-sheepdog") this.closeOverlaySelf();
+      },
       onTask: (r, cx) => focus(r.terminal, cx),
       onRetry: set({ data: null }),
       onFold: (id, cx) => {
@@ -989,6 +1109,11 @@ export default class Sheepdog extends View {
         if (event.key === "escape") this.closeOverlaySelf();
       });
     }
+    if (this.overlayRole === "projset") {
+      return projsetWindow(t, this.ps, this.projsetActions(), this.psInput).track_focus(this.overlayFocus).on_key_down((event, cx) => {
+        if (event.key === "escape") this.closeOverlaySelf();
+      });
+    }
     if (this.overlayRole === "settings") {
       const view = settingsOverlay(t, {
         form: this.settingsForm,
@@ -1016,6 +1141,7 @@ export default class Sheepdog extends View {
           // The banner's way: sheepdog setup --terminal in a tab, not the browser (trial row 18).
           // Closed after the tab opens: closing first ends this window's task.
           addKey: (cx) => this.runSetup(cx, ["--terminal"], () => this.closeOverlaySelf()),
+          doctor: (cx) => this.runInTab(cx, ["doctor"]),
         },
         renameInput: this.renameInput,
       });

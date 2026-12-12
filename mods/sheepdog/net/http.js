@@ -41,7 +41,7 @@ export function createHttp({ fetch, base }) {
     } catch {
       // No JSON body: an error status still has a useful status to show.
     }
-    if (!res.ok) throw new DaemonError("http", answer?.error || `Sheepdog answered ${path} with HTTP ${res.status}`, res.status);
+    if (!res.ok) throw Object.assign(new DaemonError("http", answer?.error || `Sheepdog answered ${path} with HTTP ${res.status}`, res.status), { code: answer?.code, fix: answer?.fix });
     if (!answer || typeof answer !== "object") throw new DaemonError("invalid", `${path} did not answer JSON: is this sheepdog?`);
     return answer;
   }
@@ -108,6 +108,13 @@ export function createHttp({ fetch, base }) {
     // Phone access on (the setup page's step): { ok, restarting }.
     setupPhone: () => setPhone(true),
     setPhone,
+    // A project's settings and the open cards; a change is proposed as the
+    // CLI's `settings propose` does (loopback only): the engine opens its card.
+    projectSettings: (id) => requestJson(`/api/factory/projects/${encodeURIComponent(id)}/settings`),
+    factoryAsks: () => requestJson("/api/factory/asks"),
+    proposeSetting: (project, name, value, why) => postJson("/api/factory/setting", { project, args: { name, value, why } }),
+    // The doctor's results (no key in them), for Keys and checks.
+    setupChecks: () => requestJson("/api/setup/checks"),
     // A factory project's tasks, as the phone's board reads them.
     graph: (id) => requestJson(`/api/factory/projects/${encodeURIComponent(id)}/graph`),
     // A typed line for the orchestrator: { reply, turn_id, acted }. It lasts

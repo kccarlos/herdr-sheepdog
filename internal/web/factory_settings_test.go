@@ -117,6 +117,13 @@ func TestFactorySettingsModelsRouteRefusesUnlaunchable(t *testing.T) {
 	if wBad.Code != http.StatusBadRequest || !strings.Contains(wBad.Body.String(), `"not_launchable"`) || !strings.Contains(wBad.Body.String(), "Second look models: cannot use codex yet") {
 		t.Fatalf("POST models.retro=codex = %d %s, want 400 not_launchable", wBad.Code, wBad.Body.String())
 	}
+	// The terminal's route (the panel's) sends the same refusal: its code, its
+	// words and its fix, not one "code: why" string.
+	wTerm := f.doLoopback(http.MethodPost, "/api/factory/setting", map[string]any{"project": "proj-demo", "args": map[string]string{"name": "models.retro", "value": "codex/gpt-6.2-sol/medium", "why": "x"}}, "")
+	var ref struct{ Code, Error, Fix string }
+	if wTerm.Code != http.StatusBadRequest || json.Unmarshal(wTerm.Body.Bytes(), &ref) != nil || ref.Code != "not_launchable" || !strings.HasPrefix(ref.Error, "Second look models: cannot use codex yet") {
+		t.Fatalf("terminal POST models.retro=codex = %d %s, want code not_launchable and its words", wTerm.Code, wTerm.Body.String())
+	}
 }
 
 // TestFactorySettingsRoutesSendWords: both GET routes send every row with its
