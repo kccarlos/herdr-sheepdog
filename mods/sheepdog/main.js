@@ -19,7 +19,7 @@ import { createHttp } from "./net/http.js";
 import { createLive, POLL_MS } from "./net/live.js";
 import { focusCommand } from "./model/cards.js";
 import { board, boardDue, failureNote, projects, startArgs, stopArgs, timedOut } from "./model/factory.js";
-import { FILTER_KEY, foldFilter, openingBox, readFilter } from "./model/graph.js";
+import { boxAction, fewTasks, FILTER_KEY, openingBox, readFilter } from "./model/graph.js";
 import { DRAFT_KEY, keyMaker, readDraft, restored, serializeDraft, submission } from "./model/composer.js";
 import { DOCKED_WIDTH, layoutMode, needsDock, resolvePanelLayout } from "./model/layout.js";
 import { createOutbox, OUTBOX_KEY, PANEL_WINDOW_FRESH_MS, PANEL_WINDOW_KEY, pendingItems } from "./model/outbox.js";
@@ -763,22 +763,23 @@ export default class Sheepdog extends View {
       onRetry: (_e, cx) => this.loadGraph(cx),
       onSize: (v, cx) => (Math.round(v.width) !== Math.round(gw.view?.width ?? 0) || Math.round(v.height) !== Math.round(gw.view?.height ?? 0)) && set({ view: v }, cx),
       onHover: (id, cx) => gw.held !== id && set({ held: id }, cx),
-      onBackground: (cx) => set({ held: null }, cx),
-      // A pointer opens at once (a task with no terminal stays highlighted); a fold moves the filter one step (F7).
+      onBackground: (cx) => set({ held: null, note: null }, cx),
       onBox: (box, cx) => {
-        const terminal = gw.d.rows.get(box.id)?.terminal;
-        if (box.kind !== "task") p.onFilter(foldFilter(box), cx);
-        else if (terminal) p.onOpen(terminal, cx);
-        else set({ held: box.id }, cx);
+        const a = boxAction(box, gw.d.rows.get(box.id)?.terminal);
+        gw.note = null;
+        if (a.filter) p.onFilter(a.filter, cx);
+        else if (a.open) p.onOpen(a.open, cx);
+        else set({ held: a.hold }, cx);
       },
       // Open task shows its worker's terminal, as a task on the board does, and closes the window over it.
       onOpen: (terminal, cx) => {
         try {
           const c = focusCommand({ pane_id: terminal });
-          if (c) run(c.name, c.args);
+          if (!c) throw new Error("no terminal");
+          run(c.name, c.args);
           this.closeOverlaySelf();
         } catch {
-          set({ note: "herdr-app could not show that terminal." }, cx);
+          set({ note: "herdr-app could not show that terminal. Open it from the board." }, cx);
         }
       },
     };
@@ -863,7 +864,7 @@ export default class Sheepdog extends View {
       },
       onShow: (_e, cx) => focus(item.pane, cx),
       // Graph, with two tasks or more and a herdr-app that can draw lines (ui/graph.js).
-      onGraph: canDraw() && new Set(this.boardRows().map((r) => r.ref)).size > 1 ? () => openOverlay({ mod: "sheepdog", kind: "window", key: "sheepdog-graph", width: 920, height: 620, props: this.overlayProps({ role: "graph", project: item.id, name: item.name }) }) : null,
+      onGraph: canDraw() && !fewTasks(this.boardRows()) ? () => openOverlay({ mod: "sheepdog", kind: "window", key: "sheepdog-graph", width: 920, height: 620, props: this.overlayProps({ role: "graph", project: item.id, name: item.name }) }) : null,
       onTask: (r, cx) => focus(r.terminal, cx),
       onRetry: set({ data: null }),
       onFold: (id, cx) => {

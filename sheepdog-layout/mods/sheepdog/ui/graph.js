@@ -5,7 +5,7 @@
 
 import * as kit from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { buildGraph, FILTERS, highlight, layOut, METRICS, notice, fitScale } from "../model/graph.js";
+import { buildGraph, fewTasks, FILTERS, highlight, layOut, METRICS, notice, fitScale } from "../model/graph.js";
 import { button, dot, stopDrag } from "./widgets.js";
 
 const PAD = 24;
@@ -28,18 +28,19 @@ function paths(t, routes, hl, s) {
   for (const color of [t.border, t.dim, t.foreground]) {
     const mine = routes.filter((r) => style(r) === color);
     if (!mine.length) continue;
-    const line = kit.PathBuilder.stroke(1.25), head = kit.PathBuilder.fill();
+    const line = kit.PathBuilder.stroke(1.25), head = kit.PathBuilder.fill(), tips = new Set();
     for (const r of mine) {
       const p = r.points.map(([x, y]) => [(x + PAD) * s, (y + PAD) * s]);
       line.move_to(...p[0]);
-      // Between columns a curve; through a column it passes, straight.
+      // Between columns a curve; through a column it passes, straight. The last one stops at the arrowhead's base.
       for (let i = 1; i < p.length; i++) {
-        const [[ax, ay], [bx, by]] = [p[i - 1], p[i]];
-        if (i % 2) line.cubic_bezier_to(bx - 5, by, (ax + bx) / 2, ay, (ax + bx) / 2, by);
-        else line.line_to(bx, by);
+        const [[ax, ay], [bx, by]] = [p[i - 1], p[i]], ex = i === p.length - 1 ? bx - 7 : bx;
+        if (i % 2) line.cubic_bezier_to(ex, by, (ax + bx) / 2, ay, (ax + bx) / 2, by);
+        else line.line_to(ex, by);
       }
       const [x, y] = p[p.length - 1];
-      head.move_to(x, y).line_to(x - 7, y - 4).line_to(x - 7, y + 4).close();
+      // One arrowhead per end: two in one fill cancel out (even-odd) and look hollow.
+      if (!tips.has(x + "," + y) && tips.add(x + "," + y)) head.move_to(x, y).line_to(x - 7, y - 4).line_to(x - 7, y + 4).close();
     }
     for (const b of [line, head]) out.push(painter().paint_path(b.build(), color).absolute().top(0).left(0).size_full());
   }
@@ -80,11 +81,11 @@ export function graphWindow(t, g) {
   const frame = v_flex().size_full().bg(t.background).child(head);
   if (!g.d) {
     if (!g.error) return frame.child(say(`Loading ${g.name}…`));
-    return frame.child(say(`Can't load ${g.name}. ${g.error}`, t.blocked)).child(h_flex().px(16).child(button(t, "graph-retry", "Try again", g.onRetry)));
+    return frame.child(say(`Can't load the ${g.name} graph. Check that Sheepdog is running, then try again.`, t.blocked)).child(h_flex().px(16).child(button(t, "graph-retry", "Try again", g.onRetry)));
   }
   const sc = scene(g.d, g.filter, g.held, g.view, g.fit);
   const words = [g.note, notice(g.d.tasks, sc.graph, Boolean(g.error))].filter(Boolean).join(" ");
-  if (new Set(g.d.tasks.map((x) => x.ref)).size < 2) return frame.child(say(words));
+  if (fewTasks(g.d.tasks)) return frame.child(say(words));
   const hl = highlight(sc.graph, g.held);
   const ctx = { ...g, hl };
   const area = kit.div().id("graph-scroll").relative().flex_1().min_h(0).overflow_scroll().track_scroll(g.scroll)
@@ -94,7 +95,7 @@ export function graphWindow(t, g) {
     .children(sc.folds.map((b) => { const f = sc.lay.frames.get(b.id); return kit.div().absolute().left((f.x + PAD + 4) * sc.s).top((f.y + PAD + 4) * sc.s).w(f.w * sc.s).h(f.h * sc.s).rounded(8 * sc.s).bg(t.background).border(1).border_color(t.border); }))
     .children(sc.graph.boxes.map((b) => box(t, b, { frame: sc.lay.frames.get(b.id), s: sc.s }, ctx)))
     .child(kit.div().w((sc.lay.width + 2 * PAD) * sc.s).h((sc.lay.height + 2 * PAD) * sc.s))
-    .children(canDraw() ? paths(t, sc.lay.routes, hl, sc.s) : []);
+    .children(paths(t, sc.lay.routes, hl, sc.s));
   const held = sc.graph.boxes.find((b) => b.id === g.held && b.kind === "task");
   const row = held && g.d.rows.get(held.id);
   const bar = held && h_flex().w(440).my(12).px(14).py(10).gap(12).items_center().rounded(10).bg(t.raised).border(1).border_color(t.border)

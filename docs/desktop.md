@@ -45,7 +45,7 @@ The Sheepdog block in herdr-app's sidebar contains:
   stuck at a prompt, then a problem, then the task counts). Pressing a project
   shows its coordinator's terminal and its board: the goal, **Stop** (after you
   confirm), **Resume**, which starts it again with the same goal, **New goal**
-  and the tasks by stage. **Graph** (two tasks or more) opens the task graph as on
+  and the tasks by stage. **Graph** (two tasks or more; herdr-app 0.1.21 or later, which can draw its lines) opens the task graph as on
   the phone: Not done, Working or All, **Fit**, and a task's worker on a click. These buttons run `sheepdog factory stop` and
   `sheepdog factory start` for you, the same as typing them in a terminal on
   this Mac; they are not the owner's proof a paired phone gives, and a

@@ -194,13 +194,13 @@ export function highlight(graph, id) {
   return { boxes: new Set([id, ...near.flatMap((l) => [l.from, l.to])]), lines: new Set(near.map((l) => l.from + ">" + l.to)) };
 }
 
-// F7: a fold moves the filter one step.
-export const foldFilter = (box) => (box.kind === "doneFold" ? "all" : "notDone");
+// A click on a box: a fold moves the filter one step (F7), a task with a terminal opens it, any other task stays highlighted.
+export const boxAction = (box, terminal) => (box.kind !== "task" ? { filter: box.kind === "doneFold" ? "all" : "notDone" } : terminal ? { open: terminal } : { hold: box.id });
+export const fewTasks = (tasks) => new Set(list(tasks).map((t) => t?.ref)).size < 2;
 
 // The words above the graph: stale, then too few tasks or F11.
 export function notice(tasks, graph, stale) {
-  const few = new Set(list(tasks).map((t) => t?.ref)).size < 2;
-  return [stale ? "Can't reach Sheepdog. This graph may be out of date." : null, few ? "Nothing to draw yet. The graph needs two tasks." : graph?.message].filter(Boolean).join(" ") || null;
+  return [stale ? "Can't reach Sheepdog. This graph may be out of date." : null, fewTasks(tasks) ? "Nothing to draw yet. The graph needs two tasks." : graph?.message].filter(Boolean).join(" ") || null;
 }
 
 // Fit: the scale at which everything is on screen, at most 1.

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildGraph, fitScale, foldFilter, highlight, keeps, layOut, notice, openingBox, readFilter } from "./graph.js";
+import { boxAction, buildGraph, fitScale, highlight, layOut, notice, openingBox, readFilter } from "./graph.js";
 
 // The cases the phone runs too (ios/Tests/SheepdogKitTests/FactoryGraphFixtureTests.swift).
 const fixture = JSON.parse(readFileSync(new URL("../../../ios/Tests/Fixtures/factory-graph.json", import.meta.url), "utf8"));
@@ -111,11 +111,12 @@ test("random graphs keep every task, make no circle and draw no line through a b
 test("the window's small rules", () => {
   assert.equal(readFilter("working"), "working");
   for (const bad of [undefined, null, "", "bogus", 3]) assert.equal(readFilter(bad), "notDone");
-  assert.equal(keeps("working", { stage: "queued" }, false), false);
   const g = buildGraph(tasks(fixture.cases[0].tasks), "notDone", ["T6"]);
-  // F7: the done fold shows all; the bar's opening box is the one that needs you.
-  assert.equal(foldFilter(g.boxes[0]), "all");
-  assert.equal(foldFilter({ kind: "notStartedFold" }), "notDone");
+  // A click: F7 moves the filter one step; a task opens its terminal, or with none stays highlighted.
+  assert.deepEqual(boxAction(g.boxes[0], "p1"), { filter: "all" });
+  assert.deepEqual(boxAction({ kind: "notStartedFold" }, null), { filter: "notDone" });
+  assert.deepEqual(boxAction({ kind: "task", id: "T5" }, "p1"), { open: "p1" });
+  assert.deepEqual(boxAction({ kind: "task", id: "T5" }, undefined), { hold: "T5" });
   assert.equal(openingBox(g, layOut(g, 800).frames), "T6");
   assert.deepEqual([...highlight(g, "T5").boxes].sort(), ["T5", "T7", "fold:done"]);
   assert.equal(highlight(g, "GONE"), null);
