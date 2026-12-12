@@ -122,7 +122,7 @@ public final class FactoryAnswerFlow {
         let failure = BrowserPairingError.map(error)
         log.log("factory answer failed: \(failure.title)")
         let title = failure == .daemonDown ? failure.title : "Sheepdog couldn't send your answer"
-        presenter.show(title: title, message: failure == .daemonDown ? "Start the sheepdog daemon (sheepdog start), then press Answer… again." : failure.message)
+        presenter.show(title: title, message: failure.message.replacingOccurrences(of: "choose Pair browser… again", with: "press Answer… again in the panel"))
     }
 }
 
