@@ -10,7 +10,7 @@
 // (docs/dev/design/desktop-client.md, section 6).
 
 import { View } from "gpui-kit";
-import { TextareaState } from "gpui-base";
+import { InputState, TextareaState } from "gpui-base";
 import { exists } from "fs/promises";
 import { connect } from "net";
 import { closeOverlay, exec, focused, home, knownAgents, layout as shownLayout, nextCommand, openOverlay, panes, props, run, setShared, shared, spaces, theme, window as appWindow } from "herdr";
@@ -317,6 +317,15 @@ export default class Sheepdog extends View {
     // Which sections are open is remembered between openings.
     this.settingsForm = emptySettingsForm(shared(SETTINGS_OPEN_KEY));
     overlay.loadSettings(this, cx);
+  }
+
+  // Rename's input: made in the press (it needs a live host call), one at a time.
+  startRename(id, name, cx) {
+    this.renameInput?.release();
+    this.renameInput = InputState.new({ value: name, placeholder: "Name for this device" });
+    this.renameInput.on("submit", (_e, cx) => overlay.saveRename(this, id, this.renameInput.value(), cx));
+    this.renameInput.focus();
+    overlay.startRename(this, id, cx);
   }
 
   toggleSettingsSection(id, cx) {
@@ -997,10 +1006,18 @@ export default class Sheepdog extends View {
           askRemove: (id, cx) => overlay.askRemoveDevice(this, id, cx),
           cancelRemove: (cx) => overlay.cancelRemoveDevice(this, cx),
           remove: (id, cx) => overlay.removeDevice(this, id, cx),
+          rename: (id, name, cx) => this.startRename(id, name, cx),
+          renameSave: (id, cx) => overlay.saveRename(this, id, this.renameInput?.value(), cx),
+          renameCancel: (cx) => overlay.cancelRename(this, cx),
+          askPhone: (cx) => overlay.askPhoneAccess(this, cx),
+          phone: (on, cx) => overlay.setPhoneAccess(this, on, cx),
+          pair: () => this.openRole("pair"),
+          update: (cx) => overlay.installUpdate(this, cx),
           // The banner's way: sheepdog setup --terminal in a tab, not the browser (trial row 18).
           // Closed after the tab opens: closing first ends this window's task.
           addKey: (cx) => this.runSetup(cx, ["--terminal"], () => this.closeOverlaySelf()),
         },
+        renameInput: this.renameInput,
       });
       return view.track_focus(this.overlayFocus).on_key_down((event, cx) => {
         if (event.key === "escape") {

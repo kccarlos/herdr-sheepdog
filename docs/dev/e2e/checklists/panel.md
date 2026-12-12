@@ -11,8 +11,8 @@ by hand.
 
 ## Settings fold and remember
 
-1. Open the panel menu, Settings. Expect sections Voice, Paired devices,
-   Orchestrator, Languages, Replies. First time, Voice and Paired devices are
+1. Open the panel menu, Settings. Expect sections Voice, Devices,
+   Orchestrator, Languages, Replies, Voice use, Updates. First time, Voice and Devices are
    open and the rest folded; sections fold independently (not one at a time).
 2. Open Languages, close the window's Settings, reopen it. Expect Languages
    still open (the state is saved in the shared key `sheepdog.settings.open`
@@ -27,13 +27,12 @@ by hand.
    Settings, and `curl $E2E_URL/api/state | jq .brain` to show provider
    `fake2`.
 
-## Open Setup
+## Add a key
 
-1. `scenario.sh <dir> voice-off`. In Settings, press "Open Setup".
-2. Expect "Setup opened in your browser." and the browser on the private
-   daemon's `/setup` page (port from `env.sh`), not `:7777`. A failure must
-   show where to go instead. The browser is not in the kit's window, so the
-   URL is only checked by the panel's unit test.
+1. `scenario.sh <dir> voice-off`. In Settings, press "Add a key".
+2. Expect Settings to close and a new tab running
+   `sheepdog setup --terminal` (by the panel's path to `sheepdog`), not a
+   browser page.
 
 ## Languages
 
@@ -83,7 +82,7 @@ by hand.
 
 1. With the daemon up and no voice client (`voice-client disconnected`), the
    voice area says "Sheepdog.app isn't running" with an "Open Sheepdog.app"
-   action (or "isn't installed" with the install line and "Open Setup" when
+   action (or "isn't installed" with the install line and "Run setup" when
    it is missing).
 2. `voice-client connected` (needs `voice-on`): the note goes away, the
    status shows "Listening" and `/api/state` `voice.client.platform` is

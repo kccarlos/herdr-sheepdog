@@ -12,6 +12,7 @@ import { agentDetails } from "./agents.js";
 import { later } from "./later.js";
 import {
   addLanguage as withLanguage,
+  PHONE_ASK,
   askToRemoveDevice,
   beginSettingsAction,
   brainCatalogFailed,
@@ -20,6 +21,7 @@ import {
   brainNeedsCatalog,
   brainSelectionMatches,
   cancelDeviceRemoval,
+  deviceLine,
   finishSettingsAction,
   moveLanguage as withMovedLanguage,
   removeLanguage as withoutLanguage,
@@ -28,9 +30,18 @@ import {
   settingsLoaded,
   toggleBrainProvider,
   toggleSection,
+  voiceUse,
 } from "./settings.js";
 
 export const words = (error) => error?.message || String(error || "It did not answer.");
+
+// A refusal's reason without a file path (the part after the last colon), and
+// a refused change in plain words.
+const reasonOf = (error) => {
+  const m = String(error?.message || "");
+  return error?.kind === "http" && m.includes("/") && m.includes(": ") ? m.slice(m.lastIndexOf(": ") + 2) : words(error);
+};
+const refused = (error) => (error?.kind === "http" ? `Sheepdog could not save that: ${reasonOf(error)}` : words(error));
 
 export function setSettings(host, form, cx) {
   host.settingsForm = form;
@@ -41,36 +52,43 @@ export function loadSettings(host, cx) {
   setSettings(host, { ...host.settingsForm, loading: true, notice: "", alert: "" }, cx);
   return later(cx, async (cx) => {
     const { http } = host;
-    const [state, voice, brain, settings, devices] = await Promise.allSettled([
+    const [state, voice, brain, settings, devices, setup, stats, billed] = await Promise.allSettled([
       http.state(),
       http.voiceProviders(),
       http.brainModels(),
       http.settings(),
       http.devices(),
+      http.setupState(),
+      http.recentEvents("web.client.stats"),
+      http.recentEvents("voice.billed_seconds"),
     ]);
     let form = host.settingsForm;
-    for (const [part, result] of [["state", state], ["voice", voice], ["brain", brain], ["settings", settings], ["devices", devices]]) {
+    for (const [part, result] of [["state", state], ["voice", voice], ["brain", brain], ["settings", settings], ["devices", devices], ["setup", setup]]) {
       form = result.status === "fulfilled" ? settingsLoaded(form, part, result.value) : settingsFailed(form, part, words(result.reason));
     }
+    const use = [stats, billed].find((r) => r.status === "rejected");
+    form = use ? settingsFailed(form, "use", words(use.reason)) : settingsLoaded(form, "use", voiceUse({ stats: stats.value, billed: billed.value }, form.voice?.provider));
     setSettings(host, settingsLoadFinished(form), cx);
   });
 }
 
 // One request that changes a part of the form: `call` makes it, `part` is the
-// form part its answer replaces, and `notice` is shown when it worked.
-// `after(cx, value)` runs once the answer is shown, for what the answer left
-// out (it uses only the spawned `cx`; a failure there changes nothing).
-function change(host, cx, { name, part, notice, call, done = (form) => form, after = null }) {
+// form part its answer replaces, and `notice` (or `notice(value)`) is shown
+// when it worked. A refusal changes nothing but the error (and `failed`, for a
+// change whose refusal has its own words). `after(cx, value)` runs once the
+// answer is shown, for what the answer left out (it uses only the spawned
+// `cx`; a failure there changes nothing).
+function change(host, cx, { name, part, notice, call, done = (form) => form, failed = (form) => form, plain = words, after = null }) {
   setSettings(host, beginSettingsAction(host.settingsForm, name), cx);
   return later(cx, async (cx) => {
     let value;
     try {
       value = await call();
-      let form = finishSettingsAction(host.settingsForm, name, { notice });
+      let form = finishSettingsAction(host.settingsForm, name, { notice: typeof notice === "function" ? notice(value) : notice });
       if (part) form = settingsLoaded(form, part, value);
       setSettings(host, done(form, value), cx);
     } catch (error) {
-      setSettings(host, finishSettingsAction(host.settingsForm, name, { error: words(error) }), cx);
+      setSettings(host, failed(finishSettingsAction(host.settingsForm, name, { error: plain(error) }), plain(error)), cx);
       return;
     }
     if (after) await after(cx, value);
@@ -165,12 +183,71 @@ export function cancelRemoveDevice(host, cx) {
 
 export function removeDevice(host, id, cx) {
   if (host.settingsForm.busy) return;
-  const name = host.settingsForm.devices.find((device) => device.id === id)?.name || "The device";
+  const device = host.settingsForm.devices.find((d) => d.id === id);
+  const name = device ? deviceLine(device, 0).title : "The device";
   return change(host, cx, {
     name: "devices",
-    notice: `${name} was unpaired.`,
+    notice: `${name} was removed.`,
+    plain: deviceWords,
     call: () => host.http.removeDevice(id),
     done: (form) => cancelDeviceRemoval(settingsLoaded(form, "devices", form.devices.filter((device) => device.id !== id))),
+  });
+}
+
+// Rename: the input is the view's (a herdr object); the form knows which row.
+export function startRename(host, id, cx) {
+  setSettings(host, { ...host.settingsForm, renaming: id, errors: { ...host.settingsForm.errors, devices: "" } }, cx);
+}
+
+export function cancelRename(host, cx) {
+  setSettings(host, { ...host.settingsForm, renaming: "" }, cx);
+}
+
+const deviceWords = (error) => (error?.status === 404 ? "That device is no longer paired. Press Refresh." : refused(error));
+
+export function saveRename(host, id, typed, cx) {
+  const name = String(typed || "").trim();
+  if (host.settingsForm.busy) return;
+  if (!name) return setSettings(host, finishSettingsAction(host.settingsForm, "devices", { error: "Type a name first." }), cx);
+  return change(host, cx, {
+    name: "devices",
+    notice: "Renamed.",
+    plain: deviceWords,
+    call: () => host.http.renameDevice(id, name),
+    done: (form, device) => ({ ...form, renaming: "", devices: form.devices.map((d) => (d.id === id ? { ...d, name: device?.name || name } : d)) }),
+  });
+}
+
+// Let phones connect: asked first (model/settings.js phoneQuestion); the
+// daemon saves it and restarts.
+export function askPhoneAccess(host, cx) {
+  setSettings(host, askToRemoveDevice(host.settingsForm, PHONE_ASK), cx);
+}
+
+export function setPhoneAccess(host, on, cx) {
+  if (host.settingsForm.busy) return;
+  return change(host, cx, {
+    name: "devices",
+    notice: (res) => `${on ? "Phones can connect" : "Only this computer can reach Sheepdog"} now. ${res?.restarting ? "Sheepdog is restarting." : "Restart Sheepdog to use it: sheepdog restart"}`,
+    plain: refused,
+    call: () => host.http.setPhone(on),
+    done: (form) => cancelDeviceRemoval({ ...form, setup: { ...form.setup, phone: { ...form.setup?.phone, enabled: on } } }),
+    failed: cancelDeviceRemoval,
+  });
+}
+
+// Update, Restart now or Try again: POST /api/update. Its progress is in
+// /api/state (Refresh). A refusal is the phone's "did not finish" with its
+// reason.
+export function installUpdate(host, cx) {
+  if (host.settingsForm.busy) return;
+  const withUpdate = (form, update) => ({ ...form, state: { ...form.state, update } });
+  return change(host, cx, {
+    name: "update",
+    plain: reasonOf,
+    call: () => host.http.installUpdate(),
+    done: (form, update) => withUpdate(form, update),
+    failed: (form, reason) => ({ ...withUpdate(form, { ...form.state?.update, state: "failed", error: reason }), errors: { ...form.errors, update: "" } }),
   });
 }
 
