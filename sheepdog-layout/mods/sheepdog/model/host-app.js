@@ -131,7 +131,8 @@ export async function startDaemon(exec, places = null) {
 
 // The palette's popup (mod.open), drawn above every window, so a window opened
 // from it would open behind it: the opener closes it. In the palette's panel
-// copy it is that copy's own overlay id (props().overlay: "sheepdog" on
-// herdr-app 0.1.12, "mod-sheepdog" on 0.1.21); the rail's window (docked) is
-// not a popup; a header menu opened from the popup is handed its id (popup).
+// copy it is that copy's own overlay id (props().overlay, whatever herdr-app
+// named it: a fixed "mod-sheepdog" missed it, seen on 0.1.12 and 0.1.21); the
+// rail's window (docked) is not a popup; a header menu opened from the popup
+// is handed its id (popup).
 export const palettePopupOf = (role, p = {}) => (role === "panel" && !p.docked ? p.overlay : p.popup) || null;

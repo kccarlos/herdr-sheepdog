@@ -187,8 +187,8 @@ test("the install places outside the home folder are found with test -e when fs/
 
 // Regression: Settings, Graph and History opened from the palette's popup opened behind it.
 test("the palette's popup: its panel copy's own overlay id, never the rail's window", () => {
-  assert.equal(palettePopupOf("panel", { overlay: "sheepdog" }), "sheepdog", "herdr-app 0.1.12");
-  assert.equal(palettePopupOf("panel", { overlay: "mod-sheepdog" }), "mod-sheepdog", "herdr-app 0.1.21");
+  assert.equal(palettePopupOf("panel", { overlay: "sheepdog" }), "sheepdog");
+  assert.equal(palettePopupOf("panel", { overlay: "mod-sheepdog" }), "mod-sheepdog", "whatever herdr-app names it");
   assert.equal(palettePopupOf("panel", { overlay: "sheepdog-window", docked: true }), null, "the rail's window stays");
   assert.equal(palettePopupOf("menu", { overlay: "sheepdog-menu", popup: "mod-sheepdog" }), "mod-sheepdog", "a menu opened from the popup");
   assert.equal(palettePopupOf("menu", { overlay: "sheepdog-menu" }), null);

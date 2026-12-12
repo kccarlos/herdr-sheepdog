@@ -79,7 +79,6 @@ export default class Sheepdog extends View {
     // details, New conversation and the header menu are separate overlays.
     this.overlay = p.overlay;
     this.overlayRole = typeof p.role === "string" ? p.role : p.overlay ? "panel" : "block";
-    // The palette's panel (mod.open: "sheepdog" on 0.1.12, "mod-sheepdog" on 0.1.21), not the rail's window.
     this.palettePopup = palettePopupOf(this.overlayRole, p);
     const panelCopy = this.overlayRole === "block" || this.overlayRole === "panel";
     this.offerDock = panelCopy && needsDock({ overlay: p.overlay, docked: p.docked });
