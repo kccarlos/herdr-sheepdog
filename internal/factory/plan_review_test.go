@@ -280,3 +280,30 @@ func TestPlanReviewViewLines(t *testing.T) {
 		t.Errorf("ProjectsView JSON after accept = %s (err=%v), must not show \"Plan review\"", rawDone, err)
 	}
 }
+
+// TestPlanReviewWaitWords catches the status line blaming a plan review that has not started:
+// J16 starts the next one only when the coordinator is idle, so a long coordinator turn holds it.
+func TestPlanReviewWaitWords(t *testing.T) {
+	t0 := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	task := flow.Task{ID: "T1", Title: "feat: held", Unreviewed: true}
+	mk := func(coord string, reviews ...flow.PlanReview) flow.State {
+		return flow.State{
+			Settings: flow.DefaultSettings(), Tasks: []flow.Task{task},
+			Project: flow.Project{ID: "p", Started: true, Run: &flow.RunRecord{State: coord}, PlanReviews: reviews},
+		}
+	}
+	running := flow.PlanReview{N: 1, Tasks: []string{"T1"}, Started: t0, Run: &flow.ReviewRun{Kind: flow.RoundPlan, Round: 1, RunID: "plan-1"}}
+	for _, c := range []struct {
+		name string
+		st   flow.State
+		want string
+	}{
+		{"coordinator in a long turn", mk(flow.PhaseWorking), "Waiting for the coordinator to finish its turn; the plan review starts then"},
+		{"coordinator idle", mk(flow.PhaseIdle), "Waiting on the plan review"},
+		{"plan reviewer running", mk(flow.PhaseWorking, running), "Waiting on the plan review"},
+	} {
+		if _, why, _ := taskStageWhy(task, c.st.Tasks, nil, c.st.Settings, c.st.Project); why != c.want {
+			t.Errorf("%s: why = %q, want %q", c.name, why, c.want)
+		}
+	}
+}

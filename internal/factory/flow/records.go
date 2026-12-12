@@ -463,6 +463,13 @@ func (p Project) lastPlanReview() *PlanReview {
 	return nil
 }
 
+// PlanReviewHeldByTurn reports whether J16 cannot start the next plan review only because the
+// coordinator is still in a turn (it starts one only when the coordinator is idle).
+func (p Project) PlanReviewHeldByTurn(s Settings) bool {
+	pr := p.lastPlanReview()
+	return s.PlanReviewRounds > 0 && (pr == nil || !pr.Accepted.IsZero()) && p.Run != nil && p.Run.State == PhaseWorking
+}
+
 // OpenPlanFindings returns the open findings on p's newest unaccepted plan review.
 func OpenPlanFindings(p Project) (out []PlanFinding) {
 	if pr := p.lastPlanReview(); pr != nil && pr.Accepted.IsZero() {
