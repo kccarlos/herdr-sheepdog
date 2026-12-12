@@ -48,7 +48,7 @@ function projectList(t, items, setup) {
     const active = Boolean(setup?.settingUp) && !setup.settingUp.ended;
     return v_flex().gap(8)
       .child(div().text_size(14).font_semibold().text_color(t.foreground).child(setup ? "New project" : "No factory projects yet"))
-      .when(!active, (el) => el.child(small(t, "A factory project plans, writes, reviews and merges work toward one goal in a folder.")).child(needsLine(t, setup)))
+      .when(!active, (el) => el.child(small(t, "A factory project plans, writes, reviews and merges work toward one goal in a folder.")).when(!setup, (e) => e.child(needsLine(t, null))))
       .when(Boolean(setup), (el) => el.child(newProjectCard(t, setup)))
       .when(active, (el) => el.child(small(t, "What happens next", t.dim)).children(next.map((s, i) => small(t, `${i + 1}  ${s}`))))
       .when(!active, (el) => el
