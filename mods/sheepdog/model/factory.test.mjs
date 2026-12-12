@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { actions, barNote, board, boardDue, failureNote, projects, startArgs, statusLine, stopArgs } from "./factory.js";
+import { actions, barNote, board, boardDue, failureNote, projects, startArgs, statusLine, stopArgs, timedOut } from "./factory.js";
 
 const head = (over = {}) => ({ id: "notes", name: "notes", goal: "Make notes fast.", state: "running", counts: { working: 2, done: 1 }, folder: "/Users/me/notes", coordinator_pane: "t9", ...over });
 
@@ -61,6 +61,15 @@ test("a refused start shows every failed check, not only the last", () => {
   const out = "sheepdog factory start: not starting; fix these first:\nFAIL github remote — fix: add one\nFAIL tests — fix: add a test\n";
   assert.equal(failureNote(out, "Resume"), "Not started: a start check failed. Fix it, then press Resume again.\nFAIL github remote — fix: add one\nFAIL tests — fix: add a test");
   assert.equal(failureNote("sheepdog factory stop: no such project\n", "Stop"), "sheepdog factory stop: no such project");
+  // A Stop that prints two lines is not a refused start.
+  assert.equal(failureNote("sheepdog factory stop: failed\nhc: socket gone\n", "Stop"), "sheepdog factory stop: failed\nhc: socket gone");
+});
+
+// herdr-app 0.1.21's own words for an exec that ran out of time (its binary's strings).
+test("an exec timeout is told from a missing program", () => {
+  assert.equal(timedOut(new Error("/Users/me/.local/bin/sheepdog took longer than 180 s and was stopped")), true);
+  assert.equal(timedOut(new Error("sheepdog took longer than 180 s on mini and was stopped")), true);
+  assert.equal(timedOut(new Error("No such file or directory (os error 2)")), false);
 });
 
 test("the board is asked again for another project, 2 s after a state change, else every 15 s", () => {

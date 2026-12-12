@@ -81,14 +81,17 @@ export function actions(item, live = false) {
   return { stop: folder && (state === "running" || (state === "finished" && live)), resume: folder && state === "stopped", goal: folder && state !== "unknown" };
 }
 
-// What a failed `sheepdog factory start|stop` says: a refused start prints
-// one line, then one line per failed check; show every check.
+// What a failed `sheepdog factory start|stop` says: a refused start (Resume,
+// New goal) prints one line, then one line per failed check; show every
+// check. A failed Stop says its own words.
 export function failureNote(output, verb) {
   const lines = String(output || "").trim().split("\n").map((l) => l.trim()).filter(Boolean);
-  if (lines.length > 1) return [`Not started: a start check failed. Fix it, then press ${verb} again.`, ...lines.slice(1)].join("\n");
-  return lines[0] || `sheepdog factory did not ${verb === "Stop" ? "stop" : "start"} it.`;
+  if (verb !== "Stop" && lines.length > 1) return [`Not started: a start check failed. Fix it, then press ${verb} again.`, ...lines.slice(1)].join("\n");
+  return lines.join("\n") || `sheepdog factory did not ${verb === "Stop" ? "stop" : "start"} it.`;
 }
-export const timedOut = (error) => /timed? ?out|timeout/i.test(String(error?.message ?? error));
+// herdr-app 0.1.21's exec rejects a timeout with "<cmd> took longer than <n> s
+// and was stopped" ("… s on <machine> and was stopped" elsewhere).
+export const timedOut = (error) => /took longer than .* and was stopped/.test(String(error?.message ?? error));
 
 // Whether the board's tasks are asked again: another project, nothing yet, or
 // the state changed (a factory.changed event) at least 2 s ago, else every 15 s.
