@@ -575,6 +575,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"GET /api/push/status", accessDevice, s.handlePushStatus},
 		route{"POST /api/feedback", accessDevice, s.handleFeedback},
 		route{"GET /api/factory/projects", accessDevice, s.handleFactoryView("projects")},
+		route{"GET /api/factory/agents", accessDevice, s.handleFactoryAgents},
 		route{"POST /api/factory/projects/check", accessDevice, s.handleFactoryOwner("check")},
 		route{"POST /api/factory/projects/start", accessDevice, s.handleFactoryOwner("start")},
 		route{"POST /api/factory/projects/stop", accessDevice, s.handleFactoryOwner("stop")},

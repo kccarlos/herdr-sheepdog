@@ -131,6 +131,38 @@ it has herdr-app's current look. If you say no, or keep your own layout, choose 
 command palette (`Shift+Cmd+P`, herdr-app 0.1.18 or newer) to open the panel as a window; when the
 panel is docked on screen it takes the keyboard instead.
 
+When herdr-app is running and shows the panel, setup ends with "Done. The rest
+is in the panel." and opens no browser; it prints the setup page's address for
+start at login. If herdr-app is closed (setup says to open it) or did not switch,
+over SSH, without herdr-app, or when you say no to the panel or the layout, it
+ends on the setup page as before.
+
+#### Welcome
+
+Until there is a factory project, a voice key or a paired phone, the panel shows
+Welcome. **Skip** goes back to the conversation for good; the rest stays in the
+Factory tab, Settings and the ⋯ menu.
+
+- **Build something** (also in the Factory tab: the empty list, or **New project**
+  above the projects): **Set up with an agent** opens a new space on this Mac,
+  in the focused terminal's folder, with a coding agent the factory can use
+  (Claude Code, Codex or Antigravity CLI, as the daemon finds them installed,
+  a signed-in one first). The agent gets one message: run `sheepdog factory
+  --skill` (by its full path), ask which folder and what to build. While that
+  space is open and no project has appeared, the panel's Factory tab says
+  "Claude Code is setting it up" with **Show it** and what happens next. If the agent asked you to sign in first, send
+  it the message the card shows. With no agent installed the card lists the three
+  with **How to install**, and notices one within about two minutes while it shows.
+- **Talk to your agents:** **Add a key** runs `sheepdog setup --terminal` in a
+  tab: it asks for the key and restarts the daemon. The Setup needed banner does
+  the same.
+- **Use your iPhone:** **Show a code** opens the pairing code. With phone access
+  off (the default), it first offers **Turn on phone access**, the setup page's
+  step: Sheepdog restarts on your network and the code follows. To turn it off:
+  the setup page (`sheepdog setup`), **Turn phone access off**.
+- **Answer on this Mac**, on a Mac without Sheepdog.app: **Get Sheepdog.app**
+  runs the Homebrew line in a tab.
+
 #### Updating the panel
 
 The panel comes with the `sheepdog` program. After you upgrade sheepdog (and

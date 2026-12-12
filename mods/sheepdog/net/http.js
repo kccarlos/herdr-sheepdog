@@ -81,6 +81,8 @@ export function createHttp({ fetch, base }) {
     // Chattiness and languages.
     settings: () => requestJson("/api/settings"),
     setSettings: (patch) => requestJson("/api/settings", { method: "PUT", body: patch }),
+    // The agents the factory can launch, for Welcome's Set up with an agent.
+    factoryAgents: () => requestJson("/api/factory/agents"),
     // The setup page's paired devices. A remove is final once confirmed.
     async devices() {
       const answer = await requestJson("/api/devices");
@@ -93,6 +95,8 @@ export function createHttp({ fetch, base }) {
     // invalidate the code the other had just drawn.
     pair: (fresh = false) => requestJson("/api/pair", { query: fresh ? { new: 1 } : {} }),
     pairQR: () => requestJson("/api/pair/qr.json"),
+    // Phone access on (the setup page's step): { ok, restarting }.
+    setupPhone: () => postJson("/api/setup/phone", { enable: true }),
     // A factory project's tasks, as the phone's board reads them.
     graph: (id) => requestJson(`/api/factory/projects/${encodeURIComponent(id)}/graph`),
     // A typed line for the orchestrator: { reply, turn_id, acted }. It lasts

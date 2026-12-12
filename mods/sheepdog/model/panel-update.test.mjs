@@ -38,7 +38,7 @@ test("layoutNotice: once per herdr-app window", () => {
   const panel = { ...base, update_available: false, layout: "newer", layout_base: "abc" };
   const n = layoutNotice(panel, null);
   assert.equal(n.title, "herdr-app has a newer window");
-  assert.deepEqual([n.action, n.args, n.seen], ["Use it", ["setup", "--layout"], "abc"]);
+  assert.deepEqual([n.action, n.args, n.seen], ["Use it", ["--layout"], "abc"]);
   assert.equal(layoutNotice(panel, "abc"), null);
   assert.notEqual(layoutNotice({ ...panel, layout_base: "def" }, "abc"), null);
   assert.equal(layoutNotice({ ...base }, null), null);

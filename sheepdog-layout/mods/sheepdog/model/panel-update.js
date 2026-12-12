@@ -17,7 +17,7 @@ export function layoutNotice(panel, seen) {
     return {
       title: "herdr-app has a newer window",
       text: "Your Sheepdog layout was changed, so it was not built again. Use it keeps yours as a backup.",
-      action: "Use it", args: ["setup", "--layout"], seen: panel.layout_base,
+      action: "Use it", args: ["--layout"], seen: panel.layout_base,
     };
   }
   if (panel.layout !== "no_place") return null;

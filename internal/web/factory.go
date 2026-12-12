@@ -46,6 +46,19 @@ type factoryOwner interface {
 	StartSet(folder, goal string, set map[string]string) error
 }
 
+// handleFactoryAgents is GET /api/factory/agents: the agent programs the
+// factory can launch and found installed, for the panel's Set up with an agent.
+func (s *Server) handleFactoryAgents(w http.ResponseWriter, r *http.Request) {
+	fa, ok := s.deps.Factory.(interface {
+		SetupAgents(context.Context) []factory.SetupAgent
+	})
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "factory is not available")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"agents": append([]factory.SetupAgent{}, fa.SetupAgents(r.Context())...)})
+}
+
 func (s *Server) handleFactorySay(w http.ResponseWriter, r *http.Request) {
 	if dev := deviceOf(r); dev == "" || dev == localDevice {
 		writeJSON(w, http.StatusForbidden, map[string]string{"code": "proof_required", "error": "proof_required"})

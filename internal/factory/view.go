@@ -213,7 +213,7 @@ func projectHeadOf(s flow.State) ProjectHead {
 		h.CoordinatorPane = p.RunID
 	}
 	for _, t := range s.Tasks {
-		stage, _, _ := taskStageWhy(t, s.Tasks, s.Asks, s.Settings, p.Started)
+		stage, _, _ := taskStageWhy(t, s.Tasks, s.Asks, s.Settings, p)
 		h.Counts[stage]++
 	}
 	return h
@@ -290,7 +290,7 @@ func graphViewOf(s flow.State, lastRow map[string]LogLine, lastActor map[string]
 	}
 	tasks := make([]TaskView, 0, len(s.Tasks))
 	for i, t := range s.Tasks {
-		stage, why, row := taskStageWhy(t, s.Tasks, s.Asks, s.Settings, s.Project.Started)
+		stage, why, row := taskStageWhy(t, s.Tasks, s.Asks, s.Settings, s.Project)
 		l, model, term, rounds, att := lastRow[t.ID], "", "", 0, flow.OpenAttempt(t)
 		if att != nil {
 			rounds = len(slices.DeleteFunc(slices.Clone(flow.Counted(*att)), func(r flow.Round) bool { return r.Kind == flow.RoundSendBack || r.Kind == flow.RoundRetro }))
@@ -439,6 +439,7 @@ func (e *Engine) Graph(project string) (GraphView, error) {
 	if err != nil {
 		return GraphView{}, err
 	}
+	_, s.Project.PlanReviewerReady = e.planReady.Load(project)
 	return GraphViewOf(s, logs), nil
 }
 
@@ -481,7 +482,7 @@ func (e *Engine) loadProjectCopy(project string) (flow.State, []LogLine, error) 
 	return s, logs, nil
 }
 
-func taskStageWhy(t flow.Task, tasks []flow.Task, asks []flow.Ask, settings flow.Settings, started bool) (string, string, flow.Row[flow.In]) {
+func taskStageWhy(t flow.Task, tasks []flow.Task, asks []flow.Ask, settings flow.Settings, p flow.Project) (string, string, flow.Row[flow.In]) {
 	r, ok := taskRows[t.LastRow]
 	if a := flow.OpenOwnerAskForTask(asks, t.ID); a != nil {
 		if a.Kind == flow.KindGate {
@@ -518,7 +519,7 @@ func taskStageWhy(t flow.Task, tasks []flow.Task, asks []flow.Ask, settings flow
 			stage = r.Stage
 		}
 	}
-	return stage, taskWhy(t, a, unmet, started, stage, r), r
+	return stage, taskWhy(t, a, unmet, p.Started, stage, r, p.PlanReviewHold(settings)), r
 }
 
 func stepFromRow(t flow.Task, st flow.State, att *flow.Attempt, r flow.Row[flow.In], hasRetro bool) string {
@@ -612,7 +613,7 @@ func taskSteps(t flow.Task, st flow.State, att *flow.Attempt, stage, why string,
 	return steps
 }
 
-func taskWhy(t flow.Task, a *flow.Attempt, unmet []string, started bool, stage string, r flow.Row[flow.In]) string {
+func taskWhy(t flow.Task, a *flow.Attempt, unmet []string, started bool, stage string, r flow.Row[flow.In], hold string) string {
 	switch {
 	case stage == "done":
 		return ""
@@ -628,6 +629,8 @@ func taskWhy(t flow.Task, a *flow.Attempt, unmet []string, started bool, stage s
 		return "Waiting on " + strings.Join(unmet, ", ")
 	case t.HoldWhy != "":
 		return t.HoldWhy
+	case a == nil && t.Unreviewed && hold != "":
+		return "Waiting for the coordinator to " + hold + "; the plan review starts then"
 	case a == nil && t.Unreviewed:
 		return "Waiting on the plan review"
 	case r.ID == "N19b":

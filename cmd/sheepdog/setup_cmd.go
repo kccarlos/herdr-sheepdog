@@ -33,6 +33,9 @@ func printSetupUsage(w io.Writer) {
 	fprintln(w, "Without a display (over SSH) or with --terminal it asks the same questions in")
 	fprintln(w, "the terminal instead (sheepdog init), then restarts a running daemon.")
 	fprintln(w, "")
+	fprintln(w, "With herdr-app it installs the Sheepdog panel first; once the panel shows, setup")
+	fprintln(w, "ends there and opens no browser: the rest is in the panel.")
+	fprintln(w, "")
 	fprintln(w, "flags:")
 	fprintln(w, "  --terminal        ask in the terminal, no browser")
 	fprintln(w, "  --no-open         print the page's URL without opening a browser")
@@ -81,7 +84,7 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	l.useEnvFile(envPath)
 	l.fromSetup = true
 	prompt := newPrompter(stdin, stdout)
-	var chosen string
+	var chosen, shown string
 	wrote, err := setupEnvironment(ctx, l.cfg, envPath, setupEnvironmentOptions{
 		Probe:         setupEnvironmentProbe(),
 		Panel:         setupPanel,
@@ -91,9 +94,11 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		HerdrAppCheck: setupHerdrAppCheck,
 		LayoutSwitch:  setupLayoutSwitch,
 		LayoutClone:   setupLayoutClone,
+		AppRunning:    setupHerdrAppRunning,
 		Setenv:        os.Setenv,
 		Out:           stdout,
 		Chosen:        &chosen,
+		Shown:         &shown,
 	})
 	if err != nil {
 		fprintf(stderr, "sheepdog setup: %v\n", err)
@@ -120,13 +125,24 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		}
 	}
 	l.printRunningHerdr(ctx, info.URL, chosen, stdout)
-	url := info.URL + "/setup"
+	return finishSetup(shown, info.URL+"/setup", *noOpen, stdout, stderr)
+}
+
+// finishSetup ends a setup with a display: in the herdr-app panel when it is
+// shown (no browser), else on the setup page.
+func finishSetup(shown, url string, noOpen bool, stdout, stderr io.Writer) int {
+	if shown == "panel" {
+		// Start at login is still only on the page.
+		fprintln(stdout, "\nDone. The rest is in the panel.")
+		fprintf(stdout, "Phone access and start at login are on the setup page: %s\n", url)
+		return 0
+	}
 	fprintln(stdout, "")
 	fprintln(stdout, "Set up sheepdog in your browser:")
 	fprintln(stdout, "")
 	fprintf(stdout, "    %s\n", url)
 	fprintln(stdout, "")
-	if *noOpen {
+	if noOpen {
 		return 0
 	}
 	if err := openBrowser(url); err != nil {
@@ -171,6 +187,7 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 		HerdrAppCheck: setupHerdrAppCheck,
 		LayoutSwitch:  setupLayoutSwitch,
 		LayoutClone:   setupLayoutClone,
+		AppRunning:    setupHerdrAppRunning,
 		Setenv:        os.Setenv,
 		Out:           stdout,
 		Chosen:        &chosen,
@@ -253,6 +270,8 @@ type setupEnvironmentOptions struct {
 	Setenv        func(string, string) error
 	Out           io.Writer
 	Chosen        *string
+	Shown         *string // set to "panel" when herdr-app runs and shows the panel
+	AppRunning    func(context.Context) bool
 }
 
 // These three seams are replaced in focused tests. They stay variables so
@@ -279,6 +298,11 @@ var (
 		defer cancel()
 		out, err := exec.CommandContext(ctx, "herdr-app", "do", "layout.clone", `{"name":"main","as":"sheepdog"}`).CombinedOutput()
 		return string(out), err
+	}
+	setupHerdrAppRunning = func(ctx context.Context) bool {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		return exec.CommandContext(ctx, "herdr-app", "status").Run() == nil
 	}
 )
 
@@ -449,6 +473,11 @@ func formatDaemonHerdr(h statusHerdr, chosenKind string) string {
 func setupSheepdogLayout(ctx context.Context, env onboard.Environment, o setupEnvironmentOptions) bool {
 	if env.PanelDocked {
 		fprintf(o.Out, "The Sheepdog panel is docked in herdr-app's %s layout.\n", env.ShownLayout)
+		if o.AppRunning != nil && o.AppRunning(ctx) {
+			setShown(o, "panel")
+		} else {
+			fprintln(o.Out, "herdr-app is not running: open it to see the panel.")
+		}
 		return false
 	}
 
@@ -502,6 +531,7 @@ func setupSheepdogLayout(ctx context.Context, env onboard.Environment, o setupEn
 	for i := 0; ; i++ {
 		if onboard.ShownLayout(env.HerdrAppHome, o.Probe) == "sheepdog" {
 			fprintln(o.Out, "Switched herdr-app to the Sheepdog layout.")
+			setShown(o, "panel")
 			return true
 		}
 		if i >= layoutConfirmTries {
@@ -511,6 +541,12 @@ func setupSheepdogLayout(ctx context.Context, env onboard.Environment, o setupEn
 	}
 	printLayoutSwitchManual(o.Out, errors.New("herdr-app did not show it"))
 	return false
+}
+
+func setShown(o setupEnvironmentOptions, s string) {
+	if o.Shown != nil {
+		*o.Shown = s
+	}
 }
 
 func setupSheepdogShortcut(env onboard.Environment, o setupEnvironmentOptions) {

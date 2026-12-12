@@ -13,7 +13,7 @@ import { View } from "gpui-kit";
 import { TextareaState } from "gpui-base";
 import { exists } from "fs/promises";
 import { connect } from "net";
-import { closeOverlay, exec, focused, home, layout as shownLayout, nextCommand, openOverlay, props, run, setShared, shared, theme, window as appWindow } from "herdr";
+import { closeOverlay, exec, focused, home, knownAgents, layout as shownLayout, nextCommand, openOverlay, props, run, setShared, shared, spaces, theme, window as appWindow } from "herdr";
 import { baseUrl, hostPort } from "./net/config.js";
 import { createHttp } from "./net/http.js";
 import { createLive, POLL_MS } from "./net/live.js";
@@ -30,14 +30,15 @@ import { keyAction, leaveCommand } from "./model/keys.js";
 import { liveSuggestions } from "./model/replies.js";
 import * as overlay from "./model/overlay-actions.js";
 import { emptySettingsForm, SETTINGS_OPEN_KEY } from "./model/settings.js";
-import { sheepdogProgram, startDaemon } from "./model/host-app.js";
+import { INSTALL_COMMAND, sheepdogProgram, startDaemon } from "./model/host-app.js";
 import { later } from "./model/later.js";
 import { layoutNotice, panelUpdateNotice } from "./model/panel-update.js";
-import { openSetup } from "./model/setup-link.js";
+import { openCommand, openSetup } from "./model/setup-link.js";
 import { deriveStatus } from "./model/status.js";
 import { createStore } from "./model/store.js";
 import { layoutEntries } from "./model/timeline.js";
 import { createVoice, voiceControls } from "./model/voice.js";
+import { AGENTS_MS, phoneCount, SETTING_UP_KEY, setupChoice, setupMessage, showWelcome, SKIPPED_KEY, spaceArgs, trackSetup } from "./model/welcome.js";
 import { agentOverlay } from "./ui/agent.js";
 import { factoryView } from "./ui/factory.js";
 import { menuOverlay } from "./ui/menu.js";
@@ -93,6 +94,7 @@ export default class Sheepdog extends View {
       this.store = createStore({ http, conversation: true });
       this.initPanel(http, cx);
       this.initLive(cx, base);
+      this.initWelcome();
       this.initKeys(cx);
       cx.timer.every(250, (cx) => {
         this.pageBack(cx);
@@ -101,6 +103,8 @@ export default class Sheepdog extends View {
         this.outbox.prune();
         this.answers.prune(this.store.getState().app);
         this.voice.prune(this.watchRunning());
+        this.trackSetup();
+        this.loadWelcome(cx);
       });
     } else if (this.overlayRole === "settings") this.initSettings(cx);
     else if (this.overlayRole === "pair") this.initPair(cx);
@@ -482,8 +486,13 @@ export default class Sheepdog extends View {
     });
   }
 
-  chooseMenu(role, cx) {
+  chooseMenu(role) {
     closeOverlay(props().overlay);
+    this.openRole(role);
+  }
+
+  // Settings, pairing or New conversation, over the layout.
+  openRole(role) {
     if (role === "reset") {
       openOverlay({
         mod: "sheepdog",
@@ -590,11 +599,12 @@ export default class Sheepdog extends View {
     });
   }
 
-  // Run in a tab: `sheepdog setup` starts the daemon if needed and walks through the key.
-  runSetup(cx, args = ["setup"]) {
+  // Run in a tab: `sheepdog setup` starts the daemon if needed; with
+  // --terminal it asks for the key there and restarts the running daemon.
+  runSetup(cx, extra = []) {
     later(cx, async () => {
       const program = await sheepdogProgram({ exists, exec, home: home() });
-      run("terminal.open", { argv: [program, ...args], place: "tab" });
+      run("terminal.open", { argv: [program, "setup", ...extra], place: "tab" });
     });
   }
 
@@ -603,6 +613,85 @@ export default class Sheepdog extends View {
     if (act) this.runSetup(cx, notice.args);
     setShared("sheepdog.layoutSeen", notice.seen);
     cx.notify();
+  }
+
+  // Welcome's facts (model/welcome.js), asked while a card that needs them
+  // shows (`want`, set by render), at most every AGENTS_MS.
+  initWelcome() {
+    this.welcome = { agents: null, herdr: null, phones: null, note: null, want: null, at: 0, loading: false, program: "sheepdog" };
+  }
+
+  loadWelcome(cx) {
+    const w = this.welcome;
+    if (!w.want || w.loading || Date.now() - w.at < AGENTS_MS) return;
+    w.loading = true;
+    const phones = w.want === "welcome";
+    cx.spawn(async (acx) => {
+      const [agents, herdr, devices, program] = await Promise.allSettled([
+        this.http.factoryAgents(), knownAgents(), phones ? this.http.devices() : null, sheepdogProgram({ exists, exec, home: home() }),
+      ]);
+      const v = this.welcome;
+      Object.assign(v, { loading: false, at: Date.now(), agents: agents.value?.agents ?? v.agents, herdr: herdr.value ?? v.herdr, phones: devices.value ? phoneCount(devices.value) : v.phones, program: program.value ?? v.program });
+      acx.notify();
+    });
+  }
+
+  trackSetup() {
+    const record = shared(SETTING_UP_KEY);
+    if (!record) return;
+    const next = trackSetup(record, spaces().map((s) => s.id), this.store.getState().app?.factory?.length ?? 0, Date.now());
+    if (next !== record) setShared(SETTING_UP_KEY, next);
+  }
+
+  // Set up with an agent: a new space on this computer with the agent and its message.
+  setUpWithAgent(choice, cx) {
+    const focus = focused();
+    const all = spaces();
+    const space = all.find((s) => s.id === focus?.space);
+    try {
+      setShared(SETTING_UP_KEY, { cli: choice.cli, name: choice.name, before: all.map((s) => s.id), projects: this.store.getState().app?.factory?.length ?? 0, at: Date.now() });
+      run("space.new", spaceArgs(choice, { cwd: focus?.cwd, local: Boolean(space) && space.machine == null }, this.welcome.program));
+      this.welcome.note = null;
+      this.tab = "factory"; // where "… is setting it up" shows (board HerdrAppNewProject)
+    } catch {
+      setShared(SETTING_UP_KEY, null);
+      this.welcome.note = `herdr-app could not open ${choice.name}. Start it in a new space yourself and send it the message below.`;
+    }
+    cx.notify();
+  }
+
+  welcomeProps(app, questionCards) {
+    const w = this.welcome;
+    if (!w) return null;
+    const shown = questionCards.length === 0 && !shared(SKIPPED_KEY) && showWelcome(app, w.phones) && !shared(SETTING_UP_KEY)?.space;
+    w.want = shown ? "welcome" : null;
+    if (!shown) return null;
+    return {
+      ...this.setupProps(),
+      onSkip: (_e, cx) => (setShared(SKIPPED_KEY, true), cx.notify()),
+    };
+  }
+
+  // A new project with an agent: Welcome's first card, and the Factory tab's.
+  setupProps() {
+    const w = this.welcome;
+    const { choice, install } = setupChoice(w.agents, w.herdr);
+    const record = shared(SETTING_UP_KEY);
+    return {
+      choice,
+      install,
+      note: w.note,
+      message: setupMessage(w.program),
+      here: this.platform() === "macos" ? "this Mac" : "this computer",
+      settingUp: record?.space ? record : null,
+      appMissing: this.platform() === "macos" && this.voice.getState().installed === false,
+      onSetUp: (_e, cx) => this.setUpWithAgent(choice, cx),
+      onShow: () => run("space.select", { id: record.space }),
+      onInstall: (url) => exec(...openCommand(this.platform(), url)).catch(() => {}),
+      onKey: (_e, cx) => this.runSetup(cx, ["--terminal"]),
+      onPair: () => this.openRole("pair"),
+      onGetApp: () => run("terminal.open", { argv: INSTALL_COMMAND.split(" "), place: "tab" }),
+    };
   }
 
   // The open project: the one pressed, or the only one.
@@ -672,6 +761,7 @@ export default class Sheepdog extends View {
 
   factoryProps() {
     const { items, item } = this.openProject();
+    if (!item && this.welcome && !this.welcome.want) this.welcome.want = "factory"; // the New project card
     const set = (patch) => (_e, cx) => {
       Object.assign(this.fac, patch);
       cx.notify();
@@ -688,6 +778,7 @@ export default class Sheepdog extends View {
     return {
       items,
       item,
+      setup: this.welcome ? this.setupProps() : null,
       data: this.fac.data?.id === item?.id ? this.fac.data : { phase: "loading" },
       folds: this.fac.folds[item?.id] ?? {},
       panel: this.fac.panel,
@@ -777,6 +868,7 @@ export default class Sheepdog extends View {
         form: this.pairForm,
         onClose: () => this.closeOverlaySelf(),
         onRefresh: (_e, cx) => overlay.loadPair(this, cx, true),
+        onPhoneAccess: (_e, cx) => overlay.turnOnPhone(this, cx),
       });
       return view.track_focus(this.overlayFocus).on_key_down((event, cx) => {
         if (event.key === "escape") {
@@ -832,7 +924,7 @@ export default class Sheepdog extends View {
       const bannerHeights = [];
       if (this.offerDock) bannerHeights.push(150);
       if (panelNotice) bannerHeights.push(120);
-      if (status.phase === "setup") bannerHeights.push(150);
+      if (status.phase === "setup") bannerHeights.push(130 + 22 * Math.ceil(String(status.detail ?? "").length / 48)); // the daemon's words wrap
       if (status.paused && status.phase !== "down") bannerHeights.push(40);
       const voiceHeight = status.phase === "ok"
         ? (controls.action ? 130 : controls.useHere || controls.hint || controls.install || voice.notice ? 88 : 58)
@@ -890,6 +982,8 @@ export default class Sheepdog extends View {
               : this.sheet && { ...this.sheet, onClose: closeSheet },
         onSetup: (_e, cx) => this.runSetup(cx),
         onNotice: (act) => (_e, cx) => (panelNotice?.seen ? this.doneNotice(panelNotice, cx, act) : this.runSetup(cx)),
+        onAddKey: (_e, cx) => this.runSetup(cx, ["--terminal"]),
+        welcome: this.welcomeProps(snapshot.app, questionCards),
         onStart: (_e, cx) => this.startDaemon(cx),
         downNote: this.downNote ?? null,
         onToggleTechnical: (_e, cx) => {
@@ -913,6 +1007,7 @@ export default class Sheepdog extends View {
         .on_size_change(onSize)
         .when(Boolean(this.panelFocus), (el) => el.track_focus(this.panelFocus).on_key_down((event, cx) => this.onKey(event, cx)));
     }
+    if (this.welcome) this.welcome.want = null; // the rail shows no card
     return railView(t, status, { onOpen: () => this.openPanel() }).on_size_change(onSize);
   }
 }
