@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { badgeText, logView, taskPage, TOAST_KEY, toastPlan } from "./task.js";
+import { badgeStep, badgeText, logView, taskPage, TOAST_KEEP, TOAST_KEY, toastPlan } from "./task.js";
 
 // The cases the phone runs too (ios/Tests/SheepdogKitTests/FactoryTaskFixtureTests.swift).
 const fixture = JSON.parse(readFileSync(new URL("../../../ios/Tests/Fixtures/factory-task.json", import.meta.url), "utf8"));
@@ -11,7 +11,7 @@ for (const c of fixture.cases) {
     const p = taskPage(c.task, c.state, Date.parse(c.now));
     const e = c.expect;
     assert.deepEqual(
-      { stage: p.stage, after: p.after, rounds: p.rounds, run: p.run, brief: p.brief, steps: p.steps.map((s) => [s.name, s.word]), last: p.last && { actor: p.last.actor, decision: p.last.decision, why: p.last.why } },
+      { stage: p.stage, after: p.after, rounds: p.rounds, run: p.run, brief: p.brief, steps: p.steps.map((s) => [s.name, s.word]), last: p.last && { actor: p.last.actor, decision: p.last.decision, why: p.last.why, at: p.last.at } },
       e,
     );
   });
@@ -22,10 +22,10 @@ function sharedStore() {
   const map = new Map();
   return { get: (k) => map.get(k), set: (k, v) => map.set(k, structuredClone(v)) };
 }
-// One tick of one copy: what it would toast, with the store it shares.
+// One tick of one copy, as main.js alerts() runs it: what it would toast, with the store it shares.
 function tick(store, app) {
-  const { toasts, seen } = toastPlan(app, store.get(TOAST_KEY));
-  store.set(TOAST_KEY, seen);
+  const { toasts, seen, save } = toastPlan(app, store.get(TOAST_KEY));
+  if (save) store.set(TOAST_KEY, seen);
   return toasts;
 }
 const ask = (id, project = "p1") => ({ id, kind: "answer_prompt", options: ["Yes", "No"], summary: `Merge ${id}?`, factory: { project } });
@@ -49,6 +49,52 @@ test("questions open before the first run are marked, not toasted; an agent's ow
   assert.deepEqual(tick(store, appWith(ask("fask-1"))), []);
   assert.deepEqual(tick(store, appWith(ask("fask-1"), { id: "q-2", kind: "answer_prompt", options: ["1"], question: "Run it?" })), []);
   assert.deepEqual(tick(store, appWith(ask("fask-1"), ask("fask-3", "gone"))).map((t) => t.title), ["A factory project asks"]);
+});
+
+test("the saved ids keep the newest 100, and an open question among them however old", () => {
+  const old = Array.from({ length: TOAST_KEEP }, (_, i) => `gone-${i}`);
+  const plan = toastPlan(appWith(ask("fask-1"), ask("fask-2")), ["fask-1", ...old]);
+  assert.deepEqual(plan.toasts.map((t) => t.id), ["fask-2"]);
+  assert.equal(plan.seen.length, TOAST_KEEP);
+  assert.ok(plan.seen.includes("fask-1") && plan.seen.includes("fask-2") && !plan.seen.includes("gone-0"));
+  assert.deepEqual(toastPlan(appWith(ask("fask-1")), plan.seen).toasts, [], "still open: no second toast");
+  assert.equal(toastPlan(appWith(ask("fask-1")), plan.seen).save, false, "nothing new: nothing written");
+});
+
+// Copies of the panel sharing one Dock badge: the docked one and the palette's.
+test("the badge: no back and forth between copies, and closing one copy does not clear it", () => {
+  const store = sharedStore();
+  const dock = []; // what reached herdr-app's setBadge
+  const copy = (self) => {
+    let shown;
+    const step = (now, opts) => {
+      const s = badgeStep({ shown, copies: store.get("copies"), self, now, ...opts });
+      if (s.copies) store.set("copies", s.copies);
+      if (s.set !== null) dock.push(`${self}:${(shown = s.set)}`);
+    };
+    return { tick: (now, count) => step(now, { count }), close: (now) => step(now, { closing: true }) };
+  };
+  const docked = copy("docked");
+  const palette = copy("palette");
+  docked.tick(0, "2");
+  palette.tick(100, "3"); // a poll ahead
+  for (let now = 250; now < 2000; now += 250) {
+    docked.tick(now, "2");
+    palette.tick(now + 100, "3");
+  }
+  docked.tick(2000, "3");
+  assert.deepEqual(dock, ["docked:2", "palette:3", "docked:3"], "each copy sets it once per change of its own count");
+  palette.close(2100);
+  assert.deepEqual(dock.slice(3), [], "the docked copy still runs");
+  docked.close(2200);
+  assert.deepEqual(dock.slice(3), ["docked:"], "the last copy clears it");
+});
+
+test("a copy a closing one took for gone sets the badge again", () => {
+  assert.deepEqual(badgeStep({ copies: { a: 0 }, self: "b", now: 5000, closing: true }), { set: "", copies: {} });
+  assert.equal(badgeStep({ count: "2", shown: "2", copies: {}, self: "a", now: 5100 }).set, "2");
+  assert.equal(badgeStep({ count: "2", shown: "2", copies: { a: 5100 }, self: "a", now: 5350 }).set, null);
+  assert.equal(badgeStep({ count: "2", shown: "2", copies: { a: 5100 }, self: "a", now: 5350 }).copies, null, "no write every tick");
 });
 
 test("the badge counts the open questions and clears at none", () => {
@@ -81,6 +127,22 @@ test("the log: newest first, a heading per day, marks and you", () => {
     "09:05 · engine · planned 8 tasks ·",
   ]);
   assert.equal(logView({ lines }, { now, forTask: true }).rows[1].task, null, "the task page leaves the task out");
+});
+
+test("the last decision says when, as the phone's page does", () => {
+  const now = new Date(2026, 10, 25, 15, 0).getTime();
+  const page = (at) => taskPage({ ref: "T1", last_actor_decision: { by: "coordinator", decision: "sent back", at } }, "running", now).last.when;
+  assert.equal(page(new Date(2026, 10, 25, 11, 5).toISOString()), "Today, 11:05");
+  assert.equal(page(new Date(2026, 10, 22, 9, 30).toISOString()), "Sunday 22 November, 09:30");
+  assert.equal(page(undefined), null);
+});
+
+test("a failed read keeps the last good log, with the error above it", () => {
+  const good = logView({ lines: [{ at: "2026-11-24T10:00:00Z", by: "engine", decision: "d" }] }, {});
+  const failed = logView(null, { error: "nothing answered", last: good });
+  assert.deepEqual(failed.rows, good.rows);
+  assert.equal(failed.error, "Can't load the log. Trying again. nothing answered");
+  assert.deepEqual(logView(null, { error: "again", last: failed }).rows, good.rows, "a second failure still keeps it");
 });
 
 test("the log's empty and error words", () => {

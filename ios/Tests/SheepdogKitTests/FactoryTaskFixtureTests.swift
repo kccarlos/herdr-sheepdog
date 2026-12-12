@@ -13,6 +13,7 @@ final class FactoryTaskFixtureTests: XCTestCase {
         var actor: String
         var decision: String
         var why: String?
+        var at: String?
     }
 
     private struct Expect: Decodable {
@@ -41,7 +42,8 @@ final class FactoryTaskFixtureTests: XCTestCase {
             XCTAssertEqual(d.runLine, expect.run, name)
             XCTAssertEqual(d.brief, expect.brief, name)
             XCTAssertEqual(d.steps.map { [$0.name, $0.stateWord] }, expect.steps, name)
-            XCTAssertEqual(d.lastDecision.map { Last(actor: $0.actorLabel, decision: $0.decision, why: $0.whyLine) }, expect.last, name)
+            XCTAssertEqual(d.lastDecision.map { Last(actor: $0.actorLabel, decision: $0.decision, why: $0.whyLine) }, expect.last.map { Last(actor: $0.actor, decision: $0.decision, why: $0.why) }, name)
+            XCTAssertEqual(d.lastDecision?.at, expect.last?.at.flatMap { RFC3339Date.date(from: $0) }, name)
         }
     }
 }

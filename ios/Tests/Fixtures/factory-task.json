@@ -1,5 +1,5 @@
 {
-  "about": "The task page's words, shared by the phone (FactoryTaskDetail, ios/Tests/SheepdogKitTests/FactoryTaskFixtureTests.swift) and the herdr-app panel (mods/sheepdog/model/task.js, task.test.mjs). A null in expect means the line is left out.",
+  "about": "The task page's words, shared by the phone (FactoryTaskDetail, ios/Tests/SheepdogKitTests/FactoryTaskFixtureTests.swift) and the herdr-app panel (mods/sheepdog/model/task.js, task.test.mjs). A null in expect means the line is left out; last.at is the decision's time, which each side words its own way.",
   "cases": [
     {
       "name": "a working task while the project runs",
@@ -87,7 +87,8 @@
         "last": {
           "actor": "coordinator",
           "decision": "sent back",
-          "why": "Why: the tag index must be case-insensitive"
+          "why": "Why: the tag index must be case-insensitive",
+          "at": "2026-11-25T11:05:00Z"
         }
       }
     },
@@ -177,12 +178,13 @@
         "last": {
           "actor": "coordinator",
           "decision": "sent back",
-          "why": "Why: the tag index must be case-insensitive"
+          "why": "Why: the tag index must be case-insensitive",
+          "at": "2026-11-25T11:05:00Z"
         }
       }
     },
     {
-      "name": "a dropped task the owner decided, one round",
+      "name": "a dropped task the owner decided, one round, the decision without a time",
       "state": "finished",
       "now": "2026-11-25T11:32:00Z",
       "task": {
@@ -205,7 +207,6 @@
         "title": "feat: export to PDF",
         "stage": "done",
         "last_actor_decision": {
-          "at": "2026-11-25T11:04:00Z",
           "by": "owner",
           "decision": "answered ask-1"
         }
@@ -229,7 +230,8 @@
         "last": {
           "actor": "you",
           "decision": "answered ask-1",
-          "why": null
+          "why": null,
+          "at": null
         }
       }
     },

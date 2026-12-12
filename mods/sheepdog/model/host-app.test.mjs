@@ -2,7 +2,7 @@
 // the daemon-down actions: `make test-panel`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { INSTALL_COMMAND, noHolderView, OPEN_COMMAND, RUNNING_COMMAND, pathExists, runningFrom, sheepdogPaths, sheepdogProgram, startDaemon } from "./host-app.js";
+import { palettePopupOf, INSTALL_COMMAND, noHolderView, OPEN_COMMAND, RUNNING_COMMAND, pathExists, runningFrom, sheepdogPaths, sheepdogProgram, startDaemon } from "./host-app.js";
 import { deriveStatus } from "./status.js";
 import { voiceControls, commandFor, createVoice, RUN_CHECK_MS } from "./voice.js";
 
@@ -183,4 +183,14 @@ test("the install places outside the home folder are found with test -e when fs/
   assert.deepEqual(await startDaemon(exec, { exists, home: "/Users/me" }), { ok: true, text: "Starting Sheepdog…" });
   assert.deepEqual(seen.at(-1), ["/opt/homebrew/bin/sheepdog", "start"]);
   assert.equal(await sheepdogProgram({ exists, exec, home: "/Users/me" }), "/opt/homebrew/bin/sheepdog");
+});
+
+// Regression: Settings, Graph and History opened from the palette's popup opened behind it.
+test("the palette's popup: its panel copy's own overlay id, never the rail's window", () => {
+  assert.equal(palettePopupOf("panel", { overlay: "sheepdog" }), "sheepdog", "herdr-app 0.1.12");
+  assert.equal(palettePopupOf("panel", { overlay: "mod-sheepdog" }), "mod-sheepdog", "herdr-app 0.1.21");
+  assert.equal(palettePopupOf("panel", { overlay: "sheepdog-window", docked: true }), null, "the rail's window stays");
+  assert.equal(palettePopupOf("menu", { overlay: "sheepdog-menu", popup: "mod-sheepdog" }), "mod-sheepdog", "a menu opened from the popup");
+  assert.equal(palettePopupOf("menu", { overlay: "sheepdog-menu" }), null);
+  assert.equal(palettePopupOf("block", {}), null, "the docked block");
 });

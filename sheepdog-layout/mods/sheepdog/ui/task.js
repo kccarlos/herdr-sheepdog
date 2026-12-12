@@ -12,9 +12,9 @@ const STEP = { done: "✓", now: "●", skipped: "–", ended: "×" };
 
 // The log's rows (model/task.js logView): day headings, then time, mark, who, task, what and why.
 export function logRows(t, v, onRoutine) {
-  if (v.error) return [small(t, v.error, t.blocked)];
-  if (v.empty) return [small(t, v.empty), ...(v.showRoutine ? [h_flex().child(button(t, "log-show", "Show them", onRoutine))] : [])];
-  return [...v.rows.map((r) => r.day
+  const error = v.error ? [small(t, v.error, t.blocked)] : [];
+  if (v.empty) return [...error, small(t, v.empty), ...(v.showRoutine ? [h_flex().child(button(t, "log-show", "Show them", onRoutine))] : [])];
+  return [...error, ...v.rows.map((r) => r.day
     ? div().pt(6).text_size(12).font_semibold().text_color(t.foreground).child(r.day)
     : h_flex().gap(8).items_start().text_size(12)
       .child(div().w(38).flex_none().text_color(t.dim).child(r.time))
@@ -43,17 +43,16 @@ export function taskView(t, f) {
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().gap(6).child(div().text_color(t.foreground).when(s.state === "now", (e) => e.font_semibold()).child(s.name)).child(small(t, s.word, t.dim)))
         .when(Boolean(s.text), (e) => e.child(small(t, s.text))))) : [small(t, "No steps recorded yet.")]))
-    .when(Boolean(p.last), (el) => el.child(card(t, "Last decision", [div().text_size(12.5).font_semibold().text_color(t.foreground).child(`${p.last.actor}: ${p.last.decision}`), ...(p.last.why ? [small(t, p.last.why, t.foreground)] : [])])))
+    .when(Boolean(p.last), (el) => el.child(card(t, "Last decision", [div().text_size(12.5).font_semibold().text_color(t.foreground).child(`${p.last.actor}: ${p.last.decision}`), ...(p.last.when ? [small(t, p.last.when, t.dim)] : []), ...(p.last.why ? [small(t, p.last.why, t.foreground)] : [])])))
     .when(Boolean(p.brief), (el) => el.child(card(t, "Brief", [div().text_size(12.5).text_color(t.foreground).child(p.brief)])))
     .child(card(t, "Log for this task", f.log ? logRows(t, f.log) : [small(t, "Loading the log…", t.dim)]));
 }
 
-// `h`: { name, view (logView or null while loading), observations, onRoutine, onClose }.
+// `h`: { name, view (logView or null while loading), observations, onRoutine }. Escape or the window's own close closes it.
 export function historyWindow(t, h) {
   const head = h_flex().w_full().px(16).h(48).gap(10).items_center().border_b(1).border_color(t.border)
     .child(div().flex_1().min_w(0).truncate().text_size(14).font_semibold().text_color(t.foreground).child(`${h.name} history`))
-    .child(button(t, "log-routine", h.observations ? "Hide routine checks" : "Show routine checks", h.onRoutine))
-    .child(button(t, "log-close", "×", h.onClose));
+    .child(button(t, "log-routine", h.observations ? "Hide routine checks" : "Show routine checks", h.onRoutine));
   return v_flex().size_full().bg(t.background).child(head)
     .child(v_flex().id("log-scroll").flex_1().min_h(0).px(16).py(8).gap(4).overflow_y_scroll()
       .children(h.view ? logRows(t, h.view, h.onRoutine) : [small(t, `Loading the ${h.name} log…`, t.dim)]));

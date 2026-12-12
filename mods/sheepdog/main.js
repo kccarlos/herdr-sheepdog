@@ -33,8 +33,9 @@ import { keyAction, leaveCommand } from "./model/keys.js";
 import { liveSuggestions } from "./model/replies.js";
 import * as overlay from "./model/overlay-actions.js";
 import { emptySettingsForm, SETTINGS_OPEN_KEY } from "./model/settings.js";
-import { badgeText, logView, taskPage, TOAST_KEY, toastPlan } from "./model/task.js";
-import { INSTALL_COMMAND, sheepdogProgram, startDaemon } from "./model/host-app.js";
+import { badgeStep, badgeText, COPIES_KEY, logView, taskPage, TOAST_KEY, toastPlan } from "./model/task.js";
+import { sameValue } from "./model/equal.js";
+import { INSTALL_COMMAND, palettePopupOf, sheepdogProgram, startDaemon } from "./model/host-app.js";
 import { later } from "./model/later.js";
 import { layoutNotice, panelUpdateNotice, showsNotice } from "./model/panel-update.js";
 import { openCommand } from "./model/setup-link.js";
@@ -54,7 +55,6 @@ import { resetOverlay } from "./ui/reset.js";
 import { settingsOverlay } from "./ui/settings.js";
 import { historyWindow } from "./ui/task.js";
 import { railView } from "./ui/rail.js";
-
 
 
 // A new empty folder for a project under the home folder: the first
@@ -80,7 +80,7 @@ export default class Sheepdog extends View {
     this.overlay = p.overlay;
     this.overlayRole = typeof p.role === "string" ? p.role : p.overlay ? "panel" : "block";
     // The palette's panel (mod.open: "sheepdog" on 0.1.12, "mod-sheepdog" on 0.1.21), not the rail's window.
-    this.palettePopup = this.overlayRole === "panel" && !p.docked ? p.overlay : p.popup || null;
+    this.palettePopup = palettePopupOf(this.overlayRole, p);
     const panelCopy = this.overlayRole === "block" || this.overlayRole === "panel";
     this.offerDock = panelCopy && needsDock({ overlay: p.overlay, docked: p.docked });
     this.dockNote = null;
@@ -117,6 +117,7 @@ export default class Sheepdog extends View {
     const http = (this.http = createHttp({ fetch, base }));
     if (panelCopy) {
       this.store = createStore({ http, conversation: true });
+      this.copyId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; // for the badge (model/task.js badgeStep)
       this.initPanel(http, cx);
       this.initLive(cx, base);
       this.initWelcome();
@@ -488,11 +489,8 @@ export default class Sheepdog extends View {
       }
     }
     this.live?.stop();
-    // The badge does not outlive the panel (the palette's may be the only copy).
-    if (this.store && typeof herdr.setBadge === "function") {
-      herdr.setBadge("");
-      setShared("sheepdog.badge", "");
-    }
+    // The badge does not outlive the last copy of the panel (model/task.js badgeStep).
+    if (this.store) this.applyBadge(badgeStep({ copies: shared(COPIES_KEY), self: this.copyId, now: Date.now(), closing: true }));
     // A held hold-to-talk must not leave the microphone open.
     this.voice?.pttUp();
     this.composer?.release();
@@ -1047,9 +1045,10 @@ export default class Sheepdog extends View {
     if (!item || !ref || this.fac.logLoading || appWindow()?.visible === false || !boardDue(this.fac.log, key, app, Date.now())) return;
     this.fac.logLoading = true;
     cx.spawn(async (acx) => {
-      const view = await this.http.log(item.id, { task: ref }).then((b) => logView(b, { forTask: true }), (e) => logView(null, { error: e.message }));
+      const last = this.fac.log?.id === key ? this.fac.log.view : null;
+      const view = await this.http.log(item.id, { task: ref }).then((b) => logView(b, { forTask: true }), (e) => logView(null, { error: e.message, last }));
       Object.assign(this.fac, { log: { id: key, view, at: Date.now(), app }, logLoading: false });
-      acx.notify();
+      if (!sameValue(view, last)) acx.notify();
     });
   }
 
@@ -1060,16 +1059,20 @@ export default class Sheepdog extends View {
     cx.timer.every(3000, (cx) => this.loadHistory(cx));
   }
 
-  loadHistory(cx) {
+  // `now` (Show routine checks) reads at once, even with a read in flight; only the newest read is shown.
+  loadHistory(cx, now = false) {
     const hw = this.hw;
+    if ((hw.loading && !now) || appWindow()?.visible === false) return;
+    const seq = (hw.seq = (hw.seq ?? 0) + 1);
     const observations = hw.observations;
-    if (hw.loading || appWindow()?.visible === false) return;
     hw.loading = true;
     cx.spawn(async (acx) => {
-      const view = await this.http.log(hw.id, { observations }).then((b) => logView(b, { observations }), (e) => (e.status === 404 ? null : logView(null, { error: e.message })));
+      const view = await this.http.log(hw.id, { observations }).then((b) => logView(b, { observations }), (e) => (e.status === 404 ? null : logView(null, { error: e.message, last: hw.view })));
+      if (seq !== hw.seq) return;
       hw.loading = false;
       if (!view) return this.closeOverlaySelf();
-      if (observations === hw.observations) hw.view = view;
+      if (sameValue(view, hw.view)) return;
+      hw.view = view;
       acx.notify();
     });
   }
@@ -1079,16 +1082,18 @@ export default class Sheepdog extends View {
   alerts() {
     const app = this.store.getState().app;
     if (!app) return;
-    const badge = badgeText(app);
-    // Shared too: a copy that closes clears the badge, and one still running sets it again.
-    if ((badge !== this.badge || badge !== shared("sheepdog.badge")) && typeof herdr.setBadge === "function") {
-      herdr.setBadge((this.badge = badge));
-      setShared("sheepdog.badge", badge);
-    }
-    const saved = shared(TOAST_KEY);
-    const { toasts, seen } = toastPlan(app, saved);
-    if (toasts.length || !Array.isArray(saved)) setShared(TOAST_KEY, seen);
+    this.applyBadge(badgeStep({ count: badgeText(app), shown: this.shownBadge, copies: shared(COPIES_KEY), self: this.copyId, now: Date.now() }));
+    // Read, plan and write with no await between (why copies cannot race: model/task.js toastPlan).
+    const { toasts, seen, save } = toastPlan(app, shared(TOAST_KEY));
+    if (save) setShared(TOAST_KEY, seen);
     for (const n of toasts) notify({ title: n.title, body: n.body, level: "warning", action: { name: "sheepdog.focus" } });
+  }
+
+  // Applies a badgeStep: setBadge is herdr-app 0.1.16 or later.
+  applyBadge({ set, copies }) {
+    if (copies) setShared(COPIES_KEY, copies);
+    if (set === null || typeof herdr.setBadge !== "function") return;
+    herdr.setBadge((this.shownBadge = set));
   }
 
   boardRows(b = this.fac.data?.board) {
@@ -1188,10 +1193,10 @@ export default class Sheepdog extends View {
     if (this.overlayRole === "history") {
       const onRoutine = (_e, cx) => {
         Object.assign(this.hw, { observations: !this.hw.observations, view: null });
-        this.loadHistory(cx);
+        this.loadHistory(cx, true);
         cx.notify();
       };
-      return historyWindow(t, { ...this.hw, onRoutine, onClose: () => this.closeOverlaySelf() }).track_focus(this.overlayFocus).on_key_down((event) => {
+      return historyWindow(t, { ...this.hw, onRoutine }).track_focus(this.overlayFocus).on_key_down((event) => {
         if (event.key === "escape") this.closeOverlaySelf();
       });
     }
