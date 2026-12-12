@@ -218,14 +218,16 @@ func (sw *Switcher) SetProvider(id, via string) error {
 		sw.mu.Unlock()
 		return errors.New("voice: switcher closed")
 	}
-	if sw.switching || sw.starting {
-		sw.mu.Unlock()
-		return errors.New("voice: a provider switch is already in progress")
-	}
+	// A bad id is the caller's mistake whatever else is running, so it
+	// is checked before the busy check (the web layer maps it to a 400).
 	p, err := sw.lookup(id)
 	if err != nil {
 		sw.mu.Unlock()
 		return err
+	}
+	if sw.switching || sw.starting {
+		sw.mu.Unlock()
+		return errors.New("voice: a provider switch is already in progress")
 	}
 	from := sw.current
 	if id == from {
