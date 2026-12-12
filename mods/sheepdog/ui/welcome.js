@@ -7,7 +7,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { SETUP_MESSAGE } from "../model/welcome.js";
-import { button } from "./widgets.js";
+import { button, stopDrag } from "./widgets.js";
 
 const title = (t, text) => div().text_size(13.5).font_semibold().text_color(t.foreground).child(text);
 const text = (t, words) => div().text_size(12.5).text_color(t.muted).child(words);
@@ -30,7 +30,7 @@ export function newProjectCard(t, w) {
       h_flex().gap(8).items_center().flex_wrap()
         .child(button(t, "welcome-setup", "Set up with an agent", w.onSetUp, true))
         .child(div().text_size(11.5).text_color(t.dim).child(`opens ${w.choice.name}`))
-        .when(Boolean(w.next), (el) => el.child(div().id("welcome-change").text_size(11.5).text_color(t.accent).cursor_pointer().on_click(w.onChange).child("change"))),
+        .when(Boolean(w.next), (el) => el.child(div().id("welcome-change").text_size(11.5).text_color(t.accent).cursor_pointer().on_mouse_down("left", stopDrag).on_click(w.onChange).child("change"))),
       ...(w.note ? [div().text_size(12).text_color(t.blocked).child(w.note)] : []));
   }
   if (!w.install.length) return card(t, "welcome-build", "Build something", "Looking for the coding agents on this Mac…");
@@ -58,5 +58,6 @@ export function welcomeView(t, w) {
     .child(card(t, "welcome-talk", "Talk to your agents", "Ask what is going on and say what to do. Needs a key from a voice service.", h_flex().child(button(t, "welcome-key", "Add a key", w.onKey))))
     .child(card(t, "welcome-phone", "Use your iPhone", "Follow your agents and answer them when you are away.", h_flex().child(button(t, "welcome-pair", "Show a code", w.onPair))))
     .when(w.appMissing, (el) =>
-      el.child(card(t, "welcome-app", "Answer on this Mac", "The small Sheepdog app takes your answers when the factory asks, and gives your voice a microphone.", h_flex().child(button(t, "welcome-app-get", "Get Sheepdog.app", w.onGetApp)))));
+      el.child(card(t, "welcome-app", "Answer on this Mac", "The small Sheepdog app takes your answers when the factory asks, and gives your voice a microphone.", h_flex().child(button(t, "welcome-app-get", "Get Sheepdog.app", w.onGetApp)))))
+    .child(div().text_size(11.5).text_color(t.dim).child("Nothing here is needed to use herdr-app. Agents you start yourself appear on the left."));
 }

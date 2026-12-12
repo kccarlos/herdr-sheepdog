@@ -631,6 +631,7 @@ export default class Sheepdog extends View {
       setShared(SETTING_UP_KEY, { cli: choice.cli, name: choice.name, before: all.map((s) => s.id), projects: this.store.getState().app?.factory?.length ?? 0, at: Date.now() });
       run("space.new", spaceArgs(choice, { cwd: focus?.cwd, local: Boolean(space) && space.machine == null }));
       this.welcome.note = null;
+      this.tab = "factory"; // where "… is setting it up" shows (board HerdrAppNewProject)
     } catch {
       setShared(SETTING_UP_KEY, null);
       this.welcome.note = `herdr-app could not open ${choice.name}. Start it in a new space yourself and send it the message below.`;
@@ -640,7 +641,7 @@ export default class Sheepdog extends View {
 
   welcomeProps(app, questionCards) {
     const w = this.welcome;
-    if (!w || questionCards.length > 0 || !showWelcome(app, w.phones)) return null;
+    if (!w || questionCards.length > 0 || !showWelcome(app, w.phones) || shared(SETTING_UP_KEY)?.space) return null;
     return this.setupProps();
   }
 

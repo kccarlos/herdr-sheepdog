@@ -128,7 +128,8 @@ confirm. After a "no" to the shortcut, setup does not ask again until the panel 
 right.
 
 When the panel is shown, setup ends with "Done. The rest is in the panel." and
-opens no browser. If the switch to the layout failed (herdr-app closed), it says
+opens no browser; it prints the setup page's address for phone access and start
+at login. If the switch to the layout failed (herdr-app closed), it says
 to open herdr-app and run setup again. Over SSH, without herdr-app, or when you
 say no to the panel or the layout, it ends on the setup page as before.
 
@@ -143,8 +144,8 @@ Welcome:
   (Claude Code, Codex or Antigravity CLI, as the daemon finds them installed;
   with more than one, **change** picks another). The agent gets one message:
   run `sheepdog factory --skill`, ask which folder and what to build. While that
-  space is open and no project has appeared, the card says "Claude Code is
-  setting it up" with **Show it**. If the agent asked you to sign in first, send
+  space is open and no project has appeared, the panel's Factory tab says
+  "Claude Code is setting it up" with **Show it** and what happens next. If the agent asked you to sign in first, send
   it the message the card shows. With no agent installed the card lists the three
   with **How to install**, and notices one within about two minutes.
 - **Talk to your agents:** **Add a key** runs `sheepdog setup --terminal` in a

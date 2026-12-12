@@ -1113,7 +1113,7 @@ func TestFinishSetupPanelOpensNoBrowser(t *testing.T) {
 	} {
 		opened = nil
 		var out, errb bytes.Buffer
-		if code := finishSetup(tc.shown, "http://127.0.0.1:7777/setup", false, &out, &errb); code != 0 || !strings.Contains(out.String(), tc.want) {
+		if code := finishSetup(tc.shown, "http://127.0.0.1:7777/setup", false, &out, &errb); code != 0 || !strings.Contains(out.String(), tc.want) || !strings.Contains(out.String(), "127.0.0.1:7777/setup") {
 			t.Errorf("%q: exit %d\n%s", tc.shown, code, out.String())
 		}
 		if browser := len(opened) == 1; browser != (tc.shown == "") {

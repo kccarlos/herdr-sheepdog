@@ -126,9 +126,12 @@ func finishSetup(shown, url string, noOpen bool, stdout, stderr io.Writer) int {
 	switch shown {
 	case "panel":
 		fprintln(stdout, "\nDone. The rest is in the panel.")
-		return 0
 	case "failed":
 		fprintln(stdout, "\nThe rest is in the Sheepdog panel. If herdr-app is closed, open it and run sheepdog setup again.")
+	}
+	if shown != "" {
+		// Phone access and start at login are still only on the page.
+		fprintf(stdout, "Phone access and start at login are on the setup page: %s\n", url)
 		return 0
 	}
 	fprintln(stdout, "")

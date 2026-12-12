@@ -43,13 +43,17 @@ function projectCard(t, item, onOpen) {
 // `setup`: Welcome's new-project facts and actions (ui/welcome.js), or null.
 function projectList(t, items, setup) {
   if (!items.length) {
+    // Boards HerdrAppNewProject and HerdrAppStates: the agent setting it up and what comes next.
+    const next = ["The project shows up here.", "Press it. Its coordinator takes over and says what it understood.", "It asks to start. Nothing is built before that."];
     return v_flex().gap(8)
-      .child(div().text_size(14).font_semibold().text_color(t.foreground).child("No factory projects yet"))
-      .child(small(t, "A factory project plans, writes, reviews and merges work toward one goal in a folder."))
+      .child(div().text_size(14).font_semibold().text_color(t.foreground).child(setup ? "New project" : "No factory projects yet"))
+      .when(!setup?.settingUp, (el) => el.child(small(t, "A factory project plans, writes, reviews and merges work toward one goal in a folder.")))
       .when(Boolean(setup), (el) => el.child(newProjectCard(t, setup)))
-      .child(small(t, "Or run this in the project's folder:"))
-      .child(command(t, 'sheepdog factory start . --goal "What you want built"'))
-      .child(small(t, "It shows up here by itself.", t.dim));
+      .when(Boolean(setup?.settingUp), (el) => el.child(small(t, "What happens next", t.dim)).children(next.map((s, i) => small(t, `${i + 1}  ${s}`))))
+      .when(!setup?.settingUp, (el) => el
+        .child(small(t, setup ? "Or run this in the project's folder:" : "To start one, run this in the project's folder:"))
+        .child(command(t, 'sheepdog factory start . --goal "What you want built"'))
+        .child(small(t, "It shows up here by itself.", t.dim)));
   }
   return v_flex().gap(8)
     .child(h_flex().items_center()
