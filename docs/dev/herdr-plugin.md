@@ -42,7 +42,7 @@ A popup closes when its command exits, so
 
 - **Build** (`herdr plugin install` only; `herdr plugin link` skips it, so
   run `sh scripts/plugin-fetch.sh` yourself when developing): downloads
-  `sheepdog_<tag>_<os>_<arch>.tar.gz` (darwin arm64, linux amd64) and
+  `sheepdog_<tag>_<os>_<arch>.tar.gz` (darwin arm64, linux amd64, linux arm64) and
   `checksums.txt` from the latest GitHub release and checks the sha256.
   A mismatch is an error. With no release for your machine and `go` on
   PATH it runs `go build`; with neither it stops and says so. The binary

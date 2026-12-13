@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Builds both binaries and creates the GitHub Release. Self-hosted Cloud
+  # Builds the binaries and creates the GitHub Release. Self-hosted Cloud
   # Run runner by default; CI_RUNNER=ubuntu-latest switches back
   # (infra/ci-runners). Tag pushes only: a dispatch must not rebuild and
   # overwrite the signed assets.
@@ -41,28 +41,9 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      # darwin/arm64, linux/amd64 and linux/arm64 tarballs and checksums.txt.
       - name: Build release binaries
-        env:
-          CGO_ENABLED: "0"
-        run: |
-          set -euo pipefail
-          VERSION="${GITHUB_REF_NAME}"
-          COMMIT="$(git rev-parse --short HEAD)"
-          DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          LDFLAGS="-X 'main.version=${VERSION}' -X 'main.commit=${COMMIT}' -X 'main.date=${DATE}'"
-
-          mkdir -p dist release
-
-          declare -A TARGETS=( [darwin]=arm64 [linux]=amd64 )
-          for goos in "${!TARGETS[@]}"; do
-            goarch="${TARGETS[$goos]}"
-            out="dist/sheepdog"
-            GOOS="$goos" GOARCH="$goarch" go build -ldflags "$LDFLAGS" -o "$out" ./cmd/sheepdog
-            tar -C dist -czf "release/sheepdog_${VERSION}_${goos}_${goarch}.tar.gz" sheepdog
-            rm -f "$out"
-          done
-
-          (cd release && sha256sum -- *.tar.gz > checksums.txt)
+        run: scripts/release-build.sh "${GITHUB_REF_NAME}" release
 
       - name: Generate release notes
         run: |
@@ -225,6 +206,11 @@ jobs:
           gh release download "$TAG" -R "$RELEASE_REPO" -D "$d" -p "$asset" -p checksums.txt
           (cd "$d" && shasum -a 256 -c checksums.txt --ignore-missing)
           grep -q "_linux_amd64.tar.gz" "$d/checksums.txt" || { echo "::error::checksums.txt lost the linux line"; exit 1; }
+          # Releases since linux/arm64 have its tarball: signing must keep that line too.
+          assets="$(gh release view "$TAG" -R "$RELEASE_REPO" --json assets -q '.assets[].name')"
+          if grep -q '_linux_arm64.tar.gz$' <<<"$assets"; then
+            grep -q "_linux_arm64.tar.gz" "$d/checksums.txt" || { echo "::error::checksums.txt lost the linux_arm64 line"; exit 1; }
+          fi
           tar -xzf "$d/$asset" -C "$d/bin"
           codesign --verify --strict --verbose=2 "$d/bin/sheepdog"
           codesign --display --verbose=2 "$d/bin/sheepdog" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier|Timestamp|CodeDirectory)'

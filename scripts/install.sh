@@ -1,6 +1,6 @@
 #!/bin/sh
-# Installs the released sheepdog binary for Apple silicon macOS or x86-64
-# Linux. The default is the latest release and ~/.local/bin.
+# Installs the released sheepdog binary for Apple silicon macOS or Linux
+# on x86-64 or ARM64. The default is the latest release and ~/.local/bin.
 #
 #   curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh | sh
 #
@@ -28,6 +28,7 @@ Darwin)
 Linux)
 	case "$arch" in
 	x86_64 | amd64) target=linux_amd64 ;;
+	aarch64 | arm64) target=linux_arm64 ;;
 	*) die "No release build for $os $arch; build from source: $quickstart" ;;
 	esac
 	;;
@@ -127,7 +128,7 @@ f ~ /^sheepdog_/ && substr(f, length(f) - length(t) + 1) == t {
 	print f
 	exit
 }' "$tmp/checksums.txt")
-[ -n "$asset" ] || die "the release has no $target asset"
+[ -n "$asset" ] || die "the release has no $target asset; build from source: $quickstart"
 want=$(awk -v a="$asset" '{
 	f = $2
 	sub(/^\*/, "", f)

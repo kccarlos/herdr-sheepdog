@@ -70,6 +70,9 @@ jobs:
       # release, symlink/Homebrew safety, PATH hint and setup prompt.
       - if: needs.changes.outputs.code == 'true'
         run: sh scripts/install_test.sh
+      # The release build: one tarball per target and checksums.txt.
+      - if: needs.changes.outputs.code == 'true'
+        run: sh scripts/release-build_test.sh
       # The Homebrew formula render and the tap commit (scratch repo, no push).
       - if: needs.changes.outputs.code == 'true'
         run: bash packaging/homebrew/tap-update_test.sh
@@ -145,6 +148,8 @@ jobs:
             goarch: arm64
           - goos: linux
             goarch: amd64
+          - goos: linux
+            goarch: arm64
     steps:
       - if: needs.changes.outputs.code == 'true'
         uses: actions/checkout@v7

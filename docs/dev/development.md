@@ -91,7 +91,7 @@ make test-panel    # only the herdr-app panel's tests, mods/sheepdog (`herdr-app
 make vet lint
 make eval          # offline eval sets (no network)
 make eval-live     # the small eval sets against the real model (burns quota)
-make cross         # dist/sheepdog-darwin-arm64, dist/sheepdog-linux-amd64
+make cross         # dist/sheepdog-darwin-arm64, dist/sheepdog-linux-amd64, dist/sheepdog-linux-arm64
 make install       # copy bin/sheepdog to ~/.local/bin/
 make changelog     # regenerate CHANGELOG.md
 make release-sign TAG=v0.1.0   # local fallback: sign and notarize a release's darwin binary (signing.md)

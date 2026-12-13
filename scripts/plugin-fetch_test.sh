@@ -24,16 +24,17 @@ root=$work/root
 mkdir -p "$root/scripts" "$work/rel" "$work/pkg"
 cp "$here/plugin-fetch.sh" "$root/scripts/"
 
-# Fake release: the tarballs of the two targets, and checksums.txt.
+# Fake release: the tarballs of the three targets, and checksums.txt.
 printf '#!/bin/sh\necho "sheepdog fake v9.9.9"\n' >"$work/pkg/sheepdog"
 chmod 755 "$work/pkg/sheepdog"
-tar -C "$work/pkg" -czf "$work/rel/sheepdog_v9.9.9_linux_amd64.tar.gz" sheepdog
-tar -C "$work/pkg" -czf "$work/rel/sheepdog_v9.9.9_darwin_arm64.tar.gz" sheepdog
+for target in linux_amd64 linux_arm64 darwin_arm64; do
+	tar -C "$work/pkg" -czf "$work/rel/sheepdog_v9.9.9_$target.tar.gz" sheepdog
+done
 (cd "$work/rel" && for f in *.tar.gz; do sum "$f"; done >checksums.txt)
 
 # 1. good release. Needs a target this script knows; skip elsewhere.
 case "$(uname -s)_$(uname -m)" in
-Darwin_arm64 | Linux_x86_64 | Linux_amd64)
+Darwin_arm64 | Linux_x86_64 | Linux_amd64 | Linux_aarch64 | Linux_arm64)
 	out=$(SHEEPDOG_RELEASE_URL="file://$work/rel" sh "$root/scripts/plugin-fetch.sh" 2>&1) && rc=0 || rc=$?
 	check "release installs" "$rc"
 	[ -x "$root/bin/sheepdog" ] && [ "$("$root/bin/sheepdog")" = "sheepdog fake v9.9.9" ]
@@ -62,8 +63,7 @@ Darwin_arm64 | Linux_x86_64 | Linux_amd64)
 
 	# 2. tampered tarball: must fail and must not touch bin/.
 	rm -rf "${root:?}/bin"
-	printf 'x' >>"$work/rel/sheepdog_v9.9.9_linux_amd64.tar.gz"
-	printf 'x' >>"$work/rel/sheepdog_v9.9.9_darwin_arm64.tar.gz"
+	for f in "$work/rel"/*.tar.gz; do printf 'x' >>"$f"; done
 	SHEEPDOG_RELEASE_URL="file://$work/rel" sh "$root/scripts/plugin-fetch.sh" >"$work/out" 2>&1 && rc=1 || rc=0
 	check "bad checksum fails" "$rc"
 	grep -q "does not match checksums.txt" "$work/out"
@@ -73,6 +73,27 @@ Darwin_arm64 | Linux_x86_64 | Linux_amd64)
 	;;
 *) echo "skip release cases on $(uname -s) $(uname -m)" ;;
 esac
+
+# 1b. Linux on ARM downloads the linux_arm64 build, on any host: a fake
+# uname says aarch64, the release holds only that tarball, and go is not
+# on PATH, so a fallback build cannot pass for it.
+arm=$work/arm
+mkdir -p "$arm/path" "$arm/rel"
+for t in sh curl mktemp rm awk tar gzip cp chmod mkdir ln dirname cat sha256sum shasum; do
+	p=$(command -v "$t" 2>/dev/null || true)
+	[ -z "$p" ] || ln -s "$p" "$arm/path/$t"
+done
+# shellcheck disable=SC2016 # $1 belongs to the fake uname.
+printf '#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo aarch64 ;; esac\n' >"$arm/path/uname"
+chmod 755 "$arm/path/uname"
+tar -C "$work/pkg" -czf "$arm/rel/sheepdog_v9.9.9_linux_arm64.tar.gz" sheepdog
+(cd "$arm/rel" && for f in *.tar.gz; do sum "$f"; done >checksums.txt)
+rm -rf "${root:?}/bin"
+PATH=$arm/path SHEEPDOG_LINK_DIR=$arm/link SHEEPDOG_RELEASE_URL="file://$arm/rel" \
+	sh "$root/scripts/plugin-fetch.sh" >"$work/out" 2>&1 && rc=0 || rc=$?
+check "Linux aarch64 fetch succeeds" "$rc"
+grep -q "installed sheepdog_v9.9.9_linux_arm64.tar.gz (sha256 verified)" "$work/out" && rc=0 || rc=1
+check "Linux aarch64 installs the linux_arm64 build" "$rc"
 
 # 3. no release at all, no go on PATH: clear message. (curl and the
 # coreutils stay reachable through a PATH of symlinks.)
