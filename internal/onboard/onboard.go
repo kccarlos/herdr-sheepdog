@@ -26,6 +26,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/fsaccess"
+	"github.com/kccarlos/herdr-sheepdog/internal/pair"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
 )
@@ -64,16 +65,15 @@ type Result struct {
 	// CausedBy names the failed check that explains this one: fixing that
 	// one fixes this one too.
 	CausedBy string
+	// keyBad marks a key that is missing or was rejected (keyFix), the
+	// only key failures that explain another check.
+	keyBad bool
 }
 
 // Line renders the result as one line: status, name, detail, fix.
 func (r Result) Line() string {
 	s := fmt.Sprintf("%-4s  %-18s %s", r.Status, r.Name, r.Detail)
-	switch {
-	case r.Status == OK:
-	case r.CausedBy != "":
-		s += " — fix: fix " + r.CausedBy + " first"
-	case r.Fix != "":
+	if r.Fix != "" && r.Status != OK {
 		s += " — fix: " + r.Fix
 	}
 	return s
@@ -82,6 +82,7 @@ func (r Result) Line() string {
 // keyFix is the fix of a missing or rejected key: where to get one and
 // the command that checks and saves it, never a hand edit of the file.
 func keyFix(r Result, keyVar, consoleURL string) Result {
+	r.keyBad = true
 	r.Fix = fmt.Sprintf("get a key at %s, then run sheepdog setup: it checks the key and saves it as %s", consoleURL, keyVar)
 	return r
 }
@@ -537,7 +538,7 @@ func RemoteDevices(dataDir string) int {
 	}
 	n := 0
 	for _, d := range list {
-		if (len(d.Revoked) == 0 || string(d.Revoked) == "null") && (d.LastNetwork == "tailscale" || d.LastNetwork == "lan") {
+		if (len(d.Revoked) == 0 || string(d.Revoked) == "null") && (d.LastNetwork == pair.KindTailscale || d.LastNetwork == pair.KindLAN) {
 			n++
 		}
 	}
