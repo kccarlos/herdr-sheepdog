@@ -78,7 +78,7 @@ A factory project needs a GitHub repository with CI (a workflow that runs tests 
 **You need:**
 
 - [herdr-tui](https://github.com/herdrdev/herdr), or herdr-core (`hc`) and optionally herdr-app ([how to install them](docs/quick-start.md#herdr-app-on-herdr-core))
-- macOS (Apple silicon) or Linux (x86-64); Windows is not supported
+- macOS (Apple silicon) or Linux (x86-64 or ARM64); Windows is not supported
 - a microphone, in a browser, the iPhone app, or Sheepdog.app
 - one free Gemini key from <https://aistudio.google.com/apikey>, or [another model](docs/models.md)
 

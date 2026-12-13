@@ -10,7 +10,8 @@ signed and verified; an app failure does not hold back the daemon formula:
 from the formula's because both live in one tap.
 
 - `sheepdog.rb.tmpl`: the formula, with placeholders for the tag and the two
-  sha256 sums (darwin/arm64, linux/amd64; the targets release.yml builds).
+  sha256 sums (darwin/arm64, linux/amd64, linux/arm64; the targets release.yml builds). A
+  release without a linux_arm64 tarball renders without the Linux ARM block..
   Homebrew reads the version from the URL.
 - `sheepdog-app.rb.tmpl`: the cask (`app "Sheepdog.app"`, macOS 14 or newer,
   arm64, `uninstall quit:` so an upgrade quits and reopens the running app,

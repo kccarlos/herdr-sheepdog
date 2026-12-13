@@ -1,6 +1,6 @@
 #!/bin/sh
-# Installs the released sheepdog binary for Apple silicon macOS or x86-64
-# Linux. The default is the latest release and ~/.local/bin.
+# Installs the released sheepdog binary for Apple silicon macOS or Linux
+# on x86-64 or ARM64. The default is the latest release and ~/.local/bin.
 #
 #   curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh | sh
 #
@@ -28,6 +28,7 @@ Darwin)
 Linux)
 	case "$arch" in
 	x86_64 | amd64) target=linux_amd64 ;;
+	aarch64 | arm64) target=linux_arm64 ;;
 	*) die "No release build for $os $arch; build from source: $quickstart" ;;
 	esac
 	;;

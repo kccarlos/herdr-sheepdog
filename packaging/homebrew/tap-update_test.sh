@@ -24,6 +24,16 @@ check "render fills the tag" grep -q 'download/v9.9.9/sheepdog_v9.9.9_darwin_arm
 check "render leaves no placeholder" bash -c "! grep -q @ '$work/sheepdog.rb'"
 check "caveats say sheepdog setup" grep -q 'sheepdog setup ' "$work/sheepdog.rb"
 if command -v ruby >/dev/null; then check "formula is valid ruby" ruby -c "$work/sheepdog.rb"; fi
+# A release before linux/arm64: the formula offers no Linux ARM build.
+check "no Linux ARM block without its sum" bash -c "! grep -q 'on_arm do' <(sed -n '/on_linux do/,\$p' '$work/sheepdog.rb')"
+# With a linux_arm64 line: an on_arm block under on_linux with its sum.
+r=7c1e0b6a5d4f3e2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a
+{ cat "$work/checksums.txt"; printf '%s  sheepdog_v9.9.9_linux_arm64.tar.gz\n' "$r"; } > "$work/arm.txt"
+CHECKSUMS_FILE="$work/arm.txt" "$here/render.sh" v9.9.9 > "$work/arm.rb"
+check "render fills the linux arm64 sum" grep -q "sha256 \"$r\"" "$work/arm.rb"
+check "linux arm64 sits in on_linux's on_arm" bash -c "sed -n '/on_linux do/,\$p' '$work/arm.rb' | grep -A1 'on_arm do' | grep -q 'download/v9.9.9/sheepdog_v9.9.9_linux_arm64.tar.gz'"
+check "arm render leaves no placeholder" bash -c "! grep -q @ '$work/arm.rb'"
+if command -v ruby >/dev/null; then check "arm formula is valid ruby" ruby -c "$work/arm.rb"; fi
 printf 'sheepdog_v9.9.9_linux_amd64.tar.gz\n' > "$work/bad.txt"
 check "render fails without a darwin sum" bash -c "! CHECKSUMS_FILE='$work/bad.txt' '$here/render.sh' v9.9.9"
 

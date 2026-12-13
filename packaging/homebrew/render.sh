@@ -44,7 +44,13 @@ fi
 
 darwin="$(sum_for "sheepdog_${tag}_darwin_arm64.tar.gz")"
 linux="$(sum_for "sheepdog_${tag}_linux_amd64.tar.gz")"
+# Releases before linux/arm64 have no such tarball: drop on_linux's on_arm.
+if grep -q "_linux_arm64.tar.gz$" <<<"$sums"; then
+  arm_block=(-e "s/@SHA256_LINUX_ARM64@/$(sum_for "sheepdog_${tag}_linux_arm64.tar.gz")/g")
+else
+  arm_block=(-e '/^  on_linux do$/,/^  end$/{' -e '/^    on_arm do$/,/^    end$/d' -e '}')
+fi
 
 sed -e "s/@TAG@/${tag}/g" \
     -e "s/@SHA256_DARWIN_ARM64@/${darwin}/g" -e "s/@SHA256_LINUX_AMD64@/${linux}/g" \
-    "$here/sheepdog.rb.tmpl"
+    "${arm_block[@]}" "$here/sheepdog.rb.tmpl"

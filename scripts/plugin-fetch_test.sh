@@ -83,6 +83,7 @@ for t in sh curl mktemp rm awk tar gzip cp chmod mkdir ln dirname cat sha256sum 
 	p=$(command -v "$t" 2>/dev/null || true)
 	[ -z "$p" ] || ln -s "$p" "$arm/path/$t"
 done
+# shellcheck disable=SC2016 # $1 belongs to the fake uname.
 printf '#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo aarch64 ;; esac\n' >"$arm/path/uname"
 chmod 755 "$arm/path/uname"
 tar -C "$work/pkg" -czf "$arm/rel/sheepdog_v9.9.9_linux_arm64.tar.gz" sheepdog

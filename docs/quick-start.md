@@ -8,7 +8,7 @@
 | [herdr-app (Mac) on herdr-core](#herdr-app-on-herdr-core) | the one-line installer | `sheepdog setup` (installs the panel and switches to the Sheepdog layout), then Sheepdog.app |
 | [herdr-core without herdr-app, or a Linux server](#herdr-core-without-herdr-app-or-on-a-linux-server) | the one-line installer | `sheepdog setup` (over SSH: `sheepdog setup --terminal`) |
 
-You need macOS on Apple silicon or Linux on x86-64, a microphone in a
+You need macOS on Apple silicon or Linux on x86-64 or ARM64, a microphone in a
 browser, the iPhone app or Sheepdog.app, and one free Gemini API key ([other
 model choices](models.md)). Windows is not supported.
 
@@ -99,8 +99,8 @@ On a Linux server over SSH, run `sheepdog setup --terminal` instead. Talk from
 a browser through the SSH tunnel described in
 [Over SSH, with no browser](#over-ssh-with-no-browser).
 
-The installer supports Apple silicon macOS and x86-64 Linux. It offers to run
-`sheepdog setup` when a terminal is available; otherwise it prints the next
+The installer supports Apple silicon macOS and Linux on x86-64 or ARM64. It
+offers to run `sheepdog setup` when a terminal is available; otherwise it prints the next
 step. Run again over a set-up install, it upgrades without asking and
 restarts a running daemon. For another platform, [build from source](#other-ways-to-install).
 
@@ -298,14 +298,14 @@ moves on without it.
 
 The installer above is the supported path. The daemon is also a plain binary:
 
-- **Homebrew:** `brew install kccarlos/tap/sheepdog` (macOS and Linux;
-  the macOS binary is signed and notarized). `brew upgrade sheepdog` updates it.
+- **Homebrew:** `brew install kccarlos/tap/sheepdog` (Apple silicon macOS
+  and Linux on x86-64 or ARM64; the macOS binary is signed and notarized). `brew upgrade sheepdog` updates it.
 - **From source** (Go, see `go.mod`): `git clone https://github.com/kccarlos/herdr-sheepdog.git`,
   then `make install` builds it and copies it to `~/.local/bin/`.
 - **Release download:** each GitHub release carries
-  `sheepdog_<tag>_darwin_arm64.tar.gz` and `sheepdog_<tag>_linux_amd64.tar.gz`
-  with `checksums.txt`. Check the sha256, unpack, and put `sheepdog` on your
-  PATH. The macOS binary is signed and notarized.
+  `sheepdog_<tag>_darwin_arm64.tar.gz`, `sheepdog_<tag>_linux_amd64.tar.gz` and
+  `sheepdog_<tag>_linux_arm64.tar.gz` with `checksums.txt`. Check the sha256,
+  unpack, and put `sheepdog` on your PATH. The macOS binary is signed and notarized.
 - **Sheepdog.app (Mac only):** the menu-bar app that holds the microphone,
   `brew install --cask kccarlos/tap/sheepdog-app` (signed, notarized, arm64,
   macOS 14 or newer). It talks to the daemon above, so install that too.
