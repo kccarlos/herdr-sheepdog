@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -185,6 +186,7 @@ func TestSetupNoDisplayUsesTheTerminal(t *testing.T) {
 	orig := hasDisplay
 	hasDisplay = func() bool { return false }
 	defer func() { hasDisplay = orig }()
+	t.Setenv("SHEEPDOG_WEB_PORT", strconv.Itoa(freePort(t))) // the new config's port: no daemon on this machine is asked
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.toml")
 	var out, errb strings.Builder

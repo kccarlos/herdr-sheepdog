@@ -553,7 +553,7 @@ func TestLinkCauses(t *testing.T) {
 				t.Errorf("%s: the page's fix is %q", tc.name, fix)
 			}
 			// The command and the person come from the cause.
-			if got.Command != "sheepdog setup" || !got.Person {
+			if got.Command != "sheepdog keys set gemini" || !got.Person {
 				t.Errorf("%s: command %q person %v", tc.name, got.Command, got.Person)
 			}
 		}
@@ -590,8 +590,9 @@ func TestJSONContract(t *testing.T) {
 		{"herdr-tui not installed", pathed(noHerdr, func() Result { return checkOldHerdr(dead) }), "fail", "", true},
 		{"herdr-tui installed, not running", pathed(withHerdr, func() Result { return checkOldHerdr(dead) }), "fail", "", true},
 		{"phones cannot reach a loopback daemon", CheckBind(config.Web{Bind: "127.0.0.1"}, 1), "warn", "sheepdog setup", true},
-		{"orchestrator without its key", checkOrchestrator(noDeepSeek), "fail", "sheepdog setup", true},
+		{"orchestrator without its key", checkOrchestrator(noDeepSeek), "fail", "sheepdog keys set deepseek", true},
 		{"unused provider without a key", unusedKey, "skip", "", false},
+		{"a key keys set does not know", keyFix(Result{Name: "k", Status: Fail}, "MY_API_KEY", "https://example.invalid"), "fail", "sheepdog setup", true},
 		{"ok", Result{Name: "config", Status: OK, Fix: "x", Command: "y", Person: true}, "ok", "", false},
 	} {
 		c := Report([]Result{tc.r}).Checks[0]

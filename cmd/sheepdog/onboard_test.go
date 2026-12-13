@@ -268,7 +268,7 @@ func TestDoctorNamesTheCause(t *testing.T) {
 		t.Errorf("code = %d", code)
 	}
 	s := out.String()
-	if !strings.Contains(s, "rejected the key") || !strings.Contains(s, "then run sheepdog setup") || strings.Contains(s, "put a valid key in") || strings.Contains(s, "AIza-wrong") {
+	if !strings.Contains(s, "rejected the key") || !strings.Contains(s, "then run sheepdog keys set gemini") || strings.Contains(s, "put a valid key in") || strings.Contains(s, "AIza-wrong") {
 		t.Errorf("gemini key line:\n%s", s)
 	}
 	// Doctor links the voice line to the key (the cases: TestLinkCauses).
@@ -308,8 +308,8 @@ func TestDoctorJSON(t *testing.T) {
 		status, command, cause string
 		person                 bool
 	}
-	keyFail := want{"fail", "sheepdog setup", "", true}
-	causedByKey := want{"fail", "sheepdog setup", "gemini key", true}
+	keyFail := want{"fail", "sheepdog keys set gemini", "", true}
+	causedByKey := want{"fail", "sheepdog keys set gemini", "gemini key", true}
 	for _, tc := range []struct {
 		name, cfg, env string
 		want           map[string]want

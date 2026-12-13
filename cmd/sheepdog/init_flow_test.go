@@ -525,7 +525,7 @@ func TestFlowMissingKeyNamesACommand(t *testing.T) {
 	fakeFlowAPI(t)
 	noOnboardKeys(t)
 	r := runFlow(t, "", "--non-interactive", "--orchestrator", "deepseek")
-	if r.code == 0 || !strings.Contains(r.out, "fix: run sheepdog setup") {
+	if r.code == 0 || !strings.Contains(r.out, "fix: the person runs sheepdog keys set gemini") {
 		t.Errorf("code %d\n%s", r.code, r.out)
 	}
 }

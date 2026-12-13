@@ -90,9 +90,11 @@ func (r Result) Line() string {
 // keyFix is the fix of a missing or rejected key: where to get one and
 // the command that checks and saves it, never a hand edit of the file.
 func keyFix(r Result, keyVar, consoleURL string) Result {
-	r.Command, r.Person = "sheepdog setup", true
-	r.keyBad = true
-	r.Fix = fmt.Sprintf("get a key at %s, then run sheepdog setup: it checks the key and saves it as %s", consoleURL, keyVar)
+	r.Command, r.Person, r.keyBad = KeysSetCommand(keyVar), true, true
+	if r.Command == "" {
+		r.Command = "sheepdog setup"
+	}
+	r.Fix = fmt.Sprintf("get a key at %s, then run %s: it checks the key and saves it as %s", consoleURL, r.Command, keyVar)
 	return r
 }
 
