@@ -205,6 +205,9 @@ func checkStartCLIs(ctx context.Context, o DoctorOptions, r startRepo, inHC bool
 	return out
 }
 
+// cliLogin is the command that signs the owner in to each agent CLI.
+var cliLogin = map[string]string{"claude": "claude auth login", world.CodexCLI: "codex login", world.AgyCLI: "agy"}
+
 func cliAuthFix(cli string, installed bool) string {
 	p := map[string][2]string{"claude": {"Claude Code", "run: claude auth login"}, world.CodexCLI: {"Codex CLI", "run: codex login"}, world.AgyCLI: {"Antigravity CLI (agy)", "run agy without arguments and sign in"}}[cli]
 	return map[bool]string{true: p[1], false: "install " + p[0] + ", then " + p[1]}[installed]
@@ -215,11 +218,11 @@ func checkStartAgy(ctx context.Context, o DoctorOptions) onboard.Result {
 	c := o.run(ctx, o.TempDir, world.AgyCLI, "models")
 	switch {
 	case c.Exit == 127 || errors.Is(c.Err, exec.ErrNotFound):
-		return resFail(name, "agy is not installed", cliAuthFix(world.AgyCLI, false))
+		return withCommand(resFail(name, "agy is not installed", cliAuthFix(world.AgyCLI, false)), "", true)
 	case cmdOK(c) && len(parseAgyModels(c.Stdout)) > 0:
 		return resOK(name, "agy is signed in")
 	case agySignedOut(c):
-		return resFail(name, "agy is not signed in", cliAuthFix(world.AgyCLI, true))
+		return withCommand(resFail(name, "agy is not signed in", cliAuthFix(world.AgyCLI, true)), cliLogin[world.AgyCLI], true)
 	default:
 		return resWarn(name, "agy sign-in unknown ("+agyUnreadableReason(c)+")", "run agy models in a terminal and check herdr-core")
 	}
@@ -231,11 +234,11 @@ func checkStartCLI(ctx context.Context, o DoctorOptions, cli string, ok func(Com
 	c := o.RunCommand(cCtx, o.TempDir, env, argv...)
 	cancel()
 	if c.Exit == 127 || errors.Is(c.Err, exec.ErrNotFound) {
-		return resFail(name, cli+" is not installed", cliAuthFix(cli, false))
+		return withCommand(resFail(name, cli+" is not installed", cliAuthFix(cli, false)), "", true)
 	} else if why, unk := authProbeUnknown(c); unk {
 		return resWarn(name, cli+" sign-in "+why, "run: "+strings.Join(argv, " "))
 	} else if !ok(c) {
-		return resFail(name, cli+" is not signed in", cliAuthFix(cli, true))
+		return withCommand(resFail(name, cli+" is not signed in", cliAuthFix(cli, true)), cliLogin[cli], true)
 	}
 	return resOK(name, cli+" is signed in")
 }
@@ -289,7 +292,7 @@ func checkChecksRead(ctx context.Context, o DoctorOptions, r startRepo) onboard.
 		case cmdOK(c):
 			continue
 		case world.GHDenied(c.Stderr + "\n" + c.Stdout):
-			return resFail(name, "gh cannot read "+read.what+" of "+r.slug+": "+reason, fix)
+			return withCommand(resFail(name, "gh cannot read "+read.what+" of "+r.slug+": "+reason, fix), "gh auth login", true)
 		default:
 			return resWarn(name, "could not read "+read.what+" of "+r.slug+": "+reason, "run: sheepdog factory doctor again")
 		}

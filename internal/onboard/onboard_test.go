@@ -586,7 +586,7 @@ func TestJSONContract(t *testing.T) {
 		command string
 		person  bool
 	}{
-		{"herdr-core not running", checkHC(dead), "fail", "", true},
+		{"herdr-core not running", checkHC(dead), "fail", "hc server start", false},
 		{"herdr-tui not installed", pathed(noHerdr, func() Result { return checkOldHerdr(dead) }), "fail", "", true},
 		{"herdr-tui installed, not running", pathed(withHerdr, func() Result { return checkOldHerdr(dead) }), "fail", "", true},
 		{"phones cannot reach a loopback daemon", CheckBind(config.Web{Bind: "127.0.0.1"}, 1), "warn", "sheepdog setup", true},
