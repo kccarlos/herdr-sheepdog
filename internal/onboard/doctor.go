@@ -120,41 +120,55 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	return linkCauses(cfg, out)
 }
 
-// linkCauses marks the voice check when it only fails because its key
-// does. The voice check looks at whether a key is set; when the key is set
-// but rejected, it would say ok while the daemon cannot talk (sheepdog
-// status reports the voice problem). It then fails too, with "fix <key>
-// first", so the cause gets fixed. A key that could not be checked
-// (offline) explains nothing.
+// linkCauses marks the checks that fail only because a key does, so the
+// cause gets fixed: they say "fix <key> first", with the key's command.
+// The voice check looks only at whether a key is set: with every Gemini
+// key missing or rejected it fails too (a key that could not be checked,
+// offline, explains nothing). The orchestrator is linked only to a
+// missing key: the daemon keeps it on with a rejected one.
 func linkCauses(cfg config.Config, out []Result) []Result {
-	if cfg.Voice.Provider != "gemini" || cfg.Gemini.Backend == "vertex" {
-		return out
+	// badKey is the first check named name (or "name i/n") when every one
+	// is missing or rejected; missing reports that none was rejected.
+	badKey := func(name string) (cause Result, missing, ok bool) {
+		missing = true
+		for _, r := range out {
+			if r.Name != name && !strings.HasPrefix(r.Name, name+" ") {
+				continue
+			}
+			if r.Status != Fail || !r.keyBad {
+				return Result{}, false, false
+			}
+			if !ok {
+				cause, ok = r, true
+			}
+			missing = missing && !r.rejected
+		}
+		return cause, missing, ok
 	}
-	// cause is the first gemini key check when every one of them is
-	// missing or rejected ("" otherwise).
-	cause := ""
-	for _, r := range out {
-		if r.Name != "gemini key" && !strings.HasPrefix(r.Name, "gemini key ") {
-			continue
-		}
-		if r.Status != Fail || !r.keyBad {
-			return out
-		}
-		if cause == "" {
-			cause = r.Name
-		}
+	link := func(r, cause Result) Result {
+		r.CausedBy, r.Fix, r.Command, r.Person = cause.Name, "fix "+cause.Name+" first", cause.Command, cause.Person
+		return r
 	}
 	for i, r := range out {
-		if r.Name != "voice" || cause == "" || r.Status == Fail || r.Status == Skip {
-			continue
+		switch {
+		case r.Name == "voice" && r.Status != Skip && cfg.Voice.Provider == "gemini" && cfg.Gemini.Backend != "vertex":
+			cause, _, ok := badKey("gemini key")
+			if !ok {
+				continue
+			}
+			if r.Status == OK {
+				r.Status, r.Detail = Fail, "starts on gemini, but no Gemini key passed its check"
+				if cfg.Voice.OpenAI.APIKey != "" {
+					r.Status = Warn
+					r.Detail += " (openai is set up and can be picked on the phone)"
+				}
+			}
+			out[i] = link(r, cause)
+		case r.Name == "orchestrator" && r.Status == Fail:
+			if cause, missing, ok := badKey(cfg.Brain.Provider + " key"); ok && missing {
+				out[i] = link(r, cause)
+			}
 		}
-		r.Status, r.Detail = Fail, "starts on gemini, but no Gemini key passed its check"
-		if cfg.Voice.OpenAI.APIKey != "" {
-			r.Status = Warn
-			r.Detail += " (openai is set up and can be picked on the phone)"
-		}
-		r.CausedBy, r.Fix = cause, "fix "+cause+" first"
-		out[i] = r
 	}
 	return out
 }
