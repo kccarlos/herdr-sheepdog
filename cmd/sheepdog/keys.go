@@ -45,7 +45,7 @@ func runKeys(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		return 0
 	}
 	if args[0] != "set" {
-		fprintf(stderr, "sheepdog keys: unknown command %q\n\n", args[0])
+		fprintln(stderr, "sheepdog keys: unknown command (sheepdog keys --help lists them)") // not repeated: it may be a key
 		printKeysUsage(stderr)
 		return 2
 	}
