@@ -179,11 +179,24 @@ func TestCheckPort(t *testing.T) {
 }
 
 func TestCheckBindPushVoice(t *testing.T) {
-	if r := CheckBind(config.Web{Bind: "127.0.0.1"}); r.Status != OK || !strings.Contains(r.Detail, "this machine only") {
-		t.Errorf("loopback = %+v", r)
-	}
-	if r := CheckBind(config.Web{Bind: "0.0.0.0"}); r.Status != OK || !strings.Contains(r.Detail, "paired devices") {
-		t.Errorf("0.0.0.0 = %+v", r)
+	// Devices paired over the network cannot reach a daemon on loopback:
+	// doctor warns and says how to turn phone access on.
+	for _, tc := range []struct {
+		bind    string
+		remote  int
+		want    Status
+		detail  string
+		fixHint string
+	}{
+		{"127.0.0.1", 0, OK, "this machine only", ""},
+		{"127.0.0.1", 2, Warn, "2 device(s) paired over the network cannot reach it", "sheepdog setup"},
+		{"0.0.0.0", 0, OK, "paired devices", ""},
+		{"0.0.0.0", 3, OK, "paired devices", ""},
+	} {
+		r := CheckBind(config.Web{Bind: tc.bind}, tc.remote)
+		if r.Status != tc.want || !strings.Contains(r.Detail, tc.detail) || !strings.Contains(r.Fix, tc.fixHint) {
+			t.Errorf("CheckBind(%s, %d) = %+v", tc.bind, tc.remote, r)
+		}
 	}
 
 	ctx := context.Background()
@@ -321,12 +334,12 @@ func TestDoctorFailsOnActiveTailscaleFunnel(t *testing.T) {
 	cfg.Herdr.HCSocket = filepath.Join(t.TempDir(), "none-hc.sock")
 	cfg.Gemini.APIKeys = []string{goodKey}
 	cfg.Push.Mode = config.PushModeOff
-	cfg.Web.Port = 7777
+	cfg.Web.Port = 1 // closed: no daemon on this machine is asked
 
 	rs := Doctor(context.Background(), cfg, DoctorOptions{
 		Endpoints: f.endpoints(),
 		TailscaleFunnel: func(_ context.Context, port int) (bool, error) {
-			return port == 7777, nil
+			return port == 1, nil
 		},
 	})
 	var found *Result
@@ -401,6 +414,22 @@ func TestCheckHerdrFollowsBackend(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	hcSock, none := filepath.Join(dir, "hc.sock"), filepath.Join(dir, "none.sock")
+	// PATH holds only the fake programs a row names: the machine's own
+	// herdr and hc must not decide the result.
+	bins := map[string]string{}
+	for _, set := range []string{"", "hc", "hc herdr", "herdr"} {
+		b := filepath.Join(dir, "bin-"+strings.ReplaceAll(set, " ", "-"))
+		if err := os.MkdirAll(b, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, prog := range strings.Fields(set) {
+			if err := os.WriteFile(filepath.Join(b, prog), []byte("#!/bin/sh\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		bins[set] = b
+	}
+	t.Setenv("PATH", bins[""])
 	l, err := net.Listen("unix", hcSock)
 	if err != nil {
 		t.Fatal(err)
@@ -433,6 +462,88 @@ func TestCheckHerdrFollowsBackend(t *testing.T) {
 	} {
 		if name, socket := HerdrTarget(tc.h); name != tc.name || socket != tc.socket {
 			t.Errorf("HerdrTarget(%+v) = %s %s, want %s %s", tc.h, name, socket, tc.name, tc.socket)
+		}
+	}
+
+	// auto with neither herdr answering follows the one installed: only
+	// hc on PATH means herdr-core, whose fix starts it, not herdr-tui's
+	// install hint.
+	auto := config.Herdr{Backend: config.HerdrBackendAuto, Socket: none, HCSocket: none}
+	for _, tc := range []struct {
+		path, name, fix string
+	}{
+		{"hc", "herdr-core", "hc server start"},
+		{"hc herdr", "herdr-tui", "start herdr-tui"},
+		{"herdr", "herdr-tui", "start herdr-tui"},
+		{"", "herdr-tui", HerdrInstallHint},
+	} {
+		t.Setenv("PATH", bins[tc.path])
+		r := CheckHerdr(auto)
+		name, _ := HerdrTarget(auto)
+		if r.Name != tc.name || name != tc.name || r.Status != Fail || !strings.Contains(r.Fix, tc.fix) {
+			t.Errorf("PATH %q: CheckHerdr = %+v, HerdrTarget = %s, want %s with fix %q", tc.path, r, name, tc.name, tc.fix)
+		}
+	}
+}
+
+// TestLinkCauses: only a key that is missing or rejected explains the
+// voice line: it then fails too and its fix says to fix the key first (the
+// setup page shows that fix). A key that cannot be checked (offline) blames
+// nothing; a pool with one good key leaves the voice ok; with the OpenAI
+// voice set up it only warns. The orchestrator line is never changed: the
+// daemon keeps it on with a rejected key.
+func TestLinkCauses(t *testing.T) {
+	f := newFakeAPI(t)
+	ctx := context.Background()
+	rejected := CheckGeminiKey(ctx, f.endpoints(), "AIza-wrong")
+	missing := CheckGeminiKey(ctx, f.endpoints(), "")
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	offline := CheckGeminiKey(ctx, Endpoints{GeminiBase: closed.URL}, goodKey)
+	good := CheckGeminiKey(ctx, f.endpoints(), goodKey)
+	if rejected.Status != Fail || missing.Status != Fail || offline.Status != Fail || good.Status != OK {
+		t.Fatalf("fixtures: %v %v %v %v", rejected.Status, missing.Status, offline.Status, good.Status)
+	}
+	named := func(r Result, name string) Result { r.Name = name; return r }
+
+	cfg := config.Default()
+	cfg.Brain.Enabled = true
+	cfg.Brain.Provider = brain.ProviderDeepSeek
+	cfg.Voice.Provider = "gemini"
+	cfg.Gemini.Backend = "aistudio"
+	withOpenAI := cfg
+	withOpenAI.Voice.OpenAI.APIKey = "set"
+	voiceOK := Result{Name: "voice", Status: OK}
+	for _, tc := range []struct {
+		name   string
+		cfg    config.Config
+		in     []Result
+		check  string
+		want   Status
+		causer string
+	}{
+		{"rejected key", cfg, []Result{rejected, voiceOK}, "voice", Fail, "gemini key"},
+		{"missing key", cfg, []Result{missing, voiceOK}, "voice", Fail, "gemini key"},
+		{"offline: the key could not be checked", cfg, []Result{offline, voiceOK}, "voice", OK, ""},
+		{"one good key in the pool", cfg, []Result{named(rejected, "gemini key 1/2"), named(good, "gemini key 2/2"), voiceOK}, "voice", OK, ""},
+		{"every pool key rejected", cfg, []Result{named(rejected, "gemini key 1/2"), named(rejected, "gemini key 2/2"), voiceOK}, "voice", Fail, "gemini key 1/2"},
+		{"rejected key, openai voice set up", withOpenAI, []Result{rejected, voiceOK}, "voice", Warn, "gemini key"},
+		{"rejected deepseek key leaves the orchestrator", cfg, []Result{{Name: "deepseek key", Status: Fail, keyBad: true}, {Name: "orchestrator", Status: OK}}, "orchestrator", OK, ""},
+		{"good key", cfg, []Result{good, voiceOK}, "voice", OK, ""},
+	} {
+		var got Result
+		for _, r := range linkCauses(tc.cfg, tc.in) {
+			if r.Name == tc.check {
+				got = r
+			}
+		}
+		if got.Status != tc.want || got.CausedBy != tc.causer {
+			t.Errorf("%s: %s = %+v, want %v caused by %q", tc.name, tc.check, got, tc.want, tc.causer)
+		}
+		if tc.causer != "" {
+			if fix := CheckOf(got).Fix; fix != "fix "+tc.causer+" first" {
+				t.Errorf("%s: the page's fix is %q", tc.name, fix)
+			}
 		}
 	}
 }

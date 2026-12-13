@@ -177,7 +177,7 @@ func offerService(ctx context.Context, o initOptions, in *prompter, stdout, stde
 		return
 	}
 	if code := runService(ctx, append([]string{"install"}, extra...), stdout, stderr); code != 0 {
-		fprintln(stderr, "sheepdog init: the service did not install; run sheepdog service install after fixing the above")
+		fprintln(stderr, "sheepdog init: start at login was not set up (see above)")
 	}
 }
 

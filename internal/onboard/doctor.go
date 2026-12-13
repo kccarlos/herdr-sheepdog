@@ -89,7 +89,7 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 			if cfg.Brain.Provider == c.Name {
 				st = Fail
 			}
-			out = append(out, Result{Name: c.Name + " key", Status: st, Detail: c.APIKeyEnv + " is not set", Fix: "put the key in " + c.APIKeyEnv + " (sheepdog setup writes it)"})
+			out = append(out, keyFix(Result{Name: c.Name + " key", Status: st, Detail: c.APIKeyEnv + " is not set"}, c.APIKeyEnv, consoleOf(c.Name, c.BaseURL)))
 			continue
 		}
 		out = append(out, CheckCompat(ctx, o.Endpoints, Compat{Name: c.Name, BaseURL: c.BaseURL, APIKey: c.APIKey, KeyEnv: c.APIKeyEnv, NoKey: c.KeyOptional(), Model: c.Model}, o.Probe)...)
@@ -98,7 +98,7 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	out = append(out, CheckOpenAIVoiceKey(ctx, o.Endpoints, cfg.Voice.OpenAI.APIKey))
 	out = append(out, CheckVoice(cfg))
 	out = append(out, CheckPort(ctx, o.PortClient, cfg.Web.Bind, cfg.Web.Port))
-	out = append(out, CheckBind(cfg.Web))
+	out = append(out, CheckBind(cfg.Web, RemoteDevices(cfg.DataDir)))
 	if o.TailscaleFunnel != nil {
 		if active, err := o.TailscaleFunnel(ctx, cfg.Web.Port); err == nil && active {
 			out = append(out, Result{
@@ -116,6 +116,45 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	}
 	if o.EnvPath != "" {
 		out = append(out, CheckSecretFile("env file", o.EnvPath))
+	}
+	return linkCauses(cfg, out)
+}
+
+// linkCauses marks the voice check when it only fails because its key
+// does. The voice check looks at whether a key is set; when the key is set
+// but rejected, it would say ok while the daemon cannot talk (sheepdog
+// status reports the voice problem). It then fails too, with "fix <key>
+// first", so the cause gets fixed. A key that could not be checked
+// (offline) explains nothing.
+func linkCauses(cfg config.Config, out []Result) []Result {
+	if cfg.Voice.Provider != "gemini" || cfg.Gemini.Backend == "vertex" {
+		return out
+	}
+	// cause is the first gemini key check when every one of them is
+	// missing or rejected ("" otherwise).
+	cause := ""
+	for _, r := range out {
+		if r.Name != "gemini key" && !strings.HasPrefix(r.Name, "gemini key ") {
+			continue
+		}
+		if r.Status != Fail || !r.keyBad {
+			return out
+		}
+		if cause == "" {
+			cause = r.Name
+		}
+	}
+	for i, r := range out {
+		if r.Name != "voice" || cause == "" || r.Status == Fail || r.Status == Skip {
+			continue
+		}
+		r.Status, r.Detail = Fail, "starts on gemini, but no Gemini key passed its check"
+		if cfg.Voice.OpenAI.APIKey != "" {
+			r.Status = Warn
+			r.Detail += " (openai is set up and can be picked on the phone)"
+		}
+		r.CausedBy, r.Fix = cause, "fix "+cause+" first"
+		out[i] = r
 	}
 	return out
 }
