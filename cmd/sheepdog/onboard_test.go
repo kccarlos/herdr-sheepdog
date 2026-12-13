@@ -199,6 +199,8 @@ func TestInitInteractiveCompat(t *testing.T) {
 func TestDoctorCommand(t *testing.T) {
 	fakeKeyAPI(t)
 	noOnboardKeys(t)
+	// No herdr and no hc on PATH: the machine's own decide nothing.
+	t.Setenv("PATH", t.TempDir())
 	dir := t.TempDir()
 	envPath := filepath.Join(dir, ".env")
 	if err := os.WriteFile(envPath, []byte("GEMINI_API_KEY="+initGeminiKey+"\n"), 0o600); err != nil {
