@@ -55,7 +55,7 @@ jobs:
           set -euo pipefail
           args=(--out _site)
           if [ -n "$TAG" ]; then args+=(--tag "$TAG"); fi
-          if [ "$EVENT" = pull_request ]; then args+=(--preview); fi
+          if [ "$EVENT" = pull_request ]; then args+=(--preview --docs-ref HEAD); fi
           python3 -I scripts/site/build.py "${args[@]}"
       - name: Refuse a preview build
         if: github.event_name != 'pull_request'

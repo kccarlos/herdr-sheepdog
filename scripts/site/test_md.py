@@ -25,6 +25,7 @@ class BlockTest(unittest.TestCase):
             ("nested list", "- a\n  - b", "<ul>\n<li>a<ul>\n<li>b</li>\n</ul></li>\n</ul>"),
             ("item continues on the next line", "1. a\n   b", "<ol>\n<li>a\nb</li>\n</ol>"),
             ("code inside an item", "1. run:\n   ```sh\n   x\n   ```", "<ol>\n<li><p>run:</p>\n<pre><code class=\"language-sh\">x</code></pre></li>\n</ol>"),
+            ("escaped pipe outside code", "| a |\n|---|\n| x \\| y |", "<table>\n<thead><tr><th>a</th></tr></thead>\n<tbody>\n<tr><td>x | y</td></tr>\n</tbody>\n</table>"),
             ("table", "| a | b |\n|---|:-:|\n| `x \\| y` | 2 |", "<table>\n<thead><tr><th>a</th><th>b</th></tr></thead>\n<tbody>\n<tr><td><code>x | y</code></td><td>2</td></tr>\n</tbody>\n</table>"),
             ("allowed html block", '<p align="center">\n  <img src="a.png" alt="A">\n</p>', '<p align="center">\n  <img src="a.png" alt="A">\n</p>'),
         ]
@@ -46,6 +47,7 @@ class BlockTest(unittest.TestCase):
             ("unknown inline html", "a <span>b</span>", "line 1: html <span>"),
             ("unclosed fence", "```\nx", "line 1: unclosed"),
             ("setext heading", "Title\n=====", "line 2: setext"),
+            ("ragged table row", "| a | b |\n|---|---|\n| 1 | 2 | 3 |", "line 3: table row has 3 cells, the header 2"),
             ("bullet next to ordered", "- a\n1. b", "line 2: a bullet list next to an ordered"),
             ("lazy continuation", "- a\nmore", "line 2: lazy continuation"),
             ("loose list", "- a\n\n- b", "line 3: a loose list"),
@@ -96,14 +98,14 @@ class InlineTest(unittest.TestCase):
 
 
 class RealDocsTest(unittest.TestCase):
-    def test_every_doc_at_a_release_renders(self):
+    def test_every_doc_the_next_release_ships_renders(self):
         root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        tags = subprocess.run(["git", "-C", root, "tag", "-l", "v*", "--sort=-v:refname"], capture_output=True, text=True).stdout.split()
-        self.assertTrue(tags, "no v* tags: fetch them (CI checks out with fetch-depth: 0)")
-        names = subprocess.run(["git", "-C", root, "ls-tree", "--name-only", tags[0], "docs/", "CONFIG.md"], capture_output=True, text=True).stdout.split()
+        ref = "HEAD"  # the docs in this commit are what the next tag ships
+        names = subprocess.run(["git", "-C", root, "ls-tree", "--name-only", ref, "docs/", "CONFIG.md"], capture_output=True, text=True, check=True).stdout.split()
+        self.assertIn("docs/quick-start.md", names)
         for name in [n for n in names if n.endswith(".md")]:
             with self.subTest(name):
-                src = subprocess.run(["git", "-C", root, "show", "%s:%s" % (tags[0], name)], capture_output=True, text=True).stdout
+                src = subprocess.run(["git", "-C", root, "show", "%s:%s" % (ref, name)], capture_output=True, text=True, check=True).stdout
                 md.render(src)
 
 

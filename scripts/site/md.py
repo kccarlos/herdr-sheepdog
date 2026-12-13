@@ -143,6 +143,10 @@ class Renderer:
         return [c.strip() for c in re.split(r"(?<!\\)\|", row.strip().strip("|"))]
 
     def table(self, rows, n):
+        width = len(self.cells(rows[0]))
+        for k, r in enumerate(rows[2:]):
+            if len(self.cells(r)) != width:
+                self.fail(n + k + 2, "table row has %d cells, the header %d (escape a | inside a cell as \\|)" % (len(self.cells(r)), width))
         head = "".join("<th>%s</th>" % self.inline(c, n) for c in self.cells(rows[0]))
         body = "\n".join("<tr>%s</tr>" % "".join("<td>%s</td>" % self.inline(c, n + k + 2) for c in self.cells(r))
                          for k, r in enumerate(rows[2:]))

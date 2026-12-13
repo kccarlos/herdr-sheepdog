@@ -1,4 +1,4 @@
-# safety
+# Safety
 
 **What sheepdog does on its own, and what it never does.**
 

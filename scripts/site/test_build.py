@@ -8,7 +8,18 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build  # noqa: E402
 from unittest import mock  # noqa: E402
 
-AT_FLOOR = mock.patch.object(build, "DEPLOY_FLOOR", "v0.1.36")  # the docs these tests build are v0.1.36's
+AT_FLOOR = mock.patch.object(build, "DEPLOY_FLOOR", "v0.1.36")  # these tests build v0.1.36's site
+_git_show = build.git_show
+# ... with the docs in this commit, which the next tag ships (v0.1.36's commands.md has a ragged table).
+DOCS_AT_HEAD = mock.patch.object(build, "git_show", lambda tag, path: _git_show("HEAD", path))
+
+
+def setUpModule():
+    DOCS_AT_HEAD.start()
+
+
+def tearDownModule():
+    DOCS_AT_HEAD.stop()
 
 
 class SubTest(unittest.TestCase):
@@ -75,6 +86,10 @@ class DocsTest(unittest.TestCase):
         self.assertEqual(twin, build.git_show("v0.1.36", "docs/quick-start.md").decode())
         self.assertIn("%sdocs/quick-start.md" % build.BASE_URL, build.read(os.path.join(out, "llms.txt")))
         self.assertIn("%sdocs/quick-start/" % build.BASE_URL, build.read(os.path.join(out, "sitemap.xml")))
+
+    def test_docs_ref_is_for_previews_only(self):
+        with self.assertRaisesRegex(build.BuildError, "--docs-ref is for previews"):
+            build.build(tempfile.mkdtemp(), "v0.1.37", False, docs_ref="HEAD")
 
     def test_a_broken_anchor_in_the_docs_fails(self):
         with self.assertRaisesRegex(build.BuildError, "no #nowhere"):

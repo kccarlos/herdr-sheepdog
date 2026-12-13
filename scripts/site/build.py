@@ -182,11 +182,11 @@ def doc_page(tag, name, src, images):
     return extra
 
 
-def build_docs(out, tag, context, preview):
+def build_docs(out, tag, context, preview, ref):
     """/docs/ from the release tag: one page per doc listed in docs/README.md, a .md twin of
     each, the images they use, and /llms.txt. Returns the page paths for the sitemap."""
-    names, images, paths = docs_list(tag), set(), []
-    sources = {n: git_show(tag, "docs/%s.md" % n).decode() for n in names}
+    names, images, paths = docs_list(ref), set(), []
+    sources = {n: git_show(ref, "docs/%s.md" % n).decode() for n in names}
     titles = {n: html.escape(re.search(r"^# (.+)$", s, re.M).group(1).strip("*`")) for n, s in sources.items()}
     ctx = dict(context, doc_names=names, doc_titles=titles)
     for n in names:
@@ -194,7 +194,7 @@ def build_docs(out, tag, context, preview):
         try:
             text = page("en", "docs", path, ctx, preview, doc_page(tag, n, sources[n], images))
         except md.MarkdownError as e:
-            raise BuildError("docs/%s.md at %s: %s" % (n, tag, e))
+            raise BuildError("docs/%s.md at %s: %s" % (n, ref, e))
         write(os.path.join(out, path, "index.html"), text)
         write(os.path.join(out, "docs", "%s.md" % n), sources[n])
         paths.append(path)
@@ -202,13 +202,16 @@ def build_docs(out, tag, context, preview):
         dest = os.path.join(out, "static", "docs", img)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         with open(dest, "wb") as f:
-            f.write(git_show(tag, img))
+            f.write(git_show(ref, img))
     write(os.path.join(out, "llms.txt"), "# sheepdog\n\n> Manage your Herdr agents by voice. Docs for %s, as Markdown.\n\n## Docs\n\n%s"
           % (tag, "".join("- [%s](%sdocs/%s.md)\n" % (html.unescape(titles[n]), BASE_URL, n) for n in names)))
     return paths
 
 
-def build(out, tag, preview, fetch=None):
+def build(out, tag, preview, fetch=None, docs_ref=None):
+    """docs_ref: where the docs come from, the tag unless a PR previews its own docs."""
+    if docs_ref and not preview:
+        raise BuildError("--docs-ref is for previews; a release shows the docs at its tag")
     check_floor(tag, preview)
     context = {"tag": tag, "base_url": BASE_URL, "guide_url": guide_url(tag), "raw_url": RAW % tag, "repo_url": "https://github.com/" + REPO,
                "tree_url": "https://github.com/%s/blob/%s/" % (REPO, tag)}
@@ -218,7 +221,7 @@ def build(out, tag, preview, fetch=None):
     paths = [""]
     for lang in LANGS:
         write(os.path.join(out, "index.html"), page(lang, "home", "", context, preview))
-    paths += build_docs(out, tag, context, preview)
+    paths += build_docs(out, tag, context, preview, docs_ref or tag)
     write(os.path.join(out, "sitemap.xml"), '<?xml version="1.0" encoding="UTF-8"?>\n'
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n%s</urlset>\n'
           % "".join("<url><loc>%s%s</loc></url>\n" % (BASE_URL, p) for p in paths))
@@ -268,7 +271,7 @@ def check(out, tag, fetch=None):
             errors.append("%s: <html> has no lang" % rel)
         if not p.title:
             errors.append("%s: empty <title>" % rel)
-        if not rel.startswith(("docs", "privacy")):  # the docs quote other tags; the site's own lines must not
+        if not rel.startswith(("docs/", "privacy/")):  # the docs quote other tags; the site's own lines must not
             errors += ["%s: pins %s, but the docs are from %s" % (rel, pin, tag)
                        for pin in {a or b for a, b in PINS.findall(text)} if pin != tag]
         if "{{" in text:
@@ -322,10 +325,11 @@ def main():
     ap.add_argument("--tag", help="release tag to build (default: the newest v* tag)")
     ap.add_argument("--preview", action="store_true", help="skip the deploy floor; never deploy")
     ap.add_argument("--offline", action="store_true", help="skip the check that the guide URL answers")
+    ap.add_argument("--docs-ref", help="with --preview: take the docs from this git ref (a PR previews its own docs)")
     args = ap.parse_args()
     try:
         tag = args.tag or latest_tag()
-        build(args.out, tag, args.preview, None if args.offline else head_status)
+        build(args.out, tag, args.preview, None if args.offline else head_status, args.docs_ref)
     except BuildError as e:
         sys.exit("site build failed: %s" % e)
     print("built %s from %s%s" % (args.out, tag, " (preview)" if args.preview else ""))

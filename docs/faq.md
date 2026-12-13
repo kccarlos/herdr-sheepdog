@@ -1,4 +1,4 @@
-# faq
+# FAQ
 
 **Short answers to what people ask first.**
 

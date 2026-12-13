@@ -1,4 +1,4 @@
-# remote access
+# Remote access
 
 **Reach sheepdog from your phone, at home or away, without opening it to the internet.**
 

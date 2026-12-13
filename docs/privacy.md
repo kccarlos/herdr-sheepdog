@@ -1,4 +1,4 @@
-# privacy
+# Privacy
 
 **What stays on your computer, what leaves it, and what the project never collects.**
 
