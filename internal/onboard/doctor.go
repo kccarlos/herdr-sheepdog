@@ -174,6 +174,9 @@ func linkCauses(cfg config.Config, out []Result) []Result {
 			r.CausedBy = cause
 			out[i] = r
 		case "orchestrator":
+			if !cfg.Brain.Enabled {
+				continue
+			}
 			keyCheck := cfg.Brain.Provider + " key"
 			if cfg.Brain.Provider == brain.ProviderVertex {
 				keyCheck = "vertex"

@@ -500,6 +500,8 @@ func TestLinkCauses(t *testing.T) {
 	withOpenAI.Voice.OpenAI.APIKey = "set"
 	geminiBrain := cfg
 	geminiBrain.Brain.Provider = brain.ProviderGemini
+	brainOff := cfg
+	brainOff.Brain.Enabled = false
 	for _, tc := range []struct {
 		name   string
 		cfg    config.Config
@@ -513,6 +515,7 @@ func TestLinkCauses(t *testing.T) {
 		{"every pool key rejected", cfg, []Result{{Name: "gemini key 1/2", Status: Fail}, {Name: "gemini key 2/2", Status: Fail}, {Name: "voice", Status: OK}}, "voice", Fail, "gemini key 1/2"},
 		{"rejected key, openai voice set up", withOpenAI, []Result{{Name: "gemini key", Status: Fail}, {Name: "voice", Status: OK}}, "voice", Warn, "gemini key"},
 		{"gemini orchestrator, rejected key", geminiBrain, []Result{{Name: "gemini key", Status: Fail}, {Name: "orchestrator", Status: OK}}, "orchestrator", Fail, "gemini key"},
+		{"orchestrator turned off", brainOff, []Result{{Name: "deepseek key", Status: Fail}, {Name: "orchestrator", Status: Warn}}, "orchestrator", Warn, ""},
 		{"good key", cfg, []Result{{Name: "gemini key", Status: OK}, {Name: "voice", Status: OK}}, "voice", OK, ""},
 	} {
 		var got Result
