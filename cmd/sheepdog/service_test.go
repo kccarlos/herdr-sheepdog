@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -157,5 +159,24 @@ func TestInitNonInteractiveDoesNotOfferService(t *testing.T) {
 	code, out := runInitTest(t, "", "--non-interactive", "--config", filepath.Join(t.TempDir(), "config.toml"))
 	if code != 0 || strings.Contains(out, "login service") || len(*calls) != 0 {
 		t.Errorf("code %d calls %q: %s", code, *calls, out)
+	}
+}
+
+// A failed install with no systemd user session says start at login is
+// not available here and to run the daemon with sheepdog start (service
+// install, and setup and init, which install through it); other errors
+// get no such hint.
+func TestServiceInstallHint(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{fmt.Errorf("systemctl daemon-reload: %w (Failed to connect to bus)", service.ErrNoUserSession), "Run the daemon with: sheepdog start"},
+		{errors.New("systemctl enable: exit status 1: boom"), ""},
+	} {
+		got := serviceInstallHint(tc.err)
+		if (tc.want == "") != (got == "") || !strings.Contains(got, tc.want) || strings.Contains(got, "nothing was left installed") {
+			t.Errorf("hint(%v) = %q", tc.err, got)
+		}
 	}
 }
