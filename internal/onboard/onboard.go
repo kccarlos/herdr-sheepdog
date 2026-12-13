@@ -74,6 +74,8 @@ type Result struct {
 	// keyBad marks a key that is missing or was rejected (keyFix), the
 	// only key failures that explain another check.
 	keyBad bool
+	// rejected marks a key the provider refused (not a missing one).
+	rejected bool
 }
 
 // Line renders the result as one line: status, name, detail, fix.
@@ -207,7 +209,9 @@ func keyFailure(name, service, keyVar, consoleURL string, err error) Result {
 	status, msg := statusOf(err)
 	switch brain.AccountProblemOf(status, msg) {
 	case brain.ProblemInvalidKey:
-		return keyFix(Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s rejected the key (HTTP %d: %s)", service, status, msg)}, keyVar, consoleURL)
+		r := keyFix(Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s rejected the key (HTTP %d: %s)", service, status, msg)}, keyVar, consoleURL)
+		r.rejected = true
+		return r
 	case brain.ProblemQuota:
 		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s says the quota is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("wait for the quota to reset or raise it (%s)", consoleURL)}
 	case brain.ProblemBalance:
@@ -481,7 +485,7 @@ func checkOldHerdr(socket string) Result {
 	if binErr != nil {
 		return Result{Name: name, Status: Fail, Detail: "no herdr-tui on PATH and no socket at " + socket, Fix: HerdrInstallHint, Person: true}
 	}
-	return Result{Name: name, Status: Fail, Detail: "herdr-tui is installed but its socket " + socket + " does not answer", Fix: "start herdr-tui (or set herdr.socket / SHEEPDOG_HERDR_SOCKET to its socket)"}
+	return Result{Name: name, Status: Fail, Detail: "herdr-tui is installed but its socket " + socket + " does not answer", Fix: "start herdr-tui (or set herdr.socket / SHEEPDOG_HERDR_SOCKET to its socket)", Person: true}
 }
 
 // CheckPort reports whether the web port is free, serves this daemon, or
@@ -556,8 +560,9 @@ func RemoteDevices(dataDir string) int {
 
 // JSONCheck is one check of `sheepdog doctor --json`: the same facts as
 // Line, as fields an agent reads without parsing text. Status is one of
-// ok, warn, fail, skip; Fix is empty for ok. Every field is always
-// present.
+// ok, warn, fail, skip; Fix, Command and Person are set only for warn and
+// fail. Every field is always present. Check names (and so CausedBy) are
+// a stable API: agents match on them, so do not rename a check.
 type JSONCheck struct {
 	Name     string `json:"name"`
 	Status   string `json:"status"`
@@ -575,13 +580,17 @@ type JSONReport struct {
 	Checks []JSONCheck `json:"checks"`
 }
 
+// jsonStatus is each Status as doctor --json spells it, fixed whatever
+// the text labels become.
+var jsonStatus = map[Status]string{OK: "ok", Warn: "warn", Fail: "fail", Skip: "skip"}
+
 // Report turns results into the JSON report.
 func Report(rs []Result) JSONReport {
 	rep := JSONReport{OK: !Failed(rs), Checks: make([]JSONCheck, 0, len(rs))}
 	for _, r := range rs {
-		c := JSONCheck{Name: r.Name, Status: strings.ToLower(r.Status.String()), Detail: r.Detail, Command: r.Command, Person: r.Person, CausedBy: r.CausedBy}
-		if r.Status != OK {
-			c.Fix = r.Fix
+		c := JSONCheck{Name: r.Name, Status: jsonStatus[r.Status], Detail: r.Detail, CausedBy: r.CausedBy}
+		if r.Status == Warn || r.Status == Fail {
+			c.Fix, c.Command, c.Person = r.Fix, r.Command, r.Person
 		}
 		rep.Checks = append(rep.Checks, c)
 	}

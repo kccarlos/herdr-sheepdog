@@ -68,12 +68,8 @@ func TestFactoryCommandCLI(t *testing.T) {
 	})
 
 	t.Run("doctor --json", func(t *testing.T) {
-		stubResults = []onboard.Result{
-			{Name: "herdr-core", Status: onboard.OK, Detail: "hc on PATH"},
-			{Name: "gh", Status: onboard.Fail, Detail: "not signed in", Fix: "run gh auth login", Command: "gh auth login", Person: true},
-		}
+		// A config that does not load is still one JSON object.
 		for _, args := range [][]string{
-			{"factory", "doctor", "--no-canary", filepath.Join(home, "repo"), "--json"},
 			{"factory", "doctor", "--json", "--config", filepath.Join(home, "missing-dir", "bad.toml")},
 		} {
 			var out, errBuf bytes.Buffer

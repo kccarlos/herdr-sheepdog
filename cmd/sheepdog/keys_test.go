@@ -2,14 +2,20 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
+	"github.com/kccarlos/herdr-sheepdog/internal/service"
 )
 
 // keys set with --stdin: a key that passes is saved in the env file beside
@@ -94,6 +100,70 @@ func TestKeysSetUsage(t *testing.T) {
 		var out, errb strings.Builder
 		if code := runKeys(context.Background(), tc.args, strings.NewReader(""), &out, &errb); code != tc.code || !strings.Contains(errb.String(), tc.says) {
 			t.Errorf("%v: exit %d\n%s", tc.args, code, errb.String())
+		}
+	}
+}
+
+// With a daemon running under the login service, keys set restarts it so
+// it uses the key, through the service; --no-restart only says how.
+func TestKeysSetRestartsTheDaemon(t *testing.T) {
+	cfgPath, dataDir, _ := lifeSetup(t, "")
+	home, _ := fakeService(t)
+	origExe := osExecutable
+	osExecutable = func() (string, error) { return "/usr/local/bin/sheepdog", nil }
+	defer func() { osExecutable = origExe }()
+	old := exec.Command("sleep", "30") // the "daemon": a child of this test
+	if err := old.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = old.Process.Kill(); _ = old.Wait() }()
+	unit := service.Spec{OS: runtimeGOOS, Home: home}.UnitPath()
+	if err := os.MkdirAll(filepath.Dir(unit), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(unit, []byte("unit"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"name":"sheepdog"}`))
+	}))
+	defer srv.Close()
+	lock, err := daemon.Acquire(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Release()
+	for _, tc := range []struct {
+		name      string
+		extra     []string
+		restarted bool
+		says      string
+	}{
+		{"restart", nil, true, "sheepdog started again by the login service"},
+		{"--no-restart", []string{"--no-restart"}, false, "uses the key after a restart: sheepdog restart"},
+	} {
+		if err := lock.Write(daemon.Info{PID: old.Process.Pid, URL: srv.URL}); err != nil {
+			t.Fatal(err)
+		}
+		restarted := false
+		serviceRunner = func(_ context.Context, name string, args ...string) (string, error) {
+			cmd := name + " " + strings.Join(args, " ")
+			switch {
+			case strings.Contains(cmd, "kickstart -k") || strings.Contains(cmd, "--user restart"):
+				restarted = true
+				return "", lock.Write(daemon.Info{PID: old.Process.Pid + 1, URL: srv.URL})
+			case strings.Contains(cmd, "launchctl print"):
+				return fmt.Sprintf("state = running\n\tpid = %d\n", old.Process.Pid), nil
+			case strings.Contains(cmd, "is-active"):
+				return "active\n", nil
+			}
+			return "", nil
+		}
+		var out, errb strings.Builder
+		args := append([]string{"set", "gemini", "--config", cfgPath, "--stdin", "--skip-validate"}, tc.extra...)
+		code := runKeys(context.Background(), args, strings.NewReader("AIza-restart-test\n"), &out, &errb)
+		if code != 0 || restarted != tc.restarted || !strings.Contains(out.String(), tc.says) {
+			t.Errorf("%s: exit %d restarted %v\n%s%s", tc.name, code, restarted, out.String(), errb.String())
 		}
 	}
 }

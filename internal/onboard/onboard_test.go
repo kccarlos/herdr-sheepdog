@@ -513,7 +513,12 @@ func TestLinkCauses(t *testing.T) {
 	cfg.Gemini.Backend = "aistudio"
 	withOpenAI := cfg
 	withOpenAI.Voice.OpenAI.APIKey = "set"
+	geminiBrain := cfg
+	geminiBrain.Brain.Provider = brain.ProviderGemini
 	voiceOK := Result{Name: "voice", Status: OK}
+	// What CheckVoice and checkOrchestrator say with no key at all.
+	voiceNoKey := Result{Name: "voice", Status: Fail, Detail: "voice.provider gemini has no credentials"}
+	orchNoKey := Result{Name: "orchestrator", Status: Fail, Detail: "brain.provider gemini has no GEMINI_API_KEY"}
 	for _, tc := range []struct {
 		name   string
 		cfg    config.Config
@@ -530,6 +535,9 @@ func TestLinkCauses(t *testing.T) {
 		{"rejected key, openai voice set up", withOpenAI, []Result{rejected, voiceOK}, "voice", Warn, "gemini key"},
 		{"rejected deepseek key leaves the orchestrator", cfg, []Result{{Name: "deepseek key", Status: Fail, keyBad: true}, {Name: "orchestrator", Status: OK}}, "orchestrator", OK, ""},
 		{"good key", cfg, []Result{good, voiceOK}, "voice", OK, ""},
+		{"missing key, voice already failing", cfg, []Result{missing, voiceNoKey}, "voice", Fail, "gemini key"},
+		{"missing key turns the orchestrator off", geminiBrain, []Result{missing, orchNoKey}, "orchestrator", Fail, "gemini key"},
+		{"rejected key leaves the orchestrator on", geminiBrain, []Result{rejected, {Name: "orchestrator", Status: OK}}, "orchestrator", OK, ""},
 	} {
 		var got Result
 		for _, r := range linkCauses(tc.cfg, tc.in) {
@@ -544,6 +552,60 @@ func TestLinkCauses(t *testing.T) {
 			if fix := CheckOf(got).Fix; fix != "fix "+tc.causer+" first" {
 				t.Errorf("%s: the page's fix is %q", tc.name, fix)
 			}
+			// The command and the person come from the cause.
+			if got.Command != "sheepdog keys set gemini" || !got.Person {
+				t.Errorf("%s: command %q person %v", tc.name, got.Command, got.Person)
+			}
+		}
+	}
+}
+
+// TestJSONContract: what an agent reads in doctor --json, one row per
+// check: the status words, the command that fixes it and whether only
+// the person can. A skipped line carries no fix, command or person.
+func TestJSONContract(t *testing.T) {
+	dir := t.TempDir()
+	noHerdr, withHerdr := filepath.Join(dir, "empty"), filepath.Join(dir, "herdr")
+	for _, d := range []string{noHerdr, withHerdr} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(withHerdr, "herdr"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dead := filepath.Join(dir, "dead.sock")
+	pathed := func(p string, f func() Result) Result { t.Setenv("PATH", p); return f() }
+	noDeepSeek := config.Default()
+	noDeepSeek.Brain.Enabled, noDeepSeek.Brain.Provider = true, brain.ProviderDeepSeek
+	unusedKey := keyFix(Result{Name: "openrouter key", Status: Skip, Detail: "OPENROUTER_API_KEY is not set"}, "OPENROUTER_API_KEY", "https://openrouter.ai/keys")
+	for _, tc := range []struct {
+		name    string
+		r       Result
+		status  string
+		command string
+		person  bool
+	}{
+		{"herdr-core not running", checkHC(dead), "fail", "", true},
+		{"herdr-tui not installed", pathed(noHerdr, func() Result { return checkOldHerdr(dead) }), "fail", "", true},
+		{"herdr-tui installed, not running", pathed(withHerdr, func() Result { return checkOldHerdr(dead) }), "fail", "", true},
+		{"phones cannot reach a loopback daemon", CheckBind(config.Web{Bind: "127.0.0.1"}, 1), "warn", "sheepdog setup", true},
+		{"orchestrator without its key", checkOrchestrator(noDeepSeek), "fail", "sheepdog keys set deepseek", true},
+		{"unused provider without a key", unusedKey, "skip", "", false},
+		{"ok", Result{Name: "config", Status: OK, Fix: "x", Command: "y", Person: true}, "ok", "", false},
+	} {
+		c := Report([]Result{tc.r}).Checks[0]
+		if c.Status != tc.status || c.Command != tc.command || c.Person != tc.person {
+			t.Errorf("%s: %+v, want %s command %q person %v", tc.name, c, tc.status, tc.command, tc.person)
+		}
+		if (c.Status == "ok" || c.Status == "skip") && c.Fix != "" {
+			t.Errorf("%s: fix %q on a %s line", tc.name, c.Fix, c.Status)
+		}
+	}
+	// The status words are fixed, not the text labels.
+	for st, want := range map[Status]string{OK: "ok", Warn: "warn", Fail: "fail", Skip: "skip"} {
+		if got := Report([]Result{{Status: st}}).Checks[0].Status; got != want {
+			t.Errorf("status %v = %q, want %q", st, got, want)
 		}
 	}
 }
