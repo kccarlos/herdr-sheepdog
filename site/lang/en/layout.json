@@ -11,5 +11,6 @@
   "footer_privacy": "Privacy",
   "footer_showing": "Showing {{tag}}",
   "og_alt": "The sheepdog face and the tagline: Manage your Herdr agents by voice.",
-  "nav_install": "Install"
+  "nav_install": "Install",
+  "nav_factory": "Factory"
 }
