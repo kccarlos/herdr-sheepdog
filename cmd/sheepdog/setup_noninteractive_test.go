@@ -20,9 +20,10 @@ func setupNIEnv(t *testing.T) (dir string, calls *[]string) {
 	fakeKeyAPI(t)
 	noOnboardKeys(t)
 	_, calls = fakeService(t)
-	origExe := osExecutable
+	origExe, origOS := osExecutable, runtimeGOOS
 	osExecutable = func() (string, error) { return "/usr/local/bin/sheepdog", nil }
-	t.Cleanup(func() { osExecutable = origExe })
+	runtimeGOOS = "linux" // systemd: the fake service answers at once (launchd's install waits for the job)
+	t.Cleanup(func() { osExecutable, runtimeGOOS = origExe, origOS })
 	unsetEnv(t, "GEMINI_API_KEY", "SHEEPDOG_HERDR_BACKEND", "SHEEPDOG_WEB_BIND", "SHEEPDOG_BRAIN_PROVIDER", "SHEEPDOG_GEMINI_BACKEND", "SHEEPDOG_VOICE_PROVIDER")
 	t.Setenv("SHEEPDOG_WEB_PORT", strconv.Itoa(freePort(t)))
 	return t.TempDir(), calls
@@ -68,7 +69,7 @@ func TestSetupNonInteractive(t *testing.T) {
 	}
 	env, _ = onboard.ReadEnvFile(filepath.Join(dir, ".env"))
 	if env["SHEEPDOG_WEB_BIND"] != "127.0.0.1" || !strings.Contains(out.String(), "Models: keeping") || strings.Contains(out.String(), "sheepdog pair") {
-		t.Errorf("bind %q\n%s", env["SHEEPDOG_WEB_BIND"], out.String())
+		t.Errorf("bind %q\n%s", env["SHEEPDOG_WEB_BIND"], out.String()+errb.String())
 	}
 }
 

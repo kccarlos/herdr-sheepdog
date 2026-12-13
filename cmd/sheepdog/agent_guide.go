@@ -22,10 +22,7 @@ func printAgentPage(w io.Writer, page []byte, help func(io.Writer)) {
 func runAgentGuide(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		if args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-			fprintln(stderr, "usage: sheepdog agent-guide")
-			fprintln(stderr, "")
-			fprintln(stderr, "Prints the guide an AI agent (Claude Code, Codex, …) follows to set sheepdog")
-			fprintln(stderr, "up for you: what it does, what it asks you, what only you do (keys, sign-ins).")
+			fprintln(stderr, "usage: sheepdog agent-guide   (the guide an AI agent follows to set sheepdog up for you)")
 			return 0
 		}
 		fprintln(stderr, "sheepdog agent-guide: takes no arguments")

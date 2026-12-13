@@ -88,16 +88,11 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 
 	// 3. Phone access.
 	if o.phone != "" {
-		on := o.phone == "on"
-		if err := onboard.SetPhoneAccess(envPath, on); err != nil {
+		if err := onboard.SetPhoneAccess(envPath, o.phone == "on"); err != nil {
 			fprintf(stderr, "sheepdog setup: %v\n", err)
 			return 1
 		}
-		if on {
-			fprintf(stdout, "Phone access on: SHEEPDOG_WEB_BIND=%s in %s (encrypted, paired devices only).\n", onboard.PhoneBind, envPath)
-		} else {
-			fprintf(stdout, "Phone access off: this machine only (%s).\n", envPath)
-		}
+		fprintf(stdout, "Phone access: %s (in %s; on lets in paired devices only).\n", o.phone, envPath)
 		if l, code, ok = loadLifecycle(ctx, "setup", o.configPath, envPath, io.Discard, stderr); !ok {
 			return code
 		}
@@ -111,7 +106,7 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 	if o.service != "" {
 		svcArgs := append([]string{"uninstall"}, pathArgs...)
 		if o.service == "on" {
-			svcArgs = append([]string{"install", "--env-file", envPath}, configArgs(o.configPath)...)
+			svcArgs = append(append([]string{"install"}, pathArgs...), "--env-file", envPath)
 			// The service starts its own daemon: one started from a
 			// terminal would hold the port.
 			if _, pidKnown, running := l.running(ctx); running && pidKnown && !l.serviceInstalled() {
@@ -154,23 +149,13 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 	}
 
 	fprintln(stdout, "")
-	next := []string{"Next:", "  sheepdog doctor --json   check everything; each failure names its fix"}
+	fprintln(stdout, "Next: sheepdog doctor --json (each failure names its fix), sheepdog open (the voice page)")
 	if o.phone == "on" || (o.phone == "" && !l.cfg.Web.IsLoopback()) {
-		next = append(next, "  sheepdog pair            the QR code for the iOS app (the person scans it)")
+		fprintln(stdout, "The person pairs the iOS app with: sheepdog pair")
 	}
-	next = append(next, "  sheepdog open            the voice page, on this computer")
-	fprintln(stdout, strings.Join(next, "\n"))
 	if failed {
 		fprintln(stderr, "sheepdog setup: start at login was not changed (see above); everything else is set")
 		return 1
 	}
 	return 0
-}
-
-// configArgs is --config PATH when a config path was given.
-func configArgs(configPath string) []string {
-	if configPath == "" {
-		return nil
-	}
-	return []string{"--config", configPath}
 }
