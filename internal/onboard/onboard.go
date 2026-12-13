@@ -486,6 +486,10 @@ func checkOldHerdr(socket string) Result {
 	return Result{Name: name, Status: Fail, Detail: "herdr-tui is installed but its socket " + socket + " does not answer", Fix: "start herdr-tui (or set herdr.socket / SHEEPDOG_HERDR_SOCKET to its socket)", Person: true}
 }
 
+// DialPort is how CheckPort tries the web port; tests guard it so none
+// reaches a daemon running on this machine.
+var DialPort = net.DialTimeout
+
 // CheckPort reports whether the web port is free, serves this daemon, or
 // is taken by another program.
 func CheckPort(ctx context.Context, c *http.Client, bind string, port int) Result {
@@ -495,7 +499,7 @@ func CheckPort(ctx context.Context, c *http.Client, bind string, port int) Resul
 		host = "127.0.0.1"
 	}
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
-	conn, err := net.DialTimeout("tcp", addr, time.Second)
+	conn, err := DialPort("tcp", addr, time.Second)
 	if err != nil {
 		return Result{Name: name, Status: OK, Detail: addr + " is free (the daemon is not running)"}
 	}

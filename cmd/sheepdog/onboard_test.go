@@ -246,8 +246,8 @@ func TestDoctorCommand(t *testing.T) {
 }
 
 // A key that is set but rejected: its fix names a command, not a hand edit
-// of the env file, and the key is never printed. (TestLinkCauses covers
-// the voice line.)
+// of the env file, the voice line names the key as its cause, and the key
+// is never printed.
 func TestDoctorNamesTheCause(t *testing.T) {
 	fakeKeyAPI(t)
 	noOnboardKeys(t)
@@ -259,7 +259,7 @@ func TestDoctorNamesTheCause(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfgPath := filepath.Join(dir, "config.toml")
-	body := "[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n"
+	body := "[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = 1\n" // closed: no daemon is asked
 	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -270,6 +270,10 @@ func TestDoctorNamesTheCause(t *testing.T) {
 	s := out.String()
 	if !strings.Contains(s, "rejected the key") || !strings.Contains(s, "then run sheepdog setup") || strings.Contains(s, "put a valid key in") || strings.Contains(s, "AIza-wrong") {
 		t.Errorf("gemini key line:\n%s", s)
+	}
+	// Doctor links the voice line to the key (the cases: TestLinkCauses).
+	if !strings.Contains(s, "fix gemini key first") {
+		t.Errorf("voice line not linked to the key:\n%s", s)
 	}
 }
 

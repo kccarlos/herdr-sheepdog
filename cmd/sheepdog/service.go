@@ -117,8 +117,8 @@ func runService(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		}
 		if err := m.Install(ctx); err != nil {
 			fprintf(stderr, "sheepdog service: %v\n", err)
-			if hint := serviceInstallHint(err); hint != "" {
-				fprintln(stderr, "sheepdog service: "+hint)
+			if errors.Is(err, service.ErrNoUserSession) {
+				fprintln(stderr, "sheepdog service: start at login is not available in this login (no systemd user session: a container, an su/sudo shell, or no logind). Run the daemon with: sheepdog start")
 			}
 			return 1
 		}
@@ -269,13 +269,3 @@ var osExecutable = os.Executable
 
 // runtimeGOOS is runtime.GOOS (a variable so tests read the same value).
 var runtimeGOOS = runtime.GOOS
-
-// serviceInstallHint is what to do after a failed install: with no
-// systemd user session, start at login is not available here and the
-// daemon runs with sheepdog start. "" for other errors.
-func serviceInstallHint(err error) string {
-	if !errors.Is(err, service.ErrNoUserSession) {
-		return ""
-	}
-	return "start at login is not available in this login (no systemd user session: a container, an su/sudo shell, or no logind). Run the daemon with: sheepdog start"
-}
