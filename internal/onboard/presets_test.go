@@ -1,11 +1,14 @@
 package onboard
 
 import (
+	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 )
@@ -13,6 +16,12 @@ import (
 // TestMain clears every key and token the developer's shell exports, so
 // no test can read, send or print a real one.
 func TestMain(m *testing.M) {
+	DialPort = func(network, addr string, d time.Duration) (net.Conn, error) {
+		if strings.HasSuffix(addr, fmt.Sprintf(":%d", config.DefaultWebPort)) {
+			panic("a test dialled " + addr + ", the port a live sheepdog listens on: give its config a closed port")
+		}
+		return net.DialTimeout(network, addr, d)
+	}
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
 		u := strings.ToUpper(k)
