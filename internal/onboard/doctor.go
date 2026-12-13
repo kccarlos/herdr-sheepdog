@@ -120,6 +120,23 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	return linkCauses(cfg, out)
 }
 
+// KeyFailures are the failed checks of a key the config uses that is not
+// set: the voice, the orchestrator and the Gemini key they need. No API is
+// called; doctor reports a rejected key.
+func KeyFailures(cfg config.Config) []Result {
+	rs := []Result{checkOrchestrator(cfg), CheckVoice(cfg)}
+	if geminiKeyNeeded(cfg) && len(cfg.Gemini.APIKeys) == 0 {
+		rs = append([]Result{CheckGeminiKey(context.Background(), Endpoints{}, "")}, rs...) // no call without a key
+	}
+	var out []Result
+	for _, r := range rs {
+		if r.Status == Fail {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // linkCauses marks the checks that fail only because a key does, so the
 // cause gets fixed: they say "fix <key> first", with the key's command.
 // The voice check looks only at whether a key is set: with every Gemini

@@ -53,6 +53,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runDoctor(ctx, args[1:], stdout, stderr)
 	case "keys":
 		return runKeys(ctx, args[1:], os.Stdin, stdout, stderr)
+	case "agent-guide":
+		return runAgentGuide(args[1:], stdout, stderr)
 	case "pair":
 		return runPair(ctx, args[1:], stdout, stderr)
 	case "demo":
@@ -177,6 +179,7 @@ func printUsage(w io.Writer) {
 	fprintln(w, "  doctor      check the setup, with fixes; --report: a redacted bundle for a bug report")
 	fprintln(w, "  pair        show the QR code the iOS app scans")
 	fprintln(w, "  keys        set <provider>: type an API key in this terminal, checked and saved (no echo)")
+	fprintln(w, "  agent-guide  the guide an AI agent follows to set sheepdog up for you")
 	fprintln(w, "  demo        try it without herdr-tui or herdr-core: scripted workers (needs GEMINI_API_KEY)")
 	fprintln(w, "  factory     unattended plan, build, review and merge on a repo (factory doctor checks it)")
 	fprintln(w, "")

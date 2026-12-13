@@ -339,7 +339,7 @@ var ErrNoUserSession = errors.New("no systemd user session")
 // wraps ErrNoUserSession.
 func systemdUserErr(step, out string, err error) error {
 	msg := strings.TrimSpace(out)
-	if strings.Contains(msg, "Failed to connect to bus") || strings.Contains(msg, "No medium found") || strings.Contains(msg, "XDG_RUNTIME_DIR") {
+	if errors.Is(err, exec.ErrNotFound) || strings.Contains(msg, "Failed to connect to bus") || strings.Contains(msg, "No medium found") || strings.Contains(msg, "XDG_RUNTIME_DIR") {
 		return fmt.Errorf("systemctl %s: %w (%s)", step, ErrNoUserSession, msg)
 	}
 	return fmt.Errorf("systemctl %s: %v: %s", step, err, msg)
