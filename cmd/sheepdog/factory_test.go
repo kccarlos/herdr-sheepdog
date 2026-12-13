@@ -67,6 +67,22 @@ func TestFactoryCommandCLI(t *testing.T) {
 		}
 	})
 
+	t.Run("doctor --json", func(t *testing.T) {
+		// A config that does not load is still one JSON object.
+		for _, args := range [][]string{
+			{"factory", "doctor", "--json", "--config", filepath.Join(home, "missing-dir", "bad.toml")},
+		} {
+			var out, errBuf bytes.Buffer
+			if code := run(context.Background(), args, &out, &errBuf); code != 1 {
+				t.Fatalf("%v: code = %d, stderr = %s", args, code, errBuf.String())
+			}
+			var rep onboard.JSONReport
+			if err := json.Unmarshal(out.Bytes(), &rep); err != nil || rep.OK || len(rep.Checks) == 0 {
+				t.Errorf("%v: report %+v (%v)\n%s", args, rep, err, out.String())
+			}
+		}
+	})
+
 	t.Run("doctor passes options and exits 0 on warn/ok", func(t *testing.T) {
 		stubResults = []onboard.Result{
 			{Name: "herdr-core", Status: onboard.OK, Detail: "hc on PATH"},
