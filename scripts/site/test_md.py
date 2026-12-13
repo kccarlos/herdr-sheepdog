@@ -1,0 +1,92 @@
+"""Tests for the Markdown subset renderer. Run: python3 -m unittest discover -s scripts/site"""
+import os
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import md  # noqa: E402
+
+
+def render(src, **kw):
+    return md.render(src, **kw)[0]
+
+
+class BlockTest(unittest.TestCase):
+    def test_supported_blocks(self):
+        cases = [  # name, markdown, html
+            ("heading with GitHub's slug", "## Pair a phone (or a browser)", '<h2 id="pair-a-phone-or-a-browser">Pair a phone (or a browser)</h2>'),
+            ("paragraph joins lines", "one\ntwo", "<p>one\ntwo</p>"),
+            ("fenced code is escaped", "```sh\na <b> & c\n```", '<pre><code class="language-sh">a &lt;b&gt; &amp; c</code></pre>'),
+            ("bullet list", "- a\n- b", "<ul>\n<li>a</li>\n<li>b</li>\n</ul>"),
+            ("ordered list", "1. a\n2. b", "<ol>\n<li>a</li>\n<li>b</li>\n</ol>"),
+            ("nested list", "- a\n  - b", "<ul>\n<li>a<ul>\n<li>b</li>\n</ul></li>\n</ul>"),
+            ("item continues on the next line", "1. a\n   b", "<ol>\n<li>a\nb</li>\n</ol>"),
+            ("code inside an item", "1. run:\n   ```sh\n   x\n   ```", "<ol>\n<li><p>run:</p>\n<pre><code class=\"language-sh\">x</code></pre></li>\n</ol>"),
+            ("table", "| a | b |\n|---|:-:|\n| `x \\| y` | 2 |", "<table>\n<thead><tr><th>a</th><th>b</th></tr></thead>\n<tbody>\n<tr><td><code>x | y</code></td><td>2</td></tr>\n</tbody>\n</table>"),
+            ("allowed html block", '<p align="center">\n  <img src="a.png" alt="A">\n</p>', '<p align="center">\n  <img src="a.png" alt="A">\n</p>'),
+        ]
+        for name, src, want in cases:
+            with self.subTest(name):
+                self.assertEqual(render(src), want)
+
+    def test_duplicate_headings_get_numbered_ids(self):
+        html, ids = md.render("# A\n\n# A")
+        self.assertIn('id="a-1"', html)
+        self.assertEqual(ids, {"a", "a-1"})
+
+    def test_anything_else_fails_with_its_line(self):
+        cases = [  # name, markdown, error
+            ("blockquote", "x\n\n> quote", "line 3: blockquote"),
+            ("rule", "x\n\n---", "line 3: horizontal rule"),
+            ("indented code", "x\n\n    code", "line 3: indented code"),
+            ("unknown html block", "<div>x</div>", "line 1: html <div>"),
+            ("unknown inline html", "a <span>b</span>", "line 1: html <span>"),
+            ("unclosed fence", "```\nx", "line 1: unclosed"),
+            ("setext heading", "Title\n=====", "line 2: setext"),
+        ]
+        for name, src, err in cases:
+            with self.subTest(name):
+                with self.assertRaisesRegex(md.MarkdownError, err):
+                    render(src)
+
+
+class InlineTest(unittest.TestCase):
+    def test_inline(self):
+        cases = [
+            ("code", "run `a <b>`", "run <code>a &lt;b&gt;</code>"),
+            ("bold and italic", "**a** and *b* and _c_", "<strong>a</strong> and <em>b</em> and <em>c</em>"),
+            ("link", "[docs](x.md#y)", '<a href="x.md#y">docs</a>'),
+            ("image", "![a cat](c.png)", '<img src="c.png" alt="a cat">'),
+            ("autolink", "<https://x.dev/a>", '<a href="https://x.dev/a">https://x.dev/a</a>'),
+            ("allowed inline html", "a<br>b <sub>c</sub>", "a<br>b <sub>c</sub>"),
+            ("text is escaped", "a & b < c", "a &amp; b &lt; c"),
+            ("snake_case stays", "keep_this_name", "keep_this_name"),
+            ("bold across a line break", "**a\nb**", "<strong>a\nb</strong>"),
+        ]
+        for name, src, want in cases:
+            with self.subTest(name):
+                self.assertEqual(render(src), "<p>%s</p>" % want)
+
+    def test_links_and_images_go_through_the_hooks(self):
+        html = render('[a](x.md) ![b](i.png)\n\n<img src="j.png" alt="">', link=lambda u: "L:" + u, image=lambda u: "I:" + u)
+        self.assertIn('href="L:x.md"', html)
+        self.assertIn('src="I:i.png"', html)
+        self.assertIn('src="I:j.png"', html)
+
+
+class RealDocsTest(unittest.TestCase):
+    def test_every_doc_at_a_release_renders(self):
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        tags = subprocess.run(["git", "-C", root, "tag", "-l", "v*", "--sort=-v:refname"], capture_output=True, text=True).stdout.split()
+        if not tags:
+            self.skipTest("no tags fetched")
+        names = subprocess.run(["git", "-C", root, "ls-tree", "--name-only", tags[0], "docs/", "CONFIG.md"], capture_output=True, text=True).stdout.split()
+        for name in [n for n in names if n.endswith(".md")]:
+            with self.subTest(name):
+                src = subprocess.run(["git", "-C", root, "show", "%s:%s" % (tags[0], name)], capture_output=True, text=True).stdout
+                md.render(src)
+
+
+if __name__ == "__main__":
+    unittest.main()
