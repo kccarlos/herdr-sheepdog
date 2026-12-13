@@ -486,11 +486,26 @@ func TestCheckHerdrFollowsBackend(t *testing.T) {
 	}
 }
 
-// TestLinkCauses: a key that is set but failed its own check makes the
-// voice and orchestrator lines fail too, naming the key to fix first; a
-// pool with one good key leaves the voice ok; with the OpenAI voice set up
-// the voice only warns.
+// TestLinkCauses: only a key that is missing or rejected explains the
+// voice line: it then fails too and its fix says to fix the key first (the
+// setup page shows that fix). A key that cannot be checked (offline) blames
+// nothing; a pool with one good key leaves the voice ok; with the OpenAI
+// voice set up it only warns. The orchestrator line is never changed: the
+// daemon keeps it on with a rejected key.
 func TestLinkCauses(t *testing.T) {
+	f := newFakeAPI(t)
+	ctx := context.Background()
+	rejected := CheckGeminiKey(ctx, f.endpoints(), "AIza-wrong")
+	missing := CheckGeminiKey(ctx, f.endpoints(), "")
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	offline := CheckGeminiKey(ctx, Endpoints{GeminiBase: closed.URL}, goodKey)
+	good := CheckGeminiKey(ctx, f.endpoints(), goodKey)
+	if rejected.Status != Fail || missing.Status != Fail || offline.Status != Fail || good.Status != OK {
+		t.Fatalf("fixtures: %v %v %v %v", rejected.Status, missing.Status, offline.Status, good.Status)
+	}
+	named := func(r Result, name string) Result { r.Name = name; return r }
+
 	cfg := config.Default()
 	cfg.Brain.Enabled = true
 	cfg.Brain.Provider = brain.ProviderDeepSeek
@@ -498,10 +513,7 @@ func TestLinkCauses(t *testing.T) {
 	cfg.Gemini.Backend = "aistudio"
 	withOpenAI := cfg
 	withOpenAI.Voice.OpenAI.APIKey = "set"
-	geminiBrain := cfg
-	geminiBrain.Brain.Provider = brain.ProviderGemini
-	brainOff := cfg
-	brainOff.Brain.Enabled = false
+	voiceOK := Result{Name: "voice", Status: OK}
 	for _, tc := range []struct {
 		name   string
 		cfg    config.Config
@@ -510,13 +522,14 @@ func TestLinkCauses(t *testing.T) {
 		want   Status
 		causer string
 	}{
-		{"rejected deepseek key", cfg, []Result{{Name: "deepseek key", Status: Fail}, {Name: "orchestrator", Status: OK}}, "orchestrator", Fail, "deepseek key"},
-		{"one good key in the pool", cfg, []Result{{Name: "gemini key 1/2", Status: Fail}, {Name: "gemini key 2/2", Status: OK}, {Name: "voice", Status: OK}}, "voice", OK, ""},
-		{"every pool key rejected", cfg, []Result{{Name: "gemini key 1/2", Status: Fail}, {Name: "gemini key 2/2", Status: Fail}, {Name: "voice", Status: OK}}, "voice", Fail, "gemini key 1/2"},
-		{"rejected key, openai voice set up", withOpenAI, []Result{{Name: "gemini key", Status: Fail}, {Name: "voice", Status: OK}}, "voice", Warn, "gemini key"},
-		{"gemini orchestrator, rejected key", geminiBrain, []Result{{Name: "gemini key", Status: Fail}, {Name: "orchestrator", Status: OK}}, "orchestrator", Fail, "gemini key"},
-		{"orchestrator turned off", brainOff, []Result{{Name: "deepseek key", Status: Fail}, {Name: "orchestrator", Status: Warn}}, "orchestrator", Warn, ""},
-		{"good key", cfg, []Result{{Name: "gemini key", Status: OK}, {Name: "voice", Status: OK}}, "voice", OK, ""},
+		{"rejected key", cfg, []Result{rejected, voiceOK}, "voice", Fail, "gemini key"},
+		{"missing key", cfg, []Result{missing, voiceOK}, "voice", Fail, "gemini key"},
+		{"offline: the key could not be checked", cfg, []Result{offline, voiceOK}, "voice", OK, ""},
+		{"one good key in the pool", cfg, []Result{named(rejected, "gemini key 1/2"), named(good, "gemini key 2/2"), voiceOK}, "voice", OK, ""},
+		{"every pool key rejected", cfg, []Result{named(rejected, "gemini key 1/2"), named(rejected, "gemini key 2/2"), voiceOK}, "voice", Fail, "gemini key 1/2"},
+		{"rejected key, openai voice set up", withOpenAI, []Result{rejected, voiceOK}, "voice", Warn, "gemini key"},
+		{"rejected deepseek key leaves the orchestrator", cfg, []Result{{Name: "deepseek key", Status: Fail, keyBad: true}, {Name: "orchestrator", Status: OK}}, "orchestrator", OK, ""},
+		{"good key", cfg, []Result{good, voiceOK}, "voice", OK, ""},
 	} {
 		var got Result
 		for _, r := range linkCauses(tc.cfg, tc.in) {
@@ -527,8 +540,10 @@ func TestLinkCauses(t *testing.T) {
 		if got.Status != tc.want || got.CausedBy != tc.causer {
 			t.Errorf("%s: %s = %+v, want %v caused by %q", tc.name, tc.check, got, tc.want, tc.causer)
 		}
-		if tc.causer != "" && !strings.Contains(got.Line(), "fix: fix "+tc.causer+" first") {
-			t.Errorf("%s: line %q does not name the cause", tc.name, got.Line())
+		if tc.causer != "" {
+			if fix := CheckOf(got).Fix; fix != "fix "+tc.causer+" first" {
+				t.Errorf("%s: the page's fix is %q", tc.name, fix)
+			}
 		}
 	}
 }

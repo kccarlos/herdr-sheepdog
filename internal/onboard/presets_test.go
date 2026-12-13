@@ -24,7 +24,18 @@ func TestMain(m *testing.M) {
 			_ = os.Unsetenv(k)
 		}
 	}
-	os.Exit(m.Run())
+	// config.Default's data_dir and the doctor checks that read it
+	// (devices.json) must never see the developer's real sheepdog.
+	home, err := os.MkdirTemp("", "onboard-test-home-")
+	if err != nil {
+		panic(err)
+	}
+	for _, k := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"} {
+		_ = os.Setenv(k, home)
+	}
+	code := m.Run()
+	_ = os.RemoveAll(home)
+	os.Exit(code)
 }
 
 func TestPresetTable(t *testing.T) {

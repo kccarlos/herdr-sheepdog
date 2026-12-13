@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
+	"github.com/kccarlos/herdr-sheepdog/internal/pair"
 	"github.com/kccarlos/herdr-sheepdog/internal/web"
 )
 
@@ -24,13 +25,13 @@ func TestRemoteDevices(t *testing.T) {
 	}{
 		{name: "no file", want: 0},
 		{name: "phones over tailscale and the lan", devs: []web.Device{
-			{ID: "a", Kind: web.DeviceIOS, LastNetwork: "tailscale"},
-			{ID: "b", Kind: web.DeviceIPadOS, LastNetwork: "lan"},
+			{ID: "a", Kind: web.DeviceIOS, LastNetwork: pair.KindTailscale},
+			{ID: "b", Kind: web.DeviceIPadOS, LastNetwork: pair.KindLAN},
 		}, want: 2},
 		{name: "loopback browser, never seen, revoked", devs: []web.Device{
 			{ID: "c", Kind: web.DeviceBrowser, LastNetwork: "loopback"},
 			{ID: "d", Kind: web.DeviceIOS},
-			{ID: "e", Kind: web.DeviceIOS, LastNetwork: "tailscale", Revoked: &revoked},
+			{ID: "e", Kind: web.DeviceIOS, LastNetwork: pair.KindTailscale, Revoked: &revoked},
 		}, want: 0},
 		{name: "unreadable file", file: "[{", want: 0},
 	} {

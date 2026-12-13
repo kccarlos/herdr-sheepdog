@@ -17,6 +17,8 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
+	"github.com/kccarlos/herdr-sheepdog/internal/pair"
+	"github.com/kccarlos/herdr-sheepdog/internal/web"
 )
 
 const (
@@ -212,8 +214,18 @@ func TestDoctorCommand(t *testing.T) {
 	port := l.Addr().(*net.TCPAddr).Port
 	_ = l.Close()
 	cfgPath := filepath.Join(dir, "config.toml")
-	body := "[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = " + strconv.Itoa(port) + "\n"
+	dataDir := filepath.Join(dir, "data")
+	body := "data_dir = " + strconv.Quote(dataDir) + "\n[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = " + strconv.Itoa(port) + "\n"
 	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A phone paired over Tailscale and a daemon on this machine only:
+	// the bind line warns (doctor counts the devices itself).
+	devs, _ := json.Marshal([]web.Device{{ID: "p", Kind: web.DeviceIOS, LastNetwork: pair.KindTailscale}})
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "devices.json"), devs, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -222,7 +234,7 @@ func TestDoctorCommand(t *testing.T) {
 		t.Errorf("code = %d", code)
 	}
 	s := out.String()
-	for _, want := range []string{"ok    config", "FAIL  herdr-tui", "ok    gemini key", "ok    web port", "ok    env file"} {
+	for _, want := range []string{"ok    config", "FAIL  herdr-tui", "ok    gemini key", "ok    web port", "ok    env file", "WARN  bind"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q in\n%s", want, s)
 		}
@@ -232,54 +244,37 @@ func TestDoctorCommand(t *testing.T) {
 	}
 }
 
-// A key that is set but rejected: doctor's voice line no longer says ok
-// (status reports the voice problem); it fails and names the key to fix
-// first, and the key's fix names a command, not a hand edit of the file.
+// A key that is set but rejected: its fix names a command, not a hand edit
+// of the env file, and the key is never printed. (TestLinkCauses covers
+// the voice line.)
 func TestDoctorNamesTheCause(t *testing.T) {
 	fakeKeyAPI(t)
 	noOnboardKeys(t)
 	unsetEnv(t, "GEMINI_API_KEY")
+	t.Setenv("PATH", t.TempDir())
 	dir := t.TempDir()
 	envPath := filepath.Join(dir, ".env")
 	if err := os.WriteFile(envPath, []byte("GEMINI_API_KEY=AIza-wrong\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	l, _ := net.Listen("tcp", "127.0.0.1:0")
-	port := l.Addr().(*net.TCPAddr).Port
-	_ = l.Close()
 	cfgPath := filepath.Join(dir, "config.toml")
-	body := "[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = " + strconv.Itoa(port) + "\n"
+	body := "[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n"
 	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if code := runDoctor(context.Background(), []string{"--config", cfgPath, "--env-file", envPath}, &out, &out); code != 1 {
+	if code := runDoctor(context.Background(), []string{"--config", cfgPath, "--env-file", envPath, "--no-probe"}, &out, &out); code != 1 {
 		t.Errorf("code = %d", code)
 	}
-	lines := map[string]string{}
-	for _, ln := range strings.Split(out.String(), "\n") {
-		if f := strings.Fields(ln); len(f) > 1 {
-			lines[f[1]] = ln
-		}
-	}
-	for name, want := range map[string][]string{
-		"voice":  {"FAIL", "fix: fix gemini key first"},
-		"gemini": {"FAIL", "rejected the key", "run sheepdog setup"},
-	} {
-		for _, w := range want {
-			if !strings.Contains(lines[name], w) {
-				t.Errorf("%s line %q lacks %q\n%s", name, lines[name], w, out.String())
-			}
-		}
-	}
-	if s := out.String(); strings.Contains(s, "put a valid key in") || strings.Contains(s, "AIza-wrong") {
-		t.Errorf("hand-edit fix or the key printed:\n%s", s)
+	s := out.String()
+	if !strings.Contains(s, "rejected the key") || !strings.Contains(s, "then run sheepdog setup") || strings.Contains(s, "put a valid key in") || strings.Contains(s, "AIza-wrong") {
+		t.Errorf("gemini key line:\n%s", s)
 	}
 }
 
 // doctor --json gives an agent the same checks as fields: a rejected key
 // names the command that saves a new one and is marked for the person,
-// and the voice and orchestrator checks fail as caused by the key. A
+// and the voice check fails as caused by the key. A
 // config that does not load is still one JSON object.
 func TestDoctorJSON(t *testing.T) {
 	fakeKeyAPI(t)
@@ -308,10 +303,9 @@ func TestDoctorJSON(t *testing.T) {
 		checks    int                          // 0: any number
 	}{
 		{"rejected key", good, map[string]onboard.JSONCheck{
-			"config":       {Status: "ok"},
-			"gemini key":   {Status: "fail", Command: "sheepdog setup", Person: true},
-			"voice":        {Status: "fail", CausedBy: "gemini key"},
-			"orchestrator": {Status: "fail", CausedBy: "gemini key"},
+			"config":     {Status: "ok"},
+			"gemini key": {Status: "fail", Command: "sheepdog setup", Person: true},
+			"voice":      {Status: "fail", CausedBy: "gemini key"},
 		}, 0},
 		{"config does not load", bad, map[string]onboard.JSONCheck{"config": {Status: "fail"}}, 1},
 	} {

@@ -117,7 +117,6 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		Environment: &environment, Home: probe.Home, TailscaleFunnel: onboardTailscaleFunnel(),
 		HerdrAppHomeEnv: os.Getenv("HERDR_APP_HOME"), HCSessionEnv: os.Getenv("HC_SESSION"),
 		ServiceInstalled: svcInstalled, ServicePATH: svcPATH,
-		RemoteDevices: onboard.RemoteDevices(cfg.DataDir),
 	})...)
 	if r, ok := envLocationCheck(cfg.DataDir, envPath); ok {
 		results = append(results, r)

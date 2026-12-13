@@ -299,14 +299,13 @@ func (m Manager) Install(ctx context.Context) error {
 	// rollback puts the unit file back as it was when systemd never took
 	// the new one: a unit file systemd does not know about would make
 	// `sheepdog start` hand over to a service that cannot run.
-	rollback := func() {
+	rollback := func(err error) error {
 		if prevErr == nil {
 			_ = os.WriteFile(path, prev, 0o644)
-			m.say("put back the previous %s", path)
-			return
+			return fmt.Errorf("%w; the previous unit file was put back", err)
 		}
 		_ = os.Remove(path)
-		m.say("removed %s again", path)
+		return fmt.Errorf("%w; the new unit file was removed", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(m.Spec.LogPath()), 0o700); err != nil {
 		return err
@@ -319,12 +318,10 @@ func (m Manager) Install(ctx context.Context) error {
 		return nil
 	}
 	if out, err := m.Run(ctx, "systemctl", "--user", "daemon-reload"); err != nil {
-		rollback()
-		return systemdUserErr("daemon-reload", out, err)
+		return rollback(systemdUserErr("daemon-reload", out, err))
 	}
 	if out, err := m.Run(ctx, "systemctl", "--user", "enable", Unit); err != nil {
-		rollback()
-		return systemdUserErr("enable", out, err)
+		return rollback(systemdUserErr("enable", out, err))
 	}
 	if out, err := m.Run(ctx, "systemctl", "--user", "restart", Unit); err != nil {
 		return fmt.Errorf("systemctl restart: %v: %s", err, strings.TrimSpace(out))

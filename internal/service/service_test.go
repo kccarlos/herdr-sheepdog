@@ -519,6 +519,11 @@ func TestInstallLinuxNoUserSessionRollsBack(t *testing.T) {
 		if !errors.Is(err, ErrNoUserSession) {
 			t.Fatalf("hadUnit=%v: err = %v, want ErrNoUserSession", hadUnit, err)
 		}
+		// The error says what happened to the unit file, nothing more.
+		say := map[bool]string{false: "the new unit file was removed", true: "the previous unit file was put back"}[hadUnit]
+		if !strings.Contains(err.Error(), say) {
+			t.Errorf("hadUnit=%v: err %q does not say %q", hadUnit, err, say)
+		}
 		data, rerr := os.ReadFile(s.UnitPath())
 		switch {
 		case hadUnit && string(data) != "old unit":
