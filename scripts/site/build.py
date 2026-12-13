@@ -16,6 +16,8 @@ import re
 import shutil
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -187,8 +189,9 @@ def check(out, tag, fetch=None):
             elif frag and dest in pages and frag not in pages[dest].ids:
                 errors.append("%s: no #%s in %s" % (os.path.relpath(path, out), frag, target or "this page"))
     for path in glob.glob(os.path.join(out, "static", "*.css")):
-        for n, line in enumerate(re.sub(r":root\{[^}]*\}", "", read(path)).splitlines(), 1):
-            errors += ["%s: raw hex %s outside the token blocks" % (os.path.basename(path), h) for h in HEX.findall(line)]
+        values = re.findall(r":([^;{}]*)", re.sub(r":root\{[^}]*\}", "", read(path)))  # not selectors like #how
+        errors += ["%s: raw hex %s outside the token blocks" % (os.path.basename(path), h)
+                   for v in values for h in HEX.findall(v)]
     if fetch:
         status = fetch(guide_url(tag))
         if status != 200:
@@ -197,11 +200,18 @@ def check(out, tag, fetch=None):
         raise BuildError("\n  ".join(["%d problem(s):" % len(errors)] + errors))
 
 
-def head_status(url):
-    try:
-        return urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=15).status
-    except urllib.error.HTTPError as e:
-        return e.code
+def head_status(url, tries=3):
+    """The HTTP status of url, or a description when it never answers (three tries)."""
+    for attempt in range(tries):
+        try:
+            return urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=15).status
+        except urllib.error.HTTPError as e:
+            return e.code
+        except OSError as e:  # URLError, timeouts, DNS and connection errors
+            reason = getattr(e, "reason", e)
+            if attempt < tries - 1:
+                time.sleep(2 * (attempt + 1))
+    return "nothing after %d tries (%s)" % (tries, reason)
 
 
 def main():

@@ -89,7 +89,7 @@ class CheckTest(unittest.TestCase):
         build.check(out, "v0.1.36", fetch=lambda url: status)
 
     def test_a_good_site_passes(self):
-        self.site({}, css=":root{--fg:#1F1F22}\n@media (x){:root{--fg:#FFF}}")
+        self.site({}, css=":root{--fg:#1F1F22}\n@media (x){:root{--fg:#FFF}}\n#add:hover{color:var(--fg)}")
 
     def test_each_broken_input_fails(self):
         cases = [  # name, pages, css, status, expected error
@@ -109,6 +109,25 @@ class CheckTest(unittest.TestCase):
                 with self.assertRaises(build.BuildError) as err:
                     self.site(pages, **({"css": css} if css else {}), status=status)
                 self.assertIn(expected, str(err.exception))
+
+
+class HeadStatusTest(unittest.TestCase):
+    def test_an_unreachable_url_is_retried_then_reported(self):
+        from unittest import mock
+        err = build.urllib.error.URLError("no route")
+        with mock.patch.object(build.urllib.request, "urlopen", side_effect=err) as urlopen, \
+                mock.patch.object(build.time, "sleep"):
+            status = build.head_status("https://example.invalid/x")
+        self.assertEqual(urlopen.call_count, 3)
+        self.assertIn("nothing after 3 tries (no route)", status)
+        with self.assertRaisesRegex(build.BuildError, "answers nothing after 3 tries"):
+            CheckTest().site({}, status=status)
+
+    def test_a_timeout_is_reported_too(self):
+        from unittest import mock
+        with mock.patch.object(build.urllib.request, "urlopen", side_effect=TimeoutError("timed out")), \
+                mock.patch.object(build.time, "sleep"):
+            self.assertIn("timed out", build.head_status("https://example.invalid/x"))
 
 
 class SeoTest(unittest.TestCase):
