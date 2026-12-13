@@ -1,12 +1,16 @@
 package main
 
 import (
+	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 )
 
@@ -21,6 +25,13 @@ import (
 // build downloads every module into HOME/go/pkg/mod, whose read-only
 // files os.RemoveAll cannot delete (about 120 MB left behind per run).
 func TestMain(m *testing.M) {
+	// No doctor check may reach a sheepdog running on this machine.
+	onboard.DialPort = func(network, addr string, d time.Duration) (net.Conn, error) {
+		if strings.HasSuffix(addr, fmt.Sprintf(":%d", config.DefaultWebPort)) {
+			panic("a test dialled " + addr + ", the port a live sheepdog listens on: give its config a closed port")
+		}
+		return net.DialTimeout(network, addr, d)
+	}
 	configEnvPath = func() string { return "" }
 	daemonRestartWait = 0 // tests that call a closed port fail at once; postjson_retry_test.go sets its own
 	pinGoCaches()

@@ -334,12 +334,12 @@ func TestDoctorFailsOnActiveTailscaleFunnel(t *testing.T) {
 	cfg.Herdr.HCSocket = filepath.Join(t.TempDir(), "none-hc.sock")
 	cfg.Gemini.APIKeys = []string{goodKey}
 	cfg.Push.Mode = config.PushModeOff
-	cfg.Web.Port = 7777
+	cfg.Web.Port = 1 // closed: no daemon on this machine is asked
 
 	rs := Doctor(context.Background(), cfg, DoctorOptions{
 		Endpoints: f.endpoints(),
 		TailscaleFunnel: func(_ context.Context, port int) (bool, error) {
-			return port == 7777, nil
+			return port == 1, nil
 		},
 	})
 	var found *Result
