@@ -254,7 +254,7 @@ func checkStartGH(ctx context.Context, o DoctorOptions, r *startRepo) onboard.Re
 	}
 	var v ghRepoView
 	if !cmdOK(c) || json.Unmarshal([]byte(c.Stdout), &v) != nil {
-		return resFail(name, "cannot read "+r.slug+" with gh (not signed in or no access): "+cleanReason(firstNonEmpty(c.Stderr, "no answer")), fix)
+		return withCommand(resFail(name, "cannot read "+r.slug+" with gh (not signed in or no access): "+cleanReason(firstNonEmpty(c.Stderr, "no answer")), fix), "gh auth login", true)
 	}
 	if p := v.ViewerPermission; p != "WRITE" && p != "MAINTAIN" && p != "ADMIN" {
 		return resFail(name, fmt.Sprintf("your access to %s is %q, not push", r.slug, p), fix)
