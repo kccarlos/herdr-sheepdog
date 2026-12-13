@@ -1,15 +1,15 @@
 <div class="wrap docs">
-<aside class="dnav" aria-label="{{docs_label}}">
+<nav class="dnav" aria-label="{{docs_label}}">
 <p><span class="chip">{{tag}}</span></p>
 <p class="xs mut">{{docs_release}}</p>
 <ul>{{nav_items}}</ul>
-</aside>
+</nav>
 <article class="prose">
 <p class="crumb xs mut"><a href="{{root}}docs/">{{docs_label}}</a> / {{page_title}}</p>
 {{content}}
 </article>
 <aside class="toc" aria-label="{{on_this_page}}">
-<p class="eyebrow">{{on_this_page}}</p>
+<h2 class="eyebrow">{{on_this_page}}</h2>
 <ul>{{toc}}</ul>
 <p class="sm"><a href="{{md_href}}">{{view_md}}</a> · <a href="{{edit_href}}">{{edit_github}}</a></p>
 <p class="xs mut">{{edit_note}}</p>

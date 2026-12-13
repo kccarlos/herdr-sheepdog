@@ -195,6 +195,7 @@ code{font-family:var(--mono);font-size:.92em}
 .dnav a[aria-current]{background:var(--code);font-weight:500}
 .toc a{color:var(--muted);text-decoration:none;font-size:14px;line-height:1.9}
 .toc .sm a{color:var(--ptext)}
+.toc h2{margin:0}
 .toc .sm{border-top:1px solid var(--line);padding-top:12px;margin-top:6px}
 .prose{min-width:0;max-width:760px;font-size:16.5px;line-height:1.65;overflow-wrap:break-word}
 .prose a{overflow-wrap:anywhere}
@@ -237,6 +238,7 @@ code{font-family:var(--mono);font-size:.92em}
   .ways{grid-template-columns:1fr;gap:12px}.pic,.graph{display:none}
   .fac{grid-template-columns:1fr;gap:24px}.ways-sec,.fac{padding-top:44px}
   .docs{grid-template-columns:minmax(0,1fr);gap:20px;padding-top:12px}.dnav,.toc{position:static}.toc{order:2}
-  .dnav ul{flex-direction:row;flex-wrap:wrap}.prose h1{font-size:32px}
+  .dnav{gap:6px}.dnav .xs,.toc h2,.toc ul{display:none}
+  .dnav ul{flex-direction:row;overflow-x:auto;gap:4px;margin:0 -16px;padding:0 16px 4px;scrollbar-width:none}.dnav a{white-space:nowrap}.prose h1{font-size:32px}
   .steps{grid-template-columns:1fr;gap:12px;padding-top:44px;padding-bottom:44px}
 }
