@@ -20,6 +20,8 @@ class BlockTest(unittest.TestCase):
             ("fenced code is escaped", "```sh\na <b> & c\n```", '<pre><code class="language-sh">a &lt;b&gt; &amp; c</code></pre>'),
             ("bullet list", "- a\n- b", "<ul>\n<li>a</li>\n<li>b</li>\n</ul>"),
             ("ordered list", "1. a\n2. b", "<ol>\n<li>a</li>\n<li>b</li>\n</ol>"),
+            ("ordered list keeps its start", "3. a", '<ol start="3">\n<li>a</li>\n</ol>'),
+            ("closing hashes", "## T ##", '<h2 id="t">T</h2>'),
             ("nested list", "- a\n  - b", "<ul>\n<li>a<ul>\n<li>b</li>\n</ul></li>\n</ul>"),
             ("item continues on the next line", "1. a\n   b", "<ol>\n<li>a\nb</li>\n</ol>"),
             ("code inside an item", "1. run:\n   ```sh\n   x\n   ```", "<ol>\n<li><p>run:</p>\n<pre><code class=\"language-sh\">x</code></pre></li>\n</ol>"),
@@ -44,6 +46,23 @@ class BlockTest(unittest.TestCase):
             ("unknown inline html", "a <span>b</span>", "line 1: html <span>"),
             ("unclosed fence", "```\nx", "line 1: unclosed"),
             ("setext heading", "Title\n=====", "line 2: setext"),
+            ("bullet next to ordered", "- a\n1. b", "line 2: a bullet list next to an ordered"),
+            ("lazy continuation", "- a\nmore", "line 2: lazy continuation"),
+            ("loose list", "- a\n\n- b", "line 3: a loose list"),
+            ("link title", '[x](u "t")', "line 1: this link form"),
+            ("reference link", "[x][r]", "line 1: this link form"),
+            ("parenthesis in a url", "[x](a(b))", "line 1: this link form"),
+            ("reference definition", "[r]: https://x.dev", "line 1: this link form"),
+            ("strike", "~~a~~", "line 1: ~~strike~~"),
+            ("task item", "- [ ] a", "line 1: task list"),
+            ("table without a leading pipe", "a | b\n--|--", "line 2: a table needs a leading"),
+            ("html comment", "a <!-- b -->", "line 1: html comment"),
+            ("entity", "a &copy; b", "line 1: html entities"),
+            ("odd fence info", "```c++\nx\n```", "line 1: fence"),
+            ("tilde fence", "~~~\nx\n~~~", "line 1: fence"),
+            ("javascript link", "[x](javascript:alert(1))", "line 1: this link form|javascript"),
+            ("javascript link without parens", "[x](javascript:void)", "line 1: javascript"),
+            ("event handler", '<img src="a.png" alt="" onerror="x">', "line 1: script in html"),
         ]
         for name, src, err in cases:
             with self.subTest(name):
@@ -62,6 +81,7 @@ class InlineTest(unittest.TestCase):
             ("allowed inline html", "a<br>b <sub>c</sub>", "a<br>b <sub>c</sub>"),
             ("text is escaped", "a & b < c", "a &amp; b &lt; c"),
             ("snake_case stays", "keep_this_name", "keep_this_name"),
+            ("an & in a url is escaped once", "[a](https://a.dev/?a=1&b=2)", '<a href="https://a.dev/?a=1&amp;b=2">a</a>'),
             ("bold across a line break", "**a\nb**", "<strong>a\nb</strong>"),
         ]
         for name, src, want in cases:
@@ -79,8 +99,7 @@ class RealDocsTest(unittest.TestCase):
     def test_every_doc_at_a_release_renders(self):
         root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         tags = subprocess.run(["git", "-C", root, "tag", "-l", "v*", "--sort=-v:refname"], capture_output=True, text=True).stdout.split()
-        if not tags:
-            self.skipTest("no tags fetched")
+        self.assertTrue(tags, "no v* tags: fetch them (CI checks out with fetch-depth: 0)")
         names = subprocess.run(["git", "-C", root, "ls-tree", "--name-only", tags[0], "docs/", "CONFIG.md"], capture_output=True, text=True).stdout.split()
         for name in [n for n in names if n.endswith(".md")]:
             with self.subTest(name):

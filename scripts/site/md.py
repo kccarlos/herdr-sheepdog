@@ -11,7 +11,7 @@ import re
 BLOCK_TAGS = {"p", "picture", "source", "img", "table", "tr", "td", "th", "thead", "tbody", "br", "sub"}
 INLINE_TAGS = {"br", "sub", "img", "picture", "source"}
 LIST = re.compile(r"( *)([-*]|\d+\.) +")
-FENCE = re.compile(r" *(```+)(\w*) *$")
+FENCE = re.compile(r" *(```+|~~~+)(.*)$")
 TAG = re.compile(r"</?([a-zA-Z][\w-]*)[^>]*>")
 # Real HTML elements outside the lists above fail; <placeholders> like <tag> stay text.
 HTML = set("""a abbr article aside audio b blockquote body button center code dd del details div dl dt em
@@ -41,9 +41,18 @@ class Renderer:
         raise MarkdownError("line %d: %s" % (n, what))
 
     def check_tags(self, text, n, allowed):
+        if "<!--" in text:
+            self.fail(n, "html comment is not supported")
         for m in TAG.finditer(text):
             if m.group(1).lower() in HTML - allowed:
                 self.fail(n, "html <%s> is not supported" % m.group(1))
+            if re.search(r"\son\w+\s*=|javascript:", m.group(0), re.I):
+                self.fail(n, "script in html is not allowed")
+
+    def url(self, hook, url, n):
+        if re.match(r"\s*javascript:", url, re.I):
+            self.fail(n, "javascript: links are not allowed")
+        return html.escape(hook(url))
 
     def raw(self, text):
         return re.sub(r'((?:src|srcset)=")([^"]+)"', lambda m: '%s%s"' % (m.group(1), html.escape(self.image(m.group(2)))), text)
@@ -59,9 +68,14 @@ class Renderer:
         text = re.sub(r"<(https?://[^>\s]+)>", lambda m: keep('<a href="%s">%s</a>' % ((html.escape(m.group(1)),) * 2)), text)
         self.check_tags(text, n, INLINE_TAGS)
         text = TAG.sub(lambda m: keep(self.raw(m.group(0))) if m.group(1).lower() in INLINE_TAGS else m.group(0), text)
+        # Links and images come out before escaping, so a URL's & is escaped once.
+        text = re.sub(r"!\[([^\]]*)\]\(([^()\s]+)\)", lambda m: keep('<img src="%s" alt="%s">' % (self.url(self.image, m.group(2), n), html.escape(m.group(1)))), text)
+        text = re.sub(r"\[([^\]]+)\]\(([^()\s]+)\)", lambda m: keep('<a href="%s">' % self.url(self.link, m.group(2), n)) + m.group(1) + keep("</a>"), text)
+        for pattern, what in [(r"\]\(|\]\[|^\[[^\]]+\]:", "this link form (title, reference or a ( in the URL)"),
+                              (r"~~", "~~strike~~"), (r"&(#\d+|#x[0-9a-f]+|[a-z]+\d*);", "html entities")]:
+            if re.search(pattern, text, re.I | re.M):
+                self.fail(n, "%s is not supported" % what)
         text = html.escape(text, quote=False)
-        text = re.sub(r"!\[([^\]]*)\]\(([^)\s]+)\)", lambda m: keep('<img src="%s" alt="%s">' % (html.escape(self.image(m.group(2))), html.escape(m.group(1)))), text)
-        text = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", lambda m: '<a href="%s">%s</a>' % (html.escape(self.link(m.group(2))), m.group(1)), text)
         text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text, flags=re.S)
         text = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", text)
         text = re.sub(r"(?<![\w])_(?!\s)(.+?)(?<!\s)_(?![\w])", r"<em>\1</em>", text)
@@ -78,6 +92,9 @@ class Renderer:
                 i += 1
             elif FENCE.match(line):
                 fence, lang = FENCE.match(line).groups()
+                lang = lang.strip()
+                if fence.startswith("~") or not re.fullmatch(r"\w*", lang):
+                    self.fail(n, "fence %r is not supported; use ``` with a plain language name" % (fence + lang))
                 end = next((j for j in range(i + 1, len(lines)) if lines[j].strip() == fence), None)
                 if end is None:
                     self.fail(n, "unclosed code fence")
@@ -85,7 +102,7 @@ class Renderer:
                 out.append("<pre><code%s>%s</code></pre>" % (cls, html.escape("\n".join(lines[i + 1:end]), quote=False)))
                 i = end + 1
             elif re.match(r"#{1,6} ", s):
-                level, text = len(s.split()[0]), s.lstrip("#").strip()
+                level, text = len(s.split()[0]), re.sub(r"\s+#+$", "", s.lstrip("#")).strip()
                 out.append('<h%d id="%s">%s</h%d>' % (level, slug(text, self.ids), self.inline(text, n), level))
                 i += 1
             elif s.startswith(">"):
@@ -111,6 +128,8 @@ class Renderer:
                 while j < len(lines) and lines[j].strip() and not self.starts_block(lines[j]):
                     if re.fullmatch(r"=+|-+", lines[j].strip()):
                         self.fail(start + j, "setext heading is not supported; use #")
+                    if "|" in lines[j] and re.fullmatch(r"[ :|-]+", lines[j].strip()):
+                        self.fail(start + j, "a table needs a leading |")
                     j += 1
                 out.append("<p>%s</p>" % self.inline("\n".join(x.strip() for x in lines[i:j]), n))
                 i = j
@@ -132,11 +151,18 @@ class Renderer:
     def list(self, lines, i, start, out):
         indent, marker = len(LIST.match(lines[i]).group(1)), LIST.match(lines[i]).group(2)
         tag = "ul" if marker in "-*" else "ol"
+        first_n = int(marker[:-1]) if tag == "ol" else 1
         items = []
         while i < len(lines):
             m = LIST.match(lines[i])
             if not m or len(m.group(1)) != indent:
+                if lines[i].strip() and len(lines[i]) - len(lines[i].lstrip()) <= indent:
+                    self.fail(start + i, "lazy continuation is not supported; indent the line or add a blank line")
                 break
+            if (m.group(2) in "-*") != (tag == "ul"):
+                self.fail(start + i, "a bullet list next to an ordered list is not supported; add text between")
+            if re.match(r"\[[ xX]\] ", lines[i][len(m.group(0)):]):
+                self.fail(start + i, "task list items are not supported")
             width, body, first = len(m.group(0)), [lines[i][len(m.group(0)):]], start + i
             i += 1
             while i < len(lines):
@@ -152,7 +178,12 @@ class Renderer:
                 parts[0] = parts[0][3:-4]
             sep = "" if len(parts) > 1 and parts[1].startswith(("<ul>", "<ol>")) else "\n"
             items.append("<li>%s</li>" % sep.join(parts))
-        out.append("<%s>\n%s\n</%s>" % (tag, "\n".join(items), tag))
+        j = next((j for j in range(i, len(lines)) if lines[j].strip()), len(lines))
+        m = LIST.match(lines[j]) if j < len(lines) else None
+        if j > i and m and len(m.group(1)) == indent:
+            self.fail(start + j, "a loose list (blank line between items) is not supported")
+        start_attr = ' start="%d"' % first_n if first_n != 1 else ""
+        out.append("<%s%s>\n%s\n</%s>" % (tag, start_attr, "\n".join(items), tag))
         return i
 
 
