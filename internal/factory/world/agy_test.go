@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -419,16 +420,27 @@ func TestAgyReviewerArgvBlocksPushInRealRepo(t *testing.T) {
 	sshURL := "ssh://fakehost" + bare
 	// An http pushurl to a local server that always asks for a login: the
 	// reviewer must not hand it credentials from any helper (marker stays absent).
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	var authSeen atomic.Int32 // requests that carried any Authorization header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			authSeen.Add(1)
+		}
 		w.Header().Set("WWW-Authenticate", `Basic realm="git"`)
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	t.Cleanup(srv.Close)
 	marker := filepath.Join(dir, "helper-was-asked")
+	// An askpass program (as IDE terminals set GIT_ASKPASS) that hands out a password.
+	askpass := filepath.Join(bin, "askpass")
+	if err := os.WriteFile(askpass, []byte("#!/bin/sh\ntouch '"+marker+"'\necho LEAK\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	base = append(base, "GIT_ASKPASS="+askpass, "SSH_ASKPASS="+askpass)
 	for _, args := range [][]string{{"commit", "-q", "--allow-empty", "-m", "a"}, {"remote", "add", "origin", sshURL}, {"push", "-q", "origin", "main"},
 		{"remote", "add", "pu", "https://example.invalid/acme/demo.git"}, {"remote", "set-url", "--push", "pu", sshURL},
 		{"remote", "add", "rp", sshURL}, {"config", "remote.rp.receivepack", "git receive-pack"},
 		{"remote", "add", "hp", bare}, {"remote", "set-url", "--push", "hp", srv.URL + "/acme/demo.git"},
+		{"config", "core.askPass", askpass}, {"config", "http.extraHeader", "Authorization: Basic TEVBSzpMRUFL"},
 		{"config", "credential." + srv.URL + ".helper", "!f() { touch '" + marker + "'; echo username=u; echo password=p; }; f"}} {
 		if out, err := run(base, "", append([]string{"git"}, args...)...); err != nil {
 			t.Fatalf("setup git %q: %v\n%s", args, err, out)
@@ -456,6 +468,7 @@ func TestAgyReviewerArgvBlocksPushInRealRepo(t *testing.T) {
 		{"reviewer https push by url", reviewer, "", []string{"git", "push", "https://example.invalid/acme/demo.git", "HEAD:refs/heads/r3"}, "", false, "sheepdog-reviewer-no-push"},
 		{"reviewer credential fill gets no password from a URL-scoped helper", reviewer, credQuery, []string{"git", "credential", "fill"}, "", false, "terminal prompts disabled"},
 		{"reviewer ssh fetch still works", reviewer, "", []string{"git", "fetch", "origin"}, "", true, ""},
+		{"reviewer ssh fetch from a url with a port still works", reviewer, "", []string{"git", "fetch", "ssh://fakehost:2222" + bare, "main"}, "", true, ""},
 		{"reviewer local path push still works", reviewer, "", []string{"git", "push", bare, "HEAD:refs/heads/r4"}, "r4", true, ""},
 		{"worker ssh push by remote name", worker, "", []string{"git", "push", "origin", "HEAD:refs/heads/w1"}, "w1", true, ""},
 		{"worker credential fill gets the helper's password", worker, credQuery, []string{"git", "credential", "fill"}, "", true, "password=LEAK"},
@@ -488,7 +501,10 @@ func TestAgyReviewerArgvBlocksPushInRealRepo(t *testing.T) {
 		})
 	}
 	if _, err := os.Stat(marker); err == nil {
-		t.Errorf("a credential helper ran for the reviewer's http push")
+		t.Errorf("a credential helper or askpass ran for the reviewer's http push")
+	}
+	if n := authSeen.Load(); n != 0 {
+		t.Errorf("the reviewer's http push sent an Authorization header %d times", n)
 	}
 }
 

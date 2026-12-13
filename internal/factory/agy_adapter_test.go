@@ -259,7 +259,7 @@ func agyAfterEnv(t *testing.T, role string, argv []string) int {
 	if i >= len(argv) {
 		t.Fatalf("%s argv = %q has no agy", role, argv)
 	}
-	if readOnly := role == "reviewer" || role == "retro"; readOnly != (i > 3) {
+	if readOnly := role == flow.RoleReviewer || role == flow.RoleRetro || role == flow.RolePlanReviewer; readOnly != (i > 3) {
 		t.Fatalf("%s argv = %q: extra env entries = %v, want %v", role, argv, i > 3, readOnly)
 	}
 	return i

@@ -39,23 +39,22 @@ func AgyArgv(model, session, prompt string) []string {
 const agyFetchOnlySSH = `f() { for c; do :; done; case "$c" in *[';&|` + "`$<>()\n" + `']*) ;; "git-upload-pack "*|"git upload-pack "*|"git-upload-archive "*|"git upload-archive "*) exec ssh "$@";; esac; echo "sheepdog: reviewers cannot push; ssh is for fetch only" >&2; exit 1; }; f`
 
 // agyNoGitHubWrites is the env(1) part that keeps a read-only agy run from
-// writing to GitHub: gh gets a token that cannot work (an env token wins over
-// a keychain login, which an empty GH_CONFIG_DIR alone does not hide), git
-// uses ssh only to fetch (agyFetchOnlySSH, whatever the URL, pushurl or
-// receive-pack name) and rewrites
-// https pushes to a scheme that cannot work; an explicit https pushurl gets
-// no credentials (helpers cleared, gh's own helper too, no prompt).
+// writing to GitHub. gh gets a token that cannot work (an env token wins over
+// the keychain or hosts.yml login). git uses ssh only to fetch
+// (agyFetchOnlySSH; GIT_SSH_VARIANT keeps ssh://host:port URLs working),
+// rewrites https pushes to a scheme that cannot work, and gets no credentials
+// for an explicit https pushurl: no helpers, askpass, extra headers or prompt.
 // Local-path pushes still work, so project tests that push to a temporary
-// bare repo pass under review. It stops accidental and prompt-driven pushes,
-// not a deliberate undo (unset env, git -c, ssh by hand).
+// bare repo pass. It stops accidental and prompt-driven pushes, not a
+// deliberate undo (unset env, git -c, ssh by hand, .netrc, a URL password).
 var agyNoGitHubWrites = []string{
 	"-u", "GITHUB_TOKEN", "-u", "GH_ENTERPRISE_TOKEN", "-u", "GITHUB_ENTERPRISE_TOKEN",
-	"GH_TOKEN=sheepdog-reviewer-no-token", "GH_CONFIG_DIR=/var/empty", "GIT_TERMINAL_PROMPT=0", "GIT_SSH_VARIANT=ssh",
+	"GH_TOKEN=sheepdog-reviewer-no-token", "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=", "GIT_SSH_VARIANT=ssh",
 	"GIT_SSH_COMMAND=" + agyFetchOnlySSH,
 	"GIT_CONFIG_COUNT=3",
 	"GIT_CONFIG_KEY_0=url.sheepdog-reviewer-no-push://.pushInsteadOf", "GIT_CONFIG_VALUE_0=https://",
-	"GIT_CONFIG_KEY_1=url.sheepdog-reviewer-no-push://.pushInsteadOf", "GIT_CONFIG_VALUE_1=http://",
-	"GIT_CONFIG_KEY_2=credential.helper", "GIT_CONFIG_VALUE_2=",
+	"GIT_CONFIG_KEY_1=credential.helper", "GIT_CONFIG_VALUE_1=",
+	"GIT_CONFIG_KEY_2=http.extraHeader", "GIT_CONFIG_VALUE_2=",
 }
 
 // AgyReviewerArgv returns the launch argv for a read-only agy run (reviewer,
