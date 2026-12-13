@@ -25,6 +25,8 @@ import (
 
 func printSetupUsage(w io.Writer) {
 	fprintln(w, "usage: sheepdog setup [--terminal] [--no-open] [--layout] [--config PATH] [--env-file PATH]")
+	fprintln(w, "       sheepdog setup --non-interactive [--herdr auto|herdr|hc] [--phone-access on|off]")
+	fprintln(w, "                      [--service on|off] [--start=false] [init's model flags: --card …]")
 	fprintln(w, "")
 	fprintln(w, "Sets sheepdog up in your browser: starts the daemon if it is not running (it")
 	fprintln(w, "comes up without keys) and opens its setup page, http://127.0.0.1:<port>/setup:")
@@ -37,6 +39,12 @@ func printSetupUsage(w io.Writer) {
 	fprintln(w, "With herdr-app it installs the Sheepdog panel first; once the panel shows, setup")
 	fprintln(w, "ends there and opens no browser: the rest is in the panel.")
 	fprintln(w, "")
+	fprintln(w, "With --non-interactive it asks nothing, for an agent or a script (sheepdog")
+	fprintln(w, "agent-guide): the models as sheepdog init --non-interactive writes them (init's")
+	fprintln(w, "flags pass through; keys only from the environment or the env file), the")
+	fprintln(w, "herdr-app panel, the choices below, then it starts or restarts the daemon. A")
+	fprintln(w, "missing key stops it with the command the person runs: sheepdog keys set.")
+	fprintln(w, "")
 	fprintln(w, "flags:")
 	fprintln(w, "  --terminal        ask in the terminal, no browser")
 	fprintln(w, "  --no-open         print the page's URL without opening a browser")
@@ -44,6 +52,11 @@ func printSetupUsage(w io.Writer) {
 	fprintln(w, "                    a layout you changed is kept as layouts/sheepdog.json.old-<time>")
 	fprintln(w, "  --config PATH     config file (default ~/.config/sheepdog/config.toml)")
 	fprintln(w, "  --env-file PATH   secret file (default ~/.config/sheepdog/.env)")
+	fprintln(w, "  --non-interactive ask nothing (see above); with it only:")
+	fprintln(w, "  --herdr KIND      the herdr to watch: auto, herdr (herdr-tui) or hc (herdr-core)")
+	fprintln(w, "  --phone-access on|off  let paired phones reach it over the network, or this machine only")
+	fprintln(w, "  --service on|off  start sheepdog at login, or not")
+	fprintln(w, "  --start=false     do not start the daemon")
 }
 
 // hasDisplay reports whether a browser can be opened here: not over
@@ -68,8 +81,39 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	terminal := fs.Bool("terminal", false, "terminal prompts")
 	noOpen := fs.Bool("no-open", false, "do not open a browser")
 	layoutOnly := fs.Bool("layout", false, "only build the Sheepdog layout again")
+	var ni setupNonInteractiveOptions
+	fs.BoolVar(&ni.on, "non-interactive", false, "ask nothing")
+	fs.StringVar(&ni.herdr, "herdr", "", "auto | herdr | hc")
+	fs.StringVar(&ni.phone, "phone-access", "", "on | off")
+	fs.StringVar(&ni.service, "service", "", "on | off")
+	fs.BoolVar(&ni.start, "start", true, "start the daemon")
+	initFlagSet(&initOptions{}).VisitAll(func(f *flag.Flag) {
+		if fs.Lookup(f.Name) == nil {
+			fs.Var(f.Value, f.Name, f.Usage)
+		}
+	})
 	if err := fs.Parse(args); err != nil {
 		return flagExit(err)
+	}
+	var onlyNI []string // flags that go with --non-interactive only
+	fs.Visit(func(f *flag.Flag) {
+		if slices.Contains(initModelFlags(), f.Name) {
+			ni.initArgs = append(ni.initArgs, "--"+f.Name+"="+f.Value.String())
+		}
+		if slices.Contains(initModelFlags(), f.Name) || slices.Contains([]string{"herdr", "phone-access", "service", "start"}, f.Name) {
+			onlyNI = append(onlyNI, "--"+f.Name)
+		}
+	})
+	switch {
+	case fs.NArg() > 0:
+		fprintf(stderr, "sheepdog setup: unexpected %q\n", fs.Arg(0))
+		return 2
+	case ni.on:
+		ni.configPath, ni.envFile = *configPath, *envFile
+		return setupNonInteractive(ctx, ni, stdout, stderr)
+	case len(onlyNI) > 0:
+		fprintf(stderr, "sheepdog setup: %s go with --non-interactive (or use sheepdog init)\n", strings.Join(onlyNI, ", "))
+		return 2
 	}
 	if *layoutOnly {
 		return setupLayoutAgain(panelHome(), stdout, stderr)
@@ -275,6 +319,7 @@ type setupEnvironmentOptions struct {
 	Chosen        *string
 	Shown         *string // set to "panel" when herdr-app runs and shows the panel
 	AppRunning    func(context.Context) bool
+	Backend       string // the herdr to pin without asking: setup --non-interactive --herdr
 }
 
 // These three seams are replaced in focused tests. They stay variables so
@@ -334,6 +379,8 @@ func setupEnvironment(ctx context.Context, cfg config.Config, envPath string, o 
 	curKind, _ := app.ResolveBackend(cfg.Herdr.Backend, env.OldHerdr.Answers, env.HerdrCore.Answers)
 	pin := ""
 	switch {
+	case o.Backend != "":
+		pin = o.Backend
 	case asking:
 		def := onboard.OrDefault(advice.Default, onboard.OrDefault(advice.Set, curKind))
 		hcLabel := "herdr-core (hc)"

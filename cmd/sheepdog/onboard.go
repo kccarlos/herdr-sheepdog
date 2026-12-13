@@ -230,6 +230,9 @@ func (p *prompter) line() (string, error) {
 func (p *prompter) readLine() (string, error) {
 	s, err := p.r.ReadString('\n')
 	if err != nil && (!errors.Is(err, io.EOF) || s == "") {
+		if errors.Is(err, io.EOF) && p.tty == nil {
+			return "", errors.New("no terminal to ask in: run this in your own terminal, or run sheepdog setup --non-interactive (sheepdog agent-guide)")
+		}
 		if errors.Is(err, io.EOF) {
 			return "", errors.New("input ended")
 		}

@@ -45,6 +45,5 @@ factory's own runs. If you are one of those, follow your own prompt, not this.
 
 // printFactorySkill prints the skill page, then the factory help.
 func printFactorySkill(w io.Writer) {
-	_, _ = io.WriteString(w, factorySkill)
-	printFactoryUsage(w)
+	printAgentPage(w, []byte(factorySkill), printFactoryUsage)
 }

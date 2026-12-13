@@ -528,7 +528,7 @@ func CheckBind(w config.Web, remoteDevices int) Result {
 		if remoteDevices > 0 {
 			return Result{Name: name, Status: Warn,
 				Detail: fmt.Sprintf("bind %s: this machine only, so %d device(s) paired over the network cannot reach it (phone access is off)", w.Bind, remoteDevices),
-				Fix:    "run sheepdog setup and turn phone access on", Command: "sheepdog setup", Person: true}
+				Fix:    "turn phone access on: sheepdog setup --non-interactive --phone-access on", Command: "sheepdog setup --non-interactive --phone-access on"}
 		}
 		return Result{Name: name, Status: OK, Detail: "bind " + w.Bind + ": this machine only (turn on phone access in sheepdog setup for the app)"}
 	}
