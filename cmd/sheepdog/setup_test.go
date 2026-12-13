@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 )
 
@@ -31,6 +33,12 @@ func TestMain(m *testing.M) {
 			panic("a test dialled " + addr + ", the port a live sheepdog listens on: give its config a closed port")
 		}
 		return net.DialTimeout(network, addr, d)
+	}
+	daemon.DialPort = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if strings.HasSuffix(addr, fmt.Sprintf(":%d", config.DefaultWebPort)) {
+			panic("a test probed " + addr + ", the port a live sheepdog listens on: give its config a closed port")
+		}
+		return (&net.Dialer{Timeout: 500 * time.Millisecond}).DialContext(ctx, network, addr)
 	}
 	configEnvPath = func() string { return "" }
 	daemonRestartWait = 0 // tests that call a closed port fail at once; postjson_retry_test.go sets its own
