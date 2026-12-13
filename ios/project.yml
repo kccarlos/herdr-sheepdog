@@ -22,6 +22,20 @@ packages:
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm
     exactVersion: 1.99.0
+  # Marionette's Apple Screen Sharing client (Apache-2.0), copied into
+  # Vendor/Marionette with SSH removed; see Vendor/Marionette/README.md.
+  # Local packages, so only their one remote dependency (BigInt, pinned
+  # exactly in AppleScreenSharing/Package.swift) is in Package.resolved.
+  AppleScreenSharing:
+    path: Vendor/Marionette/AppleScreenSharing
+  RemoteDesktopCore:
+    path: Vendor/Marionette/RemoteDesktopCore
+  RemoteDesktopTransport:
+    path: Vendor/Marionette/RemoteDesktopTransport
+  RemoteDesktopMedia:
+    path: Vendor/Marionette/RemoteDesktopMedia
+  RemoteDesktopInteraction:
+    path: Vendor/Marionette/RemoteDesktopInteraction
 
 settings:
   base:
@@ -162,6 +176,18 @@ targets:
       - path: Sources/SheepdogWidgets/VoiceSessionLiveActivity.swift
     dependencies:
       - target: SheepdogKit
+      # Screen Sharing with the paired Mac (Vendor/Marionette). Nothing
+      # uses it yet; ScreenSharingLink.swift only makes the build compile it.
+      - package: AppleScreenSharing
+        product: AppleScreenSharing
+      - package: RemoteDesktopCore
+        product: RemoteDesktopCore
+      - package: RemoteDesktopTransport
+        product: RemoteDesktopTransport
+      - package: RemoteDesktopMedia
+        product: RemoteDesktopRender
+      - package: RemoteDesktopInteraction
+        product: RemoteDesktopInteraction
       # Embedded in PlugIns/: the Live Activity, Dynamic Island and the
       # "Talk to Sheepdog" control.
       - target: SheepdogWidgets

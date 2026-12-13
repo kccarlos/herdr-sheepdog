@@ -1,0 +1,53 @@
+# Marionette packages (vendored)
+
+The Apple Screen Sharing client from [Marionette](https://github.com/TuringSoftware/Marionette)
+(Turing Software, LLC), copied here so the app can show and control the paired Mac's screen
+through the Screen Sharing server built into macOS. Nothing in the app uses it yet: this copy only
+checks that the packages build inside the Sheepdog project.
+
+## Where it comes from
+
+- Marionette commit `854290c3f68b9f6e46e73fc097eb10842d10f0ac` (version 1.0.1, 2026-12-01), the
+  folders of the same names under `Packages/`.
+- libsrtp commit `448c27f9d976330f42f000000d6a0719b63dd073`, the commit Marionette pins as a
+  submodule. Only the C files that `SwiftSRTP/Package.swift` compiles, the headers and `LICENSE`
+  are copied, into `SwiftSRTP/Sources/CLibSRTP/libsrtp`, unmodified.
+
+| Package | Products | What it is |
+|---|---|---|
+| `AppleScreenSharing` | `AppleScreenSharing`, `ARDProtocol`, `ARDCrypto` | Apple's Screen Sharing protocol: login (SRP), encryption, High Performance and Standard modes |
+| `RemoteDesktopCore` | `RemoteDesktopCore`, `RemoteDesktopSimulated`, `RemoteDesktopConformance` | The back-end contract, transport protocols and value types |
+| `RemoteDesktopDecode` | `RemoteDesktopDecode` | VideoToolbox and AudioToolbox decoding |
+| `RemoteDesktopTransport` | `RemoteDesktopTransport` | TCP, UDP and SOCKS5 |
+| `SwiftSRTP` | `SwiftSRTP` | libsrtp, for High Performance media |
+| `RemoteDesktopMedia` | `RemoteDesktopRender` | The Metal renderer and audio output |
+| `RemoteDesktopInteraction` | `RemoteDesktopInteraction` | Touch, pointer and keyboard translation |
+
+## Licence
+
+These packages are licensed under the Apache License 2.0 ([LICENSE-APACHE](LICENSE-APACHE)); each
+source file says so in its SPDX header. Sheepdog's own code stays under its MIT licence. The
+third-party work they build on is listed in [NOTICE](NOTICE): libsrtp (BSD 3-Clause, its licence in
+`SwiftSRTP/Sources/CLibSRTP/libsrtp/LICENSE`), BigInt (MIT, fetched by Swift Package Manager), and
+remotex and rootshell-vnc (MIT, whose notices are in the files that follow them).
+
+Not copied, and not to be copied: Marionette's `App/` folder and its `SwiftVNCClient` package,
+which are GPL-3.0-or-later, and `MarionetteKit`, which links `SwiftVNCClient`. `SwiftSSH2` and
+`COpenSSL` are left out because Sheepdog does not tunnel Screen Sharing over SSH.
+
+## Changes from Marionette
+
+Each changed file says so under its SPDX header.
+
+- `RemoteDesktopTransport`: removed `SSHConnection.swift`, `SFTPFileTransfer.swift` and
+  `SSHTunnelTests.swift`, and the `SwiftSSH2` dependency in `Package.swift`, so the build needs
+  neither libssh2 nor OpenSSL.
+- `AppleScreenSharing`: BigInt is pinned with `exact: "5.7.0"` in place of `from: "5.7.0"`, as every
+  package of the app is pinned exactly; removed `Tests/AppleScreenSharingTests/LiveTests.swift`,
+  which needs a real Mac and the SSH tunnel.
+
+## Updating
+
+Copy the same folders from a newer Marionette commit, apply the changes above again, check that no
+copied file has a GPL SPDX header (`grep -rl GPL --include='*.swift' --include='*.c' --include='*.h' ios/Vendor/Marionette` finds none), and update the
+commits named here and the pins in `ios/Package.resolved`.

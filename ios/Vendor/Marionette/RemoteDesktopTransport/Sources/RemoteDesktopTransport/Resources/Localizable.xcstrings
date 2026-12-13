@@ -1,0 +1,27 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "An SSH tunnel carries streams only." : {},
+    "An unexpected error occurred." : {},
+    "Could not reach %@: %@" : {},
+    "invalid port %u" : {},
+    "libssh2 error %d" : {},
+    "name lookup failed (%d)" : {},
+    "name lookup failed: %@" : {},
+    "no usable address for %@" : {},
+    "SSH key" : {},
+    "SSH key login failed: %@" : {},
+    "SSH password login failed: %@" : {},
+    "The connection was closed." : {},
+    "the default" : {},
+    "The password is incorrect." : {},
+    "The SSH handshake with %@ failed: %@" : {},
+    "The SSH server closed the connection: %@" : {},
+    "the SSH server could not connect to %@:%u (%@)" : {},
+    "The SSH server did not accept the login." : {},
+    "The SSH server didn’t answer in time." : {},
+    "The SSH server presented no host key." : {},
+    "The SSH server refused the file request." : {}
+  },
+  "version" : "1.0"
+}
