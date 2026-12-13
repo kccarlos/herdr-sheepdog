@@ -24,8 +24,8 @@ type setupNonInteractiveOptions struct {
 }
 
 // setupNonInteractive is setup with no questions, for an agent or a
-// script. It never asks for a key: a missing one stops it with the
-// command the person runs to type it (sheepdog keys set).
+// script. It never asks for a key: a missing or rejected one stops it
+// with the command the person runs to type it (sheepdog keys set).
 func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdout, stderr io.Writer) int {
 	if o.herdr != "" && !slices.Contains(config.HerdrBackends, o.herdr) {
 		fprintf(stderr, "sheepdog setup: --herdr %q: use auto, herdr or hc\n", o.herdr)
@@ -36,6 +36,10 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 			fprintf(stderr, "sheepdog setup: %s %q: use on or off\n", name, v)
 			return 2
 		}
+	}
+	if o.service == "on" && !o.start {
+		fprintln(stderr, "sheepdog setup: --start=false does not hold with --service on: the login service starts the daemon. Leave out one of them.")
+		return 2
 	}
 	cfgPath := o.configPath
 	if cfgPath == "" {
@@ -53,8 +57,14 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 		_ = os.Setenv("SHEEPDOG_HERDR_BACKEND", o.herdr)
 	}
 	// 1. The models: init --non-interactive when there is no config yet or
-	// model flags were given; otherwise the config is kept.
-	if _, err := os.Stat(cfgPath); err != nil || len(o.initArgs) > 0 {
+	// a flag chooses them; otherwise the config is kept (its keys are
+	// checked below).
+	choose := slices.ContainsFunc(o.initArgs, func(a string) bool {
+		return !strings.HasPrefix(a, "--skip-validate=") && !strings.HasPrefix(a, "--test-tools=")
+	})
+	_, statErr := os.Stat(cfgPath)
+	keep := statErr == nil && !choose
+	if !keep {
 		args := append(append([]string{"--non-interactive"}, pathArgs...), o.initArgs...)
 		if code := runInitWith(ctx, args, newPrompter(strings.NewReader(""), stdout), stdout, stderr); code != 0 {
 			return code
@@ -70,6 +80,12 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 		return code
 	}
 	l.useEnvFile(envPath)
+	if keep { // a kept setup still needs its keys
+		if rs := onboard.KeyFailures(ctx, onboardEndpoints(), l.cfg, !slices.Contains(o.initArgs, "--skip-validate=true")); len(rs) > 0 {
+			fprintf(stderr, "sheepdog setup: %s\n", rs[0].Line())
+			return 1
+		}
+	}
 	fprintln(stdout, "")
 	var chosen string
 	if _, err := setupEnvironment(ctx, l.cfg, envPath, setupEnvironmentOptions{

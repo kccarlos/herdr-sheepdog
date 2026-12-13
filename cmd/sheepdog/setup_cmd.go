@@ -41,7 +41,7 @@ func printSetupUsage(w io.Writer) {
 	fprintln(w, "")
 	fprintln(w, "With --non-interactive it asks nothing (for an agent: sheepdog agent-guide): the")
 	fprintln(w, "models as sheepdog init --non-interactive writes them, keys only from the env, the")
-	fprintln(w, "panel and the choices below, then it starts the daemon. A missing key stops it.")
+	fprintln(w, "panel and the choices below, then it starts the daemon. A missing or rejected key stops it.")
 	fprintln(w, "")
 	fprintln(w, "flags:")
 	fprintln(w, "  --terminal        ask in the terminal, no browser")
@@ -54,7 +54,7 @@ func printSetupUsage(w io.Writer) {
 	fprintln(w, "  --herdr KIND      the herdr to watch: auto, herdr (herdr-tui) or hc (herdr-core)")
 	fprintln(w, "  --phone-access on|off  let paired phones reach it over the network, or this machine only")
 	fprintln(w, "  --service on|off  start sheepdog at login, or not")
-	fprintln(w, "  --start=false     do not start the daemon")
+	fprintln(w, "  --start=false     do not start the daemon (not with --service on, which starts it)")
 }
 
 // hasDisplay reports whether a browser can be opened here: not over
@@ -110,7 +110,7 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		ni.configPath, ni.envFile = *configPath, *envFile
 		return setupNonInteractive(ctx, ni, stdout, stderr)
 	case len(onlyNI) > 0:
-		fprintf(stderr, "sheepdog setup: %s go with --non-interactive (or use sheepdog init)\n", strings.Join(onlyNI, ", "))
+		fprintf(stderr, "sheepdog setup: %s: only with --non-interactive\n", strings.Join(onlyNI, ", "))
 		return 2
 	}
 	if *layoutOnly {

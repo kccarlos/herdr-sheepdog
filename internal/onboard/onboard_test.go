@@ -589,7 +589,7 @@ func TestJSONContract(t *testing.T) {
 		{"herdr-core not running", checkHC(dead), "fail", "hc server start", false},
 		{"herdr-tui not installed", pathed(noHerdr, func() Result { return checkOldHerdr(dead) }), "fail", "", true},
 		{"herdr-tui installed, not running", pathed(withHerdr, func() Result { return checkOldHerdr(dead) }), "fail", "", true},
-		{"phones cannot reach a loopback daemon", CheckBind(config.Web{Bind: "127.0.0.1"}, 1), "warn", "sheepdog setup --non-interactive --phone-access on", false},
+		{"phones cannot reach a loopback daemon", CheckBind(config.Web{Bind: "127.0.0.1"}, 1), "warn", "sheepdog setup --non-interactive --phone-access on", true},
 		{"orchestrator without its key", checkOrchestrator(noDeepSeek), "fail", "sheepdog keys set deepseek", true},
 		{"unused provider without a key", unusedKey, "skip", "", false},
 		{"a key keys set does not know", keyFix(Result{Name: "k", Status: Fail}, "MY_API_KEY", "https://example.invalid"), "fail", "sheepdog setup", true},

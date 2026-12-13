@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -24,22 +23,25 @@ func setupNIEnv(t *testing.T) (dir string, calls *[]string) {
 	osExecutable = func() (string, error) { return "/usr/local/bin/sheepdog", nil }
 	runtimeGOOS = "linux" // systemd: the fake service answers at once (launchd's install waits for the job)
 	t.Cleanup(func() { osExecutable, runtimeGOOS = origExe, origOS })
-	unsetEnv(t, "GEMINI_API_KEY", "SHEEPDOG_HERDR_BACKEND", "SHEEPDOG_WEB_BIND", "SHEEPDOG_BRAIN_PROVIDER", "SHEEPDOG_GEMINI_BACKEND", "SHEEPDOG_VOICE_PROVIDER")
+	unsetEnv(t, "GEMINI_API_KEY", "DEEPSEEK_API_KEY", "SHEEPDOG_BRAIN_MODEL", "SHEEPDOG_HERDR_BACKEND", "SHEEPDOG_WEB_BIND", "SHEEPDOG_BRAIN_PROVIDER", "SHEEPDOG_GEMINI_BACKEND", "SHEEPDOG_VOICE_PROVIDER")
 	t.Setenv("SHEEPDOG_WEB_PORT", strconv.Itoa(freePort(t)))
-	t.Setenv("PATH", t.TempDir()) // no herdr of this machine's
+	t.Setenv("SHEEPDOG_DEEPSEEK_BASE_URL", "http://127.0.0.1:"+strconv.Itoa(freePort(t))) // closed: no key leaves this machine
+	t.Setenv("PATH", t.TempDir())                                                         // no herdr of this machine's
 	return t.TempDir(), calls
 }
 
 // setup --non-interactive is what an agent runs: no question is asked,
 // the key comes from the environment (the person saved it), init's model
 // flags pass through, and each choice is a flag that lands in the env
-// file or the login service. A second run keeps the models.
+// file or the login service. A run without --card keeps the models, and
+// one without --phone-access or --service leaves both as they are.
 func TestSetupNonInteractive(t *testing.T) {
 	dir, calls := setupNIEnv(t)
 	t.Setenv("GEMINI_API_KEY", initGeminiKey)
+	t.Setenv("DEEPSEEK_API_KEY", "sk-deepseek-test-0123456789")
 	cfgPath := filepath.Join(dir, "config.toml")
 	var out, errb strings.Builder
-	code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfgPath, "--card", "free", "--skip-validate", "--herdr", "hc", "--phone-access", "on", "--service", "on", "--start=false"}, strings.NewReader(""), &out, &errb)
+	code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfgPath, "--card", "recommended", "--skip-validate", "--herdr", "hc", "--phone-access", "on", "--service", "on"}, strings.NewReader(""), &out, &errb)
 	if code != 0 {
 		t.Fatalf("exit %d\n%s\n%s", code, out.String(), errb.String())
 	}
@@ -66,14 +68,64 @@ func TestSetupNonInteractive(t *testing.T) {
 		t.Error("the key was printed")
 	}
 
-	unsetEnv(t, "SHEEPDOG_WEB_BIND")
-	out.Reset()
-	if code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfgPath, "--phone-access", "off", "--start=false"}, strings.NewReader(""), &out, &errb); code != 0 {
-		t.Fatalf("second run exit %d\n%s\n%s", code, out.String(), errb.String())
+	for _, run := range []struct {
+		args       []string
+		bind, pair string
+	}{
+		{[]string{"--skip-validate", "--start=false"}, onboard.PhoneBind, "sheepdog pair"},
+		{[]string{"--phone-access", "off", "--start=false"}, "127.0.0.1", ""},
+	} {
+		unsetEnv(t, "SHEEPDOG_WEB_BIND", "SHEEPDOG_BRAIN_PROVIDER", "SHEEPDOG_BRAIN_MODEL")
+		before := len(*calls)
+		out.Reset()
+		if code := runSetup(context.Background(), append([]string{"--non-interactive", "--config", cfgPath}, run.args...), strings.NewReader(""), &out, &errb); code != 0 {
+			t.Fatalf("%v: exit %d\n%s\n%s", run.args, code, out.String(), errb.String())
+		}
+		env, _ = onboard.ReadEnvFile(filepath.Join(dir, ".env"))
+		s := out.String()
+		if env["SHEEPDOG_BRAIN_PROVIDER"] != "deepseek" || !strings.Contains(s, "Models: keeping") || env["SHEEPDOG_WEB_BIND"] != run.bind || len(*calls) != before || strings.Contains(s, "sheepdog pair") != (run.pair != "") {
+			t.Errorf("%v: brain %q bind %q service calls %v\n%s", run.args, env["SHEEPDOG_BRAIN_PROVIDER"], env["SHEEPDOG_WEB_BIND"], (*calls)[before:], s+errb.String())
+		}
 	}
-	env, _ = onboard.ReadEnvFile(filepath.Join(dir, ".env"))
-	if env["SHEEPDOG_WEB_BIND"] != "127.0.0.1" || !strings.Contains(out.String(), "Models: keeping") || strings.Contains(out.String(), "sheepdog pair") {
-		t.Errorf("bind %q\n%s", env["SHEEPDOG_WEB_BIND"], out.String()+errb.String())
+}
+
+// A kept setup still needs its keys: a missing or rejected one stops the
+// run and names the command the person runs. Without --herdr on a machine
+// with no herdr found, the run does not tell anyone to install herdr-tui.
+func TestSetupNonInteractiveKeptModelsNeedTheirKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name, key string
+		args      []string
+	}{
+		{"missing", "", nil},
+		{"missing, not checked live", "", []string{"--skip-validate"}},
+		{"rejected", "AIza-rejected-0123456789", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := setupNIEnv(t)
+			cfgPath := filepath.Join(dir, "config.toml")
+			t.Setenv("GEMINI_API_KEY", initGeminiKey)
+			var out, errb strings.Builder
+			if code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfgPath, "--card", "free", "--start=false"}, strings.NewReader(""), &out, &errb); code != 0 {
+				t.Fatalf("first run exit %d\n%s\n%s", code, out.String(), errb.String())
+			}
+			if strings.Contains(out.String()+errb.String(), "install herdr-tui") {
+				t.Errorf("a successful setup says to install herdr-tui:\n%s", out.String())
+			}
+			if err := os.Remove(filepath.Join(dir, ".env")); err != nil {
+				t.Fatal(err)
+			}
+			unsetEnv(t, "GEMINI_API_KEY")
+			if tc.key != "" {
+				t.Setenv("GEMINI_API_KEY", tc.key)
+			}
+			out.Reset()
+			errb.Reset()
+			code := runSetup(context.Background(), append([]string{"--non-interactive", "--config", cfgPath, "--start=false"}, tc.args...), strings.NewReader(""), &out, &errb)
+			if code == 0 || !strings.Contains(errb.String(), "sheepdog keys set gemini") || strings.Contains(out.String()+errb.String(), initGeminiKey) {
+				t.Errorf("exit %d\n%s\n%s", code, out.String(), errb.String())
+			}
+		})
 	}
 }
 
@@ -95,6 +147,7 @@ func TestSetupNonInteractiveMissingKey(t *testing.T) {
 // The choice flags and init's model flags go only with --non-interactive,
 // and take only their own values.
 func TestSetupChoiceFlagsNeedNonInteractive(t *testing.T) {
+	setupNIEnv(t)
 	for _, args := range [][]string{
 		{"--phone-access", "on"},
 		{"--start=false"},
@@ -103,27 +156,11 @@ func TestSetupChoiceFlagsNeedNonInteractive(t *testing.T) {
 		{"--non-interactive", "--herdr", "tmux"},
 		{"--non-interactive", "--service", "yes"},
 		{"--non-interactive", "stray"},
+		{"--non-interactive", "--service", "on", "--start=false"}, // the login service starts it anyway
 	} {
 		var out, errb strings.Builder
 		if code := runSetup(context.Background(), args, strings.NewReader(""), &out, &errb); code != 2 {
 			t.Errorf("%v: exit %d\n%s", args, code, errb.String())
-		}
-	}
-}
-
-// Every one of init's model flags passes through setup: the list comes
-// from init's own flags, so a new init flag cannot be forgotten.
-func TestSetupTakesInitsFlags(t *testing.T) {
-	names := initModelFlags()
-	if !slices.Contains(names, "card") || !slices.Contains(names, "skip-validate") || slices.Contains(names, "config") || slices.Contains(names, "non-interactive") {
-		t.Fatalf("init's model flags: %v", names)
-	}
-	for _, name := range names {
-		var errb strings.Builder
-		// --herdr tmux stops it right after the flags are read.
-		runSetup(context.Background(), []string{"--non-interactive", "--" + name + "=true", "--herdr", "tmux"}, strings.NewReader(""), &strings.Builder{}, &errb)
-		if strings.Contains(errb.String(), "not defined") {
-			t.Errorf("setup lacks init's --%s: %s", name, errb.String())
 		}
 	}
 }

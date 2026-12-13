@@ -19,7 +19,8 @@ factory, is separate: offer it only if the person asks for it.
 1. **Never see a key.** Do not ask for an API key in chat, never print one,
    never read the env file, and never pipe a key into a command. A key in
    your context goes to your model provider's logs. The person types each key
-   in their own terminal with `sheepdog keys set` (step 5). Never run
+   in their own terminal with `sheepdog keys set` (step 5). Never export a
+   key into your shell, nor ask the person to. Never run
    `sheepdog keys set` with `--stdin`: that flag is for the person's own
    scripts, not for you.
 2. **Do not hand-edit `~/.config/sheepdog/`.** Every choice below is a
@@ -160,8 +161,8 @@ For **Something else**, ask them to run `sheepdog setup` themselves (it opens
 the setup page; over SSH it asks in the terminal) and choose there. Then run
 step 6 without `--card`: it keeps their models.
 
-Do not run `sheepdog keys set`, `sheepdog setup` or `sheepdog init` without
-`--non-interactive` yourself: with no terminal for the person they stop and
+Do not run `sheepdog keys set` yourself, nor `sheepdog setup` or
+`sheepdog init` without `--non-interactive`: with no terminal for the person they stop and
 save nothing.
 
 ## Step 6. Set up, then check
@@ -173,7 +174,7 @@ sheepdog setup --non-interactive --card free --herdr hc --phone-access off --ser
 ```
 
 - `--card`: `free`, `recommended` or `opus` (question C). Leave it out to keep
-  the models already saved.
+  the models already saved; with nothing saved yet, it picks `free`.
 - `--herdr`: `hc` for herdr-core, `herdr` for herdr-tui (question A).
 - `--phone-access on` if they chose the iPhone (now or later), else `off`.
 - `--service on`: start at login. On Linux it needs a systemd user session;
@@ -183,12 +184,14 @@ sheepdog setup --non-interactive --card free --herdr hc --phone-access off --ser
   `loginctl enable-linger $USER` is on (it may need an administrator).
 
 If the person saved a test key on purpose with `--skip-validate` (a test
-machine), add `--skip-validate` here too; otherwise a rejected key stops it.
+machine), add `--skip-validate` here too; it changes no model.
 
-It writes the models from the saved keys, installs the herdr-app panel when
-herdr-app is there, and starts or restarts the daemon. A missing key stops it
-and names the `sheepdog keys set` command: back to step 5. Run it again any
-time.
+It writes the models from the saved keys (or keeps them), installs the
+herdr-app panel when herdr-app is there, and starts the daemon. A missing or
+rejected key stops it, even with models kept, and names the
+`sheepdog keys set` command: back to step 5. Rerunning it restarts a running
+daemon, which ends a voice conversation in progress: tell the person first.
+Leave out `--phone-access` and `--service` to keep them as they are.
 
 Then check:
 
