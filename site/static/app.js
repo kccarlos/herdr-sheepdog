@@ -6,7 +6,10 @@
   const root = document.documentElement;
   if (!root.classList.contains('anim')) return;
   const KEY = 'sd-motion-paused';
-  let paused = sessionStorage.getItem(KEY) === '1';
+  // sessionStorage can throw (storage disabled, some private modes): then the choice lasts this page only.
+  const load = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch { return false; } };
+  const save = on => { try { sessionStorage.setItem(KEY, on ? '1' : '0'); } catch { /* not remembered */ } };
+  let paused = load();
 
   // A sentence fades in word by word (character by character where there are no spaces).
   document.querySelectorAll('[data-words]').forEach(el => {
@@ -48,10 +51,11 @@
   const buttons = [...document.querySelectorAll('[data-pause]')];
   function setPaused(on) {
     paused = on;
-    sessionStorage.setItem(KEY, on ? '1' : '0');
+    save(on);
     root.classList.toggle('paused', on);
     buttons.forEach(b => {
       b.classList.toggle('is-paused', on);
+      b.setAttribute('aria-pressed', on);
       b.lastChild.textContent = on ? b.dataset.play : b.dataset.pause;
     });
     stages.forEach(show);

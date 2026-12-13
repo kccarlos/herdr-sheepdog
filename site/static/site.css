@@ -94,6 +94,11 @@ a{color:var(--ptext)}
 .ready .demo .pane.blk::after{animation:ring 1.2s var(--ease) 3.4s both paused}
 .ready .rv{opacity:0;transform:translateY(6px);transition:opacity .2s var(--ease),transform .2s var(--ease);transition-delay:calc(var(--i)*70ms)}
 .ready .rv.in,.paused .rv{opacity:1;transform:none}
+@media print{
+  .ready .demo .pane,.ready .demo .you,.ready .demo .sent,.ready .demo .late,.ready .demo .w,.ready .rv{animation:none;transition:none;opacity:1;transform:none}
+  .ready .demo .pane.blk::after{animation:none}
+  .ctls,.when-anim,.menu{display:none}
+}
 /* how it works */
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding-top:72px;padding-bottom:80px}
 .steps p{margin-top:10px}
