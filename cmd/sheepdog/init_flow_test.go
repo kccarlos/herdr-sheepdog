@@ -510,6 +510,13 @@ func TestFlowLegacyFlagsStillWork(t *testing.T) {
 	if r.code != 0 || r.env["MY_API_KEY"] != "sk-flow-mine" || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "mine" || !strings.Contains(r.cfg, `api_key_env = "MY_API_KEY"`) {
 		t.Fatalf("code %d\n%s\n%s", r.code, r.out, r.cfg)
 	}
+	// --skip-validate saved the keys unchecked: the run says so for each
+	// and names doctor, so a wrong key is not first found on the phone.
+	for _, env := range []string{"GEMINI_API_KEY", "MY_API_KEY"} {
+		if !strings.Contains(r.out, env+" saved without checking it (--skip-validate): run sheepdog doctor to check it") {
+			t.Errorf("no unchecked notice for %s:\n%s", env, r.out)
+		}
+	}
 }
 
 // The state the page loads names the same cards and summary the terminal

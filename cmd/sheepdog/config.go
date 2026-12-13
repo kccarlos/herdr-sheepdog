@@ -19,6 +19,8 @@ func printConfigUsage(w io.Writer) {
 	fprintln(w, "")
 	fprintln(w, "flags:")
 	fprintln(w, "  show --config PATH   config file to load (default ~/.config/sheepdog/config.toml)")
+	fprintln(w, "  show --env-file PATH env file with the keys (default ./.env, else")
+	fprintln(w, "                       ~/.config/sheepdog/.env, as serve and doctor)")
 	fprintln(w, "  init --path PATH     template destination (default ~/.config/sheepdog/config.toml)")
 	fprintln(w, "  init --force         overwrite an existing file")
 }
@@ -52,11 +54,17 @@ func runConfigShow(_ context.Context, args []string, stdout, stderr io.Writer) i
 	fs.SetOutput(stderr)
 	fs.Usage = func() { printConfigUsage(stderr) }
 	configPath := fs.String("config", "", "config file")
+	envFile := fs.String("env-file", "", "env file")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
+	}
+	// The keys live in the env file: without it the counts read 0 while
+	// doctor and the daemon see the keys.
+	if code, ok := loadServeEnvFile(*envFile, stderr); !ok {
+		return code
 	}
 	cfg, err := config.Load(*configPath)
 	if err != nil {

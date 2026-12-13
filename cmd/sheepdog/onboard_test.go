@@ -229,6 +229,51 @@ func TestDoctorCommand(t *testing.T) {
 	}
 }
 
+// A key that is set but rejected: doctor's voice line no longer says ok
+// (status reports the voice problem); it fails and names the key to fix
+// first, and the key's fix names a command, not a hand edit of the file.
+func TestDoctorNamesTheCause(t *testing.T) {
+	fakeKeyAPI(t)
+	noOnboardKeys(t)
+	unsetEnv(t, "GEMINI_API_KEY")
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	if err := os.WriteFile(envPath, []byte("GEMINI_API_KEY=AIza-wrong\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := l.Addr().(*net.TCPAddr).Port
+	_ = l.Close()
+	cfgPath := filepath.Join(dir, "config.toml")
+	body := "[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = " + strconv.Itoa(port) + "\n"
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if code := runDoctor(context.Background(), []string{"--config", cfgPath, "--env-file", envPath}, &out, &out); code != 1 {
+		t.Errorf("code = %d", code)
+	}
+	lines := map[string]string{}
+	for _, ln := range strings.Split(out.String(), "\n") {
+		if f := strings.Fields(ln); len(f) > 1 {
+			lines[f[1]] = ln
+		}
+	}
+	for name, want := range map[string][]string{
+		"voice":  {"FAIL", "fix: fix gemini key first"},
+		"gemini": {"FAIL", "rejected the key", "run sheepdog setup"},
+	} {
+		for _, w := range want {
+			if !strings.Contains(lines[name], w) {
+				t.Errorf("%s line %q lacks %q\n%s", name, lines[name], w, out.String())
+			}
+		}
+	}
+	if s := out.String(); strings.Contains(s, "put a valid key in") || strings.Contains(s, "AIza-wrong") {
+		t.Errorf("hand-edit fix or the key printed:\n%s", s)
+	}
+}
+
 // TestPrompterStopsOnInterrupt: Ctrl+C (the command's context ending) ends a
 // prompt that waits for a line; before, `sheepdog setup --terminal` ignored
 // it at every prompt (new-user trial row 19).

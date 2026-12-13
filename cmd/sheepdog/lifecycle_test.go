@@ -73,6 +73,17 @@ func TestHelpListsUserCommandsAndHidesDeveloperOnes(t *testing.T) {
 			t.Errorf("developer command %q is listed as a user command", dev)
 		}
 	}
+	// Each line says what the command does: update installs (it no longer
+	// only prints how), factory is more than its doctor.
+	for cmd, want := range map[string]string{
+		"update":  "install the latest release",
+		"factory": "unattended plan, build, review and merge",
+	} {
+		i := strings.Index(out, "\n  "+cmd+" ")
+		if i < 0 || !strings.Contains(strings.SplitN(out[i+1:], "\n", 2)[0], want) {
+			t.Errorf("help line for %s does not say %q", cmd, want)
+		}
+	}
 	_, devOut, _ := runCLI("dev", "--help")
 	for _, dev := range devOrder {
 		if !strings.Contains(devOut, "  "+dev+" ") {
