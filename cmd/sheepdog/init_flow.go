@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -246,7 +247,8 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 	f.ep = onboard.AnthropicEndpoints(f.ep, cur)
 
 	hr := onboard.CheckHerdr(cur.Herdr)
-	if hr.Status != onboard.OK && o.nonInteractive { // setup and doctor check it again
+	_, tuiErr := exec.LookPath("herdr")
+	if _, hcErr := exec.LookPath("hc"); hr.Status != onboard.OK && o.nonInteractive && (tuiErr == nil || hcErr == nil) { // installed, not running: setup and doctor check it again
 		hr = onboard.Result{Name: "herdr", Status: onboard.Skip, Detail: "not running yet (sheepdog doctor checks it)"}
 	}
 	fprintln(out, "sheepdog init: "+hr.Line())

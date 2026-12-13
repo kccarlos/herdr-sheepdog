@@ -64,52 +64,6 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 			out = append(out, Result{Name: "login service", Status: OK, Detail: "installed, PATH includes user tool directories"})
 		}
 	}
-	out = append(out, keyChecks(ctx, o, cfg)...)
-	out = append(out, CheckPort(ctx, o.PortClient, cfg.Web.Bind, cfg.Web.Port))
-	out = append(out, CheckBind(cfg.Web, RemoteDevices(cfg.DataDir)))
-	if o.TailscaleFunnel != nil {
-		if active, err := o.TailscaleFunnel(ctx, cfg.Web.Port); err == nil && active {
-			out = append(out, Result{
-				Name:   "tailscale funnel",
-				Status: Fail,
-				Detail: fmt.Sprintf("Tailscale Funnel is exposing port %d to the public internet", cfg.Web.Port),
-				Fix:    "run tailscale funnel reset (use tailscale serve for tailnet-only access)",
-			})
-		}
-	}
-	out = append(out, CheckProjectRoots(cfg.Supervisor.ProjectRoots)...)
-	out = append(out, CheckPush(ctx, o.Endpoints, cfg.Push))
-	if o.ConfigPath != "" {
-		out = append(out, CheckSecretFile("config file", o.ConfigPath))
-	}
-	if o.EnvPath != "" {
-		out = append(out, CheckSecretFile("env file", o.EnvPath))
-	}
-	return linkCauses(cfg, out)
-}
-
-// KeyFailures are doctor's failed checks of a key cfg uses: missing, or
-// with live rejected by its provider (one it cannot reach is not a
-// failure here), and the voice or orchestrator left without one.
-func KeyFailures(ctx context.Context, ep Endpoints, cfg config.Config, live bool) []Result {
-	rs := []Result{checkOrchestrator(cfg), CheckVoice(cfg)}
-	switch {
-	case live:
-		rs = keyChecks(ctx, DoctorOptions{Endpoints: ep}, cfg)
-	case geminiKeyNeeded(cfg) && len(cfg.Gemini.APIKeys) == 0:
-		rs = append([]Result{CheckGeminiKey(ctx, ep, "")}, rs...) // no call without a key
-	}
-	var out []Result
-	for _, r := range rs {
-		if r.Status == Fail && (r.keyBad || r.Name == "orchestrator" || r.Name == "voice") {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
-func keyChecks(ctx context.Context, o DoctorOptions, cfg config.Config) []Result {
-	var out []Result
 	out = append(out, checkGeminiKeys(ctx, o.Endpoints, cfg)...)
 	if cfg.Gemini.Vertex.APIKey != "" || cfg.Gemini.Vertex.Project != "" {
 		r := Result{Name: "vertex", Status: OK, Detail: "VERTEX_API_KEY and VERTEX_PROJECT set (not checked live)"}
@@ -142,7 +96,45 @@ func keyChecks(ctx context.Context, o DoctorOptions, cfg config.Config) []Result
 	}
 	out = append(out, checkOrchestrator(cfg))
 	out = append(out, CheckOpenAIVoiceKey(ctx, o.Endpoints, cfg.Voice.OpenAI.APIKey))
-	return append(out, CheckVoice(cfg))
+	out = append(out, CheckVoice(cfg))
+	out = append(out, CheckPort(ctx, o.PortClient, cfg.Web.Bind, cfg.Web.Port))
+	out = append(out, CheckBind(cfg.Web, RemoteDevices(cfg.DataDir)))
+	if o.TailscaleFunnel != nil {
+		if active, err := o.TailscaleFunnel(ctx, cfg.Web.Port); err == nil && active {
+			out = append(out, Result{
+				Name:   "tailscale funnel",
+				Status: Fail,
+				Detail: fmt.Sprintf("Tailscale Funnel is exposing port %d to the public internet", cfg.Web.Port),
+				Fix:    "run tailscale funnel reset (use tailscale serve for tailnet-only access)",
+			})
+		}
+	}
+	out = append(out, CheckProjectRoots(cfg.Supervisor.ProjectRoots)...)
+	out = append(out, CheckPush(ctx, o.Endpoints, cfg.Push))
+	if o.ConfigPath != "" {
+		out = append(out, CheckSecretFile("config file", o.ConfigPath))
+	}
+	if o.EnvPath != "" {
+		out = append(out, CheckSecretFile("env file", o.EnvPath))
+	}
+	return linkCauses(cfg, out)
+}
+
+// KeyFailures are the failed checks of a key the config uses that is not
+// set: the voice, the orchestrator and the Gemini key they need. No API is
+// called; doctor reports a rejected key.
+func KeyFailures(cfg config.Config) []Result {
+	rs := []Result{checkOrchestrator(cfg), CheckVoice(cfg)}
+	if geminiKeyNeeded(cfg) && len(cfg.Gemini.APIKeys) == 0 {
+		rs = append([]Result{CheckGeminiKey(context.Background(), Endpoints{}, "")}, rs...) // no call without a key
+	}
+	var out []Result
+	for _, r := range rs {
+		if r.Status == Fail {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // linkCauses marks the checks that fail only because a key does, so the

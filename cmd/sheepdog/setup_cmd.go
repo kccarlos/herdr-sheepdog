@@ -41,7 +41,7 @@ func printSetupUsage(w io.Writer) {
 	fprintln(w, "")
 	fprintln(w, "With --non-interactive it asks nothing (for an agent: sheepdog agent-guide): the")
 	fprintln(w, "models as sheepdog init --non-interactive writes them, keys only from the env, the")
-	fprintln(w, "panel and the choices below, then it starts the daemon. A missing or rejected key stops it.")
+	fprintln(w, "panel and the choices below, then it starts the daemon. A missing key stops it.")
 	fprintln(w, "")
 	fprintln(w, "flags:")
 	fprintln(w, "  --terminal        ask in the terminal, no browser")
@@ -94,11 +94,12 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		return flagExit(err)
 	}
 	var onlyNI []string // flags that go with --non-interactive only
+	modelFlags := initModelFlags()
 	fs.Visit(func(f *flag.Flag) {
-		if slices.Contains(initModelFlags(), f.Name) {
+		if slices.Contains(modelFlags, f.Name) {
 			ni.initArgs = append(ni.initArgs, "--"+f.Name+"="+f.Value.String())
 		}
-		if slices.Contains(initModelFlags(), f.Name) || slices.Contains([]string{"herdr", "phone-access", "service", "start"}, f.Name) {
+		if slices.Contains(modelFlags, f.Name) || slices.Contains([]string{"herdr", "phone-access", "service", "start"}, f.Name) {
 			onlyNI = append(onlyNI, "--"+f.Name)
 		}
 	})

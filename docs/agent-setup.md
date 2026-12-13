@@ -184,12 +184,13 @@ sheepdog setup --non-interactive --card free --herdr hc --phone-access off --ser
   `loginctl enable-linger $USER` is on (it may need an administrator).
 
 If the person saved a test key on purpose with `--skip-validate` (a test
-machine), add `--skip-validate` here too; it changes no model.
+machine), add `--skip-validate` here too, or a rejected key stops the
+models it writes; it changes no model.
 
 It writes the models from the saved keys (or keeps them), installs the
-herdr-app panel when herdr-app is there, and starts the daemon. A missing or
-rejected key stops it, even with models kept, and names the
-`sheepdog keys set` command: back to step 5. Rerunning it restarts a running
+herdr-app panel when herdr-app is there, and starts the daemon. A missing key
+it needs stops it, even with models kept, and names the
+`sheepdog keys set` command: back to step 5 (doctor reports a rejected key). Rerunning it restarts a running
 daemon, which ends a voice conversation in progress: tell the person first.
 Leave out `--phone-access` and `--service` to keep them as they are.
 
@@ -256,8 +257,8 @@ while the person is away. It needs:
   CLI), installed and signed in.
 
 Run `sheepdog factory --skill` and follow it. In short: check the folder
-with `sheepdog factory doctor --json` (the same fields as above; a sign-in
-is marked `person`), ask the person for the goal in one sentence, and start
+with `sheepdog factory doctor --json` (the same fields as above; do only
+the fixes the person agrees to), ask the person for the goal in one sentence, and start
 it with `sheepdog factory start`. Details:
 [factory.md](https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/factory.md).
 

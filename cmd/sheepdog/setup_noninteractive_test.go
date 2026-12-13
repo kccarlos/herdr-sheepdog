@@ -16,7 +16,7 @@ import (
 // and the env settings a run loads into the process put back afterwards.
 func setupNIEnv(t *testing.T) (dir string, calls *[]string) {
 	t.Helper()
-	fakeKeyAPI(t)
+	api := fakeKeyAPI(t)
 	noOnboardKeys(t)
 	_, calls = fakeService(t)
 	origExe, origOS := osExecutable, runtimeGOOS
@@ -25,8 +25,8 @@ func setupNIEnv(t *testing.T) (dir string, calls *[]string) {
 	t.Cleanup(func() { osExecutable, runtimeGOOS = origExe, origOS })
 	unsetEnv(t, "GEMINI_API_KEY", "DEEPSEEK_API_KEY", "SHEEPDOG_BRAIN_MODEL", "SHEEPDOG_HERDR_BACKEND", "SHEEPDOG_WEB_BIND", "SHEEPDOG_BRAIN_PROVIDER", "SHEEPDOG_GEMINI_BACKEND", "SHEEPDOG_VOICE_PROVIDER")
 	t.Setenv("SHEEPDOG_WEB_PORT", strconv.Itoa(freePort(t)))
-	t.Setenv("SHEEPDOG_DEEPSEEK_BASE_URL", "http://127.0.0.1:"+strconv.Itoa(freePort(t))) // closed: no key leaves this machine
-	t.Setenv("PATH", t.TempDir())                                                         // no herdr of this machine's
+	t.Setenv("SHEEPDOG_DEEPSEEK_BASE_URL", api) // the fake, which rejects any DeepSeek key: none leaves this machine
+	t.Setenv("PATH", t.TempDir())               // no herdr of this machine's
 	return t.TempDir(), calls
 }
 
@@ -39,6 +39,11 @@ func TestSetupNonInteractive(t *testing.T) {
 	dir, calls := setupNIEnv(t)
 	t.Setenv("GEMINI_API_KEY", initGeminiKey)
 	t.Setenv("DEEPSEEK_API_KEY", "sk-deepseek-test-0123456789")
+	bin := t.TempDir() // herdr-core installed, not running
+	if err := os.WriteFile(filepath.Join(bin, "hc"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
 	cfgPath := filepath.Join(dir, "config.toml")
 	var out, errb strings.Builder
 	code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfgPath, "--card", "recommended", "--skip-validate", "--herdr", "hc", "--phone-access", "on", "--service", "on"}, strings.NewReader(""), &out, &errb)
@@ -87,43 +92,57 @@ func TestSetupNonInteractive(t *testing.T) {
 			t.Errorf("%v: brain %q bind %q service calls %v\n%s", run.args, env["SHEEPDOG_BRAIN_PROVIDER"], env["SHEEPDOG_WEB_BIND"], (*calls)[before:], s+errb.String())
 		}
 	}
+	// --test-tools tests the models it writes: alone there are none.
+	errb.Reset()
+	if code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfgPath, "--test-tools", "--start=false"}, strings.NewReader(""), &out, &errb); code != 2 || !strings.Contains(errb.String(), "--test-tools") {
+		t.Errorf("--test-tools alone: exit %d\n%s", code, errb.String())
+	}
 }
 
-// A kept setup still needs its keys: a missing or rejected one stops the
-// run and names the command the person runs. Without --herdr on a machine
-// with no herdr found, the run does not tell anyone to install herdr-tui.
+// A kept setup still needs the keys it uses: a missing one stops the
+// run and names the command the person runs. A key it does not use, even
+// a rejected one, does not (doctor reports a rejected key).
 func TestSetupNonInteractiveKeptModelsNeedTheirKeys(t *testing.T) {
 	for _, tc := range []struct {
-		name, key string
-		args      []string
+		name, card, drop, set, want string // want "": exit 0
 	}{
-		{"missing", "", nil},
-		{"missing, not checked live", "", []string{"--skip-validate"}},
-		{"rejected", "AIza-rejected-0123456789", nil},
+		{"free, its gemini key missing", "free", "GEMINI_API_KEY", "", "sheepdog keys set gemini"},
+		{"recommended, its deepseek key missing", "recommended", "DEEPSEEK_API_KEY", "", "sheepdog keys set deepseek"},
+		{"recommended, its gemini key missing", "recommended", "GEMINI_API_KEY", "", "sheepdog keys set gemini"},
+		{"free, an unused deepseek key rejected", "free", "", "DEEPSEEK_API_KEY", ""},
+		{"free, one of its gemini keys rejected", "free", "", "GEMINI_API_KEY_2", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir, _ := setupNIEnv(t)
-			cfgPath := filepath.Join(dir, "config.toml")
+			cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
 			t.Setenv("GEMINI_API_KEY", initGeminiKey)
+			t.Setenv("DEEPSEEK_API_KEY", "sk-deepseek-test-0123456789")
 			var out, errb strings.Builder
-			if code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfgPath, "--card", "free", "--start=false"}, strings.NewReader(""), &out, &errb); code != 0 {
+			if code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfgPath, "--card", tc.card, "--skip-validate", "--start=false"}, strings.NewReader(""), &out, &errb); code != 0 {
 				t.Fatalf("first run exit %d\n%s\n%s", code, out.String(), errb.String())
 			}
-			if strings.Contains(out.String()+errb.String(), "install herdr-tui") {
-				t.Errorf("a successful setup says to install herdr-tui:\n%s", out.String())
-			}
-			if err := os.Remove(filepath.Join(dir, ".env")); err != nil {
+			env, err := os.ReadFile(envPath)
+			if err != nil {
 				t.Fatal(err)
 			}
-			unsetEnv(t, "GEMINI_API_KEY")
-			if tc.key != "" {
-				t.Setenv("GEMINI_API_KEY", tc.key)
+			var kept []string
+			for _, line := range strings.Split(string(env), "\n") {
+				if tc.drop == "" || !strings.HasPrefix(line, tc.drop+"=") {
+					kept = append(kept, line)
+				}
+			}
+			if err := os.WriteFile(envPath, []byte(strings.Join(kept, "\n")), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			unsetEnv(t, "GEMINI_API_KEY", "DEEPSEEK_API_KEY", "SHEEPDOG_BRAIN_PROVIDER", "SHEEPDOG_BRAIN_MODEL")
+			if tc.set != "" {
+				t.Setenv(tc.set, "sk-rejected-0123456789") // the fake key API rejects it
 			}
 			out.Reset()
 			errb.Reset()
-			code := runSetup(context.Background(), append([]string{"--non-interactive", "--config", cfgPath, "--start=false"}, tc.args...), strings.NewReader(""), &out, &errb)
-			if code == 0 || !strings.Contains(errb.String(), "sheepdog keys set gemini") || strings.Contains(out.String()+errb.String(), initGeminiKey) {
-				t.Errorf("exit %d\n%s\n%s", code, out.String(), errb.String())
+			code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfgPath, "--start=false"}, strings.NewReader(""), &out, &errb)
+			if (code == 0) != (tc.want == "") || !strings.Contains(errb.String(), tc.want) || strings.Contains(out.String()+errb.String(), initGeminiKey) {
+				t.Errorf("exit %d, want %q\n%s\n%s", code, tc.want, out.String(), errb.String())
 			}
 		})
 	}
@@ -172,5 +191,28 @@ func TestPromptWithoutATerminal(t *testing.T) {
 	_, err := p.readLine()
 	if err == nil || !strings.Contains(err.Error(), "no terminal to ask in") || !strings.Contains(err.Error(), "sheepdog setup --non-interactive") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// init --non-interactive on its own still says herdr is missing; only a
+// herdr that is installed but not running is a skip (setup starts with it).
+func TestInitNonInteractiveHerdrLine(t *testing.T) {
+	for _, tc := range []struct{ bin, want string }{
+		{"", "install herdr-tui"},
+		{"hc", "skip"},
+	} {
+		setupNIEnv(t)
+		t.Setenv("GEMINI_API_KEY", initGeminiKey)
+		bin := t.TempDir()
+		if tc.bin != "" {
+			if err := os.WriteFile(filepath.Join(bin, tc.bin), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Setenv("PATH", bin)
+		code, out := runInitTest(t, "", "--non-interactive", "--config", filepath.Join(t.TempDir(), "config.toml"), "--skip-validate")
+		if line, _, _ := strings.Cut(out, "\n"); code != 0 || !strings.Contains(line, tc.want) {
+			t.Errorf("%q on PATH: exit %d, first line %q, want %q", tc.bin, code, line, tc.want)
+		}
 	}
 }

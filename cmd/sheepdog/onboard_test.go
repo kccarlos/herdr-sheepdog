@@ -29,7 +29,7 @@ const (
 
 // fakeKeyAPI accepts initGeminiKey on the Gemini model list and
 // initCompatKey on an OpenAI-compatible /models; everything else is 401.
-func fakeKeyAPI(t *testing.T) {
+func fakeKeyAPI(t *testing.T) (url string) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -52,6 +52,7 @@ func fakeKeyAPI(t *testing.T) {
 		return onboard.Endpoints{GeminiBase: srv.URL, OpenAIBase: srv.URL + "/v1"}
 	}
 	t.Cleanup(func() { onboardEndpoints = old })
+	return srv.URL
 }
 
 // noOnboardKeys clears every key variable the developer's shell may
@@ -170,13 +171,13 @@ func TestInitInvalidKeyWritesNothing(t *testing.T) {
 // answer the questions, retry a wrong key; the written config loads with
 // the entry as the provider and its model.
 func TestInitInteractiveCompat(t *testing.T) {
-	fakeKeyAPI(t)
+	api := fakeKeyAPI(t) + "/v1" // the base URL typed, so no key reaches openrouter.ai
 	noOnboardKeys(t)
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.toml")
 	// card Custom, voice Gemini, wrong key then the key, model and voice
 	// kept, orchestrator Other URL, name, base URL, key, model, no tool test.
-	stdin := strings.Join([]string{"4", "1", "AIza-wrong", initGeminiKey, "", "", "9", "openrouter", "", initCompatKey, "vendor/model-a", "n"}, "\n") + "\n"
+	stdin := strings.Join([]string{"4", "1", "AIza-wrong", initGeminiKey, "", "", "9", "openrouter", api, initCompatKey, "vendor/model-a", "n"}, "\n") + "\n"
 	code, out := runInitTest(t, stdin, "--config", cfgPath)
 	if code != 0 {
 		t.Fatalf("code %d: %s", code, out)
@@ -192,7 +193,7 @@ func TestInitInteractiveCompat(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, ok := cfg.Brain.CompatProvider("openrouter")
-	if !ok || c.BaseURL != "https://openrouter.ai/api/v1" || c.APIKey != initCompatKey {
+	if !ok || c.BaseURL != api || c.APIKey != initCompatKey {
 		t.Errorf("entry %+v", c.BaseURL)
 	}
 }
