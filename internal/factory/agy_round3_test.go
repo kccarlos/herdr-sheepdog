@@ -19,9 +19,8 @@ import (
 
 func assertAgySkipPermArgv(t *testing.T, role, model string, p hc.RunParams, wantPromptParts ...string) {
 	t.Helper()
-	wantPrefix := []string{"env", "-u", "GEMINI_API_KEY", "agy"}
-	if len(p.Argv) < len(wantPrefix)+3 || !slices.Equal(p.Argv[:len(wantPrefix)], wantPrefix) {
-		t.Fatalf("%s argv = %q, want prefix %q", role, p.Argv, wantPrefix)
+	if at := agyAfterEnv(t, role, p.Argv); len(p.Argv) < at+4 {
+		t.Fatalf("%s argv = %q, want agy flags and -i=<prompt> after env", role, p.Argv)
 	}
 	if !slices.Contains(p.Argv, "--dangerously-skip-permissions") {
 		t.Fatalf("%s argv = %q, want --dangerously-skip-permissions", role, p.Argv)
