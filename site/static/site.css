@@ -99,14 +99,15 @@ a{color:var(--ptext)}
 .h2{font-family:var(--head);font-weight:600;font-size:38px;line-height:1.15;text-wrap:balance}
 .install{padding-top:80px;padding-bottom:56px;border-top:1px solid var(--line);margin-top:72px}
 .install .h2{margin-top:8px}.install .lead{margin-top:12px;max-width:820px}
-.sr,.os{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sr,.os{position:absolute;opacity:0;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .pick{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:28px}
 .tabs{display:inline-flex;background:var(--code);border-radius:999px;padding:4px;gap:2px}
 .tabs label{display:flex;align-items:center;height:36px;padding:0 16px;border-radius:999px;font-size:14.5px;color:var(--muted);cursor:pointer}
-#os-mac:checked~.pick [for=os-mac],#os-linux:checked~.pick [for=os-linux],#os-ssh:checked~.pick [for=os-ssh]{background:var(--card);color:var(--fg);font-weight:500;box-shadow:var(--shadow)}
-#os-mac:focus-visible~.pick [for=os-mac],#os-linux:focus-visible~.pick [for=os-linux],#os-ssh:focus-visible~.pick [for=os-ssh]{outline:3px solid var(--focus)}
-.chat{display:none}
-#os-mac:checked~.igrid .v-mac,#os-linux:checked~.igrid .v-linux,#os-ssh:checked~.igrid .v-ssh{display:flex}
+.tabs label:has(:checked){background:var(--card);color:var(--fg);font-weight:500;box-shadow:var(--shadow)}
+.tabs label:has(:focus-visible){outline:3px solid var(--focus)}
+.chat{display:none}.chat.v-mac{display:flex}
+.install:has(#os-linux:checked) .v-mac,.install:has(#os-ssh:checked) .v-mac{display:none}
+.install:has(#os-linux:checked) .v-linux,.install:has(#os-ssh:checked) .v-ssh{display:flex}
 .igrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;margin-top:24px;align-items:start}
 .icol{display:flex;flex-direction:column;gap:18px}
 .icol .card{display:flex;flex-direction:column;gap:14px}
