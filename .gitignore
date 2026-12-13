@@ -59,3 +59,7 @@ go.work.sum
 *.xcodeproj/project.xcworkspace/xcuserdata/
 *.xcworkspace/xcuserdata/
 *.xcuserstate
+
+# website build output (scripts/site/build.py)
+/_site/
+__pycache__/
