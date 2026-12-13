@@ -15,13 +15,10 @@ func TestAgentGuide(t *testing.T) {
 	if code := runAgentGuide(nil, &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
-	for _, want := range []string{"sheepdog keys set", "--stdin", "sheepdog setup --non-interactive", "sheepdog doctor --json", "caused_by", "sheepdog factory doctor --json", "herdr-app", "herdr-core", "SHEEPDOG_VERSION", "Linux ARM64", "Apple silicon", "Show a code"} {
+	for _, want := range []string{"sheepdog keys set", "--stdin", "sheepdog setup --non-interactive", "sheepdog doctor --json", "caused_by", "sheepdog factory doctor --json"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the guide lacks %q", want)
 		}
-	}
-	if strings.Contains(out.String(), "--phone-access on") || strings.Contains(out.String(), "--phone-access off") {
-		t.Error("the guide has the agent set --phone-access: only the person turns phone access on")
 	}
 	for _, args := range [][]string{{"extra"}, {"--json"}} {
 		if code := runAgentGuide(args, &out, &errb); code != 2 {

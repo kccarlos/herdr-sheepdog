@@ -12,12 +12,15 @@ sheepdog is installed, `sheepdog agent-guide` prints this page as it matches
 the installed version: prefer that copy.
 
 **Which version.** The address you read this page from names a release:
-`…/herdr-sheepdog/<tag>/docs/agent-setup.md`, for example `v0.1.37`. That tag is
-the version to install (step 3), so the program and this page agree. If the
-address has no tag (a branch such as `main`), install the latest release.
+`…/herdr-sheepdog/TAG/docs/agent-setup.md`, for example `v0.1.37`. That tag is
+the version of sheepdog to install (step 3), so the program and this page agree.
+If the address has no tag (a branch such as `main`), install the latest release.
+(The herdr-tui plugin and the Sheepdog.app cask are not pinned: they install
+the latest release.)
 
 There are two parts. **Part 1** (steps 1-7) sets up voice. **Part 2**, the
-factory, is separate: offer it only if the person asks for it.
+factory, is separate: offer it once, after part 1 (see Report), and start it
+only if the person says yes.
 
 ## Rules
 
@@ -38,13 +41,17 @@ factory, is separate: offer it only if the person asks for it.
    exactly what to do, then wait until they tell you it is done.
 5. Supported: macOS on Apple silicon (`Darwin arm64`), Linux x86-64
    (`x86_64`) and Linux ARM64 (`aarch64`, from v0.1.37). Intel Macs
-   (`Darwin x86_64`) and Windows are not: say so and stop.
+   (`Darwin x86_64`) and Windows are not: say so and stop. A terminal running
+   under Rosetta on Apple silicon reports `x86_64`: on a Mac, if
+   `sysctl -n sysctl.proc_translated` prints `1`, it is Apple silicon.
 6. When a command fails, read its output: every failed check of
    `sheepdog doctor --json` has a `fix`, often a `command`. Do not invent
    fixes.
 7. **Never turn on phone access.** Never pass `--phone-access` and never answer
    a prompt that offers it: it opens sheepdog to the network and restarts it,
    so only the person decides. They turn it on when they pair a phone (step 6).
+   Doctor may name `--phone-access on` as a `person` fix: give it to them,
+   never run it.
 
 ## Step 1. Look before you ask
 
@@ -53,7 +60,7 @@ Run these and keep the results (each changes nothing):
 ```sh
 uname -sm
 command -v sheepdog herdr hc herdr-app brew git gh tailscale 2>/dev/null
-ls /Applications/Sheepdog.app ~/Applications/Sheepdog.app 2>/dev/null
+ls -d /Applications/Sheepdog.app ~/Applications/Sheepdog.app /Applications/Herdr.app ~/Applications/Herdr.app 2>/dev/null
 sheepdog version 2>/dev/null && sheepdog status --json 2>/dev/null
 ```
 
@@ -65,7 +72,7 @@ over SSH: your shell is often not their session, so `$SSH_CONNECTION` and
 |---|---|
 | `herdr` on PATH | herdr-tui (the terminal herdr) is installed. |
 | `hc` on PATH | herdr-core is installed. |
-| `herdr-app` on PATH, or an app in `/Applications` | herdr-app, the desktop app on herdr-core (Mac or Linux). |
+| `herdr-app` on PATH, or `Herdr.app` in `/Applications` or `~/Applications` (macOS) | herdr-app, the desktop app on herdr-core (Mac or Linux). It runs on herdr-core, so `hc` next to it is the same install: do not ask. |
 | neither `herdr`, `hc` nor `herdr-app` | No herdr yet: Sheepdog has nothing to watch. Ask question A. |
 | `sheepdog status --json` exits 3 | Installed but not running: normal. |
 | `sheepdog status --json` shows `"running": true` | Set up before: go to step 6 and fix only what doctor reports. |
@@ -78,7 +85,7 @@ or under another user before you install anything here.
 
 One question at a time, in this order. Offer the choices as a short list.
 
-**A. Which herdr do your agents run in?** (skip if exactly one was found)
+**A. Which herdr do your agents run in?** (skip if one was found; herdr-app with `hc` is one, herdr-app)
 - herdr-app, the desktop app on herdr-core (Mac or Linux desktop)
 - herdr-core (`hc`) without the app, for example on a server
 - herdr-tui, the terminal herdr
@@ -88,7 +95,8 @@ One question at a time, in this order. Offer the choices as a short list.
   installer at <https://herdr.dev>) only if they ask for a terminal herdr.
   Install it only if they say yes.
 
-If more than one is installed, ask which one: Sheepdog follows one.
+If `herdr` (herdr-tui) is installed next to herdr-app or `hc`, ask which one:
+Sheepdog follows one.
 
 **B. Are you sitting at this computer, or reaching it over SSH?**
 
@@ -117,8 +125,10 @@ If unsure, use **Free quick start**: they can switch later.
 - in a browser: on this computer, or over SSH in the browser of their own computer
 - on an iPhone or iPad (the TestFlight app; the person turns phone access on
   when they pair, step 6)
-- on this Mac in herdr-app (path M only: Sheepdog.app)
-- in herdr-app's Sheepdog panel (paths M and L)
+- on this Mac in herdr-app (path M only: Sheepdog.app, or the panel)
+
+On a Linux desktop, herdr-app's panel cannot start the voice yet: talking
+is a phone or the voice page in a browser.
 
 **E. Only if they chose the iPhone:** will you use it away from home? Yes
 means Tailscale on the computer and the phone (step 6).
@@ -129,16 +139,19 @@ Do not ask about the factory, prompts, voices or any other setting here.
 
 Skip if `sheepdog version` worked.
 
-- **herdr-tui:** `herdr plugin install kccarlos/herdr-sheepdog`
-- **herdr-app or herdr-core (Mac or Linux):** use the tag from the address of
-  this page (see "Which version"), in both places:
+- **herdr-tui:** `herdr plugin install kccarlos/herdr-sheepdog` (not pinned: it
+  installs the latest release; then prefer `sheepdog agent-guide`)
+- **herdr-app or herdr-core (Mac or Linux):** set `TAG` to the tag from the
+  address of this page (see "Which version"; `v0.1.37` below is an example):
   ```sh
-  curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/<tag>/scripts/install.sh | SHEEPDOG_VERSION=<tag> sh
+  TAG=v0.1.37
+  curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/$TAG/scripts/install.sh | SHEEPDOG_VERSION=$TAG SHEEPDOG_NO_SETUP=1 sh
   ```
-  With no tag in the address, leave out `SHEEPDOG_VERSION=<tag>` and use
-  `main` in the path: the installer then takes the latest release. Do not
-  redirect its input (`</dev/null` after `sh` empties the pipe). On an
-  architecture without a build it stops and says so (step 1 rule 5).
+  With no tag in the address, use `main` for `$TAG` in the path only and leave
+  out `SHEEPDOG_VERSION=$TAG`: the installer then takes the latest release.
+  `SHEEPDOG_NO_SETUP=1` stops the installer from asking to run an interactive
+  `sheepdog setup`. Do not redirect its input (`</dev/null` after `sh` empties
+  the pipe). On an architecture without a build it stops and says so (Rules, 5).
 - **Path M:** also `brew install --cask kccarlos/tap/sheepdog-app`
   (Sheepdog.app: the Mac's microphone, and the place to answer factory
   questions on this Mac).
@@ -173,7 +186,7 @@ Each prints where to get the key, takes it without showing it, checks it with
 the provider and saves it only when it works. Wait until they tell you each one
 said it was saved.
 
-On **paths M and L** they can instead press **Add a key** on Welcome in herdr-app's
+On **path M** they can instead press **Add a key** on Welcome in herdr-app's
 Sheepdog panel: it opens a tab that asks for the key.
 
 For **Something else**, ask them to run `sheepdog setup` themselves (it opens
@@ -236,23 +249,27 @@ their choices and `sheepdog status --json` shows `"running": true`.
 
 If they chose the iPhone, when they are ready:
 1. They install the app from TestFlight: <https://testflight.apple.com/join/bjCaFYgK>.
-2. The person, not you, turns on phone access and shows the code. In
-   herdr-app's Sheepdog panel (paths M and L) they press **Show a code**, which
-   first asks them to turn phone access on (it opens sheepdog to the network
-   and restarts it). With no panel (SSH, herdr-tui) they run `sheepdog pair`
-   in their own terminal. They scan the code in the app. The code works once,
-   for 10 minutes; never print or copy it yourself.
+2. The person, not you, turns on phone access and shows the code. On path M
+   they press **Show a code** in herdr-app's Sheepdog panel, which first asks
+   them to turn phone access on (it opens sheepdog to the network and restarts
+   it). Everywhere else (a Linux desktop, SSH, herdr-tui) they run, in their
+   own terminal, `sheepdog setup --non-interactive --phone-access on` (it
+   restarts sheepdog; `sheepdog pair` fails while access is off), then
+   `sheepdog pair`. Give them these commands; never run them. They scan the
+   code in the app. The code works once, for 10 minutes; never print or copy
+   it yourself.
 3. Away from home: Tailscale on the computer and the phone, signed in to the
    same account, then pair again.
 
 ## Step 7. First words
 
-- **Paths M and L:** in herdr-app's Sheepdog panel. On path M also Sheepdog.app
-  in the menu bar.
+- **Path M:** in herdr-app's Sheepdog panel, or Sheepdog.app in the menu bar.
+- **Path L (Linux desktop):** the panel cannot start the voice. Use a browser
+  (next) or the iPhone.
 - **A browser on this computer:** `sheepdog open` opens the voice page. They
   press **Connect**, allow the microphone and say "what's going on?".
 - **Over SSH:** on *their own* computer they run
-  `ssh -N -L 7777:127.0.0.1:7777 <user>@<server>` and open
+  `ssh -N -L 7777:127.0.0.1:7777 user@server` (their own user and server) and open
   `http://127.0.0.1:7777/voice` there. (Use the daemon's port if it is not 7777:
   `sheepdog status --json` shows its URL.)
 - **iPhone:** tap the orb.
@@ -266,12 +283,14 @@ it is done".
 
 End with a short summary: what you installed, what they chose, the doctor
 checks that are still not `ok` and why that is fine (or what they still need
-to do), and where to look next. Then, if they work in a git repository with a GitHub
-remote, say that the factory (Part 2) can build work there unattended and ask
-whether they want it. Do not start it unasked.
+to do), and where to look next:
 [troubleshooting](https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/troubleshooting.md).
 
-## Part 2: the factory (only when asked)
+Then offer the factory once: if they work in a git repository with a GitHub
+remote, say that it (Part 2) can build work there unattended and ask whether
+they want it. Do not start it unless they say yes.
+
+## Part 2: the factory (when they say yes)
 
 The factory plans, builds, reviews and merges work on a GitHub repository
 while the person is away. It needs:
@@ -288,7 +307,7 @@ above; do only the fixes the person agrees to), ask the person for the goal in o
 it with `sheepdog factory start`. Details:
 [factory.md](https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/factory.md).
 
-On paths M and L, the panel's Welcome has **Build something**, **Set up with an
+On path M, the panel's Welcome has **Build something**, **Set up with an
 agent**: it opens an agent in a new space with this same skill.
 
 **Questions and settings need the person.** A factory question (a gate, a

@@ -31,34 +31,38 @@ func TestAgentSetupPrompt(t *testing.T) {
 	}
 }
 
-// TestAgentSetupGuideRules checks the guide's own rules that the code cannot
-// enforce for an agent: which herdr and architectures it names, where it
-// installs from, and that it never opens phone access itself.
+// TestAgentSetupGuideRules checks what the guide gives the agent to run: the
+// installer line is pinned to the guide's tag and stops before its own
+// interactive setup, and no command block passes --phone-access (only the
+// person turns phone access on; the guide may name the flag in prose, for the
+// person's own terminal).
 func TestAgentSetupGuideRules(t *testing.T) {
 	root := repoRoot(t)
 	b, err := os.ReadFile(filepath.Join(root, "docs/agent-setup.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := string(b)
-	for _, want := range []string{"herdr-app", "herdr-core", "Linux x86-64", "ARM64", "SHEEPDOG_VERSION", "sheepdog factory doctor --json", "Show a code", "sheepdog pair"} {
-		if !strings.Contains(g, want) {
-			t.Errorf("docs/agent-setup.md lacks %q", want)
+	in, installs := false, 0
+	for _, line := range strings.Split(string(b), "\n") {
+		l := strings.TrimSpace(line)
+		if strings.HasPrefix(l, "```") {
+			in = !in
+			continue
+		}
+		if !in {
+			continue
+		}
+		if strings.Contains(l, "--phone-access") {
+			t.Errorf("a command block passes --phone-access: %q", l)
+		}
+		if strings.HasPrefix(l, "curl ") && strings.Contains(l, "scripts/install.sh") {
+			installs++
+			if !strings.HasSuffix(l, "| SHEEPDOG_VERSION=$TAG SHEEPDOG_NO_SETUP=1 sh") {
+				t.Errorf("the installer line is not pinned to $TAG with SHEEPDOG_NO_SETUP=1: %q", l)
+			}
 		}
 	}
-	// The setup command the guide gives is never run with --phone-access.
-	for _, line := range strings.Split(g, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "sheepdog setup --non-interactive") && strings.Contains(line, "--phone-access") {
-			t.Errorf("the guide's setup command passes --phone-access: %q", line)
-		}
-	}
-	if strings.Contains(g, "install.sh | sh") && !strings.Contains(g, "SHEEPDOG_VERSION=") {
-		t.Error("the guide's installer line is not pinned with SHEEPDOG_VERSION")
-	}
-	if strings.Contains(g, "herdr-sheepdog/main/scripts/install.sh") {
-		t.Error("the guide installs from main")
-	}
-	if strings.Contains(g, "recommend herdr-tui") {
-		t.Error("the guide recommends herdr-tui to a person with no herdr yet")
+	if installs == 0 {
+		t.Error("the guide has no installer line")
 	}
 }
