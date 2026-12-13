@@ -14,7 +14,7 @@ you changed `web.port`.
 | You see | Cause | Fix |
 |---|---|---|
 | `plugin-fetch: no release found at …` | No published release for your machine yet. | Install Go and run the install again (it builds from source), or build from a checkout: `make install`. |
-| `plugin-fetch: no release to download and go is not on PATH. Install Go (…) and reinstall, or install a release by hand: …` | No release for your machine (Intel Mac, ARM Linux) or none published, and no Go. | Install Go from <https://go.dev/dl/> and run the install again, or download a release by hand ([quick-start.md](quick-start.md#other-ways-to-install)). |
+| `plugin-fetch: no release to download and go is not on PATH. Install Go (…) and reinstall, or install a release by hand: …` | No release for your machine (Intel Mac, 32-bit ARM Linux) or none published, and no Go. | Install Go from <https://go.dev/dl/> and run the install again, or download a release by hand ([quick-start.md](quick-start.md#other-ways-to-install)). |
 | `plugin-fetch: warning: … is not on your PATH` | `~/.local/bin` is not on PATH. | Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile, or run the linked path it prints. |
 | `plugin-fetch: … exists and is not a link; left it alone` | You already have a `sheepdog` file there. | Run `<plugin dir>/bin/sheepdog` directly, or remove the file and reinstall. |
 | `port 7777 is in use by another program, so sheepdog cannot listen on http://127.0.0.1:7777.` followed by `Find it with: lsof -nP -iTCP:7777 -sTCP:LISTEN` | Another program has the port. | Stop it, or set `web.port` in `~/.config/sheepdog/config.toml`. `sheepdog setup` then ends with `The setup page needs the daemon. Fix the above, or set up in the terminal: sheepdog setup --terminal`. |

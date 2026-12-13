@@ -128,7 +128,7 @@ f ~ /^sheepdog_/ && substr(f, length(f) - length(t) + 1) == t {
 	print f
 	exit
 }' "$tmp/checksums.txt")
-[ -n "$asset" ] || die "the release has no $target asset"
+[ -n "$asset" ] || die "the release has no $target asset; build from source: $quickstart"
 want=$(awk -v a="$asset" '{
 	f = $2
 	sub(/^\*/, "", f)

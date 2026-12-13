@@ -16,6 +16,22 @@ sum() {
 	if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi
 }
 
+# The caller's PATH without any directory that holds a sheepdog: install.sh
+# runs `sheepdog status` on the first one it finds, and a real one would
+# probe the live daemon on the default port.
+safe_path=
+old_ifs=$IFS
+IFS=:
+for p in $PATH; do
+	[ -n "$p" ] && [ ! -e "$p/sheepdog" ] || continue
+	safe_path=${safe_path:+$safe_path:}$p
+done
+IFS=$old_ifs
+PATH=$safe_path
+export PATH
+if command -v sheepdog >/dev/null 2>&1; then rc=1; else rc=0; fi
+check "no real sheepdog on the test's PATH" "$rc"
+
 home=$work/home
 bin=$work/bin
 rel=$work/rel
@@ -217,10 +233,22 @@ cp "$rel/sheepdog_v9.9.9_linux_arm64.tar.gz" "$armrel/"
 (cd "$armrel" && for f in *.tar.gz; do sum "$f"; done >checksums.txt)
 HOME=$home PATH="$dir:/usr/bin:/bin" SHEEPDOG_INSTALL_DIR=$work/armbin \
 	SHEEPDOG_RELEASE_URL="file://$armrel" SHEEPDOG_NO_SETUP=1 \
-	sh "$here/install.sh" >"$work/out" 2>&1 && rc=0 || rc=$?
-check "Linux aarch64 installs the linux_arm64 build" "$rc"
-if [ "$("$work/armbin/sheepdog" version 2>/dev/null)" = "sheepdog v9.9.9" ]; then rc=0; else rc=1; fi
-check "Linux aarch64 install runs" "$rc"
+	sh "$here/install.sh" >"$work/out" 2>&1 &&
+	[ "$("$work/armbin/sheepdog" version 2>/dev/null)" = "sheepdog v9.9.9" ] && rc=0 || rc=1
+check "Linux aarch64 installs the linux_arm64 build and it runs" "$rc"
+
+# A release from before linux/arm64 (pinned, or the latest before the next
+# tag) still points ARM Linux at building from source.
+oldrel=$work/oldrel
+mkdir -p "$oldrel"
+cp "$rel/sheepdog_v9.9.9_linux_amd64.tar.gz" "$rel/sheepdog_v9.9.9_darwin_arm64.tar.gz" "$oldrel/"
+(cd "$oldrel" && for f in *.tar.gz; do sum "$f"; done >checksums.txt)
+HOME=$home PATH="$work/uname-linux-aarch64:/usr/bin:/bin" SHEEPDOG_INSTALL_DIR=$work/never \
+	SHEEPDOG_RELEASE_URL="file://$oldrel" SHEEPDOG_NO_SETUP=1 \
+	sh "$here/install.sh" >"$work/out" 2>&1 && rc=1 || rc=0
+check "a release without linux_arm64 fails" "$rc"
+grep -q "the release has no linux_arm64 asset; build from source: https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/quick-start.md#other-ways-to-install" "$work/out" && rc=0 || rc=1
+check "a release without linux_arm64 says build from source" "$rc"
 
 # 7. Unsupported platforms get one clear line before downloads. The fake
 # uname is first on PATH, so neither curl nor tar is needed.

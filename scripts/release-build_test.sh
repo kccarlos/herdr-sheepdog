@@ -18,6 +18,15 @@ sh "$here/release-build.sh" v9.9.9 "$out" >"$work/log" 2>&1 && rc=0 || rc=$?
 check "builds" "$rc"
 [ "$rc" -eq 0 ] || cat "$work/log"
 
+# A failing git rev-parse stops the build instead of stamping an empty commit.
+mkdir -p "$work/fakegit"
+real_git=$(command -v git)
+# shellcheck disable=SC2016 # $1 belongs to the fake git.
+printf '#!/bin/sh\n[ "$1" = rev-parse ] && exit 128\nexec "%s" "$@"\n' "$real_git" >"$work/fakegit/git"
+chmod 755 "$work/fakegit/git"
+PATH="$work/fakegit:$PATH" sh "$here/release-build.sh" v9.9.9 "$work/nocommit" >/dev/null 2>&1 && rc=1 || rc=0
+check "a failing git rev-parse fails the build" "$rc"
+
 # Each target, and nothing else: Apple-silicon Mac, Linux x86-64 and ARM64.
 names=$(cd "$out" 2>/dev/null && ls || true)
 want="checksums.txt

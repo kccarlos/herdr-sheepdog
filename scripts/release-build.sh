@@ -17,7 +17,8 @@ cd "$(dirname "$0")/.."
 
 # Apple-silicon Mac, Linux x86-64 and Linux ARM64. No Intel Mac.
 targets="darwin/arm64 linux/amd64 linux/arm64"
-ldflags="-X 'main.version=$tag' -X 'main.commit=$(git rev-parse --short HEAD)' -X 'main.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)'"
+commit=$(git rev-parse --short HEAD)
+ldflags="-X 'main.version=$tag' -X 'main.commit=$commit' -X 'main.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)'"
 dist=$(mktemp -d)
 trap 'rm -rf "$dist"' EXIT HUP INT TERM
 

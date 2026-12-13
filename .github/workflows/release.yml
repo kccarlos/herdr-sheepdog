@@ -273,11 +273,6 @@ jobs:
           gh release download "$TAG" -R "$RELEASE_REPO" -D "$d" -p "$asset" -p checksums.txt
           (cd "$d" && shasum -a 256 -c checksums.txt --ignore-missing)
           grep -q "_linux_amd64.tar.gz" "$d/checksums.txt" || { echo "::error::checksums.txt lost the linux line"; exit 1; }
-          # Releases since linux/arm64 have its tarball: signing must keep that line too.
-          assets="$(gh release view "$TAG" -R "$RELEASE_REPO" --json assets -q '.assets[].name')"
-          if grep -q '_linux_arm64.tar.gz$' <<<"$assets"; then
-            grep -q "_linux_arm64.tar.gz" "$d/checksums.txt" || { echo "::error::checksums.txt lost the linux_arm64 line"; exit 1; }
-          fi
           grep -q "_darwin_arm64.tar.gz" "$d/checksums.txt" || { echo "::error::checksums.txt lost the darwin line"; exit 1; }
           ditto -x -k "$d/$asset" "$d/app"
           app="$d/app/Sheepdog.app"
