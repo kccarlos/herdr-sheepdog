@@ -23,6 +23,9 @@ func (f *fakeRunner) run(_ context.Context, name string, args ...string) (string
 	cmd := strings.Join(append([]string{name}, args...), " ")
 	f.calls = append(f.calls, cmd)
 	if f.fail[cmd] {
+		if o, ok := f.out[cmd]; ok {
+			return o, errors.New("exit status 1")
+		}
 		return "boom", errors.New("exit status 1")
 	}
 	return f.out[cmd], nil
@@ -491,6 +494,37 @@ func TestInstalledPATHReadsDarwinAndLinuxUnits(t *testing.T) {
 		got, ok := (Manager{Spec: s}).InstalledPATH()
 		if !ok || got != s.PATH {
 			t.Errorf("%s InstalledPATH() = %q, %v; want %q", goos, got, ok, s.PATH)
+		}
+	}
+}
+
+// A login without a systemd user session (a container, an su shell) must
+// not keep the new unit file: `sheepdog start` would then hand over to a
+// service systemd cannot run. An earlier unit file is put back as it was.
+func TestInstallLinuxNoUserSessionRollsBack(t *testing.T) {
+	const noBus = "Failed to connect to bus: No medium found"
+	for _, hadUnit := range []bool{false, true} {
+		s := spec(t, "linux")
+		if hadUnit {
+			if err := os.MkdirAll(filepath.Dir(s.UnitPath()), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(s.UnitPath(), []byte("old unit"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := "systemctl --user daemon-reload"
+		f := &fakeRunner{fail: map[string]bool{cmd: true}, out: map[string]string{cmd: noBus}}
+		err := (Manager{Spec: s, Run: f.run}).Install(context.Background())
+		if !errors.Is(err, ErrNoUserSession) {
+			t.Fatalf("hadUnit=%v: err = %v, want ErrNoUserSession", hadUnit, err)
+		}
+		data, rerr := os.ReadFile(s.UnitPath())
+		switch {
+		case hadUnit && string(data) != "old unit":
+			t.Errorf("previous unit not restored: %q, %v", data, rerr)
+		case !hadUnit && !errors.Is(rerr, os.ErrNotExist):
+			t.Errorf("new unit file left behind: %v", rerr)
 		}
 	}
 }

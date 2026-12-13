@@ -291,10 +291,23 @@ func (m Manager) Install(ctx context.Context) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
+	prev, prevErr := os.ReadFile(path)
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		return err
 	}
 	m.say("wrote %s", path)
+	// rollback puts the unit file back as it was when systemd never took
+	// the new one: a unit file systemd does not know about would make
+	// `sheepdog start` hand over to a service that cannot run.
+	rollback := func() {
+		if prevErr == nil {
+			_ = os.WriteFile(path, prev, 0o644)
+			m.say("put back the previous %s", path)
+			return
+		}
+		_ = os.Remove(path)
+		m.say("removed %s again", path)
+	}
 	if err := os.MkdirAll(filepath.Dir(m.Spec.LogPath()), 0o700); err != nil {
 		return err
 	}
@@ -306,16 +319,33 @@ func (m Manager) Install(ctx context.Context) error {
 		return nil
 	}
 	if out, err := m.Run(ctx, "systemctl", "--user", "daemon-reload"); err != nil {
-		return fmt.Errorf("systemctl daemon-reload: %v: %s", err, strings.TrimSpace(out))
+		rollback()
+		return systemdUserErr("daemon-reload", out, err)
 	}
 	if out, err := m.Run(ctx, "systemctl", "--user", "enable", Unit); err != nil {
-		return fmt.Errorf("systemctl enable: %v: %s", err, strings.TrimSpace(out))
+		rollback()
+		return systemdUserErr("enable", out, err)
 	}
 	if out, err := m.Run(ctx, "systemctl", "--user", "restart", Unit); err != nil {
 		return fmt.Errorf("systemctl restart: %v: %s", err, strings.TrimSpace(out))
 	}
 	m.say("started %s (logs: sheepdog logs)", Unit)
 	return nil
+}
+
+// ErrNoUserSession marks an install that failed because this login has no
+// systemd user session (containers, su/sudo shells, no logind): start at
+// login is not available here, and `sheepdog start` still works.
+var ErrNoUserSession = errors.New("no systemd user session")
+
+// systemdUserErr is a failed `systemctl --user` step; a missing user bus
+// wraps ErrNoUserSession.
+func systemdUserErr(step, out string, err error) error {
+	msg := strings.TrimSpace(out)
+	if strings.Contains(msg, "Failed to connect to bus") || strings.Contains(msg, "No medium found") || strings.Contains(msg, "XDG_RUNTIME_DIR") {
+		return fmt.Errorf("systemctl %s: %w (%s)", step, ErrNoUserSession, msg)
+	}
+	return fmt.Errorf("systemctl %s: %v: %s", step, err, msg)
 }
 
 // Uninstall stops the service and removes the unit file. A service that
