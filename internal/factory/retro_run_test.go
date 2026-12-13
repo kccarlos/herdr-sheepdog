@@ -818,3 +818,37 @@ func TestFactoryRetroScriptMatchesRealRecapWakeKey(t *testing.T) {
 		t.Fatalf("factory-retro.sh matcher returned %q for real N6 wake key %q, want facts %q", got, st.Project.Wakes[0].Key, st.Project.Wakes[0].Facts)
 	}
 }
+
+// TestAgyReadOnlyRolesLaunchWithGitHubWriteBlock checks what launchArgv
+// actually launches: agy reviewer, retro and plan reviewer carry the GitHub
+// write block (gh without a token, no git push over ssh or https), agy workers
+// and coordinators do not.
+func TestAgyReadOnlyRolesLaunchWithGitHubWriteBlock(t *testing.T) {
+	block := []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR=/var/empty", "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_KEY_2=credential.helper", "GIT_CONFIG_VALUE_2="}
+	for _, tc := range []struct {
+		role      string
+		wantBlock bool
+	}{
+		{flow.RoleReviewer, true},
+		{flow.RoleRetro, true},
+		{flow.RolePlanReviewer, true},
+		{flow.RoleWorker, false},
+		{flow.RoleCoordinator, false},
+	} {
+		argv := launchArgv(tc.role, flow.Candidate{CLI: world.AgyCLI, Model: agyReviewModel, Effort: "high"}, "/wt", "", false)
+		if world.ArgvCLI(argv) != world.AgyCLI {
+			t.Fatalf("launchArgv(%s, agy) = %q, ArgvCLI = %q, want agy", tc.role, argv, world.ArgvCLI(argv))
+		}
+		for _, want := range block {
+			if slices.Contains(argv, want) != tc.wantBlock {
+				t.Errorf("launchArgv(%s, agy) has %q = %v, want %v: %q", tc.role, want, !tc.wantBlock, tc.wantBlock, argv)
+			}
+		}
+		joined := strings.Join(argv, " ")
+		for _, want := range []string{"GIT_SSH_COMMAND=", "pushInsteadOf"} {
+			if strings.Contains(joined, want) != tc.wantBlock {
+				t.Errorf("launchArgv(%s, agy) has %q = %v, want %v: %q", tc.role, want, !tc.wantBlock, tc.wantBlock, argv)
+			}
+		}
+	}
+}

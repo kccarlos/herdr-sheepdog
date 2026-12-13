@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,6 +31,34 @@ func AgyArgv(model, session, prompt string) []string {
 		argv = append(argv, "-i="+prompt)
 	}
 	return argv
+}
+
+// agyNoGitHubWrites is the env(1) part that keeps a read-only agy run from
+// writing to GitHub: gh has no token, git refuses to push over ssh (the
+// wrapper refuses git-receive-pack, whatever the URL or pushurl) and rewrites
+// https pushes to a scheme that cannot work; an explicit https pushurl gets
+// no credentials (helpers cleared, gh's own helper too, no prompt).
+// Local-path pushes still work, so project tests that push to a temporary
+// bare repo pass under review. A shell can undo it on purpose; it stops
+// accidental and prompt-ignoring pushes, the prompt and clean-worktree check stay.
+var agyNoGitHubWrites = []string{
+	"-u", "GH_TOKEN", "-u", "GITHUB_TOKEN", "-u", "GH_ENTERPRISE_TOKEN", "-u", "GITHUB_ENTERPRISE_TOKEN",
+	"GH_CONFIG_DIR=/var/empty", "GIT_TERMINAL_PROMPT=0", "GIT_SSH_VARIANT=ssh",
+	`GIT_SSH_COMMAND=f() { case "$*" in *git-receive-pack*) echo "sheepdog: reviewers cannot push" >&2; exit 1;; esac; exec ssh "$@"; }; f`,
+	"GIT_CONFIG_COUNT=3",
+	"GIT_CONFIG_KEY_0=url.sheepdog-reviewer-no-push://.pushInsteadOf", "GIT_CONFIG_VALUE_0=https://",
+	"GIT_CONFIG_KEY_1=url.sheepdog-reviewer-no-push://.pushInsteadOf", "GIT_CONFIG_VALUE_1=http://",
+	"GIT_CONFIG_KEY_2=credential.helper", "GIT_CONFIG_VALUE_2=",
+}
+
+// AgyReviewerArgv returns the launch argv for a read-only agy run (reviewer,
+// retro, plan reviewer): a fresh AgyArgv that cannot write to GitHub.
+func AgyReviewerArgv(model string) []string {
+	argv := AgyArgv(model, "", "")
+	if argv == nil {
+		return nil
+	}
+	return slices.Concat(argv[:3], agyNoGitHubWrites, argv[3:])
 }
 
 // ArgvCLI returns the executable basename in argv after env/-u/K=V wrappers.

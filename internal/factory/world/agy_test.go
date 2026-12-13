@@ -3,6 +3,7 @@ package world
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -368,4 +369,102 @@ func TestObserveRunCoordWakeEvidenceRealCaptures(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAgyReviewerArgvBlocksPushInRealRepo runs real git in a temporary repo
+// with the environment the agy reviewer argv sets, and with the worker argv's
+// as the control. A fake ssh on PATH runs the remote command locally, so the
+// real git ssh protocol runs without a network.
+func TestAgyReviewerArgvBlocksPushInRealRepo(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	dir := t.TempDir()
+	bin, bare, repo := filepath.Join(dir, "bin"), filepath.Join(dir, "remote.git"), filepath.Join(dir, "repo")
+	execPath, err := exec.Command("git", "--exec-path").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fakeSSH := "#!/bin/sh\nfor a; do cmd=$a; done\nPATH=" + strings.TrimSpace(string(execPath)) + ":$PATH exec sh -c \"$cmd\"\n"
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(fakeSSH), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	base := []string{"HOME=" + dir, "XDG_CONFIG_HOME=" + filepath.Join(dir, "xdg"), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull,
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid",
+		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}
+	git := func(env []string, args ...string) (string, error) {
+		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	for _, args := range [][]string{{"init", "-q", "--bare", "--initial-branch=main", bare}, {"init", "-q", "--initial-branch=main", repo}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %q: %v\n%s", args, err, out)
+		}
+	}
+	sshURL := "ssh://fakehost" + bare
+	for _, args := range [][]string{{"commit", "-q", "--allow-empty", "-m", "a"}, {"remote", "add", "origin", sshURL}, {"push", "-q", "origin", "main"},
+		{"remote", "add", "pu", "https://example.invalid/acme/demo.git"}, {"remote", "set-url", "--push", "pu", sshURL}} {
+		if out, err := git(base, args...); err != nil {
+			t.Fatalf("setup git %q: %v\n%s", args, err, out)
+		}
+	}
+	reviewer, worker := argvEnv(t, base, AgyReviewerArgv("gemini-4-neon-high")), argvEnv(t, base, AgyArgv("gemini-4-neon-high", "", ""))
+	for _, tc := range []struct {
+		name   string
+		env    []string
+		args   []string
+		ref    string // ref that must exist in the bare remote afterwards iff wantOK
+		wantOK bool
+		why    string // output naming the block, so a failure for another reason (no network) does not pass
+	}{
+		{"reviewer ssh push by remote name", reviewer, []string{"push", "origin", "HEAD:refs/heads/r1"}, "r1", false, "reviewers cannot push"},
+		{"reviewer push through explicit ssh pushurl", reviewer, []string{"push", "pu", "HEAD:refs/heads/r2"}, "r2", false, "reviewers cannot push"},
+		{"reviewer https push by url", reviewer, []string{"push", "https://example.invalid/acme/demo.git", "HEAD:refs/heads/r3"}, "", false, "sheepdog-reviewer-no-push"},
+		{"reviewer ssh fetch still works", reviewer, []string{"fetch", "origin"}, "", true, ""},
+		{"reviewer local path push still works", reviewer, []string{"push", bare, "HEAD:refs/heads/r4"}, "r4", true, ""},
+		{"worker ssh push by remote name", worker, []string{"push", "origin", "HEAD:refs/heads/w1"}, "w1", true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := git(tc.env, tc.args...)
+			if (err == nil) != tc.wantOK {
+				t.Fatalf("git %q err = %v, want ok=%v\n%s", tc.args, err, tc.wantOK, out)
+			}
+			if !strings.Contains(out, tc.why) {
+				t.Errorf("git %q output lacks %q:\n%s", tc.args, tc.why, out)
+			}
+			if tc.ref == "" {
+				return
+			}
+			_, refErr := exec.Command("git", "-C", bare, "rev-parse", "--verify", "-q", "refs/heads/"+tc.ref).Output()
+			if (refErr == nil) != tc.wantOK {
+				t.Errorf("remote ref %s exists = %v, want %v\n%s", tc.ref, refErr == nil, tc.wantOK, out)
+			}
+		})
+	}
+}
+
+// argvEnv applies argv's leading "env -u NAME ... K=V ..." to base, as env(1) would.
+func argvEnv(t *testing.T, base, argv []string) []string {
+	t.Helper()
+	if len(argv) == 0 || argv[0] != "env" {
+		t.Fatalf("argv = %q, want a leading env", argv)
+	}
+	env := slices.Clone(base)
+	for i := 1; i < len(argv); i++ {
+		if argv[i] == "-u" && i+1 < len(argv) {
+			i++
+			env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, argv[i]+"=") })
+		} else if k, _, ok := strings.Cut(argv[i], "="); ok && !strings.HasPrefix(argv[i], "-") {
+			env = append(slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, k+"=") }), argv[i])
+		} else {
+			return env
+		}
+	}
+	t.Fatalf("argv = %q has no command after env", argv)
+	return nil
 }
