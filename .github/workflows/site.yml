@@ -1,0 +1,77 @@
+name: Site
+
+# The website (site/, scripts/site/build.py): unit tests, build and checks on every PR that
+# touches it, as a --preview build that is never deployed. Deploys to GitHub Pages only for a
+# release, never on a push to main:
+#   - after the Release workflow succeeds on a v* tag (its release is made with GITHUB_TOKEN,
+#     which fires no release event, so this follows the workflow run instead),
+#   - on a release published by hand,
+#   - on manual dispatch (optionally naming the tag).
+# The site code comes from main; the prompt and docs come from the tag.
+# One-time setting, not done here: Settings > Pages > Source: GitHub Actions.
+on:
+  pull_request:
+    paths: ['site/**', 'scripts/site/**', '.github/workflows/site.yml']
+  release:
+    types: [published]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to show, e.g. v0.1.36 (default: the newest v* tag)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.event.pull_request.number || 'deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the tags: the site shows the newest release
+          ref: ${{ github.event_name != 'pull_request' && github.event.repository.default_branch || '' }}
+      - name: Unit tests
+        run: python3 -m unittest discover -s scripts/site
+      - name: Build and check the site
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name || github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          args=(--out _site)
+          if [ -n "$TAG" ]; then args+=(--tag "$TAG"); fi
+          if [ "$EVENT" = pull_request ]; then args+=(--preview); fi
+          python3 -I scripts/site/build.py "${args[@]}"
+      - name: Refuse a preview build
+        if: github.event_name != 'pull_request'
+        run: test ! -e _site/PREVIEW
+      - uses: actions/upload-pages-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

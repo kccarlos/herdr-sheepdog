@@ -72,5 +72,62 @@ class BuildTest(unittest.TestCase):
         self.assertIn('content="noindex"', html)
 
 
+GOOD = ('<!doctype html><html lang="en"><head><title>t</title></head><body>'
+        '<a href="b/#x">b</a><img src="i.png" alt=""></body></html>')
+
+
+class CheckTest(unittest.TestCase):
+    """Each check passes on a good site and fails on one broken input."""
+
+    def site(self, pages, css="a{color:var(--fg)}", status=200):
+        out = tempfile.mkdtemp()
+        files = {"index.html": GOOD, "b/index.html": '<html lang="en"><title>b</title><p id="x">',
+                 "i.png": "", "static/site.css": css}
+        files.update(pages)
+        for name, text in files.items():
+            build.write(os.path.join(out, name), text)
+        build.check(out, "v0.1.36", fetch=lambda url: status)
+
+    def test_a_good_site_passes(self):
+        self.site({}, css=":root{--fg:#1F1F22}\n@media (x){:root{--fg:#FFF}}")
+
+    def test_each_broken_input_fails(self):
+        cases = [  # name, pages, css, status, expected error
+            ("missing page", {"index.html": GOOD.replace("b/#x", "c/")}, None, 200, "no page"),
+            ("missing anchor", {"index.html": GOOD.replace("#x", "#y")}, None, 200, "no #y"),
+            ("image without alt", {"index.html": GOOD.replace(' alt=""', "")}, None, 200, "alt"),
+            ("no lang", {"index.html": GOOD.replace(' lang="en"', "")}, None, 200, "lang"),
+            ("empty title", {"index.html": GOOD.replace("<title>t</title>", "<title> </title>")}, None, 200, "title"),
+            ("template left", {"index.html": GOOD.replace("b</a>", "{{b}}</a>")}, None, 200, "{{"),
+            ("too big", {"index.html": GOOD + "x" * build.MAX_PAGE_BYTES}, None, 200, "KB"),
+            ("hex in css", {}, ":root{--fg:#111}\na{color:#222}", 200, "#222"),
+            ("hex in a page", {"index.html": GOOD.replace("<a ", '<a style="color:#333" ')}, None, 200, "#333"),
+            ("guide missing at the tag", {}, None, 404, "answers 404"),
+        ]
+        for name, pages, css, status, expected in cases:
+            with self.subTest(name):
+                with self.assertRaises(build.BuildError) as err:
+                    self.site(pages, **({"css": css} if css else {}), status=status)
+                self.assertIn(expected, str(err.exception))
+
+
+class SeoTest(unittest.TestCase):
+    def test_home_has_the_seo_block_sitemap_and_robots(self):
+        out = tempfile.mkdtemp()
+        build.build(out, "v0.1.36", False)
+        html = build.read(os.path.join(out, "index.html"))
+        for want in ['rel="canonical" href="%s"' % build.BASE_URL, 'hreflang="x-default"',
+                     'property="og:image" content="%sstatic/og.png"' % build.BASE_URL,
+                     'name="twitter:card"', '"@type": "SoftwareApplication"']:
+            self.assertIn(want, html)
+        self.assertIn("<loc>%s</loc>" % build.BASE_URL, build.read(os.path.join(out, "sitemap.xml")))
+        self.assertIn("Allow: /", build.read(os.path.join(out, "robots.txt")))
+
+    def test_preview_robots_disallow_all(self):
+        out = tempfile.mkdtemp()
+        build.build(out, "v0.1.36", True)
+        self.assertIn("Disallow: /", build.read(os.path.join(out, "robots.txt")))
+
+
 if __name__ == "__main__":
     unittest.main()
