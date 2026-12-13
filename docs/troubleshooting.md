@@ -1,4 +1,4 @@
-# troubleshooting
+# Troubleshooting
 
 **Find the fix for what went wrong, and gather what a bug report needs.**
 

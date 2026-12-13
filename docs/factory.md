@@ -1,4 +1,4 @@
-# factory
+# Factory
 
 **Give a GitHub repository a goal and let sheepdog plan, build, review, test, and merge it while you step in only for decisions.**
 

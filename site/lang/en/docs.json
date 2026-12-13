@@ -1,0 +1,8 @@
+{
+  "docs_label": "Docs",
+  "docs_release": "The docs of this release. The site moves with each release.",
+  "on_this_page": "On this page",
+  "view_md": "View .md",
+  "edit_github": "Edit on GitHub",
+  "edit_note": "You are reading {{tag}}; Edit on GitHub edits the newest version, which may differ."
+}

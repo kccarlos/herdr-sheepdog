@@ -20,5 +20,9 @@
   "step2_title": "brief",
   "step2_body": "Ask “what’s going on?” and it answers in a few sentences, the agent that needs you first.",
   "step3_title": "act, safely",
-  "step3_body": "Answer, stop, or tell an agent what to do. An approval counts only on your own fresh words."
+  "step3_body": "Answer, stop, or tell an agent what to do. An approval counts only on your own fresh words.",
+  "demo_plays": "Plays once when you scroll to it.",
+  "motion_replay": "Replay",
+  "motion_pause": "Pause motion",
+  "motion_play": "Play motion"
 }

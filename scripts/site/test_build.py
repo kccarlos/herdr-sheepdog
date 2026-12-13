@@ -6,6 +6,20 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build  # noqa: E402
+from unittest import mock  # noqa: E402
+
+AT_FLOOR = mock.patch.object(build, "DEPLOY_FLOOR", "v0.1.36")  # these tests build v0.1.36's site
+_git_show = build.git_show
+# ... with the docs in this commit, which the next tag ships (v0.1.36's commands.md has a ragged table).
+DOCS_AT_HEAD = mock.patch.object(build, "git_show", lambda tag, path: _git_show("HEAD", path))
+
+
+def setUpModule():
+    DOCS_AT_HEAD.start()
+
+
+def tearDownModule():
+    DOCS_AT_HEAD.stop()
 
 
 class SubTest(unittest.TestCase):
@@ -26,16 +40,72 @@ class StringsTest(unittest.TestCase):
                 self.assertNotRegex(value, "[<>]", "markup belongs in the templates")
 
 
+class InlineTest(unittest.TestCase):
+    def test_strings_are_escaped_and_carry_only_code_and_bold(self):
+        self.assertEqual(build.inline('run `a <b>` & **c**'), "run <code>a &lt;b&gt;</code> &amp; <b>c</b>")
+
+
+class InstallTest(unittest.TestCase):
+    def test_the_prompt_and_install_lines_are_pinned_to_the_tag(self):
+        out = tempfile.mkdtemp()
+        AT_FLOOR.start()
+        self.addCleanup(AT_FLOOR.stop)
+        build.build(out, "v0.1.36", False)
+        html = build.read(os.path.join(out, "index.html"))
+        self.assertIn("Read https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/v0.1.36/docs/agent-setup.md and follow it.", html)
+        self.assertIn("v0.1.36/scripts/install.sh | SHEEPDOG_VERSION=v0.1.36 sh", html)
+        self.assertNotIn("/main/", html)
+
+
+class DocsTest(unittest.TestCase):
+    def test_links_are_rewritten_for_the_page(self):
+        values = {"doc_names": ["README", "quick-start", "privacy"], "doc_titles": {"README": "d", "quick-start": "q", "privacy": "p"}}
+        src = "# T\n\n" + " ".join("[x](%s)" % u for u in [
+            "quick-start.md#pair", "privacy.md", "README.md", "dev/architecture.md", "../CONFIG.md#web", "dev/", "#here", "https://a.dev/"])
+        src += "\n\n![shot](../assets/a.png)"
+        images = set()
+        html = build.doc_page("v0.1.37", "faq", src, images)("../../", values)["content"]
+        for want in ['href="../../docs/quick-start/#pair"', 'href="../../privacy/"', 'href="../../docs/"',
+                     'href="https://github.com/kccarlos/herdr-sheepdog/blob/v0.1.37/docs/dev/architecture.md"',
+                     'href="https://github.com/kccarlos/herdr-sheepdog/blob/v0.1.37/CONFIG.md#web"',
+                     'href="https://github.com/kccarlos/herdr-sheepdog/tree/v0.1.37/docs/dev"',
+                     'href="#here"', 'href="https://a.dev/"', 'src="../../static/docs/assets/a.png"']:
+            self.assertIn(want, html)
+        self.assertEqual(images, {"assets/a.png"})
+
+    def test_docs_are_built_from_the_tag(self):
+        out = tempfile.mkdtemp()
+        with AT_FLOOR:
+            build.build(out, "v0.1.36", False)
+        page = build.read(os.path.join(out, "docs", "quick-start", "index.html"))
+        self.assertIn("<title>", page)
+        self.assertIn('aria-current="page"', page)
+        self.assertIn("You are reading v0.1.36", page)
+        self.assertTrue(os.path.exists(os.path.join(out, "privacy", "index.html")))
+        twin = build.read(os.path.join(out, "docs", "quick-start.md"))
+        self.assertEqual(twin, build.git_show("v0.1.36", "docs/quick-start.md").decode())
+        self.assertIn("%sdocs/quick-start.md" % build.BASE_URL, build.read(os.path.join(out, "llms.txt")))
+        self.assertIn("%sdocs/quick-start/" % build.BASE_URL, build.read(os.path.join(out, "sitemap.xml")))
+
+    def test_docs_ref_is_for_previews_only(self):
+        with self.assertRaisesRegex(build.BuildError, "--docs-ref is for previews"):
+            build.build(tempfile.mkdtemp(), "v0.1.37", False, docs_ref="HEAD")
+
+    def test_a_broken_anchor_in_the_docs_fails(self):
+        with self.assertRaisesRegex(build.BuildError, "no #nowhere"):
+            CheckTest().site({"docs/a/index.html": '<html lang="en"><title>a</title><a href="../../b/#nowhere">x</a>'})
+
+
 class FloorTest(unittest.TestCase):
     def test_versions_compare_as_numbers(self):
         self.assertLess(build.version("v0.1.9"), build.version("v0.1.36"))
 
     def test_deploy_refuses_a_tag_older_than_the_floor(self):
         cases = [  # tag, preview, refused
-            ("v0.1.35", False, True),
-            (build.DEPLOY_FLOOR, False, False),
+            ("v0.1.36", False, True),
+            ("v0.1.37", False, False),
             ("v0.2.0", False, False),
-            ("v0.1.35", True, False),
+            ("v0.1.36", True, False),
         ]
         for tag, preview, refused in cases:
             with self.subTest(tag=tag, preview=preview):
@@ -53,7 +123,8 @@ class FloorTest(unittest.TestCase):
 class BuildTest(unittest.TestCase):
     def build(self, preview):
         out = tempfile.mkdtemp()
-        build.build(out, "v0.1.36", preview)
+        with AT_FLOOR:
+            build.build(out, "v0.1.36", preview)
         with open(os.path.join(out, "index.html"), encoding="utf-8") as f:
             return out, f.read()
 
@@ -102,6 +173,9 @@ class CheckTest(unittest.TestCase):
             ("too big", {"index.html": GOOD + "x" * build.MAX_PAGE_BYTES}, None, 200, "KB"),
             ("hex in css", {}, ":root{--fg:#111}\na{color:#222}", 200, "#222"),
             ("hex in a page", {"index.html": GOOD.replace("<a ", '<a style="color:#333" ')}, None, 200, "#333"),
+            ("keyframes move layout", {}, "@keyframes grow{from{width:0}to{opacity:1}}", 200, "grow animates width"),
+            ("prompt at another tag", {"index.html": GOOD.replace("b</a>", "https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/v0.1.35/docs/agent-setup.md</a>")}, None, 200, "pins v0.1.35"),
+            ("installer at another tag", {"index.html": GOOD.replace("b</a>", "SHEEPDOG_VERSION=main sh</a>")}, None, 200, "pins main"),
             ("guide missing at the tag", {}, None, 404, "answers 404"),
         ]
         for name, pages, css, status, expected in cases:
@@ -133,6 +207,8 @@ class HeadStatusTest(unittest.TestCase):
 class SeoTest(unittest.TestCase):
     def test_home_has_the_seo_block_sitemap_and_robots(self):
         out = tempfile.mkdtemp()
+        AT_FLOOR.start()
+        self.addCleanup(AT_FLOOR.stop)
         build.build(out, "v0.1.36", False)
         html = build.read(os.path.join(out, "index.html"))
         for want in ['rel="canonical" href="%s"' % build.BASE_URL, 'hreflang="x-default"',
