@@ -42,6 +42,9 @@ func initAskKey(ctx context.Context, k initKey, existing map[string]string, in *
 			if k.optional {
 				return "", nil
 			}
+			if cmd := onboard.KeysSetCommand(k.env); cmd != "" {
+				return "", fmt.Errorf("%s: not set in the environment or the env file — fix: the person runs %s in their own terminal, then this again", k.env, cmd)
+			}
 			return "", fmt.Errorf("%s: not set in the environment or the env file — fix: run sheepdog setup in your own terminal, where it asks for the key", k.env)
 		}
 		if skip {

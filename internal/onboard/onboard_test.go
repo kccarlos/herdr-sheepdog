@@ -547,3 +547,22 @@ func TestLinkCauses(t *testing.T) {
 		}
 	}
 }
+
+// A key fix names the command that saves that key, sheepdog keys set
+// <provider>; a key keys set does not know (a custom provider) names
+// sheepdog setup.
+func TestKeyFixNamesKeysSet(t *testing.T) {
+	for _, tc := range []struct{ env, cmd string }{
+		{"GEMINI_API_KEY", "sheepdog keys set gemini"},
+		{"DEEPSEEK_API_KEY", "sheepdog keys set deepseek"},
+		{"ANTHROPIC_API_KEY", "sheepdog keys set anthropic"},
+		{"OPENAI_API_KEY", "sheepdog keys set openai"},
+		{"OPENROUTER_API_KEY", "sheepdog keys set openrouter"},
+		{"MY_API_KEY", "sheepdog setup"},
+	} {
+		r := keyFix(Result{Name: "k", Status: Fail}, tc.env, "https://example.invalid")
+		if r.Command != tc.cmd || !strings.Contains(r.Fix, "run "+tc.cmd) || !r.Person {
+			t.Errorf("%s: %+v", tc.env, r)
+		}
+	}
+}

@@ -267,7 +267,7 @@ func TestDoctorNamesTheCause(t *testing.T) {
 		t.Errorf("code = %d", code)
 	}
 	s := out.String()
-	if !strings.Contains(s, "rejected the key") || !strings.Contains(s, "then run sheepdog setup") || strings.Contains(s, "put a valid key in") || strings.Contains(s, "AIza-wrong") {
+	if !strings.Contains(s, "rejected the key") || !strings.Contains(s, "then run sheepdog keys set gemini") || strings.Contains(s, "put a valid key in") || strings.Contains(s, "AIza-wrong") {
 		t.Errorf("gemini key line:\n%s", s)
 	}
 }
@@ -304,7 +304,7 @@ func TestDoctorJSON(t *testing.T) {
 	}{
 		{"rejected key", good, map[string]onboard.JSONCheck{
 			"config":     {Status: "ok"},
-			"gemini key": {Status: "fail", Command: "sheepdog setup", Person: true},
+			"gemini key": {Status: "fail", Command: "sheepdog keys set gemini", Person: true},
 			"voice":      {Status: "fail", CausedBy: "gemini key"},
 		}, 0},
 		{"config does not load", bad, map[string]onboard.JSONCheck{"config": {Status: "fail"}}, 1},
