@@ -152,6 +152,11 @@ Skip if `sheepdog version` worked.
   `SHEEPDOG_NO_SETUP=1` stops the installer from asking to run an interactive
   `sheepdog setup`. Do not redirect its input (`</dev/null` after `sh` empties
   the pipe). On an architecture without a build it stops and says so (Rules, 5).
+  **Check it worked:** a tag that does not exist makes `curl` fetch a 404 page
+  and `sh` run it, which exits 0 and installs nothing. Run
+  `~/.local/bin/sheepdog version`: it must print the tag's number
+  (`0.1.37` for `v0.1.37`). If it fails or prints another version, stop
+  and tell the person (the tag in the address may not exist).
 - **Path M:** also `brew install --cask kccarlos/tap/sheepdog-app`
   (Sheepdog.app: the Mac's microphone, and the place to answer factory
   questions on this Mac).
