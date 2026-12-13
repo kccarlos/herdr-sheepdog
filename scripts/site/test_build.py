@@ -102,6 +102,7 @@ class CheckTest(unittest.TestCase):
             ("too big", {"index.html": GOOD + "x" * build.MAX_PAGE_BYTES}, None, 200, "KB"),
             ("hex in css", {}, ":root{--fg:#111}\na{color:#222}", 200, "#222"),
             ("hex in a page", {"index.html": GOOD.replace("<a ", '<a style="color:#333" ')}, None, 200, "#333"),
+            ("keyframes move layout", {}, "@keyframes grow{from{width:0}to{opacity:1}}", 200, "grow animates width"),
             ("guide missing at the tag", {}, None, 404, "answers 404"),
         ]
         for name, pages, css, status, expected in cases:

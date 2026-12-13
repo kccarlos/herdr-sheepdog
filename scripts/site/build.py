@@ -161,7 +161,7 @@ class Parse(html.parser.HTMLParser):
 
 def check(out, tag, fetch=None):
     """Fails the build on a broken link or anchor, a missing alt, lang or title, a {{ left over,
-    a page of 100 KB or more, raw hex outside the CSS token blocks, or a guide URL that does not answer."""
+    a page of 100 KB or more, keyframes that move anything but opacity and transform, raw hex outside the CSS token blocks, or a guide URL that does not answer."""
     errors, pages = [], {}
     for path in glob.glob(os.path.join(out, "**", "*.html"), recursive=True):
         text, rel = read(path), os.path.relpath(path, out)
@@ -189,6 +189,9 @@ def check(out, tag, fetch=None):
             elif frag and dest in pages and frag not in pages[dest].ids:
                 errors.append("%s: no #%s in %s" % (os.path.relpath(path, out), frag, target or "this page"))
     for path in glob.glob(os.path.join(out, "static", "*.css")):
+        for name, body in re.findall(r"@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^}]*\})*)\s*\}", read(path)):
+            errors += ["@keyframes %s animates %s; only opacity and transform keep 60 fps" % (name, p)
+                       for p in re.findall(r"([a-z-]+)\s*:", body) if p not in ("opacity", "transform")]
         values = re.findall(r":([^;{}]*)", re.sub(r":root\{[^}]*\}", "", read(path)))  # not selectors like #how
         errors += ["%s: raw hex %s outside the token blocks" % (os.path.basename(path), h)
                    for v in values for h in HEX.findall(v)]
