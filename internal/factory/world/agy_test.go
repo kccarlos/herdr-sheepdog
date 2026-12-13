@@ -2,10 +2,14 @@ package world
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -368,4 +372,159 @@ func TestObserveRunCoordWakeEvidenceRealCaptures(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAgyReviewerArgvBlocksPushInRealRepo runs real git in a temporary repo
+// with the environment the agy reviewer argv sets, and with the worker argv's
+// as the control. A fake ssh on PATH runs the remote command locally, so the
+// real git ssh protocol runs without a network.
+func TestAgyReviewerArgvBlocksPushInRealRepo(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	dir := t.TempDir()
+	bin, bare, repo := filepath.Join(dir, "bin"), filepath.Join(dir, "remote.git"), filepath.Join(dir, "repo")
+	execPath, err := exec.Command("git", "--exec-path").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fakeSSH := "#!/bin/sh\nfor a; do cmd=$a; done\nPATH=" + strings.TrimSpace(string(execPath)) + ":$PATH exec sh -c \"$cmd\"\n"
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(fakeSSH), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A URL-scoped credential helper in the global config, shaped like the one
+	// gh auth setup-git writes: the reviewer must not get its password.
+	gitconfig := filepath.Join(dir, "gitconfig")
+	if err := os.WriteFile(gitconfig, []byte("[credential \"https://example.invalid\"]\n\thelper = \"!f() { echo username=u; echo password=LEAK; }; f\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	base := []string{"HOME=" + dir, "XDG_CONFIG_HOME=" + filepath.Join(dir, "xdg"), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + gitconfig,
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid",
+		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}
+	run := func(env []string, stdin string, argv ...string) (string, error) {
+		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd.Dir, cmd.Env, cmd.Stdin = repo, env, strings.NewReader(stdin)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	for _, args := range [][]string{{"init", "-q", "--bare", "--initial-branch=main", bare}, {"init", "-q", "--initial-branch=main", repo}} {
+		cmd := exec.Command("git", args...)
+		cmd.Env = base
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %q: %v\n%s", args, err, out)
+		}
+	}
+	sshURL := "ssh://fakehost" + bare
+	// An http pushurl to a local server that always asks for a login: the
+	// reviewer must not hand it credentials from any helper (marker stays absent).
+	var authSeen atomic.Int32 // requests that carried any Authorization header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			authSeen.Add(1)
+		}
+		w.Header().Set("WWW-Authenticate", `Basic realm="git"`)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(srv.Close)
+	marker := filepath.Join(dir, "helper-was-asked")
+	// An askpass program (as IDE terminals set GIT_ASKPASS) that hands out a password.
+	askpass := filepath.Join(bin, "askpass")
+	if err := os.WriteFile(askpass, []byte("#!/bin/sh\ntouch '"+marker+"'\necho LEAK\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	base = append(base, "GIT_ASKPASS="+askpass, "SSH_ASKPASS="+askpass)
+	for _, args := range [][]string{{"commit", "-q", "--allow-empty", "-m", "a"}, {"remote", "add", "origin", sshURL}, {"push", "-q", "origin", "main"},
+		{"remote", "add", "pu", "https://example.invalid/acme/demo.git"}, {"remote", "set-url", "--push", "pu", sshURL},
+		{"remote", "add", "rp", sshURL}, {"config", "remote.rp.receivepack", "git receive-pack"},
+		{"remote", "add", "hp", bare}, {"remote", "set-url", "--push", "hp", srv.URL + "/acme/demo.git"},
+		{"config", "core.askPass", askpass}, {"config", "http.extraHeader", "Authorization: Basic TEVBSzpMRUFL"},
+		{"config", "credential." + srv.URL + ".helper", "!f() { touch '" + marker + "'; echo username=u; echo password=p; }; f"}} {
+		if out, err := run(base, "", append([]string{"git"}, args...)...); err != nil {
+			t.Fatalf("setup git %q: %v\n%s", args, err, out)
+		}
+	}
+	reviewer, worker := argvEnv(t, base, AgyReviewerArgv("gemini-4-neon-high")), argvEnv(t, base, AgyArgv("gemini-4-neon-high", "", ""))
+	const credQuery = "protocol=https\nhost=example.invalid\n\n"
+	type row struct {
+		name   string
+		env    []string
+		stdin  string
+		argv   []string
+		ref    string // ref that must exist in the bare remote afterwards iff wantOK
+		wantOK bool
+		why    string // output naming the block, so a failure for another reason (no network) does not pass
+	}
+	rows := []row{
+		{"reviewer ssh push by remote name", reviewer, "", []string{"git", "push", "origin", "HEAD:refs/heads/r1"}, "r1", false, "reviewers cannot push"},
+		{"reviewer push through explicit ssh pushurl", reviewer, "", []string{"git", "push", "pu", "HEAD:refs/heads/r2"}, "r2", false, "reviewers cannot push"},
+		{"reviewer ssh push with --receive-pack spelled with a space", reviewer, "", []string{"git", "push", "--receive-pack=git receive-pack", "origin", "HEAD:refs/heads/r6"}, "r6", false, "reviewers cannot push"},
+		{"reviewer ssh push with remote.rp.receivepack in repo config", reviewer, "", []string{"git", "push", "rp", "HEAD:refs/heads/r7"}, "r7", false, "reviewers cannot push"},
+		{"reviewer git send-pack with --receive-pack", reviewer, "", []string{"git", "send-pack", "--receive-pack=git receive-pack", sshURL, "HEAD:refs/heads/r8"}, "r8", false, "reviewers cannot push"},
+		{"reviewer receive-pack hidden after an upload-pack name", reviewer, "", []string{"git", "push", "--receive-pack=git-upload-pack x; git-receive-pack", "origin", "HEAD:refs/heads/r9"}, "r9", false, "reviewers cannot push"},
+		{"reviewer push through explicit http pushurl gets no credentials", reviewer, "", []string{"git", "push", "hp", "HEAD:refs/heads/r5"}, "r5", false, "terminal prompts disabled"},
+		{"reviewer https push by url", reviewer, "", []string{"git", "push", "https://example.invalid/acme/demo.git", "HEAD:refs/heads/r3"}, "", false, "sheepdog-reviewer-no-push"},
+		{"reviewer credential fill gets no password from a URL-scoped helper", reviewer, credQuery, []string{"git", "credential", "fill"}, "", false, "terminal prompts disabled"},
+		{"reviewer ssh fetch still works", reviewer, "", []string{"git", "fetch", "origin"}, "", true, ""},
+		{"reviewer ssh fetch from a url with a port still works", reviewer, "", []string{"git", "fetch", "ssh://fakehost:2222" + bare, "main"}, "", true, ""},
+		{"reviewer local path push still works", reviewer, "", []string{"git", "push", bare, "HEAD:refs/heads/r4"}, "r4", true, ""},
+		{"worker ssh push by remote name", worker, "", []string{"git", "push", "origin", "HEAD:refs/heads/w1"}, "w1", true, ""},
+		{"worker credential fill gets the helper's password", worker, credQuery, []string{"git", "credential", "fill"}, "", true, "password=LEAK"},
+	}
+	if _, err := exec.LookPath("gh"); err == nil {
+		rows = append(rows, row{"reviewer gh auth token is the placeholder", reviewer, "", []string{"gh", "auth", "token"}, "", true, "sheepdog-reviewer-no-token"})
+	}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := run(tc.env, tc.stdin, tc.argv...)
+			if (err == nil) != tc.wantOK {
+				t.Fatalf("%q err = %v, want ok=%v\n%s", tc.argv, err, tc.wantOK, out)
+			}
+			if !strings.Contains(out, tc.why) {
+				t.Errorf("%q output lacks %q:\n%s", tc.argv, tc.why, out)
+			}
+			if strings.HasPrefix(tc.name, "reviewer") && strings.Contains(out, "LEAK") {
+				t.Errorf("%q handed the reviewer the helper's password", tc.argv)
+			}
+			if tc.argv[0] == "gh" && strings.TrimSpace(out) != "sheepdog-reviewer-no-token" {
+				t.Errorf("gh auth token printed something other than the placeholder (%d bytes)", len(out))
+			}
+			if tc.ref == "" {
+				return
+			}
+			_, refErr := exec.Command("git", "-C", bare, "rev-parse", "--verify", "-q", "refs/heads/"+tc.ref).Output()
+			if (refErr == nil) != tc.wantOK {
+				t.Errorf("remote ref %s exists = %v, want %v\n%s", tc.ref, refErr == nil, tc.wantOK, out)
+			}
+		})
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Errorf("a credential helper or askpass ran for the reviewer's http push")
+	}
+	if n := authSeen.Load(); n != 0 {
+		t.Errorf("the reviewer's http push sent an Authorization header %d times", n)
+	}
+}
+
+// argvEnv applies argv's leading "env -u NAME ... K=V ..." to base, as env(1) would.
+func argvEnv(t *testing.T, base, argv []string) []string {
+	t.Helper()
+	if len(argv) == 0 || argv[0] != "env" {
+		t.Fatalf("argv = %q, want a leading env", argv)
+	}
+	env := slices.Clone(base)
+	for i := 1; i < len(argv); i++ {
+		if argv[i] == "-u" && i+1 < len(argv) {
+			i++
+			env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, argv[i]+"=") })
+		} else if k, _, ok := strings.Cut(argv[i], "="); ok && !strings.HasPrefix(argv[i], "-") {
+			env = append(slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, k+"=") }), argv[i])
+		} else {
+			return env
+		}
+	}
+	t.Fatalf("argv = %q has no command after env", argv)
+	return nil
 }

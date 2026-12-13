@@ -1282,7 +1282,7 @@ func launchArgv(role string, c flow.Candidate, cwd, session string, resume bool)
 	case world.AgyCLI:
 		switch role {
 		case flow.RoleReviewer, flow.RoleRetro, flow.RolePlanReviewer:
-			return world.AgyArgv(c.Model, "", "")
+			return world.AgyReviewerArgv(c.Model)
 		case flow.RoleWorker, flow.RoleCoordinator:
 			if !resume {
 				session = ""
