@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -272,80 +273,85 @@ func TestDoctorNamesTheCause(t *testing.T) {
 	}
 }
 
-// doctor --json gives an agent the same checks as fields: a rejected key
-// names the command that saves a new one and is marked for the person,
-// and the voice check fails as caused by the key. A
-// config that does not load is still one JSON object.
+// doctor --json gives an agent the checks as fields, always one JSON
+// object with every field: a rejected or missing key names the command
+// that saves one and is for the person, and the voice line names the key
+// as its cause; a config or env file that does not load is still one
+// object. The machine's own PATH, data and daemon play no part.
 func TestDoctorJSON(t *testing.T) {
 	fakeKeyAPI(t)
 	noOnboardKeys(t)
 	unsetEnv(t, "GEMINI_API_KEY")
+	t.Setenv("PATH", t.TempDir())
 	dir := t.TempDir()
-	envPath := filepath.Join(dir, ".env")
-	if err := os.WriteFile(envPath, []byte("GEMINI_API_KEY=AIza-wrong\n"), 0o600); err != nil {
-		t.Fatal(err)
+	wrongEnv, noKeyEnv := filepath.Join(dir, "wrong.env"), filepath.Join(dir, "none.env")
+	for p, body := range map[string]string{wrongEnv: "GEMINI_API_KEY=AIza-wrong\n", noKeyEnv: "SHEEPDOG_COMPUTER_NAME=test\n"} {
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	port := l.Addr().(*net.TCPAddr).Port
 	_ = l.Close()
-	good := filepath.Join(dir, "config.toml")
-	body := "[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = " + strconv.Itoa(port) + "\n"
-	if err := os.WriteFile(good, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
+	good, bad := filepath.Join(dir, "config.toml"), filepath.Join(dir, "bad.toml")
+	body := "data_dir = " + strconv.Quote(filepath.Join(dir, "data")) + "\n[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = " + strconv.Itoa(port) + "\n"
+	for p, b := range map[string]string{good: body, bad: "[web\n"} {
+		if err := os.WriteFile(p, []byte(b), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	bad := filepath.Join(dir, "bad.toml")
-	if err := os.WriteFile(bad, []byte("[web\n"), 0o600); err != nil {
-		t.Fatal(err)
+	type want struct {
+		status, command, cause string
+		person                 bool
 	}
+	keyFail := want{"fail", "sheepdog setup", "", true}
+	causedByKey := want{"fail", "sheepdog setup", "gemini key", true}
 	for _, tc := range []struct {
-		name, cfg string
-		want      map[string]onboard.JSONCheck // the fields checked
-		checks    int                          // 0: any number
+		name, cfg, env string
+		want           map[string]want
+		checks         int // 0: any number
 	}{
-		{"rejected key", good, map[string]onboard.JSONCheck{
-			"config":     {Status: "ok"},
-			"gemini key": {Status: "fail", Command: "sheepdog setup", Person: true},
-			"voice":      {Status: "fail", CausedBy: "gemini key"},
-		}, 0},
-		{"config does not load", bad, map[string]onboard.JSONCheck{"config": {Status: "fail"}}, 1},
+		{"rejected key", good, wrongEnv, map[string]want{"config": {status: "ok"}, "gemini key": keyFail, "voice": causedByKey}, 0},
+		{"missing key", good, noKeyEnv, map[string]want{"gemini key": keyFail, "voice": causedByKey, "orchestrator": causedByKey}, 0},
+		{"config does not load", bad, wrongEnv, map[string]want{"config": {status: "fail"}}, 1},
+		{"env file does not load", good, filepath.Join(dir, "missing.env"), map[string]want{"env file": {status: "fail"}}, 1},
 	} {
+		_ = os.Unsetenv("GEMINI_API_KEY") // the env file loads into the process: no row sees the last one's key
 		var out, errOut bytes.Buffer
-		if code := runDoctor(context.Background(), []string{"--json", "--config", tc.cfg, "--env-file", envPath}, &out, &errOut); code != 1 {
+		if code := runDoctor(context.Background(), []string{"--json", "--no-probe", "--config", tc.cfg, "--env-file", tc.env}, &out, &errOut); code != 1 {
 			t.Errorf("%s: code = %d", tc.name, code)
 		}
-		var raw struct {
+		var rep struct {
 			OK     bool             `json:"ok"`
 			Checks []map[string]any `json:"checks"`
 		}
-		if err := json.Unmarshal(out.Bytes(), &raw); err != nil {
+		if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
 			t.Fatalf("%s: not one JSON object: %v\n%s", tc.name, err, out.String())
 		}
-		if raw.OK || (tc.checks > 0 && len(raw.Checks) != tc.checks) {
-			t.Errorf("%s: ok %v with %d checks", tc.name, raw.OK, len(raw.Checks))
+		if rep.OK || (tc.checks > 0 && len(rep.Checks) != tc.checks) {
+			t.Errorf("%s: ok %v with %d checks", tc.name, rep.OK, len(rep.Checks))
 		}
-		// Every line carries every field, so an agent never guesses.
-		for _, c := range raw.Checks {
-			for _, f := range []string{"name", "status", "detail", "fix", "command", "person", "caused_by"} {
-				if _, ok := c[f]; !ok {
-					t.Errorf("%s: check %v lacks %q", tc.name, c["name"], f)
-				}
-			}
-		}
-		var rep onboard.JSONReport
-		_ = json.Unmarshal(out.Bytes(), &rep)
-		got := map[string]onboard.JSONCheck{}
+		got := map[string]want{}
 		for _, c := range rep.Checks {
-			got[c.Name] = c
+			if len(c) != 7 { // every field, always: an agent never guesses
+				t.Errorf("%s: %v has %d fields", tc.name, c["name"], len(c))
+			}
+			person, _ := c["person"].(bool)
+			got[fmt.Sprint(c["name"])] = want{fmt.Sprint(c["status"]), fmt.Sprint(c["command"]), fmt.Sprint(c["caused_by"]), person}
 		}
 		for name, w := range tc.want {
-			c := got[name]
-			if c.Status != w.Status || c.Command != w.Command || c.Person != w.Person || c.CausedBy != w.CausedBy {
-				t.Errorf("%s: %s = %+v, want %+v", tc.name, name, c, w)
+			if got[name] != w {
+				t.Errorf("%s: %s = %+v, want %+v", tc.name, name, got[name], w)
 			}
 		}
 		if strings.Contains(out.String(), "AIza-wrong") {
 			t.Errorf("%s: the key was printed", tc.name)
 		}
+	}
+	// --json goes with the checks, not with the report bundle.
+	var out bytes.Buffer
+	if code := runDoctor(context.Background(), []string{"--json", "--report", "--config", good, "--env-file", wrongEnv}, &out, &out); code != 2 {
+		t.Errorf("--json --report: code %d", code)
 	}
 }
 

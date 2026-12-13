@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -44,10 +45,7 @@ func printDoctorUsage(w io.Writer) {
 	fprintln(w, "  --config PATH     config file (default ~/.config/sheepdog/config.toml)")
 	fprintln(w, "  --env-file PATH   env file (default ./.env, else ~/.config/sheepdog/.env, as serve)")
 	fprintln(w, "  --no-probe        skip the tool-calling probe (no tokens spent)")
-	fprintln(w, "  --json            print the checks as JSON for an agent: name, status")
-	fprintln(w, "                    (ok, warn, fail, skip), detail, fix, the command that")
-	fprintln(w, "                    fixes it, whether only a person can (a key, a sign-in), and")
-	fprintln(w, "                    which failed check caused it. Same exit code")
+	fprintln(w, "  --json            the checks as JSON for an agent (fields: docs/commands.md); same exit code")
 	fprintln(w, "  --report          print a diagnostic bundle for a bug report instead: versions,")
 	fprintln(w, "                    OS, config, doctor, status and the last log lines, with every")
 	fprintln(w, "                    secret, key and token redacted")
@@ -73,11 +71,20 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		}
 		return 2
 	}
+	if *asJSON && *report {
+		fprintln(stderr, "sheepdog doctor: --json prints the checks; --report prints the bundle as text. Pick one.")
+		return 2
+	}
 	envPath := *envFile
 	if envPath == "" {
 		envPath = implicitEnvFile()
 	}
-	if code, ok := loadServeEnvFile(*envFile, stderr); !ok {
+	var envErr bytes.Buffer
+	if code, ok := loadServeEnvFile(*envFile, &envErr); !ok {
+		if *asJSON { // still one JSON object for the agent
+			return printDoctor(stdout, []onboard.Result{{Name: "env file", Status: onboard.Fail, Detail: strings.TrimSpace(envErr.String()), Fix: "pass an env file that exists, or leave out --env-file"}}, true)
+		}
+		_, _ = stderr.Write(envErr.Bytes())
 		return code
 	}
 	cfgPath := *configPath
