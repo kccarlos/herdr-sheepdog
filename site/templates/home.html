@@ -38,11 +38,10 @@
 <p class="eyebrow">{{install_eyebrow}}</p>
 <h2 class="h2" id="install-h">{{install_title}}</h2>
 <p class="lead">{{install_lead}}</p>
-<input class="os" type="radio" name="os" id="os-mac" checked><input class="os" type="radio" name="os" id="os-linux"><input class="os" type="radio" name="os" id="os-ssh">
-<div class="pick"><div class="tabs" role="radiogroup" aria-label="{{os_label}}"><label for="os-mac">Mac</label><label for="os-linux">{{os_linux}}</label><label for="os-ssh">{{os_ssh}}</label></div><p class="sm mut">{{os_hint}}</p></div>
+<div class="pick"><div class="tabs" role="radiogroup" aria-label="{{os_label}}"><label><input class="os" type="radio" name="os" id="os-mac" checked>Mac</label><label><input class="os" type="radio" name="os" id="os-linux">{{os_linux}}</label><label><input class="os" type="radio" name="os" id="os-ssh">{{os_ssh}}</label></div><p class="sm mut">{{os_hint}}</p></div>
 <div class="igrid">
 <div class="icol">
-<div class="card"><div class="chead"><h3 class="h3">{{prompt_title}}</h3><button class="btn s p" type="button" data-copy="prompt" data-done="{{copied}}" hidden>{{copy_prompt}}</button></div>
+<div class="card"><div class="chead"><h3 class="h3">{{prompt_title}}</h3><button class="btn s p" type="button" data-copy="prompt" data-done="{{copied}}" data-fail="{{copy_failed}}" hidden>{{copy_prompt}}</button></div>
 <p class="prompt" id="prompt">{{prompt}}</p>
 <p class="works"><span class="xs mut">{{works_in}}</span><span class="chip">Claude Code</span><span class="chip">Codex</span><span class="chip">Antigravity CLI</span><span class="chip">{{works_any}}</span></p>
 <p class="xs mut">{{prompt_note}}</p>
@@ -53,39 +52,45 @@
 <div class="chats">
 <div class="chat card v-mac" id="chat-mac" data-stage><div class="chead"><h3 class="h3">{{after_title}}</h3><span class="chip">Mac · {{sample}}</span></div>
 <p class="ln" style="--d:0">{{mac_1}}</p>
-<p class="ln" style="--d:400">{{models}}</p>
-<p class="ln you" style="--d:800">{{you_1}}</p>
-<p class="ln" style="--d:1200">{{mac_talk}}</p>
-<p class="ln you" style="--d:1600">{{mac_you_talk}}</p>
-<p class="ln" style="--d:2000">{{mac_installed}}</p>
-<p class="ln turn" style="--d:2400">{{turn_keys}}</p>
-<p class="ln you" style="--d:3600">{{you_saved}}</p>
-<p class="ln" style="--d:4000">{{doctor}}</p>
-<p class="ln turn" style="--d:4400">{{turn_pair}}</p>
-<p class="ln" style="--d:5600">{{mac_done}}</p>
+<p class="ln" style="--d:400">{{where}}</p>
+<p class="ln you" style="--d:800">{{you_here}}</p>
+<p class="ln" style="--d:1200">{{models}}</p>
+<p class="ln you" style="--d:1600">{{you_1}}</p>
+<p class="ln" style="--d:2000">{{mac_talk}}</p>
+<p class="ln you" style="--d:2400">{{mac_you_talk}}</p>
+<p class="ln" style="--d:2800">{{mac_installed}}</p>
+<p class="ln turn" style="--d:3200">{{turn_keys}}</p>
+<p class="ln you" style="--d:4800">{{you_saved}}</p>
+<p class="ln" style="--d:5200">{{doctor}}</p>
+<p class="ln turn" style="--d:5600">{{mac_pair}}</p>
+<p class="ln" style="--d:7200">{{mac_done}}</p>
 </div>
 <div class="chat card v-linux" id="chat-linux" data-stage><div class="chead"><h3 class="h3">{{after_title}}</h3><span class="chip">{{os_linux}} · {{sample}}</span></div>
 <p class="ln" style="--d:0">{{linux_1}}</p>
-<p class="ln" style="--d:400">{{models}}</p>
-<p class="ln you" style="--d:800">{{you_1}}</p>
-<p class="ln" style="--d:1200">{{linux_talk}}</p>
-<p class="ln you" style="--d:1600">{{linux_you_talk}}</p>
-<p class="ln" style="--d:2000">{{installed}}</p>
-<p class="ln turn" style="--d:2400">{{turn_keys}}</p>
-<p class="ln you" style="--d:3600">{{you_saved}}</p>
-<p class="ln" style="--d:4000">{{doctor}}</p>
-<p class="ln" style="--d:4400">{{linux_done}}</p>
+<p class="ln" style="--d:400">{{where}}</p>
+<p class="ln you" style="--d:800">{{you_here}}</p>
+<p class="ln" style="--d:1200">{{models}}</p>
+<p class="ln you" style="--d:1600">{{you_1}}</p>
+<p class="ln" style="--d:2000">{{linux_talk}}</p>
+<p class="ln you" style="--d:2400">{{linux_you_talk}}</p>
+<p class="ln" style="--d:2800">{{installed}}</p>
+<p class="ln turn" style="--d:3200">{{turn_keys}}</p>
+<p class="ln you" style="--d:4800">{{you_saved}}</p>
+<p class="ln" style="--d:5200">{{doctor}}</p>
+<p class="ln turn" style="--d:5600">{{linux_pair}}</p>
+<p class="ln" style="--d:7200">{{linux_done}}</p>
 </div>
 <div class="chat card v-ssh" id="chat-ssh" data-stage><div class="chead"><h3 class="h3">{{after_title}}</h3><span class="chip">{{os_ssh}} · {{sample}}</span></div>
 <p class="ln" style="--d:0">{{ssh_1}}</p>
-<p class="ln you" style="--d:400">{{ssh_you}}</p>
-<p class="ln" style="--d:800">{{models}}</p>
-<p class="ln you" style="--d:1200">{{you_1}}</p>
-<p class="ln" style="--d:1600">{{installed}}</p>
-<p class="ln turn" style="--d:2000">{{turn_keys}}</p>
-<p class="ln you" style="--d:3200">{{you_saved}}</p>
-<p class="ln turn" style="--d:3600">{{turn_tunnel}}</p>
-<p class="ln" style="--d:4800">{{ssh_done}}</p>
+<p class="ln" style="--d:400">{{where}}</p>
+<p class="ln you" style="--d:800">{{ssh_you}}</p>
+<p class="ln" style="--d:1200">{{models}}</p>
+<p class="ln you" style="--d:1600">{{you_1}}</p>
+<p class="ln" style="--d:2000">{{installed}}</p>
+<p class="ln turn" style="--d:2400">{{turn_keys}}</p>
+<p class="ln you" style="--d:4000">{{you_saved}}</p>
+<p class="ln turn" style="--d:4400">{{turn_tunnel}}</p>
+<p class="ln" style="--d:6000">{{ssh_done}}</p>
 </div>
 </div>
 </div>

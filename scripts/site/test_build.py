@@ -6,6 +6,9 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build  # noqa: E402
+from unittest import mock  # noqa: E402
+
+AT_FLOOR = mock.patch.object(build, "DEPLOY_FLOOR", "v0.1.36")  # the docs these tests build are v0.1.36's
 
 
 class SubTest(unittest.TestCase):
@@ -34,6 +37,8 @@ class InlineTest(unittest.TestCase):
 class InstallTest(unittest.TestCase):
     def test_the_prompt_and_install_lines_are_pinned_to_the_tag(self):
         out = tempfile.mkdtemp()
+        AT_FLOOR.start()
+        self.addCleanup(AT_FLOOR.stop)
         build.build(out, "v0.1.36", False)
         html = build.read(os.path.join(out, "index.html"))
         self.assertIn("Read https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/v0.1.36/docs/agent-setup.md and follow it.", html)
@@ -47,10 +52,10 @@ class FloorTest(unittest.TestCase):
 
     def test_deploy_refuses_a_tag_older_than_the_floor(self):
         cases = [  # tag, preview, refused
-            ("v0.1.35", False, True),
-            (build.DEPLOY_FLOOR, False, False),
+            ("v0.1.36", False, True),
+            ("v0.1.37", False, False),
             ("v0.2.0", False, False),
-            ("v0.1.35", True, False),
+            ("v0.1.36", True, False),
         ]
         for tag, preview, refused in cases:
             with self.subTest(tag=tag, preview=preview):
@@ -68,7 +73,8 @@ class FloorTest(unittest.TestCase):
 class BuildTest(unittest.TestCase):
     def build(self, preview):
         out = tempfile.mkdtemp()
-        build.build(out, "v0.1.36", preview)
+        with AT_FLOOR:
+            build.build(out, "v0.1.36", preview)
         with open(os.path.join(out, "index.html"), encoding="utf-8") as f:
             return out, f.read()
 
@@ -151,6 +157,8 @@ class HeadStatusTest(unittest.TestCase):
 class SeoTest(unittest.TestCase):
     def test_home_has_the_seo_block_sitemap_and_robots(self):
         out = tempfile.mkdtemp()
+        AT_FLOOR.start()
+        self.addCleanup(AT_FLOOR.stop)
         build.build(out, "v0.1.36", False)
         html = build.read(os.path.join(out, "index.html"))
         for want in ['rel="canonical" href="%s"' % build.BASE_URL, 'hreflang="x-default"',

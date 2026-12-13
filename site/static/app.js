@@ -9,11 +9,14 @@
   const status = document.querySelector('[data-copied]');
   document.querySelectorAll('[data-copy]').forEach(b => {
     b.hidden = false;
-    b.addEventListener('click', () => navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent).then(() => {
-      const label = b.textContent;
-      b.textContent = status.textContent = b.dataset.done;
-      setTimeout(() => { b.textContent = label; status.textContent = ''; }, 2000);
-    }));
+    const label = b.textContent;
+    const say = text => {
+      b.textContent = status.textContent = text;
+      setTimeout(() => { b.textContent = label; status.textContent = ''; }, 2500);
+    };
+    b.addEventListener('click', () => Promise.resolve()
+      .then(() => navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent))
+      .then(() => say(b.dataset.done), () => say(b.dataset.fail)));
   });
   // The install tabs start on Linux desktop for a Linux browser; SSH is never guessed.
   const linux = document.getElementById('os-linux');
