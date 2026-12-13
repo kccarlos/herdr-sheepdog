@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -531,5 +532,16 @@ func TestInstallLinuxNoUserSessionRollsBack(t *testing.T) {
 		case !hadUnit && !errors.Is(rerr, os.ErrNotExist):
 			t.Errorf("new unit file left behind: %v", rerr)
 		}
+	}
+}
+
+// A container with no systemctl at all is the same case: no user session
+// to install into, said the same way.
+func TestInstallLinuxWithoutSystemctl(t *testing.T) {
+	run := func(_ context.Context, name string, _ ...string) (string, error) {
+		return "", &exec.Error{Name: name, Err: exec.ErrNotFound} // what os/exec returns
+	}
+	if err := (Manager{Spec: spec(t, "linux"), Run: run}).Install(context.Background()); !errors.Is(err, ErrNoUserSession) {
+		t.Errorf("err = %v, want ErrNoUserSession", err)
 	}
 }
