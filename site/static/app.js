@@ -4,6 +4,21 @@
 // start until its stage is 30% in view. Pause motion stops every demo for the visit.
 (() => {
   const root = document.documentElement;
+
+  // Copy prompt: shown only with JS (no JS: the prompt is plain text to select).
+  const status = document.querySelector('[data-copied]');
+  document.querySelectorAll('[data-copy]').forEach(b => {
+    b.hidden = false;
+    b.addEventListener('click', () => navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent).then(() => {
+      const label = b.textContent;
+      b.textContent = status.textContent = b.dataset.done;
+      setTimeout(() => { b.textContent = label; status.textContent = ''; }, 2000);
+    }));
+  });
+  // The install tabs start on Linux desktop for a Linux browser; SSH is never guessed.
+  const linux = document.getElementById('os-linux');
+  if (linux && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) linux.checked = true;
+
   if (!root.classList.contains('anim')) return;
   const KEY = 'sd-motion-paused';
   // sessionStorage can throw (storage disabled, some private modes): then the choice lasts this page only.
@@ -67,6 +82,8 @@
     anims(stage).forEach(a => { a.currentTime = 0; });
     show(stage);
   }));
+  // A newly shown sample chat plays in view, like any stage.
+  document.addEventListener('change', e => { if (e.target.name === 'os') stages.forEach(show); });
   setPaused(paused);
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => location.reload());
 })();

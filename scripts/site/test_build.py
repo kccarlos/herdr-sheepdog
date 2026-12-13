@@ -26,6 +26,21 @@ class StringsTest(unittest.TestCase):
                 self.assertNotRegex(value, "[<>]", "markup belongs in the templates")
 
 
+class InlineTest(unittest.TestCase):
+    def test_strings_are_escaped_and_carry_only_code_and_bold(self):
+        self.assertEqual(build.inline('run `a <b>` & **c**'), "run <code>a &lt;b&gt;</code> &amp; <b>c</b>")
+
+
+class InstallTest(unittest.TestCase):
+    def test_the_prompt_and_install_lines_are_pinned_to_the_tag(self):
+        out = tempfile.mkdtemp()
+        build.build(out, "v0.1.36", False)
+        html = build.read(os.path.join(out, "index.html"))
+        self.assertIn("Read https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/v0.1.36/docs/agent-setup.md and follow it.", html)
+        self.assertIn("v0.1.36/scripts/install.sh | SHEEPDOG_VERSION=v0.1.36 sh", html)
+        self.assertNotIn("/main/", html)
+
+
 class FloorTest(unittest.TestCase):
     def test_versions_compare_as_numbers(self):
         self.assertLess(build.version("v0.1.9"), build.version("v0.1.36"))
@@ -103,6 +118,8 @@ class CheckTest(unittest.TestCase):
             ("hex in css", {}, ":root{--fg:#111}\na{color:#222}", 200, "#222"),
             ("hex in a page", {"index.html": GOOD.replace("<a ", '<a style="color:#333" ')}, None, 200, "#333"),
             ("keyframes move layout", {}, "@keyframes grow{from{width:0}to{opacity:1}}", 200, "grow animates width"),
+            ("prompt at another tag", {"index.html": GOOD.replace("b</a>", "https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/v0.1.35/docs/agent-setup.md</a>")}, None, 200, "pins v0.1.35"),
+            ("installer at another tag", {"index.html": GOOD.replace("b</a>", "SHEEPDOG_VERSION=main sh</a>")}, None, 200, "pins main"),
             ("guide missing at the tag", {}, None, 404, "answers 404"),
         ]
         for name, pages, css, status, expected in cases:

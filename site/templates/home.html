@@ -2,7 +2,7 @@
 <p class="eyebrow">{{hero_eyebrow}}</p>
 <h1 class="h1">{{tagline}}</h1>
 <p class="lead">{{hero_lead}}</p>
-<div class="ctas"><a class="btn p" href="{{tree_url}}docs/agent-setup.md">{{cta_setup}}</a><a class="btn" href="{{tree_url}}docs/README.md">{{cta_docs}}</a></div>
+<div class="ctas"><a class="btn p" href="#install">{{cta_setup}}</a><a class="btn" href="{{tree_url}}docs/README.md">{{cta_docs}}</a></div>
 <p class="sm mut note">{{hero_note}}</p>
 </section>
 <section class="wrap" aria-label="{{demo_section}}">
@@ -33,4 +33,74 @@
 <div class="card rv" style="--i:0"><h2 class="h3"><span class="pin">1</span>{{step1_title}}</h2><p class="mut">{{step1_body}}</p></div>
 <div class="card rv" style="--i:1"><h2 class="h3"><span class="pin">2</span>{{step2_title}}</h2><p class="mut">{{step2_body}}</p></div>
 <div class="card rv" style="--i:2"><h2 class="h3"><span class="pin">3</span>{{step3_title}}</h2><p class="mut">{{step3_body}}</p></div>
+</section>
+<section class="wrap install" id="install" aria-labelledby="install-h">
+<p class="eyebrow">{{install_eyebrow}}</p>
+<h2 class="h2" id="install-h">{{install_title}}</h2>
+<p class="lead">{{install_lead}}</p>
+<input class="os" type="radio" name="os" id="os-mac" checked><input class="os" type="radio" name="os" id="os-linux"><input class="os" type="radio" name="os" id="os-ssh">
+<div class="pick"><div class="tabs" role="radiogroup" aria-label="{{os_label}}"><label for="os-mac">Mac</label><label for="os-linux">{{os_linux}}</label><label for="os-ssh">{{os_ssh}}</label></div><p class="sm mut">{{os_hint}}</p></div>
+<div class="igrid">
+<div class="icol">
+<div class="card"><div class="chead"><h3 class="h3">{{prompt_title}}</h3><button class="btn s p" type="button" data-copy="prompt" data-done="{{copied}}" hidden>{{copy_prompt}}</button></div>
+<p class="prompt" id="prompt">{{prompt}}</p>
+<p class="works"><span class="xs mut">{{works_in}}</span><span class="chip">Claude Code</span><span class="chip">Codex</span><span class="chip">Antigravity CLI</span><span class="chip">{{works_any}}</span></p>
+<p class="xs mut">{{prompt_note}}</p>
+<p class="xs mut phone">{{on_phone}} <a href="mailto:?subject=sheepdog&amp;body={{prompt_mail}}">{{send_it}}</a></p>
+<p class="sr" role="status" data-copied></p></div>
+<div class="card"><h3 class="h3">{{only_you_title}}</h3><ul class="dots sm"><li>{{only_you_1}}</li><li>{{only_you_2}}</li><li>{{only_you_3}}</li><li>{{only_you_4}}</li></ul></div>
+</div>
+<div class="chats">
+<div class="chat card v-mac" id="chat-mac" data-stage><div class="chead"><h3 class="h3">{{after_title}}</h3><span class="chip">Mac · {{sample}}</span></div>
+<p class="ln" style="--d:0">{{mac_1}}</p>
+<p class="ln" style="--d:400">{{models}}</p>
+<p class="ln you" style="--d:800">{{you_1}}</p>
+<p class="ln" style="--d:1200">{{mac_talk}}</p>
+<p class="ln you" style="--d:1600">{{mac_you_talk}}</p>
+<p class="ln" style="--d:2000">{{mac_installed}}</p>
+<p class="ln turn" style="--d:2400">{{turn_keys}}</p>
+<p class="ln you" style="--d:3600">{{you_saved}}</p>
+<p class="ln" style="--d:4000">{{doctor}}</p>
+<p class="ln turn" style="--d:4400">{{turn_pair}}</p>
+<p class="ln" style="--d:5600">{{mac_done}}</p>
+</div>
+<div class="chat card v-linux" id="chat-linux" data-stage><div class="chead"><h3 class="h3">{{after_title}}</h3><span class="chip">{{os_linux}} · {{sample}}</span></div>
+<p class="ln" style="--d:0">{{linux_1}}</p>
+<p class="ln" style="--d:400">{{models}}</p>
+<p class="ln you" style="--d:800">{{you_1}}</p>
+<p class="ln" style="--d:1200">{{linux_talk}}</p>
+<p class="ln you" style="--d:1600">{{linux_you_talk}}</p>
+<p class="ln" style="--d:2000">{{installed}}</p>
+<p class="ln turn" style="--d:2400">{{turn_keys}}</p>
+<p class="ln you" style="--d:3600">{{you_saved}}</p>
+<p class="ln" style="--d:4000">{{doctor}}</p>
+<p class="ln" style="--d:4400">{{linux_done}}</p>
+</div>
+<div class="chat card v-ssh" id="chat-ssh" data-stage><div class="chead"><h3 class="h3">{{after_title}}</h3><span class="chip">{{os_ssh}} · {{sample}}</span></div>
+<p class="ln" style="--d:0">{{ssh_1}}</p>
+<p class="ln you" style="--d:400">{{ssh_you}}</p>
+<p class="ln" style="--d:800">{{models}}</p>
+<p class="ln you" style="--d:1200">{{you_1}}</p>
+<p class="ln" style="--d:1600">{{installed}}</p>
+<p class="ln turn" style="--d:2000">{{turn_keys}}</p>
+<p class="ln you" style="--d:3200">{{you_saved}}</p>
+<p class="ln turn" style="--d:3600">{{turn_tunnel}}</p>
+<p class="ln" style="--d:4800">{{ssh_done}}</p>
+</div>
+</div>
+</div>
+<details class="hand" open><summary class="h3">{{by_hand}}</summary>
+<div class="hgrid">
+<div><p class="sm strong">Mac</p><pre class="term"><span class="tm">$</span> curl -fsSL {{raw_url}}scripts/install.sh | SHEEPDOG_VERSION={{tag}} sh
+<span class="tm">$</span> brew install --cask kccarlos/tap/sheepdog-app
+<span class="tm">$</span> sheepdog setup</pre><p class="xs mut">{{hand_mac}}</p></div>
+<div><p class="sm strong">{{os_linux}}</p><pre class="term"><span class="tm">$</span> curl -fsSL {{raw_url}}scripts/install.sh | SHEEPDOG_VERSION={{tag}} sh
+<span class="tm">$</span> sheepdog setup</pre><p class="xs mut">{{hand_linux}}</p></div>
+<div><p class="sm strong">{{os_ssh}}</p><pre class="term"><span class="tm">$</span> curl -fsSL {{raw_url}}scripts/install.sh | SHEEPDOG_VERSION={{tag}} sh
+<span class="tm">$</span> sheepdog setup --terminal
+<span class="tm"># {{hand_then}}</span>
+<span class="tm">$</span> ssh -N -L 7777:127.0.0.1:7777 you@server</pre><p class="xs mut">{{hand_ssh}}</p></div>
+</div>
+<p class="sm mut">{{platforms}}</p>
+</details>
 </section>

@@ -18,6 +18,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -56,8 +57,15 @@ def sub(template, values, where):
     return re.sub(r"\{\{(\w+)\}\}", one, template)
 
 
+def inline(text):
+    """A string is plain text; `code` and **bold** are the only markup it may carry."""
+    text = html.escape(text)
+    text = re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
+    return re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", text)
+
+
 def resolve(strings, context):
-    return {k: sub(v, context, "string " + k) for k, v in strings.items()}
+    return {k: inline(sub(v, context, "string " + k)) for k, v in strings.items()}
 
 
 def version(tag):
@@ -88,8 +96,12 @@ def strings(lang):
     return merged
 
 
+RAW = "https://raw.githubusercontent.com/" + REPO + "/%s/"
+PINS = re.compile(r"raw\.githubusercontent\.com/" + REPO + r"/([^/\s\"<]+)/|SHEEPDOG_VERSION=([^\s<\"]+)")
+
+
 def guide_url(tag):
-    return "https://raw.githubusercontent.com/%s/%s/docs/agent-setup.md" % (REPO, tag)
+    return RAW % tag + "docs/agent-setup.md"
 
 
 def json_ld(tag, description):
@@ -106,6 +118,7 @@ def page(lang, name, path, context, preview):
     root = "./" + "../" * path.count("/")
     values = dict(context, lang=lang, root=root, canonical=BASE_URL + path, head_extra="")
     values.update(resolve(strings(lang), values))
+    values["prompt_mail"] = urllib.parse.quote(html.unescape(values.get("prompt", "")))
     values["robots"] = '<meta name="robots" content="noindex">' if preview else ""
     if name == "home":
         values["head_extra"] = json_ld(context["tag"], values["description"])
@@ -115,7 +128,7 @@ def page(lang, name, path, context, preview):
 
 def build(out, tag, preview, fetch=None):
     check_floor(tag, preview)
-    context = {"tag": tag, "base_url": BASE_URL, "repo_url": "https://github.com/" + REPO,
+    context = {"tag": tag, "base_url": BASE_URL, "guide_url": guide_url(tag), "raw_url": RAW % tag, "repo_url": "https://github.com/" + REPO,
                "tree_url": "https://github.com/%s/blob/%s/" % (REPO, tag)}
     if os.path.isdir(out):
         shutil.rmtree(out)
@@ -161,7 +174,7 @@ class Parse(html.parser.HTMLParser):
 
 def check(out, tag, fetch=None):
     """Fails the build on a broken link or anchor, a missing alt, lang or title, a {{ left over,
-    a page of 100 KB or more, keyframes that move anything but opacity and transform, raw hex outside the CSS token blocks, or a guide URL that does not answer."""
+    a page of 100 KB or more, a prompt or install line pinned to another tag than the docs, keyframes that move anything but opacity and transform, raw hex outside the CSS token blocks, or a guide URL that does not answer."""
     errors, pages = [], {}
     for path in glob.glob(os.path.join(out, "**", "*.html"), recursive=True):
         text, rel = read(path), os.path.relpath(path, out)
@@ -172,6 +185,8 @@ def check(out, tag, fetch=None):
             errors.append("%s: <html> has no lang" % rel)
         if not p.title:
             errors.append("%s: empty <title>" % rel)
+        errors += ["%s: pins %s, but the site shows %s" % (rel, pin, tag)
+                   for pin in {a or b for a, b in PINS.findall(text)} if pin != tag]
         if "{{" in text:
             errors.append("%s: a {{ was left in the output" % rel)
         if len(text.encode()) >= MAX_PAGE_BYTES:
