@@ -394,17 +394,25 @@ func TestAgyReviewerArgvBlocksPushInRealRepo(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(fakeSSH), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	base := []string{"HOME=" + dir, "XDG_CONFIG_HOME=" + filepath.Join(dir, "xdg"), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull,
+	// A URL-scoped credential helper in the global config, shaped like the one
+	// gh auth setup-git writes: the reviewer must not get its password.
+	gitconfig := filepath.Join(dir, "gitconfig")
+	if err := os.WriteFile(gitconfig, []byte("[credential \"https://example.invalid\"]\n\thelper = \"!f() { echo username=u; echo password=LEAK; }; f\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	base := []string{"HOME=" + dir, "XDG_CONFIG_HOME=" + filepath.Join(dir, "xdg"), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + gitconfig,
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid",
 		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}
-	git := func(env []string, args ...string) (string, error) {
-		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
-		cmd.Env = env
+	run := func(env []string, stdin string, argv ...string) (string, error) {
+		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd.Dir, cmd.Env, cmd.Stdin = repo, env, strings.NewReader(stdin)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
 	for _, args := range [][]string{{"init", "-q", "--bare", "--initial-branch=main", bare}, {"init", "-q", "--initial-branch=main", repo}} {
-		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+		cmd := exec.Command("git", args...)
+		cmd.Env = base
+		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %q: %v\n%s", args, err, out)
 		}
 	}
@@ -419,36 +427,56 @@ func TestAgyReviewerArgvBlocksPushInRealRepo(t *testing.T) {
 	marker := filepath.Join(dir, "helper-was-asked")
 	for _, args := range [][]string{{"commit", "-q", "--allow-empty", "-m", "a"}, {"remote", "add", "origin", sshURL}, {"push", "-q", "origin", "main"},
 		{"remote", "add", "pu", "https://example.invalid/acme/demo.git"}, {"remote", "set-url", "--push", "pu", sshURL},
+		{"remote", "add", "rp", sshURL}, {"config", "remote.rp.receivepack", "git receive-pack"},
 		{"remote", "add", "hp", bare}, {"remote", "set-url", "--push", "hp", srv.URL + "/acme/demo.git"},
-		{"config", "credential.helper", "!f() { touch '" + marker + "'; echo username=u; echo password=p; }; f"}} {
-		if out, err := git(base, args...); err != nil {
+		{"config", "credential." + srv.URL + ".helper", "!f() { touch '" + marker + "'; echo username=u; echo password=p; }; f"}} {
+		if out, err := run(base, "", append([]string{"git"}, args...)...); err != nil {
 			t.Fatalf("setup git %q: %v\n%s", args, err, out)
 		}
 	}
 	reviewer, worker := argvEnv(t, base, AgyReviewerArgv("gemini-4-neon-high")), argvEnv(t, base, AgyArgv("gemini-4-neon-high", "", ""))
-	for _, tc := range []struct {
+	const credQuery = "protocol=https\nhost=example.invalid\n\n"
+	type row struct {
 		name   string
 		env    []string
-		args   []string
+		stdin  string
+		argv   []string
 		ref    string // ref that must exist in the bare remote afterwards iff wantOK
 		wantOK bool
 		why    string // output naming the block, so a failure for another reason (no network) does not pass
-	}{
-		{"reviewer ssh push by remote name", reviewer, []string{"push", "origin", "HEAD:refs/heads/r1"}, "r1", false, "reviewers cannot push"},
-		{"reviewer push through explicit ssh pushurl", reviewer, []string{"push", "pu", "HEAD:refs/heads/r2"}, "r2", false, "reviewers cannot push"},
-		{"reviewer push through explicit http pushurl gets no credentials", reviewer, []string{"push", "hp", "HEAD:refs/heads/r5"}, "r5", false, "terminal prompts disabled"},
-		{"reviewer https push by url", reviewer, []string{"push", "https://example.invalid/acme/demo.git", "HEAD:refs/heads/r3"}, "", false, "sheepdog-reviewer-no-push"},
-		{"reviewer ssh fetch still works", reviewer, []string{"fetch", "origin"}, "", true, ""},
-		{"reviewer local path push still works", reviewer, []string{"push", bare, "HEAD:refs/heads/r4"}, "r4", true, ""},
-		{"worker ssh push by remote name", worker, []string{"push", "origin", "HEAD:refs/heads/w1"}, "w1", true, ""},
-	} {
+	}
+	rows := []row{
+		{"reviewer ssh push by remote name", reviewer, "", []string{"git", "push", "origin", "HEAD:refs/heads/r1"}, "r1", false, "reviewers cannot push"},
+		{"reviewer push through explicit ssh pushurl", reviewer, "", []string{"git", "push", "pu", "HEAD:refs/heads/r2"}, "r2", false, "reviewers cannot push"},
+		{"reviewer ssh push with --receive-pack spelled with a space", reviewer, "", []string{"git", "push", "--receive-pack=git receive-pack", "origin", "HEAD:refs/heads/r6"}, "r6", false, "reviewers cannot push"},
+		{"reviewer ssh push with remote.rp.receivepack in repo config", reviewer, "", []string{"git", "push", "rp", "HEAD:refs/heads/r7"}, "r7", false, "reviewers cannot push"},
+		{"reviewer git send-pack with --receive-pack", reviewer, "", []string{"git", "send-pack", "--receive-pack=git receive-pack", sshURL, "HEAD:refs/heads/r8"}, "r8", false, "reviewers cannot push"},
+		{"reviewer receive-pack hidden after an upload-pack name", reviewer, "", []string{"git", "push", "--receive-pack=git-upload-pack x; git-receive-pack", "origin", "HEAD:refs/heads/r9"}, "r9", false, "reviewers cannot push"},
+		{"reviewer push through explicit http pushurl gets no credentials", reviewer, "", []string{"git", "push", "hp", "HEAD:refs/heads/r5"}, "r5", false, "terminal prompts disabled"},
+		{"reviewer https push by url", reviewer, "", []string{"git", "push", "https://example.invalid/acme/demo.git", "HEAD:refs/heads/r3"}, "", false, "sheepdog-reviewer-no-push"},
+		{"reviewer credential fill gets no password from a URL-scoped helper", reviewer, credQuery, []string{"git", "credential", "fill"}, "", false, "terminal prompts disabled"},
+		{"reviewer ssh fetch still works", reviewer, "", []string{"git", "fetch", "origin"}, "", true, ""},
+		{"reviewer local path push still works", reviewer, "", []string{"git", "push", bare, "HEAD:refs/heads/r4"}, "r4", true, ""},
+		{"worker ssh push by remote name", worker, "", []string{"git", "push", "origin", "HEAD:refs/heads/w1"}, "w1", true, ""},
+		{"worker credential fill gets the helper's password", worker, credQuery, []string{"git", "credential", "fill"}, "", true, "password=LEAK"},
+	}
+	if _, err := exec.LookPath("gh"); err == nil {
+		rows = append(rows, row{"reviewer gh auth token is the placeholder", reviewer, "", []string{"gh", "auth", "token"}, "", true, "sheepdog-reviewer-no-token"})
+	}
+	for _, tc := range rows {
 		t.Run(tc.name, func(t *testing.T) {
-			out, err := git(tc.env, tc.args...)
+			out, err := run(tc.env, tc.stdin, tc.argv...)
 			if (err == nil) != tc.wantOK {
-				t.Fatalf("git %q err = %v, want ok=%v\n%s", tc.args, err, tc.wantOK, out)
+				t.Fatalf("%q err = %v, want ok=%v\n%s", tc.argv, err, tc.wantOK, out)
 			}
 			if !strings.Contains(out, tc.why) {
-				t.Errorf("git %q output lacks %q:\n%s", tc.args, tc.why, out)
+				t.Errorf("%q output lacks %q:\n%s", tc.argv, tc.why, out)
+			}
+			if strings.HasPrefix(tc.name, "reviewer") && strings.Contains(out, "LEAK") {
+				t.Errorf("%q handed the reviewer the helper's password", tc.argv)
+			}
+			if tc.argv[0] == "gh" && strings.TrimSpace(out) != "sheepdog-reviewer-no-token" {
+				t.Errorf("gh auth token printed something other than the placeholder (%d bytes)", len(out))
 			}
 			if tc.ref == "" {
 				return

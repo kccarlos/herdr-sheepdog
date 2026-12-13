@@ -824,31 +824,23 @@ func TestFactoryRetroScriptMatchesRealRecapWakeKey(t *testing.T) {
 // write block (gh without a token, no git push over ssh or https), agy workers
 // and coordinators do not.
 func TestAgyReadOnlyRolesLaunchWithGitHubWriteBlock(t *testing.T) {
-	block := []string{"GH_TOKEN=sheepdog-reviewer-no-token", "GITHUB_TOKEN", "GH_CONFIG_DIR=/var/empty", "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_KEY_2=credential.helper", "GIT_CONFIG_VALUE_2="}
+	readOnly, work := world.AgyReviewerArgv(agyReviewModel), world.AgyArgv(agyReviewModel, "", "")
+	if !slices.Contains(readOnly, "GH_TOKEN=sheepdog-reviewer-no-token") || slices.Equal(readOnly, work) {
+		t.Fatalf("AgyReviewerArgv = %q, want the GitHub write block with the GH_TOKEN placeholder", readOnly)
+	}
 	for _, tc := range []struct {
-		role      string
-		wantBlock bool
+		role string
+		want []string
 	}{
-		{flow.RoleReviewer, true},
-		{flow.RoleRetro, true},
-		{flow.RolePlanReviewer, true},
-		{flow.RoleWorker, false},
-		{flow.RoleCoordinator, false},
+		{flow.RoleReviewer, readOnly},
+		{flow.RoleRetro, readOnly},
+		{flow.RolePlanReviewer, readOnly},
+		{flow.RoleWorker, work},
+		{flow.RoleCoordinator, work},
 	} {
 		argv := launchArgv(tc.role, flow.Candidate{CLI: world.AgyCLI, Model: agyReviewModel, Effort: "high"}, "/wt", "", false)
-		if world.ArgvCLI(argv) != world.AgyCLI {
-			t.Fatalf("launchArgv(%s, agy) = %q, ArgvCLI = %q, want agy", tc.role, argv, world.ArgvCLI(argv))
-		}
-		for _, want := range block {
-			if slices.Contains(argv, want) != tc.wantBlock {
-				t.Errorf("launchArgv(%s, agy) has %q = %v, want %v: %q", tc.role, want, !tc.wantBlock, tc.wantBlock, argv)
-			}
-		}
-		joined := strings.Join(argv, " ")
-		for _, want := range []string{"GIT_SSH_COMMAND=", "pushInsteadOf"} {
-			if strings.Contains(joined, want) != tc.wantBlock {
-				t.Errorf("launchArgv(%s, agy) has %q = %v, want %v: %q", tc.role, want, !tc.wantBlock, tc.wantBlock, argv)
-			}
+		if !slices.Equal(argv, tc.want) || world.ArgvCLI(argv) != world.AgyCLI {
+			t.Errorf("launchArgv(%s, agy) = %q, want %q", tc.role, argv, tc.want)
 		}
 	}
 }
