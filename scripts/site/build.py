@@ -20,8 +20,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SITE = os.path.join(ROOT, "site")
 REPO = "kccarlos/herdr-sheepdog"
 BASE_URL = "https://kccarlos.github.io/herdr-sheepdog/"
-# The oldest release a deploy may show: v0.1.36 has agent-guide, keys set,
-# doctor --json and setup --non-interactive. Raise it when a release needs it.
+# The oldest release a deploy may show. The design asked for v0.1.37; KC chose on
+# 2026-12-13 to deploy now from v0.1.36, which has agent-guide, keys set,
+# doctor --json and setup --non-interactive. The next release redeploys the site.
 DEPLOY_FLOOR = "v0.1.36"
 LANGS = ["en"]  # en is served at the root; zh-Hans comes later
 

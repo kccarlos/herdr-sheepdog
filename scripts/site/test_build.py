@@ -19,6 +19,13 @@ class SubTest(unittest.TestCase):
         self.assertEqual(strings["lead"], "at v0.1.36")
 
 
+class StringsTest(unittest.TestCase):
+    def test_strings_are_plain_text_for_translators(self):
+        for key, value in build.strings("en").items():
+            with self.subTest(key):
+                self.assertNotRegex(value, "[<>]", "markup belongs in the templates")
+
+
 class FloorTest(unittest.TestCase):
     def test_versions_compare_as_numbers(self):
         self.assertLess(build.version("v0.1.9"), build.version("v0.1.36"))

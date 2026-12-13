@@ -1,11 +1,11 @@
 /* sheepdog site. Tokens are the design system's light and dark sets; hex lives only in the token blocks. */
-/* Outfit, SIL Open Font License 1.1, latin subset. optional: no swap after first paint, so no shift. */
+/* System text; headings in Outfit, SIL Open Font License 1.1, latin subset. optional: no swap after first paint, so no shift. */
 @font-face{font-family:Outfit;font-weight:600;font-display:optional;src:url(outfit-600.woff2) format("woff2")}
-:root{--bg:#FAF8F3;--card:#FFFFFF;--code:#F1EEE7;--line:#E4E0D7;--fg:#1F1F22;--muted:#6B6E75;--mof:#5C5F66;--primary:#D98718;--ptext:#8A5700;--onp:#1F1F22;--psoft:#FDF1DC;--done:#1D6B46;--track:#ECE8DF;--focus:#F39C1F;
+:root{--bg:#FAF8F3;--card:#FFFFFF;--code:#F1EEE7;--line:#E4E0D7;--fg:#1F1F22;--muted:#6B6E75;--primary:#D98718;--ptext:#8A5700;--onp:#1F1F22;--psoft:#FDF1DC;--done:#1D6B46;--focus:#F39C1F;
   --term:#1F2126;--pane:#191B20;--paneline:#2A2D34;--termfg:#E9E6DE;--termmut:#8E929A;--termdot:#4A4D55;--t-work:#6AA8EB;--t-done:#5CC792;--t-ask:#F0A92A;--t-asktext:#F5B83D;
   --shadow:0 1px 2px rgba(31,31,34,.10),0 10px 30px rgba(31,31,34,.08);
-  --ease:cubic-bezier(.2,.8,.2,1);--sans:Inter,system-ui,-apple-system,"Segoe UI","PingFang SC",sans-serif;--head:Outfit,var(--sans);--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
-@media (prefers-color-scheme:dark){:root{--bg:#16181C;--card:#1F2126;--code:#26292F;--line:#2E3138;--fg:#F5F2EA;--muted:#A3A7AF;--mof:#A3A7AF;--primary:#F39C1F;--ptext:#F5B83D;--psoft:#2A2416;--done:#5CC792;--track:#26292F;--term:#121418;
+  --ease:cubic-bezier(.2,.8,.2,1);--sans:system-ui,-apple-system,"Segoe UI","PingFang SC",sans-serif;--head:Outfit,var(--sans);--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#16181C;--card:#1F2126;--code:#26292F;--line:#2E3138;--fg:#F5F2EA;--muted:#A3A7AF;--primary:#F39C1F;--ptext:#F5B83D;--psoft:#2A2416;--done:#5CC792;--term:#121418;
   --shadow:0 1px 2px rgba(0,0,0,.5),0 10px 30px rgba(0,0,0,.35)}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -13,7 +13,6 @@ body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--sans);-we
 h1,h2,h3,p{margin:0}
 a{color:var(--ptext)}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-code,pre{font-family:var(--mono)}
 .skip{position:absolute;left:-999px;top:8px;background:var(--card);padding:8px 12px;border-radius:8px}
 .skip:focus{left:8px;z-index:2}
 .wrap{max-width:1200px;margin:0 auto;padding:0 32px}
