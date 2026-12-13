@@ -26,6 +26,7 @@ func setupNIEnv(t *testing.T) (dir string, calls *[]string) {
 	t.Cleanup(func() { osExecutable, runtimeGOOS = origExe, origOS })
 	unsetEnv(t, "GEMINI_API_KEY", "SHEEPDOG_HERDR_BACKEND", "SHEEPDOG_WEB_BIND", "SHEEPDOG_BRAIN_PROVIDER", "SHEEPDOG_GEMINI_BACKEND", "SHEEPDOG_VOICE_PROVIDER")
 	t.Setenv("SHEEPDOG_WEB_PORT", strconv.Itoa(freePort(t)))
+	t.Setenv("PATH", t.TempDir()) // no herdr of this machine's
 	return t.TempDir(), calls
 }
 
@@ -53,6 +54,9 @@ func TestSetupNonInteractive(t *testing.T) {
 		t.Errorf("the login service was not installed: %v", *calls)
 	}
 	s := out.String()
+	if strings.Contains(s+errb.String(), "no herdr-tui on PATH") {
+		t.Errorf("--herdr hc, but init checked herdr-tui:\n%s%s", s, errb.String())
+	}
 	for _, want := range []string{"will be saved without checking it", "Start at login: on.", "sheepdog doctor --json", "sheepdog pair"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q in\n%s", want, s)

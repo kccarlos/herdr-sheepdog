@@ -49,6 +49,9 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 		pathArgs = append(pathArgs, "--env-file", o.envFile)
 	}
 
+	if o.herdr != "" { // init's herdr check follows the choice too
+		_ = os.Setenv("SHEEPDOG_HERDR_BACKEND", o.herdr)
+	}
 	// 1. The models: init --non-interactive when there is no config yet or
 	// model flags were given; otherwise the config is kept.
 	if _, err := os.Stat(cfgPath); err != nil || len(o.initArgs) > 0 {

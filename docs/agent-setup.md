@@ -182,6 +182,9 @@ sheepdog setup --non-interactive --card free --herdr hc --phone-access off --ser
   until the computer restarts. Over SSH, a user service stops at logout unless
   `loginctl enable-linger $USER` is on (it may need an administrator).
 
+If the person saved a test key on purpose with `--skip-validate` (a test
+machine), add `--skip-validate` here too; otherwise a rejected key stops it.
+
 It writes the models from the saved keys, installs the herdr-app panel when
 herdr-app is there, and starts or restarts the daemon. A missing key stops it
 and names the `sheepdog keys set` command: back to step 5. Run it again any

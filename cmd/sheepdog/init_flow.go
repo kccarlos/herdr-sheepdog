@@ -245,7 +245,11 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 		keys: map[string]string{}, have: map[string]string{}}
 	f.ep = onboard.AnthropicEndpoints(f.ep, cur)
 
-	fprintln(out, "sheepdog init: "+onboard.CheckHerdr(cur.Herdr).Line())
+	herdr := cur.Herdr // a new config's herdr as the environment sets it (setup --herdr)
+	if c, err := config.Load(o.configPath); err == nil {
+		herdr = c.Herdr
+	}
+	fprintln(out, "sheepdog init: "+onboard.CheckHerdr(herdr).Line())
 
 	card, err := f.startingPoint()
 	if err != nil {
