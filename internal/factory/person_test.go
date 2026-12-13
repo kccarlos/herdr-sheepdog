@@ -30,6 +30,13 @@ func TestFactoryChecksMarkThePerson(t *testing.T) {
 	}
 	got["herdr-core"] = CheckHerdrCore(ctx, DoctorOptions{LookPath: newFakeEnv("hc").lookPath, HCSocket: filepath.Join(t.TempDir(), "dead.sock"), AuthTimeout: 200 * time.Millisecond})
 	got["gh push access"] = runStart(t, goodWorkflow, startFake{"viewerPermission": {Exit: 1, Stderr: "Could not resolve"}})["gh push access"]
+	got["gh checks read"] = runStart(t, goodWorkflow, startFake{rollupKey: {Exit: 1, Stderr: "gh: Resource not accessible by personal access token"}})["gh checks read"]
+	got["gh no push"] = runStart(t, goodWorkflow, startFake{"viewerPermission": out(`{"defaultBranchRef":{"name":"main"},"viewerPermission":"READ"}`)})["gh push access"]
+	// The start checks (factory start, the New project form) say the same.
+	so := DoctorOptions{TempDir: t.TempDir(), RunCommand: clis.run, AuthTimeout: time.Second}
+	got["start claude"] = checkStartCLI(ctx, so, "claude", claudeLoggedIn, "claude", "auth", "status", "--json")
+	got["start codex"] = checkStartCLI(ctx, so, "codex", codexLoggedIn, "codex", "login", "status")
+	got["start agy"] = checkStartAgy(ctx, so)
 	for _, tc := range []struct {
 		name, command string
 		person        bool
@@ -39,6 +46,11 @@ func TestFactoryChecksMarkThePerson(t *testing.T) {
 		{"agy", "agy", true},
 		{"gh push access", "gh auth login", true},
 		{"herdr-core", "hc server start", false},
+		{"start claude", "claude auth login", true},
+		{"start codex", "codex login", true},
+		{"start agy", "agy", true},
+		{"gh checks read", "gh auth login", true},
+		{"gh no push", "", false}, // no access: a login does not fix it
 	} {
 		r := got[tc.name]
 		if r.Status == onboard.OK || r.Command != tc.command || r.Person != tc.person {
