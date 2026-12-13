@@ -116,6 +116,7 @@ func TestKeysSetUsage(t *testing.T) {
 	}{
 		{[]string{}, 2, "usage: sheepdog keys set"},
 		{[]string{"set", "AIzaSyPASTED-IN-THE-WRONG-PLACE"}, 2, "unknown provider"},
+		{[]string{"AIzaSyPASTED-IN-THE-WRONG-PLACE"}, 2, "unknown command"},
 		{[]string{"--help"}, 0, "aistudio.google.com"},
 	} {
 		var out, errb strings.Builder

@@ -177,13 +177,13 @@ const (
 	PortOther
 )
 
-// ProbePort reports what listens on host:port: nothing, a sheepdog (with
-// its hello), or another program. host "" or unspecified (0.0.0.0, ::)
-// is probed on 127.0.0.1.
 // DialPort is how ProbePort tries a port; tests guard it so none reaches
 // a daemon running on this machine.
 var DialPort = (&net.Dialer{Timeout: 500 * time.Millisecond}).DialContext
 
+// ProbePort reports what listens on host:port: nothing, a sheepdog (with
+// its hello), or another program. host "" or unspecified (0.0.0.0, ::)
+// is probed on 127.0.0.1.
 func ProbePort(ctx context.Context, host string, port int) (PortState, Hello) {
 	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
 		host = "127.0.0.1"
