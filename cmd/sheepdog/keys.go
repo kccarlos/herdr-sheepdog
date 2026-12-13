@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -19,8 +18,8 @@ func printKeysUsage(w io.Writer) {
 	fprintln(w, "Saves one API key: you type it in this terminal (it is not shown), sheepdog")
 	fprintln(w, "checks it with the provider, writes it to the env file (mode 0600) and")
 	fprintln(w, "restarts a running daemon so it uses the key. The key is never printed.")
-	fprintln(w, "An agent setting sheepdog up asks you to run this, so the key never passes")
-	fprintln(w, "through the agent's chat.")
+	fprintln(w, "An agent setting sheepdog up hands this prompt to you: you type the key in")
+	fprintln(w, "your own terminal, where it is not shown, rather than in the agent's chat.")
 	fprintln(w, "")
 	fprintln(w, "providers:")
 	for _, p := range onboard.KeyProviders() {
@@ -30,15 +29,15 @@ func printKeysUsage(w io.Writer) {
 	fprintln(w, "flags:")
 	fprintln(w, "  --config PATH     config file (default ~/.config/sheepdog/config.toml)")
 	fprintln(w, "  --env-file PATH   secret file (default .env beside the config file)")
-	fprintln(w, "  --stdin           read the key from standard input (a script or a password")
-	fprintln(w, "                    manager pipes it), not from a terminal")
+	fprintln(w, "  --stdin           read the key from a pipe (a script or a password manager);")
+	fprintln(w, "                    at a terminal the key is still hidden")
 	fprintln(w, "  --skip-validate   save it without checking it with the provider")
 	fprintln(w, "  --no-restart      do not restart a running daemon")
 }
 
 // runKeys implements `sheepdog keys set <provider>`.
 func runKeys(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) < 1 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
+	if len(args) < 1 || args[0] == "-h" || args[0] == "--help" {
 		printKeysUsage(stderr)
 		if len(args) < 1 {
 			return 2
@@ -69,15 +68,16 @@ func runKeys(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		names, rest = append(names, fs.Arg(0)), fs.Args()[1:]
 	}
 	if len(names) != 1 {
-		fprintf(stderr, "sheepdog keys set: name one provider: %s\n", onboard.KeyProviderIDs())
+		fprintln(stderr, "sheepdog keys set: name one provider (sheepdog keys --help lists them)")
 		return 2
 	}
 	p, ok := onboard.KeyProviderByID(names[0])
 	if !ok {
-		fprintf(stderr, "sheepdog keys set: unknown provider %q: use one of %s\n", names[0], onboard.KeyProviderIDs())
+		// Not repeated: what was typed may be a key pasted in the wrong place.
+		fprintln(stderr, "sheepdog keys set: unknown provider (sheepdog keys --help lists them)")
 		return 2
 	}
-	key, err := readKey(p, stdin, stdout, *fromStdin)
+	key, err := readKey(ctx, p, newPrompter(stdin, stdout), *fromStdin)
 	if err != nil {
 		fprintf(stderr, "sheepdog keys set: %v\n", err)
 		return 1
@@ -93,7 +93,11 @@ func runKeys(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		fprintf(stdout, "Checking the key with %s…\n", p.Label)
 		c := onboard.ValidateKey(ctx, onboardEndpoints(), cfg, initPresets(), onboard.ValidateRequest{Kind: p.Kind, Key: key, Preset: p.Preset})
 		if c.Status == "fail" {
-			fprintf(stderr, "sheepdog keys set: %s — fix: %s. Nothing was saved.\n", c.Detail, c.Fix)
+			hint := ""
+			if strings.Contains(c.Detail, "unreachable") {
+				hint = " If the key is right, --skip-validate saves it unchecked."
+			}
+			fprintf(stderr, "sheepdog keys set: %s — fix: %s. Nothing was saved.%s\n", c.Detail, c.Fix, hint)
 			return 1
 		}
 		fprintf(stdout, "  %s: %s\n", c.Status, c.Detail)
@@ -130,12 +134,14 @@ func restartForKey(ctx context.Context, configPath, envPath string, noRestart bo
 	return 0
 }
 
-// readKey reads the key: hidden from a terminal, or the first line of
-// stdin with --stdin. Without either it refuses: a key typed into a pipe
-// an agent holds would land in the agent's transcript.
-func readKey(p onboard.KeyProvider, stdin io.Reader, stdout io.Writer, fromStdin bool) (string, error) {
-	if fromStdin {
-		line, err := bufio.NewReader(stdin).ReadString('\n')
+// readKey reads the key, hidden at a terminal (with --stdin too), or the
+// first line of a pipe with --stdin. A pipe without --stdin is refused: a
+// key typed into a pipe an agent holds would land in its transcript.
+// Ctrl+C (ctx) ends the prompt.
+func readKey(ctx context.Context, p onboard.KeyProvider, in *prompter, fromStdin bool) (string, error) {
+	in.ctx = ctx
+	if fromStdin && in.tty == nil {
+		line, err := in.r.ReadString('\n')
 		if err != nil && !errors.Is(err, io.EOF) {
 			return "", err
 		}
@@ -144,11 +150,10 @@ func readKey(p onboard.KeyProvider, stdin io.Reader, stdout io.Writer, fromStdin
 		}
 		return "", errors.New("no key on standard input")
 	}
-	in := newPrompter(stdin, stdout)
 	if in.tty == nil {
 		return "", errors.New("no terminal to type the key in. Run this in your own terminal, where the key is not shown (an agent setting sheepdog up asks you to)")
 	}
-	fprintf(stdout, "Get a key at %s\n", p.Console)
+	fprintf(in.out, "Get a key at %s\n", p.Console)
 	key, err := in.secret(p.Label + " API key (not shown)")
 	if key = strings.TrimSpace(key); err == nil && key == "" {
 		err = errors.New("no key typed; nothing was saved")

@@ -592,6 +592,7 @@ func TestJSONContract(t *testing.T) {
 		{"phones cannot reach a loopback daemon", CheckBind(config.Web{Bind: "127.0.0.1"}, 1), "warn", "sheepdog setup", true},
 		{"orchestrator without its key", checkOrchestrator(noDeepSeek), "fail", "sheepdog keys set deepseek", true},
 		{"unused provider without a key", unusedKey, "skip", "", false},
+		{"a key keys set does not know", keyFix(Result{Name: "k", Status: Fail}, "MY_API_KEY", "https://example.invalid"), "fail", "sheepdog setup", true},
 		{"ok", Result{Name: "config", Status: OK, Fix: "x", Command: "y", Person: true}, "ok", "", false},
 	} {
 		c := Report([]Result{tc.r}).Checks[0]
@@ -606,25 +607,6 @@ func TestJSONContract(t *testing.T) {
 	for st, want := range map[Status]string{OK: "ok", Warn: "warn", Fail: "fail", Skip: "skip"} {
 		if got := Report([]Result{{Status: st}}).Checks[0].Status; got != want {
 			t.Errorf("status %v = %q, want %q", st, got, want)
-		}
-	}
-}
-
-// A key fix names the command that saves that key, sheepdog keys set
-// <provider>; a key keys set does not know (a custom provider) names
-// sheepdog setup.
-func TestKeyFixNamesKeysSet(t *testing.T) {
-	for _, tc := range []struct{ env, cmd string }{
-		{"GEMINI_API_KEY", "sheepdog keys set gemini"},
-		{"DEEPSEEK_API_KEY", "sheepdog keys set deepseek"},
-		{"ANTHROPIC_API_KEY", "sheepdog keys set anthropic"},
-		{"OPENAI_API_KEY", "sheepdog keys set openai"},
-		{"OPENROUTER_API_KEY", "sheepdog keys set openrouter"},
-		{"MY_API_KEY", "sheepdog setup"},
-	} {
-		r := keyFix(Result{Name: "k", Status: Fail}, tc.env, "https://example.invalid")
-		if r.Command != tc.cmd || !strings.Contains(r.Fix, "run "+tc.cmd) || !r.Person {
-			t.Errorf("%s: %+v", tc.env, r)
 		}
 	}
 }

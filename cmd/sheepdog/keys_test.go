@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"net"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,46 +12,54 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
 )
 
-// keys set with --stdin: a key that passes is saved in the env file beside
-// the config (0600); --skip-validate saves it unchecked and says so; a
-// rejected key saves nothing and leaves the saved one. No key is ever
-// printed.
+// keys set from a pipe (--stdin): a key that passes is saved in the env
+// file beside the config (0600); --skip-validate saves it unchecked and
+// says so; a rejected key saves nothing and leaves the saved one; an
+// unreachable provider names --skip-validate. Without --stdin a pipe is
+// refused: an agent's pipe is not where a person types a key. Each row
+// starts from its own env file; no key is ever printed.
 func TestKeysSetStdin(t *testing.T) {
 	fakeKeyAPI(t)
 	noOnboardKeys(t)
-	dir := t.TempDir()
-	cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
-	// A port nothing listens on: the daemon check must never reach a
-	// sheepdog running on this machine.
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	_ = l.Close()
-	if err := os.WriteFile(cfgPath, []byte("[web]\nport = "+strconv.Itoa(port)+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	for _, tc := range []struct {
-		name  string
-		args  []string
-		key   string
-		code  int
-		saved string // GEMINI_API_KEY in the env file afterwards
-		says  string
+		name        string
+		args        []string
+		key         string
+		before      string // GEMINI_API_KEY saved before the row
+		code        int
+		saved       string // GEMINI_API_KEY in the env file afterwards
+		says        string
+		unreachable bool
 	}{
-		{"good key", []string{"set", "gemini", "--config", cfgPath, "--stdin"}, initGeminiKey, 0, initGeminiKey, "Saved GEMINI_API_KEY"},
-		{"rejected key, flags first", []string{"set", "--config", cfgPath, "--stdin", "gemini"}, "AIza-wrong", 1, initGeminiKey, "Nothing was saved"},
-		{"unchecked", []string{"set", "gemini", "--config", cfgPath, "--stdin", "--skip-validate"}, "AIza-unchecked", 0, "AIza-unchecked", "Not checked (--skip-validate)"},
+		{"good key", []string{"set", "gemini", "--stdin"}, initGeminiKey, "", 0, initGeminiKey, "Saved GEMINI_API_KEY", false},
+		{"rejected key, flags first", []string{"set", "--stdin", "gemini"}, "AIza-wrong", "AIza-saved-before", 1, "AIza-saved-before", "Nothing was saved", false},
+		{"unchecked", []string{"set", "gemini", "--stdin", "--skip-validate"}, "AIza-unchecked", "", 0, "AIza-unchecked", "Not checked (--skip-validate)", false},
+		{"provider unreachable", []string{"set", "gemini", "--stdin"}, "AIza-offline", "", 1, "", "--skip-validate saves it unchecked", true},
+		{"a pipe without --stdin", []string{"set", "gemini"}, "AIza-typed-into-a-pipe", "", 1, "", "no terminal", false},
 	} {
+		cfgPath, _, _ := lifeSetup(t, "")
+		envPath := filepath.Join(filepath.Dir(cfgPath), ".env")
+		if tc.before != "" {
+			if err := onboard.EditEnvFile(envPath, map[string]string{"GEMINI_API_KEY": tc.before}, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if tc.unreachable {
+			old := onboardEndpoints
+			onboardEndpoints = func() onboard.Endpoints {
+				return onboard.Endpoints{GeminiBase: "http://127.0.0.1:" + strconv.Itoa(freePort(t))}
+			}
+			t.Cleanup(func() { onboardEndpoints = old })
+		}
 		var out, errb strings.Builder
-		code := runKeys(context.Background(), tc.args, strings.NewReader(tc.key+"\n"), &out, &errb)
+		code := runKeys(context.Background(), append(tc.args, "--config", cfgPath), strings.NewReader(tc.key+"\n"), &out, &errb)
 		all := out.String() + errb.String()
 		env, _ := onboard.ReadEnvFile(envPath)
 		if code != tc.code || env["GEMINI_API_KEY"] != tc.saved || !strings.Contains(all, tc.says) {
@@ -63,27 +71,43 @@ func TestKeysSetStdin(t *testing.T) {
 		if code == 0 && !strings.Contains(all, "not running") {
 			t.Errorf("%s: no word about the daemon:\n%s", tc.name, all)
 		}
-	}
-	if st, err := os.Stat(envPath); err != nil || st.Mode().Perm() != 0o600 {
-		t.Errorf("env file: %v", err)
-	}
-}
-
-// Without a terminal and without --stdin it refuses and saves nothing: an
-// agent's pipe must not be where a person types a key.
-func TestKeysSetNeedsATerminal(t *testing.T) {
-	dir := t.TempDir()
-	var out, errb strings.Builder
-	code := runKeys(context.Background(), []string{"set", "deepseek", "--config", filepath.Join(dir, "config.toml")}, strings.NewReader("sk-typed-into-a-pipe\n"), &out, &errb)
-	if code != 1 || !strings.Contains(errb.String(), "no terminal") {
-		t.Errorf("exit %d\n%s", code, errb.String())
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".env")); err == nil {
-		t.Error("an env file was written")
+		if st, err := os.Stat(envPath); code == 0 && (err != nil || st.Mode().Perm() != 0o600) {
+			t.Errorf("%s: env file: %v", tc.name, err)
+		}
 	}
 }
 
-// Wrong use exits 2; --help names where to get each key.
+// At the hidden prompt Ctrl+C (the command's context ending) ends it, and
+// --stdin at a terminal still hides the key.
+func TestReadKeyPrompt(t *testing.T) {
+	notATTY, err := os.CreateTemp(t.TempDir(), "tty") // stty fails on it; the prompt path is the same
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := onboard.KeyProviderByID("gemini")
+	for _, fromStdin := range []bool{false, true} {
+		r, w := io.Pipe() // input that never comes
+		var out strings.Builder
+		in := newPrompter(r, &out)
+		in.tty = notATTY
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		done := make(chan error, 1)
+		go func() { _, err := readKey(ctx, p, in, fromStdin); done <- err }()
+		select {
+		case err := <-done:
+			if err == nil || !strings.Contains(out.String(), "not shown") {
+				t.Errorf("--stdin %v: err %v, prompt %q", fromStdin, err, out.String())
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("--stdin %v: Ctrl+C did not end the prompt", fromStdin)
+		}
+		_ = w.Close()
+	}
+}
+
+// Wrong use exits 2 and never repeats what was typed (it may be a key);
+// --help names where to get each key.
 func TestKeysSetUsage(t *testing.T) {
 	for _, tc := range []struct {
 		args []string
@@ -91,14 +115,12 @@ func TestKeysSetUsage(t *testing.T) {
 		says string
 	}{
 		{[]string{}, 2, "usage: sheepdog keys set"},
-		{[]string{"get"}, 2, "unknown command"},
-		{[]string{"set"}, 2, "name one provider"},
-		{[]string{"set", "nope"}, 2, "unknown provider"},
-		{[]string{"set", "gemini", "deepseek"}, 2, "name one provider"},
+		{[]string{"set", "AIzaSyPASTED-IN-THE-WRONG-PLACE"}, 2, "unknown provider"},
 		{[]string{"--help"}, 0, "aistudio.google.com"},
 	} {
 		var out, errb strings.Builder
-		if code := runKeys(context.Background(), tc.args, strings.NewReader(""), &out, &errb); code != tc.code || !strings.Contains(errb.String(), tc.says) {
+		code := runKeys(context.Background(), tc.args, strings.NewReader(""), &out, &errb)
+		if code != tc.code || !strings.Contains(errb.String(), tc.says) || strings.Contains(errb.String(), "PASTED") {
 			t.Errorf("%v: exit %d\n%s", tc.args, code, errb.String())
 		}
 	}

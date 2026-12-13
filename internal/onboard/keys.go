@@ -47,12 +47,3 @@ func KeysSetCommand(keyVar string) string {
 	}
 	return ""
 }
-
-// KeyProviderIDs is the list help and errors print.
-func KeyProviderIDs() string {
-	var ids []string
-	for _, p := range KeyProviders() {
-		ids = append(ids, p.ID)
-	}
-	return strings.Join(ids, ", ")
-}
