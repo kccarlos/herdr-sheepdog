@@ -824,7 +824,7 @@ func TestFactoryRetroScriptMatchesRealRecapWakeKey(t *testing.T) {
 // write block (gh without a token, no git push over ssh or https), agy workers
 // and coordinators do not.
 func TestAgyReadOnlyRolesLaunchWithGitHubWriteBlock(t *testing.T) {
-	block := []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR=/var/empty", "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_KEY_2=credential.helper", "GIT_CONFIG_VALUE_2="}
+	block := []string{"GH_TOKEN=sheepdog-reviewer-no-token", "GITHUB_TOKEN", "GH_CONFIG_DIR=/var/empty", "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_KEY_2=credential.helper", "GIT_CONFIG_VALUE_2="}
 	for _, tc := range []struct {
 		role      string
 		wantBlock bool

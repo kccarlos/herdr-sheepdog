@@ -2,6 +2,8 @@ package world
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -407,8 +409,18 @@ func TestAgyReviewerArgvBlocksPushInRealRepo(t *testing.T) {
 		}
 	}
 	sshURL := "ssh://fakehost" + bare
+	// An http pushurl to a local server that always asks for a login: the
+	// reviewer must not hand it credentials from any helper (marker stays absent).
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("WWW-Authenticate", `Basic realm="git"`)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(srv.Close)
+	marker := filepath.Join(dir, "helper-was-asked")
 	for _, args := range [][]string{{"commit", "-q", "--allow-empty", "-m", "a"}, {"remote", "add", "origin", sshURL}, {"push", "-q", "origin", "main"},
-		{"remote", "add", "pu", "https://example.invalid/acme/demo.git"}, {"remote", "set-url", "--push", "pu", sshURL}} {
+		{"remote", "add", "pu", "https://example.invalid/acme/demo.git"}, {"remote", "set-url", "--push", "pu", sshURL},
+		{"remote", "add", "hp", bare}, {"remote", "set-url", "--push", "hp", srv.URL + "/acme/demo.git"},
+		{"config", "credential.helper", "!f() { touch '" + marker + "'; echo username=u; echo password=p; }; f"}} {
 		if out, err := git(base, args...); err != nil {
 			t.Fatalf("setup git %q: %v\n%s", args, err, out)
 		}
@@ -424,6 +436,7 @@ func TestAgyReviewerArgvBlocksPushInRealRepo(t *testing.T) {
 	}{
 		{"reviewer ssh push by remote name", reviewer, []string{"push", "origin", "HEAD:refs/heads/r1"}, "r1", false, "reviewers cannot push"},
 		{"reviewer push through explicit ssh pushurl", reviewer, []string{"push", "pu", "HEAD:refs/heads/r2"}, "r2", false, "reviewers cannot push"},
+		{"reviewer push through explicit http pushurl gets no credentials", reviewer, []string{"push", "hp", "HEAD:refs/heads/r5"}, "r5", false, "terminal prompts disabled"},
 		{"reviewer https push by url", reviewer, []string{"push", "https://example.invalid/acme/demo.git", "HEAD:refs/heads/r3"}, "", false, "sheepdog-reviewer-no-push"},
 		{"reviewer ssh fetch still works", reviewer, []string{"fetch", "origin"}, "", true, ""},
 		{"reviewer local path push still works", reviewer, []string{"push", bare, "HEAD:refs/heads/r4"}, "r4", true, ""},
@@ -445,6 +458,9 @@ func TestAgyReviewerArgvBlocksPushInRealRepo(t *testing.T) {
 				t.Errorf("remote ref %s exists = %v, want %v\n%s", tc.ref, refErr == nil, tc.wantOK, out)
 			}
 		})
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Errorf("a credential helper ran for the reviewer's http push")
 	}
 }
 

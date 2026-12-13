@@ -34,7 +34,8 @@ func AgyArgv(model, session, prompt string) []string {
 }
 
 // agyNoGitHubWrites is the env(1) part that keeps a read-only agy run from
-// writing to GitHub: gh has no token, git refuses to push over ssh (the
+// writing to GitHub: gh gets a token that cannot work (an env token wins over
+// a keychain login, which an empty GH_CONFIG_DIR alone does not hide), git refuses to push over ssh (the
 // wrapper refuses git-receive-pack, whatever the URL or pushurl) and rewrites
 // https pushes to a scheme that cannot work; an explicit https pushurl gets
 // no credentials (helpers cleared, gh's own helper too, no prompt).
@@ -42,8 +43,8 @@ func AgyArgv(model, session, prompt string) []string {
 // bare repo pass under review. A shell can undo it on purpose; it stops
 // accidental and prompt-ignoring pushes, the prompt and clean-worktree check stay.
 var agyNoGitHubWrites = []string{
-	"-u", "GH_TOKEN", "-u", "GITHUB_TOKEN", "-u", "GH_ENTERPRISE_TOKEN", "-u", "GITHUB_ENTERPRISE_TOKEN",
-	"GH_CONFIG_DIR=/var/empty", "GIT_TERMINAL_PROMPT=0", "GIT_SSH_VARIANT=ssh",
+	"-u", "GITHUB_TOKEN", "-u", "GH_ENTERPRISE_TOKEN", "-u", "GITHUB_ENTERPRISE_TOKEN",
+	"GH_TOKEN=sheepdog-reviewer-no-token", "GH_CONFIG_DIR=/var/empty", "GIT_TERMINAL_PROMPT=0", "GIT_SSH_VARIANT=ssh",
 	`GIT_SSH_COMMAND=f() { case "$*" in *git-receive-pack*) echo "sheepdog: reviewers cannot push" >&2; exit 1;; esac; exec ssh "$@"; }; f`,
 	"GIT_CONFIG_COUNT=3",
 	"GIT_CONFIG_KEY_0=url.sheepdog-reviewer-no-push://.pushInsteadOf", "GIT_CONFIG_VALUE_0=https://",

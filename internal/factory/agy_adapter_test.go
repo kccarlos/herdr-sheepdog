@@ -219,14 +219,12 @@ func (r *agyRig) edit(fn func(*flow.State)) {
 
 func assertAgyFreshArgv(t *testing.T, role, model string, p hc.RunParams, wantPromptParts ...string) {
 	t.Helper()
-	wantHead := []string{"env", "-u", "GEMINI_API_KEY", "agy", "--model", model, "--dangerously-skip-permissions"}
-	if role == "reviewer" || role == "retro" { // read-only runs carry the GitHub write block
-		wantHead = world.AgyReviewerArgv(model)
+	wantTail := []string{"agy", "--model", model, "--dangerously-skip-permissions"}
+	at := agyAfterEnv(t, role, p.Argv)
+	if len(p.Argv) != at+len(wantTail)+1 || !slices.Equal(p.Argv[at:at+len(wantTail)], wantTail) {
+		t.Fatalf("%s argv = %q, want env ... %q followed by -i=<prompt>", role, p.Argv, wantTail)
 	}
-	if len(p.Argv) != len(wantHead)+1 || !slices.Equal(p.Argv[:len(wantHead)], wantHead) {
-		t.Fatalf("%s argv = %q, want %q followed by -i=<prompt>", role, p.Argv, wantHead)
-	}
-	promptArg := p.Argv[len(wantHead)]
+	promptArg := p.Argv[len(p.Argv)-1]
 	prompt, ok := strings.CutPrefix(promptArg, "-i=")
 	if !ok || strings.TrimSpace(prompt) == "" {
 		t.Fatalf("%s last argv element = %q, want non-empty -i=<prompt>", role, promptArg)
@@ -237,6 +235,34 @@ func assertAgyFreshArgv(t *testing.T, role, model string, p hc.RunParams, wantPr
 		}
 	}
 	assertNoGeminiAPIKey(t, role, p)
+}
+
+// agyAfterEnv checks argv starts with the literal "env -u GEMINI_API_KEY",
+// followed only by env(1) entries ("-u NAME" or "K=V"), and returns the index
+// of the agy executable. Read-only roles (reviewer, retro) must carry extra
+// entries (the GitHub write block, checked in detail by
+// TestAgyReadOnlyRolesLaunchWithGitHubWriteBlock); other roles none.
+func agyAfterEnv(t *testing.T, role string, argv []string) int {
+	t.Helper()
+	if len(argv) < 4 || !slices.Equal(argv[:3], []string{"env", "-u", "GEMINI_API_KEY"}) {
+		t.Fatalf("%s argv = %q, want env -u GEMINI_API_KEY ...", role, argv)
+	}
+	i := 3
+	for i < len(argv) && argv[i] != "agy" {
+		if argv[i] == "-u" {
+			i++
+		} else if !strings.Contains(argv[i], "=") || strings.HasPrefix(argv[i], "-") {
+			t.Fatalf("%s argv[%d] = %q before agy is not an env entry: %q", role, i, argv[i], argv)
+		}
+		i++
+	}
+	if i >= len(argv) {
+		t.Fatalf("%s argv = %q has no agy", role, argv)
+	}
+	if readOnly := role == "reviewer" || role == "retro"; readOnly != (i > 3) {
+		t.Fatalf("%s argv = %q: extra env entries = %v, want %v", role, argv, i > 3, readOnly)
+	}
+	return i
 }
 
 func assertNoGeminiAPIKey(t *testing.T, role string, p hc.RunParams) {
