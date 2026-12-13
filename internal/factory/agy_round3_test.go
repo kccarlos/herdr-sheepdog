@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory/world"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc/hctest"
 )
@@ -20,6 +21,9 @@ import (
 func assertAgySkipPermArgv(t *testing.T, role, model string, p hc.RunParams, wantPromptParts ...string) {
 	t.Helper()
 	wantPrefix := []string{"env", "-u", "GEMINI_API_KEY", "agy"}
+	if role == "reviewer" { // read-only runs carry the GitHub write block
+		wantPrefix = world.AgyReviewerArgv(model)[:len(world.AgyReviewerArgv(model))-3]
+	}
 	if len(p.Argv) < len(wantPrefix)+3 || !slices.Equal(p.Argv[:len(wantPrefix)], wantPrefix) {
 		t.Fatalf("%s argv = %q, want prefix %q", role, p.Argv, wantPrefix)
 	}
