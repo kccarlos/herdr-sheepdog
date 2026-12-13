@@ -12,6 +12,7 @@ import glob
 import html.parser
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -20,6 +21,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves the script's directory out
+import md  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SITE = os.path.join(ROOT, "site")
@@ -115,16 +119,93 @@ def json_ld(tag, description):
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}, indent=1)
 
 
-def page(lang, name, path, context, preview):
+def page(lang, name, path, context, preview, extra=None):
     root = "./" + "../" * path.count("/")
     values = dict(context, lang=lang, root=root, canonical=BASE_URL + path, head_extra="")
     values.update(resolve(strings(lang), values))
+    values.update(extra(root, values) if extra else {})
+    content = values.pop("content", "")  # docs HTML goes in last, so its text is never a template
     values["prompt_mail"] = urllib.parse.quote(html.unescape(values.get("prompt", "")))
     values["robots"] = '<meta name="robots" content="noindex">' if preview else ""
     if name == "home":
         values["head_extra"] = json_ld(context["tag"], values["description"])
-    values["body"] = sub(read(os.path.join(SITE, "templates", name + ".html")), values, name)
-    return sub(read(os.path.join(SITE, "templates", "layout.html")), values, "layout")
+    values["body"] = sub(read(os.path.join(SITE, "templates", name + ".html")), dict(values, content="\x00"), name)
+    return sub(read(os.path.join(SITE, "templates", "layout.html")), values, "layout").replace("\x00", content)
+
+
+def git_show(tag, path):
+    return subprocess.run(["git", "-C", ROOT, "show", "%s:%s" % (tag, path)], capture_output=True, check=True).stdout
+
+
+def docs_list(tag):
+    """The docs pages at the tag, in the order docs/README.md lists them."""
+    index = git_show(tag, "docs/README.md").decode()
+    names = [m for m in re.findall(r"\]\(([\w-]+)\.md\)", index)]
+    return ["README"] + list(dict.fromkeys(names))
+
+
+def doc_path(name):
+    return {"README": "docs/", "privacy": "privacy/"}.get(name, "docs/%s/" % name)
+
+
+def doc_page(tag, name, src, images):
+    """extra() for page(): renders docs/<name>.md with links rewritten for where the page lives."""
+    def extra(root, values):
+        def link(url):
+            if re.match(r"[a-z]+:|#", url):
+                return url
+            path, _, frag = url.partition("#")
+            target = posixpath.normpath(posixpath.join("docs", path))
+            frag = "#" + frag if frag else ""
+            m = re.fullmatch(r"docs/([\w-]+)\.md", target)
+            if m and m.group(1) in values["doc_names"]:
+                return root + doc_path(m.group(1)) + frag
+            kind = "blob" if posixpath.splitext(target)[1] else "tree"
+            return "https://github.com/%s/%s/%s/%s%s" % (REPO, kind, tag, target, frag)
+
+        def image(url):
+            if re.match(r"[a-z]+:", url):
+                return url
+            images.add(posixpath.normpath(posixpath.join("docs", url)))
+            return root + "static/docs/" + posixpath.normpath(posixpath.join("docs", url))
+        content, _ = md.render(src, link, image)
+        h1 = re.search(r"<h1[^>]*>(.*?)</h1>", content, re.S)
+        title = re.sub(r"<[^>]+>", "", h1.group(1)) if h1 else name
+        lead = re.search(r"<p>(.*?)</p>", content, re.S)
+        return {"content": content, "page_title": title, "title": "%s · sheepdog docs" % title,
+                "description": html.escape(re.sub(r"<[^>]+>|\s+", " ", lead.group(1) if lead else title).strip()[:158], quote=True),
+                "md_href": root + ("docs/README.md" if name == "README" else "docs/%s.md" % name),
+                "edit_href": "https://github.com/%s/edit/main/docs/%s.md" % (REPO, name),
+                "toc": "".join('<li><a href="#%s">%s</a></li>' % h for h in re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', content)),
+                "nav_items": "".join('<li><a href="%s%s"%s>%s</a></li>' % (root, doc_path(n), ' aria-current="page"' if n == name else "", values["doc_titles"][n])
+                                     for n in values["doc_names"])}
+    return extra
+
+
+def build_docs(out, tag, context, preview):
+    """/docs/ from the release tag: one page per doc listed in docs/README.md, a .md twin of
+    each, the images they use, and /llms.txt. Returns the page paths for the sitemap."""
+    names, images, paths = docs_list(tag), set(), []
+    sources = {n: git_show(tag, "docs/%s.md" % n).decode() for n in names}
+    titles = {n: html.escape(re.search(r"^# (.+)$", s, re.M).group(1).strip("*`")) for n, s in sources.items()}
+    ctx = dict(context, doc_names=names, doc_titles=titles)
+    for n in names:
+        path = doc_path(n)
+        try:
+            text = page("en", "docs", path, ctx, preview, doc_page(tag, n, sources[n], images))
+        except md.MarkdownError as e:
+            raise BuildError("docs/%s.md at %s: %s" % (n, tag, e))
+        write(os.path.join(out, path, "index.html"), text)
+        write(os.path.join(out, "docs", "%s.md" % n), sources[n])
+        paths.append(path)
+    for img in sorted(images):
+        dest = os.path.join(out, "static", "docs", img)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest, "wb") as f:
+            f.write(git_show(tag, img))
+    write(os.path.join(out, "llms.txt"), "# sheepdog\n\n> Manage your Herdr agents by voice. Docs for %s, as Markdown.\n\n## Docs\n\n%s"
+          % (tag, "".join("- [%s](%sdocs/%s.md)\n" % (html.unescape(titles[n]), BASE_URL, n) for n in names)))
+    return paths
 
 
 def build(out, tag, preview, fetch=None):
@@ -137,6 +218,7 @@ def build(out, tag, preview, fetch=None):
     paths = [""]
     for lang in LANGS:
         write(os.path.join(out, "index.html"), page(lang, "home", "", context, preview))
+    paths += build_docs(out, tag, context, preview)
     write(os.path.join(out, "sitemap.xml"), '<?xml version="1.0" encoding="UTF-8"?>\n'
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n%s</urlset>\n'
           % "".join("<url><loc>%s%s</loc></url>\n" % (BASE_URL, p) for p in paths))
@@ -186,8 +268,9 @@ def check(out, tag, fetch=None):
             errors.append("%s: <html> has no lang" % rel)
         if not p.title:
             errors.append("%s: empty <title>" % rel)
-        errors += ["%s: pins %s, but the site shows %s" % (rel, pin, tag)
-                   for pin in {a or b for a, b in PINS.findall(text)} if pin != tag]
+        if not rel.startswith(("docs", "privacy")):  # the docs quote other tags; the site's own lines must not
+            errors += ["%s: pins %s, but the docs are from %s" % (rel, pin, tag)
+                       for pin in {a or b for a, b in PINS.findall(text)} if pin != tag]
         if "{{" in text:
             errors.append("%s: a {{ was left in the output" % rel)
         if len(text.encode()) >= MAX_PAGE_BYTES:

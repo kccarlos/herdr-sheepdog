@@ -46,6 +46,41 @@ class InstallTest(unittest.TestCase):
         self.assertNotIn("/main/", html)
 
 
+class DocsTest(unittest.TestCase):
+    def test_links_are_rewritten_for_the_page(self):
+        values = {"doc_names": ["README", "quick-start", "privacy"], "doc_titles": {"README": "d", "quick-start": "q", "privacy": "p"}}
+        src = "# T\n\n" + " ".join("[x](%s)" % u for u in [
+            "quick-start.md#pair", "privacy.md", "README.md", "dev/architecture.md", "../CONFIG.md#web", "dev/", "#here", "https://a.dev/"])
+        src += "\n\n![shot](../assets/a.png)"
+        images = set()
+        html = build.doc_page("v0.1.37", "faq", src, images)("../../", values)["content"]
+        for want in ['href="../../docs/quick-start/#pair"', 'href="../../privacy/"', 'href="../../docs/"',
+                     'href="https://github.com/kccarlos/herdr-sheepdog/blob/v0.1.37/docs/dev/architecture.md"',
+                     'href="https://github.com/kccarlos/herdr-sheepdog/blob/v0.1.37/CONFIG.md#web"',
+                     'href="https://github.com/kccarlos/herdr-sheepdog/tree/v0.1.37/docs/dev"',
+                     'href="#here"', 'href="https://a.dev/"', 'src="../../static/docs/assets/a.png"']:
+            self.assertIn(want, html)
+        self.assertEqual(images, {"assets/a.png"})
+
+    def test_docs_are_built_from_the_tag(self):
+        out = tempfile.mkdtemp()
+        with AT_FLOOR:
+            build.build(out, "v0.1.36", False)
+        page = build.read(os.path.join(out, "docs", "quick-start", "index.html"))
+        self.assertIn("<title>", page)
+        self.assertIn('aria-current="page"', page)
+        self.assertIn("You are reading v0.1.36", page)
+        self.assertTrue(os.path.exists(os.path.join(out, "privacy", "index.html")))
+        twin = build.read(os.path.join(out, "docs", "quick-start.md"))
+        self.assertEqual(twin, build.git_show("v0.1.36", "docs/quick-start.md").decode())
+        self.assertIn("%sdocs/quick-start.md" % build.BASE_URL, build.read(os.path.join(out, "llms.txt")))
+        self.assertIn("%sdocs/quick-start/" % build.BASE_URL, build.read(os.path.join(out, "sitemap.xml")))
+
+    def test_a_broken_anchor_in_the_docs_fails(self):
+        with self.assertRaisesRegex(build.BuildError, "no #nowhere"):
+            CheckTest().site({"docs/a/index.html": '<html lang="en"><title>a</title><a href="../../b/#nowhere">x</a>'})
+
+
 class FloorTest(unittest.TestCase):
     def test_versions_compare_as_numbers(self):
         self.assertLess(build.version("v0.1.9"), build.version("v0.1.36"))

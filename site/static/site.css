@@ -187,6 +187,31 @@ code{font-family:var(--mono);font-size:.92em}
 .ready .demo-f .n{animation:rise .2s var(--ease) calc(var(--i)*120ms) both paused}
 .ready .demo-f .ring{animation:ring 1.2s var(--ease) 1s both paused}
 .ready .demo-f .ask-card{animation:rise .2s var(--ease) .9s both paused}
+/* docs */
+.docs{display:grid;grid-template-columns:220px minmax(0,1fr) 200px;gap:40px;padding-top:32px;padding-bottom:64px;align-items:start}
+.dnav,.toc{position:sticky;top:16px;display:flex;flex-direction:column;gap:10px}
+.dnav ul,.toc ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.dnav a{display:block;padding:6px 10px;border-radius:8px;color:var(--fg);text-decoration:none;font-size:14.5px}
+.dnav a[aria-current]{background:var(--code);font-weight:500}
+.toc a{color:var(--muted);text-decoration:none;font-size:14px;line-height:1.9}
+.toc .sm a{color:var(--ptext)}
+.toc .sm{border-top:1px solid var(--line);padding-top:12px;margin-top:6px}
+.prose{min-width:0;max-width:760px;font-size:16.5px;line-height:1.65;overflow-wrap:break-word}
+.prose a{overflow-wrap:anywhere}
+.prose h1{font:600 44px/1.1 var(--head);margin:8px 0 18px;text-wrap:balance}
+.prose h2{font-size:24px;line-height:1.3;margin:40px 0 12px}
+.prose h3{font-size:18px;margin:28px 0 8px}
+.prose p,.prose ul,.prose ol,.prose pre,.prose table{margin:0 0 16px}
+.prose li{margin:4px 0}
+.prose :not(pre)>code{background:var(--code);padding:1px 5px;border-radius:5px}
+.prose pre{background:var(--term);color:var(--termfg);border-radius:12px;padding:14px 16px;font-size:13.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose table{border-collapse:collapse;display:block;overflow-x:auto;font-size:14.5px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{font-size:13px;color:var(--muted)}
+.prose td code{overflow-wrap:anywhere}
+.prose img{max-width:100%;height:auto}
+.prose [id]{scroll-margin-top:16px}
+.crumb a{color:var(--ptext)}
 /* how it works */
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding-top:72px;padding-bottom:80px}
 .steps p{margin-top:10px}
@@ -211,5 +236,7 @@ code{font-family:var(--mono);font-size:.92em}
   .igrid,.hgrid{grid-template-columns:1fr}.phone{display:block}.prompt{font-size:13px}
   .ways{grid-template-columns:1fr;gap:12px}.pic,.graph{display:none}
   .fac{grid-template-columns:1fr;gap:24px}.ways-sec,.fac{padding-top:44px}
+  .docs{grid-template-columns:minmax(0,1fr);gap:20px;padding-top:12px}.dnav,.toc{position:static}.toc{order:2}
+  .dnav ul{flex-direction:row;flex-wrap:wrap}.prose h1{font-size:32px}
   .steps{grid-template-columns:1fr;gap:12px;padding-top:44px;padding-bottom:44px}
 }
