@@ -107,6 +107,7 @@ func TestKeysSetUsage(t *testing.T) {
 // With a daemon running under the login service, keys set restarts it so
 // it uses the key, through the service; --no-restart only says how.
 func TestKeysSetRestartsTheDaemon(t *testing.T) {
+	unsetEnv(t, "GEMINI_API_KEY") // the restart loads the saved key into this process
 	cfgPath, dataDir, _ := lifeSetup(t, "")
 	home, _ := fakeService(t)
 	origExe := osExecutable
