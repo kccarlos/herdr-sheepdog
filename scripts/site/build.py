@@ -9,12 +9,16 @@ prompt and docs the site shows. A deploy refuses a tag older than DEPLOY_FLOOR;
 is never deployed. Strings live in site/lang/<lang>/*.json and may use {{tag}}."""
 import argparse
 import glob
+import html.parser
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SITE = os.path.join(ROOT, "site")
@@ -25,6 +29,8 @@ BASE_URL = "https://kccarlos.github.io/herdr-sheepdog/"
 # doctor --json and setup --non-interactive. The next release redeploys the site.
 DEPLOY_FLOOR = "v0.1.36"
 LANGS = ["en"]  # en is served at the root; zh-Hans comes later
+MAX_PAGE_BYTES = 100_000
+HEX = re.compile(r"#[0-9A-Fa-f]{3,8}\b")
 
 
 class BuildError(Exception):
@@ -82,25 +88,130 @@ def strings(lang):
     return merged
 
 
-def page(lang, name, root, context, preview):
-    values = dict(context, lang=lang, root=root)
+def guide_url(tag):
+    return "https://raw.githubusercontent.com/%s/%s/docs/agent-setup.md" % (REPO, tag)
+
+
+def json_ld(tag, description):
+    return '<script type="application/ld+json">%s</script>' % json.dumps({
+        "@context": "https://schema.org", "@type": "SoftwareApplication", "name": "sheepdog",
+        "applicationCategory": "DeveloperApplication", "operatingSystem": "macOS on Apple silicon, Linux",
+        "softwareVersion": tag.lstrip("v"), "url": BASE_URL, "description": description,
+        "downloadUrl": "https://github.com/%s/releases/tag/%s" % (REPO, tag),
+        "license": "https://opensource.org/licenses/MIT",
+        "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}, indent=1)
+
+
+def page(lang, name, path, context, preview):
+    root = "./" + "../" * path.count("/")
+    values = dict(context, lang=lang, root=root, canonical=BASE_URL + path, head_extra="")
     values.update(resolve(strings(lang), values))
     values["robots"] = '<meta name="robots" content="noindex">' if preview else ""
+    if name == "home":
+        values["head_extra"] = json_ld(context["tag"], values["description"])
     values["body"] = sub(read(os.path.join(SITE, "templates", name + ".html")), values, name)
     return sub(read(os.path.join(SITE, "templates", "layout.html")), values, "layout")
 
 
-def build(out, tag, preview):
+def build(out, tag, preview, fetch=None):
     check_floor(tag, preview)
-    context = {"tag": tag, "repo_url": "https://github.com/" + REPO,
+    context = {"tag": tag, "base_url": BASE_URL, "repo_url": "https://github.com/" + REPO,
                "tree_url": "https://github.com/%s/blob/%s/" % (REPO, tag)}
     if os.path.isdir(out):
         shutil.rmtree(out)
     shutil.copytree(os.path.join(SITE, "static"), os.path.join(out, "static"))
+    paths = [""]
     for lang in LANGS:
-        write(os.path.join(out, "index.html"), page(lang, "home", "./", context, preview))
+        write(os.path.join(out, "index.html"), page(lang, "home", "", context, preview))
+    write(os.path.join(out, "sitemap.xml"), '<?xml version="1.0" encoding="UTF-8"?>\n'
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n%s</urlset>\n'
+          % "".join("<url><loc>%s%s</loc></url>\n" % (BASE_URL, p) for p in paths))
+    write(os.path.join(out, "robots.txt"), "User-agent: *\n%s\nSitemap: %ssitemap.xml\n"
+          % ("Disallow: /" if preview else "Allow: /", BASE_URL))
     if preview:
         write(os.path.join(out, "PREVIEW"), "Built with --preview from %s: do not deploy.\n" % tag)
+    check(out, tag, fetch)
+
+
+class Parse(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids, self.links, self.errors, self.lang, self.title, self.in_title = set(), [], [], "", "", False
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if "id" in a:
+            self.ids.add(a["id"])
+        if tag == "html":
+            self.lang = a.get("lang") or ""
+        self.in_title = tag == "title"
+        if tag == "img" and "alt" not in a:
+            self.errors.append("<img src=%s> has no alt" % a.get("src"))
+        if HEX.search(a.get("style") or ""):
+            self.errors.append("raw hex %s in a style; use a token" % HEX.search(a["style"]).group())
+        self.links += [a[key] for key in ("href", "src", "srcset") if a.get(key)]
+
+    def handle_endtag(self, tag):
+        self.in_title = False
+
+    def handle_data(self, data):
+        if self.in_title:
+            self.title += data.strip()
+
+
+def check(out, tag, fetch=None):
+    """Fails the build on a broken link or anchor, a missing alt, lang or title, a {{ left over,
+    a page of 100 KB or more, raw hex outside the CSS token blocks, or a guide URL that does not answer."""
+    errors, pages = [], {}
+    for path in glob.glob(os.path.join(out, "**", "*.html"), recursive=True):
+        text, rel = read(path), os.path.relpath(path, out)
+        p = pages[os.path.normpath(path)] = Parse()
+        p.feed(text)
+        errors += ["%s: %s" % (rel, e) for e in p.errors]
+        if not p.lang:
+            errors.append("%s: <html> has no lang" % rel)
+        if not p.title:
+            errors.append("%s: empty <title>" % rel)
+        if "{{" in text:
+            errors.append("%s: a {{ was left in the output" % rel)
+        if len(text.encode()) >= MAX_PAGE_BYTES:
+            errors.append("%s: %d KB, the limit is 100 KB" % (rel, len(text.encode()) // 1000))
+    for path, p in pages.items():
+        for link in p.links:
+            if re.match(r"[a-z]+:", link):
+                continue
+            target, _, frag = link.partition("#")
+            dest = os.path.normpath(os.path.join(os.path.dirname(path), target)) if target else path
+            if os.path.isdir(dest):
+                dest = os.path.join(dest, "index.html")
+            if not os.path.exists(dest):
+                errors.append("%s: no page %s" % (os.path.relpath(path, out), link))
+            elif frag and dest in pages and frag not in pages[dest].ids:
+                errors.append("%s: no #%s in %s" % (os.path.relpath(path, out), frag, target or "this page"))
+    for path in glob.glob(os.path.join(out, "static", "*.css")):
+        values = re.findall(r":([^;{}]*)", re.sub(r":root\{[^}]*\}", "", read(path)))  # not selectors like #how
+        errors += ["%s: raw hex %s outside the token blocks" % (os.path.basename(path), h)
+                   for v in values for h in HEX.findall(v)]
+    if fetch:
+        status = fetch(guide_url(tag))
+        if status != 200:
+            errors.append("%s answers %s" % (guide_url(tag), status))
+    if errors:
+        raise BuildError("\n  ".join(["%d problem(s):" % len(errors)] + errors))
+
+
+def head_status(url, tries=3):
+    """The HTTP status of url, or a description when it never answers (three tries)."""
+    for attempt in range(tries):
+        try:
+            return urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=15).status
+        except urllib.error.HTTPError as e:
+            return e.code
+        except OSError as e:  # URLError, timeouts, DNS and connection errors
+            reason = getattr(e, "reason", e)
+            if attempt < tries - 1:
+                time.sleep(2 * (attempt + 1))
+    return "nothing after %d tries (%s)" % (tries, reason)
 
 
 def main():
@@ -108,10 +219,11 @@ def main():
     ap.add_argument("--out", default=os.path.join(ROOT, "_site"))
     ap.add_argument("--tag", help="release tag to build (default: the newest v* tag)")
     ap.add_argument("--preview", action="store_true", help="skip the deploy floor; never deploy")
+    ap.add_argument("--offline", action="store_true", help="skip the check that the guide URL answers")
     args = ap.parse_args()
     try:
         tag = args.tag or latest_tag()
-        build(args.out, tag, args.preview)
+        build(args.out, tag, args.preview, None if args.offline else head_status)
     except BuildError as e:
         sys.exit("site build failed: %s" % e)
     print("built %s from %s%s" % (args.out, tag, " (preview)" if args.preview else ""))

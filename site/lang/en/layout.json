@@ -9,5 +9,6 @@
   "footer_license": "Open source (MIT)",
   "footer_releases": "Releases",
   "footer_privacy": "Privacy",
-  "footer_showing": "Showing {{tag}}"
+  "footer_showing": "Showing {{tag}}",
+  "og_alt": "The sheepdog face and the tagline: Manage your Herdr agents by voice."
 }
