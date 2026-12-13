@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -271,6 +272,84 @@ func TestDoctorNamesTheCause(t *testing.T) {
 	}
 	if s := out.String(); strings.Contains(s, "put a valid key in") || strings.Contains(s, "AIza-wrong") {
 		t.Errorf("hand-edit fix or the key printed:\n%s", s)
+	}
+}
+
+// doctor --json gives an agent the same checks as fields: a rejected key
+// names the command that saves a new one and is marked for the person,
+// and the voice and orchestrator checks fail as caused by the key. A
+// config that does not load is still one JSON object.
+func TestDoctorJSON(t *testing.T) {
+	fakeKeyAPI(t)
+	noOnboardKeys(t)
+	unsetEnv(t, "GEMINI_API_KEY")
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	if err := os.WriteFile(envPath, []byte("GEMINI_API_KEY=AIza-wrong\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := l.Addr().(*net.TCPAddr).Port
+	_ = l.Close()
+	good := filepath.Join(dir, "config.toml")
+	body := "[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = " + strconv.Itoa(port) + "\n"
+	if err := os.WriteFile(good, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(dir, "bad.toml")
+	if err := os.WriteFile(bad, []byte("[web\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, cfg string
+		want      map[string]onboard.JSONCheck // the fields checked
+		checks    int                          // 0: any number
+	}{
+		{"rejected key", good, map[string]onboard.JSONCheck{
+			"config":       {Status: "ok"},
+			"gemini key":   {Status: "fail", Command: "sheepdog setup", Person: true},
+			"voice":        {Status: "fail", CausedBy: "gemini key"},
+			"orchestrator": {Status: "fail", CausedBy: "gemini key"},
+		}, 0},
+		{"config does not load", bad, map[string]onboard.JSONCheck{"config": {Status: "fail"}}, 1},
+	} {
+		var out, errOut bytes.Buffer
+		if code := runDoctor(context.Background(), []string{"--json", "--config", tc.cfg, "--env-file", envPath}, &out, &errOut); code != 1 {
+			t.Errorf("%s: code = %d", tc.name, code)
+		}
+		var raw struct {
+			OK     bool             `json:"ok"`
+			Checks []map[string]any `json:"checks"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &raw); err != nil {
+			t.Fatalf("%s: not one JSON object: %v\n%s", tc.name, err, out.String())
+		}
+		if raw.OK || (tc.checks > 0 && len(raw.Checks) != tc.checks) {
+			t.Errorf("%s: ok %v with %d checks", tc.name, raw.OK, len(raw.Checks))
+		}
+		// Every line carries every field, so an agent never guesses.
+		for _, c := range raw.Checks {
+			for _, f := range []string{"name", "status", "detail", "fix", "command", "person", "caused_by"} {
+				if _, ok := c[f]; !ok {
+					t.Errorf("%s: check %v lacks %q", tc.name, c["name"], f)
+				}
+			}
+		}
+		var rep onboard.JSONReport
+		_ = json.Unmarshal(out.Bytes(), &rep)
+		got := map[string]onboard.JSONCheck{}
+		for _, c := range rep.Checks {
+			got[c.Name] = c
+		}
+		for name, w := range tc.want {
+			c := got[name]
+			if c.Status != w.Status || c.Command != w.Command || c.Person != w.Person || c.CausedBy != w.CausedBy {
+				t.Errorf("%s: %s = %+v, want %+v", tc.name, name, c, w)
+			}
+		}
+		if strings.Contains(out.String(), "AIza-wrong") {
+			t.Errorf("%s: the key was printed", tc.name)
+		}
 	}
 }
 

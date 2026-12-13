@@ -61,6 +61,12 @@ type Result struct {
 	Status Status
 	Detail string
 	Fix    string
+	// Command, when set, is the one command that applies the fix (run by
+	// the person when Person is set: it asks for a key or a choice).
+	Command string
+	// Person marks a fix only the person can do: type a key, sign in,
+	// start herdr where their agents live.
+	Person bool
 	// CausedBy names the failed check that explains this one: fixing that
 	// one fixes this one too.
 	CausedBy string
@@ -82,6 +88,7 @@ func (r Result) Line() string {
 // keyFix is the fix of a missing or rejected key: where to get one and
 // the command that checks and saves it, never a hand edit of the file.
 func keyFix(r Result, keyVar, consoleURL string) Result {
+	r.Command, r.Person = "sheepdog setup", true
 	r.Fix = fmt.Sprintf("get a key at %s, then run sheepdog setup: it checks the key and saves it as %s", consoleURL, keyVar)
 	return r
 }
@@ -455,7 +462,7 @@ func checkHC(socket string) Result {
 	if socketAnswers(socket) {
 		return Result{Name: name, Status: OK, Detail: "socket " + socket + " answers"}
 	}
-	return Result{Name: name, Status: Fail, Detail: "herdr-core's socket " + socket + " does not answer", Fix: "start herdr-core (hc server start), or set herdr.hc_socket / SHEEPDOG_HC_SOCKET to its socket"}
+	return Result{Name: name, Status: Fail, Detail: "herdr-core's socket " + socket + " does not answer", Fix: "start herdr-core (hc server start), or set herdr.hc_socket / SHEEPDOG_HC_SOCKET to its socket", Person: true}
 }
 
 // checkOldHerdr reports whether herdr-tui's socket answers and its binary is
@@ -469,7 +476,7 @@ func checkOldHerdr(socket string) Result {
 		return Result{Name: name, Status: OK, Detail: "socket " + socket + " answers"}
 	}
 	if binErr != nil {
-		return Result{Name: name, Status: Fail, Detail: "no herdr-tui on PATH and no socket at " + socket, Fix: HerdrInstallHint}
+		return Result{Name: name, Status: Fail, Detail: "no herdr-tui on PATH and no socket at " + socket, Fix: HerdrInstallHint, Person: true}
 	}
 	return Result{Name: name, Status: Fail, Detail: "herdr-tui is installed but its socket " + socket + " does not answer", Fix: "start herdr-tui (or set herdr.socket / SHEEPDOG_HERDR_SOCKET to its socket)"}
 }
@@ -510,7 +517,7 @@ func CheckBind(w config.Web, remoteDevices int) Result {
 		if remoteDevices > 0 {
 			return Result{Name: name, Status: Warn,
 				Detail: fmt.Sprintf("bind %s: this machine only, so %d device(s) paired over the network cannot reach it (phone access is off)", w.Bind, remoteDevices),
-				Fix:    "run sheepdog setup and turn phone access on"}
+				Fix:    "run sheepdog setup and turn phone access on", Command: "sheepdog setup", Person: true}
 		}
 		return Result{Name: name, Status: OK, Detail: "bind " + w.Bind + ": this machine only (turn on phone access in sheepdog setup for the app)"}
 	}
@@ -542,6 +549,40 @@ func RemoteDevices(dataDir string) int {
 		}
 	}
 	return n
+}
+
+// JSONCheck is one check of `sheepdog doctor --json`: the same facts as
+// Line, as fields an agent reads without parsing text. Status is one of
+// ok, warn, fail, skip; Fix is empty for ok. Every field is always
+// present.
+type JSONCheck struct {
+	Name     string `json:"name"`
+	Status   string `json:"status"`
+	Detail   string `json:"detail"`
+	Fix      string `json:"fix"`
+	Command  string `json:"command"`
+	Person   bool   `json:"person"`
+	CausedBy string `json:"caused_by"`
+}
+
+// JSONReport is the whole of `sheepdog doctor --json`. OK is false when
+// any check failed, the same as the exit code.
+type JSONReport struct {
+	OK     bool        `json:"ok"`
+	Checks []JSONCheck `json:"checks"`
+}
+
+// Report turns results into the JSON report.
+func Report(rs []Result) JSONReport {
+	rep := JSONReport{OK: !Failed(rs), Checks: make([]JSONCheck, 0, len(rs))}
+	for _, r := range rs {
+		c := JSONCheck{Name: r.Name, Status: strings.ToLower(r.Status.String()), Detail: r.Detail, Command: r.Command, Person: r.Person, CausedBy: r.CausedBy}
+		if r.Status != OK {
+			c.Fix = r.Fix
+		}
+		rep.Checks = append(rep.Checks, c)
+	}
+	return rep
 }
 
 // CheckProjectRoots checks that the project folders can be listed. On
