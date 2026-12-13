@@ -34,8 +34,9 @@ restart) echo restart >>"$work/restart-ran"; [ -z "\${SHEEPDOG_FAKE_RESTART_FAIL
 esac
 EOF
 chmod 755 "$pkg/sheepdog"
-tar -C "$pkg" -czf "$rel/sheepdog_v9.9.9_linux_amd64.tar.gz" sheepdog
-tar -C "$pkg" -czf "$rel/sheepdog_v9.9.9_darwin_arm64.tar.gz" sheepdog
+for target in linux_amd64 linux_arm64 darwin_arm64; do
+	tar -C "$pkg" -czf "$rel/sheepdog_v9.9.9_$target.tar.gz" sheepdog
+done
 (cd "$rel" && for f in *.tar.gz; do sum "$f"; done >checksums.txt)
 
 cleanup_run() {
@@ -46,7 +47,7 @@ cleanup_run() {
 # A supported host is required for the end-to-end release cases. The
 # unsupported-platform cases use fake uname below and run everywhere.
 case "$(uname -s)_$(uname -m)" in
-Darwin_arm64 | Linux_x86_64 | Linux_amd64)
+Darwin_arm64 | Linux_x86_64 | Linux_amd64 | Linux_aarch64 | Linux_arm64)
 	# 1. Good release, checksum, install, PATH hint, and next step.
 	out=$(HOME=$home SHELL=/bin/zsh SHEEPDOG_INSTALL_DIR=$bin \
 		SHEEPDOG_RELEASE_URL="file://$rel" SHEEPDOG_NO_SETUP=1 \
@@ -111,8 +112,7 @@ Darwin_arm64 | Linux_x86_64 | Linux_amd64)
 
 	# 2. A bad checksum fails before anything is installed.
 	cleanup_run
-	printf 'x' >>"$rel/sheepdog_v9.9.9_linux_amd64.tar.gz"
-	printf 'x' >>"$rel/sheepdog_v9.9.9_darwin_arm64.tar.gz"
+	for f in "$rel"/*.tar.gz; do printf 'x' >>"$f"; done
 	HOME=$home SHEEPDOG_INSTALL_DIR=$bin SHEEPDOG_RELEASE_URL="file://$rel" \
 		SHEEPDOG_NO_SETUP=1 sh "$here/install.sh" >"$work/out" 2>&1 && rc=1 || rc=0
 	check "bad checksum fails" "$rc"
@@ -124,8 +124,9 @@ Darwin_arm64 | Linux_x86_64 | Linux_amd64)
 	# Restore good assets for the symlink and version cases.
 	rm -rf "$rel"
 	mkdir -p "$rel"
-	tar -C "$pkg" -czf "$rel/sheepdog_v9.9.9_linux_amd64.tar.gz" sheepdog
-	tar -C "$pkg" -czf "$rel/sheepdog_v9.9.9_darwin_arm64.tar.gz" sheepdog
+	for target in linux_amd64 linux_arm64 darwin_arm64; do
+		tar -C "$pkg" -czf "$rel/sheepdog_v9.9.9_$target.tar.gz" sheepdog
+	done
 	(cd "$rel" && for f in *.tar.gz; do sum "$f"; done >checksums.txt)
 
 	# 3. An existing symlink (the plugin's link) is left alone.
@@ -192,9 +193,8 @@ EOF
 	;;
 esac
 
-# 6. Unsupported platforms get one clear line before downloads. The fake
-# uname is first on PATH, so neither curl nor tar is needed.
-fake_uname() { # fake_uname <os> <arch> <name> <expected>
+# uname_dir <os> <arch> <name>: a directory whose uname reports os and arch.
+uname_dir() {
 	dir=$work/uname-$3
 	mkdir -p "$dir"
 	cat >"$dir/uname" <<EOF
@@ -206,6 +206,26 @@ case "\${1:-}" in
 esac
 EOF
 	chmod 755 "$dir/uname"
+}
+
+# 6. Linux on ARM installs the linux_arm64 build, on any host: the fake
+# uname says aarch64 and the release holds only that tarball.
+uname_dir Linux aarch64 linux-aarch64
+armrel=$work/armrel
+mkdir -p "$armrel"
+cp "$rel/sheepdog_v9.9.9_linux_arm64.tar.gz" "$armrel/"
+(cd "$armrel" && for f in *.tar.gz; do sum "$f"; done >checksums.txt)
+HOME=$home PATH="$dir:/usr/bin:/bin" SHEEPDOG_INSTALL_DIR=$work/armbin \
+	SHEEPDOG_RELEASE_URL="file://$armrel" SHEEPDOG_NO_SETUP=1 \
+	sh "$here/install.sh" >"$work/out" 2>&1 && rc=0 || rc=$?
+check "Linux aarch64 installs the linux_arm64 build" "$rc"
+if [ "$("$work/armbin/sheepdog" version 2>/dev/null)" = "sheepdog v9.9.9" ]; then rc=0; else rc=1; fi
+check "Linux aarch64 install runs" "$rc"
+
+# 7. Unsupported platforms get one clear line before downloads. The fake
+# uname is first on PATH, so neither curl nor tar is needed.
+fake_uname() { # fake_uname <os> <arch> <name> <expected>
+	uname_dir "$1" "$2" "$3"
 	HOME=$home PATH="$dir:/usr/bin:/bin" SHEEPDOG_INSTALL_DIR=$work/never \
 		sh "$here/install.sh" >"$work/out" 2>&1 && rc=1 || rc=0
 	check "$3 is rejected" "$rc"
@@ -214,7 +234,8 @@ EOF
 }
 
 fake_uname MINGW64_NT x86_64 windows "Windows is not supported."
-fake_uname Linux aarch64 linux-arm64 "No release build for Linux aarch64; build from source: https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/quick-start.md#other-ways-to-install"
+fake_uname Linux armv7l linux-arm32 "No release build for Linux armv7l; build from source: https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/quick-start.md#other-ways-to-install"
+fake_uname Darwin x86_64 intel-mac "No release build for Darwin x86_64; build from source: https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/quick-start.md#other-ways-to-install"
 [ ! -e "$work/never/sheepdog" ]
 rc=$?
 check "unsupported platforms install nothing" "$rc"
