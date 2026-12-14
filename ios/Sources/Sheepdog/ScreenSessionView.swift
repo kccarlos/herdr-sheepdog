@@ -26,7 +26,7 @@ struct ScreenSessionView: View {
             let insets = ScreenSizerDriver.PaneInsets(proxy.safeAreaInsets)
             // The touch surface (PR 7) carries the picture's VoiceOver label
             // and trait; the toolbar and handle sit above it and keep their touches.
-            ScreenDisplayHost(model: model, keyboardUp: $keyboardUp)
+            ScreenDisplayHost(model: model, keyboardUp: $keyboardUp, keyboardHeight: $keyboardHeight)
                 .accessibilityHidden(true)
                 .ignoresSafeArea()
                 .screenTouchInput(model.touch, computerName: macName)
@@ -45,15 +45,14 @@ struct ScreenSessionView: View {
             if keyboardHeight > 0 {
                 ScreenKeyBar(sender: model.keys) { showMoreKeys = true }
                     .padding(.bottom, max(0, keyboardHeight - safeBottom))
+                    // Placed by the measured height only, not lifted again by SwiftUI.
+                    .ignoresSafeArea(.keyboard)
             }
         }
+        // The whole page, not only the picture: an iPad window would otherwise
+        // shrink it to the keyboard's top and lift the key bar twice.
+        .ignoresSafeArea(.keyboard)
         .sheet(isPresented: $showMoreKeys) { ScreenMoreKeysSheet(sender: model.keys) }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
-            guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
-                  let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen else { return }
-            keyboardHeight = max(0, screen.bounds.maxY - frame.minY)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardHeight = 0 }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .onAppear {
@@ -173,6 +172,8 @@ private struct ScreenChipStyle: ButtonStyle {
 struct ScreenDisplayHost: UIViewRepresentable {
     let model: ScreenSessionModel
     @Binding var keyboardUp: Bool
+    /// How much of this view the keyboard covers, from its bottom edge.
+    @Binding var keyboardHeight: Double
 
     func makeUIView(context: Context) -> ScreenDisplayView {
         let view = ScreenDisplayView()
@@ -180,6 +181,7 @@ struct ScreenDisplayHost: UIViewRepresentable {
         view.layer.addSublayer(model.renderer.layer)
         view.metal = model.renderer.layer
         view.keys = model.keys
+        view.onKeyboard = { keyboardHeight = $0 }
         return view
     }
 
@@ -195,6 +197,8 @@ struct ScreenDisplayHost: UIViewRepresentable {
 final class ScreenDisplayView: UIView, UIKeyInput {
     var metal: CALayer?
     var keys: ScreenKeySender?
+    var onKeyboard: ((Double) -> Void)?
+    private var reported = 0.0
     // Text goes to the Mac as typed: no corrections on the way.
     var autocorrectionType = UITextAutocorrectionType.no
     var autocapitalizationType = UITextAutocapitalizationType.none
@@ -203,9 +207,37 @@ final class ScreenDisplayView: UIView, UIKeyInput {
     var smartDashesType = UITextSmartDashesType.no
     var smartInsertDeleteType = UITextSmartInsertDeleteType.no
 
+    /// Follows the keyboard's top, so a layout pass runs whenever the keyboard moves.
+    private let keyboardEdge = UIView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        keyboardEdge.isUserInteractionEnabled = false
+        keyboardEdge.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(keyboardEdge)
+        NSLayoutConstraint.activate([
+            keyboardEdge.topAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
+            keyboardEdge.bottomAnchor.constraint(equalTo: bottomAnchor),
+            keyboardEdge.leadingAnchor.constraint(equalTo: leadingAnchor),
+            keyboardEdge.widthAnchor.constraint(equalToConstant: 0),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         metal?.frame = bounds
+        // In this view's own space, so an iPad window that does not fill the
+        // screen measures it right. With no keyboard the guide is the safe area.
+        let covered = bounds.maxY - keyboardLayoutGuide.layoutFrame.minY
+        let height = covered > safeAreaInsets.bottom + 1 ? covered : 0
+        if height != reported {
+            reported = height
+            // Not inside a layout pass: SwiftUI state changes after it.
+            DispatchQueue.main.async { [weak self] in self?.onKeyboard?(height) }
+        }
     }
 
     override var canBecomeFirstResponder: Bool { true }

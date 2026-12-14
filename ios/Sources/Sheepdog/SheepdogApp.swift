@@ -81,14 +81,19 @@ struct SheepdogApp: App {
             } else if let host = ProcessInfo.processInfo.environment["SHEEPDOG_SCREEN_TEST_HOST"] {
                 // The opt-in real-Mac UI test (ScreenRealMacUITests).
                 let environment = ProcessInfo.processInfo.environment
-                ScreenConnectView(open: ScreenOpen(name: "Test Mac", hosts: [host], credential: ScreenCredential(
-                    account: environment["SHEEPDOG_SCREEN_TEST_ACCOUNT"] ?? "", password: environment["SHEEPDOG_SCREEN_TEST_PASSWORD"] ?? ""))) {}
+                ScreenTestLauncher(open: ScreenOpen(name: "Test Mac", hosts: [host], credential: ScreenCredential(
+                    account: environment["SHEEPDOG_SCREEN_TEST_ACCOUNT"] ?? "", password: environment["SHEEPDOG_SCREEN_TEST_PASSWORD"] ?? "")))
             } else {
                 MainSceneRoot { mainView }
             }
             #else
             MainSceneRoot { mainView }
             #endif
+        }
+
+        // iPad: a Mac's screen in a window of its own (Show screen).
+        WindowGroup("Mac screen", id: ScreenWindowScene.id, for: ScreenWindowRoute.self) { $route in
+            ScreenWindowScene(route: route)
         }
 
         // iPad: an agent in a window of its own (Open in New Window, or a

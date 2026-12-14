@@ -70,6 +70,7 @@ final class ScreenSessionModel {
     @ObservationIgnored private var drawn: DisplayID?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var suspended = false
+    @ObservationIgnored private var stopped = false
 
     /// `request`: the display the session was asked for at connect time, so
     /// the first layout pass does not ask for it again.
@@ -83,7 +84,8 @@ final class ScreenSessionModel {
         let marks = marks
         touch = ScreenTouchInput(sink: session.input, inputSent: { marks.inputSent() })
         viewport = touch.context.viewport
-        if let configuration = session.capabilities.displayConfiguration.value {
+        if let value = session.capabilities.displayConfiguration.value {
+            let configuration = ScreenLoggedDisplays(value)
             let sizer = makeSizer?(configuration) ?? ScreenSizerDriver(configuration: configuration, deviceScale: deviceScale)
             sizer.markApplied(request)
             self.sizer = sizer
@@ -158,7 +160,10 @@ final class ScreenSessionModel {
         }
     }
 
+    /// Done, or the iPad window closed; the second call does nothing.
     func stop() async {
+        guard !stopped else { return }
+        stopped = true
         tasks.forEach { $0.cancel() }
         touch.cancel()
         sizer?.stop()
@@ -184,6 +189,7 @@ final class ScreenSessionModel {
             drawn = first.id
             renderer.start(frames: session.frames(for: first.id), cursor: session.cursor())
         }
+        if display != first { ScreenSessionLog.write(ScreenSessionLog.shown(first)) }
         display = first
         touch.show(PointerTarget(display: first, layout: layout))
         viewport = touch.context.viewport

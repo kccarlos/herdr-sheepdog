@@ -29,6 +29,8 @@ struct ScreenConnectView: View {
                 (self.model, failed, status) = (nil, true, "Disconnected.")
                 onClose()
             }
+            // The iPad window closed under it (board 6, note 4).
+            .onDisappear { Task { await model.stop() } }
         } else {
             GeometryReader { proxy in
                 VStack(alignment: .leading, spacing: 16) {
@@ -44,6 +46,9 @@ struct ScreenConnectView: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(Color.black.ignoresSafeArea())
+                // The session page hides them too: the pane asked for at connect is the one it shows.
+                .statusBarHidden()
+                .persistentSystemOverlays(.hidden)
                 .task { await connect(proxy.size, ScreenSizerDriver.PaneInsets(proxy.safeAreaInsets)) }
             }
         }
@@ -62,6 +67,9 @@ struct ScreenConnectView: View {
             let session = try await ScreenConnector().connect(hosts: open.hosts, displays: request.map { [$0] } ?? [], prompts: prompts) { phase in
                 Task { @MainActor in status = Self.text(ScreenStep(phase)) }
             }
+            // Closed while connecting: end the session nobody will see.
+            guard !Task.isCancelled else { return await session.disconnect() }
+            ScreenSessionLog.write("screen connected")
             model = ScreenSessionModel(session: session, connectedWith: request, deviceScale: displayScale)
         } catch let error as ScreenConnectFailure {
             let page = error.failures.last.flatMap { ScreenFailurePage($0) }

@@ -1,6 +1,7 @@
 import AppleScreenSharing
 import ARDProtocol
 import Foundation
+import Observation
 import os
 import RemoteDesktopCore
 import RemoteDesktopTransport
@@ -183,6 +184,15 @@ extension ScreenFailurePage {
     }
 }
 
+#if DEBUG
+/// The screen log lines so far, for the opt-in real-Mac UI test to read.
+@MainActor @Observable
+final class ScreenLogTail {
+    static let shared = ScreenLogTail()
+    var lines: [String] = []
+}
+#endif
+
 /// One line per session in the app's log (design decision 14): mode, codec,
 /// display, failure case, phase timings and the probe's result, public.
 /// Never the account, the password, an address or screen content.
@@ -191,7 +201,7 @@ enum ScreenSessionLog {
 
     static func text(mode: SessionMode?, codec: String?, display: VirtualDisplayRequest?, failure: ConnectionFailure?,
                      phases: [(ConnectionPhase, Duration)], probe: String?) -> String {
-        let size = display.map { "\($0.pointSize.width)x\($0.pointSize.height)@\($0.scale)x" }
+        let size = display.map(size)
         let failed = failure.map { ScreenFailurePage($0)?.detail ?? ScreenFailurePage.caseName($0) }
         let timings = phases.map { phase, time in
             "\(phase)=\(time.components.seconds * 1000 + time.components.attoseconds / 1_000_000_000_000_000)ms"
@@ -200,7 +210,22 @@ enum ScreenSessionLog {
             + timings + ["probe=\(probe ?? "-")"]).joined(separator: " ")
     }
 
+    static func size(_ request: VirtualDisplayRequest) -> String {
+        "\(request.pointSize.width)x\(request.pointSize.height)@\(request.scale)x"
+    }
+
+    /// The display the Mac made, after a connect or a display change.
+    static func shown(_ display: RemoteDisplay) -> String {
+        let scale = max(display.scale, 1)
+        let points = VirtualDisplayRequest(pointSize: PixelSize(width: Int(Double(display.pixelSize.width) / scale),
+                                                                height: Int(Double(display.pixelSize.height) / scale)), scale: Int(scale))
+        return "screen display shown=\(size(points)) pixels=\(display.pixelSize.width)x\(display.pixelSize.height)"
+    }
+
     static func write(_ line: String) {
         logger.log("\(line, privacy: .public)")
+        #if DEBUG
+        Task { @MainActor in ScreenLogTail.shared.lines.append(line) }
+        #endif
     }
 }

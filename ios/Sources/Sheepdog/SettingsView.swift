@@ -33,6 +33,8 @@ struct SettingsView: View {
     @State private var pendingHerdr: HerdrBackendSwitch.Kind?
     @State private var herdrError: String?
     @State private var screenTick = 0
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -159,8 +161,12 @@ struct SettingsView: View {
                 model.screenRequest = nil
                 let computers = model.settings.computers
                 guard let computer = computers.computer(request.computerID) else { return }
-                screenOpen = ScreenOpen(name: computer.displayName, hosts: ScreenEntry.hosts(computer, inUse: computers.address(for: request.computerID)),
-                                        credential: request.credential)
+                let open = ScreenOpen(name: computer.displayName, hosts: ScreenEntry.hosts(computer, inUse: computers.address(for: request.computerID)),
+                                      credential: request.credential)
+                switch ScreenPlacement(supportsMultipleWindows: supportsMultipleWindows) {
+                case .window: openWindow(id: ScreenWindowScene.id, value: ScreenWindows.shared.hand(open, computerID: request.computerID))
+                case .cover: screenOpen = open
+                }
             }
             .sheet(item: $addingComputer) { sheet in
                 PairingFlowView(stage: sheet.stage)
