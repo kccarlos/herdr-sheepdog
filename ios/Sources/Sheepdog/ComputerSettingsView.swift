@@ -99,10 +99,7 @@ struct ComputerSettingsView: View {
         .navigationTitle(computer?.displayName ?? "Computer")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { name = computer?.localName ?? "" }
-        .task {
-            screenTick += 1
-            if await ScreenEntryShared.probe(model, id: id) { screenTick += 1 }
-        }
+        .task { if await ScreenEntryShared.probe(model, id: id) { screenTick += 1 } }
         .onDisappear(perform: saveName)
         .confirmationDialog("Remove \(computer?.displayName ?? "this computer")?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove", role: .destructive) {

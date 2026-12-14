@@ -7,15 +7,9 @@ public enum ScreenEntry {
     /// Apple's banner (a saved `.mac`, PR 1's update rule).
     public static func showsRow(_ computer: PairedComputer?) -> Bool { computer?.screenSharing?.result == .mac }
 
-    /// What a tap on "Show screen" opens.
-    public enum Start: Equatable, Sendable {
-        /// The first-time page (2 a), once per Mac.
-        case firstTime
-        /// Face ID over the computer page, then connect (2 c).
-        case unlock
-        /// The sign-in page (2 b).
-        case signIn
-    }
+    /// What a tap on "Show screen" opens: the first-time page (2 a, once per
+    /// Mac), Face ID then connect (2 c), or the sign-in page (2 b).
+    public enum Start: Equatable, Sendable { case firstTime, unlock, signIn }
 
     public static func start(introSeen: Bool, passwordSaved: Bool) -> Start {
         passwordSaved ? .unlock : introSeen ? .signIn : .firstTime
@@ -56,8 +50,8 @@ public struct ScreenIntroRecord {
 }
 
 /// The sign-in form (2 b, 14 a): Remember is on by default, and off and
-/// dimmed on a device with no passcode.
-public struct ScreenSignIn: Equatable, Sendable {
+/// dimmed on a device with no passcode. It never prints the account or password.
+public struct ScreenSignIn: Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     public var account: String
     public var password = ""
     public var remember: Bool
@@ -71,16 +65,17 @@ public struct ScreenSignIn: Equatable, Sendable {
         self.device = device
     }
 
+    public var description: String { "ScreenSignIn(redacted)" }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: [:]) }
+
     private var trimmedAccount: String { account.trimmingCharacters(in: .whitespaces) }
 
     public var canConnect: Bool { !trimmedAccount.isEmpty && !password.isEmpty }
 
-    public enum Outcome: Equatable, Sendable {
-        /// Connect with this account; it is saved when Remember was on.
-        case connect(ScreenCredential)
-        /// Saving failed: stay on the page and say why.
-        case notSaved(String)
-    }
+    /// Connect with this account (saved when Remember was on), or stay on
+    /// the page and say why saving failed.
+    public enum Outcome: Equatable, Sendable { case connect(ScreenCredential), notSaved(String) }
 
     /// Remember on saves the account behind Face ID; off forgets any saved
     /// one, so the password lives only in memory for this session.
@@ -97,4 +92,26 @@ public struct ScreenSignIn: Equatable, Sendable {
             return .notSaved("This \(device) could not save the password (error \(status)). Turn Remember off to connect without saving it.")
         }
     }
+}
+
+/// Hands the Mac account from Connect to the screen session once (design
+/// decision 4): `take()` returns it and forgets it, `drop()` forgets an
+/// offer nobody took. Only the computer id is readable before the take.
+public struct ScreenHandoff: Equatable, Sendable {
+    public private(set) var computerID: String?
+    private var credential: ScreenCredential?
+
+    public init() {}
+
+    public mutating func offer(_ credential: ScreenCredential, for computerID: String) {
+        (self.credential, self.computerID) = (credential, computerID)
+    }
+
+    public mutating func take() -> (computerID: String, credential: ScreenCredential)? {
+        defer { drop() }
+        guard let computerID, let credential else { return nil }
+        return (computerID, credential)
+    }
+
+    public mutating func drop() { self = ScreenHandoff() }
 }

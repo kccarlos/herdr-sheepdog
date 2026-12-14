@@ -4,13 +4,6 @@ import SwiftUI
 /// The pages behind "Show screen" (design board 2, 14 a and d).
 enum ScreenEntryPage: Hashable { case firstTime, signIn, account }
 
-/// Asks the screen session (PR 6) to connect: the computer and the Mac
-/// account, in memory only.
-struct ScreenRequest: Equatable {
-    let computerID: String
-    let credential: ScreenCredential
-}
-
 extension EnvironmentValues {
     /// Settings' navigation path, so a computer page's screen rows can push
     /// the sign-in page and pop back once it connects.
@@ -37,17 +30,26 @@ enum ScreenEntryShared {
         computers.credentials(for: id).recordScreenSharing(result)
         return result.replacesSaved
     }
+
+    /// Connect (2 b) and Face ID (2 c): hand the account to the screen session
+    /// once, and close the screen pages.
+    @MainActor static func connect(_ model: SessionViewModel, id: String, credential: ScreenCredential, path: Binding<[SettingsPage]>) {
+        model.screenHandoff.offer(credential, for: id)
+        path.wrappedValue.removeAll { if case .screen = $0 { true } else { false } }
+    }
 }
 
 /// Board 1: "Show screen" on a computer page, only for a Mac once seen with
 /// Screen Sharing on, and "Screen sign-in" (2 d) once its password is saved.
-/// `refresh` changes when a probe or a page may have changed either.
+/// `refresh` changes when a probe may have changed the row; the Keychain is
+/// read once each time the row appears (after Forget or a first save too).
 struct ScreenRows: View {
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.settingsPath) private var path
     let id: String
     var refresh = 0
     var store: ScreenCredentialStore = ScreenEntryShared.store
+    @State private var saved = false
 
     var body: some View {
         if !model.isDemo, let computer = model.settings.computers.computer(id), ScreenEntry.showsRow(computer) {
@@ -66,7 +68,8 @@ struct ScreenRows: View {
             .accessibilityLabel("Show screen")
             .accessibilityHint("See and control \(computer.displayName).")
             .accessibilityIdentifier("computer.showScreen")
-            if store.hasCredential(for: id) {
+            .onAppear { saved = store.hasCredential(for: id) }
+            if saved {
                 NavigationLink(value: SettingsPage.screen(id, .account)) { Label("Screen sign-in", systemImage: "key") }
             }
         }
@@ -80,7 +83,7 @@ struct ScreenRows: View {
             // 2 c: Face ID over the computer page, then connect.
             Task {
                 switch await store.credential(for: id, reason: "Sign in to \(name)") {
-                case .found(let credential): model.screenRequest = ScreenRequest(computerID: id, credential: credential)
+                case .found(let credential): ScreenEntryShared.connect(model, id: id, credential: credential, path: path)
                 case .cancelled: break // Board 8 b's note comes with PR 10.
                 case .none, .noPasscode, .failed: path.wrappedValue.append(.screen(id, .signIn))
                 }
@@ -104,10 +107,7 @@ struct ScreenEntryDestination: View {
             ScreenFirstTimeView(id: id, name: name, host: computer.flatMap {
                 ScreenEntry.hosts($0, inUse: model.settings.computers.address(for: id)).first } ?? name)
         case .signIn:
-            ScreenSignInView(id: id, name: name) { credential in
-                model.screenRequest = ScreenRequest(computerID: id, credential: credential)
-                path.wrappedValue.removeAll { if case .screen = $0 { true } else { false } }
-            }
+            ScreenSignInView(id: id, name: name) { ScreenEntryShared.connect(model, id: id, credential: $0, path: path) }
         case .account: ScreenAccountView(id: id, name: name)
         }
     }
@@ -182,9 +182,10 @@ struct ScreenSignInView: View {
             Section {
                 field("Mac account name") {
                     TextField("Mac account name", text: $form.account, prompt: Text(""))
-                        .textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
-                field("Password") { SecureField("Password", text: $form.password, prompt: Text("")).textContentType(.password) }
+                // Not .password: that invites iCloud Keychain to save it, and it stays on this device.
+                field("Password") { SecureField("Password", text: $form.password, prompt: Text("")).textContentType(.oneTimeCode) }
             }
             Section {
                 Toggle("Remember on this \(form.device)", isOn: $form.remember)
@@ -200,7 +201,7 @@ struct ScreenSignInView: View {
         .safeAreaInset(edge: .bottom) {
             Button("Connect") {
                 switch form.submit(to: store, computerID: id) {
-                case .connect(let credential): error = nil; connect(credential)
+                case .connect(let credential): (error, form.password) = (nil, ""); connect(credential)
                 case .notSaved(let message): error = message
                 }
             }
@@ -213,7 +214,8 @@ struct ScreenSignInView: View {
     private func field<Input: View>(_ title: String, @ViewBuilder _ input: () -> Input) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption).foregroundStyle(Theme.muted).accessibilityHidden(true)
-            input()
+            // The title is hidden and the prompt empty: VoiceOver reads this label.
+            input().accessibilityLabel(title)
         }
     }
 }
@@ -247,6 +249,25 @@ struct ScreenAccountView: View {
         .navigationTitle("Screen sign-in")
         .confirmationDialog("Forget the password for \(name)?", isPresented: $confirmForget, titleVisibility: .visible) {
             Button("Forget password", role: .destructive) { store.forget(computerID: id); dismiss() }
+        }
+    }
+}
+
+/// The sign-in page alone with an in-memory store, for the UI test that
+/// checks iOS never offers to save the Mac password (-sheepdogScreenSignIn).
+struct ScreenSignInFixture: View {
+    @State private var path: [Int] = []
+    @State private var connects = 0
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            VStack(spacing: 20) {
+                Button("Sign in") { path = [1] }.accessibilityIdentifier("fixture.signIn")
+                Text("Connected \(connects)")
+            }
+            .navigationDestination(for: Int.self) { _ in
+                ScreenSignInView(id: "fixture", name: "Studio Mac", store: MemoryScreenCredentialStore()) { _ in connects += 1; path = [] }
+            }
         }
     }
 }

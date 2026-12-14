@@ -170,9 +170,9 @@ struct SettingsView: View {
             .onAppear(perform: load)
             .task {
                 guard !model.showsComputerLabels else { return }
-                screenTick += 1
                 if await ScreenEntryShared.probe(model, id: model.currentComputerID) { screenTick += 1 }
             }
+            .onDisappear { model.screenHandoff.drop() }
             .task {
                 // The update line reads /api/state: make it current.
                 if !model.isDemo { await model.refreshState(quiet: true) }
