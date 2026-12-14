@@ -1,6 +1,8 @@
 // swift-tools-version: 6.2
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-14): CLibSRTPTestSupport, a test-only C target that reaches
+// libsrtp's cipher and auth types for SwiftSRTPTests' RFC 3711 vectors (see ../README.md).
 
 import PackageDescription
 
@@ -44,7 +46,20 @@ let package = Package(
             ]
         ),
         .target(name: "SwiftSRTP", dependencies: ["CLibSRTP"]),
-        .testTarget(name: "SwiftSRTPTests", dependencies: ["SwiftSRTP"]),
+        // Test-only: libsrtp's cipher and auth types and derived session keys, through libsrtp's
+        // own API, for the RFC 3711 and RFC 6188 vectors. Not a product; the app never links it.
+        .target(
+            name: "CLibSRTPTestSupport",
+            dependencies: ["CLibSRTP"],
+            path: "Tests/CLibSRTPTestSupport",
+            cSettings: [
+                .define("HAVE_CONFIG_H"),
+                .headerSearchPath("../../Sources/CLibSRTP/config"),
+                .headerSearchPath("../../Sources/CLibSRTP/libsrtp/include"),
+                .headerSearchPath("../../Sources/CLibSRTP/libsrtp/crypto/include"),
+            ]
+        ),
+        .testTarget(name: "SwiftSRTPTests", dependencies: ["SwiftSRTP", "CLibSRTPTestSupport"]),
     ],
     swiftLanguageModes: [.v6]
 )
