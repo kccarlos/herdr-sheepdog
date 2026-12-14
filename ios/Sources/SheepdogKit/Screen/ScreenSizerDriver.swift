@@ -53,14 +53,25 @@ public final class ScreenSizerDriver {
         sizer.markApplied(request.map { VirtualDisplaySizer.Proposal(request: $0, residualZoom: 1) })
     }
 
+    /// The display to connect with: what this driver would ask for at once for the same pane.
+    /// Hand the same value to `markApplied` once connected.
+    public nonisolated static func request(
+        container: CGSize, safeAreaInsets: PaneInsets, deviceScale: Double, limits: DisplayConfigurationLimits
+    ) -> VirtualDisplayRequest? {
+        VirtualDisplaySizer.proposal(forPane: pane(container, safeAreaInsets), deviceScale: deviceScale, limits: limits)?.request
+    }
+
     public func paneChanged(container: CGSize, safeAreaInsets: PaneInsets) {
         guard !stopped else { return }
-        let pane = ViewSize(
-            width: max(0, Double(container.width) - safeAreaInsets.leading - safeAreaInsets.trailing),
-            height: max(0, Double(container.height) - safeAreaInsets.top - safeAreaInsets.bottom)
-        )
-        sizer.paneChanged(to: pane, deviceScale: deviceScale, at: now())
+        sizer.paneChanged(to: Self.pane(container, safeAreaInsets), deviceScale: deviceScale, at: now())
         if task == nil { task = Task { [weak self] in await self?.run() } }
+    }
+
+    private nonisolated static func pane(_ container: CGSize, _ insets: PaneInsets) -> ViewSize {
+        ViewSize(
+            width: max(0, Double(container.width) - insets.leading - insets.trailing),
+            height: max(0, Double(container.height) - insets.top - insets.bottom)
+        )
     }
 
     public func stop() {

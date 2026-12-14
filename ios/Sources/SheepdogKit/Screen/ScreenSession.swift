@@ -11,6 +11,14 @@ public enum ScreenStep: Equatable, Sendable {
 /// `.cancelled`; none, no passcode or a failed read → `.nothing`.
 public enum ScreenUnlock: Equatable, Sendable {
     case password, cancelled, nothing
+
+    public init(_ read: ScreenCredentialRead) {
+        switch read {
+        case .found: self = .password
+        case .cancelled: self = .cancelled
+        case .none, .noPasscode, .failed: self = .nothing
+        }
+    }
 }
 
 /// A page shown when the screen does not connect or the session ends, with

@@ -1,4 +1,5 @@
 import AppleScreenSharing
+import ARDProtocol
 import Foundation
 import os
 import RemoteDesktopCore
@@ -38,6 +39,25 @@ struct ScreenConnector: Sendable {
             mode: .require(.highPerformance), displays: displays.isEmpty ? .physical(.all) : .virtual(displays),
             wantsAudio: false, wantsClipboard: false, clientName: name,
             requiresServerAuthentication: true, requiresEncryption: true)
+    }
+
+    /// The Mac's limits for a High Performance virtual display, for the
+    /// connect-time request (`ScreenSizerDriver.request`) before a session
+    /// reports its own.
+    static let highPerformanceLimits = DisplayConfigurationLimits(
+        maximumVirtualDisplays: 1,
+        minimumPointSize: PixelSize(width: Int(VirtualDisplayMode.minimumPointSideAt1x), height: Int(VirtualDisplayMode.minimumPointSideAt1x)),
+        minimumHiDPIPointSize: PixelSize(width: Int(VirtualDisplayMode.minimumPointWidth), height: Int(VirtualDisplayMode.minimumPointHeight)),
+        maximumPixelSize: PixelSize(width: Int(VirtualDisplayMode.maximumPixelWidth), height: Int(VirtualDisplayMode.maximumPixelHeight)),
+        canSelectPhysicalDisplays: false)
+
+    /// A paired computer's daemon addresses, the one in use first, as hosts
+    /// (PR 1's `ScreenSharingHosts`), with the pane's display (PR 4's
+    /// connect-time request; pass the same value to `markApplied`).
+    func connect(addresses: [String], addressInUse: String?, display: VirtualDisplayRequest?, prompts: any PromptHandler,
+                 progress: @escaping @Sendable (ConnectionPhase) -> Void = { _ in }) async throws -> any RemoteSession {
+        try await connect(hosts: ScreenSharingHosts.hosts(addresses: addresses, inUse: addressInUse),
+                          displays: display.map { [$0] } ?? [], prompts: prompts, progress: progress)
     }
 
     /// `displays` is the sizer's connect-time request (PR 4).
