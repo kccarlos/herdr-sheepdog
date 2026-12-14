@@ -1,154 +1,324 @@
-<section class="wrap hero">
-<p class="eyebrow">{{hero_eyebrow}}</p>
-<h1 class="h1">{{tagline}}</h1>
+<section class="theatre hero" aria-labelledby="hero-h">
+<div class="wrap hgrid">
+<div class="hcopy">
+<a class="pill" href="{{repo_url}}/releases/tag/{{tag}}"><span class="pdot" aria-hidden="true"></span><b>{{tag}}</b><span class="pl">{{hero_release}}</span><svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a>
+<h1 class="display" id="hero-h"><span class="l1">{{tagline}}</span> <span class="l2">{{tagline_2}}</span></h1>
 <p class="lead">{{hero_lead}}</p>
-<div class="ctas"><a class="btn p" href="#install">{{cta_setup}}</a><a class="btn" href="{{root}}docs/">{{cta_docs}}</a></div>
-<p class="sm mut note">{{hero_note}}</p>
+<div class="ctas" data-herocta><a class="btn p" href="#install">{{cta_install}}</a><a class="btn g" href="https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a" data-film><svg width="12" height="12" aria-hidden="true"><use href="#i-play"/></svg>{{cta_film}}</a></div>
+<p class="req xs">{{hero_req}}</p>
+<dl class="spec">
+<div><dt>{{spec_works}}</dt><dd>Claude Code · Codex · Antigravity CLI<span class="xs mut lim">{{spec_agy}} <a href="{{root}}docs/safety/#known-limit">{{spec_agy_link}}</a></span></dd></div>
+<div><dt>{{spec_needs}}</dt><dd><a href="{{root}}docs/quick-start/">herdr</a>: {{spec_herdr}}</dd></div>
+<div><dt>{{spec_runs}}</dt><dd>{{spec_runs_v}}</dd></div>
+</dl>
+</div>
+<figure class="screen" data-hero>
+<div class="bezel"><video class="hv" width="1280" height="720" muted playsinline preload="none" poster="{{root}}static/media/hero-rest.webp" data-src="{{root}}static/media/hero-loop-1280.mp4" data-rest="10.3" aria-label="{{hero_video_label}}"></video></div>
+<figcaption class="beats">
+<ol class="beatlist" aria-label="{{beats_label}}">
+<li data-at="0" data-len="1.5" data-cue="{{cue_1}}"><button type="button" data-seek="0"><span class="bl"><span class="bn">01</span> {{beat_1}}</span><span class="bar"><i></i></span></button></li>
+<li data-at="1.5" data-len="2.5" data-cue="{{cue_2}}"><button type="button" data-seek="1.5"><span class="bl"><span class="bn">02</span> {{beat_2}}</span><span class="bar"><i></i></span></button></li>
+<li data-at="4" data-len="4" data-cue="{{cue_3}}"><button type="button" data-seek="4"><span class="bl"><span class="bn">03</span> {{beat_3}}</span><span class="bar"><i></i></span></button></li>
+<li class="on" data-at="8" data-len="2.3" data-cue="{{cue_4}}"><button type="button" data-seek="8" aria-current="step"><span class="bl"><span class="bn">04</span> {{beat_4}}</span><span class="bar"><i></i></span></button></li>
+</ol>
+<div class="hbar"><p class="cue"><img src="{{root}}static/media/mascot-mini.webp" width="96" height="91" alt=""><span class="cue-t" data-cue>{{cue_4}}</span></p><button class="ctl" type="button" data-motion data-play="{{motion_play}}" data-pause="{{motion_pause}}" hidden><svg class="ic-p" width="12" height="12" aria-hidden="true"><use href="#i-pause"/></svg><svg class="ic-r" width="12" height="12" aria-hidden="true"><use href="#i-play"/></svg><span data-motion-label>{{motion_pause}}</span></button></div>
+<p class="xs cap">{{hero_caption}}<span class="plays"> {{hero_caption_2}}</span></p>
+</figcaption>
+</figure>
+</div>
 </section>
-<section class="wrap" aria-label="{{demo_section}}">
-<div class="demo" id="hero-demo" data-stage role="img" aria-label="{{demo_label}}">
-<div class="hw"><div class="bar"><i></i><i></i><i></i><span>herdr · 3 agents</span></div>
-<div class="panes">
-<div class="pane" style="--i:0"><div class="ph"><span class="dot work"></span>api <span class="tm">· Claude Code</span><span class="st work">working</span></div>
-<div class="pb"><span class="tm">$</span> go test ./...<br>ok  internal/auth<br>ok  internal/store<br><span class="tm">… 214 passed, 3 left</span></div></div>
-<div class="pane blk" style="--i:1"><div class="ph"><span class="dot ask"></span>web <span class="tm">· Codex</span><span class="st ask">needs you</span></div>
-<div class="pb">Run the database migration now?<br><br><span class="ask">› 1. Yes</span><br><span class="tm">&nbsp; 2. No</span><br><br><span class="tm late">answered by voice, 12:04</span></div></div>
-<div class="pane" style="--i:2"><div class="ph"><span class="dot done"></span>docs <span class="tm">· agy</span><span class="st done">done</span></div>
-<div class="pb">Opened PR #41:<br>setup guide for Linux<br><span class="tm">checks passed</span></div></div>
+
+<section class="qi" aria-labelledby="qi-h">
+<div class="wrap"><div class="qin rv">
+<div class="qhead"><h2 class="qh" id="qi-h">{{qi_title}}</h2><p class="sm mut">{{qi_body}}</p></div>
+<p class="qp" id="prompt-qi">{{prompt}}</p>
+<div class="qact"><button class="btn s g" type="button" data-copy="prompt-qi" hidden><svg width="15" height="15" aria-hidden="true"><use href="#i-copy"/></svg>{{copy_prompt}}</button><a class="more" href="#install">{{qi_more}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></div>
 </div></div>
-<div class="vc">
-<div class="vh"><div class="orb"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="2" width="6" height="10" rx="3"/><path d="M3.5 9a5.5 5.5 0 0 0 11 0M9 14.5V16.5"/></svg></div>
-<div><span class="sm strong">{{demo_listening}}</span><div class="wave"><span style="--i:0"></span><span style="--i:1"></span><span style="--i:2"></span><span style="--i:3"></span><span style="--i:4"></span><span style="--i:5"></span><span style="--i:6"></span><span style="--i:0"></span><span style="--i:1"></span><span style="--i:2"></span><span style="--i:3"></span><span style="--i:4"></span><span style="--i:5"></span><span style="--i:6"></span></div></div></div>
-<p class="you">{{demo_ask}}</p>
-<p class="say" data-words>{{demo_say}}</p>
-<p class="you a2">{{demo_answer}}</p>
-<p class="xs sent">{{demo_sent}}</p>
-<p class="rail"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M7 1.5l4.5 2v3.2c0 2.8-1.9 4.9-4.5 5.8-2.6-.9-4.5-3-4.5-5.8V3.5z"/></svg><span>{{demo_rail}}</span></p>
+<p class="sr" role="status" data-copied data-ok="{{copied}}" data-fail="{{copy_failed}}"></p>
+</section>
+
+<section class="sec dgsec" id="fits" aria-labelledby="dg-h">
+<div class="wrap">
+<header class="shead rv"><p class="eyebrow">{{dg_eyebrow}}</p><h2 class="h2" id="dg-h">{{dg_title}} <span class="m">{{dg_title_2}}</span></h2></header>
+<figure class="dg" data-scene data-steps="6" data-step-ms="900">
+<div class="dgi" role="img" aria-label="{{dg_label}}">
+<div class="dcol"><p class="dk">{{dg_herdr}}</p>
+<div class="win dwin"><span class="tl" aria-hidden="true"><i></i><i></i><i></i><span class="url">herdr</span></span>
+<p class="pane"><b>api</b><span class="ag">Claude Code</span><span class="ps work"><span class="dot work"></span>{{dg_work}}</span></p>
+<p class="pane pw" data-hot="1"><b>web</b><span class="ag">Codex</span><span class="ps work" data-out="1"><span class="dot work"></span>{{dg_work}}</span><span class="ps ask" data-in="1" data-out="6"><span class="dot ask"></span>{{dg_ask}}</span><span class="ps done" data-in="6"><span class="dot done"></span>{{dg_ok}}</span></p>
+<p class="pane"><b>docs</b><span class="ag">Antigravity CLI</span><span class="ps done"><span class="dot done"></span>{{dg_done}}</span></p>
+</div></div>
+<svg class="wire" viewBox="0 0 120 200" preserveAspectRatio="none" aria-hidden="true"><path class="w0" d="M0 100H120"/><path class="w1" data-hot="2" d="M0 92H120" pathLength="1"/><path class="w2" data-hot="5" d="M120 108H0" pathLength="1"/></svg>
+<div class="dcol dmid"><p class="dk">{{dg_sd}}</p><div class="node" data-hot="2"><picture><source srcset="{{root}}static/face-ink.svg" media="(prefers-color-scheme: light)"><img src="{{root}}static/face-cream.svg" alt="" width="44" height="44"></picture></div><p class="xs mut nodet">{{dg_sd_b}}</p></div>
+<svg class="wire" viewBox="0 0 120 200" preserveAspectRatio="none" aria-hidden="true"><path class="w0" d="M0 100H120"/><path class="w1" data-hot="3" d="M0 92H120" pathLength="1"/><path class="w2" data-hot="4" d="M120 108H0" pathLength="1"/></svg>
+<div class="dcol"><p class="dk">{{dg_you}}</p>
+<p class="devs"><span>iPhone</span><span>Mac</span><span>{{dg_browser}}</span></p>
+<p class="bub sd" data-in="3">{{dg_news}}</p>
+<p class="bub you" data-in="4">“{{dg_reply}}”</p>
 </div>
 </div>
-<div class="caption"><p class="xs mut">{{demo_caption}} <span class="when-anim">{{demo_plays}}</span></p>
-<p class="ctls"><button class="ctl" type="button" data-replay="hero-demo">{{motion_replay}}</button><button class="ctl" type="button" data-pause="{{motion_pause}}" data-play="{{motion_play}}" aria-pressed="false" aria-label="{{motion_pause}}"><span class="ic" aria-hidden="true"></span><span>{{motion_pause}}</span></button></p></div>
+<figcaption class="dcap"><span class="xs mut">{{dg_cap}}</span><button class="rp" type="button" data-replay hidden><svg width="14" height="14" aria-hidden="true"><use href="#i-replay"/></svg>{{replay}}</button></figcaption>
+</figure>
+</div>
 </section>
-<section class="wrap steps" id="how" aria-label="{{how_label}}">
-<div class="card rv" style="--i:0"><h2 class="h3"><span class="pin">1</span>{{step1_title}}</h2><p class="mut">{{step1_body}}</p></div>
-<div class="card rv" style="--i:1"><h2 class="h3"><span class="pin">2</span>{{step2_title}}</h2><p class="mut">{{step2_body}}</p></div>
-<div class="card rv" style="--i:2"><h2 class="h3"><span class="pin">3</span>{{step3_title}}</h2><p class="mut">{{step3_body}}</p></div>
+
+<section class="theatre story" id="how" aria-labelledby="how-h">
+<div class="wrap">
+<header class="shead rv"><p class="eyebrow">{{how_eyebrow}}</p><h2 class="h2" id="how-h">{{how_title}}</h2><p class="lead2">{{how_lead}} <span class="m">{{how_lead_2}}</span></p></header>
+<div class="sgrid" data-story data-active="0">
+<ol class="chapters">
+<li class="chap" data-i="0"><p class="ck2"><span class="cn">01</span>{{ch1_k}}</p><h3 class="ch">{{ch1_title}}</h3><p class="cb">{{ch1_body}}</p><ul class="tags"><li>{{ch1_t1}}</li><li>{{ch1_t2}}</li><li>{{ch1_t3}}</li></ul><figure class="cshot"><div class="phone"><img src="{{root}}static/media/agents.webp" width="540" height="1174" loading="lazy" alt="{{ch1_alt}}"></div></figure></li>
+<li class="chap" data-i="1"><p class="ck2"><span class="cn">02</span>{{ch2_k}}</p><h3 class="ch">{{ch2_title}}</h3><p class="cb">{{ch2_body}}</p><ul class="tags"><li>{{ch2_t1}}</li><li>{{ch2_t2}}</li><li>{{ch2_t3}}</li></ul><figure class="cshot"><div class="phone"><img src="{{root}}static/media/approval.webp" width="540" height="1174" loading="lazy" alt="{{ch2_alt}}"></div></figure></li>
+<li class="chap" data-i="2"><p class="ck2"><span class="cn">03</span>{{ch3_k}}</p><h3 class="ch">{{ch3_title}}</h3><p class="cb">{{ch3_body}}</p><ul class="tags"><li>{{ch3_t1}}</li><li>{{ch3_t2}}</li><li>{{ch3_t3}}</li></ul><figure class="cshot"><div class="phone"><img src="{{root}}static/media/conversation.webp" width="540" height="1174" loading="lazy" alt="{{ch3_alt}}"></div></figure></li>
+<li class="chap" data-i="3"><p class="ck2"><span class="cn">04</span>{{ch4_k}}</p><h3 class="ch">{{ch4_title}}</h3><p class="cb">{{ch4_body}}</p><ul class="tags"><li>{{ch4_t1}}</li><li>{{ch4_t2}}</li><li>{{ch4_t3}}</li></ul><figure class="cshot"><div class="phone"><img src="{{root}}static/media/ask-failed.webp" width="368" height="800" loading="lazy" alt="{{ch4_alt}}"></div></figure></li>
+<li class="chap" data-i="4"><p class="ck2"><span class="cn">05</span>{{ch5_k}}</p><h3 class="ch">{{ch5_title}}</h3><p class="cb">{{ch5_body}}</p><ul class="tags"><li>{{ch5_t1}}</li><li>{{ch5_t2}}</li><li>{{ch5_t3}}</li></ul><figure class="cshot"><div class="phone"><img src="{{root}}static/media/changes.webp" width="540" height="1174" loading="lazy" alt="{{ch5_alt}}"></div></figure></li>
+</ol>
+<div class="stage" aria-hidden="true"><div class="sin">
+<div class="halo"></div>
+<div class="phone big"><img class="scr" src="{{root}}static/media/agents.webp" width="540" height="1174" loading="lazy" alt=""><img class="scr" src="{{root}}static/media/approval.webp" width="540" height="1174" loading="lazy" alt=""><img class="scr" src="{{root}}static/media/conversation.webp" width="540" height="1174" loading="lazy" alt=""><img class="scr" src="{{root}}static/media/ask-failed.webp" width="368" height="800" loading="lazy" alt=""><img class="scr" src="{{root}}static/media/changes.webp" width="540" height="1174" loading="lazy" alt=""></div>
+<p class="chc"><span data-chn>01</span> {{ch_of}} 05<span class="prog"><i></i></span></p>
+</div></div>
+</div>
+</div>
 </section>
-<section class="wrap install" id="install" aria-labelledby="install-h">
-<p class="eyebrow">{{install_eyebrow}}</p>
-<h2 class="h2" id="install-h">{{install_title}}</h2>
-<p class="lead">{{install_lead}}</p>
-<div class="pick"><div class="tabs" role="radiogroup" aria-label="{{os_label}}"><label><input class="os" type="radio" name="os" id="os-mac" checked>Mac</label><label><input class="os" type="radio" name="os" id="os-linux">{{os_linux}}</label><label><input class="os" type="radio" name="os" id="os-ssh">{{os_ssh}}</label></div><p class="sm mut">{{os_hint}}</p></div>
-<div class="igrid">
-<div class="icol">
-<div class="card"><div class="chead"><h3 class="h3">{{prompt_title}}</h3><button class="btn s p" type="button" data-copy="prompt" data-done="{{copied}}" data-fail="{{copy_failed}}" hidden>{{copy_prompt}}</button></div>
+
+<section class="sec feats" id="features" aria-labelledby="feat-h">
+<div class="wrap">
+<header class="shead rv"><p class="eyebrow">{{feat_eyebrow}}</p><h2 class="h2" id="feat-h">{{feat_title}} <span class="m">{{feat_title_2}}</span></h2></header>
+<div class="bento">
+<article class="tile w7 theatre bd" data-scene data-steps="3" data-step-ms="1300">
+<h3 class="tt">{{b_t}}</h3><p class="tb">{{b_b}}</p>
+<div class="console" role="img" aria-label="{{board_label}}" data-l-ask="{{st_ask}}" data-l-work="{{st_work}}" data-l-done="{{st_done}}">
+<p class="chd"><span>{{board_title}}</span><span class="xs">{{board_meta}}</span></p>
+<ol class="rows">
+<li class="row" data-state="ask" style="--y:0" data-y="3,2,1" data-st="work,work,work"><span class="dot"></span><b>codex-payments</b><span class="rt">{{b_r1}}</span><span class="st">{{st_ask}}</span></li>
+<li class="row" data-state="work" style="--y:1" data-y="2,1,0" data-st="work,work,work"><span class="dot"></span><b>claude-api</b><span class="rt">{{b_r2}}</span><span class="st">{{st_work}}</span></li>
+<li class="row" data-state="work" style="--y:2" data-y="4,3,2" data-st="work,work,work"><span class="dot"></span><b>agy-search</b><span class="rt">{{b_r3}}</span><span class="st">{{st_work}}</span></li>
+<li class="row" data-state="done" style="--y:3" data-y="0,4,3" data-st="work,done,done"><span class="dot"></span><b>codex-docs</b><span class="rt">{{b_r4}}</span><span class="st">{{st_done}}</span></li>
+<li class="row" data-state="done" style="--y:4" data-y="1,0,4" data-st="work,work,done"><span class="dot"></span><b>claude-tests</b><span class="rt">{{b_r5}}</span><span class="st">{{st_done}}</span></li>
+<li class="row" data-state="done" style="--y:5" data-y="5,5,5" data-st="done,done,done"><span class="dot"></span><b>claude-auth</b><span class="rt">{{b_r6}}</span><span class="st">{{st_done}}</span></li>
+</ol>
+<p class="vl" data-in="3"><span class="orb"><svg width="14" height="14" aria-hidden="true"><use href="#i-mic"/></svg></span>“{{b_voice}}”</p>
+</div>
+<p class="tfoot"><span class="xs mut">{{b_note}}</span><button class="rp" type="button" data-replay hidden><svg width="14" height="14" aria-hidden="true"><use href="#i-replay"/></svg>{{replay}}</button></p>
+</article>
+<article class="tile w5 ap" data-ap>
+<h3 class="tt">{{ap_t}}</h3><p class="tb">{{ap_b}}</p>
+<div class="viz">
+<p class="ill xs">{{ap_ill}}</p>
+<div class="term"><p class="tm">web · Codex</p><p>{{ap_q}}</p><p>› 1. {{ap_yes}}</p><p class="tm">&nbsp; 2. {{ap_no}}</p></div>
+<div class="apb" role="group" aria-label="{{ap_try}}" hidden><button class="btn s g" type="button" data-apk="model" aria-pressed="false">{{ap_btn_model}}</button><button class="btn s g" type="button" data-apk="you" aria-pressed="true">{{ap_btn_you}}</button></div>
+<ul class="apr" aria-live="polite"><li data-apr="model"><span class="no">{{ap_model_k}}</span> {{ap_model}}</li><li data-apr="you"><span class="ok">{{ap_you_k}}</span> {{ap_you}}</li></ul>
+</div>
+<a class="more" href="{{root}}docs/safety/">{{f_safety}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a>
+</article>
+<article class="tile w4 pa" data-pa>
+<h3 class="tt">{{pa_t}}</h3><p class="tb">{{pa_b}}</p>
+<div class="viz">
+<p class="sw"><span id="pa-l">{{pa_switch}}</span><button class="tog" type="button" role="switch" aria-checked="false" aria-labelledby="pa-l" hidden><span class="knob"></span></button></p>
+<p class="link"><span class="end">{{pa_computer}}</span><span class="ln2" aria-hidden="true"></span><span class="end">iPhone</span></p>
+<ul class="pas"><li data-pas="off"><b>{{pa_off_k}}</b> {{pa_off}}</li><li data-pas="on"><b>{{pa_on_k}}</b> {{pa_on}}</li></ul>
+</div>
+<a class="more" href="{{root}}docs/remote-access/">{{pa_link}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a>
+</article>
+<article class="tile w4 theatre kb" data-scene data-steps="3" data-step-ms="900">
+<h3 class="tt">{{kb_t}}</h3><p class="tb">{{kb_b}}</p>
+<div class="viz"><p class="keys" aria-hidden="true"><kbd data-hot="1">⌥ Option</kbd><span>+</span><kbd class="sp" data-hot="1">Space</kbd></p>
+<p class="bub you" data-in="2">“{{kb_q}}”</p><p class="bub sd" data-in="3">{{kb_a}}</p></div>
+<a class="more" href="{{root}}docs/desktop/">{{f_mac}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a>
+</article>
+<article class="tile w4 md">
+<h3 class="tt">{{m_t}}</h3><p class="tb">{{m_b}}</p>
+<div class="viz">
+<fieldset class="mseg"><legend class="sr">{{m_legend}}</legend><label><input class="os" type="radio" name="md" id="md-free">{{m_free}}</label><label><input class="os" type="radio" name="md" id="md-rec" checked>{{m_rec}}</label><label><input class="os" type="radio" name="md" id="md-opus">Claude Opus</label></fieldset>
+<div class="mdl w-free"><p class="mh">{{m_free}}</p><dl><div><dt>{{m_voice}}</dt><dd>Gemini Live</dd></div><div><dt>{{m_brain}}</dt><dd>Gemini</dd></div><div><dt>{{m_keys}}</dt><dd>{{m_free_keys}}</dd></div></dl><p class="mn">{{m_free_note}}</p></div>
+<div class="mdl w-rec"><p class="mh">{{m_rec}}</p><dl><div><dt>{{m_voice}}</dt><dd>Gemini Live</dd></div><div><dt>{{m_brain}}</dt><dd>DeepSeek</dd></div><div><dt>{{m_keys}}</dt><dd>{{m_rec_keys}}</dd></div></dl><p class="mn">{{m_rec_note}}</p></div>
+<div class="mdl w-opus"><p class="mh">Claude Opus</p><dl><div><dt>{{m_voice}}</dt><dd>Gemini Live</dd></div><div><dt>{{m_brain}}</dt><dd>Claude Opus 5.5</dd></div><div><dt>{{m_keys}}</dt><dd>{{m_opus_keys}}</dd></div></dl><p class="mn">{{m_opus_note}}</p></div>
+</div>
+<a class="more" href="{{root}}docs/models/">{{f_models}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a>
+</article>
+<article class="tile w12 cmp">
+<h3 class="tt">{{cmp_title}}</h3>
+<table><thead><tr><th scope="col">{{cmp_task}}</th><th scope="col">{{cmp_self}}</th><th scope="col">{{cmp_sd}}</th></tr></thead><tbody>
+<tr><th scope="row">{{cr1}}</th><td data-l="{{cmp_self}}">{{cr1a}}</td><td data-l="{{cmp_sd}}">{{cr1b}}</td></tr>
+<tr><th scope="row">{{cr2}}</th><td data-l="{{cmp_self}}">{{cr2a}}</td><td data-l="{{cmp_sd}}">{{cr2b}}</td></tr>
+<tr><th scope="row">{{cr3}}</th><td data-l="{{cmp_self}}">{{cr3a}}</td><td data-l="{{cmp_sd}}">{{cr3b}}</td></tr>
+<tr><th scope="row">{{cr4}}</th><td data-l="{{cmp_self}}">{{cr4a}}</td><td data-l="{{cmp_sd}}">{{cr4b}}</td></tr>
+<tr><th scope="row">{{cr5}}</th><td data-l="{{cmp_self}}">{{cr5a}}</td><td data-l="{{cmp_sd}}">{{cr5b}}</td></tr>
+</tbody></table>
+<p class="xs mut">{{cmp_src}}</p>
+</article>
+</div>
+</div>
+</section>
+
+<section class="sec ways" id="everywhere" aria-labelledby="ways-h">
+<div class="wrap">
+<header class="shead rv"><p class="eyebrow">{{ways_eyebrow}}</p><h2 class="h2" id="ways-h">{{ways_title}} <span class="m">{{ways_title_2}}</span></h2></header>
+<div class="tabwrap"><div class="tabs" role="tablist" aria-label="{{ways_tabs}}" hidden><span class="tind" aria-hidden="true"></span>
+<button role="tab" type="button" id="tab-app" aria-controls="way-app" aria-selected="true">{{tab_app}}</button><button role="tab" type="button" id="tab-web" aria-controls="way-web" aria-selected="false" tabindex="-1">{{tab_web}}</button><button role="tab" type="button" id="tab-phone" aria-controls="way-phone" aria-selected="false" tabindex="-1">{{tab_phone}}</button><button role="tab" type="button" id="tab-ipad" aria-controls="way-ipad" aria-selected="false" tabindex="-1">{{tab_ipad}}</button><button role="tab" type="button" id="tab-tui" aria-controls="way-tui" aria-selected="false" tabindex="-1">{{tab_tui}}</button>
+</div></div>
+<div class="panels">
+<div class="way" id="way-app"><div class="wmedia"><div class="win"><span class="tl" aria-hidden="true"><i></i><i></i><i></i></span><video width="800" height="500" muted playsinline loop preload="none" poster="{{root}}static/media/herdr-app-poster.webp" data-src="{{root}}static/media/herdr-app.mp4" aria-label="{{app_alt}}"></video></div></div>
+<div class="wcopy"><p class="chip">{{app_chip}}</p><h3 class="h3">{{app_title}}</h3><p class="xs up">{{first_run}}</p><p>{{app_first}}</p><p class="sm mut">{{app_note}}</p><a class="more" href="{{root}}docs/desktop/">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></div></div>
+<div class="way" id="way-web"><div class="wmedia"><div class="win web"><span class="tl" aria-hidden="true"><i></i><i></i><i></i><span class="url">127.0.0.1:7777/voice</span></span><video width="800" height="470" muted playsinline loop preload="none" poster="{{root}}static/media/status-poster.webp" data-src="{{root}}static/media/status.mp4" aria-label="{{web_alt}}"></video></div></div>
+<div class="wcopy"><p class="chip">{{web_chip}}</p><h3 class="h3">{{web_title}}</h3><p class="xs up">{{first_run}}</p><p>{{web_first}}</p><p class="sm mut">{{web_note}}</p><a class="more" href="{{root}}docs/remote-access/">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></div></div>
+<div class="way" id="way-phone"><div class="wmedia"><div class="phone mid"><video width="368" height="800" muted playsinline loop preload="none" poster="{{root}}static/media/phone-poster.webp" data-src="{{root}}static/media/phone.mp4" aria-label="{{phone_alt}}"></video></div></div>
+<div class="wcopy"><p class="chip">{{phone_chip}}</p><h3 class="h3">{{phone_title}}</h3><p class="xs up">{{first_run}}</p><p>{{phone_first}}</p><p class="sm mut">{{phone_note}}</p><p class="links2"><a class="more" href="https://testflight.apple.com/join/bjCaFYgK">{{testflight}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a><a class="more" href="{{root}}docs/iphone-app/">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></p></div></div>
+<div class="way" id="way-ipad"><div class="wmedia"><div class="tablet"><img src="{{root}}static/media/ipad.webp" width="1100" height="764" loading="lazy" alt="{{ipad_alt}}"></div></div>
+<div class="wcopy"><p class="chip">{{ipad_chip}}</p><h3 class="h3">{{ipad_title}}</h3><p class="xs up">{{first_run}}</p><p>{{ipad_first}}</p><p class="sm mut">{{ipad_note}}</p><a class="more" href="{{root}}docs/iphone-app/">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></div></div>
+<div class="way" id="way-tui"><div class="wmedia"><div class="win term"><span class="tl" aria-hidden="true"><i></i><i></i><i></i></span><video width="800" height="760" muted playsinline loop preload="none" poster="{{root}}static/media/herdr-tui-poster.webp" data-src="{{root}}static/media/herdr-tui.mp4" aria-label="{{tui_alt}}"></video></div></div>
+<div class="wcopy"><p class="chip">{{tui_chip}}</p><h3 class="h3">{{tui_title}}</h3><p class="xs up">{{first_run}}</p><p>{{tui_first}}</p><p class="sm mut">{{tui_note}}</p><a class="more" href="{{root}}docs/quick-start/">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></div></div>
+</div>
+</div>
+</section>
+
+<section class="theatre night fac" id="factory" aria-labelledby="fac-h">
+<div class="wrap">
+<header class="fhead rv"><div class="shead"><p class="eyebrow">{{fac_eyebrow}}</p><h2 class="h2" id="fac-h">{{fac_title}} <span class="m">{{fac_title_2}}</span></h2></div>
+<div class="sky" aria-hidden="true"><svg class="moon" width="64" height="64" viewBox="0 0 64 64"><path d="M44 8a26 26 0 1 0 12 34A22 22 0 0 1 44 8z" fill="currentColor"/></svg><img class="sleep" src="{{root}}static/media/mascot-sleeping.webp" width="400" height="222" loading="lazy" alt=""></div></header>
+<div class="fx">
+<fieldset class="stg"><legend class="sr">{{fac_stages}}</legend>
+<label><input class="os" type="radio" name="fs" id="fs1"><span class="sn">1</span><span class="stx"><b>{{fs1_t}}</b><span>{{fs1_b}}</span></span></label>
+<label><input class="os" type="radio" name="fs" id="fs2"><span class="sn">2</span><span class="stx"><b>{{fs2_t}}</b><span>{{fs2_b}}</span></span></label>
+<label><input class="os" type="radio" name="fs" id="fs3"><span class="sn">3</span><span class="stx"><b>{{fs3_t}}</b><span>{{fs3_b}}</span></span></label>
+<label><input class="os" type="radio" name="fs" id="fs4"><span class="sn">4</span><span class="stx"><b>{{fs4_t}}</b><span>{{fs4_b}}</span></span></label>
+<label><input class="os" type="radio" name="fs" id="fs5" checked><span class="sn">5</span><span class="stx"><b>{{fs5_t}}</b><span>{{fs5_b}}</span></span></label>
+</fieldset>
+<div class="fview">
+<figure class="fgraph"><svg viewBox="0 0 580 300" role="img" aria-label="{{graph_label}}">
+<g class="ges"><path class="ge" d="M90 60V110"/><path class="ge" d="M90 60C90 85 290 85 290 110"/><path class="ge" d="M90 60C90 85 490 85 490 110"/><path class="ge" d="M90 130V180"/><path class="ge" d="M290 60C290 120 90 120 90 180"/><path class="ge" d="M290 130V180"/><path class="ge" d="M490 130V180"/><path class="ge" d="M490 200C490 225 290 225 290 250"/><path class="ge" d="M490 60V110"/></g>
+<g class="gn k3 k4" transform="translate(0 40)"><rect width="180" height="40" rx="8"/><circle cx="16" cy="20" r="5"/><text x="28" y="24">T1 Notes table</text></g>
+<g class="gn k3 k4" transform="translate(200 40)"><rect width="180" height="40" rx="8"/><circle cx="16" cy="20" r="5"/><text x="28" y="24">T3 Page shell</text></g>
+<g class="gn k3 k4" transform="translate(400 40)"><rect width="180" height="40" rx="8"/><circle cx="16" cy="20" r="5"/><text x="28" y="24">T8 Tags table</text></g>
+<g class="gn w3 k4" transform="translate(0 110)"><rect width="180" height="40" rx="8"/><circle cx="16" cy="20" r="5"/><text x="28" y="24">T2 Notes API</text></g>
+<g class="gn w3 k4" transform="translate(200 110)"><rect width="180" height="40" rx="8"/><circle cx="16" cy="20" r="5"/><text x="28" y="24">T6 Notes API: write</text></g>
+<g class="gn w3 k4" transform="translate(400 110)"><rect width="180" height="40" rx="8"/><circle cx="16" cy="20" r="5"/><text x="28" y="24">T7 Search index</text></g>
+<g class="gn w4" transform="translate(0 180)"><rect width="180" height="40" rx="8"/><circle cx="16" cy="20" r="5"/><text x="28" y="24">T4 Notes list page</text></g>
+<g class="gn w4" transform="translate(200 180)"><rect width="180" height="40" rx="8"/><circle cx="16" cy="20" r="5"/><text x="28" y="24">T5 Note editor</text></g>
+<g class="gn w4" transform="translate(400 180)"><rect width="180" height="40" rx="8"/><circle cx="16" cy="20" r="5"/><text x="28" y="24">T13 Search API</text></g>
+<g class="gn a3 w4" transform="translate(200 250)"><rect width="180" height="40" rx="8"/><circle cx="16" cy="20" r="5"/><text x="28" y="24">T15 Highlight</text></g>
+</svg>
+<figcaption class="legend xs"><span><i class="dot done"></i>{{st_done}}</span><span><i class="dot work"></i>{{st_work}}</span><span><i class="dot ask"></i>{{st_ask}}</span><span><i class="dot todo"></i>{{st_todo}}</span><span class="gcap">{{graph_cap}}</span></figcaption></figure>
+<figure class="fshot"><div class="win"><span class="tl" aria-hidden="true"><i></i><i></i><i></i><span class="url">127.0.0.1:7777/factory</span></span>
+<img class="sh s1" src="{{root}}static/media/f-goal.webp" width="960" height="600" loading="lazy" alt="{{fs1_alt}}"><img class="sh s2" src="{{root}}static/media/f-plan.webp" width="960" height="600" loading="lazy" alt="{{fs2_alt}}"><img class="sh s3" src="{{root}}static/media/f-tasks.webp" width="960" height="600" loading="lazy" alt="{{fs3_alt}}"><img class="sh s4" src="{{root}}static/media/f-prs.webp" width="960" height="600" loading="lazy" alt="{{fs4_alt}}"><img class="sh s5" src="{{root}}static/media/f-merged.webp" width="960" height="600" loading="lazy" alt="{{fs5_alt}}"></div>
+<figcaption class="xs"><span class="sc s1">{{fs1_cap}}</span><span class="sc s2">{{fs2_cap}}</span><span class="sc s3">{{fs3_cap}}</span><span class="sc s4">{{fs4_cap}}</span><span class="sc s5">{{fs5_cap}}</span></figcaption></figure>
+</div>
+</div>
+<div class="fnotes">
+<div class="fask"><span class="dot ask" aria-hidden="true"></span><div><h3 class="h3">{{fac_ask_t}}</h3><p class="mut">{{fac_ask_b}}</p></div></div>
+<div class="fsafe"><h3 class="h3">{{fac_safe_t}}</h3><p class="mut">{{fac_safe_b}}</p><p class="sm mut">{{fac_needs}}</p><p class="ctas l"><a class="btn g" href="{{root}}docs/factory/">{{fac_guide}}</a><a class="btn g" href="{{root}}docs/safety/">{{fac_safety}}</a></p></div>
+</div>
+</div>
+</section>
+
+<section class="sec trust" id="trust" aria-labelledby="trust-h">
+<div class="wrap">
+<header class="shead rv"><p class="eyebrow">{{trust_eyebrow}}</p><h2 class="h2" id="trust-h">{{trust_title}} <span class="m">{{trust_title_2}}</span></h2></header>
+<ul class="tgrid">
+<li class="tc rv"><h3 class="h3">{{t1_t}}</h3><p class="mut">{{t1_b}}</p><a class="more" href="{{root}}docs/safety/">{{t1_l}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></li>
+<li class="tc rv"><h3 class="h3">{{t2_t}}</h3><p class="mut">{{t2_b}}</p><a class="more" href="{{root}}docs/models/">{{t2_l}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></li>
+<li class="tc rv"><h3 class="h3">{{t3_t}}</h3><p class="mut">{{t3_b}}</p><a class="more" href="{{root}}docs/iphone-app/">{{t3_l}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></li>
+<li class="tc rv"><h3 class="h3">{{t4_t}}</h3><p class="mut">{{t4_b}}</p><a class="more" href="{{root}}privacy/">{{t4_l}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></li>
+<li class="tc rv"><h3 class="h3">{{t5_t}}</h3><p class="mut">{{t5_b}}</p><a class="more" href="{{root}}docs/remote-access/">{{t5_l}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></li>
+<li class="tc rv"><h3 class="h3">{{t6_t}}</h3><p class="mut">{{t6_b}}</p><a class="more" href="{{repo_url}}">{{t6_l}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></li>
+</ul>
+<figure class="evc rv">
+<div class="evt"><p class="eyebrow">{{ev_k}}</p><h3 class="tt">{{ev_t}}</h3><p class="mut">{{ev_b}}</p><p class="gates"><span class="chip">{{ev_m1}}</span><span class="chip">{{ev_m2}}</span><span class="chip">{{ev_m3}}</span><span class="chip">{{ev_m4}}</span></p></div>
+<div class="evg"><div class="evbars" role="img" aria-label="{{ev_chart}}">
+<div class="evr"><p class="sm"><b>{{ev_r1}}</b> <span class="mut">{{ev_r1v}}</span></p><div class="ciw" style="--a:5%;--b:50%;--p:25%"><span class="ci"></span><span class="pt"></span></div></div>
+<div class="evr"><p class="sm"><b>{{ev_r2}}</b> <span class="mut">{{ev_r2v}}</span></p><div class="ciw" style="--a:45%;--b:85%;--p:65%"><span class="ci"></span><span class="pt"></span></div></div>
+<p class="evax xs" aria-hidden="true"><span>−10</span><span>−5</span><span>0</span><span>+5</span><span>+10</span></p></div>
+<p class="xs mut">{{ev_axis}}</p></div>
+<figcaption class="evf"><p class="sm">{{ev_rule}}</p><p class="xs mut">{{ev_src}} <a href="{{tree_url}}docs/dev/eval/README.md">{{ev_link}}</a></p></figcaption>
+</figure>
+</div>
+</section>
+
+<section class="sec install" id="install" aria-labelledby="install-h">
+<div class="wrap">
+<header class="shead rv"><p class="eyebrow">{{install_eyebrow}}</p><h2 class="h2" id="install-h">{{install_title}} <span class="m">{{install_lead}}</span></h2></header>
+<div class="pick"><div class="seg" role="radiogroup" aria-label="{{os_label}}"><label><input class="os" type="radio" name="os" id="os-mac" checked>Mac</label><label><input class="os" type="radio" name="os" id="os-linux">{{os_linux}}</label><label><input class="os" type="radio" name="os" id="os-ssh">{{os_ssh}}</label></div><p class="sm mut">{{os_hint}}</p></div>
+<div class="paths">
+<div class="card path"><div class="chead"><h3 class="h3"><span class="pn">A</span>{{path_agent}}</h3><span class="chip">{{path_rec}}</span></div>
+<p class="sm mut">{{path_agent_lead}}</p>
 <p class="prompt" id="prompt">{{prompt}}</p>
+<p class="pact"><button class="btn p" type="button" data-copy="prompt" hidden><svg width="15" height="15" aria-hidden="true"><use href="#i-copy"/></svg>{{copy_prompt}}</button></p>
 <p class="works"><span class="xs mut">{{works_in}}</span><span class="chip">Claude Code</span><span class="chip">Codex</span><span class="chip">Antigravity CLI</span><span class="chip">{{works_any}}</span></p>
 <p class="xs mut">{{prompt_note}}</p>
-<p class="xs mut phone">{{on_phone}} <a href="mailto:?subject=sheepdog&amp;body={{prompt_mail}}">{{send_it}}</a></p>
-<p class="sr" role="status" data-copied></p></div>
-<div class="card"><h3 class="h3">{{only_you_title}}</h3><ul class="dots sm"><li>{{only_you_1}}</li><li>{{only_you_2}}</li><li>{{only_you_3}}</li><li>{{only_you_4}}</li></ul></div>
+<p class="xs mut phone-only">{{on_phone}} <a href="mailto:?subject=sheepdog&amp;body={{prompt_mail}}">{{send_it}}</a></p>
 </div>
-<div class="chats">
-<div class="chat card v-mac" id="chat-mac" data-stage><div class="chead"><h3 class="h3">{{after_title}}</h3><span class="chip">Mac · {{sample}}</span></div>
-<p class="ln" style="--d:0">{{mac_1}}</p>
-<p class="ln" style="--d:400">{{where}}</p>
-<p class="ln you" style="--d:800">{{you_here}}</p>
-<p class="ln" style="--d:1200">{{models}}</p>
-<p class="ln you" style="--d:1600">{{you_1}}</p>
-<p class="ln" style="--d:2000">{{mac_talk}}</p>
-<p class="ln you" style="--d:2400">{{mac_you_talk}}</p>
-<p class="ln" style="--d:2800">{{mac_installed}}</p>
-<p class="ln turn" style="--d:3200">{{turn_keys}}</p>
-<p class="ln you" style="--d:4800">{{you_saved}}</p>
-<p class="ln" style="--d:5200">{{doctor}}</p>
-<p class="ln turn" style="--d:5600">{{mac_pair}}</p>
-<p class="ln" style="--d:7200">{{mac_done}}</p>
-</div>
-<div class="chat card v-linux" id="chat-linux" data-stage><div class="chead"><h3 class="h3">{{after_title}}</h3><span class="chip">{{os_linux}} · {{sample}}</span></div>
-<p class="ln" style="--d:0">{{linux_1}}</p>
-<p class="ln" style="--d:400">{{where}}</p>
-<p class="ln you" style="--d:800">{{you_here}}</p>
-<p class="ln" style="--d:1200">{{models}}</p>
-<p class="ln you" style="--d:1600">{{you_1}}</p>
-<p class="ln" style="--d:2000">{{linux_talk}}</p>
-<p class="ln you" style="--d:2400">{{linux_you_talk}}</p>
-<p class="ln" style="--d:2800">{{installed}}</p>
-<p class="ln turn" style="--d:3200">{{turn_keys}}</p>
-<p class="ln you" style="--d:4800">{{you_saved}}</p>
-<p class="ln" style="--d:5200">{{doctor}}</p>
-<p class="ln turn" style="--d:5600">{{linux_pair}}</p>
-<p class="ln" style="--d:7200">{{linux_done}}</p>
-</div>
-<div class="chat card v-ssh" id="chat-ssh" data-stage><div class="chead"><h3 class="h3">{{after_title}}</h3><span class="chip">{{os_ssh}} · {{sample}}</span></div>
-<p class="ln" style="--d:0">{{ssh_1}}</p>
-<p class="ln" style="--d:400">{{where}}</p>
-<p class="ln you" style="--d:800">{{ssh_you}}</p>
-<p class="ln" style="--d:1200">{{models}}</p>
-<p class="ln you" style="--d:1600">{{you_1}}</p>
-<p class="ln" style="--d:2000">{{installed}}</p>
-<p class="ln turn" style="--d:2400">{{turn_keys}}</p>
-<p class="ln you" style="--d:4000">{{you_saved}}</p>
-<p class="ln turn" style="--d:4400">{{turn_tunnel}}</p>
-<p class="ln" style="--d:6000">{{ssh_done}}</p>
+<div class="card path"><div class="chead"><h3 class="h3"><span class="pn">B</span>{{path_hand}}</h3></div>
+<p class="sm mut">{{path_hand_lead}}</p>
+<div class="hcmd v-mac"><div class="cbox"><pre class="term" id="cmd-mac"><span class="tm">$ </span>curl -fsSL {{raw_url}}scripts/install.sh | SHEEPDOG_VERSION={{tag}} SHEEPDOG_NO_SETUP=1 sh &amp;&amp;
+  brew install --cask kccarlos/tap/sheepdog-app &amp;&amp;
+  ~/.local/bin/sheepdog setup</pre><button class="cp" type="button" data-copy="cmd-mac" aria-label="{{copy_cmd_mac}}" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button></div><p class="xs mut">{{hand_mac}}</p></div>
+<div class="hcmd v-linux"><div class="cbox"><pre class="term" id="cmd-linux"><span class="tm">$ </span>curl -fsSL {{raw_url}}scripts/install.sh | SHEEPDOG_VERSION={{tag}} SHEEPDOG_NO_SETUP=1 sh &amp;&amp;
+  ~/.local/bin/sheepdog setup</pre><button class="cp" type="button" data-copy="cmd-linux" aria-label="{{copy_cmd_linux}}" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button></div><p class="xs mut">{{hand_linux}}</p></div>
+<div class="hcmd v-ssh"><p class="xs up">{{on_server}}</p><div class="cbox"><pre class="term" id="cmd-ssh"><span class="tm">$ </span>curl -fsSL {{raw_url}}scripts/install.sh | SHEEPDOG_VERSION={{tag}} SHEEPDOG_NO_SETUP=1 sh &amp;&amp;
+  ~/.local/bin/sheepdog setup --terminal</pre><button class="cp" type="button" data-copy="cmd-ssh" aria-label="{{copy_cmd_ssh}}" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button></div>
+<p class="xs up">{{on_yours}}</p><div class="cbox"><pre class="term" id="cmd-tunnel"><span class="tm">$ </span>ssh -N -L 7777:127.0.0.1:7777 you@server</pre><button class="cp" type="button" data-copy="cmd-tunnel" aria-label="{{copy_cmd_tunnel}}" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button></div><p class="xs mut">{{hand_ssh}}</p></div>
+<p class="sm"><a href="{{raw_url}}scripts/install.sh">{{read_script}}</a></p>
 </div>
 </div>
+<div class="after">
+<h3 class="h3">{{after_title}}</h3>
+<ol class="steps v-mac" data-scene data-steps="6" data-step-ms="650"><li data-in="1"><b>{{s_look}}</b><span>{{s_look_mac}}</span></li><li data-in="2"><b>{{s_ask}}</b><span>{{s_ask_mac}}</span></li><li data-in="3"><b>{{s_install}}</b><span>{{s_install_mac}}</span></li><li class="you" data-in="4"><b>{{s_key}}</b><span>{{s_key_body}}</span></li><li class="you" data-in="5"><b>{{s_phone}}</b><span>{{s_phone_mac}}</span></li><li class="fin" data-in="6"><b>{{s_talk}}</b><span>{{s_talk_mac}}</span></li></ol>
+<ol class="steps v-linux" data-scene data-steps="6" data-step-ms="650"><li data-in="1"><b>{{s_look}}</b><span>{{s_look_linux}}</span></li><li data-in="2"><b>{{s_ask}}</b><span>{{s_ask_linux}}</span></li><li data-in="3"><b>{{s_install}}</b><span>{{s_install_linux}}</span></li><li class="you" data-in="4"><b>{{s_key}}</b><span>{{s_key_body}}</span></li><li class="you" data-in="5"><b>{{s_phone}}</b><span>{{s_phone_linux}}</span></li><li class="fin" data-in="6"><b>{{s_talk}}</b><span>{{s_talk_linux}}</span></li></ol>
+<ol class="steps v-ssh" data-scene data-steps="6" data-step-ms="650"><li data-in="1"><b>{{s_look}}</b><span>{{s_look_ssh}}</span></li><li data-in="2"><b>{{s_ask}}</b><span>{{s_ask_ssh}}</span></li><li data-in="3"><b>{{s_install}}</b><span>{{s_install_ssh}}</span></li><li class="you" data-in="4"><b>{{s_key}}</b><span>{{s_key_body}}</span></li><li class="you" data-in="5"><b>{{s_tunnel}}</b><span>{{s_tunnel_body}}</span></li><li class="fin" data-in="6"><b>{{s_talk}}</b><span>{{s_talk_ssh}}</span></li></ol>
+<p class="xs mut">{{sample_note}}</p>
 </div>
-<details class="hand" open><summary class="h3">{{by_hand}}</summary>
-<div class="hgrid">
-<div><p class="sm strong">Mac</p><pre class="term"><span class="tm">$</span> curl -fsSL {{raw_url}}scripts/install.sh | SHEEPDOG_VERSION={{tag}} sh
-<span class="tm">$</span> brew install --cask kccarlos/tap/sheepdog-app
-<span class="tm">$</span> sheepdog setup</pre><p class="xs mut">{{hand_mac}}</p></div>
-<div><p class="sm strong">{{os_linux}}</p><pre class="term"><span class="tm">$</span> curl -fsSL {{raw_url}}scripts/install.sh | SHEEPDOG_VERSION={{tag}} sh
-<span class="tm">$</span> sheepdog setup</pre><p class="xs mut">{{hand_linux}}</p></div>
-<div><p class="sm strong">{{os_ssh}}</p><pre class="term"><span class="tm">$</span> curl -fsSL {{raw_url}}scripts/install.sh | SHEEPDOG_VERSION={{tag}} sh
-<span class="tm">$</span> sheepdog setup --terminal
-<span class="tm"># {{hand_then}}</span>
-<span class="tm">$</span> ssh -N -L 7777:127.0.0.1:7777 you@server</pre><p class="xs mut">{{hand_ssh}}</p></div>
+<div class="two">
+<div class="card"><h3 class="h3">{{req_title}}</h3><ul class="ticks sm"><li>{{req_1}}</li><li>{{req_2}}</li><li>{{req_3}}</li><li>{{req_4}}</li></ul></div>
+<div class="card"><h3 class="h3">{{only_you_title}}</h3><ul class="ticks sm"><li>{{only_you_1}}</li><li>{{only_you_2}}</li><li>{{only_you_3}}</li><li>{{only_you_4}}</li></ul></div>
 </div>
-<p class="sm mut">{{platforms}}</p>
-</details>
-</section>
-<section class="wrap ways-sec" id="everywhere" aria-labelledby="ways-h">
-<p class="eyebrow">{{ways_eyebrow}}</p>
-<h2 class="h2" id="ways-h">{{ways_title}}</h2>
-<p class="lead">{{ways_lead}}</p>
-<div class="ways">
-<article class="card way rv" style="--i:0"><div class="pic app" aria-hidden="true"><div class="side"><i></i><i></i><i></i></div><div class="main"></div><div class="panel"><b>Sheepdog</b><p><span class="dot work"></span>api</p><p><span class="dot ask"></span>web</p><p><span class="dot done"></span>docs</p></div></div><div class="wh"><h3 class="h3">{{app_title}}</h3><span class="chip">Mac · Linux</span></div>
-<p class="xs first">{{first_run}}</p><p class="sm">{{app_first}}</p><p class="xs mut">{{app_note}}</p><a class="sm" href="{{root}}docs/desktop/">{{guide}}</a></article>
-<article class="card way rv" style="--i:1"><div class="pic web" aria-hidden="true"><div class="url"><i></i><i></i><span>127.0.0.1:7777/voice</span></div><div class="mid"><span class="btn s p">Connect</span><span class="xs mut">{{web_pic}}</span></div></div><div class="wh"><h3 class="h3">{{web_title}}</h3><span class="chip">{{any_browser}}</span></div>
-<p class="xs first">{{first_run}}</p><p class="sm">{{web_first}}</p><p class="xs mut">{{web_note}}</p><a class="sm" href="{{root}}docs/remote-access/">{{guide}}</a></article>
-<article class="card way rv" style="--i:2"><div class="pic phone-pic" aria-hidden="true"><div class="ph-frame"><span class="xs strong">sheepdog</span><span class="ph-orb"></span><span class="xs mut">{{phone_pic}}</span></div></div><div class="wh"><h3 class="h3">{{phone_title}}</h3><span class="chip">TestFlight</span></div>
-<p class="xs first">{{first_run}}</p><p class="sm">{{phone_first}}</p><p class="xs mut">{{phone_note}}</p><a class="sm" href="{{root}}docs/iphone-app/">{{guide}}</a></article>
-<article class="card way rv" style="--i:3"><div class="pic says" aria-hidden="true"><span>{{say_1}}</span><span>{{say_2}}</span><span>{{say_3}}</span><span>{{say_4}}</span></div><div class="wh"><h3 class="h3">{{voice_title}}</h3><span class="chip">{{everywhere}}</span></div>
-<p class="xs first">{{first_run}}</p><p class="sm">{{voice_first}}</p><p class="xs mut">{{voice_note}}</p><a class="sm" href="{{root}}docs/models/">{{guide}}</a></article>
-</div>
-<p class="sm mut which">{{which_herdr}} <a href="{{root}}docs/quick-start/">{{which_link}}</a></p>
-</section>
-<section class="wrap fac" id="factory" aria-labelledby="fac-h">
-<div class="fac-text">
-<p class="eyebrow">{{fac_eyebrow}}</p>
-<h2 class="h2" id="fac-h">{{fac_title}}</h2>
-<p class="lead">{{fac_lead}}</p>
-<ul class="sm fac-list"><li>{{fac_1}}</li><li>{{fac_2}}</li><li>{{fac_3}}</li></ul>
-<p class="xs mut">{{fac_needs}}</p>
-<p><a class="btn" href="{{root}}docs/factory/">{{fac_guide}}</a></p>
-</div>
-<div class="card fboard">
-<div class="demo-f" id="factory-demo" data-stage>
-<div class="fhead"><span class="sm strong">notes · {{fac_goal}}</span><span class="xs mut legend"><span><span class="dot done"></span> {{leg_merged}}</span><span><span class="dot work"></span> {{leg_building}}</span><span><span class="dot ask"></span> {{leg_needs}}</span></span></div>
-<svg class="graph" viewBox="0 0 600 190" role="img" aria-label="{{fac_label}}">
-<path class="e" d="M138 93 C152 93 150 46 165 46 M138 93 C152 93 150 140 165 140 M293 46 H318 M293 140 H318 M446 46 C460 46 456 93 470 93 M446 140 C460 140 456 93 470 93"/>
-<g class="n done" style="--i:0"><rect x="10" y="75" width="128" height="36" rx="7"/><circle cx="22" cy="88" r="3.5"/><text x="31" y="91" class="t">T1 · Plan</text><text x="20" y="104" class="s">{{st_merged}}</text></g>
-<g class="n done" style="--i:1"><rect x="165" y="28" width="128" height="36" rx="7"/><circle cx="177" cy="41" r="3.5"/><text x="186" y="44" class="t">T2 · Login form</text><text x="175" y="57" class="s">{{st_merged}}</text></g>
-<g class="n work" style="--i:2"><rect x="165" y="122" width="128" height="36" rx="7"/><circle cx="177" cy="135" r="3.5"/><text x="186" y="138" class="t">T3 · Session store</text><text x="175" y="151" class="s">{{st_building}}</text></g>
-<g class="n ask" style="--i:3"><rect x="318" y="28" width="128" height="36" rx="7"/><circle cx="330" cy="41" r="3.5"/><text x="339" y="44" class="t">T4 · Tests for login</text><text x="328" y="57" class="s">{{st_needs}}</text></g>
-<g class="n wait" style="--i:4"><rect x="318" y="122" width="128" height="36" rx="7"/><circle cx="330" cy="135" r="3.5"/><text x="339" y="138" class="t">T5 · Docs</text><text x="328" y="151" class="s">{{st_waiting}}</text></g>
-<g class="n wait" style="--i:5"><rect x="470" y="75" width="128" height="36" rx="7"/><circle cx="482" cy="88" r="3.5"/><text x="491" y="91" class="t">T6 · Release notes</text><text x="480" y="104" class="s">{{st_waiting}}</text></g>
-<rect class="ring" x="316" y="26" width="132" height="40" rx="9"/>
-</svg>
-<div class="turn ask-card"><p class="sm"><b>{{ask_title}}</b> {{ask_body}}</p><p class="row-f"><span class="chip">{{ask_phone}}</span><span class="xs mut">{{ask_where}}</span></p></div>
-</div>
-<p class="ctls fctl"><button class="ctl" type="button" data-pause="{{motion_pause}}" data-play="{{motion_play}}" aria-pressed="false" aria-label="{{motion_pause}}"><span class="ic" aria-hidden="true"></span><span>{{motion_pause}}</span></button></p>
+<p class="sm mut plat">{{platforms}}</p>
 </div>
 </section>
+
+<section class="sec faq" id="faq" aria-labelledby="faq-h">
+<div class="wrap fqgrid">
+<header class="shead"><p class="eyebrow">{{faq_eyebrow}}</p><h2 class="h2" id="faq-h">{{faq_title}}</h2><p><a class="more" href="{{root}}docs/faq/">{{faq_all}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></p></header>
+<div class="qs">
+<details><summary>{{q1}}</summary><p>{{a1}} <a href="{{root}}docs/quick-start/">{{f_quick}}</a></p></details>
+<details><summary>{{q2}}</summary><p>{{a2}} <a href="{{root}}docs/desktop/">{{f_mac}}</a></p></details>
+<details><summary>{{q3}}</summary><p>{{a3}} <a href="{{root}}docs/models/">{{f_models}}</a></p></details>
+<details><summary>{{q4}}</summary><p>{{a4}} <a href="{{root}}docs/safety/">{{f_safety}}</a></p></details>
+<details><summary>{{q5}}</summary><p>{{a5}} <a href="{{root}}privacy/">{{footer_privacy}}</a></p></details>
+<details><summary>{{q6}}</summary><p>{{a6}}</p></details>
+<details><summary>{{q7}}</summary><p>{{a7}}</p></details>
+<details><summary>{{q8}}</summary><p>{{a8}} <a href="{{root}}docs/commands/">{{more}}</a></p></details>
+</div>
+</div>
+</section>
+
+<section class="sec open" id="open-source" aria-labelledby="os-h">
+<div class="wrap">
+<header class="shead rv"><p class="eyebrow">{{os_eyebrow}}</p><h2 class="h2" id="os-h">{{os_title}} <span class="m">{{os_title_2}}</span></h2></header>
+<div class="ogrid">
+<a class="ocard" href="{{repo_url}}"><h3 class="h3">{{c_repo}}</h3><p class="sm mut">{{c_repo_b}}</p><span class="xs ourl">github.com/kccarlos/herdr-sheepdog</span></a>
+<a class="ocard" href="{{repo_url}}/releases"><h3 class="h3">{{c_rel}}</h3><p class="sm mut">{{c_rel_b}}</p><span class="xs ourl" data-latest>{{c_rel_fallback}}</span></a>
+<a class="ocard" href="{{root}}docs/"><h3 class="h3">{{c_docs}}</h3><p class="sm mut">{{c_docs_b}}</p><span class="xs ourl">{{c_docs_u}}</span></a>
+<a class="ocard" href="{{repo_url}}/issues/new/choose"><h3 class="h3">{{c_issue}}</h3><p class="sm mut">{{c_issue_b}}</p><span class="xs ourl">{{c_issue_u}}</span></a>
+<a class="ocard" href="{{tree_url}}CONTRIBUTING.md"><h3 class="h3">{{c_contrib}}</h3><p class="sm mut">{{c_contrib_b}}</p><span class="xs ourl">CONTRIBUTING.md</span></a>
+</div>
+</div>
+</section>
+
+<section class="theatre end" aria-labelledby="end-h">
+<div class="wrap egrid">
+<img class="mascot" src="{{root}}static/media/mascot-celebrating.webp" width="400" height="359" loading="lazy" alt="{{mascot_alt}}">
+<div>
+<h2 class="h2 big" id="end-h">{{end_title}} <span class="m">{{end_title_2}}</span></h2>
+<div class="ctas l"><a class="btn p" href="#install">{{cta_install}}</a><a class="btn g" href="{{repo_url}}" data-star><svg width="16" height="16" aria-hidden="true"><use href="#i-star"/></svg>{{star}}<span class="count" data-stars hidden></span></a></div>
+<p class="xs mut">{{end_note}}</p>
+<p class="sm why"><b>{{why_title}}</b> <span class="mut">{{why_body}}</span></p>
+</div>
+</div>
+</section>
+
+<dialog class="film" id="film" aria-labelledby="film-h">
+<div class="fin"><div class="fbar"><h2 class="sm" id="film-h">{{film_title}}</h2><button class="x" type="button" data-close aria-label="{{film_close}}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+<video controls playsinline preload="none" width="1280" height="720" poster="{{root}}static/media/film-poster.webp" data-src="https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a"></video>
+<p class="xs mut">{{film_note}}</p></div>
+</dialog>
