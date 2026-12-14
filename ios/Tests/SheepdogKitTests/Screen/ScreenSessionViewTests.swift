@@ -1,7 +1,6 @@
 #if os(iOS)
 import RemoteDesktopCore
 import RemoteDesktopInteraction
-import RemoteDesktopSimulated
 import XCTest
 @testable import Sheepdog
 @testable import SheepdogKit
@@ -116,19 +115,57 @@ final class ScreenSessionViewTests: XCTestCase {
     private let landscape = CGSize(width: 844, height: 390)
     private let landscapeInsets = ScreenSizerDriver.PaneInsets(top: 0, leading: 47, bottom: 21, trailing: 47)
 
-    private func connect() async throws -> (SimulatedSession, VirtualDisplayRequest) {
+    /// A connected High Performance session, made here: the vendored
+    /// simulator links its own copy of RemoteDesktopCore into this bundle,
+    /// and the app's renderer cannot read that copy's frame mailbox.
+    private final class FakeSession: RemoteSession, SessionStatisticsSource, @unchecked Sendable {
+        final class Sink: InputSink, @unchecked Sendable {
+            var events: [InputEvent] = []
+            func send(_ event: InputEvent) { events.append(event) }
+        }
+        let display = RemoteDisplay(id: DisplayID(1), name: "Virtual", kind: .virtual,
+                                    frameInDesktop: PixelRect(x: 0, y: 0, width: 780, height: 1526), scale: 1)
+        let sink = Sink()
+        private var continuations: [AsyncStream<RemoteDesktopCore.SessionEvent>.Continuation] = []
+        var info: SessionInfo {
+            SessionInfo(backendID: "fake", mode: .highPerformance, remoteName: "Mac", securityDescription: "SRP, AES-128",
+                        isTunnelled: false, isEncrypted: true, isServerAuthenticated: true)
+        }
+        var state: SessionState { .connected }
+        var layout: DesktopLayout { DesktopLayout(generation: 1, displays: [display]) }
+        let configuration: any DisplayConfiguration
+        init(configuration: any DisplayConfiguration) { self.configuration = configuration }
+        var capabilities: SessionCapabilities {
+            var capabilities = SessionCapabilities()
+            capabilities.displayConfiguration = .available(configuration)
+            capabilities.statistics = .available(self)
+            return capabilities
+        }
+        func events() -> AsyncStream<RemoteDesktopCore.SessionEvent> {
+            AsyncStream { continuations.append($0) }
+        }
+        func send(_ event: RemoteDesktopCore.SessionEvent) { continuations.forEach { $0.yield(event) } }
+        func frames(for display: DisplayID) -> FrameMailbox { FrameMailbox() }
+        func cursor() -> AsyncStream<CursorState> { AsyncStream { _ in } }
+        var input: any InputSink { sink }
+        func suspend() async {}
+        func resume() async {}
+        func disconnect() async {}
+        func statistics() -> AsyncStream<SessionStatistics> {
+            AsyncStream { $0.yield(SessionStatistics(videoCodec: "HEVC 4:4:4")) }
+        }
+    }
+
+    private func connect(_ recorder: Recorder = Recorder()) throws -> (FakeSession, VirtualDisplayRequest) {
         let request = try XCTUnwrap(ScreenSizerDriver.request(
             container: portrait, safeAreaInsets: portraitInsets, deviceScale: 3, limits: ScreenConnector.highPerformanceLimits))
-        let prompts = ScreenPrompts(account: "demo", password: "demo", ask: { _ in .cancel })
-        let session = try await SimulatedBackend().connectSimulated(ConnectionRequest(
-            options: ScreenConnector.options(displays: [request]), transport: SimulatedTransport(), prompts: prompts))
-        return (session, request)
+        return (FakeSession(configuration: recorder), request)
     }
 
     /// A clock that jumps forward by each sleep.
     private final class Clock: @unchecked Sendable { var time = 0.0 }
 
-    private func model(_ session: SimulatedSession, _ request: VirtualDisplayRequest, _ recorder: Recorder) -> ScreenSessionModel {
+    private func model(_ session: FakeSession, _ request: VirtualDisplayRequest, _ recorder: Recorder) -> ScreenSessionModel {
         let clock = Clock()
         return ScreenSessionModel(session: session, connectedWith: request, deviceScale: 3) { _ in
             ScreenSizerDriver(configuration: recorder, deviceScale: 3, now: { clock.time }, sleep: { clock.time += $0 })
@@ -136,8 +173,8 @@ final class ScreenSessionViewTests: XCTestCase {
     }
 
     func testTheConnectTimeDisplayIsNotAskedForAgain() async throws {
-        let (session, request) = try await connect()
         let recorder = Recorder()
+        let (session, request) = try connect(recorder)
         let model = model(session, request, recorder)
         model.layout(container: portrait, safeAreaInsets: portraitInsets, keyboardHeight: 0)
         await model.sizer?.settle()
@@ -146,8 +183,8 @@ final class ScreenSessionViewTests: XCTestCase {
     }
 
     func testTheKeyboardNeverResizesTheMacDisplayButMovesThePicture() async throws {
-        let (session, request) = try await connect()
         let recorder = Recorder()
+        let (session, request) = try connect(recorder)
         let model = model(session, request, recorder)
         model.layout(container: portrait, safeAreaInsets: portraitInsets, keyboardHeight: 0)
         await model.sizer?.settle()
@@ -165,8 +202,8 @@ final class ScreenSessionViewTests: XCTestCase {
     }
 
     func testRotationAsksForTheLandscapeRetinaDisplayOnce() async throws {
-        let (session, request) = try await connect()
         let recorder = Recorder()
+        let (session, request) = try connect(recorder)
         let model = model(session, request, recorder)
         model.layout(container: portrait, safeAreaInsets: portraitInsets, keyboardHeight: 0)
         model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
@@ -178,40 +215,60 @@ final class ScreenSessionViewTests: XCTestCase {
     }
 
     func testTheLockedMacIsANoticeAndTheCodecFillsTheDetails() async throws {
-        let (session, request) = try await connect()
-        let model = model(session, request, Recorder())
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
         model.start()
-        session.simulateNotice(.remoteScreenLocked(true))
+        session.send(.notice(.remoteScreenLocked(true)))
         for _ in 0..<300 where !(model.screenLocked && model.codec != nil) { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertTrue(model.screenLocked)
         XCTAssertEqual(model.codec, "HEVC 4:4:4")
         XCTAssertTrue(model.details.contains("High Performance"))
         XCTAssertTrue(model.details.contains("HEVC 4:4:4"))
         XCTAssertTrue(model.badgeAccessibilityLabel.hasPrefix("High Performance, HEVC 4:4:4,"))
-        session.simulateNotice(.remoteScreenLocked(false))
+        session.send(.notice(.remoteScreenLocked(false)))
         for _ in 0..<300 where model.screenLocked { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(model.screenLocked)
         await model.stop()
     }
 
     func testKeysReachTheMacAndMarkTheTouchToFrameInterval() async throws {
-        let (session, request) = try await connect()
-        let model = model(session, request, Recorder())
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
         model.start()
         model.keys.press(.escape)
-        for _ in 0..<300 where session.receivedInput.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertFalse(session.receivedInput.isEmpty)
+        for _ in 0..<300 where session.sink.events.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(session.sink.events.isEmpty)
         XCTAssertGreaterThan(model.inputsMarked, 0)
         await model.stop()
     }
 
-    func testTheSessionEndingOnTheMacIsReported() async throws {
-        let (session, request) = try await connect()
-        let model = model(session, request, Recorder())
+    func testATapOnThePictureClicksTheMac() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
         model.start()
-        session.simulateDisconnect(.remoteClosed(detail: nil))
+        model.layout(container: portrait, safeAreaInsets: portraitInsets, keyboardHeight: 0)
+        XCTAssertGreaterThan(model.viewport.contentFrame.width, 0, "the touch input knows the display")
+        let middle = ViewPoint(x: 195, y: 422)
+        model.touch.handle([TouchSample(id: 0, phase: .began, location: middle, timestamp: 1)])
+        model.touch.handle([TouchSample(id: 0, phase: .ended, location: middle, timestamp: 1.05)])
+        await model.touch.settle()
+        for _ in 0..<300 where session.sink.events.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(session.sink.events.isEmpty)
+        await model.stop()
+    }
+
+    func testTheSessionEndingOnTheMacIsReported() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        model.start()
+        session.send(.stateChanged(.disconnected(.remoteClosed(detail: nil))))
         for _ in 0..<300 where model.ended == nil { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(model.ended, .remoteClosed(detail: nil))
+        XCTAssertFalse(model.keys.isConnected, "the Mac keys dim when the session ends")
     }
 }
 #endif

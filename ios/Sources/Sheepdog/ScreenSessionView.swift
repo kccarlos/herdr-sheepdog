@@ -24,10 +24,12 @@ struct ScreenSessionView: View {
     var body: some View {
         GeometryReader { proxy in
             let insets = ScreenSizerDriver.PaneInsets(proxy.safeAreaInsets)
+            // The touch surface (PR 7) carries the picture's VoiceOver label
+            // and trait; the toolbar and handle sit above it and keep their touches.
             ScreenDisplayHost(model: model, keyboardUp: $keyboardUp)
+                .accessibilityHidden(true)
                 .ignoresSafeArea()
-                .accessibilityLabel("\(macName)'s screen")
-                .accessibilityAddTraits(.allowsDirectInteraction)
+                .screenTouchInput(model.touch, computerName: macName)
                 .onChange(of: [proxy.size.width, proxy.size.height, insets.top, insets.leading, insets.bottom, insets.trailing, keyboardHeight],
                           initial: true) {
                     safeBottom = insets.bottom

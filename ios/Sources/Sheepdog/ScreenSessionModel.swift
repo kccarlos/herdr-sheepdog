@@ -59,6 +59,8 @@ final class ScreenSessionModel {
     private(set) var display: RemoteDisplay?
     private(set) var screenLocked = false
     private(set) var ended: DisconnectReason?
+    /// Touch input (PR 7); it owns the viewport the picture is drawn in.
+    @ObservationIgnored let touch: ScreenTouchInput
     private(set) var viewport: ViewportModel
     @ObservationIgnored private(set) var sizer: ScreenSizerDriver?
     @ObservationIgnored private let session: any RemoteSession
@@ -78,7 +80,8 @@ final class ScreenSessionModel {
         info = session.info
         sink = MarkingSink(inner: session.input, marks: marks)
         keys = ScreenKeySender(sink: sink)
-        viewport = ViewportModel(deviceScale: deviceScale)
+        touch = ScreenTouchInput(sink: session.input, marks: marks)
+        viewport = touch.context.viewport
         if let configuration = session.capabilities.displayConfiguration.value {
             let sizer = makeSizer?(configuration) ?? ScreenSizerDriver(configuration: configuration, deviceScale: deviceScale)
             sizer.markApplied(request)
@@ -108,6 +111,11 @@ final class ScreenSessionModel {
 
     func start() {
         Signposts.observe(renderer, into: marks)
+        touch.onViewportChanged = { [weak self] in
+            self?.viewport = $0
+            self?.applyGeometry()
+        }
+        touch.onPointerMoved = { [weak self] in self?.renderer.setLocalPointer($0) }
         show(session.layout)
         let events = session.events()
         tasks.append(Task { [weak self] in
@@ -125,9 +133,11 @@ final class ScreenSessionModel {
 
     /// The view's size and safe area; the keyboard only moves the picture.
     func layout(container: CGSize, safeAreaInsets insets: ScreenSizerDriver.PaneInsets, keyboardHeight: Double) {
-        viewport.viewSize = ViewSize(width: container.width, height: container.height)
-        viewport.safeAreaInsets = ViewInsets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing)
-        viewport.obstructionInsets = ViewInsets(bottom: keyboardHeight)
+        touch.layout(viewSize: ViewSize(width: container.width, height: container.height),
+                     safeAreaInsets: ViewInsets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing),
+                     deviceScale: deviceScale)
+        touch.setObstruction(ViewInsets(bottom: keyboardHeight))
+        viewport = touch.context.viewport
         applyGeometry()
         sizer?.paneChanged(container: container, safeAreaInsets: insets)
     }
@@ -136,10 +146,12 @@ final class ScreenSessionModel {
     func setActive(_ active: Bool) {
         guard active == suspended else { return }
         suspended = !active
+        keys.connectionChanged(connected: active)
         if active {
             renderer.resumeDrawing()
             Task { await session.resume() }
         } else {
+            touch.cancel()
             renderer.suspendDrawing()
             Task { await session.suspend() }
         }
@@ -147,6 +159,7 @@ final class ScreenSessionModel {
 
     func stop() async {
         tasks.forEach { $0.cancel() }
+        touch.cancel()
         sizer?.stop()
         renderer.stop()
         keys.releaseAll()
@@ -157,7 +170,9 @@ final class ScreenSessionModel {
         switch event {
         case .layoutChanged(let layout): show(layout)
         case .notice(.remoteScreenLocked(let locked)): screenLocked = locked
-        case .stateChanged(.disconnected(let reason)): ended = reason
+        case .stateChanged(.disconnected(let reason)):
+            ended = reason
+            keys.connectionChanged(connected: false)
         default: break
         }
     }
@@ -169,7 +184,8 @@ final class ScreenSessionModel {
             renderer.start(frames: session.frames(for: first.id), cursor: session.cursor())
         }
         display = first
-        viewport.contentSize = first.pixelSize
+        touch.show(PointerTarget(display: first, layout: layout))
+        viewport = touch.context.viewport
         applyGeometry()
     }
 

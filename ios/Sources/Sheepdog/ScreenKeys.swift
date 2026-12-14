@@ -165,7 +165,7 @@ final class ScreenKeySender {
 /// ⋯ calls `onMore`: the session page hosts the sheet, so it outlives the bar.
 struct ScreenKeyBar: View {
     let sender: ScreenKeySender
-    let onMore: () -> Void
+    var onMore: () -> Void = {}
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
