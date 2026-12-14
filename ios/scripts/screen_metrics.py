@@ -6,7 +6,8 @@ that ios/scripts/measure-screen.sh exports, and prints one Markdown table row
 per app: fps, p50/p95 frame time, hitch ratio and the app's own signpost
 latencies. Recipe: ios/docs/dev/screen-measurement.md.
 
-Usage: screen_metrics.py LABEL:PROCESS=EXPORT.xml[,EXPORT.xml...] [...]
+Usage: screen_metrics.py [--phases] LABEL:PROCESS=EXPORT.xml[,EXPORT.xml...] [...]
+(--phases: one row per phase of the scene, cut by the UI test's signposts)
 (one file per table: xctrace exports only the first table an XPath matches)
 """
 import math
@@ -27,6 +28,11 @@ DROPPED = "dropped"
 # Longer intervals are left out: no frame answered them for so long that they
 # ended at an unrelated later frame (a tap that changed nothing).
 CAP_MS = 1000
+# The scene's phases: ScreenSceneUITests runs each in an XCTest activity named
+# "SCENE phase <name>", which XCTest records as a signpost interval. (Signposts
+# of the runner's own were lost in some all-process recordings; these were not.)
+ACTIVITY = ("com.apple.dt.XCTest", "XCTestCaseActivity")
+PHASE = re.compile(r"^SCENE phase (\w+)$")
 
 Cell = namedtuple("Cell", "text fmt")
 
@@ -76,23 +82,45 @@ def _pct(values, p):
     return s[max(0, math.ceil(p * len(s)) - 1)]
 
 
-def metrics(tables, process):
-    """Numbers for one app (its process name) in an export."""
+def phases(tables):
+    """[(phase, (start ns, end ns))] of the scene, in the order they ran."""
+    found = set()
+    for r in tables.get("OSSignpostIntervals", []):
+        if not (r.get("subsystem") and r.get("name") and (r["subsystem"].text, r["name"].text) == ACTIVITY):
+            continue
+        m = PHASE.match((r.get("start-message") or Cell(None, None)).text or "")
+        if m:
+            start = _num(r["start"])
+            found.add((m.group(1), (start, start + _num(r["duration"]))))
+    return sorted(found, key=lambda p: p[1][0])
+
+
+def metrics(tables, process, window=None):
+    """Numbers for one app (its process name) in an export, or in a window
+    (start ns, end ns) of it: then only rows that start inside count, and
+    rates are per second of the window."""
+    def inside(r):
+        return window is None or window[0] <= _num(r["start"]) < window[1]
+
     by_display = {}
     for r in tables.get("displayed-surfaces-interval", []):
         by_display.setdefault(r["display-name"].fmt if r["display-name"] else "", []).append(r)
-    frames = max(by_display.values(), key=len, default=[])
+    frames = [r for r in max(by_display.values(), key=len, default=[]) if inside(r)]
     starts = [_num(r["start"]) for r in frames]
     durs = [_num(r["duration"]) / 1e6 for r in frames]
-    span_s = (max(_num(r["start"]) + _num(r["duration"]) for r in frames) - min(starts)) / 1e9 if frames else 0
-    hitch_ms = sum(_num(r["duration"]) / 1e6 for r in tables.get("hitches", []) if _proc(r.get("process")) == process)
+    if window is not None:
+        span_s = (window[1] - window[0]) / 1e9
+    else:
+        span_s = (max(_num(r["start"]) + _num(r["duration"]) for r in frames) - min(starts)) / 1e9 if frames else 0
+    hitch_ms = sum(_num(r["duration"]) / 1e6 for r in tables.get("hitches", [])
+                   if _proc(r.get("process")) == process and inside(r))
 
     def latencies(name):
         """(kept ms, count over CAP_MS, count dropped) for one interval name."""
         kept, capped, dropped = [], 0, 0
         for r in tables.get("OSSignpostIntervals", []):
             if not (r["subsystem"] and r["subsystem"].text == SUBSYSTEM and r["name"] and r["name"].text == name
-                    and _proc(r.get("process")) == process):
+                    and _proc(r.get("process")) == process and inside(r)):
                 continue
             message = r.get("end-message")
             text = message.text if message and message.text else ""
@@ -143,7 +171,17 @@ def table(results):
     return "\n".join(lines) + "\n"
 
 
+def phase_rows(label, tables, process):
+    """One (label, metrics) per scene phase, or one for the whole export."""
+    found = phases(tables)
+    if not found:
+        return [(label, metrics(tables, process))]
+    return [("%s %s" % (label, name), metrics(tables, process, window)) for name, window in found]
+
+
 def main(argv):
+    by_phase = bool(argv) and argv[0] == "--phases"
+    argv = argv[1:] if by_phase else argv
     if not argv:
         sys.exit(__doc__)
     results = []
@@ -153,7 +191,10 @@ def main(argv):
         tables = {}
         for path in paths.split(","):
             tables.update(load(path))
-        results.append((label, metrics(tables, process or label)))
+        if by_phase:
+            results.extend(phase_rows(label, tables, process or label))
+        else:
+            results.append((label, metrics(tables, process or label)))
     sys.stdout.write(table(results))
     for label, m in results:
         sys.stderr.write(left_out(label, m))
