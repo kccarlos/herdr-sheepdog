@@ -221,6 +221,7 @@ var allowedMDNSHosts = map[string]bool{
 	"box":         true,
 	"node":        true,
 	"raspberrypi": true,
+	"demo":        true,
 }
 
 var allowedTailnets = map[string]bool{
