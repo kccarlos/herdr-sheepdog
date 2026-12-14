@@ -74,10 +74,10 @@ final class ScreenFailurePageTests: XCTestCase {
 
     /// Board 14 c: how long the person was away, in minutes.
     func testBackAfterAMinuteSaysHowLongAndWhatComesNext() {
-        let three = ScreenSessionMachine.backAfter(180, computer: "Studio Mac")
+        let three = ScreenSessionMachine.backAfter(180, computer: "Studio Mac", unlock: "Face ID")
         XCTAssertEqual(three.title, "Connecting to Studio Mac again")
         XCTAssertEqual(three.message, "You were away for 3 minutes, so the session ended. Face ID first, then the screen comes back.")
-        XCTAssertTrue(ScreenSessionMachine.backAfter(61, computer: "Studio Mac").message.hasPrefix("You were away for 1 minute,"))
+        XCTAssertTrue(ScreenSessionMachine.backAfter(61, computer: "Studio Mac", unlock: "Face ID").message.hasPrefix("You were away for 1 minute,"))
     }
 
     func testEveryUnavailableReasonIsAHighPerformancePage() {

@@ -89,3 +89,10 @@ shard-7  SheepdogUITests/FactoryGraphWindowUITests
 shard-7  SheepdogUITests/FactoryTaskAndGoalUITests
 shard-7  SheepdogUITests/FactorySettingsUITests
 shard-7  SheepdogUITests/FactorySettingsWordsUITests
+# Show screen (Mac): the sign-in page and a closed port. The real-Mac,
+# full-flow and scene classes skip themselves without their env.
+shard-7  SheepdogUITests/ScreenSignInUITests
+shard-7  SheepdogUITests/ScreenErrorsUITests
+shard-7  SheepdogUITests/ScreenRealMacUITests
+shard-7  SheepdogUITests/ScreenFullFlowUITests
+shard-7  SheepdogUITests/ScreenSceneUITests

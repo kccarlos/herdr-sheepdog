@@ -21,29 +21,47 @@ final class ScreenErrorSnapshotTests: XCTestCase {
 
     private enum Variant: String, CaseIterable { case light, dark, ax }
 
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    private func draw(_ view: some View, dark: Bool = false) -> UIImage {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: .zero)
+        window.frame = CGRect(origin: .zero, size: isPad ? CGSize(width: 580, height: 760) : CGSize(width: 390, height: 844))
+        window.overrideUserInterfaceStyle = dark ? .dark : .light
+        window.rootViewController = UIHostingController(rootView: view)
+        window.makeKeyAndVisible()
+        windows.append(window)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        return UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+    }
+
     private func shoot(_ name: String, _ view: @escaping () -> some View) throws {
-        let isPad = UIDevice.current.userInterfaceIdiom == .pad
-        let size = isPad ? CGSize(width: 580, height: 760) : CGSize(width: 390, height: 844)
         for variant in Variant.allCases {
             let root = view()
                 .environment(\.dynamicTypeSize, variant == .ax ? .accessibility3 : .large)
                 .environment(\.colorScheme, variant == .dark ? .dark : .light)
-            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-            let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: .zero)
-            window.frame = CGRect(origin: .zero, size: size)
-            window.overrideUserInterfaceStyle = variant == .dark ? .dark : .light
-            window.rootViewController = UIHostingController(rootView: root)
-            window.makeKeyAndVisible()
-            windows.append(window)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
-            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-            }
-            let png = try XCTUnwrap(image.pngData())
+            let png = try XCTUnwrap(draw(root, dark: variant == .dark).pngData())
             XCTAssertGreaterThan(png.count, 8_000, "\(name) \(variant) drew nothing")
             if let dir = ProcessInfo.processInfo.environment["SCREEN_SHOTS_DIR"], !dir.isEmpty {
                 try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(isPad ? "ipad" : "iphone")-\(name)-\(variant.rawValue).png"))
             }
+        }
+    }
+
+    /// Privacy 2: iOS photographs the app for the switcher as it goes
+    /// inactive, so the Mac's screen is covered whenever the app is not active.
+    func testTheMacScreenIsCoveredWheneverTheAppIsNotActive() throws {
+        for (phase, covered) in [(ScenePhase.active, false), (.inactive, true), (.background, true)] {
+            let image = draw(Color.red.ignoresSafeArea().screenPrivacyCover(name: "Studio Mac").environment(\.scenePhase, phase))
+            // One pixel near the top left, read as RGBA.
+            let corner = try XCTUnwrap(image.cgImage?.cropping(to: CGRect(x: 30 * image.scale, y: 80 * image.scale, width: 1, height: 1)))
+            var rgba = [UInt8](repeating: 0, count: 4)
+            let context = CGContext(data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            context?.draw(corner, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            XCTAssertEqual(rgba[0] < 60, covered, "\(phase): \(rgba)")
         }
     }
 
@@ -88,7 +106,7 @@ final class ScreenErrorSnapshotTests: XCTestCase {
     func testBoard8cReconnectingAndBoard14cBackAfterAMinute() throws {
         let session = ScreenSessionModel(session: StillSession(), connectedWith: nil, deviceScale: 2)
         try shoot("reconnecting") { ScreenSessionView(model: session, macName: "Studio Mac", reconnecting: true) {} }
-        try shoot("back-after-60s") { ScreenStatusPage(text: ScreenSessionMachine.backAfter(180, computer: "Studio Mac"), button: "Cancel") {} }
+        try shoot("back-after-60s") { ScreenStatusPage(text: ScreenSessionMachine.backAfter(180, computer: "Studio Mac", unlock: "Face ID"), button: "Cancel") {} }
     }
 }
 #endif

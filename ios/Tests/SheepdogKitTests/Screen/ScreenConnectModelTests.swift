@@ -45,6 +45,9 @@ final class ScreenConnectModelTests: XCTestCase {
         var daemonReachable = true
         var passwords: [String] = []
         var kept: [ScreenSignInAnswer] = []
+        /// The steps each attempt reports before its result, and the log lines written.
+        var phases: [ConnectionPhase] = []
+        var logs: [String] = []
         /// The sessions the attempts opened, in order.
         var sessions: [FakeSession] = []
         /// Runs inside an attempt before its result, as the back end asks.
@@ -53,8 +56,9 @@ final class ScreenConnectModelTests: XCTestCase {
 
     private func model(_ script: Script, password: String = "first", remember: Bool? = nil) -> ScreenConnectModel {
         let connection = ScreenConnection(
-            open: { prompts, _ in
+            open: { prompts, progress in
                 script.opens += 1
+                script.phases.forEach(progress)
                 script.passwords.append(prompts.password)
                 await script.during?(prompts)
                 guard !script.results.isEmpty else { throw ScreenConnectFailure(failures: [.cancelled]) }
@@ -66,7 +70,8 @@ final class ScreenConnectModelTests: XCTestCase {
             passwordSaved: { script.saved },
             keep: { script.kept.append($0) },
             daemonReachable: { script.daemonReachable },
-            makeSession: { ScreenSessionModel(session: $0, connectedWith: nil, deviceScale: 2) })
+            makeSession: { ScreenSessionModel(session: $0, connectedWith: nil, deviceScale: 2) },
+            log: { script.logs.append($0) })
         return ScreenConnectModel(credential: ScreenCredential(account: "studio", password: password), remember: remember, connection: connection)
     }
 
@@ -76,6 +81,21 @@ final class ScreenConnectModelTests: XCTestCase {
     }
 
     private let refused = ScreenConnectFailure(failures: [.unreachable(host: "192.0.2.20", detail: ScreenFailurePage.refusedDetail)])
+
+    /// Design 14: a failed attempt leaves one line with the failure and the
+    /// steps' times, never the account, the password or the address.
+    func testAFailedAttemptLogsItsFailureAndStepTimesOnly() async {
+        let script = Script()
+        script.phases = [.reachingHost, .authenticating]
+        script.results = [.failure(refused)]
+        let model = model(script)
+        await until("the page") { if case .failed = model.state { true } else { false } }
+        XCTAssertEqual(script.logs.count, 1)
+        let line = script.logs.first ?? ""
+        XCTAssertFalse(line.contains("failure=-"), line)
+        XCTAssertTrue(line.contains(" reachingHost=") && line.contains(" authenticating="), line)
+        for secret in ["studio", "first", "192.0.2.20"] { XCTAssertFalse(line.contains(secret), line) }
+    }
 
     func testARefusedConnectionShowsScreenSharingIsOffAndForgetsThePassword() async {
         let script = Script()

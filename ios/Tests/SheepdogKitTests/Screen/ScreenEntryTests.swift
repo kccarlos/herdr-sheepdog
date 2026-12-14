@@ -28,7 +28,8 @@ final class ScreenEntryTests: XCTestCase {
     }
 
     func testTheProbeNeverDialsLoopback() {
-        let addresses = ["127.0.0.1:7777", "localhost:7777", "[::1]:7777", "192.0.2.10:7777", "100.101.1.1:7777"]
+        let addresses = ["127.0.0.1:7777", "localhost:7777", "[::1]:7777", "0.0.0.0:7777", "[::]:7777", "[::ffff:127.0.0.1]:7777",
+                         "192.0.2.10:7777", "100.101.1.1:7777"]
         XCTAssertEqual(ScreenEntry.hosts(computer(nil, addresses: addresses), inUse: "100.101.1.1:7777"), ["100.101.1.1", "192.0.2.10"])
         XCTAssertEqual(ScreenEntry.hosts(computer(nil, addresses: ["127.0.0.1:7777"]), inUse: nil), [])
     }
@@ -124,16 +125,44 @@ final class ScreenEntryTests: XCTestCase {
         XCTAssertNil(handoff.computerID)
     }
 
-    func testTheFormNeverPrintsTheAccountOrPassword() {
+    func testAnOfferAfterSettingsClosedIsNeverTaken() {
+        let credential = ScreenCredential(account: "studio", password: "not-a-real-password")
+        var handoff = ScreenHandoff()
+        handoff.offer(credential, for: "mac")
+        handoff.close()
+        XCTAssertNil(handoff.take(), "closing Settings forgets an offer nobody took")
+        // Face ID answered after Settings closed: the next Settings must not start a session.
+        handoff.offer(credential, for: "mac")
+        XCTAssertNil(handoff.computerID)
+        XCTAssertNil(handoff.take())
+        handoff.open()
+        handoff.offer(credential, for: "mac")
+        XCTAssertEqual(handoff.take()?.computerID, "mac")
+    }
+
+    func testTheFormAndWhatItHandsOnNeverPrintTheAccountOrPassword() {
         var form = ScreenSignIn(canRemember: true)
         form.account = "studio-account"
         form.password = "not-a-real-password"
-        var dumped = ""
-        dump(form, to: &dumped)
-        for text in [String(describing: form), String(reflecting: form), dumped] {
-            XCTAssertFalse(text.contains("not-a-real-password"), text)
-            XCTAssertFalse(text.contains("studio-account"), text)
+        var handoff = ScreenHandoff()
+        handoff.offer(form.answer.credential, remember: true, for: "mac")
+        for value in [form, form.answer, handoff] as [Any] {
+            var dumped = ""
+            dump(value, to: &dumped)
+            for text in [String(describing: value), String(reflecting: value), dumped] {
+                XCTAssertFalse(text.contains("not-a-real-password"), text)
+                XCTAssertFalse(text.contains("studio-account"), text)
+            }
         }
+    }
+
+    func testTheUnlockIsNamedForThisDevice() {
+        XCTAssertEqual(DeviceUnlock.name(.faceID), "Face ID")
+        XCTAssertEqual(DeviceUnlock.name(.touchID), "Touch ID")
+        XCTAssertEqual(DeviceUnlock.name(.none), "Passcode")
+        let back = ScreenSessionMachine.backAfter(180, computer: "Studio Mac", unlock: "Touch ID").message
+        XCTAssertTrue(back.contains("Touch ID first"), back)
+        XCTAssertFalse(back.contains("Face ID"), back)
     }
 }
 

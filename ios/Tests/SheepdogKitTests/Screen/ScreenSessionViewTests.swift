@@ -373,6 +373,20 @@ final class ScreenSessionViewTests: XCTestCase {
         XCTAssertEqual(session.calls, ["disconnect"])
     }
 
+    /// Privacy 4: keys to the Mac learn nothing, and while the Mac's lock
+    /// screen asks for its password they are secure entry: the system
+    /// keyboard only, no dictation, no predictions.
+    func testTheMacKeyboardLearnsNothingAndIsSecureWhileTheMacIsLocked() {
+        let view = ScreenDisplayView()
+        XCTAssertEqual(view.inlinePredictionType, .no)
+        XCTAssertEqual(view.autocorrectionType, .no)
+        XCTAssertFalse(view.isSecureTextEntry)
+        view.follow(locked: true)
+        XCTAssertTrue(view.isSecureTextEntry)
+        view.follow(locked: false)
+        XCTAssertFalse(view.isSecureTextEntry)
+    }
+
     // MARK: The Show screen request
 
     func testTheScreenRequestIsTakenAndClearedAtOnce() throws {

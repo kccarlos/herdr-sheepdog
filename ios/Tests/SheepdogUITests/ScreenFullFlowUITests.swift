@@ -4,8 +4,11 @@ import XCTest
 /// Settings, Show screen, the first-time page, sign in, the session, Done,
 /// back on Settings. Skipped unless TEST_RUNNER_SHEEPDOG_SCREEN_FLOW_HOST,
 /// _ACCOUNT and _PASSWORD are set; the password is read from the Mac's
-/// Keychain at run time, never stored. On a device with no passcode the
-/// Remember switch is off and dimmed (board 14 a), so nothing is saved.
+/// Keychain at run time, never stored. The app's debug build fills the
+/// sign-in page from its launch environment, so XCTest never types the
+/// account or password and never writes them to its log. On a device with
+/// no passcode the Remember switch is off and dimmed (board 14 a), so
+/// nothing is saved.
 final class ScreenFullFlowUITests: XCTestCase {
     func testSettingsShowScreenSignInSessionDone() throws {
         let environment = ProcessInfo.processInfo.environment
@@ -18,6 +21,8 @@ final class ScreenFullFlowUITests: XCTestCase {
         let app = XCUIApplication()
         // A paired computer at the Mac's address; its daemon need not answer.
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Test Mac=\(host):7777"]
+        app.launchEnvironment["SHEEPDOG_SCREEN_FLOW_ACCOUNT"] = account
+        app.launchEnvironment["SHEEPDOG_SCREEN_FLOW_PASSWORD"] = password
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         // A shared device: a system alert left by another app, or this app's
@@ -55,23 +60,20 @@ final class ScreenFullFlowUITests: XCTestCase {
             next.tap()
         }
         XCTAssertTrue(name.waitForExistence(timeout: 10))
-        typeWhenFocused(name, account)
-        let secret = app.secureTextFields["Password"]
-        typeWhenFocused(secret, password)
+        let connect = app.buttons["screen.connect"]
+        XCTAssertTrue(connect.isEnabled, "the debug build filled in the account")
         let remember = app.switches.firstMatch
         XCTAssertTrue(remember.exists)
         XCTAssertFalse(remember.isEnabled, "no passcode on the test device: Remember is off and dimmed")
         attach("sign in")
-        app.buttons["screen.connect"].tap()
+        connect.tap()
         if springboard.buttons["Allow"].waitForExistence(timeout: 3) { springboard.buttons["Allow"].tap() }
 
         let badge = app.buttons["screen.badge"]
         let handle = app.buttons["screen.handle"]
         let connected = NSPredicate { _, _ in badge.exists || handle.exists }
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: connected, evaluatedWith: nil)], timeout: 90), .completed)
-        // iOS offers to save the typed password to Passwords: decline.
-        for owner in [app, springboard] where owner.buttons["Not Now"].waitForExistence(timeout: 3) { owner.buttons["Not Now"].tap() }
-        sleep(2)
+        assertNoOfferToSaveThePassword(app, springboard)
         if !badge.exists { handle.tap() }
         XCTAssertTrue(badge.waitForExistence(timeout: 5))
         XCTAssertTrue(badge.label.hasPrefix("High Performance"), badge.label)
@@ -91,15 +93,20 @@ final class ScreenFullFlowUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 20), "back after 65 s: sign in again")
         attach("back after 65 s")
         // Sign in again (nothing saved on this device), then Done ends on Settings.
-        typeWhenFocused(name, account)
-        typeWhenFocused(app.secureTextFields["Password"], password)
-        app.buttons["screen.connect"].tap()
+        tapWhenTappable(connect, "Connect")
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: connected, evaluatedWith: nil)], timeout: 90), .completed)
-        for owner in [app, springboard] where owner.buttons["Not Now"].waitForExistence(timeout: 3) { owner.buttons["Not Now"].tap() }
+        assertNoOfferToSaveThePassword(app, springboard)
         if !app.buttons["screen.done"].exists { handle.tap() }
         tapWhenTappable(app.buttons["screen.done"], "Done")
         XCTAssertTrue(row.waitForExistence(timeout: 15), "Done goes back to Settings")
         attach("back on Settings")
+    }
+
+    /// The Mac password stays on this device: iOS never offers to save it to Passwords.
+    private func assertNoOfferToSaveThePassword(_ app: XCUIApplication, _ springboard: XCUIApplication) {
+        for owner in [app, springboard] {
+            XCTAssertFalse(owner.buttons["Not Now"].waitForExistence(timeout: 3), "iOS offered to save the Mac password")
+        }
     }
 
     private func attach(_ name: String) {

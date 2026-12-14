@@ -191,6 +191,30 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         XCTAssertEqual(rows(reaching: 1), 1, "Forget removes it on the way back")
     }
 
+    func testScreenSignInShowsOnceTheScreenCoverSavedAFirstPassword() {
+        let model = model([("mac", "Studio Mac", .mac)], current: "mac")
+        let store = FakeScreenCredentialStore()
+        let nav = ScreenRowsPath()
+        show(ScreenRowsHost(nav: nav, store: store).environmentObject(model))
+        XCTAssertEqual(rows(), 1)
+        nav.cover = true; settle()
+        store.saved["mac"] = ScreenCredential(account: "studio", password: "not-a-real-password")
+        nav.cover = false
+        XCTAssertEqual(rows(reaching: 2), 2, "the save after the Mac took the password shows Screen sign-in")
+    }
+
+    func testRemovingAComputerForgetsItsMacPasswordAndFirstTimeMark() async {
+        let model = model([("mac", "Studio Mac", .mac), ("box", "Build Box", nil)], current: "box")
+        let store = FakeScreenCredentialStore()
+        model.screenCredentials = store
+        store.saved["mac"] = ScreenCredential(account: "studio", password: "not-a-real-password")
+        let intro = ScreenIntroRecord(defaults: defaults)
+        intro.markSeen("mac")
+        await model.removeComputer("mac")
+        XCTAssertNil(store.saved["mac"], "no page could reach it any more, and re-pairing would bring it back")
+        XCTAssertFalse(intro.seen("mac"))
+    }
+
     func testConnectHandsTheAccountOverOnceAndClosesTheScreenPages() {
         let model = model([("mac", "Studio Mac", .mac)], current: "mac")
         var path: [SettingsPage] = [.computer("mac"), .screen("mac", .firstTime), .screen("mac", .signIn)]
@@ -206,7 +230,11 @@ final class ScreenEntrySnapshotTests: XCTestCase {
 }
 
 /// A computer page stand-in whose stack the test pushes and pops.
-@MainActor private final class ScreenRowsPath: ObservableObject { @Published var path: [SettingsPage] = [] }
+@MainActor private final class ScreenRowsPath: ObservableObject {
+    @Published var path: [SettingsPage] = []
+    /// The screen session's cover, which saves a first password once the Mac takes it.
+    @Published var cover = false
+}
 
 private struct ScreenRowsHost: View {
     @ObservedObject var nav: ScreenRowsPath
@@ -217,6 +245,7 @@ private struct ScreenRowsHost: View {
             List { ScreenRows(id: "mac", store: store) }
                 .navigationDestination(for: SettingsPage.self) { _ in Text("Another page") }
         }
+        .fullScreenCover(isPresented: $nav.cover) { Text("The Mac's screen") }
     }
 }
 #endif

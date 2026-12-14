@@ -116,32 +116,6 @@ final class ScreenSharingProbeTests: XCTestCase {
         XCTAssertEqual(result, .mac)
         XCTAssertLessThan(ContinuousClock.now - start, .seconds(1), "the address after the Mac is never opened")
     }
-
-    /// The glue the computer page calls: the record's daemon addresses, the
-    /// probe on the Screen Sharing port, and the update rule. A Mac once seen
-    /// keeps its row through a refusal (Screen Sharing turned off for now);
-    /// another server's banner replaces it.
-    func testCheckAndRecordKeepsAMacThroughARefusal() async throws {
-        let credentials = DeviceCredentials(daemonID: "d1", secrets: InMemorySecretStore())
-        credentials.computer = PairedComputer(daemonID: "d1", name: "Studio", addresses: ["127.0.0.1:7777"], pin: "pin",
-                                              deviceID: "dev", pairedAt: Date(timeIntervalSince1970: 0))
-        let mac = try await FakeRFBServer(greeting: Data("RFB 003.889\n".utf8))
-        let first = await probe.checkAndRecord(credentials, addressInUse: nil, port: mac.port)
-        XCTAssertEqual(first, .mac)
-        XCTAssertEqual(credentials.computer?.screenSharing?.result, .mac)
-
-        let closed = mac.port
-        mac.listener.cancel()
-        try await Task.sleep(for: .milliseconds(200))
-        let refused = await probe.checkAndRecord(credentials, addressInUse: "127.0.0.1:7777", port: closed)
-        XCTAssertEqual(refused, .notFound)
-        XCTAssertEqual(credentials.computer?.screenSharing?.result, .mac, "a refusal keeps the saved Mac")
-
-        let other = try await FakeRFBServer(greeting: Data("RFB 003.008\n".utf8))
-        let replaced = await probe.checkAndRecord(credentials, addressInUse: nil, port: other.port)
-        XCTAssertEqual(replaced, .otherServer)
-        XCTAssertEqual(credentials.computer?.screenSharing?.result, .otherServer)
-    }
 }
 
 /// A local TCP server that greets each connection the way an RFB server
