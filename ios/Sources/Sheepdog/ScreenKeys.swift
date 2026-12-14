@@ -141,11 +141,12 @@ final class RecordingInputSink: InputSink, @unchecked Sendable {
 
 /// The Mac keys above the iPhone keyboard (board 4 b, 5 b), built from the
 /// app's `KeyCap`. Keys are disabled until the session is connected; leaving
-/// lets go of every latched modifier so nothing stays held on the Mac.
+/// lets go of every latched modifier so nothing stays held on the Mac. ⋯
+/// calls `onMore`: the session page hosts the sheet, so it outlives the bar.
 struct ScreenKeyBar: View {
     let sender: ScreenKeySender
     var enabled = true
-    @State private var showMore = false
+    let onMore: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -163,7 +164,6 @@ struct ScreenKeyBar: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.keyBar")
         .onDisappear { sender.releaseAll() }
-        .sheet(isPresented: $showMore) { ScreenMoreKeysSheet(sender: sender, enabled: enabled) }
     }
 
     private var row: some View {
@@ -171,7 +171,7 @@ struct ScreenKeyBar: View {
             ForEach(ScreenKeys.barKeys.prefix(2)) { ScreenKeyCap(sender: sender, key: $0, enabled: enabled) }
             ForEach(ScreenKeys.barModifiers, id: \.self) { ScreenModifierCap(sender: sender, modifier: $0, enabled: enabled) }
             ForEach(ScreenKeys.barKeys.suffix(2)) { ScreenKeyCap(sender: sender, key: $0, enabled: enabled) }
-            KeyCap(systemImage: "ellipsis", accessibility: "More Mac keys", enabled: true) { showMore = true }
+            KeyCap(systemImage: "ellipsis", accessibility: "More Mac keys", enabled: true, action: onMore)
                 .frame(minWidth: 36)
                 .accessibilityIdentifier("screen.key.more")
         }
@@ -285,7 +285,7 @@ private struct ScreenKeyBarPreview: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            if let sender { ScreenKeyBar(sender: sender, enabled: enabled) }
+            if let sender { ScreenKeyBar(sender: sender, enabled: enabled) {} }
         }
         .onAppear { sender = ScreenKeySender(sink: sink) }
     }

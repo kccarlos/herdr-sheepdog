@@ -78,6 +78,8 @@ struct SheepdogApp: App {
                 }
             } else if ProcessInfo.processInfo.arguments.contains("-sheepdogCapsuleGallery") {
                 CapsuleGallery()
+            } else if let host = ProcessInfo.processInfo.environment["SHEEPDOG_SCREEN_TEST_HOST"] {
+                ScreenTestLaunch(host: host)
             } else {
                 MainSceneRoot { mainView }
             }
