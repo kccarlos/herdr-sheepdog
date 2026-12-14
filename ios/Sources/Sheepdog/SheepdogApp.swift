@@ -58,7 +58,9 @@ struct SheepdogApp: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-sheepdogLiveActivityGallery") {
+            if ProcessInfo.processInfo.arguments.contains("-sheepdogScreenSignIn") {
+                ScreenSignInFixture()
+            } else if ProcessInfo.processInfo.arguments.contains("-sheepdogLiveActivityGallery") {
                 LiveActivityGallery()
             } else if let i = ProcessInfo.processInfo.arguments.firstIndex(of: "-sheepdogShowPrimer"),
                       i + 1 < ProcessInfo.processInfo.arguments.count,
