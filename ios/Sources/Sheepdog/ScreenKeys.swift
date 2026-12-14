@@ -2,16 +2,13 @@ import RemoteDesktopCore
 import RemoteDesktopInteraction
 import SwiftUI
 
-/// The Mac keys of a screen session: the modifiers latch through the vendored
-/// `ModifierLatch` (tap: the next key only, tap again: locked, tap again:
-/// off), keys and typed text go out as `KeyTranslator` makes them, and
-/// shortcuts come from `ShortcutCatalog`. A value type: every change returns
-/// the input events to send, so it is tested without a session.
+/// The Mac keys of a screen session: modifiers latch through `ModifierLatch`
+/// (tap: next key only, again: locked, again: off), keys and text go out as
+/// `KeyTranslator` makes them, shortcuts come from `ShortcutCatalog`. Every
+/// change returns the input events to send, so it is tested without a session.
 struct ScreenKeys {
     struct BarKey: Identifiable {
-        let key: KeyCode
-        let label: String
-        let accessibility: String
+        let key: KeyCode, label: String, accessibility: String
         var id: UInt16 { key.rawValue }
     }
 
@@ -22,15 +19,14 @@ struct ScreenKeys {
     ]
     static let barModifiers: [ModifierLatch.Modifier] = [.control, .option, .command, .shift]
 
-    /// The rest of the keys, in the ⋯ sheet. fn turns ← → ↑ ↓ ⌫ into Home,
-    /// End, Page Up, Page Down and forward delete, as on a Mac.
+    /// The rest of the keys, in the ⋯ sheet (fn: see the sheet's footer).
     static let moreKeys = [
         BarKey(key: .upArrow, label: "↑", accessibility: "Up arrow"), BarKey(key: .downArrow, label: "↓", accessibility: "Down arrow"),
         BarKey(key: .deleteBackward, label: "⌫", accessibility: "Delete"), BarKey(key: .returnOrEnter, label: "↩", accessibility: "Return"),
         BarKey(key: .space, label: "space", accessibility: "Space"),
     ]
 
-    /// The short list at the top of the ⋯ sheet (board 4 d).
+    /// The ⋯ sheet's short list (board 4 d).
     static let quickShortcutIDs = [
         "system.missionControl", "system.appSwitcher", "system.spotlight",
         "screenshots.selection", "editing.copy", "editing.paste",
@@ -45,7 +41,13 @@ struct ScreenKeys {
     func state(of modifier: ModifierLatch.Modifier) -> ModifierLatch.State { latch.state(of: modifier) }
 
     static func name(of modifier: ModifierLatch.Modifier) -> String {
-        [.control: "Control", .option: "Option", .shift: "Shift", .command: "Command"][modifier] ?? "Function"
+        switch modifier {
+        case .control: "Control"
+        case .option: "Option"
+        case .shift: "Shift"
+        case .command: "Command"
+        case .function: "Function"
+        }
     }
 
     /// What VoiceOver reads for a modifier key (board 10).
@@ -125,8 +127,7 @@ final class ScreenKeySender {
     }
 }
 
-/// An `InputSink` that keeps what it is sent: the tests' and the preview's
-/// stand-in for a session until the session view (PR 6) wires a real one.
+/// Keeps what it is sent: the tests' and preview's stand-in for a session.
 final class RecordingInputSink: InputSink, @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [InputEvent] = []
@@ -207,9 +208,9 @@ struct ScreenModifierCap: View {
     }
 }
 
-/// ⋯ on the bar: the board's short list of Mac shortcuts, the rest of the
-/// keys, fn, F-keys and every shortcut in the catalog. Keys go out at once
-/// and the sheet stays open, like a keyboard.
+/// ⋯ on the bar: the board's short list of Mac shortcuts (no Quit, Log Out
+/// or Force Quit one tap away), the rest of the keys and fn. Keys go out at
+/// once and the sheet stays open, like a keyboard.
 struct ScreenMoreKeysSheet: View {
     let sender: ScreenKeySender
     let enabled: Bool
@@ -237,7 +238,6 @@ struct ScreenMoreKeysSheet: View {
                 } footer: {
                     Text("fn with ← → ↑ ↓ gives Home, End, Page Up and Page Down; fn with ⌫ deletes forward; fn with 1 to 0, - and = types F1 to F12.")
                 }
-                ForEach(ShortcutCatalog.Category.allCases, id: \.self) { shortcuts($0.title, ShortcutCatalog.shortcuts(in: $0)) }
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Mac keys")
@@ -271,8 +271,7 @@ struct ScreenMoreKeysSheet: View {
 }
 
 #if DEBUG
-/// The bar on its own with a recording sink, until the session view (PR 6)
-/// places it above the keyboard.
+/// The bar alone with a recording sink, until PR 6 puts it above the keyboard.
 private struct ScreenKeyBarPreview: View {
     var enabled = true
     @State private var sink = RecordingInputSink()

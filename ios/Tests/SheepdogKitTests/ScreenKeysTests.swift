@@ -76,6 +76,17 @@ final class ScreenKeysTests: XCTestCase {
         XCTAssertEqual(keys.state(of: .function), .off)
     }
 
+    func testFunctionWithADigitTypesAFunctionKey() {
+        var keys = ScreenKeys()
+        keys.tap(.function)
+        let sent = keys.insert("1")
+        guard case let .key(event) = sent.first else { return XCTFail("no key event") }
+        XCTAssertEqual(event.key, .f1)
+        XCTAssertFalse(event.modifiers.contains(.function), "fn is never sent")
+        XCTAssertEqual(sent.count, 2)
+        XCTAssertTrue(keys.isEmpty)
+    }
+
     func testTypedTextGoesOutAsText() {
         var keys = ScreenKeys()
         XCTAssertEqual(keys.insert("hi"), [.text("hi")])
