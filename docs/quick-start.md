@@ -1,4 +1,4 @@
-# quick start
+# Quick start
 
 **From install to your first spoken answer, in about three minutes.**
 

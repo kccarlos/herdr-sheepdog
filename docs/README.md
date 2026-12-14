@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-# documentation
+# Documentation
 
 **For people who use sheepdog. Start with the quick start.**
 

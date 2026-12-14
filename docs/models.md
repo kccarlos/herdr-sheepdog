@@ -1,4 +1,4 @@
-# models
+# Models
 
 **The two models sheepdog needs, and the keys that run them.**
 

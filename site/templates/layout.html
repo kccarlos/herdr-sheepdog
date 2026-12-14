@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<meta name="color-scheme" content="light dark">
+{{robots}}
+<link rel="canonical" href="{{canonical}}">
+<link rel="alternate" hreflang="en" href="{{canonical}}">
+<link rel="alternate" hreflang="x-default" href="{{canonical}}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="sheepdog">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{canonical}}">
+<meta property="og:image" content="{{base_url}}static/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{og_alt}}">
+<meta name="twitter:card" content="summary_large_image">
+<script>(function(d){if(matchMedia("(prefers-reduced-motion: no-preference)").matches&&"IntersectionObserver"in window&&d.getAnimations){d.classList.add("anim");setTimeout(function(){if(!d.classList.contains("ready"))d.classList.remove("anim")},3000)}})(document.documentElement)</script>
+<script src="{{root}}static/app.js" defer></script>
+{{head_extra}}
+<link rel="icon" href="{{root}}static/face-ink.svg" type="image/svg+xml">
+<link rel="preload" href="{{root}}static/outfit-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{root}}static/site.css">
+</head>
+<body>
+<a class="skip" href="#main">{{skip}}</a>
+<header class="wrap nav">
+<a class="brand" href="{{root}}"><picture><source srcset="{{root}}static/face-cream.svg" media="(prefers-color-scheme: dark)"><img src="{{root}}static/face-ink.svg" alt="" width="30" height="30"></picture>sheepdog</a>
+<nav class="links" aria-label="{{nav_label}}"><a href="{{root}}#install">{{nav_install}}</a><a href="{{root}}#how">{{nav_how}}</a><a href="{{root}}#factory">{{nav_factory}}</a><a href="{{root}}docs/">{{nav_docs}}</a><a class="m" href="{{repo_url}}">GitHub</a></nav>
+<details class="menu"><summary aria-label="{{menu_label}}"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></summary><nav aria-label="{{nav_label}}"><a href="{{root}}#install">{{nav_install}}</a><a href="{{root}}#how">{{nav_how}}</a><a href="{{root}}#factory">{{nav_factory}}</a><a href="{{root}}docs/">{{nav_docs}}</a><a class="m" href="{{repo_url}}">GitHub</a></nav></details>
+</header>
+<main id="main">
+{{body}}
+</main>
+<footer class="wrap foot">{{footer_license}} · <a href="{{repo_url}}">GitHub</a> · <a href="{{repo_url}}/releases">{{footer_releases}}</a> · <a href="{{root}}privacy/">{{footer_privacy}}</a> · {{footer_showing}}</footer>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "title": "sheepdog: Manage your Herdr agents by voice.",
+  "description": "sheepdog listens to the coding agents in your herdr, tells you who needs you first, and takes your answer by voice: at your desk, on your phone or in a browser. Free and open source, for Mac and Linux.",
+  "skip": "Skip to content",
+  "nav_label": "Main",
+  "menu_label": "Menu",
+  "nav_how": "How it works",
+  "nav_docs": "Docs",
+  "footer_license": "Open source (MIT)",
+  "footer_releases": "Releases",
+  "footer_privacy": "Privacy",
+  "footer_showing": "Showing {{tag}}",
+  "og_alt": "The sheepdog face and the tagline: Manage your Herdr agents by voice.",
+  "nav_install": "Install",
+  "nav_factory": "Factory"
+}

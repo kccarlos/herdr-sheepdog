@@ -1,4 +1,4 @@
-# commands
+# Commands
 
 **Every sheepdog command, grouped by what you want to do.**
 
@@ -9,7 +9,7 @@
 
 | Command | What it does |
 |---|---|
-| `sheepdog setup` | Starts the daemon if needed. With herdr-app it installs the Sheepdog panel and ends there ("The rest is in the panel"); otherwise the browser wizard: key, checks, start at login, phone, talk. Run it again any time. `--terminal` asks in the terminal; `--no-open` prints the URL only; `--non-interactive` asks nothing, for an agent or a script: it takes `sheepdog init`'s model flags (`--card` …; keys only from the environment or the env file), `--herdr auto|herdr|hc`, `--phone-access on|off`, `--service on|off` and `--start=false`, then starts or restarts the daemon ([agent-setup.md](agent-setup.md)); `--layout` only builds the Sheepdog layout for herdr-app again from herdr-app's window (an edited one is kept as a backup). |
+| `sheepdog setup` | Starts the daemon if needed. With herdr-app it installs the Sheepdog panel and ends there ("The rest is in the panel"); otherwise the browser wizard: key, checks, start at login, phone, talk. Run it again any time. `--terminal` asks in the terminal; `--no-open` prints the URL only; `--non-interactive` asks nothing, for an agent or a script: it takes `sheepdog init`'s model flags (`--card` …; keys only from the environment or the env file), `--herdr auto\|herdr\|hc`, `--phone-access on\|off`, `--service on\|off` and `--start=false`, then starts or restarts the daemon ([agent-setup.md](agent-setup.md)); `--layout` only builds the Sheepdog layout for herdr-app again from herdr-app's window (an edited one is kept as a backup). |
 | `sheepdog init` | The Models step in the terminal (also `sheepdog setup --terminal`): starting point, voice, orchestrator, keys checked live, a summary, then saved like the setup page. `--non-interactive` for scripts: [flags](#flags-of-sheepdog-init). |
 | `sheepdog doctor` | One line per check with its fix: herdr, the herdr-app panel and `Sheepdog.app` on macOS, login service `PATH`, `HERDR_APP_HOME` / `HC_SESSION` shell overrides, every key, the orchestrator's tool calling, the web port, bind, project folders, push, config and env file permissions, and a warning when your keys live in a `./.env` instead of `~/.config/sheepdog/.env`. Exit 1 on any FAIL. `--no-probe` spends no tokens. A check that fails only because another did says which to fix first. `--json` prints the checks for an agent as one JSON object, `ok` plus `checks`: each has `name` (stable: agents may match on it), `status` (`ok`, `warn`, `fail`, `skip`), `detail`, and for `warn` and `fail` the `fix`, the `command` that fixes it and whether only a `person` can (a key, a sign-in), plus `caused_by`, the failed check to fix first. Not with `--report`. |
 | `sheepdog doctor --report` | A redacted diagnostic bundle for a bug report. `--out FILE` writes it (mode 0600); `--lines N` sets the log lines (default 200). |
