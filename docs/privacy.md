@@ -209,7 +209,8 @@ relies on that pin.
 | Speech recognition | Demo only: your spoken questions are recognised on the phone, on-device; nothing is sent anywhere. | When the demo starts, on devices that support it |
 | Camera | To scan the pairing QR code, and to take a photo you attach for an agent. A photo goes to the sheepdog daemon on your own computer, and the coding agent you send it to passes it to its own AI service. Nothing is recorded in the background. | When you tap Scan pairing code or the camera in the attach menu |
 | Photos and files | You pick a photo or file to attach through the system picker; the app sees only what you pick, and has no access to your library. It goes to your computer, and the coding agent you send it to passes it to its own AI service. | When you tap attach |
-| Local network | To reach the daemon on your Wi-Fi or Tailscale. | On the first connection |
+| Local network | To reach the daemon on your Wi-Fi or Tailscale, and to show your Mac's screen. | On the first connection |
+| Face ID | To open the Mac password you saved for Show screen. | When you start Show screen with a saved password |
 | Notifications | "An agent needs you" alerts, sent by your daemon. The app gives your daemon its **push token** and receives the key that encrypts the alerts' content; the daemon keeps both in `push_devices.json`. | Once, after the app connects to a daemon that can send notifications (never in the demo, never for a daemon that cannot send them) |
 
 **Live Activity.** While a voice session runs, the lock screen and Dynamic
@@ -230,12 +231,18 @@ path, size and line count read (`files.read`), never file contents.
 
 **Show screen (Mac).** With **Show screen** (coming in the next app version), the
 app shows your Mac's screen through the Mac's built-in Screen Sharing and sends
-your touches and keys back. The screen, its sound and your input go only between
-your phone and your Mac, over your Wi-Fi or Tailscale. Screen content never goes to an AI service, and never to the daemon or the push relay. The app does not
-record or store it. The Mac account's name and password you enter are kept in the
-iOS Keychain, on this phone only, readable only after Face ID or passcode. They
-are never sent to the daemon, the push relay, an AI service or any log, only to
-your Mac to sign in.
+your touches and keys back. The screen and your input go only between your phone
+and your Mac, over your Wi-Fi or Tailscale. Screen content never goes to an AI
+service, and never to the daemon or the push relay. The app does not record or
+store it, and shares no sound or clipboard. To know whether to offer the
+feature, the app checks port 5900 of your own computer in the background (at
+most once a minute) and reads only the version the Mac announces; it sends
+nothing and keeps only the answer, on the phone. The Mac account's name and
+password you enter are kept, if you choose Remember, in the iOS Keychain on this
+phone only (never synced), readable only after Face ID or your passcode. Face ID
+runs on the phone; the app never receives your face data. They are never sent to
+the daemon, the push relay, an AI service or any log, only to your Mac to sign
+in. Forget password deletes them.
 
 **Files.** Set `web.files = false` to disable the Files browser; Changes remains available.
 A paired phone can read the files in an agent's or a space's

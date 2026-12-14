@@ -1735,6 +1735,51 @@ voice speaks; questions get answers.
   suggested question (the `DemoHeader` under the toolbar) or type.
   Nothing calls a cloud model.
 
+## Remote screen
+
+"Show screen" on a computer's page shows a Mac's screen through the Mac's
+Screen Sharing. It is **High Performance only**: no Standard mode and no
+fallback, so every way it cannot start is an error page. It uses the vendored
+Marionette packages in `ios/Vendor/Marionette` (Apache 2.0; read their README
+and NOTICE, and change a vendored file only with a "Modified for Sheepdog" line,
+which the licence test in `internal/docscheck` and the vendored README track).
+There is no daemon change: the app finds a Mac itself.
+
+- **Probe.** `ScreenSharingProbe` (app) connects to host:5900, reads the
+  announced version through the vendored `ARDConnection.expectAppleServer()`,
+  writes nothing and closes, in the background, with a 12 s budget (a sleeping
+  Mac takes 9 to 11 s). The answer (`ScreenSharingCheck`: `.mac`,
+  `.otherServer`, `.notFound`, `.noLocalNetwork`) is kept on the
+  `PairedComputer` record (`screenSharing`) so the row survives a cold
+  launch. Only a version banner replaces the saved result; a refusal or silence
+  keeps it. `ScreenProbeThrottle` allows one probe a minute per computer.
+- **Entry.** `ScreenEntry` and `ScreenRows`: the row shows only for a saved
+  `.mac`; the first-time and sign-in pages follow.
+- **Credentials.** `ScreenCredentialStore` (`KeychainScreenCredentialStore`)
+  answers `.found`, `.none`, `.cancelled`, `.noPasscode` or `.failed`, so a
+  cancelled Face ID is not read as "nothing saved". One generic password per
+  computer id, when-unlocked, this device only, `.userPresence`. The offline
+  demo uses an in-memory store and never touches the Keychain.
+- **Session.** `ScreenSessionMachine` (SheepdogKit) is a pure reducer of the
+  states and events; `ScreenSessionModel` runs the effects. `ScreenConnector`
+  asks for `.require(.highPerformance)`, requires Apple's SRP login and
+  encryption, and names itself "Sheepdog". `ScreenFailurePage` maps every
+  `ConnectionFailure` and `DisconnectReason` to a page and its buttons; a
+  refusal is told from a timeout by the transport's errno text, which a test
+  pins. One reconnect per session, without a second Face ID; after 60 s in the
+  background the reconnect is behind Face ID.
+- **Sizer.** `ScreenSizerDriver` turns the pane (the safe area; the keyboard
+  never changes it) into the Mac's virtual display: one request after the pane
+  has been still for 0.35 s, applied with `setVirtualDisplays`.
+- **Input.** `ScreenTouchInput` feeds touches to the vendored
+  `TouchInterpreter`; `ScreenKeys` and `ScreenKeySender` handle the Mac keys
+  (`ModifierLatch`, `KeyTranslator`, `ShortcutCatalog`).
+- **Measuring.** `ScreenFrameMarks` and the signposts are described in
+  `ios/docs/dev/screen-measurement.md` once the measurement kit lands.
+- **Not built yet:** the iPad's own window scene (the session opens as a
+  full-screen cover) and the final error-page wording; the pages are chosen by
+  `ScreenFailurePage` but show plain text until then.
+
 ## Empty and error states
 
 `FlockPaneState` (SheepdogKit, tested) decides what an empty Agents pane

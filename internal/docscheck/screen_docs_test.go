@@ -62,4 +62,22 @@ func TestScreenSharingDocs(t *testing.T) {
 	if strings.Contains(guide, "Standard") {
 		t.Errorf("%s offers a Standard mode, but Show screen is High Performance only", guideRel)
 	}
+	// What the built app does: the gestures (with the zoomed two-finger
+	// double tap caveat) and a fix for each error page.
+	mentions(guideRel, guide, "two-finger double tap", "right-clicked", "Esc",
+		"Face ID", "Remember", "60 seconds",
+		"System Settings", "Local Network", "firewall", "Tailscale", "relayed")
+	if strings.Contains(strings.ToLower(guide), "sound") {
+		t.Errorf("%s promises sound, but phase 1 has none", guideRel)
+	}
+
+	if strings.Contains(strings.ToLower(privacy), "its sound") {
+		t.Error("docs/privacy.md promises sound for Show screen, but phase 1 has none")
+	}
+	mentions("docs/privacy.md", privacy, "port 5900", "Face ID", "show your Mac's screen")
+
+	arch := read("ios/docs/dev/architecture.md")
+	mentions("ios/docs/dev/architecture.md", section("ios/docs/dev/architecture.md", arch, "## Remote screen"),
+		"ScreenSharingProbe", "ScreenSessionMachine", "ScreenSizerDriver", "ScreenCredentialStore", "High Performance")
+	mentions("docs/dev/app-store-review.md", review, "5.1.1", "Mac password")
 }
