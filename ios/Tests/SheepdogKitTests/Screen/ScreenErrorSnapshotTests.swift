@@ -1,4 +1,5 @@
 #if os(iOS)
+import RemoteDesktopCore
 import SwiftUI
 import UIKit
 import XCTest
@@ -65,8 +66,28 @@ final class ScreenErrorSnapshotTests: XCTestCase {
         }
     }
 
+    private final class StillSession: RemoteSession, @unchecked Sendable {
+        final class Sink: InputSink, @unchecked Sendable { func send(_ event: InputEvent) {} }
+        let sink = Sink()
+        var info: RemoteDesktopCore.SessionInfo {
+            RemoteDesktopCore.SessionInfo(backendID: "fake", mode: .highPerformance, remoteName: "Mac", securityDescription: "SRP",
+                                          isTunnelled: false, isEncrypted: true, isServerAuthenticated: true)
+        }
+        var state: RemoteDesktopCore.SessionState { .connected }
+        var layout: DesktopLayout { DesktopLayout(generation: 1, displays: []) }
+        var capabilities: SessionCapabilities { SessionCapabilities() }
+        func events() -> AsyncStream<RemoteDesktopCore.SessionEvent> { AsyncStream { _ in } }
+        func frames(for display: DisplayID) -> FrameMailbox { FrameMailbox() }
+        func cursor() -> AsyncStream<CursorState> { AsyncStream { _ in } }
+        var input: any InputSink { sink }
+        func suspend() async {}
+        func resume() async {}
+        func disconnect() async {}
+    }
+
     func testBoard8cReconnectingAndBoard14cBackAfterAMinute() throws {
-        try shoot("reconnecting") { Color(white: 0.2).overlay(alignment: .top) { ScreenReconnectingCard {} } }
+        let session = ScreenSessionModel(session: StillSession(), connectedWith: nil, deviceScale: 2)
+        try shoot("reconnecting") { ScreenSessionView(model: session, macName: "Studio Mac", reconnecting: true) {} }
         try shoot("back-after-60s") { ScreenStatusPage(text: ScreenSessionMachine.backAfter(180, computer: "Studio Mac"), button: "Cancel") {} }
     }
 }

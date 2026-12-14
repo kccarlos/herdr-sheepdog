@@ -20,6 +20,14 @@ final class ScreenFullFlowUITests: XCTestCase {
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Test Mac=\(host):7777"]
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        // A shared device: a system alert left by another app, or this app's
+        // first-run primer, may be in front. Clear them before starting.
+        for _ in 0..<5 {
+            if springboard.alerts.firstMatch.exists, springboard.buttons["Allow"].exists { springboard.buttons["Allow"].tap() }
+            if app.buttons["Not now"].exists { app.buttons["Not now"].tap() }
+            sleep(1)
+        }
+        attach("start")
 
         tapMenuItem(app, menu: "voice.menu", item: "voice.manageComputers")
         XCTAssertTrue(app.buttons["settings.daemon"].waitForExistence(timeout: 10))
@@ -36,12 +44,13 @@ final class ScreenFullFlowUITests: XCTestCase {
         attach("settings with Show screen")
         tapWhenTappable(row, "Show screen")
 
+        // The first-time page shows once per Mac on a device (a reset keeps that mark).
         let next = app.buttons["Continue"]
-        XCTAssertTrue(next.waitForExistence(timeout: 10), "the first-time page")
-        attach("first time")
-        next.tap()
-
         let name = app.textFields["Mac account name"]
+        if next.waitForExistence(timeout: 5) {
+            attach("first time")
+            next.tap()
+        }
         XCTAssertTrue(name.waitForExistence(timeout: 10))
         typeWhenFocused(name, account)
         let secret = app.secureTextFields["Password"]
@@ -57,7 +66,9 @@ final class ScreenFullFlowUITests: XCTestCase {
         let handle = app.buttons["screen.handle"]
         let connected = NSPredicate { _, _ in badge.exists || handle.exists }
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: connected, evaluatedWith: nil)], timeout: 90), .completed)
-        sleep(3)
+        // iOS offers to save the typed password to Passwords: decline.
+        for owner in [app, springboard] where owner.buttons["Not Now"].waitForExistence(timeout: 3) { owner.buttons["Not Now"].tap() }
+        sleep(2)
         if !badge.exists { handle.tap() }
         XCTAssertTrue(badge.waitForExistence(timeout: 5))
         XCTAssertTrue(badge.label.hasPrefix("High Performance"), badge.label)

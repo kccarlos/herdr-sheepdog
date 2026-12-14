@@ -42,7 +42,7 @@ final class ScreenConnectModelTests: XCTestCase {
         var daemonReachable = true
         var passwords: [String] = []
         /// Runs inside an attempt before its result, as the back end asks.
-        var during: ((ScreenPrompts) async -> Void)?
+        var during: (@MainActor (ScreenPrompts) async -> Void)?
     }
 
     private func model(_ script: Script, password: String = "first") -> ScreenConnectModel {

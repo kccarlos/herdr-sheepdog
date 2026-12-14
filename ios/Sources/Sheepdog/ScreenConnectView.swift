@@ -10,74 +10,149 @@ struct ScreenOpen: Identifiable {
     let name: String
     let hosts: [String]
     let credential: ScreenCredential
+    /// nil for the debug hook: nothing saved, nothing read.
+    var computerID: String?
+    var store: ScreenCredentialStore = ScreenEntryShared.store
+    var connector = ScreenConnector()
+    var daemonReachable: @MainActor () -> Bool = { true }
 }
 
-/// Connects (High Performance only, PR 3's connector, sized for this pane by
-/// PR 4's request) and then shows the session. The steps and failures here
-/// are plain text until PR 10's pages replace them.
+/// Connects (High Performance only, sized for this pane) and shows the
+/// session, its steps and its pages (boards 3, 7, 8, 13, 14 c) as the
+/// screen session machine says. Closes when the machine is back to idle.
 struct ScreenConnectView: View {
     let open: ScreenOpen
     let onClose: () -> Void
-    @State private var model: ScreenSessionModel?
-    @State private var status = "Reaching the Mac…"
-    @State private var failed = false
+    @State private var model: ScreenConnectModel?
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
-        if let model {
-            ScreenSessionView(model: model, macName: open.name) {
-                (self.model, failed, status) = (nil, true, "Disconnected.")
-                onClose()
-            }
-        } else {
-            GeometryReader { proxy in
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(open.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Text(status).foregroundStyle(.secondary).accessibilityIdentifier("screen.test.status")
-                    Spacer()
-                    Button(failed ? "Done" : "Cancel", action: onClose)
-                        .frame(maxWidth: .infinity).padding(.vertical, 12)
-                        .background(.white.opacity(0.12), in: Capsule())
-                        .accessibilityIdentifier("screen.connect.close")
+        Group {
+            if let model {
+                page(model)
+            } else {
+                GeometryReader { proxy in
+                    ScreenStatusPage(text: (open.name, Self.text(nil)), button: "Cancel", action: onClose)
+                        .task { start(proxy.size, ScreenSizerDriver.PaneInsets(proxy.safeAreaInsets)) }
                 }
-                .padding(24)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(Color.black.ignoresSafeArea())
-                .task { await connect(proxy.size, ScreenSizerDriver.PaneInsets(proxy.safeAreaInsets)) }
             }
+        }
+        .onChange(of: scenePhase) { if scenePhase != .inactive { model?.scene(active: scenePhase == .active) } }
+        .onChange(of: model?.state) { if case .idle = model?.state { onClose() } }
+    }
+
+    @ViewBuilder private func page(_ model: ScreenConnectModel) -> some View {
+        if case .failed(let page) = model.state {
+            ScreenFailureView(page: page, name: open.name) { button in
+                switch button {
+                case .showMeHow: openURL(SetupHelp.screenSharingURL)
+                case .openSettings: if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                default: model.press(button)
+                }
+            }
+        } else if case .signingIn(let rejected) = model.state {
+            NavigationStack {
+                ScreenSignInView(id: open.computerID ?? "", name: open.name, store: open.store, rejected: rejected, connect: model.signIn)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.press(.done) } } }
+            }
+        } else if let session = model.session {
+            ScreenSessionView(model: session, macName: open.name, reconnecting: model.state == .reconnecting) { model.press(.done) }
+                .id(ObjectIdentifier(session))
+        } else if model.state == .reconnecting {
+            ScreenStatusPage(text: ScreenSessionMachine.backAfter(model.awayFor ?? 61, computer: open.name), button: "Cancel") { model.press(.done) }
+        } else {
+            ScreenStatusPage(text: (open.name, Self.text(model.state)), button: "Cancel") { model.press(.done) }
         }
     }
 
-    private func connect(_ size: CGSize, _ insets: ScreenSizerDriver.PaneInsets) async {
+    private func start(_ size: CGSize, _ insets: ScreenSizerDriver.PaneInsets) {
+        guard model == nil else { return }
         let container = CGSize(width: size.width + insets.leading + insets.trailing, height: size.height + insets.top + insets.bottom)
         let request = ScreenSizerDriver.request(container: container, safeAreaInsets: insets, deviceScale: displayScale,
                                                 limits: ScreenConnector.highPerformanceLimits)
-        // Someone signed in at the Mac (board 3 b) comes with PR 10; until then, a session of its own.
-        let prompts = ScreenPrompts(account: open.credential.account, password: open.credential.password) { prompt in
-            if case .sessionSelect = prompt { return .sessionChoice(.logInAsSelf) }
-            return .cancel
+        let (open, scale) = (open, displayScale)
+        model = ScreenConnectModel(credential: open.credential, connection: ScreenConnection(
+            open: { try await open.connector.connect(hosts: open.hosts, displays: request.map { [$0] } ?? [], prompts: $0, progress: $1) },
+            unlock: { if let id = open.computerID { await open.store.credential(for: id, reason: "Sign in to \(open.name)") } else { .none } },
+            passwordSaved: { open.computerID.map(open.store.hasCredential) ?? false },
+            daemonReachable: open.daemonReachable,
+            makeSession: { ScreenSessionModel(session: $0, connectedWith: request, deviceScale: scale) }))
+    }
+
+    private static func text(_ state: ScreenSessionMachine.State?) -> String {
+        switch state {
+        case .connecting(.signingIn): "Signing in…"
+        case .connecting(.preparing): "Preparing a screen for this device…"
+        case .connecting(.starting): "Starting High Performance…"
+        case .choosing, .waitingForMac, .connecting(.waitingForMac): "Waiting for the Mac…"
+        case .idle: "Disconnected."
+        default: "Reaching the Mac…"
         }
-        do {
-            let session = try await ScreenConnector().connect(hosts: open.hosts, displays: request.map { [$0] } ?? [], prompts: prompts) { phase in
-                Task { @MainActor in status = Self.text(ScreenStep(phase)) }
+    }
+}
+
+/// A screen that did not connect or ended (boards 7, 8, 13; 9 in dark):
+/// what happened, the fix, and the page's own buttons. No Standard.
+struct ScreenFailureView: View {
+    let page: ScreenFailurePage
+    let name: String
+    let press: (ScreenFailurePage.Button) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Image(systemName: symbol).font(.title).foregroundStyle(warns ? Theme.danger : Theme.primaryText).accessibilityHidden(true)
+                Text(page.title(computer: name)).font(.title2.bold()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text(page.message(computer: name)).foregroundStyle(Theme.muted)
+                if let detail = page.detail { Text("Details: \(detail)").font(.footnote).foregroundStyle(Theme.muted) }
             }
-            model = ScreenSessionModel(session: session, connectedWith: request, deviceScale: displayScale)
-        } catch let error as ScreenConnectFailure {
-            let page = error.failures.last.flatMap { ScreenFailurePage($0) }
-            (failed, status) = (true, "Didn't connect: \(page?.kind.rawValue ?? "cancelled") \(page?.detail ?? "")")
-        } catch {
-            (failed, status) = (true, "Didn't connect.")
+            .frame(maxWidth: .infinity, alignment: .leading).padding(24)
+        }
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 10) {
+                ForEach(Array(page.buttons.enumerated()), id: \.offset) { index, button in
+                    let id = ScreenFailurePage.caseName(button)
+                    Button(Self.titles[id] ?? id) { press(button) }
+                        .buttonStyle(PillButtonStyle(prominent: index == 0)).accessibilityIdentifier("screen.page.\(id)")
+                }
+            }
+            .padding().background(Color(.systemGroupedBackground))
         }
     }
 
-    private static func text(_ step: ScreenStep) -> String {
-        switch step {
-        case .reaching: "Reaching the Mac…"
-        case .signingIn: "Signing in…"
-        case .waitingForMac: "Waiting for the Mac…"
-        case .preparing: "Preparing a screen for this device…"
-        case .starting: "Starting High Performance…"
+    private var warns: Bool { page.kind == .localNetworkOff || page.kind == .notProven }
+
+    private var symbol: String { Self.symbols[page.kind] ?? "display" }
+    private static let symbols: [ScreenFailurePage.Kind: String] = [.cantReach: "wifi.slash", .asleep: "moon", .endedOnMac: "info.circle",
+                                                                    .localNetworkOff: "wifi.exclamationmark", .notProven: "exclamationmark.triangle"]
+
+    private static let titles = ["tryAgain": "Try again", "connectAgain": "Connect again", "showMeHow": "Show me how",
+                                 "openSettings": "Open Settings", "done": "Done"]
+}
+
+/// The connecting steps and board 14 c, dark, with one button.
+struct ScreenStatusPage: View {
+    let text: (title: String, message: String)
+    let button: String
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            ScrollView {
+                VStack(spacing: 12) {
+                    Image(systemName: "display").font(.largeTitle).foregroundStyle(Theme.primaryText).accessibilityHidden(true)
+                    Text(text.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Text(text.message).foregroundStyle(.white.opacity(0.7)).accessibilityIdentifier("screen.test.status")
+                }
+                .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 120)
+            }
+            Button(action: action) { Text(button).frame(maxWidth: .infinity).padding(.vertical, 12) }
+                .background(.white.opacity(0.12), in: Capsule())
+                .accessibilityIdentifier("screen.connect.close")
         }
+        .padding(24).foregroundStyle(.white).background(Color.black.ignoresSafeArea())
     }
 }

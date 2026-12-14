@@ -10,6 +10,8 @@ import UIKit
 struct ScreenSessionView: View {
     let model: ScreenSessionModel
     let macName: String
+    /// Board 8 c: the one quiet retry, over the last picture.
+    var reconnecting = false
     let onDone: () -> Void
     @State private var chrome = ScreenChrome()
     @State private var keyboardUp = false
@@ -19,7 +21,6 @@ struct ScreenSessionView: View {
     @State private var lockedSeen = false
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         GeometryReader { proxy in
@@ -62,7 +63,6 @@ struct ScreenSessionView: View {
             chrome.showDetails()
         }
         .onChange(of: voiceOver) { chrome.voiceOverRunning = voiceOver }
-        .onChange(of: scenePhase) { if scenePhase != .inactive { model.setActive(scenePhase == .active) } }
         .onChange(of: model.screenLocked) {
             lockedSeen = false
             if model.screenLocked { AccessibilityNotification.Announcement("\(macName) is locked").post() }
@@ -71,10 +71,7 @@ struct ScreenSessionView: View {
 
     private func done() {
         keyboardUp = false
-        Task {
-            await model.stop()
-            onDone()
-        }
+        onDone()
     }
 
     private var top: some View {
@@ -82,6 +79,7 @@ struct ScreenSessionView: View {
             if chrome.toolbarShown { toolbar.transition(.opacity) } else { handle }
             if chrome.detailsShown { card(details).transition(.opacity) }
             if model.screenLocked && !lockedSeen { card(lockedNotice) }
+            if reconnecting { card(reconnectNotice) }
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -148,6 +146,14 @@ struct ScreenSessionView: View {
             .fontWeight(.semibold)
         }
         .accessibilityIdentifier("screen.locked")
+    }
+
+    private var reconnectNotice: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label { Text("**Reconnecting…** The network dropped. The picture comes back by itself.") } icon: { ProgressView() }
+            Button("Stop", action: done).fontWeight(.semibold).accessibilityIdentifier("screen.reconnect.stop")
+        }
+        .onAppear { AccessibilityNotification.Announcement("Reconnecting").post() }
     }
 
     private func card(_ content: some View) -> some View {

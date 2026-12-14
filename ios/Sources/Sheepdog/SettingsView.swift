@@ -159,8 +159,10 @@ struct SettingsView: View {
                 model.screenRequest = nil
                 let computers = model.settings.computers
                 guard let computer = computers.computer(request.computerID) else { return }
-                screenOpen = ScreenOpen(name: computer.displayName, hosts: ScreenEntry.hosts(computer, inUse: computers.address(for: request.computerID)),
-                                        credential: request.credential)
+                let id = request.computerID
+                screenOpen = ScreenOpen(name: computer.displayName, hosts: ScreenEntry.hosts(computer, inUse: computers.address(for: id)),
+                                        credential: request.credential, computerID: id,
+                                        daemonReachable: { model.fleet.models.first { $0.id == id }?.reachability == .online })
             }
             .sheet(item: $addingComputer) { sheet in
                 PairingFlowView(stage: sheet.stage)
