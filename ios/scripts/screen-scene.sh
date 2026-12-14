@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Makes the measurement scene's files in DIR: a long web page, a page that plays
-# a 1080p video muted and looping, and the video (ffmpeg's moving test pattern,
-# 30 s, no sound). Copy DIR to ~/screen-scene on the Mac you measure against.
+# a 1080p video muted and looping, the video (ffmpeg's moving test pattern,
+# 30 s, no sound) and the window that shows them (scene-viewer.js, which
+# measure-screen.sh compiles on the Mac). Copy DIR to ~/screen-scene on the Mac
+# you measure against.
 # Recipe: ios/docs/dev/screen-measurement.md.
 #
 #   screen-scene.sh DIR
@@ -25,4 +27,5 @@ cat >"$dir/video.html" <<'HTML'
 HTML
 [[ -f "$dir/scene-1080p.mp4" ]] || ffmpeg -loglevel error -f lavfi -i testsrc2=size=1920x1080:rate=30 -t 30 \
   -c:v libx264 -pix_fmt yuv420p -preset veryfast -crf 20 -an "$dir/scene-1080p.mp4"
-echo "Scene in $dir: scene.html, video.html, scene-1080p.mp4"
+cp "$(dirname "${BASH_SOURCE[0]}")/scene-viewer.js" "$dir/"
+echo "Scene in $dir: scene.html, video.html, scene-1080p.mp4, scene-viewer.js"

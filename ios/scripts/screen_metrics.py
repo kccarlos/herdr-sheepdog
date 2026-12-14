@@ -7,9 +7,12 @@ per app: fps, p50/p95 frame time, hitch ratio and the app's own signpost
 latencies. Recipe: ios/docs/dev/screen-measurement.md.
 
 Usage: screen_metrics.py [--phases] LABEL:PROCESS=EXPORT.xml[,EXPORT.xml...] [...]
-(--phases: one row per phase of the scene, cut by the UI test's signposts)
+(--phases: one row per phase of the scene, cut by the UI test's signposts;
+with a LABEL-toc.xml (xctrace export --toc) and the Mac's encoder log (.log)
+among the files, each phase also gets the Mac's encoded fps)
 (one file per table: xctrace exports only the first table an XPath matches)
 """
+import datetime
 import math
 import re
 import sys
@@ -28,6 +31,12 @@ DROPPED = "dropped"
 # Longer intervals are left out: no frame answered them for so long that they
 # ended at an unrelated later frame (a tap that changed nothing).
 CAP_MS = 1000
+# A frame left on screen this long or longer is idle time: the picture sat
+# still. fps while changing counts only the other frames over their own time.
+IDLE_MS = 100
+# The Mac's encoder (avconferenced) logs one stats line a second per session.
+ENCODER = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+) .*\[VCPEncStatsMonitor\].*"
+                     r"Input_fps=([\d.]+), Enc_fps=([\d.]+)")
 # The scene's phases: ScreenSceneUITests runs each in an XCTest activity named
 # "SCENE phase <name>", which XCTest records as a signpost interval. (Signposts
 # of the runner's own were lost in some all-process recordings; these were not.)
@@ -139,9 +148,15 @@ def metrics(tables, process, window=None):
         return kept, capped, dropped
 
     (touch, touch_capped, touch_dropped), (decode, decode_capped, decode_dropped) = latencies(TOUCH), latencies(DECODE)
+    changing = [d for d in durs if d < IDLE_MS]
+    changing_s = sum(changing) / 1e3
+    decoded = len(decode) + decode_capped + decode_dropped
     return {
         "frames": len(frames),
         "fps": len(frames) / span_s if span_s else None,
+        "fps_changing": len(changing) / changing_s if changing_s else None,
+        "idle_s": max(0.0, span_s - changing_s),
+        "decode_fps": decoded / changing_s if decoded and changing_s else None,
         "frame_p50_ms": _pct(durs, 0.5),
         "frame_p95_ms": _pct(durs, 0.95),
         "hitch_ms_per_s": hitch_ms / span_s if span_s and "hitches" in tables else None,
@@ -153,13 +168,15 @@ def metrics(tables, process, window=None):
         "touch_dropped": touch_dropped,
         "decode_capped": decode_capped,
         "decode_dropped": decode_dropped,
+        "enc_fps": None,
     }
 
 
 COLUMNS = [("fps", "fps"), ("frame p50 ms", "frame_p50_ms"), ("frame p95 ms", "frame_p95_ms"),
            ("hitch ms/s", "hitch_ms_per_s"), ("touch→photon p50 ms", "touch_p50_ms"),
            ("touch→photon p95 ms", "touch_p95_ms"), ("decode→present p50 ms", "decode_p50_ms"),
-           ("decode→present p95 ms", "decode_p95_ms")]
+           ("decode→present p95 ms", "decode_p95_ms"), ("fps while changing", "fps_changing"),
+           ("idle s", "idle_s"), ("decoded fps while changing", "decode_fps"), ("Mac encoded fps", "enc_fps")]
 
 
 def table(results):
@@ -171,12 +188,49 @@ def table(results):
     return "\n".join(lines) + "\n"
 
 
-def phase_rows(label, tables, process):
-    """One (label, metrics) per scene phase, or one for the whole export."""
+def trace_start(toc_path):
+    """(epoch seconds, UTC offset seconds) of a recording's start, from
+    `xctrace export --toc`."""
+    text = ET.parse(toc_path).getroot().findtext(".//start-date")
+    start = datetime.datetime.fromisoformat(text)
+    return start.timestamp(), int(start.utcoffset().total_seconds())
+
+
+def encoder_stats(lines, utc_offset):
+    """[(epoch seconds, Input_fps, Enc_fps)] from the Mac's avconferenced log
+    lines (`log show --style compact`), whose times are local, read at
+    utc_offset seconds."""
+    zone = datetime.timezone(datetime.timedelta(seconds=utc_offset))
+    rows = []
+    for line in lines:
+        m = ENCODER.match(line)
+        if m:
+            at = datetime.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S.%f").replace(tzinfo=zone)
+            rows.append((at.timestamp(), float(m.group(2)), float(m.group(3))))
+    return rows
+
+
+def encoder_fps(rows, window):
+    """Mean Enc_fps of the stats lines inside (start, end) epoch seconds, or None."""
+    inside = [enc for at, _, enc in rows if window[0] <= at < window[1]]
+    return sum(inside) / len(inside) if inside else None
+
+
+def phase_rows(label, tables, process, encoder=None):
+    """One (label, metrics) per scene phase, or one for the whole export.
+    encoder: (the trace's start in epoch seconds, encoder_stats rows) adds the
+    Mac's encoded fps to each phase."""
     found = phases(tables)
     if not found:
         return [(label, metrics(tables, process))]
-    return [("%s %s" % (label, name), metrics(tables, process, window)) for name, window in found]
+    rows = []
+    for name, window in found:
+        m = metrics(tables, process, window)
+        if encoder:
+            start, stats = encoder
+            m["enc_fps"] = encoder_fps(stats, (start + window[0] / 1e9, start + window[1] / 1e9))
+        rows.append(("%s %s" % (label, name), m))
+    return rows
 
 
 def main(argv):
@@ -188,11 +242,20 @@ def main(argv):
     for arg in argv:
         spec, _, paths = arg.partition("=")
         label, _, process = spec.partition(":")
-        tables = {}
+        tables, toc, log = {}, None, None
         for path in paths.split(","):
-            tables.update(load(path))
+            if path.endswith("-toc.xml"):
+                toc = trace_start(path)
+            elif path.endswith(".log"):
+                log = path
+            else:
+                tables.update(load(path))
+        encoder = None
+        if toc and log:
+            with open(log, errors="replace") as f:
+                encoder = (toc[0], encoder_stats(f, toc[1]))
         if by_phase:
-            results.extend(phase_rows(label, tables, process or label))
+            results.extend(phase_rows(label, tables, process or label, encoder))
         else:
             results.append((label, metrics(tables, process or label)))
     sys.stdout.write(table(results))
