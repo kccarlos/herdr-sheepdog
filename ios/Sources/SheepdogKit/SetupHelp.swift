@@ -10,6 +10,8 @@ public enum SetupHelp {
     public static let projectURL = URL(string: "https://github.com/kccarlos/herdr-sheepdog")!
     /// The iPhone app's page in the daemon's user docs (install, pair).
     public static let appGuideURL = URL(string: "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/iphone-app.md")!
+    /// What Show screen needs on the Mac, and each error's fix.
+    public static let screenSharingURL = URL(string: "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/iphone-app.md#show-screen-mac")!
     /// The privacy policy, also the App Store Connect privacy URL.
     public static let privacyURL = URL(string: "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/privacy.md")!
     /// Same Wi-Fi, Tailscale, the token: what to check when the phone

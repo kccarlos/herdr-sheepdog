@@ -117,7 +117,7 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         saved.saved["mac"] = ScreenCredential(account: "studio", password: "not-a-real-password")
         let device = isPad ? "iPad" : "iPhone"
         try shoot("2a-first-time") { Self.page(ScreenFirstTimeView(id: "mac", name: "Studio Mac", host: "192.0.2.10")) }
-        try shoot("2b-sign-in") { Self.page(ScreenSignInView(id: "mac", name: "Studio Mac", store: FakeScreenCredentialStore(), device: device) { _ in }) }
+        try shoot("2b-sign-in") { Self.page(ScreenSignInView(name: "Studio Mac", store: FakeScreenCredentialStore(), device: device) { _ in }) }
         try shoot("2d-screen-sign-in") { Self.page(ScreenAccountView(id: "mac", name: "Studio Mac", store: saved, device: device)) }
     }
 
@@ -125,7 +125,7 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         let noPasscode = FakeScreenCredentialStore()
         noPasscode.canRemember = false
         let device = isPad ? "iPad" : "iPhone"
-        try shoot("14a-no-passcode") { Self.page(ScreenSignInView(id: "mac", name: "Studio Mac", store: noPasscode, device: device) { _ in }) }
+        try shoot("14a-no-passcode") { Self.page(ScreenSignInView(name: "Studio Mac", store: noPasscode, device: device) { _ in }) }
     }
     // MARK: What the rows show and do (assertions that can fail, not pictures)
 
@@ -195,10 +195,12 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         let model = model([("mac", "Studio Mac", .mac)], current: "mac")
         var path: [SettingsPage] = [.computer("mac"), .screen("mac", .firstTime), .screen("mac", .signIn)]
         let credential = ScreenCredential(account: "studio", password: "not-a-real-password")
-        ScreenEntryShared.connect(model, id: "mac", credential: credential, path: Binding(get: { path }, set: { path = $0 }))
+        ScreenEntryShared.connect(model, id: "mac", credential: credential, remember: true, path: Binding(get: { path }, set: { path = $0 }))
         XCTAssertEqual(path, [.computer("mac")])
         XCTAssertEqual(model.screenHandoff.computerID, "mac")
-        XCTAssertEqual(model.screenHandoff.take()?.credential, credential)
+        let taken = model.screenHandoff.take()
+        XCTAssertEqual(taken?.credential, credential)
+        XCTAssertEqual(taken?.remember, true, "saved only once the Mac takes the password")
         XCTAssertNil(model.screenHandoff.take(), "the password is handed over once")
     }
 }

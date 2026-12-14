@@ -69,6 +69,8 @@ final class ScreenSessionModel {
     private(set) var display: RemoteDisplay?
     private(set) var screenLocked = false
     private(set) var ended: DisconnectReason?
+    /// The session ended by itself or by the person (PR 10's reconnect).
+    @ObservationIgnored var onEnded: ((DisconnectReason) -> Void)?
     /// Touch input (PR 7); it owns the viewport the picture is drawn in.
     @ObservationIgnored let touch: ScreenTouchInput
     private(set) var viewport: ViewportModel
@@ -199,6 +201,7 @@ final class ScreenSessionModel {
         case .stateChanged(.disconnected(let reason)):
             ended = reason
             keys.connectionChanged(connected: false)
+            onEnded?(reason)
             Task { await stop() }
         default: break
         }

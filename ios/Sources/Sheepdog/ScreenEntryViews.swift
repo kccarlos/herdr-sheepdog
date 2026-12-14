@@ -32,9 +32,11 @@ enum ScreenEntryShared {
     }
 
     /// Connect (2 b) and Face ID (2 c): hand the account to the screen session
-    /// once, and close the screen pages.
-    @MainActor static func connect(_ model: SessionViewModel, id: String, credential: ScreenCredential, path: Binding<[SettingsPage]>) {
-        model.screenHandoff.offer(credential, for: id)
+    /// once, and close the screen pages. `remember` is the sign-in page's
+    /// choice, kept only once the Mac takes the password (board 7 a).
+    @MainActor static func connect(_ model: SessionViewModel, id: String, credential: ScreenCredential, remember: Bool? = nil,
+                                   path: Binding<[SettingsPage]>) {
+        model.screenHandoff.offer(credential, remember: remember, for: id)
         path.wrappedValue.removeAll { if case .screen = $0 { true } else { false } }
     }
 }
@@ -50,6 +52,7 @@ struct ScreenRows: View {
     var refresh = 0
     var store: ScreenCredentialStore = ScreenEntryShared.store
     @State private var saved = false
+    @State private var faceIDCancelled = false
 
     var body: some View {
         if !model.isDemo, let computer = model.settings.computers.computer(id), ScreenEntry.showsRow(computer) {
@@ -69,6 +72,12 @@ struct ScreenRows: View {
             .accessibilityHint("See and control \(computer.displayName).")
             .accessibilityIdentifier("computer.showScreen")
             .onAppear { saved = store.hasCredential(for: id) }
+            if faceIDCancelled {
+                ScreenFaceIDNote(tryAgain: { showScreen(computer.displayName) }) {
+                    faceIDCancelled = false
+                    path.wrappedValue.append(.screen(id, .signIn))
+                }
+            }
             if saved {
                 NavigationLink(value: SettingsPage.screen(id, .account)) { Label("Screen sign-in", systemImage: "key") }
             }
@@ -76,6 +85,7 @@ struct ScreenRows: View {
     }
 
     private func showScreen(_ name: String) {
+        faceIDCancelled = false
         switch ScreenEntry.start(introSeen: ScreenEntryShared.intro.seen(id), passwordSaved: store.hasCredential(for: id)) {
         case .firstTime: path.wrappedValue.append(.screen(id, .firstTime))
         case .signIn: path.wrappedValue.append(.screen(id, .signIn))
@@ -84,11 +94,34 @@ struct ScreenRows: View {
             Task {
                 switch await store.credential(for: id, reason: "Sign in to \(name)") {
                 case .found(let credential): ScreenEntryShared.connect(model, id: id, credential: credential, path: path)
-                case .cancelled: break // Board 8 b's note comes with PR 10.
+                case .cancelled: faceIDCancelled = true
                 case .none, .noPasscode, .failed: path.wrappedValue.append(.screen(id, .signIn))
                 }
             }
         }
+    }
+}
+
+/// Board 8 b: Face ID cancelled is the person's choice, a note, not a failure.
+struct ScreenFaceIDNote: View {
+    let tryAgain: () -> Void
+    let typePassword: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Face ID was cancelled, so the saved password stayed locked.", systemImage: "lock").foregroundStyle(Theme.ink)
+            ViewThatFits {
+                HStack(spacing: 16) { buttons }
+                VStack(alignment: .leading, spacing: 6) { buttons }
+            }
+            .buttonStyle(.borderless).fontWeight(.semibold).tint(Theme.primaryText)
+        }
+        .font(.footnote)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button("Try again", action: tryAgain).accessibilityIdentifier("screen.faceID.tryAgain")
+        Button("Type the password", action: typePassword).accessibilityIdentifier("screen.faceID.typePassword")
     }
 }
 
@@ -107,7 +140,7 @@ struct ScreenEntryDestination: View {
             ScreenFirstTimeView(id: id, name: name, host: computer.flatMap {
                 ScreenEntry.hosts($0, inUse: model.settings.computers.address(for: id)).first } ?? name)
         case .signIn:
-            ScreenSignInView(id: id, name: name) { ScreenEntryShared.connect(model, id: id, credential: $0, path: path) }
+            ScreenSignInView(name: name) { ScreenEntryShared.connect(model, id: id, credential: $0.credential, remember: $0.remember, path: path) }
         case .account: ScreenAccountView(id: id, name: name)
         }
     }
@@ -159,24 +192,24 @@ struct ScreenFirstTimeView: View {
 /// is on (off and dimmed with no passcode). On iPad it is in Settings' form
 /// sheet (14 d).
 struct ScreenSignInView: View {
-    let id: String
     let name: String
-    let store: ScreenCredentialStore
-    let connect: (ScreenCredential) -> Void
+    let connect: (ScreenSignInAnswer) -> Void
+    /// Board 7 a: the Mac turned the last account and password down.
+    var rejected = false
     @State private var form: ScreenSignIn
-    @State private var error: String?
 
-    init(id: String, name: String, store: ScreenCredentialStore = ScreenEntryShared.store,
-         device: String = ScreenEntryShared.device, connect: @escaping (ScreenCredential) -> Void) {
-        (self.id, self.name, self.store, self.connect) = (id, name, store, connect)
-        _form = State(initialValue: ScreenSignIn(canRemember: store.canRemember, device: device))
+    init(name: String, store: ScreenCredentialStore = ScreenEntryShared.store, device: String = ScreenEntryShared.device,
+         account: String = "", rejected: Bool = false, connect: @escaping (ScreenSignInAnswer) -> Void) {
+        (self.name, self.connect, self.rejected) = (name, connect, rejected)
+        _form = State(initialValue: ScreenSignIn(canRemember: store.canRemember, account: account, device: device))
     }
 
     var body: some View {
         Form {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Sign in to \(name)").font(.title2.bold()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                Text("Use the account name and password you sign in to the Mac with.").foregroundStyle(Theme.muted)
+                Text(rejected ? ScreenFailurePage(.wrongPassword).message(computer: name) : "Use the account name and password you sign in to the Mac with.")
+                    .foregroundStyle(rejected ? Theme.danger : Theme.muted)
             }
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
             Section {
@@ -196,15 +229,9 @@ struct ScreenSignInView: View {
                       + " It goes only to \(name), encrypted, to sign in. Never to sheepdog on the Mac, its relay, any log or any AI service.",
                       systemImage: "lock")
             }
-            if let error { Text(error).foregroundStyle(Theme.danger) }
         }
         .safeAreaInset(edge: .bottom) {
-            Button("Connect") {
-                switch form.submit(to: store, computerID: id) {
-                case .connect(let credential): (error, form.password) = (nil, ""); connect(credential)
-                case .notSaved(let message): error = message
-                }
-            }
+            Button("Connect") { connect(form.answer); form.password = "" }
             .buttonStyle(PillButtonStyle(prominent: true)).disabled(!form.canConnect).padding().background(Color(.systemGroupedBackground))
             .accessibilityIdentifier("screen.connect")
         }
@@ -266,12 +293,12 @@ struct ScreenSignInFixture: View {
                 Text("Connected \(connects)")
             }
             .navigationDestination(for: Int.self) { _ in
-                ScreenSignInView(id: "fixture", name: "Studio Mac", store: MemoryScreenCredentialStore()) { _ in connects += 1; path = [] }
+                ScreenSignInView(name: "Studio Mac", store: MemoryScreenCredentialStore()) { _ in connects += 1; path = [] }
             }
         }
     }
 }
 
 #Preview("2 a first time") { NavigationStack { ScreenFirstTimeView(id: "p", name: "Studio Mac", host: "192.0.2.10") } }
-#Preview("2 b sign in") { NavigationStack { ScreenSignInView(id: "p", name: "Studio Mac", store: MemoryScreenCredentialStore()) { _ in } } }
+#Preview("2 b sign in") { NavigationStack { ScreenSignInView(name: "Studio Mac", store: MemoryScreenCredentialStore()) { _ in } } }
 #Preview("2 d saved") { NavigationStack { ScreenAccountView(id: "p", name: "Studio Mac", store: MemoryScreenCredentialStore()) } }

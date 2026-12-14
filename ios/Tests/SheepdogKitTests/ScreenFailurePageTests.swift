@@ -41,6 +41,45 @@ final class ScreenFailurePageTests: XCTestCase {
         }
     }
 
+    /// Every page says what happened and the fix (boards 7, 8, 13), names
+    /// the Mac where it is about the Mac, and never offers Standard.
+    func testEveryPageSaysWhatHappenedAndTheFix() {
+        let aboutTheNetworkOrServer: Set<ScreenFailurePage.Kind> = [.notAMac, .localNetworkOff]
+        for kind in ScreenFailurePage.Kind.allCases {
+            let page = ScreenFailurePage(kind)
+            let title = page.title(computer: "Studio Mac")
+            let message = page.message(computer: "Studio Mac")
+            XCTAssertFalse(title.isEmpty, "\(kind)")
+            XCTAssertGreaterThan(message.count, 30, "\(kind)")
+            XCTAssertFalse((title + message).contains("Standard"), "\(kind)")
+            if !aboutTheNetworkOrServer.contains(kind) {
+                XCTAssertTrue((title + message).contains("Studio Mac"), "\(kind)")
+            }
+        }
+        XCTAssertEqual(ScreenFailurePage(.screenSharingOff).title(computer: "Studio Mac"), "Screen Sharing is off on Studio Mac")
+        XCTAssertTrue(ScreenFailurePage(.localNetworkOff).message(computer: "x").contains("Settings ▸ Privacy & Security ▸ Local Network"))
+    }
+
+    /// The fix sentences people act on, word for word (the accepted texts).
+    func testTheFixSentencesAreTheAcceptedOnes() {
+        let busy = ScreenFailurePage(.busy)
+        XCTAssertEqual(busy.title(computer: "Studio Mac"), "Studio Mac is busy")
+        XCTAssertEqual(busy.message(computer: "Studio Mac"),
+                       "Someone else is sharing Studio Mac's screen in a way that can't be shared now. Try again when they are done.")
+        XCTAssertEqual(ScreenFailurePage(.screenSharingOff).message(computer: "Studio Mac"),
+                       "Studio Mac answered, but refused the screen sharing connection. On the Mac, open System Settings ▸ General ▸ Sharing and turn on Screen Sharing.")
+        XCTAssertEqual(ScreenFailurePage(.wrongPassword).message(computer: "Studio Mac"),
+                       "Studio Mac didn't accept that account name and password. Use the ones you sign in to the Mac with.")
+    }
+
+    /// Board 14 c: how long the person was away, in minutes.
+    func testBackAfterAMinuteSaysHowLongAndWhatComesNext() {
+        let three = ScreenSessionMachine.backAfter(180, computer: "Studio Mac")
+        XCTAssertEqual(three.title, "Connecting to Studio Mac again")
+        XCTAssertEqual(three.message, "You were away for 3 minutes, so the session ended. Face ID first, then the screen comes back.")
+        XCTAssertTrue(ScreenSessionMachine.backAfter(61, computer: "Studio Mac").message.hasPrefix("You were away for 1 minute,"))
+    }
+
     func testEveryUnavailableReasonIsAHighPerformancePage() {
         let reasons: [UnavailableReason] = [.notSupportedByBackend, .notSupportedByServer, .tunnelled, .requiresMode(.standard), .notPermitted,
                                             .notSupportedByDevice, .notConfigured(detail: "x"), .unreliableNetwork, .mediaBlocked, .lowBandwidth, .remoteScreenLocked]

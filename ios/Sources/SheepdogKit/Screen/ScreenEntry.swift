@@ -73,44 +73,55 @@ public struct ScreenSignIn: Equatable, Sendable, CustomStringConvertible, Custom
 
     public var canConnect: Bool { !trimmedAccount.isEmpty && !password.isEmpty }
 
-    /// Connect with this account (saved when Remember was on), or stay on
-    /// the page and say why saving failed.
-    public enum Outcome: Equatable, Sendable { case connect(ScreenCredential), notSaved(String) }
+    /// The account to connect with. Nothing is saved yet (board 7 a).
+    public var answer: ScreenSignInAnswer {
+        ScreenSignInAnswer(credential: ScreenCredential(account: trimmedAccount, password: password), remember: remember && canRemember)
+    }
+}
 
-    /// Remember on saves the account behind Face ID; off forgets any saved
-    /// one, so the password lives only in memory for this session.
-    public func submit(to store: ScreenCredentialStore, computerID: String) -> Outcome {
-        let credential = ScreenCredential(account: trimmedAccount, password: password)
-        guard remember && canRemember else {
+/// What the sign-in page hands back: the account and the Remember choice,
+/// kept only once the Mac has taken the password (board 7 a: "The saved
+/// password is replaced only when this one works").
+public struct ScreenSignInAnswer: Equatable, Sendable {
+    public let credential: ScreenCredential
+    public let remember: Bool
+
+    public init(credential: ScreenCredential, remember: Bool) {
+        (self.credential, self.remember) = (credential, remember)
+    }
+
+    /// After the Mac took it: Remember on saves the account behind Face ID;
+    /// off forgets any saved one, so the password lives only in memory.
+    @discardableResult
+    public func keep(in store: ScreenCredentialStore, computerID: String) -> ScreenCredentialSave {
+        guard remember else {
             store.forget(computerID: computerID)
-            return .connect(credential)
+            return .saved
         }
-        switch store.save(credential, for: computerID) {
-        case .saved: return .connect(credential)
-        case .noPasscode: return .notSaved("Set a passcode on this \(device) to remember the password, or turn Remember off.")
-        case .failed(let status):
-            return .notSaved("This \(device) could not save the password (error \(status)). Turn Remember off to connect without saving it.")
-        }
+        return store.save(credential, for: computerID)
     }
 }
 
 /// Hands the Mac account from Connect to the screen session once (design
 /// decision 4): `take()` returns it and forgets it, `drop()` forgets an
 /// offer nobody took. Only the computer id is readable before the take.
+/// `remember` is the sign-in page's choice, kept once the Mac takes the
+/// password; nil when the Keychain gave the account.
 public struct ScreenHandoff: Equatable, Sendable {
     public private(set) var computerID: String?
     private var credential: ScreenCredential?
+    private var remember: Bool?
 
     public init() {}
 
-    public mutating func offer(_ credential: ScreenCredential, for computerID: String) {
-        (self.credential, self.computerID) = (credential, computerID)
+    public mutating func offer(_ credential: ScreenCredential, remember: Bool? = nil, for computerID: String) {
+        (self.credential, self.remember, self.computerID) = (credential, remember, computerID)
     }
 
-    public mutating func take() -> (computerID: String, credential: ScreenCredential)? {
+    public mutating func take() -> (computerID: String, credential: ScreenCredential, remember: Bool?)? {
         defer { drop() }
         guard let computerID, let credential else { return nil }
-        return (computerID, credential)
+        return (computerID, credential, remember)
     }
 
     public mutating func drop() { self = ScreenHandoff() }
