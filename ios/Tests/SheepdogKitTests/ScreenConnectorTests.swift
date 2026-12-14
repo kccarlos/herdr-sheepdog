@@ -80,6 +80,16 @@ final class ScreenConnectorTests: XCTestCase {
         XCTAssertEqual(backend.lock.withLock { $0.hosts }, ["192.0.2.20"])
     }
 
+    /// A refusal is the Mac's answer (Screen Sharing off): another address
+    /// would wait out its own timeout only to refuse again.
+    func testARefusalStopsThere() async {
+        let refused = ConnectionFailure.unreachable(host: "", detail: ScreenFailurePage.refusedDetail)
+        let backend = ScriptedBackend(failures: [refused])
+        let failures = await run(backend, hosts: ["192.0.2.20", "100.64.0.9"])
+        XCTAssertEqual(failures, [refused])
+        XCTAssertEqual(backend.lock.withLock { $0.hosts }, ["192.0.2.20"])
+    }
+
     /// The first credential request is answered from memory, a second one
     /// (rejected) goes to the person, and nothing SSH-shaped is answered.
     func testPromptsAnswerOnceFromMemory() async {

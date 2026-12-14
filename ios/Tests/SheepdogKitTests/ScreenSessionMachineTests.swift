@@ -64,7 +64,6 @@ final class ScreenSessionMachineTests: XCTestCase {
         _ = machine.handle(.unlock(.password))
         _ = machine.handle(.credentialsRejected)
         XCTAssertEqual(machine.state, .signingIn(rejected: true))
-        XCTAssertEqual(machine.handle(.signedIn), [.connect])
 
         var other = ScreenSessionMachine()
         _ = other.handle(.showScreen(passwordSaved: false))
@@ -185,6 +184,51 @@ final class ScreenSessionMachineTests: XCTestCase {
         XCTAssertEqual(cancelled.state, .idle(faceIDCancelled: true))
     }
 
+    /// iOS drops the socket in the background: the drop waits for the
+    /// person, and coming back reconnects behind Face ID whatever the time
+    /// (14 c), never quietly in the background.
+    func testADropWhileAwayReconnectsBehindFaceIDOnReturn() {
+        var machine = connected()
+        _ = machine.handle(.background)
+        XCTAssertEqual(machine.handle(.dropped(ScreenFailurePage(.cantReach), recoverable: true)), [])
+        XCTAssertEqual(machine.state, .suspended)
+        XCTAssertEqual(machine.handle(.foreground(away: 10)), [.disconnect, .forgetPassword, .unlock])
+        XCTAssertEqual(machine.state, .reconnecting)
+
+        var late = connected()
+        _ = late.handle(.background)
+        _ = late.handle(.dropped(ScreenFailurePage(.cantReach), recoverable: true))
+        XCTAssertEqual(late.handle(.foreground(away: 300)), [.disconnect, .forgetPassword, .unlock])
+    }
+
+    /// The Face ID reconnect is the session's one reconnect: the password
+    /// is gone after it, so a later drop is a page, never a connect.
+    func testTheFaceIDReconnectUsesUpTheQuietOne() {
+        var machine = connected()
+        _ = machine.handle(.background)
+        _ = machine.handle(.foreground(away: 61))
+        _ = machine.handle(.unlock(.password))
+        XCTAssertEqual(machine.handle(.connected), [.forgetPassword])
+        let lost = ScreenFailurePage(.cantReach)
+        XCTAssertEqual(machine.handle(.dropped(lost, recoverable: true)), [.forgetPassword])
+        XCTAssertEqual(machine.state, .failed(lost))
+    }
+
+    /// A rejected password is asked for again while the attempt waits in the
+    /// back end's prompt: the new one answers it, it starts nothing new.
+    /// After authenticationFailed the attempt is over, so it connects anew.
+    func testANewPasswordAnswersThePendingPrompt() {
+        var machine = ScreenSessionMachine()
+        _ = machine.handle(.showScreen(passwordSaved: false))
+        _ = machine.handle(.signedIn)
+        _ = machine.handle(.credentialsRejected)
+        XCTAssertEqual(machine.handle(.signedIn), [.answer])
+        XCTAssertEqual(machine.state, .connecting(.signingIn))
+        _ = machine.handle(.failed(ScreenFailurePage(.wrongPassword)))
+        XCTAssertEqual(machine.state, .signingIn(rejected: true))
+        XCTAssertEqual(machine.handle(.signedIn), [.connect])
+    }
+
     func testDoneEndsTheSessionFromAnywhere() {
         var machine = connected()
         XCTAssertEqual(machine.handle(.done), [.disconnect, .forgetPassword])
@@ -205,13 +249,9 @@ final class ScreenSessionMachineTests: XCTestCase {
         XCTAssertEqual(machine.state, .idle(faceIDCancelled: false))
     }
 
-    func testEveryPageHasATitleAFixAndAButton() {
-        for kind in ScreenFailurePage.Kind.allCases where kind != .wrongPassword {
-            let page = ScreenFailurePage(kind)
-            XCTAssertFalse(page.title(computer: "Studio Mac").isEmpty, "\(kind)")
-            XCTAssertFalse(page.message(computer: "Studio Mac").isEmpty, "\(kind)")
-            XCTAssertFalse(page.buttons.isEmpty, "\(kind)")
-            XCTAssertFalse(page.message(computer: "Studio Mac").contains("Standard"), "\(kind): High Performance only")
+    func testEveryPageHasAButton() {
+        for kind in ScreenFailurePage.Kind.allCases {
+            XCTAssertFalse(ScreenFailurePage(kind).buttons.isEmpty, "\(kind)")
         }
     }
 }

@@ -85,13 +85,16 @@ final class ScreenFailurePageTests: XCTestCase {
         let off = ConnectionFailure.unreachable(host: "192.0.2.20", detail: refused)
         let noRoute = ConnectionFailure.unreachable(host: "100.64.0.9", detail: "EHOSTUNREACH")
         let slow = ConnectionFailure.timedOut(phase: .reachingHost)
-        XCTAssertEqual(ScreenFailurePage(failures: [slow, off], daemonReachable: false).kind, .screenSharingOff)
-        XCTAssertEqual(ScreenFailurePage(failures: [slow, slow], daemonReachable: false).kind, .asleep)
-        XCTAssertEqual(ScreenFailurePage(failures: [slow, slow], daemonReachable: true).kind, .cantReach)
-        XCTAssertEqual(ScreenFailurePage(failures: [slow, noRoute], daemonReachable: false).kind, .cantReach)
-        XCTAssertEqual(ScreenFailurePage(failures: [], daemonReachable: true).kind, .cantReach)
+        XCTAssertEqual(ScreenFailurePage(failures: [slow, off], daemonReachable: false)?.kind, .screenSharingOff)
+        XCTAssertEqual(ScreenFailurePage(failures: [slow, slow], daemonReachable: false)?.kind, .asleep)
+        XCTAssertEqual(ScreenFailurePage(failures: [slow, slow], daemonReachable: true)?.kind, .cantReach)
+        XCTAssertEqual(ScreenFailurePage(failures: [slow, noRoute], daemonReachable: false)?.kind, .cantReach)
+        XCTAssertEqual(ScreenFailurePage(failures: [], daemonReachable: true)?.kind, .cantReach)
+        // Cancelling (the sign-in asked again) is no page at all.
+        XCTAssertNil(ScreenFailurePage(failures: [.cancelled], daemonReachable: true))
+        XCTAssertNil(ScreenFailurePage(failures: [slow, .cancelled], daemonReachable: true))
         // A failure past reaching the Mac decides by itself.
-        XCTAssertEqual(ScreenFailurePage(failures: [slow, .busy(detail: "x")], daemonReachable: false).kind, .busy)
+        XCTAssertEqual(ScreenFailurePage(failures: [slow, .busy(detail: "x")], daemonReachable: false)?.kind, .busy)
     }
 
     func testEachDisconnectReason() {
@@ -122,7 +125,7 @@ final class ScreenFailurePageTests: XCTestCase {
             _ = try await connector.connect(hosts: ["127.0.0.1"], displays: [], prompts: ScreenPrompts(account: "a", password: "p", ask: { _ in .cancel }))
             XCTFail("nothing listens there")
         } catch let error as ScreenConnectFailure {
-            XCTAssertEqual(ScreenFailurePage(failures: error.failures, daemonReachable: true).kind, .screenSharingOff, "\(error.failures)")
+            XCTAssertEqual(ScreenFailurePage(failures: error.failures, daemonReachable: true)?.kind, .screenSharingOff, "\(error.failures)")
         }
     }
 
