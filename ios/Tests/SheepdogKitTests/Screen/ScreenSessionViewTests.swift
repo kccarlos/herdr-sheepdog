@@ -2,6 +2,7 @@
 import RemoteDesktopCore
 import CoreVideo
 import RemoteDesktopInteraction
+import SwiftUI
 import XCTest
 @testable import Sheepdog
 @testable import SheepdogKit
@@ -286,6 +287,52 @@ final class ScreenSessionViewTests: XCTestCase {
         for _ in 0..<300 where session.sink.events.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(session.sink.events.isEmpty)
         await model.stop()
+    }
+
+    /// The picture fills the whole screen, under the notch and the home
+    /// indicator; a touch must land on the Mac where that picture shows it.
+    /// The touch surface once sat inside the safe area and laid the viewport
+    /// out for its own smaller bounds: the picture was stretched and taps on
+    /// an iPhone 13 landed about 21 pt off.
+    func testATouchLandsOnThePixelThePictureShowsThere() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        let host = UIHostingController(rootView: ScreenSessionView(model: model, macName: "Mac", onDone: {}))
+        host.additionalSafeAreaInsets = UIEdgeInsets(top: 47, left: 0, bottom: 34, right: 0)
+        let window = UIWindow(windowScene: try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(origin: .zero, size: portrait)
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        for _ in 0..<50 {
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let picture = try XCTUnwrap(Self.find(ScreenDisplayView.self, in: window))
+        let surface = try XCTUnwrap(Self.find(ScreenTouchView.self, in: window))
+        let viewport = model.touch.context.viewport
+        XCTAssertGreaterThan(viewport.contentFrame.width, 0, "the touch input knows the display")
+        XCTAssertEqual(model.viewport, viewport, "the picture is drawn with the viewport touches map through")
+
+        let layer = picture.bounds.size
+        for point in [CGPoint(x: 195, y: 200), CGPoint(x: 100, y: 422), CGPoint(x: 300, y: 650)] {
+            let touched = surface.convert(point, from: window)
+            let landed = viewport.remotePoint(for: ViewPoint(x: touched.x, y: touched.y))
+            // The renderer draws contentFrame, in viewSize points, stretched over the layer.
+            let drawn = picture.convert(point, from: window)
+            let x = (drawn.x * viewport.viewSize.width / layer.width - viewport.contentFrame.x) / viewport.scale
+            let y = (drawn.y * viewport.viewSize.height / layer.height - viewport.contentFrame.y) / viewport.scale
+            XCTAssertEqual(landed.x, x, accuracy: 1, "x at \(point)")
+            XCTAssertEqual(landed.y, y, accuracy: 1, "y at \(point)")
+        }
+        await model.stop()
+    }
+
+    private static func find<V: UIView>(_ type: V.Type, in view: UIView) -> V? {
+        if let match = view as? V { return match }
+        for child in view.subviews { if let match = find(type, in: child) { return match } }
+        return nil
     }
 
     func testTheSessionEndingOnTheMacIsReported() async throws {

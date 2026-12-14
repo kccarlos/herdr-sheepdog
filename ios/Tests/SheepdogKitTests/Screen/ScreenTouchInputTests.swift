@@ -256,15 +256,10 @@ final class ScreenTouchInputTests: XCTestCase {
 
     // MARK: the UIKit surface
 
-    func testTheSurfaceTakesManyFingersIsDirectForVoiceOverAndReportsItsSize() {
-        let input = make()
+    func testTheSurfaceTakesManyFingersAndIsDirectForVoiceOver() {
         let view = ScreenTouchView(frame: CGRect(x: 0, y: 0, width: 300, height: 200))
-        view.input = input
         XCTAssertTrue(view.isMultipleTouchEnabled)
         XCTAssertTrue(view.accessibilityTraits.contains(.allowsDirectInteraction))
-        view.setNeedsLayout()
-        view.layoutIfNeeded()
-        XCTAssertEqual(input.context.viewport.viewSize, ViewSize(width: 300, height: 200))
     }
 
     func testLeavingTheAppReleasesAHeldButton() async {
