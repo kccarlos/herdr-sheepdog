@@ -104,6 +104,7 @@ targets:
       - path: Sources/SheepdogKit
         excludes:
           - SwiftTermSurface.swift
+          - Screen
       - path: Sources/SheepdogPush/PushE2E.swift
     settings:
       base:
@@ -289,6 +290,9 @@ targets:
           from there to the AI voice and orchestrator services you set up.
           It also checks for and connects to that computer's Screen Sharing:
           its screen goes only to this device.
+        # Opens the Mac account saved for screen sharing (ScreenCredentialStore).
+        NSFaceIDUsageDescription: >-
+          Face ID unlocks the Mac password saved for showing your Mac's screen.
         # Every address but loopback is TLS (docs/dev/design/security.md):
         # the app checks the daemon's self-signed certificate by its pin
         # (PinnedTrustDelegate). ATS cannot express that: even after the
@@ -444,6 +448,7 @@ targets:
           - TerminalThroughputTests.swift
           - TerminalWidthTests.swift
           - TerminalFixtures.swift
+          - Screen
           - AudioRoutePortTests.swift
           - VoiceEngineTests.swift
           - AppTransportSecurityTests.swift
