@@ -228,6 +228,15 @@ an agent's or space's working directory and git diffs; secret filenames
 hidden in code (`403 hidden for safety`), and the event log records only the
 path, size and line count read (`files.read`), never file contents.
 
+**Show screen (Mac).** With **Show screen** (coming in the next app version), the
+app shows your Mac's screen through the Mac's built-in Screen Sharing and sends
+your touches and keys back. The screen, its sound and your input go only between
+your phone and your Mac, over your Wi-Fi or Tailscale. Screen content never goes to an AI service, and never to the daemon or the push relay. The app does not
+record or store it. The Mac account's name and password you enter are kept in the
+iOS Keychain, on this phone only, readable only after Face ID or passcode. They
+are never sent to the daemon, the push relay, an AI service or any log, only to
+your Mac to sign in.
+
 **Files.** Set `web.files = false` to disable the Files browser; Changes remains available.
 A paired phone can read the files in an agent's or a space's
 folder through your daemon ([iphone-app.md](iphone-app.md)). Those reads go

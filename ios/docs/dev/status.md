@@ -143,6 +143,11 @@ ports as `TEST_RUNNER_SHEEPDOG_FIXTURE_PORT` and
 `ReconnectUITests` with `scripts/fixture-daemon-restarter.sh` running. Only
 the opt-in recording and screenshot tests skip there.
 
+The vendored Marionette packages (`Vendor/Marionette`) keep their own tests:
+`scripts/test-vendored.sh` runs `swift test` for each on the Mac (all
+of them, or the packages named; `--list` names them). CI runs it only when
+`ios.yml` is started by hand with the `vendored` input.
+
 On a real iPad set to Full Screen Apps (Settings ▸ Multitasking & Gestures),
 run with `TEST_RUNNER_SHEEPDOG_FULL_SCREEN_APPS=1`: the window cannot be
 resized there, so `IPadUITests.testWindowedControlsClearHeaders` skips.
@@ -189,6 +194,14 @@ xcodebuild -scheme SheepdogUITests -destination 'platform=iOS Simulator,name=iPh
 - `ReviewScreenshotsUITests` writes the screenshots below. Run it with
   `TEST_RUNNER_SHEEPDOG_SHOTS=light|dark|xxxl` against a fixture daemon on
   7797.
+- `ScreenCredentialDeviceTests` checks the screen-sharing credential store
+  on the real Keychain. Run it on a device with
+  `TEST_RUNNER_SHEEPDOG_KEYCHAIN_DEVICE=1`; it needs no human. Without a
+  passcode it checks that nothing is saved; with one it saves, sees the item
+  without Face ID and forgets it. The Face ID read itself is a manual check
+  until the sign-in page exists: on a phone with a passcode, save, then read
+  with a reason (Face ID shows the reason; Cancel gives `.cancelled`, not
+  `.none`), then Forget and read again (`.none`, no Face ID).
 - `AgentScreenUITests` opens an agent window, presses Enter, cancels a
   Ctrl-C and sends a prompt, and writes the agent-window screenshots. Same
   flags as the review screenshots; it needs a daemon with the

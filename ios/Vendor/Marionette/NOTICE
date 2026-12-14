@@ -26,3 +26,5 @@ Sheepdog note: this is Marionette's NOTICE, with only the entries for the parts 
 ios/Vendor/Marionette. The libssh2, OpenSSL and LibVNCClient entries are left out because
 SwiftSSH2, COpenSSL and SwiftVNCClient are not copied. In this copy libsrtp is a plain copy of
 the same commit under SwiftSRTP/Sources/CLibSRTP/libsrtp, not a submodule.
+Some files are modified for Sheepdog; each says so under its SPDX header, and README.md lists
+the changes.
