@@ -188,7 +188,11 @@ its unit tests (`SheepdogKitMacTests`, the platform-neutral share of
 `SheepdogKitTests`) on its own Mac with `xcodebuild -scheme SheepdogKitMac
 -destination 'platform=macOS' test`: no simulator, fixture daemon or shared
 build, and nothing waits on it. It runs in the same tiers as the test jobs
-(not on `none`), and `ios-summary` needs it.
+(not on `none`), and `ios-summary` needs it. A `workflow_dispatch` run
+with the `vendored` input ticked also runs the vendored Marionette packages'
+own tests there (`ios/scripts/test-vendored.sh`, `swift test` per package
+under `ios/Vendor/Marionette`; opt-in because they add minutes to a job every
+PR waits for).
 Each test step runs `ios/scripts/ci-xctest.sh`: a failing test is run once
 more (`-retry-tests-on-failure -test-iterations 2`) and the job fails only
 if it fails twice, and a test runner that never started (once seen on a

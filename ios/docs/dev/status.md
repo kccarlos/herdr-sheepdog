@@ -143,6 +143,11 @@ ports as `TEST_RUNNER_SHEEPDOG_FIXTURE_PORT` and
 `ReconnectUITests` with `scripts/fixture-daemon-restarter.sh` running. Only
 the opt-in recording and screenshot tests skip there.
 
+The vendored Marionette packages (`Vendor/Marionette`) keep their own tests:
+`scripts/test-vendored.sh` runs `swift test` for each on the Mac (all
+of them, or the packages named; `--list` names them). CI runs it only when
+`ios.yml` is started by hand with the `vendored` input.
+
 On a real iPad set to Full Screen Apps (Settings ▸ Multitasking & Gestures),
 run with `TEST_RUNNER_SHEEPDOG_FULL_SCREEN_APPS=1`: the window cannot be
 resized there, so `IPadUITests.testWindowedControlsClearHeaders` skips.
