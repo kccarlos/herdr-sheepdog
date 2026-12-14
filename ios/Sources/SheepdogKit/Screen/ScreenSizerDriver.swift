@@ -5,8 +5,9 @@ import RemoteDesktopInteraction
 
 /// Keeps a screen session's virtual display the shape of its pane.
 ///
-/// The view reports its container size and the safe-area insets without the keyboard, so the
-/// keyboard cannot change the pane (it covers the bottom and the view pans). The vendored
+/// The view reports its container size and the safe-area insets without the keyboard (it covers
+/// the bottom and the view pans), so the keyboard cannot change the pane. This driver has no
+/// keyboard input: the caller (the session view) must never pass keyboard height in. The vendored
 /// `VirtualDisplaySizer` waits until the pane has been still for 0.35 s; this driver sleeps to
 /// its deadline and makes the one `setVirtualDisplays` call, one at a time.
 @MainActor
@@ -19,7 +20,9 @@ public final class ScreenSizerDriver {
         }
     }
 
-    /// Called when the Mac refused a display change. The same size is proposed again on the next pane change.
+    /// Called when the Mac refused a display change. The driver does not retry by itself: the old
+    /// display stays until the pane next changes (even to the same size, a layout pass), when the
+    /// same request is proposed again.
     public var onFailure: ((Error) -> Void)?
     /// Called after a display change went through, with the zoom that fits it into the pane.
     public var onApplied: ((VirtualDisplaySizer.Proposal) -> Void)?
@@ -45,6 +48,7 @@ public final class ScreenSizerDriver {
     }
 
     /// The display the session was connected with, so the first layout pass does not ask for it again.
+    /// Its residual zoom is not known here; the caller computes the zoom for that display itself.
     public func markApplied(_ request: VirtualDisplayRequest?) {
         sizer.markApplied(request.map { VirtualDisplaySizer.Proposal(request: $0, residualZoom: 1) })
     }
@@ -73,19 +77,20 @@ public final class ScreenSizerDriver {
             let wait = deadline - now()
             if wait > 0 { await sleep(wait) }
             guard !stopped else { break }
-            if let proposal = sizer.poll(at: now()) { await apply(proposal) }
+            let previous = sizer.lastProposal
+            if let proposal = sizer.poll(at: now()) { await apply(proposal, previous: previous) }
         }
         task = nil
     }
 
-    private func apply(_ proposal: VirtualDisplaySizer.Proposal) async {
-        let previous = sizer.lastProposal
+    private func apply(_ proposal: VirtualDisplaySizer.Proposal, previous: VirtualDisplaySizer.Proposal?) async {
         do {
             try await configuration.setVirtualDisplays([proposal.request])
             if !stopped { onApplied?(proposal) }
         } catch {
+            guard !stopped else { return }
             sizer.markApplied(previous)
-            if !stopped { onFailure?(error) }
+            onFailure?(error)
         }
     }
 }

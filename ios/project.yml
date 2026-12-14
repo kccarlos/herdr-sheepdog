@@ -77,8 +77,8 @@ targets:
       # the TerminalSurface protocol.
       - package: SwiftTerm
         product: SwiftTerm
-      # The screen session's Kit files (ScreenSizerDriver.swift) use the
-      # vendored value types; SheepdogKitMac leaves those files out (the
+      # The screen session's Kit files (Sources/SheepdogKit/Screen/) use the
+      # vendored value types; SheepdogKitMac leaves that folder out (the
       # packages need macOS 26, the Mac app's floor is 14).
       - package: RemoteDesktopCore
         product: RemoteDesktopCore
@@ -111,7 +111,7 @@ targets:
       - path: Sources/SheepdogKit
         excludes:
           - SwiftTermSurface.swift
-          - ScreenSizerDriver.swift
+          - Screen
       - path: Sources/SheepdogPush/PushE2E.swift
     settings:
       base:
@@ -454,7 +454,7 @@ targets:
           - TerminalThroughputTests.swift
           - TerminalWidthTests.swift
           - TerminalFixtures.swift
-          - ScreenSizerDriverTests.swift
+          - Screen
           - AudioRoutePortTests.swift
           - VoiceEngineTests.swift
           - AppTransportSecurityTests.swift

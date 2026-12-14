@@ -34,7 +34,27 @@ final class ScreenSizerDriverTests: XCTestCase {
 
     private final class Clock: @unchecked Sendable {
         var time = 0.0
-        func sleep(_ seconds: Double) async { time += seconds }
+        /// When true, sleeps suspend until `wake(at:)`, so a test can change the pane mid-sleep.
+        var gated = false
+        private var sleepers: [CheckedContinuation<Void, Never>] = []
+        var sleeping: Int { sleepers.count }
+        func sleep(_ seconds: Double) async {
+            if gated {
+                await withCheckedContinuation { sleepers.append($0) }
+            } else {
+                time += seconds
+            }
+        }
+        func wake(at newTime: Double) {
+            time = newTime
+            let waiting = sleepers
+            sleepers = []
+            waiting.forEach { $0.resume() }
+        }
+    }
+
+    private func untilSleeping(_ clock: Clock) async {
+        while clock.sleeping == 0 { await Task.yield() }
     }
 
     private func make(scale: Double, limits: DisplayConfigurationLimits = macLimits)
@@ -86,9 +106,9 @@ final class ScreenSizerDriverTests: XCTestCase {
         XCTAssertEqual(rec.calls.count, 1)
     }
 
-    func testTheKeyboardNeverProposes() async {
-        // The view reports its container and the safe-area insets without the keyboard, so showing
-        // and hiding it repeats the same values.
+    func testRepeatedLayoutPassesMakeNoNewCall() async {
+        // The driver takes no keyboard height: PR 6's view passes container and insets without it,
+        // so showing the keyboard repeats the same values.
         let (driver, rec, _) = make(scale: 3)
         driver.paneChanged(container: pane(390, 844), safeAreaInsets: .init(top: 47, bottom: 34))
         await driver.settle()
@@ -133,7 +153,7 @@ final class ScreenSizerDriverTests: XCTestCase {
         XCTAssertEqual(rec.calls.first?.first?.pointSize, size(780, 1526))
     }
 
-    func testAFailedChangeIsReportedAndTheSameSizeCanBeTriedAgain() async {
+    func testAFailedChangeIsReportedAndTheSameSizeIsProposedAgainForTheSamePane() async {
         let (driver, rec, _) = make(scale: 3)
         var failures = 0
         driver.onFailure = { _ in failures += 1 }
@@ -141,9 +161,49 @@ final class ScreenSizerDriverTests: XCTestCase {
         driver.paneChanged(container: pane(390, 763), safeAreaInsets: .init())
         await driver.settle()
         XCTAssertEqual(failures, 1)
-        driver.paneChanged(container: pane(391, 763), safeAreaInsets: .init())
+        XCTAssertEqual(rec.calls.count, 1)
+        // No retry by itself.
         await driver.settle()
-        XCTAssertEqual(rec.calls.count, 2, "the failed size is proposed again")
+        XCTAssertEqual(rec.calls.count, 1)
+        // The identical pane again (a layout pass): the refused display was rolled back, so it is asked for again.
+        driver.paneChanged(container: pane(390, 763), safeAreaInsets: .init())
+        await driver.settle()
+        XCTAssertEqual(rec.calls.count, 2)
+        guard rec.calls.count == 2 else { return }
+        XCTAssertEqual(rec.calls[1], rec.calls[0])
+        XCTAssertEqual(failures, 1)
+    }
+
+    func testOnAppliedIsCalledOnSuccessOnly() async {
+        let (driver, rec, _) = make(scale: 3)
+        var applied: [VirtualDisplaySizer.Proposal] = []
+        driver.onApplied = { applied.append($0) }
+        rec.failures = 1
+        driver.paneChanged(container: pane(390, 763), safeAreaInsets: .init())
+        await driver.settle()
+        XCTAssertTrue(applied.isEmpty, "a refused change is not applied")
+        driver.paneChanged(container: pane(390, 763), safeAreaInsets: .init())
+        await driver.settle()
+        XCTAssertEqual(applied.count, 1)
+        XCTAssertEqual(applied.first?.request, rec.calls.last?.first)
+        XCTAssertEqual(applied.first?.residualZoom ?? 0, 0.5, accuracy: 0.001)
+    }
+
+    func testAPaneChangeDuringTheSleepRestartsTheWait() async {
+        let (driver, rec, clock) = make(scale: 3)
+        clock.gated = true
+        driver.paneChanged(container: pane(390, 763), safeAreaInsets: .init())
+        await untilSleeping(clock)
+        // The pane moves 0.2 s in; the first deadline (0.35) passes with no call.
+        clock.time = 0.2
+        driver.paneChanged(container: pane(750, 369), safeAreaInsets: .init())
+        clock.wake(at: 0.35)
+        await untilSleeping(clock)
+        XCTAssertTrue(rec.calls.isEmpty)
+        clock.wake(at: 0.55)
+        await driver.settle()
+        XCTAssertEqual(rec.calls.count, 1)
+        XCTAssertEqual(rec.calls.first?.first?.pointSize, size(1220, 600))
     }
 
     func testNothingIsCalledAfterStop() async {
