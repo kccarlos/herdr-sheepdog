@@ -79,7 +79,10 @@ struct SheepdogApp: App {
             } else if ProcessInfo.processInfo.arguments.contains("-sheepdogCapsuleGallery") {
                 CapsuleGallery()
             } else if let host = ProcessInfo.processInfo.environment["SHEEPDOG_SCREEN_TEST_HOST"] {
-                ScreenTestLaunch(host: host)
+                // The opt-in real-Mac UI test (ScreenRealMacUITests).
+                let environment = ProcessInfo.processInfo.environment
+                ScreenConnectView(open: ScreenOpen(name: "Test Mac", hosts: [host], credential: ScreenCredential(
+                    account: environment["SHEEPDOG_SCREEN_TEST_ACCOUNT"] ?? "", password: environment["SHEEPDOG_SCREEN_TEST_PASSWORD"] ?? ""))) {}
             } else {
                 MainSceneRoot { mainView }
             }
