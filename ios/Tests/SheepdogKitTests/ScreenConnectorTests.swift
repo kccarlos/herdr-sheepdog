@@ -128,5 +128,34 @@ final class ScreenConnectorTests: XCTestCase {
         let empty = ScreenSessionLog.text(mode: nil, codec: nil, display: nil, failure: nil, phases: [], probe: nil)
         XCTAssertEqual(empty, "screen mode=- codec=- display=- failure=- probe=-")
     }
+
+    /// The paired computer's addresses become hosts, the one in use first
+    /// and each once (PR 1), and the pane's display is the one requested
+    /// (PR 4).
+    func testAPairedComputerIsAskedOnItsHostsWithThePanesDisplay() async {
+        let backend = ScriptedBackend(failures: [.timedOut(phase: .reachingHost)])
+        let display = VirtualDisplayRequest(pointSize: PixelSize(width: 780, height: 1526), scale: 1)
+        do {
+            _ = try await ScreenConnector(backend: backend).connect(
+                addresses: ["192.0.2.20:7777", "100.64.0.9:7777", "192.0.2.20:8443"], addressInUse: "100.64.0.9:7777",
+                display: display, prompts: prompts)
+            XCTFail("the scripted back end never connects")
+        } catch {
+            XCTAssertTrue(error is ScreenConnectFailure)
+        }
+        XCTAssertEqual(backend.lock.withLock { $0.hosts }, ["100.64.0.9", "192.0.2.20"])
+        XCTAssertEqual(backend.lock.withLock { $0.requests.map(\.displays) }, [.virtual([display]), .virtual([display])])
+    }
+
+    /// Before a session there are no limits from the Mac yet: the connect-time
+    /// request uses the vendored High Performance ones.
+    func testTheConnectTimeLimitsAreTheMacsHighPerformanceOnes() {
+        let limits = ScreenConnector.highPerformanceLimits
+        XCTAssertEqual(limits.maximumVirtualDisplays, 1)
+        XCTAssertEqual(limits.minimumPointSize, PixelSize(width: 200, height: 200))
+        XCTAssertEqual(limits.minimumHiDPIPointSize, PixelSize(width: 800, height: 600))
+        XCTAssertEqual(limits.maximumPixelSize, PixelSize(width: 3840, height: 2160))
+        XCTAssertFalse(limits.canSelectPhysicalDisplays)
+    }
 }
 #endif

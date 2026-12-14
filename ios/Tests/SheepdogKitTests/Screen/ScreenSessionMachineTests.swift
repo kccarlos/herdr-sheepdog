@@ -1,3 +1,4 @@
+import Security
 import XCTest
 @testable import SheepdogKit
 
@@ -306,5 +307,17 @@ final class ScreenSessionMachineTests: XCTestCase {
         for kind in ScreenFailurePage.Kind.allCases {
             XCTAssertFalse(ScreenFailurePage(kind).buttons.isEmpty, "\(kind)")
         }
+    }
+
+    /// The credential store's read becomes the machine's unlock event:
+    /// found → password, cancelled → cancelled, anything else → nothing
+    /// (the sign-in page).
+    func testTheStoreReadMapsToTheUnlockResult() {
+        let pair = ScreenCredential(account: "studio", password: "pw")
+        XCTAssertEqual(ScreenUnlock(.found(pair)), .password)
+        XCTAssertEqual(ScreenUnlock(.cancelled), .cancelled)
+        XCTAssertEqual(ScreenUnlock(.none), .nothing)
+        XCTAssertEqual(ScreenUnlock(.noPasscode), .nothing)
+        XCTAssertEqual(ScreenUnlock(.failed(errSecInteractionNotAllowed)), .nothing)
     }
 }

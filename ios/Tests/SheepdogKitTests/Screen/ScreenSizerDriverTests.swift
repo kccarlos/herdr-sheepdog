@@ -224,4 +224,22 @@ final class ScreenSizerDriverTests: XCTestCase {
         await driver.settle()
         XCTAssertTrue(rec.calls.isEmpty)
     }
+
+    /// The display to connect with (PR 3's connector) is the one the driver
+    /// would ask for, from the same pane rule, so marking it applied makes
+    /// the first layout pass ask for nothing.
+    func testTheConnectTimeRequestIsThePanesDisplay() async {
+        let insets = ScreenSizerDriver.PaneInsets(top: 47, bottom: 34)
+        let request = ScreenSizerDriver.request(container: pane(390, 844), safeAreaInsets: insets, deviceScale: 3, limits: Self.macLimits)
+        XCTAssertEqual(request, VirtualDisplayRequest(pointSize: size(780, 1526), scale: 1))
+        let (driver, rec, _) = make(scale: 3)
+        driver.markApplied(request)
+        driver.paneChanged(container: pane(390, 844), safeAreaInsets: insets)
+        await driver.settle()
+        XCTAssertTrue(rec.calls.isEmpty)
+
+        var none = Self.macLimits
+        none.maximumVirtualDisplays = 0
+        XCTAssertNil(ScreenSizerDriver.request(container: pane(390, 844), safeAreaInsets: insets, deviceScale: 3, limits: none))
+    }
 }
