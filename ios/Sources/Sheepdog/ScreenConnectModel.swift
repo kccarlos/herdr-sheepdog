@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 import RemoteDesktopCore
 import SheepdogKit
 
@@ -13,6 +14,8 @@ struct ScreenConnection {
     var keep: @MainActor (ScreenSignInAnswer) -> Void
     var daemonReachable: @MainActor () -> Bool
     var makeSession: @MainActor (any RemoteSession) -> ScreenSessionModel
+    /// The app log's line for a failed attempt (`ScreenSessionLog`).
+    var log: @MainActor (String) -> Void
 }
 
 /// Runs the screen session machine's effects (design PR 10; board 11): the
@@ -134,8 +137,11 @@ final class ScreenConnectModel {
         let prompts = ScreenPrompts(account: credential.account, password: credential.password) { [weak self] prompt in
             await self?.ask(prompt) ?? .cancel
         }
+        let started = ContinuousClock.now
+        let steps = OSAllocatedUnfairLock(initialState: [(ConnectionPhase, Duration)]())
         do {
             let opened = try await connection.open(prompts) { phase in
+                steps.withLock { $0.append((phase, ContinuousClock.now - started)) }
                 Task { @MainActor [weak self] in self?.send(.step(ScreenStep(phase))) }
             }
             guard await ScreenConnectView.keep(opened) else { return }
@@ -154,6 +160,7 @@ final class ScreenConnectModel {
         } catch {
             guard !Task.isCancelled else { return }
             let failures = (error as? ScreenConnectFailure)?.failures ?? [.protocolViolation(detail: "")]
+            connection.log(ScreenSessionLog.text(mode: nil, codec: nil, display: nil, failure: failures.last, phases: steps.withLock { $0 }))
             send(.failed(ScreenFailurePage(failures: failures, daemonReachable: connection.daemonReachable())))
         }
     }

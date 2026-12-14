@@ -18,8 +18,15 @@ public enum ScreenEntry {
     /// The hosts to probe for a computer: never loopback, which on a phone
     /// is the phone itself (and in the UI tests a fixture daemon).
     public static func hosts(_ computer: PairedComputer, inUse: String?) -> [String] {
-        ScreenSharingHosts.hosts(addresses: computer.addresses, inUse: inUse)
-            .filter { !DaemonEndpoint.isLoopback($0) }
+        ScreenSharingHosts.hosts(addresses: computer.addresses, inUse: inUse).filter { !reachesThisDevice($0) }
+    }
+
+    /// Loopback, plus what Darwin also routes to the device itself: the
+    /// unspecified addresses and IPv4-mapped loopback.
+    static func reachesThisDevice(_ host: String) -> Bool {
+        let bare = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        return DaemonEndpoint.isLoopback(bare) || ["0.0.0.0", "::"].contains(bare)
+            || (bare.hasPrefix("::ffff:") && DaemonEndpoint.isLoopback(String(bare.dropFirst(7))))
     }
 }
 
@@ -46,6 +53,7 @@ public struct ScreenIntroRecord {
 
     public func seen(_ computerID: String) -> Bool { defaults.bool(forKey: key(computerID)) }
     public func markSeen(_ computerID: String) { defaults.set(true, forKey: key(computerID)) }
+    public func forget(_ computerID: String) { defaults.removeObject(forKey: key(computerID)) }
     private func key(_ id: String) -> String { "screen.introSeen.\(id)" }
 }
 
@@ -106,15 +114,19 @@ public struct ScreenSignInAnswer: Equatable, Sendable {
 /// decision 4): `take()` returns it and forgets it, `drop()` forgets an
 /// offer nobody took. Only the computer id is readable before the take.
 /// `remember` is the sign-in page's choice, kept once the Mac takes the
-/// password; nil when the Keychain gave the account.
+/// password; nil when the Keychain gave the account. While Settings is
+/// closed nothing is offered, so a Face ID answer that comes after it closed
+/// never starts a session the next time it opens.
 public struct ScreenHandoff: Equatable, Sendable {
     public private(set) var computerID: String?
     private var credential: ScreenCredential?
     private var remember: Bool?
+    private var closed = false
 
     public init() {}
 
     public mutating func offer(_ credential: ScreenCredential, remember: Bool? = nil, for computerID: String) {
+        guard !closed else { return }
         (self.credential, self.remember, self.computerID) = (credential, remember, computerID)
     }
 
@@ -124,5 +136,12 @@ public struct ScreenHandoff: Equatable, Sendable {
         return (computerID, credential, remember)
     }
 
-    public mutating func drop() { self = ScreenHandoff() }
+    public mutating func drop() { (computerID, credential, remember) = (nil, nil, nil) }
+
+    public mutating func open() { closed = false }
+
+    public mutating func close() {
+        drop()
+        closed = true
+    }
 }

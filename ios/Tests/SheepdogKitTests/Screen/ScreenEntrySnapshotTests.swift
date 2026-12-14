@@ -232,8 +232,10 @@ final class ScreenEntrySnapshotTests: XCTestCase {
 /// A computer page stand-in whose stack the test pushes and pops.
 @MainActor private final class ScreenRowsPath: ObservableObject {
     @Published var path: [SettingsPage] = []
-    /// The screen session's cover, which saves a first password once the Mac takes it.
+    /// The screen session's cover, which saves a first password once the Mac
+    /// takes it; closing it changes the rows' refresh, as in SettingsView.
     @Published var cover = false
+    @Published var closed = 0
 }
 
 private struct ScreenRowsHost: View {
@@ -242,10 +244,10 @@ private struct ScreenRowsHost: View {
 
     var body: some View {
         NavigationStack(path: $nav.path) {
-            List { ScreenRows(id: "mac", store: store) }
+            List { ScreenRows(id: "mac", refresh: nav.closed, store: store) }
                 .navigationDestination(for: SettingsPage.self) { _ in Text("Another page") }
         }
-        .fullScreenCover(isPresented: $nav.cover) { Text("The Mac's screen") }
+        .fullScreenCover(isPresented: $nav.cover, onDismiss: { nav.closed += 1 }) { Text("The Mac's screen") }
     }
 }
 #endif

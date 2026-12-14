@@ -210,3 +210,21 @@ public final class MemoryScreenCredentialStore: ScreenCredentialStore {
         return true
     }
 }
+
+/// What opens the saved password on this device, as the pages name it: an
+/// iPad or an iPhone SE has Touch ID, and with neither it is the passcode.
+public enum DeviceUnlock {
+    public static func name(_ type: LABiometryType) -> String {
+        switch type {
+        case .faceID: "Face ID"
+        case .touchID: "Touch ID"
+        default: "Passcode"
+        }
+    }
+
+    public static var current: String {
+        let context = LAContext()
+        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        return name(context.biometryType)
+    }
+}

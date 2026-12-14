@@ -16,6 +16,7 @@ enum ScreenEntryShared {
     static var intro: ScreenIntroRecord { ScreenIntroRecord(defaults: .standard) }
     /// Views read it on the main thread only (default arguments of their inits).
     static var device: String { MainActor.assumeIsolated { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" } }
+    static var unlock: String { DeviceUnlock.current }
 
     /// Board 1: probes a computer's Screen Sharing in the background when its
     /// page appears, at most once a minute; true when the saved answer may
@@ -43,8 +44,8 @@ enum ScreenEntryShared {
 
 /// Board 1: "Show screen" on a computer page, only for a Mac once seen with
 /// Screen Sharing on, and "Screen sign-in" (2 d) once its password is saved.
-/// `refresh` changes when a probe may have changed the row; the Keychain is
-/// read once each time the row appears (after Forget or a first save too).
+/// `refresh` changes when a probe may have changed the row or the screen
+/// session closed; the Keychain is read then and each time the row appears.
 struct ScreenRows: View {
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.settingsPath) private var path
@@ -72,6 +73,7 @@ struct ScreenRows: View {
             .accessibilityHint("See and control \(computer.displayName).")
             .accessibilityIdentifier("computer.showScreen")
             .onAppear { saved = store.hasCredential(for: id) }
+            .onChange(of: refresh) { saved = store.hasCredential(for: id) }
             if faceIDCancelled {
                 ScreenFaceIDNote(tryAgain: { showScreen(computer.displayName) }) {
                     faceIDCancelled = false
@@ -106,10 +108,11 @@ struct ScreenRows: View {
 struct ScreenFaceIDNote: View {
     let tryAgain: () -> Void
     let typePassword: () -> Void
+    var unlock = ScreenEntryShared.unlock
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("Face ID was cancelled, so the saved password stayed locked.", systemImage: "lock").foregroundStyle(Theme.ink)
+            Label("\(unlock) was cancelled, so the saved password stayed locked.", systemImage: "lock").foregroundStyle(Theme.ink)
             ViewThatFits {
                 HStack(spacing: 16) { buttons }
                 VStack(alignment: .leading, spacing: 6) { buttons }
@@ -196,12 +199,23 @@ struct ScreenSignInView: View {
     let connect: (ScreenSignInAnswer) -> Void
     /// Board 7 a: the Mac turned the last account and password down.
     var rejected = false
+    private let unlock: String
     @State private var form: ScreenSignIn
 
     init(name: String, store: ScreenCredentialStore = ScreenEntryShared.store, device: String = ScreenEntryShared.device,
-         account: String = "", rejected: Bool = false, connect: @escaping (ScreenSignInAnswer) -> Void) {
-        (self.name, self.connect, self.rejected) = (name, connect, rejected)
-        _form = State(initialValue: ScreenSignIn(canRemember: store.canRemember, account: account, device: device))
+         unlock: String = ScreenEntryShared.unlock, account: String = "", rejected: Bool = false,
+         connect: @escaping (ScreenSignInAnswer) -> Void) {
+        (self.name, self.connect, self.rejected, self.unlock) = (name, connect, rejected, unlock)
+        var form = ScreenSignIn(canRemember: store.canRemember, account: account, device: device)
+        #if DEBUG
+        // The opt-in device flow (ScreenFullFlowUITests) fills the form here,
+        // so XCTest never types the Mac account and never logs it.
+        let environment = ProcessInfo.processInfo.environment
+        if let password = environment["SHEEPDOG_SCREEN_FLOW_PASSWORD"] {
+            (form.account, form.password) = (environment["SHEEPDOG_SCREEN_FLOW_ACCOUNT"] ?? form.account, password)
+        }
+        #endif
+        _form = State(initialValue: form)
     }
 
     var body: some View {
@@ -224,7 +238,7 @@ struct ScreenSignInView: View {
                 Toggle("Remember on this \(form.device)", isOn: $form.remember)
                     .disabled(!form.canRemember).accessibilityHint(form.canRemember ? "" : "Dimmed. Needs a passcode.")
             } footer: {
-                Label((form.canRemember ? "Saved only in this \(form.device)'s Keychain, opened with Face ID or your passcode."
+                Label((form.canRemember ? "Saved only in this \(form.device)'s Keychain, opened with \(opensWith)."
                        : "Set a passcode on this \(form.device) to remember the password. Until then Sheepdog asks every time.")
                       + " It goes only to \(name), encrypted, to sign in. Never to sheepdog on the Mac, its relay, any log or any AI service.",
                       systemImage: "lock")
@@ -237,6 +251,8 @@ struct ScreenSignInView: View {
         }
         .navigationTitle("Sign in")
     }
+
+    private var opensWith: String { unlock == DeviceUnlock.name(.none) ? "your passcode" : "\(unlock) or your passcode" }
 
     private func field<Input: View>(_ title: String, @ViewBuilder _ input: () -> Input) -> some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -253,6 +269,7 @@ struct ScreenAccountView: View {
     let name: String
     var store: ScreenCredentialStore = ScreenEntryShared.store
     var device = ScreenEntryShared.device
+    var unlock = ScreenEntryShared.unlock
     @Environment(\.dismiss) private var dismiss
     @State private var account: String?
     @State private var confirmForget = false
@@ -264,9 +281,9 @@ struct ScreenAccountView: View {
                     Task {
                         if case .found(let saved) = await store.credential(for: id, reason: "Show the Mac account for \(name)") { account = saved.account }
                     }
-                } label: { LabeledContent("Mac account", value: account ?? "Saved · Face ID") }
-                .tint(Theme.ink).accessibilityHint(account == nil ? "Shows the name after Face ID." : "")
-                LabeledContent("Password", value: "Saved · Face ID")
+                } label: { LabeledContent("Mac account", value: account ?? "Saved · \(unlock)") }
+                .tint(Theme.ink).accessibilityHint(account == nil ? "Shows the name after \(unlock)." : "")
+                LabeledContent("Password", value: "Saved · \(unlock)")
             } header: { Text(name) } footer: { Text("Change the account or password here, or when a sign-in fails.") }
             Section {
                 NavigationLink("Change account or password", value: SettingsPage.screen(id, .signIn)).foregroundStyle(Theme.primaryText)

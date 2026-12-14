@@ -27,11 +27,11 @@ extension ScreenFailurePage {
 }
 
 extension ScreenSessionMachine {
-    /// Board 14 c: back after more than 60 s, the session ended; Face ID
-    /// (or the password) first, then the screen comes back.
-    public static func backAfter(_ seconds: TimeInterval, computer: String) -> (title: String, message: String) {
+    /// Board 14 c: back after more than 60 s, the session ended; `unlock`
+    /// (Face ID, Touch ID or the passcode) first, then the screen comes back.
+    public static func backAfter(_ seconds: TimeInterval, computer: String, unlock: String) -> (title: String, message: String) {
         let minutes = max(1, Int((seconds / 60).rounded()))
         return ("Connecting to \(computer) again",
-                "You were away for \(minutes) minute\(minutes == 1 ? "" : "s"), so the session ended. Face ID first, then the screen comes back.")
+                "You were away for \(minutes) minute\(minutes == 1 ? "" : "s"), so the session ended. \(unlock) first, then the screen comes back.")
     }
 }

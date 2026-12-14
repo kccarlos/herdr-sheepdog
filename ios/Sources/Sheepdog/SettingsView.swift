@@ -146,11 +146,12 @@ struct SettingsView: View {
                 case .privacy: PrivacyView(consent: model.consent)
                 case .diagnostics: DiagnosticsView(meter: meter)
                 case .about: AboutView()
-                case let .computer(id): ComputerSettingsView(id: id, done: done)
+                case let .computer(id): ComputerSettingsView(id: id, done: done, screenClosed: screenTick)
                 case let .screen(id, page): ScreenEntryDestination(id: id, page: page)
                 }
             }
-            .fullScreenCover(item: $screenOpen) { open in
+            // The session saves a typed password once the Mac takes it: the rows read it again.
+            .fullScreenCover(item: $screenOpen, onDismiss: { screenTick += 1 }) { open in
                 ScreenConnectView(open: open) { screenOpen = nil }
             }
             .onChange(of: model.screenHandoff.computerID, initial: true) {
@@ -179,7 +180,6 @@ struct SettingsView: View {
                 guard !model.showsComputerLabels else { return }
                 if await ScreenEntryShared.probe(model, id: model.currentComputerID) { screenTick += 1 }
             }
-            .onDisappear { model.screenHandoff.drop() }
             .task {
                 // The update line reads /api/state: make it current.
                 if !model.isDemo { await model.refreshState(quiet: true) }
@@ -192,6 +192,10 @@ struct SettingsView: View {
             }
         }
         .environment(\.settingsPath, $path)
+        // Only open Settings takes a Mac account: one offered after it closed
+        // (Face ID answered late) is dropped, never a session unasked.
+        .onAppear { model.screenHandoff.open() }
+        .onDisappear { model.screenHandoff.close() }
         .interactiveDismissDisabled(firstRun && !model.isConfigured)
     }
 

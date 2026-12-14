@@ -54,6 +54,7 @@ struct ScreenConnectView: View {
                 }
             }
         }
+        .screenPrivacyCover(name: open.name)
         .onChange(of: scenePhase) { if scenePhase != .inactive { model?.scene(active: scenePhase == .active) } }
         .onChange(of: model?.state) { if case .idle = model?.state { onClose() } }
     }
@@ -76,7 +77,7 @@ struct ScreenConnectView: View {
             ScreenSessionView(model: session, macName: open.name, reconnecting: model.state == .reconnecting) { model.press(.done) }
                 .id(ObjectIdentifier(session))
         } else if model.state == .reconnecting {
-            ScreenStatusPage(text: ScreenSessionMachine.backAfter(model.awayFor ?? 61, computer: open.name), button: "Cancel") { model.press(.done) }
+            ScreenStatusPage(text: ScreenSessionMachine.backAfter(model.awayFor ?? 61, computer: open.name, unlock: ScreenEntryShared.unlock), button: "Cancel") { model.press(.done) }
         } else {
             ScreenStatusPage(text: (open.name, Self.text(model.state)), button: "Cancel") { model.press(.done) }
         }
@@ -94,7 +95,8 @@ struct ScreenConnectView: View {
             passwordSaved: { open.computerID.map(open.store.hasCredential) ?? false },
             keep: { answer in if let id = open.computerID { answer.keep(in: open.store, computerID: id) } },
             daemonReachable: open.daemonReachable,
-            makeSession: { ScreenSessionModel(session: $0, connectedWith: request, deviceScale: scale) }))
+            makeSession: { ScreenSessionModel(session: $0, connectedWith: request, deviceScale: scale) },
+            log: ScreenSessionLog.write))
     }
 
     private static func text(_ state: ScreenSessionMachine.State?) -> String {
@@ -116,12 +118,39 @@ struct ScreenConnectView: View {
     }
 }
 
+extension View {
+    /// iOS photographs the app for the switcher as it goes inactive, and keeps
+    /// the picture on disk: the Mac's screen is covered whenever the app is
+    /// not active.
+    func screenPrivacyCover(name: String) -> some View { modifier(ScreenPrivacyCover(name: name)) }
+}
+
+private struct ScreenPrivacyCover: ViewModifier {
+    let name: String
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if scenePhase != .active {
+                VStack(spacing: 8) {
+                    Text(name).font(.headline)
+                    Text("Hidden while Sheepdog is in the background").font(.footnote).foregroundStyle(.white.opacity(0.7))
+                }
+                .multilineTextAlignment(.center).foregroundStyle(.white).padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.black.ignoresSafeArea())
+            }
+        }
+    }
+}
+
 /// A screen that did not connect or ended (boards 7, 8, 13; 9 in dark):
 /// what happened, the fix, and the page's own buttons. No Standard.
 struct ScreenFailureView: View {
     let page: ScreenFailurePage
     let name: String
     let press: (ScreenFailurePage.Button) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollView {
@@ -130,20 +159,25 @@ struct ScreenFailureView: View {
                 Text(page.title(computer: name)).font(.title2.bold()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                 Text(page.message(computer: name)).foregroundStyle(Theme.muted)
                 if let detail = page.detail { Text("Details: \(detail)").font(.footnote).foregroundStyle(Theme.muted) }
+                // At accessibility sizes the buttons scroll with the text, so none is pushed off the screen.
+                if typeSize.isAccessibilitySize { buttons.padding(.top, 12) }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(24)
         }
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 10) {
-                // Done on every page: none is a dead end (back to the computer page).
-                ForEach(Array((page.buttons.contains(.done) ? page.buttons : page.buttons + [.done]).enumerated()), id: \.offset) { index, button in
-                    let id = ScreenFailurePage.caseName(button)
-                    Button(Self.titles[id] ?? id) { press(button) }
-                        .buttonStyle(PillButtonStyle(prominent: index == 0)).accessibilityIdentifier("screen.page.\(id)")
-                }
+            if !typeSize.isAccessibilitySize { buttons.padding().background(Color(.systemGroupedBackground)) }
+        }
+    }
+
+    private var buttons: some View {
+        VStack(spacing: 10) {
+            // Done on every page: none is a dead end (back to the computer page).
+            ForEach(Array((page.buttons.contains(.done) ? page.buttons : page.buttons + [.done]).enumerated()), id: \.offset) { index, button in
+                let id = ScreenFailurePage.caseName(button)
+                Button(Self.titles[id] ?? id) { press(button) }
+                    .buttonStyle(PillButtonStyle(prominent: index == 0)).accessibilityIdentifier("screen.page.\(id)")
             }
-            .padding().background(Color(.systemGroupedBackground))
         }
     }
 
@@ -157,7 +191,8 @@ struct ScreenFailureView: View {
                                  "openSettings": "Open Settings", "done": "Done"]
 }
 
-/// The connecting steps and board 14 c, dark, with one button.
+/// The connecting steps and board 14 c, dark, with one button. Each step is
+/// announced as it comes (board 10).
 struct ScreenStatusPage: View {
     let text: (title: String, message: String)
     let button: String
@@ -170,6 +205,7 @@ struct ScreenStatusPage: View {
                     Image(systemName: "display").font(.largeTitle).foregroundStyle(Theme.primaryText).accessibilityHidden(true)
                     Text(text.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     Text(text.message).foregroundStyle(.white.opacity(0.7)).accessibilityIdentifier("screen.test.status")
+                    ProgressView().tint(.white)
                 }
                 .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 120)
             }
@@ -178,5 +214,8 @@ struct ScreenStatusPage: View {
                 .accessibilityIdentifier("screen.connect.close")
         }
         .padding(24).foregroundStyle(.white).background(Color.black.ignoresSafeArea())
+        .environment(\.colorScheme, .dark)
+        .statusBarHidden()
+        .onChange(of: text.message) { AccessibilityNotification.Announcement(text.message).post() }
     }
 }

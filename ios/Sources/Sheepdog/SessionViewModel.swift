@@ -68,6 +68,8 @@ final class SessionViewModel: ObservableObject {
     @Published private(set) var shellOffered: Bool?
     /// "Show screen" hands the Mac account to the screen session, once.
     @Published var screenHandoff = ScreenHandoff()
+    /// The Mac passwords behind Face ID; removing a computer deletes its own.
+    var screenCredentials: ScreenCredentialStore = ScreenEntryShared.store
     /// The agents as the screen groups them: running (blocked, working,
     /// idle and done) and the rest.
     var flock: Flock { agentsModel.flock }
@@ -2226,6 +2228,8 @@ final class SessionViewModel: ObservableObject {
             saveTask = nil
         }
         if let endpoint = store.endpoint(for: id) { cache.clear(for: endpoint) }
+        screenCredentials.forget(computerID: id)
+        ScreenIntroRecord(defaults: settings.defaults).forget(id)
         store.remove(id)
         if navigation.focusedAgent?.computerID == id {
             navigation.focusedAgent = nil

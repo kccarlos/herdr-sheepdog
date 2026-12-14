@@ -21,16 +21,6 @@ struct ScreenSharingProbe: Sendable {
         await Self.firstMac(hosts: hosts) { await check(host: $0, port: port) }
     }
 
-    /// Probes the computer's daemon addresses (the one in use first) and
-    /// saves the answer on its record when it replaces the saved one.
-    func checkAndRecord(_ credentials: DeviceCredentials, addressInUse: String?,
-                        port: UInt16 = Self.port) async -> ScreenSharingResult {
-        let hosts = ScreenSharingHosts.hosts(addresses: credentials.computer?.addresses ?? [], inUse: addressInUse)
-        let result = await check(hosts: hosts, port: port)
-        credentials.recordScreenSharing(result)
-        return result
-    }
-
     func check(host: String, port: UInt16 = Self.port) async -> ScreenSharingResult {
         let deadline = ContinuousClock.now + budget
         let stream: any ByteStream

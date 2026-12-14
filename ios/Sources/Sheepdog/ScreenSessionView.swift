@@ -17,11 +17,11 @@ struct ScreenSessionView: View {
     @State private var keyboardUp = false
     @State private var keyboardHeight = 0.0
     @State private var safeBottom = 0.0
+    @State private var paneHeight = 0.0
     @State private var showMoreKeys = false
     @State private var lockedSeen = false
     @State private var leaving = false
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         GeometryReader { proxy in
@@ -35,7 +35,7 @@ struct ScreenSessionView: View {
                 .screenTouchInput(model.touch, computerName: macName)
                 .onChange(of: [proxy.size.width, proxy.size.height, insets.top, insets.leading, insets.bottom, insets.trailing, keyboardHeight],
                           initial: true) {
-                    safeBottom = insets.bottom
+                    (safeBottom, paneHeight) = (insets.bottom, proxy.size.height)
                     let container = CGSize(width: proxy.size.width + insets.leading + insets.trailing,
                                            height: proxy.size.height + insets.top + insets.bottom)
                     model.layout(container: container, safeAreaInsets: insets, keyboardHeight: keyboardHeight)
@@ -61,6 +61,7 @@ struct ScreenSessionView: View {
             keyboardHeight = max(0, screen.bounds.maxY - frame.minY)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardHeight = 0 }
+        .environment(\.colorScheme, .dark)   // always over black, whatever the phone's mode
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .onDisappear { Task { await model.stop() } }
@@ -89,38 +90,65 @@ struct ScreenSessionView: View {
     private var top: some View {
         VStack(alignment: .leading, spacing: 8) {
             if chrome.toolbarShown { toolbar.transition(.opacity) } else { handle }
-            if chrome.detailsShown { card(details).transition(.opacity) }
-            if model.screenLocked && !lockedSeen { card(lockedNotice) }
-            if reconnecting { card(reconnectNotice) }
+            // At large text the cards scroll in at most 40 % of the pane, so the picture stays in sight.
+            ViewThatFits(in: .vertical) {
+                cards
+                ScrollView { cards }
+            }
+            .frame(maxHeight: paneHeight > 0 ? paneHeight * 0.4 : nil, alignment: .top)
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var cards: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if chrome.detailsShown { card(details).transition(.opacity) }
+            if model.screenLocked && !lockedSeen { card(lockedNotice) }
+            if reconnecting { card(reconnectNotice) }
+        }
+    }
+
+    /// One row; at large text two (board 10 note 2), the badge keeping its words.
     private var toolbar: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
-        return layout {
-            Button("Done", action: done)
-                .accessibilityLabel("Leave the screen").accessibilityHint("Ends the session.").accessibilityIdentifier("screen.done")
-            Button { chrome.toggleDetails() } label: {
-                Label { Text(model.info.mode == .highPerformance ? "High Performance" : "Standard") } icon: {
-                    Circle().fill(.green).frame(width: 8, height: 8)
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { doneButton; badge; Spacer(minLength: 0); keyboardButton; moreMenu }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) { doneButton; badge }
+                HStack(spacing: 8) { keyboardButton; moreMenu }
             }
-            .accessibilityLabel(model.badgeAccessibilityLabel).accessibilityHint("Session details").accessibilityIdentifier("screen.badge")
-            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-            Button { keyboardUp = keyboardHeight == 0; chrome.touched() } label: { Image(systemName: "keyboard") }
-                .accessibilityLabel(keyboardHeight > 0 ? "Hide keyboard" : "Keyboard").accessibilityIdentifier("screen.keyboard")
-            Menu {
-                Button("Mac keys and shortcuts", systemImage: "command") { showMoreKeys = true }
-                Button("Session details", systemImage: "info.circle") { chrome.showDetails() }
-                Button("Disconnect", systemImage: "xmark", role: .destructive, action: done)
-            } label: { Image(systemName: "ellipsis") }
-                .accessibilityLabel("More").accessibilityIdentifier("screen.more")
         }
         .buttonStyle(ScreenChipStyle())
         .font(.subheadline.weight(.medium))
         .simultaneousGesture(TapGesture().onEnded { chrome.touched() })
+    }
+
+    private var doneButton: some View {
+        Button("Done", action: done)
+            .accessibilityLabel("Leave the screen").accessibilityHint("Ends the session.").accessibilityIdentifier("screen.done")
+    }
+
+    private var badge: some View {
+        Button { chrome.toggleDetails() } label: {
+            Label { Text(model.info.mode == .highPerformance ? "High Performance" : "Standard") } icon: {
+                Circle().fill(.green).frame(width: 8, height: 8)
+            }
+        }
+        .accessibilityLabel(model.badgeAccessibilityLabel).accessibilityHint("Session details").accessibilityIdentifier("screen.badge")
+    }
+
+    private var keyboardButton: some View {
+        Button { keyboardUp = keyboardHeight == 0; chrome.touched() } label: { Image(systemName: "keyboard") }
+            .accessibilityLabel(keyboardHeight > 0 ? "Hide keyboard" : "Keyboard").accessibilityIdentifier("screen.keyboard")
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button("Mac keys and shortcuts", systemImage: "command") { showMoreKeys = true }
+            Button("Session details", systemImage: "info.circle") { chrome.showDetails() }
+            Button("Disconnect", systemImage: "xmark", role: .destructive, action: done)
+        } label: { Image(systemName: "ellipsis") }
+            .accessibilityLabel("More").accessibilityIdentifier("screen.more")
     }
 
     /// Board 4 c: what stays of the toolbar; a tap or a swipe down brings it back.
@@ -228,6 +256,7 @@ struct ScreenDisplayHost: UIViewRepresentable {
     }
 
     func updateUIView(_ view: ScreenDisplayView, context: Context) {
+        view.follow(locked: model.screenLocked)
         if keyboardUp, !view.isFirstResponder {
             view.becomeFirstResponder()
         } else if !keyboardUp, view.isFirstResponder {
@@ -248,6 +277,17 @@ final class ScreenDisplayView: UIView, UIKeyInput, UITextInputTraits {
     var smartQuotesType = UITextSmartQuotesType.no
     var smartDashesType = UITextSmartDashesType.no
     var smartInsertDeleteType = UITextSmartInsertDeleteType.no
+    var inlinePredictionType = UITextInlinePredictionType.no
+    var isSecureTextEntry = false
+
+    /// While the Mac's lock screen asks for its password, keys are secure
+    /// entry: iOS then gives only its own keyboard, with no dictation and
+    /// nothing learnt. Otherwise a third-party keyboard can see what is typed.
+    func follow(locked: Bool) {
+        guard isSecureTextEntry != locked else { return }
+        isSecureTextEntry = locked
+        if isFirstResponder { reloadInputViews() }
+    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()

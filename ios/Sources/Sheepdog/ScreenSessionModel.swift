@@ -232,7 +232,7 @@ final class ScreenSessionModel {
         let shown = display.map { VirtualDisplayRequest(pointSize: PixelSize(width: Int(Double($0.pixelSize.width) / max($0.scale, 1)),
                                                                                height: Int(Double($0.pixelSize.height) / max($0.scale, 1))),
                                                         scale: Int($0.scale)) }
-        ScreenSessionLog.write(ScreenSessionLog.text(mode: info.mode, codec: codec, display: shown, failure: nil, phases: [], probe: nil))
+        ScreenSessionLog.write(ScreenSessionLog.text(mode: info.mode, codec: codec, display: shown, failure: nil, phases: []))
     }
 }
 

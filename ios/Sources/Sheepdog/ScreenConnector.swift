@@ -56,15 +56,6 @@ struct ScreenConnector: Sendable {
         maximumPixelSize: PixelSize(width: Int(VirtualDisplayMode.maximumPixelWidth), height: Int(VirtualDisplayMode.maximumPixelHeight)),
         canSelectPhysicalDisplays: false)
 
-    /// A paired computer's daemon addresses, the one in use first, as hosts
-    /// (PR 1's `ScreenSharingHosts`), with the pane's display (PR 4's
-    /// connect-time request; pass the same value to `markApplied`).
-    func connect(addresses: [String], addressInUse: String?, display: VirtualDisplayRequest?, prompts: any PromptHandler,
-                 progress: @escaping @Sendable (ConnectionPhase) -> Void = { _ in }) async throws -> any RemoteSession {
-        try await connect(hosts: ScreenSharingHosts.hosts(addresses: addresses, inUse: addressInUse),
-                          displays: display.map { [$0] } ?? [], prompts: prompts, progress: progress)
-    }
-
     /// `displays` is the sizer's connect-time request (PR 4).
     func connect(hosts: [String], displays: [VirtualDisplayRequest], prompts: any PromptHandler,
                  progress: @escaping @Sendable (ConnectionPhase) -> Void = { _ in }) async throws -> any RemoteSession {
@@ -188,21 +179,21 @@ extension ScreenFailurePage {
     }
 }
 
-/// One line per session in the app's log (design decision 14): mode, codec,
-/// display, failure case, phase timings and the probe's result, public.
+/// One line per session or failed attempt in the app's log (design decision
+/// 14): mode, codec, display, failure case and phase timings, public.
 /// Never the account, the password, an address or screen content.
 enum ScreenSessionLog {
     private static let logger = Logger(subsystem: "com.github.kccarlos.herdr-sheepdog-ios", category: "screen")
 
     static func text(mode: SessionMode?, codec: String?, display: VirtualDisplayRequest?, failure: ConnectionFailure?,
-                     phases: [(ConnectionPhase, Duration)], probe: String?) -> String {
+                     phases: [(ConnectionPhase, Duration)]) -> String {
         let size = display.map { "\($0.pointSize.width)x\($0.pointSize.height)@\($0.scale)x" }
         let failed = failure.map { ScreenFailurePage($0)?.detail ?? ScreenFailurePage.caseName($0) }
         let timings = phases.map { phase, time in
             "\(phase)=\(time.components.seconds * 1000 + time.components.attoseconds / 1_000_000_000_000_000)ms"
         }
         return (["screen mode=\(mode?.rawValue ?? "-")", "codec=\(codec ?? "-")", "display=\(size ?? "-")", "failure=\(failed ?? "-")"]
-            + timings + ["probe=\(probe ?? "-")"]).joined(separator: " ")
+            + timings).joined(separator: " ")
     }
 
     static func write(_ line: String) {

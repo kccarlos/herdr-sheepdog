@@ -8,6 +8,8 @@ struct ComputerSettingsView: View {
     @EnvironmentObject private var model: SessionViewModel
     let id: String
     let done: () -> Void
+    /// Changes when the screen session closed, which may have saved a password.
+    var screenClosed = 0
 
     @State private var name = ""
     @State private var confirmRemove = false
@@ -48,7 +50,7 @@ struct ComputerSettingsView: View {
                     }
                     .padding(.vertical, 2)
                     .accessibilityElement(children: .combine)
-                    ScreenRows(id: id, refresh: screenTick)
+                    ScreenRows(id: id, refresh: screenTick + screenClosed)
                     if isCurrent {
                         NavigationLink(value: SettingsPage.daemon) {
                             Label("Connection", systemImage: "network")

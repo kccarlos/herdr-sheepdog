@@ -184,8 +184,7 @@ targets:
       - path: Sources/SheepdogWidgets/VoiceSessionLiveActivity.swift
     dependencies:
       - target: SheepdogKit
-      # Screen Sharing with the paired Mac (Vendor/Marionette). Nothing
-      # uses it yet; ScreenSharingLink.swift only makes the build compile it.
+      # Screen Sharing with the paired Mac (Vendor/Marionette).
       - package: AppleScreenSharing
         product: AppleScreenSharing
       - package: RemoteDesktopCore
