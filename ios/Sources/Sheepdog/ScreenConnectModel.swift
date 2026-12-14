@@ -34,7 +34,9 @@ final class ScreenConnectModel {
     @ObservationIgnored private var typed: ScreenSignInAnswer?
     @ObservationIgnored private var pending: CheckedContinuation<PromptResponse, Never>?
     @ObservationIgnored private var attempt: Task<Void, Never>?
-    @ObservationIgnored private var leftAt: Date?
+    /// Monotonic, so setting the phone's clock back cannot shorten time away.
+    @ObservationIgnored private let now: @MainActor () -> ContinuousClock.Instant
+    @ObservationIgnored private var leftAt: ContinuousClock.Instant?
     /// Back after the window while a reconnect still ran: the rule waits for it.
     @ObservationIgnored private var lateReturn: TimeInterval?
 
@@ -45,8 +47,9 @@ final class ScreenConnectModel {
     var holdsPassword: Bool { credential != nil }
 
     /// `remember`: the sign-in page's choice; nil when the Keychain gave it.
-    init(credential: ScreenCredential, remember: Bool?, connection: ScreenConnection) {
-        self.connection = connection
+    init(credential: ScreenCredential, remember: Bool?, connection: ScreenConnection,
+         now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }) {
+        (self.connection, self.now) = (connection, now)
         send(.showScreen(passwordSaved: false))
         self.credential = credential
         typed = remember.map { ScreenSignInAnswer(credential: credential, remember: $0) }
@@ -77,7 +80,8 @@ final class ScreenConnectModel {
     /// timer runs while iOS has the app suspended. An attempt (the first or a
     /// quiet reconnect) counts too: it is suspended if it connects while away,
     /// and held to the rule if the person came back while it still ran.
-    func scene(active: Bool, now: Date = Date()) {
+    func scene(active: Bool) {
+        let now = self.now()
         if !active {
             switch state {
             case .connected: leftAt = now; send(.background)
@@ -86,7 +90,7 @@ final class ScreenConnectModel {
             }
         } else if let left = leftAt {
             // A late return still owed by a reconnect counts, not only this time away.
-            let away = max(now.timeIntervalSince(left), lateReturn ?? 0)
+            let away = max((now - left) / .seconds(1), lateReturn ?? 0)
             (leftAt, awayFor, lateReturn) = (nil, away, nil)
             if state == .suspended { send(.foreground(away: away)) } else { lateReturn = away }
         }

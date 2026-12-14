@@ -50,6 +50,8 @@ final class ScreenConnectModelTests: XCTestCase {
         var logs: [String] = []
         /// The sessions the attempts opened, in order.
         var sessions: [FakeSession] = []
+        /// The model's clock; a test moves it on.
+        var now = ContinuousClock.now
         /// Runs inside an attempt before its result, as the back end asks.
         var during: (@MainActor (ScreenPrompts) async -> Void)?
     }
@@ -72,7 +74,8 @@ final class ScreenConnectModelTests: XCTestCase {
             daemonReachable: { script.daemonReachable },
             makeSession: { ScreenSessionModel(session: $0, connectedWith: nil, deviceScale: 2) },
             log: { script.logs.append($0) })
-        return ScreenConnectModel(credential: ScreenCredential(account: "studio", password: password), remember: remember, connection: connection)
+        return ScreenConnectModel(credential: ScreenCredential(account: "studio", password: password), remember: remember, connection: connection,
+                                   now: { script.now })
     }
 
     private func until(_ what: String, _ done: () -> Bool) async {
@@ -182,11 +185,11 @@ final class ScreenConnectModelTests: XCTestCase {
         script.results = [.success(session)]
         let model = model(script)
         await until("connected") { model.state == .connected(screenLocked: false) }
-        let left = Date(timeIntervalSince1970: 1_800_000_000)
-        model.scene(active: false, now: left)
+        model.scene(active: false)
         XCTAssertEqual(model.state, .suspended)
         await until("suspended") { session.suspended == 1 }
-        model.scene(active: true, now: left.addingTimeInterval(59))
+        script.now += .seconds(59)
+        model.scene(active: true)
         XCTAssertEqual(model.state, .connected(screenLocked: false))
         await until("resumed") { session.resumed == 1 }
         XCTAssertEqual(script.opens, 1)
@@ -203,9 +206,9 @@ final class ScreenConnectModelTests: XCTestCase {
         script.unlock = .found(ScreenCredential(account: "studio", password: "saved"))
         let model = model(script)
         await until("connected") { model.state == .connected(screenLocked: false) }
-        let left = Date(timeIntervalSince1970: 1_800_000_000)
-        model.scene(active: false, now: left)
-        model.scene(active: true, now: left.addingTimeInterval(180))
+        model.scene(active: false)
+        script.now += .seconds(180)
+        model.scene(active: true)
         XCTAssertEqual(model.awayFor, 180)
         XCTAssertNil(model.session, "the old session is ended")
         await until("disconnected") { session.disconnected == 1 }
@@ -217,8 +220,9 @@ final class ScreenConnectModelTests: XCTestCase {
         none.results = [.success(FakeSession())]
         let asks = self.model(none)
         await until("connected") { asks.state == .connected(screenLocked: false) }
-        asks.scene(active: false, now: left)
-        asks.scene(active: true, now: left.addingTimeInterval(61))
+        asks.scene(active: false)
+        none.now += .seconds(61)
+        asks.scene(active: true)
         await until("sign in") { asks.state == .signingIn(rejected: false) }
         XCTAssertFalse(asks.holdsPassword, "the in-memory password was dropped")
     }
@@ -227,7 +231,6 @@ final class ScreenConnectModelTests: XCTestCase {
     /// while the app is away is suspended at once, and coming back late
     /// (before or after it connects) asks for Face ID.
     func testAwayDuringAQuietReconnectIsHeldToTheSixtySecondRule() async {
-        let left = Date(timeIntervalSince1970: 1_800_000_000)
         for comesBackFirst in [false, true] {
             let script = Script()
             script.results = [.success(FakeSession()), .success(FakeSession()), .success(FakeSession())]
@@ -236,13 +239,15 @@ final class ScreenConnectModelTests: XCTestCase {
             let model = model(script)
             await until("connected") { model.state == .connected(screenLocked: false) }
             model.dropped(.connectionLost(detail: "x"))
-            model.scene(active: false, now: left)
+            model.scene(active: false)
             if comesBackFirst {
-                model.scene(active: true, now: left.addingTimeInterval(90))
+                script.now += .seconds(90)
+                model.scene(active: true)
             } else {
                 await until("suspended when it connects") { model.state == .suspended }
                 await until("suspended") { script.sessions[1].suspended == 1 }
-                model.scene(active: true, now: left.addingTimeInterval(90))
+                script.now += .seconds(90)
+                model.scene(active: true)
             }
             await until("Face ID, then connected") { script.unlocks == 1 && model.state == .connected(screenLocked: false) }
             XCTAssertEqual(script.opens, 3, "\(comesBackFirst)")
@@ -250,12 +255,11 @@ final class ScreenConnectModelTests: XCTestCase {
         }
     }
 
-    /// Back 90 s into a quiet reconnect, then away again for a moment while it
-    /// connects: the 90 s are still owed, once. Back soon, the screen must not
-    /// show without Face ID; back late, Face ID must not be asked twice.
+    /// Back 90 s into a quiet reconnect, then away again while it connects:
+    /// the 90 s are still owed, once. Back soon, the screen must not show
+    /// without Face ID; back late, Face ID must not be asked twice.
     func testLeavingAgainDuringAQuietReconnectStillOwesOneFaceID() async {
-        let left = Date(timeIntervalSince1970: 1_800_000_000)
-        for back in [100.0, 300] {
+        for awayAgain in [5.0, 205] {
             let script = Script()
             script.results = (0..<4).map { _ in .success(FakeSession()) }
             script.saved = true
@@ -263,15 +267,18 @@ final class ScreenConnectModelTests: XCTestCase {
             let model = model(script)
             await until("connected") { model.state == .connected(screenLocked: false) }
             model.dropped(.connectionLost(detail: "x"))
-            model.scene(active: false, now: left)
-            model.scene(active: true, now: left.addingTimeInterval(90))
-            model.scene(active: false, now: left.addingTimeInterval(95))
+            model.scene(active: false)
+            script.now += .seconds(90)
+            model.scene(active: true)
+            script.now += .seconds(5)
+            model.scene(active: false)
             await until("suspended when it connects") { model.state == .suspended }
-            model.scene(active: true, now: left.addingTimeInterval(back))
+            script.now += .seconds(awayAgain)
+            model.scene(active: true)
             await until("Face ID, then connected") { script.unlocks >= 1 && model.state == .connected(screenLocked: false) }
             await settle()
-            XCTAssertEqual(script.unlocks, 1, "back at \(back) s")
-            XCTAssertEqual(script.opens, 3, "back at \(back) s")
+            XCTAssertEqual(script.unlocks, 1, "away again \(awayAgain) s")
+            XCTAssertEqual(script.opens, 3, "away again \(awayAgain) s")
         }
     }
 
@@ -283,10 +290,10 @@ final class ScreenConnectModelTests: XCTestCase {
         script.saved = true
         script.unlock = .found(ScreenCredential(account: "studio", password: "saved"))
         let model = model(script)
-        let left = Date(timeIntervalSince1970: 1_800_000_000)
-        model.scene(active: false, now: left)
+        model.scene(active: false)
         await until("suspended when it connects") { model.state == .suspended }
-        model.scene(active: true, now: left.addingTimeInterval(600))
+        script.now += .seconds(600)
+        model.scene(active: true)
         await until("Face ID, then connected") { script.unlocks == 1 && model.state == .connected(screenLocked: false) }
         XCTAssertEqual(script.opens, 2)
     }
@@ -303,9 +310,9 @@ final class ScreenConnectModelTests: XCTestCase {
             _ = await prompts.resolve(.credentials(CredentialRequest(context: .remoteDesktop(host: "192.0.2.20"), attempt: 2)))
         }
         model.dropped(.connectionLost(detail: "x"))
-        let left = Date(timeIntervalSince1970: 1_800_000_000)
-        model.scene(active: false, now: left)
-        model.scene(active: true, now: left.addingTimeInterval(90))
+        model.scene(active: false)
+        script.now += .seconds(90)
+        model.scene(active: true)
         await until("asked again") { model.state == .signingIn(rejected: true) }
         model.signIn(ScreenSignInAnswer(credential: ScreenCredential(account: "studio", password: "new"), remember: false))
         await until("connected") { model.state == .connected(screenLocked: false) }
@@ -346,9 +353,9 @@ final class ScreenConnectModelTests: XCTestCase {
         script.unlock = .cancelled
         let model = model(script)
         await until("connected") { model.state == .connected(screenLocked: false) }
-        let left = Date(timeIntervalSince1970: 1_800_000_000)
-        model.scene(active: false, now: left)
-        model.scene(active: true, now: left.addingTimeInterval(90))
+        model.scene(active: false)
+        script.now += .seconds(90)
+        model.scene(active: true)
         await until("closed") { model.state == .idle(faceIDCancelled: true) }
     }
 
