@@ -1,5 +1,8 @@
 #if os(iOS)
+import AppleScreenSharing
+import os
 import RemoteDesktopCore
+import SwiftUI
 import XCTest
 @testable import Sheepdog
 @testable import SheepdogKit
@@ -408,6 +411,48 @@ final class ScreenConnectModelTests: XCTestCase {
         model.press(.done)
         XCTAssertEqual(model.state, .idle(faceIDCancelled: false))
         await until("answered") { answer == .cancel }
+    }
+
+    /// The Mac asks for the password again and waits for the answer.
+    private final class AskingBackend: RemoteDesktopBackend, @unchecked Sendable {
+        let asked = OSAllocatedUnfairLock(initialState: false)
+        let answer = OSAllocatedUnfairLock<PromptResponse?>(initialState: nil)
+        var descriptor: BackendDescriptor { AppleScreenSharingBackend().descriptor }
+        func connect(_ request: ConnectionRequest) async throws(ConnectionFailure) -> any RemoteSession {
+            asked.withLock { $0 = true }
+            let response = await request.prompts.resolve(.credentials(CredentialRequest(context: .remoteDesktop(host: "192.0.2.20"), attempt: 2)))
+            answer.withLock { $0 = response }
+            throw .cancelled
+        }
+    }
+
+    /// The page can go without Done: a pairing link presents instead, or a
+    /// second offer replaces it. The attempt must end with it, or the Mac's
+    /// question waits forever, holding the password and the connection.
+    func testThePageGoingWithoutDoneEndsTheAttempt() async throws {
+        let backend = AskingBackend()
+        let open = ScreenOpen(name: "Mac", hosts: ["192.0.2.20"], credential: ScreenCredential(account: "studio", password: "first"),
+                              store: MemoryScreenCredentialStore(), connector: ScreenConnector(backend: backend))
+        var closed = 0
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: .zero)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        window.rootViewController = UIHostingController(rootView: ScreenConnectView(open: open) { closed += 1 })
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        func wait(_ what: String, _ done: () -> Bool) async throws {
+            for _ in 0..<500 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertTrue(done(), what)
+        }
+        try await wait("the Mac asks") { backend.asked.withLock { $0 } }
+        // Moving to the sign-in page is not the page going.
+        for _ in 0..<20 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertNil(backend.answer.withLock { $0 })
+        XCTAssertEqual(closed, 0)
+
+        window.rootViewController = UIHostingController(rootView: EmptyView())
+        try await wait("the question is answered") { backend.answer.withLock { $0 } != nil }
+        XCTAssertEqual(backend.answer.withLock { $0 }, .cancel)
     }
 
     func testDoneEndsTheSession() async {
