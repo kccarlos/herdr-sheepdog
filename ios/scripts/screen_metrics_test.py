@@ -67,6 +67,13 @@ class MetricsTest(unittest.TestCase):
         self.assertAlmostEqual(m["hitch_ms_per_s"], 20 / 0.150000002, places=2)
 
 
+class MissingTableTest(unittest.TestCase):
+    def test_a_template_without_hitches_reports_none_not_zero(self):
+        tables = sm.load(FIXTURE)
+        del tables["hitches"]
+        self.assertIsNone(sm.metrics(tables, "DemoApp")["hitch_ms_per_s"])
+
+
 class TableTest(unittest.TestCase):
     def test_markdown_table_has_one_row_per_app_and_na_for_missing(self):
         tables = sm.load(FIXTURE)

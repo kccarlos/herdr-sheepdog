@@ -60,6 +60,12 @@ jobs:
       - name: The plan script's tests
         run: bash ios/scripts/ci-plan_test.sh
 
+      - name: The screen metrics parser's tests
+        run: python3 -I -m unittest discover -s ios/scripts -p 'screen_metrics_test.py'
+
+      - name: The screen metrics parser's tests
+        run: python3 -I -m unittest discover -s ios/scripts -p 'screen_metrics_test.py'
+
       # Fails when a UI test class is in no job of ci-shards.txt.
       - name: Every UI test class is in a job
         run: bash ios/scripts/ci-plan.sh check
