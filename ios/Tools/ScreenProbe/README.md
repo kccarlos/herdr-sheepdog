@@ -15,6 +15,7 @@ swift build -c release
 - The host and any IPv4 address are replaced with `<host>` and `<ip>` in what it prints.
 - It first tries the best mode; when High Performance is unavailable it prints the reason and
   connects again in Standard.
-- Run it from a local shell, such as Terminal. Started over ssh, macOS's Local Network privacy
-  refuses it (`localNetworkDenied`); at a local shell macOS may ask once for that permission.
+- Run it from a local shell, such as Terminal. Started over ssh it failed with
+  `localNetworkDenied` on one Mac, most likely macOS's Local Network privacy; at a local shell
+  macOS may ask once for that permission.
 - `swift test` runs its unit tests, which use the simulated back end and need no Mac.
