@@ -280,7 +280,7 @@ final class ScreenSessionViewTests: XCTestCase {
     }
 
     private func isShift(_ event: InputEvent, _ phase: KeyEvent.Phase) -> Bool {
-        if case .key(let key) = event { key.key == .leftShift && key.phase == phase && key.characters == nil } else { false }
+        if case .key(let key) = event { key.key == .rightShift && key.phase == phase && key.characters == nil } else { false }
     }
 
     /// A Mac idle at its lock screen sleeps its displays after about 30 s
@@ -291,10 +291,18 @@ final class ScreenSessionViewTests: XCTestCase {
         let (session, request) = try connect(recorder)
         let model = model(session, request, recorder)
         var eventsAtCall: [Int] = []
-        recorder.onCall = { eventsAtCall.append(session.sink.events.count) }
-        // The Mac wakes when the Shift comes up.
+        var asleepAtCall: [Bool] = []
+        recorder.onCall = {
+            eventsAtCall.append(session.sink.events.count)
+            asleepAtCall.append(model.displaysAsleep)
+        }
+        // The Mac wakes a little after the Shift comes up, as a real one does.
         session.sink.onSend = { [weak session, self] in
-            if isShift($0, .up) { session?.send(.notice(.remoteDisplaysAsleep(false))) }
+            guard isShift($0, .up) else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(200))
+                session?.send(.notice(.remoteDisplaysAsleep(false)))
+            }
         }
         model.start()
         session.send(.notice(.remoteDisplaysAsleep(true)))
@@ -306,7 +314,24 @@ final class ScreenSessionViewTests: XCTestCase {
         XCTAssertEqual(session.sink.events.count, 2, "one Shift press")
         XCTAssertTrue(isShift(session.sink.events[0], .down) && isShift(session.sink.events[1], .up))
         XCTAssertEqual(eventsAtCall, [2], "the wake reaches the Mac before the display change")
-        XCTAssertFalse(model.displaysAsleep)
+        XCTAssertEqual(asleepAtCall, [false], "the change waited for the Mac to wake")
+        await model.stop()
+    }
+
+    /// A Mac that never says it woke still gets the change, after the 1 s limit.
+    func testAMacThatStaysAsleepGetsTheChangeAfterTheLimit() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        model.start()
+        session.send(.notice(.remoteDisplaysAsleep(true)))
+        for _ in 0..<200 where !model.displaysAsleep { await Task.yield() }
+        let before = ContinuousClock.now
+        model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        XCTAssertEqual(recorder.calls.count, 1)
+        XCTAssertGreaterThanOrEqual(ContinuousClock.now - before, .milliseconds(900), "waited for the wake")
+        XCTAssertLessThan(ContinuousClock.now - before, .seconds(3), "waited too long")
         await model.stop()
     }
 

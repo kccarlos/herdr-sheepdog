@@ -194,7 +194,6 @@ struct ScreenSessionView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(macName)'s display is asleep")
         .accessibilityHint("Wakes the Mac's display.")
         .accessibilityIdentifier("screen.asleep")
     }

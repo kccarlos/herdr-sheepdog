@@ -1433,20 +1433,23 @@ private func expected(width: Int, height: Int, generation: (Int, Int) -> Int = {
         #expect(await Self.ended(events) == .mediaStalled(.silent))
     }
 
-    /// Sleeping displays send no pictures: no stall while they sleep, and the watch counts from the wake.
+    /// Sleeping displays send no pictures: no stall while they sleep, and the watch counts from the
+    /// wake. The session looks once a second, so the limit here is longer than that.
     @Test func sleepingDisplaysAreNoStall() async throws {
         let transport = Self.transport()
         var backend = Self.backend
-        backend.sessionTiming.mediaSilenceLimit = .milliseconds(700)
+        backend.sessionTiming.mediaSilenceLimit = .milliseconds(2500)
         let session = try await backend.connect(Self.request(transport))
         let mac = transport.latest
         mac.sendStatus(5)
         mac.stopMedia()
-        try await Task.sleep(for: .seconds(2))
+        try await Task.sleep(for: .seconds(4))
         #expect(Self.negotiation(mac) == "co", "restarted a sleeping stream")
         mac.sendStatus(6)
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(1500))
         #expect(Self.negotiation(mac) == "co", "counted the sleep after the wake")
+        // Still nothing after the wake: a stall, counted from the wake.
+        await until("a fresh stream", timeout: .seconds(5)) { Self.negotiation(mac) == "coco" }
         #expect(!session.state.isDisconnected)
         await session.disconnect()
     }

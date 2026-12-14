@@ -310,16 +310,19 @@ final class ScreenDisplayWake {
 
     func changed(asleep: Bool) { self.asleep = asleep }
 
-    /// A Shift press: it wakes a Mac and types nothing.
+    /// A right Shift press: it wakes a Mac and types nothing. The Mac keys
+    /// latch the left modifiers, so it never lets go of a latched Shift.
     func send() {
-        input.send(.key(KeyEvent(key: .leftShift, phase: .down)))
-        input.send(.key(KeyEvent(key: .leftShift, phase: .up)))
+        input.send(.key(KeyEvent(key: .rightShift, phase: .down)))
+        input.send(.key(KeyEvent(key: .rightShift, phase: .up)))
     }
 
     /// Presses Shift before a display change, so the Mac's displays cannot
     /// fall asleep while it is applied (seen on 12-14), and waits until
     /// sleeping ones are awake, at most `limit` (a Mac wakes in about 0.1 s
-    /// and takes a change asked right after a wake).
+    /// and takes a change asked right after a wake). One still asleep then
+    /// gets the change anyway; if it does not apply it, the session's one
+    /// quiet reconnect asks again.
     func awake(within limit: Duration = .seconds(1)) async {
         send()
         let deadline = ContinuousClock.now + limit
