@@ -56,7 +56,7 @@ final class ScreenErrorSnapshotTests: XCTestCase {
 
     func testBoard7aTheSignInPageAfterARejectedPassword() throws {
         try shoot("error-wrongPassword") {
-            NavigationStack { ScreenSignInView(id: "p", name: "Studio Mac", store: MemoryScreenCredentialStore(), rejected: true) { _ in } }
+            NavigationStack { ScreenSignInView(name: "Studio Mac", store: MemoryScreenCredentialStore(), rejected: true) { _ in } }
         }
     }
 

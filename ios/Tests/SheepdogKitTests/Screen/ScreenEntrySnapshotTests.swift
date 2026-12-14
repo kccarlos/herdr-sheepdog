@@ -117,7 +117,7 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         saved.saved["mac"] = ScreenCredential(account: "studio", password: "not-a-real-password")
         let device = isPad ? "iPad" : "iPhone"
         try shoot("2a-first-time") { Self.page(ScreenFirstTimeView(id: "mac", name: "Studio Mac", host: "192.0.2.10")) }
-        try shoot("2b-sign-in") { Self.page(ScreenSignInView(id: "mac", name: "Studio Mac", store: FakeScreenCredentialStore(), device: device) { _ in }) }
+        try shoot("2b-sign-in") { Self.page(ScreenSignInView(name: "Studio Mac", store: FakeScreenCredentialStore(), device: device) { _ in }) }
         try shoot("2d-screen-sign-in") { Self.page(ScreenAccountView(id: "mac", name: "Studio Mac", store: saved, device: device)) }
     }
 
@@ -125,7 +125,7 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         let noPasscode = FakeScreenCredentialStore()
         noPasscode.canRemember = false
         let device = isPad ? "iPad" : "iPhone"
-        try shoot("14a-no-passcode") { Self.page(ScreenSignInView(id: "mac", name: "Studio Mac", store: noPasscode, device: device) { _ in }) }
+        try shoot("14a-no-passcode") { Self.page(ScreenSignInView(name: "Studio Mac", store: noPasscode, device: device) { _ in }) }
     }
 }
 #endif
