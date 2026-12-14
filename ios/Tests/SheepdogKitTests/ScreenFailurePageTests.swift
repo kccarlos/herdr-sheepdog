@@ -3,6 +3,7 @@ import AppleScreenSharing
 import Darwin
 import RemoteDesktopCore
 import RemoteDesktopTransport
+import os
 import XCTest
 @testable import Sheepdog
 @testable import SheepdogKit
@@ -19,13 +20,15 @@ final class ScreenFailurePageTests: XCTestCase {
         XCTAssertNil(kind(.cancelled))
         XCTAssertEqual(kind(.authenticationFailed(detail: nil)), .wrongPassword)
         XCTAssertEqual(kind(.unreachable(host: "192.0.2.20", detail: refused)), .screenSharingOff)
-        XCTAssertEqual(kind(.unreachable(host: "192.0.2.20", detail: "EHOSTUNREACH")), .cantReach)
+        XCTAssertEqual(kind(.unreachable(host: "192.0.2.20", detail: String(describing: POSIXErrorCode.EHOSTUNREACH))), .cantReach)
         XCTAssertEqual(kind(.unreachable(host: "192.0.2.20", detail: "The Mac closed the connection.")), .cantReach)
         XCTAssertEqual(kind(.timedOut(phase: .reachingHost)), .cantReach)
         XCTAssertEqual(kind(.busy(detail: "x")), .busy)
         XCTAssertEqual(kind(.otherProtocol(detail: "RFB 003.008")), .notAMac)
         XCTAssertEqual(kind(.permissionDenied(detail: nil)), .turnedAway)
         XCTAssertEqual(kind(.unsupportedServer(detail: "the server offers no login that proves its identity (offered [2])")), .noSafeSignIn)
+        // The simulated back end's words for it.
+        XCTAssertEqual(kind(.unsupportedServer(detail: "The server offers no login that proves its identity.")), .noSafeSignIn)
         XCTAssertEqual(kind(.unsupportedServer(detail: "something else")), .stoppedHalfway)
         XCTAssertEqual(kind(.serverNotAuthenticated(detail: "x")), .notProven)
         XCTAssertEqual(kind(.notEncrypted(detail: "x")), .notProven)
@@ -83,7 +86,7 @@ final class ScreenFailurePageTests: XCTestCase {
     /// Refused vs timed out, over every address tried (7 b, c, e).
     func testEveryAddressDecidesBetweenOffUnreachableAndAsleep() {
         let off = ConnectionFailure.unreachable(host: "192.0.2.20", detail: refused)
-        let noRoute = ConnectionFailure.unreachable(host: "100.64.0.9", detail: "EHOSTUNREACH")
+        let noRoute = ConnectionFailure.unreachable(host: "100.64.0.9", detail: String(describing: POSIXErrorCode.EHOSTUNREACH))
         let slow = ConnectionFailure.timedOut(phase: .reachingHost)
         XCTAssertEqual(ScreenFailurePage(failures: [slow, off], daemonReachable: false)?.kind, .screenSharingOff)
         XCTAssertEqual(ScreenFailurePage(failures: [slow, slow], daemonReachable: false)?.kind, .asleep)
@@ -117,16 +120,66 @@ final class ScreenFailurePageTests: XCTestCase {
     }
 
     /// Pins the vendored transport's text for a refused connection through
-    /// the real back end: a closed port on this device is "Screen Sharing is off".
+    /// the real back end: a closed port on this device is "Screen Sharing is
+    /// off". With the default 30 s connect timeout, a refusal still comes
+    /// back in about 3 s (the transport redials at 1 s and 2 s, then reports).
     func testAClosedPortThroughTheRealBackEndIsScreenSharingOff() async throws {
         let port = try closedPort()
-        let connector = ScreenConnector(transport: { host in DirectTransportProvider(peer: Endpoint(host: host, port: port), connectTimeout: .seconds(3)) })
+        let connector = ScreenConnector(transport: { host in DirectTransportProvider(peer: Endpoint(host: host, port: port)) })
+        let start = ContinuousClock.now
+        defer { XCTAssertLessThan(ContinuousClock.now - start, .seconds(10), "a refusal does not wait out the connect timeout") }
         do {
             _ = try await connector.connect(hosts: ["127.0.0.1"], displays: [], prompts: ScreenPrompts(account: "a", password: "p", ask: { _ in .cancel }))
             XCTFail("nothing listens there")
         } catch let error as ScreenConnectFailure {
             XCTAssertEqual(ScreenFailurePage(failures: error.failures, daemonReachable: true)?.kind, .screenSharingOff, "\(error.failures)")
         }
+    }
+
+    /// A Mac that offers only Diffie-Hellman, no SRP: the real back end
+    /// refuses it before any credential is sent, and the page says why
+    /// (13 d). Fails if a re-vendor rewords the back end's text.
+    func testAMacWithoutSRPThroughTheRealBackEndIsNoSafeSignIn() async throws {
+        let port = try fakeMac(offering: [30])
+        let connector = ScreenConnector(transport: { host in DirectTransportProvider(peer: Endpoint(host: host, port: port), connectTimeout: .seconds(5)) })
+        let asked = OSAllocatedUnfairLock(initialState: false)
+        let prompts = ScreenPrompts(account: "a", password: "p", ask: { _ in asked.withLock { $0 = true }; return .cancel })
+        do {
+            _ = try await connector.connect(hosts: ["127.0.0.1"], displays: [], prompts: prompts)
+            XCTFail("the fake Mac never lets anyone in")
+        } catch let error as ScreenConnectFailure {
+            XCTAssertEqual(ScreenFailurePage(failures: error.failures, daemonReachable: true)?.kind, .noSafeSignIn, "\(error.failures)")
+        }
+        XCTAssertFalse(asked.withLock { $0 })
+    }
+
+    /// A loopback server that answers as Apple's Screen Sharing, reads the
+    /// client's version and offers the given security types, once.
+    private func fakeMac(offering types: [UInt8]) throws -> UInt16 {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        var addr = sockaddr_in()
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafeMutablePointer(to: &addr) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, len) == 0 && getsockname(fd, $0, &len) == 0 }
+        }
+        guard bound, listen(fd, 1) == 0 else { close(fd); throw XCTSkip("no loopback socket") }
+        Thread.detachNewThread {
+            defer { close(fd) }
+            let client = accept(fd, nil, nil)
+            guard client >= 0 else { return }
+            defer { close(client) }
+            let banner = Array("RFB 003.889\n".utf8)
+            _ = write(client, banner, banner.count)
+            var version = [UInt8](repeating: 0, count: 12)
+            _ = read(client, &version, 12)
+            let offer = [UInt8(types.count)] + types
+            _ = write(client, offer, offer.count)
+            var rest = [UInt8](repeating: 0, count: 64)
+            _ = read(client, &rest, 64)
+        }
+        return UInt16(bigEndian: addr.sin_port)
     }
 
     /// A loopback port that was free a moment ago.

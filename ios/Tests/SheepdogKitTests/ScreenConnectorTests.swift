@@ -64,11 +64,13 @@ final class ScreenConnectorTests: XCTestCase {
     }
 
     func testEveryAddressIsTriedWhileTheMacCannotBeReached() async {
-        let backend = ScriptedBackend(failures: [.timedOut(phase: .reachingHost), .unreachable(host: "", detail: "EHOSTUNREACH")])
+        let backend = ScriptedBackend(failures: [.timedOut(phase: .reachingHost), .unreachable(host: "", detail: String(describing: POSIXErrorCode.EHOSTUNREACH))])
         let failures = await run(backend, hosts: ["192.0.2.20", "100.64.0.9"])
         XCTAssertEqual(failures.count, 2)
         XCTAssertEqual(backend.lock.withLock { $0.hosts }, ["192.0.2.20", "100.64.0.9"])
-        XCTAssertEqual(backend.lock.withLock { $0.requests.map(\.mode) }, [.require(.highPerformance), .require(.highPerformance)])
+        // The request actually sent, SRP and encryption required included.
+        let sent = ScreenConnector.options(displays: [])
+        XCTAssertEqual(backend.lock.withLock { $0.requests }, [sent, sent])
     }
 
     /// Past reaching the Mac, another address would only repeat the answer

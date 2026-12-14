@@ -142,6 +142,54 @@ final class ScreenSessionMachineTests: XCTestCase {
         XCTAssertEqual(machine.state, .failed(lost))
     }
 
+    /// The Mac always asks who is at it, on a reconnect too (board 11's
+    /// Connecting rows): the choice shows, and the reconnect still ends by
+    /// dropping the password.
+    func testSomeoneAtTheMacDuringAQuietReconnect() {
+        var machine = connected()
+        _ = machine.handle(.dropped(ScreenFailurePage(.cantReach), recoverable: true))
+        XCTAssertEqual(machine.handle(.someoneAtTheMac), [])
+        XCTAssertEqual(machine.state, .choosing)
+        _ = machine.handle(.chose(askToShare: true))
+        XCTAssertEqual(machine.state, .waitingForMac)
+        XCTAssertEqual(machine.handle(.connected), [.forgetPassword])
+        XCTAssertEqual(machine.state, .connected(screenLocked: false))
+
+        var own = connected()
+        _ = own.handle(.dropped(ScreenFailurePage(.cantReach), recoverable: true))
+        _ = own.handle(.someoneAtTheMac)
+        _ = own.handle(.chose(askToShare: false))
+        XCTAssertEqual(own.state, .reconnecting)
+        XCTAssertEqual(own.handle(.connected), [.forgetPassword])
+    }
+
+    func testSomeoneAtTheMacDuringAFaceIDReconnect() {
+        var machine = connected()
+        _ = machine.handle(.background)
+        _ = machine.handle(.foreground(away: 90))
+        _ = machine.handle(.unlock(.password))
+        _ = machine.handle(.step(.waitingForMac))
+        XCTAssertEqual(machine.state, .waitingForMac)
+        XCTAssertEqual(machine.handle(.connected), [.forgetPassword])
+
+        var choosing = connected()
+        _ = choosing.handle(.background)
+        _ = choosing.handle(.foreground(away: 90))
+        _ = choosing.handle(.unlock(.password))
+        _ = choosing.handle(.someoneAtTheMac)
+        XCTAssertEqual(choosing.state, .choosing)
+    }
+
+    /// A fresh connection after a reconnect does not count as one.
+    func testAFreshConnectionDoesNotForgetLikeAReconnect() {
+        var machine = connected()
+        _ = machine.handle(.dropped(ScreenFailurePage(.cantReach), recoverable: true))
+        _ = machine.handle(.done)
+        _ = machine.handle(.showScreen(passwordSaved: false))
+        _ = machine.handle(.signedIn)
+        XCTAssertEqual(machine.handle(.connected), [])
+    }
+
     func testTheReconnectFailingShowsItsPage() {
         var machine = connected()
         _ = machine.handle(.dropped(ScreenFailurePage(.cantReach), recoverable: true))
