@@ -36,6 +36,7 @@ final class ScreenTouchInputTests: XCTestCase {
     private var sent = 0
     private var viewports: [ViewportModel] = []
     private var feedback: [InteractionEffect.Feedback] = []
+    private var pointerMoves: [PixelPoint] = []
 
     private func make(target: Bool = true) -> ScreenTouchInput {
         sink = RecordingSink()
@@ -44,6 +45,7 @@ final class ScreenTouchInputTests: XCTestCase {
         sent = 0
         viewports = []
         feedback = []
+        pointerMoves = []
         let clock = clock!, marks = marks!
         let input = ScreenTouchInput(
             sink: sink,
@@ -52,6 +54,7 @@ final class ScreenTouchInputTests: XCTestCase {
         )
         input.onViewportChanged = { [unowned self] in self.viewports.append($0) }
         input.onFeedback = { [unowned self] in self.feedback.append($0) }
+        input.onPointerMoved = { [unowned self] in self.pointerMoves.append($0) }
         input.layout(viewSize: ViewSize(width: 400, height: 300), safeAreaInsets: .zero, deviceScale: 2)
         if target {
             input.show(PointerTarget(display: display, pixelSize: PixelSize(width: 800, height: 600), layoutGeneration: 7))
@@ -74,7 +77,7 @@ final class ScreenTouchInputTests: XCTestCase {
 
     func testTheMarksInitOpensTouchToFrameWhenInputIsSent() {
         let sink = RecordingSink(), marks = Marks()
-        let input = ScreenTouchInput(sink: sink, marks: marks.marks)
+        let input = ScreenTouchInput(sink: sink, inputSent: { marks.marks.inputSent() })
         input.layout(viewSize: ViewSize(width: 400, height: 300), safeAreaInsets: .zero, deviceScale: 2)
         input.show(PointerTarget(display: display, pixelSize: PixelSize(width: 800, height: 600), layoutGeneration: 7))
         input.handle([at(0, .began, 100, 50, 0)])
@@ -275,5 +278,90 @@ final class ScreenTouchInputTests: XCTestCase {
         NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
         XCTAssertEqual(sink.pointers.last?.buttons, [])
         withExtendedLifetime(view) {}
+    }
+
+    // MARK: review additions
+
+    private func zoomIn(_ input: ScreenTouchInput) {
+        two(input, .began, (150, 150), (250, 150), 0)
+        two(input, .moved, (100, 150), (300, 150), 0.05)
+        two(input, .ended, (100, 150), (300, 150), 0.1)
+        XCTAssertEqual(input.context.viewport.mode, .free)
+    }
+
+    func testForwardingGesturesIsForcedOffSoAPinchStaysLocal() {
+        var configuration = GestureConfiguration()
+        configuration.forwardsGestures = true
+        let sink = RecordingSink()
+        let input = ScreenTouchInput(sink: sink, configuration: configuration)
+        input.layout(viewSize: ViewSize(width: 400, height: 300), safeAreaInsets: .zero, deviceScale: 2)
+        input.show(PointerTarget(display: display, pixelSize: PixelSize(width: 800, height: 600), layoutGeneration: 7))
+        two(input, .began, (150, 150), (250, 150), 0)
+        two(input, .moved, (100, 150), (300, 150), 0.05)
+        two(input, .ended, (100, 150), (300, 150), 0.1)
+        XCTAssertTrue(sink.events.isEmpty, "no magnify event reaches the Mac")
+        XCTAssertEqual(input.context.viewport.mode, .free)
+    }
+
+    func testAPinchWhoseFingersLiftOneAfterTheOtherSendsNothing() {
+        let input = make()
+        two(input, .began, (150, 150), (250, 150), 0)
+        two(input, .moved, (100, 150), (300, 150), 0.05)
+        input.handle([at(0, .ended, 100, 150, 0.1)])
+        input.handle([at(1, .moved, 290, 160, 0.12)])
+        input.handle([at(1, .ended, 290, 160, 0.15)])
+        XCTAssertTrue(sink.events.isEmpty)
+        XCTAssertEqual(sent, 0)
+    }
+
+    func testAPinchWithADriftingCentreSendsNothing() {
+        let input = make()
+        two(input, .began, (150, 150), (250, 150), 0)
+        two(input, .moved, (110, 160), (310, 160), 0.05)
+        two(input, .moved, (105, 165), (325, 165), 0.08)
+        two(input, .ended, (105, 165), (325, 165), 0.12)
+        XCTAssertTrue(sink.events.isEmpty)
+        XCTAssertGreaterThan(input.context.viewport.scale, 0.75)
+    }
+
+    func testDoubleTapIsTwoClicksOnTheSamePixel() {
+        let input = make()
+        input.handle([at(0, .began, 100, 50, 0)])
+        input.handle([at(0, .ended, 100, 50, 0.08)])
+        input.handle([at(0, .began, 106, 53, 0.2)])
+        input.handle([at(0, .ended, 107, 54, 0.28)])
+        XCTAssertEqual(sink.pointers.map(\.buttons), [[], .primary, [], [], .primary, []])
+        XCTAssertTrue(sink.pointers.allSatisfy { $0.position == PixelPoint(x: 200, y: 100) })
+    }
+
+    func testTouchAndHoldThenLiftIsARightClick() async {
+        let input = make()
+        input.handle([at(0, .began, 100, 50, 0)])
+        await input.settle()
+        input.handle([at(0, .ended, 100, 50, 0.6)])
+        XCTAssertEqual(sink.pointers, [pointer(200, 100), pointer(200, 100, .secondary), pointer(200, 100)])
+        XCTAssertEqual(feedback, [.longPress, .secondaryClick])
+    }
+
+    func testOneFingerMovingWhenFittedMovesThePointerWithNoButton() {
+        let input = make()
+        input.handle([at(0, .began, 100, 50, 0)])
+        input.handle([at(0, .moved, 130, 50, 0.05)])
+        input.handle([at(0, .moved, 140, 60, 0.07)])
+        input.handle([at(0, .ended, 140, 60, 0.2)])
+        XCTAssertEqual(sink.pointers, [pointer(260, 100), pointer(280, 120)])
+        XCTAssertEqual(pointerMoves.last, PixelPoint(x: 280, y: 120), "the local pointer follows at once")
+        XCTAssertEqual(input.context.viewport.mode, .fit)
+    }
+
+    func testASlowSecondTwoFingerTapWhileZoomedStaysARightClick() {
+        let input = make()
+        zoomIn(input)
+        two(input, .began, (100, 50), (200, 50), 1)
+        two(input, .ended, (100, 50), (200, 50), 1.1)
+        two(input, .began, (100, 50), (200, 50), 2)
+        two(input, .ended, (100, 50), (200, 50), 2.1)
+        XCTAssertEqual(sink.pointers.filter { $0.buttons == .secondary }.count, 2)
+        XCTAssertEqual(input.context.viewport.mode, .free, "too slow for a double tap: no fit")
     }
 }
