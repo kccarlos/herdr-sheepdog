@@ -523,8 +523,9 @@ it looks exactly like the iPhone app.
 *Coming in the next app version.* For a Mac that sheepdog runs on, **Show
 screen** on the computer's page shows that Mac's screen on the phone and lets
 you tap, type and scroll, for what a terminal cannot show (a macOS dialog, a
-browser sign-in). It is not offered for a Linux computer, which has no Screen
-Sharing. The screen goes straight from the Mac to the phone and never to an AI
+browser sign-in). The app checks the Mac itself, so the Mac needs no sheepdog
+update. It is not offered for a Linux computer, which has no Screen Sharing.
+The screen goes straight from the Mac to the phone and never to an AI
 service ([privacy.md](privacy.md#the-iphone-app)). The first time, you enter a
 Mac account name and password; the phone keeps them in the Keychain behind Face
 ID or passcode.
@@ -532,11 +533,14 @@ ID or passcode.
 On the Mac:
 
 - **Screen Sharing** is on: System Settings, General, Sharing, Screen Sharing.
-- **High Performance** (sharper picture and a screen sized to your phone) needs
-  an Apple silicon Mac with macOS 14 or newer, and a direct path from the phone
-  to the Mac that lets UDP 5900 to 5902 through (home Wi-Fi, or Tailscale when
-  it connects directly). When it cannot start, the app says so and offers
-  **Standard** mode, which needs only the TCP connection on port 5900.
+- **High Performance** is the only mode (sharper picture and a screen sized to
+  your phone). It needs an Apple silicon Mac with macOS 14 or newer, and a
+  direct path from the phone to the Mac that lets UDP 5900 to 5902 through
+  (home Wi-Fi, or Tailscale when it connects directly).
+
+When High Performance cannot start, there is no lower-quality fallback. The app
+shows why (for example an Intel Mac, macOS older than 14, Screen Sharing off, or
+UDP blocked on the path) and how to fix it.
 
 ## AI services and your consent
 
