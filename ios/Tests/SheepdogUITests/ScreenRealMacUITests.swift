@@ -69,4 +69,51 @@ final class ScreenRealMacUITests: XCTestCase {
         shot.lifetime = .keepAlways
         add(shot)
     }
+
+    /// iPhone: a Mac idle at its lock screen sleeps its displays after about
+    /// 30 s. The session outlives that (no reconnect), a tap on the note wakes
+    /// it, and rotating both ways changes the Mac's display each time.
+    func testAnIdleSessionOutlivesTheMacsDisplaySleep() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let keys = ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT", "SHEEPDOG_SCREEN_TEST_PASSWORD"]
+        guard keys.allSatisfy({ environment[$0]?.isEmpty == false }) else {
+            throw XCTSkip("Set TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT and _PASSWORD to run against a real Mac.")
+        }
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone only; the iPad test rotates its window.") }
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments += ["-sheepdogNoAnimations"]
+        for key in keys { app.launchEnvironment[key] = environment[key] }
+        app.launch()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        let badge = app.buttons["screen.badge"], handle = app.buttons["screen.handle"]
+        let connected = NSPredicate { _, _ in badge.exists || handle.exists }
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: connected, evaluatedWith: nil)], timeout: 90), .completed)
+        let log = app.staticTexts["screen.test.log"]
+        func connects() -> Int { log.label.components(separatedBy: "screen connected").count - 1 }
+        XCTAssertEqual(connects(), 1, log.label)
+
+        sleep(45)
+        XCTAssertEqual(connects(), 1, "display sleep dropped the session: \(log.label)")
+        let asleep = app.buttons["screen.asleep"]
+        if asleep.exists {
+            asleep.tap()
+            XCTAssertTrue(asleep.waitForNonExistence(timeout: 5), "the tap woke the Mac")
+        }
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
+            let calls = log.label.components(separatedBy: " ask=").count - 1
+            XCUIDevice.shared.orientation = orientation
+            let done = NSPredicate { _, _ in log.label.contains("call=\(calls + 1) done") || log.label.contains("call=\(calls + 1) failed") }
+            XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: done, evaluatedWith: nil)], timeout: 40), .completed, log.label)
+            XCTAssertTrue(log.label.contains("call=\(calls + 1) done"), log.label)
+        }
+        let attachment = XCTAttachment(string: log.label)
+        attachment.name = "screen log"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertEqual(connects(), 1, "one connect, no reconnect")
+        XCTAssertFalse(app.descendants(matching: .any)["screen.ended"].exists)
+    }
 }

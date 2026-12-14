@@ -66,6 +66,11 @@ final class ScreenErrorSnapshotTests: XCTestCase {
         }
     }
 
+    /// Board 6: an iPad screen window iPadOS restored with nothing to show.
+    func testTheEndedScreenWindow() throws {
+        try shoot("window-ended") { ScreenWindowScene(route: ScreenWindowRoute(computerID: "nothing-waiting")) }
+    }
+
     private final class StillSession: RemoteSession, @unchecked Sendable {
         final class Sink: InputSink, @unchecked Sendable { func send(_ event: InputEvent) {} }
         let sink = Sink()

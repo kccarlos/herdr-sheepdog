@@ -25,6 +25,8 @@ final class ScreenIPadWindowUITests: XCTestCase {
         XCUIDevice.shared.orientation = start
         app.launchArguments += ["-sheepdogNoAnimations"]
         for key in keys { app.launchEnvironment[key] = environment[key] }
+        // A Mac locks its screen when a session ends: TEST_RUNNER_SHEEPDOG_SCREEN_TEST_UNLOCK=1 signs in through the session.
+        app.launchEnvironment["SHEEPDOG_SCREEN_TEST_UNLOCK"] = environment["SHEEPDOG_SCREEN_TEST_UNLOCK"]
         app.launch()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
         // iPadOS restores the last run's screen window, with no password: it says the session ended.
@@ -42,9 +44,9 @@ final class ScreenIPadWindowUITests: XCTestCase {
 
         let connected = NSPredicate { [self] _, _ in badge.exists || handle.exists }
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: connected, evaluatedWith: nil)], timeout: 90), .completed)
-        let landscape = badgeLabel()
-        XCTAssertTrue(landscape.hasPrefix("High Performance, "), landscape)
-        attach("connected: \(landscape)")
+        let first = badgeLabel()
+        XCTAssertTrue(first.hasPrefix("High Performance, "), first)
+        attach("connected: \(first)")
         attachText("windows", "\(app.windows.count) windows\n" + app.debugDescription)
 
         // Touch: a tap at the top left moves the Mac's pointer there (a menu opens when the Mac is unlocked).
@@ -69,38 +71,52 @@ final class ScreenIPadWindowUITests: XCTestCase {
         escape.tap()
         sleep(1)
         attach("after Delete and Escape")
+        // The toolbar's keyboard button hides the keyboard again.
         if !app.buttons["screen.keyboard"].exists { handle.tap() }
+        XCTAssertEqual(app.buttons["screen.keyboard"].label, "Hide keyboard")
         app.buttons["screen.keyboard"].tap()
-        sleep(2)
+        XCTAssertTrue(app.otherElements["screen.keyBar"].waitForNonExistence(timeout: 5), "the keyboard button hides the keyboard")
+        sleep(1)
+        attach("keyboard hidden")
 
-        // Rotation: one display change each way, the same session.
+        // Rotation, three times each way: one display change the Mac applies
+        // each time, in the same session (no reconnect, no ended page).
         // The launcher window lists the screen log lines (hidden behind this one in full-screen windowing).
         let log = app.staticTexts["screen.test.log"]
-        let calls = log.label.components(separatedBy: " ask=").count - 1
-        XCUIDevice.shared.orientation = turned
-        XCTAssertTrue(waitForLog(log, "screen sizer call=\(calls + 1) "), log.label)
-        XCTAssertTrue(waitForLog(log, "call=\(calls + 1) done", or: "call=\(calls + 1) failed", timeout: 40), log.label)
-        sleep(2)
-        let portrait = badgeLabel()
-        attach("turned: \(portrait)")
-        let turnApplied = log.label.contains("call=\(calls + 1) done")
-        XCUIDevice.shared.orientation = start
-        // After a refused change the Mac still has the first display: turning back asks for nothing.
-        if turnApplied {
-            XCTAssertTrue(waitForLog(log, "call=\(calls + 2) done", or: "call=\(calls + 2) failed", timeout: 40), log.label)
+        // Idle first: a Mac at its lock screen sleeps its displays after about
+        // 30 s and then ignores display changes until woken (12-14).
+        sleep(45)
+        attach("after 45 s idle")
+        XCTAssertEqual(log.label.components(separatedBy: "screen connected").count - 1, 1, "display sleep dropped the session")
+        let asleep = app.buttons["screen.asleep"]
+        if asleep.exists {
+            asleep.tap()
+            XCTAssertTrue(asleep.waitForNonExistence(timeout: 5), "the tap woke the Mac")
         }
-        sleep(2)
-        let back = badgeLabel()
-        attach("back: \(back)")
-        XCTAssertNotEqual(portrait, landscape, "the Mac's display follows rotation")
-        XCTAssertEqual(back, landscape)
-        sleep(3)
+        for turn in 1...3 {
+            for orientation in [turned, start] {
+                let calls = log.label.components(separatedBy: " ask=").count - 1
+                XCUIDevice.shared.orientation = orientation
+                XCTAssertTrue(waitForLog(log, "screen sizer call=\(calls + 1) "), log.label)
+                XCTAssertTrue(waitForLog(log, "call=\(calls + 1) done", or: "call=\(calls + 1) failed", timeout: 40), log.label)
+                XCTAssertTrue(log.label.contains("call=\(calls + 1) done"), "turn \(turn): the Mac applied the display: \(log.label)")
+                sleep(2)
+                let label = badgeLabel()
+                attach("turn \(turn) \(orientation == start ? "back" : "turned"): \(label)")
+                // Over a lossy path the session steps down to the constrained profile, which
+                // rounds the display to whole multiples of 16 points (1180 by 796 becomes 1168 by 784).
+                if orientation == start {
+                    XCTAssertEqual(size(label).map { $0 - $0 % 16 }, size(first).map { $0 - $0 % 16 }, label)
+                } else {
+                    XCTAssertNotEqual(size(label), size(first), label)
+                }
+            }
+        }
         XCTAssertFalse(app.descendants(matching: .any)["screen.ended"].exists, "the session outlives the rotations")
-        XCTAssertEqual(log.label.components(separatedBy: " ask=").count - 1, calls + (turnApplied ? 2 : 1),
-                       "one display change per rotation: \(log.label)")
         attachText("screen log", log.label)
         attachText("windows after rotation", "\(app.windows.count) windows\n" + app.debugDescription)
         XCTAssertEqual(log.label.components(separatedBy: "screen connected").count - 1, 1, "one connect, no reconnect")
+        XCTAssertFalse(log.label.contains("not applied"), log.label)
 
         // Done ends the session and closes the window.
         if !app.buttons["screen.done"].exists { handle.tap() }
@@ -111,12 +127,62 @@ final class ScreenIPadWindowUITests: XCTestCase {
         attach("after Done")
     }
 
+    /// Windowed Apps or Stage Manager (the iPad's Multitasking setting): the
+    /// window resized by its corner asks the Mac for one display per resize,
+    /// in the same session. Opt in with TEST_RUNNER_SHEEPDOG_SCREEN_TEST_WINDOWED=1.
+    func testTheMacDisplayFollowsTheWindowSize() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let keys = ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT", "SHEEPDOG_SCREEN_TEST_PASSWORD"]
+        guard keys.allSatisfy({ environment[$0]?.isEmpty == false }), environment["SHEEPDOG_SCREEN_TEST_WINDOWED"] == "1" else {
+            throw XCTSkip("Set the real-Mac variables and TEST_RUNNER_SHEEPDOG_SCREEN_TEST_WINDOWED=1 with the iPad in Windowed Apps.")
+        }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launchArguments += ["-sheepdogNoAnimations"]
+        for key in keys { app.launchEnvironment[key] = environment[key] }
+        app.launchEnvironment["SHEEPDOG_SCREEN_TEST_UNLOCK"] = environment["SHEEPDOG_SCREEN_TEST_UNLOCK"]
+        app.launch()
+        let leftover = app.buttons["screen.window.close"]
+        if leftover.waitForExistence(timeout: 5) { leftover.tap() }
+        XCTAssertTrue(app.buttons["screen.test.openWindow"].waitForExistence(timeout: 10))
+        app.buttons["screen.test.openWindow"].tap()
+        let connected = NSPredicate { [self] _, _ in badge.exists || handle.exists }
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: connected, evaluatedWith: nil)], timeout: 90), .completed)
+        attach("connected: \(badgeLabel())")
+        let log = app.staticTexts["screen.test.log"]
+        attachText("windows", "\(app.windows.count) windows\n" + app.debugDescription)
+
+        // Narrower, then wider again, by the window's bottom right corner.
+        for (dx, dy) in [(-360.0, -160.0), (360.0, 160.0)] {
+            let calls = log.label.components(separatedBy: " ask=").count - 1
+            let frame = handle.exists ? app.windows.element(boundBy: app.windows.count - 1).frame : app.windows.firstMatch.frame
+            let corner = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.maxX - 3, dy: frame.maxY - 3))
+            corner.press(forDuration: 0.6, thenDragTo: corner.withOffset(CGVector(dx: dx, dy: dy)))
+            XCTAssertTrue(waitForLog(log, "screen sizer call=\(calls + 1) "), log.label)
+            XCTAssertTrue(waitForLog(log, "call=\(calls + 1) done", or: "call=\(calls + 1) failed", timeout: 40), log.label)
+            XCTAssertTrue(log.label.contains("call=\(calls + 1) done"), log.label)
+            sleep(3)
+            XCTAssertEqual(log.label.components(separatedBy: " ask=").count - 1, calls + 1, "one display change per resize: \(log.label)")
+            attach("resized by \(dx), \(dy): \(badgeLabel())")
+        }
+        XCTAssertFalse(app.descendants(matching: .any)["screen.ended"].exists)
+        XCTAssertEqual(log.label.components(separatedBy: "screen connected").count - 1, 1, "one connect, no reconnect")
+        attachText("screen log", log.label)
+        if !app.buttons["screen.done"].exists { handle.tap() }
+        app.buttons["screen.done"].tap()
+        XCTAssertTrue(badge.waitForNonExistence(timeout: 10))
+    }
+
     private func waitForLog(_ log: XCUIElement, _ text: String, or other: String? = nil, timeout: Double = 15) -> Bool {
         let found = NSPredicate { _, _ in log.label.contains(text) || other.map { log.label.contains($0) } == true }
         return XCTWaiter().wait(for: [expectation(for: found, evaluatedWith: nil)], timeout: timeout) == .completed
     }
 
     /// The mode badge's label, once the codec is in it.
+    /// The display size a badge label names ("…, 1180 by 796").
+    private func size(_ label: String) -> [Int] {
+        label.split(separator: ",").last?.split(separator: " ").compactMap { Int($0) } ?? []
+    }
+
     private func badgeLabel() -> String {
         var label = ""
         for _ in 0..<20 where !(label.contains("HEVC") || label.contains("H.264")) {
