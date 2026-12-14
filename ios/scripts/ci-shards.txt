@@ -96,3 +96,4 @@ shard-7  SheepdogUITests/ScreenErrorsUITests
 shard-7  SheepdogUITests/ScreenRealMacUITests
 shard-7  SheepdogUITests/ScreenFullFlowUITests
 shard-7  SheepdogUITests/ScreenSceneUITests
+shard-7  SheepdogUITests/ScreenIPadWindowUITests
