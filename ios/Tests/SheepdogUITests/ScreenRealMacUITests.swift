@@ -101,14 +101,26 @@ final class ScreenRealMacUITests: XCTestCase {
             asleep.tap()
             XCTAssertTrue(asleep.waitForNonExistence(timeout: 5), "the tap woke the Mac")
         }
-        // A touch reaches the Mac (the iPhone app is portrait only, so no rotation here).
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        sleep(5)
+        // A touch lands where it is made: the lock screen's input menu (top right,
+        // "U.S.") opens. Checked by eye in the two screenshots.
+        sleep(3)
+        shot(app, "before the tap")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.065)).tap()
+        sleep(3)
+        shot(app, "after tapping the input menu")
+        sleep(2)
         let attachment = XCTAttachment(string: log.label)
         attachment.name = "screen log"
         attachment.lifetime = .keepAlways
         add(attachment)
         XCTAssertEqual(connects(), 1, "one connect, no reconnect")
         XCTAssertFalse(app.descendants(matching: .any)["screen.ended"].exists)
+    }
+
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 }
