@@ -26,8 +26,8 @@ Commit the script and the numbers, never the `.trace` files.
 | fps | `displayed-surfaces-interval`: frames on the busiest display, divided by the time from the first frame to the end of the last | yes |
 | frame p50 / p95 ms | The same rows: how long each frame stayed on screen, nearest-rank percentile | yes |
 | hitch ms/s | `hitches`: total hitch time of the app's process per second of frames (Apple's hitch ratio) | yes |
-| touch→photon p50 / p95 ms | `OSSignpostIntervals`: Sheepdog's `TouchToFrame` interval | Sheepdog only |
-| decode→present p50 / p95 ms | `OSSignpostIntervals`: Sheepdog's `FrameDecodeToPresent` interval | Sheepdog only |
+| touch→photon p50 / p95 ms | `OSSignpostIntervals`: Sheepdog's `TouchToFrame` interval, ended at the presented time (see [Where an interval ends](#where-an-interval-ends)) | Sheepdog only |
+| decode→present p50 / p95 ms | `OSSignpostIntervals`: Sheepdog's `FrameDecodeToPresent` interval, the same way | Sheepdog only |
 
 The display tables measure what the panel shows, whichever app draws it, so the
 first three columns compare fairly. Marionette emits none of Sheepdog's
@@ -47,27 +47,61 @@ let state = Signposts.begin(Signposts.frameDecodeToPresent)
 Signposts.end(Signposts.frameDecodeToPresent, state)
 ```
 
-The session page does not exist yet. When it lands, it calls them at these
-points:
+`ScreenFrameMarks` (in SheepdogKit) decides where they begin and end, and
+`Signposts.marks()` turns them into signposts. The renderer feeds it through
+Sheepdog's present hook in the vendored renderer
+(`DisplayRenderer.setFrameObserver(_:)`, which reports each submitted frame,
+each `drawable.addPresentedHandler` in `RenderCore.render` and each
+`suspendDrawing()`; see
+[Vendor/Marionette/README.md](../../Vendor/Marionette/README.md)):
+`Signposts.observe(renderer, into: marks)`. Frame serials are per renderer,
+so each renderer gets its own `marks()`.
 
 - **`FrameDecodeToPresent`**
-  - Begin: just before the session hands an `EncodedPicture` to
-    `RemoteDesktopDecode.VideoDecoder.decode(_:)`. Keep the state with that
-    picture, for example keyed by its timestamp.
-  - End: when the frame is on screen. The renderer calls
-    `commandBuffer.present(drawable)` in
-    `Vendor/Marionette/RemoteDesktopMedia/Sources/RemoteDesktopRender/RenderCore.swift`.
-    The exact moment is `drawable.addPresentedHandler` there. That is a change
-    to vendored code, so it needs a "Modified for Sheepdog" line under the SPDX
-    header. Until then, end the interval in `DisplayRenderer.submit(_:)` and
-    say in the results that the number stops short of the panel.
+  - Begin: the renderer takes a frame from the mailbox (`submitted`). The
+    back end decodes before the mailbox, so this starts after the decode.
+  - End: the presented time of the first draw of that frame, or of a newer
+    frame that replaced it before it was drawn. One interval is open at a
+    time.
 - **`TouchToFrame`**
-  - Begin: when a touch's first `InteractionEffect` from
-    `RemoteDesktopInteraction.PointerInterpreter` (`move`, `setButtons` or
-    `scroll`) goes to the transport. Keep at most one open; ignore touches
-    while one is open.
-  - End: at the present (as above) of the first frame whose decode began after
-    the touch.
+  - Begin: the session's touch input calls `marks.inputSent()` when an input
+    event goes to the Mac. Keep at most one open; inputs while one is open
+    are ignored.
+  - End: the first present of a frame submitted after the input. A redraw of
+    an older frame, such as the local pointer moving, does not end it. High
+    Performance frames are whole pictures (`damage: .full`), so there is no
+    dirty-rect check.
+
+A drawable the system dropped reports a presented time of 0 and ends nothing.
+
+### Where an interval ends
+
+The signpost itself ends when Metal's presented handler runs, on its callback
+thread, some time after the frame reached the screen. So `Signposts` writes the
+real time into the end message, `presented <t> now <t>` (both
+`CACurrentMediaTime` seconds: the drawable's `presentedTime` and the moment
+the handler ran), and `screen_metrics.py` takes `now − presented` off the
+interval. An interval without that message (an older build) keeps its recorded
+length. In the Simulator, whose drawables have no presented handler, the
+"presented" time is when the GPU finished the draw; no Simulator numbers are
+recorded.
+
+### Intervals nothing answers
+
+An interval stays open until a frame answers it. A tap that changes nothing on
+the Mac keeps `TouchToFrame` open until some unrelated frame (a clock tick, a
+cursor blink, the next part of the scene) seconds later, and inputs in between
+are ignored. One such outlier would wreck a 20-sample p95. Two guards:
+
+- **Suspend.** `suspendDrawing()` (the app leaving the foreground) reports
+  `.suspended`, and `Signposts.observe` calls `marks.reset()`. The open
+  intervals end with the message `dropped`, and `screen_metrics.py` skips them.
+- **Cap.** `screen_metrics.py` leaves out any interval over 1 s (`CAP_MS`)
+  after the presented-time correction. It prints how many it left out, and how
+  many were dropped, on stderr, for example
+  `Sheepdog: left out TouchToFrame: 1 over 1000 ms, 0 dropped; …`. Quote
+  those counts with the results; many left out means the scene's taps did not
+  change the screen.
 
 Signposts cost almost nothing when Instruments is not recording, so they stay
 in release builds.
@@ -172,10 +206,12 @@ for both apps without a camera.
   a Mac recording, whose display and hitch tables had no rows. Treat the first
   device run as the check. If a column is missing or empty, fix the parser
   with a fixture from that run, with names stripped.
-- The signposts are not called anywhere until the session page exists.
-  `TouchToFrame` ends at the first frame presented after the touch, which
-  approximates "the first changed frame": while the Mac's screen is idle
-  Screen Sharing sends no frames, so the next frame is the change.
+- The present hook and `ScreenFrameMarks` are in place and tested; the
+  session page (and its touch input, for `inputSent()`) does not call them
+  yet. A headless Mac test reports a presented time of 0 for every present,
+  so no test shows that real presents carry a time. `TouchToFrame` ends at the first frame presented after the input,
+  which approximates "the first changed frame": while the Mac's screen is
+  idle Screen Sharing sends no frames, so the next frame is the change.
 
 Check on the first device run:
 
@@ -185,3 +221,6 @@ Check on the first device run:
 2. The `hitches` table's `process` cell names the app; the hitch ratio
    filters on it.
 3. Whether `display-surface-swap`'s `hid-time` is filled (see above).
+4. `TouchToFrame` and `FrameDecodeToPresent` intervals appear at all (a
+   presented time of 0 would end none of them), and their end messages read
+   `presented <t> now <t>` with `now` a little after `presented`.

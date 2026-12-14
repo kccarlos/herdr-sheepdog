@@ -14,6 +14,9 @@ sys.path.insert(0, HERE)
 import screen_metrics as sm  # noqa: E402
 
 FIXTURE = os.path.join(HERE, "testdata", "screen-export.xml")
+# OSSignpostIntervals with the real export's columns, including the end
+# message Signposts.swift writes (the presented time and when the handler ran).
+SIGNPOSTS = os.path.join(HERE, "testdata", "screen-signposts.xml")
 SIGNPOSTS_SWIFT = os.path.join(HERE, "..", "Sources", "Sheepdog", "Signposts.swift")
 
 
@@ -112,6 +115,49 @@ class TableTest(unittest.TestCase):
         self.assertIn("| Sheepdog | 46.7 | 16.7 | 50.0 | 222.2 | 60.0 | 80.0 | 10.0 | 12.0 |", out)
 
 
+class PresentedTimeTest(unittest.TestCase):
+    def setUp(self):
+        self.tables = sm.load(SIGNPOSTS)
+        self.m = sm.metrics(self.tables, process="DemoApp")
+
+    def test_a_message_reads_as_its_parts_with_refs_resolved(self):
+        rows = self.tables["OSSignpostIntervals"]
+        self.assertEqual(rows[0]["end-message"].text, "presented 100.000000 now 100.004000")
+        self.assertEqual(rows[1]["end-message"].text, "presented 100.004000 now 100.006000")
+        self.assertEqual(rows[3]["end-message"].text, "dropped")
+
+    def test_an_interval_ends_at_the_presented_time_not_when_the_handler_ran(self):
+        # 30 ms - 4 ms and 50 ms - 2 ms of handler delay.
+        self.assertAlmostEqual(self.m["touch_p50_ms"], 26.0, places=6)
+        self.assertAlmostEqual(self.m["touch_p95_ms"], 48.0, places=6)
+
+    def test_an_interval_without_an_end_message_keeps_its_recorded_duration(self):
+        self.assertEqual(self.m["decode_p50_ms"], 10.0)
+
+    def test_intervals_dropped_by_a_reset_are_skipped(self):
+        self.assertEqual(self.m["touch_dropped"], 1)
+        self.assertEqual(self.m["decode_dropped"], 0)
+
+    def test_intervals_over_the_cap_are_left_out_and_counted(self):
+        self.assertEqual(sm.CAP_MS, 1000)
+        self.assertEqual(self.m["touch_capped"], 1)
+        self.assertEqual(self.m["decode_capped"], 1)
+        self.assertEqual(self.m["decode_p95_ms"], 10.0)
+
+    def test_the_command_line_says_how_many_it_left_out(self):
+        run = subprocess.run(
+            [sys.executable, "-I", os.path.join(HERE, "screen_metrics.py"), "Sheepdog:DemoApp=" + SIGNPOSTS],
+            check=True, capture_output=True, text=True,
+        )
+        self.assertIn("| Sheepdog | n/a | n/a | n/a | n/a | 26.0 | 48.0 | 10.0 | 10.0 |", run.stdout)
+        self.assertIn("Sheepdog: left out TouchToFrame: 1 over 1000 ms, 1 dropped; "
+                      "FrameDecodeToPresent: 1 over 1000 ms, 0 dropped", run.stderr)
+
+    def test_the_old_fixture_reports_nothing_left_out(self):
+        m = sm.metrics(sm.load(FIXTURE), process="DemoApp")
+        self.assertEqual((m["touch_capped"], m["touch_dropped"], m["decode_capped"], m["decode_dropped"]), (0, 0, 0, 0))
+
+
 class SignpostNamesTest(unittest.TestCase):
     def test_parser_and_app_agree_on_the_signpost_names(self):
         with open(SIGNPOSTS_SWIFT) as f:
@@ -119,6 +165,13 @@ class SignpostNamesTest(unittest.TestCase):
         self.assertIn('subsystem = "%s"' % sm.SUBSYSTEM, swift)
         for name in (sm.TOUCH, sm.DECODE):
             self.assertRegex(swift, r'StaticString = "%s"' % re.escape(name))
+
+    def test_parser_and_app_agree_on_the_end_messages(self):
+        with open(SIGNPOSTS_SWIFT) as f:
+            swift = f.read()
+        self.assertIn('"presented \\(', swift)
+        self.assertIn(' now \\(', swift)
+        self.assertIn('"%s"' % sm.DROPPED, swift)
 
 
 if __name__ == "__main__":

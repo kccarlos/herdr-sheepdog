@@ -19,6 +19,14 @@ from collections import namedtuple
 SUBSYSTEM = "com.github.kccarlos.herdr-sheepdog-ios.screen"
 TOUCH = "TouchToFrame"
 DECODE = "FrameDecodeToPresent"
+# End messages Signposts.swift writes: the presented time and when the handler
+# ran (both CACurrentMediaTime seconds), or DROPPED for an interval no present
+# answered (drawing suspended).
+PRESENTED = re.compile(r"presented (-?[\d.]+) now (-?[\d.]+)")
+DROPPED = "dropped"
+# Longer intervals are left out: no frame answered them for so long that they
+# ended at an unrelated later frame (a tap that changed nothing).
+CAP_MS = 1000
 
 Cell = namedtuple("Cell", "text fmt")
 
@@ -28,9 +36,11 @@ def load(path):
 
     Cells are matched to columns by position, because a row names its cells by
     type (two "process" cells in OSSignpostIntervals). A ref="n" cell repeats
-    the earlier cell with id="n"; <sentinel/> is a missing value.
+    the earlier cell with id="n"; <sentinel/> is a missing value. A signpost
+    message (os-log-metadata) reads as the text of its parts, whose fmt may
+    round and group the numbers.
     """
-    tables, ids, cols, rows = {}, {}, [], None
+    tables, ids, raw, cols, rows = {}, {}, {}, [], None
     for _, el in ET.iterparse(path, events=("end",)):
         if el.tag == "schema":
             cols = [c.findtext("mnemonic") for c in el.findall("col")]
@@ -40,6 +50,11 @@ def load(path):
                 if sub.get("id") is not None:
                     text = (sub.text or "").strip() or None
                     ids[sub.get("id")] = Cell(text, sub.get("fmt"))
+                    raw[sub.get("id")] = sub.text or ""
+            for sub in el.iter("os-log-metadata"):
+                if sub.get("id") is not None and len(sub):
+                    text = "".join(raw.get(p.get("ref") or p.get("id"), "") for p in sub)
+                    ids[sub.get("id")] = Cell(text.strip() or None, sub.get("fmt"))
             cells = [None if c.tag == "sentinel" else ids.get(c.get("ref") or c.get("id")) for c in el]
             rows.append(dict(zip(cols, cells)))
             el.clear()
@@ -73,11 +88,29 @@ def metrics(tables, process):
     hitch_ms = sum(_num(r["duration"]) / 1e6 for r in tables.get("hitches", []) if _proc(r.get("process")) == process)
 
     def latencies(name):
-        return [_num(r["duration"]) / 1e6 for r in tables.get("OSSignpostIntervals", [])
-                if r["subsystem"] and r["subsystem"].text == SUBSYSTEM and r["name"] and r["name"].text == name
-                and _proc(r.get("process")) == process]
+        """(kept ms, count over CAP_MS, count dropped) for one interval name."""
+        kept, capped, dropped = [], 0, 0
+        for r in tables.get("OSSignpostIntervals", []):
+            if not (r["subsystem"] and r["subsystem"].text == SUBSYSTEM and r["name"] and r["name"].text == name
+                    and _proc(r.get("process")) == process):
+                continue
+            message = r.get("end-message")
+            text = message.text if message and message.text else ""
+            if text == DROPPED:
+                dropped += 1
+                continue
+            ms = _num(r["duration"]) / 1e6
+            m = PRESENTED.search(text)
+            if m:
+                # The signpost ended when the handler ran; the frame was on screen earlier.
+                ms -= max(0.0, float(m.group(2)) - float(m.group(1))) * 1e3
+            if ms > CAP_MS:
+                capped += 1
+            else:
+                kept.append(ms)
+        return kept, capped, dropped
 
-    touch, decode = latencies(TOUCH), latencies(DECODE)
+    (touch, touch_capped, touch_dropped), (decode, decode_capped, decode_dropped) = latencies(TOUCH), latencies(DECODE)
     return {
         "frames": len(frames),
         "fps": len(frames) / span_s if span_s else None,
@@ -88,6 +121,10 @@ def metrics(tables, process):
         "touch_p95_ms": _pct(touch, 0.95),
         "decode_p50_ms": _pct(decode, 0.5),
         "decode_p95_ms": _pct(decode, 0.95),
+        "touch_capped": touch_capped,
+        "touch_dropped": touch_dropped,
+        "decode_capped": decode_capped,
+        "decode_dropped": decode_dropped,
     }
 
 
@@ -118,6 +155,17 @@ def main(argv):
             tables.update(load(path))
         results.append((label, metrics(tables, process or label)))
     sys.stdout.write(table(results))
+    for label, m in results:
+        sys.stderr.write(left_out(label, m))
+
+
+def left_out(label, m):
+    """A note of the intervals left out of the latencies, or "" if none."""
+    if not any(m[k] for k in ("touch_capped", "touch_dropped", "decode_capped", "decode_dropped")):
+        return ""
+    return "%s: left out %s: %d over %d ms, %d dropped; %s: %d over %d ms, %d dropped\n" % (
+        label, TOUCH, m["touch_capped"], CAP_MS, m["touch_dropped"],
+        DECODE, m["decode_capped"], CAP_MS, m["decode_dropped"])
 
 
 if __name__ == "__main__":

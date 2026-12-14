@@ -1,5 +1,7 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-13): a frame observer that reports each submitted frame and each
+// present (drawable.addPresentedHandler), for the screen measurement's signposts.
 
 import CoreGraphics
 import CoreVideo
@@ -78,8 +80,9 @@ final class RenderCore {
 
     // MARK: Targets
 
-    /// Draws into the layer's next drawable and presents it.
-    func render(_ inputs: RenderInputs, to layer: CAMetalLayer) {
+    /// Draws into the layer's next drawable and presents it; `onPresented` gets the time it reached
+    /// the screen (0 if it never did).
+    func render(_ inputs: RenderInputs, to layer: CAMetalLayer, onPresented: (@Sendable (CFTimeInterval) -> Void)? = nil) {
         guard let size = inputs.geometry.drawablePixelSize else { return }
         let drawableSize = CGSize(width: size.width, height: size.height)
         if layer.drawableSize != drawableSize {
@@ -94,6 +97,14 @@ final class RenderCore {
               let commandBuffer = commandQueue.makeCommandBuffer()
         else { return }
         encode(inputs, into: drawable.texture, pixelSize: size, commandBuffer: commandBuffer, pipelines: pipelines)
+        if let onPresented {
+            #if targetEnvironment(simulator)
+            // The simulator's drawables have no presented handler; the GPU finishing is the nearest.
+            commandBuffer.addCompletedHandler { _ in onPresented(CACurrentMediaTime()) }
+            #else
+            drawable.addPresentedHandler { onPresented($0.presentedTime) }
+            #endif
+        }
         commandBuffer.present(drawable)
         commandBuffer.commit()
     }
