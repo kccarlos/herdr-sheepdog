@@ -7,7 +7,7 @@
 // key or -say is set. A line already rendered (its WAV exists) is kept, so
 // each line costs one request.
 //
-//	go run scripts/readme-media/hero/tts.go -lines lines.tsv -out DIR [-say] [-strict]
+//	go run scripts/readme-media/launch/tts.go -lines lines.tsv -out DIR [-say] [-strict]
 //
 // lines.tsv: id<TAB>role<TAB>text, role "sheepdog" or "you".
 package main

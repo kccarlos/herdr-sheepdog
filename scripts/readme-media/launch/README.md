@@ -26,7 +26,7 @@ What is real:
   test's steps; `compose.py` cuts the scenes by them.
 - **Voices**: Gemini TTS on Vertex AI (`lines.tsv`, the demo world's exact
   lines as the take shows them; Puck is you, Kore is sheepdog) through
-  `hero/tts.go`, with `VERTEX_API_KEY` and `VERTEX_PROJECT` from the
+  `tts.go`, with `VERTEX_API_KEY` and `VERTEX_PROJECT` from the
   environment. A rendered line is cached and never requested again; with
   `-strict` a failed line stops the run instead of falling back to `say`.
   Two lines are not in the demo: the spoken approval, "Yes, go ahead." and
