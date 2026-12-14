@@ -15,6 +15,19 @@ struct ScreenOpen: Identifiable {
     var store: ScreenCredentialStore = ScreenEntryShared.store
     var connector = ScreenConnector()
     var daemonReachable: @MainActor () -> Bool = { true }
+
+    /// Takes the request and clears it at once, since it holds the password;
+    /// nil when there is none or the computer has gone.
+    @MainActor static func take(from model: SessionViewModel) -> ScreenOpen? {
+        guard let request = model.screenRequest else { return nil }
+        model.screenRequest = nil
+        let computers = model.settings.computers
+        guard let computer = computers.computer(request.computerID) else { return nil }
+        let id = request.computerID
+        return ScreenOpen(name: computer.displayName, hosts: ScreenEntry.hosts(computer, inUse: computers.address(for: id)),
+                          credential: request.credential, computerID: id,
+                          daemonReachable: { model.fleet.models.first { $0.id == id }?.reachability == .online })
+    }
 }
 
 /// Connects (High Performance only, sized for this pane) and shows the
@@ -91,6 +104,13 @@ struct ScreenConnectView: View {
         default: "Reaching the Mac…"
         }
     }
+
+    /// A session that connected after Cancel is disconnected, not kept.
+    static func keep(_ session: any RemoteSession) async -> Bool {
+        guard Task.isCancelled else { return true }
+        await session.disconnect()
+        return false
+    }
 }
 
 /// A screen that did not connect or ended (boards 7, 8, 13; 9 in dark):
@@ -103,7 +123,7 @@ struct ScreenFailureView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Image(systemName: symbol).font(.title).foregroundStyle(warns ? Theme.danger : Theme.primaryText).accessibilityHidden(true)
+                Image(systemName: symbol).font(.title).accessibilityHidden(true).foregroundStyle(page.kind == .localNetworkOff || page.kind == .notProven ? Theme.danger : Theme.primaryText)
                 Text(page.title(computer: name)).font(.title2.bold()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                 Text(page.message(computer: name)).foregroundStyle(Theme.muted)
                 if let detail = page.detail { Text("Details: \(detail)").font(.footnote).foregroundStyle(Theme.muted) }
@@ -123,8 +143,6 @@ struct ScreenFailureView: View {
             .padding().background(Color(.systemGroupedBackground))
         }
     }
-
-    private var warns: Bool { page.kind == .localNetworkOff || page.kind == .notProven }
 
     private var symbol: String { Self.symbols[page.kind] ?? "display" }
     private static let symbols: [ScreenFailurePage.Kind: String] = [.cantReach: "wifi.slash", .asleep: "moon", .endedOnMac: "info.circle",

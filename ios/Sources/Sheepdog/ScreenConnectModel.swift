@@ -121,11 +121,10 @@ final class ScreenConnectModel {
             let opened = try await connection.open(prompts) { phase in
                 Task { @MainActor [weak self] in self?.send(.step(ScreenStep(phase))) }
             }
-            guard !Task.isCancelled else { return await opened.disconnect() }
-            let old = session
+            guard await ScreenConnectView.keep(opened) else { return }
+            // The old session (after a drop) stopped itself when it ended.
             session = connection.makeSession(opened)
             session?.onEnded = { [weak self] in self?.dropped($0) }
-            Task { await old?.stop() }
             send(.connected)
         } catch {
             guard !Task.isCancelled else { return }

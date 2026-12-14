@@ -19,6 +19,7 @@ struct ScreenSessionView: View {
     @State private var safeBottom = 0.0
     @State private var showMoreKeys = false
     @State private var lockedSeen = false
+    @State private var leaving = false
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -28,6 +29,7 @@ struct ScreenSessionView: View {
             // The touch surface (PR 7) carries the picture's VoiceOver label
             // and trait; the toolbar and handle sit above it and keep their touches.
             ScreenDisplayHost(model: model, keyboardUp: $keyboardUp)
+                .opacity(model.ended == nil ? 1 : 0)   // no frozen picture once it ends
                 .accessibilityHidden(true)
                 .ignoresSafeArea()
                 .screenTouchInput(model.touch, computerName: macName)
@@ -41,7 +43,11 @@ struct ScreenSessionView: View {
         }
         .ignoresSafeArea(.keyboard)
         .background(Color.black.ignoresSafeArea())
-        .overlay(alignment: .top) { top.animation(.easeInOut(duration: 0.2), value: chrome.toolbarShown) }
+        .overlay(alignment: .top) {
+            // A quiet reconnect (PR 10) shows its card instead of the ended page.
+            if model.ended == nil || reconnecting { top.animation(.easeInOut(duration: 0.2), value: chrome.toolbarShown) }
+        }
+        .overlay { if let ended = model.ended, !reconnecting { endedPage(ended) } }
         .overlay(alignment: .bottom) {
             if keyboardHeight > 0 {
                 ScreenKeyBar(sender: model.keys) { showMoreKeys = true }
@@ -57,6 +63,7 @@ struct ScreenSessionView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardHeight = 0 }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
+        .onDisappear { Task { await model.stop() } }
         .onAppear {
             model.start()
             chrome.voiceOverRunning = voiceOver
@@ -70,8 +77,13 @@ struct ScreenSessionView: View {
     }
 
     private func done() {
+        guard !leaving else { return }
+        leaving = true
         keyboardUp = false
-        onDone()
+        Task {
+            await model.stop()
+            onDone()
+        }
     }
 
     private var top: some View {
@@ -90,7 +102,7 @@ struct ScreenSessionView: View {
         return layout {
             Button("Done", action: done)
                 .accessibilityLabel("Leave the screen").accessibilityHint("Ends the session.").accessibilityIdentifier("screen.done")
-            Button { chrome.showDetails() } label: {
+            Button { chrome.toggleDetails() } label: {
                 Label { Text(model.info.mode == .highPerformance ? "High Performance" : "Standard") } icon: {
                     Circle().fill(.green).frame(width: 8, height: 8)
                 }
@@ -132,6 +144,30 @@ struct ScreenSessionView: View {
         } icon: { Image(systemName: "info.circle") }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("screen.details")
+    }
+
+    /// The session ended (PR 10 brings the reconnect pages): say so plainly.
+    private func endedPage(_ reason: DisconnectReason) -> some View {
+        VStack(spacing: 16) {
+            Image(systemName: "display.trianglebadge.exclamationmark").font(.largeTitle).accessibilityHidden(true)
+            Text("Disconnected from \(macName)").font(.title3.bold()).multilineTextAlignment(.center)
+            Text(Self.text(reason)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Button("Done", action: done).buttonStyle(ScreenChipStyle()).accessibilityIdentifier("screen.ended.done")
+        }
+        .padding(24)
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.ignoresSafeArea())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("screen.ended")
+    }
+
+    static func text(_ reason: DisconnectReason) -> String {
+        switch reason {
+        case .remoteClosed: "The Mac ended the session."
+        case .userInitiated: "You ended the session."
+        default: "The connection to the Mac was lost."
+        }
     }
 
     /// Board 14 b: a notice over the picture, not an error.
@@ -186,6 +222,8 @@ struct ScreenDisplayHost: UIViewRepresentable {
         view.layer.addSublayer(model.renderer.layer)
         view.metal = model.renderer.layer
         view.keys = model.keys
+        // An iPad window closing ends the session too.
+        view.onSceneGone = { [model] in Task { await model.stop() } }
         return view
     }
 
@@ -198,9 +236,11 @@ struct ScreenDisplayHost: UIViewRepresentable {
     }
 }
 
-final class ScreenDisplayView: UIView, UIKeyInput {
+final class ScreenDisplayView: UIView, UIKeyInput, UITextInputTraits {
     var metal: CALayer?
     var keys: ScreenKeySender?
+    var onSceneGone: (() -> Void)?
+    private var sceneObserver: (any NSObjectProtocol)?
     // Text goes to the Mac as typed: no corrections on the way.
     var autocorrectionType = UITextAutocorrectionType.no
     var autocapitalizationType = UITextAutocapitalizationType.none
@@ -208,6 +248,16 @@ final class ScreenDisplayView: UIView, UIKeyInput {
     var smartQuotesType = UITextSmartQuotesType.no
     var smartDashesType = UITextSmartDashesType.no
     var smartInsertDeleteType = UITextSmartInsertDeleteType.no
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        sceneObserver.map(NotificationCenter.default.removeObserver)
+        sceneObserver = nil
+        guard let scene = window?.windowScene else { return }
+        sceneObserver = NotificationCenter.default.addObserver(forName: UIScene.didDisconnectNotification, object: scene, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.onSceneGone?() }
+        }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
