@@ -122,13 +122,18 @@ hand the same is developer.apple.com ▸ Identifiers ▸ App Groups ▸ +, then
 App Groups ▸ Configure on both App IDs. On the daemon side, you need an APNs auth key
 (`.p8`) for team `GV776BZVA8` ([`docs/dev/push.md`](../../../docs/dev/push.md)).
 
-**Export compliance.** `ITSAppUsesNonExemptEncryption` is `YES` in the app's
-Info.plist (`NO` in the Notification Service Extension): screen sharing
-compiles standard cryptography of its own (libsrtp, SRP). So every upload
-waits at "Missing Compliance" in TestFlight until its questions are answered
-in App Store Connect, or with `asc builds update --uses-non-exempt-encryption=true`
-and the app's encryption declaration (`asc encryption`). The answers are in
+**Export compliance.** From 0.2.17, `ITSAppUsesNonExemptEncryption` is `NO`
+in the app's Info.plist and in the Notification Service Extension's, so an
+upload asks no compliance questions. Every cipher and hash the app uses is
+iOS's (URLSession TLS, CryptoKit, CommonCrypto, Security). libsrtp runs on
+CommonCrypto, with its own AES and SHA-1 left out. The app's own code does
+only the big-integer maths of SRP and Diffie-Hellman in the Mac login, which
+serves authentication and key agreement. This is our reading, not legal
+advice; the reasons and the doubts are in
 [app-store-review.md](../../../docs/dev/app-store-review.md#61-export-compliance).
+0.2.16 said `YES` without an approved compliance code and was rejected
+(ITMS-90592). Say `YES` again only with an approved
+`ITSEncryptionExportComplianceCode`.
 
 ## 1. Connect the repository (once, in Xcode on the Mac)
 
@@ -280,7 +285,7 @@ and download the log artifacts (`~/.claude/skills/asc/SKILL.md`).
 | Export fails with "Automatic signing cannot update bundle identifier" (build 9), or the archive fails because the profile "doesn't include the aps-environment entitlement" / "doesn't support the Push Notifications capability" (or Time Sensitive Notifications) | the App ID does not have the capability; Xcode Cloud will not add it | enable Push Notifications and Time Sensitive Notifications on `com.github.kccarlos.herdr-sheepdog-ios` in the developer portal (Identifiers), then re-run ("How the build works" ▸ Push notifications) |
 | Signing fails with an agreement or "Program License Agreement" message | a pending agreement | accept it (section 1) and re-run |
 | `No suitable application records were found` | no App Store Connect app record | create it (App Store Connect ▸ Apps ▸ + ▸ New App, the bundle ID above) |
-| Build sits at "Missing Compliance" | expected: the app declares non-exempt encryption | answer the questions for that build (Export compliance, above) |
+| Build sits at "Missing Compliance" | the built Info.plist lacks `ITSAppUsesNonExemptEncryption` or says `YES` (`ios/project.yml` sets `NO`) | check the generated Info.plist; answer that build's questions as [app-store-review.md](../../../docs/dev/app-store-review.md#61-export-compliance) says (Export compliance, above) |
 | The TestFlight post-action has no group to pick | no internal group yet | section 4, then edit the workflow |
 | "No source code repositories were found for this project" when connecting the repository | `origin` used the SSH host alias `git@github-kccarlos:…` (an `~/.ssh/config` `Host` alias for a multi-account setup); Xcode Cloud can't resolve it, and a git `url.<alias>.insteadOf` rewrite doesn't help — Xcode applies the remote URL as written | point `origin` at plain HTTPS: `git remote set-url origin https://github.com/kccarlos/herdr-sheepdog.git`, then `gh auth setup-git` (with `gh` logged in as `kccarlos`) so git's credential helper handles push/pull without the SSH alias |
 | Yellow warning in the workflow editor: "the scheme Sheepdog may only exist locally and may not be accessible to Xcode Cloud" | expected — `Sheepdog.xcodeproj` is gitignored, so Xcode Cloud can't see the scheme in the repository itself | ignore it; `ci_scripts/ci_post_clone.sh` generates the project (and the scheme with it) on the runner before the scheme is needed |
