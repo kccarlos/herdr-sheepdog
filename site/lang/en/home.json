@@ -99,7 +99,7 @@
  "spec_runs_v": "An Apple-silicon Mac or Linux. Talk from an iPhone, iPad, Mac or browser.",
  "hero_video_label": "A composed film of the sheepdog iPhone app’s offline demo, with scripted agents. A notification: codex-payments wants to run npm install p-retry. You say “Approve.” You ask “What’s going on?” and hear that claude-auth is done, claude-migration failed and codex-docs is still writing. You ask “Why did the migration fail?” and hear that the column already existed, it rolled back and nothing changed.",
  "hero_caption": "A composed film of the iPhone app’s offline demo, with scripted agents.",
- "film_note": "59 seconds, with sound and captions in the picture: a composed film of the app, with scripted demo agents.",
+ "film_note": "52 seconds, with sound and captions in the picture: the iPhone app’s offline demo with scripted agents. The voices are text-to-speech.",
  "qi_title": "Install with one prompt.",
  "qi_body": "Paste it into the coding agent on your Mac or Linux computer. It installs {{tag}} and walks you through the rest.",
  "qi_more": "All install options",
