@@ -1,5 +1,6 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-14): a test that status 5 and 6 are passed on as display sleep notices.
 
 @testable import ARDProtocol
 @testable import AppleScreenSharing
@@ -755,6 +756,25 @@ private func expected(width: Int, height: Int, generation: (Int, Int) -> Int = {
         await session.disconnect()
     }
 
+    /// Status 5 and 6 reach the app as one notice each time the displays change state.
+    @Test func displaySleepAndWakeArePassedOnWhenTheyChange() async throws {
+        let transport = ScriptedMacTransport()
+        let session = try await AppleScreenSharingBackend().connect(request(transport))
+        let events = session.events()
+        let mac = transport.latest
+        mac.sendStatus(5)
+        mac.sendStatus(5)
+        mac.sendStatus(6)
+        mac.sendBell()
+        var seen: [Bool] = []
+        for await event in events {
+            if case .notice(.remoteDisplaysAsleep(let asleep)) = event { seen.append(asleep) }
+            if case .notice(.bell) = event { break }
+        }
+        #expect(seen == [true, false])
+        await session.disconnect()
+    }
+
     /// A Mac discards what a viewer types in the first seconds after its login, so the session
     /// holds input until then and delivers it in order.
     @Test func inputIsHeldUntilTheMacWillTakeItThenArrivesInOrder() async throws {
@@ -959,6 +979,29 @@ private func expected(width: Int, height: Int, generation: (Int, Int) -> Int = {
         options.heartbeatInterval = nil
         let quiet = try await backend.connect(request(ScriptedMacTransport(options: options)))
         let events = quiet.events()
+        var reason: DisconnectReason?
+        for await event in events {
+            if case .stateChanged(.disconnected(let why)) = event {
+                reason = why
+                break
+            }
+        }
+        guard case .connectionLost = reason else {
+            Issue.record("ended as \(String(describing: reason))")
+            return
+        }
+    }
+
+    /// Sleeping displays do not keep a quiet Mac alive: the control connection still ends it.
+    @Test func aQuietMacWithSleepingDisplaysStillEndsTheSession() async throws {
+        var options = ScriptedMac.Options()
+        options.heartbeatInterval = nil
+        var backend = AppleScreenSharingBackend()
+        backend.sessionTiming.controlSilenceLimit = .seconds(2)
+        let transport = ScriptedMacTransport(options: options)
+        let session = try await backend.connect(request(transport))
+        let events = session.events()
+        transport.latest.sendStatus(5)
         var reason: DisconnectReason?
         for await event in events {
             if case .stateChanged(.disconnected(let why)) = event {
@@ -1388,6 +1431,27 @@ private func expected(width: Int, height: Int, generation: (Int, Int) -> Int = {
         #expect(!session.state.isDisconnected)
         mac.stopMedia()
         #expect(await Self.ended(events) == .mediaStalled(.silent))
+    }
+
+    /// Sleeping displays send no pictures: no stall while they sleep, and the watch counts from the
+    /// wake. The session looks once a second, so the limit here is longer than that.
+    @Test func sleepingDisplaysAreNoStall() async throws {
+        let transport = Self.transport()
+        var backend = Self.backend
+        backend.sessionTiming.mediaSilenceLimit = .milliseconds(2500)
+        let session = try await backend.connect(Self.request(transport))
+        let mac = transport.latest
+        mac.sendStatus(5)
+        mac.stopMedia()
+        try await Task.sleep(for: .seconds(4))
+        #expect(Self.negotiation(mac) == "co", "restarted a sleeping stream")
+        mac.sendStatus(6)
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(Self.negotiation(mac) == "co", "counted the sleep after the wake")
+        // Still nothing after the wake: a stall, counted from the wake.
+        await until("a fresh stream", timeout: .seconds(5)) { Self.negotiation(mac) == "coco" }
+        #expect(!session.state.isDisconnected)
+        await session.disconnect()
     }
 
     /// A running stream that loses a fifth of its packets window after window goes on in the

@@ -52,6 +52,14 @@ Each changed file says so under its SPDX header.
   ([ios/docs/dev/screen-measurement.md](../../docs/dev/screen-measurement.md)). Changed:
   `DisplayRenderer.swift`, `RenderCore.swift`, and `DisplayRendererTests.swift` (its tests).
 
+- `RemoteDesktopCore` and `AppleScreenSharing` (2026-12-14): `SessionNotice.remoteDisplaysAsleep(Bool)`,
+  sent by `ARDEngine` when the Mac's status 5 or 6 (displays asleep, awake) changes the state. A Mac whose
+  displays sleep (about 30 s idle at its lock screen) sends no picture and ignores display changes
+  until woken; the app wakes it before resizing and says so meanwhile. The media stall watch rests
+  while the displays sleep and counts again from the wake, so a sleeping Mac does not end the session.
+  Changed: `Session.swift`, `ARDEngine.swift`, `ARDSessionCore.swift`, and `ScriptedMacTests.swift`
+  (their tests).
+
 ## Updating
 
 Copy the same folders from a newer Marionette commit, apply the changes above again, check that no

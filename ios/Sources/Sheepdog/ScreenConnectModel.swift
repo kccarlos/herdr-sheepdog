@@ -7,13 +7,14 @@ import SheepdogKit
 /// How a screen session reaches the Mac and the saved password: the real
 /// connector and Keychain in the app, a script in the tests.
 struct ScreenConnection {
-    var open: @MainActor (ScreenPrompts, @escaping @Sendable (ConnectionPhase) -> Void) async throws -> any RemoteSession
+    /// Connects asking for this display (nil: the Mac's own).
+    var open: @MainActor (VirtualDisplayRequest?, ScreenPrompts, @escaping @Sendable (ConnectionPhase) -> Void) async throws -> any RemoteSession
     var unlock: @MainActor () async -> ScreenCredentialRead
     var passwordSaved: @MainActor () -> Bool
     /// Saves or forgets the typed password, once the Mac has taken it.
     var keep: @MainActor (ScreenSignInAnswer) -> ScreenCredentialSave
     var daemonReachable: @MainActor () -> Bool
-    var makeSession: @MainActor (any RemoteSession) -> ScreenSessionModel
+    var makeSession: @MainActor (any RemoteSession, VirtualDisplayRequest?) -> ScreenSessionModel
     /// The app log's line for a failed attempt (`ScreenSessionLog`).
     var log: @MainActor (String) -> Void
 }
@@ -39,6 +40,9 @@ final class ScreenConnectModel {
     /// Monotonic, so setting the phone's clock back cannot shorten time away.
     @ObservationIgnored private let now: @MainActor () -> ContinuousClock.Instant
     @ObservationIgnored private var leftAt: ContinuousClock.Instant?
+    /// The display to connect with: the pane's at first, then whatever the
+    /// session last had or asked for, so a reconnect fits the pane at once.
+    @ObservationIgnored private var display: VirtualDisplayRequest?
     /// Back after the window while a reconnect still ran: the rule waits for it.
     @ObservationIgnored private var lateReturn: TimeInterval?
 
@@ -49,9 +53,9 @@ final class ScreenConnectModel {
     var holdsPassword: Bool { credential != nil }
 
     /// `remember`: the sign-in page's choice; nil when the Keychain gave it.
-    init(credential: ScreenCredential, remember: Bool?, connection: ScreenConnection,
+    init(credential: ScreenCredential, remember: Bool?, display: VirtualDisplayRequest?, connection: ScreenConnection,
          now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }) {
-        (self.connection, self.now) = (connection, now)
+        (self.connection, self.now, self.display) = (connection, now, display)
         send(.showScreen(passwordSaved: false))
         self.credential = credential
         typed = remember.map { ScreenSignInAnswer(credential: credential, remember: $0) }
@@ -150,7 +154,7 @@ final class ScreenConnectModel {
         let started = ContinuousClock.now
         let steps = OSAllocatedUnfairLock(initialState: [(ConnectionPhase, Duration)]())
         do {
-            let opened = try await connection.open(prompts) { phase in
+            let opened = try await connection.open(display, prompts) { phase in
                 steps.withLock { $0.append((phase, ContinuousClock.now - started)) }
                 Task { @MainActor [weak self] in self?.send(.step(ScreenStep(phase))) }
             }
@@ -161,8 +165,9 @@ final class ScreenConnectModel {
             }
             typed = nil
             // The old session (after a drop) stopped itself when it ended.
-            session = connection.makeSession(opened)
+            session = connection.makeSession(opened, display)
             session?.onEnded = { [weak self] in self?.dropped($0) }
+            session?.onDisplay = { [weak self] in self?.display = $0 }
             send(.connected)
             if leftAt != nil {
                 send(.background)

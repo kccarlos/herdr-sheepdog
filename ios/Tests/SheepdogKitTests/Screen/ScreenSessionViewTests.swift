@@ -119,8 +119,16 @@ final class ScreenSessionViewTests: XCTestCase {
 
     private final class Recorder: DisplayConfiguration, @unchecked Sendable {
         var calls: [[VirtualDisplayRequest]] = []
+        /// The Mac does not apply the change in time (the iPad rotation of 12-14).
+        var timesOut = false
+        /// Runs as each change reaches the Mac.
+        var onCall: (() -> Void)?
         var limits: DisplayConfigurationLimits { ScreenConnector.highPerformanceLimits }
-        func setVirtualDisplays(_ requests: [VirtualDisplayRequest]) async throws { calls.append(requests) }
+        func setVirtualDisplays(_ requests: [VirtualDisplayRequest]) async throws {
+            calls.append(requests)
+            onCall?()
+            if timesOut { throw ConnectionFailure.timedOut(phase: .preparingDisplays) }
+        }
         func selectPhysicalDisplays(_ selection: PhysicalDisplaySelection) async throws {}
     }
 
@@ -136,7 +144,12 @@ final class ScreenSessionViewTests: XCTestCase {
     private final class FakeSession: RemoteSession, SessionStatisticsSource, @unchecked Sendable {
         final class Sink: InputSink, @unchecked Sendable {
             var events: [InputEvent] = []
-            func send(_ event: InputEvent) { events.append(event) }
+            /// The Mac's side of an input event (a wake, here).
+            var onSend: ((InputEvent) -> Void)?
+            func send(_ event: InputEvent) {
+                events.append(event)
+                onSend?(event)
+            }
         }
         let display = RemoteDisplay(id: DisplayID(1), name: "Virtual", kind: .virtual,
                                     frameInDesktop: PixelRect(x: 0, y: 0, width: 780, height: 1526), scale: 1)
@@ -195,8 +208,9 @@ final class ScreenSessionViewTests: XCTestCase {
 
     private func model(_ session: FakeSession, _ request: VirtualDisplayRequest, _ recorder: Recorder) -> ScreenSessionModel {
         let clock = Clock()
-        return ScreenSessionModel(session: session, connectedWith: request, deviceScale: 3) { _ in
-            ScreenSizerDriver(configuration: recorder, deviceScale: 3, now: { clock.time }, sleep: { clock.time += $0 })
+        // The model's own wrapping (logging, waking a sleeping Mac) around the recorder.
+        return ScreenSessionModel(session: session, connectedWith: request, deviceScale: 3) { configuration in
+            ScreenSizerDriver(configuration: configuration, deviceScale: 3, now: { clock.time }, sleep: { clock.time += $0 })
         }
     }
 
@@ -239,6 +253,129 @@ final class ScreenSessionViewTests: XCTestCase {
         // Design finding 8: landscape 750x369 points gives 1220x600 at 2x.
         XCTAssertEqual(recorder.calls.map { $0.map(\.pointSize) }, [[PixelSize(width: 1220, height: 600)]])
         XCTAssertEqual(recorder.calls.first?.first?.scale, 2)
+        await model.stop()
+    }
+
+    /// A rotation the Mac does not apply ends this session as a recoverable
+    /// drop, so PR 10 reconnects once, quietly, at the display wanted.
+    func testADisplayChangeTheMacDoesNotApplyHandsOverToTheQuietReconnect() async throws {
+        let recorder = Recorder()
+        recorder.timesOut = true
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        var ended: [DisconnectReason] = []
+        var wanted: [VirtualDisplayRequest] = []
+        model.onEnded = { ended.append($0) }
+        model.onDisplay = { wanted.append($0) }
+        model.start()
+        model.layout(container: portrait, safeAreaInsets: portraitInsets, keyboardHeight: 0)
+        model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        XCTAssertEqual(wanted, recorder.calls.first)
+        XCTAssertEqual(ended.count, 1)
+        XCTAssertEqual(ended.first?.isRecoverable, true)
+        for _ in 0..<200 where !session.calls.contains("disconnect") { await Task.yield() }
+        XCTAssertEqual(session.calls.filter { $0 == "disconnect" }.count, 1)
+        XCTAssertEqual(recorder.calls.count, 1, "no retry on the old session")
+    }
+
+    private func isShift(_ event: InputEvent, _ phase: KeyEvent.Phase) -> Bool {
+        if case .key(let key) = event { key.key == .rightShift && key.phase == phase && key.characters == nil } else { false }
+    }
+
+    /// A Mac idle at its lock screen sleeps its displays after about 30 s
+    /// and then ignores display changes (12-14): a rotation wakes it first
+    /// with a Shift press, which types nothing, and asks once it is awake.
+    func testARotationWakesASleepingMacBeforeAskingForTheDisplay() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        var eventsAtCall: [Int] = []
+        var asleepAtCall: [Bool] = []
+        recorder.onCall = {
+            eventsAtCall.append(session.sink.events.count)
+            asleepAtCall.append(model.displaysAsleep)
+        }
+        // The Mac wakes a little after the Shift comes up, as a real one does.
+        session.sink.onSend = { [weak session, self] in
+            guard isShift($0, .up) else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(200))
+                session?.send(.notice(.remoteDisplaysAsleep(false)))
+            }
+        }
+        model.start()
+        session.send(.notice(.remoteDisplaysAsleep(true)))
+        for _ in 0..<200 where !model.displaysAsleep { await Task.yield() }
+        XCTAssertTrue(model.displaysAsleep, "the note shows while the displays sleep")
+        model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        XCTAssertEqual(recorder.calls.count, 1)
+        XCTAssertEqual(session.sink.events.count, 2, "one Shift press")
+        XCTAssertTrue(isShift(session.sink.events[0], .down) && isShift(session.sink.events[1], .up))
+        XCTAssertEqual(eventsAtCall, [2], "the wake reaches the Mac before the display change")
+        XCTAssertEqual(asleepAtCall, [false], "the change waited for the Mac to wake")
+        await model.stop()
+    }
+
+    /// A Mac that never says it woke still gets the change, after the 1 s limit.
+    func testAMacThatStaysAsleepGetsTheChangeAfterTheLimit() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        model.start()
+        session.send(.notice(.remoteDisplaysAsleep(true)))
+        for _ in 0..<200 where !model.displaysAsleep { await Task.yield() }
+        let before = ContinuousClock.now
+        model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        XCTAssertEqual(recorder.calls.count, 1)
+        XCTAssertGreaterThanOrEqual(ContinuousClock.now - before, .milliseconds(900), "waited for the wake")
+        XCTAssertLessThan(ContinuousClock.now - before, .seconds(3), "waited too long")
+        await model.stop()
+    }
+
+    /// An awake Mac gets the Shift too (its displays could fall asleep during
+    /// the change) but no wait.
+    func testAnAwakeMacGetsAShiftAndNoWaitBeforeADisplayChange() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        var eventsAtCall: [Int] = []
+        recorder.onCall = { eventsAtCall.append(session.sink.events.count) }
+        model.start()
+        let before = ContinuousClock.now
+        model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        XCTAssertEqual(recorder.calls.count, 1)
+        XCTAssertEqual(eventsAtCall, [2])
+        XCTAssertLessThan(ContinuousClock.now - before, .milliseconds(500), "waited for an awake Mac")
+        await model.stop()
+    }
+
+    /// The note's button: a Shift press, nothing typed.
+    func testTapToWakeSendsAShiftPress() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        model.start()
+        model.wakeDisplays()
+        XCTAssertEqual(session.sink.events.count, 2)
+        XCTAssertTrue(isShift(session.sink.events[0], .down) && isShift(session.sink.events[1], .up))
+        await model.stop()
+    }
+
+    func testAnAppliedDisplayIsWhatAReconnectAsksFor() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        var wanted: [VirtualDisplayRequest] = []
+        model.onDisplay = { wanted.append($0) }
+        model.start()
+        model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        XCTAssertEqual(wanted, recorder.calls.first)
+        XCTAssertNil(model.ended)
         await model.stop()
     }
 
@@ -286,6 +423,22 @@ final class ScreenSessionViewTests: XCTestCase {
         for _ in 0..<300 where session.sink.events.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(session.sink.events.isEmpty)
         await model.stop()
+    }
+
+    /// Board 6 note 4: closing the iPad window ends the session like Done. Done
+    /// stops it and then closes the window, which stops it again: one disconnect,
+    /// and no display change after it.
+    func testClosingTheWindowAfterDoneEndsTheSessionOnce() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        model.start()
+        await model.stop()
+        await model.stop()
+        XCTAssertEqual(session.calls.filter { $0 == "disconnect" }.count, 1)
+        model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        XCTAssertEqual(recorder.calls, [], "a closed window asks the Mac for nothing")
     }
 
     func testTheSessionEndingOnTheMacIsReported() async throws {

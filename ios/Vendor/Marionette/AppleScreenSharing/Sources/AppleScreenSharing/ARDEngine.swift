@@ -1,5 +1,7 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-14): status 5 and 6 (the Mac's displays asleep, awake) are passed on
+// as SessionNotice.remoteDisplaysAsleep when they change.
 
 import ARDProtocol
 import Foundation
@@ -349,7 +351,16 @@ actor ARDEngine {
             // identity when the account may only observe, 9 on an update request when it may control.
             core.setRemoteControlAllowed(status == .controlAllowed)
         case .displaysAsleep, .displaysAwake:
-            core.shared.withLock { $0.areRemoteDisplaysAsleep = status == .displaysAsleep }
+            let asleep = status == .displaysAsleep
+            let changed = core.shared.withLock { shared in
+                defer { shared.areRemoteDisplaysAsleep = asleep }
+                return shared.areRemoteDisplaysAsleep != asleep
+            }
+            if changed {
+                // The stall watch counts from the wake, not from the last picture before the sleep.
+                if !asleep { core.restartMediaWatch() }
+                core.events.send(.notice(.remoteDisplaysAsleep(asleep)))
+            }
         default:
             break
         }

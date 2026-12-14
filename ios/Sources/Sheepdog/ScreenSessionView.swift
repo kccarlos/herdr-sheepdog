@@ -30,7 +30,7 @@ struct ScreenSessionView: View {
             let insets = ScreenSizerDriver.PaneInsets(proxy.safeAreaInsets)
             // The touch surface (PR 7) carries the picture's VoiceOver label
             // and trait; the toolbar and handle sit above it and keep their touches.
-            ScreenDisplayHost(model: model, keyboardUp: $keyboardUp)
+            ScreenDisplayHost(model: model, keyboardUp: $keyboardUp, keyboardHeight: $keyboardHeight)
                 .opacity(model.ended == nil ? 1 : 0)   // no frozen picture once it ends
                 .accessibilityHidden(true)
                 .ignoresSafeArea()
@@ -54,15 +54,14 @@ struct ScreenSessionView: View {
             if keyboardHeight > 0 {
                 ScreenKeyBar(sender: model.keys) { showMoreKeys = true }
                     .padding(.bottom, max(0, keyboardHeight - safeBottom))
+                    // Placed by the measured height only, not lifted again by SwiftUI.
+                    .ignoresSafeArea(.keyboard)
             }
         }
+        // The whole page, not only the picture: an iPad window would otherwise
+        // shrink it to the keyboard's top and lift the key bar twice.
+        .ignoresSafeArea(.keyboard)
         .sheet(isPresented: $showMoreKeys) { ScreenMoreKeysSheet(sender: model.keys) }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
-            guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
-                  let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen else { return }
-            keyboardHeight = max(0, screen.bounds.maxY - frame.minY)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardHeight = 0 }
         .environment(\.colorScheme, .dark)   // always over black, whatever the phone's mode
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
@@ -73,6 +72,9 @@ struct ScreenSessionView: View {
             chrome.showDetails()
         }
         .onChange(of: voiceOver) { chrome.voiceOverRunning = voiceOver }
+        .onChange(of: model.displaysAsleep) {
+            if model.displaysAsleep { AccessibilityNotification.Announcement("\(macName)'s display is asleep").post() }
+        }
         .onChange(of: model.screenLocked) {
             lockedSeen = false
             if model.screenLocked { AccessibilityNotification.Announcement("\(macName) is locked").post() }
@@ -106,6 +108,7 @@ struct ScreenSessionView: View {
     private var cards: some View {
         VStack(alignment: .leading, spacing: 8) {
             if chrome.detailsShown { card(details).transition(.opacity) }
+            if model.displaysAsleep { card(asleepNotice) }
             if model.screenLocked && !lockedSeen { card(lockedNotice) }
             if reconnecting { card(reconnectNotice) }
         }
@@ -215,6 +218,17 @@ struct ScreenSessionView: View {
         .accessibilityIdentifier("screen.locked")
     }
 
+    /// The Mac's displays slept: no picture comes, and the session stays.
+    private var asleepNotice: some View {
+        Button { model.wakeDisplays() } label: {
+            Label("**\(macName)'s display is asleep.** Tap to wake it.", systemImage: "moon.zzz.fill")
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Wakes the Mac's display.")
+        .accessibilityIdentifier("screen.asleep")
+    }
+
     private var reconnectNotice: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label { Text("**Reconnecting…** The network dropped. The picture comes back by itself.") } icon: { ProgressView() }
@@ -246,6 +260,8 @@ private struct ScreenChipStyle: ButtonStyle {
 struct ScreenDisplayHost: UIViewRepresentable {
     let model: ScreenSessionModel
     @Binding var keyboardUp: Bool
+    /// How much of this view the keyboard covers, from its bottom edge.
+    @Binding var keyboardHeight: Double
 
     func makeUIView(context: Context) -> ScreenDisplayView {
         let view = ScreenDisplayView()
@@ -253,6 +269,7 @@ struct ScreenDisplayHost: UIViewRepresentable {
         view.layer.addSublayer(model.renderer.layer)
         view.metal = model.renderer.layer
         view.keys = model.keys
+        view.onKeyboard = { keyboardHeight = $0 }
         // An iPad window closing ends the session too.
         view.onSceneGone = { [model] in Task { await model.stop() } }
         return view
@@ -271,6 +288,8 @@ struct ScreenDisplayHost: UIViewRepresentable {
 final class ScreenDisplayView: UIView, UIKeyInput, UITextInputTraits {
     var metal: CALayer?
     var keys: ScreenKeySender?
+    var onKeyboard: ((Double) -> Void)?
+    private var reported = 0.0
     var onSceneGone: (() -> Void)?
     private var sceneObserver: (any NSObjectProtocol)?
     // Text goes to the Mac as typed: no corrections on the way.
@@ -292,6 +311,25 @@ final class ScreenDisplayView: UIView, UIKeyInput, UITextInputTraits {
         if isFirstResponder { reloadInputViews() }
     }
 
+    /// Follows the keyboard's top, so a layout pass runs whenever the keyboard moves.
+    private let keyboardEdge = UIView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        keyboardEdge.isUserInteractionEnabled = false
+        keyboardEdge.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(keyboardEdge)
+        NSLayoutConstraint.activate([
+            keyboardEdge.topAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
+            keyboardEdge.bottomAnchor.constraint(equalTo: bottomAnchor),
+            keyboardEdge.leadingAnchor.constraint(equalTo: leadingAnchor),
+            keyboardEdge.widthAnchor.constraint(equalToConstant: 0),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
         sceneObserver.map(NotificationCenter.default.removeObserver)
@@ -305,6 +343,15 @@ final class ScreenDisplayView: UIView, UIKeyInput, UITextInputTraits {
     override func layoutSubviews() {
         super.layoutSubviews()
         metal?.frame = bounds
+        // In this view's own space, so an iPad window that does not fill the
+        // screen measures it right. With no keyboard the guide is the safe area.
+        let covered = bounds.maxY - keyboardLayoutGuide.layoutFrame.minY
+        let height = covered > safeAreaInsets.bottom + 1 ? covered : 0
+        if height != reported {
+            reported = height
+            // Not inside a layout pass: SwiftUI state changes after it.
+            DispatchQueue.main.async { [weak self] in self?.onKeyboard?(height) }
+        }
     }
 
     override var canBecomeFirstResponder: Bool { true }

@@ -1,5 +1,7 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-14): SessionNotice.remoteDisplaysAsleep, so a front end knows the
+// Mac's displays slept (a sleeping Mac sends no picture and takes no display change until woken).
 
 /// How pixels travel from the remote machine.
 public enum SessionMode: String, Sendable, Hashable, Codable, CaseIterable {
@@ -39,6 +41,9 @@ public enum SessionNotice: Sendable, Hashable {
     case remoteScreenLocked(Bool)
     /// A secure text field has focus on the remote machine; pasting may be blocked.
     case remoteSecureInput(Bool)
+    /// The remote machine's displays went to sleep (true) or woke (false). Asleep, it sends no
+    /// picture and does not apply display changes; input such as a key press wakes it.
+    case remoteDisplaysAsleep(Bool)
     case bell
     case message(String)
 }
