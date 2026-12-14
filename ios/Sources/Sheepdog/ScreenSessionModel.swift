@@ -80,7 +80,8 @@ final class ScreenSessionModel {
         info = session.info
         sink = MarkingSink(inner: session.input, marks: marks)
         keys = ScreenKeySender(sink: sink)
-        touch = ScreenTouchInput(sink: session.input, marks: marks)
+        let marks = marks
+        touch = ScreenTouchInput(sink: session.input, inputSent: { marks.inputSent() })
         viewport = touch.context.viewport
         if let configuration = session.capabilities.displayConfiguration.value {
             let sizer = makeSizer?(configuration) ?? ScreenSizerDriver(configuration: configuration, deviceScale: deviceScale)

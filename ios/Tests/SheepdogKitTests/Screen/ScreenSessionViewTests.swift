@@ -127,11 +127,11 @@ final class ScreenSessionViewTests: XCTestCase {
                                     frameInDesktop: PixelRect(x: 0, y: 0, width: 780, height: 1526), scale: 1)
         let sink = Sink()
         private var continuations: [AsyncStream<RemoteDesktopCore.SessionEvent>.Continuation] = []
-        var info: SessionInfo {
-            SessionInfo(backendID: "fake", mode: .highPerformance, remoteName: "Mac", securityDescription: "SRP, AES-128",
+        var info: RemoteDesktopCore.SessionInfo {
+            RemoteDesktopCore.SessionInfo(backendID: "fake", mode: .highPerformance, remoteName: "Mac", securityDescription: "SRP, AES-128",
                         isTunnelled: false, isEncrypted: true, isServerAuthenticated: true)
         }
-        var state: SessionState { .connected }
+        var state: RemoteDesktopCore.SessionState { .connected }
         var layout: DesktopLayout { DesktopLayout(generation: 1, displays: [display]) }
         let configuration: any DisplayConfiguration
         init(configuration: any DisplayConfiguration) { self.configuration = configuration }
