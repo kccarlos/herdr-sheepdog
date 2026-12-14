@@ -7,7 +7,13 @@ import SwiftUI
 /// `KeyTranslator` makes them, shortcuts come from `ShortcutCatalog`. Every
 /// change returns the input events to send, so it is tested without a session.
 struct ScreenKeys {
-    struct BarKey: Identifiable {
+    enum BarItem: Equatable {
+        case key(BarKey), modifier(ModifierLatch.Modifier)
+        var label: String { "" }
+    }
+    static let barItems: [BarItem] = []
+
+    struct BarKey: Identifiable, Equatable {
         let key: KeyCode, label: String, accessibility: String
         var id: UInt16 { key.rawValue }
     }
@@ -103,7 +109,10 @@ final class ScreenKeySender {
     @ObservationIgnored private let sink: any InputSink
     @ObservationIgnored private let hold: (Duration) async -> Void
 
-    init(sink: any InputSink, hold: @escaping (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+    var isConnected: Bool { true }
+    func connectionChanged(connected: Bool) {}
+
+    init(sink: any InputSink, connected: Bool = true, hold: @escaping (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
         self.sink = sink
         self.hold = hold
     }
