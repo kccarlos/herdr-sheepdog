@@ -74,7 +74,7 @@ final class ScreenFailurePageTests: XCTestCase {
     func testTheGenericPageNamesTheCaseOnly() {
         let page = ScreenFailurePage(.timedOut(phase: .preparingDisplays))
         XCTAssertEqual(page?.detail, "timedOut(preparingDisplays)")
-        let secret = ScreenFailurePage(.protocolViolation(detail: "studio at 192.0.2.20"))
+        let secret = ScreenFailurePage(ConnectionFailure.protocolViolation(detail: "studio at 192.0.2.20"))
         XCTAssertEqual(secret?.detail, "protocolViolation")
         let mode = ScreenFailurePage(.modeUnavailable(mode: .highPerformance, reason: .notConfigured(detail: "192.0.2.20")))
         XCTAssertEqual(mode?.detail, "modeUnavailable(notConfigured)")
