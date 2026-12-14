@@ -1,0 +1,77 @@
+import XCTest
+
+/// Opt-in: the whole way to a real Mac's screen on a device (design PR 10):
+/// Settings, Show screen, the first-time page, sign in, the session, Done,
+/// back on Settings. Skipped unless TEST_RUNNER_SHEEPDOG_SCREEN_FLOW_HOST,
+/// _ACCOUNT and _PASSWORD are set; the password is read from the Mac's
+/// Keychain at run time, never stored. On a device with no passcode the
+/// Remember switch is off and dimmed (board 14 a), so nothing is saved.
+final class ScreenFullFlowUITests: XCTestCase {
+    func testSettingsShowScreenSignInSessionDone() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let host = environment["SHEEPDOG_SCREEN_FLOW_HOST"], !host.isEmpty,
+              let account = environment["SHEEPDOG_SCREEN_FLOW_ACCOUNT"], !account.isEmpty,
+              let password = environment["SHEEPDOG_SCREEN_FLOW_PASSWORD"], !password.isEmpty else {
+            throw XCTSkip("Set TEST_RUNNER_SHEEPDOG_SCREEN_FLOW_HOST, _ACCOUNT and _PASSWORD to run against a real Mac.")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        // A paired computer at the Mac's address; its daemon need not answer.
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Test Mac=\(host):7777"]
+        app.launch()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+        tapMenuItem(app, menu: "voice.menu", item: "voice.manageComputers")
+        XCTAssertTrue(app.buttons["settings.daemon"].waitForExistence(timeout: 10))
+        // The probe asks iOS for the local network the first time.
+        if springboard.buttons["Allow"].waitForExistence(timeout: 5) { springboard.buttons["Allow"].tap() }
+        let row = app.buttons["computer.showScreen"]
+        if !row.waitForExistence(timeout: 20) {
+            // The first probe may have been refused the network: open Settings again.
+            app.buttons["settings.done"].firstMatch.tap()
+            sleep(61)
+            tapMenuItem(app, menu: "voice.menu", item: "voice.manageComputers")
+        }
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "the probe found the Mac's Screen Sharing")
+        attach("settings with Show screen")
+        tapWhenTappable(row, "Show screen")
+
+        let next = app.buttons["Continue"]
+        XCTAssertTrue(next.waitForExistence(timeout: 10), "the first-time page")
+        attach("first time")
+        next.tap()
+
+        let name = app.textFields["Mac account name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        typeWhenFocused(name, account)
+        let secret = app.secureTextFields["Password"]
+        typeWhenFocused(secret, password)
+        let remember = app.switches.firstMatch
+        XCTAssertTrue(remember.exists)
+        XCTAssertFalse(remember.isEnabled, "no passcode on the test device: Remember is off and dimmed")
+        attach("sign in")
+        app.buttons["screen.connect"].tap()
+        if springboard.buttons["Allow"].waitForExistence(timeout: 3) { springboard.buttons["Allow"].tap() }
+
+        let badge = app.buttons["screen.badge"]
+        let handle = app.buttons["screen.handle"]
+        let connected = NSPredicate { _, _ in badge.exists || handle.exists }
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: connected, evaluatedWith: nil)], timeout: 90), .completed)
+        sleep(3)
+        if !badge.exists { handle.tap() }
+        XCTAssertTrue(badge.waitForExistence(timeout: 5))
+        XCTAssertTrue(badge.label.hasPrefix("High Performance"), badge.label)
+        attach("the Mac's screen")
+
+        app.buttons["screen.done"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "Done goes back to Settings")
+        attach("back on Settings")
+    }
+
+    private func attach(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+}
