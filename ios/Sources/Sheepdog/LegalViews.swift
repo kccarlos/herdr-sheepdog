@@ -28,6 +28,9 @@ struct LicenceEntry: Identifiable {
 
     static let all: [LicenceEntry] = [
         LicenceEntry(name: "SwiftTerm", url: URL(string: "https://github.com/migueldeicaza/SwiftTerm")!, resource: "SwiftTerm"),
+        LicenceEntry(name: "Marionette", url: URL(string: "https://github.com/TuringSoftware/Marionette")!, resource: "Marionette"),
+        LicenceEntry(name: "libsrtp", url: URL(string: "https://github.com/cisco/libsrtp")!, resource: "libsrtp"),
+        LicenceEntry(name: "BigInt", url: URL(string: "https://github.com/attaswift/BigInt")!, resource: "BigInt"),
         LicenceEntry(name: "sheepdog", url: SetupHelp.projectURL, resource: "Sheepdog"),
     ]
 
