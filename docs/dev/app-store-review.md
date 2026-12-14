@@ -90,7 +90,7 @@ fix column says what to change. "PR n" refers to the PR list in section 3.
 | 4.1(c): no other developer's product name in the app name or icon without approval | decided | "Herdr" is out of the name and subtitle. The icon has no herdr mark. | Chosen: the description says what the app works with ("in the herdr terminal"), a factual compatibility statement that 2.3.7 allows outside the name, subtitle and keywords. Keywords stay free of herdr and every other trademark. No permission is needed for that use; asking herdr's maintainers is an optional courtesy (keep any reply, per 5.2.2). |
 | 4.2: minimum functionality, more than a repackaged website | pass | A native SwiftUI app: two-way live voice, a Live Activity, a control widget, approval cards, a terminal renderer, iPad scenes, App Intents. | None. |
 | 4.2.3(i): works without installing another app | pass, with notes | The daemon is a computer program, not an iOS app, but real use needs it. The demo works on its own. | The reviewer notes state the requirement first and point to the demo and the video (risk 4). |
-| 4.2.7: remote desktop clients | pass | Not a screen mirror. The app shows text terminals of the user's own computer, and the user pairs from that computer. Connections are LAN or Tailscale. | None. If a reviewer cites 4.2.7(a) ("local and LAN-based"), answer that Tailscale is the user's own private network to their own computer. |
+| 4.2.7: remote desktop clients | pass, once Show screen (Mac) ships | The app is a remote-desktop client that connects only to the user's own paired computers. It shows their terminals and, with Show screen (Mac), their screen through the Mac's built-in Screen Sharing. The user pairs from that computer and enters that Mac's account once; nothing is mirrored from the phone, and the app connects to no other computer. Connections are LAN or Tailscale. The screen goes straight from the Mac to the phone, never to the daemon, the push relay or an AI service ([privacy.md](../privacy.md#the-iphone-app)). | Say it in the reviewer notes ([ios/docs/app-review-notes.md](../../ios/docs/app-review-notes.md)) when the feature ships: it is not in the build this audit covered. If a reviewer cites 4.2.7(a) ("local and LAN-based"), answer that Tailscale is the user's own private network to their own computer. |
 | 4.5.4: notifications are not required; no sensitive data in pushes; no marketing | pass | Permission is asked only when the daemon reports push as enabled, never in the demo (`ios/Sources/Sheepdog/PushNotifications.swift:133`; [launch-review.md](../../ios/docs/dev/launch-review.md) P0 4). The content is encrypted end to end, so the relay and APNs see ciphertext ([push.md](push.md)). The app has no marketing pushes. | None. |
 | Time-sensitive notifications are only for things that need action now | pass | `com.apple.developer.usernotifications.time-sensitive` (`ios/project.yml:120`) is used for "an agent needs your approval". | Mention it in the notes. |
 | 4.8: offer Sign in with Apple when third-party login is used | pass | The app has no login. | None. |
@@ -109,7 +109,7 @@ fix column says what to change. "PR n" refers to the PR list in section 3.
 | 5.1.2(i): App Tracking Transparency | pass | No tracking, no ads, no analytics SDK. | None. Set `NSPrivacyTracking` to false (PR 1). |
 | 5.1.2(i): system features (push and others) are not required to use the app | pass | Every permission is optional, and the demo works with all of them declined ([launch-review.md](../../ios/docs/dev/launch-review.md)). | None. |
 | 5.2.1, 5.2.2: third-party trademarks and services | pass | herdr is named in the description and in the app as the thing the app works with, not in the name. The app uses SwiftTerm (MIT, `ios/project.yml:23-26`). | The SwiftTerm licence notice is in About (#422). |
-| App Store Connect: content rights declaration | CEO | `contentRightsDeclaration: null` (read with `asc`). | Recommended answer: "No, it does not contain, show, or access third-party content". The app shows only the user's own terminals and the answers of the user's own AI accounts. |
+| App Store Connect: content rights declaration | CEO | `contentRightsDeclaration: null` (read with `asc`). | Recommended answer: "No, it does not contain, show, or access third-party content". The app shows only the user's own terminals and computers (Show screen) and the answers of the user's own AI accounts. |
 
 ### Technical requirements
 
@@ -208,6 +208,7 @@ than it takes to serve the request in real time. That is not the case here:
   off (`relay/wrangler.toml`: `[observability] enabled = false`). The IP address is used only
   as a rate-limit key (`relay/src/index.ts:73`). Data that is sent with a request and not
   retained does not have to be declared.
+- **Show screen (Mac)** sends the Mac's screen and the touches and keys you type straight between the phone and that Mac. The developer never receives them. The Mac account's name and password stay in the phone's Keychain.
 - **No analytics, no crash reporting SDK, no ads, no tracking.**
 
 **CEO decision (2026-10-26): "Data Not Collected".** The conservative alternative would
@@ -241,7 +242,7 @@ of them are answered with the lowest value.
 |---|---|---|
 | In-app controls | Parental controls | No |
 | | Age assurance | No |
-| Capabilities | Unrestricted web access | No. The app has no browser or web view. The shell is a terminal on the user's own computer, as in SSH clients rated 4+. |
+| Capabilities | Unrestricted web access | No. The app has no browser or web view. The shell is a terminal on the user's own computer, as in SSH clients rated 4+. Show screen (Mac) is a remote-desktop view of the user's own Mac, as in other remote-desktop clients, not a browser. |
 | | User-generated content (shared with other users) | No. Nothing a user makes is shown to other users. |
 | | Social media; social media restricted to 13 and over | No; No |
 | | Messaging and chat (between users) | No. The voice and the agents are the user's own tools, not other people. |
