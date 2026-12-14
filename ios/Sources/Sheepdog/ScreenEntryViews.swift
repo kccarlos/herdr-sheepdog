@@ -51,13 +51,13 @@ struct ScreenRows: View {
     var body: some View {
         if !model.isDemo, let computer = model.settings.computers.computer(id), ScreenEntry.showsRow(computer) {
             Button { showScreen(computer.displayName) } label: {
-                HStack {
-                    Label {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Show screen").foregroundStyle(Theme.ink)
-                            Text("See and control this Mac").font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                    } icon: { Image(systemName: "display").foregroundStyle(Theme.primaryText) }
+                // The icon sits on the title's line at every text size.
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Image(systemName: "display").foregroundStyle(Theme.primaryText).frame(minWidth: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Show screen").foregroundStyle(Theme.ink)
+                        Text("See and control this Mac").font(.footnote).foregroundStyle(Theme.muted)
+                    }
                     Spacer()
                     Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron)
                 }
@@ -129,17 +129,17 @@ struct ScreenFirstTimeView: View {
                     step(2, "Sheepdog uses **High Performance**: a Mac with Apple silicon on macOS 14 or later, reached on Wi-Fi or a direct Tailscale path.")
                 }
                 .padding()
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 Text("Continue asks for the Mac account, then connects to \(host). If High Performance can't start, it says why.")
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
         }
-        .background(Theme.surface)
+        .background(Color(.systemGroupedBackground))
         .safeAreaInset(edge: .bottom) {
             NavigationLink("Continue", value: SettingsPage.screen(id, .signIn))
-                .buttonStyle(PillButtonStyle(prominent: true)).padding().background(Theme.surface)
+                .buttonStyle(PillButtonStyle(prominent: true)).padding().background(Color(.systemGroupedBackground))
         }
         .navigationTitle("Show screen")
         .onAppear { ScreenEntryShared.intro.markSeen(id) }
@@ -178,7 +178,7 @@ struct ScreenSignInView: View {
                 Text("Sign in to \(name)").font(.title2.bold()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                 Text("Use the account name and password you sign in to the Mac with.").foregroundStyle(Theme.muted)
             }
-            .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
             Section {
                 field("Mac account name") {
                     TextField("Mac account name", text: $form.account, prompt: Text(""))
@@ -204,7 +204,7 @@ struct ScreenSignInView: View {
                 case .notSaved(let message): error = message
                 }
             }
-            .buttonStyle(PillButtonStyle(prominent: true)).disabled(!form.canConnect).padding()
+            .buttonStyle(PillButtonStyle(prominent: true)).disabled(!form.canConnect).padding().background(Color(.systemGroupedBackground))
             .accessibilityIdentifier("screen.connect")
         }
         .navigationTitle("Sign in")
