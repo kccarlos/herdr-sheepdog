@@ -234,7 +234,10 @@ app shows your Mac's screen through the Mac's built-in Screen Sharing and sends
 your touches and keys back. The screen and your input go only between your phone
 and your Mac, over your Wi-Fi or Tailscale. Screen content never goes to an AI
 service, and never to the daemon or the push relay. The app does not record or
-store it, and shares no sound or clipboard. To know whether to offer the
+store it, and shares no sound or clipboard. When you leave the app, it covers
+the screen first, so the app switcher's picture never shows your Mac. Keys you
+type to the Mac go through your keyboard app; while the Mac is locked the app
+asks iOS for secure entry, which allows only Apple's own keyboard. To know whether to offer the
 feature, the app checks port 5900 of your own computer in the background (at
 most once a minute) and reads only the version the Mac announces; it sends
 nothing and keeps only the answer, on the phone. The Mac account's name and
@@ -242,7 +245,7 @@ password you enter are kept, if you choose Remember, in the iOS Keychain on this
 phone only (never synced), readable only after Face ID or your passcode. Face ID
 runs on the phone; the app never receives your face data. They are never sent to
 the daemon, the push relay, an AI service or any log, only to your Mac to sign
-in. Forget password deletes them.
+in. Forget password, or removing the computer, deletes them.
 
 **Files.** Set `web.files = false` to disable the Files browser; Changes remains available.
 A paired phone can read the files in an agent's or a space's

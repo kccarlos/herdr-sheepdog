@@ -2,9 +2,7 @@
 
 The Apple Screen Sharing client from [Marionette](https://github.com/TuringSoftware/Marionette)
 (Turing Software, LLC), copied here so the app can show and control the paired Mac's screen
-through the Screen Sharing server built into macOS. The app shows no screen with it yet: it only
-imports `RemoteDesktopRender` for the screen measurement's present hook, and otherwise this copy
-checks that the packages build inside the Sheepdog project.
+through the Screen Sharing server built into macOS ("Show screen" on a Mac's computer page).
 
 ## Where it comes from
 

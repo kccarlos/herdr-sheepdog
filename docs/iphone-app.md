@@ -564,8 +564,8 @@ and password (the ones you sign in to the Mac with).
   Apple's secure sign-in, which also proves the Mac is the one you meant; a Mac
   that offers no such sign-in is refused, with no "connect anyway".
 
-If someone is signed in at the Mac, you choose to sign in as yourself or to ask
-to share their screen, and the app waits for their answer.
+If someone else is signed in at the Mac, the app signs you in as yourself. It
+does not yet ask to share their screen.
 
 ### In a session
 
@@ -603,7 +603,11 @@ paste) and the fn key: fn with the arrows gives Home, End, Page Up and Page
 Down. A hardware keyboard types too.
 
 If the Mac's screen is locked, a notice says so: tap the password field on the
-Mac's screen and type its password with the keyboard.
+Mac's screen and type its password with the keyboard. While the Mac is locked,
+the keyboard is secure entry: iOS offers only its own keyboard, with no
+dictation and no suggestions. At other times keys go through the keyboard you
+use, and a third-party keyboard with Full Access can see them, so type passwords
+on the iPhone's own keyboard.
 
 When you leave the app, the session pauses. Back within 60 seconds, it carries on.
 After that, or if the connection dropped meanwhile, it reconnects once, behind
