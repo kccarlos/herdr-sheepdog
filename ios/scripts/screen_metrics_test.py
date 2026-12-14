@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -90,6 +91,25 @@ class TableTest(unittest.TestCase):
             check=True, capture_output=True, text=True,
         ).stdout
         self.assertIn("| Sheepdog | 46.7 |", out)
+
+    def test_command_line_merges_one_export_per_table(self):
+        # xctrace exports only the first table of a multi-table XPath, so
+        # measure-screen.sh writes one file per table.
+        with open(FIXTURE) as f:
+            body = f.read()
+        head, _, rest = body.partition("<node ")
+        nodes = ["<node " + n.split("</trace-query-result>")[0] for n in rest.split("<node ")]
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for i, node in enumerate(nodes):
+                paths.append(os.path.join(tmp, "%d.xml" % i))
+                with open(paths[-1], "w") as f:
+                    f.write(head + node + "</trace-query-result>\n")
+            out = subprocess.run(
+                [sys.executable, "-I", os.path.join(HERE, "screen_metrics.py"), "Sheepdog:DemoApp=" + ",".join(paths)],
+                check=True, capture_output=True, text=True,
+            ).stdout
+        self.assertIn("| Sheepdog | 46.7 | 16.7 | 50.0 | 222.2 | 60.0 | 80.0 | 10.0 | 12.0 |", out)
 
 
 class SignpostNamesTest(unittest.TestCase):

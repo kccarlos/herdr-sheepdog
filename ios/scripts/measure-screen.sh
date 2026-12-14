@@ -35,7 +35,6 @@ done
 
 mkdir -p "$out"
 trace="$out/$label.trace"
-export_xml="$out/$label.xml"
 started="sheepdog.measure-screen.$$"
 [[ ! -e "$trace" ]] || { echo "$trace exists; pick another --out or --label" >&2; exit 1; }
 
@@ -60,7 +59,13 @@ cue "DRAG a window around the Mac's screen" 10
 cue "PLAY the video, hands off" 10
 wait "$recorder"
 
-xpath='/trace-toc/run[@number="1"]/data/table[@schema="displayed-surfaces-interval" or @schema="hitches" or @schema="OSSignpostIntervals"]'
-xcrun xctrace export --input "$trace" --xpath "$xpath" --output "$export_xml"
-python3 -I "$here/screen_metrics.py" "$label:$process=$export_xml"
-echo "Trace: $trace (do not commit it). Export: $export_xml"
+# One export per table: xctrace exports only the first table an XPath matches.
+exports=""
+for schema in displayed-surfaces-interval hitches OSSignpostIntervals; do
+  # A template without this table (Metal System Trace has no hitches) is a gap, not an error.
+  xcrun xctrace export --input "$trace" --output "$out/$label-$schema.xml" \
+    --xpath "/trace-toc/run[@number=\"1\"]/data/table[@schema=\"$schema\"]" || continue
+  exports="${exports:+$exports,}$out/$label-$schema.xml"
+done
+python3 -I "$here/screen_metrics.py" "$label:$process=$exports"
+echo "Trace: $trace (do not commit it). Table argument: $label:$process=$exports"

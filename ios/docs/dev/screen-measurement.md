@@ -107,9 +107,7 @@ ios/scripts/measure-screen.sh record --device <UDID> --label Sheepdog \
   --process Sheepdog --out ~/screen-runs/<date>
 ios/scripts/measure-screen.sh record --device <UDID> --label Marionette \
   --process <Marionette process name> --out ~/screen-runs/<date>
-ios/scripts/measure-screen.sh table \
-  Sheepdog:Sheepdog=~/screen-runs/<date>/Sheepdog.xml \
-  Marionette:<Marionette process name>=~/screen-runs/<date>/Marionette.xml
+ios/scripts/measure-screen.sh table '<Sheepdog table argument>' '<Marionette table argument>'
 ```
 
 Each `record` does the following:
@@ -117,8 +115,12 @@ Each `record` does the following:
 1. It runs `xctrace record` with the **Animation Hitches** template plus the
    `os_signpost` instrument, `--all-processes`.
 2. It exports the `displayed-surfaces-interval`, `hitches` and
-   `OSSignpostIntervals` tables to `<label>.xml` with one XPath.
-3. It prints that app's row.
+   `OSSignpostIntervals` tables to `<label>-<table>.xml`, one file per
+   table, because `xctrace export` writes only the first table an XPath
+   matches. A table the template lacks is skipped.
+3. It prints that app's row and its table argument
+   (`LABEL:PROCESS=file,file,file`), which the `table` command takes to put
+   both apps in one table.
 
 Saving and exporting take minutes; a 3 s all-process recording took about
 5 minutes end to end on a Mac.

@@ -6,7 +6,8 @@ that ios/scripts/measure-screen.sh exports, and prints one Markdown table row
 per app: fps, p50/p95 frame time, hitch ratio and the app's own signpost
 latencies. Recipe: ios/docs/dev/screen-measurement.md.
 
-Usage: screen_metrics.py LABEL:PROCESS=EXPORT.xml [LABEL:PROCESS=EXPORT.xml ...]
+Usage: screen_metrics.py LABEL:PROCESS=EXPORT.xml[,EXPORT.xml...] [...]
+(one file per table: xctrace exports only the first table an XPath matches)
 """
 import math
 import re
@@ -110,9 +111,12 @@ def main(argv):
         sys.exit(__doc__)
     results = []
     for arg in argv:
-        spec, _, path = arg.partition("=")
+        spec, _, paths = arg.partition("=")
         label, _, process = spec.partition(":")
-        results.append((label, metrics(load(path), process or label)))
+        tables = {}
+        for path in paths.split(","):
+            tables.update(load(path))
+        results.append((label, metrics(tables, process or label)))
     sys.stdout.write(table(results))
 
 
