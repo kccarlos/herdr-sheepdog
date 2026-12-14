@@ -158,6 +158,93 @@ class PresentedTimeTest(unittest.TestCase):
         self.assertEqual((m["touch_capped"], m["touch_dropped"], m["decode_capped"], m["decode_dropped"]), (0, 0, 0, 0))
 
 
+def _row(**cells):
+    """A table row as load() returns it: column -> Cell (text, fmt)."""
+    return {k: (v if isinstance(v, sm.Cell) or v is None else sm.Cell(str(v), None)) for k, v in cells.items()}
+
+
+def _scene(phase, start_ms, end_ms):
+    """An XCTest activity interval as the runner records it (no process cell)."""
+    return _row(start=int(start_ms * 1e6), duration=int((end_ms - start_ms) * 1e6), subsystem="com.apple.dt.XCTest",
+                name="XCTestCaseActivity", process=None,
+                **{"start-message": "SCENE phase " + phase, "end-message": None})
+
+
+def _frame(start_ms, ms):
+    return _row(start=int(start_ms * 1e6), duration=int(ms * 1e6), **{"display-name": sm.Cell("1", "Display 1")})
+
+
+class PhasesTest(unittest.TestCase):
+    """The scene's phases are ScreenSceneUITests' XCTest activities, which
+    XCTest records as signposts, so one recording gives a row per phase."""
+
+    def setUp(self):
+        self.tables = {
+            "OSSignpostIntervals": [
+                _scene("scroll", 1000, 2000), _scene("drag", 2000, 2500), _scene("video", 3000, 4000),
+                _row(start=int(500e6), duration=int(1e6), subsystem="com.apple.dt.XCTest", name="XCTestCaseActivity",
+                     process=None, **{"start-message": "SCENE ready", "end-message": None}),
+                _row(start=int(1100e6), duration=int(30e6), subsystem=sm.SUBSYSTEM, name=sm.TOUCH,
+                     process=sm.Cell("1", "Sheepdog (5)"), **{"end-message": None}),
+                _row(start=int(3100e6), duration=int(90e6), subsystem=sm.SUBSYSTEM, name=sm.TOUCH,
+                     process=sm.Cell("1", "Sheepdog (5)"), **{"end-message": None}),
+            ],
+            # 60 fps in the scroll second, 30 fps in the video second, one stray frame between.
+            "displayed-surfaces-interval": [_frame(1000 + i * 1000 / 60, 1000 / 60) for i in range(60)]
+            + [_frame(2700, 100)] + [_frame(3000 + i * 1000 / 30, 1000 / 30) for i in range(30)],
+            "hitches": [_row(start=int(1500e6), duration=int(50e6), process=sm.Cell("1", "Sheepdog (5)"))],
+        }
+
+    def test_phases_come_from_the_scene_activities_in_order(self):
+        self.assertEqual(sm.phases(self.tables), [
+            ("scroll", (int(1000e6), int(2000e6))), ("drag", (int(2000e6), int(2500e6))),
+            ("video", (int(3000e6), int(4000e6))),
+        ])
+
+    def test_an_activity_recorded_twice_is_one_phase(self):
+        # Device recordings hold each XCTest activity twice, at the same times.
+        self.tables["OSSignpostIntervals"].append(_scene("drag", 2000, 2500))
+        self.assertEqual([p for p, _ in sm.phases(self.tables)], ["scroll", "drag", "video"])
+
+    def test_a_window_counts_only_what_starts_inside_it_over_its_length(self):
+        m = sm.metrics(self.tables, "Sheepdog", window=(int(1000e6), int(2000e6)))
+        self.assertEqual(m["frames"], 60)
+        self.assertAlmostEqual(m["fps"], 60.0, places=6)
+        self.assertAlmostEqual(m["frame_p50_ms"], 1000 / 60, places=3)
+        self.assertAlmostEqual(m["hitch_ms_per_s"], 50.0, places=6)
+        self.assertEqual(m["touch_p50_ms"], 30.0)
+
+    def test_a_phase_without_frames_reports_zero_fps(self):
+        m = sm.metrics(self.tables, "Sheepdog", window=(int(2000e6), int(2500e6)))
+        self.assertEqual(m["frames"], 0)
+        self.assertEqual(m["fps"], 0.0)
+        self.assertIsNone(m["frame_p50_ms"])
+
+    def test_the_video_window_reads_its_own_rate(self):
+        m = sm.metrics(self.tables, "Sheepdog", window=(int(3000e6), int(4000e6)))
+        self.assertAlmostEqual(m["fps"], 30.0, places=6)
+        self.assertEqual(m["hitch_ms_per_s"], 0.0)
+        self.assertEqual(m["touch_p50_ms"], 90.0)
+
+    def test_the_command_line_prints_a_row_per_phase(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "x.xml")
+            with open(SIGNPOSTS) as f:
+                body = f.read()
+            with open(path, "w") as f:
+                f.write(body)
+            out = subprocess.run(
+                [sys.executable, "-I", os.path.join(HERE, "screen_metrics.py"), "--phases", "Sheepdog:DemoApp=" + path],
+                check=True, capture_output=True, text=True,
+            ).stdout
+        # The signposts fixture has no scene phases: one whole-trace row.
+        self.assertIn("| Sheepdog | n/a |", out)
+
+    def test_rows_are_labelled_with_the_phase(self):
+        rows = sm.phase_rows("Sheepdog", self.tables, "Sheepdog")
+        self.assertEqual([label for label, _ in rows], ["Sheepdog scroll", "Sheepdog drag", "Sheepdog video"])
+
+
 class SignpostNamesTest(unittest.TestCase):
     def test_parser_and_app_agree_on_the_signpost_names(self):
         with open(SIGNPOSTS_SWIFT) as f:
