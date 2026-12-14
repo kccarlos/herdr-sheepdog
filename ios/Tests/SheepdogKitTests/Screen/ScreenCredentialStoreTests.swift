@@ -22,7 +22,7 @@ final class ScreenCredentialStoreTests: XCTestCase {
         XCTAssertEqual(store.save(pair, for: mac), .saved)
         XCTAssertEqual(keychain.lastProtection, kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
         XCTAssertEqual(keychain.lastFlags, .userPresence)
-        XCTAssertNil(keychain.lastAdd?[kSecAttrSynchronizable as String], "never synced")
+        XCTAssertEqual(keychain.lastAdd?[kSecAttrSynchronizable as String] as? Bool, false, "never synced")
         XCTAssertEqual(keychain.lastAdd?[kSecAttrAccount as String] as? String, mac)
 
         let read = await store.credential(for: mac, reason: reason)
@@ -57,6 +57,56 @@ final class ScreenCredentialStoreTests: XCTestCase {
         keychain.nextCopyStatus = errSecAuthFailed
         let read = await store.credential(for: mac, reason: reason)
         XCTAssertEqual(read, .noPasscode)
+    }
+
+    /// -25293 with a passcode set is a real failure, not "set a passcode".
+    func testAuthFailureWithAPasscodeFails() async {
+        let keychain = FakeKeychain()
+        let store = store(keychain)
+        _ = store.save(pair, for: mac)
+        keychain.nextCopyStatus = errSecAuthFailed
+        let read = await store.credential(for: mac, reason: reason)
+        XCTAssertEqual(read, .failed(errSecAuthFailed))
+    }
+
+    /// The Keychain call blocks while Face ID shows: never on the main thread.
+    @MainActor
+    func testReadRunsOffTheMainThread() async {
+        let keychain = FakeKeychain()
+        let store = store(keychain)
+        _ = store.save(pair, for: mac)
+        let read = await store.credential(for: mac, reason: reason)
+        XCTAssertEqual(read, .found(pair))
+        XCTAssertEqual(keychain.copyOnMainThread, false)
+    }
+
+    /// A failed save keeps the password saved before it.
+    func testFailedSaveKeepsTheOldPassword() async {
+        let keychain = FakeKeychain()
+        let store = store(keychain)
+        _ = store.save(pair, for: mac)
+        keychain.nextAddStatus = errSecMissingEntitlement
+        let second = ScreenCredential(account: "studio", password: "pw-\(UUID().uuidString)")
+        XCTAssertEqual(store.save(second, for: mac), .failed(errSecMissingEntitlement))
+        let read = await store.credential(for: mac, reason: reason)
+        XCTAssertEqual(read, .found(pair))
+    }
+
+    /// If the final add fails after the old item is gone, the new password is
+    /// still found (in its pending slot), and Forget removes it too.
+    func testSaveInterruptedAfterTheDeleteStillFindsTheNewPassword() async {
+        let keychain = FakeKeychain()
+        let store = store(keychain)
+        _ = store.save(pair, for: mac)
+        let second = ScreenCredential(account: "studio", password: "pw-\(UUID().uuidString)")
+        keychain.failAddCall = (keychain.addCalls + 2, errSecMissingEntitlement)
+        XCTAssertEqual(store.save(second, for: mac), .saved)
+        let read = await store.credential(for: mac, reason: reason)
+        XCTAssertEqual(read, .found(second))
+        XCTAssertTrue(store.hasCredential(for: mac))
+        XCTAssertTrue(store.forget(computerID: mac))
+        XCTAssertFalse(store.hasCredential(for: mac))
+        XCTAssertTrue(keychain.items.isEmpty)
     }
 
     func testNoReadWithoutAReason() async {
@@ -174,6 +224,10 @@ final class FakeKeychain: KeychainCalls {
     var items: [String: Data] = [:]
     var passcodeSet = true
     var nextAddStatus: OSStatus?
+    /// (call number, status): fail that one add call.
+    var failAddCall: (Int, OSStatus)?
+    private(set) var addCalls = 0
+    private(set) var copyOnMainThread: Bool?
     var nextCopyStatus: OSStatus?
     var nextDeleteStatus: OSStatus?
     private(set) var lastAdd: [String: Any]?
@@ -183,7 +237,9 @@ final class FakeKeychain: KeychainCalls {
     var copies = 0
 
     func add(_ attributes: [String: Any], protection: CFString, flags: SecAccessControlCreateFlags) -> OSStatus {
+        addCalls += 1
         if let status = take(&nextAddStatus) { return status }
+        if let fail = failAddCall, fail.0 == addCalls { return fail.1 }
         lastAdd = attributes
         lastProtection = protection as String
         lastFlags = flags
@@ -196,6 +252,7 @@ final class FakeKeychain: KeychainCalls {
 
     func copy(_ query: [String: Any]) -> (OSStatus, Data?) {
         copies += 1
+        copyOnMainThread = Thread.isMainThread
         lastCopy = query
         if let status = take(&nextCopyStatus) { return (status, nil) }
         guard let account = query[kSecAttrAccount as String] as? String, let data = items[account] else {

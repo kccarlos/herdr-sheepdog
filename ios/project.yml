@@ -104,6 +104,7 @@ targets:
       - path: Sources/SheepdogKit
         excludes:
           - SwiftTermSurface.swift
+          - Screen
       - path: Sources/SheepdogPush/PushE2E.swift
     settings:
       base:
@@ -445,6 +446,7 @@ targets:
           - TerminalThroughputTests.swift
           - TerminalWidthTests.swift
           - TerminalFixtures.swift
+          - Screen
           - AudioRoutePortTests.swift
           - VoiceEngineTests.swift
           - AppTransportSecurityTests.swift

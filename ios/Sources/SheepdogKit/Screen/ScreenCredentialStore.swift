@@ -103,10 +103,12 @@ public final class KeychainScreenCredentialStore: ScreenCredentialStore {
     public func hasCredential(for computerID: String) -> Bool {
         let context = LAContext()
         context.interactionNotAllowed = true
-        var query = baseQuery(computerID)
-        query[kSecUseAuthenticationContext as String] = context
-        let status = keychain.copy(query).0
-        return status == errSecSuccess || status == errSecInteractionNotAllowed
+        return slots(computerID).contains { slot in
+            var query = baseQuery(slot)
+            query[kSecUseAuthenticationContext as String] = context
+            let status = keychain.copy(query).0
+            return status == errSecSuccess || status == errSecInteractionNotAllowed
+        }
     }
 
     public func credential(for computerID: String, reason: String) async -> ScreenCredentialRead {
@@ -122,47 +124,62 @@ public final class KeychainScreenCredentialStore: ScreenCredentialStore {
     private func read(_ computerID: String, reason: String) -> ScreenCredentialRead {
         let context = LAContext()
         context.localizedReason = reason
-        var query = baseQuery(computerID)
-        query[kSecUseAuthenticationContext as String] = context
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        let (status, data) = keychain.copy(query)
-        switch status {
-        case errSecSuccess:
-            guard let data, let pair = try? JSONDecoder().decode(ScreenCredential.self, from: data) else {
-                return .failed(errSecDecode)
+        for slot in slots(computerID) {
+            var query = baseQuery(slot)
+            query[kSecUseAuthenticationContext as String] = context
+            query[kSecReturnData as String] = true
+            query[kSecMatchLimit as String] = kSecMatchLimitOne
+            let (status, data) = keychain.copy(query)
+            switch status {
+            case errSecSuccess:
+                guard let data, let pair = try? JSONDecoder().decode(ScreenCredential.self, from: data) else {
+                    return .failed(errSecDecode)
+                }
+                return .found(pair)
+            case errSecItemNotFound: continue
+            case errSecUserCanceled: return .cancelled
+            case errSecAuthFailed where !keychain.isPasscodeSet(): return .noPasscode
+            default: return .failed(status)
             }
-            return .found(pair)
-        case errSecItemNotFound: return .none
-        case errSecUserCanceled: return .cancelled
-        case errSecAuthFailed where !keychain.isPasscodeSet(): return .noPasscode
-        default: return .failed(status)
         }
+        return .none
     }
 
+    /// Adds the new item in a pending slot first, so a failed save keeps the
+    /// old password; then replaces the main slot (updating a Face ID item
+    /// would show Face ID). Reads fall back to the pending slot.
     public func save(_ credential: ScreenCredential, for computerID: String) -> ScreenCredentialSave {
         guard !credential.password.isEmpty, !credential.account.trimmingCharacters(in: .whitespaces).isEmpty,
               let data = try? JSONEncoder().encode(credential) else { return .failed(errSecParam) }
         guard keychain.isPasscodeSet() else { return .noPasscode }
-        // Delete and add: updating a Face ID item would show Face ID.
-        _ = keychain.delete(baseQuery(computerID))
-        var attributes = baseQuery(computerID)
-        attributes[kSecValueData as String] = data
-        let status = keychain.add(attributes, protection: kSecAttrAccessibleWhenUnlockedThisDeviceOnly, flags: .userPresence)
-        return status == errSecSuccess ? .saved : .failed(status)
+        let (main, pending) = (computerID, slots(computerID)[1])
+        _ = keychain.delete(baseQuery(pending))
+        let staged = add(data, slot: pending)
+        guard staged == errSecSuccess else { return .failed(staged) }
+        _ = keychain.delete(baseQuery(main))
+        if add(data, slot: main) == errSecSuccess { _ = keychain.delete(baseQuery(pending)) }
+        return .saved
     }
 
     @discardableResult
     public func forget(computerID: String) -> Bool {
-        let status = keychain.delete(baseQuery(computerID))
-        return status == errSecSuccess || status == errSecItemNotFound
+        slots(computerID).map { keychain.delete(baseQuery($0)) }.allSatisfy { $0 == errSecSuccess || $0 == errSecItemNotFound }
     }
 
-    private func baseQuery(_ computerID: String) -> [String: Any] {
+    private func add(_ data: Data, slot: String) -> OSStatus {
+        var attributes = baseQuery(slot)
+        attributes[kSecValueData as String] = data
+        return keychain.add(attributes, protection: kSecAttrAccessibleWhenUnlockedThisDeviceOnly, flags: .userPresence)
+    }
+
+    private func slots(_ computerID: String) -> [String] { [computerID, computerID + ".pending"] }
+
+    private func baseQuery(_ account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: computerID,
+            kSecAttrAccount as String: account,
+            kSecAttrSynchronizable as String: false,
         ]
     }
 }
