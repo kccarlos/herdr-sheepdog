@@ -44,7 +44,8 @@ struct ScreenConnectView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Group {
+        // One view for every page, so `onDisappear` comes when the page goes, not when it changes.
+        ZStack {
             if let model {
                 page(model)
             } else {
@@ -57,6 +58,8 @@ struct ScreenConnectView: View {
         .screenPrivacyCover(name: open.name)
         .onChange(of: scenePhase) { if scenePhase != .inactive { model?.scene(active: scenePhase == .active) } }
         .onChange(of: model?.state) { if case .idle = model?.state { onClose() } }
+        // Also when the page goes without Done (a pairing link, a second offer).
+        .onDisappear { model?.press(.done) }
     }
 
     @ViewBuilder private func page(_ model: ScreenConnectModel) -> some View {
