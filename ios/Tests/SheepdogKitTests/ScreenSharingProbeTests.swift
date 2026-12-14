@@ -64,6 +64,18 @@ final class ScreenSharingProbeTests: XCTestCase {
         XCTAssertEqual(result, .notAMac)
     }
 
+    /// Opt-in, against a real Mac: set SHEEPDOG_SCREEN_PROBE_HOST (as
+    /// TEST_RUNNER_SHEEPDOG_SCREEN_PROBE_HOST for xcodebuild) to its LAN or
+    /// Tailscale address. Skipped otherwise, and in CI. The host is never
+    /// printed.
+    func testARealMacAnswersWhenAsked() async throws {
+        guard let host = ProcessInfo.processInfo.environment["SHEEPDOG_SCREEN_PROBE_HOST"], !host.isEmpty else {
+            throw XCTSkip("set SHEEPDOG_SCREEN_PROBE_HOST to probe a real Mac")
+        }
+        let result = await ScreenSharingProbe().check(host: host)
+        XCTAssertEqual(result, .available, "a real Mac with Screen Sharing on answered \(result)")
+    }
+
     func testTransportFailuresMapToWhatTheUserCanFix() {
         XCTAssertEqual(ScreenSharingProbe.result(for: TransportError.localNetworkDenied), .localNetworkDenied)
         XCTAssertEqual(ScreenSharingProbe.result(for: TransportError.timedOut), .unreachable)
