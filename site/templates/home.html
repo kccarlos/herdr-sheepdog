@@ -7,7 +7,7 @@
 <div class="ctas" data-herocta><a class="btn p" href="#install">{{cta_install}}</a><a class="btn g" href="{{root}}static/media/hero-captioned-1280.mp4" data-film><svg width="12" height="12" aria-hidden="true"><use href="#i-play"/></svg>{{cta_film}}</a></div>
 <p class="req xs">{{hero_req}}</p>
 <dl class="spec">
-<div><dt>{{spec_works}}</dt><dd>Claude Code · Codex · Antigravity CLI</dd></div>
+<div><dt>{{spec_works}}</dt><dd>Claude Code · Codex · Antigravity CLI<span class="xs mut lim">{{spec_agy}} <a href="{{root}}docs/safety/#known-limit">{{spec_agy_link}}</a></span></dd></div>
 <div><dt>{{spec_needs}}</dt><dd><a href="{{root}}docs/quick-start/">herdr</a>: {{spec_herdr}}</dd></div>
 <div><dt>{{spec_runs}}</dt><dd>{{spec_runs_v}}</dd></div>
 </dl>
@@ -16,13 +16,13 @@
 <div class="bezel"><video class="hv" width="1280" height="720" muted playsinline preload="none" poster="{{root}}static/media/hero-rest.webp" data-src="{{root}}static/media/hero-loop-1280.mp4" data-rest="10.3" aria-label="{{hero_video_label}}"></video></div>
 <figcaption class="beats">
 <ol class="beatlist" aria-label="{{beats_label}}">
-<li data-at="0" data-len="1.5" data-cue="{{cue_1}}"><button type="button" data-seek="0"><span class="bl"><span class="bn">01</span>{{beat_1}}</span><span class="bar"><i></i></span></button></li>
-<li data-at="1.5" data-len="2.5" data-cue="{{cue_2}}"><button type="button" data-seek="1.5"><span class="bl"><span class="bn">02</span>{{beat_2}}</span><span class="bar"><i></i></span></button></li>
-<li data-at="4" data-len="4" data-cue="{{cue_3}}"><button type="button" data-seek="4"><span class="bl"><span class="bn">03</span>{{beat_3}}</span><span class="bar"><i></i></span></button></li>
-<li class="on" data-at="8" data-len="2.3" data-cue="{{cue_4}}"><button type="button" data-seek="8" aria-current="step"><span class="bl"><span class="bn">04</span>{{beat_4}}</span><span class="bar"><i></i></span></button></li>
+<li data-at="0" data-len="1.5" data-cue="{{cue_1}}"><button type="button" data-seek="0"><span class="bl"><span class="bn">01</span> {{beat_1}}</span><span class="bar"><i></i></span></button></li>
+<li data-at="1.5" data-len="2.5" data-cue="{{cue_2}}"><button type="button" data-seek="1.5"><span class="bl"><span class="bn">02</span> {{beat_2}}</span><span class="bar"><i></i></span></button></li>
+<li data-at="4" data-len="4" data-cue="{{cue_3}}"><button type="button" data-seek="4"><span class="bl"><span class="bn">03</span> {{beat_3}}</span><span class="bar"><i></i></span></button></li>
+<li class="on" data-at="8" data-len="2.3" data-cue="{{cue_4}}"><button type="button" data-seek="8" aria-current="step"><span class="bl"><span class="bn">04</span> {{beat_4}}</span><span class="bar"><i></i></span></button></li>
 </ol>
 <div class="hbar"><p class="cue"><img src="{{root}}static/media/mascot-mini.webp" width="96" height="91" alt=""><span class="cue-t" data-cue>{{cue_4}}</span></p><button class="ctl" type="button" data-motion data-play="{{motion_play}}" data-pause="{{motion_pause}}" hidden><svg class="ic-p" width="12" height="12" aria-hidden="true"><use href="#i-pause"/></svg><svg class="ic-r" width="12" height="12" aria-hidden="true"><use href="#i-play"/></svg><span data-motion-label>{{motion_pause}}</span></button></div>
-<p class="xs cap">{{hero_caption}}</p>
+<p class="xs cap">{{hero_caption}}<span class="plays"> {{hero_caption_2}}</span></p>
 </figcaption>
 </figure>
 </div>
@@ -68,14 +68,14 @@
 <div class="sgrid" data-story data-active="0">
 <ol class="chapters">
 <li class="chap" data-i="0"><p class="ck2"><span class="cn">01</span>{{ch1_k}}</p><h3 class="ch">{{ch1_title}}</h3><p class="cb">{{ch1_body}}</p><ul class="tags"><li>{{ch1_t1}}</li><li>{{ch1_t2}}</li><li>{{ch1_t3}}</li></ul><figure class="cshot"><div class="phone"><img src="{{root}}static/media/agents.webp" width="540" height="1174" loading="lazy" alt="{{ch1_alt}}"></div></figure></li>
-<li class="chap" data-i="1"><p class="ck2"><span class="cn">02</span>{{ch2_k}}</p><h3 class="ch">{{ch2_title}}</h3><p class="cb">{{ch2_body}}</p><ul class="tags"><li>{{ch2_t1}}</li><li>{{ch2_t2}}</li><li>{{ch2_t3}}</li></ul><figure class="cshot"><div class="phone"><picture><source srcset="{{root}}static/media/approval.webp" media="(prefers-color-scheme: light)"><img src="{{root}}static/media/dark-approval.webp" width="540" height="1174" loading="lazy" alt="{{ch2_alt}}"></picture></div></figure></li>
+<li class="chap" data-i="1"><p class="ck2"><span class="cn">02</span>{{ch2_k}}</p><h3 class="ch">{{ch2_title}}</h3><p class="cb">{{ch2_body}}</p><ul class="tags"><li>{{ch2_t1}}</li><li>{{ch2_t2}}</li><li>{{ch2_t3}}</li></ul><figure class="cshot"><div class="phone"><img src="{{root}}static/media/approval.webp" width="540" height="1174" loading="lazy" alt="{{ch2_alt}}"></div></figure></li>
 <li class="chap" data-i="2"><p class="ck2"><span class="cn">03</span>{{ch3_k}}</p><h3 class="ch">{{ch3_title}}</h3><p class="cb">{{ch3_body}}</p><ul class="tags"><li>{{ch3_t1}}</li><li>{{ch3_t2}}</li><li>{{ch3_t3}}</li></ul><figure class="cshot"><div class="phone"><img src="{{root}}static/media/conversation.webp" width="540" height="1174" loading="lazy" alt="{{ch3_alt}}"></div></figure></li>
 <li class="chap" data-i="3"><p class="ck2"><span class="cn">04</span>{{ch4_k}}</p><h3 class="ch">{{ch4_title}}</h3><p class="cb">{{ch4_body}}</p><ul class="tags"><li>{{ch4_t1}}</li><li>{{ch4_t2}}</li><li>{{ch4_t3}}</li></ul><figure class="cshot"><div class="phone"><img src="{{root}}static/media/ask-failed.webp" width="368" height="800" loading="lazy" alt="{{ch4_alt}}"></div></figure></li>
 <li class="chap" data-i="4"><p class="ck2"><span class="cn">05</span>{{ch5_k}}</p><h3 class="ch">{{ch5_title}}</h3><p class="cb">{{ch5_body}}</p><ul class="tags"><li>{{ch5_t1}}</li><li>{{ch5_t2}}</li><li>{{ch5_t3}}</li></ul><figure class="cshot"><div class="phone"><img src="{{root}}static/media/changes.webp" width="540" height="1174" loading="lazy" alt="{{ch5_alt}}"></div></figure></li>
 </ol>
 <div class="stage" aria-hidden="true"><div class="sin">
 <div class="halo"></div>
-<div class="phone big"><img class="scr" src="{{root}}static/media/agents.webp" width="540" height="1174" loading="lazy" alt=""><picture class="scr"><source srcset="{{root}}static/media/approval.webp" media="(prefers-color-scheme: light)"><img src="{{root}}static/media/dark-approval.webp" width="540" height="1174" loading="lazy" alt=""></picture><img class="scr" src="{{root}}static/media/conversation.webp" width="540" height="1174" loading="lazy" alt=""><img class="scr" src="{{root}}static/media/ask-failed.webp" width="368" height="800" loading="lazy" alt=""><img class="scr" src="{{root}}static/media/changes.webp" width="540" height="1174" loading="lazy" alt=""></div>
+<div class="phone big"><img class="scr" src="{{root}}static/media/agents.webp" width="540" height="1174" loading="lazy" alt=""><img class="scr" src="{{root}}static/media/approval.webp" width="540" height="1174" loading="lazy" alt=""><img class="scr" src="{{root}}static/media/conversation.webp" width="540" height="1174" loading="lazy" alt=""><img class="scr" src="{{root}}static/media/ask-failed.webp" width="368" height="800" loading="lazy" alt=""><img class="scr" src="{{root}}static/media/changes.webp" width="540" height="1174" loading="lazy" alt=""></div>
 <p class="chc"><span data-chn>01</span> {{ch_of}} 05<span class="prog"><i></i></span></p>
 </div></div>
 </div>
@@ -159,18 +159,17 @@
 <button role="tab" type="button" id="tab-app" aria-controls="way-app" aria-selected="true">{{tab_app}}</button><button role="tab" type="button" id="tab-web" aria-controls="way-web" aria-selected="false" tabindex="-1">{{tab_web}}</button><button role="tab" type="button" id="tab-phone" aria-controls="way-phone" aria-selected="false" tabindex="-1">{{tab_phone}}</button><button role="tab" type="button" id="tab-ipad" aria-controls="way-ipad" aria-selected="false" tabindex="-1">{{tab_ipad}}</button><button role="tab" type="button" id="tab-tui" aria-controls="way-tui" aria-selected="false" tabindex="-1">{{tab_tui}}</button>
 </div></div>
 <div class="panels">
-<div class="way" id="way-app" role="tabpanel" aria-labelledby="tab-app"><div class="wmedia"><div class="win"><span class="tl" aria-hidden="true"><i></i><i></i><i></i></span><video width="800" height="500" muted playsinline loop preload="none" poster="{{root}}static/media/herdr-app-poster.webp" data-src="{{root}}static/media/herdr-app.mp4" aria-label="{{app_alt}}"></video></div></div>
+<div class="way" id="way-app"><div class="wmedia"><div class="win"><span class="tl" aria-hidden="true"><i></i><i></i><i></i></span><video width="800" height="500" muted playsinline loop preload="none" poster="{{root}}static/media/herdr-app-poster.webp" data-src="{{root}}static/media/herdr-app.mp4" aria-label="{{app_alt}}"></video></div></div>
 <div class="wcopy"><p class="chip">{{app_chip}}</p><h3 class="h3">{{app_title}}</h3><p class="xs up">{{first_run}}</p><p>{{app_first}}</p><p class="sm mut">{{app_note}}</p><a class="more" href="{{root}}docs/desktop/">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></div></div>
-<div class="way" id="way-web" role="tabpanel" aria-labelledby="tab-web"><div class="wmedia"><div class="win web"><span class="tl" aria-hidden="true"><i></i><i></i><i></i><span class="url">127.0.0.1:7777/voice</span></span><video width="800" height="470" muted playsinline loop preload="none" poster="{{root}}static/media/status-poster.webp" data-src="{{root}}static/media/status.mp4" aria-label="{{web_alt}}"></video></div></div>
+<div class="way" id="way-web"><div class="wmedia"><div class="win web"><span class="tl" aria-hidden="true"><i></i><i></i><i></i><span class="url">127.0.0.1:7777/voice</span></span><video width="800" height="470" muted playsinline loop preload="none" poster="{{root}}static/media/status-poster.webp" data-src="{{root}}static/media/status.mp4" aria-label="{{web_alt}}"></video></div></div>
 <div class="wcopy"><p class="chip">{{web_chip}}</p><h3 class="h3">{{web_title}}</h3><p class="xs up">{{first_run}}</p><p>{{web_first}}</p><p class="sm mut">{{web_note}}</p><a class="more" href="{{root}}docs/remote-access/">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></div></div>
-<div class="way" id="way-phone" role="tabpanel" aria-labelledby="tab-phone"><div class="wmedia"><div class="phone mid"><video width="368" height="800" muted playsinline loop preload="none" poster="{{root}}static/media/phone-poster.webp" data-src="{{root}}static/media/phone.mp4" aria-label="{{phone_alt}}"></video></div></div>
+<div class="way" id="way-phone"><div class="wmedia"><div class="phone mid"><video width="368" height="800" muted playsinline loop preload="none" poster="{{root}}static/media/phone-poster.webp" data-src="{{root}}static/media/phone.mp4" aria-label="{{phone_alt}}"></video></div></div>
 <div class="wcopy"><p class="chip">{{phone_chip}}</p><h3 class="h3">{{phone_title}}</h3><p class="xs up">{{first_run}}</p><p>{{phone_first}}</p><p class="sm mut">{{phone_note}}</p><p class="links2"><a class="more" href="https://testflight.apple.com/join/bjCaFYgK">{{testflight}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a><a class="more" href="{{root}}docs/iphone-app/">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></p></div></div>
-<div class="way" id="way-ipad" role="tabpanel" aria-labelledby="tab-ipad"><div class="wmedia"><div class="tablet"><img src="{{root}}static/media/ipad.webp" width="1100" height="764" loading="lazy" alt="{{ipad_alt}}"></div></div>
+<div class="way" id="way-ipad"><div class="wmedia"><div class="tablet"><img src="{{root}}static/media/ipad.webp" width="1100" height="764" loading="lazy" alt="{{ipad_alt}}"></div></div>
 <div class="wcopy"><p class="chip">{{ipad_chip}}</p><h3 class="h3">{{ipad_title}}</h3><p class="xs up">{{first_run}}</p><p>{{ipad_first}}</p><p class="sm mut">{{ipad_note}}</p><a class="more" href="{{root}}docs/iphone-app/">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></div></div>
-<div class="way" id="way-tui" role="tabpanel" aria-labelledby="tab-tui"><div class="wmedia"><div class="win term"><span class="tl" aria-hidden="true"><i></i><i></i><i></i></span><video width="800" height="760" muted playsinline loop preload="none" poster="{{root}}static/media/herdr-tui-poster.webp" data-src="{{root}}static/media/herdr-tui.mp4" aria-label="{{tui_alt}}"></video></div></div>
+<div class="way" id="way-tui"><div class="wmedia"><div class="win term"><span class="tl" aria-hidden="true"><i></i><i></i><i></i></span><video width="800" height="760" muted playsinline loop preload="none" poster="{{root}}static/media/herdr-tui-poster.webp" data-src="{{root}}static/media/herdr-tui.mp4" aria-label="{{tui_alt}}"></video></div></div>
 <div class="wcopy"><p class="chip">{{tui_chip}}</p><h3 class="h3">{{tui_title}}</h3><p class="xs up">{{first_run}}</p><p>{{tui_first}}</p><p class="sm mut">{{tui_note}}</p><a class="more" href="{{root}}docs/quick-start/">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></div></div>
 </div>
-<p class="sm mut which">{{which_herdr}} <a href="{{root}}docs/quick-start/">{{which_link}}</a></p>
 </div>
 </section>
 
@@ -251,13 +250,13 @@
 </div>
 <div class="card path"><div class="chead"><h3 class="h3"><span class="pn">B</span>{{path_hand}}</h3></div>
 <p class="sm mut">{{path_hand_lead}}</p>
-<div class="hcmd v-mac"><div class="cbox"><pre class="term" id="cmd-mac"><span class="tm">$ </span>curl -fsSL {{raw_url}}scripts/install.sh | SHEEPDOG_VERSION={{tag}} sh
-<span class="tm">$ </span>brew install --cask kccarlos/tap/sheepdog-app
-<span class="tm">$ </span>sheepdog setup</pre><button class="cp" type="button" data-copy="cmd-mac" aria-label="{{copy_cmd_mac}}" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button></div><p class="xs mut">{{hand_mac}}</p></div>
-<div class="hcmd v-linux"><div class="cbox"><pre class="term" id="cmd-linux"><span class="tm">$ </span>curl -fsSL {{raw_url}}scripts/install.sh | SHEEPDOG_VERSION={{tag}} sh
-<span class="tm">$ </span>sheepdog setup</pre><button class="cp" type="button" data-copy="cmd-linux" aria-label="{{copy_cmd_linux}}" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button></div><p class="xs mut">{{hand_linux}}</p></div>
-<div class="hcmd v-ssh"><p class="xs up">{{on_server}}</p><div class="cbox"><pre class="term" id="cmd-ssh"><span class="tm">$ </span>curl -fsSL {{raw_url}}scripts/install.sh | SHEEPDOG_VERSION={{tag}} sh
-<span class="tm">$ </span>sheepdog setup --terminal</pre><button class="cp" type="button" data-copy="cmd-ssh" aria-label="{{copy_cmd_ssh}}" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button></div>
+<div class="hcmd v-mac"><div class="cbox"><pre class="term" id="cmd-mac"><span class="tm">$ </span>curl -fsSL {{raw_url}}scripts/install.sh | SHEEPDOG_VERSION={{tag}} SHEEPDOG_NO_SETUP=1 sh &amp;&amp;
+  brew install --cask kccarlos/tap/sheepdog-app &amp;&amp;
+  ~/.local/bin/sheepdog setup</pre><button class="cp" type="button" data-copy="cmd-mac" aria-label="{{copy_cmd_mac}}" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button></div><p class="xs mut">{{hand_mac}}</p></div>
+<div class="hcmd v-linux"><div class="cbox"><pre class="term" id="cmd-linux"><span class="tm">$ </span>curl -fsSL {{raw_url}}scripts/install.sh | SHEEPDOG_VERSION={{tag}} SHEEPDOG_NO_SETUP=1 sh &amp;&amp;
+  ~/.local/bin/sheepdog setup</pre><button class="cp" type="button" data-copy="cmd-linux" aria-label="{{copy_cmd_linux}}" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button></div><p class="xs mut">{{hand_linux}}</p></div>
+<div class="hcmd v-ssh"><p class="xs up">{{on_server}}</p><div class="cbox"><pre class="term" id="cmd-ssh"><span class="tm">$ </span>curl -fsSL {{raw_url}}scripts/install.sh | SHEEPDOG_VERSION={{tag}} SHEEPDOG_NO_SETUP=1 sh &amp;&amp;
+  ~/.local/bin/sheepdog setup --terminal</pre><button class="cp" type="button" data-copy="cmd-ssh" aria-label="{{copy_cmd_ssh}}" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button></div>
 <p class="xs up">{{on_yours}}</p><div class="cbox"><pre class="term" id="cmd-tunnel"><span class="tm">$ </span>ssh -N -L 7777:127.0.0.1:7777 you@server</pre><button class="cp" type="button" data-copy="cmd-tunnel" aria-label="{{copy_cmd_tunnel}}" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button></div><p class="xs mut">{{hand_ssh}}</p></div>
 <p class="sm"><a href="{{raw_url}}scripts/install.sh">{{read_script}}</a></p>
 </div>

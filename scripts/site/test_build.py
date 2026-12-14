@@ -53,7 +53,7 @@ class InstallTest(unittest.TestCase):
         build.build(out, "v0.1.36", False)
         html = build.read(os.path.join(out, "index.html"))
         self.assertIn("Read https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/v0.1.36/docs/agent-setup.md and follow it.", html)
-        self.assertIn("v0.1.36/scripts/install.sh | SHEEPDOG_VERSION=v0.1.36 sh", html)
+        self.assertIn("v0.1.36/scripts/install.sh | SHEEPDOG_VERSION=v0.1.36 SHEEPDOG_NO_SETUP=1 sh &amp;&amp;", html)
         self.assertNotIn("/main/", html)
 
 

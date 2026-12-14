@@ -120,11 +120,16 @@
     d.addEventListener("click", function (e) { if (menu.open && !menu.contains(e.target)) menu.open = false; });
   }
 
-  /* ---------- nav Install: ghost while the hero's own Install is on screen ---------- */
+  /* ---------- nav Install: ghost while another orange button is on screen (hero, install, close) ---------- */
   var navcta = $("[data-navcta]"), heroCta = $("[data-herocta]");
+  var accents = [heroCta, $("#install"), $("section.end")].filter(Boolean);
   function navPrimary(on) { if (navcta) { navcta.classList.toggle("p", on); navcta.classList.toggle("g", !on); } }
   if (navcta && heroCta && IO) {
-    new IntersectionObserver(function (es) { navPrimary(!es[0].isIntersecting); }).observe(heroCta);
+    var ao = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { e.target._acc = e.isIntersecting; });
+      navPrimary(!accents.some(function (a) { return a._acc; }));
+    });
+    accents.forEach(function (a) { ao.observe(a); });
   } else navPrimary(!heroCta);
 
   /* ---------- film dialog ---------- */
@@ -207,7 +212,7 @@
   /* ---------- hero film: plays twice while visible, then rests on the whole conversation ---------- */
   var fig = $("[data-hero]");
   if (fig) hero = (function () {
-    var v = $("video", fig), lis = $$(".beatlist li", fig), cue = $("[data-cue]", fig);
+    var v = $("video", fig), lis = $$(".beatlist li", fig), cue = $(".cue-t", fig);
     var rest = +v.getAttribute("data-rest") || 10.3, pass = 0, rested = true, inview = false, cur = -1, started = false, last = 0;
     function load() { if (!v.getAttribute("src")) v.src = v.getAttribute("data-src"); }
     function beat(t, force) {
@@ -325,6 +330,11 @@
   if (tablist) {
     var tabs = $$("[role=tab]", tablist), ind = $(".tind", tablist);
     tablist.hidden = false;
+    // the panels become tab panels only when the tabs exist; without JS they are plain sections
+    tabs.forEach(function (t) {
+      var p = d.getElementById(t.getAttribute("aria-controls"));
+      if (p) { p.setAttribute("role", "tabpanel"); p.setAttribute("aria-labelledby", t.id); }
+    });
     function place(t) { if (ind) { ind.style.setProperty("--x", t.offsetLeft + "px"); ind.style.setProperty("--w", t.offsetWidth + "px"); } }
     function select(t, focus) {
       tabs.forEach(function (x) {
@@ -373,12 +383,18 @@
   /* ---------- factory: the stage rail plays Goal to Merged once, then rests on Merged ---------- */
   var fx = $(".fx");
   if (fx) factory = (function () {
-    var radios = $$("input[name=fs]", fx), timer = 0, played = false, user = false, live = false;
+    var radios = $$("input[name=fs]", fx), timer = 0, played = false, user = false, live = false, primed = false;
     function check(i) { radios[i].checked = true; }
-    function finish() { clearTimeout(timer); if (live && !user) check(radios.length - 1); live = false; }
+    // back to Merged, unless the visitor picked a stage; nothing is primed after this
+    function finish() { clearTimeout(timer); if ((live || primed) && !user) check(radios.length - 1); live = false; primed = false; }
+    // rewind to Goal only while the factory is still below the fold, like Scene; on screen it rests on Merged
+    if (anim && !paused) {
+      var fr = fx.getBoundingClientRect();
+      if (fr.height && fr.top > window.innerHeight) { primed = true; check(0); }
+    }
     function play() {
-      if (!anim || paused || user) return;
-      played = true; live = true; var i = 0; check(0);
+      if (!anim || paused || user || !primed) return;
+      played = true; live = true; primed = false; var i = 0;
       (function next() { timer = setTimeout(function () { i++; check(i); if (i < radios.length - 1) next(); else live = false; }, 2600); })();
     }
     ["pointerdown", "keydown"].forEach(function (ev) { $(".stg", fx).addEventListener(ev, function () { user = true; clearTimeout(timer); live = false; }); });
