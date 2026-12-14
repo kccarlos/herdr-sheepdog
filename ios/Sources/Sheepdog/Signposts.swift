@@ -1,4 +1,6 @@
 import os
+import RemoteDesktopRender
+import SheepdogKit
 
 /// os_signpost intervals for measuring a screen-sharing session in Instruments.
 /// ios/scripts/screen_metrics.py reads them by these exact names (its test
@@ -20,5 +22,31 @@ enum Signposts {
 
     static func end(_ name: StaticString, _ state: OSSignpostIntervalState) {
         signposter.endInterval(name, state)
+    }
+}
+
+extension Signposts {
+    /// The session's two intervals as signposts, begun and ended by
+    /// ScreenFrameMarks. The touch input calls `inputSent()` on the result.
+    static func marks() -> ScreenFrameMarks<OSSignpostIntervalState> {
+        ScreenFrameMarks(begin: { begin(name($0)) }, end: { end(name($0), $1) })
+    }
+
+    /// Feeds `renderer`'s submitted and presented frames (the vendored
+    /// present hook) into `marks`.
+    static func observe(_ renderer: DisplayRenderer, into marks: ScreenFrameMarks<OSSignpostIntervalState>) {
+        renderer.setFrameObserver { event in
+            switch event {
+            case let .submitted(serial): marks.submitted(serial: serial)
+            case let .presented(serial, time): marks.presented(serial: serial, at: time)
+            }
+        }
+    }
+
+    private static func name(_ name: ScreenFrameMarks<OSSignpostIntervalState>.Name) -> StaticString {
+        switch name {
+        case .frameDecodeToPresent: frameDecodeToPresent
+        case .touchToFrame: touchToFrame
+        }
     }
 }

@@ -47,27 +47,30 @@ let state = Signposts.begin(Signposts.frameDecodeToPresent)
 Signposts.end(Signposts.frameDecodeToPresent, state)
 ```
 
-The session page does not exist yet. When it lands, it calls them at these
-points:
+`ScreenFrameMarks` (in SheepdogKit) decides where they begin and end, and
+`Signposts.marks()` turns them into signposts. The renderer feeds it through
+Sheepdog's present hook in the vendored renderer
+(`DisplayRenderer.setFrameObserver(_:)`, which reports each submitted frame
+and each `drawable.addPresentedHandler` in `RenderCore.render`; see
+[Vendor/Marionette/README.md](../../Vendor/Marionette/README.md)):
+`Signposts.observe(renderer, into: marks)`.
 
 - **`FrameDecodeToPresent`**
-  - Begin: just before the session hands an `EncodedPicture` to
-    `RemoteDesktopDecode.VideoDecoder.decode(_:)`. Keep the state with that
-    picture, for example keyed by its timestamp.
-  - End: when the frame is on screen. The renderer calls
-    `commandBuffer.present(drawable)` in
-    `Vendor/Marionette/RemoteDesktopMedia/Sources/RemoteDesktopRender/RenderCore.swift`.
-    The exact moment is `drawable.addPresentedHandler` there. That is a change
-    to vendored code, so it needs a "Modified for Sheepdog" line under the SPDX
-    header. Until then, end the interval in `DisplayRenderer.submit(_:)` and
-    say in the results that the number stops short of the panel.
+  - Begin: the renderer takes a frame from the mailbox (`submitted`). The
+    back end decodes before the mailbox, so this starts after the decode.
+  - End: the presented time of the first draw of that frame, or of a newer
+    frame that replaced it before it was drawn. One interval is open at a
+    time.
 - **`TouchToFrame`**
-  - Begin: when a touch's first `InteractionEffect` from
-    `RemoteDesktopInteraction.PointerInterpreter` (`move`, `setButtons` or
-    `scroll`) goes to the transport. Keep at most one open; ignore touches
-    while one is open.
-  - End: at the present (as above) of the first frame whose decode began after
-    the touch.
+  - Begin: the session's touch input calls `marks.inputSent()` when an input
+    event goes to the Mac. Keep at most one open; inputs while one is open
+    are ignored.
+  - End: the first present of a frame submitted after the input. A redraw of
+    an older frame, such as the local pointer moving, does not end it. High
+    Performance frames are whole pictures (`damage: .full`), so there is no
+    dirty-rect check.
+
+A drawable the system dropped reports a presented time of 0 and ends nothing.
 
 Signposts cost almost nothing when Instruments is not recording, so they stay
 in release builds.
@@ -172,10 +175,11 @@ for both apps without a camera.
   a Mac recording, whose display and hitch tables had no rows. Treat the first
   device run as the check. If a column is missing or empty, fix the parser
   with a fixture from that run, with names stripped.
-- The signposts are not called anywhere until the session page exists.
-  `TouchToFrame` ends at the first frame presented after the touch, which
-  approximates "the first changed frame": while the Mac's screen is idle
-  Screen Sharing sends no frames, so the next frame is the change.
+- The present hook and `ScreenFrameMarks` are in place and tested; the
+  session page (and its touch input, for `inputSent()`) does not call them
+  yet. `TouchToFrame` ends at the first frame presented after the input,
+  which approximates "the first changed frame": while the Mac's screen is
+  idle Screen Sharing sends no frames, so the next frame is the change.
 
 Check on the first device run:
 

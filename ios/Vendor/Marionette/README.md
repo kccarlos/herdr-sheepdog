@@ -45,6 +45,12 @@ Each changed file says so under its SPDX header.
 - `AppleScreenSharing`: BigInt is pinned with `exact: "5.7.0"` in place of `from: "5.7.0"`, as every
   package of the app is pinned exactly; removed `Tests/AppleScreenSharingTests/LiveTests.swift`,
   which needs a real Mac and the SSH tunnel.
+- `RemoteDesktopMedia` (2026-12-14): `DisplayRenderer.setFrameObserver(_:)` reports each submitted
+  frame and each present (`drawable.addPresentedHandler` in `RenderCore.render`), so the app's
+  screen measurement can end its signposts when a frame is on screen (in the Simulator, whose
+  drawables have no presented handler, when the GPU has finished the draw)
+  ([ios/docs/dev/screen-measurement.md](../../docs/dev/screen-measurement.md)). Changed:
+  `DisplayRenderer.swift`, `RenderCore.swift`, and `DisplayRendererTests.swift` (its tests).
 
 ## Updating
 
