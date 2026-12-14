@@ -32,7 +32,8 @@ enum ScreenEntryShared {
         guard !model.isDemo, let computer = computers.computer(id) else { return false }
         let hosts = ScreenEntry.hosts(computer, inUse: computers.address(for: id))
         guard !hosts.isEmpty, throttle.shouldProbe(id, now: Date()) else { return false }
-        let result = await ScreenSharingProbe().check(hosts: hosts)
+        // Its own task, so it finishes (and a sleeping Mac's 12 s count) after the page closes.
+        let result = await Task { await ScreenSharingProbe().check(hosts: hosts) }.value
         computers.credentials(for: id).recordScreenSharing(result)
         return result.replacesSaved
     }
@@ -147,8 +148,7 @@ struct ScreenFirstTimeView: View {
 
     private func step(_ number: Int, _ text: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("\(number)").font(.footnote.bold()).foregroundStyle(Theme.surface)
-                .frame(minWidth: 22, minHeight: 22).background(Circle().fill(Theme.ink))
+            Image(systemName: "\(number).circle.fill").foregroundStyle(Theme.ink).accessibilityHidden(true)
             Text(text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -251,6 +251,6 @@ struct ScreenAccountView: View {
     }
 }
 
-#Preview("2 a first time") { NavigationStack { ScreenFirstTimeView(id: "p", name: "Studio Mac", host: "192.168.1.20") } }
+#Preview("2 a first time") { NavigationStack { ScreenFirstTimeView(id: "p", name: "Studio Mac", host: "192.0.2.10") } }
 #Preview("2 b sign in") { NavigationStack { ScreenSignInView(id: "p", name: "Studio Mac", store: MemoryScreenCredentialStore()) { _ in } } }
 #Preview("2 d saved") { NavigationStack { ScreenAccountView(id: "p", name: "Studio Mac", store: MemoryScreenCredentialStore()) } }

@@ -25,7 +25,7 @@ public enum ScreenEntry {
     /// is the phone itself (and in the UI tests a fixture daemon).
     public static func hosts(_ computer: PairedComputer, inUse: String?) -> [String] {
         ScreenSharingHosts.hosts(addresses: computer.addresses, inUse: inUse)
-            .filter { !["127.0.0.1", "localhost", "::1"].contains($0.lowercased()) }
+            .filter { !DaemonEndpoint.isLoopback($0) }
     }
 }
 
