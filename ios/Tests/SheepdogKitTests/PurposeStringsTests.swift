@@ -13,7 +13,7 @@ final class PurposeStringsTests: XCTestCase {
             "NSMicrophoneUsageDescription": ["talk", "daemon", "AI voice and orchestrator services", "demo"],
             "NSSpeechRecognitionUsageDescription": ["demo", "on-device"],
             "NSCameraUsageDescription": ["pairing code", "attach", "your own computer", "coding agent", "its own AI service", "Nothing is recorded"],
-            "NSLocalNetworkUsageDescription": ["daemon", "your own computer", "AI voice and orchestrator services"],
+            "NSLocalNetworkUsageDescription": ["daemon", "your own computer", "AI voice and orchestrator services", "Screen Sharing", "only to this device"],
         ]
         for (key, words) in expectations {
             let text = try purpose(key)
