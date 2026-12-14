@@ -157,14 +157,10 @@ struct SettingsView: View {
             }
             .onChange(of: model.screenRequest, initial: true) {
                 // It holds the password: take it and clear it at once.
-                guard let request = model.screenRequest else { return }
-                model.screenRequest = nil
-                let computers = model.settings.computers
-                guard let computer = computers.computer(request.computerID) else { return }
-                let open = ScreenOpen(name: computer.displayName, hosts: ScreenEntry.hosts(computer, inUse: computers.address(for: request.computerID)),
-                                      credential: request.credential)
+                let computerID = model.screenRequest?.computerID
+                guard let open = ScreenOpen.take(from: model), let computerID else { return }
                 switch ScreenPlacement(supportsMultipleWindows: supportsMultipleWindows) {
-                case .window: openWindow(id: ScreenWindowScene.id, value: ScreenWindows.shared.hand(open, computerID: request.computerID))
+                case .window: openWindow(id: ScreenWindowScene.id, value: ScreenWindows.shared.hand(open, computerID: computerID))
                 case .cover: screenOpen = open
                 }
             }

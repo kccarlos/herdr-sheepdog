@@ -1,5 +1,6 @@
 #if os(iOS)
 import RemoteDesktopCore
+import CoreVideo
 import RemoteDesktopInteraction
 import XCTest
 @testable import Sheepdog
@@ -70,11 +71,12 @@ final class ScreenSessionViewTests: XCTestCase {
         chrome.touched()
         await untilSleeping(gate)
         chrome.voiceOverRunning = true
+        XCTAssertFalse(chrome.isTimerRunning, "VoiceOver on: nothing waits to hide")
         gate.release()
-        await chrome.settle()
         XCTAssertTrue(chrome.toolbarShown)
         chrome.touched()
-        await chrome.settle()
+        XCTAssertFalse(chrome.isTimerRunning, "no timer runs while VoiceOver is on")
+        for _ in 0..<100 { await Task.yield() }
         XCTAssertTrue(chrome.toolbarShown)
         XCTAssertEqual(gate.asked.count, 1, "no timer runs while VoiceOver is on")
 
@@ -98,6 +100,19 @@ final class ScreenSessionViewTests: XCTestCase {
         chrome.touched()
         XCTAssertTrue(chrome.toolbarShown)
         XCTAssertFalse(chrome.detailsShown, "a touch brings the toolbar back, not the card")
+    }
+
+    func testWithVoiceOverTheDetailsCardStaysUntilTheBadgeClosesIt() async {
+        let gate = Gate()
+        let chrome = ScreenChrome(sleep: { await gate.sleep($0) })
+        chrome.voiceOverRunning = true
+        chrome.toggleDetails()
+        XCTAssertTrue(chrome.detailsShown)
+        XCTAssertFalse(chrome.isTimerRunning, "nothing fades while VoiceOver runs")
+        chrome.toggleDetails()
+        XCTAssertFalse(chrome.detailsShown, "the badge closes the card")
+        XCTAssertTrue(chrome.toolbarShown)
+        XCTAssertEqual(gate.asked, [])
     }
 
     // MARK: Session model
@@ -126,6 +141,11 @@ final class ScreenSessionViewTests: XCTestCase {
         let display = RemoteDisplay(id: DisplayID(1), name: "Virtual", kind: .virtual,
                                     frameInDesktop: PixelRect(x: 0, y: 0, width: 780, height: 1526), scale: 1)
         let sink = Sink()
+        let mailbox = FrameMailbox()
+        /// suspend, resume and disconnect, in the order they ran.
+        var calls: [String] = []
+        var eventsAsked = 0
+        var eventsEnded = 0
         private var continuations: [AsyncStream<RemoteDesktopCore.SessionEvent>.Continuation] = []
         var info: RemoteDesktopCore.SessionInfo {
             RemoteDesktopCore.SessionInfo(backendID: "fake", mode: .highPerformance, remoteName: "Mac", securityDescription: "SRP, AES-128",
@@ -142,16 +162,23 @@ final class ScreenSessionViewTests: XCTestCase {
             return capabilities
         }
         func events() -> AsyncStream<RemoteDesktopCore.SessionEvent> {
-            AsyncStream { continuations.append($0) }
+            eventsAsked += 1
+            return AsyncStream { continuation in
+                continuation.onTermination = { [weak self] _ in self?.eventsEnded += 1 }
+                continuations.append(continuation)
+            }
         }
         func send(_ event: RemoteDesktopCore.SessionEvent) { continuations.forEach { $0.yield(event) } }
-        func frames(for display: DisplayID) -> FrameMailbox { FrameMailbox() }
+        func frames(for display: DisplayID) -> FrameMailbox { mailbox }
         func cursor() -> AsyncStream<CursorState> { AsyncStream { _ in } }
         var input: any InputSink { sink }
-        func suspend() async {}
-        func resume() async {}
-        var disconnects = 0
-        func disconnect() async { disconnects += 1 }
+        /// Slow, so a resume asked right after must wait for it.
+        func suspend() async {
+            try? await Task.sleep(for: .milliseconds(50))
+            calls.append("suspend")
+        }
+        func resume() async { calls.append("resume") }
+        func disconnect() async { calls.append("disconnect") }
         func statistics() -> AsyncStream<SessionStatistics> {
             AsyncStream { $0.yield(SessionStatistics(videoCodec: "HEVC 4:4:4")) }
         }
@@ -271,7 +298,7 @@ final class ScreenSessionViewTests: XCTestCase {
         model.start()
         await model.stop()
         await model.stop()
-        XCTAssertEqual(session.disconnects, 1)
+        XCTAssertEqual(session.calls.filter { $0 == "disconnect" }.count, 1)
         model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
         await model.sizer?.settle()
         XCTAssertEqual(recorder.calls, [], "a closed window asks the Mac for nothing")
@@ -286,6 +313,108 @@ final class ScreenSessionViewTests: XCTestCase {
         for _ in 0..<300 where model.ended == nil { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(model.ended, .remoteClosed(detail: nil))
         XCTAssertFalse(model.keys.isConnected, "the Mac keys dim when the session ends")
+        for _ in 0..<300 where session.eventsEnded == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(session.eventsEnded, 1, "an ended session is torn down, not left drawing")
+        XCTAssertEqual(session.calls, ["disconnect"])
+    }
+
+    // MARK: Lifecycle
+
+    func testStartingTwiceListensOnce() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        model.start()
+        model.start()
+        XCTAssertEqual(session.eventsAsked, 1, "a second onAppear must not handle every event twice")
+        await model.stop()
+    }
+
+    func testTheBackgroundSuspendsDrawingAndTheSessionInOrder() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        model.start()
+        model.setActive(false)
+        XCTAssertTrue(model.renderer.isDrawingSuspended, "iOS ends an app that draws in the background")
+        model.setActive(true)
+        XCTAssertFalse(model.renderer.isDrawingSuspended)
+        await model.stop()
+        XCTAssertEqual(session.calls, ["suspend", "resume", "disconnect"], "a quick away and back must not end suspended")
+    }
+
+    func testStopEndsEverythingOnce() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        model.start()
+        model.layout(container: portrait, safeAreaInsets: portraitInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        session.mailbox.publish(try frame(4))
+        for _ in 0..<300 where !model.renderer.hasFrame { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.renderer.lastFramePixelSize, PixelSize(width: 4, height: 4))
+
+        await model.stop()
+        await model.stop()
+        XCTAssertEqual(session.calls, ["disconnect"], "disconnected once")
+        for _ in 0..<300 where session.eventsEnded == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(session.eventsEnded, 1, "the event task is cancelled")
+        model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        XCTAssertEqual(recorder.calls, [], "a stopped sizer asks the Mac for nothing")
+        session.mailbox.publish(try frame(8))
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(model.renderer.lastFramePixelSize, PixelSize(width: 4, height: 4), "a stopped renderer takes no frames")
+        model.setActive(false)
+        XCTAssertFalse(model.renderer.isDrawingSuspended, "nothing to suspend once stopped")
+    }
+
+    private func frame(_ side: Int) throws -> DisplayFrame {
+        var buffer: CVPixelBuffer?
+        let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary, kCVPixelBufferMetalCompatibilityKey: true] as CFDictionary
+        CVPixelBufferCreate(nil, side, side, kCVPixelFormatType_32BGRA, attributes, &buffer)
+        let size = PixelSize(width: side, height: side)
+        return DisplayFrame(display: DisplayID(1), surface: .adopting(try XCTUnwrap(buffer)), pixelSize: size, damage: .full(size), layoutGeneration: 1)
+    }
+
+    func testACancelledConnectDisconnectsTheLateSession() async throws {
+        let (session, _) = try connect()
+        let late = Task { await ScreenConnectView.keep(session) }
+        late.cancel()
+        let kept = await late.value
+        XCTAssertFalse(kept)
+        XCTAssertEqual(session.calls, ["disconnect"], "the Mac must not keep a session nobody shows")
+        let kept2 = await Task { await ScreenConnectView.keep(session) }.value
+        XCTAssertTrue(kept2)
+        XCTAssertEqual(session.calls, ["disconnect"])
+    }
+
+    // MARK: The Show screen request
+
+    func testTheScreenRequestIsTakenAndClearedAtOnce() throws {
+        let suite = "ScreenSessionViewTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let cacheDir = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: cacheDir)
+        }
+        let store = ComputerStore(defaults: defaults, secrets: InMemorySecretStore())
+        let model = SessionViewModel(settings: SettingsStore(defaults: defaults, computers: store), cache: ConversationCache(directory: cacheDir))
+        let credential = ScreenCredential(account: "studio", password: "pw")
+
+        model.screenRequest = ScreenRequest(computerID: "gone", credential: credential)
+        XCTAssertNil(ScreenOpen.take(from: model))
+        XCTAssertNil(model.screenRequest, "cleared even when the computer has gone")
+
+        store.save(PairedComputer(daemonID: "d1", name: "Studio", addresses: ["192.0.2.10:7777"], pin: "pin",
+                                  deviceID: "dev", pairedAt: Date(timeIntervalSince1970: 0)), address: "192.0.2.10:7777")
+        model.screenRequest = ScreenRequest(computerID: "d1", credential: credential)
+        let open = try XCTUnwrap(ScreenOpen.take(from: model))
+        XCTAssertNil(model.screenRequest, "the password does not linger on the model")
+        XCTAssertEqual(open.credential, credential)
+        XCTAssertEqual(open.hosts.first, "192.0.2.10")
+        XCTAssertNil(ScreenOpen.take(from: model), "taken once")
     }
 }
 #endif
