@@ -227,6 +227,13 @@ enum ScreenSessionLog {
         return "screen display shown=\(size(points)) pixels=\(display.pixelSize.width)x\(display.pixelSize.height)"
     }
 
+    /// The pane a display is sized for: the connecting page's, then the
+    /// session page's, so a log shows why the two ask for different sizes.
+    static func pane(_ page: String, container: CGSize, insets: ScreenSizerDriver.PaneInsets) -> String {
+        "screen pane \(page) container=\(Int(container.width))x\(Int(container.height))"
+            + " insets=\(Int(insets.top)),\(Int(insets.leading)),\(Int(insets.bottom)),\(Int(insets.trailing))"
+    }
+
     static func write(_ line: String) {
         logger.log("\(line, privacy: .public)")
         #if DEBUG

@@ -71,6 +71,9 @@ final class ScreenSessionModel {
     private(set) var ended: DisconnectReason?
     /// The session ended by itself or by the person (PR 10's reconnect).
     @ObservationIgnored var onEnded: ((DisconnectReason) -> Void)?
+    /// The display this session now has, or last asked for and did not get:
+    /// what a reconnect asks for at once.
+    @ObservationIgnored var onDisplay: ((VirtualDisplayRequest) -> Void)?
     /// Touch input (PR 7); it owns the viewport the picture is drawn in.
     @ObservationIgnored let touch: ScreenTouchInput
     private(set) var viewport: ViewportModel
@@ -80,6 +83,7 @@ final class ScreenSessionModel {
     @ObservationIgnored private let marks = Signposts.marks()
     @ObservationIgnored private let deviceScale: Double
     @ObservationIgnored private var drawn: DisplayID?
+    @ObservationIgnored private var paneLogged = ""
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var suspended = false
     @ObservationIgnored private var started = false
@@ -137,6 +141,8 @@ final class ScreenSessionModel {
             self?.applyGeometry()
         }
         touch.onPointerMoved = { [weak self] in self?.renderer.setLocalPointer($0) }
+        sizer?.onApplied = { [weak self] in self?.onDisplay?($0.request) }
+        sizer?.onFailure = { [weak self] _, wanted in self?.displayNotApplied(wanted) }
         show(session.layout)
         let events = session.events()
         tasks.append(Task { [weak self] in
@@ -161,6 +167,11 @@ final class ScreenSessionModel {
         viewport = touch.context.viewport
         applyGeometry()
         sizer?.paneChanged(container: container, safeAreaInsets: insets)
+        let pane = ScreenSessionLog.pane("session", container: container, insets: insets)
+        if pane != paneLogged {
+            paneLogged = pane
+            ScreenSessionLog.write(pane)
+        }
     }
 
     /// iOS ends an app that draws with the GPU in the background.
@@ -199,13 +210,26 @@ final class ScreenSessionModel {
         switch event {
         case .layoutChanged(let layout): show(layout)
         case .notice(.remoteScreenLocked(let locked)): screenLocked = locked
-        case .stateChanged(.disconnected(let reason)):
-            ended = reason
-            keys.connectionChanged(connected: false)
-            onEnded?(reason)
-            Task { await stop() }
+        case .stateChanged(.disconnected(let reason)): end(reason)
         default: break
         }
+    }
+
+    private func end(_ reason: DisconnectReason) {
+        ended = reason
+        keys.connectionChanged(connected: false)
+        onEnded?(reason)
+        Task { await stop() }
+    }
+
+    /// The Mac did not apply a display change (a rotation, a window resize)
+    /// in time. Rather than a picture stuck at the old size, PR 10's one quiet
+    /// reconnect, at the display wanted; never a page for a rotation.
+    private func displayNotApplied(_ wanted: VirtualDisplayRequest) {
+        guard !stopped, ended == nil else { return }
+        ScreenSessionLog.write("screen display change not applied; reconnecting at \(ScreenSessionLog.size(wanted))")
+        onDisplay?(wanted)
+        end(.connectionLost(detail: "the Mac did not apply the display change"))
     }
 
     private func show(_ layout: DesktopLayout) {

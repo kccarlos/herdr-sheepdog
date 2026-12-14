@@ -37,6 +37,8 @@ struct ScreenConnectView: View {
     let open: ScreenOpen
     let onClose: () -> Void
     @State private var model: ScreenConnectModel?
+    /// The connecting page's size and insets, as they settle.
+    @State private var pane: (size: CGSize, insets: ScreenSizerDriver.PaneInsets)?
     @Environment(\.displayScale) private var displayScale
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -47,13 +49,29 @@ struct ScreenConnectView: View {
                 page(model)
             } else {
                 GeometryReader { proxy in
+                    let insets = ScreenSizerDriver.PaneInsets(proxy.safeAreaInsets)
                     ScreenStatusPage(text: (open.name, Self.text(nil)), button: "Cancel", action: onClose)
-                        .task { start(proxy.size, ScreenSizerDriver.PaneInsets(proxy.safeAreaInsets)) }
+                        .onChange(of: [proxy.size.width, proxy.size.height, insets.top, insets.leading, insets.bottom, insets.trailing],
+                                  initial: true) { pane = (proxy.size, insets) }
+                        .task {
+                            // A new window, or the status bar going, settles its safe
+                            // area after the first frame; sized before that, the session
+                            // page asks the Mac for another display at once.
+                            try? await Task.sleep(for: .milliseconds(250))
+                            guard !Task.isCancelled, let pane else { return }
+                            start(pane.size, pane.insets)
+                        }
                 }
+                // As on the session page, so both measure the same pane.
+                .statusBarHidden()
+                .persistentSystemOverlays(.hidden)
             }
         }
         .onChange(of: scenePhase) { if scenePhase != .inactive { model?.scene(active: scenePhase == .active) } }
         .onChange(of: model?.state) { if case .idle = model?.state { onClose() } }
+        // The cover or the iPad window went away while connecting: no session
+        // may start that nothing shows.
+        .onDisappear { model?.press(.done) }
     }
 
     @ViewBuilder private func page(_ model: ScreenConnectModel) -> some View {
@@ -85,15 +103,16 @@ struct ScreenConnectView: View {
         let container = CGSize(width: size.width + insets.leading + insets.trailing, height: size.height + insets.top + insets.bottom)
         let request = ScreenSizerDriver.request(container: container, safeAreaInsets: insets, deviceScale: displayScale,
                                                 limits: ScreenConnector.highPerformanceLimits)
+        ScreenSessionLog.write(ScreenSessionLog.pane("connect", container: container, insets: insets))
         let (open, scale) = (open, displayScale)
-        model = ScreenConnectModel(credential: open.credential, connection: ScreenConnection(
-            open: { try await open.connector.connect(hosts: open.hosts, displays: request.map { [$0] } ?? [], prompts: $0, progress: $1) },
+        model = ScreenConnectModel(credential: open.credential, display: request, connection: ScreenConnection(
+            open: { try await open.connector.connect(hosts: open.hosts, displays: $0.map { [$0] } ?? [], prompts: $1, progress: $2) },
             unlock: { if let id = open.computerID { await open.store.credential(for: id, reason: "Sign in to \(open.name)") } else { .none } },
             passwordSaved: { open.computerID.map(open.store.hasCredential) ?? false },
             daemonReachable: open.daemonReachable,
             makeSession: {
                 ScreenSessionLog.write("screen connected")
-                return ScreenSessionModel(session: $0, connectedWith: request, deviceScale: scale)
+                return ScreenSessionModel(session: $0, connectedWith: $1, deviceScale: scale)
             }))
     }
 

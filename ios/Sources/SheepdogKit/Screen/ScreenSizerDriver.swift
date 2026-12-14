@@ -20,10 +20,10 @@ public final class ScreenSizerDriver {
         }
     }
 
-    /// Called when the Mac refused a display change. The driver does not retry by itself: the old
-    /// display stays until the pane next changes (even to the same size, a layout pass), when the
-    /// same request is proposed again.
-    public var onFailure: ((Error) -> Void)?
+    /// Called when the Mac did not apply a display change, with the display that was asked for. The
+    /// driver does not retry by itself: the old display stays until the pane next changes (even to
+    /// the same size, a layout pass), when the same request is proposed again.
+    public var onFailure: ((Error, VirtualDisplayRequest) -> Void)?
     /// Called after a display change went through, with the zoom that fits it into the pane.
     public var onApplied: ((VirtualDisplaySizer.Proposal) -> Void)?
 
@@ -101,7 +101,7 @@ public final class ScreenSizerDriver {
         } catch {
             guard !stopped else { return }
             sizer.markApplied(previous)
-            onFailure?(error)
+            onFailure?(error, proposal.request)
         }
     }
 }

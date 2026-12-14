@@ -6,11 +6,12 @@ import SheepdogKit
 /// How a screen session reaches the Mac and the saved password: the real
 /// connector and Keychain in the app, a script in the tests.
 struct ScreenConnection {
-    var open: @MainActor (ScreenPrompts, @escaping @Sendable (ConnectionPhase) -> Void) async throws -> any RemoteSession
+    /// Connects asking for this display (nil: the Mac's own).
+    var open: @MainActor (VirtualDisplayRequest?, ScreenPrompts, @escaping @Sendable (ConnectionPhase) -> Void) async throws -> any RemoteSession
     var unlock: @MainActor () async -> ScreenCredentialRead
     var passwordSaved: @MainActor () -> Bool
     var daemonReachable: @MainActor () -> Bool
-    var makeSession: @MainActor (any RemoteSession) -> ScreenSessionModel
+    var makeSession: @MainActor (any RemoteSession, VirtualDisplayRequest?) -> ScreenSessionModel
 }
 
 /// Runs the screen session machine's effects (design PR 10; board 11): the
@@ -28,11 +29,15 @@ final class ScreenConnectModel {
     @ObservationIgnored private var pending: CheckedContinuation<PromptResponse, Never>?
     @ObservationIgnored private var attempt: Task<Void, Never>?
     @ObservationIgnored private var leftAt: Date?
+    /// The display to connect with: the pane's at first, then whatever the
+    /// session last had or asked for, so a reconnect fits the pane at once.
+    @ObservationIgnored private var display: VirtualDisplayRequest?
 
     var state: ScreenSessionMachine.State { machine.state }
 
-    init(credential: ScreenCredential, connection: ScreenConnection) {
+    init(credential: ScreenCredential, display: VirtualDisplayRequest?, connection: ScreenConnection) {
         self.connection = connection
+        self.display = display
         send(.showScreen(passwordSaved: false))
         signIn(credential)
     }
@@ -118,13 +123,14 @@ final class ScreenConnectModel {
             await self?.ask(prompt) ?? .cancel
         }
         do {
-            let opened = try await connection.open(prompts) { phase in
+            let opened = try await connection.open(display, prompts) { phase in
                 Task { @MainActor [weak self] in self?.send(.step(ScreenStep(phase))) }
             }
             guard await ScreenConnectView.keep(opened) else { return }
             // The old session (after a drop) stopped itself when it ended.
-            session = connection.makeSession(opened)
+            session = connection.makeSession(opened, display)
             session?.onEnded = { [weak self] in self?.dropped($0) }
+            session?.onDisplay = { [weak self] in self?.display = $0 }
             send(.connected)
         } catch {
             guard !Task.isCancelled else { return }

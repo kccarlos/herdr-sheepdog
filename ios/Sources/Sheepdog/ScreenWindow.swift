@@ -19,32 +19,40 @@ struct ScreenWindowRoute: Hashable, Codable {
     let computerID: String
 }
 
+/// Held by a window while it shows a Mac. However the window goes (Done, a
+/// swipe that skips `onDisappear`, iPadOS discarding it), its state goes
+/// with it and lets the hold go, so the Mac never stays marked as showing.
+final class ScreenWindowHold {}
+
 /// Hands a screen session's sign-in to its window, in memory, taken once. A
 /// window restored after a relaunch, or a second one for the same Mac, gets
 /// nothing and says so.
 @MainActor
 final class ScreenWindows {
     static let shared = ScreenWindows()
+    private struct Showing { weak var hold: ScreenWindowHold? }
     private var waiting: [String: ScreenOpen] = [:]
-    private var showing: Set<String> = []
+    private var showing: [String: Showing] = [:]
 
     /// What Show screen opens. A Mac already on screen keeps its session:
     /// iPadOS brings its window forward and no second password waits.
     func hand(_ open: ScreenOpen, computerID: String) -> ScreenWindowRoute {
-        if !showing.contains(computerID) { waiting[computerID] = open }
+        if showing[computerID]?.hold == nil { waiting[computerID] = open }
         return ScreenWindowRoute(computerID: computerID)
     }
 
-    func take(_ route: ScreenWindowRoute) -> ScreenOpen? {
+    /// The window keeps the hold for as long as it shows the Mac.
+    func take(_ route: ScreenWindowRoute) -> (open: ScreenOpen, hold: ScreenWindowHold)? {
         guard let open = waiting.removeValue(forKey: route.computerID) else { return nil }
-        showing.insert(route.computerID)
-        return open
+        let hold = ScreenWindowHold()
+        showing[route.computerID] = Showing(hold: hold)
+        return (open, hold)
     }
 
-    /// The window closed: its session ended, and nothing it never took stays in memory.
+    /// The window closed: nothing it never took stays in memory.
     func closed(_ route: ScreenWindowRoute) {
         waiting[route.computerID] = nil
-        showing.remove(route.computerID)
+        showing[route.computerID] = nil
     }
 }
 
@@ -54,6 +62,7 @@ struct ScreenWindowScene: View {
     static let id = "screen"
     let route: ScreenWindowRoute?
     @State private var open: ScreenOpen?
+    @State private var hold: ScreenWindowHold?
     @State private var looked = false
     @Environment(\.dismissWindow) private var dismissWindow
 
@@ -76,8 +85,8 @@ struct ScreenWindowScene: View {
         }
         .onAppear {
             guard !looked else { return }
-            open = route.flatMap { ScreenWindows.shared.take($0) }
-            looked = true
+            let taken = route.flatMap { ScreenWindows.shared.take($0) }
+            (open, hold, looked) = (taken?.open, taken?.hold, true)
         }
         .onDisappear { if let route { ScreenWindows.shared.closed(route) } }
     }
