@@ -10,6 +10,8 @@ struct ScreenConnection {
     var open: @MainActor (VirtualDisplayRequest?, ScreenPrompts, @escaping @Sendable (ConnectionPhase) -> Void) async throws -> any RemoteSession
     var unlock: @MainActor () async -> ScreenCredentialRead
     var passwordSaved: @MainActor () -> Bool
+    /// Saves or forgets the typed password, once the Mac has taken it.
+    var keep: @MainActor (ScreenSignInAnswer) -> Void
     var daemonReachable: @MainActor () -> Bool
     var makeSession: @MainActor (any RemoteSession, VirtualDisplayRequest?) -> ScreenSessionModel
 }
@@ -26,25 +28,36 @@ final class ScreenConnectModel {
     private(set) var awayFor: TimeInterval?
     @ObservationIgnored private let connection: ScreenConnection
     @ObservationIgnored private var credential: ScreenCredential?
+    /// The typed password's Remember choice, until the Mac takes it.
+    @ObservationIgnored private var typed: ScreenSignInAnswer?
     @ObservationIgnored private var pending: CheckedContinuation<PromptResponse, Never>?
     @ObservationIgnored private var attempt: Task<Void, Never>?
     @ObservationIgnored private var leftAt: Date?
     /// The display to connect with: the pane's at first, then whatever the
     /// session last had or asked for, so a reconnect fits the pane at once.
     @ObservationIgnored private var display: VirtualDisplayRequest?
+    /// Back after the window while a reconnect still ran: the rule waits for it.
+    @ObservationIgnored private var lateReturn: TimeInterval?
 
     var state: ScreenSessionMachine.State { machine.state }
+    /// The account the sign-in page starts with after a rejection (7 a).
+    var account: String { credential?.account ?? "" }
+    /// A password is held in memory (tests).
+    var holdsPassword: Bool { credential != nil }
 
-    init(credential: ScreenCredential, display: VirtualDisplayRequest?, connection: ScreenConnection) {
+    /// `remember`: the sign-in page's choice; nil when the Keychain gave it.
+    init(credential: ScreenCredential, remember: Bool?, display: VirtualDisplayRequest?, connection: ScreenConnection) {
         self.connection = connection
         self.display = display
         send(.showScreen(passwordSaved: false))
-        signIn(credential)
+        self.credential = credential
+        typed = remember.map { ScreenSignInAnswer(credential: credential, remember: $0) }
+        send(.signedIn)
     }
 
     /// The sign-in page's answer: a new attempt, or the pending question's.
-    func signIn(_ credential: ScreenCredential) {
-        self.credential = credential
+    func signIn(_ answer: ScreenSignInAnswer) {
+        (credential, typed) = (answer.credential, answer)
         send(.signedIn)
     }
 
@@ -62,21 +75,25 @@ final class ScreenConnectModel {
 
     /// The app went to the background or came back (not `.inactive`: Face ID
     /// makes the app inactive). Time away is measured on return, since no
-    /// timer runs while iOS has the app suspended.
+    /// timer runs while iOS has the app suspended. A quiet reconnect counts
+    /// too: it is suspended if it connects while away, and held to the rule
+    /// if the person came back while it still ran.
     func scene(active: Bool, now: Date = Date()) {
-        if !active, case .connected = state {
+        if !active {
+            guard case .connected = state else { if state == .reconnecting { leftAt = now }; return }
             leftAt = now
             send(.background)
-        } else if active, let left = leftAt {
-            (leftAt, awayFor) = (nil, now.timeIntervalSince(left))
-            send(.foreground(away: now.timeIntervalSince(left)))
+        } else if let left = leftAt {
+            let away = now.timeIntervalSince(left)
+            (leftAt, awayFor) = (nil, away)
+            if state == .suspended { send(.foreground(away: away)) } else { lateReturn = away }
         }
     }
 
     private func send(_ event: ScreenSessionMachine.Event) {
         for effect in machine.handle(event) { run(effect) }
         // A page replaces the picture: the ended session lets go of its renderer.
-        if case .failed = machine.state { endSession() }
+        if case .failed = machine.state { (lateReturn, leftAt) = (nil, nil); endSession() }
     }
 
     private func run(_ effect: ScreenSessionMachine.Effect) {
@@ -84,7 +101,7 @@ final class ScreenConnectModel {
         case .unlock:
             Task {
                 let read = await connection.unlock()
-                if case .found(let saved) = read { credential = saved }
+                if case .found(let saved) = read { (credential, typed) = (saved, nil) }
                 send(.unlock(ScreenUnlock(read)))
             }
         case .connect: attempt = Task { await open() }
@@ -95,7 +112,7 @@ final class ScreenConnectModel {
             attempt?.cancel()
             answer(.cancel)
             endSession()
-        case .forgetPassword: credential = nil
+        case .forgetPassword: (credential, typed) = (nil, nil)
         }
     }
 
@@ -118,7 +135,7 @@ final class ScreenConnectModel {
     }
 
     private func open() async {
-        guard let credential else { return }
+        guard let credential else { return send(.failed(nil)) }
         let prompts = ScreenPrompts(account: credential.account, password: credential.password) { [weak self] prompt in
             await self?.ask(prompt) ?? .cancel
         }
@@ -127,11 +144,19 @@ final class ScreenConnectModel {
                 Task { @MainActor [weak self] in self?.send(.step(ScreenStep(phase))) }
             }
             guard await ScreenConnectView.keep(opened) else { return }
+            if let typed { connection.keep(typed) }
+            typed = nil
             // The old session (after a drop) stopped itself when it ended.
             session = connection.makeSession(opened, display)
             session?.onEnded = { [weak self] in self?.dropped($0) }
             session?.onDisplay = { [weak self] in self?.display = $0 }
             send(.connected)
+            if leftAt != nil {
+                send(.background)
+            } else if let away = lateReturn {
+                lateReturn = nil
+                if away > ScreenSessionMachine.resumeWindow { send(.background); send(.foreground(away: away)) }
+            }
         } catch {
             guard !Task.isCancelled else { return }
             let failures = (error as? ScreenConnectFailure)?.failures ?? [.protocolViolation(detail: "")]

@@ -75,26 +75,31 @@ public struct ScreenSignIn: Equatable, Sendable {
 
     public var canConnect: Bool { !trimmedAccount.isEmpty && !password.isEmpty }
 
-    public enum Outcome: Equatable, Sendable {
-        /// Connect with this account; it is saved when Remember was on.
-        case connect(ScreenCredential)
-        /// Saving failed: stay on the page and say why.
-        case notSaved(String)
+    /// The account to connect with. Nothing is saved yet (board 7 a).
+    public var answer: ScreenSignInAnswer {
+        ScreenSignInAnswer(credential: ScreenCredential(account: trimmedAccount, password: password), remember: remember && canRemember)
+    }
+}
+
+/// What the sign-in page hands back: the account and the Remember choice,
+/// kept only once the Mac has taken the password (board 7 a: "The saved
+/// password is replaced only when this one works").
+public struct ScreenSignInAnswer: Equatable, Sendable {
+    public let credential: ScreenCredential
+    public let remember: Bool
+
+    public init(credential: ScreenCredential, remember: Bool) {
+        (self.credential, self.remember) = (credential, remember)
     }
 
-    /// Remember on saves the account behind Face ID; off forgets any saved
-    /// one, so the password lives only in memory for this session.
-    public func submit(to store: ScreenCredentialStore, computerID: String) -> Outcome {
-        let credential = ScreenCredential(account: trimmedAccount, password: password)
-        guard remember && canRemember else {
+    /// After the Mac took it: Remember on saves the account behind Face ID;
+    /// off forgets any saved one, so the password lives only in memory.
+    @discardableResult
+    public func keep(in store: ScreenCredentialStore, computerID: String) -> ScreenCredentialSave {
+        guard remember else {
             store.forget(computerID: computerID)
-            return .connect(credential)
+            return .saved
         }
-        switch store.save(credential, for: computerID) {
-        case .saved: return .connect(credential)
-        case .noPasscode: return .notSaved("Set a passcode on this \(device) to remember the password, or turn Remember off.")
-        case .failed(let status):
-            return .notSaved("This \(device) could not save the password (error \(status)). Turn Remember off to connect without saving it.")
-        }
+        return store.save(credential, for: computerID)
     }
 }

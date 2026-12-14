@@ -67,23 +67,30 @@ final class ScreenEntryTests: XCTestCase {
         XCTAssertFalse(form.canConnect)
     }
 
-    func testRememberIsOnByDefaultAndSavesThroughTheStore() {
+    /// The form saves nothing itself (board 7 a): its answer is kept once
+    /// the Mac takes the password.
+    func testRememberIsOnByDefaultAndTheAnswerSavesThroughTheStore() {
         let store = FakeScreenCredentialStore()
         var form = ScreenSignIn(canRemember: true)
         XCTAssertTrue(form.remember, "Q3: Remember on by default")
         form.account = " studio "
         form.password = "secret-1"
-        XCTAssertEqual(form.submit(to: store, computerID: "d1"), .connect(ScreenCredential(account: "studio", password: "secret-1")))
+        let answer = form.answer
+        XCTAssertEqual(answer, ScreenSignInAnswer(credential: ScreenCredential(account: "studio", password: "secret-1"), remember: true))
+        XCTAssertEqual(store.saveCalls, 0, "nothing saved before the Mac takes it")
+        XCTAssertEqual(answer.keep(in: store, computerID: "d1"), .saved)
         XCTAssertEqual(store.saved["d1"], ScreenCredential(account: "studio", password: "secret-1"))
     }
 
-    func testRememberOffSavesNothingAndForgetsTheOldOne() {
+    func testRememberOffForgetsTheOldOneOnlyWhenKept() {
         let store = FakeScreenCredentialStore()
         store.saved["d1"] = ScreenCredential(account: "old", password: "old-pw")
         var form = ScreenSignIn(canRemember: true, account: "studio")
         form.password = "secret-1"
         form.remember = false
-        XCTAssertEqual(form.submit(to: store, computerID: "d1"), .connect(ScreenCredential(account: "studio", password: "secret-1")))
+        let answer = form.answer
+        XCTAssertNotNil(store.saved["d1"], "a typo never destroys the saved one")
+        answer.keep(in: store, computerID: "d1")
         XCTAssertNil(store.saved["d1"])
     }
 
@@ -94,23 +101,9 @@ final class ScreenEntryTests: XCTestCase {
         XCTAssertFalse(form.remember, "14 a: off and dimmed")
         form.password = "secret-1"
         form.remember = true
-        XCTAssertEqual(form.submit(to: store, computerID: "d1"), .connect(ScreenCredential(account: "studio", password: "secret-1")))
+        XCTAssertFalse(form.answer.remember)
+        form.answer.keep(in: store, computerID: "d1")
         XCTAssertEqual(store.saveCalls, 0)
-    }
-
-    func testAFailedSaveStaysOnThePageAndSaysWhyWithoutThePassword() {
-        let store = FakeScreenCredentialStore()
-        var form = ScreenSignIn(canRemember: true, account: "studio", device: "iPad")
-        form.password = "secret-1"
-        for result in [ScreenCredentialSave.failed(-25_300), .noPasscode] {
-            store.saveResult = result
-            guard case .notSaved(let message) = form.submit(to: store, computerID: "d1") else {
-                return XCTFail("\(result): expected a message")
-            }
-            XCTAssertFalse(message.isEmpty)
-            XCTAssertFalse(message.contains("secret-1"))
-            XCTAssertTrue(message.contains("iPad"), message)
-        }
     }
 }
 

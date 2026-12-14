@@ -10,6 +10,9 @@ struct ScreenOpen: Identifiable {
     let name: String
     let hosts: [String]
     let credential: ScreenCredential
+    /// The sign-in page's Remember choice, kept once the Mac takes the
+    /// password; nil when the Keychain gave it or it was kept already.
+    var remember: Bool?
     /// nil for the debug hook: nothing saved, nothing read.
     var computerID: String?
     var store: ScreenCredentialStore = ScreenEntryShared.store
@@ -85,7 +88,7 @@ struct ScreenConnectView: View {
             }
         } else if case .signingIn(let rejected) = model.state {
             NavigationStack {
-                ScreenSignInView(id: open.computerID ?? "", name: open.name, store: open.store, rejected: rejected, connect: model.signIn)
+                ScreenSignInView(name: open.name, store: open.store, account: model.account, rejected: rejected, connect: model.signIn)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.press(.done) } } }
             }
         } else if let session = model.session {
@@ -105,10 +108,11 @@ struct ScreenConnectView: View {
                                                 limits: ScreenConnector.highPerformanceLimits)
         ScreenSessionLog.write(ScreenSessionLog.pane("connect", container: container, insets: insets))
         let (open, scale) = (open, displayScale)
-        model = ScreenConnectModel(credential: open.credential, display: request, connection: ScreenConnection(
+        model = ScreenConnectModel(credential: open.credential, remember: open.remember, display: request, connection: ScreenConnection(
             open: { try await open.connector.connect(hosts: open.hosts, displays: $0.map { [$0] } ?? [], prompts: $1, progress: $2) },
             unlock: { if let id = open.computerID { await open.store.credential(for: id, reason: "Sign in to \(open.name)") } else { .none } },
             passwordSaved: { open.computerID.map(open.store.hasCredential) ?? false },
+            keep: { answer in if let id = open.computerID { answer.keep(in: open.store, computerID: id) } },
             daemonReachable: open.daemonReachable,
             makeSession: {
                 ScreenSessionLog.write("screen connected")
@@ -145,7 +149,7 @@ struct ScreenFailureView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Image(systemName: symbol).font(.title).accessibilityHidden(true).foregroundStyle(page.kind == .localNetworkOff || page.kind == .notProven ? Theme.danger : Theme.primaryText)
+                Image(systemName: symbol).font(.title).foregroundStyle(warns ? Theme.danger : Theme.primaryText).accessibilityHidden(true)
                 Text(page.title(computer: name)).font(.title2.bold()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                 Text(page.message(computer: name)).foregroundStyle(Theme.muted)
                 if let detail = page.detail { Text("Details: \(detail)").font(.footnote).foregroundStyle(Theme.muted) }
@@ -165,6 +169,8 @@ struct ScreenFailureView: View {
             .padding().background(Color(.systemGroupedBackground))
         }
     }
+
+    private var warns: Bool { page.kind == .localNetworkOff || page.kind == .notProven }
 
     private var symbol: String { Self.symbols[page.kind] ?? "display" }
     private static let symbols: [ScreenFailurePage.Kind: String] = [.cantReach: "wifi.slash", .asleep: "moon", .endedOnMac: "info.circle",

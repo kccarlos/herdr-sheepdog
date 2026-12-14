@@ -60,6 +60,18 @@ final class ScreenFailurePageTests: XCTestCase {
         XCTAssertTrue(ScreenFailurePage(.localNetworkOff).message(computer: "x").contains("Settings ▸ Privacy & Security ▸ Local Network"))
     }
 
+    /// The fix sentences people act on, word for word (the accepted texts).
+    func testTheFixSentencesAreTheAcceptedOnes() {
+        let busy = ScreenFailurePage(.busy)
+        XCTAssertEqual(busy.title(computer: "Studio Mac"), "Studio Mac is busy")
+        XCTAssertEqual(busy.message(computer: "Studio Mac"),
+                       "Someone else is sharing Studio Mac's screen in a way that can't be shared now. Try again when they are done.")
+        XCTAssertEqual(ScreenFailurePage(.screenSharingOff).message(computer: "Studio Mac"),
+                       "Studio Mac answered, but refused the screen sharing connection. On the Mac, open System Settings ▸ General ▸ Sharing and turn on Screen Sharing.")
+        XCTAssertEqual(ScreenFailurePage(.wrongPassword).message(computer: "Studio Mac"),
+                       "Studio Mac didn't accept that account name and password. Use the ones you sign in to the Mac with.")
+    }
+
     /// Board 14 c: how long the person was away, in minutes.
     func testBackAfterAMinuteSaysHowLongAndWhatComesNext() {
         let three = ScreenSessionMachine.backAfter(180, computer: "Studio Mac")
