@@ -1,5 +1,6 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-14): the media stall watch rests while the Mac's displays sleep.
 
 import ARDCrypto
 import ARDProtocol
@@ -271,7 +272,8 @@ final class ARDSessionCore: Sendable, InputSink {
     /// it when this returns true); only a stall again soon after ends the session.
     func checkMediaHealth(at now: ContinuousClock.Instant = .now) -> Bool {
         let (receiver, legs, epoch, watching): (MediaStreamReceiver?, Int, ContinuousClock.Instant, Bool) = shared.withLock {
-            ($0.mediaReceiver, $0.legDisplays.count, $0.mediaWatchEpoch, $0.isMediaWatchArmed && $0.state == .connected && !$0.isSuspended)
+            // Sleeping displays send no pictures (Sheepdog, 2026-12-14): that is no stall.
+            ($0.mediaReceiver, $0.legDisplays.count, $0.mediaWatchEpoch, $0.isMediaWatchArmed && $0.state == .connected && !$0.isSuspended && !$0.areRemoteDisplaysAsleep)
         }
         guard watching, let receiver else { return false }
         for leg in 0..<legs {

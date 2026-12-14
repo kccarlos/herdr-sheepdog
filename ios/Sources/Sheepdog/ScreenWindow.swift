@@ -126,7 +126,7 @@ final class ScreenLoggedDisplays: DisplayConfiguration, @unchecked Sendable {
 #if DEBUG
 /// The opt-in real-Mac UI tests: on iPhone the session fills this window, as
 /// before; on iPad a button opens it in its own window the way Show screen
-/// does, and this window lists the screen log lines for the test to read.
+/// does. Either way the screen log lines are there for the test to read.
 struct ScreenTestLauncher: View {
     let open: ScreenOpen
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
@@ -136,6 +136,11 @@ struct ScreenTestLauncher: View {
     var body: some View {
         if ScreenPlacement(supportsMultipleWindows: supportsMultipleWindows) == .cover {
             ScreenConnectView(open: open) {}
+                .overlay(alignment: .bottom) {
+                    // The log for the test to read: in the accessibility tree, not on screen.
+                    Text(tail.lines.joined(separator: "\n")).font(.system(size: 1)).foregroundStyle(.clear)
+                        .allowsHitTesting(false).accessibilityIdentifier("screen.test.log")
+                }
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 Button("Open the screen window") {

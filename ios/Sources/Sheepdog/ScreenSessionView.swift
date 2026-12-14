@@ -69,6 +69,9 @@ struct ScreenSessionView: View {
             chrome.showDetails()
         }
         .onChange(of: voiceOver) { chrome.voiceOverRunning = voiceOver }
+        .onChange(of: model.displaysAsleep) {
+            if model.displaysAsleep { AccessibilityNotification.Announcement("\(macName)'s display is asleep").post() }
+        }
         .onChange(of: model.screenLocked) {
             lockedSeen = false
             if model.screenLocked { AccessibilityNotification.Announcement("\(macName) is locked").post() }
@@ -89,6 +92,7 @@ struct ScreenSessionView: View {
         VStack(alignment: .leading, spacing: 8) {
             if chrome.toolbarShown { toolbar.transition(.opacity) } else { handle }
             if chrome.detailsShown { card(details).transition(.opacity) }
+            if model.displaysAsleep { card(asleepNotice) }
             if model.screenLocked && !lockedSeen { card(lockedNotice) }
             if reconnecting { card(reconnectNotice) }
         }
@@ -181,6 +185,18 @@ struct ScreenSessionView: View {
             .fontWeight(.semibold)
         }
         .accessibilityIdentifier("screen.locked")
+    }
+
+    /// The Mac's displays slept: no picture comes, and the session stays.
+    private var asleepNotice: some View {
+        Button { model.wakeDisplays() } label: {
+            Label("**\(macName)'s display is asleep.** Tap to wake it.", systemImage: "moon.zzz.fill")
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(macName)'s display is asleep")
+        .accessibilityHint("Wakes the Mac's display.")
+        .accessibilityIdentifier("screen.asleep")
     }
 
     private var reconnectNotice: some View {
