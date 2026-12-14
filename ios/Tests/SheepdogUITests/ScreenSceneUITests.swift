@@ -75,8 +75,8 @@ final class ScreenSceneUITests: XCTestCase {
         if step == "connect" || step == "explore" { return explore(app) }
         if step == "probe" {
             try SynthesizedTouches.play([
-                SynthesizedTouches.line(from: at(0.42, 0.7), to: at(0.42, 0.35), seconds: 0.8),
-                SynthesizedTouches.line(from: at(0.58, 0.7), to: at(0.58, 0.35), seconds: 0.8),
+                SynthesizedTouches.line(from: at(0.42, 0.85), to: at(0.42, 0.5), seconds: 0.8),
+                SynthesizedTouches.line(from: at(0.58, 0.85), to: at(0.58, 0.5), seconds: 0.8),
             ])
             sleep(3)
             return attach("probe stroke")
@@ -86,16 +86,19 @@ final class ScreenSceneUITests: XCTestCase {
         mark("ready")
         Thread.sleep(forTimeInterval: lead)
 
-        // Scroll: two-finger strokes up and down, 0.8 s each with 0.2 s apart, 10 s.
+        // Scroll: two-finger strokes up and down, 0.8 s each with 0.2 s apart, 10 s,
+        // in the lower part of the screen: a scroll goes to whatever is under its
+        // start, and a stray Mac dialog sat under the old band's upper end.
+        // Each stroke is an activity "SCENE stroke", to time the first frame after it.
         let gap = Double(env["SHEEPDOG_SCENE_GAP"] ?? "") ?? 0.2
         try phase("scroll") {
             for i in 0..<10 {
                 let down = i % 2 == 0
-                let (y0, y1) = down ? (0.7, 0.35) : (0.35, 0.7)
-                try SynthesizedTouches.play([
+                let (y0, y1) = down ? (0.85, 0.5) : (0.5, 0.85)
+                try XCTContext.runActivity(named: "SCENE stroke") { _ in try SynthesizedTouches.play([
                     SynthesizedTouches.line(from: at(0.42, y0), to: at(0.42, y1), seconds: 0.8),
                     SynthesizedTouches.line(from: at(0.58, y0), to: at(0.58, y1), seconds: 0.8),
-                ])
+                ]) }
                 Thread.sleep(forTimeInterval: gap)
             }
         }

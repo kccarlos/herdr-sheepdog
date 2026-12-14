@@ -34,10 +34,11 @@ Commit the script and the numbers, never the `.trace` files.
 | Mac encoded fps | The Mac's encoder log (`avconferenced`, `VCPEncStatsMonitor … Enc_fps`, one line a second per session), averaged over the phase's wall-clock window (from the trace's `start-date`) | yes |
 
 The display tables measure what the panel shows, whichever app draws it, so the
-fps, frame-time and hitch columns compare fairly. Raw fps also counts the
-still time between strokes, which differs between the apps (one keeps the
-Mac's scroll momentum going, the other does not), so compare fps while
-changing, and the Mac's encoded fps, beside it. Marionette emits none of Sheepdog's
+fps, frame-time and hitch columns compare fairly. Raw fps also counts still
+time (between strokes, during a long press), so read fps while changing beside
+it. The Mac's encoded fps is what the Mac sends, not a count of picture
+changes: in the first final runs it fell to 0 on a still screen in Sheepdog's
+sessions but stayed near 40 in Marionette's. Marionette emits none of Sheepdog's
 signposts, so its two latency columns read `n/a`. For its touch-to-photon
 number, see [Touch-to-photon for Marionette](#touch-to-photon-for-marionette).
 
@@ -140,7 +141,7 @@ plays it on the device, for Sheepdog or for any other app given by bundle id
 | Phase | What happens | Lasts |
 |---|---|---|
 | unlock | types the Mac account's password into the Mac's lock screen through the session (macOS locks again when the session ends) | — |
-| scroll | two-finger strokes, 0.8 s each, down and up, 10 of them, on the long page | about 14.7 s (each stroke adds about 0.5 s of event setup) |
+| scroll | two-finger strokes, 0.8 s each, down and up, 10 of them, between 0.85 and 0.5 of the screen's height on the long page; each is an activity `SCENE stroke` | about 14.7 s (each stroke adds about 0.5 s of event setup) |
 | drag | long-press the scene window's title bar (`--drag x,y,dy`, fractions of the screen), then in one press drag it down, up and down again; it ends moved by `dy` | about 6 s |
 | video | the script opens "Scene Video" on the Mac (a muted 1080p video plays at once in its own window over the page); hands off | 10 s, after 3 s to start |
 
@@ -155,7 +156,9 @@ because XCUITest has no public two-finger drag.
 Pick `--drag` from the `connected` screenshot of a first run, for each app
 and device: the two apps lay the Mac's display out differently. In every run,
 check the screenshots: `connected` the same for both apps (the page at its
-top, nothing else moving), `after drag` with the window moved down, and
+top, nothing else moving, nothing over the stroke band), `after scroll` with
+the page back near its top (a stroke that starts on anything but the page
+scrolls nothing), `after drag` with the window moved down, and
 `video` and `video end` different from each other (the video plays).
 `TEST_RUNNER_SHEEPDOG_SCENE_STEP=probe` plays one scroll stroke and takes a
 screenshot, which shows how far one stroke scrolls in each app.
@@ -254,8 +257,10 @@ not the round trip to the Mac.
   video played behind the page in some), and their drags missed the window.
 - Final iPhone 13 runs, 2026-12-14, with this recipe (fresh scene window,
   one-press drag, the video in its own window): kept outside the repo too.
-  Every run's screenshots matched, every drag moved the window and every
-  video played.
+  Every drag moved the window and every video played. In the first series
+  the up strokes started on a stale Mac dialog in Sheepdog's layout only, so
+  they scrolled nothing; the stroke band was moved lower and the series run
+  again.
 - After a day of recordings the iPhone itself ran out of storage ("No space
   left on device" installing the test runner) and `xctrace` hung while
   stopping; a reboot of the phone freed the space.
