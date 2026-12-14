@@ -108,80 +108,97 @@ in release builds.
 
 ## The scene
 
-Set this up once on the Mac you measure against. It must be a real
-Apple-silicon Mac in High Performance mode; a VM's numbers do not count.
+Measure against a real Apple-silicon Mac in High Performance mode; a VM's
+numbers do not count. Make the scene's files with
+[`scripts/screen-scene.sh`](../../scripts/screen-scene.sh) and copy them to
+`~/screen-scene` on that Mac (`scp -r`). The Mac needs Screen Sharing on and
+nothing else: no Accessibility or Automation grant, because the phone drives
+the scene and the script only runs `open` and `pkill` over ssh.
 
-1. Open a long web page in Safari, such as a long encyclopedia article, at the
-   top.
-2. Leave a Finder window to drag next to it.
-3. Open a local video in QuickTime Player, set to loop and paused.
+[`ScreenSceneUITests`](../../Tests/SheepdogUITests/ScreenSceneUITests.swift)
+plays it on the device, for Sheepdog or for any other app given by bundle id
+(`TEST_RUNNER_SHEEPDOG_SCENE_APP`):
 
-Use the same device, orientation, network (LAN, then Tailscale), Mac
-resolution and scene for both apps. Close other apps on the device.
+| Phase | What happens | Lasts |
+|---|---|---|
+| unlock | types the Mac account's password into the Mac's lock screen through the session (macOS locks again when the session ends) | — |
+| scroll | two-finger strokes, 0.8 s each, down and up, 10 of them, on the long page | about 14.7 s (each stroke adds about 0.5 s of event setup) |
+| drag | long-press the Safari window's toolbar (`--drag x,y,dy`, fractions of the screen), drag it down and back | about 6 s |
+| video | the script opens `video.html` on the Mac (a muted 1080p video plays in Safari); hands off | 10 s, after 3 s to start |
 
-`measure-screen.sh` records 35 s and prints a cue for each part. The scene
-cannot be driven from code yet, so you follow the cues by hand:
+Each phase runs in an XCTest activity `SCENE phase <name>`. XCTest records
+activities as signposts, so `screen_metrics.py --phases` cuts the recording
+into one row per phase. (Signposts of the test runner's own were missing from
+some all-process recordings; XCTest's were not.) Two-finger strokes go
+through XCTest's event synthesizer by name
+([`SynthesizedTouches`](../../Tests/SheepdogUITests/SynthesizedTouches.swift)),
+because XCUITest has no public two-finger drag.
 
-| Time | Cue |
-|---|---|
-| 0–5 s | hands off (lead-in) |
-| 5–15 s | scroll the web page up and down |
-| 15–25 s | drag the Finder window around |
-| 25–35 s | play the video, hands off |
+Pick `--drag` from the `connected` screenshot of a first run, for each app
+and device: the two apps lay the Mac's display out differently. Check the
+`after drag` and `video` screenshots: the window should be back where it was.
 
 ## Recording
 
-Find the device's id (UDID) with `xcrun xctrace list devices`. Then find each
-app's process name, which you pass as `--process`. Run
-`xcrun devicectl device info processes --device <UDID>` while the app is open.
-Write the results outside the repo:
+Build the UI tests once (`xcodebuild build-for-testing -scheme Sheepdog
+-destination generic/platform=iOS -derivedDataPath <dd>`), save the other app's
+Mac in it once (`TEST_RUNNER_SHEEPDOG_SCENE_STEP=setup`; that run's log holds
+the typed password, so delete it), then per run:
 
 ```sh
-ios/scripts/measure-screen.sh record --device <UDID> --label Sheepdog \
-  --process Sheepdog --out ~/screen-runs/<date>
-ios/scripts/measure-screen.sh record --device <UDID> --label Marionette \
-  --process <Marionette process name> --out ~/screen-runs/<date>
-ios/scripts/measure-screen.sh table '<Sheepdog table argument>' '<Marionette table argument>'
+ios/scripts/measure-screen.sh scene --device <UDID> --label sheepdog-1 \
+  --app com.github.kccarlos.herdr-sheepdog-ios --process Sheepdog --out ~/screen-runs/<date> \
+  --xctestrun <dd>/Build/Products/<…>.xctestrun --host <Mac address> --account <account> \
+  --keychain <keychain service> --mac <ssh destination> --drag <x,y,dy>
 ```
 
-Each `record` does the following:
+Interleave the apps (Sheepdog, other, Sheepdog, …), three runs each, and take
+the median per phase. Only one viewer gets High Performance at a time, and
+other work on the Mac skews its encoder: keep the Mac quiet (no builds or
+simulators) while recording.
 
-1. It runs `xctrace record` with the **Animation Hitches** template plus the
-   `os_signpost` instrument, `--all-processes`.
-2. It exports the `displayed-surfaces-interval`, `hitches` and
-   `OSSignpostIntervals` tables to `<label>-<table>.xml`, one file per
-   table, because `xctrace export` writes only the first table an XPath
-   matches. A table the template lacks is skipped.
-3. It prints that app's row and its table argument
-   (`LABEL:PROCESS=file,file,file`), which the `table` command takes to put
-   both apps in one table.
+What `scene` does, and why:
 
-Saving and exporting take minutes; a 3 s all-process recording took about
-5 minutes end to end on a Mac.
+1. It restarts Safari on the long page, so every run starts the same.
+2. It starts `xctrace record` **before** the test, with the **Time Profiler**
+   template plus the **Display**, **Hitches** and **os_signpost** instruments,
+   `--all-processes`:
+   - The **Animation Hitches** template drops every device recording within
+     about a second ("Device disconnected"), on an iPhone 13 and an iPad on
+     iOS 27; the same instruments added to Time Profiler record.
+   - A recording started while an XCUITest session runs drops the same way.
+     Started first, it survives the test.
+   - Some recordings still drop at once, at random. The script checks the
+     xctrace log 5 s in and starts again, up to 4 times. One recording crashed
+     xctrace (`Abort trap`) mid-run; run that one again.
+3. Each recording also leaves a 1–5 GB `instruments*.ktrace` in `$TMPDIR`
+   that xctrace does not remove (a day of runs filled a disk). `scene`
+   deletes the ones made during its run and refuses to start with under
+   15 GB free.
+4. It runs the test, opens the video at `SCENE video`, stops the recording
+   when the test ends, redacts the password in the log, keeps the screenshots,
+   deletes the result bundle and prints one row per phase.
 
-Template choices:
+`record` is the hand-driven version (you follow printed cues); it uses
+Animation Hitches by default, which drops on device as above, so pass
+`--template 'Time Profiler'` and add the instruments, or use `scene`.
 
-- **Animation Hitches** has the display tables, the hitch table and Time
-  Profiler samples (`time-profile`), so one recording covers the numbers and
-  the CPU profile. Open the `.trace` in Instruments, or use
-  `xcrun xctrace show`, to see where time went.
-- **Metal System Trace** shows GPU and display detail. Pass
-  `--template 'Metal System Trace'` when a number needs explaining. If it has no
-  hitch table (not checked yet), that column reads `n/a`.
+### The other app (Marionette)
 
-Both apps are recorded with `--all-processes` rather than `--attach`, because
-an App Store build may refuse to be attached to (not checked yet). That keeps
-the two recordings comparable.
-
-### Marionette from the App Store
-
-Install Marionette from the App Store on the same device and sign in to the
-same Mac in High Performance mode. Run the same scene with the same cues.
-Nothing in Sheepdog needs Marionette's source. Under the licence rules, do not
-open its `App/` or `Packages/SwiftVNCClient` (see
-[ios/Vendor/Marionette/README.md](../../Vendor/Marionette/README.md)). If it is
-not on the App Store, build it for your own devices from a clone outside this
-repo, without reading those folders.
+Build it from a clone outside this repo for your own devices, without reading
+its `App/` or `Packages/SwiftVNCClient` (licence rules:
+[Vendor/Marionette/README.md](../../Vendor/Marionette/README.md)): run its
+`Scripts/bootstrap.sh`, change `PRODUCT_BUNDLE_IDENTIFIER` in its
+`project.yml` to an identifier of your own (and drop the
+`PROVISIONING_PROFILE` line), `xcodegen generate`, then
+`xcodebuild build -project Marionette.xcodeproj -scheme Marionette
+-configuration Debug -destination generic/platform=iOS -allowProvisioningUpdates
+DEVELOPMENT_TEAM=<team> CODE_SIGN_STYLE=Automatic` and
+`xcrun devicectl device install app`. Launched with `-MarionetteDiagnostics`
+(the test does this), its remote display's accessibility value gives the mode
+and display size. Its defaults (Mode Automatic, Show "Fit This Device",
+Retina) ask for High Performance with a display sized to the device, as
+Sheepdog does; check the mode in each run's `SCENE details` line.
 
 ### Touch-to-photon for Marionette
 
@@ -195,32 +212,18 @@ slow-motion video instead:
 3. Do the same for Sheepdog. Its camera numbers check its `TouchToFrame`
    signpost.
 
-On the first device recording, check whether the `display-surface-swap`
-table's `hid-time` column is filled. If it is, it may give touch-to-photon
-for both apps without a camera.
+The `display-surface-swap` table cannot stand in for the camera. Its
+`hid-time` is 0 on almost every row; on the few rows that have it (34 in a
+14.7 s scroll phase), swap time minus `hid-time` is the time from a touch
+to the next swap of the device's display, whatever that frame shows. It is
+not the round trip to the Mac.
 
 ## Status
 
-- Done: the signpost names, the script, the parser and its tests.
-- Not yet run on a device: the parser was written against the column lists of
-  a Mac recording, whose display and hitch tables had no rows. Treat the first
-  device run as the check. If a column is missing or empty, fix the parser
-  with a fixture from that run, with names stripped.
-- The present hook and `ScreenFrameMarks` are in place and tested; the
-  session page (and its touch input, for `inputSent()`) does not call them
-  yet. A headless Mac test reports a presented time of 0 for every present,
-  so no test shows that real presents carry a time. `TouchToFrame` ends at the first frame presented after the input,
-  which approximates "the first changed frame": while the Mac's screen is
-  idle Screen Sharing sends no frames, so the next frame is the change.
-
-Check on the first device run:
-
-1. fps is at or below the panel's refresh rate, and the frame count agrees
-   with `displayed-surfaces-per-second`. Overlapping surface rows would
-   inflate fps without any error.
-2. The `hitches` table's `process` cell names the app; the hitch ratio
-   filters on it.
-3. Whether `display-surface-swap`'s `hid-time` is filled (see above).
-4. `TouchToFrame` and `FrameDecodeToPresent` intervals appear at all (a
-   presented time of 0 would end none of them), and their end messages read
-   `presented <t> now <t>` with `now` a little after `presented`.
+- First device runs: 2026-12-14, iPhone 13 and iPad, against a real
+  Apple-silicon Mac; results and the exact commands are kept outside the repo
+  with the other run notes.
+- Checked on those runs: frame counts are at or below the panel's refresh
+  rate; `TouchToFrame` and `FrameDecodeToPresent` intervals appear, ended by
+  real presented times.
+- Not done: touch-to-photon for the other app (needs the camera method above).
