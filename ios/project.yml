@@ -436,6 +436,8 @@ targets:
         product: RemoteDesktopCore
       - package: RemoteDesktopInteraction
         product: RemoteDesktopInteraction
+      - package: RemoteDesktopCore
+        product: RemoteDesktopSimulated
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.github.kccarlos.herdr-sheepdog-ios.kit.tests
