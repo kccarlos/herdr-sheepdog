@@ -20,10 +20,12 @@ final class ScreenRealMacUITests: XCTestCase {
         if allow.waitForExistence(timeout: 5) { allow.tap() }
 
         let badge = app.buttons["screen.badge"]
-        XCTAssertTrue(badge.waitForExistence(timeout: 90), app.staticTexts["screen.test.status"].label)
+        let handle = app.buttons["screen.handle"]
+        // Connected: the toolbar, or its handle once the toolbar has hidden.
+        let connected = NSPredicate { _, _ in badge.exists || handle.exists }
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: connected, evaluatedWith: nil)], timeout: 90), .completed)
         // The codec comes with the first statistics, about a second in; the
         // toolbar may have hidden by then, so bring it back to read it.
-        let handle = app.buttons["screen.handle"]
         var label = ""
         for _ in 0..<20 where !(label.contains("HEVC") || label.contains("H.264")) {
             if !badge.exists, handle.exists { handle.tap() }

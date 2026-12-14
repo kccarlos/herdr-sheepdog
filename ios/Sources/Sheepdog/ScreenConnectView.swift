@@ -25,7 +25,10 @@ struct ScreenConnectView: View {
 
     var body: some View {
         if let model {
-            ScreenSessionView(model: model, macName: open.name, onDone: onClose)
+            ScreenSessionView(model: model, macName: open.name) {
+                (self.model, failed, status) = (nil, true, "Disconnected.")
+                onClose()
+            }
         } else {
             GeometryReader { proxy in
                 VStack(alignment: .leading, spacing: 16) {
