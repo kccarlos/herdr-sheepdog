@@ -59,6 +59,15 @@ Each changed file says so under its SPDX header.
   while the displays sleep and counts again from the wake, so a sleeping Mac does not end the session.
   Changed: `Session.swift`, `ARDEngine.swift`, `ARDSessionCore.swift`, and `ScriptedMacTests.swift`
   (their tests).
+- `RemoteDesktopMedia` (2026-12-14): on iOS and visionOS, `DisplayRenderer` draws at most once per
+  display refresh (`FramePacer`, ticked by a `CADisplayLink` that runs while draws are asked for and
+  stops after 100 ms without one). A request draws at once if nothing was drawn since the last tick,
+  and otherwise waits for the next tick, which draws the newest state. Before, every frame and every
+  pointer move was a draw of its own: in a drag they came faster than the display, each draw waited a
+  refresh for a drawable, and a Mac frame reached the screen 61 ms (median) after it was decoded; paced,
+  47 ms on the same scene. Frames that arrive two to a refresh now show only the newer one. On macOS it
+  draws on every request, as before. Changed: `DisplayRenderer.swift`,
+  `DisplayRendererTests.swift` (`FramePacingTests`); new: `FramePacer.swift`, `FramePacerTests.swift`.
 
 ## Updating
 
