@@ -3,21 +3,89 @@ import Foundation
 import RemoteDesktopCore
 import RemoteDesktopInteraction
 
-/// Stub: the real driver follows the tests.
+/// Keeps a screen session's virtual display the shape of its pane.
+///
+/// The view reports its container size and the safe-area insets without the keyboard, so the
+/// keyboard cannot change the pane (it covers the bottom and the view pans). The vendored
+/// `VirtualDisplaySizer` waits until the pane has been still for 0.35 s; this driver sleeps to
+/// its deadline and makes the one `setVirtualDisplays` call, one at a time.
 @MainActor
 public final class ScreenSizerDriver {
+    /// Safe-area insets in points, without the keyboard.
     public struct PaneInsets: Equatable {
         public var top, leading, bottom, trailing: Double
         public init(top: Double = 0, leading: Double = 0, bottom: Double = 0, trailing: Double = 0) {
             self.top = top; self.leading = leading; self.bottom = bottom; self.trailing = trailing
         }
     }
+
+    /// Called when the Mac refused a display change. The same size is proposed again on the next pane change.
     public var onFailure: ((Error) -> Void)?
-    public init(configuration: any DisplayConfiguration, deviceScale: Double, debounce: Double = 0.35,
-                now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime },
-                sleep: @escaping (Double) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1e9)) }) {}
-    public func markApplied(_ request: VirtualDisplayRequest?) {}
-    public func paneChanged(container: CGSize, safeAreaInsets: PaneInsets) {}
-    public func stop() {}
-    func settle() async {}
+    /// Called after a display change went through, with the zoom that fits it into the pane.
+    public var onApplied: ((VirtualDisplaySizer.Proposal) -> Void)?
+
+    private let configuration: any DisplayConfiguration
+    private let deviceScale: Double
+    private let now: () -> Double
+    private let sleep: (Double) async -> Void
+    private var sizer: VirtualDisplaySizer
+    private var task: Task<Void, Never>?
+    private var stopped = false
+
+    public init(
+        configuration: any DisplayConfiguration, deviceScale: Double, debounce: Double = 0.35,
+        now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime },
+        sleep: @escaping (Double) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1e9)) }
+    ) {
+        self.configuration = configuration
+        self.deviceScale = deviceScale
+        self.now = now
+        self.sleep = sleep
+        sizer = VirtualDisplaySizer(limits: configuration.limits, debounceInterval: debounce)
+    }
+
+    /// The display the session was connected with, so the first layout pass does not ask for it again.
+    public func markApplied(_ request: VirtualDisplayRequest?) {
+        sizer.markApplied(request.map { VirtualDisplaySizer.Proposal(request: $0, residualZoom: 1) })
+    }
+
+    public func paneChanged(container: CGSize, safeAreaInsets: PaneInsets) {
+        guard !stopped else { return }
+        let pane = ViewSize(
+            width: max(0, Double(container.width) - safeAreaInsets.leading - safeAreaInsets.trailing),
+            height: max(0, Double(container.height) - safeAreaInsets.top - safeAreaInsets.bottom)
+        )
+        sizer.paneChanged(to: pane, deviceScale: deviceScale, at: now())
+        if task == nil { task = Task { [weak self] in await self?.run() } }
+    }
+
+    public func stop() {
+        stopped = true
+        task?.cancel()
+        sizer.reset()
+    }
+
+    /// Waits until nothing is pending (tests).
+    func settle() async { await task?.value }
+
+    private func run() async {
+        while !stopped, let deadline = sizer.nextDeadline {
+            let wait = deadline - now()
+            if wait > 0 { await sleep(wait) }
+            guard !stopped else { break }
+            if let proposal = sizer.poll(at: now()) { await apply(proposal) }
+        }
+        task = nil
+    }
+
+    private func apply(_ proposal: VirtualDisplaySizer.Proposal) async {
+        let previous = sizer.lastProposal
+        do {
+            try await configuration.setVirtualDisplays([proposal.request])
+            if !stopped { onApplied?(proposal) }
+        } catch {
+            sizer.markApplied(previous)
+            if !stopped { onFailure?(error) }
+        }
+    }
 }
