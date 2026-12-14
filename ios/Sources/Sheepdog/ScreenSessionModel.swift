@@ -7,7 +7,9 @@ import RemoteDesktopRender
 import SheepdogKit
 
 /// The session page's toolbar and details card (boards 3 d, 4 c): both fade
-/// 4 s after the last touch. While VoiceOver runs nothing fades (board 10).
+/// 4 s after the last touch on the toolbar or its handle (a touch on the
+/// picture goes to the Mac). While VoiceOver runs nothing fades (board 10);
+/// the badge closes the card then.
 @MainActor @Observable
 final class ScreenChrome {
     static let hideAfter: Duration = .seconds(4)
@@ -41,6 +43,14 @@ final class ScreenChrome {
         touched()
     }
 
+    /// The badge: opens the card, or closes it.
+    func toggleDetails() {
+        if detailsShown { detailsShown = false; touched() } else { showDetails() }
+    }
+
+    /// A hide is waiting (tests).
+    var isTimerRunning: Bool { timer != nil }
+
     /// Waits for the running timer (tests).
     func settle() async { await timer?.value }
 }
@@ -70,6 +80,10 @@ final class ScreenSessionModel {
     @ObservationIgnored private var drawn: DisplayID?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var suspended = false
+    @ObservationIgnored private var started = false
+    @ObservationIgnored private var stopped = false
+    /// Suspend and resume in the order asked, never overlapping.
+    @ObservationIgnored private var lifecycle: Task<Void, Never>?
 
     /// `request`: the display the session was asked for at connect time, so
     /// the first layout pass does not ask for it again.
@@ -110,7 +124,10 @@ final class ScreenSessionModel {
             .compactMap { $0 }.joined(separator: ", ")
     }
 
+    /// Once; again does nothing.
     func start() {
+        guard !started, !stopped else { return }
+        started = true
         Signposts.observe(renderer, into: marks)
         touch.onViewportChanged = { [weak self] in
             self?.viewport = $0
@@ -145,25 +162,33 @@ final class ScreenSessionModel {
 
     /// iOS ends an app that draws with the GPU in the background.
     func setActive(_ active: Bool) {
-        guard active == suspended else { return }
+        guard !stopped, active == suspended else { return }
         suspended = !active
         keys.connectionChanged(connected: active)
         if active {
             renderer.resumeDrawing()
-            Task { await session.resume() }
         } else {
             touch.cancel()
             renderer.suspendDrawing()
-            Task { await session.suspend() }
+        }
+        let previous = lifecycle
+        lifecycle = Task { [session] in
+            await previous?.value
+            if active { await session.resume() } else { await session.suspend() }
         }
     }
 
+    /// Ends the session, once: Done, the view going away, or the Mac ending it.
     func stop() async {
+        guard !stopped else { return }
+        stopped = true
         tasks.forEach { $0.cancel() }
         touch.cancel()
         sizer?.stop()
         renderer.stop()
         keys.releaseAll()
+        keys.connectionChanged(connected: false)
+        await lifecycle?.value
         await session.disconnect()
     }
 
@@ -174,6 +199,7 @@ final class ScreenSessionModel {
         case .stateChanged(.disconnected(let reason)):
             ended = reason
             keys.connectionChanged(connected: false)
+            Task { await stop() }
         default: break
         }
     }

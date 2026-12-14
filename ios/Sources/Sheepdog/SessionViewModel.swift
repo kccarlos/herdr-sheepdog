@@ -67,6 +67,8 @@ final class SessionViewModel: ObservableObject {
     /// term-ready update invalidates the sheet after it has opened.
     @Published private(set) var shellOffered: Bool?
     /// "Show screen" asks the screen session for this Mac (ScreenEntryViews).
+    /// It holds the password: Settings takes and clears it at once
+    /// (`ScreenOpen.take`), and only Settings' pages set it.
     @Published var screenRequest: ScreenRequest?
     /// The agents as the screen groups them: running (blocked, working,
     /// idle and done) and the rest.

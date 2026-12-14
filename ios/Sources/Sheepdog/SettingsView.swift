@@ -154,13 +154,7 @@ struct SettingsView: View {
                 ScreenConnectView(open: open) { screenOpen = nil }
             }
             .onChange(of: model.screenRequest, initial: true) {
-                // It holds the password: take it and clear it at once.
-                guard let request = model.screenRequest else { return }
-                model.screenRequest = nil
-                let computers = model.settings.computers
-                guard let computer = computers.computer(request.computerID) else { return }
-                screenOpen = ScreenOpen(name: computer.displayName, hosts: ScreenEntry.hosts(computer, inUse: computers.address(for: request.computerID)),
-                                        credential: request.credential)
+                if let open = ScreenOpen.take(from: model) { screenOpen = open }
             }
             .sheet(item: $addingComputer) { sheet in
                 PairingFlowView(stage: sheet.stage)

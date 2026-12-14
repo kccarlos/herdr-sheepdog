@@ -10,6 +10,17 @@ struct ScreenOpen: Identifiable {
     let name: String
     let hosts: [String]
     let credential: ScreenCredential
+
+    /// Takes the request and clears it at once, since it holds the password;
+    /// nil when there is none or the computer has gone.
+    @MainActor static func take(from model: SessionViewModel) -> ScreenOpen? {
+        guard let request = model.screenRequest else { return nil }
+        model.screenRequest = nil
+        let computers = model.settings.computers
+        guard let computer = computers.computer(request.computerID) else { return nil }
+        return ScreenOpen(name: computer.displayName, hosts: ScreenEntry.hosts(computer, inUse: computers.address(for: request.computerID)),
+                          credential: request.credential)
+    }
 }
 
 /// Connects (High Performance only, PR 3's connector, sized for this pane by
@@ -62,6 +73,7 @@ struct ScreenConnectView: View {
             let session = try await ScreenConnector().connect(hosts: open.hosts, displays: request.map { [$0] } ?? [], prompts: prompts) { phase in
                 Task { @MainActor in status = Self.text(ScreenStep(phase)) }
             }
+            guard await Self.keep(session) else { return }
             model = ScreenSessionModel(session: session, connectedWith: request, deviceScale: displayScale)
         } catch let error as ScreenConnectFailure {
             let page = error.failures.last.flatMap { ScreenFailurePage($0) }
@@ -69,6 +81,13 @@ struct ScreenConnectView: View {
         } catch {
             (failed, status) = (true, "Didn't connect.")
         }
+    }
+
+    /// A session that connected after Cancel is disconnected, not kept.
+    static func keep(_ session: any RemoteSession) async -> Bool {
+        guard Task.isCancelled else { return true }
+        await session.disconnect()
+        return false
     }
 
     private static func text(_ step: ScreenStep) -> String {
