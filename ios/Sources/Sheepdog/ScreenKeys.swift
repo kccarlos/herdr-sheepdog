@@ -7,23 +7,28 @@ import SwiftUI
 /// `KeyTranslator` makes them, shortcuts come from `ShortcutCatalog`. Every
 /// change returns the input events to send, so it is tested without a session.
 struct ScreenKeys {
-    enum BarItem: Equatable {
-        case key(BarKey), modifier(ModifierLatch.Modifier)
-        var label: String { "" }
-    }
-    static let barItems: [BarItem] = []
-
     struct BarKey: Identifiable, Equatable {
         let key: KeyCode, label: String, accessibility: String
         var id: UInt16 { key.rawValue }
     }
 
-    /// The bar above the keyboard (board 4 b): esc ⇥ ⌃ ⌥ ⌘ ⇧ ← → ⋯.
-    static let barKeys = [
-        BarKey(key: .escape, label: "esc", accessibility: "Escape"), BarKey(key: .tab, label: "⇥", accessibility: "Tab"),
-        BarKey(key: .leftArrow, label: "←", accessibility: "Left arrow"), BarKey(key: .rightArrow, label: "→", accessibility: "Right arrow"),
+    enum BarItem: Identifiable, Equatable {
+        case key(BarKey), modifier(ModifierLatch.Modifier)
+        var id: String { label }
+        var label: String {
+            switch self {
+            case let .key(key): key.label
+            case let .modifier(modifier): modifier.symbol
+            }
+        }
+    }
+
+    /// The bar above the keyboard (board 4 b), before ⋯: esc ⇥ ⌃ ⌥ ⌘ ⇧ ← →.
+    static let barItems: [BarItem] = [
+        .key(BarKey(key: .escape, label: "esc", accessibility: "Escape")), .key(BarKey(key: .tab, label: "⇥", accessibility: "Tab")),
+        .modifier(.control), .modifier(.option), .modifier(.command), .modifier(.shift),
+        .key(BarKey(key: .leftArrow, label: "←", accessibility: "Left arrow")), .key(BarKey(key: .rightArrow, label: "→", accessibility: "Right arrow")),
     ]
-    static let barModifiers: [ModifierLatch.Modifier] = [.control, .option, .command, .shift]
 
     /// The rest of the keys, in the ⋯ sheet (fn: see the sheet's footer).
     static let moreKeys = [
@@ -93,6 +98,9 @@ struct ScreenKeys {
         latch.releaseAll().map(InputEvent.key)
     }
 
+    /// Forgets the latch without sending anything: the session it was held on is gone.
+    mutating func forget() { latch = ModifierLatch() }
+
     /// A shortcut presses and releases its own modifiers, so the latch is let
     /// go first: otherwise the chord's release would lift a locked ⌘ on the
     /// Mac while the bar still shows it held.
@@ -102,22 +110,35 @@ struct ScreenKeys {
 }
 
 /// Sends what `ScreenKeys` produces to a session's `InputSink`, and holds a
-/// shortcut's chord `Shortcut.holdDuration` between its two halves.
+/// shortcut's chord `Shortcut.holdDuration` between its two halves. While not
+/// connected nothing is sent or latched, and the keys are dimmed.
 @MainActor @Observable
 final class ScreenKeySender {
     private(set) var keys = ScreenKeys()
     @ObservationIgnored private let sink: any InputSink
     @ObservationIgnored private let hold: (Duration) async -> Void
 
-    var isConnected: Bool { true }
-    func connectionChanged(connected: Bool) {}
+    private(set) var isConnected: Bool
 
     init(sink: any InputSink, connected: Bool = true, hold: @escaping (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
         self.sink = sink
+        isConnected = connected
         self.hold = hold
     }
 
-    func tap(_ modifier: ModifierLatch.Modifier) { emit(keys.tap(modifier)) }
+    /// The session view (PR 6) calls this when the connection drops, is
+    /// suspended or comes back. A drop lets go of every latched modifier, so the
+    /// bar never shows ⌘ held that the new session does not have.
+    func connectionChanged(connected: Bool) {
+        if !connected { keys.forget() }
+        isConnected = connected
+    }
+
+    func tap(_ modifier: ModifierLatch.Modifier) {
+        guard isConnected else { return }
+        emit(keys.tap(modifier))
+    }
+
     func press(_ key: KeyCode) { emit(keys.stroke(key)) }
     /// For the session view's keyboard (PR 6): typed text and ⌫.
     func insert(_ text: String) { emit(keys.insert(text)) }
@@ -125,6 +146,7 @@ final class ScreenKeySender {
     func releaseAll() { emit(keys.releaseAll()) }
 
     func send(_ shortcut: Shortcut) async {
+        guard isConnected else { return }
         let (press, release) = keys.shortcut(shortcut)
         emit(press)
         await hold(Shortcut.holdDuration)
@@ -132,39 +154,32 @@ final class ScreenKeySender {
     }
 
     private func emit(_ events: [InputEvent]) {
+        guard isConnected else { return }
         events.forEach(sink.send)
     }
 }
 
-/// Keeps what it is sent: the tests' and preview's stand-in for a session.
-final class RecordingInputSink: InputSink, @unchecked Sendable {
-    private let lock = NSLock()
-    private var recorded: [InputEvent] = []
-
-    var events: [InputEvent] { lock.withLock { recorded } }
-
-    func send(_ event: InputEvent) {
-        lock.withLock { recorded.append(event) }
-    }
-}
-
 /// The Mac keys above the iPhone keyboard (board 4 b, 5 b), built from the
-/// app's `KeyCap`. Keys are disabled until the session is connected; leaving
-/// lets go of every latched modifier so nothing stays held on the Mac.
+/// app's `KeyCap`. Keys are dimmed while the session is not connected;
+/// leaving lets go of every latched modifier so nothing stays held on the Mac.
 struct ScreenKeyBar: View {
     let sender: ScreenKeySender
-    var enabled = true
     @State private var showMore = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Group {
+        HStack(spacing: 4) {
             if typeSize.isAccessibilitySize {
-                // Nine keys do not fit at the largest sizes: the row scrolls.
+                // Eight keys do not fit at the largest sizes: they scroll, ⋯ stays put.
                 ScrollView(.horizontal, showsIndicators: false) { row.fixedSize(horizontal: true, vertical: false) }
             } else {
                 row
             }
+            // Always enabled: the sheet says why its keys are dimmed.
+            KeyCap(systemImage: "ellipsis", accessibility: "More Mac keys", enabled: true) { showMore = true }
+                .frame(minWidth: 36)
+                .fixedSize(horizontal: typeSize.isAccessibilitySize, vertical: false)
+                .accessibilityIdentifier("screen.key.more")
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
@@ -172,25 +187,25 @@ struct ScreenKeyBar: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.keyBar")
         .onDisappear { sender.releaseAll() }
-        .sheet(isPresented: $showMore) { ScreenMoreKeysSheet(sender: sender, enabled: enabled) }
+        .sheet(isPresented: $showMore) { ScreenMoreKeysSheet(sender: sender) }
     }
 
     private var row: some View {
         HStack(spacing: 4) {
-            ForEach(ScreenKeys.barKeys.prefix(2)) { ScreenKeyCap(sender: sender, key: $0, enabled: enabled) }
-            ForEach(ScreenKeys.barModifiers, id: \.self) { ScreenModifierCap(sender: sender, modifier: $0, enabled: enabled) }
-            ForEach(ScreenKeys.barKeys.suffix(2)) { ScreenKeyCap(sender: sender, key: $0, enabled: enabled) }
-            KeyCap(systemImage: "ellipsis", accessibility: "More Mac keys", enabled: true) { showMore = true }
-                .frame(minWidth: 36)
-                .accessibilityIdentifier("screen.key.more")
+            ForEach(ScreenKeys.barItems) { item in
+                switch item {
+                case let .key(key): ScreenKeyCap(sender: sender, key: key)
+                case let .modifier(modifier): ScreenModifierCap(sender: sender, modifier: modifier)
+                }
+            }
         }
     }
 }
 
 struct ScreenKeyCap: View {
-    let sender: ScreenKeySender, key: ScreenKeys.BarKey, enabled: Bool
+    let sender: ScreenKeySender, key: ScreenKeys.BarKey
     var body: some View {
-        KeyCap(label: key.label, accessibility: key.accessibility, enabled: enabled) { sender.press(key.key) }
+        KeyCap(label: key.label, accessibility: key.accessibility, enabled: sender.isConnected) { sender.press(key.key) }
             .frame(minWidth: 36)
             .accessibilityIdentifier("screen.key.\(key.accessibility)")
     }
@@ -199,10 +214,10 @@ struct ScreenKeyCap: View {
 /// A modifier key: orange while latched; a locked one also gets a bar under
 /// its glyph, so the two states differ without colour.
 struct ScreenModifierCap: View {
-    let sender: ScreenKeySender, modifier: ModifierLatch.Modifier, enabled: Bool
+    let sender: ScreenKeySender, modifier: ModifierLatch.Modifier
     var body: some View {
         let state = sender.keys.state(of: modifier)
-        KeyCap(label: modifier.symbol, accessibility: sender.keys.accessibilityLabel(for: modifier), enabled: enabled, latched: state != .off) {
+        KeyCap(label: modifier.symbol, accessibility: sender.keys.accessibilityLabel(for: modifier), enabled: sender.isConnected, latched: state != .off) {
             sender.tap(modifier)
             Haptics.tap()
         }
@@ -222,7 +237,7 @@ struct ScreenModifierCap: View {
 /// once and the sheet stays open, like a keyboard.
 struct ScreenMoreKeysSheet: View {
     let sender: ScreenKeySender
-    let enabled: Bool
+    private var enabled: Bool { sender.isConnected }
     @Environment(\.dismiss) private var dismiss
     private let columns = [GridItem(.adaptive(minimum: 58), spacing: 8)]
 
@@ -238,8 +253,8 @@ struct ScreenMoreKeysSheet: View {
                 shortcuts("Shortcuts", ScreenKeys.quickShortcuts)
                 Section {
                     LazyVGrid(columns: columns, spacing: 8) {
-                        ScreenModifierCap(sender: sender, modifier: .function, enabled: enabled)
-                        ForEach(ScreenKeys.moreKeys) { ScreenKeyCap(sender: sender, key: $0, enabled: enabled) }
+                        ScreenModifierCap(sender: sender, modifier: .function)
+                        ForEach(ScreenKeys.moreKeys) { ScreenKeyCap(sender: sender, key: $0) }
                     }
                     .padding(.vertical, 4)
                 } header: {
@@ -267,10 +282,12 @@ struct ScreenMoreKeysSheet: View {
                 Button {
                     Task { await sender.send(shortcut) }
                 } label: {
-                    // LabeledContent stacks the two at accessibility sizes.
+                    // Plain text as on board 4 d; stacks at accessibility sizes.
                     LabeledContent(shortcut.title) { Text(shortcut.symbols).monospaced() }
+                        .foregroundStyle(.primary)
                 }
                 .disabled(!enabled)
+                .opacity(enabled ? 1 : 0.4)
                 .accessibilityLabel(shortcut.title)
                 .accessibilityHint("Sends this shortcut to the Mac")
                 .accessibilityIdentifier("screen.shortcut.\(shortcut.id)")
@@ -280,9 +297,21 @@ struct ScreenMoreKeysSheet: View {
 }
 
 #if DEBUG
+/// Keeps what it is sent: the tests' and preview's stand-in for a session.
+final class RecordingInputSink: InputSink, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [InputEvent] = []
+
+    var events: [InputEvent] { lock.withLock { recorded } }
+
+    func send(_ event: InputEvent) {
+        lock.withLock { recorded.append(event) }
+    }
+}
+
 /// The bar alone with a recording sink, until PR 6 puts it above the keyboard.
 private struct ScreenKeyBarPreview: View {
-    var enabled = true
+    var connected = true
     @State private var sink = RecordingInputSink()
     @State private var sender: ScreenKeySender?
 
@@ -294,14 +323,14 @@ private struct ScreenKeyBarPreview: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            if let sender { ScreenKeyBar(sender: sender, enabled: enabled) }
+            if let sender { ScreenKeyBar(sender: sender) }
         }
-        .onAppear { sender = ScreenKeySender(sink: sink) }
+        .onAppear { sender = ScreenKeySender(sink: sink, connected: connected) }
     }
 }
 
 #Preview("Mac keys") { ScreenKeyBarPreview() }
 #Preview("Mac keys, dark") { ScreenKeyBarPreview().preferredColorScheme(.dark) }
 #Preview("Mac keys, accessibility size") { ScreenKeyBarPreview().dynamicTypeSize(.accessibility3) }
-#Preview("Mac keys, not connected") { ScreenKeyBarPreview(enabled: false) }
+#Preview("Mac keys, not connected") { ScreenKeyBarPreview(connected: false) }
 #endif
