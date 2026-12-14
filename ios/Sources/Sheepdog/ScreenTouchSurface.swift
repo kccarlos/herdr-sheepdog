@@ -5,24 +5,13 @@ import SwiftUI
 import UIKit
 
 extension View {
-    /// The touch layer over the Mac's picture (board 5's gestures). The
-    /// session view (PR 6) puts this on its renderer host and wires
-    /// `input.onViewportChanged` to the renderer's geometry and
-    /// `input.onPointerMoved` to its local pointer; this layer reports the
-    /// view's size and safe area to `input`, never the keyboard.
+    /// The touch layer over the renderer host (PR 6 wires `onViewportChanged`
+    /// and `onPointerMoved` to the renderer); never sizes for the keyboard.
     func screenTouchInput(_ input: ScreenTouchInput, computerName: String) -> some View {
         overlay {
             ScreenTouchSurface(input: input, computerName: computerName)
                 .ignoresSafeArea(.keyboard)
         }
-    }
-}
-
-extension ScreenTouchInput {
-    /// A session's touch input, each event sent marked for the TouchToFrame
-    /// measurement (`Signposts.marks()`).
-    convenience init<Interval>(sink: any InputSink, marks: ScreenFrameMarks<Interval>) {
-        self.init(sink: sink, inputSent: { marks.inputSent() })
     }
 }
 
@@ -38,8 +27,7 @@ struct ScreenTouchSurface: UIViewRepresentable {
     }
 
     func updateUIView(_ view: ScreenTouchView, context: Context) {
-        // Board 10: VoiceOver users touch the picture directly and drive the
-        // Mac with its keys and shortcuts.
+        // Board 10: a direct-touch area for VoiceOver.
         view.accessibilityLabel = "\(computerName)'s screen"
         if view.input !== input {
             view.input?.cancel()
@@ -54,10 +42,7 @@ struct ScreenTouchSurface: UIViewRepresentable {
     }
 }
 
-/// Hands UIKit's touches to `ScreenTouchInput`: one batch per callback (two
-/// fingers landing or moving together arrive together), each finger with a
-/// stable id from began to ended, on `UITouch.timestamp`'s clock (system
-/// uptime, the input's default `now`).
+/// UIKit touches → `ScreenTouchInput`, one batch per callback, a stable id per finger.
 final class ScreenTouchView: UIView {
     var input: ScreenTouchInput?
     private var ids: [ObjectIdentifier: Int] = [:]
@@ -108,7 +93,6 @@ final class ScreenTouchView: UIView {
         }
     }
 
-    /// Nothing stays held on the Mac when the app or the view goes away.
     @objc private func letGo() {
         ids = [:]
         input?.cancel()
