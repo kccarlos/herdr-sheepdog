@@ -1,6 +1,8 @@
 #if os(iOS)
 import RemoteDesktopCore
 import RemoteDesktopInteraction
+import SwiftUI
+import UIKit
 import XCTest
 @testable import Sheepdog
 
@@ -140,10 +142,30 @@ final class ScreenKeysTests: XCTestCase {
         XCTAssertEqual(ScreenKeys.quickShortcuts.count, ScreenKeys.quickShortcutIDs.count)
     }
 
-    func testBarLayout() {
-        XCTAssertEqual(ScreenKeys.barModifiers, [.control, .option, .command, .shift])
-        XCTAssertEqual(ScreenKeys.barKeys.map(\.key), [.escape, .tab, .leftArrow, .rightArrow])
-        XCTAssertEqual(ScreenKeys.barKeys.map(\.accessibility), ["Escape", "Tab", "Left arrow", "Right arrow"])
+    func testMoreListIsTheShortListWithNothingDestructive() {
+        XCTAssertEqual(ScreenKeys.quickShortcutIDs, [
+            "system.missionControl", "system.appSwitcher", "system.spotlight",
+            "screenshots.selection", "editing.copy", "editing.paste",
+        ])
+        for id in ["windows.quit", "system.logOut", "system.forceQuit", "system.lockScreen", "windows.close"] {
+            XCTAssertFalse(ScreenKeys.quickShortcutIDs.contains(id), "\(id) must not be one tap away")
+        }
+    }
+
+    func testMoreKeysCodes() {
+        XCTAssertEqual(ScreenKeys.moreKeys.map(\.key), [.upArrow, .downArrow, .deleteBackward, .returnOrEnter, .space])
+        XCTAssertEqual(ScreenKeys.moreKeys.map(\.accessibility), ["Up arrow", "Down arrow", "Delete", "Return", "Space"])
+    }
+
+    func testBarLayoutIsInBoardOrder() {
+        XCTAssertEqual(ScreenKeys.barItems.map(\.label), ["esc", "⇥", "⌃", "⌥", "⌘", "⇧", "←", "→"])
+        XCTAssertEqual(ScreenKeys.barItems, [
+            .key(ScreenKeys.BarKey(key: .escape, label: "esc", accessibility: "Escape")),
+            .key(ScreenKeys.BarKey(key: .tab, label: "⇥", accessibility: "Tab")),
+            .modifier(.control), .modifier(.option), .modifier(.command), .modifier(.shift),
+            .key(ScreenKeys.BarKey(key: .leftArrow, label: "←", accessibility: "Left arrow")),
+            .key(ScreenKeys.BarKey(key: .rightArrow, label: "→", accessibility: "Right arrow")),
+        ])
     }
 
     // MARK: the sender and its sink
@@ -158,6 +180,57 @@ final class ScreenKeysTests: XCTestCase {
         await sender.send(copy)
         XCTAssertEqual(holds, [Shortcut.holdDuration])
         XCTAssertEqual(sink.events, [down(.leftCommand), up(.leftCommand)] + copy.pressEvents + copy.releaseEvents)
+    }
+
+    @MainActor
+    func testADroppedConnectionForgetsTheLatchAndSendsNothing() async {
+        let sink = RecordingInputSink()
+        let sender = ScreenKeySender(sink: sink, hold: { _ in })
+        sender.tap(.command)
+        sender.tap(.command)
+        sender.tap(.shift)
+        let before = sink.events.count
+        sender.connectionChanged(connected: false)
+        XCTAssertFalse(sender.isConnected)
+        XCTAssertTrue(sender.keys.isEmpty, "the bar no longer shows ⌘ held after a drop")
+        sender.press(.tab)
+        sender.tap(.option)
+        sender.insert("x")
+        await sender.send(ShortcutCatalog.shortcut(withID: "editing.copy")!)
+        XCTAssertEqual(sink.events.count, before, "nothing goes to a dropped session")
+        XCTAssertTrue(sender.keys.isEmpty, "a tap while disconnected latches nothing")
+        sender.connectionChanged(connected: true)
+        sender.press(.tab)
+        XCTAssertEqual(Array(sink.events.dropFirst(before)), KeyTranslator().stroke(.tab), "no stale ⌘ after reconnecting")
+    }
+
+    @MainActor
+    func testASenderThatIsNotConnectedSendsNothing() {
+        let sink = RecordingInputSink()
+        let sender = ScreenKeySender(sink: sink, connected: false, hold: { _ in })
+        sender.tap(.command)
+        sender.press(.escape)
+        XCTAssertEqual(sink.events, [])
+    }
+
+    @MainActor
+    func testLeavingTheBarLetsGoOfLatchedModifiers() async throws {
+        let sink = RecordingInputSink()
+        let sender = ScreenKeySender(sink: sink, hold: { _ in })
+        sender.tap(.command)
+        sender.tap(.command)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 120)
+        window.rootViewController = UIHostingController(rootView: ScreenKeyBar(sender: sender))
+        window.makeKeyAndVisible()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(sink.events, [down(.leftCommand)])
+        window.rootViewController = nil
+        window.isHidden = true
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(sink.events, [down(.leftCommand), up(.leftCommand)])
+        XCTAssertTrue(sender.keys.isEmpty)
     }
 
     @MainActor

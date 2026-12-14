@@ -45,7 +45,7 @@ struct ScreenSessionView: View {
                     .padding(.bottom, max(0, keyboardHeight - safeBottom))
             }
         }
-        .sheet(isPresented: $showMoreKeys) { ScreenMoreKeysSheet(sender: model.keys, enabled: true) }
+        .sheet(isPresented: $showMoreKeys) { ScreenMoreKeysSheet(sender: model.keys) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
                   let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen else { return }
