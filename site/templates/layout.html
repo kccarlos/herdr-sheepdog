@@ -23,7 +23,7 @@
 <script>(function(d){d.classList.add("js");if(matchMedia("(prefers-reduced-motion: no-preference)").matches&&"IntersectionObserver"in window&&d.getAnimations){d.classList.add("anim");setTimeout(function(){if(!d.classList.contains("ready"))d.classList.remove("anim")},3000)}})(document.documentElement)</script>
 <script src="{{root}}static/app.js" defer></script>
 {{head_extra}}
-<link rel="icon" href="{{root}}static/face-ink.svg" type="image/svg+xml">
+<link rel="icon" href="{{root}}static/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="{{root}}static/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{{root}}static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{root}}static/site.css">
@@ -33,7 +33,7 @@
 <a class="skip" href="#main">{{skip}}</a>
 <header class="top">
 <div class="wrap nav">
-<a class="brand" href="{{root}}"><picture><source srcset="{{root}}static/face-ink.svg" media="(prefers-color-scheme: light)"><img class="face" src="{{root}}static/face-cream.svg" alt="" width="28" height="28"></picture>sheepdog</a>
+<a class="brand" href="{{root}}"><picture><source srcset="{{root}}static/mark-ink.svg" media="(prefers-color-scheme: light)"><img class="face" src="{{root}}static/mark-cream.svg" alt="" width="28" height="28"></picture>sheepdog</a>
 <nav class="links" aria-label="{{nav_label}}"><a href="{{root}}#how">{{nav_how}}</a><a href="{{root}}#everywhere">{{nav_ways}}</a><a href="{{root}}#factory">{{nav_factory}}</a><a href="{{root}}docs/">{{nav_docs}}</a><a href="{{repo_url}}/releases">{{nav_changelog}}</a></nav>
 <a class="star" href="{{repo_url}}" aria-label="{{star_aria}}" data-star><svg width="16" height="16" aria-hidden="true"><use href="#i-star"/></svg><span class="star-l" aria-hidden="true">{{star}}</span><span class="count" data-stars hidden></span></a>
 <a class="btn s g navcta" href="{{root}}#install" data-navcta>{{nav_install}}</a>
@@ -45,7 +45,7 @@
 </main>
 <footer class="foot">
 <div class="wrap fgrid">
-<div class="fbrand"><a class="brand" href="{{root}}"><picture><source srcset="{{root}}static/face-ink.svg" media="(prefers-color-scheme: light)"><img class="face" src="{{root}}static/face-cream.svg" alt="" width="28" height="28"></picture>sheepdog</a><p class="sm mut">{{footer_tag}}</p><p class="xs mut">{{footer_made}}</p><p class="xs mut">{{f_license}} · {{footer_showing}}</p><button class="ctl" type="button" data-motion data-play="{{motion_play}}" data-pause="{{motion_pause}}" hidden><svg class="ic-p" width="12" height="12" aria-hidden="true"><use href="#i-pause"/></svg><svg class="ic-r" width="12" height="12" aria-hidden="true"><use href="#i-play"/></svg><span data-motion-label>{{motion_pause}}</span></button></div>
+<div class="fbrand"><a class="brand" href="{{root}}"><picture><source srcset="{{root}}static/mark-ink.svg" media="(prefers-color-scheme: light)"><img class="face" src="{{root}}static/mark-cream.svg" alt="" width="28" height="28"></picture>sheepdog</a><p class="sm mut">{{footer_tag}}</p><p class="xs mut">{{footer_made}}</p><p class="xs mut">{{f_license}} · {{footer_showing}}</p><button class="ctl" type="button" data-motion data-play="{{motion_play}}" data-pause="{{motion_pause}}" hidden><svg class="ic-p" width="12" height="12" aria-hidden="true"><use href="#i-pause"/></svg><svg class="ic-r" width="12" height="12" aria-hidden="true"><use href="#i-play"/></svg><span data-motion-label>{{motion_pause}}</span></button></div>
 <nav class="fcol" aria-label="{{footer_product}}"><h2 class="fh">{{footer_product}}</h2><a href="{{root}}#how">{{nav_how}}</a><a href="{{root}}#features">{{nav_features}}</a><a href="{{root}}#everywhere">{{nav_ways}}</a><a href="{{root}}#factory">{{nav_factory}}</a><a href="{{root}}#install">{{nav_install}}</a></nav>
 <nav class="fcol" aria-label="{{footer_docs}}"><h2 class="fh">{{footer_docs}}</h2><a href="{{root}}docs/quick-start/">{{f_quick}}</a><a href="{{root}}docs/iphone-app/">{{f_iphone_doc}}</a><a href="{{root}}docs/desktop/">{{f_mac}}</a><a href="{{root}}docs/models/">{{f_models}}</a><a href="{{root}}docs/faq/">{{f_faq}}</a><a href="{{root}}docs/troubleshooting/">{{f_trouble}}</a></nav>
 <nav class="fcol" aria-label="{{footer_project}}"><h2 class="fh">{{footer_project}}</h2><a href="{{repo_url}}">GitHub</a><a href="{{repo_url}}/releases">{{f_releases}}</a><a href="{{repo_url}}/issues">{{f_issues}}</a><a href="{{tree_url}}CONTRIBUTING.md">{{f_contrib}}</a><a href="{{tree_url}}SECURITY.md">{{f_security}}</a></nav>

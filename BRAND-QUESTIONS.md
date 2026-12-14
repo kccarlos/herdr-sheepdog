@@ -11,7 +11,7 @@ Raised by workstream A (tokens and shared assets). Each has a default that is al
 7. **QR code backgrounds.** A QR code needs a light background in both modes, so `/setup` uses `--cream` and `/debug` keeps its inline white. Is there a token for "always light"?
 8. **Lane hues with no token.** The voice amber, web orange, push pink and the latency and message-kind accents on `/debug` have no token; they keep their old values (they are existing hex, none is new). Add tokens for them in D, or drop the distinctions?
 9. **Header logo.** The three pages now show `logo-color.svg` in both modes (the old picture swapped a solid and a transparent file). D replaces it with the shared mono header.
-10. **Favicons.** `favicon.svg` is the mono logo with ink/cream by colour scheme; the 32px and 180px PNGs are the cream mono logo on `#1B1D22`. The 180px has 14% padding. Want a different crop?
+10. **Favicons.** Since 2026-12-14 every mark has the headset (KC: headset everywhere), except the face kept for tab favicons and the Mac menu bar, where KC accepted it. `favicon.svg` is the mono logo with ink/cream by colour scheme; the 32px and 180px PNGs are the cream mono logo on `#1B1D22`. The 180px has 14% padding. Want a different crop?
 11. **`internal/web/auth_test.go`** requests `/static/logo-color.svg` now; the one line the CEO allowed.
 12. **Launch video not re-rendered (B).** Only `assets/readme/launch-poster.png` was regenerated (banner framing plus a play button); `assets/readme/launch.mp4` and its lock-screen frames still use the old look. Re-render when the media scripts move to the new logos?
 13. **Social preview upload (B).** `assets/brand/social-preview.png` (1280x640) is in the repo; a maintainer has to upload it in Settings, General, Social preview.
