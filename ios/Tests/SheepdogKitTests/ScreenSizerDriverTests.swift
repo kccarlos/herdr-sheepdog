@@ -99,7 +99,7 @@ final class ScreenSizerDriverTests: XCTestCase {
         }
         XCTAssertEqual(rec.calls.count, 1)
         // A rotation with the keyboard up still counts.
-        driver.paneChanged(container: pane(844, 390), safeAreaInsets: .init(top: 0, leading: 47, trailing: 47, bottom: 21))
+        driver.paneChanged(container: pane(844, 390), safeAreaInsets: .init(top: 0, leading: 47, bottom: 21, trailing: 47))
         await driver.settle()
         XCTAssertEqual(rec.calls.count, 2)
     }
