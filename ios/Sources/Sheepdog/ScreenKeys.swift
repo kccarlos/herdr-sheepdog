@@ -162,9 +162,10 @@ final class ScreenKeySender {
 /// The Mac keys above the iPhone keyboard (board 4 b, 5 b), built from the
 /// app's `KeyCap`. Keys are dimmed while the session is not connected;
 /// leaving lets go of every latched modifier so nothing stays held on the Mac.
+/// ⋯ calls `onMore`: the session page hosts the sheet, so it outlives the bar.
 struct ScreenKeyBar: View {
     let sender: ScreenKeySender
-    @State private var showMore = false
+    var onMore: () -> Void = {}
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -176,7 +177,7 @@ struct ScreenKeyBar: View {
                 row
             }
             // Always enabled: the sheet says why its keys are dimmed.
-            KeyCap(systemImage: "ellipsis", accessibility: "More Mac keys", enabled: true) { showMore = true }
+            KeyCap(systemImage: "ellipsis", accessibility: "More Mac keys", enabled: true, action: onMore)
                 .frame(minWidth: 36)
                 .fixedSize(horizontal: typeSize.isAccessibilitySize, vertical: false)
                 .accessibilityIdentifier("screen.key.more")
@@ -187,7 +188,6 @@ struct ScreenKeyBar: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.keyBar")
         .onDisappear { sender.releaseAll() }
-        .sheet(isPresented: $showMore) { ScreenMoreKeysSheet(sender: sender) }
     }
 
     private var row: some View {
@@ -323,7 +323,7 @@ private struct ScreenKeyBarPreview: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            if let sender { ScreenKeyBar(sender: sender) }
+            if let sender { ScreenKeyBar(sender: sender) {} }
         }
         .onAppear { sender = ScreenKeySender(sink: sink, connected: connected) }
     }

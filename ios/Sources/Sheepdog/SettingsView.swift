@@ -29,6 +29,7 @@ struct SettingsView: View {
     @State private var firstRun = false
     /// Add a computer: the pairing sheet for another computer's code.
     @State private var addingComputer: PairingSheet?
+    @State private var screenOpen: ScreenOpen?
     @State private var pendingHerdr: HerdrBackendSwitch.Kind?
     @State private var herdrError: String?
     @State private var screenTick = 0
@@ -148,6 +149,12 @@ struct SettingsView: View {
                 case let .computer(id): ComputerSettingsView(id: id, done: done)
                 case let .screen(id, page): ScreenEntryDestination(id: id, page: page)
                 }
+            }
+            .fullScreenCover(item: $screenOpen) { open in
+                ScreenConnectView(open: open) { screenOpen = nil }
+            }
+            .onChange(of: model.screenHandoff.computerID, initial: true) {
+                if let open = ScreenOpen.take(from: model) { screenOpen = open }
             }
             .sheet(item: $addingComputer) { sheet in
                 PairingFlowView(stage: sheet.stage)
