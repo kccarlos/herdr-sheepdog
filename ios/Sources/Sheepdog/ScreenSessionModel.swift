@@ -1,39 +1,211 @@
 import Foundation
 import Observation
+import os
 import RemoteDesktopCore
 import RemoteDesktopInteraction
+import RemoteDesktopRender
 import SheepdogKit
 
-// Stub: the tests come first (design PR 6).
+/// The session page's toolbar and details card (boards 3 d, 4 c): both fade
+/// 4 s after the last touch. While VoiceOver runs nothing fades (board 10).
 @MainActor @Observable
 final class ScreenChrome {
+    static let hideAfter: Duration = .seconds(4)
     private(set) var toolbarShown = true
     private(set) var detailsShown = false
-    var voiceOverRunning = false
-    init(sleep: @escaping (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {}
-    func touched() {}
-    func showDetails() {}
-    func settle() async {}
-}
+    var voiceOverRunning = false {
+        didSet { if oldValue != voiceOverRunning { touched() } }
+    }
+    @ObservationIgnored private let sleep: (Duration) async -> Void
+    @ObservationIgnored private var timer: Task<Void, Never>?
 
-@MainActor @Observable
-final class ScreenSessionModel {
-    let keys: ScreenKeySender
-    private(set) var codec: String?
-    private(set) var screenLocked = false
-    private(set) var ended: DisconnectReason?
-    private(set) var viewport = ViewportModel()
-    private(set) var sizer: ScreenSizerDriver?
-    private(set) var inputsMarked = 0
-    var details: String { "" }
-    var badgeAccessibilityLabel: String { "" }
-
-    init(session: any RemoteSession, connectedWith request: VirtualDisplayRequest?, deviceScale: Double,
-         makeSizer: @escaping (any DisplayConfiguration) -> ScreenSizerDriver) {
-        keys = ScreenKeySender(sink: RecordingInputSink())
+    init(sleep: @escaping (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+        self.sleep = sleep
     }
 
-    func start() {}
-    func layout(container: CGSize, safeAreaInsets: ScreenSizerDriver.PaneInsets, keyboardHeight: Double) {}
-    func stop() async {}
+    /// Shows the toolbar and starts the 4 s again.
+    func touched() {
+        toolbarShown = true
+        timer?.cancel()
+        timer = nil
+        guard !voiceOverRunning else { return }
+        timer = Task { [weak self, sleep] in
+            await sleep(Self.hideAfter)
+            guard !Task.isCancelled, let self else { return }
+            (toolbarShown, detailsShown) = (false, false)
+        }
+    }
+
+    func showDetails() {
+        detailsShown = true
+        touched()
+    }
+
+    /// Waits for the running timer (tests).
+    func settle() async { await timer?.value }
+}
+
+/// A connected Mac screen (design PR 6): draws the session's first display
+/// with the vendored `DisplayRenderer`, keeps the Mac's virtual display the
+/// shape of the pane through `ScreenSizerDriver` (never the keyboard: it is
+/// only an obstruction the picture moves above), sends the Mac keys, and
+/// feeds the measurement signposts (PR 8).
+@MainActor @Observable
+final class ScreenSessionModel {
+    @ObservationIgnored let renderer = DisplayRenderer()
+    let keys: ScreenKeySender
+    let info: SessionInfo
+    private(set) var codec: String?
+    private(set) var display: RemoteDisplay?
+    private(set) var screenLocked = false
+    private(set) var ended: DisconnectReason?
+    private(set) var viewport: ViewportModel
+    @ObservationIgnored private(set) var sizer: ScreenSizerDriver?
+    @ObservationIgnored private let session: any RemoteSession
+    @ObservationIgnored private let sink: MarkingSink
+    @ObservationIgnored private let marks = Signposts.marks()
+    @ObservationIgnored private let deviceScale: Double
+    @ObservationIgnored private var drawn: DisplayID?
+    @ObservationIgnored private var tasks: [Task<Void, Never>] = []
+    @ObservationIgnored private var suspended = false
+
+    /// `request`: the display the session was asked for at connect time, so
+    /// the first layout pass does not ask for it again.
+    init(session: any RemoteSession, connectedWith request: VirtualDisplayRequest?, deviceScale: Double,
+         makeSizer: ((any DisplayConfiguration) -> ScreenSizerDriver)? = nil) {
+        self.session = session
+        self.deviceScale = deviceScale
+        info = session.info
+        sink = MarkingSink(inner: session.input, marks: marks)
+        keys = ScreenKeySender(sink: sink)
+        viewport = ViewportModel(deviceScale: deviceScale)
+        if let configuration = session.capabilities.displayConfiguration.value {
+            let sizer = makeSizer?(configuration) ?? ScreenSizerDriver(configuration: configuration, deviceScale: deviceScale)
+            sizer.markApplied(request)
+            self.sizer = sizer
+        }
+    }
+
+    /// Input events sent so far, each one marked for TouchToFrame.
+    var inputsMarked: Int { sink.sent }
+
+    var sizeText: String {
+        guard let display else { return "" }
+        let scale = max(display.scale, 1)
+        return "\(Int(Double(display.pixelSize.width) / scale))×\(Int(Double(display.pixelSize.height) / scale))"
+    }
+
+    private var modeName: String { info.mode == .highPerformance ? "High Performance" : "Standard" }
+
+    /// The details card's first line (board 3 d).
+    var details: String { ([modeName, codec, sizeText.isEmpty ? nil : sizeText] as [String?]).compactMap { $0 }.joined(separator: " · ") }
+    var security: String { info.isEncrypted ? "Encrypted (\(info.securityDescription))" : info.securityDescription }
+    /// What VoiceOver reads for the mode badge (board 10).
+    var badgeAccessibilityLabel: String {
+        ([modeName, codec, sizeText.isEmpty ? nil : sizeText.replacingOccurrences(of: "×", with: " by ")] as [String?])
+            .compactMap { $0 }.joined(separator: ", ")
+    }
+
+    func start() {
+        Signposts.observe(renderer, into: marks)
+        show(session.layout)
+        let events = session.events()
+        tasks.append(Task { [weak self] in
+            for await event in events { self?.handle(event) }
+        })
+        if let statistics = session.capabilities.statistics.value?.statistics() {
+            tasks.append(Task { [weak self] in
+                for await value in statistics where value.videoCodec != nil && value.videoCodec != self?.codec {
+                    self?.codec = value.videoCodec
+                    self?.log()
+                }
+            })
+        }
+    }
+
+    /// The view's size and safe area; the keyboard only moves the picture.
+    func layout(container: CGSize, safeAreaInsets insets: ScreenSizerDriver.PaneInsets, keyboardHeight: Double) {
+        viewport.viewSize = ViewSize(width: container.width, height: container.height)
+        viewport.safeAreaInsets = ViewInsets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing)
+        viewport.obstructionInsets = ViewInsets(bottom: keyboardHeight)
+        applyGeometry()
+        sizer?.paneChanged(container: container, safeAreaInsets: insets)
+    }
+
+    /// iOS ends an app that draws with the GPU in the background.
+    func setActive(_ active: Bool) {
+        guard active == suspended else { return }
+        suspended = !active
+        if active {
+            renderer.resumeDrawing()
+            Task { await session.resume() }
+        } else {
+            renderer.suspendDrawing()
+            Task { await session.suspend() }
+        }
+    }
+
+    func stop() async {
+        tasks.forEach { $0.cancel() }
+        sizer?.stop()
+        renderer.stop()
+        keys.releaseAll()
+        await session.disconnect()
+    }
+
+    private func handle(_ event: RemoteDesktopCore.SessionEvent) {
+        switch event {
+        case .layoutChanged(let layout): show(layout)
+        case .notice(.remoteScreenLocked(let locked)): screenLocked = locked
+        case .stateChanged(.disconnected(let reason)): ended = reason
+        default: break
+        }
+    }
+
+    private func show(_ layout: DesktopLayout) {
+        guard let first = layout.displays.first else { return }
+        if drawn != first.id {
+            drawn = first.id
+            renderer.start(frames: session.frames(for: first.id), cursor: session.cursor())
+        }
+        display = first
+        viewport.contentSize = first.pixelSize
+        applyGeometry()
+    }
+
+    private func applyGeometry() {
+        guard let display else { return }
+        let frame = viewport.contentFrame
+        renderer.setGeometry(RenderGeometry(
+            viewSize: CGSize(width: viewport.viewSize.width, height: viewport.viewSize.height), deviceScale: deviceScale,
+            contentFrame: CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height),
+            remoteScale: display.scale, desktopOrigin: PixelPoint(x: Double(display.frameInDesktop.x), y: Double(display.frameInDesktop.y))))
+    }
+
+    private func log() {
+        let shown = display.map { VirtualDisplayRequest(pointSize: PixelSize(width: Int(Double($0.pixelSize.width) / max($0.scale, 1)),
+                                                                               height: Int(Double($0.pixelSize.height) / max($0.scale, 1))),
+                                                        scale: Int($0.scale)) }
+        ScreenSessionLog.write(ScreenSessionLog.text(mode: info.mode, codec: codec, display: shown, failure: nil, phases: [], probe: nil))
+    }
+}
+
+/// Sends input to the Mac and starts the TouchToFrame interval for each event.
+final class MarkingSink: InputSink, @unchecked Sendable {
+    private let inner: any InputSink
+    private let marks: ScreenFrameMarks<OSSignpostIntervalState>
+    private let count = OSAllocatedUnfairLock(initialState: 0)
+
+    init(inner: any InputSink, marks: ScreenFrameMarks<OSSignpostIntervalState>) {
+        self.inner = inner
+        self.marks = marks
+    }
+
+    var sent: Int { count.withLock { $0 } }
+
+    func send(_ event: InputEvent) {
+        inner.send(event)
+        marks.inputSent()
+        count.withLock { $0 += 1 }
+    }
 }
