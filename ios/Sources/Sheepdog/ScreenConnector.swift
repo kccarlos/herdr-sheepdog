@@ -13,7 +13,9 @@ struct ScreenConnectFailure: Error {
 /// Asks the Mac's Screen Sharing for a session (design PR 3): High
 /// Performance only, no Standard and no fallback, named "Sheepdog" on the
 /// Mac. Tries each address (Wi-Fi, then Tailscale) while the Mac cannot be
-/// reached; any later failure is the Mac's answer and stops there.
+/// reached; a refusal or any later failure is the Mac's answer and stops
+/// there. A refusal still costs the transport's connect timeout: it reports
+/// the refusal only when that runs out.
 struct ScreenConnector: Sendable {
     static let name = "Sheepdog"
 
@@ -47,7 +49,8 @@ struct ScreenConnector: Sendable {
                 return try await backend.connect(request)
             } catch {
                 failures.append(error)
-                guard error.isReachingFailure else { break }
+                // A refusal is the Mac's answer: Screen Sharing is off.
+                guard error.isReachingFailure, ScreenFailurePage(error)?.kind != .screenSharingOff else { break }
             }
         }
         throw ScreenConnectFailure(failures: failures)
@@ -127,9 +130,10 @@ extension ScreenFailurePage {
 
     /// Over every address tried: any refusal means Screen Sharing is off
     /// (7 b); only timeouts, with sheepdog silent too, means asleep (7 e);
-    /// otherwise no direct path (7 c).
-    init(failures: [ConnectionFailure], daemonReachable: Bool) {
-        if let last = failures.last, !last.isReachingFailure, let page = ScreenFailurePage(last) {
+    /// otherwise no direct path (7 c). nil when the attempt was cancelled.
+    init?(failures: [ConnectionFailure], daemonReachable: Bool) {
+        if let last = failures.last, !last.isReachingFailure {
+            guard let page = ScreenFailurePage(last) else { return nil }
             self = page
         } else if failures.contains(where: { ScreenFailurePage($0)?.kind == .screenSharingOff }) {
             self.init(.screenSharingOff)

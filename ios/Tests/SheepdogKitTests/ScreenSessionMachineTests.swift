@@ -195,6 +195,11 @@ final class ScreenSessionMachineTests: XCTestCase {
         XCTAssertEqual(machine.handle(.foreground(away: 10)), [.disconnect, .forgetPassword, .unlock])
         XCTAssertEqual(machine.state, .reconnecting)
 
+        var ended = connected()
+        _ = ended.handle(.background)
+        XCTAssertEqual(ended.handle(.dropped(ScreenFailurePage(.endedOnMac), recoverable: false)), [.forgetPassword])
+        XCTAssertEqual(ended.state, .failed(ScreenFailurePage(.endedOnMac)))
+
         var late = connected()
         _ = late.handle(.background)
         _ = late.handle(.dropped(ScreenFailurePage(.cantReach), recoverable: true))
