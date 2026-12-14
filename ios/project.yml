@@ -51,7 +51,7 @@ settings:
     # Xcode Cloud gives every build its own (CI_BUILD_NUMBER) and uses it
     # for the uploaded build, so CURRENT_PROJECT_VERSION stays 1 for local
     # builds. docs/dev/xcode-cloud.md.
-    MARKETING_VERSION: "0.2.16"
+    MARKETING_VERSION: "0.2.17"
     CURRENT_PROJECT_VERSION: "1"
     # The paid team. Automatic signing locally; Xcode Cloud
     # signs with its own cloud-managed certificates for this team.
@@ -311,15 +311,14 @@ targets:
         # Plain HTTP is still used only for loopback (the fixture daemons).
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        # Export compliance: screen sharing compiles its own standard
-        # cryptography (libsrtp's AES and HMAC-SHA1 for the media stream, and
-        # SRP with big-integer maths for the Mac login), beyond what iOS
-        # provides (URLSession TLS, CryptoKit AES-GCM for notifications). So the
-        # app declares non-exempt encryption, and each upload's compliance
-        # questions are answered in App Store Connect
+        # Export compliance: ITSAppUsesNonExemptEncryption is deliberately left
+        # out. Screen sharing compiles standard cryptography of its own
+        # (libsrtp's AES and HMAC-SHA1, SRP), so false would be wrong, and true
+        # makes App Store Connect require an approved
+        # ITSEncryptionExportComplianceCode (ITMS-90592). Without the key each
+        # upload waits at "Missing Compliance" until its questions are answered
         # (docs/dev/app-store-review.md, section 6.1). The Notification Service
-        # Extension uses only CryptoKit and stays exempt.
-        ITSAppUsesNonExemptEncryption: true
+        # Extension uses only CryptoKit and keeps false.
         # sandbox or production, from the configuration (above); read by
         # PushCoordinator when it registers the device token with the daemon.
         SheepdogPushEnvironment: $(SHEEPDOG_PUSH_ENVIRONMENT)

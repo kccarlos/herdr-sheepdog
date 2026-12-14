@@ -122,9 +122,10 @@ hand the same is developer.apple.com ▸ Identifiers ▸ App Groups ▸ +, then
 App Groups ▸ Configure on both App IDs. On the daemon side, you need an APNs auth key
 (`.p8`) for team `GV776BZVA8` ([`docs/dev/push.md`](../../../docs/dev/push.md)).
 
-**Export compliance.** `ITSAppUsesNonExemptEncryption` is `YES` in the app's
+**Export compliance.** `ITSAppUsesNonExemptEncryption` is left out of the app's
 Info.plist (`NO` in the Notification Service Extension): screen sharing
-compiles standard cryptography of its own (libsrtp, SRP). So every upload
+compiles standard cryptography of its own (libsrtp, SRP), and `YES` would need
+an approved `ITSEncryptionExportComplianceCode` (ITMS-90592). So every upload
 waits at "Missing Compliance" in TestFlight until its questions are answered
 in App Store Connect, or with `asc builds update --uses-non-exempt-encryption=true`
 and the app's encryption declaration (`asc encryption`). The answers are in
