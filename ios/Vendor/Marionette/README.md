@@ -2,8 +2,7 @@
 
 The Apple Screen Sharing client from [Marionette](https://github.com/TuringSoftware/Marionette)
 (Turing Software, LLC), copied here so the app can show and control the paired Mac's screen
-through the Screen Sharing server built into macOS. Nothing in the app uses it yet: this copy only
-checks that the packages build inside the Sheepdog project.
+through the Screen Sharing server built into macOS ("Show screen" on a Mac's computer page).
 
 ## Where it comes from
 
@@ -45,6 +44,30 @@ Each changed file says so under its SPDX header.
 - `AppleScreenSharing`: BigInt is pinned with `exact: "5.7.0"` in place of `from: "5.7.0"`, as every
   package of the app is pinned exactly; removed `Tests/AppleScreenSharingTests/LiveTests.swift`,
   which needs a real Mac and the SSH tunnel.
+- `RemoteDesktopMedia` (2026-12-13): `DisplayRenderer.setFrameObserver(_:)` reports each submitted
+  frame, each present (`drawable.addPresentedHandler` in `RenderCore.render`) and each
+  `suspendDrawing()`. The app's screen measurement uses them to end its signposts at the time a
+  frame reached the screen (in the Simulator, whose drawables have no presented handler, when the
+  GPU finished the draw) and to drop open ones when drawing stops
+  ([ios/docs/dev/screen-measurement.md](../../docs/dev/screen-measurement.md)). Changed:
+  `DisplayRenderer.swift`, `RenderCore.swift`, and `DisplayRendererTests.swift` (its tests).
+
+- `RemoteDesktopCore` and `AppleScreenSharing` (2026-12-14): `SessionNotice.remoteDisplaysAsleep(Bool)`,
+  sent by `ARDEngine` when the Mac's status 5 or 6 (displays asleep, awake) changes the state. A Mac whose
+  displays sleep (about 30 s idle at its lock screen) sends no picture and ignores display changes
+  until woken; the app wakes it before resizing and says so meanwhile. The media stall watch rests
+  while the displays sleep and counts again from the wake, so a sleeping Mac does not end the session.
+  Changed: `Session.swift`, `ARDEngine.swift`, `ARDSessionCore.swift`, and `ScriptedMacTests.swift`
+  (their tests).
+- `RemoteDesktopMedia` (2026-12-14): on iOS and visionOS, `DisplayRenderer` draws at most once per
+  display refresh (`FramePacer`, ticked by a `CADisplayLink` that runs while draws are asked for and
+  stops after 100 ms without one). A request draws at once if nothing was drawn since the last tick,
+  and otherwise waits for the next tick, which draws the newest state. Before, every frame and every
+  pointer move was a draw of its own: in a drag they came faster than the display, each draw waited a
+  refresh for a drawable, and a Mac frame reached the screen 61 ms (median) after it was decoded; paced,
+  47 ms on the same scene. Frames that arrive two to a refresh now show only the newer one. On macOS it
+  draws on every request, as before. Changed: `DisplayRenderer.swift`,
+  `DisplayRendererTests.swift` (`FramePacingTests`); new: `FramePacer.swift`, `FramePacerTests.swift`.
 
 ## Updating
 

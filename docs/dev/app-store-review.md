@@ -90,7 +90,7 @@ fix column says what to change. "PR n" refers to the PR list in section 3.
 | 4.1(c): no other developer's product name in the app name or icon without approval | decided | "Herdr" is out of the name and subtitle. The icon has no herdr mark. | Chosen: the description says what the app works with ("in the herdr terminal"), a factual compatibility statement that 2.3.7 allows outside the name, subtitle and keywords. Keywords stay free of herdr and every other trademark. No permission is needed for that use; asking herdr's maintainers is an optional courtesy (keep any reply, per 5.2.2). |
 | 4.2: minimum functionality, more than a repackaged website | pass | A native SwiftUI app: two-way live voice, a Live Activity, a control widget, approval cards, a terminal renderer, iPad scenes, App Intents. | None. |
 | 4.2.3(i): works without installing another app | pass, with notes | The daemon is a computer program, not an iOS app, but real use needs it. The demo works on its own. | The reviewer notes state the requirement first and point to the demo and the video (risk 4). |
-| 4.2.7: remote desktop clients | pass | Not a screen mirror. The app shows text terminals of the user's own computer, and the user pairs from that computer. Connections are LAN or Tailscale. | None. If a reviewer cites 4.2.7(a) ("local and LAN-based"), answer that Tailscale is the user's own private network to their own computer. |
+| 4.2.7: remote desktop clients | pass, once Show screen (Mac) ships | The app is a remote-desktop client that connects only to the user's own paired computers. It shows their terminals and, with Show screen (Mac), their screen through the Mac's built-in Screen Sharing. The user pairs from that computer and enters that Mac's account once; nothing is mirrored from the phone, and the app connects to no other computer. Connections are LAN or Tailscale. The screen goes straight from the Mac to the phone, never to the daemon, the push relay or an AI service ([privacy.md](../privacy.md#the-iphone-app)). | Say it in the reviewer notes ([ios/docs/app-review-notes.md](../../ios/docs/app-review-notes.md)) when the feature ships: it is not in the build this audit covered. If a reviewer cites 4.2.7(a) ("local and LAN-based"), answer that Tailscale is the user's own private network to their own computer. |
 | 4.5.4: notifications are not required; no sensitive data in pushes; no marketing | pass | Permission is asked only when the daemon reports push as enabled, never in the demo (`ios/Sources/Sheepdog/PushNotifications.swift:133`; [launch-review.md](../../ios/docs/dev/launch-review.md) P0 4). The content is encrypted end to end, so the relay and APNs see ciphertext ([push.md](push.md)). The app has no marketing pushes. | None. |
 | Time-sensitive notifications are only for things that need action now | pass | `com.apple.developer.usernotifications.time-sensitive` (`ios/project.yml:120`) is used for "an agent needs your approval". | Mention it in the notes. |
 | 4.8: offer Sign in with Apple when third-party login is used | pass | The app has no login. | None. |
@@ -102,6 +102,7 @@ fix column says what to change. "PR n" refers to the PR list in section 3.
 | 5.1.1(i): a privacy policy link in App Store Connect **and inside the app** | done (#422) | `AboutView` (`ios/Sources/Sheepdog/SettingsScreens.swift:401-452`) and the first-run screen have no privacy link. `SetupHelp` has no privacy URL (`ios/Sources/SheepdogKit/SetupHelp.swift:10-15`). | PR 2: add `SetupHelp.privacyURL` and a "Privacy policy" link to About, the first-run screen and the consent screen. |
 | 5.1.1(i): the policy says what is collected, how it is used, retention and deletion, how to withdraw consent, and that third parties give equal protection | done (#421) | [privacy.md](../privacy.md) has four problems. (1) Its iPhone section still says the connection is "plain HTTP … because the daemon has no TLS". (2) Its camera row leaves out the photo attachments. (3) Its notification row says permission is asked "after the first connection", but it is asked only when the daemon can send. (4) It does not say that the AI providers are the user's choice with the user's own keys, how to withdraw consent, or the third-party protection statement. It also names the app "Sheepdog for herdr". | PR 3: rewrite the app section of privacy.md with those facts, and add an "AI services" section that the consent screen links to. |
 | 5.1.1(ii): consent for data use; an easy way to withdraw it; accurate purpose strings | done (PR 5 / #433, #417) | The microphone string (`ios/project.yml:245-249`) names the AI step (#417), and Settings ▸ Privacy ▸ "Send to AI services" provides consent and withdrawal (`AIConsentModel`, `PrivacyView`). | PR 4: purpose strings (done, #417). PR 5: consent with a withdraw switch in Settings (done, #433). |
+| 5.1.1: the Mac password for Show screen | pass, once Show screen (Mac) ships | The Mac password (and account name) is optional to save (Remember on this device). It is stored as a Keychain item that is when-unlocked, this device only, never synced and opened with user presence (Face ID or passcode), one item per computer. It goes only to the user's own Mac to sign in, never to the developer, the relay or an AI service. `NSFaceIDUsageDescription` says what Face ID opens. Face ID gives the app no biometric data. | Say it in the reviewer notes with the feature. With no passcode the app does not save the password. |
 | 5.1.1(iii): data minimisation; prefer out-of-process pickers | pass | Photos come through `PhotosPicker` and files through `fileImporter` (`ios/Sources/Sheepdog/AttachButton.swift:16,68`), so there is no photo-library permission. The camera is used only for the QR code and for a photo the user takes. | None. |
 | 5.1.1(iv): respect permissions; ask in context | done (PR 6, #434) | The demo asks for speech recognition (`ios/Sources/Sheepdog/DemoVoice.swift:61`) and the microphone on the first tap of the microphone ([launch-review.md](../../ios/docs/dev/launch-review.md) P2). The demo works when both are declined. | PR 6: ask on the first tap of the microphone in the demo (done, #434). |
 | 5.1.1(v): offer account deletion if the app creates accounts | pass | The app creates no accounts. A paired computer is removed in Settings, and its keys are deleted from the keychain and the Secure Enclave ([security.md](design/security.md#12-removing-a-computer)). | None. |
@@ -109,7 +110,7 @@ fix column says what to change. "PR n" refers to the PR list in section 3.
 | 5.1.2(i): App Tracking Transparency | pass | No tracking, no ads, no analytics SDK. | None. Set `NSPrivacyTracking` to false (PR 1). |
 | 5.1.2(i): system features (push and others) are not required to use the app | pass | Every permission is optional, and the demo works with all of them declined ([launch-review.md](../../ios/docs/dev/launch-review.md)). | None. |
 | 5.2.1, 5.2.2: third-party trademarks and services | pass | herdr is named in the description and in the app as the thing the app works with, not in the name. The app uses SwiftTerm (MIT, `ios/project.yml:23-26`). | The SwiftTerm licence notice is in About (#422). |
-| App Store Connect: content rights declaration | CEO | `contentRightsDeclaration: null` (read with `asc`). | Recommended answer: "No, it does not contain, show, or access third-party content". The app shows only the user's own terminals and the answers of the user's own AI accounts. |
+| App Store Connect: content rights declaration | CEO | `contentRightsDeclaration: null` (read with `asc`). | Recommended answer: "No, it does not contain, show, or access third-party content". The app shows only the user's own terminals and computers (Show screen) and the answers of the user's own AI accounts. |
 
 ### Technical requirements
 
@@ -118,7 +119,7 @@ fix column says what to change. "PR n" refers to the PR list in section 3.
 | Privacy manifest with the reasons for required-reason APIs, in each bundle that calls them | done (#416) | No `*.xcprivacy` anywhere in `ios/`. Calls: `UserDefaults.standard` (app, Kit), `UserDefaults(suiteName:)` for the App Group (`ios/Sources/SheepdogPush/PushContentKeyStore.swift:123,132`, compiled into the app's Kit and into the Notification Service Extension), and `ProcessInfo.systemUptime` (`ios/Sources/Sheepdog/SessionViewModel.swift:343`, `ios/Sources/SheepdogKit/SessionCore.swift`). No file-timestamp, disk-space or keyboard APIs. TestFlight uploads go through today, but App Store submission can fail with ITMS-91053. | PR 1: `PrivacyInfo.xcprivacy` in Sheepdog, SheepdogKit, SheepdogWidgets and SheepdogNotificationService. `NSPrivacyTracking` false, no tracking domains, no collected data types. API types: UserDefaults with `CA92.1` (and `1C8F.1` where the App Group suite is used), and SystemBootTime with `35F9.1` (app and Kit). |
 | Third-party SDKs: listed SDKs need their own manifest and signature | pass | The only package in the app is SwiftTerm 1.99.0. It is not on Apple's list and has no manifest. Its iOS sources call no required-reason API: the `UserDefaults` uses are in `Sources/SwiftTerm/Mac/` only (checked on the v1.99.0 tag). swift-png and swift-argument-parser are build-tool dependencies and are not shipped. | None. Check again when the SwiftTerm pin changes. |
 | ATS: an exception needs a reason | pass, with notes | `NSAllowsArbitraryLoads: true` (`ios/project.yml:182-193`). The code still refuses plain HTTP to anything but loopback and the demo host: `DaemonEndpoint.allowsConnection` (`ios/Sources/SheepdogKit/DaemonClient.swift:78`), checked before every request and socket (`:109-127`, `VoiceSocket.swift:132`, `TermSocket.swift:177`). TLS to the daemon is pinned to the certificate from the pairing code (`PinnedTrust.swift`; [security.md](design/security.md#34-the-app-checks-the-pin)). ATS cannot express "a self-signed certificate on a LAN or Tailscale IP address, checked by pin": exception domains cannot name IP addresses, and ATS runs a system trust check even after the delegate accepts the pin. | The reviewer notes explain it (section 4). If Apple asks for the ATS justification, answer: "connects only to the user's own self-hosted server at a private IP address, over TLS pinned to that server's self-signed certificate". |
-| Export compliance (`ITSAppUsesNonExemptEncryption`) | pass | `false` in the app and the Notification Service Extension (`ios/project.yml:201,276`). The app only uses the encryption built into iOS: URLSession TLS, CryptoKit AES-GCM for push content, and Secure Enclave P-256 signatures for device login (`DeviceKey.swift`, `PushE2E.swift`). It has no cryptography of its own and no other libraries. Apple's export rules exempt that. | None. Section 6 gives the answer. |
+| Export compliance (`ITSAppUsesNonExemptEncryption`) | declared | `true` in the app, `false` in the Notification Service Extension (`ios/project.yml`). Besides the encryption built into iOS (URLSession TLS, CryptoKit AES-GCM for push content, Secure Enclave P-256 signatures in `DeviceKey.swift` and `PushE2E.swift`), screen sharing compiles standard algorithms of its own from the vendored packages: libsrtp (AES, HMAC-SHA1) for the media stream and SRP for the Mac login. No proprietary algorithm. | Answer each upload's questions with section 6.1. File the yearly self-classification report. |
 | Entitlements match capabilities on the App ID | pass | Push, time-sensitive notifications and App Groups are enabled on the App ID. TestFlight 0.1.20 was archived with them ([xcode-cloud.md](../../ios/docs/dev/xcode-cloud.md)). | None. |
 | App Store Connect: age rating answered (new questions since 2026-01-31) | CEO | `asc age-rating view` shows only override fields, so the new questions are unanswered. | Fill it in with section 6.3. |
 | App Store Connect: review contact, copyright, category, availability | CEO | Not filled. | Section 7. |
@@ -177,7 +178,7 @@ Nothing here has been done. Each step is a change in App Store Connect that only
    reviewer notes once.
 7. App Privacy: choose "Data Not Collected" (section 5). Privacy Policy URL from section 7.
 8. Age rating: answer the questions with section 6.3 (expected 4+).
-9. Export compliance: no non-exempt encryption (section 6.1). Content rights: "No" (section 6.2).
+9. Export compliance: standard encryption algorithms in addition to the OS's (section 6.1). Content rights: "No" (section 6.2).
 10. Version `0.2.x` page: paste the promotional text, description, keywords, support URL and
     marketing URL from section 7; upload the screenshots from section 8; copyright
     `2026 <your seller name>`.
@@ -208,6 +209,7 @@ than it takes to serve the request in real time. That is not the case here:
   off (`relay/wrangler.toml`: `[observability] enabled = false`). The IP address is used only
   as a rate-limit key (`relay/src/index.ts:73`). Data that is sent with a request and not
   retained does not have to be declared.
+- **Show screen (Mac)** sends the Mac's screen and the touches and keys you type straight between the phone and that Mac. The developer never receives them. The Mac account's name and password stay in the phone's Keychain.
 - **No analytics, no crash reporting SDK, no ads, no tracking.**
 
 **CEO decision (2026-10-26): "Data Not Collected".** The conservative alternative would
@@ -220,13 +222,15 @@ OpenAI.
 
 ### 6.1 Export compliance
 
-- `ITSAppUsesNonExemptEncryption = false` is already in the Info.plist of the app and the
-  Notification Service Extension. App Store Connect does not ask again.
-- If App Store Connect asks anyway: the app uses encryption; it uses only encryption that is
-  built into Apple's operating system (HTTPS through URLSession, CryptoKit, Secure Enclave
-  keys), for authentication and data protection; it does not implement its own or a
-  non-standard algorithm. Result: exempt, no documentation upload.
-- France: no separate declaration, because only the operating system's encryption is used.
+- The app's Info.plist has `ITSAppUsesNonExemptEncryption = true` (decision 2026-12-14), because
+  screen sharing compiles standard algorithms of its own: libsrtp's AES and HMAC-SHA1 for the media
+  stream, and SRP for the Mac login. The Notification Service Extension keeps `false`.
+- App Store Connect asks for each upload (a build shows "Missing Compliance" until answered):
+  the app uses encryption; it does not qualify for the Category 5 Part 2 exemptions (the media
+  stream is encrypted, not only authenticated); it uses no proprietary or non-standard algorithm;
+  it uses standard algorithms in addition to the operating system's.
+- Obligations that follow: the yearly self-classification report for mass-market encryption,
+  and the French declaration if App Store Connect asks for it before release in France.
 
 ### 6.2 Content rights
 
@@ -241,7 +245,7 @@ of them are answered with the lowest value.
 |---|---|---|
 | In-app controls | Parental controls | No |
 | | Age assurance | No |
-| Capabilities | Unrestricted web access | No. The app has no browser or web view. The shell is a terminal on the user's own computer, as in SSH clients rated 4+. |
+| Capabilities | Unrestricted web access | No. The app has no browser or web view. The shell is a terminal on the user's own computer, as in SSH clients rated 4+. Show screen (Mac) is a remote-desktop view of the user's own Mac, as in other remote-desktop clients, not a browser. |
 | | User-generated content (shared with other users) | No. Nothing a user makes is shown to other users. |
 | | Social media; social media restricted to 13 and over | No; No |
 | | Messaging and chat (between users) | No. The voice and the agents are the user's own tools, not other people. |

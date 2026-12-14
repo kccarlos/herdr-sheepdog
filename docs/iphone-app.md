@@ -518,6 +518,125 @@ it looks exactly like the iPhone app.
   order, ⌘K switches to the next computer, ⌘⇧M mute or unmute, and ⌘↩
   starts the agent in New agent. Hold ⌘ to see the list.
 
+## Show screen (Mac)
+
+*Coming in the next app version.* For a Mac that sheepdog runs on, **Show
+screen** on the computer's page shows that Mac's screen on the phone and lets
+you tap, type and scroll, for what a terminal cannot show (a macOS dialog, a
+browser sign-in). It uses the Mac's built-in Screen Sharing, so the Mac needs no
+sheepdog update. The screen goes straight from the Mac to the phone and never to
+an AI service ([privacy.md](privacy.md#the-iphone-app)).
+
+### What the Mac needs
+
+- **Screen Sharing** is on: System Settings, General, Sharing, Screen Sharing.
+  Allow the Mac account you will sign in with.
+- **High Performance** is the only mode: a sharper picture and a screen sized to
+  your phone. It needs an Apple silicon Mac with macOS 14 or later, and a direct
+  path from the phone to the Mac that lets UDP 5900 to 5902 through (home Wi-Fi,
+  or Tailscale when it connects directly, not through a relay).
+- There is no lower-quality fallback. When High Performance cannot start, the
+  app says why and how to fix it (see below).
+
+### How the row appears
+
+The app looks for Screen Sharing itself: when a computer's page opens, it
+checks port 5900 of that computer in the background (at most once a minute) and
+reads only the version the Mac announces. **Show screen** appears once a Mac has
+answered as Apple's Screen Sharing. A Linux computer, or a Mac with Screen
+Sharing off, shows no row and no message. A Mac that is asleep or away keeps its
+row, so you can still tap it and see why it does not answer. The demo has no
+row.
+
+### The first time
+
+The first tap explains what the Mac needs. Then you enter the Mac account's name
+and password (the ones you sign in to the Mac with).
+
+- **Remember on this iPhone** is on by default. The password is saved only in
+  this device's Keychain, never synced, and opened with Face ID or your
+  passcode on every connection. The account name is shown only after Face ID
+  too. **Forget password** on the computer's Screen sign-in page deletes it.
+- With **Remember** off, or on a device with no passcode (Remember is then
+  dimmed), the password stays in memory for one session and the app asks again
+  next time.
+- The password is saved once the Mac accepts it. If the Keychain cannot save it,
+  the session's details say so, and the app asks for it next time.
+- The password goes only to your Mac, encrypted, to sign in. The app requires
+  Apple's secure sign-in, which also proves the Mac is the one you meant; a Mac
+  that offers no such sign-in is refused, with no "connect anyway".
+
+If someone else is signed in at the Mac, the app signs you in as yourself. It
+does not yet ask to share their screen.
+
+### In a session
+
+The picture fills the screen. A toolbar over it has **Done**, a **High
+Performance** badge (tap it for the codec and size), a keyboard button and
+**More**. It hides after 4 seconds; tap the thin handle or swipe down to bring it
+back. With VoiceOver on, it stays.
+
+The Mac's screen is resized to the shape of your phone, so text is readable
+without zooming. Rotating the phone or changing the window size asks the Mac for
+a new size once, after the window has stopped moving. The keyboard never resizes
+the screen: the picture moves up so the text cursor stays visible.
+
+| Gesture | What it does on the Mac |
+|---|---|
+| Tap | Click |
+| Double tap | Double click |
+| Touch and hold, lift | Right-click |
+| Two-finger tap | Right-click |
+| Touch and hold, then move | Drag |
+| Two fingers, move | Scroll, with momentum |
+| One finger, move | Pan when zoomed in, otherwise move the pointer |
+| Pinch | Zoom the view on the phone; the Mac does not see it |
+| Two-finger double tap | Back to fit (see below) |
+
+Taps land where your finger is, as on a touch screen. While zoomed in, a
+two-finger double tap goes back to fit, but the first tap has already
+right-clicked on the Mac; press Esc or click to close the menu.
+
+A row of Mac keys sits above the iPhone keyboard: Esc, Tab, the arrows, and
+Control, Option, Shift and Command. A modifier key latches: tap once for the
+next key only, again to lock it, again to release. **More** has shortcuts
+(Mission Control, switching apps, Spotlight, a screenshot of a selection, copy,
+paste) and the fn key: fn with the arrows gives Home, End, Page Up and Page
+Down. A hardware keyboard types too.
+
+If the Mac's screen is locked, a notice says so: tap the password field on the
+Mac's screen and type its password with the keyboard. While the Mac is locked,
+the keyboard is secure entry: iOS offers only its own keyboard, with no
+dictation and no suggestions. At other times keys go through the keyboard you
+use, and a third-party keyboard with Full Access can see them, so type passwords
+on the iPhone's own keyboard.
+
+When you leave the app, the session pauses (one still connecting, once it connects).
+Back within 60 seconds, it carries on. After that, or if the connection dropped
+meanwhile, it reconnects once, behind Face ID. Changing the iPhone's clock does
+not change how long you were away. If the network drops during a session, the
+app retries once, quietly, without asking for Face ID again. The Mac's audio and clipboard are not shared in
+this version.
+
+### When it does not connect
+
+Every failure is a page with the reason and the fix.
+
+| The page says | Fix |
+|---|---|
+| Wrong password | Use the Mac account's own password, then **Try again**. |
+| Screen Sharing is off | On the Mac: System Settings, General, Sharing, Screen Sharing. **Show me how** has the steps. |
+| Can't reach the Mac | Put the phone and the Mac on the same Wi-Fi, or on Tailscale on both. A Mac that does not answer may be asleep: wake it, and allow Wake for network access in the Mac's settings. An address that does not answer at all can take up to 30 seconds to give up. |
+| High Performance didn't start | The Mac needs Apple silicon and macOS 14 or later; if it has both, allow UDP 5900 to 5902 to the Mac. |
+| The picture can't get through | Check the Mac's firewall for UDP 5900 to 5902. Over Tailscale the path must be direct: a relayed path is slow and can lose the picture. |
+| Busy | Another viewer holds the Mac; try again when they are done. |
+| Not a Mac's Screen Sharing | Show screen works for a Mac only. |
+| The Mac turned the connection away | In the Mac's Screen Sharing options, allow the account you signed in with. |
+| No safe sign-in offered, or the Mac might not be the one you meant | The app will not send your password to a Mac it cannot verify. Check you are on your own network. |
+| Local Network is off | iOS Settings, Sheepdog, Local Network on. |
+| Stopped halfway | Try again; if it repeats, restart Screen Sharing on the Mac. |
+| Ended on the Mac | The person at the Mac ended the session. **Connect again**. |
+
 ## AI services and your consent
 
 The first time you start a real voice session or send a typed line, the app asks
@@ -585,6 +704,7 @@ in [dev/push.md](dev/push.md).
 | Offline, Not verified, or Please scan again | [remote-access.md](remote-access.md). |
 | No sound from the voice | Check the daemon: `sheepdog status` shows "NOT connected" with the reason ([troubleshooting.md](troubleshooting.md)). |
 | Local network prompt dismissed | iOS Settings, Sheepdog, Local Network on. |
+| Show screen is missing from a Mac's page | The app has not seen that Mac answer yet: turn Screen Sharing on, wake the Mac, and reopen the page ([Show screen](#show-screen-mac)). |
 | App talks but agents are empty | herdr is not running or not reachable: `sheepdog doctor`. |
 | New agent or Spaces says "Sheepdog needs access to Documents" (or "waiting for you to allow access") | macOS has not let sheepdog into that folder. On the computer, allow it in System Settings, Privacy & Security, Files and Folders (or answer the prompt on screen), then tap **Retry**. The spaces that did load stay usable. |
 

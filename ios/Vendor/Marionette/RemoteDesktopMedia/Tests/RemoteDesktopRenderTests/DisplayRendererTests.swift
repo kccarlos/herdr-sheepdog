@@ -1,5 +1,7 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-13): tests for the frame observer (FrameObserverTests).
+// Modified for Sheepdog (2026-12-14): tests for the draws paced to the display (FramePacingTests).
 
 import CoreGraphics
 import Foundation
@@ -662,5 +664,141 @@ struct CursorCompositionTests {
         #expect(await eventually { renderer.lastFramePixelSize == PixelSize(width: 1024, height: 768) })
         #expect(renderer.snapshot()?.width == 1024)
         await session.disconnect()
+    }
+}
+
+/// Sheepdog's frame observer: every submitted frame, and every present with the serial of the frame
+/// it drew, for the screen measurement's signposts.
+@Suite(.enabled(if: hasMetalDevice))
+struct FrameObserverTests {
+    final class Events: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [DisplayRenderer.FrameEvent] = []
+        func add(_ event: DisplayRenderer.FrameEvent) { lock.withLock { list.append(event) } }
+        var all: [DisplayRenderer.FrameEvent] { lock.withLock { list } }
+        var presentedSerials: [UInt64] {
+            all.compactMap { if case let .presented(serial, _) = $0 { serial } else { nil } }
+        }
+    }
+
+    @Test func submitsAreNumberedInOrder() throws {
+        let renderer = DisplayRenderer()
+        let events = Events()
+        renderer.setFrameObserver { events.add($0) }
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .red })
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .blue })
+        let submitted = events.all.compactMap { if case let .submitted(serial) = $0 { serial } else { nil } }
+        #expect(submitted == [1, 2])
+    }
+
+    @Test func aDrawReportsThePresentOfTheFrameItDrew() async throws {
+        let renderer = DisplayRenderer()
+        let events = Events()
+        renderer.setFrameObserver { events.add($0) }
+        renderer.setGeometry(geometry())
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .red })
+        #expect(await eventually { events.presentedSerials.contains(1) })
+    }
+
+    @Test func withoutAnObserverNothingIsReported() throws {
+        let renderer = DisplayRenderer()
+        let events = Events()
+        renderer.setFrameObserver { events.add($0) }
+        renderer.setFrameObserver(nil)
+        renderer.setGeometry(geometry())
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .red })
+        renderer.waitUntilIdle()
+        #expect(events.all.isEmpty)
+    }
+
+    @Test func aRedrawOfAnOlderFrameKeepsItsSerial() async throws {
+        let renderer = DisplayRenderer()
+        let events = Events()
+        renderer.setFrameObserver { events.add($0) }
+        renderer.setGeometry(geometry())
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .red })
+        #expect(await eventually { events.presentedSerials.contains(1) })
+        let before = events.presentedSerials.count
+        // The local pointer moving draws frame 1 again; no new frame came in.
+        renderer.setLocalPointer(PixelPoint(x: 50, y: 50))
+        #expect(await eventually { events.presentedSerials.count > before })
+        #expect(events.presentedSerials.dropFirst(before).allSatisfy { $0 == 1 })
+    }
+
+    @Test func aFrameReplacedBeforeItWasDrawnIsNeverReported() async throws {
+        let renderer = DisplayRenderer()
+        let events = Events()
+        renderer.setFrameObserver { events.add($0) }
+        renderer.suspendDrawing()
+        renderer.setGeometry(geometry())
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .red })
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .blue })
+        renderer.resumeDrawing()
+        #expect(await eventually { !events.presentedSerials.isEmpty })
+        renderer.waitUntilIdle()
+        #expect(events.presentedSerials == [2])
+    }
+
+    @Test func suspendingDrawingIsReported() {
+        let renderer = DisplayRenderer()
+        let events = Events()
+        renderer.setFrameObserver { events.add($0) }
+        renderer.suspendDrawing()
+        let suspended = events.all.filter { if case .suspended = $0 { true } else { false } }
+        #expect(suspended.count == 1)
+        // Already suspended: nothing new to report.
+        renderer.suspendDrawing()
+        #expect(events.all.count == 1)
+    }
+}
+
+@Suite(.enabled(if: hasMetalDevice))
+struct FramePacingTests {
+    /// Fires only when the test says, like a display link that ticks once per call.
+    private final class ManualTicker: DisplayTicker, @unchecked Sendable {
+        private let lock = NSLock()
+        private var onTick: (@Sendable () -> Void)?
+        func start(_ onTick: @escaping @Sendable () -> Void) { lock.withLock { self.onTick = onTick } }
+        func stop() { lock.withLock { onTick = nil } }
+        var isRunning: Bool { lock.withLock { onTick != nil } }
+        func fire() { lock.withLock { onTick }?() }
+    }
+
+    private final class Clock: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = 10.0
+        var now: Double { lock.withLock { value } }
+        func advance(_ seconds: Double) { lock.withLock { value += seconds } }
+    }
+
+    /// Before pacing, every frame was a draw of its own, so frames that came faster than the
+    /// display queued for drawables and waited behind each other.
+    @Test func framesInOneRefreshMakeOneDrawOfTheNewestAtTheTick() async throws {
+        let ticker = ManualTicker()
+        let clock = Clock()
+        let renderer = DisplayRenderer(ticker: ticker, now: { clock.now })
+        let events = FrameObserverTests.Events()
+        renderer.setFrameObserver { events.add($0) }
+        renderer.setGeometry(geometry())
+        renderer.waitUntilIdle()
+        #expect(renderer.drawCount == 1)
+        #expect(ticker.isRunning)
+
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .red })
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .blue })
+        renderer.waitUntilIdle()
+        #expect(renderer.drawCount == 1)
+
+        clock.advance(1.0 / 60)
+        ticker.fire()
+        renderer.waitUntilIdle()
+        #expect(renderer.drawCount == 2)
+        #expect(await eventually { events.presentedSerials.contains(2) })
+        #expect(!events.presentedSerials.contains(1))
+
+        clock.advance(FramePacer.idleLimit)
+        ticker.fire()
+        #expect(!ticker.isRunning)
+        #expect(renderer.drawCount == 2)
     }
 }

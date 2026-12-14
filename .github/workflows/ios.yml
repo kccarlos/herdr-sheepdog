@@ -22,6 +22,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      vendored:
+        description: Also run the vendored Marionette packages' own tests (macos job)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -59,6 +64,12 @@ jobs:
 
       - name: The plan script's tests
         run: bash ios/scripts/ci-plan_test.sh
+
+      - name: The vendored-tests script's tests
+        run: bash ios/scripts/test-vendored_test.sh
+
+      - name: The screen metrics parser's tests
+        run: python3 -I -m unittest discover -s ios/scripts -p 'screen_metrics_test.py'
 
       # Fails when a UI test class is in no job of ci-shards.txt.
       - name: Every UI test class is in a job
@@ -528,7 +539,8 @@ jobs:
     if: needs.plan.outputs.tier != 'none'
     name: macos (SheepdogKitMac)
     runs-on: xcode-27
-    timeout-minutes: 30
+    # 30 minutes, and 10 more for the opt-in vendored package tests.
+    timeout-minutes: 40
     env:
       XCODEGEN_VERSION: 2.46.0
       XCODEGEN_SHA256: 4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
@@ -572,6 +584,14 @@ jobs:
           grep -E 'error:|^\*\* |Executed [0-9]+ tests' "$RUNNER_TEMP/macos.log" | tail -n 100 || true
           if [ "$status" -ne 0 ]; then tail -n 80 "$RUNNER_TEMP/macos.log"; fi
           exit "$status"
+
+      # Opt-in (Run workflow with "vendored" ticked, full tier only): the
+      # vendored Marionette packages' own tests, swift test on this Mac
+      # (ios/scripts/test-vendored.sh). It runs even when the step above failed.
+      - name: Vendored Marionette package tests
+        if: ${{ !cancelled() && needs.plan.outputs.tier == 'full' && inputs.vendored }}
+        working-directory: ios
+        run: bash scripts/test-vendored.sh
 
   # The one check to require on main: green when the tier's test jobs (the
   # build among them) and the macos job passed, or when the tier is none and

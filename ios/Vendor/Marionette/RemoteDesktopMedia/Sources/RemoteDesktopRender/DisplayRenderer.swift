@@ -1,5 +1,8 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-13): a frame observer that reports each submitted frame, each
+// present (drawable.addPresentedHandler) and suspendDrawing(), for the screen measurement's signposts.
+// Modified for Sheepdog (2026-12-14): draws paced to the display (FramePacer), at most one a refresh.
 
 public import CoreGraphics
 import Foundation
@@ -14,7 +17,8 @@ import Synchronization
 /// GPU (except ``renderOffscreen(pixelWidth:pixelHeight:)``, which exists for tests). Frames and
 /// pointer updates are consumed and drawn away from the main actor; drawing happens on demand — when
 /// a frame, the geometry or the pointer changes — and requests that arrive while a draw is pending
-/// collapse into it.
+/// collapse into it. On iOS and visionOS draws are paced to the display, at most one a refresh
+/// (``FramePacer``).
 ///
 /// The renderer outlives the views that show it. A view adds ``layer`` to its own layer tree, sets
 /// its frame, and reports where the display should land with ``setGeometry(_:)``; a view that is
@@ -43,6 +47,24 @@ public final class DisplayRenderer: Sendable {
         var nextWaiterToken: UInt64 = 0
         /// Set by ``suspendDrawing()``: nothing reaches the GPU until ``resumeDrawing()``.
         var isDrawingSuspended = false
+        var frameObserver: (@Sendable (FrameEvent) -> Void)?
+        var pacer = FramePacer()
+        var draws = 0
+    }
+
+    /// What ``setFrameObserver(_:)`` hears: a frame numbered in the order it was submitted, each
+    /// present of a draw with the number of the frame it showed and when (0: never shown), and
+    /// ``suspendDrawing()`` (nothing more is presented until ``resumeDrawing()``).
+    public enum FrameEvent: Sendable {
+        case submitted(serial: UInt64)
+        case presented(serial: UInt64, at: CFTimeInterval)
+        case suspended
+    }
+
+    /// Reports frame events, on any thread, until replaced or set to `nil`. A draw already under way
+    /// when the observer changes still reports its present to the observer it started with.
+    public func setFrameObserver(_ observer: (@Sendable (FrameEvent) -> Void)?) {
+        state.withLock { $0.frameObserver = observer }
     }
 
     /// `@unchecked Sendable`: the layer is handed out on the main actor only, and besides that the
@@ -65,10 +87,24 @@ public final class DisplayRenderer: Sendable {
     private let queue = DispatchQueue(label: "llc.turing.Marionette.render", qos: .userInteractive, autoreleaseFrequency: .workItem)
     private let layerBox = LayerBox()
     private let coreBox: CoreBox?
+    /// Paces the draws; `nil` draws on every request.
+    private let ticker: (any DisplayTicker)?
+    private let now: @Sendable () -> Double
 
     /// Creates a renderer on the system's default GPU. Without one the renderer is inert: it accepts
     /// everything, keeps the last frame for ``snapshot(maximumPixelDimension:)``, and draws nothing.
-    public init() {
+    public convenience init() {
+        #if canImport(UIKit)
+        self.init(ticker: DisplayLinkTicker(), now: { CACurrentMediaTime() })
+        #else
+        self.init(ticker: nil, now: { CACurrentMediaTime() })
+        #endif
+    }
+
+    /// `ticker` calls back once per display refresh; `now` is the clock the pacer reads.
+    init(ticker: (any DisplayTicker)?, now: @escaping @Sendable () -> Double) {
+        self.ticker = ticker
+        self.now = now
         let device = MTLCreateSystemDefaultDevice()
         coreBox = device.flatMap(RenderCore.init(device:)).map(CoreBox.init)
 
@@ -88,6 +124,7 @@ public final class DisplayRenderer: Sendable {
         let tasks = state.withLock { ($0.frameTask, $0.cursorTask) }
         tasks.0?.cancel()
         tasks.1?.cancel()
+        ticker?.stop()
     }
 
     /// False when the device has no usable GPU; nothing will be drawn.
@@ -155,6 +192,32 @@ public final class DisplayRenderer: Sendable {
     /// Draws again with the current state. Needed only when something outside the renderer's
     /// knowledge changed, such as the layer returning to the screen.
     public func setNeedsRender() {
+        guard coreBox != nil else { return }
+        let action: FramePacer.Action = state.withLock { state in
+            if state.isDrawingSuspended { return .wait }
+            guard ticker != nil else { return .draw }
+            return state.pacer.requestDraw(at: now())
+        }
+        perform(action)
+    }
+
+    /// Once per display refresh, while the pacer keeps the ticks going.
+    private func tick() {
+        perform(state.withLock { $0.pacer.tick(at: now()) })
+    }
+
+    private func perform(_ action: FramePacer.Action) {
+        switch action {
+        case .wait: break
+        case .draw: scheduleRender()
+        case .drawAndStartTicking:
+            ticker?.start { [weak self] in self?.tick() }
+            scheduleRender()
+        case .stopTicking: ticker?.stop()
+        }
+    }
+
+    private func scheduleRender() {
         guard let coreBox else { return }
         let shouldSchedule = state.withLock { state in
             if state.isDrawingSuspended || state.isRenderScheduled { return false }
@@ -165,13 +228,19 @@ public final class DisplayRenderer: Sendable {
         let layerBox = layerBox
         queue.async { [weak self] in
             guard let self else { return }
-            let inputs: RenderInputs? = self.state.withLock { state in
+            let (inputs, observer): (RenderInputs?, (@Sendable (FrameEvent) -> Void)?) = self.state.withLock { state in
                 state.isRenderScheduled = false
                 // Suspended after this draw was asked for: the resume draws instead.
-                return state.isDrawingSuspended ? nil : state.inputs
+                if state.isDrawingSuspended { return (nil, nil) }
+                state.draws += 1
+                return (state.inputs, state.frameObserver)
             }
             guard let inputs else { return }
-            coreBox.core.render(inputs, to: layerBox.layer)
+            let serial = inputs.frameSerial
+            let onPresented: (@Sendable (CFTimeInterval) -> Void)? = observer.map { report in
+                { @Sendable time in report(.presented(serial: serial, at: time)) }
+            }
+            coreBox.core.render(inputs, to: layerBox.layer, onPresented: onPresented)
             let path = coreBox.core.texturePath
             self.state.withLock { $0.texturePath = path }
         }
@@ -185,8 +254,12 @@ public final class DisplayRenderer: Sendable {
     /// itself. Call this synchronously when the app is about to leave the foreground; it returns
     /// once a draw already under way has been handed over.
     public func suspendDrawing() {
-        state.withLock { $0.isDrawingSuspended = true }
+        let (wasSuspended, observer) = state.withLock { state in
+            defer { state.isDrawingSuspended = true }
+            return (state.isDrawingSuspended, state.frameObserver)
+        }
         queue.sync {}
+        if !wasSuspended { observer?(.suspended) }
     }
 
     /// Lets drawing continue after ``suspendDrawing()``, and draws the latest state: what changed
@@ -255,7 +328,7 @@ public final class DisplayRenderer: Sendable {
         // P3 with PQ; the surface says which.
         let space = Imaging.colorSpace(of: frame.surface)
         let isHDR = Imaging.isPQ(frame.surface)
-        let (waiters, newSpace, newHDR): ([CheckedContinuation<Void, Never>], CGColorSpace?, Bool?) = state.withLock { state in
+        let (waiters, newSpace, newHDR, serial, observer): ([CheckedContinuation<Void, Never>], CGColorSpace?, Bool?, UInt64, (@Sendable (FrameEvent) -> Void)?) = state.withLock { state in
             state.inputs.frame = frame
             state.inputs.frameSerial &+= 1
             var changedSpace: CGColorSpace?
@@ -269,8 +342,9 @@ public final class DisplayRenderer: Sendable {
                 changedHDR = isHDR
             }
             defer { state.firstFrameWaiters.removeAll() }
-            return (Array(state.firstFrameWaiters.values), changedSpace, changedHDR)
+            return (Array(state.firstFrameWaiters.values), changedSpace, changedHDR, state.inputs.frameSerial, state.frameObserver)
         }
+        observer?(.submitted(serial: serial))
         if newSpace != nil || newHDR != nil {
             let box = layerBox
             let apply: @MainActor () -> Void = {
@@ -387,6 +461,11 @@ public final class DisplayRenderer: Sendable {
         }
         state.withLock { $0.texturePath = path }
         return image
+    }
+
+    /// Draws handed to the GPU so far. For tests.
+    var drawCount: Int {
+        state.withLock { $0.draws }
     }
 
     /// Waits until every draw requested so far has been handed to the GPU. For tests.
