@@ -1,5 +1,6 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-14): tests for the frame observer (FrameObserverTests).
 
 import CoreGraphics
 import Foundation
@@ -662,5 +663,50 @@ struct CursorCompositionTests {
         #expect(await eventually { renderer.lastFramePixelSize == PixelSize(width: 1024, height: 768) })
         #expect(renderer.snapshot()?.width == 1024)
         await session.disconnect()
+    }
+}
+
+/// Sheepdog's frame observer: every submitted frame, and every present with the serial of the frame
+/// it drew, for the screen measurement's signposts.
+@Suite(.enabled(if: hasMetalDevice))
+struct FrameObserverTests {
+    private final class Events: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [DisplayRenderer.FrameEvent] = []
+        func add(_ event: DisplayRenderer.FrameEvent) { lock.withLock { list.append(event) } }
+        var all: [DisplayRenderer.FrameEvent] { lock.withLock { list } }
+        var presentedSerials: [UInt64] {
+            all.compactMap { if case let .presented(serial, _) = $0 { serial } else { nil } }
+        }
+    }
+
+    @Test func submitsAreNumberedInOrder() throws {
+        let renderer = DisplayRenderer()
+        let events = Events()
+        renderer.setFrameObserver { events.add($0) }
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .red })
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .blue })
+        let submitted = events.all.compactMap { if case let .submitted(serial) = $0 { serial } else { nil } }
+        #expect(submitted == [1, 2])
+    }
+
+    @Test func aDrawReportsThePresentOfTheFrameItDrew() async throws {
+        let renderer = DisplayRenderer()
+        let events = Events()
+        renderer.setFrameObserver { events.add($0) }
+        renderer.setGeometry(geometry())
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .red })
+        #expect(await eventually { events.presentedSerials.contains(1) })
+    }
+
+    @Test func withoutAnObserverNothingIsReported() throws {
+        let renderer = DisplayRenderer()
+        let events = Events()
+        renderer.setFrameObserver { events.add($0) }
+        renderer.setFrameObserver(nil)
+        renderer.setGeometry(geometry())
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .red })
+        renderer.waitUntilIdle()
+        #expect(events.all.isEmpty)
     }
 }
