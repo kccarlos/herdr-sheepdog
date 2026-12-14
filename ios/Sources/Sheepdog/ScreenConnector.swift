@@ -1,0 +1,180 @@
+import AppleScreenSharing
+import Foundation
+import os
+import RemoteDesktopCore
+import RemoteDesktopTransport
+import SheepdogKit
+
+/// Why no session came: the failure of each address tried, in order.
+struct ScreenConnectFailure: Error {
+    var failures: [ConnectionFailure]
+}
+
+/// Asks the Mac's Screen Sharing for a session (design PR 3): High
+/// Performance only, no Standard and no fallback, named "Sheepdog" on the
+/// Mac. Tries each address (Wi-Fi, then Tailscale) while the Mac cannot be
+/// reached; any later failure is the Mac's answer and stops there.
+struct ScreenConnector: Sendable {
+    static let name = "Sheepdog"
+
+    var backend: any RemoteDesktopBackend = ScreenConnector.appleBackend
+    var transport: @Sendable (String) -> any TransportProvider = { host in
+        DirectTransportProvider(peer: Endpoint(host: host, port: AppleScreenSharingBackend().descriptor.defaultPort))
+    }
+
+    static var appleBackend: AppleScreenSharingBackend {
+        var backend = AppleScreenSharingBackend()
+        backend.viewerName = name
+        return backend
+    }
+
+    /// Requires Apple's SRP login and encryption on every connection (Q6);
+    /// no sound and no clipboard in phase 1.
+    static func options(displays: [VirtualDisplayRequest]) -> SessionOptions {
+        SessionOptions(
+            mode: .require(.highPerformance), displays: displays.isEmpty ? .physical(.all) : .virtual(displays),
+            wantsAudio: false, wantsClipboard: false, clientName: name,
+            requiresServerAuthentication: true, requiresEncryption: true)
+    }
+
+    /// `displays` is the sizer's connect-time request (PR 4).
+    func connect(hosts: [String], displays: [VirtualDisplayRequest], prompts: any PromptHandler,
+                 progress: @escaping @Sendable (ConnectionPhase) -> Void = { _ in }) async throws -> any RemoteSession {
+        var failures: [ConnectionFailure] = []
+        for host in hosts {
+            let request = ConnectionRequest(options: Self.options(displays: displays), transport: transport(host), prompts: prompts, progress: progress)
+            do throws(ConnectionFailure) {
+                return try await backend.connect(request)
+            } catch {
+                failures.append(error)
+                guard error.isReachingFailure else { break }
+            }
+        }
+        throw ScreenConnectFailure(failures: failures)
+    }
+}
+
+extension ConnectionFailure {
+    /// The Mac did not answer on this address; another may reach it.
+    var isReachingFailure: Bool {
+        switch self {
+        case .unreachable, .timedOut(.reachingHost): true
+        default: false
+        }
+    }
+}
+
+/// Answers the back end's questions: the first credential request from
+/// memory, a rejected one and "someone is at the Mac" from the person, and
+/// nothing SSH-shaped. Never prints the password.
+struct ScreenPrompts: PromptHandler, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    let account: String
+    let password: String
+    var ask: @Sendable (SessionPrompt) async -> PromptResponse
+
+    func resolve(_ prompt: SessionPrompt) async -> PromptResponse {
+        switch prompt {
+        case .credentials(let request) where request.attempt == 1: .credentials(username: account, password: password)
+        case .credentials, .sessionSelect: await ask(prompt)
+        case .hostKey, .keyPassphrase, .keyboardInteractive: .cancel
+        }
+    }
+
+    var description: String { "ScreenPrompts(redacted)" }
+    var debugDescription: String { description }
+    var customMirror: Mirror { Mirror(self, children: [:]) }
+}
+
+extension ScreenStep {
+    init(_ phase: ConnectionPhase) {
+        switch phase {
+        case .openingTunnel, .reachingHost: self = .reaching
+        case .negotiating, .authenticating: self = .signingIn
+        case .waitingForRemoteUser: self = .waitingForMac
+        case .preparingDisplays: self = .preparing
+        case .startingMedia: self = .starting
+        }
+    }
+}
+
+extension ScreenFailurePage {
+    /// The vendored transport's detail for a refused connection: the Mac is
+    /// up and nothing listens on 5900. Pinned by a test.
+    static let refusedDetail = String(describing: POSIXErrorCode.ECONNREFUSED)
+    /// `ARDConnection`'s words for a Mac with no SRP login (13 d).
+    static let noSafeSignInDetail = "the server offers no login that proves its identity"
+
+    /// nil for `cancelled`: back to the computer page, no page.
+    init?(_ failure: ConnectionFailure) {
+        switch failure {
+        case .cancelled: return nil
+        case .authenticationFailed: self.init(.wrongPassword)
+        case .unreachable(_, let detail) where detail == Self.refusedDetail: self.init(.screenSharingOff)
+        case .unreachable, .timedOut(.reachingHost): self.init(.cantReach)
+        case .modeUnavailable(.highPerformance, .notSupportedByServer): self.init(.highPerformanceOff)
+        case .modeUnavailable(.highPerformance, .mediaBlocked), .modeUnavailable(.highPerformance, .unreliableNetwork): self.init(.pictureBlocked)
+        case .busy: self.init(.busy)
+        case .otherProtocol: self.init(.notAMac)
+        case .permissionDenied: self.init(.turnedAway)
+        case .unsupportedServer(let detail) where detail.hasPrefix(Self.noSafeSignInDetail): self.init(.noSafeSignIn)
+        case .serverNotAuthenticated, .notEncrypted: self.init(.notProven)
+        case .localNetworkDenied: self.init(.localNetworkOff)
+        case .modeUnavailable(_, let reason): self.init(.stoppedHalfway, detail: "modeUnavailable(\(Self.caseName(reason)))")
+        case .timedOut(let phase): self.init(.stoppedHalfway, detail: "timedOut(\(phase))")
+        default: self.init(.stoppedHalfway, detail: Self.caseName(failure))
+        }
+    }
+
+    /// Over every address tried: any refusal means Screen Sharing is off
+    /// (7 b); only timeouts, with sheepdog silent too, means asleep (7 e);
+    /// otherwise no direct path (7 c).
+    init(failures: [ConnectionFailure], daemonReachable: Bool) {
+        if let last = failures.last, !last.isReachingFailure, let page = ScreenFailurePage(last) {
+            self = page
+        } else if failures.contains(where: { ScreenFailurePage($0)?.kind == .screenSharingOff }) {
+            self.init(.screenSharingOff)
+        } else if !failures.isEmpty, !daemonReachable, failures.allSatisfy({ $0 == .timedOut(phase: .reachingHost) }) {
+            self.init(.asleep)
+        } else {
+            self.init(.cantReach)
+        }
+    }
+
+    /// nil when the person ended it.
+    init?(_ reason: DisconnectReason) {
+        switch reason {
+        case .userInitiated: return nil
+        case .remoteClosed: self.init(.endedOnMac)
+        case .connectionLost: self.init(.cantReach)
+        case .mediaStalled: self.init(.pictureBlocked)
+        case .protocolViolation: self.init(.stoppedHalfway, detail: "protocolViolation")
+        }
+    }
+
+    /// An enum case's name without its values, which may hold addresses.
+    static func caseName(_ value: Any) -> String {
+        Mirror(reflecting: value).children.first?.label ?? String(describing: value)
+    }
+}
+
+/// One line per session in the app's log (design decision 14): mode, codec,
+/// display, failure case, phase timings and the probe's result, public.
+/// Never the account, the password, an address or screen content.
+enum ScreenSessionLog {
+    private static let logger = Logger(subsystem: "com.github.kccarlos.herdr-sheepdog-ios", category: "screen")
+
+    static func text(mode: SessionMode?, codec: String?, display: VirtualDisplayRequest?, failure: ConnectionFailure?,
+                     phases: [(ConnectionPhase, Duration)], probe: String?) -> String {
+        let size = display.map { "\($0.pointSize.width)x\($0.pointSize.height)@\($0.scale)x" }
+        let failed = failure.map { ScreenFailurePage($0)?.detail ?? ScreenFailurePage.caseName($0) }
+        let timings = phases.map { phase, time in
+            "\(phase)=\(time.components.seconds * 1000 + time.components.attoseconds / 1_000_000_000_000_000)ms"
+        }
+        return (["screen mode=\(mode?.rawValue ?? "-")", "codec=\(codec ?? "-")", "display=\(size ?? "-")", "failure=\(failed ?? "-")"]
+            + timings + ["probe=\(probe ?? "-")"]).joined(separator: " ")
+    }
+
+    static func write(_ line: String) {
+        logger.log("\(line, privacy: .public)")
+    }
+}
