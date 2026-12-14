@@ -110,8 +110,11 @@ final class ScreenSharingProbeTests: XCTestCase {
 
     func testTwoLiveHostsStopAtTheMac() async throws {
         let mac = try await FakeRFBServer(greeting: Data("RFB 003.889\n".utf8))
+        // 192.0.2.1 (TEST-NET) never answers: probing it would use the whole budget.
+        let start = ContinuousClock.now
         let result = await probe.check(hosts: ["127.0.0.1", "192.0.2.1"], port: mac.port)
         XCTAssertEqual(result, .mac)
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(1), "the address after the Mac is never opened")
     }
 
     /// The glue the computer page calls: the record's daemon addresses, the
