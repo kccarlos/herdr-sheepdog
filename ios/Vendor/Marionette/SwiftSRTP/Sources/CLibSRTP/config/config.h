@@ -1,10 +1,11 @@
 /*
  * Copyright © 2026 Turing Software, LLC
  * SPDX-License-Identifier: Apache-2.0
+ * Modified for Sheepdog (2026-12-14): the crypto is CommonCrypto's, not libsrtp's internal one.
  *
  * Build configuration for libsrtp on Apple platforms, written by hand in place of the one its
- * CMake or autoconf build would generate. Internal crypto only: AES-ICM and HMAC-SHA1, no external
- * crypto library.
+ * CMake or autoconf build would generate. AES-ICM and HMAC-SHA1 only, both from Apple's
+ * CommonCrypto (aes_icm_cc.c, hmac_cc.c); neither OPENSSL, MBEDTLS, NSS nor GCM is defined.
  */
 #ifndef MARIONETTE_LIBSRTP_CONFIG_H
 #define MARIONETTE_LIBSRTP_CONFIG_H
