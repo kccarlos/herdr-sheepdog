@@ -150,7 +150,8 @@ final class ScreenSessionViewTests: XCTestCase {
         var input: any InputSink { sink }
         func suspend() async {}
         func resume() async {}
-        func disconnect() async {}
+        var disconnects = 0
+        func disconnect() async { disconnects += 1 }
         func statistics() -> AsyncStream<SessionStatistics> {
             AsyncStream { $0.yield(SessionStatistics(videoCodec: "HEVC 4:4:4")) }
         }
@@ -258,6 +259,22 @@ final class ScreenSessionViewTests: XCTestCase {
         for _ in 0..<300 where session.sink.events.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(session.sink.events.isEmpty)
         await model.stop()
+    }
+
+    /// Board 6 note 4: closing the iPad window ends the session like Done. Done
+    /// stops it and then closes the window, which stops it again: one disconnect,
+    /// and no display change after it.
+    func testClosingTheWindowAfterDoneEndsTheSessionOnce() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        model.start()
+        await model.stop()
+        await model.stop()
+        XCTAssertEqual(session.disconnects, 1)
+        model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        XCTAssertEqual(recorder.calls, [], "a closed window asks the Mac for nothing")
     }
 
     func testTheSessionEndingOnTheMacIsReported() async throws {
