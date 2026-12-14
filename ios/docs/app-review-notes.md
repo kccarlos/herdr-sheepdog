@@ -84,8 +84,10 @@ Limit: 4,000 characters.
 - If Apple asks for the ATS justification: "connects only to the user's own
   self-hosted server at a private IP address, over TLS pinned to that
   server's self-signed certificate".
-- Export compliance: `ITSAppUsesNonExemptEncryption = false` (only what iOS
-  provides).
+- Export compliance: `ITSAppUsesNonExemptEncryption = false`: every cipher and
+  hash is iOS's; the app's own code does only the SRP and Diffie-Hellman
+  big-integer maths of the Mac login
+  ([app-store-review.md](../../docs/dev/app-store-review.md#61-export-compliance)).
 
 ## Before submitting (CEO)
 

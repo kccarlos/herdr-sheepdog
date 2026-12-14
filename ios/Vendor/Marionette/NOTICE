@@ -24,7 +24,9 @@ rootshell-vnc — https://github.com/kitknox/rootshell-vnc
 ---
 Sheepdog note: this is Marionette's NOTICE, with only the entries for the parts copied into
 ios/Vendor/Marionette. The libssh2, OpenSSL and LibVNCClient entries are left out because
-SwiftSSH2, COpenSSL and SwiftVNCClient are not copied. In this copy libsrtp is a plain copy of
-the same commit under SwiftSRTP/Sources/CLibSRTP/libsrtp, not a submodule.
+SwiftSSH2, COpenSSL and SwiftVNCClient are not copied. In this copy libsrtp is a copy of the
+same commit under SwiftSRTP/Sources/CLibSRTP/libsrtp, not a submodule. Its AES and SHA-1 files
+are left out, and two files adapted from its OpenSSL backend call Apple's CommonCrypto in
+their place.
 Some files are modified for Sheepdog; each says so under its SPDX header, and README.md lists
 the changes.

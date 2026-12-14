@@ -10,7 +10,8 @@ through the Screen Sharing server built into macOS ("Show screen" on a Mac's com
   folders of the same names under `Packages/`.
 - libsrtp commit `448c27f9d976330f42f000000d6a0719b63dd073`, the commit Marionette pins as a
   submodule. Only the C files that `SwiftSRTP/Package.swift` compiles, the headers and `LICENSE`
-  are copied, into `SwiftSRTP/Sources/CLibSRTP/libsrtp`, unmodified.
+  are copied, into `SwiftSRTP/Sources/CLibSRTP/libsrtp`, unmodified, except for its crypto backend
+  (see "Changes from Marionette", 2026-12-14).
 
 | Package | Products | What it is |
 |---|---|---|
@@ -18,7 +19,7 @@ through the Screen Sharing server built into macOS ("Show screen" on a Mac's com
 | `RemoteDesktopCore` | `RemoteDesktopCore`, `RemoteDesktopSimulated`, `RemoteDesktopConformance` | The back-end contract, transport protocols and value types |
 | `RemoteDesktopDecode` | `RemoteDesktopDecode` | VideoToolbox and AudioToolbox decoding |
 | `RemoteDesktopTransport` | `RemoteDesktopTransport` | TCP, UDP and SOCKS5 |
-| `SwiftSRTP` | `SwiftSRTP` | libsrtp, for High Performance media |
+| `SwiftSRTP` | `SwiftSRTP` | libsrtp on CommonCrypto, for High Performance media |
 | `RemoteDesktopMedia` | `RemoteDesktopRender` | The Metal renderer and audio output |
 | `RemoteDesktopInteraction` | `RemoteDesktopInteraction` | Touch, pointer and keyboard translation |
 
@@ -68,6 +69,25 @@ Each changed file says so under its SPDX header.
   47 ms on the same scene. Frames that arrive two to a refresh now show only the newer one. On macOS it
   draws on every request, as before. Changed: `DisplayRenderer.swift`,
   `DisplayRendererTests.swift` (`FramePacingTests`); new: `FramePacer.swift`, `FramePacerTests.swift`.
+
+- `SwiftSRTP` (2026-12-14): libsrtp's AES-ICM and HMAC-SHA1 come from Apple's CommonCrypto, so the
+  app compiles no cipher or hash of its own and can declare `ITSAppUsesNonExemptEncryption = false`
+  ([app-store-review.md](../../../docs/dev/app-store-review.md#61-export-compliance)).
+  - **New:** `libsrtp/crypto/cipher/aes_icm_cc.c` and `libsrtp/crypto/hash/hmac_cc.c`. They are
+    libsrtp's own OpenSSL backend files (`aes_icm_ossl.c`, `hmac_ossl.c`, same commit) with
+    CommonCrypto calls in place of OpenSSL's: `CCCryptorCreateWithMode` with `kCCModeCTR` and
+    `kCCModeOptionCTR_BE`, `CCCryptorReset` per packet, and `CCHmacInit`/`Update`/`Final` with
+    `kCCHmacAlgSHA1`. They register what libsrtp registers without `GCM`: AES-ICM-128, AES-ICM-256
+    and HMAC-SHA1. As libsrtp's built-in files do, they refuse to run the 16-bit block counter past
+    0xFFFF, and refuse keys and tags over 20 bytes.
+  - **Removed (no longer compiled, so not copied):** `aes.c`, `aes_icm.c`, `sha1.c` and `hmac.c`. Their
+    headers stay; `srtp_priv.h` still includes `aes.h`, for declarations only.
+  - **Unchanged:** libsrtp's protocol code (`srtp.c`, the kernel, replay and key-limit files).
+  - **Changed:** `Package.swift` and `config/config.h` (its comment only).
+  - **Tests:** `Tests/SwiftSRTPTests/RFCVectorTests.swift` covers RFC 3711 B.2 and B.3, RFC 6188 7.1
+    and 7.2, RFC 2202, libsrtp's reference packets and its self-tests, all through libsrtp's own API.
+    It reaches that API through a test-only C target, `Tests/CLibSRTPTestSupport`, which the app does
+    not link.
 
 ## Updating
 
