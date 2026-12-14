@@ -12,6 +12,7 @@ struct ComputerSettingsView: View {
     @State private var name = ""
     @State private var confirmRemove = false
     @State private var removing = false
+    @State private var screenTick = 0
     @Environment(\.dismiss) private var dismiss
 
     private var computer: PairedComputer? { model.settings.computers.computer(id) }
@@ -47,6 +48,7 @@ struct ComputerSettingsView: View {
                     }
                     .padding(.vertical, 2)
                     .accessibilityElement(children: .combine)
+                    ScreenRows(id: id, refresh: screenTick)
                     if isCurrent {
                         NavigationLink(value: SettingsPage.daemon) {
                             Label("Connection", systemImage: "network")
@@ -97,6 +99,10 @@ struct ComputerSettingsView: View {
         .navigationTitle(computer?.displayName ?? "Computer")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { name = computer?.localName ?? "" }
+        .task {
+            screenTick += 1
+            if await ScreenEntryShared.probe(model, id: id) { screenTick += 1 }
+        }
         .onDisappear(perform: saveName)
         .confirmationDialog("Remove \(computer?.displayName ?? "this computer")?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove", role: .destructive) {

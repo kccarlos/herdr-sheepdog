@@ -66,6 +66,8 @@ final class SessionViewModel: ObservableObject {
     /// The Settings sheet reads this directly so the nested AgentsModel's
     /// term-ready update invalidates the sheet after it has opened.
     @Published private(set) var shellOffered: Bool?
+    /// "Show screen" asks the screen session for this Mac (ScreenEntryViews).
+    @Published var screenRequest: ScreenRequest?
     /// The agents as the screen groups them: running (blocked, working,
     /// idle and done) and the rest.
     var flock: Flock { agentsModel.flock }

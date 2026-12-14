@@ -8,6 +8,8 @@ enum SettingsPage: Hashable {
     case daemon, voice, models, languages, notifications, privacy, diagnostics, about
     /// One computer's page (several computers only).
     case computer(String)
+    /// A computer's screen pages (ScreenEntryViews).
+    case screen(String, ScreenEntryPage)
 }
 
 /// Settings: a short list of sections, each one screen deep.
@@ -29,6 +31,7 @@ struct SettingsView: View {
     @State private var addingComputer: PairingSheet?
     @State private var pendingHerdr: HerdrBackendSwitch.Kind?
     @State private var herdrError: String?
+    @State private var screenTick = 0
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -74,6 +77,7 @@ struct SettingsView: View {
                             )
                         }
                         .accessibilityIdentifier("settings.daemon")
+                        ScreenRows(id: model.currentComputerID, refresh: screenTick)
                         NavigationLink(value: SettingsPage.models) {
                             MenuRow(title: "Models", symbol: "cpu", value: model.modelsSummary)
                         }
@@ -142,6 +146,7 @@ struct SettingsView: View {
                 case .diagnostics: DiagnosticsView(meter: meter)
                 case .about: AboutView()
                 case let .computer(id): ComputerSettingsView(id: id, done: done)
+                case let .screen(id, page): ScreenEntryDestination(id: id, page: page)
                 }
             }
             .sheet(item: $addingComputer) { sheet in
@@ -164,6 +169,11 @@ struct SettingsView: View {
             }
             .onAppear(perform: load)
             .task {
+                guard !model.showsComputerLabels else { return }
+                screenTick += 1
+                if await ScreenEntryShared.probe(model, id: model.currentComputerID) { screenTick += 1 }
+            }
+            .task {
                 // The update line reads /api/state: make it current.
                 if !model.isDemo { await model.refreshState(quiet: true) }
                 await model.settingsModel.loadVoiceProviders()
@@ -174,6 +184,7 @@ struct SettingsView: View {
                 model.voice.refreshMicrophoneMode()
             }
         }
+        .environment(\.settingsPath, $path)
         .interactiveDismissDisabled(firstRun && !model.isConfigured)
     }
 
