@@ -156,12 +156,15 @@ final class ScreenSizerDriverTests: XCTestCase {
     func testAFailedChangeIsReportedAndTheSameSizeIsProposedAgainForTheSamePane() async {
         let (driver, rec, _) = make(scale: 3)
         var failures = 0
-        driver.onFailure = { _ in failures += 1 }
+        var wanted: VirtualDisplayRequest?
+        driver.onFailure = { failures += 1; wanted = $1 }
         rec.failures = 1
         driver.paneChanged(container: pane(390, 763), safeAreaInsets: .init())
         await driver.settle()
         XCTAssertEqual(failures, 1)
         XCTAssertEqual(rec.calls.count, 1)
+        // The display that was asked for, so a reconnect can ask for it at once.
+        XCTAssertEqual(wanted, rec.calls.first?.first)
         // No retry by itself.
         await driver.settle()
         XCTAssertEqual(rec.calls.count, 1)

@@ -119,8 +119,13 @@ final class ScreenSessionViewTests: XCTestCase {
 
     private final class Recorder: DisplayConfiguration, @unchecked Sendable {
         var calls: [[VirtualDisplayRequest]] = []
+        /// The Mac does not apply the change in time (the iPad rotation of 12-14).
+        var timesOut = false
         var limits: DisplayConfigurationLimits { ScreenConnector.highPerformanceLimits }
-        func setVirtualDisplays(_ requests: [VirtualDisplayRequest]) async throws { calls.append(requests) }
+        func setVirtualDisplays(_ requests: [VirtualDisplayRequest]) async throws {
+            calls.append(requests)
+            if timesOut { throw ConnectionFailure.timedOut(phase: .preparingDisplays) }
+        }
         func selectPhysicalDisplays(_ selection: PhysicalDisplaySelection) async throws {}
     }
 
@@ -239,6 +244,43 @@ final class ScreenSessionViewTests: XCTestCase {
         // Design finding 8: landscape 750x369 points gives 1220x600 at 2x.
         XCTAssertEqual(recorder.calls.map { $0.map(\.pointSize) }, [[PixelSize(width: 1220, height: 600)]])
         XCTAssertEqual(recorder.calls.first?.first?.scale, 2)
+        await model.stop()
+    }
+
+    /// A rotation the Mac does not apply ends this session as a recoverable
+    /// drop, so PR 10 reconnects once, quietly, at the display wanted.
+    func testADisplayChangeTheMacDoesNotApplyHandsOverToTheQuietReconnect() async throws {
+        let recorder = Recorder()
+        recorder.timesOut = true
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        var ended: [DisconnectReason] = []
+        var wanted: [VirtualDisplayRequest] = []
+        model.onEnded = { ended.append($0) }
+        model.onDisplay = { wanted.append($0) }
+        model.start()
+        model.layout(container: portrait, safeAreaInsets: portraitInsets, keyboardHeight: 0)
+        model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        XCTAssertEqual(wanted, recorder.calls.first)
+        XCTAssertEqual(ended.count, 1)
+        XCTAssertEqual(ended.first?.isRecoverable, true)
+        for _ in 0..<200 where !session.calls.contains("disconnect") { await Task.yield() }
+        XCTAssertEqual(session.calls.filter { $0 == "disconnect" }.count, 1)
+        XCTAssertEqual(recorder.calls.count, 1, "no retry on the old session")
+    }
+
+    func testAnAppliedDisplayIsWhatAReconnectAsksFor() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        var wanted: [VirtualDisplayRequest] = []
+        model.onDisplay = { wanted.append($0) }
+        model.start()
+        model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        XCTAssertEqual(wanted, recorder.calls.first)
+        XCTAssertNil(model.ended)
         await model.stop()
     }
 

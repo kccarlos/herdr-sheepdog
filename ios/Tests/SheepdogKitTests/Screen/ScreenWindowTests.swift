@@ -25,19 +25,33 @@ final class ScreenWindowTests: XCTestCase {
         let saved = String(decoding: try JSONEncoder().encode(route), as: UTF8.self)
         XCTAssertFalse(saved.contains("not-a-real-password"))
         XCTAssertFalse(saved.contains("someone"))
-        XCTAssertEqual(windows.take(route)?.credential, open.credential)
+        let taken = windows.take(route)
+        XCTAssertEqual(taken?.open.credential, open.credential)
         XCTAssertNil(windows.take(route), "a restored or second copy of the window gets nothing")
+        _ = taken
     }
 
     func testAMacAlreadyOnScreenKeepsNoSecondPassword() {
         let windows = ScreenWindows()
         let route = windows.hand(open, computerID: "mac-1")
-        XCTAssertNotNil(windows.take(route))
+        let taken = windows.take(route)
+        XCTAssertNotNil(taken)
         // Show screen again: iPadOS brings the open window forward; nothing waits for it.
         _ = windows.hand(open, computerID: "mac-1")
         XCTAssertNil(windows.take(route))
         windows.closed(route)
         XCTAssertNotNil(windows.take(windows.hand(open, computerID: "mac-1")), "after closing, it opens again")
+        _ = taken
+    }
+
+    /// A window that went without `onDisappear` (a swipe, iPadOS discarding
+    /// it) must not leave its Mac marked as showing: the next Show screen
+    /// would open on "This screen session has ended".
+    func testAWindowGoneWithoutClosingDoesNotStopTheNextOpen() {
+        let windows = ScreenWindows()
+        let route = windows.hand(open, computerID: "mac-1")
+        do { XCTAssertNotNil(windows.take(route)) }   // the window's state is gone; `closed` never ran
+        XCTAssertNotNil(windows.take(windows.hand(open, computerID: "mac-1")))
     }
 
     func testClosingAWindowDropsAPasswordItNeverTook() {

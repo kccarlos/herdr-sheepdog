@@ -41,14 +41,16 @@ final class ScreenConnectModelTests: XCTestCase {
         var saved = false
         var daemonReachable = true
         var passwords: [String] = []
+        var displays: [VirtualDisplayRequest?] = []
         /// Runs inside an attempt before its result, as the back end asks.
         var during: (@MainActor (ScreenPrompts) async -> Void)?
     }
 
-    private func model(_ script: Script, password: String = "first") -> ScreenConnectModel {
+    private func model(_ script: Script, password: String = "first", display: VirtualDisplayRequest? = nil) -> ScreenConnectModel {
         let connection = ScreenConnection(
-            open: { prompts, _ in
+            open: { display, prompts, _ in
                 script.opens += 1
+                script.displays.append(display)
                 script.passwords.append(prompts.password)
                 await script.during?(prompts)
                 guard !script.results.isEmpty else { throw ScreenConnectFailure(failures: [.cancelled]) }
@@ -57,8 +59,8 @@ final class ScreenConnectModelTests: XCTestCase {
             unlock: { script.unlocks += 1; return script.unlock },
             passwordSaved: { script.saved },
             daemonReachable: { script.daemonReachable },
-            makeSession: { ScreenSessionModel(session: $0, connectedWith: nil, deviceScale: 2) })
-        return ScreenConnectModel(credential: ScreenCredential(account: "studio", password: password), connection: connection)
+            makeSession: { ScreenSessionModel(session: $0, connectedWith: $1, deviceScale: 2) })
+        return ScreenConnectModel(credential: ScreenCredential(account: "studio", password: password), display: display, connection: connection)
     }
 
     private func until(_ what: String, _ done: () -> Bool) async {
@@ -121,6 +123,22 @@ final class ScreenConnectModelTests: XCTestCase {
         model.dropped(.mediaStalled(.silent))
         XCTAssertEqual(model.state, .failed(ScreenFailurePage(.pictureBlocked)))
         XCTAssertEqual(script.opens, 2, "only one reconnect per session")
+    }
+
+    /// An iPad turned while the Mac kept its old display: the quiet reconnect
+    /// asks for the display the session wanted, not the one it opened with.
+    func testAReconnectAsksForTheDisplayTheSessionLastWanted() async {
+        let script = Script()
+        script.results = [.success(FakeSession()), .success(FakeSession())]
+        let landscape = VirtualDisplayRequest(pointSize: PixelSize(width: 1180, height: 796), scale: 2)
+        let portrait = VirtualDisplayRequest(pointSize: PixelSize(width: 1534, height: 2160), scale: 1)
+        let model = model(script, display: landscape)
+        await until("connected") { model.state == .connected(screenLocked: false) }
+        model.session?.onDisplay?(portrait)
+        model.dropped(.connectionLost(detail: "the Mac did not apply the display change"))
+        XCTAssertEqual(model.state, .reconnecting)
+        await until("connected again") { model.state == .connected(screenLocked: false) }
+        XCTAssertEqual(script.displays, [landscape, portrait])
     }
 
     func testTheSessionEndedOnTheMacIsAPageWithConnectAgain() async {
