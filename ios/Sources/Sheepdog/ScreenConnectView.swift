@@ -54,9 +54,6 @@ struct ScreenConnectView: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(Color.black.ignoresSafeArea())
-                // The session page hides them too: the pane asked for at connect is the one it shows.
-                .statusBarHidden()
-                .persistentSystemOverlays(.hidden)
                 .task { await connect(proxy.size, ScreenSizerDriver.PaneInsets(proxy.safeAreaInsets)) }
             }
         }

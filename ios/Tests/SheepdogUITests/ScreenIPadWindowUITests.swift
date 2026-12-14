@@ -76,7 +76,7 @@ final class ScreenIPadWindowUITests: XCTestCase {
         // Rotation: one display change each way, the same session.
         // The launcher window lists the screen log lines (hidden behind this one in full-screen windowing).
         let log = app.staticTexts["screen.test.log"]
-        let calls = log.label.components(separatedBy: "screen sizer call=").count - 1
+        let calls = log.label.components(separatedBy: " ask=").count - 1
         XCUIDevice.shared.orientation = turned
         XCTAssertTrue(waitForLog(log, "screen sizer call=\(calls + 1) "), log.label)
         XCTAssertTrue(waitForLog(log, "call=\(calls + 1) done", or: "call=\(calls + 1) failed", timeout: 40), log.label)
@@ -95,7 +95,8 @@ final class ScreenIPadWindowUITests: XCTestCase {
         XCTAssertNotEqual(portrait, landscape, "the Mac's display follows rotation")
         XCTAssertEqual(back, landscape)
         sleep(3)
-        XCTAssertEqual(log.label.components(separatedBy: "screen sizer call=").count - 1, calls + (turnApplied ? 2 : 1),
+        XCTAssertFalse(app.descendants(matching: .any)["screen.ended"].exists, "the session outlives the rotations")
+        XCTAssertEqual(log.label.components(separatedBy: " ask=").count - 1, calls + (turnApplied ? 2 : 1),
                        "one display change per rotation: \(log.label)")
         attachText("screen log", log.label)
         attachText("windows after rotation", "\(app.windows.count) windows\n" + app.debugDescription)
