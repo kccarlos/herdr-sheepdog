@@ -311,14 +311,15 @@ targets:
         # Plain HTTP is still used only for loopback (the fixture daemons).
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        # Export compliance: the app implements no encryption of its own; it
-        # uses only what iOS provides (URLSession, URLSessionWebSocketTask;
-        # HTTPS/WSS when the daemon offers it; CryptoKit's AES-GCM to open
-        # end-to-end encrypted notifications), which is exempt. Saying so here
-        # answers App Store Connect's encryption question for every upload,
-        # so TestFlight builds do not wait on "Missing Compliance".
-        # docs/dev/xcode-cloud.md.
-        ITSAppUsesNonExemptEncryption: false
+        # Export compliance: screen sharing compiles its own standard
+        # cryptography (libsrtp's AES and HMAC-SHA1 for the media stream, and
+        # SRP with big-integer maths for the Mac login), beyond what iOS
+        # provides (URLSession TLS, CryptoKit AES-GCM for notifications). So the
+        # app declares non-exempt encryption, and each upload's compliance
+        # questions are answered in App Store Connect
+        # (docs/dev/app-store-review.md, section 6.1). The Notification Service
+        # Extension uses only CryptoKit and stays exempt.
+        ITSAppUsesNonExemptEncryption: true
         # sandbox or production, from the configuration (above); read by
         # PushCoordinator when it registers the device token with the daemon.
         SheepdogPushEnvironment: $(SHEEPDOG_PUSH_ENVIRONMENT)

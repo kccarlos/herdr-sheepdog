@@ -119,7 +119,7 @@ fix column says what to change. "PR n" refers to the PR list in section 3.
 | Privacy manifest with the reasons for required-reason APIs, in each bundle that calls them | done (#416) | No `*.xcprivacy` anywhere in `ios/`. Calls: `UserDefaults.standard` (app, Kit), `UserDefaults(suiteName:)` for the App Group (`ios/Sources/SheepdogPush/PushContentKeyStore.swift:123,132`, compiled into the app's Kit and into the Notification Service Extension), and `ProcessInfo.systemUptime` (`ios/Sources/Sheepdog/SessionViewModel.swift:343`, `ios/Sources/SheepdogKit/SessionCore.swift`). No file-timestamp, disk-space or keyboard APIs. TestFlight uploads go through today, but App Store submission can fail with ITMS-91053. | PR 1: `PrivacyInfo.xcprivacy` in Sheepdog, SheepdogKit, SheepdogWidgets and SheepdogNotificationService. `NSPrivacyTracking` false, no tracking domains, no collected data types. API types: UserDefaults with `CA92.1` (and `1C8F.1` where the App Group suite is used), and SystemBootTime with `35F9.1` (app and Kit). |
 | Third-party SDKs: listed SDKs need their own manifest and signature | pass | The only package in the app is SwiftTerm 1.99.0. It is not on Apple's list and has no manifest. Its iOS sources call no required-reason API: the `UserDefaults` uses are in `Sources/SwiftTerm/Mac/` only (checked on the v1.99.0 tag). swift-png and swift-argument-parser are build-tool dependencies and are not shipped. | None. Check again when the SwiftTerm pin changes. |
 | ATS: an exception needs a reason | pass, with notes | `NSAllowsArbitraryLoads: true` (`ios/project.yml:182-193`). The code still refuses plain HTTP to anything but loopback and the demo host: `DaemonEndpoint.allowsConnection` (`ios/Sources/SheepdogKit/DaemonClient.swift:78`), checked before every request and socket (`:109-127`, `VoiceSocket.swift:132`, `TermSocket.swift:177`). TLS to the daemon is pinned to the certificate from the pairing code (`PinnedTrust.swift`; [security.md](design/security.md#34-the-app-checks-the-pin)). ATS cannot express "a self-signed certificate on a LAN or Tailscale IP address, checked by pin": exception domains cannot name IP addresses, and ATS runs a system trust check even after the delegate accepts the pin. | The reviewer notes explain it (section 4). If Apple asks for the ATS justification, answer: "connects only to the user's own self-hosted server at a private IP address, over TLS pinned to that server's self-signed certificate". |
-| Export compliance (`ITSAppUsesNonExemptEncryption`) | pass | `false` in the app and the Notification Service Extension (`ios/project.yml:201,276`). The app only uses the encryption built into iOS: URLSession TLS, CryptoKit AES-GCM for push content, and Secure Enclave P-256 signatures for device login (`DeviceKey.swift`, `PushE2E.swift`). It has no cryptography of its own and no other libraries. Apple's export rules exempt that. | None. Section 6 gives the answer. |
+| Export compliance (`ITSAppUsesNonExemptEncryption`) | declared | `true` in the app, `false` in the Notification Service Extension (`ios/project.yml`). Besides the encryption built into iOS (URLSession TLS, CryptoKit AES-GCM for push content, Secure Enclave P-256 signatures in `DeviceKey.swift` and `PushE2E.swift`), screen sharing compiles standard algorithms of its own from the vendored packages: libsrtp (AES, HMAC-SHA1) for the media stream and SRP for the Mac login. No proprietary algorithm. | Answer each upload's questions with section 6.1. File the yearly self-classification report. |
 | Entitlements match capabilities on the App ID | pass | Push, time-sensitive notifications and App Groups are enabled on the App ID. TestFlight 0.1.20 was archived with them ([xcode-cloud.md](../../ios/docs/dev/xcode-cloud.md)). | None. |
 | App Store Connect: age rating answered (new questions since 2026-01-31) | CEO | `asc age-rating view` shows only override fields, so the new questions are unanswered. | Fill it in with section 6.3. |
 | App Store Connect: review contact, copyright, category, availability | CEO | Not filled. | Section 7. |
@@ -178,7 +178,7 @@ Nothing here has been done. Each step is a change in App Store Connect that only
    reviewer notes once.
 7. App Privacy: choose "Data Not Collected" (section 5). Privacy Policy URL from section 7.
 8. Age rating: answer the questions with section 6.3 (expected 4+).
-9. Export compliance: no non-exempt encryption (section 6.1). Content rights: "No" (section 6.2).
+9. Export compliance: standard encryption algorithms in addition to the OS's (section 6.1). Content rights: "No" (section 6.2).
 10. Version `0.2.x` page: paste the promotional text, description, keywords, support URL and
     marketing URL from section 7; upload the screenshots from section 8; copyright
     `2026 <your seller name>`.
@@ -222,13 +222,15 @@ OpenAI.
 
 ### 6.1 Export compliance
 
-- `ITSAppUsesNonExemptEncryption = false` is already in the Info.plist of the app and the
-  Notification Service Extension. App Store Connect does not ask again.
-- If App Store Connect asks anyway: the app uses encryption; it uses only encryption that is
-  built into Apple's operating system (HTTPS through URLSession, CryptoKit, Secure Enclave
-  keys), for authentication and data protection; it does not implement its own or a
-  non-standard algorithm. Result: exempt, no documentation upload.
-- France: no separate declaration, because only the operating system's encryption is used.
+- The app's Info.plist has `ITSAppUsesNonExemptEncryption = true` (decision 2026-12-14), because
+  screen sharing compiles standard algorithms of its own: libsrtp's AES and HMAC-SHA1 for the media
+  stream, and SRP for the Mac login. The Notification Service Extension keeps `false`.
+- App Store Connect asks for each upload (a build shows "Missing Compliance" until answered):
+  the app uses encryption; it does not qualify for the Category 5 Part 2 exemptions (the media
+  stream is encrypted, not only authenticated); it uses no proprietary or non-standard algorithm;
+  it uses standard algorithms in addition to the operating system's.
+- Obligations that follow: the yearly self-classification report for mass-market encryption,
+  and the French declaration if App Store Connect asks for it before release in France.
 
 ### 6.2 Content rights
 
