@@ -1,6 +1,6 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
-// Modified for Sheepdog (2026-12-14): a frame observer that reports each submitted frame and each
+// Modified for Sheepdog (2026-12-13): a frame observer that reports each submitted frame and each
 // present (drawable.addPresentedHandler), for the screen measurement's signposts.
 
 import CoreGraphics

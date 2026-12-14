@@ -1,7 +1,7 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
-// Modified for Sheepdog (2026-12-14): a frame observer that reports each submitted frame and each
-// present (drawable.addPresentedHandler), for the screen measurement's signposts.
+// Modified for Sheepdog (2026-12-13): a frame observer that reports each submitted frame, each
+// present (drawable.addPresentedHandler) and suspendDrawing(), for the screen measurement's signposts.
 
 public import CoreGraphics
 import Foundation
@@ -48,14 +48,17 @@ public final class DisplayRenderer: Sendable {
         var frameObserver: (@Sendable (FrameEvent) -> Void)?
     }
 
-    /// What ``setFrameObserver(_:)`` hears: a frame numbered in the order it was submitted, and each
-    /// present of a draw with the number of the frame it showed and when (0: never shown).
+    /// What ``setFrameObserver(_:)`` hears: a frame numbered in the order it was submitted, each
+    /// present of a draw with the number of the frame it showed and when (0: never shown), and
+    /// ``suspendDrawing()`` (nothing more is presented until ``resumeDrawing()``).
     public enum FrameEvent: Sendable {
         case submitted(serial: UInt64)
         case presented(serial: UInt64, at: CFTimeInterval)
+        case suspended
     }
 
-    /// Reports frame events, on any thread, until replaced or set to `nil`.
+    /// Reports frame events, on any thread, until replaced or set to `nil`. A draw already under way
+    /// when the observer changes still reports its present to the observer it started with.
     public func setFrameObserver(_ observer: (@Sendable (FrameEvent) -> Void)?) {
         state.withLock { $0.frameObserver = observer }
     }
@@ -204,8 +207,12 @@ public final class DisplayRenderer: Sendable {
     /// itself. Call this synchronously when the app is about to leave the foreground; it returns
     /// once a draw already under way has been handed over.
     public func suspendDrawing() {
-        state.withLock { $0.isDrawingSuspended = true }
+        let (wasSuspended, observer) = state.withLock { state in
+            defer { state.isDrawingSuspended = true }
+            return (state.isDrawingSuspended, state.frameObserver)
+        }
         queue.sync {}
+        if !wasSuspended { observer?(.suspended) }
     }
 
     /// Lets drawing continue after ``suspendDrawing()``, and draws the latest state: what changed

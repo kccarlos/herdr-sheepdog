@@ -10,22 +10,38 @@ import Foundation
 ///   frame (the local pointer moving) does not count.
 ///
 /// At most one interval of each kind is open; events while one is open are
-/// ignored. `Interval` is the signpost state, or anything a test records.
-public final class ScreenFrameMarks<Interval>: @unchecked Sendable {
+/// ignored. An interval ends with the time its frame reached the screen, which
+/// is earlier than the call that reports it, or is dropped by `reset()`.
+/// `Interval` is the signpost state, or anything a test records.
+///
+/// Serials are per renderer: use one marks object per renderer.
+public final class ScreenFrameMarks<Interval: Sendable>: @unchecked Sendable {
     /// The names ios/scripts/screen_metrics.py reads.
     public enum Name: String, Sendable {
         case frameDecodeToPresent = "FrameDecodeToPresent"
         case touchToFrame = "TouchToFrame"
     }
 
+    /// How an interval ended.
+    public enum Outcome: Equatable, Sendable {
+        /// Its frame reached the screen at this time (`CACurrentMediaTime`'s clock).
+        case presented(at: Double)
+        /// No present will answer it (drawing was suspended); leave it out.
+        case dropped
+    }
+
     private let begin: @Sendable (Name) -> Interval
-    private let end: @Sendable (Name, Interval) -> Void
+    private let end: @Sendable (Name, Interval, Outcome) -> Void
+    // Guards everything below; `begin` and `end` run under it.
     private let lock = NSLock()
     private var lastSubmitted: UInt64 = 0
     private var frame: (serial: UInt64, interval: Interval)?
     private var touch: (after: UInt64, interval: Interval)?
 
-    public init(begin: @escaping @Sendable (Name) -> Interval, end: @escaping @Sendable (Name, Interval) -> Void) {
+    public init(
+        begin: @escaping @Sendable (Name) -> Interval,
+        end: @escaping @Sendable (Name, Interval, Outcome) -> Void
+    ) {
         self.begin = begin
         self.end = end
     }
@@ -50,13 +66,25 @@ public final class ScreenFrameMarks<Interval>: @unchecked Sendable {
         guard time > 0 else { return }
         lock.withLock {
             if let open = frame, serial >= open.serial {
-                end(.frameDecodeToPresent, open.interval)
+                end(.frameDecodeToPresent, open.interval, .presented(at: time))
                 frame = nil
             }
             if let open = touch, serial > open.after {
-                end(.touchToFrame, open.interval)
+                end(.touchToFrame, open.interval, .presented(at: time))
                 touch = nil
             }
+        }
+    }
+
+    /// Drops the open intervals: drawing stopped, so no present will answer
+    /// them, and one left open would end at whatever frame comes after the
+    /// pause.
+    public func reset() {
+        lock.withLock {
+            if let open = frame { end(.frameDecodeToPresent, open.interval, .dropped) }
+            if let open = touch { end(.touchToFrame, open.interval, .dropped) }
+            frame = nil
+            touch = nil
         }
     }
 }

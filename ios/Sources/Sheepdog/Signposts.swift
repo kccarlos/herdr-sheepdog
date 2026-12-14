@@ -1,4 +1,5 @@
 import os
+import QuartzCore
 import RemoteDesktopRender
 import SheepdogKit
 
@@ -8,7 +9,7 @@ import SheepdogKit
 /// session code begins and ends each one.
 enum Signposts {
     static let subsystem = "com.github.kccarlos.herdr-sheepdog-ios.screen"
-    /// A video frame from handing it to the decoder until it is on screen.
+    /// A video frame from leaving the renderer's mailbox (after decode) until it is on screen.
     static let frameDecodeToPresent: StaticString = "FrameDecodeToPresent"
     /// A touch until the first frame that changed after it (touch to photon).
     static let touchToFrame: StaticString = "TouchToFrame"
@@ -23,22 +24,42 @@ enum Signposts {
     static func end(_ name: StaticString, _ state: OSSignpostIntervalState) {
         signposter.endInterval(name, state)
     }
+
+    /// Ends an interval that really finished at `presented` (CACurrentMediaTime's
+    /// clock), earlier than now. The message carries both times, and
+    /// screen_metrics.py takes the difference off the interval.
+    static func end(_ name: StaticString, _ state: OSSignpostIntervalState, presented: Double) {
+        let now = CACurrentMediaTime()
+        signposter.endInterval(name, state, "presented \(presented, format: .fixed(precision: 6), privacy: .public) now \(now, format: .fixed(precision: 6), privacy: .public)")
+    }
+
+    /// Ends an interval nothing will answer; screen_metrics.py leaves it out.
+    static func drop(_ name: StaticString, _ state: OSSignpostIntervalState) {
+        signposter.endInterval(name, state, "dropped")
+    }
 }
 
 extension Signposts {
     /// The session's two intervals as signposts, begun and ended by
     /// ScreenFrameMarks. The touch input calls `inputSent()` on the result.
     static func marks() -> ScreenFrameMarks<OSSignpostIntervalState> {
-        ScreenFrameMarks(begin: { begin(name($0)) }, end: { end(name($0), $1) })
+        ScreenFrameMarks(begin: { begin(name($0)) }, end: { kind, state, outcome in
+            switch outcome {
+            case let .presented(at: time): end(name(kind), state, presented: time)
+            case .dropped: drop(name(kind), state)
+            }
+        })
     }
 
-    /// Feeds `renderer`'s submitted and presented frames (the vendored
-    /// present hook) into `marks`.
+    /// Feeds `renderer`'s frame events (the vendored present hook) into
+    /// `marks`; suspending drawing drops the open intervals. Serials are
+    /// per renderer, so give each renderer its own `marks()`.
     static func observe(_ renderer: DisplayRenderer, into marks: ScreenFrameMarks<OSSignpostIntervalState>) {
         renderer.setFrameObserver { event in
             switch event {
             case let .submitted(serial): marks.submitted(serial: serial)
             case let .presented(serial, time): marks.presented(serial: serial, at: time)
+            case .suspended: marks.reset()
             }
         }
     }

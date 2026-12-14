@@ -2,7 +2,8 @@
 
 The Apple Screen Sharing client from [Marionette](https://github.com/TuringSoftware/Marionette)
 (Turing Software, LLC), copied here so the app can show and control the paired Mac's screen
-through the Screen Sharing server built into macOS. Nothing in the app uses it yet: this copy only
+through the Screen Sharing server built into macOS. The app shows no screen with it yet: it only
+imports `RemoteDesktopRender` for the screen measurement's present hook, and otherwise this copy
 checks that the packages build inside the Sheepdog project.
 
 ## Where it comes from
@@ -45,10 +46,11 @@ Each changed file says so under its SPDX header.
 - `AppleScreenSharing`: BigInt is pinned with `exact: "5.7.0"` in place of `from: "5.7.0"`, as every
   package of the app is pinned exactly; removed `Tests/AppleScreenSharingTests/LiveTests.swift`,
   which needs a real Mac and the SSH tunnel.
-- `RemoteDesktopMedia` (2026-12-14): `DisplayRenderer.setFrameObserver(_:)` reports each submitted
-  frame and each present (`drawable.addPresentedHandler` in `RenderCore.render`), so the app's
-  screen measurement can end its signposts when a frame is on screen (in the Simulator, whose
-  drawables have no presented handler, when the GPU has finished the draw)
+- `RemoteDesktopMedia` (2026-12-13): `DisplayRenderer.setFrameObserver(_:)` reports each submitted
+  frame, each present (`drawable.addPresentedHandler` in `RenderCore.render`) and each
+  `suspendDrawing()`. The app's screen measurement uses them to end its signposts at the time a
+  frame reached the screen (in the Simulator, whose drawables have no presented handler, when the
+  GPU finished the draw) and to drop open ones when drawing stops
   ([ios/docs/dev/screen-measurement.md](../../docs/dev/screen-measurement.md)). Changed:
   `DisplayRenderer.swift`, `RenderCore.swift`, and `DisplayRendererTests.swift` (its tests).
 
