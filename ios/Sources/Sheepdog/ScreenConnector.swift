@@ -27,6 +27,11 @@ struct ScreenConnector: Sendable {
         DirectTransportProvider(peer: Endpoint(host: host, port: AppleScreenSharingBackend().descriptor.defaultPort))
     }
 
+    /// Screen Sharing on another port: the closed-port UI test.
+    static func port(_ port: UInt16) -> ScreenConnector {
+        ScreenConnector(transport: { DirectTransportProvider(peer: Endpoint(host: $0, port: port)) })
+    }
+
     static var appleBackend: AppleScreenSharingBackend {
         var backend = AppleScreenSharingBackend()
         backend.viewerName = name

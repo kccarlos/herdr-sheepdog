@@ -82,7 +82,9 @@ struct SheepdogApp: App {
                 // The opt-in real-Mac UI test (ScreenRealMacUITests).
                 let environment = ProcessInfo.processInfo.environment
                 ScreenTestLauncher(open: ScreenOpen(name: "Test Mac", hosts: [host], credential: ScreenCredential(
-                    account: environment["SHEEPDOG_SCREEN_TEST_ACCOUNT"] ?? "", password: environment["SHEEPDOG_SCREEN_TEST_PASSWORD"] ?? "")))
+                    account: environment["SHEEPDOG_SCREEN_TEST_ACCOUNT"] ?? "", password: environment["SHEEPDOG_SCREEN_TEST_PASSWORD"] ?? ""),
+                    store: MemoryScreenCredentialStore(),
+                    connector: environment["SHEEPDOG_SCREEN_TEST_PORT"].flatMap(UInt16.init).map(ScreenConnector.port) ?? ScreenConnector()))
             } else {
                 MainSceneRoot { mainView }
             }

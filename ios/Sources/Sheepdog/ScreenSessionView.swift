@@ -10,6 +10,8 @@ import UIKit
 struct ScreenSessionView: View {
     let model: ScreenSessionModel
     let macName: String
+    /// Board 8 c: the one quiet retry, over the last picture.
+    var reconnecting = false
     let onDone: () -> Void
     @State private var chrome = ScreenChrome()
     @State private var keyboardUp = false
@@ -20,7 +22,6 @@ struct ScreenSessionView: View {
     @State private var leaving = false
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         GeometryReader { proxy in
@@ -43,9 +44,10 @@ struct ScreenSessionView: View {
         .ignoresSafeArea(.keyboard)
         .background(Color.black.ignoresSafeArea())
         .overlay(alignment: .top) {
-            if model.ended == nil { top.animation(.easeInOut(duration: 0.2), value: chrome.toolbarShown) }
+            // A quiet reconnect (PR 10) shows its card instead of the ended page.
+            if model.ended == nil || reconnecting { top.animation(.easeInOut(duration: 0.2), value: chrome.toolbarShown) }
         }
-        .overlay { if let ended = model.ended { endedPage(ended) } }
+        .overlay { if let ended = model.ended, !reconnecting { endedPage(ended) } }
         .overlay(alignment: .bottom) {
             if keyboardHeight > 0 {
                 ScreenKeyBar(sender: model.keys) { showMoreKeys = true }
@@ -67,7 +69,6 @@ struct ScreenSessionView: View {
             chrome.showDetails()
         }
         .onChange(of: voiceOver) { chrome.voiceOverRunning = voiceOver }
-        .onChange(of: scenePhase) { if scenePhase != .inactive { model.setActive(scenePhase == .active) } }
         .onChange(of: model.screenLocked) {
             lockedSeen = false
             if model.screenLocked { AccessibilityNotification.Announcement("\(macName) is locked").post() }
@@ -89,6 +90,7 @@ struct ScreenSessionView: View {
             if chrome.toolbarShown { toolbar.transition(.opacity) } else { handle }
             if chrome.detailsShown { card(details).transition(.opacity) }
             if model.screenLocked && !lockedSeen { card(lockedNotice) }
+            if reconnecting { card(reconnectNotice) }
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -179,6 +181,14 @@ struct ScreenSessionView: View {
             .fontWeight(.semibold)
         }
         .accessibilityIdentifier("screen.locked")
+    }
+
+    private var reconnectNotice: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label { Text("**Reconnecting…** The network dropped. The picture comes back by itself.") } icon: { ProgressView() }
+            Button("Stop", action: done).fontWeight(.semibold).accessibilityIdentifier("screen.reconnect.stop")
+        }
+        .onAppear { AccessibilityNotification.Announcement("Reconnecting").post() }
     }
 
     private func card(_ content: some View) -> some View {

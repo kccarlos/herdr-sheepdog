@@ -48,6 +48,7 @@ struct ScreenRows: View {
     let id: String
     var refresh = 0
     var store: ScreenCredentialStore = ScreenEntryShared.store
+    @State private var faceIDCancelled = false
 
     var body: some View {
         if !model.isDemo, let computer = model.settings.computers.computer(id), ScreenEntry.showsRow(computer) {
@@ -66,6 +67,12 @@ struct ScreenRows: View {
             .accessibilityLabel("Show screen")
             .accessibilityHint("See and control \(computer.displayName).")
             .accessibilityIdentifier("computer.showScreen")
+            if faceIDCancelled {
+                ScreenFaceIDNote(tryAgain: { showScreen(computer.displayName) }) {
+                    faceIDCancelled = false
+                    path.wrappedValue.append(.screen(id, .signIn))
+                }
+            }
             if store.hasCredential(for: id) {
                 NavigationLink(value: SettingsPage.screen(id, .account)) { Label("Screen sign-in", systemImage: "key") }
             }
@@ -73,6 +80,7 @@ struct ScreenRows: View {
     }
 
     private func showScreen(_ name: String) {
+        faceIDCancelled = false
         switch ScreenEntry.start(introSeen: ScreenEntryShared.intro.seen(id), passwordSaved: store.hasCredential(for: id)) {
         case .firstTime: path.wrappedValue.append(.screen(id, .firstTime))
         case .signIn: path.wrappedValue.append(.screen(id, .signIn))
@@ -81,11 +89,34 @@ struct ScreenRows: View {
             Task {
                 switch await store.credential(for: id, reason: "Sign in to \(name)") {
                 case .found(let credential): model.screenRequest = ScreenRequest(computerID: id, credential: credential)
-                case .cancelled: break // Board 8 b's note comes with PR 10.
+                case .cancelled: faceIDCancelled = true
                 case .none, .noPasscode, .failed: path.wrappedValue.append(.screen(id, .signIn))
                 }
             }
         }
+    }
+}
+
+/// Board 8 b: Face ID cancelled is the person's choice, a note, not a failure.
+struct ScreenFaceIDNote: View {
+    let tryAgain: () -> Void
+    let typePassword: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Face ID was cancelled, so the saved password stayed locked.", systemImage: "lock").foregroundStyle(Theme.ink)
+            ViewThatFits {
+                HStack(spacing: 16) { buttons }
+                VStack(alignment: .leading, spacing: 6) { buttons }
+            }
+            .buttonStyle(.borderless).fontWeight(.semibold).tint(Theme.primaryText)
+        }
+        .font(.footnote)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button("Try again", action: tryAgain).accessibilityIdentifier("screen.faceID.tryAgain")
+        Button("Type the password", action: typePassword).accessibilityIdentifier("screen.faceID.typePassword")
     }
 }
 
@@ -163,12 +194,14 @@ struct ScreenSignInView: View {
     let name: String
     let store: ScreenCredentialStore
     let connect: (ScreenCredential) -> Void
+    /// Board 7 a: the Mac turned the last account and password down.
+    var rejected = false
     @State private var form: ScreenSignIn
     @State private var error: String?
 
     init(id: String, name: String, store: ScreenCredentialStore = ScreenEntryShared.store,
-         device: String = ScreenEntryShared.device, connect: @escaping (ScreenCredential) -> Void) {
-        (self.id, self.name, self.store, self.connect) = (id, name, store, connect)
+         device: String = ScreenEntryShared.device, rejected: Bool = false, connect: @escaping (ScreenCredential) -> Void) {
+        (self.id, self.name, self.store, self.connect, self.rejected) = (id, name, store, connect, rejected)
         _form = State(initialValue: ScreenSignIn(canRemember: store.canRemember, device: device))
     }
 
@@ -176,7 +209,8 @@ struct ScreenSignInView: View {
         Form {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Sign in to \(name)").font(.title2.bold()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                Text("Use the account name and password you sign in to the Mac with.").foregroundStyle(Theme.muted)
+                Text(rejected ? ScreenFailurePage(.wrongPassword).message(computer: name) : "Use the account name and password you sign in to the Mac with.")
+                    .foregroundStyle(rejected ? Theme.danger : Theme.muted)
             }
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
             Section {
@@ -213,7 +247,8 @@ struct ScreenSignInView: View {
     private func field<Input: View>(_ title: String, @ViewBuilder _ input: () -> Input) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption).foregroundStyle(Theme.muted).accessibilityHidden(true)
-            input()
+            // The title is hidden and the prompt empty: VoiceOver reads this label.
+            input().accessibilityLabel(title)
         }
     }
 }
