@@ -560,6 +560,8 @@ and password (the ones you sign in to the Mac with).
 - With **Remember** off, or on a device with no passcode (Remember is then
   dimmed), the password stays in memory for one session and the app asks again
   next time.
+- The password is saved once the Mac accepts it. If the Keychain cannot save it,
+  the session's details say so, and the app asks for it next time.
 - The password goes only to your Mac, encrypted, to sign in. The app requires
   Apple's secure sign-in, which also proves the Mac is the one you meant; a Mac
   that offers no such sign-in is refused, with no "connect anyway".
@@ -609,10 +611,11 @@ dictation and no suggestions. At other times keys go through the keyboard you
 use, and a third-party keyboard with Full Access can see them, so type passwords
 on the iPhone's own keyboard.
 
-When you leave the app, the session pauses. Back within 60 seconds, it carries on.
-After that, or if the connection dropped meanwhile, it reconnects once, behind
-Face ID. If the network drops during a session, the app retries once, quietly,
-without asking for Face ID again. The Mac's audio and clipboard are not shared in
+When you leave the app, the session pauses (one still connecting, once it connects).
+Back within 60 seconds, it carries on. After that, or if the connection dropped
+meanwhile, it reconnects once, behind Face ID. Changing the iPhone's clock does
+not change how long you were away. If the network drops during a session, the
+app retries once, quietly, without asking for Face ID again. The Mac's audio and clipboard are not shared in
 this version.
 
 ### When it does not connect
