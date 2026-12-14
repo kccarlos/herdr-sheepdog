@@ -94,6 +94,7 @@ public struct ScreenSessionMachine: Equatable, Sendable {
     private var reconnected = false
     private var droppedWhileAway = false
     private var promptPending = false
+    private var inReconnect = false
 
     public init() {}
 
@@ -107,7 +108,7 @@ public struct ScreenSessionMachine: Equatable, Sendable {
     public mutating func handle(_ event: Event) -> [Effect] {
         switch (state, event) {
         case (.idle, .showScreen(let saved)), (.failed, .showScreen(let saved)):
-            (reconnected, droppedWhileAway, promptPending) = (false, false, false)
+            (reconnected, droppedWhileAway, promptPending, inReconnect) = (false, false, false, false)
             state = saved ? .unlocking : .signingIn(rejected: false)
             return saved ? [.unlock] : []
         case (.unlocking, .unlock(let result)), (.reconnecting, .unlock(let result)):
@@ -122,19 +123,21 @@ public struct ScreenSessionMachine: Equatable, Sendable {
             defer { promptPending = false }
             state = .connecting(promptPending ? .signingIn : .reaching)
             return promptPending ? [.answer] : [.connect]
+        case (.reconnecting, .step(.waitingForMac)):
+            state = .waitingForMac
         case (.connecting, .step(let step)), (.waitingForMac, .step(let step)):
             state = step == .waitingForMac ? .waitingForMac : .connecting(step)
         case (.connecting, .credentialsRejected), (.reconnecting, .credentialsRejected):
             state = .signingIn(rejected: true)
             promptPending = true
-        case (.connecting, .someoneAtTheMac):
+        case (.connecting, .someoneAtTheMac), (.reconnecting, .someoneAtTheMac):
             state = .choosing
         case (.choosing, .chose(let ask)):
-            state = ask ? .waitingForMac : .connecting(.signingIn)
+            state = ask ? .waitingForMac : inReconnect ? .reconnecting : .connecting(.signingIn)
         case (.connecting, .connected), (.waitingForMac, .connected), (.reconnecting, .connected):
-            let wasReconnecting = state == .reconnecting
+            defer { inReconnect = false }
             state = .connected(screenLocked: false)
-            return wasReconnecting ? [.forgetPassword] : []
+            return inReconnect ? [.forgetPassword] : []
         case (.connected, .screenLocked(let locked)):
             state = .connected(screenLocked: locked)
         case (.connected, .background):
@@ -153,10 +156,10 @@ public struct ScreenSessionMachine: Equatable, Sendable {
                 return [.resume]
             }
             // The Face ID reconnect is the session's one reconnect.
-            (state, reconnected, droppedWhileAway) = (.reconnecting, true, false)
+            (state, reconnected, droppedWhileAway, inReconnect) = (.reconnecting, true, false, true)
             return [.disconnect, .forgetPassword, .unlock]
         case (_, .failed(let page)) where isAttempting:
-            promptPending = false
+            (promptPending, inReconnect) = (false, false)
             if page?.kind == .wrongPassword {
                 state = .signingIn(rejected: true)
                 return []
@@ -165,7 +168,7 @@ public struct ScreenSessionMachine: Equatable, Sendable {
             return [.forgetPassword]
         case (.connected, .dropped(let page, let recoverable)):
             if recoverable && !reconnected {
-                reconnected = true
+                (reconnected, inReconnect) = (true, true)
                 state = .reconnecting
                 return [.connect]
             }
@@ -175,7 +178,7 @@ public struct ScreenSessionMachine: Equatable, Sendable {
             break
         case (_, .done):
             state = .idle(faceIDCancelled: false)
-            promptPending = false
+            (promptPending, inReconnect) = (false, false)
             return [.disconnect, .forgetPassword]
         default:
             break

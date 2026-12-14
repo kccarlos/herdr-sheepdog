@@ -14,8 +14,9 @@ struct ScreenConnectFailure: Error {
 /// Performance only, no Standard and no fallback, named "Sheepdog" on the
 /// Mac. Tries each address (Wi-Fi, then Tailscale) while the Mac cannot be
 /// reached; a refusal or any later failure is the Mac's answer and stops
-/// there. A refusal still costs the transport's connect timeout: it reports
-/// the refusal only when that runs out.
+/// there. A refusal comes back in about 3 s (the transport redials at 1 s
+/// and 2 s, then reports it); only a silent address costs the 30 s connect
+/// timeout.
 struct ScreenConnector: Sendable {
     static let name = "Sheepdog"
 
@@ -104,8 +105,9 @@ extension ScreenFailurePage {
     /// The vendored transport's detail for a refused connection: the Mac is
     /// up and nothing listens on 5900. Pinned by a test.
     static let refusedDetail = String(describing: POSIXErrorCode.ECONNREFUSED)
-    /// `ARDConnection`'s words for a Mac with no SRP login (13 d).
-    static let noSafeSignInDetail = "the server offers no login that proves its identity"
+    /// The back end's words for a Mac with no SRP login (13 d), in either
+    /// case: "the server offers no login that proves its identity".
+    static let noSafeSignInDetail = "proves its identity"
 
     /// nil for `cancelled`: back to the computer page, no page.
     init?(_ failure: ConnectionFailure) {
@@ -119,7 +121,7 @@ extension ScreenFailurePage {
         case .busy: self.init(.busy)
         case .otherProtocol: self.init(.notAMac)
         case .permissionDenied: self.init(.turnedAway)
-        case .unsupportedServer(let detail) where detail.hasPrefix(Self.noSafeSignInDetail): self.init(.noSafeSignIn)
+        case .unsupportedServer(let detail) where detail.localizedCaseInsensitiveContains(Self.noSafeSignInDetail): self.init(.noSafeSignIn)
         case .serverNotAuthenticated, .notEncrypted: self.init(.notProven)
         case .localNetworkDenied: self.init(.localNetworkOff)
         case .modeUnavailable(_, let reason): self.init(.stoppedHalfway, detail: "modeUnavailable(\(Self.caseName(reason)))")
