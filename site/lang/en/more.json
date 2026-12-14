@@ -20,7 +20,7 @@
  "phone_chip": "TestFlight",
  "phone_first": "Pair it with a code you show: **Show a code** in herdr-app’s panel on a Mac, or `sheepdog pair` after you turn on phone access. **Try the demo** works with no computer.",
  "phone_note": "Away from home: Tailscale on the computer and the phone.",
- "phone_alt": "Recorded in the iPhone app’s demo: the Agents page, where billing asked to run npm install p-retry and you approved it by tap, and docs is updating the README.",
+ "phone_alt": "Recorded in the iPhone app’s demo: four agents at work on the Agents page, codex-payments asking to run npm install p-retry, the approval by voice, and the Your agents card: 3 done, 1 failed.",
  "testflight": "Join the TestFlight beta",
  "ipad_title": "The iPad app, with room for the fleet.",
  "ipad_chip": "TestFlight",
