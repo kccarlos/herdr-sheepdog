@@ -127,5 +127,94 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         let device = isPad ? "iPad" : "iPhone"
         try shoot("14a-no-passcode") { Self.page(ScreenSignInView(id: "mac", name: "Studio Mac", store: noPasscode, device: device) { _ in }) }
     }
+    // MARK: What the rows show and do (assertions that can fail, not pictures)
+
+    /// Hosts `view` in a light window on the app's scene and lets it settle.
+    private func show(_ view: some View) {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: .zero)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        window.rootViewController = UIHostingController(rootView: view)
+        window.makeKeyAndVisible()
+        windows.append(window)
+        settle()
+    }
+
+    private func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.8)) }
+
+    /// The rows of the list in the shown window (List is a collection view;
+    /// SwiftUI builds no accessibility tree in a unit test, so count rows).
+    private func rows() -> Int {
+        func find(_ view: UIView) -> UICollectionView? {
+            (view as? UICollectionView) ?? view.subviews.lazy.compactMap(find).first
+        }
+        guard let list = windows.last(where: { !$0.isHidden }).flatMap(find) else { return -1 }
+        return (0..<list.numberOfSections).reduce(0) { $0 + list.numberOfItems(inSection: $1) }
+    }
+
+    /// The row count once it reaches `expected`, or what it is after 5 s
+    /// (popping back takes longer on a loaded Mac).
+    private func rows(reaching expected: Int) -> Int {
+        let deadline = Date().addingTimeInterval(5)
+        while rows() != expected, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        return rows()
+    }
+
+    func testShowScreenOnlyForAMacAndScreenSignInOnlyWithASavedPassword() {
+        let model = model([("mac", "Studio Mac", .mac), ("box", "Build Box", .notFound)], current: "mac")
+        let store = FakeScreenCredentialStore()
+        func shown(_ id: String) -> Int {
+            windows.forEach { $0.isHidden = true }
+            show(NavigationStack { List { Text("Top"); ScreenRows(id: id, store: store) } }.environmentObject(model))
+            return rows()
+        }
+        XCTAssertEqual(shown("mac"), 2, "Show screen, no Screen sign-in before a password is saved")
+        XCTAssertEqual(shown("box"), 1, "a computer without Screen Sharing has neither")
+        store.saved["mac"] = ScreenCredential(account: "studio", password: "not-a-real-password")
+        XCTAssertEqual(shown("mac"), 3, "Show screen and Screen sign-in")
+        XCTAssertEqual(shown("box"), 1)
+    }
+
+    func testScreenSignInFollowsAFirstSaveAndForgetWhenThePageComesBack() {
+        let model = model([("mac", "Studio Mac", .mac)], current: "mac")
+        let store = FakeScreenCredentialStore()
+        let nav = ScreenRowsPath()
+        show(ScreenRowsHost(nav: nav, store: store).environmentObject(model))
+        XCTAssertEqual(rows(), 1, "Show screen only")
+        nav.path = [.about]; settle()
+        store.saved["mac"] = ScreenCredential(account: "studio", password: "not-a-real-password")
+        nav.path = []
+        XCTAssertEqual(rows(reaching: 2), 2, "a first save shows Screen sign-in on the way back")
+        nav.path = [.about]; settle()
+        store.forget(computerID: "mac")
+        nav.path = []
+        XCTAssertEqual(rows(reaching: 1), 1, "Forget removes it on the way back")
+    }
+
+    func testConnectHandsTheAccountOverOnceAndClosesTheScreenPages() {
+        let model = model([("mac", "Studio Mac", .mac)], current: "mac")
+        var path: [SettingsPage] = [.computer("mac"), .screen("mac", .firstTime), .screen("mac", .signIn)]
+        let credential = ScreenCredential(account: "studio", password: "not-a-real-password")
+        ScreenEntryShared.connect(model, id: "mac", credential: credential, path: Binding(get: { path }, set: { path = $0 }))
+        XCTAssertEqual(path, [.computer("mac")])
+        XCTAssertEqual(model.screenHandoff.computerID, "mac")
+        XCTAssertEqual(model.screenHandoff.take()?.credential, credential)
+        XCTAssertNil(model.screenHandoff.take(), "the password is handed over once")
+    }
+}
+
+/// A computer page stand-in whose stack the test pushes and pops.
+@MainActor private final class ScreenRowsPath: ObservableObject { @Published var path: [SettingsPage] = [] }
+
+private struct ScreenRowsHost: View {
+    @ObservedObject var nav: ScreenRowsPath
+    let store: ScreenCredentialStore
+
+    var body: some View {
+        NavigationStack(path: $nav.path) {
+            List { ScreenRows(id: "mac", store: store) }
+                .navigationDestination(for: SettingsPage.self) { _ in Text("Another page") }
+        }
+    }
 }
 #endif

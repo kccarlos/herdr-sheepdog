@@ -112,6 +112,35 @@ final class ScreenEntryTests: XCTestCase {
             XCTAssertTrue(message.contains("iPad"), message)
         }
     }
+
+    func testTheHandoffGivesTheAccountOnceAndDropForgetsIt() {
+        let credential = ScreenCredential(account: "studio", password: "not-a-real-password")
+        var handoff = ScreenHandoff()
+        XCTAssertNil(handoff.take())
+        handoff.offer(credential, for: "mac")
+        XCTAssertEqual(handoff.computerID, "mac")
+        let taken = handoff.take()
+        XCTAssertEqual(taken?.computerID, "mac")
+        XCTAssertEqual(taken?.credential, credential)
+        XCTAssertNil(handoff.take(), "a second take finds nothing")
+        XCTAssertEqual(handoff, ScreenHandoff(), "nothing of the account is left")
+        handoff.offer(credential, for: "mac")
+        handoff.drop()
+        XCTAssertNil(handoff.take())
+        XCTAssertNil(handoff.computerID)
+    }
+
+    func testTheFormNeverPrintsTheAccountOrPassword() {
+        var form = ScreenSignIn(canRemember: true)
+        form.account = "studio-account"
+        form.password = "not-a-real-password"
+        var dumped = ""
+        dump(form, to: &dumped)
+        for text in [String(describing: form), String(reflecting: form), dumped] {
+            XCTAssertFalse(text.contains("not-a-real-password"), text)
+            XCTAssertFalse(text.contains("studio-account"), text)
+        }
+    }
 }
 
 final class FakeScreenCredentialStore: ScreenCredentialStore {
