@@ -1,6 +1,6 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
-// Modified for Sheepdog (2026-12-14): tests for the frame observer (FrameObserverTests).
+// Modified for Sheepdog (2026-12-13): tests for the frame observer (FrameObserverTests).
 
 import CoreGraphics
 import Foundation
@@ -708,5 +708,45 @@ struct FrameObserverTests {
         renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .red })
         renderer.waitUntilIdle()
         #expect(events.all.isEmpty)
+    }
+
+    @Test func aRedrawOfAnOlderFrameKeepsItsSerial() async throws {
+        let renderer = DisplayRenderer()
+        let events = Events()
+        renderer.setFrameObserver { events.add($0) }
+        renderer.setGeometry(geometry())
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .red })
+        #expect(await eventually { events.presentedSerials.contains(1) })
+        let before = events.presentedSerials.count
+        // The local pointer moving draws frame 1 again; no new frame came in.
+        renderer.setLocalPointer(PixelPoint(x: 50, y: 50))
+        #expect(await eventually { events.presentedSerials.count > before })
+        #expect(events.presentedSerials.dropFirst(before).allSatisfy { $0 == 1 })
+    }
+
+    @Test func aFrameReplacedBeforeItWasDrawnIsNeverReported() async throws {
+        let renderer = DisplayRenderer()
+        let events = Events()
+        renderer.setFrameObserver { events.add($0) }
+        renderer.suspendDrawing()
+        renderer.setGeometry(geometry())
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .red })
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .blue })
+        renderer.resumeDrawing()
+        #expect(await eventually { !events.presentedSerials.isEmpty })
+        renderer.waitUntilIdle()
+        #expect(events.presentedSerials == [2])
+    }
+
+    @Test func suspendingDrawingIsReported() {
+        let renderer = DisplayRenderer()
+        let events = Events()
+        renderer.setFrameObserver { events.add($0) }
+        renderer.suspendDrawing()
+        let suspended = events.all.filter { if case .suspended = $0 { true } else { false } }
+        #expect(suspended.count == 1)
+        // Already suspended: nothing new to report.
+        renderer.suspendDrawing()
+        #expect(events.all.count == 1)
     }
 }
