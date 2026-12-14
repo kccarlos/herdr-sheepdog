@@ -15,9 +15,9 @@ final class ScreenSharingRecordTests: XCTestCase {
     func testTheResultSurvivesAStoreReload() {
         let secrets = InMemorySecretStore()
         let when = Date(timeIntervalSince1970: 1_000)
-        paired(secrets).recordScreenSharing(.available, at: when)
+        paired(secrets).recordScreenSharing(.mac, at: when)
         let reloaded = DeviceCredentials(daemonID: "d1", secrets: secrets)
-        XCTAssertEqual(reloaded.computer?.screenSharing, ScreenSharingCheck(result: .available, checkedAt: when))
+        XCTAssertEqual(reloaded.computer?.screenSharing, ScreenSharingCheck(result: .mac, checkedAt: when))
     }
 
     func testARecordSavedBeforeTheFieldExistedStillLoads() throws {
@@ -26,20 +26,26 @@ final class ScreenSharingRecordTests: XCTestCase {
         XCTAssertNil(computer.screenSharing)
     }
 
-    /// Away from home the probe cannot reach the computer, or Local Network
-    /// is off: that says nothing about the computer, so the last answer it
-    /// gave is kept.
-    func testOnlyAnAnswerFromTheComputerReplacesTheSavedOne() {
+    /// Only a banner says what the computer is. Away from home the probe
+    /// cannot reach it, Local Network may be off, and a refusal, silence or
+    /// garbage can be a Mac with Screen Sharing off for now: all keep the
+    /// saved answer, so a Mac once seen keeps its row. Another server's
+    /// banner replaces it.
+    func testOnlyABannerReplacesTheSavedAnswer() {
         let secrets = InMemorySecretStore()
         let credentials = paired(secrets)
+        XCTAssertNil(credentials.computer?.screenSharing, "never seen with Apple's banner: no row")
+        credentials.recordScreenSharing(.notFound)
+        XCTAssertNil(credentials.computer?.screenSharing, "a refusal before any banner saves nothing")
         let first = Date(timeIntervalSince1970: 1_000)
-        credentials.recordScreenSharing(.available, at: first)
-        credentials.recordScreenSharing(.unreachable, at: first.addingTimeInterval(60))
-        credentials.recordScreenSharing(.localNetworkDenied, at: first.addingTimeInterval(120))
-        XCTAssertEqual(credentials.computer?.screenSharing, ScreenSharingCheck(result: .available, checkedAt: first))
-        let later = first.addingTimeInterval(180)
-        credentials.recordScreenSharing(.notAMac, at: later)
-        XCTAssertEqual(credentials.computer?.screenSharing, ScreenSharingCheck(result: .notAMac, checkedAt: later))
+        credentials.recordScreenSharing(.mac, at: first)
+        for (i, result) in [ScreenSharingResult.unreachable, .localNetworkDenied, .notFound].enumerated() {
+            credentials.recordScreenSharing(result, at: first.addingTimeInterval(Double(i + 1) * 60))
+        }
+        XCTAssertEqual(credentials.computer?.screenSharing, ScreenSharingCheck(result: .mac, checkedAt: first))
+        let later = first.addingTimeInterval(600)
+        credentials.recordScreenSharing(.otherServer, at: later)
+        XCTAssertEqual(credentials.computer?.screenSharing, ScreenSharingCheck(result: .otherServer, checkedAt: later))
     }
 
     /// The hosts to probe come from the addresses the app reaches the daemon

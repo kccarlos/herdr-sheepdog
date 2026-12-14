@@ -9,59 +9,61 @@ import XCTest
 /// The probe that finds a Mac's Screen Sharing without the daemon
 /// (`ScreenSharingProbe`): it connects to port 5900, reads the twelve bytes
 /// the server opens with, never writes, and closes. Apple's server opens with
-/// "RFB 003.889"; anything else is not a Mac's Screen Sharing.
+/// "RFB 003.889"; another RFB version is another server, and a refusal,
+/// silence or garbage is "not found".
 final class ScreenSharingProbeTests: XCTestCase {
-    private let probe = ScreenSharingProbe(timeout: .seconds(2))
+    private let probe = ScreenSharingProbe(budget: .seconds(2))
 
     func testAppleBannerIsAMacWithScreenSharing() async throws {
         let server = try await FakeRFBServer(greeting: Data("RFB 003.889\n".utf8))
         let result = await probe.check(host: "127.0.0.1", port: server.port)
-        XCTAssertEqual(result, .available)
+        XCTAssertEqual(result, .mac)
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(server.bytesReceived, 0, "the probe must write nothing to the Mac")
         XCTAssertEqual(server.connections, 1)
     }
 
-    func testAnotherRFBServerIsNotAMac() async throws {
+    func testAnotherRFBServerIsAnotherServer() async throws {
         let server = try await FakeRFBServer(greeting: Data("RFB 003.008\n".utf8))
         let result = await probe.check(host: "127.0.0.1", port: server.port)
-        XCTAssertEqual(result, .notAMac)
+        XCTAssertEqual(result, .otherServer)
         XCTAssertEqual(server.bytesReceived, 0)
     }
 
-    func testGarbageIsNotAMac() async throws {
+    func testGarbageIsNotFound() async throws {
         let server = try await FakeRFBServer(greeting: Data("SSH-2.0-OpenSSH_9.6\r\n".utf8))
         let result = await probe.check(host: "127.0.0.1", port: server.port)
-        XCTAssertEqual(result, .notAMac)
+        XCTAssertEqual(result, .notFound)
     }
 
-    /// A server that answers short and hangs up is not a Mac either.
-    func testAShortBannerThenCloseIsNotAMac() async throws {
+    /// A server that answers short and hangs up (a clean FIN after the
+    /// bytes, so the client reads them before the end) is not found.
+    func testAShortBannerThenCloseIsNotFound() async throws {
         let server = try await FakeRFBServer(greeting: Data("RFB 003".utf8), closeAfterGreeting: true)
         let result = await probe.check(host: "127.0.0.1", port: server.port)
-        XCTAssertEqual(result, .notAMac)
+        XCTAssertEqual(result, .notFound)
     }
 
-    /// Something accepts on 5900 but never speaks: the read has its own
-    /// timeout, and the stream is closed after it.
-    func testASilentServerTimesOutAsNotAMac() async throws {
+    /// Something accepts on 5900 but never speaks: the one budget covers the
+    /// read too, and the stream is closed after it.
+    func testASilentServerRunsOutTheBudgetAsNotFound() async throws {
         let server = try await FakeRFBServer(greeting: nil)
         let start = ContinuousClock.now
-        let result = await ScreenSharingProbe(timeout: .milliseconds(500)).check(host: "127.0.0.1", port: server.port)
-        XCTAssertEqual(result, .notAMac)
+        let result = await ScreenSharingProbe(budget: .milliseconds(500)).check(host: "127.0.0.1", port: server.port)
+        XCTAssertEqual(result, .notFound)
         XCTAssertLessThan(ContinuousClock.now - start, .seconds(3))
     }
 
-    /// Nothing listens (Screen Sharing off, or a computer that has none): the
-    /// computer answered, with a refusal. This pins the vendored transport's
+    /// Nothing listens (Screen Sharing off, or a computer that has none).
+    /// This pins the vendored transport's
     /// `unreachable(detail:)` text for ECONNREFUSED.
-    func testAClosedPortIsNotAMac() async throws {
+    func testAClosedPortIsNotFound() async throws {
         let server = try await FakeRFBServer(greeting: nil)
         let port = server.port
         server.listener.cancel()
         try await Task.sleep(for: .milliseconds(200))
         let result = await probe.check(host: "127.0.0.1", port: port)
-        XCTAssertEqual(result, .notAMac)
+        XCTAssertEqual(result, .notFound)
     }
 
     /// Opt-in, against a real Mac: set SHEEPDOG_SCREEN_PROBE_HOST (as
@@ -73,31 +75,69 @@ final class ScreenSharingProbeTests: XCTestCase {
             throw XCTSkip("set SHEEPDOG_SCREEN_PROBE_HOST to probe a real Mac")
         }
         let result = await ScreenSharingProbe().check(host: host)
-        XCTAssertEqual(result, .available, "a real Mac with Screen Sharing on answered \(result)")
+        XCTAssertEqual(result, .mac, "a real Mac with Screen Sharing on answered \(result)")
     }
 
     func testTransportFailuresMapToWhatTheUserCanFix() {
         XCTAssertEqual(ScreenSharingProbe.result(for: TransportError.localNetworkDenied), .localNetworkDenied)
         XCTAssertEqual(ScreenSharingProbe.result(for: TransportError.timedOut), .unreachable)
+        XCTAssertEqual(ScreenSharingProbe.result(for: TransportError.closed), .notFound)
         XCTAssertEqual(ScreenSharingProbe.result(for: TransportError.unreachable(detail: String(describing: POSIXErrorCode.EHOSTUNREACH))), .unreachable)
-        XCTAssertEqual(ScreenSharingProbe.result(for: TransportError.unreachable(detail: String(describing: POSIXErrorCode.ECONNREFUSED))), .notAMac)
+        XCTAssertEqual(ScreenSharingProbe.result(for: TransportError.unreachable(detail: String(describing: POSIXErrorCode.ECONNREFUSED))), .notFound)
         XCTAssertEqual(ScreenSharingProbe.result(for: ARDError.transport(.localNetworkDenied)), .localNetworkDenied)
-        XCTAssertEqual(ScreenSharingProbe.result(for: ARDError.otherProtocol("RFB 003.008")), .notAMac)
+        XCTAssertEqual(ScreenSharingProbe.result(for: ARDError.transport(.closed)), .notFound)
+        XCTAssertEqual(ScreenSharingProbe.result(for: ARDError.otherProtocol("RFB 003.008")), .otherServer)
+        XCTAssertEqual(ScreenSharingProbe.result(for: ARDError.closedByPeer), .notFound)
     }
 
-    /// Several addresses: the first that is a Mac wins; an answer from the
-    /// computer beats "unreachable" on another address.
-    func testOverSeveralHostsAMacAnswerWins() async throws {
-        let mac = try await FakeRFBServer(greeting: Data("RFB 003.889\n".utf8))
-        let results: [String: ScreenSharingResult] = ["a": .unreachable, "b": .notAMac, "c": .available]
-        let pick = { (hosts: [String]) in ScreenSharingProbe.combine(hosts.map { results[$0]! }) }
-        XCTAssertEqual(pick(["a", "b", "c"]), .available)
-        XCTAssertEqual(pick(["a", "b"]), .notAMac)
-        XCTAssertEqual(pick(["a"]), .unreachable)
+    /// Several addresses: probing stops at the first that is a Mac (later
+    /// addresses are never opened); otherwise a banner beats a refusal,
+    /// which beats Local Network off, which beats no answer.
+    func testOverSeveralHostsTheFirstMacStopsTheProbe() async {
+        let answers: [String: ScreenSharingResult] = ["a": .unreachable, "b": .notFound, "c": .mac, "d": .otherServer]
+        var asked: [String] = []
+        let result = await ScreenSharingProbe.firstMac(hosts: ["a", "b", "c", "d"]) { host in
+            asked.append(host)
+            return answers[host]!
+        }
+        XCTAssertEqual(result, .mac)
+        XCTAssertEqual(asked, ["a", "b", "c"], "the host after the Mac is never probed")
+        XCTAssertEqual(ScreenSharingProbe.combine([.unreachable, .notFound, .otherServer]), .otherServer)
+        XCTAssertEqual(ScreenSharingProbe.combine([.localNetworkDenied, .notFound]), .notFound)
         XCTAssertEqual(ScreenSharingProbe.combine([.unreachable, .localNetworkDenied]), .localNetworkDenied)
         XCTAssertEqual(ScreenSharingProbe.combine([]), .unreachable)
-        let live = await probe.check(hosts: ["127.0.0.1"], port: mac.port)
-        XCTAssertEqual(live, .available)
+    }
+
+    func testTwoLiveHostsStopAtTheMac() async throws {
+        let mac = try await FakeRFBServer(greeting: Data("RFB 003.889\n".utf8))
+        let result = await probe.check(hosts: ["127.0.0.1", "192.0.2.1"], port: mac.port)
+        XCTAssertEqual(result, .mac)
+    }
+
+    /// The glue the computer page calls: the record's daemon addresses, the
+    /// probe on the Screen Sharing port, and the update rule. A Mac once seen
+    /// keeps its row through a refusal (Screen Sharing turned off for now);
+    /// another server's banner replaces it.
+    func testCheckAndRecordKeepsAMacThroughARefusal() async throws {
+        let credentials = DeviceCredentials(daemonID: "d1", secrets: InMemorySecretStore())
+        credentials.computer = PairedComputer(daemonID: "d1", name: "Studio", addresses: ["127.0.0.1:7777"], pin: "pin",
+                                              deviceID: "dev", pairedAt: Date(timeIntervalSince1970: 0))
+        let mac = try await FakeRFBServer(greeting: Data("RFB 003.889\n".utf8))
+        let first = await probe.checkAndRecord(credentials, addressInUse: nil, port: mac.port)
+        XCTAssertEqual(first, .mac)
+        XCTAssertEqual(credentials.computer?.screenSharing?.result, .mac)
+
+        let closed = mac.port
+        mac.listener.cancel()
+        try await Task.sleep(for: .milliseconds(200))
+        let refused = await probe.checkAndRecord(credentials, addressInUse: "127.0.0.1:7777", port: closed)
+        XCTAssertEqual(refused, .notFound)
+        XCTAssertEqual(credentials.computer?.screenSharing?.result, .mac, "a refusal keeps the saved Mac")
+
+        let other = try await FakeRFBServer(greeting: Data("RFB 003.008\n".utf8))
+        let replaced = await probe.checkAndRecord(credentials, addressInUse: nil, port: other.port)
+        XCTAssertEqual(replaced, .otherServer)
+        XCTAssertEqual(credentials.computer?.screenSharing?.result, .otherServer)
     }
 }
 
@@ -109,6 +149,7 @@ private final class FakeRFBServer: @unchecked Sendable {
     private let lock = NSLock()
     private var received = 0
     private var accepted = 0
+    private var open: [NWConnection] = []
     var bytesReceived: Int { lock.withLock { received } }
     var connections: Int { lock.withLock { accepted } }
 
@@ -117,13 +158,14 @@ private final class FakeRFBServer: @unchecked Sendable {
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
         listener.newConnectionHandler = { [weak self] connection in
-            self?.lock.withLock { self?.accepted += 1 }
+            self?.lock.withLock { self?.accepted += 1; self?.open.append(connection) }
             connection.start(queue: .global())
             self?.count(connection)
             guard let greeting else { return }
-            connection.send(content: greeting, completion: .contentProcessed { _ in
-                if closeAfterGreeting { connection.cancel() }
-            })
+            // To close, the greeting goes out with a FIN after it (never a
+            // reset), so the client reads every byte before the end.
+            connection.send(content: greeting, contentContext: closeAfterGreeting ? .finalMessage : .defaultMessage,
+                            isComplete: closeAfterGreeting, completion: .idempotent)
         }
         port = try await withCheckedThrowingContinuation { continuation in
             let once = NSLock()
@@ -150,6 +192,9 @@ private final class FakeRFBServer: @unchecked Sendable {
         }
     }
 
-    deinit { listener.cancel() }
+    deinit {
+        listener.cancel()
+        for connection in open { connection.cancel() }
+    }
 }
 #endif
