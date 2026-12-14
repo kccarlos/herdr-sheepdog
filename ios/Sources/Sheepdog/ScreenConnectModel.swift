@@ -55,7 +55,8 @@ final class ScreenConnectModel {
 
     /// The sign-in page's answer: a new attempt, or the pending question's.
     func signIn(_ answer: ScreenSignInAnswer) {
-        (credential, typed) = (answer.credential, answer)
+        // Typing the password shows the person is back: no time away is owed.
+        (credential, typed, lateReturn, leftAt) = (answer.credential, answer, nil, nil)
         send(.signedIn)
     }
 
@@ -73,17 +74,20 @@ final class ScreenConnectModel {
 
     /// The app went to the background or came back (not `.inactive`: Face ID
     /// makes the app inactive). Time away is measured on return, since no
-    /// timer runs while iOS has the app suspended. A quiet reconnect counts
-    /// too: it is suspended if it connects while away, and held to the rule
-    /// if the person came back while it still ran.
+    /// timer runs while iOS has the app suspended. An attempt (the first or a
+    /// quiet reconnect) counts too: it is suspended if it connects while away,
+    /// and held to the rule if the person came back while it still ran.
     func scene(active: Bool, now: Date = Date()) {
         if !active {
-            guard case .connected = state else { if state == .reconnecting { leftAt = now }; return }
-            leftAt = now
-            send(.background)
+            switch state {
+            case .connected: leftAt = now; send(.background)
+            case .connecting, .waitingForMac, .reconnecting, .signingIn(rejected: true): leftAt = now
+            default: break
+            }
         } else if let left = leftAt {
-            let away = now.timeIntervalSince(left)
-            (leftAt, awayFor) = (nil, away)
+            // A late return still owed by a reconnect counts, not only this time away.
+            let away = max(now.timeIntervalSince(left), lateReturn ?? 0)
+            (leftAt, awayFor, lateReturn) = (nil, away, nil)
             if state == .suspended { send(.foreground(away: away)) } else { lateReturn = away }
         }
     }
