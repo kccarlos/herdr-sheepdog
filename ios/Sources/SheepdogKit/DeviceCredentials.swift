@@ -25,6 +25,9 @@ public struct PairedComputer: Codable, Equatable, Sendable {
     /// The name the user gave it on this phone (Settings ▸ Computers), nil
     /// for the daemon's own. Never sent to the computer.
     public var localName: String?
+    /// Whether it offers Screen Sharing, as the app last found it
+    /// (`recordScreenSharing`); nil until the first probe.
+    public var screenSharing: ScreenSharingCheck?
 
     public init(daemonID: String, name: String, addresses: [String], pin: String, nextPin: String? = nil, deviceID: String,
                 pairedAt: Date, certExpires: Date? = nil, localName: String? = nil) {

@@ -287,6 +287,8 @@ targets:
           Sheepdog connects to the sheepdog daemon on your own computer, over
           your local network. What you say or send goes to that computer, and
           from there to the AI voice and orchestrator services you set up.
+          It also checks for and connects to that computer's Screen Sharing:
+          its screen goes only to this device.
         # Every address but loopback is TLS (docs/dev/design/security.md):
         # the app checks the daemon's self-signed certificate by its pin
         # (PinnedTrustDelegate). ATS cannot express that: even after the
