@@ -1,5 +1,6 @@
 import RemoteDesktopCore
 import RemoteDesktopInteraction
+import UIKit
 import XCTest
 @testable import Sheepdog
 @testable import SheepdogKit
@@ -234,5 +235,45 @@ final class ScreenTouchInputTests: XCTestCase {
         input.setObstruction(ViewInsets(bottom: 120))
         XCTAssertEqual(input.context.viewport.scale, scale)
         XCTAssertEqual(input.context.viewport.availableRect.height, 180)
+    }
+
+    func testFingersLandingApartStillFlickWithoutALongPress() async {
+        let input = make()
+        input.handle([at(0, .began, 100, 100, 0)])
+        input.handle([at(1, .began, 140, 100, 0.04)])
+        two(input, .moved, (100, 120), (140, 120), 0.056)
+        two(input, .moved, (100, 140), (140, 140), 0.072)
+        two(input, .ended, (100, 140), (140, 140), 0.08)
+        await input.settle()
+        let momentum = sink.scrolls.map(\.momentumPhase).filter { $0 != .none }
+        XCTAssertEqual(momentum.first, .began)
+        XCTAssertEqual(momentum.last, .ended)
+        XCTAssertFalse(feedback.contains(.longPress), "the first finger's long-press wait never fires")
+    }
+
+    // MARK: the UIKit surface
+
+    func testTheSurfaceTakesManyFingersIsDirectForVoiceOverAndReportsItsSize() {
+        let input = make()
+        let view = ScreenTouchView(frame: CGRect(x: 0, y: 0, width: 300, height: 200))
+        view.input = input
+        XCTAssertTrue(view.isMultipleTouchEnabled)
+        XCTAssertTrue(view.accessibilityTraits.contains(.allowsDirectInteraction))
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        XCTAssertEqual(input.context.viewport.viewSize, ViewSize(width: 300, height: 200))
+    }
+
+    func testLeavingTheAppReleasesAHeldButton() async {
+        let input = make()
+        let view = ScreenTouchView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        view.input = input
+        input.handle([at(0, .began, 100, 50, 0)])
+        await input.settle()
+        input.handle([at(0, .moved, 150, 50, 0.5)])
+        XCTAssertEqual(sink.pointers.last?.buttons, .primary)
+        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+        XCTAssertEqual(sink.pointers.last?.buttons, [])
+        withExtendedLifetime(view) {}
     }
 }
