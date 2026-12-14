@@ -11,7 +11,7 @@ struct ScreenConnection {
     var unlock: @MainActor () async -> ScreenCredentialRead
     var passwordSaved: @MainActor () -> Bool
     /// Saves or forgets the typed password, once the Mac has taken it.
-    var keep: @MainActor (ScreenSignInAnswer) -> Void
+    var keep: @MainActor (ScreenSignInAnswer) -> ScreenCredentialSave
     var daemonReachable: @MainActor () -> Bool
     var makeSession: @MainActor (any RemoteSession) -> ScreenSessionModel
     /// The app log's line for a failed attempt (`ScreenSessionLog`).
@@ -28,6 +28,8 @@ final class ScreenConnectModel {
     private(set) var session: ScreenSessionModel?
     /// How long the person was away when the session had to end (14 c).
     private(set) var awayFor: TimeInterval?
+    /// Remember was on, but the Keychain did not take the password.
+    private(set) var notSaved: ScreenCredentialSave?
     @ObservationIgnored private let connection: ScreenConnection
     @ObservationIgnored private var credential: ScreenCredential?
     /// The typed password's Remember choice, until the Mac takes it.
@@ -153,7 +155,10 @@ final class ScreenConnectModel {
                 Task { @MainActor [weak self] in self?.send(.step(ScreenStep(phase))) }
             }
             guard await ScreenConnectView.keep(opened) else { return }
-            if let typed { connection.keep(typed) }
+            if let typed {
+                let kept = connection.keep(typed)
+                notSaved = kept == .saved ? nil : kept
+            }
             typed = nil
             // The old session (after a drop) stopped itself when it ended.
             session = connection.makeSession(opened)

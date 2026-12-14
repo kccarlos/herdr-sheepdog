@@ -74,7 +74,8 @@ struct ScreenConnectView: View {
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.press(.done) } } }
             }
         } else if let session = model.session {
-            ScreenSessionView(model: session, macName: open.name, reconnecting: model.state == .reconnecting) { model.press(.done) }
+            ScreenSessionView(model: session, macName: open.name, reconnecting: model.state == .reconnecting,
+                              notice: model.notSaved?.notice(device: ScreenEntryShared.device)) { model.press(.done) }
                 .id(ObjectIdentifier(session))
         } else if model.state == .reconnecting {
             ScreenStatusPage(text: ScreenSessionMachine.backAfter(model.awayFor ?? 61, computer: open.name, unlock: ScreenEntryShared.unlock), button: "Cancel") { model.press(.done) }
@@ -93,7 +94,7 @@ struct ScreenConnectView: View {
             open: { try await open.connector.connect(hosts: open.hosts, displays: request.map { [$0] } ?? [], prompts: $0, progress: $1) },
             unlock: { if let id = open.computerID { await open.store.credential(for: id, reason: "Sign in to \(open.name)") } else { .none } },
             passwordSaved: { open.computerID.map(open.store.hasCredential) ?? false },
-            keep: { answer in if let id = open.computerID { answer.keep(in: open.store, computerID: id) } },
+            keep: { answer in open.computerID.map { answer.keep(in: open.store, computerID: $0) } ?? .saved },
             daemonReachable: open.daemonReachable,
             makeSession: { ScreenSessionModel(session: $0, connectedWith: request, deviceScale: scale) },
             log: ScreenSessionLog.write))

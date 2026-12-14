@@ -34,6 +34,17 @@ public enum ScreenCredentialSave: Equatable, Sendable {
     case failed(OSStatus)
 }
 
+extension ScreenCredentialSave {
+    /// Said on the session when Remember was on and the save failed.
+    public func notice(device: String) -> String? {
+        switch self {
+        case .saved: nil
+        case .noPasscode: "This \(device) has no passcode, so the password wasn't saved. Sheepdog will ask for it next time."
+        case .failed(let status): "This \(device) couldn't save the password (error \(status)). Sheepdog will ask for it next time."
+        }
+    }
+}
+
 /// The Mac account per computer id, behind Face ID or the passcode.
 public protocol ScreenCredentialStore: AnyObject {
     /// A passcode is set, so a saved password can be guarded ("Remember").

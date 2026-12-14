@@ -12,6 +12,8 @@ struct ScreenSessionView: View {
     let macName: String
     /// Board 8 c: the one quiet retry, over the last picture.
     var reconnecting = false
+    /// A Remember that could not be saved, said in the details card.
+    var notice: String?
     let onDone: () -> Void
     @State private var chrome = ScreenChrome()
     @State private var keyboardUp = false
@@ -168,6 +170,7 @@ struct ScreenSessionView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.details).fontWeight(.semibold)
                 Text(model.security).foregroundStyle(.secondary)
+                if let notice { Text(notice) }
             }
         } icon: { Image(systemName: "info.circle") }
             .accessibilityElement(children: .combine)

@@ -45,6 +45,7 @@ final class ScreenConnectModelTests: XCTestCase {
         var daemonReachable = true
         var passwords: [String] = []
         var kept: [ScreenSignInAnswer] = []
+        var keepResult = ScreenCredentialSave.saved
         /// The steps each attempt reports before its result, and the log lines written.
         var phases: [ConnectionPhase] = []
         var logs: [String] = []
@@ -70,7 +71,7 @@ final class ScreenConnectModelTests: XCTestCase {
             },
             unlock: { script.unlocks += 1; return script.unlock },
             passwordSaved: { script.saved },
-            keep: { script.kept.append($0) },
+            keep: { script.kept.append($0); return script.keepResult },
             daemonReachable: { script.daemonReachable },
             makeSession: { ScreenSessionModel(session: $0, connectedWith: nil, deviceScale: 2) },
             log: { script.logs.append($0) })
@@ -344,6 +345,24 @@ final class ScreenConnectModelTests: XCTestCase {
             let page = self.model(failing, remember: remember)
             await until("the page") { if case .failed = page.state { true } else { false } }
             XCTAssertTrue(failing.kept.isEmpty, "a failed attempt neither saves nor forgets (remember \(remember))")
+        }
+    }
+
+    /// A Remember the Keychain refused is said on the session; it was silent
+    /// after the merge, and the next time the password was simply asked again.
+    func testARememberTheKeychainRefusedIsSaidOnTheSession() async {
+        for result in [ScreenCredentialSave.failed(-25_300), .noPasscode, .saved] {
+            let script = Script()
+            script.results = [.success(FakeSession())]
+            script.keepResult = result
+            let model = model(script, remember: true)
+            await until("connected") { model.state == .connected(screenLocked: false) }
+            let notice = model.notSaved?.notice(device: "iPad")
+            if result == .saved {
+                XCTAssertNil(notice)
+            } else {
+                XCTAssertTrue(notice?.contains("iPad") == true, "\(result): \(notice ?? "nothing said")")
+            }
         }
     }
 
