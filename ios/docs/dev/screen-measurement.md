@@ -132,12 +132,12 @@ Template choices:
   the CPU profile. Open the `.trace` in Instruments, or use
   `xcrun xctrace show`, to see where time went.
 - **Metal System Trace** shows GPU and display detail. Pass
-  `--template 'Metal System Trace'` when a number needs explaining. It has no
-  hitch table, so that column reads `n/a`.
+  `--template 'Metal System Trace'` when a number needs explaining. If it has no
+  hitch table (not checked yet), that column reads `n/a`.
 
 Both apps are recorded with `--all-processes` rather than `--attach`, because
-an App Store build cannot be attached to. That keeps the two recordings
-comparable.
+an App Store build may refuse to be attached to (not checked yet). That keeps
+the two recordings comparable.
 
 ### Marionette from the App Store
 
@@ -173,3 +173,15 @@ for both apps without a camera.
   device run as the check. If a column is missing or empty, fix the parser
   with a fixture from that run, with names stripped.
 - The signposts are not called anywhere until the session page exists.
+  `TouchToFrame` ends at the first frame presented after the touch, which
+  approximates "the first changed frame": while the Mac's screen is idle
+  Screen Sharing sends no frames, so the next frame is the change.
+
+Check on the first device run:
+
+1. fps is at or below the panel's refresh rate, and the frame count agrees
+   with `displayed-surfaces-per-second`. Overlapping surface rows would
+   inflate fps without any error.
+2. The `hitches` table's `process` cell names the app; the hitch ratio
+   filters on it.
+3. Whether `display-surface-swap`'s `hid-time` is filled (see above).

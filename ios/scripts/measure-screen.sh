@@ -48,8 +48,10 @@ xcrun xctrace record --device "$device" --template "$template" --instrument os_s
   --all-processes --time-limit "${seconds}s" --notify-tracing-started "$started" \
   --no-prompt --output "$trace" &
 recorder=$!
-for _ in $(seq 60); do kill -0 "$waiter" 2>/dev/null || break; sleep 1; done
-kill "$waiter" 2>/dev/null || true
+while kill -0 "$waiter" 2>/dev/null; do
+  kill -0 "$recorder" 2>/dev/null || { kill "$waiter"; wait "$recorder" || true; echo "xctrace record stopped before tracing started" >&2; exit 1; }
+  sleep 0.2
+done
 
 # The fixed scene: lead-in, scroll, window drag, video (10 s each).
 cue() { printf '%s  %s\n' "$(date +%T)" "$1"; sleep "$2"; }
