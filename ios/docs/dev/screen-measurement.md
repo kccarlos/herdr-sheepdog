@@ -28,9 +28,17 @@ Commit the script and the numbers, never the `.trace` files.
 | hitch ms/s | `hitches`: total hitch time of the app's process per second of frames (Apple's hitch ratio) | yes |
 | touch→photon p50 / p95 ms | `OSSignpostIntervals`: Sheepdog's `TouchToFrame` interval, ended at the presented time (see [Where an interval ends](#where-an-interval-ends)) | Sheepdog only |
 | decode→present p50 / p95 ms | `OSSignpostIntervals`: Sheepdog's `FrameDecodeToPresent` interval, the same way | Sheepdog only |
+| fps while changing | The display rows again, leaving out frames left on screen for 100 ms (`IDLE_MS`) or longer: frames per second of the time the picture changes | yes |
+| idle s | The phase's length minus that changing time: how long the picture sat still | yes |
+| decoded fps while changing | `FrameDecodeToPresent` intervals per second of changing time. One interval is open at a time, so this is a lower bound on the Mac frames shown | Sheepdog only |
+| Mac encoded fps | The Mac's encoder log (`avconferenced`, `VCPEncStatsMonitor … Enc_fps`, one line a second per session), averaged over the phase's wall-clock window (from the trace's `start-date`) | yes |
 
 The display tables measure what the panel shows, whichever app draws it, so the
-first three columns compare fairly. Marionette emits none of Sheepdog's
+fps, frame-time and hitch columns compare fairly. Raw fps also counts still
+time (between strokes, during a long press), so read fps while changing beside
+it. The Mac's encoded fps is what the Mac sends, not a count of picture
+changes: in the first final runs it fell to 0 on a still screen in Sheepdog's
+sessions but stayed near 40 in Marionette's. Marionette emits none of Sheepdog's
 signposts, so its two latency columns read `n/a`. For its touch-to-photon
 number, see [Touch-to-photon for Marionette](#touch-to-photon-for-marionette).
 
@@ -113,7 +121,18 @@ numbers do not count. Make the scene's files with
 [`scripts/screen-scene.sh`](../../scripts/screen-scene.sh) and copy them to
 `~/screen-scene` on that Mac (`scp -r`). The Mac needs Screen Sharing on and
 nothing else: no Accessibility or Automation grant, because the phone drives
-the scene and the script only runs `open` and `pkill` over ssh.
+the scene and the script only runs `open`, `pkill`, `osacompile` and
+`log show` over ssh.
+
+The pages are shown by [`scripts/scene-viewer.js`](../../scripts/scene-viewer.js),
+not Safari: a plain window with a WebKit view, 520 points wide, 250 points
+below the top of the menu-bar screen, made fresh each run and placed again
+once when the session's virtual display arrives. Safari restores its last
+session's windows even when started with `open -F`, and in the first runs a
+looping video restored that way played behind the page in some runs only, and
+showed on one app's display but not on the other's. `measure-screen.sh`
+compiles the viewer on the Mac (`osacompile`) the first time, as two
+applets: "Scene Page" and "Scene Video".
 
 [`ScreenSceneUITests`](../../Tests/SheepdogUITests/ScreenSceneUITests.swift)
 plays it on the device, for Sheepdog or for any other app given by bundle id
@@ -122,9 +141,9 @@ plays it on the device, for Sheepdog or for any other app given by bundle id
 | Phase | What happens | Lasts |
 |---|---|---|
 | unlock | types the Mac account's password into the Mac's lock screen through the session (macOS locks again when the session ends) | — |
-| scroll | two-finger strokes, 0.8 s each, down and up, 10 of them, on the long page | about 14.7 s (each stroke adds about 0.5 s of event setup) |
-| drag | long-press the Safari window's toolbar (`--drag x,y,dy`, fractions of the screen), drag it down and back | about 6 s |
-| video | the script opens `video.html` on the Mac (a muted 1080p video plays in Safari); hands off | 10 s, after 3 s to start |
+| scroll | two-finger strokes, 0.8 s each, down and up, 10 of them, between 0.85 and 0.5 of the screen's height on the long page; each is an activity `SCENE stroke` | about 14.7 s (each stroke adds about 0.5 s of event setup) |
+| drag | long-press the scene window's title bar (`--drag x,y,dy`, fractions of the screen), then in one press drag it down, up and down again; it ends moved by `dy` | about 6 s |
+| video | the script opens "Scene Video" on the Mac (a muted 1080p video plays at once in its own window over the page); hands off | 10 s, after 3 s to start |
 
 Each phase runs in an XCTest activity `SCENE phase <name>`. XCTest records
 activities as signposts, so `screen_metrics.py --phases` cuts the recording
@@ -135,8 +154,14 @@ through XCTest's event synthesizer by name
 because XCUITest has no public two-finger drag.
 
 Pick `--drag` from the `connected` screenshot of a first run, for each app
-and device: the two apps lay the Mac's display out differently. Check the
-`after drag` and `video` screenshots: the window should be back where it was.
+and device: the two apps lay the Mac's display out differently. In every run,
+check the screenshots: `connected` the same for both apps (the page at its
+top, nothing else moving, nothing over the stroke band), `after scroll` with
+the page back near its top (a stroke that starts on anything but the page
+scrolls nothing), `after drag` with the window moved down, and
+`video` and `video end` different from each other (the video plays).
+`TEST_RUNNER_SHEEPDOG_SCENE_STEP=probe` plays one scroll stroke and takes a
+screenshot, which shows how far one stroke scrolls in each app.
 
 ## Recording
 
@@ -159,7 +184,8 @@ simulators) while recording.
 
 What `scene` does, and why:
 
-1. It restarts Safari on the long page, so every run starts the same.
+1. It quits Safari and the scene's applets and opens "Scene Page" fresh on the
+   long page, so every run starts the same.
 2. It starts `xctrace record` **before** the test, with the **Time Profiler**
    template plus the **Display**, **Hitches** and **os_signpost** instruments,
    `--all-processes`:
@@ -176,12 +202,13 @@ What `scene` does, and why:
    deletes the ones made during its run and refuses to start with under
    15 GB free.
 4. It runs the test, opens the video at `SCENE video`, stops the recording
-   when the test ends and prints one row per phase. XCTest writes typed text
-   into its activity names, so the test log and the signpost export hold the
-   Mac's password: `scene` redacts both, deletes the result bundle and the
-   trace, and keeps the screenshots and the exported tables.
-   `scene` was written from the script that made the first runs and has not
-   itself been run yet.
+   when the test ends, saves the Mac's encoder log lines since the run began
+   (`LABEL-mac-enc.log`) and the trace's table of contents (`LABEL-toc.xml`),
+   and prints one row per phase. XCTest writes typed text into its activity
+   names, so the test log and the signpost export hold the Mac's password:
+   `scene` replaces it with `[redacted]` (a token that keeps the XML valid),
+   deletes the result bundle and the trace, and keeps the screenshots and the
+   exported tables.
 
 `record` is the hand-driven version (you follow printed cues); it uses
 Animation Hitches by default, which drops on device as above, so pass
@@ -226,7 +253,17 @@ not the round trip to the Mac.
 
 - First device runs: 2026-12-14, iPhone 13 and iPad, against a real
   Apple-silicon Mac; results and the exact commands are kept outside the repo
-  with the other run notes.
+  with the other run notes. Their scenes differed between runs (a restored
+  video played behind the page in some), and their drags missed the window.
+- Final iPhone 13 runs, 2026-12-14, with this recipe (fresh scene window,
+  one-press drag, the video in its own window): kept outside the repo too.
+  Every drag moved the window and every video played. In the first series
+  the up strokes started on a stale Mac dialog in Sheepdog's layout only, so
+  they scrolled nothing; the stroke band was moved lower and the series run
+  again.
+- After a day of recordings the iPhone itself ran out of storage ("No space
+  left on device" installing the test runner) and `xctrace` hung while
+  stopping; a reboot of the phone freed the space.
 - Checked on those runs: frame counts are at or below the panel's refresh
   rate; `TouchToFrame` and `FrameDecodeToPresent` intervals appear, ended by
   real presented times.

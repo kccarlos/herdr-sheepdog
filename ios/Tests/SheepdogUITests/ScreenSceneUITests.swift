@@ -8,8 +8,9 @@ import XCTest
 /// Environment (each with the TEST_RUNNER_ prefix on the xcodebuild line):
 /// - SHEEPDOG_SCENE_APP: the app's bundle id.
 /// - SHEEPDOG_SCENE_STEP: `explore` (log the app's elements), `connect` (log
-///   the session details), `scene` (default), or for Sheepdog `unlock`
-///   (types the password into the Mac's lock screen and ends).
+///   the session details), `probe` (one scroll stroke down, then a
+///   screenshot: how far one stroke scrolls), `scene` (default), or for
+///   Sheepdog `unlock` (types the password into the Mac's lock screen and ends).
 /// - SHEEPDOG_SCENE_UNLOCK=1: unlock the Mac first, then play the scene.
 /// - SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT, _PASSWORD: as ScreenRealMacUITests
 ///   (Sheepdog only; another app must already have the Mac saved).
@@ -17,6 +18,8 @@ import XCTest
 /// - SHEEPDOG_SCENE_DRAG: `x,y,dx`, the window's title bar and how far to
 ///   drag it, as fractions of the screen (default 0.5,0.1,0.25).
 /// - SHEEPDOG_SCENE_LEAD: seconds between "SCENE ready" and the scroll (25).
+/// - SHEEPDOG_SCENE_GAP: seconds between scroll strokes (0.2); a long gap lets
+///   each stroke's momentum end before the next stroke starts.
 ///
 /// Each phase runs in an XCTest activity "SCENE phase scroll|drag|video",
 /// which XCTest records as a signpost, so screen_metrics.py can cut the trace
@@ -70,30 +73,46 @@ final class ScreenSceneUITests: XCTestCase {
         }
         attach("connected")
         if step == "connect" || step == "explore" { return explore(app) }
+        if step == "probe" {
+            try SynthesizedTouches.play([
+                SynthesizedTouches.line(from: at(0.42, 0.85), to: at(0.42, 0.5), seconds: 0.8),
+                SynthesizedTouches.line(from: at(0.58, 0.85), to: at(0.58, 0.5), seconds: 0.8),
+            ])
+            sleep(3)
+            return attach("probe stroke")
+        }
 
         let lead = Double(env["SHEEPDOG_SCENE_LEAD"] ?? "") ?? 25
         mark("ready")
         Thread.sleep(forTimeInterval: lead)
 
-        // Scroll: two-finger strokes up and down, 0.8 s each with 0.2 s apart, 10 s.
+        // Scroll: two-finger strokes up and down, 0.8 s each with 0.2 s apart, 10 s,
+        // in the lower part of the screen: a scroll goes to whatever is under its
+        // start, and a stray Mac dialog sat under the old band's upper end.
+        // Each stroke is an activity "SCENE stroke", to time the first frame after it.
+        let gap = Double(env["SHEEPDOG_SCENE_GAP"] ?? "") ?? 0.2
         try phase("scroll") {
             for i in 0..<10 {
                 let down = i % 2 == 0
-                let (y0, y1) = down ? (0.7, 0.35) : (0.35, 0.7)
-                try SynthesizedTouches.play([
+                let (y0, y1) = down ? (0.85, 0.5) : (0.5, 0.85)
+                try XCTContext.runActivity(named: "SCENE stroke") { _ in try SynthesizedTouches.play([
                     SynthesizedTouches.line(from: at(0.42, y0), to: at(0.42, y1), seconds: 0.8),
                     SynthesizedTouches.line(from: at(0.58, y0), to: at(0.58, y1), seconds: 0.8),
-                ])
-                Thread.sleep(forTimeInterval: 0.2)
+                ]) }
+                Thread.sleep(forTimeInterval: gap)
             }
         }
         attach("after scroll")
-        // Drag: long-press the title bar, drag the window away and back, 5 s.
+        // Drag: long-press the title bar, then one stroke down, back up and down
+        // again (one press: a second press would miss the moved title bar), 5 s.
+        // The window ends moved, so the "after drag" screenshot shows it moved.
         let drag = (env["SHEEPDOG_SCENE_DRAG"] ?? "0.5,0.1,0.25").split(separator: ",").compactMap { Double($0) }
         let (dx, dy, dd) = drag.count == 3 ? (drag[0], drag[1], drag[2]) : (0.5, 0.1, 0.25)
         try phase("drag") {
-            try SynthesizedTouches.play([SynthesizedTouches.line(from: at(dx, dy), to: at(dx, dy + dd), seconds: 1.7, hold: 0.8)])
-            try SynthesizedTouches.play([SynthesizedTouches.line(from: at(dx, dy + dd), to: at(dx, dy), seconds: 1.7, hold: 0.8)])
+            let (top, low) = (at(dx, dy), at(dx, dy + dd))
+            try SynthesizedTouches.play([SynthesizedTouches.line(from: top, to: low, seconds: 1.7, hold: 0.8)
+                + SynthesizedTouches.line(from: low, to: top, seconds: 1.7, offset: 2.5).dropFirst()
+                + SynthesizedTouches.line(from: top, to: low, seconds: 1.7, offset: 4.2).dropFirst()])
         }
         attach("after drag")
         // Video: the script starts it on the Mac at "SCENE video"; hands off.
@@ -104,6 +123,7 @@ final class ScreenSceneUITests: XCTestCase {
             attach("video")
             Thread.sleep(forTimeInterval: 5)
         }
+        attach("video end")   // differs from "video" only if the video plays
         mark("done")
     }
 

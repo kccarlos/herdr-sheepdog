@@ -1,6 +1,7 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
 // Modified for Sheepdog (2026-12-13): tests for the frame observer (FrameObserverTests).
+// Modified for Sheepdog (2026-12-14): tests for the draws paced to the display (FramePacingTests).
 
 import CoreGraphics
 import Foundation
@@ -670,7 +671,7 @@ struct CursorCompositionTests {
 /// it drew, for the screen measurement's signposts.
 @Suite(.enabled(if: hasMetalDevice))
 struct FrameObserverTests {
-    private final class Events: @unchecked Sendable {
+    final class Events: @unchecked Sendable {
         private let lock = NSLock()
         private var list: [DisplayRenderer.FrameEvent] = []
         func add(_ event: DisplayRenderer.FrameEvent) { lock.withLock { list.append(event) } }
@@ -748,5 +749,56 @@ struct FrameObserverTests {
         // Already suspended: nothing new to report.
         renderer.suspendDrawing()
         #expect(events.all.count == 1)
+    }
+}
+
+@Suite(.enabled(if: hasMetalDevice))
+struct FramePacingTests {
+    /// Fires only when the test says, like a display link that ticks once per call.
+    private final class ManualTicker: DisplayTicker, @unchecked Sendable {
+        private let lock = NSLock()
+        private var onTick: (@Sendable () -> Void)?
+        func start(_ onTick: @escaping @Sendable () -> Void) { lock.withLock { self.onTick = onTick } }
+        func stop() { lock.withLock { onTick = nil } }
+        var isRunning: Bool { lock.withLock { onTick != nil } }
+        func fire() { lock.withLock { onTick }?() }
+    }
+
+    private final class Clock: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = 10.0
+        var now: Double { lock.withLock { value } }
+        func advance(_ seconds: Double) { lock.withLock { value += seconds } }
+    }
+
+    /// Before pacing, every frame was a draw of its own, so frames that came faster than the
+    /// display queued for drawables and waited behind each other.
+    @Test func framesInOneRefreshMakeOneDrawOfTheNewestAtTheTick() async throws {
+        let ticker = ManualTicker()
+        let clock = Clock()
+        let renderer = DisplayRenderer(ticker: ticker, now: { clock.now })
+        let events = FrameObserverTests.Events()
+        renderer.setFrameObserver { events.add($0) }
+        renderer.setGeometry(geometry())
+        renderer.waitUntilIdle()
+        #expect(renderer.drawCount == 1)
+        #expect(ticker.isRunning)
+
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .red })
+        renderer.submit(try makeFrame(width: 8, height: 8) { _, _ in .blue })
+        renderer.waitUntilIdle()
+        #expect(renderer.drawCount == 1)
+
+        clock.advance(1.0 / 60)
+        ticker.fire()
+        renderer.waitUntilIdle()
+        #expect(renderer.drawCount == 2)
+        #expect(await eventually { events.presentedSerials.contains(2) })
+        #expect(!events.presentedSerials.contains(1))
+
+        clock.advance(FramePacer.idleLimit)
+        ticker.fire()
+        #expect(!ticker.isRunning)
+        #expect(renderer.drawCount == 2)
     }
 }

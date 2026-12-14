@@ -85,7 +85,7 @@ class TableTest(unittest.TestCase):
         lines = out.strip().splitlines()
         self.assertEqual(len(lines), 4)
         self.assertTrue(lines[0].startswith("| App | fps |"))
-        self.assertIn("| Sheepdog | 46.7 | 16.7 | 50.0 | 222.2 | 60.0 | 80.0 | 10.0 | 12.0 |", out)
+        self.assertIn("| Sheepdog | 46.7 | 16.7 | 50.0 | 222.2 | 60.0 | 80.0 | 10.0 | 12.0 | 46.7 | 0.0 | 20.0 | n/a |", out)
         self.assertIn("| Marionette | 46.7 | 16.7 | 50.0 | 133.3 | n/a | n/a | n/a | n/a |", out)
 
     def test_command_line_takes_label_process_and_export(self):
@@ -240,9 +240,82 @@ class PhasesTest(unittest.TestCase):
         # The signposts fixture has no scene phases: one whole-trace row.
         self.assertIn("| Sheepdog | n/a |", out)
 
+    def test_a_phase_reads_the_mac_encoder_rate_inside_it(self):
+        # The trace started at epoch 100; scroll ran 101-102 s, drag 102-102.5 s.
+        rows = [(101.5, 60.0, 30.0), (102.2, 60.0, 50.0)]
+        found = dict(sm.phase_rows("S", self.tables, "Sheepdog", encoder=(100.0, rows)))
+        self.assertEqual(found["S scroll"]["enc_fps"], 30.0)
+        self.assertEqual(found["S drag"]["enc_fps"], 50.0)
+        self.assertIsNone(found["S video"]["enc_fps"])
+
     def test_rows_are_labelled_with_the_phase(self):
         rows = sm.phase_rows("Sheepdog", self.tables, "Sheepdog")
         self.assertEqual([label for label, _ in rows], ["Sheepdog scroll", "Sheepdog drag", "Sheepdog video"])
+
+
+class ChangingTest(unittest.TestCase):
+    """fps while the picture changes: frames shown for IDLE_MS or longer are
+    idle time (the picture sat still), the rest is the changing time."""
+
+    def setUp(self):
+        # 30 frames at 30 fps (1 s), then one frame left up for 2 s, then 30 at 60 fps (0.5 s).
+        frames = [_frame(i * 1000 / 30, 1000 / 30) for i in range(30)] + [_frame(1000, 2000)] \
+            + [_frame(3000 + i * 1000 / 60, 1000 / 60) for i in range(30)]
+        decodes = [_row(start=int((i * 100) * 1e6), duration=int(20e6), subsystem=sm.SUBSYSTEM, name=sm.DECODE,
+                        process=sm.Cell("1", "Sheepdog (5)"), **{"end-message": None}) for i in range(10)]
+        self.tables = {"displayed-surfaces-interval": frames, "OSSignpostIntervals": decodes}
+        self.m = sm.metrics(self.tables, "Sheepdog", window=(0, int(3500e6)))
+
+    def test_idle_time_is_the_frames_left_up_for_the_idle_threshold_or_longer(self):
+        self.assertEqual(sm.IDLE_MS, 100)
+        self.assertAlmostEqual(self.m["idle_s"], 2.0, places=3)
+
+    def test_fps_while_changing_leaves_the_idle_time_out(self):
+        self.assertAlmostEqual(self.m["fps"], 61 / 3.5, places=3)
+        self.assertAlmostEqual(self.m["fps_changing"], 60 / 1.5, places=3)
+
+    def test_mac_frames_are_the_decoded_frames_per_second_of_changing_time(self):
+        self.assertAlmostEqual(self.m["decode_fps"], 10 / 1.5, places=3)
+
+    def test_an_app_without_decode_signposts_has_no_mac_frame_count(self):
+        self.assertIsNone(sm.metrics(self.tables, "Other", window=(0, int(3500e6)))["decode_fps"])
+
+
+ENC = ("2026-12-14 05:46:56.587 Df avconferenced[616:1] (VideoProcessing) [VCPEncStatsMonitor] VCPEnc 0x9 "
+       "(2336x1568, HEVC, SDR): Input_fps=%s, Enc_fps=%s, drop_fps=0.00, repeat_fps=0.00, idr_fps=0.99, "
+       "refresh_fps=0.00, Tx_fps=%s, Avg_QP=3")
+
+
+class MacEncoderTest(unittest.TestCase):
+    """The Mac's own frame rate, from its encoder's once-a-second stats line
+    (avconferenced), for either app; times are the Mac's local wall clock."""
+
+    def test_reads_time_and_rates_from_each_stats_line(self):
+        rows = sm.encoder_stats([ENC % ("57.56", "57.02", "57.02"), "unrelated line"], utc_offset=0)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][1:], (57.56, 57.02))
+
+    def test_the_mean_encoded_rate_of_the_lines_inside_a_window(self):
+        lines = [ENC.replace("05:46:56.587", "05:46:%02d.500" % s) % (str(r), str(r), str(r))
+                 for s, r in ((55, 10.0), (56, 20.0), (57, 40.0), (59, 5.0))]
+        rows = sm.encoder_stats(lines, utc_offset=0)
+        start = rows[0][0] + 0.6  # 05:46:56.1
+        self.assertAlmostEqual(sm.encoder_fps(rows, (start, start + 2.0)), 30.0)
+        self.assertIsNone(sm.encoder_fps(rows, (start + 10, start + 11)))
+
+    def test_a_phase_maps_to_wall_clock_from_the_trace_start(self):
+        toc = '<trace-toc><run number="1"><info><summary><start-date>2026-12-14T05:46:50.000-08:00</start-date>' \
+              '</summary></info></run></trace-toc>'
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "toc.xml")
+            with open(path, "w") as f:
+                f.write(toc)
+            start, offset = sm.trace_start(path)
+        self.assertEqual(offset, -8 * 3600)
+        line = ENC.replace("05:46:56.587", "05:46:56.500") % ("50", "50", "50")
+        # The Mac's log has no zone; it is read in the recording's zone.
+        rows = sm.encoder_stats([line], utc_offset=offset)
+        self.assertAlmostEqual(rows[0][0] - start, 6.5, places=3)
 
 
 class SignpostNamesTest(unittest.TestCase):

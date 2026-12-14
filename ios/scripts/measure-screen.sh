@@ -20,7 +20,7 @@ export_tables() {
   local trace=$1 out=$2 label=$3 exports=""
   for schema in displayed-surfaces-interval hitches OSSignpostIntervals; do
     xcrun xctrace export --input "$trace" --output "$out/$label-$schema.xml" \
-      --xpath "/trace-toc/run[@number=\"1\"]/data/table[@schema=\"$schema\"]" >/dev/null || continue
+      --xpath "/trace-toc/run[@number=\"1\"]/data/table[@schema=\"$schema\"]" >/dev/null 2>&1 || continue
     exports="${exports:+$exports,}$out/$label-$schema.xml"
   done
   echo "$exports"
@@ -57,9 +57,16 @@ scene() {
   local mark; mark=$(mktemp)
   trap 'find "${TMPDIR:-/tmp}" -maxdepth 1 -name "instruments*.ktrace" -newer "'"$mark"'" -exec rm -rf {} +; rm -f "'"$mark"'"' EXIT
 
-  # The same scene every run: Safari restarted on the long page, no video window.
-  ssh "$mac" 'pkill -x Safari; sleep 2; open -a Safari ~/screen-scene/scene.html'
+  # The same scene every run: the long page at its top in a window made fresh
+  # (scene-viewer.js). Safari restores its last session's windows whatever
+  # open -F says, and a restored video kept playing behind the page.
+  ssh "$mac" 'cd ~/screen-scene && pkill -x Safari; pkill -f "screen-scene/Scene "
+    for app in "Scene Page" "Scene Video"; do
+      [[ -d "$app.app" ]] || osacompile -s -l JavaScript -o "$app.app" scene-viewer.js || exit 1
+    done
+    sleep 2; open -a "$HOME/screen-scene/Scene Page.app"'
   sleep 4
+  local since; since="$(date '+%Y-%m-%d %H:%M:%S')"
   for try in 1 2 3 4; do
     rm -rf "$trace"
     notifyutil -1 "sheepdog.measure-screen.$.$try" >/dev/null & local waiter=$!
@@ -84,14 +91,19 @@ scene() {
   while kill -0 "$test" 2>/dev/null; do
     if [[ -z "$video" ]] && grep -q "SCENE video" "$log"; then
       video=1
-      ssh "$mac" 'open -a Safari ~/screen-scene/video.html'
+      ssh "$mac" 'open -a "$HOME/screen-scene/Scene Video.app"'
     fi
     sleep 0.2
   done
   local code=0; wait "$test" || code=$?
   sleep 2; kill -INT "$rec" 2>/dev/null || true; wait "$rec" || true
+  ssh "$mac" 'pkill -f "screen-scene/Scene "' || true
+  # The Mac's encoder stats, a line a second per session (read-only): its own frame rate, for either app.
+  ssh "$mac" "/usr/bin/log show --start '$since' --style compact --predicate 'process == \"avconferenced\"'" \
+    | grep VCPEncStatsMonitor >"$out/$label-mac-enc.log" || true
 
-  PW="$password" perl -pi -e 's/\Q$ENV{PW}\E/<redacted>/g' "$log"
+  # A plain token: the exports are XML, and "<redacted>" would break them.
+  PW="$password" perl -pi -e 's/\Q$ENV{PW}\E/[redacted]/g' "$log"
   sed -i '' "s/$host/<host>/g" "$log"
   xcrun xcresulttool export attachments --path "$out/$label.xcresult" --output-path "$out/$label-att" >/dev/null 2>&1 || true
   find "$out/$label-att" -name '*.txt' -delete 2>/dev/null || true
@@ -99,9 +111,11 @@ scene() {
   grep -E "SCENE details|Test Case" "$log" | sed 's/^ *t = *[0-9.]*s *//'
   [[ $code -eq 0 ]] || { rm -rf "$trace"; echo "the scene test failed ($code); see $log" >&2; exit "$code"; }
   local exports; exports="$(export_tables "$trace" "$out" "$label")"
+  xcrun xctrace export --input "$trace" --toc --output "$out/$label-toc.xml" >/dev/null 2>&1
+  exports="$exports,$out/$label-toc.xml,$out/$label-mac-enc.log"
   # XCTest records the typed text in its activity names, so the signpost
   # export and the trace hold the password: redact the one, delete the other.
-  PW="$password" perl -pi -e 's/\Q$ENV{PW}\E/<redacted>/g' "$out/$label"-*.xml; unset password
+  PW="$password" perl -pi -e 's/\Q$ENV{PW}\E/[redacted]/g' "$out/$label"-*.xml; unset password
   rm -rf "$trace"
   python3 -I "$here/screen_metrics.py" --phases "$label:$process=$exports"
   echo "Table argument: $label:$process=$exports"

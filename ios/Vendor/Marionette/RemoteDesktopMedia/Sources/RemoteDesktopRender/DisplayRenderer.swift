@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Modified for Sheepdog (2026-12-13): a frame observer that reports each submitted frame, each
 // present (drawable.addPresentedHandler) and suspendDrawing(), for the screen measurement's signposts.
+// Modified for Sheepdog (2026-12-14): draws paced to the display (FramePacer), at most one a refresh.
 
 public import CoreGraphics
 import Foundation
@@ -16,7 +17,8 @@ import Synchronization
 /// GPU (except ``renderOffscreen(pixelWidth:pixelHeight:)``, which exists for tests). Frames and
 /// pointer updates are consumed and drawn away from the main actor; drawing happens on demand — when
 /// a frame, the geometry or the pointer changes — and requests that arrive while a draw is pending
-/// collapse into it.
+/// collapse into it. On iOS and visionOS draws are paced to the display, at most one a refresh
+/// (``FramePacer``).
 ///
 /// The renderer outlives the views that show it. A view adds ``layer`` to its own layer tree, sets
 /// its frame, and reports where the display should land with ``setGeometry(_:)``; a view that is
@@ -46,6 +48,8 @@ public final class DisplayRenderer: Sendable {
         /// Set by ``suspendDrawing()``: nothing reaches the GPU until ``resumeDrawing()``.
         var isDrawingSuspended = false
         var frameObserver: (@Sendable (FrameEvent) -> Void)?
+        var pacer = FramePacer()
+        var draws = 0
     }
 
     /// What ``setFrameObserver(_:)`` hears: a frame numbered in the order it was submitted, each
@@ -83,10 +87,24 @@ public final class DisplayRenderer: Sendable {
     private let queue = DispatchQueue(label: "llc.turing.Marionette.render", qos: .userInteractive, autoreleaseFrequency: .workItem)
     private let layerBox = LayerBox()
     private let coreBox: CoreBox?
+    /// Paces the draws; `nil` draws on every request.
+    private let ticker: (any DisplayTicker)?
+    private let now: @Sendable () -> Double
 
     /// Creates a renderer on the system's default GPU. Without one the renderer is inert: it accepts
     /// everything, keeps the last frame for ``snapshot(maximumPixelDimension:)``, and draws nothing.
-    public init() {
+    public convenience init() {
+        #if canImport(UIKit)
+        self.init(ticker: DisplayLinkTicker(), now: { CACurrentMediaTime() })
+        #else
+        self.init(ticker: nil, now: { CACurrentMediaTime() })
+        #endif
+    }
+
+    /// `ticker` calls back once per display refresh; `now` is the clock the pacer reads.
+    init(ticker: (any DisplayTicker)?, now: @escaping @Sendable () -> Double) {
+        self.ticker = ticker
+        self.now = now
         let device = MTLCreateSystemDefaultDevice()
         coreBox = device.flatMap(RenderCore.init(device:)).map(CoreBox.init)
 
@@ -106,6 +124,7 @@ public final class DisplayRenderer: Sendable {
         let tasks = state.withLock { ($0.frameTask, $0.cursorTask) }
         tasks.0?.cancel()
         tasks.1?.cancel()
+        ticker?.stop()
     }
 
     /// False when the device has no usable GPU; nothing will be drawn.
@@ -173,6 +192,32 @@ public final class DisplayRenderer: Sendable {
     /// Draws again with the current state. Needed only when something outside the renderer's
     /// knowledge changed, such as the layer returning to the screen.
     public func setNeedsRender() {
+        guard coreBox != nil else { return }
+        let action: FramePacer.Action = state.withLock { state in
+            if state.isDrawingSuspended { return .wait }
+            guard ticker != nil else { return .draw }
+            return state.pacer.requestDraw(at: now())
+        }
+        perform(action)
+    }
+
+    /// Once per display refresh, while the pacer keeps the ticks going.
+    private func tick() {
+        perform(state.withLock { $0.pacer.tick(at: now()) })
+    }
+
+    private func perform(_ action: FramePacer.Action) {
+        switch action {
+        case .wait: break
+        case .draw: scheduleRender()
+        case .drawAndStartTicking:
+            ticker?.start { [weak self] in self?.tick() }
+            scheduleRender()
+        case .stopTicking: ticker?.stop()
+        }
+    }
+
+    private func scheduleRender() {
         guard let coreBox else { return }
         let shouldSchedule = state.withLock { state in
             if state.isDrawingSuspended || state.isRenderScheduled { return false }
@@ -183,10 +228,12 @@ public final class DisplayRenderer: Sendable {
         let layerBox = layerBox
         queue.async { [weak self] in
             guard let self else { return }
-            let (inputs, observer) = self.state.withLock { state in
+            let (inputs, observer): (RenderInputs?, (@Sendable (FrameEvent) -> Void)?) = self.state.withLock { state in
                 state.isRenderScheduled = false
                 // Suspended after this draw was asked for: the resume draws instead.
-                return (state.isDrawingSuspended ? nil : state.inputs, state.frameObserver)
+                if state.isDrawingSuspended { return (nil, nil) }
+                state.draws += 1
+                return (state.inputs, state.frameObserver)
             }
             guard let inputs else { return }
             let serial = inputs.frameSerial
@@ -414,6 +461,11 @@ public final class DisplayRenderer: Sendable {
         }
         state.withLock { $0.texturePath = path }
         return image
+    }
+
+    /// Draws handed to the GPU so far. For tests.
+    var drawCount: Int {
+        state.withLock { $0.draws }
     }
 
     /// Waits until every draw requested so far has been handed to the GPU. For tests.
