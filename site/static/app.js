@@ -295,7 +295,8 @@
   var story = $("[data-story]");
   if (story && IO) {
     var chn = $("[data-chn]", story), prog = $(".prog", story);
-    var so = new IntersectionObserver(function (es) {
+    var chaps = $$(".chap", story), so = null, sh = 0;
+    function onChap(es) {
       es.forEach(function (e) {
         if (!e.isIntersecting) return;
         var i = +e.target.getAttribute("data-i");
@@ -303,8 +304,21 @@
         if (chn) chn.textContent = "0" + (i + 1);
         if (prog) prog.style.setProperty("--p", (i + 1) / 5);
       });
-    }, { rootMargin: "-50% 0px -50% 0px" });
-    $$(".chap", story).forEach(function (c) { so.observe(c); });
+    }
+    /* A 2 px band at the middle of the screen, in pixels from its height: rootMargin
+       percentages can resolve against the width, which empties the band on wide screens. */
+    function band() {
+      var h = window.innerHeight;
+      if (h === sh && so) return;
+      sh = h;
+      if (so) so.disconnect();
+      var m = Math.max(0, Math.floor(h / 2) - 1);
+      so = new IntersectionObserver(onChap, { rootMargin: "-" + m + "px 0px -" + Math.max(0, h - m - 2) + "px 0px" });
+      chaps.forEach(function (c) { so.observe(c); });
+    }
+    band();
+    var bt = 0;
+    window.addEventListener("resize", function () { clearTimeout(bt); bt = setTimeout(band, 150); });
   }
 
   /* ---------- videos in Everywhere: only the visible tab's video loads; paused off-screen ---------- */
