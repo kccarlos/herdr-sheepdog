@@ -176,8 +176,12 @@ What `scene` does, and why:
    deletes the ones made during its run and refuses to start with under
    15 GB free.
 4. It runs the test, opens the video at `SCENE video`, stops the recording
-   when the test ends, redacts the password in the log, keeps the screenshots,
-   deletes the result bundle and prints one row per phase.
+   when the test ends and prints one row per phase. XCTest writes typed text
+   into its activity names, so the test log and the signpost export hold the
+   Mac's password: `scene` redacts both, deletes the result bundle and the
+   trace, and keeps the screenshots and the exported tables.
+   `scene` was written from the script that made the first runs and has not
+   itself been run yet.
 
 `record` is the hand-driven version (you follow printed cues); it uses
 Animation Hitches by default, which drops on device as above, so pass

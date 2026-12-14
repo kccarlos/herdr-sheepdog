@@ -5,7 +5,7 @@
 #
 #   measure-screen.sh scene --device UDID --label NAME --app BUNDLE_ID --process PROCESS --out DIR
 #                           --xctestrun FILE --host ADDRESS --account NAME --keychain SERVICE
-#                           --mac SSH_DESTINATION [--drag X,Y,DY] [--saved-mac NAME]
+#                           --mac SSH_DESTINATION [--drag X,Y,DY] [--click X,Y] [--saved-mac NAME]
 #   measure-screen.sh record --device UDID --label NAME --process PROCESS --out DIR
 #                            [--template NAME] [--seconds N]
 #   measure-screen.sh table [--phases] LABEL:PROCESS=EXPORT.xml [...]
@@ -35,12 +35,12 @@ export_tables() {
 # log is redacted and the result bundle deleted.
 scene() {
   local device="" label="" app="" process="" out="" xctestrun="" host="" account="" keychain="" mac=""
-  local drag="0.5,0.1,0.25" saved=""
+  local drag="0.5,0.1,0.25" saved="" click=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --device) device="$2" ;; --label) label="$2" ;; --app) app="$2" ;; --process) process="$2" ;;
       --out) out="$2" ;; --xctestrun) xctestrun="$2" ;; --host) host="$2" ;; --account) account="$2" ;;
-      --keychain) keychain="$2" ;; --mac) mac="$2" ;; --drag) drag="$2" ;; --saved-mac) saved="$2" ;;
+      --keychain) keychain="$2" ;; --mac) mac="$2" ;; --drag) drag="$2" ;; --saved-mac) saved="$2" ;; --click) click="$2" ;;
       *) usage ;;
     esac
     shift 2
@@ -69,13 +69,13 @@ scene() {
     rec=$!
     wait "$waiter"; sleep 5
     if kill -0 "$rec" 2>/dev/null && ! grep -q disconnected "$xlog"; then break; fi
-    kill -INT "$rec" 2>/dev/null; wait "$rec" || true; rec=""; sleep 5
+    kill -INT "$rec" 2>/dev/null || true; wait "$rec" || true; rec=""; sleep 5
   done
   [[ -n "$rec" ]] || { echo "xctrace kept dropping the recording" >&2; exit 1; }
 
   : >"$log"
   env TEST_RUNNER_SHEEPDOG_SCENE_APP="$app" TEST_RUNNER_SHEEPDOG_SCENE_UNLOCK=1 TEST_RUNNER_SHEEPDOG_SCENE_LEAD=3 \
-    TEST_RUNNER_SHEEPDOG_SCENE_DRAG="$drag" TEST_RUNNER_SHEEPDOG_SCENE_MAC="$saved" \
+    TEST_RUNNER_SHEEPDOG_SCENE_DRAG="$drag" TEST_RUNNER_SHEEPDOG_SCENE_MAC="$saved" TEST_RUNNER_SHEEPDOG_SCENE_CLICK="$click" \
     TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST="$host" TEST_RUNNER_SHEEPDOG_SCREEN_TEST_ACCOUNT="$account" \
     TEST_RUNNER_SHEEPDOG_SCREEN_TEST_PASSWORD="$password" \
     xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$device" \
@@ -89,18 +89,22 @@ scene() {
     sleep 0.2
   done
   local code=0; wait "$test" || code=$?
-  sleep 2; kill -INT "$rec" 2>/dev/null; wait "$rec" || true
+  sleep 2; kill -INT "$rec" 2>/dev/null || true; wait "$rec" || true
 
-  PW="$password" perl -pi -e 's/\Q$ENV{PW}\E/<redacted>/g' "$log"; unset password
+  PW="$password" perl -pi -e 's/\Q$ENV{PW}\E/<redacted>/g' "$log"
   sed -i '' "s/$host/<host>/g" "$log"
   xcrun xcresulttool export attachments --path "$out/$label.xcresult" --output-path "$out/$label-att" >/dev/null 2>&1 || true
   find "$out/$label-att" -name '*.txt' -delete 2>/dev/null || true
   rm -rf "$out/$label.xcresult"
   grep -E "SCENE details|Test Case" "$log" | sed 's/^ *t = *[0-9.]*s *//'
-  [[ $code -eq 0 ]] || { echo "the scene test failed ($code); see $log" >&2; exit "$code"; }
+  [[ $code -eq 0 ]] || { rm -rf "$trace"; echo "the scene test failed ($code); see $log" >&2; exit "$code"; }
   local exports; exports="$(export_tables "$trace" "$out" "$label")"
+  # XCTest records the typed text in its activity names, so the signpost
+  # export and the trace hold the password: redact the one, delete the other.
+  PW="$password" perl -pi -e 's/\Q$ENV{PW}\E/<redacted>/g' "$out/$label"-*.xml; unset password
+  rm -rf "$trace"
   python3 -I "$here/screen_metrics.py" --phases "$label:$process=$exports"
-  echo "Trace: $trace (do not commit it). Table argument: $label:$process=$exports"
+  echo "Table argument: $label:$process=$exports"
 }
 
 [[ $# -gt 0 ]] || usage
