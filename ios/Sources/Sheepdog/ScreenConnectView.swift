@@ -113,7 +113,8 @@ struct ScreenFailureView: View {
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 10) {
-                ForEach(Array(page.buttons.enumerated()), id: \.offset) { index, button in
+                // Done on every page: none is a dead end (back to the computer page).
+                ForEach(Array((page.buttons.contains(.done) ? page.buttons : page.buttons + [.done]).enumerated()), id: \.offset) { index, button in
                     let id = ScreenFailurePage.caseName(button)
                     Button(Self.titles[id] ?? id) { press(button) }
                         .buttonStyle(PillButtonStyle(prominent: index == 0)).accessibilityIdentifier("screen.page.\(id)")

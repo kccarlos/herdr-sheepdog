@@ -23,7 +23,10 @@ final class ScreenFullFlowUITests: XCTestCase {
         // A shared device: a system alert left by another app, or this app's
         // first-run primer, may be in front. Clear them before starting.
         for _ in 0..<5 {
-            if springboard.alerts.firstMatch.exists, springboard.buttons["Allow"].exists { springboard.buttons["Allow"].tap() }
+            // Only Sheepdog's own alert: another app's is not this test's to answer.
+            if springboard.alerts.firstMatch.exists, springboard.alerts.firstMatch.label.contains("Sheepdog"), springboard.buttons["Allow"].exists {
+                springboard.buttons["Allow"].tap()
+            }
             if app.buttons["Not now"].exists { app.buttons["Not now"].tap() }
             sleep(1)
         }
@@ -74,7 +77,27 @@ final class ScreenFullFlowUITests: XCTestCase {
         XCTAssertTrue(badge.label.hasPrefix("High Performance"), badge.label)
         attach("the Mac's screen")
 
-        app.buttons["screen.done"].tap()
+        // Q10: back within 60 s resumes the same session.
+        XCUIDevice.shared.press(.home)
+        sleep(5)
+        app.activate()
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: connected, evaluatedWith: nil)], timeout: 10), .completed, "back within 60 s: the picture again")
+        XCTAssertFalse(name.exists, "no sign-in within 60 s")
+        attach("back after 5 s")
+        // Later than 60 s it reconnects behind Face ID; nothing is saved here, so it asks for the password.
+        XCUIDevice.shared.press(.home)
+        sleep(65)
+        app.activate()
+        XCTAssertTrue(name.waitForExistence(timeout: 20), "back after 65 s: sign in again")
+        attach("back after 65 s")
+        // Sign in again (nothing saved on this device), then Done ends on Settings.
+        typeWhenFocused(name, account)
+        typeWhenFocused(app.secureTextFields["Password"], password)
+        app.buttons["screen.connect"].tap()
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: connected, evaluatedWith: nil)], timeout: 90), .completed)
+        for owner in [app, springboard] where owner.buttons["Not Now"].waitForExistence(timeout: 3) { owner.buttons["Not Now"].tap() }
+        if !app.buttons["screen.done"].exists { handle.tap() }
+        tapWhenTappable(app.buttons["screen.done"], "Done")
         XCTAssertTrue(row.waitForExistence(timeout: 15), "Done goes back to Settings")
         attach("back on Settings")
     }

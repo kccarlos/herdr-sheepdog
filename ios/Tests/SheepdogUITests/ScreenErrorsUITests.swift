@@ -18,6 +18,7 @@ final class ScreenErrorsUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 30), "the refusal comes back in about 3 s")
         XCTAssertTrue(app.buttons["screen.page.tryAgain"].exists)
         XCTAssertTrue(app.buttons["screen.page.showMeHow"].exists)
+        XCTAssertTrue(app.buttons["screen.page.done"].exists, "every page has a way out")
         XCTAssertFalse(app.buttons["Standard"].exists)
         attach(app, "screen sharing off")
 
@@ -25,6 +26,9 @@ final class ScreenErrorsUITests: XCTestCase {
         app.buttons["screen.page.tryAgain"].tap()
         XCTAssertTrue(app.staticTexts["Sign in to Test Mac"].waitForExistence(timeout: 10))
         attach(app, "sign in again")
+        // Cancel ends it: back where it started (the debug hook shows the status page).
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.staticTexts["Disconnected."].waitForExistence(timeout: 10))
     }
 
     private func attach(_ app: XCUIApplication, _ name: String) {
