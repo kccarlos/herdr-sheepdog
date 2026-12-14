@@ -6,11 +6,13 @@ import UIKit
 
 extension View {
     /// The touch layer over the renderer host (PR 6 wires `onViewportChanged`
-    /// and `onPointerMoved` to the renderer); never sizes for the keyboard.
+    /// and `onPointerMoved` to the renderer). It covers what the picture
+    /// covers, safe area included, so touches and the picture share one
+    /// coordinate space; the session model lays the input out.
     func screenTouchInput(_ input: ScreenTouchInput, computerName: String) -> some View {
         overlay {
             ScreenTouchSurface(input: input, computerName: computerName)
-                .ignoresSafeArea(.keyboard)
+                .ignoresSafeArea()
         }
     }
 }
@@ -33,7 +35,6 @@ struct ScreenTouchSurface: UIViewRepresentable {
             view.input?.cancel()
             view.input = input
             input.onFeedback = { [weak view] in view?.play($0) }
-            view.setNeedsLayout()
         }
     }
 
@@ -61,20 +62,6 @@ final class ScreenTouchView: UIView {
     }
 
     required init?(coder: NSCoder) { nil }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let insets = safeAreaInsets
-        input?.layout(
-            viewSize: ViewSize(width: bounds.width, height: bounds.height),
-            safeAreaInsets: ViewInsets(top: insets.top, left: insets.left, bottom: insets.bottom, right: insets.right),
-            deviceScale: traitCollection.displayScale)
-    }
-
-    override func safeAreaInsetsDidChange() {
-        super.safeAreaInsetsDidChange()
-        setNeedsLayout()
-    }
 
     override func willMove(toWindow newWindow: UIWindow?) {
         super.willMove(toWindow: newWindow)
