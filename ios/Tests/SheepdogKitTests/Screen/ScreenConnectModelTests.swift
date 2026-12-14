@@ -80,6 +80,11 @@ final class ScreenConnectModelTests: XCTestCase {
         XCTAssertTrue(done(), what)
     }
 
+    /// Lets every queued step run, before checking that something did not happen.
+    private func settle() async {
+        for _ in 0..<500 { await Task.yield() }
+    }
+
     private let refused = ScreenConnectFailure(failures: [.unreachable(host: "192.0.2.20", detail: ScreenFailurePage.refusedDetail)])
 
     /// Design 14: a failed attempt leaves one line with the failure and the
@@ -243,6 +248,70 @@ final class ScreenConnectModelTests: XCTestCase {
             XCTAssertEqual(script.opens, 3, "\(comesBackFirst)")
             XCTAssertEqual(script.passwords.last, "saved")
         }
+    }
+
+    /// Back 90 s into a quiet reconnect, then away again for a moment while it
+    /// connects: the 90 s are still owed, once. Back soon, the screen must not
+    /// show without Face ID; back late, Face ID must not be asked twice.
+    func testLeavingAgainDuringAQuietReconnectStillOwesOneFaceID() async {
+        let left = Date(timeIntervalSince1970: 1_800_000_000)
+        for back in [100.0, 300] {
+            let script = Script()
+            script.results = (0..<4).map { _ in .success(FakeSession()) }
+            script.saved = true
+            script.unlock = .found(ScreenCredential(account: "studio", password: "saved"))
+            let model = model(script)
+            await until("connected") { model.state == .connected(screenLocked: false) }
+            model.dropped(.connectionLost(detail: "x"))
+            model.scene(active: false, now: left)
+            model.scene(active: true, now: left.addingTimeInterval(90))
+            model.scene(active: false, now: left.addingTimeInterval(95))
+            await until("suspended when it connects") { model.state == .suspended }
+            model.scene(active: true, now: left.addingTimeInterval(back))
+            await until("Face ID, then connected") { script.unlocks >= 1 && model.state == .connected(screenLocked: false) }
+            await settle()
+            XCTAssertEqual(script.unlocks, 1, "back at \(back) s")
+            XCTAssertEqual(script.opens, 3, "back at \(back) s")
+        }
+    }
+
+    /// Leaving while the first attempt connects counts too: the session that
+    /// connects meanwhile is suspended, and back after 60 s asks for Face ID.
+    func testAwayDuringTheFirstConnectIsHeldToTheSixtySecondRule() async {
+        let script = Script()
+        script.results = [.success(FakeSession()), .success(FakeSession())]
+        script.saved = true
+        script.unlock = .found(ScreenCredential(account: "studio", password: "saved"))
+        let model = model(script)
+        let left = Date(timeIntervalSince1970: 1_800_000_000)
+        model.scene(active: false, now: left)
+        await until("suspended when it connects") { model.state == .suspended }
+        model.scene(active: true, now: left.addingTimeInterval(600))
+        await until("Face ID, then connected") { script.unlocks == 1 && model.state == .connected(screenLocked: false) }
+        XCTAssertEqual(script.opens, 2)
+    }
+
+    /// A password typed after a late return shows the person is there: the
+    /// session it opens is not dropped at once for Face ID.
+    func testAPasswordTypedAfterALateReturnIsNotFollowedByFaceID() async {
+        let script = Script()
+        script.results = [.success(FakeSession()), .success(FakeSession()), .success(FakeSession())]
+        let model = model(script)
+        await until("connected") { model.state == .connected(screenLocked: false) }
+        script.during = { prompts in
+            guard script.opens == 2 else { return }
+            _ = await prompts.resolve(.credentials(CredentialRequest(context: .remoteDesktop(host: "192.0.2.20"), attempt: 2)))
+        }
+        model.dropped(.connectionLost(detail: "x"))
+        let left = Date(timeIntervalSince1970: 1_800_000_000)
+        model.scene(active: false, now: left)
+        model.scene(active: true, now: left.addingTimeInterval(90))
+        await until("asked again") { model.state == .signingIn(rejected: true) }
+        model.signIn(ScreenSignInAnswer(credential: ScreenCredential(account: "studio", password: "new"), remember: false))
+        await until("connected") { model.state == .connected(screenLocked: false) }
+        await settle()
+        XCTAssertEqual(model.state, .connected(screenLocked: false), "dropped right after the password was typed")
+        XCTAssertEqual(script.opens, 2)
     }
 
     /// Board 7 a: the typed password is saved (or the old one forgotten)
