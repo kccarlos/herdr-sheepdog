@@ -104,6 +104,8 @@ struct AgentWindowInputs: Equatable {
     var handshake: ProtocolHandshake.State
     var pane: PaneChrome.Key?
     var coordinator: FactoryCoordinatorWindow?
+    /// ⋯ ▸ Show screen: the Mac the agent runs on, nil for no item.
+    var showScreen: String?
 }
 
 /// The session's side of an agent window: it observes the session and
@@ -118,6 +120,7 @@ private struct AgentWindowView: View {
     let onSwitch: (String) -> Void
 
     @EnvironmentObject private var model: SessionViewModel
+    @Environment(\.sceneID) private var sceneID
 
     var body: some View {
         let inputs = inputs
@@ -152,7 +155,9 @@ private struct AgentWindowView: View {
                 : [],
             handshake: computer == nil ? model.linkModel.handshake : .idle,
             pane: pane?.key,
-            coordinator: coordinator?.window
+            coordinator: coordinator?.window,
+            showScreen: ScreenEntry.showScreenTarget(agentComputer: computer, currentID: model.currentComputerID, computers: model.settings.computers.computers,
+                                                     paneID: agent.paneID, isDemo: model.isDemo, inMainWindow: sceneID != nil)
         )
     }
 }
@@ -186,6 +191,7 @@ private struct AgentWindowContent: View, Equatable {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openAgentWindow) private var openWindow
+    @Environment(\.sceneID) private var sceneID
     @State private var ownDraft = FactoryCoordinatorPage.Draft()
     /// A project's words are its page's, so a reply that comes after this view is gone still clears them.
     private var draft: FactoryCoordinatorPage.Draft { coordinatorPage?.draft ?? ownDraft }
@@ -368,6 +374,7 @@ private struct AgentWindowContent: View, Equatable {
             filesAvailable: inputs.filesAvailable,
             changesAvailable: computer == nil,
             working: live.state == .working,
+            showScreen: inputs.showScreen != nil,
             others: inputs.others,
             extra: pane?.extraMenu,
             perform: perform
@@ -387,6 +394,7 @@ private struct AgentWindowContent: View, Equatable {
         case .resetTextSize: window.resetFontSize()
         case let .action(action): self.action = action
         case let .switchTo(id): onSwitch(id)
+        case .showScreen: if let id = inputs.showScreen { model.showScreen(computerID: id, from: sceneID) }
         }
     }
 

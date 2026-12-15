@@ -127,6 +127,33 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         let device = isPad ? "iPad" : "iPhone"
         try shoot("14a-no-passcode") { Self.page(ScreenSignInView(name: "Studio Mac", store: noPasscode, device: device) { _ in }) }
     }
+    /// The agent menu's Show screen row in light, dark and the largest text,
+    /// as a menu row shows it; iOS's own menu drawing is the device shots'.
+    func testTheShowScreenMenuItemAtLargestTextAndDark() throws {
+        try shoot("agent-menu-show-screen") { List { ShowScreenMenuLabel() } }
+    }
+
+    /// Catches a route left for a later Settings, or Settings moved away from
+    /// another window or taken from the pairing flow, consent or a primer.
+    func testAScreenRouteIsSetOnlyWhenSettingsOpensFresh() {
+        XCTAssertEqual(SessionViewModel.screenRouteStart(presented: nil), .openFresh)
+        for sheet: Presentation in [.newAgent, .spaces, .connection, .newFactoryProject] {
+            XCTAssertEqual(SessionViewModel.screenRouteStart(presented: sheet), .replaceSheet, sheet.id)
+        }
+        for up: Presentation in [.settings, .pairing(.scanning), .consent, .demo] {
+            XCTAssertEqual(SessionViewModel.screenRouteStart(presented: up), .ignore, up.id)
+        }
+    }
+
+    /// Catches the current computer's page opened for another computer's
+    /// agent, or a page pushed for a computer that was removed.
+    func testTheScreenRouteOpensTheAgentsComputerPage() {
+        XCTAssertEqual(SettingsView.screenPath("B", computers: ["A", "B"], several: true), [.computer("B")])
+        XCTAssertEqual(SettingsView.screenPath("A", computers: ["A", "B"], several: true), [.computer("A")])
+        XCTAssertEqual(SettingsView.screenPath("A", computers: ["A"], several: false), [])
+        XCTAssertEqual(SettingsView.screenPath("gone", computers: ["A", "B"], several: true), [])
+    }
+
     // MARK: What the rows show and do (assertions that can fail, not pictures)
 
     /// Hosts `view` in a light window on the app's scene and lets it settle.

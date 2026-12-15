@@ -183,8 +183,11 @@ enum DebugLaunch {
         return arguments[i + 1].split(separator: ";").enumerated().compactMap { n, entry in
             let parts = entry.split(separator: "=", maxSplits: 1).map(String.init)
             guard parts.count == 2 else { return nil }
-            return PairedComputer(daemonID: "fixture-\(n + 1)", name: parts[0], addresses: [parts[1]], pin: "",
-                                  deviceID: "", pairedAt: Date(timeIntervalSince1970: 1_800_000_000 + Double(n)))
+            var computer = PairedComputer(daemonID: "fixture-\(n + 1)", name: parts[0], addresses: [parts[1]], pin: "",
+                                          deviceID: "", pairedAt: Date(timeIntervalSince1970: 1_800_000_000 + Double(n)))
+            // -sheepdogScreenMacFound: each was seen as a Mac with Screen Sharing (a loopback fixture is never probed).
+            if arguments.contains("-sheepdogScreenMacFound") { computer.screenSharing = ScreenSharingCheck(result: .mac, checkedAt: Date()) }
+            return computer
         }
     }
 }
