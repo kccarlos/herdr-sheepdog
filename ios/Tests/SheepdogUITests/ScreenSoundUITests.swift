@@ -36,8 +36,8 @@ final class ScreenSoundUITests: XCTestCase {
         attach("sound on")
         toggleSound()
         XCTAssertTrue(waitForLog("screen sound chunks=", count: 1, timeout: 10), "the player's counts at its stop")
-        let counts = log.label.components(separatedBy: "screen sound chunks=")[1].prefix { $0 != "/" }
-        XCTAssertGreaterThan(Int(counts) ?? 0, 0, "the player scheduled Mac sound")
+        let counts = try XCTUnwrap(log.label.components(separatedBy: "screen sound chunks=").dropFirst().first)
+        XCTAssertGreaterThan(Int(counts.prefix { $0 != "/" }) ?? 0, 0, "the player scheduled Mac sound")
         XCTAssertTrue(waitForLog("screen sound=off", count: 2, timeout: 10))
         toggleSound()
         XCTAssertTrue(waitForLog("screen sound=on", count: 2, timeout: 10))

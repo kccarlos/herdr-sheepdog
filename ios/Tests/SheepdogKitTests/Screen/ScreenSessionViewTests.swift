@@ -319,6 +319,17 @@ final class ScreenSessionViewTests: XCTestCase {
         model.setActive(true)
         await model.stop()
         XCTAssertEqual(players.map(\.stops), [1, 1, 1], "the end stops it")
+
+        // A quiet reconnect turns sound on before start: nothing plays until the claim is read.
+        claim.set(true, by: voice)
+        let next = ScreenSessionModel(session: session, connectedWith: request, deviceScale: 3, claim: claim,
+                                      makePlayer: { let p = FakeSoundPlayer(); players.append(p); return p })
+        next.setSound(true)
+        next.start()
+        XCTAssertEqual(players.count, 3, "no player under a live voice")
+        claim.set(false, by: voice)
+        await eventually("one player once the voice ends") { players.count == 4 }
+        await next.stop()
     }
 
     /// Decision 3: a session starts in the mode last used on that Mac, and a
