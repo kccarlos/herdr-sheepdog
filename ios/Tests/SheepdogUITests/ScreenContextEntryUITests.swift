@@ -180,8 +180,7 @@ final class ScreenContextEntryUITests: XCTestCase {
         for _ in 0..<3 where badge.exists || handle.exists {
             if !done.exists, handle.exists { handle.tap() }
             guard done.waitForExistence(timeout: 2) else { continue }
-            let frame = done.frame
-            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+            if done.isHittable { done.tap() }
             _ = XCTWaiter().wait(for: [expectation(for: closed, evaluatedWith: nil)], timeout: 5)
         }
         let back = NSPredicate { _, _ in !badge.exists && !app.buttons["settings.done"].exists && menu.exists && menu.isTappable }
