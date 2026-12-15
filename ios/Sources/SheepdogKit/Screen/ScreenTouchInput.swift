@@ -27,6 +27,8 @@ public final class ScreenTouchInput {
     private let sleep: (Double) async -> Void
     private let configuration: GestureConfiguration
     private var interpreter: any GestureInterpreter
+    /// An iPad's mouse or trackpad, in both modes; it shares `context`.
+    private var pointer: PointerInterpreter
     private var lastSent: Double?
     private var recentlySent: [(time: Double, point: PixelPoint)] = []
     private var pendingMacPointer: PixelPoint?
@@ -53,6 +55,7 @@ public final class ScreenTouchInput {
         configuration.forwardsGestures = false   // a pinch must never reach the Mac
         self.configuration = configuration
         interpreter = TouchInterpreter(configuration: configuration)
+        pointer = PointerInterpreter(configuration: configuration)
     }
 
     public func layout(viewSize: ViewSize, safeAreaInsets: ViewInsets, deviceScale: Double) {
@@ -95,11 +98,12 @@ public final class ScreenTouchInput {
     }
 
     /// A move made at the Mac (display pixels): the pointer goes there, sending nothing. While
-    /// input is not quiet it waits (review S3), unless it is a position we sent (our own move
-    /// reported late, review r2) or we send a pointer event first. Says whether it was taken now.
+    /// input is not quiet (a gesture, a held mouse button or a scroll, or an event sent within
+    /// `quietTime`) it waits (review S3), unless it is a position we sent (our own move reported
+    /// late, review r2) or we send a pointer event first. Says whether it was taken now.
     @discardableResult public func placePointer(_ point: PixelPoint) -> Bool {
         guard context.target != nil else { return false }
-        guard interpreter.isIdle, lastSent.map({ now() - $0 >= Self.quietTime }) ?? true else {
+        guard idle, lastSent.map({ now() - $0 >= Self.quietTime }) ?? true else {
             if !recentlySent.contains(where: { abs($0.point.x - point.x) <= 2 && abs($0.point.y - point.y) <= 2 }) {
                 pendingMacPointer = point
                 takePendingWhenQuiet()
@@ -109,6 +113,9 @@ public final class ScreenTouchInput {
         take(point)
         return true
     }
+
+    /// No finger gesture, mouse button or scroll in progress.
+    private var idle: Bool { interpreter.isIdle && pointer.isIdle }
 
     private func take(_ point: PixelPoint) {
         pendingMacPointer = nil
@@ -148,10 +155,35 @@ public final class ScreenTouchInput {
         apply(effects)
     }
 
-    /// Held buttons come up and a scroll ends.
+    /// Held buttons come up and a scroll ends, fingers' and the mouse's.
     public func cancel() {
         fingers = []
-        apply(interpreter.cancel(context: &context))
+        apply(interpreter.cancel(context: &context) + pointer.cancel(context: &context))
+    }
+
+    // MARK: An iPad's mouse or trackpad (board 17): absolute, as on a Mac
+
+    public func pointerMoved(to location: ViewPoint) {
+        apply(pointer.move(to: location, context: &context))
+    }
+
+    /// Every mouse button now held.
+    public func pointerButtons(_ buttons: PointerButtons, at location: ViewPoint) {
+        apply(pointer.setButtons(buttons, at: location, context: &context))
+    }
+
+    public func pointerScroll(by delta: ViewVector, at location: ViewPoint, phase: ScrollEvent.Phase, isPrecise: Bool) {
+        apply(pointer.scroll(by: delta, at: location, phase: phase, isPrecise: isPrecise, context: &context))
+    }
+
+    /// Zooms the view only; at the end a zoom near fit snaps to fit.
+    public func pointerMagnify(by factor: Double, at location: ViewPoint, ended: Bool) {
+        apply(pointer.magnify(by: factor, at: location, context: &context))
+        if ended { changeViewport { $0.settle() } }
+    }
+
+    public func pointerCancelled() {
+        apply(pointer.cancel(context: &context))
     }
 
     /// Waits until no timer is left (tests).
@@ -168,13 +200,13 @@ public final class ScreenTouchInput {
     }
 
     private func takePendingWhenQuiet() {
-        guard pendingMacPointer != nil, interpreter.isIdle, pendingTask == nil else { return }
+        guard pendingMacPointer != nil, idle, pendingTask == nil else { return }
         let wait = (lastSent ?? now()) + Self.quietTime - now()
         pendingTask = Task { [weak self, sleep = self.sleep] in
             await sleep(wait)
             guard let self, !Task.isCancelled else { return }   // cancelled by any pointer event sent
             pendingTask = nil
-            if let point = pendingMacPointer, interpreter.isIdle { take(point) }
+            if let point = pendingMacPointer, idle { take(point) }
         }
     }
 

@@ -1792,7 +1792,16 @@ There is no daemon change: the app finds a Mac itself.
   `CAShapeLayer` the model owns, above the Metal layer, moved from
   `onPointerMoved` and `onViewportChanged` with actions off. The Mac key bar's
   measured height is part of the keyboard obstruction, so `reveal` keeps the
-  pointer above it. `ScreenKeys` and `ScreenKeySender` handle the Mac keys
+  pointer above it. An iPad's mouse or trackpad goes, in both modes, to a
+  vendored `PointerInterpreter` sharing the same `context`: `ScreenTouchView`
+  routes `.indirectPointer` touches as buttons (`UIEvent.buttonMask`; an
+  ended click holds nothing), and a hover, a scroll pan and a pinch recognizer
+  that take no finger send moves, scrolls and the view's zoom; `setMode` leaves
+  a held mouse button down, `cancel` lets go of both, and `placePointer` also
+  waits for the mouse to be idle. A `UIPointerInteraction` hides the iPad's
+  pointer over `contentFrame` only. `UIApplicationSupportsIndirectInputEvents`
+  in `project.yml` makes mouse clicks arrive as touches app-wide.
+  `ScreenKeys` and `ScreenKeySender` handle the Mac keys
   (`ModifierLatch`, `KeyTranslator`, `ShortcutCatalog`).
 - **Measuring.** `ScreenFrameMarks` and the signposts are described in
   `ios/docs/dev/screen-measurement.md` once the measurement kit lands.

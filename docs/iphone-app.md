@@ -608,6 +608,12 @@ pointer stays above the Mac keys. While zoomed in, a two-finger double tap goes
 back to fit, but the first tap has already right-clicked on the Mac; press Esc
 or click to close the menu.
 
+On an iPad, a mouse or the trackpad of a Magic Keyboard works as on a Mac, in
+both modes: the Mac's pointer goes where you point, the buttons click and
+right-click, two fingers or the wheel scroll, and a trackpad pinch zooms the
+view. The iPad's own pointer hides over the Mac's picture and shows over the
+edges and the toolbar.
+
 A row of Mac keys sits above the iPhone keyboard: Esc, Tab, the arrows, and
 Control, Option, Shift and Command. A modifier key latches: tap once for the
 next key only, again to lock it, again to release. **More** has shortcuts

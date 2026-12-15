@@ -59,6 +59,19 @@ final class ScreenTouchView: UIView {
         accessibilityTraits = .allowsDirectInteraction
         NotificationCenter.default.addObserver(
             self, selector: #selector(letGo), name: UIApplication.willResignActiveNotification, object: nil)
+        // An iPad's mouse or trackpad (board 17). None of these takes a finger.
+        let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered))
+        hover.allowedTouchTypes = [UITouch.TouchType.indirectPointer.rawValue as NSNumber]
+        let scroll = UIPanGestureRecognizer(target: self, action: #selector(scrolled))
+        scroll.allowedScrollTypesMask = .all
+        scroll.allowedTouchTypes = []
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
+        pinch.allowedTouchTypes = []
+        for recognizer in [hover, scroll, pinch] as [UIGestureRecognizer] {
+            recognizer.cancelsTouchesInView = false
+            addGestureRecognizer(recognizer)
+        }
+        addInteraction(UIPointerInteraction(delegate: self))
     }
 
     required init?(coder: NSCoder) { nil }
@@ -68,10 +81,10 @@ final class ScreenTouchView: UIView {
         if newWindow == nil { letGo() }
     }
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { forward(touches, .began) }
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { forward(touches, .moved) }
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { forward(touches, .ended) }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { forward(touches, .cancelled) }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { forward(touches, .began, event) }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { forward(touches, .moved, event) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { forward(touches, .ended, event) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { forward(touches, .cancelled, event) }
 
     func play(_ feedback: InteractionEffect.Feedback) {
         #if DEBUG
@@ -88,15 +101,77 @@ final class ScreenTouchView: UIView {
         input?.cancel()
     }
 
-    private func forward(_ touches: Set<UITouch>, _ phase: TouchSample.Phase) {
-        let samples = touches.map { touch -> TouchSample in
+    private func forward(_ touches: Set<UITouch>, _ phase: TouchSample.Phase, _ event: UIEvent?) {
+        // A mouse or trackpad click is buttons on the one pointer, not a finger;
+        // when it ends, nothing is held.
+        if let click = touches.first(where: { $0.type == .indirectPointer }) {
+            let at = viewPoint(click.location(in: self))
+            switch phase {
+            case .cancelled: input?.pointerCancelled()
+            case .ended: input?.pointerButtons([], at: at)
+            default: input?.pointerButtons(PointerButtons(event?.buttonMask ?? []), at: at)
+            }
+        }
+        let samples = touches.filter { $0.type != .indirectPointer }.map { touch -> TouchSample in
             let key = ObjectIdentifier(touch)
             let id = ids[key] ?? nextID
             if ids[key] == nil { nextID += 1 }
             ids[key] = phase == .ended || phase == .cancelled ? nil : id
-            let point = touch.location(in: self)
-            return TouchSample(id: id, phase: phase, location: ViewPoint(x: point.x, y: point.y), timestamp: touch.timestamp)
+            return TouchSample(id: id, phase: phase, location: viewPoint(touch.location(in: self)), timestamp: touch.timestamp)
         }
-        input?.handle(samples)
+        if !samples.isEmpty { input?.handle(samples) }
+    }
+
+    @objc private func hovered(_ hover: UIHoverGestureRecognizer) {
+        guard hover.state == .began || hover.state == .changed else { return }
+        input?.pointerMoved(to: viewPoint(hover.location(in: self)))
+    }
+
+    /// Two fingers on a trackpad or a wheel, in steps.
+    @objc private func scrolled(_ pan: UIPanGestureRecognizer) {
+        let step = pan.translation(in: self)
+        pan.setTranslation(.zero, in: self)
+        let phase: ScrollEvent.Phase = switch pan.state {
+        case .began: .began
+        case .changed: .changed
+        case .ended: .ended
+        default: .cancelled
+        }
+        input?.pointerScroll(by: ViewVector(dx: step.x, dy: step.y), at: viewPoint(pan.location(in: self)),
+                             phase: phase, isPrecise: true)
+    }
+
+    @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
+        let ended = pinch.state != .began && pinch.state != .changed
+        input?.pointerMagnify(by: pinch.scale, at: viewPoint(pinch.location(in: self)), ended: ended)
+        pinch.scale = 1
+    }
+
+    private func viewPoint(_ point: CGPoint) -> ViewPoint { ViewPoint(x: point.x, y: point.y) }
+}
+
+/// The iPad's own pointer hides over the Mac's picture, where the Mac draws
+/// its pointer, and shows over the black edges and the toolbar (decision 8).
+extension ScreenTouchView: UIPointerInteractionDelegate {
+    func pointerInteraction(_ interaction: UIPointerInteraction, regionFor request: UIPointerRegionRequest,
+                            defaultRegion: UIPointerRegion) -> UIPointerRegion? {
+        guard let frame = input?.context.viewport.contentFrame else { return nil }
+        let picture = CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height).intersection(bounds)
+        return picture.contains(request.location) ? UIPointerRegion(rect: picture) : nil
+    }
+
+    func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
+        .hidden()
+    }
+}
+
+extension PointerButtons {
+    /// A mouse's buttons: primary, secondary and the middle one (button 3);
+    /// the Mac gets no others.
+    init(_ mask: UIEvent.ButtonMask) {
+        self = []
+        if mask.contains(.primary) { insert(.primary) }
+        if mask.contains(.secondary) { insert(.secondary) }
+        if mask.contains(.button(3)) { insert(.middle) }
     }
 }
