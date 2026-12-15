@@ -93,6 +93,11 @@ final class ScreenSessionModel {
     private(set) var displaysAsleep = false
     private(set) var ended: DisconnectReason?
     private(set) var inputMode: ScreenInputMode
+    /// Mac sound: off at each connect, held off by a voice.
+    private(set) var soundOn = false
+    private(set) var voiceHeld = true
+    @ObservationIgnored private let sound: ScreenSound
+    @ObservationIgnored private let claim: VoiceAudioClaim
     /// Trackpad mode's pointer ring (board 16): a layer above the picture,
     /// moved from the pointer callbacks, no per-sample observable state.
     @ObservationIgnored let ring = ScreenSessionModel.makeRing()
@@ -124,9 +129,11 @@ final class ScreenSessionModel {
     /// `request`: the display the session was asked for at connect time, so
     /// the first layout pass does not ask for it again.
     init(session: any RemoteSession, connectedWith request: VirtualDisplayRequest?, deviceScale: Double,
-         computerID: String? = nil, defaults: UserDefaults = .standard,
+         computerID: String? = nil, defaults: UserDefaults = .standard, claim: VoiceAudioClaim? = nil,
          makeSizer: ((any DisplayConfiguration) -> ScreenSizerDriver)? = nil) {
         self.session = session
+        self.claim = claim ?? .shared
+        sound = ScreenSound(output: session.capabilities.audio.value)
         self.deviceScale = deviceScale
         self.computerID = computerID
         let modes = ScreenInputModeRecord(defaults: defaults)
@@ -178,10 +185,29 @@ final class ScreenSessionModel {
         placeRing()
     }
 
+    /// High Performance has a sound stream; the tunnel has none.
+    var soundAvailable: Bool { sound.available }
+
+    func setSound(_ on: Bool) { soundOn = on; updateSound() }
+
+    private func updateSound() {
+        if !stopped { sound.update(on: soundOn, suspended: suspended, voiceHeld: voiceHeld) }
+    }
+
+    /// Follows the voice's claim while the session runs; each change re-arms.
+    private func watchVoice() {
+        guard !stopped else { return }
+        voiceHeld = withObservationTracking { claim.held } onChange: { [weak self] in
+            Task { @MainActor in self?.watchVoice() }
+        }
+        updateSound()
+    }
+
     /// Once; again does nothing.
     func start() {
         guard !started, !stopped else { return }
         started = true
+        watchVoice()
         Signposts.observe(renderer, into: marks)
         touch.onViewportChanged = { [weak self] in
             self?.viewport = $0
@@ -254,6 +280,7 @@ final class ScreenSessionModel {
     func setActive(_ active: Bool) {
         guard !stopped, active == suspended else { return }
         suspended = !active
+        updateSound()   // before the session suspends: no sound in the background
         keys.connectionChanged(connected: active)
         if active {
             renderer.resumeDrawing()
@@ -275,6 +302,7 @@ final class ScreenSessionModel {
     func stop() async {
         guard !stopped else { return }
         stopped = true
+        sound.stop()
         tasks.forEach { $0.cancel() }
         touch.cancel()
         sizer?.stop()

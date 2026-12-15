@@ -62,10 +62,10 @@ final class VoiceEngineTests: XCTestCase {
         super.tearDown()
     }
 
-    private func engine(talkMode: TalkMode = .openMic, host: Host) -> VoiceEngine {
+    private func engine(talkMode: TalkMode = .openMic, host: Host, claim: VoiceAudioClaim? = nil) -> VoiceEngine {
         let engine = VoiceEngine(endpoint: DaemonEndpoint(host: "127.0.0.1", port: 9), talkMode: talkMode,
                                  keepListeningWhenLocked: false, defaults: defaults,
-                                 microphoneModes: { [unowned self] in self.modes })
+                                 microphoneModes: { [unowned self] in self.modes }, claim: claim ?? VoiceAudioClaim())
         hosts.append(host)
         engine.host = host
         return engine
@@ -105,6 +105,27 @@ final class VoiceEngineTests: XCTestCase {
         XCTAssertFalse(engine.wantsConnection)
         XCTAssertEqual(host.wantsConnectionChanges, [true, false])
         XCTAssertEqual(Array(host.effects.suffix(3)), [.closeSocket, .stopAudio, .stopTicker])
+    }
+
+    /// Mac sound stays off while any voice is wanted (R6): each engine reports
+    /// for itself, so an idle second engine (the offline demo's) cannot release
+    /// the claim the live one holds, and an engine that is gone no longer counts.
+    func testEachVoiceHoldsMacSoundWhileItIsWanted() {
+        let claim = VoiceAudioClaim()
+        XCTAssertTrue(claim.held, "held until a voice reports")
+        var live: VoiceEngine? = engine(host: Host(), claim: claim)
+        XCTAssertFalse(claim.held, "an idle voice releases it at launch")
+        let idle = engine(host: Host(), claim: claim)
+        connect(live!)
+        idle.send(.tick)
+        XCTAssertTrue(claim.held, "the idle engine's publish does not release the live one's claim")
+        live!.send(.endTapped)
+        XCTAssertFalse(claim.held, "Not talking: Mac sound may play again")
+        connect(live!)
+        XCTAssertTrue(claim.held)
+        live = nil
+        XCTAssertFalse(claim.held, "a voice that is gone no longer holds it")
+        _ = idle
     }
 
     func testMuteMirrorsTheCoreAndShowsTheHintOncePerInstall() {

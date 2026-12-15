@@ -1794,6 +1794,22 @@ There is no daemon change: the app finds a Mac itself.
   measured height is part of the keyboard obstruction, so `reveal` keeps the
   pointer above it. `ScreenKeys` and `ScreenKeySender` handle the Mac keys
   (`ModifierLatch`, `KeyTranslator`, `ShortcutCatalog`).
+- **Sound.** Off at each connect; the ⋯ menu's **Mac sound** turns it on for
+  the session. `ScreenSoundRule` (SheepdogKit) plays it only when on, in High
+  Performance (`capabilities.audio`), not suspended and with no voice holding
+  the audio session. `ScreenSound` makes a new vendored `AudioPlayer` for each
+  start and drops it at each stop: a stopped player keeps the `.playback`
+  session it set up, which the voice may have changed since. `VoiceAudioClaim`
+  is the voice's side: each `VoiceEngine` reports `wantsConnection ||
+  audioRoute != nil` for itself (weakly held, so a gone engine stops counting),
+  and the claim is held until one reports. `ScreenSessionModel` observes it
+  directly, so no host view has to pass it. `SessionOptions.wantsAudio` does
+  nothing for a Mac: the audio leg always arrives, and once `chunks()` was
+  called the session goes on decoding AAC-ELD until it ends (not in the
+  background), even with sound off. The vendored `ARDAudio.chunks()` sets no
+  `onTermination`; the small cost is accepted rather than changing a vendored
+  file. The session log has `screen sound=on|off|held-voice|held-background`
+  and, at each player stop, `chunks=scheduled/dropped/underruns`.
 - **Measuring.** `ScreenFrameMarks` and the signposts are described in
   `ios/docs/dev/screen-measurement.md` once the measurement kit lands.
 - **Not built yet:** the iPad's own window scene (the session opens as a
