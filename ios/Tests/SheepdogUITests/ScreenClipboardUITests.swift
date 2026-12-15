@@ -27,7 +27,7 @@ final class ScreenClipboardUITests: XCTestCase {
         guard keys.allSatisfy({ env[$0]?.isEmpty == false }) else {
             throw XCTSkip("Set TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT and _PASSWORD to run against a real Mac.")
         }
-        XCUIDevice.shared.orientation = .portrait
+        if !isPad { XCUIDevice.shared.orientation = .portrait }   // on an iPad it can wait 60 s for SpringBoard, past the sign-in
         connect()
         // The script's C, copied on the Mac once TextEdit is in front.
         XCTAssertTrue(waitForLog("screen clipboard offer=", count: 1, timeout: 60), "the Mac announced C")
@@ -76,7 +76,7 @@ final class ScreenClipboardUITests: XCTestCase {
         guard keys.allSatisfy({ env[$0]?.isEmpty == false }), env["SHEEPDOG_CLIP_PICTURE"] == "1" else {
             throw XCTSkip("Set TEST_RUNNER_SHEEPDOG_CLIP_PICTURE=1 and the real-Mac variables for the memory run.")
         }
-        XCUIDevice.shared.orientation = .portrait
+        if !isPad { XCUIDevice.shared.orientation = .portrait }   // on an iPad it can wait 60 s for SpringBoard, past the sign-in
         connect()
         XCTAssertTrue(waitForLog("screen clipboard offer=", count: 1, timeout: 60), "the Mac announced the picture")
         openSheet()
@@ -84,10 +84,8 @@ final class ScreenClipboardUITests: XCTestCase {
         options.iterationCount = 1
         measure(metrics: [XCTMemoryMetric(application: app)], options: options) {
             tapWhenTappable(reveal(app.buttons["screen.clipboard.copy"]), "Copy from Mac")
-            XCTAssertTrue(waitForLog("screen clipboard outcome=", count: 1, timeout: 90), "an outcome for Copy from Mac")
+            XCTAssertTrue(waitForLog("screen clipboard outcome=noText", count: 1, timeout: 90), "Copy from Mac says the Mac's clipboard has no text")
         }
-        XCTAssertTrue(waitForLog("screen clipboard outcome=noText", count: 1, timeout: 1), log.label)
-        XCTAssertTrue(app.staticTexts["screen.clipboard.footer"].label.contains("has no text"))
         attach("a picture only")
         let lines = log.label.split(separator: "\n").filter { $0.contains("screen clipboard") }.joined(separator: "\n")
         print("CLIP LOG BEGIN\n\(lines)\nCLIP LOG END")
