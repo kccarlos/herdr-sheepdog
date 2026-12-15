@@ -190,7 +190,7 @@ final class ScreenSessionModel {
     func setSound(_ on: Bool) { soundOn = on; updateSound() }
 
     private func updateSound() {
-        if !stopped { sound.update(on: soundOn, suspended: suspended, voiceHeld: voiceHeld) }
+        if started, !stopped { sound.update(on: soundOn, suspended: suspended, voiceHeld: voiceHeld) }
     }
 
     /// Follows the voice's claim while the session runs; each change re-arms.
