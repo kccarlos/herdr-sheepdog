@@ -1810,6 +1810,15 @@ There is no daemon change: the app finds a Mac itself.
   `onTermination`; the small cost is accepted rather than changing a vendored
   file. The session log has `screen sound=on|off|held-voice|held-background`
   and, at each player stop, `chunks=scheduled/dropped/underruns`.
+- **Clipboard.** `ScreenConnector.options` sets `wantsClipboard`, so the Mac
+  says when its clipboard changes (a change count, no content).
+  `ScreenClipboard` keeps the newest `RemoteClipboardOffer` and fetches it
+  (`load()`) only from Copy from Mac; Paste to Mac (a `PasteButton`, so iOS
+  asks no paste question) calls `sendToRemote` and then ⌘V through
+  `ScreenKeySender`, and says "On the Mac's clipboard" when the keys were not
+  connected. Text only; copies here are `.localOnly`. The rows are in the Mac
+  keys sheet. The log has `screen clipboard offer=<count>` and
+  `outcome=<case>`, never content.
 - **Measuring.** `ScreenFrameMarks` and the signposts are described in
   `ios/docs/dev/screen-measurement.md` once the measurement kit lands.
 - **Not built yet:** the iPad's own window scene (the session opens as a

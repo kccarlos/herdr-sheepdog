@@ -72,7 +72,7 @@ struct ScreenSessionView: View {
         // The whole page, not only the picture: an iPad window would otherwise
         // shrink it to the keyboard's top and lift the key bar twice.
         .ignoresSafeArea(.keyboard)
-        .sheet(isPresented: $showMoreKeys) { ScreenMoreKeysSheet(sender: model.keys) }
+        .sheet(isPresented: $showMoreKeys) { ScreenMoreKeysSheet(sender: model.keys, clipboard: model.clipboard) }
         .environment(\.colorScheme, .dark)   // always over black, whatever the phone's mode
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
@@ -83,6 +83,7 @@ struct ScreenSessionView: View {
             chrome.showDetails()
         }
         .onChange(of: voiceOver) { chrome.voiceOverRunning = voiceOver }
+        .onChange(of: model.clipboard?.notice) { model.clipboard?.notice.map { AccessibilityNotification.Announcement($0.text).post() } }
         .onChange(of: model.displaysAsleep) {
             if model.displaysAsleep { AccessibilityNotification.Announcement("\(macName)'s display is asleep").post() }
         }
@@ -123,6 +124,7 @@ struct ScreenSessionView: View {
             if model.displaysAsleep { card(asleepNotice) }
             if model.screenLocked && !lockedSeen { card(lockedNotice) }
             if reconnecting { card(reconnectNotice) }
+            if !showMoreKeys, let notice = model.clipboard?.notice { card(Text(notice.text)).accessibilityIdentifier("screen.clipboard.notice") }
         }
     }
 

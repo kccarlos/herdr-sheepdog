@@ -633,7 +633,16 @@ each time you connect. It plays only while the voice is off: when you tap the
 orb, Mac sound stops so the voice can hear you, and it comes back by itself when
 you end the voice. It plays even with the silent switch on, so mind where you
 turn it on, and it stops when you leave the app. If you hear nothing, check the
-Mac's volume. The Mac's clipboard is not shared in this version.
+Mac's volume.
+
+**Clipboard.** **More** ▸ **Mac keys and shortcuts** has two rows for text.
+**Paste to Mac** (the system Paste button) replaces the Mac's clipboard with the
+text you copied on this device, then pastes it where the Mac's cursor is; iOS
+asks no "Allow Paste" question. **Copy from Mac** copies the text on the Mac's
+clipboard to this device only, not to your other devices: copy on the Mac first.
+It is slow when the Mac's clipboard holds a large picture, and says so when the
+Mac's clipboard has no text. Nothing moves between the two clipboards unless you
+tap one of these rows.
 
 ### When it does not connect
 
