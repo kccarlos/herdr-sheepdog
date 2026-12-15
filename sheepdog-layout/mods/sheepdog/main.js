@@ -178,6 +178,9 @@ export default class Sheepdog extends View {
       cx.notify();
       return;
     }
+    // A double click would otherwise see no factory pane twice and open two tabs.
+    if (Date.now() - (this.jumpedAt ?? 0) < 1000) return;
+    this.jumpedAt = Date.now();
     cx.spawn(async (cx) => {
       if (await this.hasFactoryMod()) {
         const c = factoryJump(panes());

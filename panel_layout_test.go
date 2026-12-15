@@ -20,6 +20,9 @@ func TestGalleryCopiesStayInSync(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if want[".gitignore"], err = os.ReadFile("mods/sheepdog/.gitignore"); err != nil {
+			t.Fatal(err)
+		}
 		root := g.ModDir()
 		seen := map[string]bool{}
 		if err := fs.WalkDir(os.DirFS(root), ".", func(rel string, d fs.DirEntry, err error) error {
@@ -29,7 +32,7 @@ func TestGalleryCopiesStayInSync(t *testing.T) {
 			// herdr-app writes these into any mod folder it loads or checks;
 			// .gitignore (the same as mods/sheepdog's) keeps them out of git.
 			switch path.Base(rel) {
-			case "gpui-kit.d.ts", "jsconfig.json", ".gitignore":
+			case "gpui-kit.d.ts", "jsconfig.json":
 				return nil
 			}
 			seen[rel] = true
