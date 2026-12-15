@@ -56,7 +56,7 @@ final class ScreenConnectorTests: XCTestCase {
         XCTAssertEqual(options.displays, .virtual([display]))
         XCTAssertEqual(options.clientName, "Sheepdog")
         XCTAssertFalse(options.wantsAudio)
-        XCTAssertFalse(options.wantsClipboard)
+        XCTAssertTrue(options.wantsClipboard, "the Mac says when its clipboard changes; content moves only on a tap")
         XCTAssertTrue(options.requiresServerAuthentication)
         XCTAssertTrue(options.requiresEncryption)
         XCTAssertEqual(ScreenConnector.options(displays: []).displays, .physical(.all))

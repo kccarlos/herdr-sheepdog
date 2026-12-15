@@ -44,6 +44,11 @@ struct ScreenKeys {
     ]
     static var quickShortcuts: [Shortcut] { quickShortcutIDs.compactMap(ShortcutCatalog.shortcut(withID:)) }
 
+    /// In the sheet, ⌘C and ⌘V name the Mac: the Clipboard rows above them are this device's.
+    static func sheetTitle(for shortcut: Shortcut) -> String {
+        ["editing.copy": "Copy on the Mac", "editing.paste": "Paste on the Mac"][shortcut.id] ?? shortcut.title
+    }
+
     private(set) var latch = ModifierLatch()
     private let translator = KeyTranslator()
 
@@ -237,6 +242,7 @@ struct ScreenModifierCap: View {
 /// once and the sheet stays open, like a keyboard.
 struct ScreenMoreKeysSheet: View {
     let sender: ScreenKeySender
+    var clipboard: ScreenClipboard?
     private var enabled: Bool { sender.isConnected }
     @Environment(\.dismiss) private var dismiss
     private let columns = [GridItem(.adaptive(minimum: 58), spacing: 8)]
@@ -245,11 +251,12 @@ struct ScreenMoreKeysSheet: View {
         NavigationStack {
             List {
                 if !enabled {
-                    Label("Keys work once the Mac's screen is connected.", systemImage: "info.circle")
+                    Label("Keys and the clipboard work once the Mac's screen is connected.", systemImage: "info.circle")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("screen.moreKeys.notConnected")
                 }
+                if let clipboard { clipboardSection(clipboard) }
                 shortcuts("Shortcuts", ScreenKeys.quickShortcuts)
                 Section {
                     LazyVGrid(columns: columns, spacing: 8) {
@@ -274,6 +281,36 @@ struct ScreenMoreKeysSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .onDisappear { clipboard?.cancelCopy() }
+    }
+
+    /// Paste to Mac is the system's Paste button (no paste question); the latest outcome takes the footer's place.
+    private func clipboardSection(_ clipboard: ScreenClipboard) -> some View {
+        Section {
+            ViewThatFits(in: .horizontal) {   // stacked at the largest text sizes
+                HStack { paste(clipboard); Text("to the Mac").foregroundStyle(.secondary) }
+                VStack(alignment: .leading) { paste(clipboard); Text("to the Mac").foregroundStyle(.secondary) }
+            }
+            Button(clipboard.copying ? "Copying…" : clipboard.hasOffer ? "Copy from Mac" : "Copy from Mac (copy on the Mac first)") { clipboard.startCopy() }
+                .disabled(!enabled || clipboard.copying || !clipboard.hasOffer)
+                .accessibilityIdentifier("screen.clipboard.copy")
+        } header: {
+            Text("Clipboard between this device and the Mac")
+        } footer: {
+            Text(clipboard.notice?.text ?? "Paste to Mac replaces the Mac's clipboard with the text copied on this device, then pastes it. "
+                 + "Copy from Mac copies the Mac's clipboard text to this device only.")
+                .accessibilityIdentifier("screen.clipboard.footer")
+        }
+    }
+
+    private func paste(_ clipboard: ScreenClipboard) -> some View {
+        PasteButton(payloadType: String.self) { strings in
+            guard let text = strings.first else { return }
+            Task { @MainActor in if await clipboard.paste(text) == .pasted { dismiss() } }
+        }
+        .disabled(!enabled)
+        .accessibilityHint("Replaces the Mac's clipboard with this device's text")
+        .accessibilityIdentifier("screen.clipboard.paste")
     }
 
     private func shortcuts(_ title: String, _ list: [Shortcut]) -> some View {
@@ -283,12 +320,12 @@ struct ScreenMoreKeysSheet: View {
                     Task { await sender.send(shortcut) }
                 } label: {
                     // Plain text as on board 4 d; stacks at accessibility sizes.
-                    LabeledContent(shortcut.title) { Text(shortcut.symbols).monospaced() }
+                    LabeledContent(ScreenKeys.sheetTitle(for: shortcut)) { Text(shortcut.symbols).monospaced() }
                         .foregroundStyle(.primary)
                 }
                 .disabled(!enabled)
                 .opacity(enabled ? 1 : 0.4)
-                .accessibilityLabel(shortcut.title)
+                .accessibilityLabel(ScreenKeys.sheetTitle(for: shortcut))
                 .accessibilityHint("Sends this shortcut to the Mac")
                 .accessibilityIdentifier("screen.shortcut.\(shortcut.id)")
             }

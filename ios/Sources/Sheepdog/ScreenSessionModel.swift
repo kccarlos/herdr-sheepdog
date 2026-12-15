@@ -97,6 +97,8 @@ final class ScreenSessionModel {
     private(set) var voiceHeld = true
     @ObservationIgnored private let sound: ScreenSound
     @ObservationIgnored private let claim: VoiceAudioClaim
+    /// Paste to Mac and Copy from Mac; nil without the capability.
+    @ObservationIgnored let clipboard: ScreenClipboard?
     /// Trackpad mode's pointer ring (board 16): a layer above the picture,
     /// moved from the pointer callbacks, no per-sample observable state.
     @ObservationIgnored let ring = ScreenSessionModel.makeRing()
@@ -142,7 +144,9 @@ final class ScreenSessionModel {
         inputMode = mode
         info = session.info
         sink = MarkingSink(inner: session.input, marks: marks)
-        keys = ScreenKeySender(sink: sink)
+        let keys = ScreenKeySender(sink: sink)
+        self.keys = keys
+        clipboard = session.capabilities.clipboard.value.map { ScreenClipboard(clipboard: $0, pressPaste: ScreenClipboard.pressPaste(keys)) }
         let marks = marks
         touch = ScreenTouchInput(sink: session.input, inputSent: { marks.inputSent() })
         touch.setMode(mode)
@@ -207,6 +211,7 @@ final class ScreenSessionModel {
         guard !started, !stopped else { return }
         started = true
         watchVoice()
+        clipboard?.watch()
         Signposts.observe(renderer, into: marks)
         touch.onViewportChanged = { [weak self] in
             self?.viewport = $0
@@ -302,6 +307,7 @@ final class ScreenSessionModel {
         guard !stopped else { return }
         stopped = true
         sound.stop()
+        clipboard?.stop()
         tasks.forEach { $0.cancel() }
         touch.cancel()
         sizer?.stop()

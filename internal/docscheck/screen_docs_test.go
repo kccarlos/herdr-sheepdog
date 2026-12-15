@@ -70,6 +70,9 @@ func TestScreenSharingDocs(t *testing.T) {
 	// Mac sound: off at each connect, through the silent switch, never with the voice.
 	mentions(guideRel, guide, "Mac sound", "off each time you connect", "silent switch", "while the voice is off")
 	mentions("docs/privacy.md", section("docs/privacy.md", privacy, "**Show screen"), "sound", "only when you turn it on")
+	// Clipboard: two taps, text only, and the Mac's clipboard is replaced.
+	mentions(guideRel, guide, "Paste to Mac", "Copy from Mac", "replaces the Mac's clipboard")
+	mentions("docs/privacy.md", section("docs/privacy.md", privacy, "**Show screen"), "only when you tap", "stays on the Mac's clipboard")
 	mentions("docs/privacy.md", privacy, "port 5900", "Face ID", "show your Mac's screen")
 
 	arch := read("ios/docs/dev/architecture.md")
