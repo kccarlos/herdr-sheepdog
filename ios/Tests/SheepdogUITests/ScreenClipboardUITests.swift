@@ -60,7 +60,8 @@ final class ScreenClipboardUITests: XCTestCase {
         // V3: Paste to Mac at the end. An Allow Paste question would hold the paste, so no outcome would come.
         endOfDocument()
         openSheet()
-        tapPasteToMac()
+        // At the element's centre, where a VoiceOver double-tap activates: it must be the Paste button itself.
+        tapWhenTappable(reveal(app.buttons["screen.clipboard.paste"]), "Paste to Mac")
         XCTAssertTrue(waitForLog("screen clipboard outcome=", count: 2, timeout: 60), "an outcome for Paste to Mac")
         XCTAssertTrue(waitForLog("screen clipboard outcome=pasted", count: 1, timeout: 5), "pasted, not only on the Mac's clipboard")
         attach("pasted")
@@ -69,18 +70,6 @@ final class ScreenClipboardUITests: XCTestCase {
         let lines = log.label.split(separator: "\n").filter { $0.contains("screen clipboard") || $0.contains("screen test") }.joined(separator: "\n")
         print("CLIP LOG BEGIN\n\(lines)\nCLIP LOG END")
         attach("saved")
-    }
-
-    /// The Paste to Mac row is one accessibility element (its label and the system Paste button), so its centre
-    /// can fall between the two: tap the button itself, at the row's trailing end or, at large text, under the label.
-    private func tapPasteToMac() {
-        let row = reveal(app.buttons["screen.clipboard.paste"])
-        XCTAssertTrue(row.waitForExistence(timeout: 10) && row.isHittable, "Paste to Mac never became tappable")
-        let label = app.staticTexts.matching(NSPredicate(format: "label == 'Paste to Mac'")).firstMatch.frame
-        let frame = row.frame
-        let point = label.maxX < frame.maxX - 40 ? CGPoint(x: frame.maxX - 30, y: frame.midY)
-            : CGPoint(x: frame.minX + 60, y: (label.maxY + frame.maxY) / 2)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
     }
 
     /// ⌘C through the sheet's "Copy on the Mac", then waits for the Mac to announce a newer clipboard.

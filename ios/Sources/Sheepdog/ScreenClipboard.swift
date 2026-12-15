@@ -77,10 +77,7 @@ final class ScreenClipboard {
         }
     }
 
-    func startCopy() {   // Copy from Mac's row; a second quick tap must not orphan the first fetch
-        guard tasks["copy"] == nil else { return }
-        tasks["copy"] = Task { _ = await copy(); tasks["copy"] = nil }
-    }
+    func startCopy() { if tasks["copy"] == nil { tasks["copy"] = Task { _ = await copy(); tasks["copy"] = nil } } }   // one fetch at a time
     func cancelCopy() { tasks["copy"]?.cancel() }   // the sheet closed
     func stop() { tasks.values.forEach { $0.cancel() } }
 
