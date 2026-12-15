@@ -182,18 +182,42 @@ extension XCTestCase {
 
     /// Types into a text field once it has the keyboard focus, tapping it
     /// if the focus has not arrived (a field focused on appear gets it a
-    /// moment after it shows).
-    func typeWhenFocused(_ field: XCUIElement, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
+    /// moment after it shows). `tapAt` taps that point of the field
+    /// instead of its middle.
+    func typeWhenFocused(_ field: XCUIElement, _ text: String, tapAt: CGVector? = nil, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(field.waitForExistence(timeout: 10), "\(field) never appeared", file: file, line: line)
         let focused = NSPredicate(format: "hasKeyboardFocus == true")
         let deadline = Date().addingTimeInterval(10)
         while !focused.evaluate(with: field), Date() < deadline {
             let wait = XCTNSPredicateExpectation(predicate: focused, object: field)
             if XCTWaiter().wait(for: [wait], timeout: 1) == .completed { break }
-            if field.isTappable { field.tap() }
+            if field.isTappable {
+                if let tapAt { field.coordinate(withNormalizedOffset: tapAt).tap() } else { field.tap() }
+            }
         }
         XCTAssertTrue(focused.evaluate(with: field), "\(field) never got the keyboard focus", file: file, line: line)
         field.typeText(text)
+    }
+
+    /// Replaces all the text of `field` with `text`, then Return, and checks
+    /// that the field holds `text`. The tap that focuses a field puts the
+    /// caret at the word boundary nearest the tap, so a tap in the middle of
+    /// a centred "400" lands before it on one screen width and after it on
+    /// another (before it on an iPhone 18 Pro Max, where deleting removed
+    /// nothing and typing "800" made "800400"). So tap near the trailing
+    /// edge, where the end of the text is nearest, and delete as many
+    /// characters as the field holds.
+    func replaceText(_ field: XCUIElement, with text: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "\(field) never appeared", file: file, line: line)
+        let old = (field.value as? String).map { $0 == field.placeholderValue ? "" : $0 } ?? ""
+        // 0.85, not the very edge: the field's frame can include padding that is not the text field.
+        let trailing = CGVector(dx: 0.85, dy: 0.5)
+        // A field that already has the focus keeps its caret where it is: move it to the end too.
+        if field.isTappable { field.coordinate(withNormalizedOffset: trailing).tap() }
+        typeWhenFocused(field, String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + text + "\n", tapAt: trailing, file: file, line: line)
+        let holds = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
+        XCTAssertEqual(XCTWaiter().wait(for: [holds], timeout: 5), .completed,
+                       "\(field) holds \(String(describing: field.value)), not \(text)", file: file, line: line)
     }
 
     /// The label of a menu item: opens the menu, reads it, closes the menu.

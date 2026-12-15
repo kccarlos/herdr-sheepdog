@@ -41,7 +41,7 @@ extension FactorySettingsUITests {
         let codexSeg = app.descendants(matching: .any)["factoryModels.cli.0"].buttons["codex"].firstMatch
         XCTAssertGreaterThanOrEqual(codexSeg.frame.height, 43.5, "CLI choice control must meet 44pt minimum height")
         tapWhenTappable(codexSeg, "codex CLI")
-        typeWhenFocused(modelField0, String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10) + "gpt-6.2-sol\n")
+        replaceText(modelField0, with: "gpt-6.2-sol")
         tapWhenTappable(scrollToVisible(app, app.buttons["Change worker models"].firstMatch), "Change worker models (unsigned codex)")
 
         XCTAssertTrue(app.staticTexts["codex is not signed in"].waitForExistence(timeout: 10))
