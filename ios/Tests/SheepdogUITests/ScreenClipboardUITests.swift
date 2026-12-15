@@ -60,15 +60,27 @@ final class ScreenClipboardUITests: XCTestCase {
         // V3: Paste to Mac at the end. An Allow Paste question would hold the paste, so no outcome would come.
         endOfDocument()
         openSheet()
-        tapWhenTappable(reveal(app.buttons["screen.clipboard.paste"]), "Paste to Mac")
+        tapPasteToMac()
         XCTAssertTrue(waitForLog("screen clipboard outcome=", count: 2, timeout: 60), "an outcome for Paste to Mac")
         XCTAssertTrue(waitForLog("screen clipboard outcome=pasted", count: 1, timeout: 5), "pasted, not only on the Mac's clipboard")
         attach("pasted")
 
         commandThen { app.keyboards.keys["s"].tap() }
-        let lines = log.label.split(separator: "\n").filter { $0.contains("screen clipboard") }.joined(separator: "\n")
+        let lines = log.label.split(separator: "\n").filter { $0.contains("screen clipboard") || $0.contains("screen test") }.joined(separator: "\n")
         print("CLIP LOG BEGIN\n\(lines)\nCLIP LOG END")
         attach("saved")
+    }
+
+    /// The Paste to Mac row is one accessibility element (its label and the system Paste button), so its centre
+    /// can fall between the two: tap the button itself, at the row's trailing end or, at large text, under the label.
+    private func tapPasteToMac() {
+        let row = reveal(app.buttons["screen.clipboard.paste"])
+        XCTAssertTrue(row.waitForExistence(timeout: 10) && row.isHittable, "Paste to Mac never became tappable")
+        let label = app.staticTexts.matching(NSPredicate(format: "label == 'Paste to Mac'")).firstMatch.frame
+        let frame = row.frame
+        let point = label.maxX < frame.maxX - 40 ? CGPoint(x: frame.maxX - 30, y: frame.midY)
+            : CGPoint(x: frame.minX + 60, y: (label.maxY + frame.maxY) / 2)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
     }
 
     /// ⌘C through the sheet's "Copy on the Mac", then waits for the Mac to announce a newer clipboard.
@@ -137,13 +149,16 @@ final class ScreenClipboardUITests: XCTestCase {
 
     private func connect() {
         // This run's app, not one left over: the run script quits the app before the test and launches it with this nonce.
-        XCTAssertTrue(waitForLog("screen test: launched \(env["SHEEPDOG_SCREEN_TEST_NONCE"] ?? "")", count: 1, timeout: 180), "the run script launched the app")
+        // A query on an app that is not running fails at once, so wait for it to run before reading its log.
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 180), "the run script launched the app")
         if isPad {
-            // iPadOS restores the last run's screen window: close it and open a new one (not yet run on a device).
+            // iPadOS restores the last run's screen window: close it (the app then goes to the background,
+            // so bring it back without a relaunch, which would lose the script's environment) and open a new one.
             let leftover = app.buttons["screen.window.close"]
-            if leftover.waitForExistence(timeout: 5) { leftover.tap() }
+            if leftover.waitForExistence(timeout: 5) { leftover.tap(); app.activate() }
             tapWhenTappable(app.buttons["screen.test.openWindow"], "Open the screen window")
         }
+        XCTAssertTrue(waitForLog("screen test: launched \(env["SHEEPDOG_SCREEN_TEST_NONCE"] ?? "")", count: 1, timeout: 30), "this run's app, not a leftover")
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
         if allow.waitForExistence(timeout: 5) { allow.tap() }
         let connected = NSPredicate { [self] _, _ in badge.exists || handle.exists }
@@ -165,7 +180,7 @@ final class ScreenClipboardUITests: XCTestCase {
     }
 
     private func waitForLog(_ text: String, count: Int, timeout: Double) -> Bool {
-        let found = NSPredicate { [self] _, _ in log.label.components(separatedBy: text).count - 1 >= count }
+        let found = NSPredicate { [self] _, _ in log.exists && log.label.components(separatedBy: text).count - 1 >= count }
         return XCTWaiter().wait(for: [expectation(for: found, evaluatedWith: nil)], timeout: timeout) == .completed
     }
 
