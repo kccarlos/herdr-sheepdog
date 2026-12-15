@@ -66,7 +66,8 @@ The Sheepdog block in herdr-app's sidebar contains:
   this Mac; they are not the owner's proof a paired phone gives, and a
   question is still answered as above. The Factory tab is mouse only for now.
 - **The Software factory mod** is the same board in a tab of its own, as wide as
-  the window: add it from [herdr.dev](https://github.com/kccarlos/herdr-sheepdog/tree/main/gallery/factory),
+  the window: add it from the herdr.dev gallery (source:
+  [gallery/factory](https://github.com/kccarlos/herdr-sheepdog/tree/main/gallery/factory)),
   then open **Software factory** from the command palette. With it installed the
   panel's tab reads **Factory ↗** and opens that tab instead of drawing the board
   twice. Run `sheepdog setup` once after adding it: setup brings it to the
