@@ -1,6 +1,6 @@
 # Software factory for your coding agents
 
-Give it a goal and a GitHub repo. A coordinator agent plans the tasks, workers build them in parallel in their own worktrees, a reviewer and CI check every change, and it merges what passes. Watch the board and the task graph beside your agents, and answer only what is yours to decide. Needs the Sheepdog daemon, a repo with a pull-request CI workflow, and Claude Code, Codex or Antigravity.
+Give it a goal and a GitHub repo. A coordinator agent plans the tasks and a second model checks the plan. Workers build in parallel in their own worktrees, a different model reviews every change, CI tests it, and it merges what passes. When reviews keep failing, another model takes a second look. You answer only what is yours to decide. Needs the Sheepdog daemon, a repo with a pull-request CI workflow, and Claude Code, Codex or Antigravity.
 
 ![Software factory for your coding agents](preview.png)
 
