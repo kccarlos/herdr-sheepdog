@@ -25,7 +25,8 @@ final class ScreenIPadWindowUITests: XCTestCase {
         XCUIDevice.shared.orientation = start
         app.launchArguments += ["-sheepdogNoAnimations"]
         for key in keys { app.launchEnvironment[key] = environment[key] }
-        // A Mac locks its screen when a session ends: TEST_RUNNER_SHEEPDOG_SCREEN_TEST_UNLOCK=1 signs in through the session.
+        // A Mac locks its screen when a session ends: TEST_RUNNER_SHEEPDOG_SCREEN_TEST_UNLOCK (the time the run
+        // script found the Mac locked, at most 60 s old) signs in through the first session.
         app.launchEnvironment["SHEEPDOG_SCREEN_TEST_UNLOCK"] = environment["SHEEPDOG_SCREEN_TEST_UNLOCK"]
         app.launch()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]

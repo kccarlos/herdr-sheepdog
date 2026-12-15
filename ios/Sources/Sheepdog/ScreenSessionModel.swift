@@ -195,6 +195,17 @@ final class ScreenSessionModel {
         sizer?.onApplied = { [weak self] in self?.onDisplay?($0.request) }
         sizer?.onFailure = { [weak self] _, wanted in self?.displayNotApplied(wanted) }
         show(session.layout)
+        #if DEBUG
+        if testPassword == nil {
+            testPassword = ScreenTestUnlock.password(environment: ProcessInfo.processInfo.environment, now: Date(),
+                                                     firstSession: ScreenTestUnlock.sessionsStarted == 0)
+        }
+        ScreenTestUnlock.sessionsStarted += 1
+        if testPassword != nil {
+            ScreenSessionLog.write("screen test: sign-in armed")
+            tasks.append(Task { [weak self] in try? await Task.sleep(for: .seconds(2)); self?.unlockForTests() })
+        }
+        #endif
         // A second subscriber is fine: the stream replays the latest state.
         let cursor = session.cursor()
         tasks.append(Task { [weak self] in
@@ -312,18 +323,12 @@ final class ScreenSessionModel {
     }
 
     #if DEBUG
-    /// The opt-in real-Mac UI tests: a Mac locks its screen when a Screen
-    /// Sharing session ends, so each test session signs in at the lock screen,
-    /// once, through the session (the password never goes through XCUITest,
-    /// which logs what it types). Typed only when the Mac asks for it, at its
-    /// lock screen or its secure password field, never blind on a timer.
-    @ObservationIgnored var testPassword: String? = {
-        let environment = ProcessInfo.processInfo.environment
-        return environment["SHEEPDOG_SCREEN_TEST_UNLOCK"] == "1" ? environment["SHEEPDOG_SCREEN_TEST_PASSWORD"] : nil
-    }()
+    /// Real-Mac UI tests sign in at the lock screen through the session, never through XCUITest
+    /// (`ScreenTestUnlock`): once, when the Mac asks or 2 s after the first picture.
+    @ObservationIgnored var testPassword: String?
     @ObservationIgnored private var unlockedForTests = false
     private func unlockForTests() {
-        guard !unlockedForTests, let password = testPassword, !password.isEmpty else { return }
+        guard !unlockedForTests, ended == nil, !stopped, let password = testPassword, !password.isEmpty else { return }
         unlockedForTests = true
         session.input.send(.text(password))
         session.input.send(.key(KeyEvent(key: .returnOrEnter, phase: .down)))
@@ -480,3 +485,18 @@ final class MarkingSink: InputSink, @unchecked Sendable {
         count.withLock { $0 += 1 }
     }
 }
+
+#if DEBUG
+/// High Performance never reports the lock screen: the run script's lock check (its time, as
+/// SHEEPDOG_SCREEN_TEST_UNLOCK) arms the first session of a process, for 60 s.
+@MainActor enum ScreenTestUnlock {
+    static var sessionsStarted = 0
+
+    nonisolated static func password(environment: [String: String], now: Date, firstSession: Bool) -> String? {
+        guard firstSession, let checked = environment["SHEEPDOG_SCREEN_TEST_UNLOCK"].flatMap(Double.init),
+              let password = environment["SHEEPDOG_SCREEN_TEST_PASSWORD"], !password.isEmpty else { return nil }
+        let age = now.timeIntervalSince1970 - checked
+        return age >= -5 && age <= 60 ? password : nil   // -5: the device's clock may run a little behind
+    }
+}
+#endif
