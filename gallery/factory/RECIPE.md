@@ -1,8 +1,8 @@
-# Sheepdog software factory
+# Sheepdog: software factory
 
 Got a goal too big for one coding agent? Describe it once. A coordinator splits it into tasks and a second model checks the plan; agents build in parallel, a different model reviews every change, CI tests it, and it merges what passes. You only answer the questions that are yours to decide. Needs the Sheepdog daemon, a GitHub repo with CI, and Claude Code, Codex or Antigravity.
 
-![Sheepdog software factory](preview.png)
+![Sheepdog: software factory](preview.png)
 
 This is the board of [Sheepdog](https://github.com/kccarlos/herdr-sheepdog)'s software factory ([docs/factory.md](https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/factory.md)) as a mod of its own. It docks nowhere: open it from the command palette (**Software factory**) and it is a tab beside your agents' tabs, as wide as the window.
 
