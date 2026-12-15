@@ -129,6 +129,21 @@ final class VoiceEngineTests: XCTestCase {
         XCTAssertFalse(claim.held, "a voice that is gone no longer holds it")
     }
 
+    /// A voice made inside a SwiftUI update (the offline demo's @StateObject)
+    /// must not subscribe that update to the claim or to itself: the next
+    /// voice's report then invalidated it mid-update and AttributeGraph aborted
+    /// the app (iPad CI, run 49569556266).
+    func testReportingTheClaimSubscribesTheCallerToNothing() {
+        final class Fired: @unchecked Sendable { var value = false }
+        let claim = VoiceAudioClaim(), fired = Fired()
+        let made = withObservationTracking { engine(host: Host(), claim: claim) } onChange: { fired.value = true }
+        _ = engine(host: Host(), claim: claim)
+        XCTAssertFalse(fired.value, "another voice's report")
+        made.send(.connectTapped)
+        XCTAssertTrue(claim.held)
+        XCTAssertFalse(fired.value, "this voice's own report")
+    }
+
     func testMuteMirrorsTheCoreAndShowsTheHintOncePerInstall() {
         let host = Host()
         let engine = engine(host: host)

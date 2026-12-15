@@ -517,7 +517,8 @@ final class VoiceEngine {
         reportClaim()
     }
 
-    private func reportClaim() { claim.set(wantsConnection || audioRoute != nil, by: self) }
+    /// Untracked reads, as in `VoiceAudioClaim.set`: init runs inside the demo's @StateObject.
+    private func reportClaim() { claim.set(_wantsConnection || _audioRoute != nil, by: self) }
 
     // MARK: - The ticker
 
