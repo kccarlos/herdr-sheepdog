@@ -166,7 +166,7 @@ extension FactorySettingsUITests {
 
         let sizeField = scrollToVisible(app, app.textFields["task size limit"].firstMatch)
         XCTAssertTrue(sizeField.exists, "wide-range task_size_limit (50–2000) must expose an editable TextField")
-        typeWhenFocused(sizeField, String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "800\n")
+        replaceText(sizeField, with: "800")
         tapWhenTappable(scrollToVisible(app, app.buttons["Change task size limit"].firstMatch), "Change task size limit")
         XCTAssertTrue(stub.proposeBodies().contains { $0.project == "proj-1" && $0.body.contains("task_size_limit") && $0.body.contains("\"800\"") })
         tapWhenTappable(scrollToVisible(app, app.buttons["Keep current"].firstMatch), "Keep current on task_size_limit")
