@@ -238,8 +238,10 @@ store it, and shares no clipboard. It plays the Mac's sound only when you turn i
 in the session, straight from the Mac and encrypted, never while the voice is on
 and never in the background. When you leave the app, it covers
 the screen first, so the app switcher's picture never shows your Mac. Keys you
-type to the Mac go through your keyboard app; while the Mac is locked the app
-asks iOS for secure entry, which allows only Apple's own keyboard. To know whether to offer the
+type to the Mac go through your keyboard app. When the app can tell the Mac is
+locked it asks iOS for secure entry, which allows only Apple's own keyboard; in
+High Performance it usually can't tell, so type the Mac's password on Apple's
+own keyboard. To know whether to offer the
 feature, the app checks port 5900 of your own computer in the background (at
 most once a minute) and reads only the version the Mac announces; it sends
 nothing and keeps only the answer, on the phone. The Mac account's name and

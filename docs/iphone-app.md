@@ -627,12 +627,13 @@ next key only, again to lock it, again to release. **More** has shortcuts
 paste) and the fn key: fn with the arrows gives Home, End, Page Up and Page
 Down. A hardware keyboard types too.
 
-If the Mac's screen is locked, a notice says so: type its password with the
-keyboard (the Mac's lock screen has its password field ready). While the Mac is locked,
-the keyboard is secure entry: iOS offers only its own keyboard, with no
-dictation and no suggestions. At other times keys go through the keyboard you
+If the Mac's screen is locked, type its password with the keyboard (the Mac's
+lock screen has its password field ready). Keys go through the keyboard you
 use, and a third-party keyboard with Full Access can see them, so type passwords
-on the iPhone's own keyboard.
+on the iPhone's own keyboard. The app can't always tell that the Mac is locked
+(in High Performance it usually can't); when it can, a notice says so and the
+keyboard switches to secure entry: iOS offers only its own keyboard, with no
+dictation and no suggestions.
 
 When you leave the app, the session pauses (one still connecting, once it connects).
 Back within 60 seconds, it carries on. After that, or if the connection dropped
