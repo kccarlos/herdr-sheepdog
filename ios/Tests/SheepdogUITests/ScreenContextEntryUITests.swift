@@ -1,10 +1,12 @@
 import XCTest
 
 /// An agent page's ⋯ ▸ Show screen (phase 2): it runs Settings' own Show
-/// screen for the agent's Mac, and closing Settings lands on the agent page.
-/// Against a `StubDaemon` (no daemon checkout); `-sheepdogScreenMacFound`
-/// marks the loopback computer as a Mac seen with Screen Sharing, which a
-/// loopback address never gets from a probe.
+/// screen for the agent's Mac, and once that screen closes, Settings gives
+/// way to the agent page by itself. Against a `StubDaemon` (no daemon
+/// checkout); `-sheepdogScreenMacFound` marks the loopback computer as a Mac
+/// seen with Screen Sharing, which a loopback address never gets from a
+/// probe. Loopback also gives Connect no address to try, so it fails at once
+/// with no network: nothing reaches a real Mac.
 final class ScreenContextEntryUITests: XCTestCase {
     func testShowScreenFromTheAgentMenuReturnsToTheAgent() throws {
         continueAfterFailure = false
@@ -23,6 +25,9 @@ final class ScreenContextEntryUITests: XCTestCase {
         defer { if isPad { XCUIDevice.shared.orientation = .portrait } }
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogScreenMacFound", "-sheepdogComputers", "Work Mac=\(host)"]
+        // The debug build fills the sign-in page; nothing real.
+        app.launchEnvironment["SHEEPDOG_SCREEN_FLOW_ACCOUNT"] = "studio"
+        app.launchEnvironment["SHEEPDOG_SCREEN_FLOW_PASSWORD"] = "not-a-password"
         app.launch()
         if isPad {
             tapWhenTappable(app.descendants(matching: .any)["sidebar.agent.auth"].firstMatch, "the agent in the sidebar", timeout: 20)
@@ -36,16 +41,16 @@ final class ScreenContextEntryUITests: XCTestCase {
         // fixture is on loopback, so the first-time page names no host.
         let page = app.buttons.matching(NSPredicate(format: "label == 'Continue' OR identifier == 'screen.connect'")).firstMatch
         tapMenuItem(app, menu: "agentScreen.menu", item: "agentScreen.menu.showScreen", until: page)
-        XCTAssertTrue(page.exists, "Show screen opened the first-time or sign-in page")
+        let next = app.buttons["Continue"]
+        if next.exists { tapWhenTappable(next, "Continue") }
+        tapWhenTappable(app.buttons["screen.connect"], "Connect")
 
-        // Back to Settings' top, then Done: the agent page is in front again.
-        let bar = app.navigationBars.matching(NSPredicate(format: "identifier IN {'Show screen', 'Sign in'}")).firstMatch
-        tapWhenTappable(bar.buttons.element(boundBy: 0), "Back")
-        tapWhenTappable(app.buttons["settings.done"].firstMatch, "Done")
+        // The failure page (a cover on iPhone, its own window on iPad), then
+        // its Done: no tap on Settings' Done, the agent page is in front again.
+        tapWhenTappable(app.buttons["screen.page.done"], "the failure page's Done", timeout: 30)
         let menu = app.buttons["agentScreen.menu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 10))
-        let settingsGone = NSPredicate { _, _ in !app.buttons["settings.done"].exists && menu.isHittable }
-        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: settingsGone, evaluatedWith: nil)], timeout: 10), .completed,
+        let settingsGone = NSPredicate { _, _ in !app.buttons["settings.done"].exists && menu.exists && menu.isHittable }
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: settingsGone, evaluatedWith: nil)], timeout: 15), .completed,
                        "Settings gave way to the agent page")
     }
 
@@ -69,6 +74,13 @@ final class ScreenContextEntryUITests: XCTestCase {
         app.launchEnvironment["SHEEPDOG_SCREEN_FLOW_ACCOUNT"] = account
         app.launchEnvironment["SHEEPDOG_SCREEN_FLOW_PASSWORD"] = password
         app.launch()
+        // iPadOS can restore a screen window from an earlier run: close it and start again.
+        let leftover = app.buttons["screen.window.close"]
+        if isPad, leftover.waitForExistence(timeout: 5) {
+            leftover.tap()
+            app.terminate()
+            app.launch()
+        }
         // The device keeps no pairing: a relaunch with a reset unpairs, pass or fail.
         addTeardownBlock {
             let reset = XCUIApplication()
@@ -91,11 +103,16 @@ final class ScreenContextEntryUITests: XCTestCase {
         XCUIDevice.shared.system.open(link)
         if springboard.buttons["Open"].waitForExistence(timeout: 5) { springboard.buttons["Open"].tap() }
         tapWhenTappable(app.buttons["pairing.primary"], "Pair", timeout: 15)
+        // System prompts can cover the page: answer them while waiting for each state.
+        func wait(_ state: @escaping () -> Bool, _ what: String, timeout: TimeInterval = 30) {
+            let reached = NSPredicate { _, _ in allowSystemAlerts(); return state() }
+            XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: reached, evaluatedWith: nil)], timeout: timeout), .completed, what)
+        }
         let paired = app.descendants(matching: .any)["pairing.paired"]
-        for _ in 0..<30 where !paired.exists { allowSystemAlerts(); sleep(1) }
-        XCTAssertTrue(paired.waitForExistence(timeout: 5), "paired")
+        wait({ paired.exists }, "paired")
         app.buttons["pairing.primary"].tap()
-        for _ in 0..<4 { allowSystemAlerts(); sleep(1) }
+        let voiceMenu = app.buttons["voice.menu"]
+        wait({ voiceMenu.exists && voiceMenu.isHittable }, "the main page, with no prompt over it")
 
         // The Settings root finds the Mac's Screen Sharing (one computer). The
         // first probe can race the Local Network prompt: once more after its
@@ -129,6 +146,9 @@ final class ScreenContextEntryUITests: XCTestCase {
         attach("Show screen opened Settings' screen page")
         if next.exists { tapWhenTappable(next, "Continue") }
         XCTAssertTrue(connect.waitForExistence(timeout: 10))
+        // Remember is dimmed, with this note, only on a device with no passcode.
+        let noPasscode = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Set a passcode'")).firstMatch.exists
+        attachText("passcode", noPasscode ? "no passcode: Remember is off, nothing is saved" : "passcode set: Remember is on, the password is saved")
         tapWhenTappable(connect, "Connect")
         if springboard.buttons["Allow"].waitForExistence(timeout: 3) { springboard.buttons["Allow"].tap() }
         let badge = app.buttons["screen.badge"]
@@ -153,8 +173,17 @@ final class ScreenContextEntryUITests: XCTestCase {
                 attachText("second tap", "not tried: the agent pane is not in view next to the screen window (Full Screen Apps)")
             }
         }
-        if !app.buttons["screen.done"].exists { handle.tap() }
-        tapWhenTappable(app.buttons["screen.done"], "Done")
+        // The toolbar hides itself after a few seconds: show it and tap its Done
+        // at once, again if it hid first, until the screen closes.
+        let done = app.buttons["screen.done"]
+        let closed = NSPredicate { _, _ in !badge.exists && !handle.exists }
+        for _ in 0..<3 where badge.exists || handle.exists {
+            if !done.exists, handle.exists { handle.tap() }
+            guard done.waitForExistence(timeout: 2) else { continue }
+            let frame = done.frame
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+            _ = XCTWaiter().wait(for: [expectation(for: closed, evaluatedWith: nil)], timeout: 5)
+        }
         let back = NSPredicate { _, _ in !badge.exists && !app.buttons["settings.done"].exists && menu.exists && menu.isTappable }
         let landed = XCTWaiter().wait(for: [expectation(for: back, evaluatedWith: nil)], timeout: 20)
         attach("after Done")

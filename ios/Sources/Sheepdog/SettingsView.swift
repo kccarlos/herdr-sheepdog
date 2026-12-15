@@ -363,7 +363,7 @@ struct SettingsView: View {
     private func startRoutedScreen() {
         guard case let .screen(id) = model.navigation.settingsRoute else { return }
         model.navigation.settingsRoute = nil
-        guard !model.isDemo, model.isConfigured, model.settings.hasBeenConfigured else { return } // checked again below too
+        guard !model.isDemo, model.isConfigured, model.settings.hasBeenConfigured else { return }
         let computers = model.settings.computers
         path = Self.screenPath(id, computers: computers.ids, several: model.showsComputerLabels)
         guard let computer = computers.computer(id), ScreenEntry.showsRow(computer) else { return }

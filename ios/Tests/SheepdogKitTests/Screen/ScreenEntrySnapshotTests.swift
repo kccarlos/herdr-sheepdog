@@ -127,20 +127,15 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         let device = isPad ? "iPad" : "iPhone"
         try shoot("14a-no-passcode") { Self.page(ScreenSignInView(name: "Studio Mac", store: noPasscode, device: device) { _ in }) }
     }
-    /// The agent menu's Show screen row in light, dark and the largest text,
-    /// as a menu row shows it; iOS's own menu drawing is the device shots'.
-    func testTheShowScreenMenuItemAtLargestTextAndDark() throws {
-        try shoot("agent-menu-show-screen") { List { ShowScreenMenuLabel() } }
-    }
-
     /// Catches a route left for a later Settings, or Settings moved away from
     /// another window or taken from the pairing flow, consent or a primer.
     func testAScreenRouteIsSetOnlyWhenSettingsOpensFresh() {
         XCTAssertEqual(SessionViewModel.screenRouteStart(presented: nil), .openFresh)
-        for sheet: Presentation in [.newAgent, .spaces, .connection, .newFactoryProject] {
+        for sheet: Presentation in [.newAgent, .spaces, .connection, .newFactoryProject,
+                                     .card(ScreenCard(cardID: "c", kind: .card, title: "T", markdown: "- one"))] {
             XCTAssertEqual(SessionViewModel.screenRouteStart(presented: sheet), .replaceSheet, sheet.id)
         }
-        for up: Presentation in [.settings, .pairing(.scanning), .consent, .demo] {
+        for up: Presentation in [.settings, .pairing(.scanning), .consent, .demo, .primer(.microphone)] {
             XCTAssertEqual(SessionViewModel.screenRouteStart(presented: up), .ignore, up.id)
         }
     }

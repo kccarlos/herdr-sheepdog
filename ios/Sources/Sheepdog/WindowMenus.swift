@@ -94,7 +94,7 @@ struct AgentWindowMenu: View, Equatable {
                 .accessibilityIdentifier("agentScreen.menu.shell")
         }
         if showScreen {
-            Button { perform(.showScreen) } label: { ShowScreenMenuLabel() }
+            Button { perform(.showScreen) } label: { Label("Show screen", systemImage: "display") }
                 .accessibilityIdentifier("agentScreen.menu.showScreen")
         }
         Button { perform(.resetTextSize) } label: { Label("Reset text size", systemImage: "textformat.size") }
@@ -115,11 +115,6 @@ struct AgentWindowMenu: View, Equatable {
             }
         }
     }
-}
-
-/// The agent menu's Show screen row, also drawn by its snapshot test.
-struct ShowScreenMenuLabel: View {
-    var body: some View { Label("Show screen", systemImage: "display") }
 }
 
 /// The shell window's ⋯ menu, from plain values for the same reason as
