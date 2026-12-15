@@ -93,7 +93,6 @@ final class ScreenSessionModel {
     private(set) var displaysAsleep = false
     private(set) var ended: DisconnectReason?
     private(set) var inputMode: ScreenInputMode
-    /// Mac sound: off at each connect, held off by a voice.
     private(set) var soundOn = false
     private(set) var voiceHeld = true
     @ObservationIgnored private let sound: ScreenSound
@@ -186,7 +185,6 @@ final class ScreenSessionModel {
         placeRing()
     }
 
-    /// High Performance has a sound stream; the tunnel has none.
     var soundAvailable: Bool { sound.available }
 
     func setSound(_ on: Bool) { soundOn = on; updateSound() }
