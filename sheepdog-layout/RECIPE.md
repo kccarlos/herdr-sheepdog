@@ -1,8 +1,8 @@
-# Sheepdog
+# Sheepdog: voice & software factory
 
 Manage your coding agents by voice. Hear when an agent finishes or needs you, and answer out loud instead of switching terminals, from your Mac or your iPhone. Works with Claude Code, Codex and other agents in herdr. When a goal is too big for one agent, Sheepdog's software factory can plan, build, review and merge it for you. Needs the Sheepdog daemon; talking needs Sheepdog.app or the iPhone app.
 
-![Sheepdog](preview.png)
+![Sheepdog: voice & software factory](preview.png)
 
 `sheepdog setup` builds this layout on your computer from herdr-app's own window, so it keeps herdr-app's current look; the file here is that layout built from herdr-app 0.1.10's main window, for adding it by hand.
 
