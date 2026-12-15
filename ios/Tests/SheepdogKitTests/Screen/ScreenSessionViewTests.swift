@@ -103,7 +103,9 @@ final class ScreenSessionViewTests: XCTestCase {
         XCTAssertFalse(chrome.detailsShown, "a touch brings the toolbar back, not the card")
     }
 
-    func testWithVoiceOverTheDetailsCardStaysUntilTheBadgeClosesIt() async {
+    /// Must-fix 1 (review): the badge menu's Show/Hide session details is
+    /// the way to close the card while VoiceOver runs.
+    func testWithVoiceOverTheDetailsCardStaysUntilTheMenuClosesIt() async {
         let gate = Gate()
         let chrome = ScreenChrome(sleep: { await gate.sleep($0) })
         chrome.voiceOverRunning = true
@@ -111,9 +113,65 @@ final class ScreenSessionViewTests: XCTestCase {
         XCTAssertTrue(chrome.detailsShown)
         XCTAssertFalse(chrome.isTimerRunning, "nothing fades while VoiceOver runs")
         chrome.toggleDetails()
-        XCTAssertFalse(chrome.detailsShown, "the badge closes the card")
+        XCTAssertFalse(chrome.detailsShown, "Hide session details closes the card")
         XCTAssertTrue(chrome.toolbarShown)
         XCTAssertEqual(gate.asked, [])
+    }
+
+    func testTheHintGetsTheFullFourSecondsFromWhenItAppearsAndGoesWithTheToolbar() async {
+        let gate = Gate()
+        let chrome = ScreenChrome(sleep: { await gate.sleep($0) })
+        chrome.touched()
+        await untilSleeping(gate)
+        chrome.showHint()   // late in the toolbar's 4 s
+        XCTAssertTrue(chrome.hintShown)
+        await untilSleeping(gate, 2)
+        gate.releaseFirst()
+        for _ in 0..<100 { await Task.yield() }
+        XCTAssertTrue(chrome.hintShown, "the toolbar's older wait must not take the hint")
+        gate.release()
+        await chrome.settle()
+        XCTAssertFalse(chrome.hintShown)
+        XCTAssertFalse(chrome.toolbarShown, "the hint goes with the toolbar")
+    }
+
+    /// Decision 4 and review r2 should-fix 4: with VoiceOver the hint is
+    /// only announced, and a card shown just before VoiceOver started goes,
+    /// since nothing would close it.
+    func testWithVoiceOverNoHintCardIsLeftOpen() {
+        let chrome = ScreenChrome(sleep: { _ in })
+        chrome.showHint()
+        XCTAssertTrue(chrome.hintShown)
+        chrome.voiceOverRunning = true
+        XCTAssertFalse(chrome.hintShown)
+        chrome.showHint()
+        XCTAssertFalse(chrome.hintShown)
+    }
+
+    /// Review r2 should-fix 3: the open badge menu holds the toolbar (its
+    /// anchor) past the 4 s. A choice starts the 4 s again; a menu closed by
+    /// a tap outside it says nothing (seen on a device), so the hold ends by itself.
+    func testAnOpenMenuHoldsTheToolbarPastTheFourSecondsAndThenLetsItGo() async {
+        let gate = Gate()
+        let chrome = ScreenChrome(sleep: { await gate.sleep($0) })
+        chrome.touched()
+        await untilSleeping(gate)
+        chrome.hold()
+        await untilSleeping(gate, 2)
+        XCTAssertEqual(gate.asked, [.seconds(4), ScreenChrome.menuHold])
+        gate.releaseFirst()   // the 4 s that ran when the menu opened
+        for _ in 0..<100 { await Task.yield() }
+        XCTAssertTrue(chrome.toolbarShown, "the menu is open")
+        gate.release()
+        await chrome.settle()
+        XCTAssertFalse(chrome.toolbarShown, "closed by a tap outside: the hold ends")
+        chrome.hold()
+        await untilSleeping(gate)
+        chrome.touched()   // a choice
+        await untilSleeping(gate, 2)
+        XCTAssertEqual(gate.asked.last, .seconds(4))
+        gate.release()
+        await chrome.settle()
     }
 
     // MARK: Session model
@@ -184,7 +242,22 @@ final class ScreenSessionViewTests: XCTestCase {
         }
         func send(_ event: RemoteDesktopCore.SessionEvent) { continuations.forEach { $0.yield(event) } }
         func frames(for display: DisplayID) -> FrameMailbox { mailbox }
-        func cursor() -> AsyncStream<CursorState> { AsyncStream { _ in } }
+        private var cursors: [AsyncStream<CursorState>.Continuation] = []
+        private var cursorState: CursorState?
+        func cursor() -> AsyncStream<CursorState> {
+            AsyncStream { continuation in
+                if let cursorState { continuation.yield(cursorState) }   // latest-wins, replayed
+                cursors.append(continuation)
+            }
+        }
+        /// The Mac's own mouse moved the pointer (desktop pixels).
+        func moveCursor(_ position: PixelPoint) {
+            var state = cursorState ?? CursorState()
+            state.position = position
+            state.remoteMoves += 1
+            cursorState = state
+            cursors.forEach { $0.yield(state) }
+        }
         var input: any InputSink { sink }
         /// Slow, so a resume asked right after must wait for it.
         func suspend() async {
@@ -213,6 +286,80 @@ final class ScreenSessionViewTests: XCTestCase {
         return ScreenSessionModel(session: session, connectedWith: request, deviceScale: 3) { configuration in
             ScreenSizerDriver(configuration: configuration, deviceScale: 3, now: { clock.time }, sleep: { clock.time += $0 })
         }
+    }
+
+    private func suiteDefaults() throws -> (UserDefaults, () -> Void) {
+        let suite = "ScreenSessionViewTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        return (defaults, { defaults.removePersistentDomain(forName: suite) })
+    }
+
+    /// Decision 3: a session starts in the mode last used on that Mac, and a
+    /// switch is kept for it; the debug hook's session (no id) keeps nothing.
+    func testTheInputModeIsReadAtTheStartAndKeptPerMac() async throws {
+        let (defaults, clean) = try suiteDefaults()
+        defer { clean() }
+        let record = ScreenInputModeRecord(defaults: defaults)
+        record.set(.trackpad, for: "studio")
+        let (session, request) = try connect()
+        let model = ScreenSessionModel(session: session, connectedWith: request, deviceScale: 3, computerID: "studio", defaults: defaults)
+        XCTAssertEqual(model.inputMode, .trackpad)
+        XCTAssertEqual(model.touch.mode, .trackpad)
+        model.setInputMode(.touch)
+        XCTAssertEqual(model.touch.mode, .touch)
+        XCTAssertEqual(record.mode(for: "studio"), .touch)
+        let debug = ScreenSessionModel(session: session, connectedWith: request, deviceScale: 3, computerID: nil, defaults: defaults)
+        debug.setInputMode(.trackpad)
+        XCTAssertEqual(debug.touch.mode, .trackpad)
+        XCTAssertTrue(defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("screen.inputMode.") }.isEmpty)
+        await model.stop()
+        await debug.stop()
+    }
+
+    /// Decisions 5 and 6: the ring marks the pointer in Trackpad only, follows
+    /// the pointer and the viewport, and the Mac's own pointer moves place it.
+    func testTheRingMarksThePointerInTrackpadOnlyAndFollowsTheMacsPointer() async throws {
+        let (session, request) = try connect()
+        let model = model(session, request, Recorder())
+        model.start()
+        model.layout(container: portrait, safeAreaInsets: portraitInsets, keyboardHeight: 0)
+        XCTAssertTrue(model.ring.isHidden, "Touch: the finger is the pointer")
+        session.moveCursor(PixelPoint(x: 390, y: 763))
+        for _ in 0..<300 where model.touch.context.pointer != PixelPoint(x: 390, y: 763) { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.touch.context.pointer, PixelPoint(x: 390, y: 763), "the Mac's own mouse moved the pointer")
+        // Zoomed in Touch, then Trackpad: the ring is on the pointer.
+        model.touch.handle([TouchSample(id: 0, phase: .began, location: ViewPoint(x: 150, y: 400), timestamp: 1),
+                            TouchSample(id: 1, phase: .began, location: ViewPoint(x: 250, y: 400), timestamp: 1)])
+        model.touch.handle([TouchSample(id: 0, phase: .moved, location: ViewPoint(x: 100, y: 400), timestamp: 1.05),
+                            TouchSample(id: 1, phase: .moved, location: ViewPoint(x: 300, y: 400), timestamp: 1.05)])
+        model.touch.handle([TouchSample(id: 0, phase: .ended, location: ViewPoint(x: 100, y: 400), timestamp: 1.1),
+                            TouchSample(id: 1, phase: .ended, location: ViewPoint(x: 300, y: 400), timestamp: 1.1)])
+        model.setInputMode(.trackpad)
+        XCTAssertFalse(model.ring.isHidden)
+        func spot() -> CGPoint {
+            let point = model.viewport.viewPoint(for: model.touch.context.pointer)
+            return CGPoint(x: point.x, y: point.y)
+        }
+        XCTAssertEqual(model.ring.position, spot())
+        let zoomed = model.ring.position
+        model.touch.fit()
+        XCTAssertNotEqual(model.ring.position, zoomed)
+        XCTAssertEqual(model.ring.position, spot(), "the ring follows the viewport")
+        model.setInputMode(.touch)
+        XCTAssertTrue(model.ring.isHidden)
+        await model.stop()
+    }
+
+    /// Review must-fix 3: with the keyboard up the Mac key bar covers the
+    /// picture too, so the pointer is kept above it, not under it.
+    func testWithTheKeyboardUpTheKeyBarIsPartOfTheObstruction() async throws {
+        let (session, request) = try connect()
+        let model = model(session, request, Recorder())
+        model.layout(container: portrait, safeAreaInsets: portraitInsets, keyboardHeight: 291, keyBarHeight: 45)
+        XCTAssertEqual(model.viewport.obstructionInsets.bottom, 336)
+        model.layout(container: portrait, safeAreaInsets: portraitInsets, keyboardHeight: 0, keyBarHeight: 45)
+        XCTAssertEqual(model.viewport.obstructionInsets.bottom, 0, "the bar's last height does not count once the keyboard is down")
+        await model.stop()
     }
 
     func testTheConnectTimeDisplayIsNotAskedForAgain() async throws {
@@ -396,6 +543,51 @@ final class ScreenSessionViewTests: XCTestCase {
         for _ in 0..<300 where model.screenLocked { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(model.screenLocked)
         await model.stop()
+    }
+
+    /// The real-Mac UI tests' sign-in: typed once, at once when the Mac asks
+    /// for its password, else 2 s after the first picture (in High
+    /// Performance the Mac never asks); a later notice types nothing more.
+    func testTheTestSignInTypesOnceWhenTheMacAsksOrAfterTheFirstPicture() async throws {
+        let recorder = Recorder()
+        func typed(_ session: FakeSession) -> [String] { session.sink.events.compactMap { if case .text(let text) = $0 { text } else { nil } } }
+        let (asking, request) = try connect(recorder)
+        let first = model(asking, request, recorder)
+        first.testPassword = "not-a-real-password"
+        first.start()
+        asking.send(.notice(.remoteSecureInput(true)))
+        for _ in 0..<100 where typed(asking).isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(typed(asking), ["not-a-real-password"], "at once when the Mac asks")
+        await first.stop()
+
+        let (silent, _) = try connect(recorder)
+        let second = model(silent, request, recorder)
+        second.testPassword = "not-a-real-password"
+        second.start()
+        for _ in 0..<500 where typed(silent).isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(typed(silent), ["not-a-real-password"], "after the first picture when the Mac never asks")
+        silent.send(.notice(.remoteSecureInput(true)))
+        silent.send(.notice(.remoteScreenLocked(true)))
+        for _ in 0..<300 where !second.screenLocked { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(typed(silent), ["not-a-real-password"], "once")
+        await second.stop()
+    }
+
+    /// The run script's lock check is a one-time token: the password goes only
+    /// to the first session of a process, within 60 s of the check.
+    func testTheTestSignInTokenIsFreshAndForTheFirstSessionOnly() {
+        let checked = 1_800_000_000.0
+        func password(_ token: String?, after seconds: Double, firstSession: Bool = true) -> String? {
+            var environment = ["SHEEPDOG_SCREEN_TEST_PASSWORD": "not-a-real-password"]
+            environment["SHEEPDOG_SCREEN_TEST_UNLOCK"] = token
+            return ScreenTestUnlock.password(environment: environment, now: Date(timeIntervalSince1970: checked + seconds),
+                                             firstSession: firstSession)
+        }
+        XCTAssertEqual(password(String(Int(checked)), after: 30), "not-a-real-password", "a fresh check")
+        XCTAssertNil(password(String(Int(checked)), after: 61), "a stale check types nothing")
+        XCTAssertNil(password(String(Int(checked)), after: 30, firstSession: false), "a second session types nothing")
+        XCTAssertNil(password(nil, after: 0), "no token types nothing")
+        XCTAssertNil(password("1", after: 0), "the old flag is no token")
     }
 
     func testKeysReachTheMacAndMarkTheTouchToFrameInterval() async throws {
@@ -588,6 +780,23 @@ final class ScreenSessionViewTests: XCTestCase {
     }
 
     // MARK: The Show screen request
+
+    func testRemovingAComputerForgetsItsInputMode() async throws {
+        let (defaults, clean) = try suiteDefaults()
+        let cacheDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { clean(); try? FileManager.default.removeItem(at: cacheDir) }
+        let store = ComputerStore(defaults: defaults, secrets: InMemorySecretStore())
+        let model = SessionViewModel(settings: SettingsStore(defaults: defaults, computers: store), cache: ConversationCache(directory: cacheDir))
+        defer { model.fleet.set([]) }
+        model.screenCredentials = MemoryScreenCredentialStore()
+        // A closed port: the best-effort unpair fails at once.
+        store.save(PairedComputer(daemonID: "d1", name: "Studio", addresses: ["127.0.0.1:1"], pin: "pin",
+                                  deviceID: "dev", pairedAt: Date(timeIntervalSince1970: 0)), address: "127.0.0.1:1")
+        let record = ScreenInputModeRecord(defaults: defaults)
+        record.set(.trackpad, for: "d1")
+        await model.removeComputer("d1")
+        XCTAssertEqual(record.mode(for: "d1"), .touch, "paired again, it starts in Touch")
+    }
 
     func testTheScreenRequestIsTakenAndClearedAtOnce() throws {
         let suite = "ScreenSessionViewTests.\(UUID().uuidString)"

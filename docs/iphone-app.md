@@ -571,31 +571,42 @@ does not yet ask to share their screen.
 
 ### In a session
 
-The picture fills the screen. A toolbar over it has **Done**, a **High
-Performance** badge (tap it for the codec and size), a keyboard button and
-**More**. It hides after 4 seconds; tap the thin handle or swipe down to bring it
-back. With VoiceOver on, it stays.
+The picture fills the screen. A toolbar over it has **Done**, a badge that names
+the input (**Touch** or **Trackpad**), a keyboard button and **More**. It hides
+after 4 seconds; tap the thin handle or swipe down to bring it back. With
+VoiceOver on, it stays.
+
+Tap the badge to switch between **Touch** and **Trackpad**, or to show or hide
+the session details (High Performance, the codec, the size and the encryption;
+they also show for a few seconds when a session starts). Each Mac starts in
+Touch; the app remembers the mode you last used with each Mac, on this device
+only, and forgets it when you remove the computer. After a switch, a short note
+says what the gestures do (VoiceOver reads it instead).
 
 The Mac's screen is resized to the shape of your phone, so text is readable
 without zooming. Rotating the phone or changing the window size asks the Mac for
 a new size once, after the window has stopped moving. The keyboard never resizes
 the screen: the picture moves up so the text cursor stays visible.
 
-| Gesture | What it does on the Mac |
-|---|---|
-| Tap | Click |
-| Double tap | Double click |
-| Touch and hold, lift | Right-click |
-| Two-finger tap | Right-click |
-| Touch and hold, then move | Drag |
-| Two fingers, move | Scroll, with momentum |
-| One finger, move | Pan when zoomed in, otherwise move the pointer |
-| Pinch | Zoom the view on the phone; the Mac does not see it |
-| Two-finger double tap | Back to fit (see below) |
+| Gesture | Touch | Trackpad |
+|---|---|---|
+| Tap | Click where your finger is | Click at the pointer |
+| Double tap | Double click | Double click |
+| Touch and hold, lift | Right-click | Right-click at the pointer |
+| Two-finger tap | Right-click | Right-click at the pointer |
+| Touch and hold, then move | Drag | Drag |
+| Tap, then touch again at once and move | Moves the pointer, no drag | Drag (the tap has already clicked) |
+| Two fingers, move | Scroll, with momentum | Scroll at the pointer, with momentum |
+| One finger, move | Pan when zoomed in, otherwise move the pointer to your finger | Move the pointer by how far your finger goes, further when you move fast; when zoomed in, the view follows the pointer |
+| Pinch | Zoom the view around your fingers; the Mac does not see it | Zoom the view around the pointer; the Mac does not see it |
+| Two-finger double tap | Back to fit (see below) | Back to fit |
 
-Taps land where your finger is, as on a touch screen. While zoomed in, a
-two-finger double tap goes back to fit, but the first tap has already
-right-clicked on the Mac; press Esc or click to close the menu.
+In Touch mode taps land where your finger is, as on a touch screen. In Trackpad
+mode the screen is a trackpad: a white ring marks the pointer, also while the
+Mac hides its cursor (when you type, for example), and with the keyboard up the
+pointer stays above the Mac keys. While zoomed in, a two-finger double tap goes
+back to fit, but the first tap has already right-clicked on the Mac; press Esc
+or click to close the menu.
 
 A row of Mac keys sits above the iPhone keyboard: Esc, Tab, the arrows, and
 Control, Option, Shift and Command. A modifier key latches: tap once for the
@@ -604,8 +615,8 @@ next key only, again to lock it, again to release. **More** has shortcuts
 paste) and the fn key: fn with the arrows gives Home, End, Page Up and Page
 Down. A hardware keyboard types too.
 
-If the Mac's screen is locked, a notice says so: tap the password field on the
-Mac's screen and type its password with the keyboard. While the Mac is locked,
+If the Mac's screen is locked, a notice says so: type its password with the
+keyboard (the Mac's lock screen has its password field ready). While the Mac is locked,
 the keyboard is secure entry: iOS offers only its own keyboard, with no
 dictation and no suggestions. At other times keys go through the keyboard you
 use, and a third-party keyboard with Full Access can see them, so type passwords

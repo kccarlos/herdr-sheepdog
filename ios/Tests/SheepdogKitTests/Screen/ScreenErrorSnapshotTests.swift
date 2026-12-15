@@ -108,6 +108,9 @@ final class ScreenErrorSnapshotTests: XCTestCase {
         func disconnect() async {}
     }
 
+    /// Boards 15 and 17: the badge names the input in both modes, the toolbar
+    /// in one row at 390 pt and in two at the accessibility size, and the
+    /// Trackpad hint card under it.
     func testBoard8cReconnectingAndBoard14cBackAfterAMinute() throws {
         let session = ScreenSessionModel(session: StillSession(), connectedWith: nil, deviceScale: 2)
         try shoot("reconnecting") { ScreenSessionView(model: session, macName: "Studio Mac", reconnecting: true) {} }

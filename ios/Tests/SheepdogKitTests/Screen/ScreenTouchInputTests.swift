@@ -190,18 +190,22 @@ final class ScreenTouchInputTests: XCTestCase {
     }
 
     func testTwoFingerDoubleTapWhenZoomedGoesBackToFit() {
-        let input = make()
-        two(input, .began, (150, 150), (250, 150), 0)
-        two(input, .moved, (100, 150), (300, 150), 0.05)
-        two(input, .ended, (100, 150), (300, 150), 0.1)
-        two(input, .began, (100, 50), (200, 50), 1)
-        two(input, .ended, (100, 50), (200, 50), 1.1)
-        let afterFirst = sink.events.count
-        two(input, .began, (100, 50), (200, 50), 1.2)
-        two(input, .ended, (100, 50), (200, 50), 1.3)
-        XCTAssertEqual(input.context.viewport.mode, .fit)
-        XCTAssertEqual(viewports.last?.mode, .fit)
-        XCTAssertEqual(sink.events.count, afterFirst, "the second tap is the zoom gesture, not a second right-click")
+        for mode in [ScreenInputMode.touch, .trackpad] {
+            let input = make()
+            input.setMode(mode)
+            two(input, .began, (150, 150), (250, 150), 0)
+            two(input, .moved, (100, 150), (300, 150), 0.05)
+            two(input, .ended, (100, 150), (300, 150), 0.1)
+            XCTAssertNotEqual(input.context.viewport.mode, .fit, "\(mode)")
+            two(input, .began, (100, 50), (200, 50), 1)
+            two(input, .ended, (100, 50), (200, 50), 1.1)
+            let afterFirst = sink.events.count
+            two(input, .began, (100, 50), (200, 50), 1.2)
+            two(input, .ended, (100, 50), (200, 50), 1.3)
+            XCTAssertEqual(input.context.viewport.mode, .fit, "\(mode)")
+            XCTAssertEqual(viewports.last?.mode, .fit, "\(mode)")
+            XCTAssertEqual(sink.events.count, afterFirst, "\(mode): the second tap is the zoom gesture, not a second right-click")
+        }
     }
 
     func testTwoFingerTapsWhenFittedStayRightClicks() {
@@ -358,5 +362,228 @@ final class ScreenTouchInputTests: XCTestCase {
         two(input, .ended, (100, 50), (200, 50), 2.1)
         XCTAssertEqual(sink.pointers.filter { $0.buttons == .secondary }.count, 2)
         XCTAssertEqual(input.context.viewport.mode, .free, "too slow for a double tap: no fit")
+    }
+
+    // MARK: trackpad mode (design-trackpad.md)
+
+    /// One finger, 25 pt to the right at no more than 100 pt/s (gain 1), in
+    /// steps past the 4 pt slop: 50 remote pixels at the fitted scale of 0.5.
+    private func stroke(_ input: ScreenTouchInput, from x: Double, _ y: Double, at t: Double) {
+        for (i, dx) in [0.0, 5, 15, 25].enumerated() {
+            clock.time = t + Double(i) * 0.1
+            input.handle([at(0, i == 0 ? .began : .moved, x + dx, y, clock.time)])
+        }
+        clock.time = t + 0.4
+        input.handle([at(0, .ended, x + 25, y, clock.time)])
+    }
+
+    private func tap(_ input: ScreenTouchInput, _ x: Double, _ y: Double, at t: Double) {
+        clock.time = t
+        input.handle([at(0, .began, x, y, t)])
+        clock.time = t + 0.05
+        input.handle([at(0, .ended, x, y, t + 0.05)])
+    }
+
+    func testTrackpadMovesThePointerByTheFingersTravelAndClicksAtThePointer() {
+        let input = make()
+        input.placePointer(PixelPoint(x: 400, y: 300))
+        input.setMode(.trackpad)
+        stroke(input, from: 100, 50, at: 1)
+        XCTAssertEqual(input.context.pointer, PixelPoint(x: 450, y: 300), "moved by the travel, not to the finger")
+        stroke(input, from: 300, 200, at: 2)
+        XCTAssertEqual(input.context.pointer, PixelPoint(x: 500, y: 300), "the same stroke elsewhere moves it the same")
+        tap(input, 50, 250, at: 3)
+        XCTAssertEqual(sink.pointers.suffix(3), [pointer(500, 300), pointer(500, 300, .primary), pointer(500, 300)], "a tap clicks at the pointer")
+        input.setMode(.touch)
+        tap(input, 50, 250, at: 4)
+        XCTAssertEqual(sink.pointers.suffix(3), [pointer(100, 500), pointer(100, 500, .primary), pointer(100, 500)], "back in Touch a tap clicks under the finger")
+    }
+
+    func testSwitchingModeReleasesAHeldDrag() async {
+        let input = make()
+        input.handle([at(0, .began, 100, 50, 0)])
+        await input.settle()
+        input.handle([at(0, .moved, 150, 50, 0.5)])
+        XCTAssertEqual(sink.pointers.last?.buttons, .primary)
+        input.setMode(.trackpad)
+        XCTAssertEqual(sink.pointers.last?.buttons, [], "the Mac never keeps a button held across a switch")
+        XCTAssertEqual(input.mode, .trackpad)
+    }
+
+    /// A switch drops the old interpreter's timer, and with it the deadline
+    /// it waited for: a stale deadline would keep the next interpreter's timer
+    /// from starting, so a long press after the switch would never fire.
+    func testALongPressStillFiresAfterASwitchAndTheOldOneDoesNot() async {
+        let input = make()
+        input.handle([at(0, .began, 100, 50, 0)])
+        input.setMode(.trackpad)
+        input.setMode(.touch)
+        clock.time = 1
+        input.handle([at(1, .began, 100, 50, 1)])
+        await input.settle()
+        XCTAssertEqual(feedback.filter { $0 == .longPress }.count, 1, "the new long press, not the old one")
+        XCTAssertGreaterThanOrEqual(clock.time, 1.4, "it fired at its own deadline")
+    }
+
+    func testATwoFingerTapBeforeASwitchDoesNotPairWithOneAfterIt() {
+        let input = make()
+        zoomIn(input)
+        two(input, .began, (100, 50), (200, 50), 1)
+        two(input, .ended, (100, 50), (200, 50), 1.1)
+        input.setMode(.trackpad)
+        two(input, .began, (100, 50), (200, 50), 1.2)
+        two(input, .ended, (100, 50), (200, 50), 1.3)
+        XCTAssertEqual(input.context.viewport.mode, .free, "no fit from taps on either side of the switch")
+    }
+
+    /// Review r2 must-fix: the Mac reports this viewer's own moves too, a
+    /// round trip late, and the session core counts any report that is not
+    /// its latest move as a remote move. Taking one mid-stroke pulled the
+    /// pointer back; it is taken only with no gesture running and nothing
+    /// sent for 0.3 s.
+    func testTheMacsPointerIsTakenOnlyWhenNoGestureOrRecentMoveIsInFlight() {
+        let input = make()
+        input.placePointer(PixelPoint(x: 100, y: 100))
+        XCTAssertEqual(input.context.pointer, PixelPoint(x: 100, y: 100))
+        XCTAssertEqual(pointerMoves, [PixelPoint(x: 100, y: 100)], "the drawn cursor and the ring go there")
+        XCTAssertTrue(sink.events.isEmpty, "the Mac's pointer is already there: nothing is sent")
+        input.setMode(.trackpad)
+        for (i, x) in [100.0, 105, 115].enumerated() {
+            clock.time = 1 + Double(i) * 0.1
+            input.handle([at(0, i == 0 ? .began : .moved, x, 50, clock.time)])
+        }
+        let moved = input.context.pointer
+        XCTAssertEqual(moved, PixelPoint(x: 130, y: 100))
+        let (events, moves) = (sink.events.count, pointerMoves.count)
+        input.placePointer(PixelPoint(x: 110, y: 100))
+        XCTAssertEqual(input.context.pointer, moved, "mid-stroke: an old report of our own move is not taken")
+        clock.time = 1.3
+        input.handle([at(0, .ended, 115, 50, clock.time)])
+        clock.time = 1.45
+        input.placePointer(PixelPoint(x: 120, y: 100))
+        XCTAssertEqual(input.context.pointer, moved, "0.25 s after our last move: still ignored")
+        XCTAssertEqual(pointerMoves.count, moves, "the ring and the drawn cursor never jump back")
+        clock.time = 1.6
+        input.placePointer(PixelPoint(x: 600, y: 400))
+        XCTAssertEqual(input.context.pointer, PixelPoint(x: 600, y: 400), "quiet: someone moved the Mac's own mouse")
+        XCTAssertEqual(pointerMoves.last, PixelPoint(x: 600, y: 400))
+        XCTAssertEqual(sink.events.count, events)
+    }
+
+    /// A Trackpad stroke from the middle (400, 300): it sends 410 and 430.
+    private func strokeFromTheMiddle(_ input: ScreenTouchInput, during: () -> Void = {}) {
+        input.setMode(.trackpad)
+        for (i, x) in [100.0, 105, 115].enumerated() {
+            clock.time = 1 + Double(i) * 0.1
+            input.handle([at(0, i == 0 ? .began : .moved, x, 50, clock.time)])
+        }
+        during()
+        clock.time = 1.3
+        input.handle([at(0, .ended, 115, 50, clock.time)])
+    }
+
+    /// Review S3: someone moved the Mac's own mouse while our finger was down.
+    /// It waits for quiet input and is then taken, not dropped for good.
+    func testAMacSideMoveDuringAStrokeIsTakenOnceInputIsQuiet() async {
+        let input = make()
+        strokeFromTheMiddle(input) {
+            XCTAssertFalse(input.placePointer(PixelPoint(x: 700, y: 500)), "not mid-stroke")
+        }
+        let events = sink.events.count
+        XCTAssertEqual(input.context.pointer, PixelPoint(x: 430, y: 300))
+        await input.settle()
+        XCTAssertEqual(input.context.pointer, PixelPoint(x: 700, y: 500))
+        XCTAssertEqual(pointerMoves.last, PixelPoint(x: 700, y: 500), "the ring and the drawn cursor go there")
+        XCTAssertGreaterThanOrEqual(clock.time, 1.5, "not before quietTime after our last move")
+        XCTAssertEqual(sink.events.count, events, "the Mac's pointer is already there")
+    }
+
+    /// Review r2: our own moves reported late are never taken, even once quiet;
+    /// and a Mac-side move we have since moved away from is dropped.
+    func testOurOwnLateMovesAndAMoveWeOverrodeAreNotTakenLater() async {
+        let input = make()
+        strokeFromTheMiddle(input) {
+            XCTAssertFalse(input.placePointer(PixelPoint(x: 410, y: 300)))
+        }
+        await input.settle()
+        XCTAssertEqual(input.context.pointer, PixelPoint(x: 430, y: 300), "410 was ours")
+        clock.time = 2
+        input.handle([at(0, .began, 100, 50, 2)])
+        XCTAssertFalse(input.placePointer(PixelPoint(x: 700, y: 500)))
+        input.handle([at(0, .moved, 105, 50, 2.1)])
+        input.handle([at(0, .ended, 105, 50, 2.2)])
+        await input.settle()
+        XCTAssertEqual(input.context.pointer, PixelPoint(x: 440, y: 300), "our move put the Mac's pointer back on ours")
+    }
+
+    /// The first Mac position can be where the pointer already is (the top
+    /// left); the ring still shows.
+    func testTheFirstMacPositionShowsTheRingEvenWithoutAMove() {
+        let input = make()
+        input.placePointer(PixelPoint(x: 0, y: 0))
+        XCTAssertTrue(input.pointerPlaced)
+        XCTAssertEqual(pointerMoves, [PixelPoint(x: 0, y: 0)])
+    }
+
+    func testAFreshSessionSwitchedToTrackpadPutsThePointerInTheMiddleWithOneMove() {
+        let input = make()
+        input.setMode(.trackpad)
+        XCTAssertEqual(sink.pointers, [pointer(400, 300)])
+        XCTAssertEqual(pointerMoves, [PixelPoint(x: 400, y: 300)])
+    }
+
+    /// Review r2 should-fix 1: a remembered Trackpad is set before there is a
+    /// display. If someone moved the Mac's own mouse before the first touch,
+    /// that position places the pointer and nothing jumps it to the middle.
+    /// (At a usual start the Mac reports no move, and the middle is used.)
+    func testARememberedTrackpadTakesTheMacsPositionBeforeTheFirstTouch() {
+        let input = make(target: false)
+        input.setMode(.trackpad)
+        input.show(PointerTarget(display: display, pixelSize: PixelSize(width: 800, height: 600), layoutGeneration: 7))
+        XCTAssertTrue(sink.events.isEmpty, "nothing is sent at the start")
+        input.placePointer(PixelPoint(x: 200, y: 100))
+        tap(input, 300, 250, at: 1)
+        XCTAssertEqual(sink.pointers, [pointer(200, 100), pointer(200, 100, .primary), pointer(200, 100)])
+    }
+
+    func testARememberedTrackpadWithNoMacPositionStartsInTheMiddleAtTheFirstTouch() {
+        let input = make(target: false)
+        input.setMode(.trackpad)
+        input.show(PointerTarget(display: display, pixelSize: PixelSize(width: 800, height: 600), layoutGeneration: 7))
+        XCTAssertTrue(sink.events.isEmpty)
+        tap(input, 300, 250, at: 1)
+        XCTAssertEqual(sink.pointers, [pointer(400, 300), pointer(400, 300), pointer(400, 300, .primary), pointer(400, 300)])
+    }
+
+    /// Review must-fix 2: a rotation or window resize changes the Mac's
+    /// display; the pointer is scaled into it, with no event.
+    func testAResizeScalesThePointerIntoTheNewDisplay() {
+        let input = make()
+        input.show(PointerTarget(display: display, pixelSize: PixelSize(width: 1200, height: 600), layoutGeneration: 8))
+        input.placePointer(PixelPoint(x: 600, y: 300))
+        input.setMode(.trackpad)
+        let events = sink.events.count
+        pointerMoves = []
+        input.show(PointerTarget(display: display, pixelSize: PixelSize(width: 600, height: 1200), layoutGeneration: 9))
+        XCTAssertEqual(input.context.pointer, PixelPoint(x: 300, y: 600))
+        XCTAssertEqual(pointerMoves, [PixelPoint(x: 300, y: 600)])
+        XCTAssertEqual(sink.events.count, events, "the Mac moves its own pointer on a display change")
+        stroke(input, from: 100, 50, at: 1)   // 25 pt at the new scale of 0.25: 100 pixels
+        XCTAssertEqual(sink.pointers.last?.position, PixelPoint(x: 400, y: 600), "the next move goes on from the scaled point")
+    }
+
+    func testTrackpadPinchZoomsAroundThePointerAndSendsNothing() {
+        let input = make()
+        input.placePointer(PixelPoint(x: 400, y: 300))
+        input.setMode(.trackpad)
+        let before = input.context.viewport.viewPoint(for: input.context.pointer)
+        two(input, .began, (50, 50), (150, 50), 1)
+        two(input, .moved, (20, 50), (180, 50), 1.05)
+        two(input, .ended, (20, 50), (180, 50), 1.1)
+        XCTAssertGreaterThan(input.context.viewport.scale, 0.65)
+        let after = input.context.viewport.viewPoint(for: input.context.pointer)
+        XCTAssertEqual(after.x, before.x, accuracy: 0.5, "zoomed around the pointer, not the fingers")
+        XCTAssertEqual(after.y, before.y, accuracy: 0.5)
+        XCTAssertTrue(sink.events.isEmpty)
     }
 }

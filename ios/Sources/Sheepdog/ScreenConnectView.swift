@@ -13,11 +13,13 @@ struct ScreenOpen: Identifiable {
     /// The sign-in page's Remember choice, kept once the Mac takes the
     /// password; nil when the Keychain gave it or it was kept already.
     var remember: Bool?
-    /// nil for the debug hook: nothing saved, nothing read.
+    /// nil for the debug hook (unless a test names one): nothing saved, nothing read.
     var computerID: String?
     var store: ScreenCredentialStore = ScreenEntryShared.store
     var connector = ScreenConnector()
     var daemonReachable: @MainActor () -> Bool = { true }
+    /// Where the input mode is kept (`settings.defaults`).
+    var defaults: UserDefaults = .standard
 
     /// Takes the request and clears it at once, since it holds the password;
     /// nil when there is none or the computer has gone.
@@ -28,7 +30,8 @@ struct ScreenOpen: Identifiable {
         let id = request.computerID
         return ScreenOpen(name: computer.displayName, hosts: ScreenEntry.hosts(computer, inUse: computers.address(for: id)),
                           credential: request.credential, remember: request.remember, computerID: id,
-                          daemonReachable: { model.fleet.models.first { $0.id == id }?.reachability == .online })
+                          daemonReachable: { model.fleet.models.first { $0.id == id }?.reachability == .online },
+                          defaults: model.settings.defaults)
     }
 }
 
@@ -118,7 +121,7 @@ struct ScreenConnectView: View {
             daemonReachable: open.daemonReachable,
             makeSession: {
                 ScreenSessionLog.write("screen connected")
-                return ScreenSessionModel(session: $0, connectedWith: $1, deviceScale: scale)
+                return ScreenSessionModel(session: $0, connectedWith: $1, deviceScale: scale, computerID: open.computerID, defaults: open.defaults)
             },
             log: ScreenSessionLog.write))
     }

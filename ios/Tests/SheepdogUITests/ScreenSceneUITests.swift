@@ -147,7 +147,7 @@ final class ScreenSceneUITests: XCTestCase {
         let details = app.descendants(matching: .any)["screen.details"]
         for _ in 0..<20 where !shown.contains("·") {
             if handle.exists { handle.tap() }
-            if !details.exists, badge.waitForExistence(timeout: 2) { badge.tap() }
+            if !details.exists, badge.waitForExistence(timeout: 2) { tapMenuItem(app, menu: "screen.badge", item: "screen.mode.details", until: details, timeout: 10) }
             if details.waitForExistence(timeout: 2) { shown = details.label }
             if !shown.contains("·") { sleep(1) }
         }

@@ -2230,6 +2230,7 @@ final class SessionViewModel: ObservableObject {
         if let endpoint = store.endpoint(for: id) { cache.clear(for: endpoint) }
         screenCredentials.forget(computerID: id)
         ScreenIntroRecord(defaults: settings.defaults).forget(id)
+        ScreenInputModeRecord(defaults: settings.defaults).forget(id)
         store.remove(id)
         if navigation.focusedAgent?.computerID == id {
             navigation.focusedAgent = nil

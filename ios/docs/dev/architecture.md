@@ -1772,7 +1772,27 @@ There is no daemon change: the app finds a Mac itself.
   never changes it) into the Mac's virtual display: one request after the pane
   has been still for 0.35 s, applied with `setVirtualDisplays`.
 - **Input.** `ScreenTouchInput` feeds touches to the vendored
-  `TouchInterpreter`; `ScreenKeys` and `ScreenKeySender` handle the Mac keys
+  `TouchInterpreter` (Touch, the default) or `TrackpadInterpreter` with
+  `zoomAnchor: .pointer` (Trackpad); `setMode` cancels the old interpreter
+  (held buttons up, scroll ended), its timer and the two-finger-tap pairing
+  before the swap. The badge menu switches the mode; `ScreenInputModeRecord`
+  keeps it per computer in `settings.defaults` (`screen.inputMode.<id>`, absent
+  means Touch, no id saves nothing) and `SessionViewModel.removeComputer`
+  forgets it. `context.pointer` follows the Mac's own pointer:
+  `ScreenSessionModel` subscribes to `session.cursor()` and passes each
+  `remoteMoves` change (a move made at the Mac) to `placePointer`. The
+  cursor's position alone is our own last move, so at a usual start no
+  position comes. `placePointer` takes it at once only with no gesture running
+  and nothing sent for `quietTime` (0.3 s); otherwise it keeps it and takes it
+  once quiet, unless it is a position we sent within `quietTime` (the Mac
+  reports our own moves a round trip late) or we send a pointer event first.
+  A Trackpad with no pointer yet starts in the middle on the switch or the
+  first touch, which is what a usual start does; a display resize
+  scales the pointer into the new size, sending nothing. The pointer ring is a
+  `CAShapeLayer` the model owns, above the Metal layer, moved from
+  `onPointerMoved` and `onViewportChanged` with actions off. The Mac key bar's
+  measured height is part of the keyboard obstruction, so `reveal` keeps the
+  pointer above it. `ScreenKeys` and `ScreenKeySender` handle the Mac keys
   (`ModifierLatch`, `KeyTranslator`, `ShortcutCatalog`).
 - **Measuring.** `ScreenFrameMarks` and the signposts are described in
   `ios/docs/dev/screen-measurement.md` once the measurement kit lands.

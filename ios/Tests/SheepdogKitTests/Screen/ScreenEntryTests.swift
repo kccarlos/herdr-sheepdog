@@ -57,6 +57,24 @@ final class ScreenEntryTests: XCTestCase {
         XCTAssertTrue(ScreenIntroRecord(defaults: defaults).seen("a"), "kept across launches")
     }
 
+    /// Decision 3: the input mode is kept per computer on this device, and a
+    /// session with no computer id (the debug hook) never writes one.
+    func testTheInputModeIsKeptPerComputerAndNeverWithoutOne() {
+        let suite = "ScreenEntryTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let record = ScreenInputModeRecord(defaults: defaults)
+        XCTAssertEqual(record.mode(for: "a"), .touch, "a new Mac starts in Touch")
+        record.set(.trackpad, for: "a")
+        XCTAssertEqual(ScreenInputModeRecord(defaults: defaults).mode(for: "a"), .trackpad, "kept across launches")
+        XCTAssertEqual(record.mode(for: "b"), .touch, "another Mac is not changed")
+        record.set(.trackpad, for: nil)
+        XCTAssertEqual(record.mode(for: nil), .touch)
+        XCTAssertEqual(defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("screen.inputMode.") }, ["screen.inputMode.a"])
+        record.forget("a")
+        XCTAssertEqual(record.mode(for: "a"), .touch)
+    }
+
     func testConnectNeedsBothFields() {
         var form = ScreenSignIn(canRemember: true)
         XCTAssertFalse(form.canConnect)

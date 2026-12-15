@@ -25,7 +25,8 @@ final class ScreenIPadWindowUITests: XCTestCase {
         XCUIDevice.shared.orientation = start
         app.launchArguments += ["-sheepdogNoAnimations"]
         for key in keys { app.launchEnvironment[key] = environment[key] }
-        // A Mac locks its screen when a session ends: TEST_RUNNER_SHEEPDOG_SCREEN_TEST_UNLOCK=1 signs in through the session.
+        // A Mac locks its screen when a session ends: TEST_RUNNER_SHEEPDOG_SCREEN_TEST_UNLOCK (the time the run
+        // script found the Mac locked, at most 60 s old) signs in through the first session.
         app.launchEnvironment["SHEEPDOG_SCREEN_TEST_UNLOCK"] = environment["SHEEPDOG_SCREEN_TEST_UNLOCK"]
         app.launch()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
@@ -187,7 +188,7 @@ final class ScreenIPadWindowUITests: XCTestCase {
         var label = ""
         for _ in 0..<20 where !(label.contains("HEVC") || label.contains("H.264")) {
             if !badge.exists, handle.exists { handle.tap() }
-            label = badge.exists ? badge.label : ""
+            label = badge.exists ? badge.value as? String ?? "" : ""   // the label names the input mode
             if !label.contains("HEVC"), !label.contains("H.264") { sleep(1) }
         }
         return label
