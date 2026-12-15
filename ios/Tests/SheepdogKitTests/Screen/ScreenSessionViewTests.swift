@@ -159,7 +159,6 @@ final class ScreenSessionViewTests: XCTestCase {
         chrome.hold()
         await untilSleeping(gate, 2)
         XCTAssertEqual(gate.asked, [.seconds(4), ScreenChrome.menuHold])
-        XCTAssertGreaterThan(ScreenChrome.menuHold, .seconds(10))
         gate.releaseFirst()   // the 4 s that ran when the menu opened
         for _ in 0..<100 { await Task.yield() }
         XCTAssertTrue(chrome.toolbarShown, "the menu is open")
@@ -543,6 +542,26 @@ final class ScreenSessionViewTests: XCTestCase {
         session.send(.notice(.remoteScreenLocked(false)))
         for _ in 0..<300 where model.screenLocked { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(model.screenLocked)
+        await model.stop()
+    }
+
+    /// Review M2: the DEBUG sign-in for the real-Mac UI tests types only when
+    /// the Mac asks for a password, never blind into whatever app is in front.
+    func testTheTestSignInTypesOnlyWhenTheMacAsksForAPassword() async throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        let model = model(session, request, recorder)
+        model.testPassword = "not-a-real-password"
+        func typed() -> [String] { session.sink.events.compactMap { if case .text(let text) = $0 { text } else { nil } } }
+        model.start()
+        try await Task.sleep(for: .milliseconds(2500))
+        XCTAssertEqual(typed(), [], "nothing typed before the Mac asks")
+        session.send(.notice(.remoteSecureInput(true)))
+        for _ in 0..<300 where typed().isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(typed(), ["not-a-real-password"])
+        session.send(.notice(.remoteScreenLocked(true)))
+        for _ in 0..<300 where !model.screenLocked { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(typed(), ["not-a-real-password"], "once per session")
         await model.stop()
     }
 

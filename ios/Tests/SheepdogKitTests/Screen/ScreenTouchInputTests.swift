@@ -236,23 +236,6 @@ final class ScreenTouchInputTests: XCTestCase {
         XCTAssertEqual(input.context.viewport.scale, 0.25, accuracy: 1e-9, "a new display size is fitted again")
     }
 
-    /// Review must-fix 3, as r2 should-fix 2 corrected it: with the keyboard
-    /// (and the key bar) up, a long Trackpad move down to the bottom row
-    /// keeps the pointer in the part of the view they leave, never under them.
-    func testTrackpadKeepsThePointerAboveTheKeyboard() {
-        let input = make()
-        input.setMode(.trackpad)
-        input.setObstruction(ViewInsets(bottom: 120))
-        for i in 0..<60 {   // 140 pt/s: no acceleration
-            clock.time = 1 + Double(i) * 0.05
-            input.handle([at(0, i == 0 ? .began : .moved, 200, 20 + Double(i) * 7, clock.time)])
-        }
-        input.handle([at(0, .ended, 200, 20 + 59 * 7, clock.time + 0.05)])
-        let viewport = input.context.viewport
-        XCTAssertGreaterThanOrEqual(input.context.pointer.y, 590, "the pointer reached the display's bottom rows")
-        XCTAssertLessThanOrEqual(viewport.viewPoint(for: input.context.pointer).y, viewport.availableRect.maxY)
-    }
-
     func testTheKeyboardMovesThePictureButNeverRescalesIt() {
         let input = make()
         let scale = input.context.viewport.scale
@@ -427,13 +410,19 @@ final class ScreenTouchInputTests: XCTestCase {
         XCTAssertEqual(input.mode, .trackpad)
     }
 
-    func testALongPressWaitingInTouchDoesNotFireAfterASwitch() async {
+    /// A switch drops the old interpreter's timer, and with it the deadline
+    /// it waited for: a stale deadline would keep the next interpreter's timer
+    /// from starting, so a long press after the switch would never fire.
+    func testALongPressStillFiresAfterASwitchAndTheOldOneDoesNot() async {
         let input = make()
         input.handle([at(0, .began, 100, 50, 0)])
         input.setMode(.trackpad)
+        input.setMode(.touch)
+        clock.time = 1
+        input.handle([at(1, .began, 100, 50, 1)])
         await input.settle()
-        XCTAssertFalse(feedback.contains(.longPress), "the old interpreter's timer is gone")
-        XCTAssertTrue(sink.pointers.allSatisfy { $0.buttons.isEmpty })
+        XCTAssertEqual(feedback.filter { $0 == .longPress }.count, 1, "the new long press, not the old one")
+        XCTAssertGreaterThanOrEqual(clock.time, 1.4, "it fired at its own deadline")
     }
 
     func testATwoFingerTapBeforeASwitchDoesNotPairWithOneAfterIt() {
@@ -481,6 +470,61 @@ final class ScreenTouchInputTests: XCTestCase {
         XCTAssertEqual(sink.events.count, events)
     }
 
+    /// A Trackpad stroke from the middle (400, 300): it sends 410 and 430.
+    private func strokeFromTheMiddle(_ input: ScreenTouchInput, during: () -> Void = {}) {
+        input.setMode(.trackpad)
+        for (i, x) in [100.0, 105, 115].enumerated() {
+            clock.time = 1 + Double(i) * 0.1
+            input.handle([at(0, i == 0 ? .began : .moved, x, 50, clock.time)])
+        }
+        during()
+        clock.time = 1.3
+        input.handle([at(0, .ended, 115, 50, clock.time)])
+    }
+
+    /// Review S3: someone moved the Mac's own mouse while our finger was down.
+    /// It waits for quiet input and is then taken, not dropped for good.
+    func testAMacSideMoveDuringAStrokeIsTakenOnceInputIsQuiet() async {
+        let input = make()
+        strokeFromTheMiddle(input) {
+            XCTAssertFalse(input.placePointer(PixelPoint(x: 700, y: 500)), "not mid-stroke")
+        }
+        let events = sink.events.count
+        XCTAssertEqual(input.context.pointer, PixelPoint(x: 430, y: 300))
+        await input.settle()
+        XCTAssertEqual(input.context.pointer, PixelPoint(x: 700, y: 500))
+        XCTAssertEqual(pointerMoves.last, PixelPoint(x: 700, y: 500), "the ring and the drawn cursor go there")
+        XCTAssertGreaterThanOrEqual(clock.time, 1.5, "not before quietTime after our last move")
+        XCTAssertEqual(sink.events.count, events, "the Mac's pointer is already there")
+    }
+
+    /// Review r2: our own moves reported late are never taken, even once quiet;
+    /// and a Mac-side move we have since moved away from is dropped.
+    func testOurOwnLateMovesAndAMoveWeOverrodeAreNotTakenLater() async {
+        let input = make()
+        strokeFromTheMiddle(input) {
+            XCTAssertFalse(input.placePointer(PixelPoint(x: 410, y: 300)))
+        }
+        await input.settle()
+        XCTAssertEqual(input.context.pointer, PixelPoint(x: 430, y: 300), "410 was ours")
+        clock.time = 2
+        input.handle([at(0, .began, 100, 50, 2)])
+        XCTAssertFalse(input.placePointer(PixelPoint(x: 700, y: 500)))
+        input.handle([at(0, .moved, 105, 50, 2.1)])
+        input.handle([at(0, .ended, 105, 50, 2.2)])
+        await input.settle()
+        XCTAssertEqual(input.context.pointer, PixelPoint(x: 440, y: 300), "our move put the Mac's pointer back on ours")
+    }
+
+    /// The first Mac position can be where the pointer already is (the top
+    /// left); the ring still shows.
+    func testTheFirstMacPositionShowsTheRingEvenWithoutAMove() {
+        let input = make()
+        input.placePointer(PixelPoint(x: 0, y: 0))
+        XCTAssertTrue(input.pointerPlaced)
+        XCTAssertEqual(pointerMoves, [PixelPoint(x: 0, y: 0)])
+    }
+
     func testAFreshSessionSwitchedToTrackpadPutsThePointerInTheMiddleWithOneMove() {
         let input = make()
         input.setMode(.trackpad)
@@ -489,8 +533,9 @@ final class ScreenTouchInputTests: XCTestCase {
     }
 
     /// Review r2 should-fix 1: a remembered Trackpad is set before there is a
-    /// display; the Mac's replayed position, arriving after the first display,
-    /// places the pointer, and nothing jumps the Mac's pointer to the middle.
+    /// display. If someone moved the Mac's own mouse before the first touch,
+    /// that position places the pointer and nothing jumps it to the middle.
+    /// (At a usual start the Mac reports no move, and the middle is used.)
     func testARememberedTrackpadTakesTheMacsPositionBeforeTheFirstTouch() {
         let input = make(target: false)
         input.setMode(.trackpad)

@@ -195,22 +195,15 @@ final class ScreenSessionModel {
         sizer?.onApplied = { [weak self] in self?.onDisplay?($0.request) }
         sizer?.onFailure = { [weak self] _, wanted in self?.displayNotApplied(wanted) }
         show(session.layout)
-        #if DEBUG
-        // The Mac does not always report its lock screen at the start.
-        if ProcessInfo.processInfo.environment["SHEEPDOG_SCREEN_TEST_UNLOCK"] == "atStart" {
-            tasks.append(Task { [weak self] in
-                try? await Task.sleep(for: .seconds(2))
-                self?.unlockForTests()
-            })
-        }
-        #endif
         // A second subscriber is fine: the stream replays the latest state.
         let cursor = session.cursor()
         tasks.append(Task { [weak self] in
             var moves: UInt64?
             for await state in cursor {
-                // The first position, then each move made at the Mac (Cursor.swift).
-                guard let position = state.position, moves != state.remoteMoves else { continue }
+                // Each move made at the Mac (Cursor.swift). The position alone is
+                // our own last move, so at a usual start nothing comes here and a
+                // Trackpad starts in the middle.
+                guard let position = state.position, state.remoteMoves != 0, moves != state.remoteMoves else { continue }
                 moves = state.remoteMoves
                 self?.macPointerMoved(position)
             }
@@ -289,6 +282,9 @@ final class ScreenSessionModel {
             #if DEBUG
             if locked { unlockForTests() }
             #endif
+        #if DEBUG
+        case .notice(.remoteSecureInput(true)): unlockForTests()   // the lock screen's password field
+        #endif
         case .notice(.remoteDisplaysAsleep(let asleep)):
             displaysAsleep = asleep
             wake.changed(asleep: asleep)
@@ -319,12 +315,15 @@ final class ScreenSessionModel {
     /// The opt-in real-Mac UI tests: a Mac locks its screen when a Screen
     /// Sharing session ends, so each test session signs in at the lock screen,
     /// once, through the session (the password never goes through XCUITest,
-    /// which logs what it types).
+    /// which logs what it types). Typed only when the Mac asks for it, at its
+    /// lock screen or its secure password field, never blind on a timer.
+    @ObservationIgnored var testPassword: String? = {
+        let environment = ProcessInfo.processInfo.environment
+        return environment["SHEEPDOG_SCREEN_TEST_UNLOCK"] == "1" ? environment["SHEEPDOG_SCREEN_TEST_PASSWORD"] : nil
+    }()
     @ObservationIgnored private var unlockedForTests = false
     private func unlockForTests() {
-        let environment = ProcessInfo.processInfo.environment
-        guard !unlockedForTests, ["1", "atStart"].contains(environment["SHEEPDOG_SCREEN_TEST_UNLOCK"]),
-              let password = environment["SHEEPDOG_SCREEN_TEST_PASSWORD"], !password.isEmpty else { return }
+        guard !unlockedForTests, let password = testPassword, !password.isEmpty else { return }
         unlockedForTests = true
         session.input.send(.text(password))
         session.input.send(.key(KeyEvent(key: .returnOrEnter, phase: .down)))
@@ -351,10 +350,14 @@ final class ScreenSessionModel {
     private func macPointerMoved(_ position: PixelPoint) {
         guard let origin = display?.frameInDesktop else { return }
         let point = PixelPoint(x: position.x - Double(origin.x), y: position.y - Double(origin.y))
+        #if DEBUG
         let ours = touch.context.pointer
         let taken = touch.placePointer(point)
-        // Rare (the Mac's own mouse); device checks D1 and D10 read how far it was from ours.
-        ScreenSessionLog.write("screen mac pointer \(taken ? "taken" : "ignored") off=\(Int(point.x - ours.x)),\(Int(point.y - ours.y))")
+        // The device checks read how far it was from ours.
+        ScreenSessionLog.write("screen mac pointer \(taken ? "taken" : "not now") off=\(Int(point.x - ours.x)),\(Int(point.y - ours.y))")
+        #else
+        touch.placePointer(point)
+        #endif
     }
 
     /// The ring on the pointer, in Trackpad only, once there is a pointer to mark.

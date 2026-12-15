@@ -18,8 +18,7 @@ public final class ScreenTouchInput {
     /// `context.pointer` is where the Mac's pointer is: set by any pointer
     /// event sent, by `placePointer`, and kept through a resize.
     public private(set) var pointerPlaced = false
-    /// The Mac reports our own moves late; its reports are taken only once
-    /// nothing was sent for this long (review r2).
+    /// Input is quiet once nothing was sent for this long (review r2).
     public static let quietTime = 0.3
 
     private let sink: any InputSink
@@ -29,6 +28,9 @@ public final class ScreenTouchInput {
     private let configuration: GestureConfiguration
     private var interpreter: any GestureInterpreter
     private var lastSent: Double?
+    private var recentlySent: [(time: Double, point: PixelPoint)] = []
+    private var pendingMacPointer: PixelPoint?
+    private var pendingTask: Task<Void, Never>?
     private var timer: Task<Void, Never>?
     private var timerDeadline: Double?
     private var fingers = Set<Int>()
@@ -66,9 +68,8 @@ public final class ScreenTouchInput {
         changeViewport { $0.obstructionInsets = insets }
     }
 
-    /// From `PointerTarget(display:layout:)`; `nil` sends nothing. A new
-    /// display size (a rotation, a window resize) scales the pointer into it,
-    /// sending nothing: the Mac moves its own pointer then.
+    /// From `PointerTarget(display:layout:)`; `nil` sends nothing. A new display size (a rotation,
+    /// a window resize) scales the pointer into it, sending nothing: the Mac moves its own then.
     public func show(_ target: PointerTarget?) {
         let old = context.target?.pixelSize
         context.target = target
@@ -79,9 +80,8 @@ public final class ScreenTouchInput {
                                    y: context.pointer.y * Double(target.pixelSize.height) / Double(old.height)))
     }
 
-    /// Cancels what is in progress first, so nothing stays pressed and no
-    /// timer or two-finger tap carries over. A Trackpad with no pointer yet
-    /// starts in the display's middle.
+    /// Cancels what is in progress first, so nothing stays pressed and no timer or two-finger
+    /// tap carries over. A Trackpad with no pointer yet starts in the display's middle.
     public func setMode(_ mode: ScreenInputMode) {
         guard mode != self.mode else { return }
         apply(interpreter.cancel(context: &context))
@@ -94,16 +94,27 @@ public final class ScreenTouchInput {
         placeIfNeeded()
     }
 
-    /// The Mac's own pointer (`CursorState.position`, in this display's
-    /// pixels): the pointer goes there, sending nothing. Not taken during a
-    /// gesture or within `quietTime` of an event sent, when it may be one of
-    /// our own moves from a round trip ago (review r2). Says whether it was taken.
+    /// A move made at the Mac (display pixels): the pointer goes there, sending nothing. While
+    /// input is not quiet it waits (review S3), unless it is a position we sent (our own move
+    /// reported late, review r2) or we send a pointer event first. Says whether it was taken now.
     @discardableResult public func placePointer(_ point: PixelPoint) -> Bool {
-        guard context.target != nil, interpreter.isIdle,
-              lastSent.map({ now() - $0 >= Self.quietTime }) ?? true else { return false }
-        pointerPlaced = true
-        movePointer(to: point)
+        guard context.target != nil else { return false }
+        guard interpreter.isIdle, lastSent.map({ now() - $0 >= Self.quietTime }) ?? true else {
+            if !recentlySent.contains(where: { abs($0.point.x - point.x) <= 2 && abs($0.point.y - point.y) <= 2 }) {
+                pendingMacPointer = point
+                takePendingWhenQuiet()
+            }
+            return false
+        }
+        take(point)
         return true
+    }
+
+    private func take(_ point: PixelPoint) {
+        pendingMacPointer = nil
+        let first = !pointerPlaced
+        pointerPlaced = true
+        if !movePointer(to: point), first { onPointerMoved?(context.pointer) }   // show the ring
     }
 
     public func fit() {
@@ -146,16 +157,28 @@ public final class ScreenTouchInput {
     /// Waits until no timer is left (tests).
     func settle() async {
         while let running = timer { await running.value; if timer == running { break } }
+        while let waiting = pendingTask { await waiting.value; if pendingTask == waiting { break } }
     }
 
-    private func movePointer(to point: PixelPoint) {
-        guard let target = context.target, target.clamp(point) != context.pointer else { return }
+    @discardableResult private func movePointer(to point: PixelPoint) -> Bool {
+        guard let target = context.target, target.clamp(point) != context.pointer else { return false }
         context.pointer = target.clamp(point)
         onPointerMoved?(context.pointer)
+        return true
     }
 
-    /// Trackpad, nothing placed yet (no tap, no position from the Mac): the
-    /// middle, with one move so the Mac's pointer is where the ring is.
+    private func takePendingWhenQuiet() {
+        guard pendingMacPointer != nil, interpreter.isIdle, pendingTask == nil else { return }
+        let wait = (lastSent ?? now()) + Self.quietTime - now()
+        pendingTask = Task { [weak self, sleep = self.sleep] in
+            await sleep(wait)
+            guard let self, !Task.isCancelled else { return }   // cancelled by any pointer event sent
+            pendingTask = nil
+            if let point = pendingMacPointer, interpreter.isIdle { take(point) }
+        }
+    }
+
+    /// Trackpad, nothing placed yet: the middle, with one move so the Mac's pointer is under the ring.
     private func placeIfNeeded() {
         guard mode == .trackpad, !pointerPlaced, let target = context.target else { return }
         context.pointer = target.clamp(PixelPoint(x: Double(target.pixelSize.width) / 2, y: Double(target.pixelSize.height) / 2))
@@ -177,7 +200,12 @@ public final class ScreenTouchInput {
                 sink.send(event)
                 inputSent()
                 lastSent = now()
-                if case .pointer = event { pointerPlaced = true }
+                if case .pointer(let pointer) = event {
+                    pointerPlaced = true
+                    recentlySent = recentlySent.filter { now() - $0.time < Self.quietTime } + [(time: now(), point: pointer.position)]
+                    pendingTask?.cancel()   // the Mac's pointer is on ours now
+                    (pendingMacPointer, pendingTask) = (nil, nil)
+                }
             case .viewportChanged: viewportChanged = true
             case .pointerMoved: pointerMoved = true
             case .feedback(let kind): onFeedback?(kind)
@@ -187,6 +215,7 @@ public final class ScreenTouchInput {
         if viewportChanged { onViewportChanged?(context.viewport) }
         if pointerMoved { onPointerMoved?(context.pointer) }
         schedule()
+        takePendingWhenQuiet()
     }
 
     /// (Re)starts the timer when the interpreter wants it sooner.

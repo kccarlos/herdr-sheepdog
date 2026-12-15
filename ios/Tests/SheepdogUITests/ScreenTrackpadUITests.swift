@@ -4,7 +4,7 @@ import XCTest
 /// device checks D1–D5 and D10). Skipped unless TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST,
 /// _ACCOUNT and _PASSWORD are set; the password is read from the Mac's Keychain
 /// at run time, never stored. A Mac locks when a session ends; with
-/// TEST_RUNNER_SHEEPDOG_SCREEN_TEST_UNLOCK=atStart the app types it at the lock screen
+/// TEST_RUNNER_SHEEPDOG_SCREEN_TEST_UNLOCK=1 the app types it at the lock screen, when the Mac asks for it
 /// itself 2 s into each session, never XCUITest, which logs what it types. The
 /// run script checks that the Mac is locked first.
 ///
@@ -167,9 +167,11 @@ final class ScreenTrackpadUITests: XCTestCase {
             }
         }
         attachText("screen log", log.label)
-        // What our side did; what the Mac did is in the pictures.
+        // What our side recognised. Whether the Mac clicked, and whether a
+        // window really moved, only the pictures show: our drag feedback fires
+        // with nothing under the pointer too, so it is not counted here.
         let gestures = log.label.components(separatedBy: "\n").filter { $0.hasPrefix("screen gesture ") }
-        for (kind, least) in [("click", 2), ("secondaryClick", 1), ("dragBegan", 2), ("dragEnded", 2)] {
+        for (kind, least) in [("click", 2), ("secondaryClick", 1)] {
             XCTAssertGreaterThanOrEqual(gestures.filter { $0 == "screen gesture \(kind)" }.count, least, kind)
         }
         XCTAssertEqual(log.label.components(separatedBy: "screen connected").count - 1, 1, "one connect, no reconnect")

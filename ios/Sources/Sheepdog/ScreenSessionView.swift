@@ -16,8 +16,7 @@ struct ScreenSessionView: View {
     /// A Remember that could not be saved, said in the details card.
     var notice: String?
     let onDone: () -> Void
-    /// Internal so a snapshot test can pass one with the hint up.
-    @State var chrome = ScreenChrome()
+    @State private var chrome = ScreenChrome()
     @State private var keyboardUp = false
     @State private var keyboardHeight = 0.0
     @State private var keyBarHeight = 0.0

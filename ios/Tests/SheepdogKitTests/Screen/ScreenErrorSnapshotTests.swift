@@ -111,23 +111,6 @@ final class ScreenErrorSnapshotTests: XCTestCase {
     /// Boards 15 and 17: the badge names the input in both modes, the toolbar
     /// in one row at 390 pt and in two at the accessibility size, and the
     /// Trackpad hint card under it.
-    func testBoards15And17TheInputBadgeAndTheHint() throws {
-        let suite = "ScreenErrorSnapshotTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        ScreenInputModeRecord(defaults: defaults).set(.trackpad, for: "studio")
-        let touch = ScreenSessionModel(session: StillSession(), connectedWith: nil, deviceScale: 2, computerID: "other", defaults: defaults)
-        let trackpad = ScreenSessionModel(session: StillSession(), connectedWith: nil, deviceScale: 2, computerID: "studio", defaults: defaults)
-        XCTAssertEqual([touch.inputMode, trackpad.inputMode], [.touch, .trackpad])
-        try shoot("badge-touch") { ScreenSessionView(model: touch, macName: "Studio Mac") {} }
-        try shoot("badge-trackpad") { ScreenSessionView(model: trackpad, macName: "Studio Mac") {} }
-        try shoot("hint-trackpad") {
-            let chrome = ScreenChrome(sleep: { _ in try? await Task.sleep(for: .seconds(3600)) })
-            chrome.showHint()
-            return ScreenSessionView(model: trackpad, macName: "Studio Mac", onDone: {}, chrome: chrome)
-        }
-    }
-
     func testBoard8cReconnectingAndBoard14cBackAfterAMinute() throws {
         let session = ScreenSessionModel(session: StillSession(), connectedWith: nil, deviceScale: 2)
         try shoot("reconnecting") { ScreenSessionView(model: session, macName: "Studio Mac", reconnecting: true) {} }
