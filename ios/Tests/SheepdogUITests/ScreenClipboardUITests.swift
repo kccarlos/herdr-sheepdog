@@ -6,7 +6,7 @@ import XCTest
 /// are set. The run script opens a plain-text document holding B in TextEdit and,
 /// once the app has signed in at the Mac's lock screen, brings TextEdit to the
 /// front and puts C on the Mac's clipboard. Through the session this test then
-/// presses the Mac's own ⌘V at the end (C), copies all on the Mac (B C) and
+/// presses the Mac's own ⌘V at the end (C; the end is ⌘A then →), copies all on the Mac (B C) and
 /// copies that to the device with Copy from Mac, types x and copies only x on the
 /// Mac, and pastes the device's text (B C) at the end with Paste to Mac, then
 /// ⌘S. The script reads the file (B C x B C) and the Mac's clipboard (B C). The
@@ -33,7 +33,7 @@ final class ScreenClipboardUITests: XCTestCase {
         XCTAssertTrue(waitForLog("screen clipboard offer=", count: 1, timeout: 60), "the Mac announced C")
 
         // M5: with wantsClipboard on, the Mac's own ⌘V still pastes its own clipboard (C).
-        commandThen { tapWhenTappable(app.buttons["screen.key.Right arrow"], "→") }
+        endOfDocument()
         inSheet { tapWhenTappable(reveal(app.buttons["screen.shortcut.editing.paste"]), "Paste on the Mac") }
         attach("after the Mac's own paste")
 
@@ -46,13 +46,13 @@ final class ScreenClipboardUITests: XCTestCase {
         tapWhenTappable(app.buttons["screen.moreKeys.done"], "Done")
 
         // The Mac's clipboard becomes x: a paste that raced ⌘V would show x, not B C.
-        commandThen { tapWhenTappable(app.buttons["screen.key.Right arrow"], "→") }
+        endOfDocument()
         app.keyboards.keys["x"].tap()
         latched(app.buttons["screen.key.Shift"]) { tapWhenTappable(app.buttons["screen.key.Left arrow"], "←") }
         copyOnTheMac(closing: true)
 
         // V3: Paste to Mac at the end, with no Allow Paste question.
-        commandThen { tapWhenTappable(app.buttons["screen.key.Right arrow"], "→") }
+        endOfDocument()
         openSheet()
         tapWhenTappable(reveal(app.buttons["screen.clipboard.paste"]), "Paste to Mac")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -67,12 +67,44 @@ final class ScreenClipboardUITests: XCTestCase {
         attach("saved")
     }
 
+    /// Opt-in memory run (S9): the run script puts a picture alone on the Mac's clipboard
+    /// once the app has signed in. Copy from Mac fetches every flavour before it can
+    /// look for text (L2): it says the clipboard has no text, and the app's memory
+    /// during the fetch is measured.
+    func testCopyFromMacWithAPictureOnly() throws {
+        let keys = ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT", "SHEEPDOG_SCREEN_TEST_PASSWORD"]
+        guard keys.allSatisfy({ env[$0]?.isEmpty == false }), env["SHEEPDOG_CLIP_PICTURE"] == "1" else {
+            throw XCTSkip("Set TEST_RUNNER_SHEEPDOG_CLIP_PICTURE=1 and the real-Mac variables for the memory run.")
+        }
+        XCUIDevice.shared.orientation = .portrait
+        connect()
+        XCTAssertTrue(waitForLog("screen clipboard offer=", count: 1, timeout: 60), "the Mac announced the picture")
+        openSheet()
+        let options = XCTMeasureOptions()
+        options.iterationCount = 1
+        measure(metrics: [XCTMemoryMetric(application: app)], options: options) {
+            tapWhenTappable(reveal(app.buttons["screen.clipboard.copy"]), "Copy from Mac")
+            XCTAssertTrue(waitForLog("screen clipboard outcome=", count: 1, timeout: 90), "an outcome for Copy from Mac")
+        }
+        XCTAssertTrue(waitForLog("screen clipboard outcome=noText", count: 1, timeout: 1), log.label)
+        XCTAssertTrue(app.staticTexts["screen.clipboard.footer"].label.contains("has no text"))
+        attach("a picture only")
+        let lines = log.label.split(separator: "\n").filter { $0.contains("screen clipboard") }.joined(separator: "\n")
+        print("CLIP LOG BEGIN\n\(lines)\nCLIP LOG END")
+    }
+
     /// ⌘C through the sheet's "Copy on the Mac", then waits for the Mac to announce a newer clipboard.
     private func copyOnTheMac(closing: Bool) {
         let before = offers().last ?? 0
         inSheet(closing: closing) { tapWhenTappable(reveal(app.buttons["screen.shortcut.editing.copy"]), "Copy on the Mac") }
         let newer = NSPredicate { [self] _, _ in (offers().last ?? 0) > before }
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: newer, evaluatedWith: nil)], timeout: 20), .completed, "the Mac announced the copy")
+    }
+
+    /// ⌘A, then →: the caret at the end of the document (⌘→ ends only the wrapped line).
+    private func endOfDocument() {
+        commandThen { app.keyboards.keys["a"].tap() }
+        tapWhenTappable(app.buttons["screen.key.Right arrow"], "→")
     }
 
     private func commandThen(_ key: () -> Void) {
