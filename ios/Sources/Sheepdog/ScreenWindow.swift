@@ -41,6 +41,8 @@ final class ScreenWindows {
         return ScreenWindowRoute(computerID: computerID)
     }
 
+    func isShowing(_ computerID: String) -> Bool { showing[computerID]?.hold != nil }
+
     /// The window keeps the hold for as long as it shows the Mac.
     func take(_ route: ScreenWindowRoute) -> (open: ScreenOpen, hold: ScreenWindowHold)? {
         guard let open = waiting.removeValue(forKey: route.computerID) else { return nil }
@@ -124,6 +126,21 @@ final class ScreenLoggedDisplays: DisplayConfiguration, @unchecked Sendable {
 }
 
 #if DEBUG
+/// The real-Mac UI tests have no voice: one that holds nothing, and for the
+/// sound test a small button that holds it.
+@MainActor enum ScreenTestVoice {
+    private static let owner = NSObject()
+    private static let started: Void = VoiceAudioClaim.shared.set(false, by: owner)
+    static func start() { _ = started }
+    @ViewBuilder static var holdButton: some View {
+        if ProcessInfo.processInfo.environment["SHEEPDOG_SCREEN_TEST_HOLD_VOICE"] != nil {
+            let held = VoiceAudioClaim.shared.held
+            Button(held ? "Release voice" : "Hold voice") { VoiceAudioClaim.shared.set(!held, by: owner) }
+                .font(.system(size: 11)).padding(6).background(.black.opacity(0.6)).accessibilityIdentifier("screen.test.holdVoice")
+        }
+    }
+}
+
 /// The opt-in real-Mac UI tests: on iPhone the session fills this window, as
 /// before; on iPad a button opens it in its own window the way Show screen
 /// does. Either way the screen log lines are there for the test to read.
@@ -132,6 +149,11 @@ struct ScreenTestLauncher: View {
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     @Environment(\.openWindow) private var openWindow
     private let tail = ScreenLogTail.shared
+
+    init(open: ScreenOpen) {
+        self.open = open
+        ScreenTestVoice.start()
+    }
 
     var body: some View {
         if ScreenPlacement(supportsMultipleWindows: supportsMultipleWindows) == .cover {

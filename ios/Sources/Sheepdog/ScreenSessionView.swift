@@ -56,6 +56,9 @@ struct ScreenSessionView: View {
             }
         }
         .overlay { if let ended = model.ended, !reconnecting { endedPage(ended) } }
+        #if DEBUG
+        .overlay(alignment: .bottomLeading) { ScreenTestVoice.holdButton }
+        #endif
         .overlay(alignment: .bottom) {
             if keyboardHeight > 0 {
                 ScreenKeyBar(sender: model.keys) { showMoreKeys = true }
@@ -198,6 +201,13 @@ struct ScreenSessionView: View {
 
     private var moreMenu: some View {
         Menu {
+            if model.soundAvailable {
+                Toggle(model.voiceHeld ? "Mac sound (off while the voice is on)" : "Mac sound", systemImage: "speaker.wave.2",
+                       isOn: Binding(get: { model.soundOn && !model.voiceHeld }, set: { model.setSound($0) }))
+                    .disabled(model.voiceHeld).accessibilityIdentifier("screen.sound")
+            } else {
+                Button("Mac sound needs High Performance", systemImage: "speaker.slash") {}.disabled(true)   // the tunnel
+            }
             Button("Mac keys and shortcuts", systemImage: "command") { showMoreKeys = true }
             Button("Disconnect", systemImage: "xmark", role: .destructive, action: done)
         } label: { Image(systemName: "ellipsis") }

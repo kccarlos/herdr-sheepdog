@@ -258,6 +258,9 @@ public final class SwiftTermSurface: NSObject, TerminalSurface {
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
         pan.maximumNumberOfTouches = 1
+        // An iPad trackpad's two-finger scroll and a mouse wheel: with indirect input events on,
+        // they reach only a pan that allows them.
+        pan.allowedScrollTypesMask = .all
         pan.delegate = self
         terminalView.addGestureRecognizer(pan)
 

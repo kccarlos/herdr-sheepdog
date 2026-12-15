@@ -8,6 +8,8 @@ extension EnvironmentValues {
     /// Settings' navigation path, so a computer page's screen rows can push
     /// the sign-in page and pop back once it connects.
     @Entry var settingsPath: Binding<[SettingsPage]> = .constant([])
+    /// A screen row's own tap: Settings stays open after that session (SettingsView.routed).
+    @Entry var settingsScreenStarted: () -> Void = {}
 }
 
 enum ScreenEntryShared {
@@ -29,7 +31,24 @@ enum ScreenEntryShared {
         // Its own task, so it finishes (and a sleeping Mac's 12 s count) after the page closes.
         let result = await Task { await ScreenSharingProbe().check(hosts: hosts) }.value
         computers.credentials(for: id).recordScreenSharing(result)
+        if result.replacesSaved { model.screenSharingSeen += 1 }
         return result.replacesSaved
+    }
+
+    /// Show screen from a computer's row or an agent's ⋯ (2 a–c); false when Face ID was cancelled.
+    @MainActor static func begin(_ model: SessionViewModel, id: String, name: String, path: Binding<[SettingsPage]>,
+                                 store: ScreenCredentialStore = ScreenEntryShared.store) async -> Bool {
+        switch ScreenEntry.start(introSeen: intro.seen(id), passwordSaved: store.hasCredential(for: id)) {
+        case .firstTime: path.wrappedValue.append(.screen(id, .firstTime))
+        case .signIn: path.wrappedValue.append(.screen(id, .signIn))
+        case .unlock:
+            switch await store.credential(for: id, reason: "Sign in to \(name)") {
+            case .found(let credential): connect(model, id: id, credential: credential, path: path)
+            case .cancelled: return false
+            case .none, .noPasscode, .failed: path.wrappedValue.append(.screen(id, .signIn))
+            }
+        }
+        return true
     }
 
     /// Connect (2 b) and Face ID (2 c): hand the account to the screen session
@@ -49,6 +68,7 @@ enum ScreenEntryShared {
 struct ScreenRows: View {
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.settingsPath) private var path
+    @Environment(\.settingsScreenStarted) private var screenStarted
     let id: String
     var refresh = 0
     var store: ScreenCredentialStore = ScreenEntryShared.store
@@ -88,19 +108,8 @@ struct ScreenRows: View {
 
     private func showScreen(_ name: String) {
         faceIDCancelled = false
-        switch ScreenEntry.start(introSeen: ScreenEntryShared.intro.seen(id), passwordSaved: store.hasCredential(for: id)) {
-        case .firstTime: path.wrappedValue.append(.screen(id, .firstTime))
-        case .signIn: path.wrappedValue.append(.screen(id, .signIn))
-        case .unlock:
-            // 2 c: Face ID over the computer page, then connect.
-            Task {
-                switch await store.credential(for: id, reason: "Sign in to \(name)") {
-                case .found(let credential): ScreenEntryShared.connect(model, id: id, credential: credential, path: path)
-                case .cancelled: faceIDCancelled = true
-                case .none, .noPasscode, .failed: path.wrappedValue.append(.screen(id, .signIn))
-                }
-            }
-        }
+        screenStarted()
+        Task { faceIDCancelled = await !ScreenEntryShared.begin(model, id: id, name: name, path: path, store: store) }
     }
 }
 

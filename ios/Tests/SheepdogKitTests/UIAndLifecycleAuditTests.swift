@@ -59,6 +59,17 @@ final class UIAndLifecycleAuditTests: XCTestCase {
         return nil
     }
 
+    /// Catches the agent menu's hand-written == leaving out Show screen, so the
+    /// Equatable menu never re-renders to show the item.
+    func testTheAgentMenuChangesWhenShowScreenDoes() {
+        func menu(_ showScreen: Bool) -> AgentWindowMenu {
+            AgentWindowMenu(style: .toolbar, observing: false, shellCwd: nil, canResetTextSize: false, actionsAvailable: false,
+                            filesAvailable: false, working: false, showScreen: showScreen, others: [], perform: { _ in })
+        }
+        XCTAssertTrue(menu(true) == menu(true))
+        XCTAssertFalse(menu(true) == menu(false))
+    }
+
     // MARK: - Finding 17: Multi-window ownership & AgentWindowScene appPhase
 
     func testClaimingAudioInSecondWindowImmediatelyReportsNewOwnersScreen() {

@@ -1754,7 +1754,14 @@ There is no daemon change: the app finds a Mac itself.
   launch. Only a version banner replaces the saved result; a refusal or silence
   keeps it. `ScreenProbeThrottle` allows one probe a minute per computer.
 - **Entry.** `ScreenEntry` and `ScreenRows`: the row shows only for a saved
-  `.mac`; the first-time and sign-in pages follow.
+  `.mac`; the first-time and sign-in pages follow (`ScreenEntryShared.begin`).
+- **From an agent.** The agent ⋯ item's one rule is
+  `ScreenEntry.showScreenTarget` (the agent's own paired Mac, no `~` or `/`
+  in the pane id, a main window, not the demo). It starts nothing itself:
+  `SessionViewModel.showScreen` sets `SettingsRoute.screen` only when a fresh
+  Settings opens now (`screenRouteStart`), and `SettingsView.startRoutedScreen`
+  takes the route once, checks the target again and runs `begin`. An unused
+  route is cleared when Settings closes; the handoff rail is unchanged.
 - **Credentials.** `ScreenCredentialStore` (`KeychainScreenCredentialStore`)
   answers `.found`, `.none`, `.cancelled`, `.noPasscode` or `.failed`, so a
   cancelled Face ID is not read as "nothing saved". One generic password per
@@ -1792,8 +1799,43 @@ There is no daemon change: the app finds a Mac itself.
   `CAShapeLayer` the model owns, above the Metal layer, moved from
   `onPointerMoved` and `onViewportChanged` with actions off. The Mac key bar's
   measured height is part of the keyboard obstruction, so `reveal` keeps the
-  pointer above it. `ScreenKeys` and `ScreenKeySender` handle the Mac keys
+  pointer above it. An iPad's mouse or trackpad goes, in both modes, to a
+  vendored `PointerInterpreter` sharing the same `context`: `ScreenTouchView`
+  routes `.indirectPointer` touches as buttons (`UIEvent.buttonMask`; an
+  ended click holds nothing), and a hover, a scroll pan and a pinch recognizer
+  that take no finger send moves, scrolls and the view's zoom; `setMode` leaves
+  a held mouse button down, `cancel` lets go of both, and `placePointer` also
+  waits for the mouse to be idle. One owns input at a time: mouse input is
+  dropped while a finger touches, and fingers that touch down while a mouse
+  button is held or a scroll runs are ignored until they lift. A
+  `UIPointerInteraction` hides the iPad's pointer over `contentFrame` only,
+  its region made again on the next hover after a zoom or pan.
+  `UIApplicationSupportsIndirectInputEvents` in `project.yml` makes mouse
+  clicks arrive as touches app-wide, and a trackpad's scroll reaches only a pan
+  with `allowedScrollTypesMask` set, as on the terminal (`SwiftTermSurface`).
+  `ScreenKeys` and `ScreenKeySender` handle the Mac keys
   (`ModifierLatch`, `KeyTranslator`, `ShortcutCatalog`).
+- **Sound.** Off at each connect; the ⋯ menu's **Mac sound** turns it on for
+  the session. `ScreenSoundRule` (SheepdogKit) plays it only when on, in High
+  Performance (`capabilities.audio`), not suspended and with no voice holding
+  the audio session. `ScreenSound` makes a new vendored `AudioPlayer` for each
+  start and drops it at each stop: a stopped player keeps the `.playback`
+  session it set up, which the voice may have changed since. `VoiceAudioClaim`
+  is the voice's side: each `VoiceEngine` reports `wantsConnection ||
+  audioRoute != nil` for itself (weakly held, so a gone engine stops counting),
+  and the claim is held until one reports. `ScreenSessionModel` observes it
+  directly, so no host view has to pass it. `SessionOptions.wantsAudio` does
+  nothing for a Mac: the audio leg always arrives, and once `chunks()` was
+  called the session goes on decoding AAC-ELD until it ends (not in the
+  background), even with sound off. The vendored `ARDAudio.chunks()` sets no
+  `onTermination`; the small cost is accepted rather than changing a vendored
+  file. The session log has `screen sound=on|off|held-voice|held-background`
+  and, at each player stop, `chunks=scheduled/dropped/underruns`. A quiet
+  reconnect carries the choice to the new session; the return behind Face ID
+  does not. The audio session stays in `.playback` after the last player
+  stops (the vendored tearDown leaves it so): accepted, since it ducks nobody;
+  until the voice's first use in a launch, a needs-you chime then ignores the
+  silent switch.
 - **Measuring.** `ScreenFrameMarks` and the signposts are described in
   `ios/docs/dev/screen-measurement.md` once the measurement kit lands.
 - **Not built yet:** the iPad's own window scene (the session opens as a

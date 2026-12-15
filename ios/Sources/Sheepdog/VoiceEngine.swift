@@ -87,6 +87,8 @@ final class VoiceEngine {
     @ObservationIgnored private(set) var core: SessionCore
     @ObservationIgnored private let socket: VoiceSocket
     @ObservationIgnored private let audio = AudioEngine()
+    /// Mac sound stays off while this voice is wanted or its audio runs.
+    @ObservationIgnored private let claim: VoiceAudioClaim
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let readMicrophoneModes: @MainActor () -> (active: MicrophoneModeName, preferred: MicrophoneModeName)
@@ -113,7 +115,9 @@ final class VoiceEngine {
     private var now: Date { Date(timeIntervalSinceReferenceDate: ProcessInfo.processInfo.systemUptime) }
 
     init(endpoint: DaemonEndpoint, talkMode: TalkMode, keepListeningWhenLocked: Bool, defaults: UserDefaults = .standard,
-         microphoneModes: @escaping @MainActor () -> (active: MicrophoneModeName, preferred: MicrophoneModeName) = VoiceEngine.systemMicrophoneModes) {
+         microphoneModes: @escaping @MainActor () -> (active: MicrophoneModeName, preferred: MicrophoneModeName) = VoiceEngine.systemMicrophoneModes,
+         claim: VoiceAudioClaim? = nil) {
+        self.claim = claim ?? .shared
         socket = VoiceSocket(endpoint: endpoint)
         core = SessionCore(talkMode: talkMode, keepListeningWhenLocked: keepListeningWhenLocked)
         self.defaults = defaults
@@ -121,6 +125,7 @@ final class VoiceEngine {
         self.talkMode = talkMode
         if talkMode == .holdToTalk { audio.setManualGate(false) }
         wire()
+        reportClaim()
     }
 
     /// Control Center's Mic Mode, as iOS reports it now.
@@ -324,6 +329,7 @@ final class VoiceEngine {
         audio.onRoute = { [weak self] route in
             guard let self, self.audioRoute != route else { return }
             self.audioRoute = route
+            self.reportClaim()
         }
     }
 
@@ -508,7 +514,10 @@ final class VoiceEngine {
         let next = core.sessionState
         if next != state { state = next }
         host?.voiceEngineDidPublish(self)
+        reportClaim()
     }
+
+    private func reportClaim() { claim.set(wantsConnection || audioRoute != nil, by: self) }
 
     // MARK: - The ticker
 

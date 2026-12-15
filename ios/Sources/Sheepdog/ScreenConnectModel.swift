@@ -164,8 +164,11 @@ final class ScreenConnectModel {
                 notSaved = kept == .saved ? nil : kept
             }
             typed = nil
-            // The old session (after a drop) stopped itself when it ended.
+            // The old session (after a drop) stopped itself when it ended. A quiet
+            // reconnect keeps its Mac sound; the Face ID return has no old session.
+            let soundOn = session?.soundOn == true
             session = connection.makeSession(opened, display)
+            if soundOn { session?.setSound(true) }
             session?.onEnded = { [weak self] in self?.dropped($0) }
             session?.onDisplay = { [weak self] in self?.display = $0 }
             send(.connected)

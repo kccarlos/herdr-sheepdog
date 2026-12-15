@@ -127,6 +127,47 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         let device = isPad ? "iPad" : "iPhone"
         try shoot("14a-no-passcode") { Self.page(ScreenSignInView(name: "Studio Mac", store: noPasscode, device: device) { _ in }) }
     }
+    /// Catches a route left for a later Settings, or Settings moved away from
+    /// another window or taken from the pairing flow, consent or a primer.
+    func testAScreenRouteIsSetOnlyWhenSettingsOpensFresh() {
+        XCTAssertEqual(SessionViewModel.screenRouteStart(presented: nil), .openFresh)
+        for sheet: Presentation in [.newAgent, .spaces, .connection, .newFactoryProject,
+                                     .card(ScreenCard(cardID: "c", kind: .card, title: "T", markdown: "- one"))] {
+            XCTAssertEqual(SessionViewModel.screenRouteStart(presented: sheet), .replaceSheet, sheet.id)
+        }
+        for up: Presentation in [.settings, .pairing(.scanning), .consent, .demo, .primer(.microphone)] {
+            XCTAssertEqual(SessionViewModel.screenRouteStart(presented: up), .ignore, up.id)
+        }
+    }
+
+    /// Catches the current computer's page opened for another computer's
+    /// agent, or a page pushed for a computer that was removed.
+    func testTheScreenRouteOpensTheAgentsComputerPage() {
+        XCTAssertEqual(SettingsView.screenPath("B", computers: ["A", "B"], several: true), [.computer("B")])
+        XCTAssertEqual(SettingsView.screenPath("A", computers: ["A", "B"], several: true), [.computer("A")])
+        XCTAssertEqual(SettingsView.screenPath("A", computers: ["A"], several: false), [])
+        XCTAssertEqual(SettingsView.screenPath("gone", computers: ["A", "B"], several: true), [])
+    }
+
+    /// Catches a cancelled Face ID taken for "no password": the agent's routed
+    /// Settings then closes instead of pushing the sign-in page.
+    func testBeginTellsACancelledFaceIDFromAPassword() async {
+        let model = model([("mac", "Studio Mac", .mac)], current: "mac")
+        let store = FakeScreenCredentialStore()
+        store.saved["mac"] = ScreenCredential(account: "studio", password: "not-a-real-password")
+        var path: [SettingsPage] = []
+        let binding = Binding(get: { path }, set: { path = $0 })
+        store.read = .cancelled
+        let cancelled = await ScreenEntryShared.begin(model, id: "mac", name: "Studio Mac", path: binding, store: store)
+        XCTAssertFalse(cancelled)
+        XCTAssertEqual(path, [], "no sign-in page after a cancel")
+        XCTAssertNil(model.screenHandoff.computerID)
+        store.read = nil
+        let found = await ScreenEntryShared.begin(model, id: "mac", name: "Studio Mac", path: binding, store: store)
+        XCTAssertTrue(found)
+        XCTAssertEqual(model.screenHandoff.computerID, "mac", "Face ID gave the password: handed to the session")
+    }
+
     // MARK: What the rows show and do (assertions that can fail, not pictures)
 
     /// Hosts `view` in a light window on the app's scene and lets it settle.

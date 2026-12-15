@@ -586,4 +586,95 @@ final class ScreenTouchInputTests: XCTestCase {
         XCTAssertEqual(after.y, before.y, accuracy: 0.5)
         XCTAssertTrue(sink.events.isEmpty)
     }
+
+    // MARK: An iPad's mouse or trackpad (board 17)
+
+    func testAMouseRightClickPressesAndReleasesTheSecondaryButtonAtTheMousePointer() {
+        let input = make()
+        input.pointerButtons(.secondary, at: ViewPoint(x: 100, y: 100))
+        input.pointerButtons([], at: ViewPoint(x: 100, y: 100))
+        XCTAssertEqual(sink.pointers, [pointer(200, 200), pointer(200, 200, .secondary), pointer(200, 200)])
+    }
+
+    /// One pointer: fingers in Trackpad mode go on from where the mouse left it.
+    func testAHoverMovesWithNoButtonAndATrackpadTapClicksWhereTheMouseLeftThePointer() async {
+        let input = make()
+        input.pointerMoved(to: ViewPoint(x: 50, y: 50))
+        XCTAssertEqual(sink.pointers, [pointer(100, 100)])
+        input.setMode(.trackpad)
+        input.handle([at(0, .began, 300, 250, 1)])
+        input.handle([at(0, .ended, 300, 250, 1.05)])
+        await input.settle()
+        XCTAssertTrue(sink.pointers.contains(pointer(100, 100, .primary)), "\(sink.pointers)")
+        XCTAssertEqual(Set(sink.pointers.map(\.position)), [PixelPoint(x: 100, y: 100)], "the tap clicks where the mouse left it")
+    }
+
+    /// Review S4: whoever comes first owns input; the other is ignored until it lets go.
+    func testFingersThatTouchWhileAMouseButtonIsHeldAreIgnoredUntilTheyLift() async {
+        let input = make()
+        input.pointerButtons(.primary, at: ViewPoint(x: 100, y: 100))
+        input.handle([at(0, .began, 300, 250, 1)])
+        input.pointerButtons([], at: ViewPoint(x: 100, y: 100))
+        input.handle([at(0, .moved, 330, 250, 1.1)])
+        input.handle([at(0, .ended, 330, 250, 1.2)])
+        await input.settle()
+        XCTAssertEqual(sink.pointers, [pointer(200, 200), pointer(200, 200, .primary), pointer(200, 200)], "the finger sent nothing")
+        tap(input, 300, 250, at: 2)
+        await input.settle()
+        XCTAssertTrue(sink.pointers.contains(pointer(600, 500, .primary)), "the next touch is the fingers' again: \(sink.pointers)")
+    }
+
+    func testAMouseIsIgnoredWhileAFingerTouches() {
+        let input = make()
+        input.handle([at(0, .began, 300, 250, 1)])
+        let sent = sink.pointers
+        input.pointerMoved(to: ViewPoint(x: 50, y: 50))
+        input.pointerButtons(.secondary, at: ViewPoint(x: 50, y: 50))
+        input.pointerScroll(by: ViewVector(dx: 0, dy: 10), at: ViewPoint(x: 50, y: 50), phase: .began, isPrecise: true)
+        XCTAssertEqual(sink.pointers, sent)
+        XCTAssertTrue(sink.scrolls.isEmpty)
+        input.cancel()
+    }
+
+    func testAMouseButtonHeldAcrossAModeSwitchStaysDownUntilCancel() {
+        let input = make()
+        input.pointerButtons(.primary, at: ViewPoint(x: 100, y: 100))
+        input.setMode(.trackpad)
+        XCTAssertEqual(sink.pointers.last?.buttons, .primary, "switching modes does not let go of the mouse")
+        input.cancel()
+        XCTAssertEqual(sink.pointers.last, pointer(200, 200))
+    }
+
+    func testPointerCancelledLetsGoOfTheButtonsAndEndsTheScroll() {
+        let input = make()
+        input.pointerButtons(.primary, at: ViewPoint(x: 100, y: 100))
+        input.pointerScroll(by: ViewVector(dx: 0, dy: 10), at: ViewPoint(x: 100, y: 100), phase: .began, isPrecise: true)
+        input.pointerCancelled()
+        XCTAssertEqual(sink.pointers.last, pointer(200, 200))
+        XCTAssertEqual(sink.scrolls.map(\.phase), [.began, .cancelled])
+    }
+
+    /// Review r2: a held mouse button or a running scroll is our input in
+    /// flight, however long it is since the last event sent.
+    func testTheMacsPointerIsNotTakenWhileAMouseButtonIsHeldOrAScrollRuns() {
+        let input = make()
+        input.pointerButtons(.primary, at: ViewPoint(x: 100, y: 100))
+        clock.time = 5
+        XCTAssertFalse(input.placePointer(PixelPoint(x: 600, y: 400)), "a window being dragged by the mouse")
+        input.pointerButtons([], at: ViewPoint(x: 100, y: 100))
+        input.pointerScroll(by: ViewVector(dx: 0, dy: 10), at: ViewPoint(x: 100, y: 100), phase: .began, isPrecise: true)
+        clock.time = 10
+        XCTAssertFalse(input.placePointer(PixelPoint(x: 600, y: 400)), "a scroll still running")
+        input.pointerScroll(by: ViewVector(dx: 0, dy: 0), at: ViewPoint(x: 100, y: 100), phase: .ended, isPrecise: true)
+        clock.time = 11
+        XCTAssertTrue(input.placePointer(PixelPoint(x: 600, y: 400)))
+        XCTAssertEqual(input.context.pointer, PixelPoint(x: 600, y: 400))
+    }
+
+    func testAMousesButtonsMapToTheMacsAndOthersAreDropped() {
+        XCTAssertEqual(PointerButtons(UIEvent.ButtonMask.primary), .primary)
+        XCTAssertEqual(PointerButtons(UIEvent.ButtonMask.secondary), .secondary)
+        XCTAssertEqual(PointerButtons(UIEvent.ButtonMask.button(3)), .middle)
+        XCTAssertEqual(PointerButtons([.primary, .button(3), .button(4)]), [.primary, .middle])
+    }
 }

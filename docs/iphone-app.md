@@ -345,6 +345,12 @@ Mac panel.
       seconds), text files show the first 1 MiB before marking the rest
       truncated, and images are served up to 16 MiB. Needs a daemon with the
       file browser; an older daemon hides the button.
+  - **⋯ ▸ Show screen** opens the screen of the Mac the agent runs on, the
+    same way as that computer's own Show screen in Settings, and Done brings
+    you back to the agent. It appears once Settings (with several
+    computers, that computer's page) has found the Mac's Screen Sharing ([Show screen](#show-screen-mac)). An
+    agent on a machine added to herdr-core, a Linux computer and the demo have
+    no such item, and neither does an agent in its own iPad window.
   - **⋯ ▸ Open shell here** opens a plain shell in the agent's folder,
     titled "Shell · folder". It has the same terminal and keys, no prompt
     field, and starts in typing mode. **+ ▸ New shell** opens one
@@ -608,6 +614,12 @@ pointer stays above the Mac keys. While zoomed in, a two-finger double tap goes
 back to fit, but the first tap has already right-clicked on the Mac; press Esc
 or click to close the menu.
 
+On an iPad, a mouse or the trackpad of a Magic Keyboard works as on a Mac, in
+both modes: the Mac's pointer goes where you point, the buttons click and
+right-click, two fingers or the wheel scroll, and a trackpad pinch zooms the
+view. The iPad's own pointer hides over the Mac's picture and shows over the
+edges and the toolbar.
+
 A row of Mac keys sits above the iPhone keyboard: Esc, Tab, the arrows, and
 Control, Option, Shift and Command. A modifier key latches: tap once for the
 next key only, again to lock it, again to release. **More** has shortcuts
@@ -626,8 +638,16 @@ When you leave the app, the session pauses (one still connecting, once it connec
 Back within 60 seconds, it carries on. After that, or if the connection dropped
 meanwhile, it reconnects once, behind Face ID. Changing the iPhone's clock does
 not change how long you were away. If the network drops during a session, the
-app retries once, quietly, without asking for Face ID again. The Mac's audio and clipboard are not shared in
-this version.
+app retries once, quietly, without asking for Face ID again.
+
+**Mac sound.** To hear the Mac, turn on **Mac sound** in **More**. It is
+off each time you connect, and stays on when the app reconnects by itself after
+a short drop. It plays only while the voice is off: when you tap the orb, Mac
+sound stops so the voice can hear you, and it comes back by itself when you end
+the voice. It plays even with the silent switch on, so mind where you turn it
+on, and it stops when you leave the app. If you hear nothing, check the Mac's
+volume, and end any call on this device: Mac sound cannot play during one. The
+Mac's clipboard is not shared in this version.
 
 ### When it does not connect
 

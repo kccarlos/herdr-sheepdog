@@ -67,13 +67,9 @@ func TestScreenSharingDocs(t *testing.T) {
 	mentions(guideRel, guide, "two-finger double tap", "right-clicked", "Esc",
 		"Face ID", "Remember", "60 seconds",
 		"System Settings", "Local Network", "firewall", "Tailscale", "relayed")
-	if strings.Contains(strings.ToLower(guide), "sound") {
-		t.Errorf("%s promises sound, but phase 1 has none", guideRel)
-	}
-
-	if strings.Contains(strings.ToLower(privacy), "its sound") {
-		t.Error("docs/privacy.md promises sound for Show screen, but phase 1 has none")
-	}
+	// Mac sound: off at each connect, through the silent switch, never with the voice.
+	mentions(guideRel, guide, "Mac sound", "off each time you connect", "silent switch", "while the voice is off")
+	mentions("docs/privacy.md", section("docs/privacy.md", privacy, "**Show screen"), "sound", "only when you turn it on")
 	mentions("docs/privacy.md", privacy, "port 5900", "Face ID", "show your Mac's screen")
 
 	arch := read("ios/docs/dev/architecture.md")

@@ -39,7 +39,7 @@ struct ScreenConnector: Sendable {
     }
 
     /// Requires Apple's SRP login and encryption on every connection (Q6);
-    /// no sound and no clipboard in phase 1.
+    /// no clipboard yet. AppleScreenSharing ignores wantsAudio; sound is ScreenSound's choice.
     static func options(displays: [VirtualDisplayRequest]) -> SessionOptions {
         SessionOptions(
             mode: .require(.highPerformance), displays: displays.isEmpty ? .physical(.all) : .virtual(displays),

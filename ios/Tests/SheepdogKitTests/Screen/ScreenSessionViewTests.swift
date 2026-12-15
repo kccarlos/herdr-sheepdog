@@ -227,10 +227,12 @@ final class ScreenSessionViewTests: XCTestCase {
         var layout: DesktopLayout { DesktopLayout(generation: 1, displays: [display]) }
         let configuration: any DisplayConfiguration
         init(configuration: any DisplayConfiguration) { self.configuration = configuration }
+        var audio: (any AudioOutput)?
         var capabilities: SessionCapabilities {
             var capabilities = SessionCapabilities()
             capabilities.displayConfiguration = .available(configuration)
             capabilities.statistics = .available(self)
+            if let audio { capabilities.audio = .available(audio) }
             return capabilities
         }
         func events() -> AsyncStream<RemoteDesktopCore.SessionEvent> {
@@ -292,6 +294,42 @@ final class ScreenSessionViewTests: XCTestCase {
         let suite = "ScreenSessionViewTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         return (defaults, { defaults.removePersistentDomain(forName: suite) })
+    }
+
+    /// Mac sound's rails in the model: a voice taking the audio session, the
+    /// background and the end each stop the player; a release and the return
+    /// start a fresh one.
+    func testMacSoundStopsForTheVoiceTheBackgroundAndTheEnd() async throws {
+        let (session, request) = try connect()
+        session.audio = FakeSoundOutput()
+        let (claim, voice) = (VoiceAudioClaim(), NSObject())
+        claim.set(false, by: voice)
+        var players: [FakeSoundPlayer] = []
+        let model = ScreenSessionModel(session: session, connectedWith: request, deviceScale: 3, claim: claim,
+                                       makePlayer: { let p = FakeSoundPlayer(); players.append(p); return p })
+        model.start()
+        model.setSound(true)
+        XCTAssertEqual(players.map(\.stops), [0])
+        claim.set(true, by: voice)
+        await eventually("the voice stops it") { players.map(\.stops) == [1] }
+        claim.set(false, by: voice)
+        await eventually("a fresh player once the voice ends") { players.map(\.stops) == [1, 0] }
+        model.setActive(false)
+        XCTAssertEqual(players.map(\.stops), [1, 1], "no sound in the background")
+        model.setActive(true)
+        await model.stop()
+        XCTAssertEqual(players.map(\.stops), [1, 1, 1], "the end stops it")
+
+        // A quiet reconnect turns sound on before start: nothing plays until the claim is read.
+        claim.set(true, by: voice)
+        let next = ScreenSessionModel(session: session, connectedWith: request, deviceScale: 3, claim: claim,
+                                      makePlayer: { let p = FakeSoundPlayer(); players.append(p); return p })
+        next.setSound(true)
+        next.start()
+        XCTAssertEqual(players.count, 3, "no player under a live voice")
+        claim.set(false, by: voice)
+        await eventually("one player once the voice ends") { players.count == 4 }
+        await next.stop()
     }
 
     /// Decision 3: a session starts in the mode last used on that Mac, and a

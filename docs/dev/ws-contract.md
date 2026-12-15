@@ -1207,7 +1207,9 @@ agent's terminal window and operate it. Both serve ordinary tracked agents
 and the factory's current coordinator, even without a row in
 `GET /api/agents`. Worker and reviewer pane IDs are refused with
 `404 {"error":"no such agent"}`. A pane id with `:` or `%` is path-escaped
-as usual.
+as usual. A terminal on a machine added with `hc machine add` has a pane id
+with `~` between the machine and the terminal (`devbox~t4`); its processes
+run on that machine, not on the daemon's.
 
 - **`GET /api/agents/{pane_id}/screen?lines=N&hash=H`** — the agent's
   current screen: the same herdr read the orchestrator's `read_screen` uses
