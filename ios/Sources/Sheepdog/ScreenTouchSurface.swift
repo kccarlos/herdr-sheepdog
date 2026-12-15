@@ -69,10 +69,15 @@ final class ScreenTouchView: UIView {
         pinch.allowedTouchTypes = []
         for recognizer in [hover, scroll, pinch] as [UIGestureRecognizer] {
             recognizer.cancelsTouchesInView = false
+            recognizer.delaysTouchesEnded = false
             addGestureRecognizer(recognizer)
         }
-        addInteraction(UIPointerInteraction(delegate: self))
+        addInteraction(pointerInteraction)
     }
+
+    private lazy var pointerInteraction = UIPointerInteraction(delegate: self)
+    /// The picture's frame the hidden-pointer region was made for (review S2).
+    private var regionFrame: CGRect?
 
     required init?(coder: NSCoder) { nil }
 
@@ -124,6 +129,11 @@ final class ScreenTouchView: UIView {
 
     @objc private func hovered(_ hover: UIHoverGestureRecognizer) {
         guard hover.state == .began || hover.state == .changed else { return }
+        // A zoom or pan moved the picture: the region where the pointer hides is made again.
+        if let frame = input?.context.viewport.contentFrame,
+           CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height) != regionFrame {
+            pointerInteraction.invalidate()
+        }
         input?.pointerMoved(to: viewPoint(hover.location(in: self)))
     }
 
@@ -156,7 +166,8 @@ extension ScreenTouchView: UIPointerInteractionDelegate {
     func pointerInteraction(_ interaction: UIPointerInteraction, regionFor request: UIPointerRegionRequest,
                             defaultRegion: UIPointerRegion) -> UIPointerRegion? {
         guard let frame = input?.context.viewport.contentFrame else { return nil }
-        let picture = CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height).intersection(bounds)
+        regionFrame = CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
+        let picture = regionFrame!.intersection(bounds)
         return picture.contains(request.location) ? UIPointerRegion(rect: picture) : nil
     }
 

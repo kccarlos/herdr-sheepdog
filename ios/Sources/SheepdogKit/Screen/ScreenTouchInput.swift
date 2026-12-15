@@ -36,6 +36,9 @@ public final class ScreenTouchInput {
     private var timer: Task<Void, Never>?
     private var timerDeadline: Double?
     private var fingers = Set<Int>()
+    /// Fingers that touched down while the mouse held a button or scrolled: the mouse owns input
+    /// until they lift (review S4).
+    private var ignoredFingers = Set<Int>()
     private var mostFingers = 0
     private var gestureStart = 0.0
     private var lastTwoFingerTap: Double?
@@ -130,6 +133,11 @@ public final class ScreenTouchInput {
 
     /// Every sample of one platform event, in one call.
     public func handle(_ samples: [TouchSample]) {
+        if !pointer.isIdle, fingers.isEmpty { ignoredFingers.formUnion(samples.filter { $0.phase == .began }.map(\.id)) }
+        let ignored = ignoredFingers
+        ignoredFingers.subtract(samples.filter { $0.phase == .ended || $0.phase == .cancelled }.map(\.id))
+        let samples = samples.filter { !ignored.contains($0.id) }
+        guard !samples.isEmpty else { return }
         if samples.contains(where: { $0.phase == .began }) { placeIfNeeded() }
         for sample in samples where sample.phase == .began {
             if fingers.isEmpty { mostFingers = 0; gestureStart = sample.timestamp }
@@ -158,26 +166,32 @@ public final class ScreenTouchInput {
     /// Held buttons come up and a scroll ends, fingers' and the mouse's.
     public func cancel() {
         fingers = []
+        ignoredFingers = []
         apply(interpreter.cancel(context: &context) + pointer.cancel(context: &context))
     }
 
     // MARK: An iPad's mouse or trackpad (board 17): absolute, as on a Mac
 
+    /// While fingers touch, they own input and the mouse is ignored (review S4).
     public func pointerMoved(to location: ViewPoint) {
+        guard fingers.isEmpty else { return }
         apply(pointer.move(to: location, context: &context))
     }
 
     /// Every mouse button now held.
     public func pointerButtons(_ buttons: PointerButtons, at location: ViewPoint) {
+        guard fingers.isEmpty else { return }
         apply(pointer.setButtons(buttons, at: location, context: &context))
     }
 
     public func pointerScroll(by delta: ViewVector, at location: ViewPoint, phase: ScrollEvent.Phase, isPrecise: Bool) {
+        guard fingers.isEmpty else { return }
         apply(pointer.scroll(by: delta, at: location, phase: phase, isPrecise: isPrecise, context: &context))
     }
 
     /// Zooms the view only; at the end a zoom near fit snaps to fit.
     public func pointerMagnify(by factor: Double, at location: ViewPoint, ended: Bool) {
+        guard fingers.isEmpty else { return }
         apply(pointer.magnify(by: factor, at: location, context: &context))
         if ended { changeViewport { $0.settle() } }
     }

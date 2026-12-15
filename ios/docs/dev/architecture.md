@@ -1798,9 +1798,14 @@ There is no daemon change: the app finds a Mac itself.
   ended click holds nothing), and a hover, a scroll pan and a pinch recognizer
   that take no finger send moves, scrolls and the view's zoom; `setMode` leaves
   a held mouse button down, `cancel` lets go of both, and `placePointer` also
-  waits for the mouse to be idle. A `UIPointerInteraction` hides the iPad's
-  pointer over `contentFrame` only. `UIApplicationSupportsIndirectInputEvents`
-  in `project.yml` makes mouse clicks arrive as touches app-wide.
+  waits for the mouse to be idle. One owns input at a time: mouse input is
+  dropped while a finger touches, and fingers that touch down while a mouse
+  button is held or a scroll runs are ignored until they lift. A
+  `UIPointerInteraction` hides the iPad's pointer over `contentFrame` only,
+  its region made again on the next hover after a zoom or pan.
+  `UIApplicationSupportsIndirectInputEvents` in `project.yml` makes mouse
+  clicks arrive as touches app-wide, and a trackpad's scroll reaches only a pan
+  with `allowedScrollTypesMask` set, as on the terminal (`SwiftTermSurface`).
   `ScreenKeys` and `ScreenKeySender` handle the Mac keys
   (`ModifierLatch`, `KeyTranslator`, `ShortcutCatalog`).
 - **Measuring.** `ScreenFrameMarks` and the signposts are described in

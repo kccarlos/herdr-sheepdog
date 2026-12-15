@@ -609,6 +609,33 @@ final class ScreenTouchInputTests: XCTestCase {
         XCTAssertEqual(Set(sink.pointers.map(\.position)), [PixelPoint(x: 100, y: 100)], "the tap clicks where the mouse left it")
     }
 
+    /// Review S4: whoever comes first owns input; the other is ignored until it lets go.
+    func testFingersThatTouchWhileAMouseButtonIsHeldAreIgnoredUntilTheyLift() async {
+        let input = make()
+        input.pointerButtons(.primary, at: ViewPoint(x: 100, y: 100))
+        input.handle([at(0, .began, 300, 250, 1)])
+        input.pointerButtons([], at: ViewPoint(x: 100, y: 100))
+        input.handle([at(0, .moved, 330, 250, 1.1)])
+        input.handle([at(0, .ended, 330, 250, 1.2)])
+        await input.settle()
+        XCTAssertEqual(sink.pointers, [pointer(200, 200), pointer(200, 200, .primary), pointer(200, 200)], "the finger sent nothing")
+        tap(input, 300, 250, at: 2)
+        await input.settle()
+        XCTAssertTrue(sink.pointers.contains(pointer(600, 500, .primary)), "the next touch is the fingers' again: \(sink.pointers)")
+    }
+
+    func testAMouseIsIgnoredWhileAFingerTouches() {
+        let input = make()
+        input.handle([at(0, .began, 300, 250, 1)])
+        let sent = sink.pointers
+        input.pointerMoved(to: ViewPoint(x: 50, y: 50))
+        input.pointerButtons(.secondary, at: ViewPoint(x: 50, y: 50))
+        input.pointerScroll(by: ViewVector(dx: 0, dy: 10), at: ViewPoint(x: 50, y: 50), phase: .began, isPrecise: true)
+        XCTAssertEqual(sink.pointers, sent)
+        XCTAssertTrue(sink.scrolls.isEmpty)
+        input.cancel()
+    }
+
     func testAMouseButtonHeldAcrossAModeSwitchStaysDownUntilCancel() {
         let input = make()
         input.pointerButtons(.primary, at: ViewPoint(x: 100, y: 100))
