@@ -41,7 +41,7 @@ final class ScreenSoundUITests: XCTestCase {
         // A voice takes the audio session: Mac sound stops, and the menu says why.
         let hold = app.buttons["screen.test.holdVoice"]
         XCTAssertTrue(hold.waitForExistence(timeout: 5))
-        hold.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapWhenTappable(hold, "the stand-in voice")
         XCTAssertTrue(waitForLog("screen sound=held-voice", count: 1, timeout: 10))
         showToolbar()
         tapWhenTappable(app.buttons["screen.more"], "More")
@@ -51,7 +51,7 @@ final class ScreenSoundUITests: XCTestCase {
         attach("held by the voice")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)).tap()   // closes the menu (a click on the Mac)
         XCTAssertTrue(sound.waitForNonExistence(timeout: 5))
-        hold.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapWhenTappable(hold, "the stand-in voice")
         XCTAssertTrue(waitForLog("screen sound=on", count: 3, timeout: 10), "back by itself when the voice ends")
 
         // The background: no sound, then a fresh player.
@@ -89,6 +89,12 @@ final class ScreenSoundUITests: XCTestCase {
         if allow.waitForExistence(timeout: 5) { allow.tap() }
         let connected = NSPredicate { [self] _, _ in badge.exists || handle.exists }
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: connected, evaluatedWith: nil)], timeout: 90), .completed)
+        // A Mac whose displays sleep sends no picture: wake them first.
+        let asleep = app.buttons["screen.asleep"]
+        if asleep.waitForExistence(timeout: 3) {
+            tapWhenTappable(asleep, "the asleep note")
+            XCTAssertTrue(asleep.waitForNonExistence(timeout: 15), "the Mac's displays woke")
+        }
     }
 
     private func toggleSound() {

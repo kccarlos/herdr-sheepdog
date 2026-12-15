@@ -124,8 +124,8 @@ final class ScreenLoggedDisplays: DisplayConfiguration, @unchecked Sendable {
 }
 
 #if DEBUG
-/// The real-Mac UI tests have no voice: one that holds nothing, and an
-/// invisible button that holds it, to see a voice stop Mac sound.
+/// The real-Mac UI tests have no voice: one that holds nothing, and a small
+/// button that holds it, to see a voice stop Mac sound.
 @MainActor enum ScreenTestVoice {
     private final class Owner {}
     private static let owner = Owner()
@@ -134,8 +134,8 @@ final class ScreenLoggedDisplays: DisplayConfiguration, @unchecked Sendable {
     private static func hold(_ held: Bool) { holding = held; VoiceAudioClaim.shared.set(held, by: owner) }
     @ViewBuilder static var holdButton: some View {
         if ProcessInfo.processInfo.environment["SHEEPDOG_SCREEN_TEST_HOST"] != nil {
-            Button("Hold voice") { hold(holding != true) }
-                .frame(width: 44, height: 44).opacity(0.02).accessibilityIdentifier("screen.test.holdVoice")
+            Button(holding == true ? "Release voice" : "Hold voice") { hold(holding != true) }   // DEBUG tests only
+                .font(.caption2).padding(8).background(.black.opacity(0.6)).accessibilityIdentifier("screen.test.holdVoice")
         }
     }
 }
