@@ -130,10 +130,11 @@ final class ScreenSessionModel {
     /// the first layout pass does not ask for it again.
     init(session: any RemoteSession, connectedWith request: VirtualDisplayRequest?, deviceScale: Double,
          computerID: String? = nil, defaults: UserDefaults = .standard, claim: VoiceAudioClaim? = nil,
-         makeSizer: ((any DisplayConfiguration) -> ScreenSizerDriver)? = nil) {
+         makeSizer: ((any DisplayConfiguration) -> ScreenSizerDriver)? = nil,
+         makePlayer: @escaping () -> any ScreenAudioPlaying = { AudioPlayer() }) {
         self.session = session
         self.claim = claim ?? .shared
-        sound = ScreenSound(output: session.capabilities.audio.value)
+        sound = ScreenSound(output: session.capabilities.audio.value, makePlayer: makePlayer)
         self.deviceScale = deviceScale
         self.computerID = computerID
         let modes = ScreenInputModeRecord(defaults: defaults)

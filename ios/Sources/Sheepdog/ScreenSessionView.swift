@@ -203,7 +203,7 @@ struct ScreenSessionView: View {
         Menu {
             if model.soundAvailable {
                 Toggle(model.voiceHeld ? "Mac sound (off while the voice is on)" : "Mac sound", systemImage: "speaker.wave.2",
-                       isOn: Binding(get: { model.soundOn }, set: { model.setSound($0) }))
+                       isOn: Binding(get: { model.soundOn && !model.voiceHeld }, set: { model.setSound($0) }))
                     .disabled(model.voiceHeld).accessibilityIdentifier("screen.sound")
             } else {
                 Button("Mac sound needs High Performance", systemImage: "speaker.slash") {}.disabled(true)   // the tunnel

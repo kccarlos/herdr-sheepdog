@@ -156,6 +156,7 @@ final class ScreenConnectModelTests: XCTestCase {
         script.during = { _ in XCTAssertNotNil(model.session, "the last picture stays while it reconnects") }
         // The end arrives as the back end reports it, through the session.
         first?.start()
+        first?.setSound(true)
         script.sessions[0].end(.connectionLost(detail: "x"))
         await until("reconnecting") { model.state == .reconnecting }
         await until("connected again") { model.state == .connected(screenLocked: false) }
@@ -163,6 +164,7 @@ final class ScreenConnectModelTests: XCTestCase {
         XCTAssertEqual(script.unlocks, 0, "no Face ID for the quiet reconnect")
         XCTAssertEqual(script.passwords, ["first", "first"])
         XCTAssertFalse(model.session === first)
+        XCTAssertEqual(model.session?.soundOn, true, "a quiet reconnect keeps Mac sound on")
 
         model.session?.start()
         script.sessions[1].end(.mediaStalled(.silent))
@@ -228,6 +230,7 @@ final class ScreenConnectModelTests: XCTestCase {
         script.unlock = .found(ScreenCredential(account: "studio", password: "saved"))
         let model = model(script)
         await until("connected") { model.state == .connected(screenLocked: false) }
+        model.session?.setSound(true)
         model.scene(active: false)
         script.now += .seconds(180)
         model.scene(active: true)
@@ -237,6 +240,7 @@ final class ScreenConnectModelTests: XCTestCase {
         await until("connected again") { model.state == .connected(screenLocked: false) }
         XCTAssertEqual(script.unlocks, 1)
         XCTAssertEqual(script.passwords, ["first", "saved"], "the in-memory password was dropped")
+        XCTAssertEqual(model.session?.soundOn, false, "back behind Face ID, maybe elsewhere: Mac sound starts off")
 
         let none = Script()
         none.results = [.success(FakeSession())]

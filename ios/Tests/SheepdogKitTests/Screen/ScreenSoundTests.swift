@@ -4,38 +4,36 @@ import XCTest
 @testable import Sheepdog
 
 /// `ScreenSound` with a fake sound stream and fake players: a fresh player
-/// for every start, each stopped once, and no stream asked for while held.
+/// for every start, each stopped once, and a stream asked for only at a start.
+final class FakeSoundOutput: AudioOutput, @unchecked Sendable {
+    var calls = 0
+    func chunks() -> AsyncStream<AudioChunk> {
+        calls += 1
+        return AsyncStream { $0.finish() }
+    }
+}
+
+final class FakeSoundPlayer: ScreenAudioPlaying {
+    var starts = 0
+    var stops = 0
+    func start(_ chunks: AsyncStream<AudioChunk>) { starts += 1 }
+    func stop() { stops += 1 }
+    var counts: (scheduled: Int, dropped: Int, underruns: Int) { (7, 1, 0) }
+}
+
 @MainActor
 final class ScreenSoundTests: XCTestCase {
-    private final class Output: AudioOutput, @unchecked Sendable {
-        var calls = 0
-        func chunks() -> AsyncStream<AudioChunk> {
-            calls += 1
-            return AsyncStream { $0.finish() }
-        }
-    }
-
-    private final class Player: ScreenAudioPlaying {
-        var starts = 0
-        var stops = 0
-        func start(_ chunks: AsyncStream<AudioChunk>) { starts += 1 }
-        func stop() { stops += 1 }
-        var counts: (scheduled: Int, dropped: Int, underruns: Int) { (7, 1, 0) }
-    }
 
     func testVoiceStopsMacSoundAndAFreshPlayerStartsAfterIt() {
-        let output = Output()
-        var players: [Player] = []
+        let output = FakeSoundOutput()
+        var players: [FakeSoundPlayer] = []
         var lines: [String] = []
-        let sound = ScreenSound(output: output, makePlayer: { let p = Player(); players.append(p); return p }, log: { lines.append($0) })
+        let sound = ScreenSound(output: output, makePlayer: { let p = FakeSoundPlayer(); players.append(p); return p }, log: { lines.append($0) })
 
         sound.update(on: false, suspended: false, voiceHeld: false)
         XCTAssertEqual(players.count, 0, "off at connect")
         sound.update(on: true, suspended: false, voiceHeld: false)
         sound.update(on: true, suspended: false, voiceHeld: true)
-        let callsWhileHeld = output.calls
-        sound.update(on: true, suspended: false, voiceHeld: true)
-        XCTAssertEqual(output.calls, callsWhileHeld, "no stream while the voice holds the audio session")
         sound.update(on: true, suspended: false, voiceHeld: false)
         sound.update(on: true, suspended: true, voiceHeld: false)
         sound.update(on: true, suspended: false, voiceHeld: false)

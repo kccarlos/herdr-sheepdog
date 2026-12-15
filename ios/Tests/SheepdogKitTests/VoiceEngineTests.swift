@@ -125,7 +125,9 @@ final class VoiceEngineTests: XCTestCase {
         XCTAssertTrue(claim.held)
         live = nil
         XCTAssertFalse(claim.held, "a voice that is gone no longer holds it")
-        _ = idle
+        connect(idle)
+        _ = engine(host: Host(), claim: claim)   // reports idle, then is gone
+        XCTAssertTrue(claim.held, "one that is gone while the other holds: still held")
     }
 
     func testMuteMirrorsTheCoreAndShowsTheHintOncePerInstall() {

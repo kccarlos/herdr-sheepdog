@@ -1809,7 +1809,12 @@ There is no daemon change: the app finds a Mac itself.
   background), even with sound off. The vendored `ARDAudio.chunks()` sets no
   `onTermination`; the small cost is accepted rather than changing a vendored
   file. The session log has `screen sound=on|off|held-voice|held-background`
-  and, at each player stop, `chunks=scheduled/dropped/underruns`.
+  and, at each player stop, `chunks=scheduled/dropped/underruns`. A quiet
+  reconnect carries the choice to the new session; the return behind Face ID
+  does not. The audio session stays in `.playback` after the last player
+  stops (the vendored tearDown leaves it so): accepted, since it ducks nobody;
+  until the voice's first use in a launch, a needs-you chime then ignores the
+  silent switch.
 - **Measuring.** `ScreenFrameMarks` and the signposts are described in
   `ios/docs/dev/screen-measurement.md` once the measurement kit lands.
 - **Not built yet:** the iPad's own window scene (the session opens as a

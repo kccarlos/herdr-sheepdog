@@ -7,8 +7,10 @@ import XCTest
 ///
 /// Turns Mac sound on, off and on again, holds it with the launcher's stand-in
 /// voice (`screen.test.holdVoice`), and leaves the app and comes back. Every
-/// wait is for a log line or an element, never a sleep, except the timed
-/// listening window the run script compares with a baseline run.
+/// wait is for a log line or an element, never a sleep, except a 2 s window of
+/// sound: the player logs its counts only when it stops, so there is no lasting
+/// state to wait for. The Mac streams frames even in silence, so the counts
+/// prove the stream, not what you hear.
 final class ScreenSoundUITests: XCTestCase {
     private let app = XCUIApplication()
     private let env = ProcessInfo.processInfo.environment
@@ -27,13 +29,15 @@ final class ScreenSoundUITests: XCTestCase {
         connect()
         XCTAssertTrue(waitForLog("screen sound=off", count: 1, timeout: 10), "off at each connect")
 
-        // On, a timed window of Mac sound, off, on again.
+        // On, about 2 s of Mac sound (about 200 frames), off, on again.
         toggleSound()
         XCTAssertTrue(waitForLog("screen sound=on", count: 1, timeout: 10))
-        sleep(10)   // the listening window; the baseline run uses the same
+        sleep(2)
         attach("sound on")
         toggleSound()
         XCTAssertTrue(waitForLog("screen sound chunks=", count: 1, timeout: 10), "the player's counts at its stop")
+        let counts = log.label.components(separatedBy: "screen sound chunks=")[1].prefix { $0 != "/" }
+        XCTAssertGreaterThan(Int(counts) ?? 0, 0, "the player scheduled Mac sound")
         XCTAssertTrue(waitForLog("screen sound=off", count: 2, timeout: 10))
         toggleSound()
         XCTAssertTrue(waitForLog("screen sound=on", count: 2, timeout: 10))
@@ -49,8 +53,12 @@ final class ScreenSoundUITests: XCTestCase {
         XCTAssertTrue(sound.label.contains("off while the voice is on"), sound.label)
         XCTAssertFalse(sound.isEnabled, "nobody can turn it on under the voice")
         attach("held by the voice")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)).tap()   // closes the menu (a click on the Mac)
-        XCTAssertTrue(sound.waitForNonExistence(timeout: 5))
+        // Leaving the app closes the menu without a tap that could reach the Mac;
+        // still held, so no background line.
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+        app.activate()
+        XCTAssertTrue(sound.waitForNonExistence(timeout: 10))
         tapWhenTappable(hold, "the stand-in voice")
         XCTAssertTrue(waitForLog("screen sound=on", count: 3, timeout: 10), "back by itself when the voice ends")
 
@@ -77,6 +85,7 @@ final class ScreenSoundUITests: XCTestCase {
             app.launchEnvironment[key] = env[key]
         }
         app.launchEnvironment["SHEEPDOG_SCREEN_TEST_COMPUTER"] = "sound-test"
+        app.launchEnvironment["SHEEPDOG_SCREEN_TEST_HOLD_VOICE"] = "1"
         app.launch()
         if isPad {
             // iPadOS restores the last run's screen window, with no password: close it and start again.

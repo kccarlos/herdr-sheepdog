@@ -628,12 +628,14 @@ meanwhile, it reconnects once, behind Face ID. Changing the iPhone's clock does
 not change how long you were away. If the network drops during a session, the
 app retries once, quietly, without asking for Face ID again.
 
-**Mac sound.** To hear the Mac, turn on **Mac sound** in **More**. It is off
-each time you connect. It plays only while the voice is off: when you tap the
-orb, Mac sound stops so the voice can hear you, and it comes back by itself when
-you end the voice. It plays even with the silent switch on, so mind where you
-turn it on, and it stops when you leave the app. If you hear nothing, check the
-Mac's volume. The Mac's clipboard is not shared in this version.
+**Mac sound.** To hear the Mac, turn on **Mac sound** in **More**. It is
+off each time you connect, and stays on when the app reconnects by itself after
+a short drop. It plays only while the voice is off: when you tap the orb, Mac
+sound stops so the voice can hear you, and it comes back by itself when you end
+the voice. It plays even with the silent switch on, so mind where you turn it
+on, and it stops when you leave the app. If you hear nothing, check the Mac's
+volume, and end any call on this device: Mac sound cannot play during one. The
+Mac's clipboard is not shared in this version.
 
 ### When it does not connect
 
