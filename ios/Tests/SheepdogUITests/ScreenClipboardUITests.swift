@@ -2,8 +2,8 @@ import XCTest
 
 /// Opt-in: Paste to Mac and Copy from Mac against a real Mac on a device
 /// (design-sound-clipboard, Revision 1 M4 steps 4 to 7, Revision 2 N2).
-/// Skipped unless TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT and _PASSWORD
-/// are set. The run script opens a plain-text document holding B in TextEdit and,
+/// Skipped unless TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT and _ATTACH=1
+/// are set; the run script launches the app with the password. The run script opens a plain-text document holding B in TextEdit and,
 /// once the app has signed in at the Mac's lock screen, brings TextEdit to the
 /// front and puts C on the Mac's clipboard. Through the session this test then
 /// presses the Mac's own ⌘V at the end (C; the end is ⌘A then →), copies all on the Mac (B C) and
@@ -21,11 +21,17 @@ final class ScreenClipboardUITests: XCTestCase {
     private var log: XCUIElement { app.staticTexts["screen.test.log"] }
     private var bar: XCUIElement { app.buttons["screen.key.more"] }
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    /// The run script launches the app with the Mac's password itself (devicectl) and the test
+    /// attaches: the password must never be in the test runner's environment, because xcodebuild
+    /// writes that environment into the result bundle's session log while the test runs.
+    private var realMac: Bool {
+        ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT"].allSatisfy { env[$0]?.isEmpty == false }
+            && env["SHEEPDOG_SCREEN_TEST_ATTACH"] == "1"
+    }
 
     func testPasteToMacAndCopyFromMacOnARealMac() throws {
-        let keys = ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT", "SHEEPDOG_SCREEN_TEST_PASSWORD"]
-        guard keys.allSatisfy({ env[$0]?.isEmpty == false }) else {
-            throw XCTSkip("Set TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT and _PASSWORD to run against a real Mac.")
+        guard realMac else {
+            throw XCTSkip("Run through devcheck.sh: it sets TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT and _ATTACH=1 and launches the app with the password.")
         }
         if !isPad { XCUIDevice.shared.orientation = .portrait }   // on an iPad it can wait 60 s for SpringBoard, past the sign-in
         connect()
@@ -72,8 +78,7 @@ final class ScreenClipboardUITests: XCTestCase {
     /// look for text (L2): it says the clipboard has no text, and the app's memory
     /// during the fetch is measured.
     func testCopyFromMacWithAPictureOnly() throws {
-        let keys = ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT", "SHEEPDOG_SCREEN_TEST_PASSWORD"]
-        guard keys.allSatisfy({ env[$0]?.isEmpty == false }), env["SHEEPDOG_CLIP_PICTURE"] == "1" else {
+        guard realMac, env["SHEEPDOG_CLIP_PICTURE"] == "1" else {
             throw XCTSkip("Set TEST_RUNNER_SHEEPDOG_CLIP_PICTURE=1 and the real-Mac variables for the memory run.")
         }
         if !isPad { XCUIDevice.shared.orientation = .portrait }   // on an iPad it can wait 60 s for SpringBoard, past the sign-in
@@ -156,21 +161,11 @@ final class ScreenClipboardUITests: XCTestCase {
     }
 
     private func connect() {
-        app.terminate()
-        app.launchArguments = ["-sheepdogNoAnimations"]
-        for key in ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT", "SHEEPDOG_SCREEN_TEST_PASSWORD", "SHEEPDOG_SCREEN_TEST_UNLOCK"] {
-            app.launchEnvironment[key] = env[key]
-        }
-        app.launchEnvironment["SHEEPDOG_SCREEN_TEST_COMPUTER"] = "clipboard-test"
-        app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 180), "the run script launched the app")
         if isPad {
-            // iPadOS restores the last run's screen window, with no password: close it and start again.
+            // iPadOS restores the last run's screen window: close it and open a new one (not yet run on a device).
             let leftover = app.buttons["screen.window.close"]
-            if leftover.waitForExistence(timeout: 5) {
-                leftover.tap()
-                app.terminate()
-                app.launch()
-            }
+            if leftover.waitForExistence(timeout: 5) { leftover.tap() }
             tapWhenTappable(app.buttons["screen.test.openWindow"], "Open the screen window")
         }
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
