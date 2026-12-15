@@ -41,6 +41,8 @@ final class ScreenWindows {
         return ScreenWindowRoute(computerID: computerID)
     }
 
+    func isShowing(_ computerID: String) -> Bool { showing[computerID]?.hold != nil }
+
     /// The window keeps the hold for as long as it shows the Mac.
     func take(_ route: ScreenWindowRoute) -> (open: ScreenOpen, hold: ScreenWindowHold)? {
         guard let open = waiting.removeValue(forKey: route.computerID) else { return nil }

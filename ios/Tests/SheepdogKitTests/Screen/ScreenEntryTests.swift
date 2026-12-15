@@ -20,6 +20,39 @@ final class ScreenEntryTests: XCTestCase {
         XCTAssertFalse(ScreenEntry.showsRow(nil))
     }
 
+    /// Catches the wrong Mac's screen: the target is the agent's own computer.
+    func testShowScreenTargetsTheAgentsOwnComputer() {
+        var a = computer(.mac), b = computer(.mac)
+        (a.daemonID, b.daemonID) = ("A", "B")
+        func target(_ agentComputer: String?) -> String? {
+            ScreenEntry.showScreenTarget(agentComputer: agentComputer, currentID: "A", computers: [a, b], paneID: "w1:p1",
+                                         isDemo: false, inMainWindow: true)
+        }
+        XCTAssertEqual(target("B"), "B", "another computer's agent shows that computer's screen")
+        XCTAssertEqual(target(nil), "A", "the current computer's agent")
+        XCTAssertNil(target("gone"), "a computer no longer paired")
+    }
+
+    /// Catches the item on Linux, in the demo, in a standalone agent window or
+    /// for an agent on a machine added to herdr-core.
+    func testShowScreenIsOfferedOnlyForAMacSeenWithScreenSharing() {
+        func target(_ result: ScreenSharingResult?, pane: String = "w1:p1", demo: Bool = false, main: Bool = true) -> String? {
+            ScreenEntry.showScreenTarget(agentComputer: nil, currentID: "d1", computers: [computer(result)], paneID: pane,
+                                         isDemo: demo, inMainWindow: main)
+        }
+        XCTAssertEqual(target(.mac), "d1")
+        let none: [(String, String?)] = [
+            ("never probed", target(nil)),
+            ("another VNC server", target(.otherServer)),
+            ("the demo, with a paired Mac", target(.mac, demo: true)),
+            ("an agent on an added hc machine (pane id)", target(.mac, pane: "devbox~t4")),
+            ("an agent on an added hc machine (address)", target(.mac, pane: "devbox/t4")),
+            ("no pane id", target(.mac, pane: "")),
+            ("a standalone agent window", target(.mac, main: false)),
+        ]
+        for (why, id) in none { XCTAssertNil(id, why) }
+    }
+
     func testATapOpensTheFirstTimePageOnceThenFaceIDOrSignIn() {
         XCTAssertEqual(ScreenEntry.start(introSeen: false, passwordSaved: false), .firstTime)
         XCTAssertEqual(ScreenEntry.start(introSeen: true, passwordSaved: false), .signIn)

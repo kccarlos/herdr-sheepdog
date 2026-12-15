@@ -8,7 +8,7 @@ import SwiftUI
 /// left out of `==`), it re-renders only when what it shows changes.
 struct AgentWindowMenu: View, Equatable {
     enum Item {
-        case takeOver, copy, files, changes, resetTextSize
+        case takeOver, copy, files, changes, resetTextSize, showScreen
         case shell(cwd: String)
         case action(AgentWindowAction)
         case switchTo(String)
@@ -33,6 +33,8 @@ struct AgentWindowMenu: View, Equatable {
     var filesAvailable: Bool
     var changesAvailable = true
     var working: Bool
+    /// Show screen: the Mac the agent runs on (`ScreenEntry.showScreenTarget`).
+    var showScreen = false
     var others: [Other]
     /// iPad's Open in New Window (fixed for a pane's life).
     var extra: AnyView?
@@ -42,7 +44,7 @@ struct AgentWindowMenu: View, Equatable {
         a.style == b.style && a.observing == b.observing && a.shellCwd == b.shellCwd
             && a.canResetTextSize == b.canResetTextSize && a.actionsAvailable == b.actionsAvailable
             && a.filesAvailable == b.filesAvailable && a.changesAvailable == b.changesAvailable
-            && a.working == b.working && a.others == b.others && (a.extra == nil) == (b.extra == nil)
+            && a.working == b.working && a.showScreen == b.showScreen && a.others == b.others && (a.extra == nil) == (b.extra == nil)
     }
 
     var body: some View {
@@ -91,6 +93,10 @@ struct AgentWindowMenu: View, Equatable {
             Button { perform(.shell(cwd: shellCwd)) } label: { Label("Open shell here", systemImage: "apple.terminal") }
                 .accessibilityIdentifier("agentScreen.menu.shell")
         }
+        if showScreen {
+            Button { perform(.showScreen) } label: { ShowScreenMenuLabel() }
+                .accessibilityIdentifier("agentScreen.menu.showScreen")
+        }
         Button { perform(.resetTextSize) } label: { Label("Reset text size", systemImage: "textformat.size") }
             .disabled(!canResetTextSize)
             .accessibilityIdentifier("agentScreen.menu.textSize")
@@ -109,6 +115,11 @@ struct AgentWindowMenu: View, Equatable {
             }
         }
     }
+}
+
+/// The agent menu's Show screen row, also drawn by its snapshot test.
+struct ShowScreenMenuLabel: View {
+    var body: some View { Label("Show screen", systemImage: "display") }
 }
 
 /// The shell window's ⋯ menu, from plain values for the same reason as

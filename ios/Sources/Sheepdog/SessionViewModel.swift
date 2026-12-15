@@ -10,7 +10,12 @@ enum SettingsRoute: Hashable {
     case languages
     /// Settings ▸ Connection, with `daemonNotice` shown.
     case daemon
+    /// An agent page's ⋯ ▸ Show screen: start that computer's screen (SettingsView.startRoutedScreen).
+    case screen(String)
 }
+
+/// An agent's Show screen: open Settings, close a plain sheet for it, or leave what is up alone.
+enum ScreenRouteStart: Equatable { case openFresh, replaceSheet, ignore }
 
 /// Everything the main screen shows, in one place.
 ///
@@ -68,6 +73,8 @@ final class SessionViewModel: ObservableObject {
     @Published private(set) var shellOffered: Bool?
     /// "Show screen" hands the Mac account to the screen session, once.
     @Published var screenHandoff = ScreenHandoff()
+    /// A probe changed a saved Screen Sharing answer: the agent pages' ⋯ follow.
+    @Published var screenSharingSeen = 0
     /// The Mac passwords behind Face ID; removing a computer deletes its own.
     var screenCredentials: ScreenCredentialStore = ScreenEntryShared.store
     /// The agents as the screen groups them: running (blocked, working,
@@ -139,6 +146,24 @@ final class SessionViewModel: ObservableObject {
     @Published private(set) var stateVoiceClient: DaemonState.VoiceInfo.Client?
     /// Settings is the presentation on screen.
     var showSettings: Bool { presentation.isShowing(.settings) }
+
+    /// A route only for a Settings that opens now and takes it at once.
+    static func screenRouteStart(presented: Presentation?) -> ScreenRouteStart {
+        switch presented {
+        case nil: .openFresh
+        case .newAgent, .spaces, .connection, .card, .newFactoryProject: .replaceSheet
+        case .settings, .pairing, .consent, .primer, .demo: .ignore
+        }
+    }
+
+    /// An agent page's ⋯ ▸ Show screen: Settings runs its own Show screen for that computer.
+    func showScreen(computerID: String, from sceneID: UUID?) {
+        let start = Self.screenRouteStart(presented: presentation.current)
+        guard start != .ignore else { return }
+        SceneCoordinator.shared.request(from: sceneID)
+        navigation.settingsRoute = .screen(computerID)
+        if start == .openFresh { presentation.present(.settings) } else { presentation.presentInstead(.settings) }
+    }
 
     /// Health's "Change in Settings ›": Settings, pushed to Models.
     func openModels() {
