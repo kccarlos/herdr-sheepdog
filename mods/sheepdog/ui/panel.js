@@ -71,7 +71,7 @@ function header(t, status, { title = "Sheepdog", voiceLine = true, technical, on
           ),
         )
         .when(!ok || !voiceLine, (el) => el.child(div().flex_1()))
-        .child(control("technical", technical ? "Hide technical" : "Technical", onToggleTechnical)),
+        .when(Boolean(onToggleTechnical), (el) => el.child(control("technical", technical ? "Hide technical" : "Technical", onToggleTechnical))),
     )
     // The agents per group, one quiet line; the badge above stays needs-you only.
     .when(ok && status.agentLine !== "", (el) =>
@@ -228,7 +228,7 @@ function empty(t, text, minHeight = 0) {
 // `factoryOnly`: the software factory mod, the board alone: no tabs and no voice bar.
 export function panelView(t, { factoryOnly = false, factoryJumps = false, status, entries, paging, technical, retryMs, compose, questions, voice, layout, dock, panelNotice, sheet, onSetup, onNotice, onStart, downNote, onToggleTechnical, onShortcuts, onMenu, onClose, onEndShown, onOpenRow, tab, onTab, factory, welcome, onAddKey }) {
   const up = status.phase === "ok" || status.phase === "setup";
-  const head = header(t, status, { title: factoryOnly ? "Software factory" : "Sheepdog", voiceLine: !factoryOnly, technical, onToggleTechnical, onShortcuts, onMenu, onClose }).flex_none();
+  const head = header(t, status, { title: factoryOnly ? "Software factory" : "Sheepdog", voiceLine: !factoryOnly, technical, onToggleTechnical: factoryOnly ? null : onToggleTechnical, onShortcuts, onMenu, onClose }).flex_none();
   // Welcome (ui/welcome.js) is the whole panel until it goes.
   if (welcome && up && !sheet) {
     return v_flex().id("sheepdog-panel").size_full().min_h(0).bg(t.chrome).child(head).when(Boolean(dock), (el) => el.child(dockHint(t, dock, layout.compactBanners)))

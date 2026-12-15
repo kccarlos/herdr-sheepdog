@@ -1135,7 +1135,9 @@ export default class Sheepdog extends View {
     // Read, plan and write with no await between (why copies cannot race: model/task.js toastPlan).
     const { toasts, seen, save } = toastPlan(app, shared(TOAST_KEY));
     if (save) setShared(TOAST_KEY, seen);
-    for (const n of toasts) notify({ title: n.title, body: n.body, level: "warning", action: { name: `${MOD}.focus` } });
+    // The factory mod's copy sits in a tab that may be hidden, where a mod command does not reach it: its toast shows that tab.
+    const action = MOD === FACTORY_MOD ? factoryJump(panes(), MOD) : { name: `${MOD}.focus` };
+    for (const n of toasts) notify({ title: n.title, body: n.body, level: "warning", action });
   }
 
   // Applies a badgeStep: setBadge is herdr-app 0.1.16 or later.
