@@ -65,6 +65,12 @@ The Sheepdog block in herdr-app's sidebar contains:
   `sheepdog factory start` for you, the same as typing them in a terminal on
   this Mac; they are not the owner's proof a paired phone gives, and a
   question is still answered as above. The Factory tab is mouse only for now.
+- **The Software factory mod** is the same board in a tab of its own, as wide as
+  the window: add it from [herdr.dev](https://github.com/kccarlos/herdr-sheepdog/tree/main/gallery/factory),
+  then open **Software factory** from the command palette. With it installed the
+  panel's tab reads **Factory ↗** and opens that tab instead of drawing the board
+  twice. Run `sheepdog setup` once after adding it: setup brings it to the
+  daemon's version, and the daemon then keeps it up to date with the panel.
 
 In a narrow sidebar the panel becomes a small rail with the Sheepdog logo, a
 voice dot and a count of agents that need you. Click the rail to open the full
