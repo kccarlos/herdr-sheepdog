@@ -181,25 +181,21 @@ extension XCTestCase {
     }
 
     /// Types into a text field once it has the keyboard focus, tapping it
-    /// (at `tapAt`, a point inside the field) if the focus has not arrived:
-    /// a field focused on appear gets it a moment after it shows.
-    func typeWhenFocused(_ field: XCUIElement, _ text: String, tapAt: CGVector = CGVector(dx: 0.5, dy: 0.5), file: StaticString = #filePath, line: UInt = #line) {
+    /// if the focus has not arrived (a field focused on appear gets it a
+    /// moment after it shows). `tapAt` taps that point of the field
+    /// instead of its middle.
+    func typeWhenFocused(_ field: XCUIElement, _ text: String, tapAt: CGVector? = nil, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(field.waitForExistence(timeout: 10), "\(field) never appeared", file: file, line: line)
         let focused = NSPredicate(format: "hasKeyboardFocus == true")
-        func gotFocus(within timeout: TimeInterval) -> Bool {
-            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: field)], timeout: timeout) == .completed
-        }
         let deadline = Date().addingTimeInterval(10)
-        var hasFocus = gotFocus(within: 1)
-        while !hasFocus, Date() < deadline {
-            if field.isTappable { field.coordinate(withNormalizedOffset: tapAt).tap() }
-            hasFocus = gotFocus(within: 1)
+        while !focused.evaluate(with: field), Date() < deadline {
+            let wait = XCTNSPredicateExpectation(predicate: focused, object: field)
+            if XCTWaiter().wait(for: [wait], timeout: 1) == .completed { break }
+            if field.isTappable {
+                if let tapAt { field.coordinate(withNormalizedOffset: tapAt).tap() } else { field.tap() }
+            }
         }
-        // On a busy Mac one tap can outlast the deadline, and one look at the
-        // field after it can miss a focus that arrived (a CI recording showed
-        // the caret in the field while that one look said no): so the verdict
-        // is a wait for the focus, not one sample.
-        XCTAssertTrue(hasFocus || gotFocus(within: 3), "\(field) never got the keyboard focus", file: file, line: line)
+        XCTAssertTrue(focused.evaluate(with: field), "\(field) never got the keyboard focus", file: file, line: line)
         field.typeText(text)
     }
 
