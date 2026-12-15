@@ -39,11 +39,12 @@ struct ScreenConnector: Sendable {
     }
 
     /// Requires Apple's SRP login and encryption on every connection (Q6);
-    /// no clipboard yet. AppleScreenSharing ignores wantsAudio; sound is ScreenSound's choice.
+    /// the Mac says when its clipboard changes, and content moves only on a tap
+    /// (ScreenClipboard). AppleScreenSharing ignores wantsAudio; sound is ScreenSound's choice.
     static func options(displays: [VirtualDisplayRequest]) -> SessionOptions {
         SessionOptions(
             mode: .require(.highPerformance), displays: displays.isEmpty ? .physical(.all) : .virtual(displays),
-            wantsAudio: false, wantsClipboard: false, clientName: name,
+            wantsAudio: false, wantsClipboard: true, clientName: name,
             requiresServerAuthentication: true, requiresEncryption: true)
     }
 

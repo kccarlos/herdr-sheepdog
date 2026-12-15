@@ -153,6 +153,7 @@ struct ScreenTestLauncher: View {
     init(open: ScreenOpen) {
         self.open = open
         ScreenTestVoice.start()
+        ScreenSessionLog.write("screen test: launched \(ProcessInfo.processInfo.environment["SHEEPDOG_SCREEN_TEST_NONCE"] ?? "-")")   // the run script's launch
     }
 
     var body: some View {

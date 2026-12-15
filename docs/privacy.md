@@ -234,7 +234,10 @@ app shows your Mac's screen through the Mac's built-in Screen Sharing and sends
 your touches and keys back. The screen and your input go only between your phone
 and your Mac, over your Wi-Fi or Tailscale. Screen content never goes to an AI
 service, and never to the daemon or the push relay. The app does not record or
-store it, and shares no clipboard. It plays the Mac's sound only when you turn it on
+store it. Clipboard text moves only when you tap Paste to Mac or Copy from Mac,
+and only text: Paste to Mac puts it on the Mac's clipboard, and the text then
+stays on the Mac's clipboard as any copy made on the Mac would. Copy from Mac
+keeps the Mac's text on this device, not on your other devices. It plays the Mac's sound only when you turn it on
 in the session, straight from the Mac and encrypted, never while the voice is on
 and never in the background. When you leave the app, it covers
 the screen first, so the app switcher's picture never shows your Mac. Keys you
