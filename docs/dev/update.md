@@ -133,7 +133,8 @@ fails if the embed and the folder disagree or a runtime file is not embedded.
 **The Software factory mod** (`mods/sheepdog-factory`, `gallery/factory`) is made from the same embed
 by `internal/modcopy` (`Source.Variant`), with its own `mod.js` and `mod.json`. Setup never adds it.
 When its folder is there, setup brings it to its own version (asking first, as for the panel) and
-writes the same kind of marker in it; from then on the daemon replaces it with the panel, under
+writes the same kind of marker in it. A recorded copy the person edited is replaced only by a yes at
+the prompt: setup with no one there keeps it, as the daemon does; from then on the daemon replaces it with the panel, under
 the same rules, and `uninstall` removes it when unchanged. A copy without a marker (from the gallery,
 before setup ran) is never touched. `/api/state`'s `panel` stays about `mods/sheepdog` only.
 

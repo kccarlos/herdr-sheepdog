@@ -44,4 +44,14 @@ func TestSetupFactoryModRefreshesAndRecordsAGalleryCopy(t *testing.T) {
 	if _, err := panelsync.ReadMarker(dir); err != nil {
 		t.Fatalf("no marker, so the daemon would never update it: %v", err)
 	}
+
+	// Edited after setup recorded it: a run with no one at the prompt keeps it.
+	if err := os.WriteFile(filepath.Join(dir, "main.js"), []byte("my edit"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	setupFactoryMod(home, setupEnvironmentOptions{Panel: panel, Out: &out})
+	if b, _ := os.ReadFile(filepath.Join(dir, "main.js")); string(b) != "my edit" {
+		t.Fatalf("setup replaced an edited, recorded factory mod: main.js = %q (%s)", b, out.String())
+	}
 }

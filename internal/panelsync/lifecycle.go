@@ -517,7 +517,11 @@ func Uninstall(home string, src Source, dryRun bool) (UninstallPlan, error) {
 			continue
 		}
 		if !panelSafeToRemove(d.dir, d.mk, d.hasMk) {
-			plan.Kept = append(plan.Kept, "kept "+d.dir+" (modified)")
+			why := "modified"
+			if !d.hasMk {
+				why = "not installed by sheepdog setup"
+			}
+			plan.Kept = append(plan.Kept, "kept "+d.dir+" ("+why+")")
 		} else if dryRun {
 			plan.Actions = append(plan.Actions, "would remove "+d.dir)
 		} else {

@@ -513,10 +513,16 @@ func setupFactoryMod(home string, o setupEnvironmentOptions) {
 	if !st.Installed {
 		return
 	}
+	// A copy setup recorded and the person then edited is theirs, as the daemon
+	// treats it: only a person at the prompt may replace it.
+	if st.Modified && st.Version != "" && !o.Interactive {
+		fprintln(o.Out, "Kept your changed Software factory mod for herdr-app.")
+		return
+	}
 	if st.UpdateAvailable {
 		update := !o.Interactive
 		if o.Interactive && o.Prompt != nil {
-			update, _ = o.Prompt.yesNo("Update the Software factory mod for herdr-app to this version?", true)
+			update, _ = o.Prompt.yesNo("Replace the Software factory mod for herdr-app with this daemon's version?", true)
 		}
 		if !update {
 			return

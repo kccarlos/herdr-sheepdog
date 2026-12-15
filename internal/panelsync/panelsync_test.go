@@ -3,6 +3,7 @@ package panelsync
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -495,6 +496,25 @@ func TestFactoryModFollowsThePanel(t *testing.T) {
 		p["mods/sheepdog/mod.js"] = &fstest.MapFile{Data: []byte(`export const MOD = "sheepdog";`)}
 		return Source{Panel: p, Version: version, Variant: modcopy.Factory}
 	}
+	// A gallery copy setup never recorded is the person's: the daemon and
+	// uninstall leave it alone.
+	dir := filepath.Join(home, "mods", "sheepdog-factory")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main.js"), []byte("gallery main"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := Sync(home, src("new main", "v1.1.0")); err != nil || res.Updated {
+		t.Fatalf("sync of an unrecorded copy %+v %v", res, err)
+	}
+	plan, err := Uninstall(home, Source{}, false)
+	if err != nil || read(t, filepath.Join(dir, "main.js")) != "gallery main" {
+		t.Fatalf("uninstall touched an unrecorded copy: %v", err)
+	}
+	if want := "kept " + dir + " (not installed by sheepdog setup)"; !slices.Contains(plan.Kept, want) {
+		t.Fatalf("kept = %q, want %q", plan.Kept, want)
+	}
 	if err := Install(home, src("old main", "v1.0.0")); err != nil {
 		t.Fatal(err)
 	}
@@ -505,7 +525,6 @@ func TestFactoryModFollowsThePanel(t *testing.T) {
 	if err != nil || !res.Updated {
 		t.Fatalf("sync %+v %v", res, err)
 	}
-	dir := filepath.Join(home, "mods", "sheepdog-factory")
 	if got := read(t, filepath.Join(dir, "main.js")); got != "new main" {
 		t.Fatalf("main.js = %q", got)
 	}
