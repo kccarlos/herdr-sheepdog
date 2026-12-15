@@ -545,24 +545,49 @@ final class ScreenSessionViewTests: XCTestCase {
         await model.stop()
     }
 
-    /// Review M2: the DEBUG sign-in for the real-Mac UI tests types only when
-    /// the Mac asks for a password, never blind into whatever app is in front.
-    func testTheTestSignInTypesOnlyWhenTheMacAsksForAPassword() async throws {
+    /// The real-Mac UI tests' sign-in: typed once, at once when the Mac asks
+    /// for its password, else 2 s after the first picture (in High
+    /// Performance the Mac never asks); a later notice types nothing more.
+    func testTheTestSignInTypesOnceWhenTheMacAsksOrAfterTheFirstPicture() async throws {
         let recorder = Recorder()
-        let (session, request) = try connect(recorder)
-        let model = model(session, request, recorder)
-        model.testPassword = "not-a-real-password"
-        func typed() -> [String] { session.sink.events.compactMap { if case .text(let text) = $0 { text } else { nil } } }
-        model.start()
-        try await Task.sleep(for: .milliseconds(2500))
-        XCTAssertEqual(typed(), [], "nothing typed before the Mac asks")
-        session.send(.notice(.remoteSecureInput(true)))
-        for _ in 0..<300 where typed().isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertEqual(typed(), ["not-a-real-password"])
-        session.send(.notice(.remoteScreenLocked(true)))
-        for _ in 0..<300 where !model.screenLocked { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertEqual(typed(), ["not-a-real-password"], "once per session")
-        await model.stop()
+        func typed(_ session: FakeSession) -> [String] { session.sink.events.compactMap { if case .text(let text) = $0 { text } else { nil } } }
+        let (asking, request) = try connect(recorder)
+        let first = model(asking, request, recorder)
+        first.testPassword = "not-a-real-password"
+        first.start()
+        asking.send(.notice(.remoteSecureInput(true)))
+        for _ in 0..<100 where typed(asking).isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(typed(asking), ["not-a-real-password"], "at once when the Mac asks")
+        await first.stop()
+
+        let (silent, _) = try connect(recorder)
+        let second = model(silent, request, recorder)
+        second.testPassword = "not-a-real-password"
+        second.start()
+        for _ in 0..<500 where typed(silent).isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(typed(silent), ["not-a-real-password"], "after the first picture when the Mac never asks")
+        silent.send(.notice(.remoteSecureInput(true)))
+        silent.send(.notice(.remoteScreenLocked(true)))
+        for _ in 0..<300 where !second.screenLocked { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(typed(silent), ["not-a-real-password"], "once")
+        await second.stop()
+    }
+
+    /// The run script's lock check is a one-time token: the password goes only
+    /// to the first session of a process, within 60 s of the check.
+    func testTheTestSignInTokenIsFreshAndForTheFirstSessionOnly() {
+        let checked = 1_800_000_000.0
+        func password(_ token: String?, after seconds: Double, firstSession: Bool = true) -> String? {
+            var environment = ["SHEEPDOG_SCREEN_TEST_PASSWORD": "not-a-real-password"]
+            environment["SHEEPDOG_SCREEN_TEST_UNLOCK"] = token
+            return ScreenTestUnlock.password(environment: environment, now: Date(timeIntervalSince1970: checked + seconds),
+                                             firstSession: firstSession)
+        }
+        XCTAssertEqual(password(String(Int(checked)), after: 30), "not-a-real-password", "a fresh check")
+        XCTAssertNil(password(String(Int(checked)), after: 61), "a stale check types nothing")
+        XCTAssertNil(password(String(Int(checked)), after: 30, firstSession: false), "a second session types nothing")
+        XCTAssertNil(password(nil, after: 0), "no token types nothing")
+        XCTAssertNil(password("1", after: 0), "the old flag is no token")
     }
 
     func testKeysReachTheMacAndMarkTheTouchToFrameInterval() async throws {

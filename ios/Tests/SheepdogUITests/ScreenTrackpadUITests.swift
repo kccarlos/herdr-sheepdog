@@ -4,9 +4,10 @@ import XCTest
 /// device checks D1–D5 and D10). Skipped unless TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST,
 /// _ACCOUNT and _PASSWORD are set; the password is read from the Mac's Keychain
 /// at run time, never stored. A Mac locks when a session ends; with
-/// TEST_RUNNER_SHEEPDOG_SCREEN_TEST_UNLOCK=1 the app types it at the lock screen, when the Mac asks for it
-/// itself 2 s into each session, never XCUITest, which logs what it types. The
-/// run script checks that the Mac is locked first.
+/// TEST_RUNNER_SHEEPDOG_SCREEN_TEST_UNLOCK set to the time the run script found the Mac locked
+/// (seconds since 1970), the app types it itself at the lock screen in its first session, never
+/// XCUITest, which logs what it types. Only the first launch gets that token; the later ones
+/// only check the badge, at whatever the Mac shows.
 ///
 /// Switches to Trackpad through the badge menu, then moves, clicks,
 /// right-clicks, scrolls, zooms and drags a window with synthesized fingers,
@@ -22,6 +23,7 @@ final class ScreenTrackpadUITests: XCTestCase {
     private var handle: XCUIElement { app.buttons["screen.handle"] }
     private var log: XCUIElement { app.staticTexts["screen.test.log"] }
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    private var unlockGiven = false
 
     func testTrackpadModeOnARealMac() throws {
         let keys = ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT", "SHEEPDOG_SCREEN_TEST_PASSWORD"]
@@ -32,6 +34,9 @@ final class ScreenTrackpadUITests: XCTestCase {
         // some of them to the system's edge gestures.
         XCUIDevice.shared.orientation = .portrait
         connect(computer: "trackpad-test-a")
+        if env["SHEEPDOG_SCREEN_TEST_UNLOCK"]?.isEmpty == false {
+            XCTAssertTrue(log.label.contains("screen test: signed in"), "the run script's lock check came with the launch")
+        }
         if modeName() == "Trackpad" { choose("screen.mode.touch") }   // an earlier run's leftover
         attach("touch: the default")
 
@@ -197,9 +202,12 @@ final class ScreenTrackpadUITests: XCTestCase {
     private func connect(computer: String) {
         app.terminate()
         app.launchArguments = ["-sheepdogNoAnimations"]
-        for key in ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT", "SHEEPDOG_SCREEN_TEST_PASSWORD", "SHEEPDOG_SCREEN_TEST_UNLOCK"] {
+        for key in ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT", "SHEEPDOG_SCREEN_TEST_PASSWORD"] {
             app.launchEnvironment[key] = env[key]
         }
+        // The sign-in token is for one launch: the first.
+        app.launchEnvironment["SHEEPDOG_SCREEN_TEST_UNLOCK"] = unlockGiven ? nil : env["SHEEPDOG_SCREEN_TEST_UNLOCK"]
+        unlockGiven = true
         app.launchEnvironment["SHEEPDOG_SCREEN_TEST_COMPUTER"] = computer
         app.launch()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
