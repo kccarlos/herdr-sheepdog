@@ -1,8 +1,8 @@
-# Talk to your coding agents
+# Sheepdog
 
-Hear what finished and who needs you, and answer a blocked agent by voice or with one tap. A panel beside your agents with hold to talk, the questions waiting on you and the whole conversation. Needs the Sheepdog daemon; talking needs Sheepdog.app on a Mac or the iPhone app, and without either the panel still works by typing and tapping.
+Running several coding agents and can't watch every terminal? Sheepdog tells you out loud when an agent finishes or gets stuck, and you answer by voice, typing or one tap, from your Mac or your iPhone, even away from the screen. Works with Claude Code, Codex and other agents in herdr. Needs the Sheepdog daemon; talking needs Sheepdog.app or the iPhone app.
 
-![Talk to your coding agents](preview.png)
+![Sheepdog](preview.png)
 
 This is [Sheepdog](https://github.com/kccarlos/herdr-sheepdog)'s panel: it keeps watch on your coding agents, tells you what finished and asks when one needs a decision, in the same conversation as on your iPhone. Its Factory tab shows Sheepdog's software factory; with the [Software factory mod](https://github.com/kccarlos/herdr-sheepdog/tree/main/gallery/factory) installed too, that tab (labelled **Factory ↗**) opens the mod's own tab instead of drawing the same board twice.
 
