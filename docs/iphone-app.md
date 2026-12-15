@@ -345,6 +345,12 @@ Mac panel.
       seconds), text files show the first 1 MiB before marking the rest
       truncated, and images are served up to 16 MiB. Needs a daemon with the
       file browser; an older daemon hides the button.
+  - **⋯ ▸ Show screen** opens the screen of the Mac the agent runs on, the
+    same way as that computer's own Show screen in Settings, and Done brings
+    you back to the agent. It appears once that computer's page in Settings
+    has found the Mac's Screen Sharing ([Show screen](#show-screen-mac)). An
+    agent on a machine added to herdr-core, a Linux computer and the demo have
+    no such item, and neither does an agent in its own iPad window.
   - **⋯ ▸ Open shell here** opens a plain shell in the agent's folder,
     titled "Shell · folder". It has the same terminal and keys, no prompt
     field, and starts in typing mode. **+ ▸ New shell** opens one

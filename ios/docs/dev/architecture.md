@@ -1754,7 +1754,14 @@ There is no daemon change: the app finds a Mac itself.
   launch. Only a version banner replaces the saved result; a refusal or silence
   keeps it. `ScreenProbeThrottle` allows one probe a minute per computer.
 - **Entry.** `ScreenEntry` and `ScreenRows`: the row shows only for a saved
-  `.mac`; the first-time and sign-in pages follow.
+  `.mac`; the first-time and sign-in pages follow (`ScreenEntryShared.begin`).
+- **From an agent.** The agent ⋯ item's one rule is
+  `ScreenEntry.showScreenTarget` (the agent's own paired Mac, no `~` or `/`
+  in the pane id, a main window, not the demo). It starts nothing itself:
+  `SessionViewModel.showScreen` sets `SettingsRoute.screen` only when a fresh
+  Settings opens now (`screenRouteStart`), and `SettingsView.startRoutedScreen`
+  takes the route once, checks the target again and runs `begin`. An unused
+  route is cleared when Settings closes; the handoff rail is unchanged.
 - **Credentials.** `ScreenCredentialStore` (`KeychainScreenCredentialStore`)
   answers `.found`, `.none`, `.cancelled`, `.noPasscode` or `.failed`, so a
   cancelled Face ID is not read as "nothing saved". One generic password per
