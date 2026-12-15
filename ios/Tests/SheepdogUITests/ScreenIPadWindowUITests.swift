@@ -187,7 +187,7 @@ final class ScreenIPadWindowUITests: XCTestCase {
         var label = ""
         for _ in 0..<20 where !(label.contains("HEVC") || label.contains("H.264")) {
             if !badge.exists, handle.exists { handle.tap() }
-            label = badge.exists ? badge.label : ""
+            label = badge.exists ? badge.value as? String ?? "" : ""   // the label names the input mode
             if !label.contains("HEVC"), !label.contains("H.264") { sleep(1) }
         }
         return label

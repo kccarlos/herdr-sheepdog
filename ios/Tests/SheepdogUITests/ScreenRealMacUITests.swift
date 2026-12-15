@@ -29,13 +29,14 @@ final class ScreenRealMacUITests: XCTestCase {
         var label = ""
         for _ in 0..<20 where !(label.contains("HEVC") || label.contains("H.264")) {
             if !badge.exists, handle.exists { handle.tap() }
-            label = badge.exists ? badge.label : ""
+            label = badge.exists ? badge.value as? String ?? "" : ""   // the label names the input mode
             if !label.contains("HEVC"), !label.contains("H.264") { sleep(1) }
         }
         XCTAssertTrue(label.hasPrefix("High Performance, "), label)
         XCTAssertTrue(label.contains("HEVC") || label.contains("H.264"), label)
-        badge.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["screen.details"].waitForExistence(timeout: 3))
+        let details = app.descendants(matching: .any)["screen.details"]
+        if !details.exists { tapMenuItem(app, menu: "screen.badge", item: "screen.mode.details", until: details) }
+        XCTAssertTrue(details.waitForExistence(timeout: 3))
         attach("connected")
 
         // The toolbar hides 4 s after the last touch; the handle brings it back.

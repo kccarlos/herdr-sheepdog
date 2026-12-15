@@ -1,22 +1,31 @@
 import Foundation
 import Observation
+import QuartzCore
 import os
 import RemoteDesktopCore
 import RemoteDesktopInteraction
 import RemoteDesktopRender
 import SheepdogKit
 
-/// The session page's toolbar and details card (boards 3 d, 4 c): both fade
-/// 4 s after the last touch on the toolbar or its handle (a touch on the
-/// picture goes to the Mac). While VoiceOver runs nothing fades (board 10);
-/// the badge closes the card then.
+/// The session page's toolbar, details card and mode hint (boards 3 d, 4 c,
+/// 15 c): all fade 4 s after the last touch on the toolbar or its handle (a
+/// touch on the picture goes to the Mac). While VoiceOver runs nothing fades
+/// (board 10); the badge menu closes the card then, and there is no hint card.
 @MainActor @Observable
 final class ScreenChrome {
     static let hideAfter: Duration = .seconds(4)
+    /// How long the open badge menu holds the toolbar: SwiftUI says the menu
+    /// closed after a choice, but not after a tap outside it (seen on a device).
+    static let menuHold: Duration = .seconds(15)
     private(set) var toolbarShown = true
     private(set) var detailsShown = false
+    private(set) var hintShown = false
     var voiceOverRunning = false {
-        didSet { if oldValue != voiceOverRunning { touched() } }
+        didSet {
+            guard oldValue != voiceOverRunning else { return }
+            if voiceOverRunning { hintShown = false }   // nothing would close it
+            touched()
+        }
     }
     @ObservationIgnored private let sleep: (Duration) async -> Void
     @ObservationIgnored private var timer: Task<Void, Never>?
@@ -26,15 +35,15 @@ final class ScreenChrome {
     }
 
     /// Shows the toolbar and starts the 4 s again.
-    func touched() {
+    func touched(hidingAfter wait: Duration = hideAfter) {
         toolbarShown = true
         timer?.cancel()
         timer = nil
         guard !voiceOverRunning else { return }
         timer = Task { [weak self, sleep] in
-            await sleep(Self.hideAfter)
+            await sleep(wait)
             guard !Task.isCancelled, let self else { return }
-            (toolbarShown, detailsShown) = (false, false)
+            (toolbarShown, detailsShown, hintShown) = (false, false, false)
         }
     }
 
@@ -42,6 +51,17 @@ final class ScreenChrome {
         detailsShown = true
         touched()
     }
+
+    /// After a mode switch, for the full 4 s; announced only under VoiceOver.
+    func showHint() {
+        guard !voiceOverRunning else { return }
+        hintShown = true
+        touched()
+    }
+
+    /// The badge menu is open: the toolbar, its anchor, stays until a choice
+    /// starts the 4 s again, or for `menuHold` at most.
+    func hold() { touched(hidingAfter: Self.menuHold) }
 
     /// The badge: opens the card, or closes it.
     func toggleDetails() {
@@ -72,6 +92,10 @@ final class ScreenSessionModel {
     /// picture comes until something wakes them.
     private(set) var displaysAsleep = false
     private(set) var ended: DisconnectReason?
+    private(set) var inputMode: ScreenInputMode
+    /// Trackpad mode's pointer ring (board 16): a layer above the picture,
+    /// moved from the pointer callbacks, no per-sample observable state.
+    @ObservationIgnored let ring = ScreenSessionModel.makeRing()
     /// The session ended by itself or by the person (PR 10's reconnect).
     @ObservationIgnored var onEnded: ((DisconnectReason) -> Void)?
     /// The display this session now has, or last asked for and did not get:
@@ -86,6 +110,8 @@ final class ScreenSessionModel {
     @ObservationIgnored private let wake: ScreenDisplayWake
     @ObservationIgnored private let marks = Signposts.marks()
     @ObservationIgnored private let deviceScale: Double
+    @ObservationIgnored private let computerID: String?
+    @ObservationIgnored private let modes: ScreenInputModeRecord
     @ObservationIgnored private var drawn: DisplayID?
     @ObservationIgnored private var paneLogged = ""
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
@@ -98,14 +124,21 @@ final class ScreenSessionModel {
     /// `request`: the display the session was asked for at connect time, so
     /// the first layout pass does not ask for it again.
     init(session: any RemoteSession, connectedWith request: VirtualDisplayRequest?, deviceScale: Double,
+         computerID: String? = nil, defaults: UserDefaults = .standard,
          makeSizer: ((any DisplayConfiguration) -> ScreenSizerDriver)? = nil) {
         self.session = session
         self.deviceScale = deviceScale
+        self.computerID = computerID
+        let modes = ScreenInputModeRecord(defaults: defaults)
+        self.modes = modes
+        let mode = modes.mode(for: computerID)
+        inputMode = mode
         info = session.info
         sink = MarkingSink(inner: session.input, marks: marks)
         keys = ScreenKeySender(sink: sink)
         let marks = marks
         touch = ScreenTouchInput(sink: session.input, inputSent: { marks.inputSent() })
+        touch.setMode(mode)
         viewport = touch.context.viewport
         wake = ScreenDisplayWake(input: session.input)
         if let value = session.capabilities.displayConfiguration.value {
@@ -136,6 +169,15 @@ final class ScreenSessionModel {
             .compactMap { $0 }.joined(separator: ", ")
     }
 
+    /// The badge menu's Touch or Trackpad, kept for this Mac.
+    func setInputMode(_ mode: ScreenInputMode) {
+        guard mode != inputMode else { return }
+        inputMode = mode
+        touch.setMode(mode)
+        modes.set(mode, for: computerID)
+        placeRing()
+    }
+
     /// Once; again does nothing.
     func start() {
         guard !started, !stopped else { return }
@@ -144,11 +186,35 @@ final class ScreenSessionModel {
         touch.onViewportChanged = { [weak self] in
             self?.viewport = $0
             self?.applyGeometry()
+            self?.placeRing()
         }
-        touch.onPointerMoved = { [weak self] in self?.renderer.setLocalPointer($0) }
+        touch.onPointerMoved = { [weak self] in
+            self?.renderer.setLocalPointer($0)
+            self?.placeRing()
+        }
         sizer?.onApplied = { [weak self] in self?.onDisplay?($0.request) }
         sizer?.onFailure = { [weak self] _, wanted in self?.displayNotApplied(wanted) }
         show(session.layout)
+        #if DEBUG
+        // The Mac does not always report its lock screen at the start.
+        if ProcessInfo.processInfo.environment["SHEEPDOG_SCREEN_TEST_UNLOCK"] == "atStart" {
+            tasks.append(Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                self?.unlockForTests()
+            })
+        }
+        #endif
+        // A second subscriber is fine: the stream replays the latest state.
+        let cursor = session.cursor()
+        tasks.append(Task { [weak self] in
+            var moves: UInt64?
+            for await state in cursor {
+                // The first position, then each move made at the Mac (Cursor.swift).
+                guard let position = state.position, moves != state.remoteMoves else { continue }
+                moves = state.remoteMoves
+                self?.macPointerMoved(position)
+            }
+        })
         let events = session.events()
         tasks.append(Task { [weak self] in
             for await event in events { self?.handle(event) }
@@ -164,11 +230,12 @@ final class ScreenSessionModel {
     }
 
     /// The view's size and safe area; the keyboard only moves the picture.
-    func layout(container: CGSize, safeAreaInsets insets: ScreenSizerDriver.PaneInsets, keyboardHeight: Double) {
+    func layout(container: CGSize, safeAreaInsets insets: ScreenSizerDriver.PaneInsets, keyboardHeight: Double, keyBarHeight: Double = 0) {
         touch.layout(viewSize: ViewSize(width: container.width, height: container.height),
                      safeAreaInsets: ViewInsets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing),
                      deviceScale: deviceScale)
-        touch.setObstruction(ViewInsets(bottom: keyboardHeight))
+        // The Mac key bar sits on the keyboard: the pointer is kept above both.
+        touch.setObstruction(ViewInsets(bottom: keyboardHeight > 0 ? keyboardHeight + keyBarHeight : 0))
         viewport = touch.context.viewport
         applyGeometry()
         sizer?.paneChanged(container: container, safeAreaInsets: insets)
@@ -256,7 +323,7 @@ final class ScreenSessionModel {
     @ObservationIgnored private var unlockedForTests = false
     private func unlockForTests() {
         let environment = ProcessInfo.processInfo.environment
-        guard !unlockedForTests, environment["SHEEPDOG_SCREEN_TEST_UNLOCK"] == "1",
+        guard !unlockedForTests, ["1", "atStart"].contains(environment["SHEEPDOG_SCREEN_TEST_UNLOCK"]),
               let password = environment["SHEEPDOG_SCREEN_TEST_PASSWORD"], !password.isEmpty else { return }
         unlockedForTests = true
         session.input.send(.text(password))
@@ -277,6 +344,43 @@ final class ScreenSessionModel {
         touch.show(PointerTarget(display: first, layout: layout))
         viewport = touch.context.viewport
         applyGeometry()
+        placeRing()
+    }
+
+    /// The Mac's pointer moved without us (its own mouse), in desktop pixels.
+    private func macPointerMoved(_ position: PixelPoint) {
+        guard let origin = display?.frameInDesktop else { return }
+        let point = PixelPoint(x: position.x - Double(origin.x), y: position.y - Double(origin.y))
+        let ours = touch.context.pointer
+        let taken = touch.placePointer(point)
+        // Rare (the Mac's own mouse); device checks D1 and D10 read how far it was from ours.
+        ScreenSessionLog.write("screen mac pointer \(taken ? "taken" : "ignored") off=\(Int(point.x - ours.x)),\(Int(point.y - ours.y))")
+    }
+
+    /// The ring on the pointer, in Trackpad only, once there is a pointer to mark.
+    private func placeRing() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.isHidden = !(inputMode == .trackpad && touch.pointerPlaced && touch.context.target != nil)
+        let spot = touch.context.viewport.viewPoint(for: touch.context.pointer)
+        ring.position = CGPoint(x: spot.x, y: spot.y)
+        CATransaction.commit()
+    }
+
+    /// 32 pt, a 2 pt white line with a thin dark edge: it reads on any picture.
+    private static func makeRing() -> CAShapeLayer {
+        let ring = CAShapeLayer()
+        ring.bounds = CGRect(x: 0, y: 0, width: 32, height: 32)
+        ring.path = CGPath(ellipseIn: ring.bounds.insetBy(dx: 2, dy: 2), transform: nil)
+        ring.fillColor = nil
+        ring.strokeColor = CGColor(gray: 1, alpha: 1)
+        ring.lineWidth = 2
+        ring.shadowColor = CGColor(gray: 0, alpha: 1)
+        ring.shadowOpacity = 0.8
+        ring.shadowRadius = 1
+        ring.shadowOffset = .zero
+        ring.isHidden = true
+        return ring
     }
 
     private func applyGeometry() {

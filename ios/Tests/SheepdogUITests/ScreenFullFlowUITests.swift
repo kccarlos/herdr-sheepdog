@@ -76,7 +76,7 @@ final class ScreenFullFlowUITests: XCTestCase {
         assertNoOfferToSaveThePassword(app, springboard)
         if !badge.exists { handle.tap() }
         XCTAssertTrue(badge.waitForExistence(timeout: 5))
-        XCTAssertTrue(badge.label.hasPrefix("High Performance"), badge.label)
+        XCTAssertTrue((badge.value as? String ?? "").hasPrefix("High Performance"), badge.debugDescription)
         attach("the Mac's screen")
 
         // Q10: back within 60 s resumes the same session.

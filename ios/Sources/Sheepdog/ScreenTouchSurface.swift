@@ -74,6 +74,9 @@ final class ScreenTouchView: UIView {
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { forward(touches, .cancelled) }
 
     func play(_ feedback: InteractionEffect.Feedback) {
+        #if DEBUG
+        ScreenSessionLog.write("screen gesture \(feedback)")   // what the device UI tests did
+        #endif
         switch feedback {
         case .longPress, .dragBegan: medium.impactOccurred()
         case .secondaryClick, .click, .dragEnded: light.impactOccurred()

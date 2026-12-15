@@ -1772,7 +1772,23 @@ There is no daemon change: the app finds a Mac itself.
   never changes it) into the Mac's virtual display: one request after the pane
   has been still for 0.35 s, applied with `setVirtualDisplays`.
 - **Input.** `ScreenTouchInput` feeds touches to the vendored
-  `TouchInterpreter`; `ScreenKeys` and `ScreenKeySender` handle the Mac keys
+  `TouchInterpreter` (Touch, the default) or `TrackpadInterpreter` with
+  `zoomAnchor: .pointer` (Trackpad); `setMode` cancels the old interpreter
+  (held buttons up, scroll ended), its timer and the two-finger-tap pairing
+  before the swap. The badge menu switches the mode; `ScreenInputModeRecord`
+  keeps it per computer in `settings.defaults` (`screen.inputMode.<id>`, absent
+  means Touch, no id saves nothing) and `SessionViewModel.removeComputer`
+  forgets it. `context.pointer` follows the Mac's own pointer:
+  `ScreenSessionModel` subscribes to `session.cursor()` and passes the first
+  position and each `remoteMoves` change to `placePointer`, which takes it only
+  with no gesture running and nothing sent for `quietTime` (0.3 s), because the
+  Mac also reports our own moves a round trip late. A Trackpad with no pointer
+  yet starts in the middle on the switch or the first touch; a display resize
+  scales the pointer into the new size, sending nothing. The pointer ring is a
+  `CAShapeLayer` the model owns, above the Metal layer, moved from
+  `onPointerMoved` and `onViewportChanged` with actions off. The Mac key bar's
+  measured height is part of the keyboard obstruction, so `reveal` keeps the
+  pointer above it. `ScreenKeys` and `ScreenKeySender` handle the Mac keys
   (`ModifierLatch`, `KeyTranslator`, `ShortcutCatalog`).
 - **Measuring.** `ScreenFrameMarks` and the signposts are described in
   `ios/docs/dev/screen-measurement.md` once the measurement kit lands.

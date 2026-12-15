@@ -3,9 +3,10 @@ import SheepdogKit
 import SwiftUI
 import UIKit
 
-/// A Mac's screen (design PR 6; boards 3 d, 4, 5, 10, 14 b): the Metal
-/// picture over the whole screen, the toolbar that hides after 4 s, the
-/// details card, the locked notice, and the Mac keys above the keyboard.
+/// A Mac's screen (design PR 6; boards 3 d, 4, 5, 10, 14 b, 15): the Metal
+/// picture over the whole screen, the toolbar that hides after 4 s with the
+/// input mode badge, the details card, the mode hint, the locked notice, and
+/// the Mac keys above the keyboard.
 /// The ⋯ sheet lives here, not on the key bar, so it stays when the bar goes.
 struct ScreenSessionView: View {
     let model: ScreenSessionModel
@@ -15,9 +16,11 @@ struct ScreenSessionView: View {
     /// A Remember that could not be saved, said in the details card.
     var notice: String?
     let onDone: () -> Void
-    @State private var chrome = ScreenChrome()
+    /// Internal so a snapshot test can pass one with the hint up.
+    @State var chrome = ScreenChrome()
     @State private var keyboardUp = false
     @State private var keyboardHeight = 0.0
+    @State private var keyBarHeight = 0.0
     @State private var safeBottom = 0.0
     @State private var paneHeight = 0.0
     @State private var showMoreKeys = false
@@ -35,24 +38,30 @@ struct ScreenSessionView: View {
                 .accessibilityHidden(true)
                 .ignoresSafeArea()
                 .screenTouchInput(model.touch, computerName: macName)
-                .onChange(of: [proxy.size.width, proxy.size.height, insets.top, insets.leading, insets.bottom, insets.trailing, keyboardHeight],
+                .onChange(of: [proxy.size.width, proxy.size.height, insets.top, insets.leading, insets.bottom, insets.trailing, keyboardHeight, keyBarHeight],
                           initial: true) {
                     (safeBottom, paneHeight) = (insets.bottom, proxy.size.height)
                     let container = CGSize(width: proxy.size.width + insets.leading + insets.trailing,
                                            height: proxy.size.height + insets.top + insets.bottom)
-                    model.layout(container: container, safeAreaInsets: insets, keyboardHeight: keyboardHeight)
+                    model.layout(container: container, safeAreaInsets: insets, keyboardHeight: keyboardHeight, keyBarHeight: keyBarHeight)
                 }
         }
         .ignoresSafeArea(.keyboard)
         .background(Color.black.ignoresSafeArea())
         .overlay(alignment: .top) {
             // A quiet reconnect (PR 10) shows its card instead of the ended page.
-            if model.ended == nil || reconnecting { top.animation(.easeInOut(duration: 0.2), value: chrome.toolbarShown) }
+            if model.ended == nil || reconnecting {
+                top.animation(.easeInOut(duration: 0.2), value: chrome.toolbarShown)
+                    // VoiceOver's two-finger scrub closes the details card.
+                    .accessibilityAction(.escape) { if chrome.detailsShown { chrome.toggleDetails() } }
+            }
         }
         .overlay { if let ended = model.ended, !reconnecting { endedPage(ended) } }
         .overlay(alignment: .bottom) {
             if keyboardHeight > 0 {
                 ScreenKeyBar(sender: model.keys) { showMoreKeys = true }
+                    // Before the padding, which is the keyboard's own height.
+                    .onGeometryChange(for: Double.self) { $0.size.height } action: { keyBarHeight = $0 }
                     .padding(.bottom, max(0, keyboardHeight - safeBottom))
                     // Placed by the measured height only, not lifted again by SwiftUI.
                     .ignoresSafeArea(.keyboard)
@@ -107,6 +116,7 @@ struct ScreenSessionView: View {
 
     private var cards: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if chrome.hintShown { card(hint).transition(.opacity) }
             if chrome.detailsShown { card(details).transition(.opacity) }
             if model.displaysAsleep { card(asleepNotice) }
             if model.screenLocked && !lockedSeen { card(lockedNotice) }
@@ -133,13 +143,53 @@ struct ScreenSessionView: View {
             .accessibilityLabel("Leave the screen").accessibilityHint("Ends the session.").accessibilityIdentifier("screen.done")
     }
 
+    /// Board 15: names the input; its menu switches it and shows or hides
+    /// the details card (the way to close it under VoiceOver).
     private var badge: some View {
-        Button { chrome.toggleDetails() } label: {
-            Label { Text(model.info.mode == .highPerformance ? "High Performance" : "Standard") } icon: {
-                Circle().fill(.green).frame(width: 8, height: 8)
+        Menu {
+            Group {
+                Toggle("Touch", systemImage: "hand.point.up.left", isOn: mode(.touch)).accessibilityIdentifier("screen.mode.touch")
+                Toggle("Trackpad", systemImage: "rectangle.and.hand.point.up.left", isOn: mode(.trackpad))
+                    .accessibilityIdentifier("screen.mode.trackpad")
+                Button(chrome.detailsShown ? "Hide session details" : "Show session details", systemImage: "info.circle") { chrome.toggleDetails() }
+                    .accessibilityIdentifier("screen.mode.details")
             }
+            .onAppear { chrome.hold() }
+            .onDisappear { chrome.touched() }
+        } label: {
+            Label {
+                HStack(spacing: 4) { Text(Self.name(model.inputMode)); Image(systemName: "chevron.down").font(.caption.weight(.semibold)) }
+            } icon: { Circle().fill(.green).frame(width: 8, height: 8) }
         }
-        .accessibilityLabel(model.badgeAccessibilityLabel).accessibilityHint("Session details").accessibilityIdentifier("screen.badge")
+        .accessibilityLabel("Input: \(Self.name(model.inputMode))").accessibilityValue(model.badgeAccessibilityLabel)
+        .accessibilityHint(model.inputMode == .touch ? "Switch to trackpad or see session details" : "Switch to touch or see session details")
+        .accessibilityIdentifier("screen.badge")
+    }
+
+    private func mode(_ mode: ScreenInputMode) -> Binding<Bool> {
+        Binding(get: { model.inputMode == mode }, set: { on in
+            guard on, mode != model.inputMode else { return }
+            model.setInputMode(mode)
+            AccessibilityNotification.Announcement("\(Self.hint(mode).title) \(Self.hint(mode).text)").post()
+            chrome.showHint()
+        })
+    }
+
+    static func name(_ mode: ScreenInputMode) -> String { mode == .touch ? "Touch" : "Trackpad" }
+
+    /// Board 15 c: what the new mode does, after each switch.
+    static func hint(_ mode: ScreenInputMode) -> (title: String, text: String) {
+        switch mode {
+        case .touch: ("Touch.", "Tap where you want to click. Touch and hold to right-click. Scroll with two fingers.")
+        case .trackpad: ("Trackpad.", "One finger moves the pointer. Tap to click, tap with two fingers to right-click, "
+                         + "scroll with two fingers, pinch to zoom. To drag, touch and hold, then move.")
+        }
+    }
+
+    private var hint: some View {
+        Text("**\(Self.hint(model.inputMode).title)** \(Self.hint(model.inputMode).text)")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("screen.hint")
     }
 
     private var keyboardButton: some View {
@@ -150,7 +200,6 @@ struct ScreenSessionView: View {
     private var moreMenu: some View {
         Menu {
             Button("Mac keys and shortcuts", systemImage: "command") { showMoreKeys = true }
-            Button("Session details", systemImage: "info.circle") { chrome.showDetails() }
             Button("Disconnect", systemImage: "xmark", role: .destructive, action: done)
         } label: { Image(systemName: "ellipsis") }
             .accessibilityLabel("More").accessibilityIdentifier("screen.more")
@@ -207,7 +256,7 @@ struct ScreenSessionView: View {
     /// Board 14 b: a notice over the picture, not an error.
     private var lockedNotice: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("**\(macName) is locked.** Tap the password field on the Mac's screen and type its password with the keyboard.",
+            Label("**\(macName) is locked.** Type its password with the keyboard.",
                   systemImage: "lock.fill")
             HStack(spacing: 16) {
                 Button("Keyboard") { keyboardUp = true }
@@ -267,6 +316,7 @@ struct ScreenDisplayHost: UIViewRepresentable {
         let view = ScreenDisplayView()
         view.backgroundColor = .black
         view.layer.addSublayer(model.renderer.layer)
+        view.layer.addSublayer(model.ring)   // above the picture
         view.metal = model.renderer.layer
         view.keys = model.keys
         view.onKeyboard = { keyboardHeight = $0 }
