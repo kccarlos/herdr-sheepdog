@@ -98,3 +98,4 @@ shard-7  SheepdogUITests/ScreenFullFlowUITests
 shard-7  SheepdogUITests/ScreenSceneUITests
 shard-7  SheepdogUITests/ScreenIPadWindowUITests
 shard-7  SheepdogUITests/ScreenTrackpadUITests
+shard-7  SheepdogUITests/ScreenSoundUITests
