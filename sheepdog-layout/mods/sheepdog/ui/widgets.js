@@ -3,10 +3,11 @@
 
 import { div, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
+import { MOD } from "../mod.js";
 
 // Referenced from the app's folder; the colour logo keeps its colours with
 // image() (svg() would tint it to one).
-export const LOGO = "mods/sheepdog/logo.svg";
+export const LOGO = `mods/${MOD}/logo.svg`;
 
 export const logo = (size) => image(LOGO).w(size).h(size).flex_none();
 

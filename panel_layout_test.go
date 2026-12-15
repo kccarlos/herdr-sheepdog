@@ -7,62 +7,70 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"regexp"
+	"strings"
 	"testing"
 )
 
-func TestLayoutPanelFilesStayInSync(t *testing.T) {
+// Every gallery copy is exactly what scripts/gallery writes from mods/sheepdog.
+func TestGalleryCopiesStayInSync(t *testing.T) {
 	const syncFix = "run `make sync-layout`"
-	embedded := map[string][]byte{}
+	for _, g := range Gallery {
+		want, err := g.Files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := g.ModDir()
+		seen := map[string]bool{}
+		if err := fs.WalkDir(os.DirFS(root), ".", func(rel string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			// herdr-app writes these into any mod folder it loads or checks;
+			// .gitignore (the same as mods/sheepdog's) keeps them out of git.
+			switch path.Base(rel) {
+			case "gpui-kit.d.ts", "jsconfig.json", ".gitignore":
+				return nil
+			}
+			seen[rel] = true
+			w, ok := want[rel]
+			if !ok {
+				t.Errorf("%s/%s is not generated from mods/sheepdog; %s", root, rel, syncFix)
+			} else if got, err := os.ReadFile(root + "/" + rel); err != nil || !bytes.Equal(got, w) {
+				t.Errorf("%s/%s differs from what mods/sheepdog generates; %s", root, rel, syncFix)
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("walk %s: %v; %s", root, err, syncFix)
+		}
+		for rel := range want {
+			if !seen[rel] {
+				t.Errorf("%s/%s is missing; %s", root, rel, syncFix)
+			}
+		}
+	}
+}
+
+// A copy under another folder name opens its own windows and logo only when
+// the panel names its mod through mod.js's MOD, never as a literal.
+func TestPanelNamesItsModThroughModJS(t *testing.T) {
+	literal := regexp.MustCompile(`mod: "sheepdog"|mods/sheepdog/|"sheepdog\.focus"`)
 	if err := fs.WalkDir(Panel, "mods/sheepdog", func(name string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil || d.IsDir() || !strings.HasSuffix(name, ".js") {
 			return err
 		}
-		data, err := fs.ReadFile(Panel, name)
+		b, err := fs.ReadFile(Panel, name)
 		if err != nil {
 			return err
 		}
-		embedded[name] = data
+		for _, line := range strings.Split(string(b), "\n") {
+			if l := strings.TrimSpace(line); !strings.HasPrefix(l, "//") && literal.MatchString(l) {
+				t.Errorf("%s names the mod as a literal (use MOD from mod.js): %s", name, l)
+			}
+		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
-	}
-
-	mirrorRoot := "sheepdog-layout/mods/sheepdog"
-	mirrored := map[string]bool{}
-	if err := fs.WalkDir(os.DirFS(mirrorRoot), ".", func(rel string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
-		// herdr-app writes these into any mod folder it loads or checks;
-		// .gitignore (the same as mods/sheepdog's) keeps them out of git.
-		switch path.Base(rel) {
-		case "gpui-kit.d.ts", "jsconfig.json", ".gitignore":
-			return nil
-		}
-		name := "mods/sheepdog/" + rel
-		mirrored[name] = true
-		want, ok := embedded[name]
-		if !ok {
-			t.Errorf("%s is not embedded in Panel; %s", name, syncFix)
-			return nil
-		}
-		got, err := os.ReadFile(mirrorRoot + "/" + rel)
-		if err != nil {
-			t.Errorf("read %s: %v; %s", name, err, syncFix)
-		} else if !bytes.Equal(got, want) {
-			t.Errorf("%s differs from the file embedded in Panel; %s", name, syncFix)
-		}
-		return nil
-	}); err != nil {
-		t.Fatalf("walk %s: %v; %s", mirrorRoot, err, syncFix)
-	}
-	for name := range embedded {
-		if !mirrored[name] {
-			t.Errorf("%s is embedded in Panel but missing from its layout copy; %s", name, syncFix)
-		}
 	}
 }
 
