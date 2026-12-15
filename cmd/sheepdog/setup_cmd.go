@@ -482,7 +482,6 @@ func setupEnvironment(ctx context.Context, cfg config.Config, envPath string, o 
 		if err := panelsync.Record(env.HerdrAppHome, src); err != nil {
 			fprintf(o.Out, "Warning: could not record the panel install: %v\n", err)
 		}
-		setupFactoryMod(env.HerdrAppHome, o)
 		switched := setupSheepdogLayout(ctx, env, o)
 		if _, err := panelsync.ReadMarker(filepath.Join(env.HerdrAppHome, "mods", "sheepdog")); err == nil {
 			if switched && prevShown != "" && prevShown != "sheepdog" {
@@ -492,6 +491,9 @@ func setupEnvironment(ctx context.Context, cfg config.Config, envPath string, o 
 			}
 			setupSheepdogShortcut(env, o)
 		}
+	}
+	if env.HerdrApp {
+		setupFactoryMod(env.HerdrAppHome, o)
 	}
 	if env.OS == "darwin" && env.HerdrApp && !env.SheepdogApp {
 		fprintln(o.Out, "")
