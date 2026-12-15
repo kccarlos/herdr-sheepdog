@@ -8,7 +8,6 @@ final class VoiceAudioClaim {
     static let shared = VoiceAudioClaim()
     private struct Entry { weak var owner: AnyObject?; var held: Bool }
     private var entries: [ObjectIdentifier: Entry] = [:]
-
     var held: Bool {
         let live = entries.values.filter { $0.owner != nil }
         return live.isEmpty || live.contains { $0.held }
