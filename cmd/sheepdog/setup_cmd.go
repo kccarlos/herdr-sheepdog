@@ -19,6 +19,7 @@ import (
 	herdrsheepdog "github.com/kccarlos/herdr-sheepdog"
 	"github.com/kccarlos/herdr-sheepdog/internal/app"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/modcopy"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/panelsync"
 )
@@ -481,6 +482,7 @@ func setupEnvironment(ctx context.Context, cfg config.Config, envPath string, o 
 		if err := panelsync.Record(env.HerdrAppHome, src); err != nil {
 			fprintf(o.Out, "Warning: could not record the panel install: %v\n", err)
 		}
+		setupFactoryMod(env.HerdrAppHome, o)
 		switched := setupSheepdogLayout(ctx, env, o)
 		if _, err := panelsync.ReadMarker(filepath.Join(env.HerdrAppHome, "mods", "sheepdog")); err == nil {
 			if switched && prevShown != "" && prevShown != "sheepdog" {
@@ -497,6 +499,35 @@ func setupEnvironment(ctx context.Context, cfg config.Config, envPath string, o 
 		fprintln(o.Out, "  brew install --cask kccarlos/tap/sheepdog-app")
 	}
 	return wroteBackend, nil
+}
+
+// setupFactoryMod brings the software factory mod (gallery/factory), when its
+// folder is there, to this version and records it, so the daemon keeps it
+// current like the panel. Setup never adds it: that is the person's choice in
+// the herdr.dev gallery.
+func setupFactoryMod(home string, o setupEnvironmentOptions) {
+	src := panelsync.Source{Panel: o.Panel, Version: version, Variant: modcopy.Factory}
+	st := panelsync.Evaluate(home, src)
+	if !st.Installed {
+		return
+	}
+	if st.UpdateAvailable {
+		update := !o.Interactive
+		if o.Interactive && o.Prompt != nil {
+			update, _ = o.Prompt.yesNo("Update the Software factory mod for herdr-app to this version?", true)
+		}
+		if !update {
+			return
+		}
+		if err := panelsync.Install(home, src); err != nil {
+			fprintf(o.Out, "Warning: could not update the Software factory mod: %v\n", err)
+			return
+		}
+		fprintln(o.Out, "Updated the Software factory mod for herdr-app.")
+	}
+	if err := panelsync.Record(home, src); err != nil {
+		fprintf(o.Out, "Warning: could not record the Software factory mod: %v\n", err)
+	}
 }
 
 func setupBackendLine(want string, oldUp, coreUp bool) (kind, line string) {

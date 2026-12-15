@@ -127,8 +127,15 @@ user's view is [desktop.md](../desktop.md#updating-the-panel); the key is `panel
 The daemon binary carries the panel and the layout it was built with: the root package's
 `herdrsheepdog.Panel` (an `embed.FS` of `mods/sheepdog`, runtime files only) and
 `herdrsheepdog.Layout` (`sheepdog-layout/layouts/sheepdog.json`). `mods/sheepdog` is the one source;
-`make sync-layout` still produces the copy herdr.dev lists, and `TestEmbeddedPanelMatchesTheModFolder`
+`make sync-layout` still produces the copies herdr.dev lists, and `TestEmbeddedPanelMatchesTheModFolder`
 fails if the embed and the folder disagree or a runtime file is not embedded.
+
+**The Software factory mod** (`mods/sheepdog-factory`, `gallery/factory`) is made from the same embed
+by `internal/modcopy` (`Source.Variant`), with its own `mod.js` and `mod.json`. Setup never adds it.
+When its folder is there, setup brings it to its own version (asking first, as for the panel) and
+writes the same kind of marker in it; from then on the daemon replaces it with the panel, under
+the same rules, and `uninstall` removes it when unchanged. A copy without a marker (from the gallery,
+before setup ran) is never touched. `/api/state`'s `panel` stays about `mods/sheepdog` only.
 
 **The marker.** `sheepdog setup` (when it installs the panel, or finds it identical to its own) writes
 `<herdr-app home>/mods/sheepdog/.sheepdog-install.json`:
