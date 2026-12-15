@@ -88,6 +88,13 @@ Each changed file says so under its SPDX header.
     and 7.2, RFC 2202, libsrtp's reference packets and its self-tests, all through libsrtp's own API.
     It reaches that API through a test-only C target, `Tests/CLibSRTPTestSupport`, which the app does
     not link.
+- `RemoteDesktopTransport` (2026-12-15): when the peer's end comes with the last bytes,
+  `TCPByteStream.read` keeps it and the next `read` returns `nil`. Network.framework answers a
+  receive after that end with ENODATA, which surfaced as `.other` (the probe's "can't reach" when
+  the read started after the close was already in). Changed: `TCPByteStream.swift`, and
+  `TransportTests.swift` (`readReturnsNilAfterAnEndThatCameWithTheLastBytes`, and a
+  `GreetingServer` that can close after its greeting); the app's `ScreenSharingProbeTests` test
+  it too.
 
 ## Updating
 

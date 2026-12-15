@@ -1,5 +1,7 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-15): the end that comes with the last bytes is kept, so the next
+// read returns nil instead of Network.framework's ENODATA.
 
 import Foundation
 import Network
@@ -10,6 +12,8 @@ import Synchronization
 public final class TCPByteStream: ByteStream {
     private let connection: NWConnection
     private let queue: DispatchQueue
+    /// The peer's end was read, possibly with the last bytes: a receive after it fails with ENODATA.
+    private let ended = Mutex(false)
 
     /// The address the connection reached, as a numeric host (IPv6 with its `%scope`) and port.
     /// Of the addresses a name resolves to, this is the one TCP got through to, so datagrams for
@@ -227,13 +231,16 @@ public final class TCPByteStream: ByteStream {
     }
 
     public func read(upTo maxLength: Int) async throws -> Data? {
-        try await withCheckedThrowingContinuation { continuation in
-            connection.receive(minimumIncompleteLength: 1, maximumLength: max(1, maxLength)) { data, _, isComplete, error in
+        if ended.withLock({ $0 }) { return nil }
+        return try await withCheckedThrowingContinuation { continuation in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: max(1, maxLength)) { [self] data, _, isComplete, error in
                 if let data, !data.isEmpty {
+                    if isComplete { self.ended.withLock { $0 = true } }
                     continuation.resume(returning: data)
                 } else if let error {
                     continuation.resume(throwing: Self.map(error))
                 } else if isComplete {
+                    self.ended.withLock { $0 = true }
                     continuation.resume(returning: nil)
                 } else {
                     continuation.resume(throwing: TransportError.closed)

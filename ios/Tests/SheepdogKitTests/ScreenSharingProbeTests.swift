@@ -2,6 +2,7 @@
 import AppleScreenSharing
 import Network
 import RemoteDesktopCore
+import RemoteDesktopTransport
 import XCTest
 @testable import Sheepdog
 @testable import SheepdogKit
@@ -64,6 +65,23 @@ final class ScreenSharingProbeTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
         let result = await probe.check(host: "127.0.0.1", port: port)
         XCTAssertEqual(result, .notFound)
+    }
+
+    /// The end of the stream can come with the last bytes (when the read
+    /// starts after the server's FIN is already in). The read
+    /// after them is the end, not an error: Network.framework answers a
+    /// receive after that end with ENODATA, which the probe reported as
+    /// "can't reach" (#952's smoke runs). The wait only raises the chance
+    /// that the bug shows; with the fix either order ends in nil.
+    func testTheEndThatCameWithTheLastBytesIsReadAsTheEnd() async throws {
+        let server = try await FakeRFBServer(greeting: Data("RFB 003".utf8), closeAfterGreeting: true)
+        let stream = try await TCPByteStream.connect(to: Endpoint(host: "127.0.0.1", port: server.port), timeout: .seconds(5))
+        try await Task.sleep(for: .milliseconds(200))
+        let bytes = try await stream.read(upTo: 12)
+        XCTAssertEqual(bytes, Data("RFB 003".utf8))
+        let end = try await stream.read(upTo: 12)
+        XCTAssertNil(end, "the end after the last bytes")
+        await stream.close()
     }
 
     /// Opt-in, against a real Mac: set SHEEPDOG_SCREEN_PROBE_HOST (as
