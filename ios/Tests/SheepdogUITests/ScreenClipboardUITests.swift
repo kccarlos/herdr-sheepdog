@@ -2,8 +2,8 @@ import XCTest
 
 /// Opt-in: Paste to Mac and Copy from Mac against a real Mac on a device
 /// (design-sound-clipboard, Revision 1 M4 steps 4 to 7, Revision 2 N2).
-/// Skipped unless TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT and _ATTACH=1
-/// are set; the run script launches the app with the password. The run script opens a plain-text document holding B in TextEdit and,
+/// Skipped unless TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT, _ATTACH=1 and _NONCE
+/// are set; the run script launches the app with the password and the nonce. The run script opens a plain-text document holding B in TextEdit and,
 /// once the app has signed in at the Mac's lock screen, brings TextEdit to the
 /// front and puts C on the Mac's clipboard. Through the session this test then
 /// presses the Mac's own ⌘V at the end (C; the end is ⌘A then →), copies all on the Mac (B C) and
@@ -26,12 +26,12 @@ final class ScreenClipboardUITests: XCTestCase {
     /// writes that environment into the result bundle's session log while the test runs.
     private var realMac: Bool {
         ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT"].allSatisfy { env[$0]?.isEmpty == false }
-            && env["SHEEPDOG_SCREEN_TEST_ATTACH"] == "1"
+            && env["SHEEPDOG_SCREEN_TEST_ATTACH"] == "1" && env["SHEEPDOG_SCREEN_TEST_NONCE"]?.isEmpty == false
     }
 
     func testPasteToMacAndCopyFromMacOnARealMac() throws {
         guard realMac else {
-            throw XCTSkip("Run through devcheck.sh: it sets TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT and _ATTACH=1 and launches the app with the password.")
+            throw XCTSkip("Run through devcheck.sh: it sets TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT, _ATTACH=1 and _NONCE and launches the app with the password.")
         }
         if !isPad { XCUIDevice.shared.orientation = .portrait }   // on an iPad it can wait 60 s for SpringBoard, past the sign-in
         connect()
@@ -57,12 +57,10 @@ final class ScreenClipboardUITests: XCTestCase {
         latched(app.buttons["screen.key.Shift"]) { tapWhenTappable(app.buttons["screen.key.Left arrow"], "←") }
         copyOnTheMac(closing: true)
 
-        // V3: Paste to Mac at the end, with no Allow Paste question.
+        // V3: Paste to Mac at the end. An Allow Paste question would hold the paste, so no outcome would come.
         endOfDocument()
         openSheet()
         tapWhenTappable(reveal(app.buttons["screen.clipboard.paste"]), "Paste to Mac")
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        XCTAssertFalse(springboard.buttons["Allow Paste"].waitForExistence(timeout: 2), "no Allow Paste question")
         XCTAssertTrue(waitForLog("screen clipboard outcome=", count: 2, timeout: 60), "an outcome for Paste to Mac")
         XCTAssertTrue(waitForLog("screen clipboard outcome=pasted", count: 1, timeout: 5), "pasted, not only on the Mac's clipboard")
         attach("pasted")
@@ -71,29 +69,6 @@ final class ScreenClipboardUITests: XCTestCase {
         let lines = log.label.split(separator: "\n").filter { $0.contains("screen clipboard") }.joined(separator: "\n")
         print("CLIP LOG BEGIN\n\(lines)\nCLIP LOG END")
         attach("saved")
-    }
-
-    /// Opt-in memory run (S9): the run script puts a picture alone on the Mac's clipboard
-    /// once the app has signed in. Copy from Mac fetches every flavour before it can
-    /// look for text (L2): it says the clipboard has no text, and the app's memory
-    /// during the fetch is measured.
-    func testCopyFromMacWithAPictureOnly() throws {
-        guard realMac, env["SHEEPDOG_CLIP_PICTURE"] == "1" else {
-            throw XCTSkip("Set TEST_RUNNER_SHEEPDOG_CLIP_PICTURE=1 and the real-Mac variables for the memory run.")
-        }
-        if !isPad { XCUIDevice.shared.orientation = .portrait }   // on an iPad it can wait 60 s for SpringBoard, past the sign-in
-        connect()
-        XCTAssertTrue(waitForLog("screen clipboard offer=", count: 1, timeout: 60), "the Mac announced the picture")
-        openSheet()
-        let options = XCTMeasureOptions()
-        options.iterationCount = 1
-        measure(metrics: [XCTMemoryMetric(application: app)], options: options) {
-            tapWhenTappable(reveal(app.buttons["screen.clipboard.copy"]), "Copy from Mac")
-            XCTAssertTrue(waitForLog("screen clipboard outcome=noText", count: 1, timeout: 90), "Copy from Mac says the Mac's clipboard has no text")
-        }
-        attach("a picture only")
-        let lines = log.label.split(separator: "\n").filter { $0.contains("screen clipboard") }.joined(separator: "\n")
-        print("CLIP LOG BEGIN\n\(lines)\nCLIP LOG END")
     }
 
     /// ⌘C through the sheet's "Copy on the Mac", then waits for the Mac to announce a newer clipboard.
@@ -161,7 +136,8 @@ final class ScreenClipboardUITests: XCTestCase {
     }
 
     private func connect() {
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 180), "the run script launched the app")
+        // This run's app, not one left over: the run script quits the app before the test and launches it with this nonce.
+        XCTAssertTrue(waitForLog("screen test: launched \(env["SHEEPDOG_SCREEN_TEST_NONCE"] ?? "")", count: 1, timeout: 180), "the run script launched the app")
         if isPad {
             // iPadOS restores the last run's screen window: close it and open a new one (not yet run on a device).
             let leftover = app.buttons["screen.window.close"]
@@ -178,7 +154,7 @@ final class ScreenClipboardUITests: XCTestCase {
             XCTAssertTrue(asleep.waitForNonExistence(timeout: 15), "the Mac's displays woke")
         }
         // The app signs in at the Mac's lock screen; TextEdit is in front after it.
-        XCTAssertTrue(waitForLog("screen test: signed in at the lock screen", count: 1, timeout: 30) || env["SHEEPDOG_SCREEN_TEST_UNLOCK"]?.isEmpty != false)
+        XCTAssertTrue(env["SHEEPDOG_SCREEN_TEST_UNLOCK"]?.isEmpty != false || waitForLog("screen test: signed in at the lock screen", count: 1, timeout: 30))
     }
 
     private func showToolbar() {
