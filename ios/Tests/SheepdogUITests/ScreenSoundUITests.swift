@@ -70,6 +70,9 @@ final class ScreenSoundUITests: XCTestCase {
     private func connect() {
         app.terminate()
         app.launchArguments = ["-sheepdogNoAnimations"]
+        if env["SHEEPDOG_SOUND_LARGE_TEXT"] == "1" {   // the long menu title at the largest text size
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
         for key in ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT", "SHEEPDOG_SCREEN_TEST_PASSWORD", "SHEEPDOG_SCREEN_TEST_UNLOCK"] {
             app.launchEnvironment[key] = env[key]
         }
