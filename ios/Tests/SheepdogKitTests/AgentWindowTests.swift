@@ -297,6 +297,17 @@ final class AgentWindowTests: XCTestCase {
         XCTAssertEqual(surface.fontSize, SwiftTermSurface.fontSizeRange.upperBound, "clamped")
     }
 
+    /// With UIApplicationSupportsIndirectInputEvents, an iPad trackpad's
+    /// scroll reaches only a pan that allows scroll events.
+    @MainActor
+    func testTheTerminalsScrollPanTakesATrackpadsScroll() {
+        let surface = TerminalRenderer.makeSurface(fontSize: 11)
+        let pans = (surface.view.subviews.first?.gestureRecognizers ?? []).compactMap { $0 as? UIPanGestureRecognizer }
+            .filter { $0.maximumNumberOfTouches == 1 }
+        XCTAssertEqual(pans.count, 1)
+        XCTAssertEqual(pans.first?.allowedScrollTypesMask, .all)
+    }
+
     // MARK: Snapshot in the terminal
 
     @MainActor
