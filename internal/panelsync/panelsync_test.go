@@ -3,11 +3,13 @@ package panelsync
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	herdrsheepdog "github.com/kccarlos/herdr-sheepdog"
+	"github.com/kccarlos/herdr-sheepdog/internal/modcopy"
 )
 
 func panelFS(main, extra string) fstest.MapFS {
@@ -482,5 +484,63 @@ func TestEmbeddedPanelMatchesTheModFolder(t *testing.T) {
 	layout, err := os.ReadFile(filepath.Join("..", "..", "sheepdog-layout", "layouts", "sheepdog.json"))
 	if err != nil || string(layout) != string(src.Layout) {
 		t.Errorf("layout differs from sheepdog-layout (%v)", err)
+	}
+}
+
+// The software factory mod setup recorded is updated in its own folder, with
+// its own mod.js and mod.json, without creating the panel's; uninstall removes it.
+func TestFactoryModFollowsThePanel(t *testing.T) {
+	home := t.TempDir()
+	src := func(main, version string) Source {
+		p := panelFS(main, "")
+		p["mods/sheepdog/mod.js"] = &fstest.MapFile{Data: []byte(`export const MOD = "sheepdog";`)}
+		return Source{Panel: p, Version: version, Variant: modcopy.Factory}
+	}
+	// A gallery copy setup never recorded is the person's: the daemon and
+	// uninstall leave it alone.
+	dir := filepath.Join(home, "mods", "sheepdog-factory")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main.js"), []byte("gallery main"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := Sync(home, src("new main", "v1.1.0")); err != nil || res.Updated {
+		t.Fatalf("sync of an unrecorded copy %+v %v", res, err)
+	}
+	plan, err := Uninstall(home, Source{}, false)
+	if err != nil || read(t, filepath.Join(dir, "main.js")) != "gallery main" {
+		t.Fatalf("uninstall touched an unrecorded copy: %v", err)
+	}
+	if want := "kept " + dir + " (not installed by sheepdog setup)"; !slices.Contains(plan.Kept, want) {
+		t.Fatalf("kept = %q, want %q", plan.Kept, want)
+	}
+	if err := Install(home, src("old main", "v1.0.0")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Record(home, src("old main", "v1.0.0")); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Sync(home, src("new main", "v1.1.0"))
+	if err != nil || !res.Updated {
+		t.Fatalf("sync %+v %v", res, err)
+	}
+	if got := read(t, filepath.Join(dir, "main.js")); got != "new main" {
+		t.Fatalf("main.js = %q", got)
+	}
+	if got := read(t, filepath.Join(dir, "mod.js")); !strings.Contains(got, `MOD = "sheepdog-factory"`) {
+		t.Fatalf("mod.js = %q", got)
+	}
+	if got := read(t, filepath.Join(dir, "mod.json")); !strings.Contains(got, `"place": "none"`) {
+		t.Fatalf("mod.json = %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(home, "mods", "sheepdog")); !os.IsNotExist(err) {
+		t.Fatalf("the panel's folder was created: %v", err)
+	}
+	if _, err := Uninstall(home, Source{}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("uninstall left the factory mod: %v", err)
 	}
 }

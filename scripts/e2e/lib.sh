@@ -101,12 +101,30 @@ e2e_daemon_start() {
   return 0
 }
 
-# e2e_app <herdr-app args...>: the herdr-app CLI aimed at the private window.
+# e2e_app <herdr-app args...>: the herdr-app CLI aimed at the private window,
+# run from the private copy when there is one, not through the user's link.
 e2e_app() {
+  local bin=herdr-app
+  [ -x "$E2E_DIR/Herdr.app/Contents/MacOS/Herdr" ] && bin="$E2E_DIR/Herdr.app/Contents/MacOS/Herdr"
   env HERDR_APP_HOME="$E2E_APP_HOME" HC_SESSION="$E2E_HC_SESSION" HC_SOCKET="$E2E_HC_SOCKET" \
       XDG_CONFIG_HOME="$E2E_DIR/xdg/config" XDG_DATA_HOME="$E2E_DIR/xdg/data" \
       XDG_STATE_HOME="$E2E_DIR/xdg/state" XDG_CACHE_HOME="$E2E_DIR/xdg/cache" \
-      herdr-app "$@"
+      "$bin" "$@"
+}
+
+# e2e_restore_cli_link <dir>: undo Herdr.app's repair of ~/.local/bin/herdr-app
+# when it points into <dir> (a private copy); a link aimed elsewhere (another
+# environment, the user's own change) is left alone.
+e2e_restore_cli_link() {
+  local dir=$1 real link="$HOME/.local/bin/herdr-app" target
+  real=$(cd "$dir" 2>/dev/null && pwd -P) || return 0
+  target=$(readlink "$link" 2>/dev/null) || return 0
+  case "$target" in
+    "$dir"/*|"$real"/*)
+      if [ -f "$dir/herdr-app.link" ]; then ln -sfn "$(cat "$dir/herdr-app.link")" "$link"
+      elif [ -f "$dir/herdr-app.none" ]; then rm -f "$link"; fi;;
+  esac
+  return 0
 }
 
 e2e_hc() {

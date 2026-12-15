@@ -15,11 +15,12 @@ import { exists } from "fs/promises";
 import { connect } from "net";
 import { closeOverlay, exec, focused, home, knownAgents, layout as shownLayout, nextCommand, notify, openOverlay, panes, props, run, setShared, shared, spaces, theme, window as appWindow } from "herdr";
 import * as herdr from "herdr"; // setBadge: herdr-app 0.1.16 and newer
+import { MOD, ROLE } from "./mod.js";
 import { baseUrl, hostPort } from "./net/config.js";
 import { createHttp } from "./net/http.js";
 import { createLive, POLL_MS } from "./net/live.js";
 import { focusCommand } from "./model/cards.js";
-import { board, boardDue, failureNote, projects, startArgs, stopArgs, timedOut } from "./model/factory.js";
+import { board, boardDue, FACTORY_MOD, factoryJump, failureNote, projects, startArgs, stopArgs, timedOut } from "./model/factory.js";
 import { boxAction, fewTasks, FILTER_KEY, openingBox, readFilter } from "./model/graph.js";
 import { answerWhere, checkValue, editModels, formatCandidates, kindOf, parseCandidates, proposeRow, readProject } from "./model/projset.js";
 import { DRAFT_KEY, keyMaker, readDraft, restored, serializeDraft, submission } from "./model/composer.js";
@@ -78,10 +79,12 @@ export default class Sheepdog extends View {
     // its sidebar is too narrow (model/layout.js). Settings, pairing, agent
     // details, New conversation and the header menu are separate overlays.
     this.overlay = p.overlay;
-    this.overlayRole = typeof p.role === "string" ? p.role : p.overlay ? "panel" : "block";
+    // The software factory mod's copies are the factory board (mod.js ROLE).
+    this.overlayRole = typeof p.role === "string" ? p.role : ROLE !== "block" ? ROLE : p.overlay ? "panel" : "block";
     this.palettePopup = palettePopupOf(this.overlayRole, p);
-    const panelCopy = this.overlayRole === "block" || this.overlayRole === "panel";
-    this.offerDock = panelCopy && needsDock({ overlay: p.overlay, docked: p.docked });
+    const voicePanel = this.overlayRole === "block" || this.overlayRole === "panel";
+    const panelCopy = voicePanel || this.overlayRole === "factory";
+    this.offerDock = voicePanel && needsDock({ overlay: p.overlay, docked: p.docked });
     this.dockNote = null;
     this.url = p.url || shared("sheepdog.url");
     const base = baseUrl(this.url);
@@ -97,7 +100,7 @@ export default class Sheepdog extends View {
       try {
         if (dockedIn(shownLayout())) {
           closeOverlay(p.overlay);
-          run("sheepdog.focus");
+          run(`${MOD}.focus`);
         }
       } catch {
         // an herdr-app that cannot tell keeps the window
@@ -118,6 +121,8 @@ export default class Sheepdog extends View {
       this.store = createStore({ http, conversation: true });
       this.copyId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; // for the badge (model/task.js badgeStep)
       this.initPanel(http, cx);
+      if (this.overlayRole === "factory") this.tab = "factory";
+      else if (MOD !== FACTORY_MOD) this.checkFactoryMod(cx);
       this.initLive(cx, base);
       this.initWelcome();
       this.initKeys(cx);
@@ -144,6 +149,51 @@ export default class Sheepdog extends View {
       this.overlayFocus = cx.focus_handle();
       this.overlayFocus.focus();
     }
+  }
+
+  // Is the software factory mod installed? Then the Factory tab jumps there.
+  async hasFactoryMod() {
+    const dir = typeof herdr.appHome === "function" ? herdr.appHome() : null;
+    const path = `${dir}/mods/${FACTORY_MOD}/main.js`;
+    // fs reads only under home(); herdr-app's home can be elsewhere (HERDR_APP_HOME).
+    let found = false;
+    try {
+      found = dir ? await exists(path) : false;
+    } catch {
+      found = null;
+    }
+    this.factoryMod = found ?? (await exec("test", ["-f", path]).catch(() => null))?.code === 0;
+    return this.factoryMod;
+  }
+
+  checkFactoryMod(cx) {
+    cx.spawn(async (cx) => {
+      if (await this.hasFactoryMod()) cx.notify();
+    });
+  }
+
+  onTab(tab, cx) {
+    if (tab !== "factory" || MOD === FACTORY_MOD) {
+      this.tab = tab;
+      cx.notify();
+      return;
+    }
+    // A double click would otherwise see no factory pane twice and open two tabs.
+    if (Date.now() - (this.jumpedAt ?? 0) < 1000) return;
+    this.jumpedAt = Date.now();
+    cx.spawn(async (cx) => {
+      if (await this.hasFactoryMod()) {
+        const c = factoryJump(panes());
+        try {
+          run(c.name, c.args);
+          return;
+        } catch {
+          // an herdr-app that cannot open it shows the board here
+        }
+      }
+      this.tab = "factory";
+      cx.notify();
+    });
   }
 
   isOutboxOwner() {
@@ -510,7 +560,7 @@ export default class Sheepdog extends View {
       this.syncOutbox();
     }
     // One window, remembered where it was dropped and back after a restart.
-    openOverlay({ mod: "sheepdog", props: { role: "panel", docked: true, ...(this.url ? { url: this.url } : {}) }, kind: "window", key: "sheepdog-panel", keep: true, ...WINDOW });
+    openOverlay({ mod: MOD, props: { role: "panel", docked: true, ...(this.url ? { url: this.url } : {}) }, kind: "window", key: "sheepdog-panel", keep: true, ...WINDOW });
   }
 
   overlayProps(extra = {}) {
@@ -531,7 +581,7 @@ export default class Sheepdog extends View {
 
   openHeaderMenu() {
     openOverlay({
-      mod: "sheepdog",
+      mod: MOD,
       kind: "popup",
       width: 240,
       props: this.overlayProps({ role: "menu", popup: this.palettePopup }),
@@ -547,7 +597,7 @@ export default class Sheepdog extends View {
   openRole(role) {
     if (role === "reset") {
       this.openWindow({
-        mod: "sheepdog",
+        mod: MOD,
         kind: "dialog",
         width: 400,
         props: this.overlayProps({ role }),
@@ -555,7 +605,7 @@ export default class Sheepdog extends View {
     } else {
       const size = role === "settings" ? { width: 540, height: 700 } : { width: 410, height: 650 };
       this.openWindow({
-        mod: "sheepdog",
+        mod: MOD,
         kind: "window",
         key: `sheepdog-${role}`,
         props: this.overlayProps({ role }),
@@ -566,7 +616,7 @@ export default class Sheepdog extends View {
 
   openAgentDetails(name) {
     this.openWindow({
-      mod: "sheepdog",
+      mod: MOD,
       kind: "window",
       key: "sheepdog-agent-details",
       width: 440,
@@ -1088,7 +1138,9 @@ export default class Sheepdog extends View {
     // Read, plan and write with no await between (why copies cannot race: model/task.js toastPlan).
     const { toasts, seen, save } = toastPlan(app, shared(TOAST_KEY));
     if (save) setShared(TOAST_KEY, seen);
-    for (const n of toasts) notify({ title: n.title, body: n.body, level: "warning", action: { name: "sheepdog.focus" } });
+    // The factory mod's copy sits in a tab that may be hidden, where a mod command does not reach it: its toast shows that tab.
+    const action = MOD === FACTORY_MOD ? factoryJump(panes(), MOD) : { name: `${MOD}.focus` };
+    for (const n of toasts) notify({ title: n.title, body: n.body, level: "warning", action });
   }
 
   // Applies a badgeStep: setBadge is herdr-app 0.1.16 or later.
@@ -1144,9 +1196,9 @@ export default class Sheepdog extends View {
       },
       onShow: (_e, cx) => focus(item.pane, cx),
       // Graph, with two tasks or more and a herdr-app that can draw lines (ui/graph.js).
-      onGraph: canDraw() && !fewTasks(this.boardRows()) ? () => this.openWindow({ mod: "sheepdog", kind: "window", key: "sheepdog-graph", width: 920, height: 620, props: this.overlayProps({ role: "graph", project: item.id, name: item.name }) }) : null,
-      onHistory: () => this.openWindow({ mod: "sheepdog", kind: "window", key: `sheepdog-history-${item.id}`, width: 620, height: 640, props: this.overlayProps({ role: "history", project: item.id, name: item.name }) }),
-      onSettings: () => this.openWindow({ mod: "sheepdog", kind: "window", key: `sheepdog-settings-${item.id}`, width: 560, height: 680, props: this.overlayProps({ role: "projset", project: item.id, name: item.name, folder: item.head.folder || "", answerMode: answersInApp(this.host()) }) }),
+      onGraph: canDraw() && !fewTasks(this.boardRows()) ? () => this.openWindow({ mod: MOD, kind: "window", key: "sheepdog-graph", width: 920, height: 620, props: this.overlayProps({ role: "graph", project: item.id, name: item.name }) }) : null,
+      onHistory: () => this.openWindow({ mod: MOD, kind: "window", key: `sheepdog-history-${item.id}`, width: 620, height: 640, props: this.overlayProps({ role: "history", project: item.id, name: item.name }) }),
+      onSettings: () => this.openWindow({ mod: MOD, kind: "window", key: `sheepdog-settings-${item.id}`, width: 560, height: 680, props: this.overlayProps({ role: "projset", project: item.id, name: item.name, folder: item.head.folder || "", answerMode: answersInApp(this.host()) }) }),
       task: page && { page, log: this.fac.log?.id === `${item.id}/${page.ref}` ? this.fac.log.view : null, onBack: set({ task: null }), onShow: page.terminal ? (_e, cx) => focus(page.terminal, cx) : null },
       onTask: (r, cx) => set({ task: r.ref })(null, cx),
       onRetry: set({ data: null }),
@@ -1295,6 +1347,7 @@ export default class Sheepdog extends View {
       if (changed) cx.notify();
     };
     if (layoutMode({ width: this.size.width, overlay: this.overlay }) === "panel") {
+      const factoryOnly = this.overlayRole === "factory";
       const derived = this.derived();
       const voice = this.voice.getState();
       const controls = voiceControls({ phase: status.phase, voice: snapshot.app?.voice, view: status.voice, installed: voice.installed, noVoice: voice.notice?.code === "no-voice", platform: this.platform() });
@@ -1302,13 +1355,14 @@ export default class Sheepdog extends View {
       const questionCards = this.answers.cards(snapshot.app);
       const appMode = answersInApp(this.host());
       const questionHeights = questionCards.map((card) => estimateHeight(card.pending, { width: this.size.width, appMode, coordinator: coordinatorPane(card.pending, snapshot.app) }));
-      const panelNotice = showsNotice(status.phase) ? panelUpdateNotice(snapshot.app?.panel) ?? layoutNotice(snapshot.app?.panel, shared("sheepdog.layoutSeen")) : null;
+      // The software factory mod leaves the voice panel's update notice to the panel.
+      const panelNotice = !factoryOnly && showsNotice(status.phase) ? panelUpdateNotice(snapshot.app?.panel) ?? layoutNotice(snapshot.app?.panel, shared("sheepdog.layoutSeen")) : null;
       const bannerHeights = [];
       if (this.offerDock) bannerHeights.push(150);
       if (panelNotice) bannerHeights.push(120);
       if (status.phase === "setup") bannerHeights.push(130 + 22 * Math.ceil(String(status.detail ?? "").length / 48)); // the daemon's words wrap
       if (status.paused && status.phase !== "down") bannerHeights.push(40);
-      const voiceHeight = status.phase === "ok"
+      const voiceHeight = status.phase === "ok" && !factoryOnly
         ? (controls.action ? 130 : controls.useHere || controls.hint || controls.install || voice.notice ? 88 : 58)
         : 0;
       const interactiveOutbox = outbox.entries.filter((e) => e.phase === "failed" || e.phase === "queued").length;
@@ -1317,7 +1371,7 @@ export default class Sheepdog extends View {
       const { layout, presentation } = resolvePanelLayout(
         {
           height: this.size.height,
-          header: status.phase === "ok" || status.phase === "setup" ? 98 : 54, // with the 44 px Conversation | Factory row
+          header: !factoryOnly && (status.phase === "ok" || status.phase === "setup") ? 98 : 54, // with the 44 px Conversation | Factory row
           banners: bannerHeights,
           voice: voiceHeight,
           composer: this.tab === "factory" ? 0 : composerHeight, // the Factory tab has no composer
@@ -1366,7 +1420,7 @@ export default class Sheepdog extends View {
         onSetup: (_e, cx) => this.runSetup(cx),
         onNotice: (act) => (_e, cx) => (panelNotice?.seen ? this.doneNotice(panelNotice, cx, act) : this.runSetup(cx)),
         onAddKey: (_e, cx) => this.runSetup(cx, ["--terminal"]),
-        welcome: this.welcomeProps(snapshot.app, questionCards),
+        welcome: factoryOnly ? null : this.welcomeProps(snapshot.app, questionCards),
         onStart: (_e, cx) => this.startDaemon(cx),
         downNote: this.downNote ?? null,
         onToggleTechnical: (_e, cx) => {
@@ -1381,10 +1435,9 @@ export default class Sheepdog extends View {
         },
         onOpenRow: (key, cx) => this.openRow(key, cx),
         tab: this.tab,
-        onTab: (tab, cx) => {
-          this.tab = tab;
-          cx.notify();
-        },
+        onTab: (tab, cx) => this.onTab(tab, cx),
+        factoryOnly,
+        factoryJumps: Boolean(this.factoryMod),
         factory: this.tab === "factory" ? factoryView(t, this.factoryProps()) : null,
       })
         .on_size_change(onSize)

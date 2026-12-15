@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/modcopy"
 )
 
 const (
@@ -188,12 +190,16 @@ func swapOrReplace(stage, dir string) error {
 // place atomically, preserving non-Sheepdog files and dropping files listed in
 // an earlier install marker that are no longer shipped.
 func InstallPanel(home string, panel fs.FS) error {
-	src := Source{Panel: panel}
+	return Install(home, Source{Panel: panel})
+}
+
+// Install is InstallPanel for any mod made from the panel (src.Variant).
+func Install(home string, src Source) error {
 	emb, err := src.embedded()
 	if err != nil {
 		return err
 	}
-	dir := modDir(home)
+	dir := src.dir(home)
 	if isSymlink(dir) {
 		return errors.New("panelsync: refusing to overwrite symlinked panel folder")
 	}
@@ -499,19 +505,30 @@ func Uninstall(home string, src Source, dryRun bool) (UninstallPlan, error) {
 		}
 	}
 
-	// 4. mods/sheepdog folder.
-	if _, err := os.Lstat(dir); err == nil {
-		if panelSafeToRemove(dir, mk, hasMk) {
-			if dryRun {
-				plan.Actions = append(plan.Actions, "would remove "+dir)
-			} else {
-				if err := os.RemoveAll(dir); err != nil {
-					return plan, err
-				}
-				plan.Actions = append(plan.Actions, "removed "+dir)
+	// 4. mods/sheepdog, and the software factory mod setup installed.
+	factory := Source{Variant: modcopy.Factory}.dir(home)
+	fmk, ferr := ReadMarker(factory)
+	for _, d := range []struct {
+		dir   string
+		mk    Marker
+		hasMk bool
+	}{{dir, mk, hasMk}, {factory, fmk, ferr == nil}} {
+		if _, err := os.Lstat(d.dir); err != nil {
+			continue
+		}
+		if !panelSafeToRemove(d.dir, d.mk, d.hasMk) {
+			why := "modified"
+			if !d.hasMk {
+				why = "not installed by sheepdog setup"
 			}
+			plan.Kept = append(plan.Kept, "kept "+d.dir+" ("+why+")")
+		} else if dryRun {
+			plan.Actions = append(plan.Actions, "would remove "+d.dir)
 		} else {
-			plan.Kept = append(plan.Kept, "kept "+dir+" (modified)")
+			if err := os.RemoveAll(d.dir); err != nil {
+				return plan, err
+			}
+			plan.Actions = append(plan.Actions, "removed "+d.dir)
 		}
 	}
 	return plan, nil

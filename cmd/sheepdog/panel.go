@@ -12,6 +12,7 @@ import (
 	herdrsheepdog "github.com/kccarlos/herdr-sheepdog"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
+	"github.com/kccarlos/herdr-sheepdog/internal/modcopy"
 	"github.com/kccarlos/herdr-sheepdog/internal/panelsync"
 )
 
@@ -80,6 +81,15 @@ func (t *panelTracker) Sync(log logging.Logger) string {
 	}()
 	if !t.auto {
 		return ""
+	}
+	// The software factory mod setup recorded follows the panel; one it did
+	// not (a gallery copy) is never touched, and /api/state reports the panel only.
+	fsrc := t.src
+	fsrc.Layout, fsrc.Variant = nil, modcopy.Factory
+	if res, err := panelsync.Sync(t.home, fsrc); err != nil {
+		log.Log("daemon", "panel.update_failed", "", map[string]any{"mod": fsrc.Variant.Name(), "error": err.Error()})
+	} else if res.Updated {
+		log.Log("daemon", "panel.updated", "", map[string]any{"mod": fsrc.Variant.Name(), "from": res.From, "to": res.To, "files": res.Files})
 	}
 	res, err := panelsync.Sync(t.home, t.src)
 	if err != nil {

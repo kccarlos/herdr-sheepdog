@@ -18,16 +18,14 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/modcopy"
 )
 
 // MarkerName is the file in the panel folder that says what setup installed.
 const MarkerName = ".sheepdog-install.json"
 
-const (
-	modRoot    = "mods/sheepdog"
-	layoutFile = "sheepdog.json"
-)
+const layoutFile = "sheepdog.json"
 
 // swapDirsFn is the OS single-syscall directory swap; tests replace it to
 // exercise the two-rename fallback.
@@ -41,6 +39,10 @@ type Source struct {
 	Layout []byte
 	// Version is this binary's version, recorded in the marker.
 	Version string
+	// Variant is the mod made from Panel (internal/modcopy): the zero value is
+	// the panel itself; modcopy.Factory is the software factory mod, which has
+	// no layout of its own.
+	Variant modcopy.Variant
 }
 
 // Marker is the contents of MarkerName.
@@ -110,21 +112,18 @@ func (s Source) embedded() (map[string]file, error) {
 	if s.Panel == nil {
 		return out, errors.New("panelsync: no embedded panel")
 	}
-	err := fs.WalkDir(s.Panel, modRoot, func(name string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		b, err := fs.ReadFile(s.Panel, name)
-		if err != nil {
-			return err
-		}
-		out[strings.TrimPrefix(name, modRoot+"/")] = file{b, sum(b)}
-		return nil
-	})
+	files, err := s.Variant.Files(s.Panel)
+	for rel, b := range files {
+		out[rel] = file{b, sum(b)}
+	}
 	return out, err
 }
 
+// modDir is the voice panel's folder, which also keeps the layout's marker.
 func modDir(home string) string { return filepath.Join(home, "mods", "sheepdog") }
+
+// dir is this source's mod folder.
+func (s Source) dir(home string) string { return filepath.Join(home, "mods", s.Variant.Name()) }
 
 // ReadMarker reads the marker in the panel folder at dir.
 func ReadMarker(dir string) (Marker, error) {
@@ -175,7 +174,7 @@ func evaluate(home string, src Source) (evaluation, error) {
 		return ev, err
 	}
 	ev.emb = emb
-	dir := modDir(home)
+	dir := src.dir(home)
 	st, err := os.Stat(dir)
 	if err != nil || !st.IsDir() {
 		return ev, nil
@@ -385,7 +384,7 @@ func buildStage(home, dir string, emb map[string]file, prev Marker, hasPrev bool
 // gpui-kit.d.ts and jsconfig.json, .gitignore), and swaps it in atomically; a
 // failure leaves the old folder in place.
 func replacePanel(home string, ev evaluation, src Source) (int, error) {
-	dir := modDir(home)
+	dir := src.dir(home)
 	mk := newMarker(ev.marker, src.Version, ev.emb)
 	stage, err := buildStage(home, dir, ev.emb, ev.marker, ev.hasMk, &mk)
 	if err != nil {
@@ -427,7 +426,7 @@ func Record(home string, src Source) error {
 	if err != nil {
 		return err
 	}
-	dir := modDir(home)
+	dir := src.dir(home)
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() || isSymlink(dir) {
 		return nil
 	}

@@ -1,13 +1,10 @@
 # Sheepdog
 
-Manage your Herdr agents by voice. This is Herdr's usual window with the Sheepdog panel docked on the right: your spaces, tabs and terminals stay where they are, and the panel shows what your agents did and which one needs you. Reply by voice, by typing or with a tap. Needs the Sheepdog program on the same computer.
+Manage your coding agents by voice. Hear when an agent finishes or needs you, and answer out loud instead of switching terminals, from your Mac or your iPhone. Works with Claude Code, Codex and other agents in herdr. When a goal is too big for one agent, Sheepdog's software factory can plan, build, review and merge it for you. Needs the Sheepdog daemon; talking needs Sheepdog.app or the iPhone app.
 
 ![Sheepdog](preview.png)
 
-This frozen copy is no longer offered. `sheepdog setup` builds the Sheepdog
-layout on your computer from herdr-app's own window, so it keeps herdr-app's
-current look; sheepdog keeps this file only to recognise it and replace it with
-the built one when it was never edited.
+`sheepdog setup` builds this layout on your computer from herdr-app's own window, so it keeps herdr-app's current look; the file here is that layout built from herdr-app 0.1.10's main window, for adding it by hand.
 
 ## What you see
 
@@ -17,9 +14,11 @@ the status bar below. A 340 px Sheepdog block is appended at the right edge of
 the root row. It can shrink to 44 px into the panel's rail, which opens the
 full panel as a window, or grow to 720 px.
 
-The panel has the Sheepdog conversation, questions with a button per answer,
-a composer, voice controls and Settings. It uses the same daemon and
-conversation as the iPhone app.
+The panel has two tabs. **Conversation**: the Sheepdog conversation, questions
+with a button per answer, a composer, voice controls and Settings, the same
+daemon and conversation as the iPhone app. **Factory**: the software factory's
+projects and each one's board (see the
+[Software factory mod](https://github.com/kccarlos/herdr-sheepdog/tree/main/gallery/factory)).
 
 ## How it behaves
 
@@ -38,8 +37,8 @@ that holds the voice.
   Changes panel, and status bar, unchanged.
 - One `sheepdog` block as the last child of the root row, sized 340 px with a
   44 px minimum and a 720 px maximum.
-- The runtime files from `mods/sheepdog/` copied byte for byte into
-  `mods/sheepdog/`.
+- The runtime files from `mods/sheepdog/`, written into `mods/sheepdog/` here
+  byte for byte by `make sync-layout`.
 
 The panel's build brief is [the panel recipe](https://github.com/kccarlos/herdr-sheepdog/blob/main/RECIPE.md).
 

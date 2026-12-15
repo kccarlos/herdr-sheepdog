@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { actions, barNote, board, boardDue, failureNote, projects, startArgs, statusLine, stopArgs, timedOut } from "./factory.js";
+import { actions, barNote, board, boardDue, factoryJump, failureNote, projects, startArgs, statusLine, stopArgs, timedOut } from "./factory.js";
 
 const head = (over = {}) => ({ id: "notes", name: "notes", goal: "Make notes fast.", state: "running", counts: { working: 2, done: 1 }, folder: "/Users/me/notes", coordinator_pane: "t9", ...over });
 
@@ -80,4 +80,12 @@ test("the board is asked again for another project, 2 s after a state change, el
   assert.equal(boardDue(d, "notes", app, 16000), true);
   assert.equal(boardDue(d, "notes", {}, 2500), false, "a burst of changes waits");
   assert.equal(boardDue(d, "notes", {}, 3001), true);
+});
+
+// With both mods installed the Factory tab is a jump: a second press must show
+// the factory tab already open, not stack another one.
+test("the Factory tab jump: an open factory pane is shown again, else one new tab", () => {
+  const terminal = { pane: "p1", terminal: "t1", tab: "a" };
+  assert.deepEqual(factoryJump([terminal]), { name: "tab.new", args: { mod: "sheepdog-factory", name: "Factory" } });
+  assert.deepEqual(factoryJump([terminal, { pane: "p2", terminal: null, mod: "sheepdog-factory", tab: "b" }]), { name: "pane.focus", args: { pane: "p2" } });
 });
