@@ -287,19 +287,15 @@ struct ScreenMoreKeysSheet: View {
     /// Paste to Mac is the system's Paste button (no paste question); the latest outcome takes the footer's place.
     private func clipboardSection(_ clipboard: ScreenClipboard) -> some View {
         Section {
-            ViewThatFits(in: .horizontal) {   // stacked at the largest text sizes
-                HStack { paste(clipboard); Text("to the Mac").foregroundStyle(.secondary) }
-                VStack(alignment: .leading) { paste(clipboard); Text("to the Mac").foregroundStyle(.secondary) }
-            }
+            LabeledContent("Paste to Mac") { paste(clipboard) }   // names the system's "Paste" for VoiceOver; stacks at accessibility sizes
             Button(clipboard.copying ? "Copying…" : clipboard.hasOffer ? "Copy from Mac" : "Copy from Mac (copy on the Mac first)") { clipboard.startCopy() }
                 .disabled(!enabled || clipboard.copying || !clipboard.hasOffer)
                 .accessibilityIdentifier("screen.clipboard.copy")
         } header: {
             Text("Clipboard between this device and the Mac")
         } footer: {
-            Text(clipboard.notice?.text ?? "Paste to Mac replaces the Mac's clipboard with the text copied on this device, then pastes it. "
+            Text(clipboard.notice?.rawValue ?? "Paste to Mac replaces the Mac's clipboard with the text copied on this device, then pastes it. "
                  + "Copy from Mac copies the Mac's clipboard text to this device only.")
-                .accessibilityIdentifier("screen.clipboard.footer")
         }
     }
 
@@ -308,7 +304,7 @@ struct ScreenMoreKeysSheet: View {
             guard let text = strings.first else { return }
             Task { @MainActor in if await clipboard.paste(text) == .pasted { dismiss() } }
         }
-        .disabled(!enabled)
+        .disabled(!enabled || clipboard.pasting)
         .accessibilityHint("Replaces the Mac's clipboard with this device's text")
         .accessibilityIdentifier("screen.clipboard.paste")
     }

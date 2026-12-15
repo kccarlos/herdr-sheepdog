@@ -10,7 +10,11 @@ import XCTest
 /// before ⌘V, and the Mac's clipboard is read only on Copy from Mac.
 @MainActor
 final class ScreenClipboardTests: XCTestCase {
-    private final class Log: @unchecked Sendable { var lines: [String] = [], loads = [0, 0] }
+    private final class Log: @unchecked Sendable {
+        var lines: [String] = []
+        var holdNext = false, held: CheckedContinuation<Void, Never>?   // the next send waits until resumed
+    }
+    private final class Loads: @unchecked Sendable { var count = [0, 0] }
 
     /// Key downs as the log writes them.
     nonisolated private static func downs(_ events: [InputEvent]) -> [String] {
@@ -24,6 +28,7 @@ final class ScreenClipboardTests: XCTestCase {
         func remoteOffers() -> AsyncStream<RemoteClipboardOffer> { AsyncStream { $0.finish() } }
         func sendToRemote(_ items: [ClipboardItem]) async throws {
             if let error { throw error }
+            if log.holdNext { log.holdNext = false; await withCheckedContinuation { log.held = $0 } }
             log.lines.append("clipboard " + items.map { $0.text ?? "-" }.joined(separator: ","))
         }
     }
@@ -41,8 +46,7 @@ final class ScreenClipboardTests: XCTestCase {
         let fake = Fake(log: log)
         fake.error = error
         let keys = ScreenKeySender(sink: Keys(log: log), connected: connected, hold: { _ in })
-        return (ScreenClipboard(clipboard: fake, pressPaste: ScreenClipboard.pressPaste(keys),
-                                write: written ?? { _ in }, log: { _ in }, sleep: { _ in }), log)
+        return (ScreenClipboard(clipboard: fake, pressPaste: ScreenClipboard.pressPaste(keys), write: written ?? { _ in }), log)
     }
 
     func testPasteSendsTheTextThenCommandV() async {
@@ -64,6 +68,18 @@ final class ScreenClipboardTests: XCTestCase {
         let outcomeDropped = await dropped.paste("A=1")
         XCTAssertEqual(outcomeDropped, .onMacClipboard)
         XCTAssertEqual(onClipboard.lines, ["clipboard A=1"])
+
+        // A second tap while the first paste is on its way does nothing (no second ⌘V).
+        let (twice, both) = clipboard()
+        both.holdNext = true
+        let first = Task { await twice.paste("A=1") }
+        while both.held == nil { await Task.yield() }
+        let second = await twice.paste("A=1")
+        XCTAssertNil(second, "the second tap is ignored")
+        both.held?.resume()
+        let firstOutcome = await first.value
+        XCTAssertEqual(firstOutcome, .pasted)
+        XCTAssertEqual(both.lines, ["clipboard A=1"] + commandV)
     }
 
     func testTheMacClipboardIsFetchedOnlyOnCopy() async {
@@ -72,18 +88,18 @@ final class ScreenClipboardTests: XCTestCase {
         let nothingYet = await copier.copy()
         XCTAssertNil(nothingYet, "no offer: nothing to fetch")
 
-        let counts = Log()
+        let counts = Loads()
         let image = ClipboardItem(representations: ["public.png": Data([1, 2, 3])])
-        let first = RemoteClipboardOffer(changeCount: 1, typeIdentifiers: []) { counts.loads[0] += 1; return [ClipboardItem(text: "old")] }
-        let second = RemoteClipboardOffer(changeCount: 2, typeIdentifiers: []) { counts.loads[1] += 1; return [image, ClipboardItem(text: "new")] }
+        let first = RemoteClipboardOffer(changeCount: 1, typeIdentifiers: []) { counts.count[0] += 1; return [ClipboardItem(text: "old")] }
+        let second = RemoteClipboardOffer(changeCount: 2, typeIdentifiers: []) { counts.count[1] += 1; return [image, ClipboardItem(text: "new")] }
         copier.receive(first)
         copier.receive(second)
-        XCTAssertEqual(counts.loads, [0, 0], "an offer alone fetches nothing")
+        XCTAssertEqual(counts.count, [0, 0], "an offer alone fetches nothing")
         XCTAssertTrue(copier.hasOffer)
 
         let copied = await copier.copy()
         XCTAssertEqual(copied, .copied)
-        XCTAssertEqual(counts.loads, [0, 1], "only the latest offer, once")
+        XCTAssertEqual(counts.count, [0, 1], "only the latest offer, once")
         XCTAssertEqual(written, ["new"], "the first item that has text")
 
         // An image only: nothing written to this device.

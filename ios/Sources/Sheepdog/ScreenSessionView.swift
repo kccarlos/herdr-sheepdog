@@ -83,7 +83,7 @@ struct ScreenSessionView: View {
             chrome.showDetails()
         }
         .onChange(of: voiceOver) { chrome.voiceOverRunning = voiceOver }
-        .onChange(of: model.clipboard?.notice) { model.clipboard?.notice.map { AccessibilityNotification.Announcement($0.text).post() } }
+        .onChange(of: model.clipboard?.notice) { model.clipboard?.notice.map { AccessibilityNotification.Announcement($0.rawValue).post() } }
         .onChange(of: model.displaysAsleep) {
             if model.displaysAsleep { AccessibilityNotification.Announcement("\(macName)'s display is asleep").post() }
         }
@@ -124,7 +124,7 @@ struct ScreenSessionView: View {
             if model.displaysAsleep { card(asleepNotice) }
             if model.screenLocked && !lockedSeen { card(lockedNotice) }
             if reconnecting { card(reconnectNotice) }
-            if !showMoreKeys, let notice = model.clipboard?.notice { card(Text(notice.text)).accessibilityIdentifier("screen.clipboard.notice") }
+            if !showMoreKeys, let notice = model.clipboard?.notice { card(Text(notice.rawValue)) }
         }
     }
 
