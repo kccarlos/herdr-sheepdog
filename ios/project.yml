@@ -251,6 +251,9 @@ targets:
         # the others show the mini capsule.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
+        # A mouse or trackpad click arrives as a touch of type indirectPointer,
+        # in every view, so the screen session reads its buttons.
+        UIApplicationSupportsIndirectInputEvents: true
         # An agent dragged from the iPad sidebar (AgentPanes.swift).
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: com.github.kccarlos.herdr-sheepdog-ios.agent
