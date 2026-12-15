@@ -13,8 +13,15 @@ final class VoiceAudioClaim {
         return live.isEmpty || live.contains { $0.held }
     }
 
+    /// Reads untracked and assigns the whole table (a subscript's modify reads
+    /// too): a voice made inside a SwiftUI update (the demo's @StateObject)
+    /// would otherwise subscribe that update, and the next voice's report
+    /// would invalidate it mid-update (an AttributeGraph abort).
     func set(_ held: Bool, by owner: AnyObject) {
-        let old = entries[ObjectIdentifier(owner)]
-        if old?.held != held || old?.owner == nil { entries[ObjectIdentifier(owner)] = Entry(owner: owner, held: held) }
+        var next = _entries
+        let old = next[ObjectIdentifier(owner)]
+        guard old?.held != held || old?.owner == nil else { return }
+        next[ObjectIdentifier(owner)] = Entry(owner: owner, held: held)
+        entries = next
     }
 }
