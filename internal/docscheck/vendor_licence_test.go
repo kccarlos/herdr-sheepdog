@@ -168,3 +168,30 @@ func TestVendorLicenceCheckCatchesBadFiles(t *testing.T) {
 		}
 	})
 }
+
+// screenSecrets: the vendored backend's diagnostics hook describes pasteboards,
+// and its keyLog prints the SRTP audio keys. No app file that imports
+// AppleScreenSharing may name either (design-sound-clipboard R3).
+var screenSecrets = regexp.MustCompile(`\b(diagnostics|keyLog)\b|@_spi\(Diagnostics\)`)
+
+func TestScreenNeverLogsKeysOrPasteboards(t *testing.T) {
+	var bad []string
+	err := filepath.WalkDir(filepath.Join(repoRoot(t), "ios", "Sources"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(p) != ".swift" {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err == nil && bytes.Contains(b, []byte("import AppleScreenSharing")) {
+			if m := screenSecrets.Find(b); m != nil {
+				bad = append(bad, fmt.Sprintf("%s: %s", filepath.Base(p), m))
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bad) > 0 {
+		t.Errorf("screen code turns on the backend's key or pasteboard logging: %v", bad)
+	}
+}
