@@ -63,16 +63,11 @@ test-panel:
 		echo "test-panel: node not found, skipping"; \
 	fi
 
-# Copy only the files embedded by herdrsheepdog.Panel into the layout listing.
-# The sync test rejects a missing, extra or different file.
+# Write the gallery's generated mod folders (the layout listing's panel and the
+# software factory mod) from mods/sheepdog: scripts/gallery, spec in gallery.go.
+# TestGalleryCopiesStayInSync rejects a missing, extra or different file.
 sync-layout:
-	rm -rf sheepdog-layout/mods/sheepdog
-	mkdir -p sheepdog-layout/mods/sheepdog/model sheepdog-layout/mods/sheepdog/net sheepdog-layout/mods/sheepdog/ui
-	cp mods/sheepdog/main.js mods/sheepdog/mod.json mods/sheepdog/logo.svg mods/sheepdog/.gitignore sheepdog-layout/mods/sheepdog/
-	for f in mods/sheepdog/model/*.js mods/sheepdog/net/*.js mods/sheepdog/ui/*.js; do \
-		case "$$f" in *.test.mjs) continue;; esac; \
-		cp "$$f" "sheepdog-layout/$$f"; \
-	done
+	go run ./scripts/gallery
 
 lint:
 	golangci-lint run

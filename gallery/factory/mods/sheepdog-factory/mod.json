@@ -1,0 +1,2 @@
+{ "place": "none", "title": "Software factory", "focusable": true, "overlay": { "width": 720, "height": 680 },
+  "palette": [{ "title": "Software factory", "command": "tab.new", "args": { "mod": "sheepdog-factory", "name": "Factory" }, "words": "sheepdog factory board tasks graph projects" }] }

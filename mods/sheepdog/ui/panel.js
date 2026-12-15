@@ -28,7 +28,7 @@ export const WINDOW = { width: 420, height: 640 };
 // The header: the logo, the needs-you count, the menu and the window's close
 // control on the first line; the voice (and who holds it) and Technical on the
 // second. A press the mod does not stop drags a window, so the controls stop it.
-function header(t, status, { technical, onToggleTechnical, onShortcuts, onMenu, onClose }) {
+function header(t, status, { title = "Sheepdog", voiceLine = true, technical, onToggleTechnical, onShortcuts, onMenu, onClose }) {
   const stop = (_e, cx) => cx.stop_propagation();
   const control = (id, label, onClick) =>
     div().id(id).px(8).h(24).flex().items_center().rounded(6).cursor_pointer().text_size(11.5).text_color(t.muted).hover((s) => s.bg(t.hover)).on_mouse_down("left", stop).on_click(onClick).child(label);
@@ -46,7 +46,7 @@ function header(t, status, { technical, onToggleTechnical, onShortcuts, onMenu, 
         .gap(8)
         .items_center()
         .child(logo(20))
-        .child(div().flex_1().min_w(0).text_size(13).font_semibold().text_color(t.foreground).child("Sheepdog"))
+        .child(div().flex_1().min_w(0).text_size(13).font_semibold().text_color(t.foreground).child(title))
         .when((ok || status.phase === "setup") && status.needsYou > 0, (el) =>
           el.child(div().flex_none().px(8).h(20).flex().items_center().rounded(10).bg(t.blocked).text_size(11).font_semibold().text_color(t.solid_foreground).child(`${status.needsYou} need${status.needsYou === 1 ? "s" : ""} you`)),
         )
@@ -59,7 +59,7 @@ function header(t, status, { technical, onToggleTechnical, onShortcuts, onMenu, 
         .w_full()
         .gap(6)
         .items_center()
-        .when(ok, (el) =>
+        .when(ok && voiceLine, (el) =>
           el.child(
             h_flex()
               .flex_1()
@@ -70,8 +70,8 @@ function header(t, status, { technical, onToggleTechnical, onShortcuts, onMenu, 
               .child(div().truncate().text_size(11.5).text_color(t.muted).child(status.voice.label)),
           ),
         )
-        .when(!ok, (el) => el.child(div().flex_1()))
-        .child(control("technical", technical ? "Hide technical" : "Technical", onToggleTechnical)),
+        .when(!ok || !voiceLine, (el) => el.child(div().flex_1()))
+        .when(Boolean(onToggleTechnical), (el) => el.child(control("technical", technical ? "Hide technical" : "Technical", onToggleTechnical))),
     )
     // The agents per group, one quiet line; the badge above stays needs-you only.
     .when(ok && status.agentLine !== "", (el) =>
@@ -225,9 +225,10 @@ function empty(t, text, minHeight = 0) {
 // list, or null: { type: "card", card, note, onFocus, onClose } or { type:
 // "questions", onClose } or { type: "shortcuts", platform, onClose }.
 // `tab`: "conversation" or "factory"; `factory`: the Factory tab's body (ui/factory.js), drawn in place of the composer and the list.
-export function panelView(t, { status, entries, paging, technical, retryMs, compose, questions, voice, layout, dock, panelNotice, sheet, onSetup, onNotice, onStart, downNote, onToggleTechnical, onShortcuts, onMenu, onClose, onEndShown, onOpenRow, tab, onTab, factory, welcome, onAddKey }) {
+// `factoryOnly`: the software factory mod, the board alone: no tabs and no voice bar.
+export function panelView(t, { factoryOnly = false, factoryJumps = false, status, entries, paging, technical, retryMs, compose, questions, voice, layout, dock, panelNotice, sheet, onSetup, onNotice, onStart, downNote, onToggleTechnical, onShortcuts, onMenu, onClose, onEndShown, onOpenRow, tab, onTab, factory, welcome, onAddKey }) {
   const up = status.phase === "ok" || status.phase === "setup";
-  const head = header(t, status, { technical, onToggleTechnical, onShortcuts, onMenu, onClose }).flex_none();
+  const head = header(t, status, { title: factoryOnly ? "Software factory" : "Sheepdog", voiceLine: !factoryOnly, technical, onToggleTechnical: factoryOnly ? null : onToggleTechnical, onShortcuts, onMenu, onClose }).flex_none();
   // Welcome (ui/welcome.js) is the whole panel until it goes.
   if (welcome && up && !sheet) {
     return v_flex().id("sheepdog-panel").size_full().min_h(0).bg(t.chrome).child(head).when(Boolean(dock), (el) => el.child(dockHint(t, dock, layout.compactBanners)))
@@ -246,7 +247,7 @@ export function panelView(t, { status, entries, paging, technical, retryMs, comp
   else body = timeline(t, { entries, ...paging, minHeight: layout.timelineMinHeight, onEndShown, onOpenRow });
   const floating = up && sheet?.type !== "questions" && questions.cards.length > 0;
   const showPanelNotice = Boolean(panelNotice) && showsNotice(status.phase);
-  const topVisible = up && sheet?.type !== "shortcuts" && (dock || showPanelNotice || status.phase === "setup" || status.paused || status.phase === "ok" || floating);
+  const topVisible = up && sheet?.type !== "shortcuts" && (dock || showPanelNotice || status.phase === "setup" || status.paused || (status.phase === "ok" && !factoryOnly) || floating);
   const top = v_flex()
     .w_full()
     .min_h(0)
@@ -257,7 +258,7 @@ export function panelView(t, { status, entries, paging, technical, retryMs, comp
     .when(showPanelNotice, (el) => el.child(panelUpdate(t, panelNotice, onNotice, layout.compactBanners)))
     .when(status.phase === "setup", (el) => el.child(setup(t, status, onAddKey, layout.compactBanners)))
     .when(status.paused && status.phase !== "down", (el) => el.child(div().w_full().px(12).pt(8).child(paused(t))))
-    .when(status.phase === "ok", (el) => el.child(voiceBar(t, voice.controls, voice.state, voice.on)))
+    .when(status.phase === "ok" && !factoryOnly, (el) => el.child(voiceBar(t, voice.controls, voice.state, voice.on)))
     // The question floats at the top, where it cannot be missed.
     .when(floating && questions.presentation === "inline", (el) => el.child(div().w_full().pt(8).child(questionStack(t, questions.cards, questions))))
     .when(floating && questions.presentation === "compact", (el) => el.child(div().w_full().pt(8).child(questionBar(t, questions.cards, questions))));
@@ -267,7 +268,7 @@ export function panelView(t, { status, entries, paging, technical, retryMs, comp
     .min_h(0)
     .bg(t.chrome)
     .child(head)
-    .when(up && sheet?.type !== "shortcuts", (el) => el.child(tabs(t, tab, onTab).flex_none()))
+    .when(up && sheet?.type !== "shortcuts" && !factoryOnly, (el) => el.child(tabs(t, tab, onTab, factoryJumps).flex_none()))
     .when(topVisible, (el) => el.child(top.flex_none()))
     .when(up && sheet?.type !== "shortcuts" && !factory, (el) => el.child(composerView(t, compose)))
     .child(body);

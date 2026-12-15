@@ -38,5 +38,6 @@ if [ -f "$DIR/env.sh" ]; then
     if e2e_alive "$P" && lsof -p "$P" 2>/dev/null | grep -q "$E2E_HC_SOCKET"; then e2e_kill "$P"; fi
   }
 fi
+e2e_restore_cli_link "$DIR"
 rm -rf "$DIR"
 echo "down: $DIR"

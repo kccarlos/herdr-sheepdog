@@ -147,3 +147,14 @@ export function board(tasks, head, now = Date.now()) {
   const done = rows.filter((r) => r.task.stage === "done").sort((a, b) => (Date.parse(b.task.ended_at) || 0) - (Date.parse(a.task.ended_at) || 0));
   return { groups, notStarted: rows.filter(notStartedRow), done, live: rows.some((r) => text(r.task.run_role)) };
 }
+
+// The software factory mod (gallery/factory): the same board in its own tab.
+export const FACTORY_MOD = "sheepdog-factory";
+
+// With that mod installed, the voice panel's Factory tab goes there instead of
+// drawing the board a second time: to its pane if one is open (pane.focus
+// shows that tab too), else to a new tab with it. `panes` is herdr's panes().
+export function factoryJump(panes, mod = FACTORY_MOD) {
+  const open = (Array.isArray(panes) ? panes : []).find((p) => p?.mod === mod && p.pane);
+  return open ? { name: "pane.focus", args: { pane: open.pane } } : { name: "tab.new", args: { mod, name: "Factory" } };
+}

@@ -15,7 +15,8 @@ const small = (t, words, color = t.muted) => div().text_size(12).text_color(colo
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 // Conversation | Factory, under the header.
-export function tabs(t, tab, onTab) {
+// `jumps`: Factory opens the software factory mod's tab (model/factory.js factoryJump).
+export function tabs(t, tab, onTab, jumps = false) {
   const one = (id, label) =>
     div().id(`tab-${id}`).flex_1().h(24).flex().items_center().justify_center().rounded(6).cursor_pointer().text_size(12).font_medium()
       .text_color(tab === id ? t.foreground : t.muted)
@@ -23,7 +24,7 @@ export function tabs(t, tab, onTab) {
       .on_mouse_down("left", stopDrag)
       .on_click((_e, cx) => onTab(id, cx))
       .child(label);
-  return h_flex().mx(12).my(8).p(2).rounded(8).bg(t.raised).child(one("conversation", "Conversation")).child(one("factory", "Factory"));
+  return h_flex().mx(12).my(8).p(2).rounded(8).bg(t.raised).child(one("conversation", "Conversation")).child(one("factory", jumps ? "Factory ↗" : "Factory"));
 }
 
 function projectCard(t, item, onOpen) {
