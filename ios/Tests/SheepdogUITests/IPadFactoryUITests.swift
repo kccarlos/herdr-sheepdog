@@ -910,7 +910,9 @@ final class IPadFactoryUITests: XCTestCase {
             || element(app, "pane.split.coord-notes").exists
         let splitHasWorker = app.collectionViews.buttons["worker-t8"].exists
             || element(app, "pane.split.worker-t8").exists
-        closeMenu(app, item: "api")
+        // The Split item's own identifier: the sidebar has an "api" row too,
+        // so waiting on that name would keep tapping into the sidebar.
+        closeMenu(app, item: "pane.split.api")
 
         // Agent actions Switch agent submenu must likewise exclude factory worker and coordinator panes.
         tapWhenTappable(element(app, "agentScreen.menu"), "Agent actions menu")

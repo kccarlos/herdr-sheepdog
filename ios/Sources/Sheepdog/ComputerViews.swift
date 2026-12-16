@@ -51,8 +51,10 @@ struct ComputerSectionHeader: View {
                 .accessibilityIdentifier("computer.showScreen.\(surface).\(header.id)")
             }
         }
-        // Every header is leading-aligned, including when a long name wraps.
+        // Every header is leading-aligned, including when a long name wraps;
+        // in the sidebar, with the space headings under it.
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, style == .sidebar ? 10 : 0)
         .padding(.top, style == .section ? 4 : 12)
         .padding(.bottom, 2)
     }
@@ -130,7 +132,7 @@ struct AddComputerRow: View {
                 Divider()
                 Button(action: add) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: "desktopcomputer").foregroundStyle(Theme.muted).accessibilityHidden(true)
+                        Image(systemName: "display").foregroundStyle(Theme.muted).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(model.isDemo ? "Pair your computer" : "Add a computer")
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.primaryText)
