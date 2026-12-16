@@ -177,9 +177,12 @@ jobs:
           xcodebuild -version
 
       # Who builds: each job that finds no build yet leaves a claim (a tiny
-      # artifact, scoped to this run attempt), and the oldest claim wins; a lone
-      # matrix job skips claiming and builds. Two jobs that claim at the same
-      # moment can both build; the second upload replaces the first.
+      # artifact, scoped to this run attempt), and the oldest claim by its
+      # creation time wins (artifact ids are not in creation order: ordered
+      # by id, two or three jobs built in 8 of 29 runs); a lone matrix job
+      # skips claiming and builds. Two jobs whose claims become visible more
+      # than 10 seconds apart in the wrong order can still both build; the
+      # second upload replaces the first.
       - name: Look for a build
         id: look
         uses: actions/github-script@v9
@@ -210,15 +213,25 @@ jobs:
             if (Number(process.env.JOB_TOTAL) <= 1) { core.info('this job builds'); return core.setOutput('build', 'true') }
             const list = new (Object.getPrototypeOf(async function () {}).constructor)(process.env.LIST_ARTIFACTS)
             const prefix = process.env.CLAIM_PREFIX, mine = `${prefix}${process.env.JOB_NAME}.txt`
+            const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
             let artifacts
             for (const end = Date.now() + 60_000; ;) {
               artifacts = await list()
               if (artifacts.some(a => a.name === process.env.BUILD_ARTIFACT || a.name === mine) || Date.now() > end) break
-              await new Promise(resolve => setTimeout(resolve, 1000))
+              await sleep(1000)
             }
+            // Claims made just before this one may not be listed yet.
+            if (artifacts.some(a => a.name === mine)) { await sleep(10_000); artifacts = await list() }
             const built = artifacts.some(a => a.name === process.env.BUILD_ARTIFACT)
-            const first = artifacts.filter(a => a.name.startsWith(prefix))
-              .sort((a, b) => Number(a.database_id) - Number(b.database_id))[0]
+            const created = a => {
+              const t = Date.parse(a.created_at)
+              if (Number.isNaN(t)) throw new Error(`claim ${a.name} has no created_at: ${JSON.stringify(a)}`)
+              return t
+            }
+            const claims = artifacts.filter(a => a.name.startsWith(prefix))
+              .sort((a, b) => created(a) - created(b) || Number(a.database_id) - Number(b.database_id))
+            core.info(claims.map(a => `${a.name} ${a.created_at} id ${a.database_id}`).join('\n'))
+            const first = claims[0]
             const build = !built && (!artifacts.some(a => a.name === mine) || first.name === mine)
             core.info(build ? 'this job builds' : built ? `${process.env.BUILD_ARTIFACT} already uploaded` : `${first.name} builds`)
             core.setOutput('build', String(build))

@@ -13,8 +13,10 @@ final class HistoryApprovalUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         addUIInterruptionMonitor(withDescription: "system dialog") { element in
+            // The microphone alert on a fresh simulator has two "Allow"
+            // buttons in its tree (one tap target), so tap the first.
             for title in ["Allow", "OK", "Not Now", "Cancel"] where element.buttons[title].exists {
-                element.buttons[title].tap()
+                element.buttons[title].firstMatch.tap()
                 return true
             }
             return false
