@@ -121,6 +121,17 @@ enum DebugLaunch {
               let seconds = Int(arguments[i + 1]) else { return 18 }
         return seconds
     }
+    /// `-sheepdogDemoCardOn agents|draft`: with `-sheepdogDemoCard`, the
+    /// delay starts when the Agents pane first appears, or an agent
+    /// window's composer first holds text (so it has the keyboard), not at
+    /// launch: a test sees the card arrive over that screen however long
+    /// the launch took.
+    static var demoCardOn: String? {
+        guard let i = arguments.firstIndex(of: "-sheepdogDemoCardOn"), i + 1 < arguments.count else { return nil }
+        let on = arguments[i + 1]
+        precondition(["agents", "draft"].contains(on), "-sheepdogDemoCardOn agents|draft, not \(on)")
+        return on
+    }
     /// `-sheepdogDemoLiveActivity speaking|muted|listening`: show the voice
     /// session's Live Activity with two agents waiting, without a session,
     /// for the lock-screen and Dynamic Island screenshots.

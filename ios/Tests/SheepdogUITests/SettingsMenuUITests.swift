@@ -27,12 +27,16 @@ final class SettingsMenuUITests: XCTestCase {
         let keep = app.switches["settings.keepListening"]
         XCTAssertTrue(keep.waitForExistence(timeout: 5))
         let before = keep.value as? String
-        keep.switches.firstMatch.tap()
+        tapWhenReady(keep.switches.firstMatch, "the Keep listening switch")
+        // Flipped on screen first, so a lost tap is not reported as a setting that did not stick.
+        let flipped = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before ?? ""), object: keep)
+        XCTAssertEqual(XCTWaiter().wait(for: [flipped], timeout: 5), .completed, "the tap flipped the switch")
         tapWhenReady(app.navigationBars["Voice"].buttons.firstMatch, "Back")
         tapWhenReady(app.buttons["settings.voice"], "Voice again")
         XCTAssertNotEqual(app.switches["settings.keepListening"].value as? String, before)
-        app.switches["settings.keepListening"].switches.firstMatch.tap()
-        XCTAssertEqual(app.switches["settings.keepListening"].value as? String, before, "put back for the next run")
+        tapWhenReady(app.switches["settings.keepListening"].switches.firstMatch, "the switch again")
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", before ?? ""), object: app.switches["settings.keepListening"])
+        XCTAssertEqual(XCTWaiter().wait(for: [restored], timeout: 5), .completed, "put back for the next run")
         tapWhenReady(app.navigationBars["Voice"].buttons.firstMatch, "Back")
 
         // Health is under Diagnostics.

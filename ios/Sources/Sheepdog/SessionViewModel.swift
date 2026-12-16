@@ -2031,6 +2031,23 @@ final class SessionViewModel: ObservableObject {
         Task { _ = await sendTyped(question) }
     }
 
+    #if DEBUG
+    private var demoCardStarted = false
+    private var demoCardObserver: NSObjectProtocol?
+    /// `-sheepdogDemoCardOn`: `screen` ("agents", or "draft" from the
+    /// composer) came; the demo's card comes `-sheepdogDemoCardAfter`
+    /// seconds later.
+    func demoScreenAppeared(_ screen: String) {
+        guard demo != nil, DebugLaunch.demoCard, DebugLaunch.demoCardOn == screen, !demoCardStarted else { return }
+        if let demoCardObserver { NotificationCenter.default.removeObserver(demoCardObserver) }
+        demoCardStarted = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(DebugLaunch.demoCardDelay))
+            self?.askDemo("Show me the agents")
+        }
+    }
+    #endif
+
     /// The demo without its on-device voice (`-sheepdogDemoSilent`, UI
     /// tests only).
     private var demoSilent: Bool {
@@ -2047,10 +2064,17 @@ final class SessionViewModel: ObservableObject {
             for card in cards { self?.receiveCard(card) }
         }
         #if DEBUG
-        if DebugLaunch.demoCard {
+        if DebugLaunch.demoCard, DebugLaunch.demoCardOn == nil {
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(DebugLaunch.demoCardDelay))
                 self?.askDemo("Show me the agents")
+            }
+        }
+        if DebugLaunch.demoCard, DebugLaunch.demoCardOn == "draft" {
+            // The composer has no model: it posts when it first holds text.
+            demoCardObserver = NotificationCenter.default.addObserver(forName: .demoCardTrigger, object: nil, queue: .main) { [weak self] note in
+                guard let screen = note.object as? String else { return }
+                MainActor.assumeIsolated { self?.demoScreenAppeared(screen) }
             }
         }
         #endif
@@ -2706,3 +2730,10 @@ extension SessionViewModel.Banner {
         }
     }
 }
+
+#if DEBUG
+extension Notification.Name {
+    /// `-sheepdogDemoCardOn draft`: an agent window's composer first holds text.
+    static let demoCardTrigger = Notification.Name("sheepdog.demoCardTrigger")
+}
+#endif
