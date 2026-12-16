@@ -69,7 +69,9 @@ class AgentAttentionUITests: XCTestCase {
         shot("list")
     }
 
+    // slow: up to 132 s on a slow CI runner (census 2026-12-15), so a hang fails after 4 min, not the default 3
     func testOnlyTheUnreadAgentIsUnreadAndOpeningItMarksItSeen() throws {
+        executionTimeAllowance = 240
         let app = launch()
         let auth = showToggle(app, "claude-auth")
         XCTAssertTrue(auth.value as? String == "Unread", "got \(String(describing: auth.value))")
@@ -89,7 +91,9 @@ class AgentAttentionUITests: XCTestCase {
         XCTAssertFalse(element(app, "flock.agent.claude-auth.unread").exists)
     }
 
+    // slow: up to 291 s on a slow CI runner (census 2026-12-15), so a hang fails after 7 min, not the default 3
     func testPinningMovesAnAgentToTheTopOfItsSection() throws {
+        executionTimeAllowance = 420
         let app = launch()
         let pinButton = app.buttons["flock.agent.claude-migration.pinButton"].firstMatch
         assertListOrder(app, ["flock.agent.claude-auth", "flock.agent.claude-migration"])
@@ -113,7 +117,9 @@ class AgentAttentionUITests: XCTestCase {
         assertListOrder(app, ["flock.agent.claude-auth", "flock.agent.claude-migration"])
     }
 
+    // slow: up to 145 s on a slow CI runner (census 2026-12-15), so a hang fails after 4 min, not the default 3
     func testMuteASpaceShowsItOnItsAgentsAndInSpaces() throws {
+        executionTimeAllowance = 240
         let app = launch()
         XCTAssertFalse(element(app, "flock.agent.codex-docs.muted").exists)
         let shop = app.buttons["spaces.row.shop"]

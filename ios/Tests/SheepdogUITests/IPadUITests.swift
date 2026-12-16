@@ -326,7 +326,9 @@ final class IPadUITests: XCTestCase {
     /// pill must never overlap the sidebar title, the detail header's Show
     /// sidebar / All agents / agent-pane controls, or the compact top bar's
     /// Conversation / Agents switcher.
+    // slow: up to 149 s on a slow CI runner (census 2026-12-15), so a hang fails after 4 min, not the default 3
     func testWindowedControlsClearHeaders() throws {
+        executionTimeAllowance = 240
         let agents = #"[{"pane_id":"p-1","alias":"ordinary-qa","kind":"claude","state":"working","workspace_label":"webapp"}]"#
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: agents, questions: "[]", factory: "[]"))
         let host = try stub.start()

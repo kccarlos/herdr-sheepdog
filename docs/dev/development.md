@@ -199,6 +199,10 @@ if it fails twice, and a test runner that never started (once seen on a
 simulator that had just booted) gets one more start; a test
 that passed only on the second run is a flake, and
 `ios/scripts/ci-test-summary.sh` puts a warning for it on the run.
+A test that hangs fails after 3 minutes (`-test-timeouts-enabled`;
+XCTest rounds to whole minutes) instead of running until the job's limit;
+a UI test that needs longer is marked `// slow: <reason>` and sets its own
+`executionTimeAllowance`, at most 10 minutes.
 It builds for the simulator only and
 uses no secrets. Archives, signing
 and TestFlight stay on Xcode Cloud, which runs no tests, and no signing

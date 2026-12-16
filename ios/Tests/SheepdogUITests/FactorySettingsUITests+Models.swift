@@ -5,7 +5,9 @@ import XCTest
 /// `not_launchable` refusal with `FactoryFixView` + `Copy`, multi-candidate `" then "` formatting,
 /// and external-ask sheet dismissal). Uses `wireReadBack` from `tests-11b/FactorySettingsUITests.swift`.
 extension FactorySettingsUITests {
+    // slow: up to 178 s on a slow CI runner (census 2026-12-15), so a hang fails after 5 min, not the default 3
     func testPerRoleModelCandidatesAndReviewerMustDifferRefusal() throws {
+        executionTimeAllowance = 300
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
         stub.factoryGraphs["proj-1"] = Self.emptyGraph
         wireReadBack(stub, project: "proj-1", initialPlanReviewer: "claude/sonnet/medium")

@@ -148,7 +148,9 @@ class FactoryGraphWindowUITests: XCTestCase {
 
     // MARK: the filter is kept
 
+    // slow: up to 172 s on a slow CI runner (census 2026-12-15), so a hang fails after 5 min, not the default 3
     func testTheFilterIsOneValueForTheWindowAndTheBoard() throws {
+        executionTimeAllowance = 300
         let stub = try makeStub(); defer { stub.stop() }
         // No -factoryGraphFilter on the launch line: a value there would shadow what the controls write.
         let app = try openBoard(stub)
