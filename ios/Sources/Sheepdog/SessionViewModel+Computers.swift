@@ -183,6 +183,32 @@ extension SessionViewModel {
         }
     }
 
+    /// A computer's header shows once one is paired, and in the demo.
+    var showsComputerHeader: Bool { isConfigured || isDemo }
+
+    /// A computer's header (`ComputerHeader`); the current computer's from
+    /// the session when the store has no record of it (a bare address).
+    func computerHeader(_ id: String) -> ComputerHeader {
+        let snapshot = computerSnapshots.first { $0.id == id }
+            ?? ComputerSnapshot(id: id, name: currentComputerName, isCurrent: true, reachability: Reachability(link), agents: agentsModel.agents)
+        return ComputerHeader(snapshot, voiceRunning: voice.wantsConnection, computerCount: computerCount,
+                              screenSharing: settings.computers.computer(id)?.screenSharing?.result, isDemo: isDemo)
+    }
+
+    /// A computer's agents are shown: the fold is ignored with one computer.
+    func isComputerExpanded(_ id: String) -> Bool {
+        ComputerHeader.isExpanded(id, collapsed: agentsModel.collapsedComputers, computerCount: computerCount)
+    }
+
+    /// Probe Screen Sharing now: the computer answers over a local address
+    /// and no Mac was seen there yet (the probe throttles itself).
+    func probesScreenOnConnect(_ id: String) -> Bool {
+        let computers = settings.computers
+        guard !isDemo, computerSnapshots.first(where: { $0.id == id })?.reachability.isOnline == true,
+              computers.computer(id)?.screenSharing?.result != .mac else { return false }
+        return ScreenEntry.probesOnConnect(address: computers.address(for: id))
+    }
+
     /// Every computer for the Agents page's sections, in the store's order
     /// (the current one included, in its place); none with one computer.
     var sectionSnapshots: [ComputerSnapshot] {

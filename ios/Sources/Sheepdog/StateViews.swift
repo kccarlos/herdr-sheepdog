@@ -31,7 +31,9 @@ struct FlockUnavailableView: View {
                             .foregroundStyle(Theme.muted)
                             .frame(minHeight: 44)
                             .accessibilityIdentifier("flock.empty.refresh")
+                        AddComputerRow().padding(.top, 24)
                     }
+                    .padding(.horizontal, 16)
                     .padding(.top, 80)
                 }
             case .notConnected:

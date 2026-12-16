@@ -137,22 +137,27 @@ instead of adding it twice.
 
 - The voice talks to one computer at a time, the one you picked last (at
   first, the one you paired first). The app never switches on its own.
-  To switch, tap the hollow ring beside a computer's name on the Agents
-  page, iPad sidebar or iPad All agents; tap the capsule's name ▸ **Talk
-  to**; or tap **Talk to Home Mac** on a question. The filled ring shows
-  where the voice is, and a dashed ring retries an offline computer. On
-  iPad, ⌘K moves to the next computer. The voice never talks about the
-  other computers.
+  To switch, tap the capsule's name ▸ **Talk to**, or tap **Talk to Home
+  Mac** on a question. On iPad, ⌘K moves to the next computer. The voice
+  never talks about the other computers.
 - The Agents page has one section per computer in the order you paired
   them. Tapping a computer's name expands or collapses its agents. A
-  computer that does not answer shows one row with **Retry**.
+  waveform after the name marks the computer the voice talks to; it turns
+  grey while that computer is offline or after you end the voice session.
+  A computer that does not answer shows one row with **Retry**.
 - A question from another computer floats under the current one's,
   labelled "Home Mac · blog". Tapping an answer sends it to that computer.
 - Notifications from another computer carry its name.
 - Settings ▸ **Computers** lists them. A computer's page renames it on this
   phone, switches to it, and removes it.
 
-With one computer, none of this shows: no names and no Talk to.
+With one computer there is no Talk to, and the capsule says "Sheepdog".
+The Agents page, iPad sidebar and iPad All agents still name the computer
+in a header, also while it connects, has no agents or is offline. With one
+computer the name does not fold, and **Add a computer** ends the list (in
+the demo, **Pair your computer**). Every header shows the computer's summary
+("5 agents · 1 waiting") and, for a Mac whose Screen Sharing the app has
+found, a **Show screen** button ([Show screen](#show-screen-mac)).
 
 ### Agents on other machines
 
@@ -527,7 +532,8 @@ it looks exactly like the iPhone app.
 ## Show screen (Mac)
 
 *Coming in the next app version.* For a Mac that sheepdog runs on, **Show
-screen** on the computer's page shows that Mac's screen on the phone and lets
+screen** on the computer's page, or the screen button in its header on the
+Agents page, shows that Mac's screen on the phone and lets
 you tap, type and scroll, for what a terminal cannot show (a macOS dialog, a
 browser sign-in). It uses the Mac's built-in Screen Sharing, so the Mac needs no
 sheepdog update. The screen goes straight from the Mac to the phone and never to
@@ -546,9 +552,10 @@ an AI service ([privacy.md](privacy.md#the-iphone-app)).
 
 ### How the row appears
 
-The app looks for Screen Sharing itself: when a computer's page opens, it
-checks port 5900 of that computer in the background (at most once a minute) and
-reads only the version the Mac announces. **Show screen** appears once a Mac has
+The app looks for Screen Sharing itself: when a computer's page opens, and when
+a computer connects over your local network, it checks port 5900 of that
+computer in the background (at most once a minute) and reads only the version
+the Mac announces. A Mac reached only over Tailscale is checked from its page. **Show screen** appears once a Mac has
 answered as Apple's Screen Sharing. A Linux computer, or a Mac with Screen
 Sharing off, shows no row and no message. A Mac that is asleep or away keeps its
 row, so you can still tap it and see why it does not answer. The demo has no

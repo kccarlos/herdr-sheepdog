@@ -1,66 +1,55 @@
 import SheepdogKit
 import SwiftUI
 
-/// A computer's section header on the Agents page, All agents and the iPad
-/// sidebar (several computers only): its name, status and one voice marker.
+/// A computer's header on the Agents page, All agents and the iPad sidebar
+/// (UI reach pass A, `ComputerHeader`): the name (a fold button with
+/// several computers), the voice glyph, the summary, and Show screen.
 struct ComputerSectionHeader: View {
     enum Style: Equatable {
         case section
         case sidebar
     }
 
-    let id: String
-    let name: String
-    let detail: String?
-    let marker: ComputerVoiceMarkerState
-    let style: Style
+    let header: ComputerHeader
+    var style: Style = .section
     let isExpanded: Bool
     let toggleExpanded: () -> Void
-    let moveVoice: () -> Void
-    let retry: () -> Void
+    let showScreen: () -> Void
 
-    init(
-        id: String,
-        name: String,
-        detail: String?,
-        marker: ComputerVoiceMarkerState,
-        style: Style = .section,
-        isExpanded: Bool,
-        toggleExpanded: @escaping () -> Void,
-        moveVoice: @escaping () -> Void,
-        retry: @escaping () -> Void
-    ) {
-        self.id = id
-        self.name = name
-        self.detail = detail
-        self.marker = marker
-        self.style = style
-        self.isExpanded = isExpanded
-        self.toggleExpanded = toggleExpanded
-        self.moveVoice = moveVoice
-        self.retry = retry
-    }
+    private var surface: String { style == .sidebar ? "sidebar" : "section" }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            Button(action: toggleExpanded) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    titles
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Theme.muted)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                        .accessibilityHidden(true)
+        HStack(alignment: .top, spacing: 8) {
+            Group {
+                if header.foldable {
+                    Button(action: toggleExpanded) { titles.contentShape(Rectangle()) }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+                        .accessibilityHint(isExpanded ? "Hide its agents" : "Show its agents")
+                } else {
+                    titles.accessibilityElement(children: .ignore)
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .accessibilityLabel(header.accessibilityLabel)
             .accessibilityAddTraits(.isHeader)
-            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-            .accessibilityHint(isExpanded ? "Hide its agents" : "Show its agents")
-            .accessibilityIdentifier(style == .sidebar ? "computerLabel.sidebar.\(id)" : "computerLabel.section.\(id)")
+            .accessibilityIdentifier("computerLabel.\(surface).\(header.id)")
             Spacer(minLength: 8)
-            markerView
+            if header.showsScreen {
+                Button(action: showScreen) {
+                    Image(systemName: "display")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(Theme.card))
+                        .overlay(Circle().strokeBorder(Theme.line, lineWidth: 1))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .hoverEffect()
+                .accessibilityLabel("Show \(header.name)'s screen")
+                .accessibilityIdentifier("computer.showScreen.\(surface).\(header.id)")
+            }
         }
         // Every header is leading-aligned, including when a long name wraps.
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -68,78 +57,104 @@ struct ComputerSectionHeader: View {
         .padding(.bottom, 2)
     }
 
-    /// Unique per surface: the iPad shows the sidebar and All agents together.
-    private var markerIdentifier: String {
-        style == .sidebar ? "computer.sidebarVoiceMarker.\(id)" : "computer.voiceMarker.\(id)"
-    }
-
-    private var subtitle: String? {
-        marker == .voice ? "Voice is here" : detail
-    }
-
+    /// The name, the glyph and the chevron in one text, so they wrap
+    /// together at the largest sizes; the summary under them.
     private var titles: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(name)
+        let glyph = header.voice == .none ? Text("") : Text(" \(Image(systemName: "waveform"))")
+            .foregroundStyle(header.voice == .here ? Theme.primaryText : Theme.muted)
+        let chevron = header.foldable ? Text(" \(Image(systemName: "chevron.right"))")
+            .font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted) : Text("")
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("\(Text(header.name))\(glyph)\(chevron)")
                 .font(style == .section ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
                 .fontDesign(.rounded)
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(header.offline ? Theme.muted : Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            if let subtitle {
-                Text(subtitle)
-                    .font(style == .section ? .footnote : .caption)
-                    .foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+            Label {
+                Text(header.summary)
+            } icon: {
+                if header.offline { Image(systemName: "wifi.slash") }
+            }
+            .labelStyle(SummaryLabelStyle())
+            .font(style == .section ? .footnote : .caption)
+            .foregroundStyle(Theme.muted)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// The summary with the offline icon before it, none otherwise.
+private struct SummaryLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+
+/// `ComputerSectionHeader` from the session: Show screen opens that
+/// computer's (`showScreen(computerID:from:)`), and a computer that comes
+/// online over a local address has its Screen Sharing probed, at most once
+/// a minute (`ScreenEntry.probesOnConnect`).
+struct ComputerHeaderRow: View {
+    let id: String
+    var style: ComputerSectionHeader.Style = .section
+    @EnvironmentObject private var model: SessionViewModel
+    @Environment(\.sceneID) private var sceneID
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let probe = model.probesScreenOnConnect(id)
+        ComputerSectionHeader(
+            header: model.computerHeader(id),
+            style: style,
+            isExpanded: model.isComputerExpanded(id),
+            toggleExpanded: { withAnimation(Theme.ease(reduceMotion: reduceMotion)) { model.agentsModel.toggleComputer(id) } },
+            showScreen: { model.showScreen(computerID: id, from: sceneID) }
+        )
+        .task(id: probe) { if probe { _ = await ScreenEntryShared.probe(model, id: id) } }
+    }
+}
+
+/// The end of the list with one computer (UI reach pass A, option a): one
+/// quiet row that opens Settings ▸ Add a computer; in the demo, the way out
+/// to pairing. It goes once a second computer is paired.
+struct AddComputerRow: View {
+    @EnvironmentObject private var model: SessionViewModel
+    @Environment(\.sceneID) private var sceneID
+
+    var body: some View {
+        if model.computerCount <= 1, model.showsComputerHeader {
+            VStack(alignment: .leading, spacing: 0) {
+                Divider()
+                Button(action: add) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: "desktopcomputer").foregroundStyle(Theme.muted).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(model.isDemo ? "Pair your computer" : "Add a computer")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.primaryText)
+                            Text(model.isDemo ? "This is a demo. Pair a Mac or Linux machine to see your own agents."
+                                 : "Agents on your other Macs or Linux machines show up here too.")
+                                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("agents.addComputer")
             }
         }
     }
 
-    @ViewBuilder private var markerView: some View {
-        switch marker {
-        case .hidden:
-            EmptyView()
-        case .voice:
-            markerCircle {
-                Circle().fill(Theme.ink)
-                Image(systemName: "waveform")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(style == .sidebar ? Theme.fill : Theme.surface)
-            }
-            .accessibilityElement()
-            .accessibilityAddTraits(.isSelected)
-            .accessibilityLabel("Voice is on \(name)")
-            .accessibilityIdentifier(markerIdentifier)
-        case .available:
-            Button(action: moveVoice) {
-                markerCircle {
-                    Circle().strokeBorder(Theme.dash, lineWidth: 1.5)
-                }
-                .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .hoverEffect()
-            .accessibilityLabel("Move the voice to \(name)")
-            .accessibilityIdentifier(markerIdentifier)
-        case .offline:
-            Button(action: retry) {
-                markerCircle {
-                    Circle().strokeBorder(Theme.dash, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Theme.ink)
-                }
-                .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .hoverEffect()
-            .accessibilityLabel("Retry \(name)")
-            .accessibilityIdentifier(markerIdentifier)
-        }
-    }
-
-    private func markerCircle<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        ZStack { content() }
-            .frame(width: 28, height: 28)
-            .frame(width: 44, height: 44)
+    private func add() {
+        if model.isDemo { return model.leaveDemo() }
+        SceneCoordinator.shared.request(from: sceneID)
+        model.navigation.settingsRoute = .addComputer
+        model.presentation.present(.settings)
     }
 }
 

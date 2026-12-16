@@ -54,26 +54,75 @@ final class ComputersTests: XCTestCase {
         XCTAssertEqual(c.summary(now: now, calendar: utc), "Offline")
     }
 
-    func testTheVoiceMarkerTable() {
-        let rows: [(computer: String, reachability: Reachability, several: Bool, marker: ComputerVoiceMarkerState)] = [
-            ("Work Mac", .online, false, .hidden),
-            ("Work Mac", .online, true, .voice),
-            ("Home Mac", .online, true, .available),
-            ("Home Mac", .offline(since: nil), true, .offline),
-            ("Work Mac", .offline(since: nil), true, .offline),
-        ]
+    /// UI reach pass A: the header names the computer with one computer
+    /// too (plain text then, not a fold button), marks only the voice
+    /// computer, greys that mark when the voice cannot be there (offline)
+    /// or the session ended, keeps every summary, and offers Show screen
+    /// only for a saved `.mac` outside the demo. Catches a header that
+    /// hides with one computer, a "Voice is here" line replacing the
+    /// summary, an accent mark while the voice is gone, and Show screen
+    /// for Linux, an unprobed computer or the demo.
+    func testTheComputerHeader() {
+        let now = ISO8601DateFormatter().date(from: "2026-10-23T12:00:00Z")!
+        let nine = ISO8601DateFormatter().date(from: "2026-10-23T09:12:00Z")!
+        let agents = [agent("a", .working), agent("b", .blocked)]
+        let work = ComputerSnapshot(id: "w", name: "Work Mac", isCurrent: true, reachability: .online, agents: agents)
+        let home = ComputerSnapshot(id: "h", name: "Home Mac", isCurrent: false, reachability: .online, agents: agents)
+        func header(_ s: ComputerSnapshot, running: Bool = true, count: Int = 2, screen: ScreenSharingResult? = .mac, demo: Bool = false) -> ComputerHeader {
+            ComputerHeader(s, voiceRunning: running, computerCount: count, screenSharing: screen, isDemo: demo, now: now, calendar: utc)
+        }
 
-        for row in rows {
-            XCTAssertEqual(
-                ComputerVoiceMarkerState.resolve(
-                    computerID: row.computer,
-                    currentComputerID: "Work Mac",
-                    reachability: row.reachability,
-                    showsComputers: row.several
-                ),
-                row.marker,
-                "\(row.computer), \(row.reachability), \(row.several ? "several" : "one")"
-            )
+        let one = header(work, count: 1)
+        XCTAssertEqual(one.name, "Work Mac")
+        XCTAssertFalse(one.foldable, "one computer: nothing to fold")
+        XCTAssertEqual(one.voice, .here)
+        XCTAssertEqual(one.summary, "2 agents · 1 waiting", "the voice computer keeps its summary")
+        XCTAssertEqual(one.accessibilityLabel, "Work Mac, voice is here, 2 agents, 1 waiting")
+        XCTAssertTrue(header(work).foldable)
+
+        XCTAssertEqual(header(home).voice, .none)
+        XCTAssertEqual(header(home).accessibilityLabel, "Home Mac, 2 agents, 1 waiting")
+
+        XCTAssertEqual(header(work, running: false).voice, .idle)
+        XCTAssertEqual(header(work, running: false).accessibilityLabel, "Work Mac, voice is here, ended, 2 agents, 1 waiting")
+        var offline = work
+        offline.reachability = .offline(since: nine)
+        XCTAssertEqual(header(offline).voice, .idle, "the voice cannot reach an offline computer")
+        XCTAssertEqual(header(offline).accessibilityLabel, "Work Mac, voice is here, offline since 9:12")
+        XCTAssertTrue(header(offline).showsScreen, "Screen Sharing may answer while sheepdog is down")
+
+        XCTAssertTrue(header(home).showsScreen)
+        for screen: ScreenSharingResult? in [nil, .otherServer, .notFound, .unreachable, .localNetworkDenied] {
+            XCTAssertFalse(header(home, screen: screen).showsScreen, "\(String(describing: screen))")
+        }
+        let demo = header(work, count: 1, demo: true)
+        XCTAssertEqual(demo.name, "Demo Mac")
+        XCTAssertFalse(demo.showsScreen, "the demo has no screen to show")
+    }
+
+    /// With one computer the fold state is ignored: `collapsedComputers`
+    /// may still hold a fold from when two were paired, and with no
+    /// chevron it could never be undone. Catches a lone computer whose
+    /// agents stay hidden.
+    func testOneComputerIgnoresAnOldFold() {
+        XCTAssertTrue(ComputerHeader.isExpanded("w", collapsed: ["w"], computerCount: 1))
+        XCTAssertFalse(ComputerHeader.isExpanded("w", collapsed: ["w"], computerCount: 2))
+        XCTAssertTrue(ComputerHeader.isExpanded("h", collapsed: ["w"], computerCount: 2))
+    }
+
+    /// The header probes Screen Sharing on connect only over a local
+    /// address, which proves the Local Network prompt was answered; a
+    /// tailnet (100.64/10, Tailscale's fd7a::/48) or a name that is not
+    /// `.local` waits for the Settings page. Catches a probe that would
+    /// raise the Local Network prompt or reach over a tailnet unasked.
+    func testProbeOnConnectOnlyOverALocalAddress() {
+        for local in ["192.168.1.20:7777", "10.0.0.5:7777", "172.16.4.1:7777", "172.31.255.1:7777", "169.254.3.3:7777",
+                      "[fe80::1]:7777", "studio.local:7777", "Studio.LOCAL.:7777"] {
+            XCTAssertTrue(ScreenEntry.probesOnConnect(address: local), local)
+        }
+        for other in [nil, "100.101.1.1:7777", "100.64.0.1:7777", "[fd7a:115c:a1e0::1]:7777", "172.32.0.1:7777",
+                      "mac.tailnet.ts.net:7777", "relay.example.com:443", "127.0.0.1:7777", "8.8.8.8:7777"] {
+            XCTAssertFalse(ScreenEntry.probesOnConnect(address: other), other ?? "nil")
         }
     }
 

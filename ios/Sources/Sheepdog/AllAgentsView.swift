@@ -69,6 +69,9 @@ struct AllAgentsView: View {
                     .padding(.top, 8)
             }
             if paneState != .content, model.otherSnapshots.isEmpty {
+                if model.showsComputerHeader {
+                    ComputerHeaderRow(id: model.currentComputerID).padding(.horizontal, 24).padding(.top, 14)
+                }
                 FlockUnavailableView(state: paneState)
             } else if !currentHasMatches, model.otherSnapshots.isEmpty {
                 ContentUnavailableView {
@@ -190,27 +193,15 @@ struct AllAgentsView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     let sections = model.sectionSnapshots
                     if sections.isEmpty {
+                        ComputerHeaderRow(id: model.currentComputerID)
                         sectioned(factoryList, computer: nil)
+                        AddComputerRow()
                     } else {
                         ForEach(sections) { computer in
                             let offline: Bool = { if case .offline = computer.reachability { return true }; return false }()
-                            let marker = marker(for: computer)
-                            ComputerSectionHeader(
-                                id: computer.id,
-                                name: computer.name,
-                                detail: offline ? nil : computer.summary(),
-                                marker: marker,
-                                isExpanded: model.agentsModel.isComputerExpanded(computer.id),
-                                toggleExpanded: {
-                                    withAnimation(Theme.ease(reduceMotion: reduceMotion)) {
-                                        model.agentsModel.toggleComputer(computer.id)
-                                    }
-                                },
-                                moveVoice: { model.talk(to: computer.id) },
-                                retry: { model.session(computer.id)?.retry() }
-                            )
-                            .padding(.top, computer.id == sections.first?.id ? 0 : 10)
-                            if model.agentsModel.isComputerExpanded(computer.id) {
+                            ComputerHeaderRow(id: computer.id)
+                                .padding(.top, computer.id == sections.first?.id ? 0 : 10)
+                            if model.isComputerExpanded(computer.id) {
                                 if computer.isCurrent {
                                     sectioned(factoryList, computer: nil)
                                 } else if offline {
@@ -230,15 +221,6 @@ struct AllAgentsView: View {
             .onChange(of: model.navigation.focusedAgent) { _, _ in scrollToFocus(proxy) }
             .onChange(of: renderedFocusToken) { _, _ in scrollToFocus(proxy) }
         }
-    }
-
-    private func marker(for computer: ComputerSnapshot) -> ComputerVoiceMarkerState {
-        ComputerVoiceMarkerState.resolve(
-            computerID: computer.id,
-            currentComputerID: model.currentComputerID,
-            reachability: computer.reachability,
-            showsComputers: model.showsComputerLabels
-        )
     }
 
     /// Agents and factory project heads under Needs you / Working / Stopped / Done.

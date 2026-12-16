@@ -6,16 +6,6 @@ final class SidebarTests: XCTestCase {
         Agent(paneID: "p-" + alias, alias: alias, workspaceLabel: space, state: state)
     }
 
-    func testOneComputerHasNoComputerRow() {
-        let one = SidebarSections(computers: [.computer(id: "a", name: "Work Mac", agents: [agent("x", "web")])])
-        XCTAssertFalse(one.showsComputerHeaders)
-        let two = SidebarSections(computers: [
-            .computer(id: "a", name: "Work Mac", agents: [agent("x", "web")]),
-            .computer(id: "b", name: "Home Mac", agents: []),
-        ])
-        XCTAssertTrue(two.showsComputerHeaders)
-    }
-
     func testSpacesAndAgentsKeepAStableOrder() {
         let sections = SidebarSections(computers: [.computer(id: "a", name: "Mac", agents: [
             agent("payments", "webapp"),

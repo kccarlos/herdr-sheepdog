@@ -345,6 +345,7 @@ struct SettingsView: View {
             case .languages: path = [.languages]
             case .daemon: path = [.daemon]
             case .screen: return // startRoutedScreen's, in the outer onAppear
+            case .addComputer: addingComputer = PairingSheet(stage: .start)
             }
             model.navigation.settingsRoute = nil
         } else if firstRun {

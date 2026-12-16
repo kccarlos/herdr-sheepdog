@@ -244,16 +244,16 @@ struct IPadSidebar: View {
     @ViewBuilder
     private var agentRows: some View {
         let sections = self.sections
-        if !(sections.computers.first?.hasContent ?? false), !sections.showsComputerHeaders {
-            emptyRow
-                .padding(.top, 16)
-        }
         ForEach(sections.computers) { computer in
             let remote = computer.id != model.currentComputerID
-            if sections.showsComputerHeaders {
-                computerHeader(computer.id, name: computer.name)
+            if model.showsComputerHeader {
+                ComputerHeaderRow(id: computer.id, style: .sidebar)
             }
-            if model.agentsModel.isComputerExpanded(computer.id) {
+            if sections.computers.count == 1, !computer.hasContent {
+                emptyRow
+                    .padding(.top, model.showsComputerHeader ? 8 : 16)
+            }
+            if model.isComputerExpanded(computer.id) {
                 if let detail = computer.factorySectionDetail {
                     HStack(spacing: 4) {
                         Text("Factory projects")
@@ -300,34 +300,9 @@ struct IPadSidebar: View {
                 }
             }
         }
-    }
-
-    /// A computer's row (several computers only), collapsed or expanded by
-    /// its name and moved or retried by its voice marker.
-    private func computerHeader(_ id: String, name: String) -> some View {
-        let snapshot = model.computerSnapshots.first { $0.id == id }
-        let isCurrent = id == model.currentComputerID
-        let marker = ComputerVoiceMarkerState.resolve(
-            computerID: id,
-            currentComputerID: model.currentComputerID,
-            reachability: snapshot?.reachability ?? .connecting,
-            showsComputers: model.showsComputerLabels
-        )
-        return ComputerSectionHeader(
-            id: id,
-            name: name,
-            detail: isCurrent ? nil : snapshot?.summary(),
-            marker: marker,
-            style: .sidebar,
-            isExpanded: model.agentsModel.isComputerExpanded(id),
-            toggleExpanded: {
-                withAnimation(Theme.ease) {
-                    model.agentsModel.toggleComputer(id)
-                }
-            },
-            moveVoice: { model.talk(to: id) },
-            retry: { model.session(id)?.retry() }
-        )
+        if paneState != .loading, paneState != .reconnecting {
+            AddComputerRow().padding(.horizontal, 10).padding(.top, 12)
+        }
     }
 
     private func factoryRow(_ item: FactoryAgentsList.Item, computerID: String) -> some View {

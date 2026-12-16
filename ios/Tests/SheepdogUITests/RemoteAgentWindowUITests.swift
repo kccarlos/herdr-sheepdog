@@ -75,12 +75,9 @@ final class RemoteAgentWindowUITests: XCTestCase {
 
         showAgentsPane(app)
 
-        let workMarker = app.descendants(matching: .any).matching(identifier: "computer.voiceMarker.fixture-1").firstMatch
-        let homeMarker = app.descendants(matching: .any).matching(identifier: "computer.voiceMarker.fixture-2").firstMatch
-        XCTAssertTrue(workMarker.waitForExistence(timeout: 10))
-        XCTAssertTrue(workMarker.isSelected)
-        XCTAssertEqual(workMarker.label, "Voice is on Work Mac")
-        XCTAssertEqual(homeMarker.label, "Move the voice to Home Mac")
+        let workHeader = app.descendants(matching: .any).matching(identifier: "computerLabel.section.fixture-1").firstMatch
+        XCTAssertTrue(workHeader.waitForExistence(timeout: 10))
+        XCTAssertTrue(workHeader.label.contains("voice is here"), workHeader.label)
 
         let openHome = app.buttons["flock.agent.home-auth.window"]
         XCTAssertTrue(openHome.waitForExistence(timeout: 15), "Home Mac's agent card has an Open window button")

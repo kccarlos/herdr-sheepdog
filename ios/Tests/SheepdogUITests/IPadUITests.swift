@@ -290,8 +290,7 @@ final class IPadUITests: XCTestCase {
     }
 
     /// Several computers: the sidebar's computer level (in the store's
-    /// order, with voice markers), and All agents' sections. With one
-    /// computer there is no computer row (`testSidebarAndDetail`).
+    /// order, the voice computer marked), and All agents' sections.
     func testSidebarComputerLevel() throws {
         let home = StubDaemon.blocked(alias: "writer", space: "blog", pane: "h1:p1", question: "Publish the post now?")
         let workStub = try StubDaemon(.computer(name: "Work Mac", agents: #"[{"pane_id":"w1:p1","alias":"api","kind":"claude","state":"working","workspace_label":"webapp"}]"#, questions: "[]"))
@@ -304,22 +303,41 @@ final class IPadUITests: XCTestCase {
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(workHost);Home Mac=\(homeHost)"]
         app.launch()
         XCTAssertTrue(element(app, "computerLabel.sidebar.fixture-1").waitForExistence(timeout: 15), "the current computer's row")
-        XCTAssertEqual(element(app, "computer.sidebarVoiceMarker.fixture-1").label, "Voice is on Work Mac")
-        let homeMarker = element(app, "computer.sidebarVoiceMarker.fixture-2")
-        XCTAssertTrue(homeMarker.waitForExistence(timeout: 15), "Move the voice to Home Mac")
-        XCTAssertEqual(homeMarker.label, "Move the voice to Home Mac")
+        XCTAssertTrue(element(app, "computerLabel.sidebar.fixture-1").label.contains("voice is here"))
+        XCTAssertTrue(element(app, "computerLabel.sidebar.fixture-2").waitForExistence(timeout: 15))
+        XCTAssertFalse(element(app, "computerLabel.sidebar.fixture-2").label.contains("voice is here"))
         XCTAssertTrue(element(app, "computerLabel.sidebarAgent.writer").waitForExistence(timeout: 15), "Home Mac's waiting agent")
         element(app, "sidebar.allAgents").tap()
         XCTAssertTrue(element(app, "computerLabel.section.fixture-1").waitForExistence(timeout: 10), "All agents: Work Mac's section")
         XCTAssertTrue(element(app, "computerLabel.section.fixture-2").waitForExistence(timeout: 10), "All agents: Home Mac's section")
         XCTAssertLessThan(element(app, "computerLabel.section.fixture-1").frame.minY, element(app, "computerLabel.section.fixture-2").frame.minY, "All agents keeps pairing order")
-        XCTAssertTrue(element(app, "computer.voiceMarker.fixture-2").exists, "All agents: Home Mac's marker")
-        sleep(1)
         shot("several-computers")
-        tapWhenTappable(element(app, "computer.sidebarVoiceMarker.fixture-2"), "Home Mac's voice marker")
-        XCTAssertTrue(element(app, "computer.sidebarVoiceMarker.fixture-1").waitForExistence(timeout: 10))
-        XCTAssertEqual(element(app, "computer.sidebarVoiceMarker.fixture-1").label, "Move the voice to Work Mac")
-        XCTAssertLessThan(element(app, "computerLabel.sidebar.fixture-1").frame.minY, element(app, "computerLabel.sidebar.fixture-2").frame.minY, "Work Mac stays above Home Mac after moving the voice")
+        XCTAssertLessThan(element(app, "computerLabel.sidebar.fixture-1").frame.minY, element(app, "computerLabel.sidebar.fixture-2").frame.minY, "the sidebar keeps pairing order")
+    }
+
+    /// UI reach pass A, one computer on iPad: the sidebar names it above its
+    /// empty message, with Show screen and "Add a computer", and All agents
+    /// keeps the header above its empty state. Catches the sidebar's empty
+    /// message and All agents' FlockUnavailableView replacing the header.
+    func testOneComputerHeaderStaysInTheEmptyStates() throws {
+        let stub = try StubDaemon(.daemon(update: nil))
+        let host = try stub.start()
+        defer { stub.stop() }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogScreenMacFound", "-sheepdogComputers", "Work Mac=\(host)"]
+        app.launch()
+        let header = element(app, "computerLabel.sidebar.fixture-1")
+        XCTAssertTrue(header.waitForExistence(timeout: 15), "the sidebar's computer row")
+        XCTAssertTrue(header.label.hasPrefix("Work Mac"), header.label)
+        XCTAssertTrue(element(app, "sidebar.empty").waitForExistence(timeout: 15), "the empty message under it")
+        XCTAssertLessThan(header.frame.minY, element(app, "sidebar.empty").frame.minY)
+        XCTAssertTrue(element(app, "computer.showScreen.sidebar.fixture-1").exists, "Show screen for a saved Mac")
+        XCTAssertTrue(element(app, "agents.addComputer").exists, "Add a computer")
+        element(app, "sidebar.allAgents").tap()
+        XCTAssertTrue(element(app, "computerLabel.section.fixture-1").waitForExistence(timeout: 10), "All agents keeps the header")
+        XCTAssertTrue(element(app, "flock.empty.refresh").waitForExistence(timeout: 10), "above its empty state")
+        shot("one-computer-empty")
     }
 
     /// iPadOS 26/27 Windowed Apps / Stage Manager: the system window-controls

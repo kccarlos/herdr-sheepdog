@@ -30,29 +30,52 @@ public enum Reachability: Equatable, Sendable {
     }
 }
 
-/// What a computer section's voice marker shows.
-public enum ComputerVoiceMarkerState: Equatable, Sendable {
-    /// With one computer there is no computer section or marker.
-    case hidden
-    /// The voice is on this computer.
-    case voice
-    /// Tapping moves the voice to this computer.
-    case available
-    /// Tapping retries this computer.
-    case offline
+/// A computer's header on the Agents page, All agents and the iPad sidebar
+/// (UI reach pass A): its name, also with one computer, a mark on the voice
+/// computer, its summary, and Show screen for a Mac whose saved probe
+/// found Screen Sharing. The voice moves only from the capsule's Talk to.
+public struct ComputerHeader: Equatable, Sendable {
+    /// The waveform after the name: none on other computers, the accent
+    /// colour while the voice is here, grey when it cannot be (offline)
+    /// or the session ended (Start voice session talks here again).
+    public enum Voice: Equatable, Sendable { case none, here, idle }
 
-    /// The marker is a single choice: a computer that does not answer is
-    /// Retry (the current one too, since the voice cannot reach it), else
-    /// the current computer holds the voice and the rest can take it.
-    public static func resolve(
-        computerID: String,
-        currentComputerID: String,
-        reachability: Reachability,
-        showsComputers: Bool
-    ) -> Self {
-        guard showsComputers else { return .hidden }
-        if case .offline = reachability { return .offline }
-        return computerID == currentComputerID ? .voice : .available
+    public var id: String
+    public var name: String
+    public var summary: String
+    public var offline: Bool
+    public var voice: Voice
+    /// Several computers: the name is a fold button with a chevron.
+    public var foldable: Bool
+    public var showsScreen: Bool
+
+    public init(_ snapshot: ComputerSnapshot, voiceRunning: Bool, computerCount: Int, screenSharing: ScreenSharingResult?,
+                isDemo: Bool, now: Date = Date(), calendar: Calendar = .current) {
+        id = snapshot.id
+        name = isDemo ? "Demo Mac" : snapshot.name
+        summary = snapshot.summary(now: now, calendar: calendar)
+        if case .offline = snapshot.reachability { offline = true } else { offline = false }
+        voice = !snapshot.isCurrent ? .none : offline || !voiceRunning ? .idle : .here
+        foldable = computerCount > 1
+        showsScreen = !isDemo && screenSharing == .mac
+    }
+
+    /// "Work Mac, voice is here, 5 agents, 1 waiting"; "…, voice is here,
+    /// ended, …" after End; "…, voice is here, offline since 9:12".
+    public var accessibilityLabel: String {
+        let said = summary.replacingOccurrences(of: " · ", with: ", ")
+        let mark: [String] = switch voice {
+        case .none: []
+        case .here: ["voice is here"]
+        case .idle: offline ? ["voice is here"] : ["voice is here", "ended"]
+        }
+        return ([name] + mark + [said.prefix(1).lowercased() + said.dropFirst()]).joined(separator: ", ")
+    }
+
+    /// With one computer the fold state is ignored: an old fold would
+    /// hide its agents with no chevron to undo it.
+    public static func isExpanded(_ id: String, collapsed: Set<String>, computerCount: Int) -> Bool {
+        computerCount <= 1 || !collapsed.contains(id)
     }
 }
 
