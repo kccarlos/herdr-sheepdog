@@ -325,6 +325,18 @@ extension XCTestCase {
     /// capsule floating over the bottom of the main view. On a short
     /// phone a card's last row can end under the capsule, where XCTest
     /// still calls it hittable but a tap lands on the capsule's buttons.
+    /// Waits until exactly one voice capsule can be touched and `place` holds for its frame. The demo
+    /// keeps a covered capsule under its cover, so `firstMatch` can be the wrong one.
+    func waitForCapsule(_ app: XCUIApplication, timeout: TimeInterval = 10, _ place: (CGRect) -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            let touchable = app.scrollViews.matching(identifier: "voice.capsule").allElementsBoundByIndex.filter(\.isHittable)
+            if touchable.count == 1, place(touchable[0].frame) { return true }
+            usleep(100_000)
+        } while Date() < deadline
+        return false
+    }
+
     func revealAboveCapsule(_ app: XCUIApplication, _ element: XCUIElement, maxSwipes: Int = 4, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         // The demo keeps the real main view, and its capsule, under its cover.
         let capsule = app.scrollViews.matching(identifier: "voice.capsule").firstMatch

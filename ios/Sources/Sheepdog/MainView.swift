@@ -326,6 +326,7 @@ struct SessionBanners: View {
 /// The full voice capsule, wired to the session.
 struct SessionCapsule: View {
     let menus: SessionMenus
+    var showsType = true
     @EnvironmentObject private var model: SessionViewModel
     @Environment(SceneUI.self) private var ui
     @Environment(\.sceneID) private var sceneID
@@ -347,6 +348,7 @@ struct SessionCapsule: View {
             statusText: model.voice.showMuteHint ? model.muteCaption : model.statusLine,
             route: model.voice.audioRoute,
             canType: model.isConfigured,
+            showsType: showsType,
             computerUnreachable: model.linkModel.presentation.computerUnreachable,
             audioElsewhere: !scenes.isOwner(sceneID) || model.voiceElsewhere,
             elsewhereLabel: model.voiceElsewhere ? model.voiceElsewhereStatus : "In another window",

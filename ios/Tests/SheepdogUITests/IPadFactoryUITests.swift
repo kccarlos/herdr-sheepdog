@@ -131,8 +131,11 @@ final class IPadFactoryUITests: XCTestCase {
         let taskView = element(app, "factoryTask.view")
         XCTAssertTrue(taskView.waitForExistence(timeout: 10))
         XCTAssertTrue(element(app, "factoryTask.lastDecision").exists)
+        let edge = element(app, "sidebar.conversation").frame.maxX
+        XCTAssertTrue(waitForCapsule(app) { $0.maxX <= edge + 12 }, "a page over the Board: the capsule docks in the sidebar")
         tapWhenTappable(app.navigationBars.buttons.element(boundBy: 0), "Back from graph task to notes board")
         XCTAssertTrue(board.waitForExistence(timeout: 10))
+        XCTAssertTrue(waitForCapsule(app) { $0.minX >= edge }, "back over the Board")
 
         // Tap a dropped task in Done to push FactoryTaskView, verify its toolbar Back button pops cleanly,
         // and verify re-tapping the selected project in the sidebar also pops back to the board.
@@ -185,7 +188,8 @@ final class IPadFactoryUITests: XCTestCase {
         tapWhenTappable(element(app, "sidebar.factory.proj-1"), "notes in sidebar", timeout: 15)
         let terminal = element(app, "agentScreen.terminal"), board = element(app, "factoryProject.board")
         XCTAssertTrue(terminal.waitForExistence(timeout: 10))
-        XCTAssertTrue(element(app, "voice.capsule").waitForNonExistence(timeout: 5), "the capsule would cover the keys")
+        let edge = element(app, "sidebar.conversation").frame.maxX
+        XCTAssertTrue(waitForCapsule(app) { $0.maxX <= edge + 12 && !$0.intersects(terminal.frame) }, "docked in the sidebar, off the terminal's keys")
 
         func assertSideBySide(_ place: String) {
             XCTAssertTrue(board.waitForExistence(timeout: 15), "the Board, \(place)")
@@ -249,7 +253,9 @@ final class IPadFactoryUITests: XCTestCase {
 
         stub.factoryState = heads("")
         stub.emitFactoryChanged(project: "proj-1")
-        XCTAssertTrue(element(app, "voice.capsule").waitForExistence(timeout: 15), "the capsule, not its composer")
+        XCTAssertTrue(element(app, "agentScreen.terminal").waitForNonExistence(timeout: 15))
+        let edge = element(app, "sidebar.conversation").frame.maxX
+        XCTAssertTrue(waitForCapsule(app) { $0.minX >= edge }, "the capsule over the Board, not its composer")
         XCTAssertFalse(element(app, "type.field").exists)
     }
 

@@ -410,8 +410,9 @@ Mac panel.
   running project in **Agents** and you are in its coordinator's live
   terminal: type there to ask or tell it
   something. It keeps Esc, Control-C and raw typing, and leaves out the agent
-  menu, **Stop** and **Attach**. On iPad the voice capsule is not shown over
-  it (the voice goes on). Words you have not sent stay until you leave the
+  menu, **Stop** and **Attach**. On iPad the voice capsule moves to the
+  foot of the sidebar beside it, or is hidden with the sidebar (the voice
+  goes on). Words you have not sent stay until you leave the
   project's page. The line above the terminal shows the one
   thing to know: how many questions wait for you, a problem, or how the tasks
   are going. It is amber when there is something for you to do. Tap it to
@@ -527,8 +528,12 @@ it looks exactly like the iPhone app.
   messages.
 - **The voice capsule** floats at the bottom centre of the detail, as on
   the iPhone, and moves aside when the sidebar shows. The keyboard button
-  turns it into the text field. An agent's terminal has no capsule (so
-  nothing covers its keys).
+  turns it into the text field. Beside an agent's terminal, or a page such
+  as a task or a shell, it waits at the foot of the sidebar instead, so
+  nothing covers the terminal's keys. The orb, mute and the name's menu
+  (New conversation, Stop, End voice session) work as anywhere else.
+  It has no keyboard button there (the keyboard is the terminal's). Hide
+  the sidebar for a clean view without it.
 - **Portrait:** the sidebar hides; tap the sidebar button to slide it
   over, and the capsule stays centred in what is left.
 - **Two agents side by side:** tap the split button in an agent's header

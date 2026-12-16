@@ -32,7 +32,7 @@ final class IPadRenderChurnUITests: XCTestCase {
     func testSidebarAndPaneMenusStayOpenWhileTheSessionRerenders() throws {
         let app = launchDemo()
         XCTAssertTrue(element(app, "sidebar.conversation").waitForExistence(timeout: 10))
-        // First: closing a menu taps the sidebar in landscape, which may open an agent, and a terminal has no capsule.
+        // First: closing a menu taps the sidebar in landscape, which may open an agent and move the capsule into the sidebar.
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "voice.menu"), item: app.buttons["voice.manageComputers"], probe: "voice")
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.agent"], probe: "new")
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "toolbar.more"), item: app.buttons["toolbar.settings"], probe: "more")

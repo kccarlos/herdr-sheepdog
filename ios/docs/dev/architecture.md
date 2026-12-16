@@ -554,10 +554,19 @@ section 6.
     the detail's own bounds already exclude the sidebar). The offset
     animates with `Theme.ease`, none under Reduce Motion. The dock shows
     on the Conversation, All agents and a factory project without a terminal
-    (`IPadDetailView.showsCapsule`; the questions only on the Conversation, as
+    (`IPadDetailView.rootTakesCapsule`; the questions only on the Conversation, as
     on iPhone, where they sit on the Agents cards): an agent's terminal has its own composer and key
-    bar, which a floating capsule must never cover, so, as on iPhone, a
-    terminal has no capsule (its voice controls are a later task).
+    bar, which a floating capsule must never cover. Beside a terminal (an
+    agent, a pair, a project's coordinator) or a page pushed over the
+    detail, the same capsule waits at the foot of the sidebar instead
+    (`FloatingDock(docked: true)` after the sidebar's scroll view), with no
+    keyboard button and no composer, its own morph namespace, and riding
+    above the terminal's keyboard. With the sidebar hidden there is none.
+    One pure rule decides it, `IPadCapsulePlace.sidebarDocks` (SheepdogKit),
+    from one `sidebarShown` value `IPadRootView` passes to both columns; the
+    factory Board page keeps its own dock only while the sidebar is hidden.
+    The detail's inset is unchanged, so a capsule under a pushed page stays
+    alive (a composer's draft survives).
 - **Two panes** (`AgentPanes.swift`): `IPadDetail.pair` puts two agents
   side by side in landscape and stacks them in portrait, each with its own
   question, keys and composer. `SceneUI` holds the rules: a sidebar row
