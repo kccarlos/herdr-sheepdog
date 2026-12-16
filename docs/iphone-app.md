@@ -32,7 +32,7 @@ Captured on an iPhone 18 Pro and an iPad Air 11-inch from the [offline demo](#tr
 <table>
   <tr>
     <td align="center" valign="top"><img src="../assets/readme/app/conversation.png" alt="The conversation: the voice answers what failed and suggests what to ask next" width="240"><br><sub>The conversation</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/agents.png" alt="Agents grouped as Needs you, Working and Done" width="240"><br><sub>Agents: Needs you, Working, Done</sub></td>
+    <td align="center" valign="top"><img src="../assets/readme/app/agents.png" alt="Agents under their computer's header, grouped as Needs you, Working and Done" width="240"><br><sub>Agents: Needs you, Working, Done</sub></td>
     <td align="center" valign="top"><img src="../assets/readme/app/approval.png" alt="An approval card with the agent's question and its options" width="240"><br><sub>An approval</sub></td>
     <td align="center" valign="top"><img src="../assets/readme/app/agent-window.png" alt="An agent's window: its terminal and the keys to answer it" width="240"><br><sub>An agent's window</sub></td>
   </tr>
@@ -44,7 +44,7 @@ Captured on an iPhone 18 Pro and an iPad Air 11-inch from the [offline demo](#tr
   </tr>
 </table>
 
-<p align="center"><img src="../assets/readme/app/ipad.png" alt="On iPad the agents sit in a sidebar beside the detail" width="720"></p>
+<p align="center"><img src="../assets/readme/app/ipad.png" alt="On iPad the agents sit in a sidebar under their computer's name, with Pair your computer at the end in the demo, beside the detail" width="720"></p>
 
 ### Factory
 
@@ -54,7 +54,7 @@ When your computer runs sheepdog on `herdr-core`, the app shows your [factory](f
   <tr>
     <td align="center" valign="top"><img src="../assets/readme/app/factory-board.png" alt="A factory project board on iPhone: project state, Graph, Settings, New goal and Stop controls, and the working tasks with one line each on why they wait" width="240"><br><sub>Project board</sub></td>
     <td align="center" valign="top"><img src="../assets/readme/app/factory-coordinator.png" alt="The coordinator's terminal on iPhone, with a waiting question, the keys and the prompt box" width="240"><br><sub>The coordinator's terminal</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/factory-new-project.png" alt="The New project sheet on iPhone: the goal typed with the keyboard open, one failing start check with a copyable terminal fix, Check again, and a Start button that stays off" width="240"><br><sub>New project with start checks</sub></td>
+    <td align="center" valign="top"><img src="../assets/readme/app/factory-new-project.png" alt="The New project sheet on iPhone: the folder list with one git repository picked and two folders greyed out as already projects, the goal, one failing start check with a copyable terminal fix, Check again, and a Start button that stays off" width="240"><br><sub>New project with start checks</sub></td>
   </tr>
 </table>
 
@@ -65,7 +65,7 @@ When your computer runs sheepdog on `herdr-core`, the app shows your [factory](f
   </tr>
 </table>
 
-<p align="center"><img src="../assets/readme/app/ipad-factory.png" alt="On iPad a factory project shows the sidebar, the coordinator's terminal with its keys and prompt box on the left, and the Board with the open question and the tasks on the right" width="720"><br><sub>On iPad: the coordinator's terminal with the Board beside it</sub></p>
+<p align="center"><img src="../assets/readme/app/ipad-factory.png" alt="On iPad a factory project shows the sidebar (the computer's header, the project, Add a computer and the voice capsule at its foot), the coordinator's terminal with its keys and prompt box on the left, and the Board with the open question and the tasks on the right" width="720"><br><sub>On iPad: the coordinator's terminal with the Board beside it</sub></p>
 
 ## Pair
 
