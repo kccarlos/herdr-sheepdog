@@ -13,6 +13,7 @@ struct FolderPickerView: View {
     let choose: (FolderListing) -> Void
 
     @EnvironmentObject private var model: SessionViewModel
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var nav = FolderNavigator()
     @State private var started = false
     @State private var typed = ""
@@ -42,8 +43,10 @@ struct FolderPickerView: View {
             case let .folder(listing):
                 folderList(listing)
             case let .failed(title, message):
-                notice(title, message, action: "Try again") { reload() }
-                    .accessibilityIdentifier("folders.failed")
+                Section {
+                    notice(title, message, action: "Try again") { reload() }
+                        .accessibilityIdentifier("folders.failed")
+                }
                 if nav.lastBrowse != .roots {
                     Button("Project folders") { Task { await load(.roots) } }.frame(minHeight: 44)
                 }
@@ -105,8 +108,10 @@ struct FolderPickerView: View {
     private func rootsList(_ roots: FolderRoots) -> some View {
         if let blocked = roots.needsAccess, !blocked.isEmpty { banner(blocked) }
         if roots.roots.isEmpty {
-            notice("No project folders are set on \(computer)", "Add one to supervisor.project_roots in its config, then try again.", action: "Try again") { reload() }
-                .accessibilityIdentifier("folders.noRoots")
+            Section {
+                notice("No project folders are set on \(computer)", "Add one to supervisor.project_roots in its config, then try again.", action: "Try again") { reload() }
+                    .accessibilityIdentifier("folders.noRoots")
+            }
         } else {
             Section {
                 ForEach(roots.roots) { root in
@@ -128,7 +133,9 @@ struct FolderPickerView: View {
     private func folderList(_ listing: FolderListing) -> some View {
         // Up (to the parent, or the roots at a root) and where the user is.
         let up = listing.parent == nil ? "Roots" : ((listing.display as NSString).deletingLastPathComponent as NSString).lastPathComponent
-        HStack(spacing: 10) {
+        // At accessibility sizes the path goes under Up, so neither breaks mid-word.
+        let crumb = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
+        crumb {
             Button { Task { await load(listing.parent.map { .open($0) } ?? .roots, label: up) } } label: {
                 Label(up, systemImage: "chevron.left")
                     .font(.subheadline.weight(.semibold))
@@ -148,8 +155,10 @@ struct FolderPickerView: View {
             banner(listing.needsAccess)
         } else if listing.entries.isEmpty {
             let fresh = listing.path == justMade
-            notice(fresh ? "\(listing.name) is empty" : "No folders inside", fresh ? "Created just now. Use it, or add folders inside." : "Use this folder, or go up.")
-                .accessibilityIdentifier("folders.empty")
+            Section {
+                notice(fresh ? "\(listing.name) is empty" : "No folders inside", fresh ? "Created just now. Use it, or add folders inside." : "Use this folder, or go up.")
+                    .accessibilityIdentifier("folders.empty")
+            }
         } else {
             Section {
                 ForEach(listing.entries) { entry in
@@ -165,8 +174,14 @@ struct FolderPickerView: View {
             }
         }
         if FolderPicker.showsNewFolder(listing, create: model.folderCreateAvailable) {
-            newFolder(listing)
-                .listRowBackground(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.line, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            Section {
+                newFolder(listing)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.line, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+            }
         }
     }
 

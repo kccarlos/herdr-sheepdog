@@ -8,6 +8,7 @@ import SwiftUI
 struct NewShellSheet: View {
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum Load: Equatable {
         case loading
@@ -85,16 +86,21 @@ struct NewShellSheet: View {
     }
 
     private func place(_ row: ShellWhere.Row) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: "apple.terminal")
-                .foregroundStyle(Theme.muted)
-                .frame(width: iconWidth)
-                .accessibilityHidden(true)
+        // At accessibility sizes: no icon, and DEFAULT goes under the name.
+        let ax = typeSize.isAccessibilitySize
+        let stack = ax ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        return stack {
+            if !ax {
+                Image(systemName: "apple.terminal")
+                    .foregroundStyle(Theme.muted)
+                    .frame(width: iconWidth)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(row.detail).font(.footnote).foregroundStyle(Theme.muted)
             }
-            Spacer(minLength: 8)
+            if !ax { Spacer(minLength: 8) }
             if row.isDefault {
                 Text("DEFAULT").font(.caption.weight(.bold)).foregroundStyle(Theme.primaryText)
             }

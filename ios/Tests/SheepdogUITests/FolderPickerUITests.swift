@@ -9,16 +9,23 @@ final class FolderPickerUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// Kept in the result bundle (devices), and written to
+    /// `SHEEPDOG_DEMO_SHOTS` when set (simulators).
     private func shot(_ name: String) {
-        let environment = ProcessInfo.processInfo.environment
-        guard let dir = environment["SHEEPDOG_DEMO_SHOTS"] else { return }
-        let suffix = environment["SHEEPDOG_DEMO_SHOTS_SUFFIX"].map { "-" + $0 } ?? ""
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + suffix + ".png"))
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        guard let dir = ProcessInfo.processInfo.environment["SHEEPDOG_DEMO_SHOTS"] else { return }
+        try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
     }
 
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
+        // On an iPad (screenshots only; CI runs this class on an iPhone) the + menu is in the sidebar.
+        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
         return app
@@ -78,7 +85,8 @@ final class FolderPickerUITests: XCTestCase {
         typeWhenFocused(name, ".hidden")
         XCTAssertTrue(app.staticTexts["folders.newError"].waitForExistence(timeout: 5), "the name rule, before the daemon")
         XCTAssertFalse(app.buttons["folders.create"].isEnabled)
-        replaceText(name, with: "new-app")
+        // Return would create it: delete and type instead, then tap Create.
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7) + "new-app")
         tapWhenTappable(app.buttons["folders.create"], "Create")
         waitForLabel(app.staticTexts["folders.current"], "~/code/notes/new-app")
         let use = app.buttons["folders.use"]
@@ -91,7 +99,7 @@ final class FolderPickerUITests: XCTestCase {
     /// asking, or the picker refusing a root for a shell (can_shell).
     func testNewShellAsksWhereFirst() throws {
         let app = launch()
-        showAgentsPane(app)
+        if UIDevice.current.userInterfaceIdiom != .pad { showAgentsPane(app) }
         let place = app.descendants(matching: .any)["newShell.where"]
         tapMenuItem(app, menu: "toolbar.new", item: "new.shell", until: place)
         XCTAssertTrue(app.buttons["newShell.default"].waitForExistence(timeout: 10), "the default space")
