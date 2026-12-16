@@ -167,6 +167,15 @@ final class SessionViewModel: ObservableObject {
         if start == .openFresh { presentation.present(.settings) } else { presentation.presentInstead(.settings) }
     }
 
+    /// A card's or a sidebar heading's space link: Spaces, pushed to the
+    /// space that holds `pane` once the sheet has loaded the spaces. With
+    /// Spaces already up (another iPad window) it stays as it is (v1).
+    func showSpace(holding pane: String, from sceneID: UUID?) {
+        SceneCoordinator.shared.request(from: sceneID)
+        navigation.spacePane = pane
+        presentation.present(.spaces)
+    }
+
     /// Health's "Change in Settings ›": Settings, pushed to Models.
     func openModels() {
         navigation.settingsRoute = .models
@@ -1782,6 +1791,8 @@ final class SessionViewModel: ObservableObject {
         case let .primer(kind) where primer == kind:
             // Closed without an answer: "not now".
             answerPrimer(false)
+        case .spaces:
+            navigation.spacePane = nil
         default:
             break
         }
