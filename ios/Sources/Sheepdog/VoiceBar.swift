@@ -123,7 +123,7 @@ struct VoiceCapsule<MenuValue: Equatable, VoiceMenu: View>: View {
             .menuOrder(.fixed)
             .overlay { nameAndStatus(showsName: false).allowsHitTesting(false) }
             .accessibilityLabel("Voice: \(name)")
-            .accessibilityHint("Shows the connection and End voice session")
+            .accessibilityHint("Shows the connection and the voice session's controls")
             .accessibilityIdentifier("voice.menu")
     }
 

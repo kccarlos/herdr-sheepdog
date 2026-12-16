@@ -116,12 +116,12 @@ final class ScreenClipboardUITests: XCTestCase {
     private func openSheet() {
         showKeyBar()
         tapWhenTappable(bar, "More Mac keys")
-        XCTAssertTrue(app.navigationBars["Mac keys"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Clipboard and keys"].waitForExistence(timeout: 5))
     }
 
     /// The bar rides on the keyboard; a sheet can take the keyboard away.
     private func showKeyBar() {
-        guard app.navigationBars["Mac keys"].exists || !bar.waitForExistence(timeout: 2) else { return }
+        guard app.navigationBars["Clipboard and keys"].exists || !bar.waitForExistence(timeout: 2) else { return }
         for _ in 0..<2 where !bar.exists {
             showToolbar()
             tapWhenTappable(app.buttons["screen.keyboard"], "Keyboard")

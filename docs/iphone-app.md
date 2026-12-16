@@ -170,17 +170,18 @@ Mac panel.
 
 - **The main screen.** At the top, **Conversation | Agents** (the badge
   counts the agents waiting on you), a flag button (**Mark this moment**),
-  **+** (New agent, New factory project, New shell) and **⋯** (New
-  conversation, Spaces, Stop, End voice session, Settings). Hands-free, you
-  can also start a fresh conversation by saying *"new conversation"* or
-  *"start over"* and confirming within 20 seconds with *"yes, start over"*
-  or *"confirm reset"*.
+  **+** (New agent, New factory project, New shell) and **⋯** (Spaces,
+  Settings). Hands-free, you can also start a fresh conversation by saying
+  *"new conversation"* or *"start over"* and confirming within 20 seconds
+  with *"yes, start over"* or *"confirm reset"*.
 - **Voice.** The capsule at the bottom holds the microphone, the orb, the
   voice's name and status, and the keyboard. Talk to the voice; the mic
   button turns off only the microphone. While the voice talks or thinks,
   the orb wears a small stop badge: tap it to stop. Tap the name for the
   voice menu: the connection (tap it for the details and Health), Manage
-  computers… and **End voice session** (your agents keep working). After
+  computers…, **New conversation** (on iPad also ↺ above the
+  conversation), **Stop** (stops the voice talking or thinking, whatever
+  the orb shows) and **End voice session** (your agents keep working). After
   you end it the capsule says "Not talking": tap the orange orb to start
   again; agents, typing and answering keep working. "Hold to talk" is an
   option. The keyboard turns the capsule into a text field
@@ -649,7 +650,7 @@ the voice. It plays even with the silent switch on, so mind where you turn it
 on, and it stops when you leave the app. If you hear nothing, check the Mac's
 volume, and end any call on this device: Mac sound cannot play during one.
 
-**Clipboard.** **More** ▸ **Mac keys and shortcuts** has two rows for text.
+**Clipboard.** **More** ▸ **Clipboard, keys and shortcuts** has two rows for text.
 **Paste to Mac** (the system Paste button) replaces the Mac's clipboard with the
 text you copied on this device, then pastes it where the Mac's cursor is; iOS
 asks no "Allow Paste" question. **Copy from Mac** copies the text on the Mac's

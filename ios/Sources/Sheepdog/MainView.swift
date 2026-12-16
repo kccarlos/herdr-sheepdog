@@ -388,8 +388,9 @@ struct SessionMenus {
     }
 
     /// What the capsule's menu shows. With one computer: this computer's
-    /// connection, Manage computers… and End voice session. Talk to (the
-    /// other computers) arrives with several computers.
+    /// connection, Manage computers…, then the voice session's controls
+    /// (`controls`). Talk to (the other computers) arrives with several
+    /// computers.
     struct VoiceValue: Equatable {
         struct Computer: Equatable, Identifiable {
             var id: String
@@ -406,6 +407,17 @@ struct SessionMenus {
         var computers: [Computer]
         var wantsConnection: Bool
         var isConfigured: Bool
+        var resetSupported: Bool
+        var voiceName: String
+
+        enum Control: Hashable { case newConversation, stop, end, start }
+
+        /// The voice session's controls, after Manage computers…: New
+        /// conversation needs only the daemon; Stop and End only while
+        /// the session runs, Start once it has ended.
+        var controls: [Control] {
+            (resetSupported ? [.newConversation] : []) + (wantsConnection ? [.stop, .end] : [.start])
+        }
     }
 
     var voiceValue: VoiceValue {
@@ -419,7 +431,9 @@ struct SessionMenus {
                 .init(id: computer.id, name: computer.name, isCurrent: computer.isCurrent, offline: !computer.canTalkTo, summary: computer.summary())
             } : [],
             wantsConnection: model.voice.wantsConnection,
-            isConfigured: model.isConfigured
+            isConfigured: model.isConfigured,
+            resetSupported: model.conversationResetSupported,
+            voiceName: model.voiceName
         )
     }
 
@@ -470,26 +484,50 @@ struct SessionMenus {
         }
         .accessibilityIdentifier("voice.manageComputers")
         Divider()
-        if value.wantsConnection {
-            Button {
-                model.disconnect()
-            } label: {
-                Label {
-                    Text("End voice session")
-                    Text("Your agents keep working.")
-                } icon: {
-                    Image(systemName: "phone.down")
+        ForEach(value.controls, id: \.self) { control in
+            switch control {
+            case .newConversation:
+                Button {
+                    ui.confirmNewConversation = true
+                } label: {
+                    Label("New conversation", systemImage: "arrow.counterclockwise")
                 }
+                .accessibilityIdentifier("voice.newConversation")
+            case .stop:
+                // The orb stops the voice while it talks; this is the same
+                // Stop, reachable whatever the orb is doing.
+                Button {
+                    model.voice.stop()
+                } label: {
+                    Label {
+                        Text("Stop \(value.voiceName)")
+                        Text("Stops it talking or thinking")
+                    } icon: {
+                        Image(systemName: "stop.circle")
+                    }
+                }
+                .accessibilityIdentifier("voice.stop")
+            case .end:
+                Button(role: .destructive) {
+                    model.disconnect()
+                } label: {
+                    Label {
+                        Text("End voice session")
+                        Text("Your agents keep working.")
+                    } icon: {
+                        Image(systemName: "phone.down")
+                    }
+                }
+                .accessibilityIdentifier("controls.end")
+            case .start:
+                Button {
+                    model.connect()
+                } label: {
+                    Label("Start voice session", systemImage: "waveform")
+                }
+                .disabled(!value.isConfigured)
+                .accessibilityIdentifier("voice.start")
             }
-            .accessibilityIdentifier("controls.end")
-        } else {
-            Button {
-                model.connect()
-            } label: {
-                Label("Start voice session", systemImage: "waveform")
-            }
-            .disabled(!value.isConfigured)
-            .accessibilityIdentifier("voice.start")
         }
     }
 
@@ -499,18 +537,12 @@ struct SessionMenus {
     struct BarValue: Equatable {
         var actionsAvailable: Bool
         var shellShown: Bool
-        var resetSupported: Bool
-        var voiceName: String
-        var wantsConnection: Bool
     }
 
     var barValue: BarValue {
         BarValue(
             actionsAvailable: model.agentActionsAvailable,
-            shellShown: model.shellEntryShown,
-            resetSupported: model.conversationResetSupported,
-            voiceName: model.voiceName,
-            wantsConnection: model.voice.wantsConnection
+            shellShown: model.shellEntryShown
         )
     }
 
@@ -534,34 +566,10 @@ struct SessionMenus {
         NewShellButton(shown: value.shellShown)
     }
 
-    /// `⋯`: the session's rarer actions, then Settings.
+    /// `⋯`: places only, Spaces and Settings. The voice session's
+    /// controls are in the capsule's menu (`voiceItems`).
     @ViewBuilder
     func moreItems(_ value: BarValue) -> some View {
-        if value.resetSupported {
-            Button {
-                ui.confirmNewConversation = true
-            } label: {
-                Label("New conversation", systemImage: "arrow.counterclockwise")
-            }
-            .accessibilityIdentifier("toolbar.newConversation")
-        }
-        // The orb stops the voice while it talks; this is the same
-        // Stop, reachable whatever the orb is doing.
-        Button {
-            model.voice.stop()
-        } label: {
-            Label("Stop \(value.voiceName)", systemImage: "stop.circle")
-        }
-        .disabled(!value.wantsConnection)
-        .accessibilityIdentifier("toolbar.stop")
-        Button {
-            model.disconnect()
-        } label: {
-            Label("End voice session", systemImage: "phone.down")
-        }
-        .disabled(!value.wantsConnection)
-        .accessibilityIdentifier("toolbar.end")
-        Divider()
         Button {
             here { model.presentation.present(.spaces) }
         } label: {
@@ -778,7 +786,7 @@ struct SessionChrome: ViewModifier {
 }
 
 /// The top bar (canvas "TopBar"): `Conversation | Agents` with the waiting
-/// badge, and the `+` and `⋯` menus in one pill. No title, no connection
+/// badge, and the `+` and `⋯` (Spaces, Settings) menus in one pill. No title, no connection
 /// chip: the connection lives in the capsule.
 struct TopBar: View {
     @Binding var pane: MainPane

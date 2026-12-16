@@ -284,7 +284,8 @@ capsule.
 
 ## New conversation
 
-⋯ ▸ New conversation calls `POST /api/conversation/reset {"via":"app"}`.
+The voice menu's New conversation (on iPad also ↺ in the Conversation
+header) calls `POST /api/conversation/reset {"via":"app"}`.
 This resets only the orchestrator's and the voice model's short-term context
 and keeps the scrollback. *Settings ▸ Clear conversation on this phone*
 drops the local copy instead. A 404 hides the menu item, and the app learns
@@ -1354,8 +1355,11 @@ and the status wraps to two lines at the accessibility sizes.
   Stop while the voice is thinking or speaking, Resume after an audio
   interruption, otherwise nothing. Its words too: "Tap the orb to connect",
   "Listening — just talk", "Muted — tap to unmute", "Hold the orb to talk".
-- **The voice menu** (tap the name): the connection, Manage computers… and
-  End voice session ("Your agents keep working."), or Start voice session.
+- **The voice menu** (tap the name): the connection, Manage computers…,
+  then the voice session's controls (`SessionMenus.VoiceValue.controls`):
+  New conversation, Stop (the orb's Stop, whatever the orb is doing) and
+  End voice session ("Your agents keep working.") while the session runs;
+  New conversation and Start voice session once it has ended.
   With several computers it adds Talk to (see "Several computers"), and
   the capsule shows the current computer's name instead of the voice's.
 - **The composer.** The keyboard morphs the capsule into `CapsuleComposer`:
@@ -1501,9 +1505,9 @@ current interface ahead of both:
 
 **The top bar** (`TopBar` in `MainView.swift`) is `Conversation | Agents`
 (`PaneSwitcher`, with the waiting badge; a menu at the accessibility sizes)
-and one pill with `+` (New agent, New shell) and `⋯` (New conversation,
-Stop, End voice session, Settings). There is no title and no connection
-chip.
+and one pill with `+` (New agent, New shell) and `⋯` (Spaces, Settings).
+There is no title and no connection chip; the voice session's controls are
+in the voice menu.
 
 A new question with options plays a distinct haptic pattern and a short
 chime through the audio session (`Haptics`).

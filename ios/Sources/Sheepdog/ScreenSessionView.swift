@@ -210,7 +210,7 @@ struct ScreenSessionView: View {
             } else {
                 Button("Mac sound needs High Performance", systemImage: "speaker.slash") {}.disabled(true)   // the tunnel
             }
-            Button("Mac keys and shortcuts", systemImage: "command") { showMoreKeys = true }
+            Button("Clipboard, keys and shortcuts", systemImage: "command") { showMoreKeys = true }
             Button("Disconnect", systemImage: "xmark", role: .destructive, action: done)
         } label: { Image(systemName: "ellipsis") }
             .accessibilityLabel("More").accessibilityIdentifier("screen.more")
