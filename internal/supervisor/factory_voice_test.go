@@ -236,21 +236,25 @@ func startFactorySupervisor(t *testing.T, h *harness) {
 	})
 }
 
+// waitFactoryPush waits for the push that announces pendingID. The
+// supervisor's Run loop pushes it when it reads the factory change, so
+// how soon is up to the scheduler: the deadline is waitFor's, which only
+// bounds a failure (a fixed 300 ms here failed under -race on CI with
+// the push already there by the time the failure was printed).
 func waitFactoryPush(t *testing.T, h *harness, pendingID string) (voice.EventPush, map[string]any) {
 	t.Helper()
-	deadline := time.Now().Add(300 * time.Millisecond)
-	for time.Now().Before(deadline) {
-		pushes := h.pusher.all()
-		for i, p := range pushes {
-			tags := h.pusher.tagsOf(i)
-			if tags != nil && tags[tagPendingID] == pendingID {
-				return p, tags
+	var push voice.EventPush
+	var tags map[string]any
+	waitFor(t, func() bool {
+		for i, p := range h.pusher.all() {
+			if tg := h.pusher.tagsOf(i); tg != nil && tg[tagPendingID] == pendingID {
+				push, tags = p, tg
+				return true
 			}
 		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("VA1: expected spoken push tagged %s=%q; got %d pushes: %+v", tagPendingID, pendingID, len(h.pusher.all()), h.pusher.all())
-	return voice.EventPush{}, nil
+		return false
+	}, fmt.Sprintf("VA1: spoken push tagged %s=%q", tagPendingID, pendingID))
+	return push, tags
 }
 
 func deliverFactoryPush(h *harness, pendingID, text string) {

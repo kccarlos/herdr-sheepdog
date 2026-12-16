@@ -218,6 +218,11 @@ func (w *Watcher) Run(ctx context.Context) error {
 		}
 	}
 	if err := w.refreshSnapshot(ctx); err != nil {
+		if ctx.Err() != nil {
+			// Stopped while the first snapshot was in flight: a stop,
+			// not a failure (the dial or read fails as cancelled).
+			return nil
+		}
 		return err
 	}
 	w.alive()

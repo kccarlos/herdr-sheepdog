@@ -401,19 +401,20 @@ func TestWSStopSwitchAndUnderrunPlaybackEndToEnd(t *testing.T) {
 		c.send(wsproto.Playback(wsproto.PlaybackDrained, 2000))
 		waitFor(t, 2*time.Second, func() bool { return len(h.session.playbackReports()) == 6 }, "all 6 playback reports processed")
 
+		// Transcript first, then window (Brain.ingest): wait for both.
+		inWindow := map[int]bool{}
 		waitFor(t, 2*time.Second, func() bool {
+			inWindow = map[int]bool{}
+			for _, w := range h.brain.Window() {
+				inWindow[w.Seq] = true
+			}
 			for _, m := range h.brain.Transcript().Messages() {
-				if m.Kind == brain.KindAssistantSaid && !m.Cut && m.Content == stopReply {
+				if m.Kind == brain.KindAssistantSaid && !m.Cut && m.Content == stopReply && inWindow[m.Seq] {
 					return true
 				}
 			}
 			return false
-		}, "uncut stop reply in brain transcript")
-
-		inWindow := map[int]bool{}
-		for _, w := range h.brain.Window() {
-			inWindow[w.Seq] = true
-		}
+		}, "uncut stop reply in brain transcript and window")
 		var sawCutFirst, sawUncutStop bool
 		for _, m := range h.brain.Transcript().Messages() {
 			if m.Kind != brain.KindAssistantSaid {
@@ -603,27 +604,27 @@ func TestWSStopSwitchAndUnderrunPlaybackEndToEnd(t *testing.T) {
 		c.send(wsproto.Playback(wsproto.PlaybackStarted, 2000))
 		c.send(wsproto.Playback(wsproto.PlaybackFlushed, 0))
 
+		// The brain appends a message to its transcript, then to its
+		// window (Brain.ingest): wait until the cut line is in both.
 		var cutMsg *brain.Message
+		inWindow := map[int]bool{}
 		waitFor(t, 2*time.Second, func() bool {
+			inWindow = map[int]bool{}
+			for _, w := range h.brain.Window() {
+				inWindow[w.Seq] = true
+			}
 			for _, m := range h.brain.Transcript().Messages() {
-				if m.Kind == brain.KindAssistantSaid && m.Cut {
+				if m.Kind == brain.KindAssistantSaid && m.Cut && inWindow[m.Seq] {
 					mm := m
 					cutMsg = &mm
 					return true
 				}
 			}
 			return false
-		}, "cut message in brain transcript")
+		}, "cut message in brain transcript and window")
 
 		if cutMsg.Content != "First sentence heard." || cutMsg.CutAfterMs != 2000 {
 			t.Fatalf("cut message = %+v, want Content=%q CutAfterMs=2000", cutMsg, "First sentence heard.")
-		}
-		inWindow := map[int]bool{}
-		for _, w := range h.brain.Window() {
-			inWindow[w.Seq] = true
-		}
-		if !inWindow[cutMsg.Seq] {
-			t.Fatalf("cut message (seq %d) missing from brain window", cutMsg.Seq)
 		}
 		for _, m := range h.brain.Transcript().Messages() {
 			if m.Kind == brain.KindAssistantSaid && !m.Cut && m.Content == full && inWindow[m.Seq] {

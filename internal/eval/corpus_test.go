@@ -57,11 +57,9 @@ func TestRunCorpusOffline(t *testing.T) {
 	if total < 300 {
 		t.Errorf("corpus has %d cases, want hundreds", total)
 	}
-	// The corpus has grown to about 700 cases; under the race detector on a
-	// shared CI runner it takes about 30 s, so the budget leaves room for that.
-	if d := time.Since(start); d > 60*time.Second {
-		t.Errorf("corpus took %s offline, want under 60 s", d)
-	}
+	// No wall-clock budget: on a shared runner it measured the runner
+	// (two CI failures, 11-19 and 11-20, were the runner). CI's package
+	// timing shows a slow corpus.
 	t.Logf("%d corpus cases in %s", total, time.Since(start).Round(time.Millisecond))
 }
 
