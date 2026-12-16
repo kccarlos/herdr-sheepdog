@@ -18,7 +18,10 @@ name: iOS
 # the one required check.
 
 on:
+  # A draft PR runs at most smoke (ci-plan.sh plan); marking it ready or a
+  # label (ios-full: the full suite on a draft) runs it again.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   push:
     branches: [main]
   workflow_dispatch:
@@ -31,11 +34,12 @@ on:
 permissions:
   contents: read
 
-# A newer push to a PR cancels its older run; every push to main runs to
-# the end (a docs merge right after an app merge must not cancel the app
-# merge's smoke run).
+# A newer run of a PR or of main cancels its older run. On main that is
+# safe because a push is tiered by everything since main's last green run
+# (ci-plan.sh plan), so a docs push that cancels an app push still runs the
+# app push's smoke.
 concurrency:
-  group: ios-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ios-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -55,6 +59,7 @@ jobs:
     outputs:
       tier: ${{ steps.plan.outputs.tier }}
       matrix: ${{ steps.plan.outputs.matrix }}
+      draft: ${{ steps.plan.outputs.draft }}
     steps:
       # On a PR the checkout is the merge commit; its first parent is the
       # base branch, so HEAD^1..HEAD is what the PR changes.
@@ -75,34 +80,40 @@ jobs:
       - name: Every UI test class is in a job
         run: bash ios/scripts/ci-plan.sh check
 
+      # The newest commit whose run on main passed: ios-summary saves a tiny
+      # cache entry named after it (this workflow reads no token, so not the
+      # runs API). None found: smoke.
+      - name: Find main's last green commit
+        id: green
+        if: github.event_name == 'push'
+        uses: actions/cache/restore@v6
+        with:
+          path: ios-green-sha
+          key: ios-green-main-${{ github.sha }}
+          restore-keys: ios-green-main-
+          lookup-only: true
+
       - name: Pick the tier
         id: plan
         env:
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
+          GREEN_KEY: ${{ steps.green.outputs.cache-matched-key }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: |
-          case "$EVENT" in
-            workflow_dispatch) tier=full ;;
-            pull_request) tier=$(git diff --name-only HEAD^1 HEAD | bash ios/scripts/ci-plan.sh tier) ;;
-            push)
-              if [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ] \
-                || ! git fetch -q --depth=1 origin "$BEFORE"; then
-                tier=smoke
-              else
-                tier=$(git diff --name-only "$BEFORE" HEAD | bash ios/scripts/ci-plan.sh tier)
-              fi
-              # Main gets smoke only: the full suite ran on the PR.
-              if [ "$tier" = full ]; then tier=smoke; fi
-              ;;
-            *) tier=none ;;
-          esac
-          echo "tier=$tier" >> "$GITHUB_OUTPUT"
+          echo "main's last green: ${GREEN_KEY:-none found}"
+          out=$(LAST_GREEN=${GREEN_KEY#ios-green-main-} bash ios/scripts/ci-plan.sh plan "$EVENT")
+          echo "$out" >> "$GITHUB_OUTPUT"
+          tier=$(echo "$out" | sed -n 's/^tier=//p')
+          if echo "$out" | grep -q '^draft=true'; then
+            echo "::notice::draft PR: smoke only; mark it ready (or add the ios-full label) for the full suite"
+          fi
           if [ "$tier" != none ]; then
             echo "matrix=$(bash ios/scripts/ci-plan.sh matrix "$tier")" >> "$GITHUB_OUTPUT"
           fi
           echo "::notice::iOS tier: $tier"
 
-  # Only test jobs use a Mac (smoke and five shards; GitHub runs five macOS
+  # Only test jobs use a Mac (smoke and seven shards; GitHub runs five macOS
   # jobs of an account at once, so the last waits for a slot), and a
   # separate build job beside them could wait for a slot while the test
   # jobs wait for it. So one test job builds: the
@@ -143,11 +154,14 @@ jobs:
         if (!scope) throw new Error('the runtime token has no Actions.Results scope')
         const [, run, job] = scope.split(':')
         const url = new URL(results).origin + '/twirp/github.actions.results.api.v1.ArtifactService/ListArtifacts'
-        const response = await fetch(url, {
+        const call = () => fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ workflow_run_backend_id: run, workflow_job_run_backend_id: job }),
-        })
+        }).catch(e => ({ ok: false, status: String(e), text: async () => '' }))
+        // Three tries: one failed listing must not fail the job (and, by fail-fast, the run).
+        let response = await call()
+        for (let i = 1; i < 3 && !response.ok; i++) response = await new Promise(resolve => setTimeout(resolve, 5000)).then(call)
         if (!response.ok) throw new Error(`ListArtifacts: ${response.status} ${await response.text()}`)
         return (await response.json()).artifacts || []
       IPHONE_TESTS: ${{ matrix.iphone }}
@@ -210,7 +224,7 @@ jobs:
         uses: actions/github-script@v9
         with:
           script: |
-            if (Number(process.env.JOB_TOTAL) <= 1) { core.info('this job builds'); return core.setOutput('build', 'true') }
+            if (Number(process.env.JOB_TOTAL) <= 1) { core.info('this job builds'); core.exportVariable('BUILD_HERE', 'true'); return core.setOutput('build', 'true') }
             const list = new (Object.getPrototypeOf(async function () {}).constructor)(process.env.LIST_ARTIFACTS)
             const prefix = process.env.CLAIM_PREFIX, mine = `${prefix}${process.env.JOB_NAME}.txt`
             const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -235,28 +249,34 @@ jobs:
             const build = !built && (!artifacts.some(a => a.name === mine) || first.name === mine)
             core.info(build ? 'this job builds' : built ? `${process.env.BUILD_ARTIFACT} already uploaded` : `${first.name} builds`)
             core.setOutput('build', String(build))
+            if (build) core.exportVariable('BUILD_HERE', 'true')
 
       # The building job: the checkout, the daemon, the project and the
-      # build, before its simulator boots.
-      - uses: actions/checkout@v7
-        if: steps.claim.outputs.build == 'true'
+      # build, before its simulator boots. BUILD_HERE (set by "Decide who
+      # builds") runs them; the fallback below runs them again by alias.
+      - &checkout
+        uses: actions/checkout@v7
+        if: env.BUILD_HERE == 'true'
 
       # The fixture daemons (ios/scripts/fixture-daemons.sh) are this
       # checkout's daemon, so an API change that breaks the app fails the
       # tests.
-      - uses: actions/setup-go@v7
-        if: steps.claim.outputs.build == 'true'
+      - &go
+        uses: actions/setup-go@v7
+        if: env.BUILD_HERE == 'true'
         with:
           go-version-file: go.mod
           cache: true
 
-      - name: Build the daemon
-        if: steps.claim.outputs.build == 'true'
+      - &daemon
+        name: Build the daemon
+        if: env.BUILD_HERE == 'true'
         run: make build
 
       # The same pinned XcodeGen as ci_scripts/ci_post_clone.sh (Xcode Cloud).
-      - name: Install XcodeGen
-        if: steps.claim.outputs.build == 'true'
+      - &xcodegen
+        name: Install XcodeGen
+        if: env.BUILD_HERE == 'true'
         run: |
           zip="$RUNNER_TEMP/xcodegen.zip"
           curl -fsSL --retry 3 -o "$zip" \
@@ -265,15 +285,17 @@ jobs:
           unzip -q "$zip" -d "$RUNNER_TEMP/xcodegen"
           echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
 
-      - name: Generate the project
-        if: steps.claim.outputs.build == 'true'
+      - &generate
+        name: Generate the project
+        if: env.BUILD_HERE == 'true'
         working-directory: ios
         run: |
           xcodegen --version
           xcodegen generate --spec project.yml
 
-      - name: Cache Swift packages
-        if: steps.claim.outputs.build == 'true'
+      - &spm
+        name: Cache Swift packages
+        if: env.BUILD_HERE == 'true'
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/spm
@@ -281,8 +303,9 @@ jobs:
 
       # For any simulator; arm64 only (the hosted Macs are Apple silicon),
       # without the index store nobody reads.
-      - name: Build for testing
-        if: steps.claim.outputs.build == 'true'
+      - &build
+        name: Build for testing
+        if: env.BUILD_HERE == 'true'
         working-directory: ios
         run: |
           status=0
@@ -310,8 +333,9 @@ jobs:
       # same workspace path on every runner), so the other jobs need no
       # checkout. An artifact keeps neither execute bits nor symlinks,
       # hence the tar.
-      - name: Pack the build
-        if: steps.claim.outputs.build == 'true'
+      - &pack
+        name: Pack the build
+        if: env.BUILD_HERE == 'true'
         run: |
           start=$(date +%s)
           tar -cf - -C "$DERIVED/Build" Products \
@@ -321,9 +345,9 @@ jobs:
           echo "products $(du -sh "$DERIVED/Build/Products" | cut -f1), packed $(du -h "$RUNNER_TEMP/$BUILD_ARTIFACT" | cut -f1) in $(( $(date +%s) - start )) s" \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload the build
-        id: upload
-        if: steps.claim.outputs.build == 'true'
+      - &upload
+        name: Upload the build
+        if: env.BUILD_HERE == 'true'
         uses: actions/upload-artifact@v7
         with:
           path: ${{ runner.temp }}/${{ env.BUILD_ARTIFACT }}
@@ -332,21 +356,27 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Note the upload
-        if: steps.claim.outputs.build == 'true'
-        run: echo "build uploaded $(date +%s)" >> "$TIMINGS"
+      - &uploaded
+        name: Note the upload
+        if: env.BUILD_HERE == 'true'
+        run: |
+          echo "build uploaded $(date +%s)" >> "$TIMINGS"
+          echo "BUILD_HERE=done" >> "$GITHUB_ENV"
 
       # Tells the other jobs the build is not coming, so they stop at once.
-      - name: Tell the other jobs the build failed
-        if: (failure() || cancelled()) && steps.claim.outputs.build == 'true' && steps.upload.outcome != 'success'
+      - &failed
+        name: Tell the other jobs the build failed
+        if: (failure() || cancelled()) && env.BUILD_HERE == 'true'
         run: echo "the build failed" > "$RUNNER_TEMP/$BUILD_FAILED"
 
-      - name: Upload the build failure
-        if: (failure() || cancelled()) && steps.claim.outputs.build == 'true' && steps.upload.outcome != 'success'
+      - &failedup
+        name: Upload the build failure
+        if: (failure() || cancelled()) && env.BUILD_HERE == 'true'
         uses: actions/upload-artifact@v7
         with:
           path: ${{ runner.temp }}/${{ env.BUILD_FAILED }}
           archive: false
+          overwrite: true
           retention-days: 1
 
       - name: Pick the simulator and boot it
@@ -406,19 +436,43 @@ jobs:
           script: |
             const list = new (Object.getPrototypeOf(async function () {}).constructor)(process.env.LIST_ARTIFACTS)
             const want = process.env.BUILD_ARTIFACT, failed = process.env.BUILD_FAILED
-            const deadline = Date.now() + 25 * 60 * 1000
-            for (;;) {
-              const names = (await list()).map(a => a.name)
+            const late = Date.now() + 10 * 60 * 1000, deadline = Date.now() + 25 * 60 * 1000
+            for (let asked = false; ;) {
+              const artifacts = await list(), names = artifacts.map(a => a.name)
               if (names.includes(want)) break
               if (names.includes(failed)) throw new Error('the building job failed; see its log')
               if (Date.now() > deadline) throw new Error(`no ${want} after 25 minutes`)
+              // No build after 10 minutes (the building job stuck or gone): the
+              // second-oldest claim builds it, the others wait on. At most two
+              // builds; the first builder's, if it was only slow, replaces it.
+              if (Date.now() > late && !asked) {
+                asked = true
+                const second = artifacts.filter(a => a.name.startsWith(process.env.CLAIM_PREFIX))
+                  .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || Number(a.database_id) - Number(b.database_id))[1]
+                core.warning(`no ${want} after 10 minutes; ${second ? second.name : 'no job'} builds it`)
+                if (second && second.name === `${process.env.CLAIM_PREFIX}${process.env.JOB_NAME}.txt`) return core.exportVariable('BUILD_HERE', 'true')
+              }
               await new Promise(resolve => setTimeout(resolve, 5000))
             }
             require('fs').appendFileSync(process.env.TIMINGS, `build ready ${Math.floor(Date.now() / 1000)}\n`)
             core.info(`${want} is ready`)
 
+      # The fallback build ("Wait for the build"): the building steps above.
+      - *checkout
+      - *go
+      - *daemon
+      - *xcodegen
+      - *generate
+      - *spm
+      - *build
+      - *pack
+      - *upload
+      - *uploaded
+      - *failed
+      - *failedup
+
       - name: Download the build
-        if: steps.claim.outputs.build != 'true'
+        if: env.BUILD_HERE != 'done'
         uses: actions/download-artifact@v8
         with:
           name: ${{ env.BUILD_ARTIFACT }}
@@ -426,7 +480,7 @@ jobs:
 
       # Into the workspace, where the building job's checkout is.
       - name: Unpack the build
-        if: steps.claim.outputs.build != 'true'
+        if: env.BUILD_HERE != 'done'
         run: |
           echo "build downloaded $(date +%s)" >> "$TIMINGS"
           zstd -dc "$RUNNER_TEMP/$BUILD_ARTIFACT" | tar -xf - -C "$GITHUB_WORKSPACE"
@@ -638,8 +692,9 @@ jobs:
   # The one check to require on main: green when the tier's test jobs (the
   # build among them) and the macos job passed, or when the tier is none and
   # no Mac job ran.
+  # A draft's smoke-only run reports under another name: no ios-summary yet.
   summary:
-    name: ios-summary
+    name: ${{ needs.plan.outputs.draft == 'true' && 'ios-summary (draft, smoke only)' || 'ios-summary' }}
     needs: [plan, tests, macos]
     if: always()
     runs-on: ubuntu-latest
@@ -667,3 +722,15 @@ jobs:
             echo "::error::tier $TIER wants the macos job $want, got $MACOS"
             exit 1
           fi
+
+      # For the next push's tier (the plan job).
+      - name: Remember main's green commit
+        if: github.event_name == 'push'
+        run: echo "$GITHUB_SHA" > ios-green-sha
+
+      - name: Save main's green commit
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v6
+        with:
+          path: ios-green-sha
+          key: ios-green-main-${{ github.sha }}

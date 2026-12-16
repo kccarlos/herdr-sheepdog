@@ -117,30 +117,34 @@ image, Xcode 27.1 picked with `xcode-select`). A Linux `plan` job reads the
 paths a PR or push changes (`ios/scripts/ci-plan.sh tier`) and picks a tier:
 
 Route iOS-tier PRs through one integration branch at a time and run the full
-suite once: a full run uses seven Mac jobs, while the account limit is five.
+suite once: a full run uses nine Mac jobs (smoke, seven shards and `macos`),
+while the account limit is five. Open a PR as a draft (`gh pr create --draft`):
+a draft runs at most smoke, and marking it ready (`gh pr ready`, after its
+reviews and the local check) runs its full tier once.
 Keep Go-only PRs separate so they do not queue behind that integration run.
 
 | Change | Mac jobs |
 |---|---|
-| A PR that changes `ios/` (Markdown and `ios/docs/` aside), `ios.yml` or `scripts/testreport.py`; a manual run | smoke and five shards, the full suite |
+| A PR that changes `ios/` (Markdown and `ios/docs/` aside), `ios.yml` or `scripts/testreport.py`; a manual run | smoke and seven shards, the full suite |
+| The same PR while it is a draft, unless it has the `ios-full` label | smoke |
 | A PR that changes only the daemon's API: `cmd/`, `internal/web/`, `internal/voice/wsproto/`, `internal/termproto/`, `testdata/protocol/`, `go.mod`, `go.sum` | smoke |
-| A push to `main` that changes any of the above | smoke |
+| A push to `main`, when any of the above changed since main's last green run | smoke |
 | Anything else (docs, other Go code, the web UI) | none |
 
 Smoke is the unit tests (`SheepdogKitTests`, which include the protocol
 goldens) and the fixture-daemon UI tests closest to the API (pairing,
 history, settings, reconnect, questions), about ten minutes of tests; the
 shards split the other UI test classes, balanced by their CI durations:
-one runs the iPad classes on an iPad, four split the rest on an iPhone
-(`shard-5` holds the two classes that run at the largest text, which are
-slow on a cloud Mac).
+`shard-1` and `shard-6` run the iPad classes on an iPad, the others split
+the rest on an iPhone (`shard-5` holds the two classes that run at the
+largest text, which are slow on a cloud Mac).
 `ios/scripts/ci-shards.txt` lists which job runs which tests, and the
 `plan` job fails if a UI test class is in no job or a job mixes iPad and
 iPhone tests (`ci-plan.sh check`, tested by `ci-plan_test.sh`), so a new
 class cannot be skipped silently.
 
-Every iOS Mac job is a test job (one Mac, one simulator), six with the
-shards (plus the `macos` job below, seven Mac jobs in all): GitHub runs five macOS jobs of an account at once, so the sixth
+Every iOS Mac job is a test job (one Mac, one simulator), eight with the
+shards (plus the `macos` job below, nine Mac jobs in all): GitHub runs five macOS jobs of an account at once, so the sixth
 waits for a slot, and a separate build job beside the test jobs could
 wait for a slot while they wait for it. One
 of them, the first to get a Mac (each job that finds no build yet
@@ -156,7 +160,9 @@ others boot their simulator meanwhile (two to eight minutes, the biggest
 fixed cost of a test job), wait for the boot to finish, then wait for the
 artifact (polled through the job's Actions runtime token, as
 `actions/download-artifact` itself does; the building job uploads a
-marker when its build fails, so they stop at once), download it and run
+marker when its build fails, so they stop at once; when no build has come
+10 minutes after its boot, the job with the second-oldest claim builds it
+itself and the others wait up to 15 minutes more), download it and run
 `xcodebuild test-without-building -xctestrun` for their tests; they need
 no checkout, Go or XcodeGen. A booting simulator slows everything else
 on the Mac badly (a download or the daemon's first launch takes minutes
@@ -235,11 +241,19 @@ reports only for now; nothing fails on them yet. A runner without python3
 (the Cloud Run image) runs plain `go test` and skips the Go report and the
 wait check.
 
+A newer run of a PR or of `main` cancels the older one. On `main` the plan
+job diffs against the newest commit whose run passed (`ios-summary` saves it
+as a cache entry, `ios-green-main-<sha>`; none found means smoke), so a docs
+push that cancels an app push still runs smoke for the app change
+(`ci-plan.sh plan`, tested by `ci-plan_test.sh`).
+
 `ios.yml` starts on every PR (no `paths:` filter), so its `ios-summary`
 job always reports: it passes when the tier's Mac jobs passed, or when the
 tier is none and none ran, and fails otherwise. It is the one iOS check to
 require in the branch protection of `main`; the per-job `tests (…)` checks
-come and go with the tier and must not be required.
+come and go with the tier and must not be required. A draft's smoke-only run
+reports as `ios-summary (draft, smoke only)` instead, so the PR has no green
+`ios-summary` until the full run after it is marked ready.
 
 The iPhone app lives in [`ios/`](../../ios/README.md); Xcode Cloud only
 archives its TestFlight builds ([ios/docs/dev/xcode-cloud.md](../../ios/docs/dev/xcode-cloud.md)). A `changes`
