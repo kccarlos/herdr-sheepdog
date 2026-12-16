@@ -50,7 +50,10 @@ final class RenderChurnUITests: XCTestCase {
         // The Agents tab learns whether the computer offers the shell.
         showAgentsPane(app)
         let header = app.descendants(matching: .any).matching(identifier: "shell.header").firstMatch
-        chooseMenuItem(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.shell"], until: header)
+        let place = app.buttons["newShell.default"]
+        chooseMenuItem(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.shell"], until: place)
+        tapWhenTappable(place, "New shell's default space")
+        XCTAssertTrue(header.waitForExistence(timeout: 10))
         waitForChurn(app)
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "shell.menu"), item: app.buttons["shell.menu.copy"], probe: "shell")
     }

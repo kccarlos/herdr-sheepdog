@@ -259,7 +259,8 @@ Mac panel.
   spaces herdr has open (with the agents already in it), or a folder in
   `supervisor.project_roots`; a folder that already has a space adds the
   agent there, and only one with none opens a new space (a new worktree
-  always does). **Which agent:** the
+  always does). **Choose another folder…** opens the folder picker (below).
+  **Which agent:** the
   coding agents installed on your computer (Claude Code, Codex, agy and
   the others herdr knows), **New worktree** (off; it gives the agent its
   own branch and folder, and is hidden when the folder is not a git
@@ -268,10 +269,25 @@ Mac panel.
   why (not installed, not a git repository, the branch is checked out
   elsewhere, it took too long) and, when a pane was left open, offers
   **Open the pane**.
+- **The folder picker** (New agent, New space and New shell, "Choose
+  another folder…") starts at the project roots of your computer
+  (`supervisor.project_roots`) and lists the folders inside, one level at a
+  time, marked **repo** (a git checkout) or **space**; hidden folders are
+  left out and Up never goes above a root. New agent and New space need a
+  folder inside a root; a shell may open in a root itself. Paste or type a
+  path to open that folder first: a path outside your project folders gets
+  "That path is outside your project folders", whether it exists or not.
+  **New folder here** (at a root or inside one) makes an empty folder: a
+  name without / or \, not starting with a dot. If macOS has not let
+  sheepdog read a folder, the picker says so with **Retry**. With a
+  sheepdog older than the picker, New agent's Choose another folder… asks
+  you to type the full path instead, and Spaces and New shell do not offer
+  it.
 - **Spaces.** ⋯ ▸ **Spaces** lists herdr's spaces on your computer (a
   folder with its agents and shells), each with its branch and how its
   agents are doing. Swipe one to **Rename** or **Close** it, or tap **+**
-  to open a space in a project folder that has none. Close asks first,
+  to open a space in a project folder that has none, or **+ ▸ Choose
+  another folder…** to pick one in the folder picker. Close asks first,
   names what will stop, and waits until no agent there is working or
   waiting on you. A space's page has **Files** (the read-only file browser
   for that folder) and **Changes** (its git diff), and lists its agents (tap
@@ -353,8 +369,12 @@ Mac panel.
     no such item, and neither does an agent in its own iPad window.
   - **⋯ ▸ Open shell here** opens a plain shell in the agent's folder,
     titled "Shell · folder". It has the same terminal and keys, no prompt
-    field, and starts in typing mode. **+ ▸ New shell** opens one
-    in your first project folder. Each folder has one shell, which the app
+    field, and starts in typing mode. **+ ▸ New shell** first asks where:
+    your spaces, with the one you were last in first (marked Default), or
+    **Choose another folder…** (the folder picker, where a project root
+    itself is allowed). One tap opens the shell. It opens on the computer
+    the voice is on. With a sheepdog too old for spaces it opens in your
+    first project folder at once. Each folder has one shell, which the app
     reuses. On your computer it opens beside the work in that folder:
     [herdr-tui](https://github.com/herdrdev/herdr) puts it in its "phone
     shell" workspace, while herdr-core adds
