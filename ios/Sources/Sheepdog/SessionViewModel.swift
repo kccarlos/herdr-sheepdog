@@ -2021,6 +2021,20 @@ final class SessionViewModel: ObservableObject {
         Task { _ = await sendTyped(question) }
     }
 
+    #if DEBUG
+    private var demoCardStarted = false
+    /// `-sheepdogDemoCardOn`: `screen` ("agents" or "window") appeared;
+    /// the demo's card comes `-sheepdogDemoCardAfter` seconds later.
+    func demoScreenAppeared(_ screen: String) {
+        guard demo != nil, DebugLaunch.demoCard, DebugLaunch.demoCardOn == screen, !demoCardStarted else { return }
+        demoCardStarted = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(DebugLaunch.demoCardDelay))
+            self?.askDemo("Show me the agents")
+        }
+    }
+    #endif
+
     /// The demo without its on-device voice (`-sheepdogDemoSilent`, UI
     /// tests only).
     private var demoSilent: Bool {
@@ -2037,7 +2051,7 @@ final class SessionViewModel: ObservableObject {
             for card in cards { self?.receiveCard(card) }
         }
         #if DEBUG
-        if DebugLaunch.demoCard {
+        if DebugLaunch.demoCard, DebugLaunch.demoCardOn == nil {
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(DebugLaunch.demoCardDelay))
                 self?.askDemo("Show me the agents")

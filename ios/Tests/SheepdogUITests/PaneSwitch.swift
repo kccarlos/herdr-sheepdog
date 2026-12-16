@@ -150,7 +150,10 @@ extension XCTestCase {
         let terminal = until ?? app.descendants(matching: .any)["agentScreen.terminal"]
         let windows = app.buttons.matching(identifier: "flock.agent.\(alias).window")
         let capsule = app.scrollViews.matching(identifier: "voice.capsule").firstMatch
-        XCTAssertTrue(windows.firstMatch.waitForExistence(timeout: 15), "\(alias)'s window button", file: file, line: line)
+        // No wait for the button first: the Agents list is lazy, so a row
+        // below the fold is not in the tree until a swipe brings it near.
+        // At the largest text, once the demo's script has re-sorted the
+        // agents, claude-auth's row is there, and waiting for it failed.
         let deadline = Date().addingTimeInterval(90)
         var swipes = 0
         repeat {

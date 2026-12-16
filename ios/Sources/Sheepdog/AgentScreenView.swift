@@ -33,6 +33,9 @@ struct AgentScreenView: View {
             if let switchTo = pane?.onSwitch { switchTo(id) } else { paneID = id }
         }
         .id("\(remote ?? "")|\(current.paneID)")
+        #if DEBUG
+        .onAppear { model.demoScreenAppeared("window") }
+        #endif
     }
 }
 

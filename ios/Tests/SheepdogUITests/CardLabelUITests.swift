@@ -4,8 +4,10 @@ import XCTest
 /// window is in front shows a label at the top edge instead of a sheet. The
 /// terminal's composer keeps the keyboard (typing continues), and a tap on
 /// the label opens the card. Offline demo, no daemon; `-sheepdogDemoCard`
-/// with `-sheepdogDemoCardAfter` sends the card late enough to open the
-/// window first.
+/// with `-sheepdogDemoCardOn` sends the card a few seconds after the
+/// window (or the Agents pane) appears, however slow the launch: a card
+/// timed from launch came while the conversation was still in front on a
+/// slow Mac, opened as a sheet, and the test never reached the Agents pane.
 ///
 /// `TEST_RUNNER_SHEEPDOG_CARD_LABEL_SHOTS=<directory>` saves screenshots
 /// there as `card-label-<name>-<suffix>.png` (suffix from
@@ -27,7 +29,7 @@ final class CardLabelUITests: XCTestCase {
     func testALabelAppearsOverAnAgentWindowAndOpensTheCard() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent",
-                               "-sheepdogDemoCard", "-sheepdogDemoCardAfter", "50", "-sheepdogCardLabelSeconds", "120"]
+                               "-sheepdogDemoCard", "-sheepdogDemoCardOn", "window", "-sheepdogDemoCardAfter", "3", "-sheepdogCardLabelSeconds", "120"]
         app.launch()
         let tryDemo = app.buttons["settings.firstRun.tryDemo"]
         XCTAssertTrue(tryDemo.waitForExistence(timeout: 10))
@@ -67,7 +69,7 @@ final class CardLabelUITests: XCTestCase {
     func testTheLabelHidesByItself() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent",
-                               "-sheepdogDemoCard", "-sheepdogDemoCardAfter", "20", "-sheepdogCardLabelSeconds", "10"]
+                               "-sheepdogDemoCard", "-sheepdogDemoCardOn", "agents", "-sheepdogDemoCardAfter", "1", "-sheepdogCardLabelSeconds", "10"]
         app.launch()
         let tryDemo = app.buttons["settings.firstRun.tryDemo"]
         XCTAssertTrue(tryDemo.waitForExistence(timeout: 10))

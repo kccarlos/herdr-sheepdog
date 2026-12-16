@@ -104,6 +104,9 @@ struct FlockView: View {
         }
         .environment(\.flockInputs, inputs)
         .accessibilityIdentifier("flock.list")
+        #if DEBUG
+        .onAppear { model?.demoScreenAppeared("agents") }
+        #endif
     }
 }
 

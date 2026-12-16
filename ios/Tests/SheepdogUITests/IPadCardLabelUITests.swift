@@ -30,7 +30,7 @@ final class IPadCardLabelUITests: XCTestCase {
         executionTimeAllowance = 300
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo",
-                               "-sheepdogDemoCard", "-sheepdogDemoCardAfter", "60", "-sheepdogCardLabelSeconds", "120"]
+                               "-sheepdogDemoCard", "-sheepdogDemoCardOn", "window", "-sheepdogDemoCardAfter", "3", "-sheepdogCardLabelSeconds", "120"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 30))
         tapWhenTappable(app.descendants(matching: .any)["sidebar.agent.claude-auth"].firstMatch, "claude-auth in the sidebar")
