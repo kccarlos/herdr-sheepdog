@@ -120,7 +120,9 @@ final class DemoUITests: XCTestCase {
     /// the conversation hides: the demo's seeded reconnect that lost
     /// nothing is absent, shown with the switch on, and gone again with it
     /// off (docs/dev/design/conversation-timeline.md, section 6).
+    // slow: up to 262 s on a slow CI runner (census 2026-12-15), so a hang fails after 7 min, not the default 3
     func testShowTechnicalEventsRevealsAHiddenReconnect() throws {
+        executionTimeAllowance = 420
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
         app.launch()
@@ -174,7 +176,9 @@ final class DemoUITests: XCTestCase {
 
     /// Opening the demo asks for nothing: the microphone and speech
     /// recognition prompts wait for the first tap on the microphone.
+    // slow: up to 113 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testOpeningTheDemoShowsNoMicrophonePrompt() throws {
+        executionTimeAllowance = 240
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogOpenDemo"]
         // No earlier answer: a prompt would show if the demo asked.

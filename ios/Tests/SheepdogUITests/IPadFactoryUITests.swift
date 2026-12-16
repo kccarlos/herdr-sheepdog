@@ -58,7 +58,9 @@ final class IPadFactoryUITests: XCTestCase {
 
     private static let sampleAsk = #"{"id":"fask-del-1","pane_id":"factory:proj-1","kind":"answer_prompt","agent":"notes","question":"Delete the old notes table?","summary":"Delete the old notes table?","factory":{"project":"proj-1","task":"T10","kind":"delete"},"options":[{"index":1,"label":"Keep it","default":true,"recommended":true},{"index":2,"label":"Delete it"}]}"#
 
+    // slow: up to 253 s on a slow CI runner (census 2026-12-15), so a hang fails after 6 min, not the default 3
     func testSidebarListsFactoryProjectsOpensBoardWithGraphAndNavigatesToTask() throws {
+        executionTimeAllowance = 360
         let heads = #"""
         [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"},
          {"id":"proj-2","name":"photos","goal":"Faster thumbnails","state":"stopped","counts":{"done":2,"queued":4},"folder":"~/code/photos"},
@@ -160,7 +162,9 @@ final class IPadFactoryUITests: XCTestCase {
 
     /// A running project shows its terminal, whose keys the voice capsule must not cover, with its
     /// Board beside it. Turning the iPad keeps the words not sent.
+    // slow: up to 186 s on a slow CI runner (census 2026-12-15), so a hang fails after 5 min, not the default 3
     func testProjectShowsItsTerminalWithTheBoardBesideIt() throws {
+        executionTimeAllowance = 300
         let heads = #"[{"id":"proj-1","name":"notes","goal":"A notes page","state":"running","counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes","coordinator_pane":"coord-1"}]"#
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[\(Self.sampleAsk)]", factory: heads, pendingAction: Self.sampleAsk))
         stub.enableTerm = true
@@ -316,7 +320,9 @@ final class IPadFactoryUITests: XCTestCase {
         XCTAssertTrue(titleLabel.contains("3 factory projects"), titleLabel)
     }
 
+    // slow: up to 139 s on a slow CI runner (census 2026-12-15), so a hang fails after 4 min, not the default 3
     func testEmptyAndErrorStatesWithPlainFixTextAndVoiceOver() throws {
+        executionTimeAllowance = 240
         let heads = #"[{"id":"proj-empty","name":"scratch","goal":"Plan the app","state":"running","counts":{},"folder":"~/code/scratch","alert":{"kind":"agents_down","cause":"claude coordinator is signed out","fix":"sign in to claude at this Mac"}},{"id":"proj-err","name":"broken","goal":"Fix builds","state":"stopped","counts":{"done":1,"queued":1},"folder":"~/code/broken"}]"#
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads))
         stub.factoryGraphs["proj-empty"] = #"{"protocol":1,"project":"proj-empty","folder":"~/code/scratch","tasks":[]}"#
@@ -412,7 +418,9 @@ final class IPadFactoryUITests: XCTestCase {
     }
 
     /// Filter, fold, highlight and second tap (design sections 2 to 4) on the sample graph.
+    // slow: up to 112 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testGraphFilterFoldTapAndSecondTapOpen() throws {
+        executionTimeAllowance = 240
         let heads = #"""
         [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running",
           "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"}]
@@ -609,7 +617,9 @@ final class IPadFactoryUITests: XCTestCase {
         shot("fix-graph-ax5")
     }
 
+    // slow: up to 114 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testSecondaryComputerWithoutFactoryProjectsKeepsTwoColumnGridAndOnlineTotals() throws {
+        executionTimeAllowance = 240
         let workHeads = #"""
         [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running",
           "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"}]
@@ -787,7 +797,9 @@ final class IPadFactoryUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["This project is gone."].waitForExistence(timeout: 3))
     }
 
+    // slow: up to 113 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testSidebarAndAllAgentsAtLargestText() throws {
+        executionTimeAllowance = 240
         let workHeads = #"""
         [{"id":"proj-1","name":"customer-portal-migration","goal":"Migrate portal","state":"running",
           "counts":{"working":2,"owner_answer":1,"done":1},"folder":"~/code/customer-portal-migration"},

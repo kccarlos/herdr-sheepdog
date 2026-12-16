@@ -108,7 +108,9 @@ final class IPadPortraitKeyboardUITests: XCTestCase {
         shot("ipad-upright-after-sheet-keyboard")
     }
 
+    // slow: up to 137 s on a slow CI runner (census 2026-12-15), so a hang fails after 4 min, not the default 3
     func testClosingTypingBoxRepeatedlyInPortrait() throws {
+        executionTimeAllowance = 240
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoPaused", "-sheepdogOpenDemo"]
         app.launch()

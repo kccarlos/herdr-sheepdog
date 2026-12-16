@@ -51,7 +51,9 @@ final class FilesDemoUITests: XCTestCase {
 
     // MARK: Folders and documents
 
+    // slow: up to 235 s on a slow CI runner (census 2026-12-15), so a hang fails after 6 min, not the default 3
     func testBrowseAFolderAndReadAMarkdownFile() throws {
+        executionTimeAllowance = 360
         let app = openBrowser()
         XCTAssertTrue(app.buttons["browser.tab.files"].exists, "Files | Changes")
         XCTAssertTrue(app.buttons["files.row.docs"].waitForExistence(timeout: 10))
@@ -307,7 +309,9 @@ final class FilesDemoUITests: XCTestCase {
 
     // MARK: At the largest text
 
+    // slow: up to 136 s on a slow CI runner (census 2026-12-15), so a hang fails after 4 min, not the default 3
     func testAtTheLargestTextTheSwitchIsReadableWithItsCount() throws {
+        executionTimeAllowance = 240
         let app = openBrowser(largest: true)
         let tab = any(app, "browser.tab")
         XCTAssertTrue(tab.waitForExistence(timeout: 10))

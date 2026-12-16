@@ -97,7 +97,9 @@ final class FactorySettingsWordsUITests: XCTestCase {
     }
 
     /// The same on More settings, down in the Engine fold: focus, the read-back and the saved value all reach the pushed page.
+    // slow: up to 205 s on a slow CI runner (census 2026-12-15), so a hang fails after 5 min, not the default 3
     func testChangeOnMoreSettingsInTheEngineFold() throws {
+        executionTimeAllowance = 300
         let stub = try stubWithWords()
         defer { stub.stop() }
         let question = "This project: Time to start 3 minutes (now 2 minutes). Save?"

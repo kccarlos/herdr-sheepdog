@@ -29,7 +29,9 @@ final class IPadRenderChurnUITests: XCTestCase {
         app.descendants(matching: .any)[id].firstMatch
     }
 
+    // slow: up to 286 s on a slow CI runner (census 2026-12-15), so a hang fails after 7 min, not the default 3
     func testSidebarAndPaneMenusStayOpenWhileTheSessionRerenders() throws {
+        executionTimeAllowance = 420
         let app = launchDemo()
         XCTAssertTrue(element(app, "sidebar.conversation").waitForExistence(timeout: 10))
         // First: closing a menu taps the sidebar in landscape, which may open an agent, and a terminal has no capsule.

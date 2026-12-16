@@ -233,10 +233,15 @@ final class UIAndLifecycleAuditTests: XCTestCase {
     func testLiveActivityRefreshSerializesBehindInFlightSyncUpdate() async throws {
         let driver = VoiceLiveActivity()
         var events: [String] = []
+        // The sync update stays in flight until the test opens the gate, so
+        // the order does not depend on how fast the main actor runs.
+        let (started, startedSignal) = AsyncStream<Void>.makeStream()
+        let (gate, openGate) = AsyncStream<Void>.makeStream()
 
         driver.enqueueSyncUpdate {
             events.append("sync-start")
-            try? await Task.sleep(nanoseconds: 120_000_000)
+            startedSignal.yield()
+            for await _ in gate { break }
             events.append("sync-end")
         }
         driver.enqueueRefreshUpdate {
@@ -247,7 +252,10 @@ final class UIAndLifecycleAuditTests: XCTestCase {
             events.append("next-sync")
         }
 
-        try await Task.sleep(nanoseconds: 250_000_000)
+        for await _ in started { break }
+        XCTAssertEqual(events, ["sync-start"], "nothing runs while the sync update is in flight")
+        openGate.yield()
+        await driver.updating?.value
         XCTAssertEqual(events, ["sync-start", "sync-end", "refresh-start", "refresh-end", "next-sync"])
     }
 
