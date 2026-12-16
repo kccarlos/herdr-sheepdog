@@ -79,6 +79,7 @@ shard-4  SheepdogUITests/ReviewScreenshotsUITests
 shard-4  SheepdogUITests/LaunchRecordingUITests
 shard-4  SheepdogUITests/HeroRecordingUITests
 shard-4  SheepdogUITests/ReadmeRecordingUITests
+shard-4  SheepdogUITests/SpaceLinkUITests
 
 # The two classes that run at the largest text: slow on the cloud Mac, so
 # they have a job of their own (shards 2 and 4 hit the 50-minute limit).

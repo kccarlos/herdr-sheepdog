@@ -61,6 +61,21 @@ final class IPadUITests: XCTestCase {
     /// by space; the Conversation in the detail with the capsule floating at
     /// its foot, clear of the sidebar. A sidebar row opens the agent's
     /// window in the detail.
+    /// A space heading under the voice computer opens Spaces pushed to that
+    /// space (D), its row a 44 pt target; Back goes to the list. Catches the
+    /// heading staying a plain header or opening the list unpushed.
+    func testSidebarSpaceHeadingOpensThatSpace() throws {
+        let app = launchDemo()
+        let heading = app.buttons["sidebar.space.shop"].firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 15), "the heading is a button")
+        XCTAssertGreaterThanOrEqual(heading.frame.height, 44)
+        tapWhenTappable(heading, "the space heading")
+        XCTAssertTrue(app.buttons["space.agent.claude-auth"].waitForExistence(timeout: 15), "the space's page")
+        XCTAssertFalse(app.buttons["spaces.row.shop"].exists, "pushed past the list")
+        tapWhenTappable(app.navigationBars.buttons.element(boundBy: 0), "Back")
+        XCTAssertTrue(app.buttons["spaces.row.shop"].waitForExistence(timeout: 10), "Back goes to the Spaces list")
+    }
+
     func testSidebarAndDetail() throws {
         let app = launchDemo()
         XCTAssertTrue(element(app, "sidebar.conversation").waitForExistence(timeout: 10))
