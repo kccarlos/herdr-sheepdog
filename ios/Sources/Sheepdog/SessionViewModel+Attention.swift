@@ -98,8 +98,14 @@ extension SessionViewModel {
 }
 
 extension SessionViewModel {
-    /// A computer's name for the copy: another one's, else the current one's.
+    /// A computer's name for the copy: another one's, else "this computer".
     func computerName(_ computer: String?) -> String {
-        computer.flatMap { session($0)?.name } ?? currentComputerName
+        computer.flatMap { session($0)?.name } ?? "this computer"
+    }
+
+    /// The computer's daemon keeps pin and unread: one of its agents says
+    /// so (a new pane can briefly come without its marks).
+    func keepsAttention(on computer: String?) -> Bool {
+        (computer.flatMap { session($0)?.agents } ?? agentsModel.agents).contains(where: \.hasAttention)
     }
 }

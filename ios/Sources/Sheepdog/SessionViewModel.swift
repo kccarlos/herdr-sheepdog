@@ -1466,8 +1466,12 @@ final class SessionViewModel: ObservableObject {
     func filesAvailable(on computer: String?) async -> Bool {
         guard let id = computer, id != currentComputerID else { return filesAvailable }
         guard let other = session(id) else { return false }
-        if other.hello == nil, let hello = try? await other.request(as: DaemonClient.self, { try await $0.hello() }) {
-            other.hello = hello
+        if other.hello == nil {
+            let fetch = helloFetches[id] ?? Task { try? await other.request(as: DaemonClient.self) { try await $0.hello() } }
+            helloFetches[id] = fetch
+            let hello = await fetch.value
+            helloFetches[id] = nil  // a failure is asked again by the next card
+            if let hello { other.hello = hello }
         }
         return (other.hello?.features ?? other.features ?? []).contains(FileBrowser.feature)
     }
@@ -1512,6 +1516,8 @@ final class SessionViewModel: ObservableObject {
         return hub
     }()
     var remoteHubs: [String: TermHub] = [:]
+    /// Other computers' `/api/hello` in flight, so their cards ask once.
+    var helloFetches: [String: Task<Hello?, Never>] = [:]
 
     private func setShellOffered(_ offered: Bool?) {
         agentsModel.setShellOffered(offered)

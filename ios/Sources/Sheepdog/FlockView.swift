@@ -510,8 +510,9 @@ struct AgentCard: View {
         }
         // The card looks seen while it is open on a screen that is in front.
         .modifier(SeenWhileVisible(paneID: agent.paneID, computer: computer, visible: expanded && agent.hasAttention, attention: agent.attention))
-        .task(id: computer != nil && (showsDetails || waiting)) {
-            guard computer != nil, showsDetails || waiting else { return }
+        .task(id: computer) {
+            // Another computer's hello is asked once for all its cards.
+            guard computer != nil else { return }
             filesElsewhere = await model.filesAvailable(on: computer)
         }
         .accessibilityElement(children: .contain)
@@ -722,7 +723,7 @@ struct AgentCard: View {
                 VStack(alignment: .leading, spacing: 0) { actionButtons(fixed: false) }
             }
         }
-        if !agent.hasAttention {
+        if !agent.hasAttention && !model.keepsAttention(on: computer) {
             // An older daemon there: moving the voice would not help.
             Label("These actions need a newer sheepdog on \(model.computerName(computer)). Update it there.", systemImage: "info.circle")
                 .font(.footnote)
@@ -730,7 +731,7 @@ struct AgentCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("flock.agent.\(agent.alias).needsUpdate")
         } else if let attention = agent.attention, !attention.shared {
-            Text("Seen and pinned on \(computer == nil ? "this computer" : model.computerName(computer)) only")
+            Text("Seen and pinned on \(model.computerName(computer)) only")
                 .font(.caption)
                 .foregroundStyle(Theme.muted)
                 .accessibilityIdentifier("flock.agent.\(agent.alias).localOnly")
@@ -759,9 +760,18 @@ struct AgentCard: View {
         }
         .font(.subheadline.weight(.medium))
         .fixedSize(horizontal: fixed, vertical: !fixed)
-        .frame(minHeight: 44)
-        .buttonStyle(.plain)
+        .buttonStyle(RowLinkStyle())
         .foregroundStyle(Theme.primaryText)
+    }
+
+    /// A link in the row: the whole 44 pt line is the target, not the text.
+    private struct RowLinkStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+                .opacity(configuration.isPressed ? 0.5 : 1)
+        }
     }
 
     private var details: some View {

@@ -26,8 +26,8 @@ final class RemoteCardActionsUITests: XCTestCase {
     }
 
     /// Catches: a card on another computer offering no Pin (the old
-    /// `computer == nil` gate), its pin or seen mark going to the voice
-    /// computer, or the pin glyph waiting for that computer's next state.
+    /// `computer == nil` gate), or its pin or seen mark going to the voice
+    /// computer. (The pin showing at once is the unit test's.)
     func testPinAndSeenOnAnotherComputersCardGoToThatComputer() throws {
         let work = try StubDaemon(.computer(name: "Work Mac", agents: agents("work-docs", pinned: false), questions: "[]"))
         let home = try StubDaemon(.computer(name: "Home Mac", agents: agents("home-docs", pinned: false), questions: "[]"))

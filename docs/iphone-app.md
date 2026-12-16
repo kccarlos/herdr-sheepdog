@@ -253,7 +253,9 @@ Mac panel.
   to top** keeps an agent first in its section. An expanded card has one
   row: **Pin to top · Mark as unread · Files**; a waiting card has the same
   in its long-press menu. They work on every computer's agents: each goes
-  to that agent's own computer, and the voice stays where it is. Seen state
+  to that agent's own computer, and the voice stays where it is (on
+  another computer, expanding the card marks it seen; its window does not
+  yet). Seen state
   and pins are shared with Herdr on a core backend; on the original herdr
   they are kept on that computer only, and the card says so. A computer
   that predates this shows the same sections without unread state or pins,
