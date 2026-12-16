@@ -105,6 +105,9 @@ final class SceneUI {
     var columns: NavigationSplitViewVisibility = .all {
         didSet {
             #if DEBUG
+            // Open question (test-quality 2b): is the iPad portrait menu redrawn every frame on CI
+            // because the split view writes the same columns back each layout pass? The churn
+            // tests' failure message prints this count; remove once that is answered.
             RenderProbe.hit("ui.columns.set")
             #endif
         }

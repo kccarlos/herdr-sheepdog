@@ -59,6 +59,11 @@ struct TerminalComposer<Leading: View>: View {
             button
         }
         .animation(Theme.ease, value: focused.wrappedValue)
+        #if DEBUG
+        .onChange(of: text.isEmpty) { _, empty in
+            if !empty { NotificationCenter.default.post(name: .demoCardTrigger, object: "draft") }
+        }
+        #endif
     }
 
     @ViewBuilder private var button: some View {

@@ -34,8 +34,9 @@ final class SettingsMenuUITests: XCTestCase {
         tapWhenReady(app.navigationBars["Voice"].buttons.firstMatch, "Back")
         tapWhenReady(app.buttons["settings.voice"], "Voice again")
         XCTAssertNotEqual(app.switches["settings.keepListening"].value as? String, before)
-        app.switches["settings.keepListening"].switches.firstMatch.tap()
-        XCTAssertEqual(app.switches["settings.keepListening"].value as? String, before, "put back for the next run")
+        tapWhenReady(app.switches["settings.keepListening"].switches.firstMatch, "the switch again")
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", before ?? ""), object: app.switches["settings.keepListening"])
+        XCTAssertEqual(XCTWaiter().wait(for: [restored], timeout: 5), .completed, "put back for the next run")
         tapWhenReady(app.navigationBars["Voice"].buttons.firstMatch, "Back")
 
         // Health is under Diagnostics.

@@ -2023,10 +2023,13 @@ final class SessionViewModel: ObservableObject {
 
     #if DEBUG
     private var demoCardStarted = false
-    /// `-sheepdogDemoCardOn`: `screen` ("agents" or "window") appeared;
-    /// the demo's card comes `-sheepdogDemoCardAfter` seconds later.
+    private var demoCardObserver: NSObjectProtocol?
+    /// `-sheepdogDemoCardOn`: `screen` ("agents", or "draft" from the
+    /// composer) came; the demo's card comes `-sheepdogDemoCardAfter`
+    /// seconds later.
     func demoScreenAppeared(_ screen: String) {
         guard demo != nil, DebugLaunch.demoCard, DebugLaunch.demoCardOn == screen, !demoCardStarted else { return }
+        if let demoCardObserver { NotificationCenter.default.removeObserver(demoCardObserver) }
         demoCardStarted = true
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(DebugLaunch.demoCardDelay))
@@ -2055,6 +2058,13 @@ final class SessionViewModel: ObservableObject {
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(DebugLaunch.demoCardDelay))
                 self?.askDemo("Show me the agents")
+            }
+        }
+        if DebugLaunch.demoCard, DebugLaunch.demoCardOn == "draft" {
+            // The composer has no model: it posts when it first holds text.
+            demoCardObserver = NotificationCenter.default.addObserver(forName: .demoCardTrigger, object: nil, queue: .main) { [weak self] note in
+                guard let screen = note.object as? String else { return }
+                MainActor.assumeIsolated { self?.demoScreenAppeared(screen) }
             }
         }
         #endif
@@ -2710,3 +2720,10 @@ extension SessionViewModel.Banner {
         }
     }
 }
+
+#if DEBUG
+extension Notification.Name {
+    /// `-sheepdogDemoCardOn draft`: an agent window's composer first holds text.
+    static let demoCardTrigger = Notification.Name("sheepdog.demoCardTrigger")
+}
+#endif

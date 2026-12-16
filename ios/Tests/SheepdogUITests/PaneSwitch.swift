@@ -156,8 +156,10 @@ extension XCTestCase {
         // agents, claude-auth's row is there, and waiting for it failed.
         let deadline = Date().addingTimeInterval(90)
         var swipes = 0
+        var seen = false
         repeat {
             if terminal.exists { return }
+            seen = seen || windows.count > 0
             let capsuleTop = capsule.exists ? (try? capsule.snapshot().frame.minY) : nil
             var tapped = false
             for i in (0 ..< windows.count).reversed() {
@@ -180,7 +182,7 @@ extension XCTestCase {
                 swipes = 0
             }
         } while Date() < deadline
-        XCTAssertTrue(terminal.exists, "\(alias)'s window never reached its expected state", file: file, line: line)
+        XCTAssertTrue(terminal.exists, seen ? "\(alias)'s window never reached its expected state" : "\(alias)'s window button never showed in the Agents list", file: file, line: line)
     }
 
     /// Types into a text field once it has the keyboard focus, tapping it
