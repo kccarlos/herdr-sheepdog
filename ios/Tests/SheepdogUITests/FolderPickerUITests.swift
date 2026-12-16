@@ -33,6 +33,10 @@ final class FolderPickerUITests: XCTestCase {
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
+        // SHEEPDOG_LOOK (TEST_RUNNER_SHEEPDOG_LOOK=1 on a device): dark at AX5, by launch argument, not the device's settings.
+        if ProcessInfo.processInfo.environment["SHEEPDOG_LOOK"] != nil {
+            app.launchArguments += ["-sheepdogDark", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
         // On an iPad (screenshots only; CI runs this class on an iPhone) the + menu is in the sidebar.
         if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
         app.launch()
@@ -90,14 +94,14 @@ final class FolderPickerUITests: XCTestCase {
         waitForLabel(app.staticTexts["folders.current"], "~/code/notes")
         XCTAssertFalse(error.exists)
 
-        tapWhenTappable(app.buttons["folders.new"], "New folder here")
+        tapWhenTappable(scrollToVisible(app, app.buttons["folders.new"]), "New folder here")
         let name = app.textFields["folders.newName"]
         typeWhenFocused(name, ".hidden")
         XCTAssertTrue(app.staticTexts["folders.newError"].waitForExistence(timeout: 5), "the name rule, before the daemon")
         XCTAssertFalse(app.buttons["folders.create"].isEnabled)
         // Return would create it: delete and type instead, then tap Create.
         typeWhenFocused(name, String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7) + "new-app")
-        tapWhenTappable(app.buttons["folders.create"], "Create")
+        tapWhenTappable(scrollToVisible(app, app.buttons["folders.create"]), "Create")
         waitForLabel(app.staticTexts["folders.current"], "~/code/notes/new-app")
         let use = app.buttons["folders.use"]
         waitForLabel(use, "Use new-app")

@@ -81,6 +81,8 @@ enum DebugLaunch {
     /// still moving in and was lost. The recordings and screenshots keep
     /// the motion.
     static var noAnimations: Bool { arguments.contains("-sheepdogNoAnimations") }
+    /// `-sheepdogDark`: dark mode for screenshots on a real device, whose setting stays as it is.
+    static var dark: Bool { arguments.contains("-sheepdogDark") }
 
     /// `-sheepdogNoNetwork`: the phone has no network (a fixed path instead
     /// of `NWPathMonitor`), for the "No network" screens and their test.
