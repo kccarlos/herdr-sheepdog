@@ -59,7 +59,7 @@ final class VoiceEngine {
     private(set) var talkMode: TalkMode = .openMic
     /// Hold-to-talk: the orb is being held.
     private(set) var holding = false
-    @ObservationIgnored private var talkLimit: Task<Void, Never>?
+    @ObservationIgnored private(set) var talkLimit: Task<Void, Never>?
     /// The microphone delivers only digital zero while unmuted.
     private(set) var noMicSignal = false
     /// Where the sound goes while audio runs: the voice bar's route glyph.

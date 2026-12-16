@@ -216,10 +216,10 @@ final class VoiceEngineTests: XCTestCase {
         connect(engine)
         engine.toggleTalk()
         XCTAssertTrue(engine.holding)
-        let deadline = Date().addingTimeInterval(3)
-        while engine.holding, Date() < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        // The limit's own task, not a wall-clock deadline: a slow main actor
+        // delays the release but cannot make the test miss it.
+        let limit = try XCTUnwrap(engine.talkLimit)
+        await limit.value
         XCTAssertFalse(engine.holding, "a forgotten tap does not leave the mic open")
     }
 

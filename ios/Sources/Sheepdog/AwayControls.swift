@@ -63,8 +63,8 @@ final class VoiceLiveActivity {
     private var tokenTask: Task<Void, Never>?
     private var content: Content?
     private var refreshTask: Task<Void, Never>?
-    /// The last update sent; the next waits for it.
-    private var updating: Task<Void, Never>?
+    /// The last update sent; the next waits for it (tests await it).
+    private(set) var updating: Task<Void, Never>?
     private var watchTask: Task<Void, Never>?
     /// The user swiped the banner away during this session: leave it
     /// gone until the next one.

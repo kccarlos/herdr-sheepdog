@@ -216,17 +216,27 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         XCTAssertEqual(shown("box"), 1)
     }
 
+    /// Whether `done` holds within 5 s: a push, pop or cover that has
+    /// finished, seen by the stand-in's own appear and disappear.
+    private func until(_ done: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(5)
+        while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        return done()
+    }
+
     func testScreenSignInFollowsAFirstSaveAndForgetWhenThePageComesBack() {
         let model = model([("mac", "Studio Mac", .mac)], current: "mac")
         let store = FakeScreenCredentialStore()
         let nav = ScreenRowsPath()
         show(ScreenRowsHost(nav: nav, store: store).environmentObject(model))
         XCTAssertEqual(rows(), 1, "Show screen only")
-        nav.path = [.about]; settle()
+        nav.path = [.about]
+        XCTAssertTrue(until { !nav.listShown }, "the page is pushed over the list")
         store.saved["mac"] = ScreenCredential(account: "studio", password: "not-a-real-password")
         nav.path = []
         XCTAssertEqual(rows(reaching: 2), 2, "a first save shows Screen sign-in on the way back")
-        nav.path = [.about]; settle()
+        nav.path = [.about]
+        XCTAssertTrue(until { !nav.listShown }, "the page is pushed over the list again")
         store.forget(computerID: "mac")
         nav.path = []
         XCTAssertEqual(rows(reaching: 1), 1, "Forget removes it on the way back")
@@ -238,7 +248,8 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         let nav = ScreenRowsPath()
         show(ScreenRowsHost(nav: nav, store: store).environmentObject(model))
         XCTAssertEqual(rows(), 1)
-        nav.cover = true; settle()
+        nav.cover = true
+        XCTAssertTrue(until { nav.coverShown }, "the cover is up")
         store.saved["mac"] = ScreenCredential(account: "studio", password: "not-a-real-password")
         nav.cover = false
         XCTAssertEqual(rows(reaching: 2), 2, "the save after the Mac took the password shows Screen sign-in")
@@ -277,6 +288,10 @@ final class ScreenEntrySnapshotTests: XCTestCase {
     /// takes it; closing it changes the rows' refresh, as in SettingsView.
     @Published var cover = false
     @Published var closed = 0
+    /// Set by the list's and the cover's own appear and disappear, so a test
+    /// waits for a finished push or cover instead of a fixed time.
+    var listShown = false
+    var coverShown = false
 }
 
 private struct ScreenRowsHost: View {
@@ -286,9 +301,13 @@ private struct ScreenRowsHost: View {
     var body: some View {
         NavigationStack(path: $nav.path) {
             List { ScreenRows(id: "mac", refresh: nav.closed, store: store) }
+                .onAppear { nav.listShown = true }
+                .onDisappear { nav.listShown = false }
                 .navigationDestination(for: SettingsPage.self) { _ in Text("Another page") }
         }
-        .fullScreenCover(isPresented: $nav.cover, onDismiss: { nav.closed += 1 }) { Text("The Mac's screen") }
+        .fullScreenCover(isPresented: $nav.cover, onDismiss: { nav.closed += 1 }) {
+            Text("The Mac's screen").onAppear { nav.coverShown = true }
+        }
     }
 }
 #endif
