@@ -198,8 +198,8 @@ func (w *Watcher) Inject(ev StatusEvent) {
 }
 
 // Run drives the watcher until ctx is cancelled, then closes Transitions().
-// The initial snapshot failure is returned; later failures are logged and
-// retried on the next tick.
+// The initial snapshot failure is returned unless ctx was cancelled
+// meanwhile; later failures are logged and retried on the next tick.
 func (w *Watcher) Run(ctx context.Context) error {
 	defer close(w.done)
 	defer close(w.out)
@@ -218,6 +218,11 @@ func (w *Watcher) Run(ctx context.Context) error {
 		}
 	}
 	if err := w.refreshSnapshot(ctx); err != nil {
+		if ctx.Err() != nil {
+			// Stopped while the first snapshot was in flight: a stop,
+			// not a failure (the dial or read fails as cancelled).
+			return nil
+		}
 		return err
 	}
 	w.alive()

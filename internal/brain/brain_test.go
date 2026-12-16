@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1173,7 +1174,10 @@ func TestReflexModel(t *testing.T) {
 		t.Errorf("unresolvable propose = %+v, %v", rep, err)
 	}
 	h.brain.Quiesce()
-	if got := joinKinds(h.kinds()); !strings.Contains(got, "request brain_tool_call brain_tool_result reply request brain_tool_call brain_tool_result reply") {
+	// The after-turn compaction runs off the turn lock (afterTurn), so its
+	// summary can land inside the next turn: leave it out of the order.
+	turns := slices.DeleteFunc(h.kinds(), func(k string) bool { return k == string(KindCompaction) })
+	if got := joinKinds(turns); !strings.Contains(got, "request brain_tool_call brain_tool_result reply request brain_tool_call brain_tool_result reply") {
 		t.Errorf("transcript = %s", got)
 	}
 	names := map[string]bool{}

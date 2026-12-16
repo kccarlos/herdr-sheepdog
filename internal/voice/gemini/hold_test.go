@@ -125,15 +125,14 @@ func TestEveryWaitingPushIsLoggedHeld(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	time.Sleep(100 * time.Millisecond)
-	if held := h.log.payloads("voice.push_held"); len(held) != 2 {
+	if held := h.logged("voice.push_held", 2); len(held) != 2 {
 		t.Fatalf("voice.push_held = %v, want both lines", held)
 	}
 	h.s.ClientAttached(true)
 	c.waitSent(t, "first line", isContent("line push-tmd8t7-104"))
 	c.serve(turnCompleteMsg())
 	c.waitSent(t, "second line", isContent("line push-tmd8v4-107"))
-	if rel := h.log.payloads("voice.push_released"); len(rel) != 2 {
+	if rel := h.logged("voice.push_released", 2); len(rel) != 2 {
 		t.Errorf("voice.push_released = %v, want both lines", rel)
 	}
 }

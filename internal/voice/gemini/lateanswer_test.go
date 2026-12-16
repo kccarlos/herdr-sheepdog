@@ -49,7 +49,7 @@ func TestLateAnswerOnDeadConnectionIsPushed(t *testing.T) {
 	if c2.count("tool") != 0 || c1.count("tool") != 0 {
 		t.Errorf("a function response was sent: c1 %s c2 %s", describe(c1.sentMsgs()), describe(c2.sentMsgs()))
 	}
-	p := h.log.payloads("voice.tool_result_pushed")
+	p := h.logged("voice.tool_result_pushed", 1)
 	if len(p) != 1 || p[0]["reason"] != "send_error" {
 		t.Errorf("voice.tool_result_pushed = %v", p)
 	}

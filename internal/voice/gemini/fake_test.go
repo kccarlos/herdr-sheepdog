@@ -342,9 +342,17 @@ func (h *harness) waitEvent(what string, pred func(voice.Event) bool) voice.Even
 // must wait for the log line too.
 func (h *harness) pushesLogged(n int) []map[string]any {
 	h.t.Helper()
+	return h.logged("voice.push", n)
+}
+
+// logged returns the payloads of typ once there are at least n of them
+// (or after 3 s): like voice.push, voice.push_released and
+// voice.tool_result_pushed are logged after the send a test waits for.
+func (h *harness) logged(typ string, n int) []map[string]any {
+	h.t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		p := h.log.payloads("voice.push")
+		p := h.log.payloads(typ)
 		if len(p) >= n || time.Now().After(deadline) {
 			return p
 		}
