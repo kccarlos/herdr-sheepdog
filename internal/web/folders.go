@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"unicode"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/fsaccess"
@@ -18,16 +19,20 @@ import (
 // and folders.create): browse the project roots one level at a time, check
 // a pasted path, and make a new folder inside a root. The rail is in code:
 // a path must sit under a root as text before the disk is touched (no
-// existence oracle, no macOS prompt for a path outside), then its real path
-// must stay inside a real root (inRoots, as for the shell). Agent folders
-// never widen it. Refusals are logged as web.folders_refused with the
-// reason only, never a path.
+// existence oracle, no macOS prompt for a path outside), then it is opened
+// relative to that real root through os.Root, which refuses any link or
+// .. that leaves it without following it. Agent folders never widen it.
+// Refusals are logged as web.folders_refused with the reason only.
 
 // Caps on one listing (vars so tests can lower them).
 var (
 	folderListCap = 500
 	folderScanCap = 5000
 )
+
+// folderProbe is the macOS access probe (a var so tests can stand in for
+// a prompt that never answers).
+var folderProbe = fsaccess.Probe
 
 // folderCreateGap runs between the check and the mkdir; tests swap the
 // parent there to prove the mkdir itself cannot leave the root.
@@ -42,12 +47,14 @@ type folderError struct {
 }
 
 var (
-	errBadPath  = &folderError{http.StatusBadRequest, "bad_path", "paste a full path starting with / or ~/"}
-	errBadName  = &folderError{http.StatusBadRequest, "bad_name", "a folder name has no / or \\, no control characters, does not start with a dot and is at most 255 bytes"}
-	errOutside  = &folderError{http.StatusForbidden, "outside_projects", "that folder is outside the project folders"}
-	errNoFolder = &folderError{http.StatusNotFound, "not_a_folder", "no folder at that path"}
-	errExists   = &folderError{http.StatusConflict, "exists", "a folder or file with that name is already there"}
-	errAccess   = &folderError{http.StatusForbidden, "needs_access", "this computer has not let sheepdog read that folder yet"}
+	errBadPath   = &folderError{http.StatusBadRequest, "bad_path", "paste a full path starting with / or ~/"}
+	errBadBody   = &folderError{http.StatusBadRequest, "bad_body", "the request is not the expected JSON"}
+	errBadName   = &folderError{http.StatusBadRequest, "bad_name", "a folder name has no / or \\, no control characters, does not start with a dot and is at most 255 bytes"}
+	errOutside   = &folderError{http.StatusForbidden, "outside_projects", "that folder is outside the project folders"}
+	errNoFolder  = &folderError{http.StatusNotFound, "not_a_folder", "no folder at that path"}
+	errExists    = &folderError{http.StatusConflict, "exists", "a folder or file with that name is already there"}
+	errAccess    = &folderError{http.StatusForbidden, "needs_access", "this computer has not let sheepdog use that folder yet"}
+	errNotFolder = errors.New("not a folder")
 )
 
 func (e *folderError) Error() string { return e.text }
@@ -59,15 +66,11 @@ type folderEntry struct {
 	Git  string `json:"git,omitempty"`
 }
 
-// inRoots returns the real root that real (already a real path) lies in,
-// the root itself included, or "".
-func inRoots(real string, roots []string) string {
-	for _, r := range roots {
-		if rr := realDir(r); rr != "" && inside(real, rr) {
-			return rr
-		}
-	}
-	return ""
+// openedFolder is a folder that passed the rail.
+type openedFolder struct {
+	f          *os.File // opened through os.Root; nil when blocked
+	real, root string   // real path; the outermost real root holding it
+	blocked    *fsaccess.Blocked
 }
 
 // displayPath writes home (as set, or resolved) as ~.
@@ -77,52 +80,103 @@ func displayPath(p string) string {
 		return p
 	}
 	for _, h := range []string{home, realDir(home)} {
-		if h != "" && inside(p, h) {
+		if h != "" && h != "/" && inside(p, h) {
 			return "~" + strings.TrimPrefix(p, h)
 		}
 	}
 	return p
 }
 
-// resolveFolder runs the rail on a path from the phone: its real path and
-// real root, needs_access when the system will not let it be read, or the
-// refusal.
-func (s *Server) resolveFolder(want string) (real, root string, blocked *fsaccess.Blocked, err error) {
+// openFolder runs the rail on a path from the phone. Order matters: the
+// text gate, then the access probe of the matched root (or the protected
+// folder the path is in, never the path itself), then the open relative to
+// the real root, and only then symlinks resolved for the answer.
+func (s *Server) openFolder(want string, roots []string) (*openedFolder, error) {
 	want = strings.TrimSpace(want)
 	if want == "" || len(want) > folderPathMax || strings.ContainsRune(want, 0) {
-		return "", "", nil, errBadPath
+		return nil, errBadPath
 	}
 	if want == "~" || strings.HasPrefix(want, "~/") {
 		want = expandHome(want)
 	}
 	if !filepath.IsAbs(want) {
-		return "", "", nil, errBadPath
+		return nil, errBadPath
 	}
 	want = filepath.Clean(want)
-	// The text gate: no disk access outside the roots.
-	if !slices.ContainsFunc(s.deps.ProjectRoots, func(r string) bool {
-		rr := realDir(r)
-		return inside(want, filepath.Clean(expandHome(r))) || (rr != "" && inside(want, rr))
-	}) {
-		return "", "", nil, errOutside
+	matched, base, rel := false, "", ""
+	for i, r := range s.deps.ProjectRoots {
+		for _, spelled := range []string{filepath.Clean(expandHome(r)), roots[i]} {
+			if spelled != "" && spelled != "." && inside(want, spelled) && base == "" {
+				matched, base, rel = true, roots[i], strings.TrimPrefix(strings.TrimPrefix(want, spelled), string(filepath.Separator))
+			}
+		}
 	}
-	if b := fsaccess.Probe(want); b != nil {
-		return "", "", b, nil
+	switch {
+	case !matched:
+		return nil, errOutside
+	case base == "": // only a root that does not resolve
+		return nil, errNoFolder
 	}
-	if real = realDir(want); real == "" {
-		return "", "", nil, errNoFolder
+	probe := base
+	if home, _ := os.UserHomeDir(); fsaccess.Protected(home, want) != "" {
+		probe = want // Probe reads only the protected folder itself
 	}
-	if root = inRoots(real, s.deps.ProjectRoots); root == "" {
-		return "", "", nil, errOutside
+	if b := folderProbe(probe); b != nil {
+		return &openedFolder{blocked: b}, nil
 	}
-	return real, root, nil, nil
+	f, err := openInRoot(base, rel)
+	if err != nil {
+		return nil, openError(err)
+	}
+	real := realDir(want)
+	root := inRoots(real, roots)
+	if root == "" {
+		_ = f.Close()
+		return nil, errOutside
+	}
+	return &openedFolder{f: f, real: real, root: root}, nil
+}
+
+// openInRoot opens rel under root as a folder, through os.Root.
+func openInRoot(root, rel string) (*os.File, error) {
+	rt, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rt.Close() }()
+	if rel == "" {
+		rel = "."
+	}
+	// O_DIRECTORY: a FIFO or file fails at once instead of blocking.
+	f, err := rt.OpenFile(rel, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	if fi, err := f.Stat(); err != nil || !fi.IsDir() {
+		_ = f.Close()
+		return nil, errNotFolder
+	}
+	return f, nil
+}
+
+// openError maps an open or mkdir error under a root to its refusal.
+func openError(err error) error {
+	switch {
+	case errors.Is(err, fs.ErrExist):
+		return errExists
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR), errors.Is(err, errNotFolder):
+		return errNoFolder
+	case errors.Is(err, fs.ErrPermission):
+		return errAccess
+	}
+	return errOutside // a link or .. that leaves the root, or a loop
 }
 
 // refuseFolder answers a refusal and logs its reason.
 func (s *Server) refuseFolder(w http.ResponseWriter, err error) {
 	var fe *folderError
 	if !errors.As(err, &fe) {
-		fe = &folderError{http.StatusInternalServerError, "failed", "could not read that folder"}
+		fe = &folderError{http.StatusInternalServerError, "failed", "could not use that folder"}
 	}
 	s.log.Log(logSource, "web.folders_refused", "", map[string]any{"reason": fe.reason})
 	writeJSON(w, fe.status, map[string]string{"error": fe.text, "reason": fe.reason})
@@ -131,71 +185,76 @@ func (s *Server) refuseFolder(w http.ResponseWriter, err error) {
 // handleFolders is GET /api/folders (the roots) and GET /api/folders?path=
 // (one folder and its child folders).
 func (s *Server) handleFolders(w http.ResponseWriter, r *http.Request) {
+	roots := realRoots(s.deps.ProjectRoots)
 	if !r.URL.Query().Has("path") {
-		roots, blocked := []map[string]any{}, []fsaccess.Blocked{}
-		for _, root := range s.deps.ProjectRoots {
-			real := realDir(root)
+		list, blocked := []map[string]any{}, []fsaccess.Blocked{}
+		for i, root := range s.deps.ProjectRoots {
+			real := roots[i]
 			row := map[string]any{"name": filepath.Base(real), "path": real, "display": displayPath(real)}
 			if real == "" {
 				row = map[string]any{"name": filepath.Base(root), "path": "", "display": displayPath(expandHome(root)), "missing": true}
-			} else if b := fsaccess.Probe(real); b != nil {
+			} else if b := folderProbe(real); b != nil {
 				blocked = append(blocked, *b)
 			}
-			roots = append(roots, row)
+			list = append(list, row)
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"roots": roots, "shell": s.term.shellAllowed(), "needs_access": blocked})
+		writeJSON(w, http.StatusOK, map[string]any{"roots": list, "shell": s.term.shellAllowed(), "needs_access": blocked})
 		return
 	}
-	real, root, blocked, err := s.resolveFolder(r.URL.Query().Get("path"))
+	of, err := s.openFolder(r.URL.Query().Get("path"), roots)
+	if err == nil && of.blocked != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"entries": []folderEntry{}, "truncated": false, "needs_access": []fsaccess.Blocked{*of.blocked}})
+		return
+	}
+	if errors.Is(err, errAccess) {
+		writeJSON(w, http.StatusOK, map[string]any{"entries": []folderEntry{}, "truncated": false, "needs_access": []fsaccess.Blocked{{Path: displayPath(r.URL.Query().Get("path")), Reason: fsaccess.Denied}}})
+		return
+	}
 	if err != nil {
 		s.refuseFolder(w, err)
 		return
 	}
-	if blocked != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"entries": []folderEntry{}, "needs_access": []fsaccess.Blocked{*blocked}})
-		return
-	}
-	entries, truncated, err := listFolders(real, s.deps.ProjectRoots)
-	if err != nil {
-		if errors.Is(err, fs.ErrPermission) {
-			writeJSON(w, http.StatusOK, map[string]any{"entries": []folderEntry{}, "needs_access": []fsaccess.Blocked{{Path: real, Reason: fsaccess.Denied}}})
-			return
-		}
-		s.refuseFolder(w, errNoFolder)
-		return
-	}
+	defer func() { _ = of.f.Close() }()
 	var parent *string
-	if real != root {
-		p := filepath.Dir(real)
+	if of.real != of.root {
+		p := filepath.Dir(of.real)
 		parent = &p
 	}
 	_, agents := s.deps.Supervisor.(AgentActions)
-	writeJSON(w, http.StatusOK, map[string]any{
-		"path": real, "display": displayPath(real), "name": filepath.Base(real), "root": root, "parent": parent,
-		"git": gitMark(real), "can_start": real != root && agents, "can_shell": s.term.shellAllowed(),
-		"entries": entries, "truncated": truncated, "needs_access": nil,
-	})
+	answer := map[string]any{
+		"path": of.real, "display": displayPath(of.real), "name": filepath.Base(of.real), "root": of.root, "parent": parent,
+		"git": gitMark(of.real), "can_start": of.real != of.root && agents, "can_shell": s.term.shellAllowed(),
+		"entries": []folderEntry{}, "truncated": false, "needs_access": []fsaccess.Blocked{},
+	}
+	entries, truncated, err := listFolders(of.f, of.real, roots)
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		answer["needs_access"] = []fsaccess.Blocked{{Path: of.real, Reason: fsaccess.Denied}}
+	case err != nil:
+		s.refuseFolder(w, err)
+		return
+	default:
+		answer["entries"], answer["truncated"] = entries, truncated
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
 
-// expandHome turns a leading ~ into the home folder.
+// expandHome turns a leading ~ into the home folder ("" without one).
 func expandHome(p string) string {
-	if strings.HasPrefix(p, "~") {
-		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, p[1:])
-		}
+	if !strings.HasPrefix(p, "~") {
+		return p
 	}
-	return p
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, strings.TrimPrefix(p, "~"))
 }
 
-// listFolders reads real's child folders: no hidden names, a link only
-// when it resolves inside a root (as its real path), sorted ignoring case,
-// at most folderListCap kept of folderScanCap read.
-func listFolders(real string, roots []string) ([]folderEntry, bool, error) {
-	f, err := os.Open(real)
-	if err != nil {
-		return nil, false, err
-	}
-	defer func() { _ = f.Close() }()
+// listFolders reads the opened folder's child folders: no hidden names, a
+// link only when it resolves inside a root (as its real path), sorted
+// ignoring case, at most folderListCap kept of folderScanCap read.
+func listFolders(f *os.File, real string, roots []string) ([]folderEntry, bool, error) {
 	out, scanned, truncated := []folderEntry{}, 0, false
 	for !truncated {
 		batch, err := f.ReadDir(256)
@@ -249,6 +308,7 @@ func gitMark(dir string) string {
 
 // validFolderName is the one rule the phone also checks: one component,
 // no / or \, no control characters, no leading dot, at most 255 bytes.
+// (JSON decoding already turns invalid UTF-8 into U+FFFD.)
 func validFolderName(name string) bool {
 	if name == "" || len(name) > 255 || strings.HasPrefix(name, ".") || strings.ContainsAny(name, "/\\") {
 		return false
@@ -265,42 +325,45 @@ func (s *Server) handleFolderCreate(w http.ResponseWriter, r *http.Request) {
 		Name   string `json:"name"`
 	}
 	if err := readJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "bad body: "+err.Error())
+		s.refuseFolder(w, errBadBody)
 		return
 	}
 	if !validFolderName(req.Name) {
 		s.refuseFolder(w, errBadName)
 		return
 	}
-	parent, root, blocked, err := s.resolveFolder(req.Parent)
-	if err == nil && blocked != nil {
+	roots := realRoots(s.deps.ProjectRoots)
+	of, err := s.openFolder(req.Parent, roots)
+	if err == nil && of.blocked != nil {
 		err = errAccess
 	}
 	if err != nil {
 		s.refuseFolder(w, err)
 		return
 	}
-	rel, err := filepath.Rel(root, filepath.Join(parent, req.Name))
+	_ = of.f.Close()
+	rel, err := filepath.Rel(of.root, filepath.Join(of.real, req.Name))
 	if err != nil {
 		s.refuseFolder(w, errOutside)
 		return
 	}
 	folderCreateGap()
-	if err := mkdirInRoot(root, rel); err != nil {
-		switch {
-		case errors.Is(err, fs.ErrExist):
-			err = errExists
-		case errors.Is(err, fs.ErrNotExist):
-			err = errNoFolder
-		case errors.Is(err, fs.ErrPermission):
-			err = errAccess
-		default:
-			err = errOutside
+	if err := mkdirInRoot(of.root, rel); err != nil {
+		err = openError(err)
+		if errors.Is(err, errOutside) {
+			// Refused by os.Root: outside only if the parent no longer
+			// passes the rail.
+			if again, aerr := s.openFolder(req.Parent, roots); aerr == nil {
+				if again.f != nil {
+					_ = again.f.Close()
+				}
+				err = errors.New("mkdir failed")
+			}
 		}
 		s.refuseFolder(w, err)
 		return
 	}
-	path := filepath.Join(parent, req.Name)
+	path := filepath.Join(of.real, req.Name)
 	s.log.Log(logSource, "web.folder_created", "", nil)
 	writeJSON(w, http.StatusCreated, map[string]string{"path": path, "display": displayPath(path)})
 }

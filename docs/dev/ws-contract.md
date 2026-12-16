@@ -1748,8 +1748,9 @@ when it was refused; never a line of the file. A list logs nothing.
 Features `folders` and `folders.create`. The folder picker for New
 space, New agent and New shell: it browses `supervisor.project_roots` one
 level at a time, checks a pasted path, and makes a new empty folder. A
-paired device or this computer; it works with the phone shell switched
-off (`can_shell` reports the switch). The picker only advises: `POST
+paired device or this computer (`accessDevice`, like the routes beside
+it); it works with the phone shell switched off (`can_shell` reports the
+switch) and with any herdr backend. The picker only advises: `POST
 /api/spaces`, `POST /api/agents` and the shell still check the folder
 themselves, and the app shows their refusal unchanged.
 
@@ -1769,8 +1770,8 @@ themselves, and the app shows their refusal unchanged.
 
 `path` is the real path (symlinks resolved), `display` writes the home
 folder as `~`, `missing` marks a root that does not resolve to a
-folder. With no roots configured, `roots` is `[]`. `needs_access` is as in
-[Spaces](#spaces).
+folder. With no roots configured, `roots` is `[]`. `needs_access` is as
+in [Spaces](#spaces).
 
 **One folder.** `path` is absolute or starts with `~/`; the app sends back
 a `path` the daemon gave and never builds one itself.
@@ -1778,12 +1779,14 @@ a `path` the daemon gave and never builds one itself.
 ```jsonc
 {"path": "/Users/me/code/blog-engine", "display": "~/code/blog-engine", "name": "blog-engine",
  "root": "/Users/me/code", "parent": "/Users/me/code", "git": "repo",
- "can_start": true, "can_shell": true, "truncated": false, "needs_access": null,
+ "can_start": true, "can_shell": true, "truncated": false, "needs_access": [],
  "entries": [{"name": "api", "path": "/Users/me/code/blog-engine/api"},
              {"name": "shared", "path": "/Users/me/code/infra/shared", "link": true, "git": "repo"}]}
 ```
 
-- `parent` is `null` at a root, so Up never leaves the roots.
+- `root` is the outermost root that holds the folder, so nested roots
+  answer the same in any order. `parent` is `null` at that root, so Up
+  never leaves the roots.
 - `git` (on the folder and on each entry): `repo` when its own `.git` is a
   folder, `worktree` when it is a file, absent otherwise. A parent's
   `.git` does not count.
@@ -1792,12 +1795,13 @@ a `path` the daemon gave and never builds one itself.
   (the root itself counts) and the shell switch is on.
 - `entries`: child folders only, sorted ignoring case; names starting with
   `.` are left out. A symlink is listed with `link: true` and its real
-  path only when that lies inside a root; otherwise it is left out and its
-  target never shown. At most 500 entries, and at most 5,000 names read;
-  past either, `truncated: true`.
+  path only when that lies inside a root (this one or another); otherwise
+  it is left out and its target never shown. At most 500 entries, and at
+  most 5,000 names read; past either, `truncated: true`.
 - A folder the system will not let the daemon read answers `200` with
   `entries: []` and `needs_access` (`denied` or `slow`, as in
-  [Spaces](#spaces)).
+  [Spaces](#spaces)). When the access probe stops it before the folder is
+  opened, only `entries`, `truncated` and `needs_access` are sent.
 
 **New folder.** `parent` passes the same check as a browsed path (so it
 is a root or inside one, and the new folder is always strictly inside a
@@ -1808,11 +1812,17 @@ so a parent swapped for a symlink out of the root while the request runs
 is refused, and an existing name, even a dangling symlink, is `409`.
 
 **The rail.** A path is first checked as text: after `~` and
-`filepath.Clean` it must lie under a root as configured or as resolved.
-Only then is the disk touched (the macOS access probe, then symlinks
-resolved), and the real path must lie inside a real root. So a path
-outside the roots gets the same `403` whether it exists or not, and never
-makes macOS ask for access. An agent's working folder never widens this.
+`filepath.Clean` it must lie under a root, as configured or as resolved
+(the roots themselves are resolved on disk). Only then is the disk touched:
+the access probe reads the matched root (or the macOS-protected folder the
+path is in), never the path itself, and the folder is opened relative to
+the real root through `os.Root`, which refuses a `..` or a symlink that
+leaves that root without following it. So a path outside the roots, or
+reached through a symlink out of one, gets the same `403` whether it
+exists, is readable or not, and never makes macOS ask for access. A pasted
+path through an absolute symlink is refused too, even one that points
+inside the root: browse to it from the listing, which gives each link's
+real path. An agent's working folder never widens any of this.
 
 **Errors** are `{"error": "…", "reason": "…"}` with fixed words, never a
 path:
@@ -1821,10 +1831,12 @@ path:
 |---|---|---|
 | 400 | `bad_path` | Empty, relative, a NUL byte, or over 4,096 bytes. |
 | 400 | `bad_name` | The new folder's name breaks the rule above. |
-| 403 | `outside_projects` | Not inside a project root (as text, or once symlinks are resolved). |
-| 403 | `needs_access` | `POST` only: the system will not let the daemon read or write the parent. |
+| 400 | `bad_body` | `POST`: the body is not the expected JSON. |
+| 403 | `outside_projects` | Not inside a project root (as text, or once opened). |
+| 403 | `needs_access` | `POST` only: the system will not let the daemon use the parent (`GET` answers `200` with `needs_access`). |
 | 404 | `not_a_folder` | Inside a root, but no folder there (for `POST`: the parent is gone). |
 | 409 | `exists` | `POST`: something with that name is already there. |
+| 500 | `failed` | Any other error. |
 
 Each refusal is logged as `web.folders_refused {reason}` and each new
 folder as `web.folder_created`, with no path or name. A listing logs

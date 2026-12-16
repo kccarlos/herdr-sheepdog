@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -81,7 +80,7 @@ func (t *termServer) shellDir(want string) (string, error) {
 	if path == "" {
 		return "", fmt.Errorf("%s is not a folder", want)
 	}
-	if inRoots(path, roots) != "" {
+	if inRoots(path, realRoots(roots)) != "" {
 		return path, nil
 	}
 	for _, a := range t.s.deps.Store.List() {
@@ -94,14 +93,29 @@ func (t *termServer) shellDir(want string) (string, error) {
 
 // realDir expands ~ and resolves symlinks; "" when path is not a folder.
 func realDir(path string) string {
-	if strings.HasPrefix(path, "~") {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return ""
-		}
-		path = filepath.Join(home, strings.TrimPrefix(path, "~"))
+	return herdr.RealDir(expandHome(path))
+}
+
+// realRoots resolves the project roots once ("" for one that is not a
+// folder).
+func realRoots(roots []string) []string {
+	out := make([]string, len(roots))
+	for i, r := range roots {
+		out[i] = realDir(r)
 	}
-	return herdr.RealDir(path)
+	return out
+}
+
+// inRoots returns the outermost real root that real (a real path) lies in,
+// the root itself included, or "".
+func inRoots(real string, realRoots []string) string {
+	best := ""
+	for _, rr := range realRoots {
+		if rr != "" && inside(real, rr) && (best == "" || len(rr) < len(best)) {
+			best = rr
+		}
+	}
+	return best
 }
 
 // inside reports whether path is root or below it.

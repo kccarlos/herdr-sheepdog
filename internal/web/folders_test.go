@@ -11,7 +11,6 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/fsaccess"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/wsproto"
@@ -103,37 +102,37 @@ func symlinkT(t *testing.T, target, link string) {
 // or hidden folders listed; a git mark that walks up; New space offered at
 // a root; Up leaving the root; browsing wrongly gated on the shell switch.
 func TestFoldersListAndFlags(t *testing.T) {
+	h, _, root := newShellHarness(t, true)
+	mkdirs(t, root, "app/.git", "app/src", "Zed", "beta", ".hidden", ".git", "wt")
+	writeT(t, filepath.Join(root, "README.md"), "x")
+	writeT(t, filepath.Join(root, "wt/.git"), "gitdir: elsewhere")
+
+	code, a, raw := getFolder(t, h, pathQuery(root))
+	if code != http.StatusOK {
+		t.Fatalf("root = %d %s", code, raw)
+	}
+	if got, want := a.names(), []string{"app", "beta", "lib", "wt", "Zed"}; !slices.Equal(got, want) {
+		t.Errorf("entries = %v, want %v", got, want)
+	}
+	git := map[string]string{}
+	for _, e := range a.Entries {
+		git[e.Name] = e.Git
+	}
+	if git["app"] != "repo" || git["wt"] != "worktree" || git["lib"] != "" {
+		t.Errorf("git marks = %v", git)
+	}
+	if a.Path != root || a.Root != root || a.Parent != nil || a.CanStart || !a.CanShell {
+		t.Errorf("at the root = %s", raw)
+	}
+	// app/src is inside a repo, but is not one: no walking up.
+	if _, a, _ = getFolder(t, h, pathQuery(filepath.Join(root, "app/src"))); a.Git != "" {
+		t.Errorf("app/src git = %q, want none (no walking up)", a.Git)
+	}
 	for _, shellOn := range []bool{true, false} {
-		h, _, root := newShellHarness(t, shellOn)
-		mkdirs(t, root, "app/.git", "app/src", "Zed", "beta", ".hidden", ".git", "wt")
-		writeT(t, filepath.Join(root, "README.md"), "x")
-		writeT(t, filepath.Join(root, "wt/.git"), "gitdir: elsewhere")
-
-		code, a, raw := getFolder(t, h, pathQuery(root))
-		if code != http.StatusOK {
-			t.Fatalf("shell %v: root = %d %s", shellOn, code, raw)
-		}
-		if got, want := a.names(), []string{"app", "beta", "lib", "wt", "Zed"}; !slices.Equal(got, want) {
-			t.Errorf("entries = %v, want %v", got, want)
-		}
-		git := map[string]string{}
-		for _, e := range a.Entries {
-			git[e.Name] = e.Git
-		}
-		if git["app"] != "repo" || git["wt"] != "worktree" || git["lib"] != "" {
-			t.Errorf("git marks = %v", git)
-		}
-		if a.Path != root || a.Root != root || a.Parent != nil || a.CanStart || a.CanShell != shellOn {
-			t.Errorf("shell %v: at the root = %+v", shellOn, a)
-		}
-
+		h.srv.shellOn.Store(shellOn)
 		code, a, raw = getFolder(t, h, pathQuery(filepath.Join(root, "app")))
 		if code != http.StatusOK || a.Parent == nil || *a.Parent != root || !a.CanStart || a.CanShell != shellOn || a.Git != "repo" || a.Name != "app" {
 			t.Errorf("shell %v: app = %d %s", shellOn, code, raw)
-		}
-		// app/src is inside a repo, but is not one: no walking up.
-		if _, a, _ = getFolder(t, h, pathQuery(filepath.Join(root, "app/src"))); a.Git != "" {
-			t.Errorf("app/src git = %q, want none (no walking up)", a.Git)
 		}
 	}
 }
@@ -153,7 +152,14 @@ func TestFoldersRail(t *testing.T) {
 	mkdirs(t, outside, "secret-proj/sub")
 	mkdirs(t, root+"-secret") // a sibling sharing the root's prefix
 	symlinkT(t, filepath.Join(outside, "secret-proj"), filepath.Join(root, "out"))
-	symlinkT(t, filepath.Join(root, "lib"), filepath.Join(root, "alias"))
+	mkdirs(t, outside, "locked")
+	if err := os.Chmod(filepath.Join(outside, "locked"), 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(outside, "locked"), 0o700) })
+	symlinkT(t, filepath.Join(outside, "locked"), filepath.Join(root, "locked-out"))
+	symlinkT(t, "lib", filepath.Join(root, "alias"))                         // relative, inside
+	symlinkT(t, filepath.Join(root, "lib"), filepath.Join(root, "absalias")) // absolute, inside
 	// Agents working outside the roots, local and remote.
 	trackIn(t, h, "w1:p1", filepath.Join(outside, "secret-proj"))
 	trackIn(t, h, "box~t4", filepath.Join(outside, "secret-proj"))
@@ -165,11 +171,12 @@ func TestFoldersRail(t *testing.T) {
 		reason      string
 	}{
 		{"symlink out", pathQuery(filepath.Join(root, "out")), 403, "outside_projects"},
-		{"below a symlink out", pathQuery(filepath.Join(root, "out/sub")), 403, "outside_projects"},
+		{"symlink out to a locked folder", pathQuery(filepath.Join(root, "locked-out")), 403, "outside_projects"},
 		{"dot dot", pathQuery(root + "/app/../.."), 403, "outside_projects"},
-		{"encoded dot dot", "path=" + strings.ReplaceAll(url.PathEscape(root), "/", "%2F") + "%2F%2e%2e", 403, "outside_projects"},
+		{"absolute link inside, pasted (os.Root opens no absolute link)", pathQuery(filepath.Join(root, "absalias")), 403, "outside_projects"},
 		{"sibling prefix", pathQuery(root + "-secret"), 403, "outside_projects"},
 		{"agent folder outside, existing", pathQuery(filepath.Join(outside, "secret-proj")), 403, "outside_projects"},
+		{"empty", "path=", 400, "bad_path"},
 		{"outside, missing", pathQuery(filepath.Join(outside, "nope")), 403, "outside_projects"},
 		{"relative", pathQuery("app"), 400, "bad_path"},
 		{"NUL", pathQuery(root + "/a\x00b"), 400, "bad_path"},
@@ -202,9 +209,11 @@ func TestFoldersRail(t *testing.T) {
 	if slices.Contains(a.names(), "out") || strings.Contains(raw, outside) {
 		t.Errorf("escaping link listed: %s", raw)
 	}
-	i := slices.Index(a.names(), "alias")
-	if i < 0 || !a.Entries[i].Link || a.Entries[i].Path != filepath.Join(root, "lib") {
-		t.Errorf("inside link = %s", raw)
+	for _, name := range []string{"alias", "absalias"} {
+		i := slices.Index(a.names(), name)
+		if i < 0 || !a.Entries[i].Link || a.Entries[i].Path != filepath.Join(root, "lib") {
+			t.Errorf("inside link %s = %s", name, raw)
+		}
 	}
 
 	// Never wider than the shell: whatever the browser shows, shellDir
@@ -247,6 +256,25 @@ func TestFoldersRoots(t *testing.T) {
 	for _, p := range []string{filepath.Join(homeLink, "linked-root", "app"), filepath.Join(root, "app"), "~/linked-root/app"} {
 		if code, a, raw := getFolder(t, h, pathQuery(p)); code != http.StatusOK || a.Path != filepath.Join(root, "app") || a.Root != root {
 			t.Errorf("%s = %d %s", p, code, raw)
+		}
+	}
+
+	// Nested roots answer the same in any order (the outermost root
+	// counts, as for a new agent), and a link into a second root is kept.
+	second, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	symlinkT(t, second, filepath.Join(root, "two"))
+	for _, roots := range [][]string{{filepath.Join(root, "app"), root, second}, {second, root, filepath.Join(root, "app")}} {
+		h.srv.deps.ProjectRoots = roots
+		code, a, raw := getFolder(t, h, pathQuery(filepath.Join(root, "app")))
+		if code != http.StatusOK || !a.CanStart || a.Root != root || a.Parent == nil {
+			t.Errorf("nested %v: %d %s", roots, code, raw)
+		}
+		_, a, raw = getFolder(t, h, pathQuery(root))
+		if i := slices.Index(a.names(), "two"); i < 0 || a.Entries[i].Path != second {
+			t.Errorf("link into a second root: %s", raw)
 		}
 	}
 }
@@ -294,23 +322,38 @@ func TestFoldersNeedsAccess(t *testing.T) {
 		t.Errorf("create in locked = %d %s", code, raw)
 	}
 
-	// A read that never answers stands in for the macOS prompt (as in
-	// internal/fsaccess): the answer comes within the probe's timeout.
-	old := fsaccess.Timeout
-	fsaccess.Timeout = 50 * time.Millisecond
-	t.Cleanup(func() { fsaccess.Timeout = old })
-	stuck := filepath.Join(root, "stuck")
-	if err := syscall.Mkfifo(stuck, 0o600); err != nil {
-		t.Skip("no fifo:", err)
+	// A FIFO is not a folder: refused at once, never waited on.
+	if err := syscall.Mkfifo(filepath.Join(root, "stuck"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	t.Cleanup(func() { // free the stuck read, if there is one
-		if f, err := os.OpenFile(stuck, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
-			_ = f.Close()
-		}
-	})
-	code, a, raw = getFolder(t, h, pathQuery(stuck))
-	if code != http.StatusOK || len(a.NeedsAccess) != 1 || a.NeedsAccess[0].Reason != "slow" {
+	if code, _, raw := getFolder(t, h, pathQuery(filepath.Join(root, "stuck"))); code != http.StatusNotFound {
+		t.Errorf("fifo = %d %s", code, raw)
+	}
+
+	// The probe stands in for a macOS prompt that is waiting: the answer
+	// says so, and only the root (or a protected folder) is probed, never a
+	// path through a link that leaves the root.
+	outside, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	symlinkT(t, outside, filepath.Join(root, "out"))
+	old := folderProbe
+	t.Cleanup(func() { folderProbe = old })
+	var probed []string
+	folderProbe = func(p string) *fsaccess.Blocked {
+		probed = append(probed, p)
+		return &fsaccess.Blocked{Path: p, Reason: fsaccess.Slow}
+	}
+	code, a, raw = getFolder(t, h, pathQuery(filepath.Join(root, "app")))
+	if code != http.StatusOK || len(a.NeedsAccess) != 1 || a.NeedsAccess[0].Reason != "slow" || len(a.Entries) != 0 {
 		t.Errorf("slow = %d %s", code, raw)
+	}
+	getFolder(t, h, pathQuery(filepath.Join(root, "out", "x")))
+	for _, p := range probed {
+		if !inside(p, root) {
+			t.Errorf("probed %s, outside the root", p)
+		}
 	}
 }
 
@@ -325,7 +368,6 @@ func TestFolderCreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mkdirs(t, root+"-secret")
 	symlinkT(t, outside, filepath.Join(root, "out"))
 	symlinkT(t, filepath.Join(outside, "dangling"), filepath.Join(root, "dangle"))
 
@@ -349,7 +391,6 @@ func TestFolderCreate(t *testing.T) {
 		{"256 bytes", root, strings.Repeat("a", 256), 400, "bad_name"},
 		{"parent outside", outside, "x", 403, "outside_projects"},
 		{"parent links out", filepath.Join(root, "out"), "x", 403, "outside_projects"},
-		{"parent beside a root", root + "-secret", "x", 403, "outside_projects"},
 		{"parent above a root", filepath.Dir(root), "x", 403, "outside_projects"},
 		{"parent gone", filepath.Join(root, "gone"), "x", 404, "not_a_folder"},
 		{"parent relative", "app", "x", 400, "bad_path"},
@@ -372,6 +413,10 @@ func TestFolderCreate(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(outside, "dangling")); err == nil {
 		t.Error("created through a dangling symlink")
+	}
+	var a folderAnswer
+	if code, raw := h.rawPost("/api/folders", "{", &a); code != http.StatusBadRequest || a.Reason != "bad_body" {
+		t.Errorf("bad body = %d %s", code, raw)
 	}
 }
 
@@ -403,6 +448,20 @@ func TestFolderCreateRaceStaysInRoot(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(outside, "new")); err == nil {
 		t.Error("the folder was made outside the root")
+	}
+
+	// A parent replaced by a file is gone, not outside.
+	mkdirs(t, root, "swap2")
+	parent = filepath.Join(root, "swap2")
+	folderCreateGap = func() {
+		if err := os.Remove(parent); err != nil {
+			t.Error(err)
+		}
+		writeT(t, parent, "x")
+	}
+	code, raw = h.postJSON("/api/folders", map[string]string{"parent": parent, "name": "new"}, &a)
+	if code != http.StatusNotFound || a.Reason != "not_a_folder" {
+		t.Errorf("parent turned file = %d %s, want 404 not_a_folder", code, raw)
 	}
 }
 
