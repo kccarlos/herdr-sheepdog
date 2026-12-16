@@ -324,7 +324,7 @@ struct IPadSidebar: View {
         let title = Text(name).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
         if linked, !space.name.isEmpty, let pane = space.agents.first?.paneID {
             Button { model.showSpace(holding: pane, from: sceneID) } label: {
-                (title + Text(" ") + Text(Image(systemName: "chevron.right")).font(.caption2).foregroundStyle(Theme.muted))
+                (title + Text("\u{00A0}") + Text(Image(systemName: "chevron.right")).font(.caption2).foregroundStyle(Theme.muted))
                     .padding(.horizontal, 10)
                     .padding(.bottom, 2)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .bottomLeading)

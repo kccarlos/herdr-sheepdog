@@ -34,6 +34,7 @@ final class SpaceLinkUITests: XCTestCase {
         // The link is used once: ⋯ ▸ Spaces afterwards opens on the list.
         tapWhenTappable(app.buttons["spaces.done"], "Done")
         tapMenuItem(app, menu: "toolbar.more", item: "toolbar.spaces", until: app.buttons["spaces.row.shop"])
+        // The sheet's push lands in the same render as its rows, so no wait.
         XCTAssertFalse(app.buttons["space.agent.claude-migration"].exists, "⋯ ▸ Spaces opens on the list")
     }
 }

@@ -828,7 +828,7 @@ struct AgentCard: View {
             if let space = linkedSpace {
                 Button { openSpace() } label: {
                     Label {
-                        Text("Space · \(space) ") + Text(Image(systemName: "chevron.right")).font(.caption2)
+                        Text("Space · \(space)\u{00A0}") + Text(Image(systemName: "chevron.right")).font(.caption2)
                     } icon: { Image(systemName: "folder") }
                 }
                 .font(.footnote.weight(.medium))

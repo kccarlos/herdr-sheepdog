@@ -168,7 +168,8 @@ final class SessionViewModel: ObservableObject {
     }
 
     /// A card's or a sidebar heading's space link: Spaces, pushed to the
-    /// space that holds `pane` once the sheet has loaded the spaces.
+    /// space that holds `pane` once the sheet has loaded the spaces. With
+    /// Spaces already up (another iPad window) it stays as it is (v1).
     func showSpace(holding pane: String, from sceneID: UUID?) {
         SceneCoordinator.shared.request(from: sceneID)
         navigation.spacePane = pane
