@@ -102,7 +102,16 @@ final class SceneUI {
     }
     /// A project's unsent words. A rotation makes the detail anew (`SplitStyle`); they stay.
     @ObservationIgnored var coordinatorDraft = FactoryCoordinatorPage.Draft()
-    var columns: NavigationSplitViewVisibility = .all
+    var columns: NavigationSplitViewVisibility = .all {
+        didSet {
+            #if DEBUG
+            // Open question (test-quality 2b): is the iPad portrait menu redrawn every frame on CI
+            // because the split view writes the same columns back each layout pass? The churn
+            // tests' failure message prints this count; remove once that is answered.
+            RenderProbe.hit("ui.columns.set")
+            #endif
+        }
+    }
     /// What is pushed over the detail: a shell, an agent or a project's page.
     var detailPath = NavigationPath()
     /// Of two panes, the one keys and ⌘ shortcuts act on.

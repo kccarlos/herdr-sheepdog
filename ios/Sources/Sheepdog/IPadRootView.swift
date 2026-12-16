@@ -48,6 +48,9 @@ struct IPadRootView: View {
     @State private var turned: Bool?
 
     var body: some View {
+        #if DEBUG
+        let _ = RenderProbe.hit("ipad.root") // with ui.columns.set (SceneUI.columns): remove together
+        #endif
         GeometryReader { proxy in
             let portrait = turned ?? proxy.isPortrait
             // One value for both columns, so they never disagree on where the capsule is.
