@@ -79,8 +79,8 @@ struct FolderPickerView: View {
                     .accessibilityLabel("Folder path on \(computer)")
                     .accessibilityIdentifier("folders.path")
                     .onChange(of: typed) { nav.clearPasteError() }
-                    .onChange(of: nav.pasteError) { if let error = $1 { AccessibilityNotification.Announcement(error).post() } }
-                // The system button: no "Allow Paste" alert on every tap.
+                    // Only with VoiceOver on: under UI tests an announcement keeps an iPad busy for a minute.
+                    .onChange(of: nav.pasteError) { if let error = $1, UIAccessibility.isVoiceOverRunning { AccessibilityNotification.Announcement(error).post() } }                // The system button: no "Allow Paste" alert on every tap.
                 PasteButton(payloadType: String.self) { strings in
                     Task { @MainActor in
                         typed = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -258,7 +258,7 @@ struct FolderPickerView: View {
             let parent = listing.path
             let made = try await model.daemon { try await $0.newFolder(parent: parent, name: name) }
             await load(.open(made.path))
-            AccessibilityNotification.Announcement("Created and opened \(name)").post()
+            if UIAccessibility.isVoiceOverRunning { AccessibilityNotification.Announcement("Created and opened \(name)").post() }
         } catch let failure as FolderFailure {
             createError = FolderPicker.createError(failure, name: name, parent: listing.display, computer: computer)
         } catch {
