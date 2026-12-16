@@ -277,6 +277,7 @@ func (a *App) wire() error {
 		SetupNeeded:    a.SetupNeeded,
 		Restart:        a.RequestRestart,
 		DataDir:        cfg.DataDir,
+		ProjectRoots:   cfg.Supervisor.ProjectRoots,
 	}
 	if opts.HeardEcho && opts.Voice == VoiceOff {
 		deps.HeardEcho = sup.OnVoiceEvent

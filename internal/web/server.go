@@ -252,6 +252,9 @@ type Deps struct {
 	Shell bool
 	// Files is config web.files: paired devices may browse files.
 	Files bool
+	// ProjectRoots is config supervisor.project_roots: the folder picker
+	// browses and makes folders only inside these (folders.go).
+	ProjectRoots []string
 	// Advertise is config web.advertise: more host:port addresses the
 	// pairing code lists after the daemon's own (a router's port forward).
 	Advertise []string
@@ -532,6 +535,8 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"GET /api/agents/{pane_id}/screen", accessDevice, s.handleAgentScreen},
 		route{"POST /api/agents/{pane_id}/input", accessDevice, s.handleAgentInput},
 		route{"GET /api/spaces", accessDevice, s.handleSpaces},
+		route{"GET /api/folders", accessDevice, s.handleFolders},
+		route{"POST /api/folders", accessDevice, s.handleFolderCreate},
 		route{"POST /api/spaces", accessDevice, s.handleNewSpace},
 		route{"POST /api/spaces/{id}/rename", accessDevice, s.handleSpaceRename},
 		route{"POST /api/spaces/{id}/close", accessDevice, s.handleSpaceClose},
