@@ -19,6 +19,7 @@ final class SpaceLinkUITests: XCTestCase {
 
     /// Catches: the card's space line staying plain text, or opening the
     /// sheet without pushing the agent's space.
+    // slow: the demo's launch takes ~12 s of its ~21 s (31 s at most in 20 runs on a loaded Mac).
     func testTheCardsSpaceOpensThatSpace() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone; IPadUITests has the sidebar's") }
         let app = launchDemo()
