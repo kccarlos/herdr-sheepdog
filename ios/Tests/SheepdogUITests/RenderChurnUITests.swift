@@ -200,23 +200,23 @@ extension XCTestCase {
         if !opened { print("menu \(probe) did not open:\n\(app.debugDescription)") }
         XCTAssertTrue(opened, "\(probe): the menu opens under churn", file: file, line: line)
         let label = item.label
-        // Two windows of two seconds: the first may still see the screen
-        // settling after a launch (a freshly booted simulator); a menu
-        // redrawn by the churn is redrawn in both.
+        // The app's own counter decides, not a query every 200 ms (each one
+        // is slow while the screen re-renders): a menu redrawn by the churn
+        // is drawn about 20 times in a window of two seconds. A second window
+        // only when the first saw a draw, as a freshly booted simulator can
+        // while the screen settles after launch.
         var drawn = 0
         var counts = ""
         for _ in 0 ..< 2 {
             let before = RenderCounts(app)
-            for i in 0 ..< 10 {
-                usleep(200_000)
-                XCTAssertTrue(item.exists, "\(probe): the menu is still open after \(i * 200 + 200) ms", file: file, line: line)
-                XCTAssertEqual(item.label, label, "\(probe): the item did not change", file: file, line: line)
-            }
+            sleep(2) // sleep-ok: the window the counter measures; nothing is waited for
             let after = RenderCounts(app)
             drawn = after["menu.\(probe)"] - before["menu.\(probe)"]
             counts = after.text
             if drawn <= 1 { break }
         }
+        XCTAssertTrue(item.exists, "\(probe): the menu is still open", file: file, line: line)
+        XCTAssertEqual(item.label, label, "\(probe): the item did not change", file: file, line: line)
         XCTAssertLessThanOrEqual(drawn, 1, "\(probe): the open menu was drawn \(drawn) more times (\(counts))", file: file, line: line)
         closeMenu(app, item: item.identifier.isEmpty ? nil : item.identifier)
     }
