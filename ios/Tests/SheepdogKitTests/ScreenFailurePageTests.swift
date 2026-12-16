@@ -158,21 +158,25 @@ final class ScreenFailurePageTests: XCTestCase {
         XCTAssertEqual(ScreenStep(.startingMedia), .starting)
     }
 
-    /// Pins the vendored transport's text for a refused connection through
-    /// the real back end: a closed port on this device is "Screen Sharing is
-    /// off". With the default 30 s connect timeout, a refusal still comes
-    /// back in about 3 s (the transport redials at 1 s and 2 s, then reports).
+    /// A refused connection through the real back end is "Screen Sharing is
+    /// off", and the connector takes it as the Mac's answer: it does not try
+    /// the computer's other addresses. The transport refuses at once with the
+    /// error the vendored TCP transport gives once its redials are refused, so
+    /// no clock is involved. ScreenSharingProbeTests.testAClosedPortIsNotFound
+    /// pins that error through a real socket; the redials themselves are
+    /// tested only in the vendored package's own (opt-in) tests.
     func testAClosedPortThroughTheRealBackEndIsScreenSharingOff() async throws {
-        let port = try closedPort()
-        let connector = ScreenConnector(transport: { host in DirectTransportProvider(peer: Endpoint(host: host, port: port)) })
-        let start = ContinuousClock.now
-        defer { XCTAssertLessThan(ContinuousClock.now - start, .seconds(10), "a refusal does not wait out the connect timeout") }
+        let dialled = OSAllocatedUnfairLock(initialState: [String]())
+        let connector = ScreenConnector(transport: { host in
+            RefusingTransport(peer: Endpoint(host: host, port: 5900)) { port in dialled.withLock { $0.append("\(host):\(port)") } }
+        })
         do {
-            _ = try await connector.connect(hosts: ["127.0.0.1"], displays: [], prompts: ScreenPrompts(account: "a", password: "p", ask: { _ in .cancel }))
+            _ = try await connector.connect(hosts: ["192.0.2.10", "192.0.2.11"], displays: [], prompts: ScreenPrompts(account: "a", password: "p", ask: { _ in .cancel }))
             XCTFail("nothing listens there")
         } catch let error as ScreenConnectFailure {
             XCTAssertEqual(ScreenFailurePage(failures: error.failures, daemonReachable: true)?.kind, .screenSharingOff, "\(error.failures)")
         }
+        XCTAssertEqual(dialled.withLock { $0 }, ["192.0.2.10:5900"], "one attempt, and the other address is not tried after a refusal")
     }
 
     /// A Mac that offers only Diffie-Hellman, no SRP: the real back end
@@ -221,19 +225,20 @@ final class ScreenFailurePageTests: XCTestCase {
         return UInt16(bigEndian: addr.sin_port)
     }
 
-    /// A loopback port that was free a moment ago.
-    private func closedPort() throws -> UInt16 {
-        let fd = socket(AF_INET, SOCK_STREAM, 0)
-        defer { close(fd) }
-        var addr = sockaddr_in()
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
-        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let bound = withUnsafeMutablePointer(to: &addr) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, len) == 0 && getsockname(fd, $0, &len) == 0 }
-        }
-        guard bound else { throw XCTSkip("no loopback socket") }
-        return UInt16(bigEndian: addr.sin_port)
+}
+
+/// Refuses every connection as a closed port does, and says which port was dialled.
+private struct RefusingTransport: TransportProvider {
+    let peer: Endpoint
+    let dialled: @Sendable (UInt16) -> Void
+    var isTunnelled: Bool { false }
+    var supportsDatagrams: Bool { true }
+    func openStream(port: UInt16) async throws -> any ByteStream {
+        dialled(port)
+        throw TransportError.unreachable(detail: String(describing: POSIXErrorCode.ECONNREFUSED))
+    }
+    func openDatagramChannel(_ options: DatagramOptions) async throws -> any DatagramChannel {
+        throw TransportError.unreachable(detail: String(describing: POSIXErrorCode.ECONNREFUSED))
     }
 }
 #endif

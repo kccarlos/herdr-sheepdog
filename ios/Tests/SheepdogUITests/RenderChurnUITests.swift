@@ -26,7 +26,9 @@ final class RenderChurnUITests: XCTestCase {
         return app
     }
 
+    // slow: up to 278 s on a slow CI runner (census 2026-12-15), so a hang fails after 7 min, not the default 3
     func testMainScreenMenusStayOpenWhileTheSessionRerenders() throws {
+        executionTimeAllowance = 420
         let app = launchDemo()
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "voice.menu"), item: app.buttons["voice.manageComputers"], probe: "voice")
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.agent"], probe: "new")
@@ -45,12 +47,17 @@ final class RenderChurnUITests: XCTestCase {
     // tap their way there first and the churn starts later
     // (`-sheepdogRenderChurnAfter`).
 
+    // slow: up to 236 s on a slow CI runner (census 2026-12-15), so a hang fails after 6 min, not the default 3
     func testShellMenuStaysOpenWhileTheSessionRerenders() throws {
+        executionTimeAllowance = 360
         let app = launchDemo(["-sheepdogRenderChurnAfter", "30"])
         // The Agents tab learns whether the computer offers the shell.
         showAgentsPane(app)
         let header = app.descendants(matching: .any).matching(identifier: "shell.header").firstMatch
-        chooseMenuItem(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.shell"], until: header)
+        let place = app.buttons["newShell.default"]
+        chooseMenuItem(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.shell"], until: place)
+        tapWhenTappable(place, "New shell's default space")
+        XCTAssertTrue(header.waitForExistence(timeout: 10))
         waitForChurn(app)
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "shell.menu"), item: app.buttons["shell.menu.copy"], probe: "shell")
     }
@@ -196,23 +203,23 @@ extension XCTestCase {
         if !opened { print("menu \(probe) did not open:\n\(app.debugDescription)") }
         XCTAssertTrue(opened, "\(probe): the menu opens under churn", file: file, line: line)
         let label = item.label
-        // Two windows of two seconds: the first may still see the screen
-        // settling after a launch (a freshly booted simulator); a menu
-        // redrawn by the churn is redrawn in both.
+        // The app's own counter decides, not a query every 200 ms (each one
+        // is slow while the screen re-renders): a menu redrawn by the churn
+        // is drawn about 20 times in a window of two seconds. A second window
+        // only when the first saw more than one draw, as a freshly booted simulator can
+        // while the screen settles after launch.
         var drawn = 0
         var counts = ""
         for _ in 0 ..< 2 {
             let before = RenderCounts(app)
-            for i in 0 ..< 10 {
-                usleep(200_000)
-                XCTAssertTrue(item.exists, "\(probe): the menu is still open after \(i * 200 + 200) ms", file: file, line: line)
-                XCTAssertEqual(item.label, label, "\(probe): the item did not change", file: file, line: line)
-            }
+            sleep(2) // sleep-ok: the window the counter measures; nothing is waited for
             let after = RenderCounts(app)
             drawn = after["menu.\(probe)"] - before["menu.\(probe)"]
             counts = after.text
             if drawn <= 1 { break }
         }
+        XCTAssertTrue(item.exists, "\(probe): the menu is still open", file: file, line: line)
+        XCTAssertEqual(item.label, label, "\(probe): the item did not change", file: file, line: line)
         XCTAssertLessThanOrEqual(drawn, 1, "\(probe): the open menu was drawn \(drawn) more times (\(counts))", file: file, line: line)
         closeMenu(app, item: item.identifier.isEmpty ? nil : item.identifier)
     }

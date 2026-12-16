@@ -20,6 +20,8 @@ struct SpacesSheet: View {
     @State private var closing: SpacesView.Space?
     @State private var muting: SpacesView.Space?
     @State private var notice: String?
+    /// + ▸ Choose another folder…: the folder picker is pushed.
+    @State private var choosingFolder = false
 
     var body: some View {
         NavigationStack {
@@ -31,12 +33,18 @@ struct SpacesSheet: View {
                         Button("Done") { dismiss() }
                             .accessibilityIdentifier("spaces.done")
                     }
-                    if case let .loaded(view) = load, !view.folders.isEmpty {
+                    if case let .loaded(view) = load, !view.folders.isEmpty || model.foldersAvailable {
                         ToolbarItem(placement: .topBarLeading) {
                             stableMenu(view.folders, probe: "spaces.new") { folders in
                                 Section("New space in") {
                                     ForEach(folders, id: \.path) { folder in
                                         Button(folder.name) { Task { await newSpace(folder) } }
+                                    }
+                                    if model.foldersAvailable {
+                                        Button { choosingFolder = true } label: {
+                                            Label("Choose another folder…", systemImage: "folder")
+                                        }
+                                        .accessibilityIdentifier("spaces.chooseFolder")
                                     }
                                 }
                             } label: { _ in
@@ -45,6 +53,12 @@ struct SpacesSheet: View {
                             .accessibilityLabel("New space")
                             .accessibilityIdentifier("spaces.new")
                         }
+                    }
+                }
+                .navigationDestination(isPresented: $choosingFolder) {
+                    FolderPickerView(purpose: .space, spacePaths: spacePaths) { listing in
+                        choosingFolder = false
+                        Task { await newSpace(dir: listing.path) }
                     }
                 }
                 .navigationDestination(for: String.self) { id in
@@ -214,8 +228,17 @@ struct SpacesSheet: View {
         await fetch()
     }
 
+    private var spacePaths: Set<String> {
+        if case let .loaded(view) = load { return Set(view.spaces.map(\.path)) }
+        return []
+    }
+
     private func newSpace(_ folder: SpacesView.Folder) async {
-        await act("new:\(folder.path)") { try await $0.newSpace(dir: folder.path) }
+        await newSpace(dir: folder.path)
+    }
+
+    private func newSpace(dir: String) async {
+        await act("new:\(dir)") { try await $0.newSpace(dir: dir) }
     }
 
     private func act(_ what: String, _ body: @escaping @Sendable (DaemonClient) async throws -> AgentActionReply) async {

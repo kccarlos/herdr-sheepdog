@@ -462,8 +462,8 @@ iPhone 17 Pro and the iPad a 13-inch iPad Pro.
 1. **Where.**
    - Existing spaces first, each with its agents and branch.
    - Then **New space**: the folders under `supervisor.project_roots` that
-     have no space yet, and "Choose another folder…" (a folder browser
-     limited to the project roots).
+     have no space yet, and "Choose another folder…" (the folder picker,
+     `FolderPickerView`, on `/api/folders`; a typed path on an older daemon).
 2. **Which agent.**
    - A grid of the kinds herdr supports that are *installed on that
      computer* (on PATH), such as Claude, Codex, agy, Gemini and OpenCode.

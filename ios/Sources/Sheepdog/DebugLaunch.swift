@@ -81,6 +81,8 @@ enum DebugLaunch {
     /// still moving in and was lost. The recordings and screenshots keep
     /// the motion.
     static var noAnimations: Bool { arguments.contains("-sheepdogNoAnimations") }
+    /// `-sheepdogDark`: dark mode for screenshots on a real device, whose setting stays as it is.
+    static var dark: Bool { arguments.contains("-sheepdogDark") }
 
     /// `-sheepdogNoNetwork`: the phone has no network (a fixed path instead
     /// of `NWPathMonitor`), for the "No network" screens and their test.
@@ -133,6 +135,9 @@ enum DebugLaunch {
         guard let i = arguments.firstIndex(of: "-sheepdogDemoTerm"), i + 1 < arguments.count else { return .normal }
         return DemoTermTransport.Behavior(rawValue: arguments[i + 1]) ?? .normal
     }
+    /// `-sheepdogDemoNoFolders`: the demo without the folder picker, like a
+    /// daemon older than `folders` (New agent's typed path).
+    static var demoNoFolders: Bool { arguments.contains("-sheepdogDemoNoFolders") }
     /// `-sheepdogDemoSecondQuestion`: a second agent waits too, so two
     /// questions float at once (screenshots; its answer goes nowhere).
     static var demoSecondQuestion: Bool { arguments.contains("-sheepdogDemoSecondQuestion") }

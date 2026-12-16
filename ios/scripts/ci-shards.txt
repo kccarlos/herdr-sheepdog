@@ -59,6 +59,7 @@ shard-3  SheepdogUITests/WalkthroughUITests            # 101
 # about 474; the recording and screenshot classes skip themselves in CI
 shard-4  SheepdogUITests/ChangesDemoUITests            # 77
 shard-4  SheepdogUITests/DemoUITests                   # 46
+shard-4  SheepdogUITests/FolderPickerUITests
 shard-4  SheepdogUITests/CardLabelUITests
 shard-4  SheepdogUITests/ComputersUITests
 shard-4  SheepdogUITests/FactoryAgentsUITests

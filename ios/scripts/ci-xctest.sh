@@ -6,6 +6,11 @@
 # run once more (-test-iterations 2). When the test runner itself never
 # starts ("never finished bootstrapping": a simulator that has just booted
 # can stall it), no test has run, so the whole run is started once more.
+# A test that hangs fails after its execution time allowance: 3 minutes
+# (the unmarked UI tests passed in at most about 110 s on a slow runner), or
+# what a test marked "// slow:" sets for itself, at most 10. XCTest rounds an
+# allowance up to whole minutes. A timed-out test is run once more, like any
+# failure, so a hang costs two allowances.
 name=$1
 udid=$2
 shift 2
@@ -17,6 +22,9 @@ run() {
     -destination "id=$udid" \
     -collect-test-diagnostics never \
     -retry-tests-on-failure -test-iterations 2 \
+    -test-timeouts-enabled YES \
+    -default-test-execution-time-allowance 180 \
+    -maximum-test-execution-time-allowance 600 \
     -resultBundlePath "$RESULTS/$name.xcresult" \
     "$@" > "$log" 2>&1
 }
