@@ -178,8 +178,12 @@ extension SessionViewModel {
                                         agents: agentsModel.agents, questions: agentsModel.questions,
                                         factoryHeads: fleet.model(computer.daemonID)?.factoryHeads ?? [])
             }
-            return session(computer.daemonID)?.snapshot
-                ?? ComputerSnapshot(id: computer.daemonID, name: computer.displayName, isCurrent: false, reachability: .connecting)
+            // Another computer's agents with the user's own marks over them.
+            return session(computer.daemonID).map { other in
+                var snapshot = other.snapshot
+                snapshot.agents = agentsModel.agents(on: other.id, snapshot.agents)
+                return snapshot
+            } ?? ComputerSnapshot(id: computer.daemonID, name: computer.displayName, isCurrent: false, reachability: .connecting)
         }
     }
 

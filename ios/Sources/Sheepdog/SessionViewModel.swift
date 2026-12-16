@@ -1488,10 +1488,26 @@ final class SessionViewModel: ObservableObject {
     /// space. In memory only.
     var lastAgentPane: String?
 
-    /// The browser's reads, on the current computer. `changesPane` names the
-    /// agent whose changes the Changes tab shows; nil leaves the tab out.
-    func browserServices(scope: FileScope, changesPane: String?) -> BrowserServices {
-        let computer = fleet.current
+    /// The same for an agent's own computer: another computer's `/api/hello`
+    /// is asked once, when its card first needs to know.
+    func filesAvailable(on computer: String?) async -> Bool {
+        guard let id = computer, id != currentComputerID else { return filesAvailable }
+        guard let other = session(id) else { return false }
+        if other.hello == nil {
+            let fetch = helloFetches[id] ?? Task { try? await other.request(as: DaemonClient.self) { try await $0.hello() } }
+            helloFetches[id] = fetch
+            let hello = await fetch.value
+            helloFetches[id] = nil  // a failure is asked again by the next card
+            if let hello { other.hello = hello }
+        }
+        return (other.hello?.features ?? other.features ?? []).contains(FileBrowser.feature)
+    }
+
+    /// The browser's reads, on the agent's computer (`computer`, nil for the
+    /// current one). `changesPane` names the agent whose changes the Changes
+    /// tab shows; nil leaves the tab out.
+    func browserServices(scope: FileScope, changesPane: String?, computer id: String? = nil) -> BrowserServices {
+        let computer = id.map { fleet.model($0) } ?? fleet.current
         func daemon<T>(_ body: @escaping @Sendable (DaemonClient) async throws -> T) async throws -> T {
             guard settings.endpoint != nil, let computer else { throw DaemonError.malformed("no daemon address set") }
             return try await computer.request(as: DaemonClient.self, body)
@@ -1505,7 +1521,7 @@ final class SessionViewModel: ObservableObject {
                 guard let pane = changesPane else { return nil }
                 return try await daemon { try await $0.agentDiff(paneID: pane, path: path) }
             },
-            describe: { self.requestFailure($0) }
+            describe: { self.requestFailure($0, for: id) }
         )
     }
 
@@ -1527,6 +1543,8 @@ final class SessionViewModel: ObservableObject {
         return hub
     }()
     var remoteHubs: [String: TermHub] = [:]
+    /// Other computers' `/api/hello` in flight, so their cards ask once.
+    var helloFetches: [String: Task<Hello?, Never>] = [:]
 
     private func setShellOffered(_ offered: Bool?) {
         agentsModel.setShellOffered(offered)
