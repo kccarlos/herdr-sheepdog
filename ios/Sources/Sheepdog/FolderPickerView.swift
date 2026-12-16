@@ -17,7 +17,6 @@ struct FolderPickerView: View {
     @State private var nav = FolderNavigator()
     @State private var started = false
     @State private var typed = ""
-    @State private var loadingLabel = ""
     /// The New folder name being typed; nil while the row is closed.
     @State private var naming: String?
     @State private var creating = false
@@ -35,7 +34,7 @@ struct FolderPickerView: View {
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             switch nav.screen {
             case .loading:
-                ProgressView("Reading \(loadingLabel.isEmpty ? "" : loadingLabel + " ")on \(computer)…")
+                ProgressView("Reading \(computer)…")
                     .frame(maxWidth: .infinity, minHeight: 88)
                     .listRowBackground(Color.clear)
             case let .roots(roots):
@@ -115,7 +114,7 @@ struct FolderPickerView: View {
         } else {
             Section {
                 ForEach(roots.roots) { root in
-                    Button { Task { await load(.open(root.path), label: root.display) } } label: {
+                    Button { Task { await load(.open(root.path)) } } label: {
                         row(root.display, detail: root.isMissing ? "Not found on \(computer)" : nil, tags: [], chevron: !root.isMissing)
                     }
                     .disabled(root.isMissing)
@@ -136,7 +135,7 @@ struct FolderPickerView: View {
         // At accessibility sizes the path goes under Up, so neither breaks mid-word.
         let crumb = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
         crumb {
-            Button { Task { await load(listing.parent.map { .open($0) } ?? .roots, label: up) } } label: {
+            Button { Task { await load(listing.parent.map { .open($0) } ?? .roots) } } label: {
                 Label(up, systemImage: "chevron.left")
                     .font(.subheadline.weight(.semibold))
                     .padding(.horizontal, 14)
@@ -162,7 +161,7 @@ struct FolderPickerView: View {
         } else {
             Section {
                 ForEach(listing.entries) { entry in
-                    Button { Task { await load(.open(entry.path), label: entry.name) } } label: {
+                    Button { Task { await load(.open(entry.path)) } } label: {
                         row(entry.name, detail: nil, tags: (entry.isRepo ? ["repo"] : []) + (spacePaths.contains(entry.path) ? ["space"] : []), chevron: true)
                     }
                     .accessibilityIdentifier("folders.entry.\(entry.name)")
@@ -263,7 +262,7 @@ struct FolderPickerView: View {
             let made = try await model.daemon { try await $0.newFolder(parent: parent, name: name) }
             naming = nil
             justMade = made.path
-            await load(.open(made.path), label: made.display)
+            await load(.open(made.path))
             AccessibilityNotification.Announcement("Created \(name), selected").post()
         } catch let failure as FolderFailure {
             createError = FolderPicker.createError(failure, name: name, parent: listing.display, computer: computer)
@@ -291,8 +290,7 @@ struct FolderPickerView: View {
 
     private func reload() { Task { await load(nav.lastBrowse) } }
 
-    private func load(_ request: FolderNavigator.Request, label: String = "") async {
-        if case .paste = request {} else { loadingLabel = label }
+    private func load(_ request: FolderNavigator.Request) async {
         let ticket = nav.begin(request)
         let answer: FolderNavigator.Answer
         do {

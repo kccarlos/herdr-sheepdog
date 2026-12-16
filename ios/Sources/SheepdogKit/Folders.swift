@@ -104,14 +104,7 @@ public struct FolderFailure: Error, Equatable, Sendable {
     }
 
     public var reason: Reason
-    public var status: Int
     public var message: String
-
-    public init(reason: Reason, status: Int, message: String) {
-        self.reason = reason
-        self.status = status
-        self.message = message
-    }
 }
 
 /// The picker's rules and words.
@@ -123,13 +116,7 @@ public enum FolderPicker {
     public enum Purpose: String, Sendable, Hashable {
         case space, agent, shell
 
-        public var title: String {
-            switch self {
-            case .space: "New space"
-            case .agent: "New agent"
-            case .shell: "New shell"
-            }
-        }
+        public var title: String { "New \(rawValue)" }
     }
 
     /// The daemon's rule for a new folder's name (`validFolderName`): one
@@ -381,7 +368,7 @@ extension DaemonClient {
         guard (200 ..< 300).contains(http.statusCode) else {
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             let reason = (object?["reason"] as? String).flatMap(FolderFailure.Reason.init(rawValue:)) ?? .failed
-            throw FolderFailure(reason: reason, status: http.statusCode, message: object?["error"] as? String ?? "")
+            throw FolderFailure(reason: reason, message: object?["error"] as? String ?? "")
         }
         do {
             return try DaemonClient.decoder.decode(T.self, from: data)
