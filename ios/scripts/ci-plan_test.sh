@@ -31,6 +31,7 @@ tier smoke "go.mod" go.mod docs/dev/development.md
 tier full "app source" ios/Sources/Sheepdog/App.swift
 tier full "the shard list" ios/scripts/ci-shards.txt
 tier full "ios.yml" .github/workflows/ios.yml
+tier full "the test report script" scripts/testreport.py
 tier full "app and API" internal/web/server.go ios/project.yml
 
 # A fixture UI test tree: three classes, one with two methods.
