@@ -78,12 +78,12 @@ final class IPadUITests: XCTestCase {
         agent.tap()
         XCTAssertTrue(element(app, "agentScreen.terminal").waitForExistence(timeout: 10), "the window opens in the detail")
         XCTAssertTrue(element(app, "agentScreen.header").exists)
-        sleep(2)
-        shot("agent")
         // Beside a terminal the capsule waits at the foot of the sidebar, with no keyboard button (the
         // terminal owns the keyboard), and rides above the terminal's keyboard.
         let edge = element(app, "sidebar.conversation").frame.maxX
         XCTAssertTrue(waitForCapsule(app) { $0.maxX <= edge + 12 }, "the capsule docks in the sidebar")
+        sleep(2)
+        shot("agent")
         XCTAssertFalse(app.buttons.matching(identifier: "controls.type").allElementsBoundByIndex.contains { $0.isHittable }, "no composer while docked")
         tapWhenTappable(element(app, "agentScreen.key.typing"), "the key bar's keyboard key")
         let keyboard = app.keyboards.firstMatch

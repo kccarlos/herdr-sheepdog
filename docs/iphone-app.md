@@ -535,7 +535,8 @@ it looks exactly like the iPhone app.
   It has no keyboard button there (the keyboard is the terminal's). Hide
   the sidebar for a clean view without it.
 - **Portrait:** the sidebar hides; tap the sidebar button to slide it
-  over, and the capsule stays centred in what is left.
+  over, and the capsule stays centred in what is left (beside a terminal
+  it shows at the foot of the slid-over sidebar while that is open).
 - **Two agents side by side:** tap the split button in an agent's header
   and pick another agent, or drag an agent from the sidebar onto the
   window. In portrait the two stack. Each has its own question, keys and

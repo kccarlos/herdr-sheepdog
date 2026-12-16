@@ -6,7 +6,8 @@ struct FactoryProjectView: View {
     let computerID: String
     var leading: AnyView? = nil
     var onDismiss: (() -> Void)? = nil
-    /// iPad: the voice capsule, which a pushed Board would cover.
+    /// iPad: the voice capsule, which a pushed Board would cover; only while
+    /// the sidebar is hidden (shown, the capsule waits at its foot).
     var dock: AnyView? = nil
     @State var draft = FactoryCoordinatorPage.Draft()
     @EnvironmentObject private var model: SessionViewModel
