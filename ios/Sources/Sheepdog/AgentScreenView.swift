@@ -303,6 +303,7 @@ private struct AgentWindowContent: View, Equatable {
             }
             window.attach(model: model)
             window.onActivity = pane?.onInteract
+            if computer == nil { model.lastAgentPane = agent.paneID }
         }
         .onDisappear { window.detach() }
         .sheet(item: $browser) { tab in
