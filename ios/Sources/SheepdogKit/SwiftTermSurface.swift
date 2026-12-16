@@ -28,6 +28,8 @@ public enum TerminalRenderer {
     /// leading rounded up, both snapped to the pixel grid of
     /// `UIScreen.main.scale`. Without the snap, an 11 pt cell of 6.8 pt
     /// predicted 57 columns where a 2x iPad lays out 7 pt cells and 55.
+    /// SwiftTerm also multiplies the height by its line spacing; that is 1
+    /// here (never set), so it is left out.
     public static func geometry(fontSize: CGFloat, scale: CGFloat) -> TerminalGeometry {
         let font = SwiftTermSurface.font(ofSize: fontSize)
         let width = "W".size(withAttributes: [.font: font]).width
