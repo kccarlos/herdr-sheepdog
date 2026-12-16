@@ -153,13 +153,21 @@ final class ScreenConnectModelTests: XCTestCase {
         let model = model(script)
         await until("connected") { model.state == .connected(screenLocked: false) }
         let first = model.session
-        script.during = { _ in XCTAssertNotNil(model.session, "the last picture stays while it reconnects") }
+        // Reconnecting lasts only while the attempt runs, and the fake attempt
+        // returns at once: it is checked inside the attempt, where it holds,
+        // not by polling for it afterwards (which misses it when the main actor
+        // runs the attempt before the test's next check).
+        var duringReconnect: [ScreenSessionMachine.State] = []
+        script.during = { _ in
+            XCTAssertNotNil(model.session, "the last picture stays while it reconnects")
+            duringReconnect.append(model.state)
+        }
         // The end arrives as the back end reports it, through the session.
         first?.start()
         first?.setSound(true)
         script.sessions[0].end(.connectionLost(detail: "x"))
-        await until("reconnecting") { model.state == .reconnecting }
-        await until("connected again") { model.state == .connected(screenLocked: false) }
+        await until("connected again") { script.opens == 2 && model.state == .connected(screenLocked: false) }
+        XCTAssertEqual(duringReconnect, [.reconnecting], "a quiet reconnect, not the page")
         XCTAssertEqual(script.opens, 2)
         XCTAssertEqual(script.unlocks, 0, "no Face ID for the quiet reconnect")
         XCTAssertEqual(script.passwords, ["first", "first"])
