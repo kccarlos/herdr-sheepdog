@@ -1796,7 +1796,9 @@ a `path` the daemon gave and never builds one itself.
 - `entries`: child folders only, sorted ignoring case; names starting with
   `.` are left out. A symlink is listed with `link: true` and its real
   path only when that lies inside a root (this one or another); otherwise
-  it is left out and its target never shown. At most 500 entries, and at
+  it is left out and its target never shown. The link's target is checked
+  as text before it is followed, so a link out of the roots is never
+  touched. At most 500 entries, and at
   most 5,000 names read; past either, `truncated: true`.
 - A folder the system will not let the daemon read answers `200` with
   `entries: []` and `needs_access` (`denied` or `slow`, as in

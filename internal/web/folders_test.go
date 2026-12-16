@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 
@@ -340,8 +341,11 @@ func TestFoldersNeedsAccess(t *testing.T) {
 	symlinkT(t, outside, filepath.Join(root, "out"))
 	old := folderProbe
 	t.Cleanup(func() { folderProbe = old })
+	var mu sync.Mutex
 	var probed []string
 	folderProbe = func(p string) *fsaccess.Blocked {
+		mu.Lock()
+		defer mu.Unlock()
 		probed = append(probed, p)
 		return &fsaccess.Blocked{Path: p, Reason: fsaccess.Slow}
 	}
@@ -350,10 +354,10 @@ func TestFoldersNeedsAccess(t *testing.T) {
 		t.Errorf("slow = %d %s", code, raw)
 	}
 	getFolder(t, h, pathQuery(filepath.Join(root, "out", "x")))
-	for _, p := range probed {
-		if !inside(p, root) {
-			t.Errorf("probed %s, outside the root", p)
-		}
+	mu.Lock()
+	defer mu.Unlock()
+	if want := []string{root, root}; !slices.Equal(probed, want) {
+		t.Errorf("probed %v, want only the root %v", probed, want)
 	}
 }
 

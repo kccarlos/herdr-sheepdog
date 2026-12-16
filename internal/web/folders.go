@@ -169,7 +169,10 @@ func openError(err error) error {
 	case errors.Is(err, fs.ErrPermission):
 		return errAccess
 	}
-	return errOutside // a link or .. that leaves the root, or a loop
+	if errors.As(err, new(syscall.Errno)) {
+		return err // a system error (EMFILE, EIO, ELOOP…): 500 failed
+	}
+	return errOutside // os.Root refused a link or .. that leaves the root
 }
 
 // refuseFolder answers a refusal and logs its reason.
@@ -207,7 +210,8 @@ func (s *Server) handleFolders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, errAccess) {
-		writeJSON(w, http.StatusOK, map[string]any{"entries": []folderEntry{}, "truncated": false, "needs_access": []fsaccess.Blocked{{Path: displayPath(r.URL.Query().Get("path")), Reason: fsaccess.Denied}}})
+		want := filepath.Clean(expandHome(strings.TrimSpace(r.URL.Query().Get("path"))))
+		writeJSON(w, http.StatusOK, map[string]any{"entries": []folderEntry{}, "truncated": false, "needs_access": []fsaccess.Blocked{{Path: want, Reason: fsaccess.Denied}}})
 		return
 	}
 	if err != nil {
@@ -270,6 +274,18 @@ func listFolders(f *os.File, real string, roots []string) ([]folderEntry, bool, 
 			e := folderEntry{Name: name, Path: filepath.Join(real, name)}
 			switch {
 			case d.Type()&fs.ModeSymlink != 0:
+				// Check the target as text first, so a link out is never
+				// followed (no macOS prompt for a folder outside).
+				target, err := os.Readlink(e.Path)
+				if err != nil {
+					continue
+				}
+				if !filepath.IsAbs(target) {
+					target = filepath.Join(real, target)
+				}
+				if !slices.ContainsFunc(roots, func(r string) bool { return r != "" && inside(filepath.Clean(target), r) }) {
+					continue
+				}
 				if e.Path = realDir(e.Path); e.Path == "" || inRoots(e.Path, roots) == "" {
 					continue
 				}
