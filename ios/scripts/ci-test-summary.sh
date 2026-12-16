@@ -3,8 +3,8 @@
 # every test case with its time (passed, failed or skipped), the totals,
 # and the log's tail when it failed. A test that failed and then passed
 # on a retry (-retry-tests-on-failure) is a flake: each one gets a
-# warning annotation and a line in the job summary ($GITHUB_STEP_SUMMARY,
-# when set).
+# warning annotation (ios.yml's Test report step lists them in the job
+# summary).
 #   scripts/ci-test-summary.sh <log> <xcodebuild exit status>
 log=$1
 status=${2:-0}
@@ -19,12 +19,6 @@ if [ -n "$flaky" ]; then
     echo "  $t"
     echo "::warning title=Flaky test::$t failed, then passed on a retry"
   done
-  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-    {
-      echo "**Passed only on a retry** ($(basename "$log")):"
-      for t in $flaky; do echo "- \`$t\`"; done
-    } >> "$GITHUB_STEP_SUMMARY"
-  fi
 fi
 
 if [ "$status" -ne 0 ]; then tail -n 120 "$log"; fi

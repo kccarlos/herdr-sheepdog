@@ -563,7 +563,8 @@ struct SessionMenus {
         }
         .disabled(!value.actionsAvailable)
         .accessibilityIdentifier("new.factoryProject")
-        NewShellButton(shown: value.shellShown)
+        // With the agent actions (`/api/spaces`) it asks where first.
+        NewShellButton(shown: value.shellShown, askWhere: value.actionsAvailable ? { here { model.presentation.present(.newShell) } } : nil)
     }
 
     /// `⋯`: places only, Spaces and Settings. The voice session's
@@ -590,11 +591,13 @@ struct SessionMenus {
 private struct NewShellButton: View {
     /// The daemon offers the shell (`shellEntryShown`).
     let shown: Bool
+    /// Opens New shell ▸ Where; nil opens the first project folder at once.
+    let askWhere: (() -> Void)?
     @Environment(\.openAgentWindow) private var openWindow
 
     var body: some View {
         Button {
-            openWindow(.shell(cwd: nil))
+            if let askWhere { askWhere() } else { openWindow(.shell(cwd: nil)) }
         } label: {
             if shown {
                 Label("New shell", systemImage: "apple.terminal")
@@ -689,6 +692,8 @@ struct SessionChrome: ViewModifier {
                 .environmentObject(model)
         case .newAgent:
             NewAgentSheet().presentationSizing(.form)
+        case .newShell:
+            NewShellSheet().presentationSizing(.form)
         case .newFactoryProject:
             FactoryNewProjectSheet().presentationSizing(.form)
         case .spaces:

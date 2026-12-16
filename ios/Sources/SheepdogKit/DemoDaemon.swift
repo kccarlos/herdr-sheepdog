@@ -46,6 +46,7 @@ public final class DemoDaemon: @unchecked Sendable {
     private let lock = NSLock()
     private var world: DemoWorld
     private var spaces = DemoSpaces()
+    private var folders = DemoFolders()
     private let clock: () -> Date
     private var timer: DispatchSourceTimer?
     private let queue = DispatchQueue(label: "sheepdog.demo")
@@ -229,6 +230,14 @@ public final class DemoDaemon: @unchecked Sendable {
             return json(["ok": true, "pane_id": started.paneID, "spoken": started.spoken])
         default:
             if let reply = filesRoute(method: method, path: path, url: url) { return reply }
+            let folderQuery = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "path" }?.value }
+            if let reply = folders.handle(method: method, path: path, query: folderQuery, body: object) {
+                return json(reply.body, status: reply.status)
+            }
+            // A folder chosen in the picker becomes a free folder New space can use.
+            if method == "POST", path == "/api/spaces", let dir = object["dir"] as? String, folders.exists(dir), dir != DemoFolders.root {
+                spaces.adopt(path: dir, git: folders.isRepo(dir))
+            }
             let busy = world.agents.contains { $0.state == .working || $0.state == .blocked }
             if let reply = spaces.handle(method: method, path: path, body: object, busy: busy) {
                 // Like the real daemon, tell the streams a mute changed, so

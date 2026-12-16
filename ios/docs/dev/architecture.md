@@ -163,6 +163,28 @@ Everything is in SheepdogKit and tested there:
 - The offline demo serves the same fields; `-sheepdogDemoAttention` gives it a
   fixed list (one unread agent) for the tests.
 
+## The folder picker
+
+New agent, New space and New shell share `FolderPickerView`, on the
+daemon's `/api/folders` (docs/dev/ws-contract.md "Folders"; features
+`folders` and `folders.create`). The logic is in Kit (`Folders.swift`):
+- the answers decode leniently, because a folder macOS blocks comes back
+  with only `entries`, `truncated` and `needs_access`;
+- `FolderPicker.validName` is the daemon's name rule on bytes and scalars,
+  not Swift characters (".\u{301}" starts with a dot there too); the daemon
+  checks again and is the rail;
+- `FolderNavigator` shows only the latest answer and keeps the list while a
+  pasted path is checked;
+- the app sends back only a path the daemon gave or the user typed, never one
+  built from a row.
+
+Without `folders` New agent keeps the typed-path step (`ChooseFolderStep`;
+the demo shows it with `-sheepdogDemoNoFolders`). The demo has a small tree
+(`DemoFolders`). + ▸ New shell opens `NewShellSheet` when the daemon has the
+agent actions: the spaces (`ShellWhere`, default the space of the voice
+computer's last agent window), then the picker with purpose shell. v1 is the
+voice computer only: a shell window has no computer yet.
+
 ## Factory models and routes
 
 `Factory.swift` (SheepdogKit, `FactoryTests`) mirrors Go's `internal/factory`
@@ -1505,9 +1527,9 @@ current interface ahead of both:
 
 **The top bar** (`TopBar` in `MainView.swift`) is `Conversation | Agents`
 (`PaneSwitcher`, with the waiting badge; a menu at the accessibility sizes)
-and one pill with `+` (New agent, New shell) and `⋯` (Spaces, Settings).
-There is no title and no connection chip; the voice session's controls are
-in the voice menu.
+and one pill with `+` (New agent, New factory project, New shell) and `⋯`
+(Spaces, Settings). There is no title and no connection chip; the voice
+session's controls are in the voice menu.
 
 A new question with options plays a distinct haptic pattern and a short
 chime through the audio session (`Haptics`).

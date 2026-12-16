@@ -122,7 +122,7 @@ Keep Go-only PRs separate so they do not queue behind that integration run.
 
 | Change | Mac jobs |
 |---|---|
-| A PR that changes `ios/` (Markdown and `ios/docs/` aside) or `ios.yml`; a manual run | smoke and five shards, the full suite |
+| A PR that changes `ios/` (Markdown and `ios/docs/` aside), `ios.yml` or `scripts/testreport.py`; a manual run | smoke and five shards, the full suite |
 | A PR that changes only the daemon's API: `cmd/`, `internal/web/`, `internal/voice/wsproto/`, `internal/termproto/`, `testdata/protocol/`, `go.mod`, `go.sum` | smoke |
 | A push to `main` that changes any of the above | smoke |
 | Anything else (docs, other Go code, the web UI) | none |
@@ -198,8 +198,8 @@ more (`-retry-tests-on-failure -test-iterations 2`) and the job fails only
 if it fails twice, and a test runner that never started (once seen on a
 simulator that had just booted) gets one more start; a test
 that passed only on the second run is a flake, and
-`ios/scripts/ci-test-summary.sh` lists it in the job summary and as a
-warning on the run. It builds for the simulator only and
+`ios/scripts/ci-test-summary.sh` puts a warning for it on the run.
+It builds for the simulator only and
 uses no secrets. Archives, signing
 and TestFlight stay on Xcode Cloud, which runs no tests, and no signing
 certificate or App Store Connect key for the app goes into GitHub. The other exception
@@ -214,6 +214,22 @@ job (`scripts/workflow-policy.sh`, tested by
 appears anywhere else, including a `release.yml` job without
 `environment: release`, if `release.yml` reads a secret other than
 `GITHUB_TOKEN` outside such a job, or if `ios.yml` reads any secret.
+
+After the tests, each job's Test report step (`scripts/testreport.py`,
+from its result bundles through `xcresulttool`) writes to the job summary
+its 20 slowest tests, the tests that passed only on a retry, the passed tests
+over their time budget (unit 1 s, UI 30 s) and its build and test time, and
+uploads every test's time, outcome and retry as the
+`ios-test-times-<job>-<attempt>` artifact. CI's `test` job does the same
+for `go test -race -json` (the slowest 20 tests and packages, tests over
+1 s; `go-test-times-<attempt>`) and lists every sleep (`Task.sleep`,
+`sleep(`, `time.Sleep`, `RunLoop.run`) and yield wait (`Task.yield`,
+`runtime.Gosched`) in test code as a warning. A `// slow: <reason>` line
+directly above a test func exempts it from the budget, and `// slow:` or
+`// sleep-ok: <reason>` on or above a wait exempts the wait. These are
+reports only for now; nothing fails on them yet. A runner without python3
+(the Cloud Run image) runs plain `go test` and skips the Go report and the
+wait check.
 
 `ios.yml` starts on every PR (no `paths:` filter), so its `ios-summary`
 job always reports: it passes when the tier's Mac jobs passed, or when the

@@ -261,16 +261,20 @@ extension View {
     /// animation runs in this window, so a test's tap never lands on a
     /// sheet, menu or cover that is still moving. UIKit's own (the
     /// presentations) are off from launch (`AppDelegate`).
+    /// `-sheepdogDark` turns the window dark without changing the device's setting.
     @ViewBuilder func debugAnimationsOff() -> some View {
         #if DEBUG
-        if DebugLaunch.noAnimations {
-            transaction { transaction in
-                transaction.disablesAnimations = true
-                transaction.animation = nil
+        Group {
+            if DebugLaunch.noAnimations {
+                transaction { transaction in
+                    transaction.disablesAnimations = true
+                    transaction.animation = nil
+                }
+            } else {
+                self
             }
-        } else {
-            self
         }
+        .preferredColorScheme(DebugLaunch.dark ? .dark : nil)
         #else
         self
         #endif

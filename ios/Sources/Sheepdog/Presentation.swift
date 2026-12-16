@@ -12,6 +12,8 @@ enum Presentation: Identifiable, Equatable {
     case pairing(PairingStage)
     case card(ScreenCard)
     case newAgent
+    /// + ▸ New shell: where it opens.
+    case newShell
     case newFactoryProject
     case spaces
     /// The capsule menu's connection row.
@@ -30,6 +32,7 @@ enum Presentation: Identifiable, Equatable {
         case let .pairing(stage): stage.presentationID
         case let .card(card): "card.\(card.cardID)"
         case .newAgent: "newAgent"
+        case .newShell: "newShell"
         case .newFactoryProject: "newFactoryProject"
         case .spaces: "spaces"
         case .connection: "connection"

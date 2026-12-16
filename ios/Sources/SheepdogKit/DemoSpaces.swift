@@ -68,6 +68,13 @@ struct DemoSpaces {
         ]
     }
 
+    /// A folder from the picker that is neither a space nor a listed folder
+    /// yet joins the free folders.
+    mutating func adopt(path: String, git: Bool) {
+        guard !spaces.contains(where: { $0.path == path }), !folders.contains(where: { $0.path == path }) else { return }
+        folders.append(((path as NSString).lastPathComponent, path, git))
+    }
+
     /// The space routes; nil for a path that is not one. `busy` says
     /// whether the scripted agents are working or waiting.
     mutating func handle(method: String, path: String, body: [String: Any], busy: Bool) -> (status: Int, body: [String: Any])? {

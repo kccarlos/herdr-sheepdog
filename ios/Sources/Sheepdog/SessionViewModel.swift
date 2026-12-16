@@ -151,7 +151,7 @@ final class SessionViewModel: ObservableObject {
     static func screenRouteStart(presented: Presentation?) -> ScreenRouteStart {
         switch presented {
         case nil: .openFresh
-        case .newAgent, .spaces, .connection, .card, .newFactoryProject: .replaceSheet
+        case .newAgent, .newShell, .spaces, .connection, .card, .newFactoryProject: .replaceSheet
         case .settings, .pairing, .consent, .primer, .demo: .ignore
         }
     }
@@ -1458,6 +1458,33 @@ final class SessionViewModel: ObservableObject {
                                         helloFeatures: linkModel.hello?.features,
                                         remembered: fleet.current?.features)
     }
+
+    /// Whether the daemon has the folder picker (`folders`); without it New
+    /// agent keeps the typed path. The demo has it.
+    var foldersAvailable: Bool {
+        if demo != nil {
+            #if DEBUG
+            return !DebugLaunch.demoNoFolders
+            #else
+            return true
+            #endif
+        }
+        return DaemonFeatureSupport.has(FolderPicker.feature, handshake: linkModel.handshake,
+                                        helloFeatures: linkModel.hello?.features,
+                                        remembered: fleet.current?.features)
+    }
+
+    /// The picker's "New folder here" (`folders.create`).
+    var folderCreateAvailable: Bool {
+        if demo != nil { return foldersAvailable }
+        return DaemonFeatureSupport.has(FolderPicker.createFeature, handshake: linkModel.handshake,
+                                        helloFeatures: linkModel.hello?.features,
+                                        remembered: fleet.current?.features)
+    }
+
+    /// The voice computer's agent window opened last: New shell's default
+    /// space. In memory only.
+    var lastAgentPane: String?
 
     /// The browser's reads, on the current computer. `changesPane` names the
     /// agent whose changes the Changes tab shows; nil leaves the tab out.

@@ -95,12 +95,16 @@ final class ShellDemoUITests: XCTestCase {
         waitForExpectations(timeout: 10)
     }
 
+    /// + ▸ New shell asks where; one tap on the default space (the first,
+    /// shop, before any agent window opened) opens the shell there.
     func testTheAgentsTabOffersAShell() throws {
         let app = launch()
+        let place = app.descendants(matching: .any)["newShell.where"]
+        tapMenuItem(app, menu: "toolbar.new", item: "new.shell", until: place)
         let header = app.descendants(matching: .any).matching(identifier: "shell.header").firstMatch
-        tapMenuItem(app, menu: "toolbar.new", item: "new.shell", until: header)
+        tapVisible(app.buttons, "newShell.default")
         XCTAssertTrue(header.waitForExistence(timeout: 10))
-        XCTAssertTrue(header.label.contains("Shell"), header.label)
+        XCTAssertTrue(header.label.contains("Shell · shop"), header.label)
     }
 
     func testNoShellOfferedMeansNoEntryAndSettingsSaysWhy() throws {
