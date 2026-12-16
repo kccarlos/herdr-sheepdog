@@ -161,8 +161,10 @@ final class ScreenFailurePageTests: XCTestCase {
     /// A refused connection through the real back end is "Screen Sharing is
     /// off", and the connector takes it as the Mac's answer: it does not try
     /// the computer's other addresses. The transport refuses at once with the
-    /// error the vendored TCP transport gives once its redials are refused
-    /// (its own tests cover the redials), so no clock is involved.
+    /// error the vendored TCP transport gives once its redials are refused, so
+    /// no clock is involved. ScreenSharingProbeTests.testAClosedPortIsNotFound
+    /// pins that error through a real socket; the redials themselves are
+    /// tested only in the vendored package's own (opt-in) tests.
     func testAClosedPortThroughTheRealBackEndIsScreenSharingOff() async throws {
         let dialled = OSAllocatedUnfairLock(initialState: [String]())
         let connector = ScreenConnector(transport: { host in

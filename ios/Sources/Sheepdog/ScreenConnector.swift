@@ -121,7 +121,8 @@ extension ScreenStep {
 
 extension ScreenFailurePage {
     /// The vendored transport's detail for a refused connection: the Mac is
-    /// up and nothing listens on 5900. Pinned by a test.
+    /// up and nothing listens on 5900. Pinned through a real socket by
+    /// ScreenSharingProbeTests.testAClosedPortIsNotFound.
     static let refusedDetail = String(describing: POSIXErrorCode.ECONNREFUSED)
     /// The back end's words for a Mac with no SRP login (13 d), in either
     /// case: "the server offers no login that proves its identity".

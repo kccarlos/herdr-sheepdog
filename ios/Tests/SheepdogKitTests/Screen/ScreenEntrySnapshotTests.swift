@@ -220,21 +220,25 @@ final class ScreenEntrySnapshotTests: XCTestCase {
     /// finished, seen by the stand-in's own appear and disappear.
     private func until(_ done: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(5)
+        // sleep-ok: polls for a lasting state, with a deadline
         while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         return done()
     }
 
+    // slow: hosts a real NavigationStack in a window, about 2 s
     func testScreenSignInFollowsAFirstSaveAndForgetWhenThePageComesBack() {
         let model = model([("mac", "Studio Mac", .mac)], current: "mac")
         let store = FakeScreenCredentialStore()
         let nav = ScreenRowsPath()
         show(ScreenRowsHost(nav: nav, store: store).environmentObject(model))
         XCTAssertEqual(rows(), 1, "Show screen only")
+        XCTAssertTrue(until { nav.listShown }, "the list is on screen")
         nav.path = [.about]
         XCTAssertTrue(until { !nav.listShown }, "the page is pushed over the list")
         store.saved["mac"] = ScreenCredential(account: "studio", password: "not-a-real-password")
         nav.path = []
         XCTAssertEqual(rows(reaching: 2), 2, "a first save shows Screen sign-in on the way back")
+        XCTAssertTrue(nav.listShown, "the list is back")
         nav.path = [.about]
         XCTAssertTrue(until { !nav.listShown }, "the page is pushed over the list again")
         store.forget(computerID: "mac")
@@ -242,6 +246,7 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         XCTAssertEqual(rows(reaching: 1), 1, "Forget removes it on the way back")
     }
 
+    // slow: hosts a real NavigationStack and a cover in a window, about 2 s
     func testScreenSignInShowsOnceTheScreenCoverSavedAFirstPassword() {
         let model = model([("mac", "Studio Mac", .mac)], current: "mac")
         let store = FakeScreenCredentialStore()
@@ -305,6 +310,9 @@ private struct ScreenRowsHost: View {
                 .onDisappear { nav.listShown = false }
                 .navigationDestination(for: SettingsPage.self) { _ in Text("Another page") }
         }
+        // As the UI tests run (-sheepdogNoAnimations): a push or pop is done
+        // when it is shown, so the next one never lands on one still moving.
+        .transaction { $0.disablesAnimations = true; $0.animation = nil }
         .fullScreenCover(isPresented: $nav.cover, onDismiss: { nav.closed += 1 }) {
             Text("The Mac's screen").onAppear { nav.coverShown = true }
         }

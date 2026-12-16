@@ -418,7 +418,9 @@ final class IPadFactoryUITests: XCTestCase {
     }
 
     /// Filter, fold, highlight and second tap (design sections 2 to 4) on the sample graph.
+    // slow: up to 112 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testGraphFilterFoldTapAndSecondTapOpen() throws {
+        executionTimeAllowance = 240
         let heads = #"""
         [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running",
           "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"}]
@@ -615,7 +617,9 @@ final class IPadFactoryUITests: XCTestCase {
         shot("fix-graph-ax5")
     }
 
+    // slow: up to 114 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testSecondaryComputerWithoutFactoryProjectsKeepsTwoColumnGridAndOnlineTotals() throws {
+        executionTimeAllowance = 240
         let workHeads = #"""
         [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running",
           "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"}]
@@ -793,7 +797,9 @@ final class IPadFactoryUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["This project is gone."].waitForExistence(timeout: 3))
     }
 
+    // slow: up to 113 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testSidebarAndAllAgentsAtLargestText() throws {
+        executionTimeAllowance = 240
         let workHeads = #"""
         [{"id":"proj-1","name":"customer-portal-migration","goal":"Migrate portal","state":"running",
           "counts":{"working":2,"owner_answer":1,"done":1},"folder":"~/code/customer-portal-migration"},

@@ -176,7 +176,9 @@ final class DemoUITests: XCTestCase {
 
     /// Opening the demo asks for nothing: the microphone and speech
     /// recognition prompts wait for the first tap on the microphone.
+    // slow: up to 113 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testOpeningTheDemoShowsNoMicrophonePrompt() throws {
+        executionTimeAllowance = 240
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogOpenDemo"]
         // No earlier answer: a prompt would show if the demo asked.

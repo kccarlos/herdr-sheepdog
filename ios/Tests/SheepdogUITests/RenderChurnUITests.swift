@@ -203,7 +203,7 @@ extension XCTestCase {
         // The app's own counter decides, not a query every 200 ms (each one
         // is slow while the screen re-renders): a menu redrawn by the churn
         // is drawn about 20 times in a window of two seconds. A second window
-        // only when the first saw a draw, as a freshly booted simulator can
+        // only when the first saw more than one draw, as a freshly booted simulator can
         // while the screen settles after launch.
         var drawn = 0
         var counts = ""

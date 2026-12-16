@@ -92,7 +92,9 @@ extension FactorySettingsUITests {
         return app.descendants(matching: .any)["factorySettings.row.\(name)"].steppers.buttons["Decrement"].firstMatch
     }
 
+    // slow: up to 119 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testSettingsListsValuesProposesReadBackClampsRangesAndExpiresSavedNotice() throws {
+        executionTimeAllowance = 240
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
         stub.factoryGraphs["proj-1"] = Self.emptyGraph
         wireReadBack(stub, project: "proj-1")
