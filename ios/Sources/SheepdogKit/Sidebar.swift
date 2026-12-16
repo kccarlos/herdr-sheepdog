@@ -98,7 +98,7 @@ extension SidebarSections.Computer {
         }
         let spaces = groups
             .map { name, agents in
-                SidebarSections.Space(name: name, agents: agents.sorted { $0.alias.localizedCaseInsensitiveCompare($1.alias) == .orderedAscending })
+                SidebarSections.Space(name: name, agents: agents.inNameOrder)
             }
             .sorted { lhs, rhs in
                 // Agents with no space last.

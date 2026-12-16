@@ -50,9 +50,9 @@ public struct Flock: Equatable, Sendable {
 }
 
 extension [Agent] {
-    /// By alias, then pane, whatever the states: a menu that lists agents
-    /// (the Split picker, ⋯ ▸ Switch agent) keeps each item in its place
-    /// while states change, as the sidebar does.
+    /// By alias (case-insensitive), then pane, whatever the states: the
+    /// sidebar and the menus that list agents (the Split picker, ⋯ ▸ Switch
+    /// agent) keep each item in its place while states change.
     public var inNameOrder: [Agent] {
         sorted {
             let order = $0.alias.localizedCaseInsensitiveCompare($1.alias)

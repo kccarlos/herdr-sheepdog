@@ -313,7 +313,8 @@ Mac panel.
   - **Another device has control** means another phone or iPad has this
     window open. You can watch; Take over (it asks first) moves control to
     this phone.
-  - ⋯ ▸ Switch agent opens another agent's window in place. It lists the agents by name, as the iPad's Split picker does, so nothing moves under your finger when an agent starts waiting.
+  - ⋯ ▸ Switch agent opens another agent's window in place. It lists the
+    agents by name, so nothing moves while you pick.
   - **📎 Attach** (beside the prompt field) sends a photo, a camera shot,
     a file or a copied image to your computer, up to 20 MB (images, text
     and PDF). Its path on the computer goes into the prompt, and the agent
@@ -511,7 +512,7 @@ it looks exactly like the iPhone app.
 - **Portrait:** the sidebar hides; tap the sidebar button to slide it
   over, and the capsule stays centred in what is left.
 - **Two agents side by side:** tap the split button in an agent's header
-  and pick another agent, or drag an agent from the sidebar onto the
+  and pick another agent (listed by name), or drag an agent from the sidebar onto the
   window. In portrait the two stack. Each has its own question, keys and
   composer; the one you used last has a dark line on top. Drag the line
   between them to share the room; ✕ closes one. A new agent opens beside

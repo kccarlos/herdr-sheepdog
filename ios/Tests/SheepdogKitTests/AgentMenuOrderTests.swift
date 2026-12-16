@@ -3,9 +3,9 @@
 import SheepdogKit
 import XCTest
 
-/// The menus that list agents (the iPad Split picker, ⋯ ▸ Switch agent)
-/// keep each item in its place while states change: a CI run lost a tap on
-/// the Split picker when a waiting agent jumped to the top under it.
+/// The iPad Split picker keeps each item in its place while states change:
+/// a CI run lost a tap on it when a waiting agent jumped to the top under
+/// it. (⋯ ▸ Switch agent uses the same `inNameOrder`, in a private view.)
 final class AgentMenuOrderTests: XCTestCase {
     func testTheSplitPickerListsAgentsByNameWhateverTheirState() {
         // The order the app lists running agents in: waiting first, then working, then done.
