@@ -455,8 +455,10 @@ struct AgentCard: View {
     @State private var browser: BrowserTab?
 
     private var waiting: Bool { question != nil }
-    /// This computer's own agent: pin and unread are written here only.
-    private var controllable: Bool { computer == nil && agent.hasAttention }
+    /// Another computer's `files` feature, once its card has asked.
+    @State private var filesElsewhere = false
+    /// The agent's own computer has the file browser.
+    private var showsFiles: Bool { computer == nil ? model.filesAvailable : filesElsewhere }
     private var showsDetails: Bool { !waiting && expanded }
     private var tint: Color { Theme.color(for: agent.state) }
 
@@ -503,10 +505,15 @@ struct AgentCard: View {
         // The window zooms out of the whole card.
         .zoomSource(agent.paneID)
         .contextMenu {
-            if controllable { attentionActions }
+            if agent.hasAttention { attentionActions }
+            if showsFiles { filesButton }
         }
         // The card looks seen while it is open on a screen that is in front.
-        .modifier(SeenWhileVisible(paneID: agent.paneID, visible: expanded && controllable, attention: agent.attention))
+        .modifier(SeenWhileVisible(paneID: agent.paneID, computer: computer, visible: expanded && agent.hasAttention, attention: agent.attention))
+        .task(id: computer != nil && (showsDetails || waiting)) {
+            guard computer != nil, showsDetails || waiting else { return }
+            filesElsewhere = await model.filesAvailable(on: computer)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("flock.agent.\(agent.alias)")
         .sheet(item: $browser) { tab in
@@ -514,33 +521,39 @@ struct AgentCard: View {
                 target: BrowserTarget(
                     title: agent.displayName, subtitle: agent.workspaceLabel?.trimmedOrNil,
                     scope: .agent(paneID: agent.paneID), changesPane: agent.paneID, folder: agent.cwd,
-                    filesAvailable: model.filesAvailable
+                    filesAvailable: showsFiles
                 ),
-                services: model.browserServices(scope: .agent(paneID: agent.paneID), changesPane: agent.paneID),
+                services: model.browserServices(scope: .agent(paneID: agent.paneID), changesPane: agent.paneID, computer: computer),
                 start: tab
             )
             .presentationSizing(.page)
         }
     }
 
-    /// Pin / Unpin and Mark as unread: the card's context menu and the
-    /// expanded card's buttons.
+    /// Pin / Unpin and Mark as unread, on the agent's own computer: the
+    /// card's context menu and the expanded card's row.
     @ViewBuilder
     private var attentionActions: some View {
         Button {
-            model.setPinned(agent, !agent.isPinned)
+            model.setPinned(agent, !agent.isPinned, computer: computer)
         } label: {
             Label(agent.isPinned ? "Unpin" : "Pin to top", systemImage: agent.isPinned ? "pin.slash" : "pin")
         }
         .accessibilityIdentifier("flock.agent.\(agent.alias).pin")
         if agent.group == .done, !agent.isUnread {
             Button {
-                model.markUnread(agent)
+                model.markUnread(agent, computer: computer)
             } label: {
                 Label("Mark as unread", systemImage: "circle.fill")
             }
             .accessibilityIdentifier("flock.agent.\(agent.alias).markUnread")
         }
+    }
+
+    private var filesButton: some View {
+        Button { browser = .files } label: { Label("Files", systemImage: "folder") }
+            .accessibilityHint("Opens this agent's folder and what it changed, to read")
+            .accessibilityIdentifier("flock.agent.\(agent.alias).files")
     }
 
     /// A question from a muted space is not announced: say so, and that
@@ -697,21 +710,58 @@ struct AgentCard: View {
 
     // MARK: - Expanded
 
-    /// This computer's own agent, on a daemon that has the file browser.
-    private var showsBrowse: Bool { computer == nil && model.filesAvailable }
-
-    /// The way into the agent's files and changes (design: EntryCard), from
-    /// the details, where the user is reading what the agent did.
-    private var browseButton: some View {
-        Button { browser = .files } label: {
-            Label("Browse files", systemImage: "folder")
-                .font(.subheadline.weight(.medium))
-                .frame(minHeight: 44)
+    /// Pin to top · Mark as unread · Files, each on the agent's own
+    /// computer: side by side while they fit, else one per line.
+    @ViewBuilder
+    private var actions: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 0) { actionButtons(fixed: false) }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) { actionButtons(fixed: true) }
+                VStack(alignment: .leading, spacing: 0) { actionButtons(fixed: false) }
+            }
         }
+        if !agent.hasAttention {
+            // An older daemon there: moving the voice would not help.
+            Label("These actions need a newer sheepdog on \(model.computerName(computer)). Update it there.", systemImage: "info.circle")
+                .font(.footnote)
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("flock.agent.\(agent.alias).needsUpdate")
+        } else if let attention = agent.attention, !attention.shared {
+            Text("Seen and pinned on \(computer == nil ? "this computer" : model.computerName(computer)) only")
+                .font(.caption)
+                .foregroundStyle(Theme.muted)
+                .accessibilityIdentifier("flock.agent.\(agent.alias).localOnly")
+        }
+    }
+
+    private func actionButtons(fixed: Bool) -> some View {
+        Group {
+            if agent.hasAttention {
+                Button {
+                    model.setPinned(agent, !agent.isPinned, computer: computer)
+                } label: {
+                    Label(agent.isPinned ? "Unpin" : "Pin to top", systemImage: agent.isPinned ? "pin.slash" : "pin")
+                }
+                .accessibilityIdentifier("flock.agent.\(agent.alias).pinButton")
+                if agent.group == .done, !agent.isUnread {
+                    Button {
+                        model.markUnread(agent, computer: computer)
+                    } label: {
+                        Label("Mark as unread", systemImage: "circle")
+                    }
+                    .accessibilityIdentifier("flock.agent.\(agent.alias).markUnreadButton")
+                }
+            }
+            if showsFiles { filesButton }
+        }
+        .font(.subheadline.weight(.medium))
+        .fixedSize(horizontal: fixed, vertical: !fixed)
+        .frame(minHeight: 44)
         .buttonStyle(.plain)
         .foregroundStyle(Theme.primaryText)
-        .accessibilityHint("Opens this agent's folder and what it changed, to read")
-        .accessibilityIdentifier("flock.agent.\(agent.alias).files")
     }
 
     private var details: some View {
@@ -737,42 +787,7 @@ struct AgentCard: View {
             }
             journal
             if showsEarlier { earlier }
-            if controllable {
-                // Side by side; stacked at the accessibility sizes, where two
-                // labels would break inside their words.
-                let rowLayout = dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-                    : AnyLayout(HStackLayout(spacing: 10))
-                rowLayout {
-                    Button {
-                        model.setPinned(agent, !agent.isPinned)
-                    } label: {
-                        Label(agent.isPinned ? "Unpin" : "Pin to top", systemImage: agent.isPinned ? "pin.slash" : "pin")
-                            .font(.subheadline.weight(.medium))
-                            .frame(minHeight: 44)
-                    }
-                    .accessibilityIdentifier("flock.agent.\(agent.alias).pinButton")
-                    if agent.group == .done, !agent.isUnread {
-                        Button {
-                            model.markUnread(agent)
-                        } label: {
-                            Label("Mark as unread", systemImage: "circle")
-                                .font(.subheadline.weight(.medium))
-                                .frame(minHeight: 44)
-                        }
-                        .accessibilityIdentifier("flock.agent.\(agent.alias).markUnreadButton")
-                    }
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Theme.primaryText)
-                if let attention = agent.attention, !attention.shared {
-                    Text("Seen and pinned on this computer only")
-                        .font(.caption)
-                        .foregroundStyle(Theme.muted)
-                        .accessibilityIdentifier("flock.agent.\(agent.alias).localOnly")
-                }
-            }
-            if showsBrowse { browseButton }
+            actions
             if let answered = agent.answeredQuestion {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Last question (answered)")
@@ -928,6 +943,8 @@ enum AgentAttentionWords {
 /// turn, so a window left open marks each new turn as it ends.
 struct SeenWhileVisible: ViewModifier {
     let paneID: String
+    /// The agent's computer (nil: the current one), where the mark goes.
+    var computer: String? = nil
     let visible: Bool
     /// Read so a new turn (or a mark that changed) looks again.
     let attention: AgentAttention?
@@ -939,7 +956,7 @@ struct SeenWhileVisible: ViewModifier {
         content
             .task(id: Key(visible: visible, turn: attention?.turn, seen: attention?.seen, phase: scenePhase == .active)) {
                 guard visible else { return }
-                model.markVisible([paneID], appActive: scenePhase == .active)
+                model.markVisible([paneID], appActive: scenePhase == .active, computer: computer)
             }
     }
 

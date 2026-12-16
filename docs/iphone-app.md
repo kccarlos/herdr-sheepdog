@@ -250,10 +250,15 @@ Mac panel.
   at yet come before the rest, with a bold name (read names are regular). Opening an agent's
   window, or expanding its card, marks it seen; **Mark as unread** (on the
   card's buttons and its long-press menu) marks it unread again, and **Pin
-  to top** keeps an agent first in its section. Seen state and pins are shared
-  with Herdr on a core backend; on the original herdr they are kept on your
-  computer only, and the card says so. A computer that predates this shows
-  the same sections without unread state or pins. The badge on the tab counts the
+  to top** keeps an agent first in its section. An expanded card has one
+  row: **Pin to top · Mark as unread · Files**; a waiting card has the same
+  in its long-press menu. They work on every computer's agents: each goes
+  to that agent's own computer, and the voice stays where it is. Seen state
+  and pins are shared with Herdr on a core backend; on the original herdr
+  they are kept on that computer only, and the card says so. A computer
+  that predates this shows the same sections without unread state or pins,
+  and its expanded cards say "These actions need a newer sheepdog on
+  <computer>". The badge on the tab counts the
   agents that need you, never the unread ones. One compact card per agent: its state and for how long, and
   what it works on. Tap a card for the details (the last result, what the
   agent last wrote, the files it touched, the last question it was asked

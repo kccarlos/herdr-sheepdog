@@ -117,6 +117,15 @@ final class StubDaemon {
     var proposeSettingHandler: ((String, String) -> (Int, String))?
     var answerHandler: ((String) -> (Int, String))?
     var askAnswerHandler: ((String, String) -> (Int, String))?
+    /// `/api/state`'s agents (a JSON array) instead of the mode's, when set.
+    var agentsState: String? {
+        get { lock.withLock { _agentsState } }
+        set { lock.withLock { _agentsState = newValue } }
+    }
+    private var _agentsState: String?
+    /// Told the pane and route ("pin", "seen") of each attention POST in
+    /// `.computer` mode, which answers it with 200.
+    var attentionHandler: ((String, String) -> Void)?
     /// Optional custom handler for `POST /api/agents/<pane>/input`.
     var agentInputHandler: ((String, String) -> (Int, String))?
     /// Optional custom handler for `GET /api/conversation` (receives typed lines so far).
@@ -301,7 +310,7 @@ final class StubDaemon {
                 let currentPending = pendingActionState ?? pendingAction
                 let factoryPart = currentFactory.map { #","factory":"# + $0 } ?? ""
                 let pendingPart = currentPending.map { #","pending_action":"# + $0 } ?? ""
-                return http(200, "application/json", #"{"agents":"# + agents + #","questions":"# + currentQuestions + factoryPart + pendingPart + "," + voice + #","version":"v0.1.4"}"#)
+                return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + factoryPart + pendingPart + "," + voice + #","version":"v0.1.4"}"#)
             }
             if path.hasPrefix("/api/factory/") {
                 return factoryResponse(path: path, method: method, body: body, fallback: factory)
@@ -346,6 +355,10 @@ final class StubDaemon {
                 let pane = String(raw).removingPercentEncoding ?? String(raw)
                 if path.contains("/screen"), let text = lock.withLock({ screens[pane] }) {
                     return http(200, "application/json", #"{"pane_id":"# + Self.json(pane) + #","alias":"agent","state":"working","text":"# + Self.json(text) + #","hash":"h1"}"#)
+                }
+                if method == "POST", let route = ["pin", "seen"].first(where: { path.hasSuffix("/\($0)") }) {
+                    attentionHandler?(pane, route)
+                    return http(200, "application/json", #"{"ok":true}"#)
                 }
                 if path.contains("/input") {
                     lock.withLock { agentInputs.append((pane, body)) }

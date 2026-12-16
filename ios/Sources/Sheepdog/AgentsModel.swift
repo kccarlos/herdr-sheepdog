@@ -38,11 +38,15 @@ final class AgentsModel {
     private(set) var overlay = AttentionOverlay()
     /// Which turns were already marked seen; not shown, so not observed.
     @ObservationIgnored private var seenTracker = SeenTracker()
+    /// The same for each other computer, by its id: pane ids repeat across
+    /// computers, so one computer's marks never touch another's.
+    private(set) var otherOverlays: [String: AttentionOverlay] = [:]
+    @ObservationIgnored private var otherSeen: [String: SeenTracker] = [:]
 
-    /// Changes the overlay and settles it five seconds on, in case the
-    /// daemon's state never shows the change.
-    func change(_ edit: (inout AttentionOverlay) -> Void) {
-        edit(&overlay)
+    /// Changes the overlay (another computer's with its id) and settles it
+    /// five seconds on, in case the daemon's state never shows the change.
+    func change(on computer: String? = nil, _ edit: (inout AttentionOverlay) -> Void) {
+        if let computer { edit(&otherOverlays[computer, default: AttentionOverlay()]) } else { edit(&overlay) }
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64((AttentionOverlay.lifetime + 0.2) * 1_000_000_000))
             self?.settleAttention()
@@ -51,22 +55,39 @@ final class AgentsModel {
 
     /// A fresh state: drop the overlay entries it now shows.
     func settleAttention() {
-        guard !overlay.isEmpty, let current else { return }
-        overlay.settle(with: current.agents, now: Date())
+        if !overlay.isEmpty, let current { overlay.settle(with: current.agents, now: Date()) }
+        for (id, var other) in otherOverlays {
+            other.settle(with: fleet?.model(id)?.agents ?? [], now: Date())
+            let next = other.isEmpty ? nil : other
+            if otherOverlays[id] != next { otherOverlays[id] = next }
+        }
     }
 
-    func takeSeenWrites(visible: [Agent], appActive: Bool) -> [SeenTracker.Write] {
-        seenTracker.writes(visible: visible, appActive: appActive)
+    /// Another computer's agents as the user just left them.
+    func agents(on computer: String, _ agents: [Agent]) -> [Agent] {
+        otherOverlays[computer]?.applying(to: agents, now: Date()) ?? agents
     }
 
-    func seenFailed(_ write: SeenTracker.Write) { seenTracker.failed(write) }
-    func forgetSeen(_ paneID: String) { seenTracker.forget(paneID) }
+    func takeSeenWrites(on computer: String? = nil, visible: [Agent], appActive: Bool) -> [SeenTracker.Write] {
+        guard let computer else { return seenTracker.writes(visible: visible, appActive: appActive) }
+        return otherSeen[computer, default: SeenTracker()].writes(visible: visible, appActive: appActive)
+    }
+
+    func seenFailed(on computer: String? = nil, _ write: SeenTracker.Write) {
+        if let computer { otherSeen[computer]?.failed(write) } else { seenTracker.failed(write) }
+    }
+
+    func forgetSeen(on computer: String? = nil, _ paneID: String) {
+        if let computer { otherSeen[computer]?.forget(paneID) } else { seenTracker.forget(paneID) }
+    }
 
     /// Clears per-computer optimistic attention state, seen turn marks, and
     /// expanded card keys when switching to a different computer.
     func resetForComputerSwitch() {
         overlay = AttentionOverlay()
         seenTracker = SeenTracker()
+        otherOverlays = [:]
+        otherSeen = [:]
         expandedAgents.removeAll()
     }
 
@@ -116,6 +137,8 @@ final class AgentsModel {
 
     func forgetComputer(_ id: String) {
         collapsedComputers.remove(id)
+        otherOverlays[id] = nil
+        otherSeen[id] = nil
         let prefix = "\(id)|"
         expandedAgents = expandedAgents.filter { !$0.hasPrefix(prefix) }
     }

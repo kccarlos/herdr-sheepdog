@@ -1461,10 +1461,22 @@ final class SessionViewModel: ObservableObject {
                                         remembered: fleet.current?.features)
     }
 
-    /// The browser's reads, on the current computer. `changesPane` names the
-    /// agent whose changes the Changes tab shows; nil leaves the tab out.
-    func browserServices(scope: FileScope, changesPane: String?) -> BrowserServices {
-        let computer = fleet.current
+    /// The same for an agent's own computer: another computer's `/api/hello`
+    /// is asked once, when its card first needs to know.
+    func filesAvailable(on computer: String?) async -> Bool {
+        guard let id = computer, id != currentComputerID else { return filesAvailable }
+        guard let other = session(id) else { return false }
+        if other.hello == nil, let hello = try? await other.request(as: DaemonClient.self, { try await $0.hello() }) {
+            other.hello = hello
+        }
+        return (other.hello?.features ?? other.features ?? []).contains(FileBrowser.feature)
+    }
+
+    /// The browser's reads, on the agent's computer (`computer`, nil for the
+    /// current one). `changesPane` names the agent whose changes the Changes
+    /// tab shows; nil leaves the tab out.
+    func browserServices(scope: FileScope, changesPane: String?, computer id: String? = nil) -> BrowserServices {
+        let computer = id.map { fleet.model($0) } ?? fleet.current
         func daemon<T>(_ body: @escaping @Sendable (DaemonClient) async throws -> T) async throws -> T {
             guard settings.endpoint != nil, let computer else { throw DaemonError.malformed("no daemon address set") }
             return try await computer.request(as: DaemonClient.self, body)
@@ -1478,7 +1490,7 @@ final class SessionViewModel: ObservableObject {
                 guard let pane = changesPane else { return nil }
                 return try await daemon { try await $0.agentDiff(paneID: pane, path: path) }
             },
-            describe: { self.requestFailure($0) }
+            describe: { self.requestFailure($0, for: id) }
         )
     }
 
