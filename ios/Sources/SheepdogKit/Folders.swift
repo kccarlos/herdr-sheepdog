@@ -21,12 +21,10 @@ public struct FolderRoots: Decodable, Equatable, Sendable {
     }
 
     public var roots: [Root]
-    /// The phone shell is on.
-    public var shell: Bool
     public var needsAccess: [SpacesView.NeedsAccess]?
 
     enum CodingKeys: String, CodingKey {
-        case roots, shell
+        case roots
         case needsAccess = "needs_access"
     }
 }
@@ -39,9 +37,9 @@ public struct FolderListing: Decodable, Equatable, Sendable {
         public var name: String
         /// The real path (a link's target, inside a root).
         public var path: String
-        public var link: Bool?
         public var git: String?
-        public var id: String { path }
+        /// Names are unique in a folder; two links can share a target path.
+        public var id: String { name }
         /// "repo" or "worktree".
         public var isRepo: Bool { git == "repo" || git == "worktree" }
     }
@@ -49,7 +47,6 @@ public struct FolderListing: Decodable, Equatable, Sendable {
     public var path: String
     public var display: String
     public var name: String
-    public var root: String
     /// nil at a root: Up goes back to the roots.
     public var parent: String?
     public var git: String?
@@ -66,7 +63,6 @@ public struct FolderListing: Decodable, Equatable, Sendable {
         path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
         display = try c.decodeIfPresent(String.self, forKey: .display) ?? path
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
-        root = try c.decodeIfPresent(String.self, forKey: .root) ?? ""
         parent = try c.decodeIfPresent(String.self, forKey: .parent)
         git = try c.decodeIfPresent(String.self, forKey: .git)
         canStart = try c.decodeIfPresent(Bool.self, forKey: .canStart) ?? false
@@ -77,7 +73,7 @@ public struct FolderListing: Decodable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case path, display, name, root, parent, git, truncated, entries
+        case path, display, name, parent, git, truncated, entries
         case canStart = "can_start"
         case canShell = "can_shell"
         case needsAccess = "needs_access"
@@ -87,7 +83,6 @@ public struct FolderListing: Decodable, Equatable, Sendable {
 /// `POST /api/folders`'s answer.
 public struct NewFolder: Decodable, Equatable, Sendable {
     public var path: String
-    public var display: String
 }
 
 /// A refusal from the folder routes, by its fixed `reason`.
@@ -95,7 +90,6 @@ public struct FolderFailure: Error, Equatable, Sendable {
     public enum Reason: String, Sendable {
         case badPath = "bad_path"
         case badName = "bad_name"
-        case badBody = "bad_body"
         case outside = "outside_projects"
         case needsAccess = "needs_access"
         case notAFolder = "not_a_folder"
@@ -104,7 +98,6 @@ public struct FolderFailure: Error, Equatable, Sendable {
     }
 
     public var reason: Reason
-    public var message: String
 }
 
 /// The picker's rules and words.
@@ -127,8 +120,6 @@ public enum FolderPicker {
         guard !name.isEmpty, name.utf8.count <= 255, name.utf8.first != UInt8(ascii: ".") else { return false }
         return !name.unicodeScalars.contains { $0 == "/" || $0 == "\\" || $0.properties.generalCategory == .control }
     }
-
-    public static let nameHint = "Any name without / or \\, not starting with a dot."
 
     /// Why a typed name cannot be used; nil while empty or fine.
     public static func nameProblem(_ name: String) -> String? {
@@ -270,9 +261,9 @@ public struct FolderNavigator: Equatable, Sendable {
             screen = .roots(r)
         case let .folder(listing):
             screen = .folder(listing)
-            pasteError = nil
-            // Retry and Try again now reload the pasted folder.
-            if isPaste { browse = 0; lastBrowse = .open(listing.path.isEmpty ? pasted : listing.path) }
+            // Retry and Try again now reload the pasted folder. A late browse
+            // answer leaves a paste error alone.
+            if isPaste { browse = 0; pasteError = nil; lastBrowse = .open(listing.path.isEmpty ? pasted : listing.path) }
         case let .refused(failure) where isPaste:
             pasteError = FolderPicker.pasteError(failure, roots: roots)
         case let .refused(failure):
@@ -368,7 +359,7 @@ extension DaemonClient {
         guard (200 ..< 300).contains(http.statusCode) else {
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             let reason = (object?["reason"] as? String).flatMap(FolderFailure.Reason.init(rawValue:)) ?? .failed
-            throw FolderFailure(reason: reason, message: object?["error"] as? String ?? "")
+            throw FolderFailure(reason: reason)
         }
         do {
             return try DaemonClient.decoder.decode(T.self, from: data)

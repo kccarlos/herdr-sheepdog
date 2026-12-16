@@ -32,13 +32,11 @@ final class FoldersTests: XCTestCase {
         """)
         XCTAssertEqual(roots.roots.map(\.display), ["~/code", "~/gone"])
         XCTAssertEqual(roots.roots.map(\.isMissing), [false, true])
-        XCTAssertTrue(roots.shell)
 
         let atRoot = try decode(FolderListing.self, rootJSON)
         XCTAssertNil(atRoot.parent, "at a root Up goes to the roots")
         XCTAssertFalse(atRoot.isRepo, "git \"\" is no repository")
         XCTAssertEqual(atRoot.entries.map(\.isRepo), [true, false, false])
-        XCTAssertEqual(atRoot.entries[1].link, true)
 
         let blocked = try decode(FolderListing.self, """
         {"entries": [], "truncated": false, "needs_access": [{"path": "/Users/me/Documents", "reason": "denied"}]}
@@ -119,18 +117,18 @@ final class FoldersTests: XCTestCase {
     /// roots told apart from a missing one, or a long roots list.
     func testRefusalsReadPlainly() throws {
         let roots = try decode(FolderRoots.self, #"{"roots": [{"name": "code", "path": "/Users/me/code", "display": "~/code"}, {"name": "Documents", "path": "/Users/me/Documents", "display": "~/Documents"}, {"name": "gone", "path": "", "display": "~/gone", "missing": true}], "shell": true, "needs_access": []}"#).roots
-        let outside = FolderFailure(reason: .outside, message: "")
+        let outside = FolderFailure(reason: .outside)
         XCTAssertEqual(FolderPicker.pasteError(outside, roots: roots),
                        "That path is outside your project folders. Sheepdog only opens folders inside ~/code and ~/Documents.")
-        XCTAssertEqual(FolderPicker.pasteError(FolderFailure(reason: .notAFolder, message: ""), roots: roots), "No folder at that path.")
+        XCTAssertEqual(FolderPicker.pasteError(FolderFailure(reason: .notAFolder), roots: roots), "No folder at that path.")
         let many = (1 ... 4).map { FolderRoots.Root(name: "r\($0)", path: "/r\($0)", display: "~/r\($0)", missing: nil) }
         XCTAssertEqual(FolderPicker.rootsPhrase(many), "~/r1 and 3 more")
 
-        XCTAssertEqual(FolderPicker.createError(FolderFailure(reason: .exists, message: ""), name: "infra", parent: "~/code", computer: "Work Mac"),
+        XCTAssertEqual(FolderPicker.createError(FolderFailure(reason: .exists), name: "infra", parent: "~/code", computer: "Work Mac"),
                        "infra already exists here. Open it, or pick another name.")
         XCTAssertEqual(FolderPicker.createError(outside, name: "new-app", parent: "~/code", computer: "Work Mac"),
                        "Work Mac refused: ~/code is no longer inside your project folders there (settings changed). Nothing was created.")
-        XCTAssertEqual(FolderPicker.createError(FolderFailure(reason: .notAFolder, message: ""), name: "x", parent: "~/code", computer: "Work Mac"),
+        XCTAssertEqual(FolderPicker.createError(FolderFailure(reason: .notAFolder), name: "x", parent: "~/code", computer: "Work Mac"),
                        "That folder is gone. Go up and try again.")
     }
 
@@ -148,7 +146,7 @@ final class FoldersTests: XCTestCase {
 
         let paste = nav.begin(.paste("~/Desktop/old-app"))
         XCTAssertEqual(nav.screen, .folder(project), "a paste keeps the list while it checks")
-        XCTAssertTrue(nav.finish(paste, .refused(FolderFailure(reason: .outside, message: ""))))
+        XCTAssertTrue(nav.finish(paste, .refused(FolderFailure(reason: .outside))))
         XCTAssertEqual(nav.screen, .folder(project))
         XCTAssertEqual(nav.pasteError?.hasPrefix("That path is outside"), true)
 
@@ -224,7 +222,7 @@ final class DemoFoldersTests: XCTestCase {
             XCTAssertEqual(failure.reason, .outside)
         }
         let made = try await client.newFolder(parent: code.path, name: "new-app")
-        XCTAssertEqual(made.display, "~/code/new-app")
+        XCTAssertEqual(made.path, code.path + "/new-app")
         do {
             _ = try await client.newFolder(parent: code.path, name: "new-app")
             XCTFail("exists")

@@ -280,8 +280,9 @@ Mac panel.
   **New folder here** (at a root or inside one) makes an empty folder: a
   name without / or \, not starting with a dot. If macOS has not let
   sheepdog read a folder, the picker says so with **Retry**. With a
-  sheepdog older than the picker, Choose another folder… asks you to type
-  the full path instead.
+  sheepdog older than the picker, New agent's Choose another folder… asks
+  you to type the full path instead, and Spaces and New shell do not offer
+  it.
 - **Spaces.** ⋯ ▸ **Spaces** lists herdr's spaces on your computer (a
   folder with its agents and shells), each with its branch and how its
   agents are doing. Swipe one to **Rename** or **Close** it, or tap **+**

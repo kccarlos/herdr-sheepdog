@@ -64,7 +64,7 @@ struct NewShellSheet: View {
                 } header: {
                     if !view.spaces.isEmpty { Text("Spaces") }
                 } footer: {
-                    Text("Tap a space to open a shell there. The default is the space you were last in.")
+                    if !view.spaces.isEmpty { Text("Tap a space to open a shell there. The default is the space you were last in.") }
                 }
                 if model.foldersAvailable {
                     Section {

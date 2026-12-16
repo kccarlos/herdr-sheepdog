@@ -21,7 +21,6 @@ struct FolderPickerView: View {
     @State private var naming: String?
     @State private var creating = false
     @State private var createError: String?
-    @State private var justMade: String?
     @FocusState private var nameFocused: Bool
     @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 26
 
@@ -71,7 +70,6 @@ struct FolderPickerView: View {
                     .font(.body.monospaced())
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .keyboardType(.URL)
                     .submitLabel(.go)
                     .onSubmit(openTyped)
                     .padding(.horizontal, 12)
@@ -81,6 +79,7 @@ struct FolderPickerView: View {
                     .accessibilityLabel("Folder path on \(computer)")
                     .accessibilityIdentifier("folders.path")
                     .onChange(of: typed) { nav.clearPasteError() }
+                    .onChange(of: nav.pasteError) { if let error = $1 { AccessibilityNotification.Announcement(error).post() } }
                 // The system button: no "Allow Paste" alert on every tap.
                 PasteButton(payloadType: String.self) { strings in
                     Task { @MainActor in
@@ -153,9 +152,8 @@ struct FolderPickerView: View {
         if !listing.needsAccess.isEmpty {
             banner(listing.needsAccess)
         } else if listing.entries.isEmpty {
-            let fresh = listing.path == justMade
             Section {
-                notice(fresh ? "\(listing.name) is empty" : "No folders inside", fresh ? "Created just now. Use it, or add folders inside." : "Use this folder, or go up.")
+                notice("No folders inside", FolderPicker.canUse(listing, purpose) ? "Use this folder, or go up." : "Make one with New folder here, or go up.")
                     .accessibilityIdentifier("folders.empty")
             }
         } else {
@@ -242,7 +240,6 @@ struct FolderPickerView: View {
                 if let error = createError ?? FolderPicker.nameProblem(name) {
                     Text(error).font(.footnote).foregroundStyle(Theme.danger).accessibilityIdentifier("folders.newError")
                 }
-                Text(FolderPicker.nameHint).font(.footnote).foregroundStyle(Theme.muted)
             }
             .padding(.vertical, 4)
         } else {
@@ -260,10 +257,8 @@ struct FolderPickerView: View {
         do {
             let parent = listing.path
             let made = try await model.daemon { try await $0.newFolder(parent: parent, name: name) }
-            naming = nil
-            justMade = made.path
             await load(.open(made.path))
-            AccessibilityNotification.Announcement("Created \(name), selected").post()
+            AccessibilityNotification.Announcement("Created and opened \(name)").post()
         } catch let failure as FolderFailure {
             createError = FolderPicker.createError(failure, name: name, parent: listing.display, computer: computer)
         } catch {
@@ -291,6 +286,8 @@ struct FolderPickerView: View {
     private func reload() { Task { await load(nav.lastBrowse) } }
 
     private func load(_ request: FolderNavigator.Request) async {
+        // A browse closes the New folder row: its name and error were for the old folder.
+        if case .paste = request {} else { naming = nil; createError = nil }
         let ticket = nav.begin(request)
         let answer: FolderNavigator.Answer
         do {

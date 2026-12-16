@@ -9,14 +9,23 @@ final class FolderPickerUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// Kept in the result bundle (devices), and written to
+    /// The iPad run turns to landscape (the sidebar's + menu): turn back, so
+    /// the classes after this one start as they would alone.
+    override func tearDownWithError() throws {
+        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .portrait }
+    }
+
+    /// Kept in the result bundle when `SHEEPDOG_SHOT_ATTACH` is set (devices:
+    /// TEST_RUNNER_SHEEPDOG_SHOT_ATTACH=1), and written to
     /// `SHEEPDOG_DEMO_SHOTS` when set (simulators).
     private func shot(_ name: String) {
         let screenshot = XCUIScreen.main.screenshot()
-        let attachment = XCTAttachment(screenshot: screenshot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
+        if ProcessInfo.processInfo.environment["SHEEPDOG_SHOT_ATTACH"] != nil {
+            let attachment = XCTAttachment(screenshot: screenshot)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
         guard let dir = ProcessInfo.processInfo.environment["SHEEPDOG_DEMO_SHOTS"] else { return }
         try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
     }
@@ -70,7 +79,7 @@ final class FolderPickerUITests: XCTestCase {
         let app = launch()
         openPicker(app)
         let field = app.textFields["folders.path"]
-        typeWhenFocused(field, "~/Desktop/old-app\n")
+        typeWhenFocused(field, "/tmp\n")
         let error = app.staticTexts["folders.pasteError"]
         XCTAssertTrue(error.waitForExistence(timeout: 10))
         XCTAssertTrue(error.label.hasPrefix("That path is outside your project folders"), error.label)
@@ -86,7 +95,7 @@ final class FolderPickerUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["folders.newError"].waitForExistence(timeout: 5), "the name rule, before the daemon")
         XCTAssertFalse(app.buttons["folders.create"].isEnabled)
         // Return would create it: delete and type instead, then tap Create.
-        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7) + "new-app")
+        typeWhenFocused(name, String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7) + "new-app")
         tapWhenTappable(app.buttons["folders.create"], "Create")
         waitForLabel(app.staticTexts["folders.current"], "~/code/notes/new-app")
         let use = app.buttons["folders.use"]

@@ -101,6 +101,8 @@ struct NewAgentSheet: View {
                 Label("No projects yet", systemImage: "folder")
             } description: {
                 Text("Open a workspace in herdr, or list your code folders in supervisor.project_roots in sheepdog's config on your computer.")
+            } actions: {
+                if model.foldersAvailable { NavigationLink("Choose a folder…", value: ChooseFolderRoute()).accessibilityIdentifier("newAgent.chooseFolder") }
             }
             .needsAccessAbove(view.needsAccess) { Task { await fetch() } }
             .accessibilityIdentifier("newAgent.empty")

@@ -133,11 +133,11 @@ enum DebugLaunch {
         guard let i = arguments.firstIndex(of: "-sheepdogDemoTerm"), i + 1 < arguments.count else { return .normal }
         return DemoTermTransport.Behavior(rawValue: arguments[i + 1]) ?? .normal
     }
-    /// `-sheepdogDemoSecondQuestion`: a second agent waits too, so two
-    /// questions float at once (screenshots; its answer goes nowhere).
     /// `-sheepdogDemoNoFolders`: the demo without the folder picker, like a
     /// daemon older than `folders` (New agent's typed path).
     static var demoNoFolders: Bool { arguments.contains("-sheepdogDemoNoFolders") }
+    /// `-sheepdogDemoSecondQuestion`: a second agent waits too, so two
+    /// questions float at once (screenshots; its answer goes nowhere).
     static var demoSecondQuestion: Bool { arguments.contains("-sheepdogDemoSecondQuestion") }
     /// `-sheepdogDemoLongQuestion`: codex-payments asks a three-option
     /// question with descriptions instead of its command approval
