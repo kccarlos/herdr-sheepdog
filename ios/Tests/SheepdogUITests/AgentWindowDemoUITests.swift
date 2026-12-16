@@ -196,11 +196,12 @@ final class AgentWindowDemoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["agentScreen.terminal"].waitForExistence(timeout: 10), "Open the pane opens its window")
     }
 
-    /// Choose another folder…: a path typed in goes on to Which agent,
+    /// Choose another folder… on a daemon without the folder picker
+    /// (`-sheepdogDemoNoFolders`): a path typed in goes on to Which agent,
     /// with no worktree switch and no claim about git.
     func testNewAgentInAnotherFolder() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo", "-sheepdogDemoNoFolders"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
         openNewAgent(app)
