@@ -5,3 +5,13 @@ final class PairingLinkUITests: XCTestCase {
 
     func testPairingLinkOverSettingsIsQueuedNotDropped() throws {}
 }
+
+final class SettingsMenuUITests: XCTestCase {
+    func testSettingsIsAShallowMenuWithNoSaveOrCancel() throws {}
+}
+
+// The same name in another class: its marker is not SettingsMenuUITests'.
+final class OtherMenuUITests: XCTestCase {
+    // slow: another class's test
+    func testSettingsIsAShallowMenuWithNoSaveOrCancel() throws {}
+}

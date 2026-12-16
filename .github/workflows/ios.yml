@@ -536,6 +536,7 @@ jobs:
 
       - name: Upload the test times
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: ios-test-times-${{ matrix.name }}-${{ github.run_attempt }}

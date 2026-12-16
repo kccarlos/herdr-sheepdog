@@ -29,22 +29,23 @@ class XcresultTests(unittest.TestCase):
         self.assertEqual(sorted(n for n, r in tests.items() if r["retried"]),
                          ["SheepdogKitTests/ScreenSharingProbeTests/testAShortBannerThenCloseIsNotFound"])
 
-    # Catches one budget for both bundles (UI tests get 30 s, unit tests 1 s)
-    # and a marker missed when an attribute sits between it and the func.
+    # Catches one budget for both bundles (UI tests get 30 s, unit tests 1 s),
+    # a marker missed when an attribute sits between it and the func, a marker
+    # in another class that exempts a test of the same name, and failed tests
+    # (their time is a timeout, reported as a failure) listed as slow.
     def test_budget_by_bundle_and_marker(self):
         tests = load_xcresult()
         over = tr.over_budget(tests, tr.swift_slow(os.path.join(DATA, "Tests"), tests))
         self.assertEqual(over, [
-            "SheepdogUITests/PairingLinkUITests/testPairingLinkOverSettingsIsQueuedNotDropped",
             "SheepdogUITests/SettingsMenuUITests/testSettingsIsAShallowMenuWithNoSaveOrCancel",
-            "SheepdogKitTests/ScreenFailurePageTests/testAClosedPortThroughTheRealBackEndIsScreenSharingOff",
             "SheepdogKitTests/VoiceActivityDetectorTests/testNoiseAloneKeepsTheGateClosed",
         ])
 
 
 class GoTests(unittest.TestCase):
     # Catches subtests counted as tests, a lost marker, and a log that drops a
-    # failure's detail, a build error or a non-JSON line (or shows passing output).
+    # failure's detail, a build error, a non-JSON line or the output of a test
+    # the binary never finished (os.Exit), or that shows passing output.
     def test_go_json(self):
         printed = []
         with open(os.path.join(DATA, "go.json")) as f:
@@ -55,17 +56,19 @@ class GoTests(unittest.TestCase):
         self.assertEqual(pkgs["b"]["outcome"], "failed")
         self.assertEqual(tr.over_budget(tests, tr.go_slow(os.path.join(DATA, "gomod"))), ["a.TestUnmarkedSlow"])
         log = "\n".join(printed)
-        for want in ("the failure detail", "undefined: undefined", "go: a non-JSON line", "FAIL\texample.com/m/a"):
+        for want in ("the failure detail", "undefined: undefined", "go: a non-JSON line", "FAIL\texample.com/m/a",
+                     "the detail before the exit"):
             self.assertIn(want, log)
         self.assertNotIn("hidden on pass", log)
 
 
 class LintTests(unittest.TestCase):
-    # Catches a missed sleep or yield, and a hit reported despite its marker
-    # (same line or the line above) or for a comment or a string.
+    # Catches a missed sleep or yield, a hit reported despite its marker (same
+    # line or a comment line above) or for a comment, a string or a fake
+    # clock's func sleep, and a trailing marker that leaks to the next line.
     def test_waits(self):
         hits = tr.lint([os.path.join(DATA, "lint")])
-        self.assertEqual([(k, n) for k, _, n, _ in hits], [("sleep", 3), ("yield", 9)])
+        self.assertEqual([(k, n) for k, _, n, _ in hits], [("sleep", 3), ("yield", 9), ("sleep", 11)])
 
 
 if __name__ == "__main__":

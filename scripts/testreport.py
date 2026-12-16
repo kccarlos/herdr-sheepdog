@@ -20,7 +20,7 @@ BUDGET = {"unit": 1.0, "ui": 30.0, "go": 1.0}
 STRING = re.compile(r'"(?:\\.|[^"\\])*"')
 MARK = re.compile(r"//\s*(slow|sleep-ok):\s*\S")
 WAITS = [
-    ("sleep", re.compile(r"\bTask\.sleep\b|\busleep\(|\bThread\.sleep\b|(?<![\w.])sleep\(|\btime\.Sleep\(|\bRunLoop\.(current|main)\.run\b")),
+    ("sleep", re.compile(r"\bTask\.sleep\b|\busleep\(|\bThread\.sleep\b|(?<![\w.])(?<!func )sleep\(|\btime\.Sleep\(|\bRunLoop\.(current|main)\.run\b")),
     ("yield", re.compile(r"\bTask\.yield\(|\bruntime\.Gosched\(")),
 ]
 
@@ -33,7 +33,7 @@ def marked(lines, i, kinds=("slow",)):
     j = i - 1
     while j >= 0 and lines[j].strip().startswith("@"):
         j -= 1
-    return has(lines[i]) or (j >= 0 and has(lines[j]))
+    return has(lines[i]) or (j >= 0 and lines[j].lstrip().startswith("//") and has(lines[j]))
 
 
 def source_files(roots, want):
@@ -127,16 +127,30 @@ def table(rows, head):
 
 
 def over_budget(tests, slow):
-    """The tests whose slowest run is over their budget and that have no // slow: marker, slowest first."""
-    over = [n for n, r in tests.items() if r["outcome"] != "skipped" and max(r["runs"]) > BUDGET[r["kind"]] and n not in slow]
+    """The passed tests whose slowest run is over their budget and that have no // slow: marker, slowest first."""
+    over = [n for n, r in tests.items() if r["outcome"] == "passed" and max(r["runs"]) > BUDGET[r["kind"]] and n not in slow]
     return sorted(over, key=lambda n: -max(tests[n]["runs"]))
 
 
 def swift_slow(tests_dir, names):
-    """The names (Bundle/Class/testMethod) whose method is marked // slow: in some file under tests_dir."""
-    slow = slow_funcs([tests_dir] if tests_dir else [], lambda p: p.endswith(".swift"),
-                      re.compile(r"\bfunc\s+(test\w*)\s*\("), lambda p, n: n)
-    return {n for n in names if n.split("/")[-1] in slow}
+    """The names (Bundle/Class/testMethod) marked // slow: above their func in their class, or in
+    any class for an inherited test (one its own class does not declare)."""
+    decl, slow, cls = set(), set(), ""
+    class_rx = re.compile(r"^\s*(?:(?:final|public|private|internal|open)\s+)*(?:class|extension)\s+(\w+)")
+    func_rx = re.compile(r"\bfunc\s+(test\w*)\s*\(")
+    for p in source_files([tests_dir] if tests_dir else [], lambda p: p.endswith(".swift")):
+        lines = read_lines(p)
+        for i, line in enumerate(lines):
+            c, f = class_rx.search(line), func_rx.search(line)
+            cls = c.group(1) if c else cls
+            if f:
+                decl.add((cls, f.group(1)))
+                if marked(lines, i):
+                    slow.add((cls, f.group(1)))
+    def is_slow(name):
+        key = tuple(name.split("/")[-2:])
+        return key in slow if key in decl else any(m == key[1] for _, m in slow)
+    return {n for n in names if is_slow(n)}
 
 
 def go_slow(root):
@@ -145,15 +159,16 @@ def go_slow(root):
                       lambda p, n: os.path.relpath(os.path.dirname(p), root) + "." + n)
 
 
-def report(title, tests, slow, extra=()):
+def report(title, tests, slow, extra=(), retries=True):
     ran = {n: r for n, r in tests.items() if r["outcome"] != "skipped"}
     md = ["### " + title, "", "%d tests ran, %.0f s in tests." % (len(ran), sum(r["duration"] for r in ran.values()))]
     md += list(extra)
     top = sorted(ran.items(), key=lambda kv: -kv[1]["duration"])[:20]
     md += ["", "**Slowest 20**", ""] + table(["| %.1f s | %s | %s |" % (r["duration"], r["outcome"], n) for n, r in top],
-                                            "| time | outcome | test |")
+                                            "| time (all runs) | outcome | test |")
     retried = sorted(n for n, r in ran.items() if r["retried"])
-    md += ["", "**Passed only on a retry** (%d)" % len(retried), ""] + ["- `%s`" % n for n in retried]
+    if retries:
+        md += ["", "**Passed only on a retry** (%d)" % len(retried), ""] + ["- `%s`" % n for n in retried]
     over = over_budget(ran, slow)
     md += ["", "**Over budget** (%d; unit and Go 1 s, UI 30 s; a `// slow: <reason>` line above the func exempts it)" % len(over), ""]
     md += ["- %.1f s `%s`" % (max(ran[n]["runs"]), n) for n in over]
@@ -163,14 +178,15 @@ def report(title, tests, slow, extra=()):
 def timings(path):
     t = {}
     for line in read_lines(path) if path and os.path.exists(path) else []:
-        *label, ts = line.split()
-        t.setdefault(" ".join(label), int(ts))
+        *label, ts = line.split() or ["?"]
+        if ts.isdigit():
+            t.setdefault(" ".join(label), int(ts))
     start = t.get("first test") or t.get("fixture daemons up") or t.get("simulator booted")
     parts = []
     if "build done" in t:
         parts.append("build (this job) %d s" % (t["build done"] - t["job start"]))
     if "build unpacked" in t:
-        parts.append("waited for the build %d s" % (t["build unpacked"] - t["job start"]))
+        parts.append("build unpacked after %d s (simulator boot included)" % (t["build unpacked"] - t["job start"]))
     if start and "tests done" in t:
         parts.append("tests %d s" % (t["tests done"] - start))
     return ["Job time: " + ", ".join(parts) + "."] if parts else []
@@ -221,6 +237,8 @@ def main(argv):
     if cmd == "xcresult":
         tests = {}
         for p in args:
+            if not os.path.exists(p):
+                continue
             try:
                 with open(p) as f:
                     tests.update(xcresult_tests(json.load(f)))
@@ -232,14 +250,14 @@ def main(argv):
         module = next((l.split()[1] for l in read_lines(gomod) if l.startswith("module ")), "") if os.path.exists(gomod) else ""
         with open(args[0], encoding="utf-8", errors="replace") as f:
             tests, pkgs = go_tests(f, module)
-        md = report("Go test times (-race)", tests, go_slow(root))
+        md = report("Go test times (-race)", tests, go_slow(root), retries=False)
         top = sorted(pkgs.items(), key=lambda kv: -kv[1]["duration"])[:20]
         md += ["", "**Slowest 20 packages**", ""] + table(["| %.1f s | %s |" % (r["duration"], n) for n, r in top], "| time | package |")
     elif cmd == "lint":
         md = lint_report(lint(args or ["."]))
     else:
         sys.exit(__doc__)
-    if out:
+    if out and tests:
         with open(out, "w") as f:
             json.dump(tests, f, indent=1, sort_keys=True)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
