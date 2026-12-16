@@ -731,7 +731,7 @@ struct AgentCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("flock.agent.\(agent.alias).needsUpdate")
         } else if let attention = agent.attention, !attention.shared {
-            Text("Seen and pinned on \(model.computerName(computer)) only")
+            Text("Seen and pinned on \(computer == nil ? "this computer" : model.computerName(computer)) only")
                 .font(.caption)
                 .foregroundStyle(Theme.muted)
                 .accessibilityIdentifier("flock.agent.\(agent.alias).localOnly")

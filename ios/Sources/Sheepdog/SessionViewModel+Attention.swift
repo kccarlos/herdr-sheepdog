@@ -98,9 +98,9 @@ extension SessionViewModel {
 }
 
 extension SessionViewModel {
-    /// A computer's name for the copy: another one's, else "this computer".
+    /// A computer's name for the copy (nil: the current one's).
     func computerName(_ computer: String?) -> String {
-        computer.flatMap { session($0)?.name } ?? "this computer"
+        computer.flatMap { session($0)?.name } ?? currentComputerName
     }
 
     /// The computer's daemon keeps pin and unread: one of its agents says
