@@ -313,7 +313,7 @@ Mac panel.
   - **Another device has control** means another phone or iPad has this
     window open. You can watch; Take over (it asks first) moves control to
     this phone.
-  - ⋯ ▸ Switch agent opens another agent's window in place.
+  - ⋯ ▸ Switch agent opens another agent's window in place. It lists the agents by name, as the iPad's Split picker does, so nothing moves under your finger when an agent starts waiting.
   - **📎 Attach** (beside the prompt field) sends a photo, a camera shot,
     a file or a copied image to your computer, up to 20 MB (images, text
     and PDF). Its path on the computer goes into the prompt, and the agent

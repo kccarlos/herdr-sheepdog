@@ -49,6 +49,18 @@ public struct Flock: Equatable, Sendable {
     }
 }
 
+extension [Agent] {
+    /// By alias, then pane, whatever the states: a menu that lists agents
+    /// (the Split picker, ⋯ ▸ Switch agent) keeps each item in its place
+    /// while states change, as the sidebar does.
+    public var inNameOrder: [Agent] {
+        sorted {
+            let order = $0.alias.localizedCaseInsensitiveCompare($1.alias)
+            return order == .orderedSame ? $0.paneID < $1.paneID : order == .orderedAscending
+        }
+    }
+}
+
 extension Agent {
     /// The chip's one line. A blocked agent leads with what it needs, in a
     /// short verb, so the cut-off part is the detail and not the point:

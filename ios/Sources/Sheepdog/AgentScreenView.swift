@@ -76,7 +76,7 @@ struct PaneChrome {
             index: index,
             focused: focused,
             closable: onClose != nil,
-            splitCandidates: onSplit == nil ? [] : splitCandidates.map { .init(paneID: $0.paneID, name: $0.alias, blocked: $0.state == .blocked) },
+            splitCandidates: onSplit == nil ? [] : splitCandidates.inNameOrder.map { .init(paneID: $0.paneID, name: $0.alias, blocked: $0.state == .blocked) },
             hasLeading: leading != nil,
             hasExtraMenu: extraMenu != nil,
             interactive: onInteract != nil
@@ -150,7 +150,7 @@ private struct AgentWindowView: View {
             actionsAvailable: computer == nil && model.agentActionsAvailable,
             filesAvailable: computer == nil && model.filesAvailable,
             others: computer == nil
-                ? model.agentsModel.factoryList.agents.running.filter { $0.paneID != agent.paneID }
+                ? model.agentsModel.factoryList.agents.running.filter { $0.paneID != agent.paneID }.inNameOrder
                     .map { .init(paneID: $0.paneID, name: $0.displayName, blocked: $0.state == .blocked) }
                 : [],
             handshake: computer == nil ? model.linkModel.handshake : .idle,
