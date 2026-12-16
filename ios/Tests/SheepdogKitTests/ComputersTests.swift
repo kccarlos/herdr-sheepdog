@@ -124,6 +124,13 @@ final class ComputersTests: XCTestCase {
                       "mac.tailnet.ts.net:7777", "relay.example.com:443", "127.0.0.1:7777", "8.8.8.8:7777"] {
             XCTAssertFalse(ScreenEntry.probesOnConnect(address: other), other ?? "nil")
         }
+        XCTAssertFalse(ScreenEntry.probesOnConnect(address: "10.0.0.1.nip.io:7777"), "a name that starts like an address")
+        let lan = "192.168.1.20:7777"
+        XCTAssertEqual(ScreenEntry.probeOnConnect(onlineAddress: lan, saved: .otherServer, isDemo: false), lan, "nothing found yet")
+        XCTAssertNil(ScreenEntry.probeOnConnect(onlineAddress: nil, saved: nil, isDemo: false), "not before it answers")
+        XCTAssertNil(ScreenEntry.probeOnConnect(onlineAddress: "100.101.1.1:7777", saved: nil, isDemo: false), "it answers over the tailnet")
+        XCTAssertNil(ScreenEntry.probeOnConnect(onlineAddress: lan, saved: .mac, isDemo: false), "a Mac already found")
+        XCTAssertNil(ScreenEntry.probeOnConnect(onlineAddress: lan, saved: nil, isDemo: true), "never in the demo")
     }
 
     func testARemoteQuestionIsLabelledAndRoutedToItsComputer() {

@@ -72,7 +72,7 @@ struct AllAgentsView: View {
                 if model.showsComputerHeader {
                     ComputerHeaderRow(id: model.currentComputerID).padding(.horizontal, 24).padding(.top, 14)
                 }
-                FlockUnavailableView(state: paneState)
+                FlockUnavailableView(state: paneState, addsComputer: false)
             } else if !currentHasMatches, model.otherSnapshots.isEmpty {
                 ContentUnavailableView {
                     Label(filter.emptyText, systemImage: filter == .waiting ? "hand.raised" : "square.grid.2x2")
@@ -195,7 +195,6 @@ struct AllAgentsView: View {
                     if sections.isEmpty {
                         ComputerHeaderRow(id: model.currentComputerID)
                         sectioned(factoryList, computer: nil)
-                        AddComputerRow()
                     } else {
                         ForEach(sections) { computer in
                             let offline: Bool = { if case .offline = computer.reachability { return true }; return false }()

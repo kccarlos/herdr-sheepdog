@@ -31,6 +31,8 @@ final class ComputersUITests: XCTestCase {
         // The voice menu: the connection, Manage computers… and Start; no Talk to.
         let menu = app.buttons["voice.menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'computerLabel.'")).count, 0,
+                       "no computer name on the conversation pane")
         XCTAssertFalse(menu.label.contains("Work Mac"), "the capsule does not name the only computer: \(menu.label)")
         openMenu(app, "voice.menu", until: "voice.manageComputers")
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'voice.talkTo' OR label BEGINSWITH 'Talk to'")).count, 0, "no Talk to with one computer")
@@ -57,15 +59,15 @@ final class ComputersUITests: XCTestCase {
     /// seen before, since Screen Sharing does not need sheepdog; it opens
     /// the shipped Show screen flow for that Mac. A closed port stays
     /// "Connecting…" for the 30 s quiet period, long enough to look.
-    func testTheHeaderAndShowScreenStayWhileConnecting() throws {
+    func testTheHeaderAndShowScreenStayBeforeTheComputerAnswers() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogScreenMacFound", "-sheepdogComputers", "Work Mac=127.0.0.1:9"]
         app.launch()
         showAgentsPane(app)
         let header = app.descendants(matching: .any).matching(identifier: "computerLabel.section.fixture-1").firstMatch
-        XCTAssertTrue(header.waitForExistence(timeout: 10), "the header while connecting")
-        XCTAssertTrue(header.label.contains("connecting"), header.label)
-        XCTAssertTrue(app.staticTexts["Your agents appear here as soon as the daemon answers."].exists, "the loading state under it")
+        XCTAssertTrue(header.waitForExistence(timeout: 10), "the header before the computer answers")
+        // Connecting for the first 30 s, then offline: both keep the header.
+        XCTAssertTrue(header.label.contains("connecting") || header.label.contains("offline"), header.label)
 
         // Show screen: the first-time page, or the sign-in page once it was seen on this simulator.
         tapWhenTappable(app.buttons["computer.showScreen.section.fixture-1"], "Show screen")

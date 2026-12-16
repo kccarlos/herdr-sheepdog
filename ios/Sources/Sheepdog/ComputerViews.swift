@@ -64,7 +64,7 @@ struct ComputerSectionHeader: View {
     private var titles: some View {
         let glyph = header.voice == .none ? Text("") : Text(" \(Image(systemName: "waveform"))")
             .foregroundStyle(header.voice == .here ? Theme.primaryText : Theme.muted)
-        let chevron = header.foldable ? Text(" \(Image(systemName: "chevron.right"))")
+        let chevron = header.foldable ? Text(" \(Image(systemName: isExpanded ? "chevron.down" : "chevron.right"))")
             .font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted) : Text("")
         return VStack(alignment: .leading, spacing: 2) {
             Text("\(Text(header.name))\(glyph)\(chevron)")
@@ -107,7 +107,7 @@ struct ComputerHeaderRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let probe = model.probesScreenOnConnect(id)
+        let probe = model.screenProbeOnConnect(id)
         ComputerSectionHeader(
             header: model.computerHeader(id),
             style: style,
@@ -115,7 +115,7 @@ struct ComputerHeaderRow: View {
             toggleExpanded: { withAnimation(Theme.ease(reduceMotion: reduceMotion)) { model.agentsModel.toggleComputer(id) } },
             showScreen: { model.showScreen(computerID: id, from: sceneID) }
         )
-        .task(id: probe) { if probe { _ = await ScreenEntryShared.probe(model, id: id) } }
+        .task(id: probe) { if let probe { _ = await ScreenEntryShared.probe(model, id: id, only: probe) } }
     }
 }
 
@@ -125,6 +125,8 @@ struct ComputerHeaderRow: View {
 struct AddComputerRow: View {
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.sceneID) private var sceneID
+    /// The iPad shows the sidebar's and All agents' rows together.
+    var identifier = "agents.addComputer"
 
     var body: some View {
         if model.computerCount <= 1, model.showsComputerHeader {
@@ -132,7 +134,7 @@ struct AddComputerRow: View {
                 Divider()
                 Button(action: add) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: "display").foregroundStyle(Theme.muted).accessibilityHidden(true)
+                        Image(systemName: "plus.circle").foregroundStyle(Theme.muted).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(model.isDemo ? "Pair your computer" : "Add a computer")
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.primaryText)
@@ -147,7 +149,7 @@ struct AddComputerRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("agents.addComputer")
+                .accessibilityIdentifier(identifier)
             }
         }
     }

@@ -189,6 +189,7 @@ extension SessionViewModel {
     /// A computer's header (`ComputerHeader`); the current computer's from
     /// the session when the store has no record of it (a bare address).
     func computerHeader(_ id: String) -> ComputerHeader {
+        _ = linkModel.presentation  // the link itself is not published
         let snapshot = computerSnapshots.first { $0.id == id }
             ?? ComputerSnapshot(id: id, name: currentComputerName, isCurrent: true, reachability: Reachability(link), agents: agentsModel.agents)
         return ComputerHeader(snapshot, voiceRunning: voice.wantsConnection, computerCount: computerCount,
@@ -202,11 +203,10 @@ extension SessionViewModel {
 
     /// Probe Screen Sharing now: the computer answers over a local address
     /// and no Mac was seen there yet (the probe throttles itself).
-    func probesScreenOnConnect(_ id: String) -> Bool {
-        let computers = settings.computers
-        guard !isDemo, computerSnapshots.first(where: { $0.id == id })?.reachability.isOnline == true,
-              computers.computer(id)?.screenSharing?.result != .mac else { return false }
-        return ScreenEntry.probesOnConnect(address: computers.address(for: id))
+    func screenProbeOnConnect(_ id: String) -> String? {
+        _ = linkModel.presentation  // the link itself is not published
+        let address = id == currentComputerID ? link.onlineAddress : session(id)?.link.onlineAddress
+        return ScreenEntry.probeOnConnect(onlineAddress: address, saved: settings.computers.computer(id)?.screenSharing?.result, isDemo: isDemo)
     }
 
     /// Every computer for the Agents page's sections, in the store's order

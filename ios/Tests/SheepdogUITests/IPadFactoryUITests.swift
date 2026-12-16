@@ -910,9 +910,14 @@ final class IPadFactoryUITests: XCTestCase {
             || element(app, "pane.split.coord-notes").exists
         let splitHasWorker = app.collectionViews.buttons["worker-t8"].exists
             || element(app, "pane.split.worker-t8").exists
-        // The Split item's own identifier: the sidebar has an "api" row too,
-        // so waiting on that name would keep tapping into the sidebar.
-        closeMenu(app, item: "pane.split.api")
+        // Close it on the agent's own header: closeMenu's tap point lands in
+        // the sidebar, on the "api" row since the sidebar shows its computer,
+        // and would open api in place of payments.
+        let header = element(app, "agentScreen.header"), splitItem = element(app, "pane.split.api")
+        for _ in 0 ..< 3 where splitItem.exists {
+            header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            _ = splitItem.waitForNonExistence(timeout: 2)
+        }
 
         // Agent actions Switch agent submenu must likewise exclude factory worker and coordinator panes.
         tapWhenTappable(element(app, "agentScreen.menu"), "Agent actions menu")

@@ -301,7 +301,7 @@ struct IPadSidebar: View {
             }
         }
         if paneState != .loading, paneState != .reconnecting {
-            AddComputerRow().padding(.horizontal, 10).padding(.top, 12)
+            AddComputerRow(identifier: "sidebar.addComputer").padding(.horizontal, 10).padding(.top, 12)
         }
     }
 

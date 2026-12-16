@@ -5,6 +5,8 @@ import SwiftUI
 /// reason, each with the one action that helps.
 struct FlockUnavailableView: View {
     let state: FlockPaneState
+    /// The iPad's All agents leaves "Add a computer" to the sidebar.
+    var addsComputer = true
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.sceneID) private var sceneID
 
@@ -31,7 +33,7 @@ struct FlockUnavailableView: View {
                             .foregroundStyle(Theme.muted)
                             .frame(minHeight: 44)
                             .accessibilityIdentifier("flock.empty.refresh")
-                        AddComputerRow().padding(.top, 24)
+                        if addsComputer { AddComputerRow().padding(.top, 24) }
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 80)
