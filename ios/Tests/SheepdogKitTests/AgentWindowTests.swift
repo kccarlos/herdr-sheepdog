@@ -261,17 +261,23 @@ final class AgentWindowTests: XCTestCase {
 
 #if os(iOS)
     /// SF Mono 11 pt fits about 58 columns across an iPhone 17/18 Pro in
-    /// portrait (402 pt less the window's 12 pt of padding).
+    /// portrait (402 pt less the window's 12 pt of padding). The cell snaps
+    /// to the pixel grid, so a 2x screen (iPad) has wider cells than a 3x
+    /// one; both scales are given here, so the answer is the same on every
+    /// simulator.
     func testElevenPointFitsAboutFiftyEightColumns() {
-        let cols = TerminalRenderer.geometry(fontSize: 11).grid(for: CGSize(width: 390, height: 600)).cols
-        XCTAssertTrue((55 ... 60).contains(cols), "\(cols) columns")
-        let bigger = TerminalRenderer.geometry(fontSize: 14).grid(for: CGSize(width: 390, height: 600)).cols
-        XCTAssertLessThan(bigger, cols, "pinch out: fewer columns")
+        let size = CGSize(width: 390, height: 600)
+        let phone = TerminalRenderer.geometry(fontSize: 11, scale: 3)
+        let pad = TerminalRenderer.geometry(fontSize: 11, scale: 2)
+        XCTAssertTrue((55 ... 60).contains(phone.grid(for: size).cols), "\(phone.grid(for: size).cols) columns")
+        XCTAssertEqual(phone.cellWidth * 3, (phone.cellWidth * 3).rounded(), accuracy: 1e-9, "on the 3x pixel grid")
+        XCTAssertEqual(pad.cellWidth * 2, (pad.cellWidth * 2).rounded(), accuracy: 1e-9, "on the 2x pixel grid")
+        let bigger = TerminalRenderer.geometry(fontSize: 14, scale: 3).grid(for: size).cols
+        XCTAssertLessThan(bigger, phone.grid(for: size).cols, "pinch out: fewer columns")
     }
 
-    /// The prediction is within a column or row of the grid SwiftTerm lays
-    /// out (its font metrics differ by a fraction of a point), and the
-    /// surface reports that grid, once per change.
+    /// The prediction is the grid SwiftTerm lays out on this screen's
+    /// scale, and the surface reports that grid, once per change.
     @MainActor
     func testTheSurfaceReportsItsGrid() {
         let surface = TerminalRenderer.makeSurface(fontSize: 11)
@@ -281,9 +287,9 @@ final class AgentWindowTests: XCTestCase {
         surface.view.frame = CGRect(origin: .zero, size: size)
         surface.view.layoutIfNeeded()
         surface.view.subviews.first?.layoutIfNeeded()
-        let predicted = TerminalRenderer.geometry(fontSize: 11).grid(for: size)
-        XCTAssertLessThanOrEqual(abs(surface.cols - predicted.cols), 1, "\(surface.cols) vs \(predicted.cols)")
-        XCTAssertLessThanOrEqual(abs(surface.rows - predicted.rows), 1, "\(surface.rows) vs \(predicted.rows)")
+        let predicted = TerminalRenderer.geometry(fontSize: 11, scale: UIScreen.main.scale).grid(for: size)
+        XCTAssertEqual(surface.cols, predicted.cols, "columns at scale \(UIScreen.main.scale)")
+        XCTAssertEqual(surface.rows, predicted.rows, "rows at scale \(UIScreen.main.scale)")
         XCTAssertEqual(reports.last?.0, surface.cols)
         XCTAssertEqual(reports.last?.1, surface.rows)
         // A bigger font is a smaller grid, reported.
