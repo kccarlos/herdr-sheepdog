@@ -110,6 +110,8 @@ final class ComputersTests: XCTestCase {
         XCTAssertTrue(ComputerHeader.isExpanded("h", collapsed: ["w"], computerCount: 2))
     }
 
+    // ScreenEntry lives in SheepdogKit/Screen, which the Mac kit excludes.
+    #if os(iOS)
     /// The header probes Screen Sharing on connect only over a local
     /// address, which proves the Local Network prompt was answered; a
     /// tailnet (100.64/10, Tailscale's fd7a::/48) or a name that is not
@@ -132,6 +134,7 @@ final class ComputersTests: XCTestCase {
         XCTAssertNil(ScreenEntry.probeOnConnect(onlineAddress: lan, saved: .mac, isDemo: false), "a Mac already found")
         XCTAssertNil(ScreenEntry.probeOnConnect(onlineAddress: lan, saved: nil, isDemo: true), "never in the demo")
     }
+    #endif
 
     func testARemoteQuestionIsLabelledAndRoutedToItsComputer() {
         let q = PendingAction(id: "pa-3", paneID: "h1:p1", kind: "answer_prompt", options: [PendingOption(index: 1, label: "Yes")], agent: "writer")
