@@ -114,11 +114,16 @@ final class FactorySettingsWordsUITests: XCTestCase {
 
         tapWhenTappable(scrollToVisible(app, app.buttons["factorySettings.engineFold"].firstMatch), "Engine fold")
         tapWhenTappable(scrollToVisible(app, app.buttons["factorySettings.increment.start_minutes"].firstMatch), "+ Time to start")
-        tapWhenTappable(scrollToVisible(app, app.buttons["Change Time to start"].firstMatch), "Change")
+        // "Largest task" keeps the keyboard up, and on a short phone (iPhone 13) Change and Save end
+        // under it, where a swipe of the whole app did not move the form: drag the form itself.
+        // (`app.scrollViews.firstMatch` can be the keyboard's predictions bar.)
+        let form = app.scrollViews.containing(.button, identifier: "factorySettings.increment.start_minutes").firstMatch
+        let largest = app.textFields["Largest task"].firstMatch
+        tapWhenTappable(revealInForm(form, app.buttons["Change Time to start"].firstMatch, avoiding: largest), "Change")
         XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout: 10))
-        tapWhenTappable(scrollToVisible(app, app.buttons["Save (Recommended)"].firstMatch), "Save")
+        tapWhenTappable(revealInForm(form, app.buttons["Save (Recommended)"].firstMatch, avoiding: largest), "Save")
         XCTAssertTrue(app.staticTexts["Saved. The engine uses it from now on."].waitForExistence(timeout: 5))
-        XCTAssertTrue(scrollToVisible(app, app.staticTexts["Changed. Default 2 minutes."].firstMatch).exists)
+        XCTAssertTrue(revealInForm(form, app.staticTexts["Changed. Default 2 minutes."].firstMatch, avoiding: largest).exists)
         XCTAssertEqual(app.textFields["Time to start"].value as? String, "3")
     }
 }

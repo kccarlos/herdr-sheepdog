@@ -25,9 +25,7 @@ final class IPadCardLabelUITests: XCTestCase {
         try? upright.write(to: URL(fileURLWithPath: dir).appendingPathComponent("ipad-card-label-\(name)-\(suffix).png"))
     }
 
-    // slow: up to 190 s on a slow CI runner (census 2026-12-15), so a hang fails after 5 min, not the default 3
     func testALabelAppearsOverTheDetailAndOpensTheCard() throws {
-        executionTimeAllowance = 300
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo",
                                "-sheepdogDemoCard", "-sheepdogDemoCardOn", "window", "-sheepdogDemoCardAfter", "3", "-sheepdogCardLabelSeconds", "120"]
