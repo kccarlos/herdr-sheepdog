@@ -61,7 +61,8 @@ final class FolderPickerUITests: XCTestCase {
         openPicker(app)
         XCTAssertFalse(app.buttons["folders.use"].isEnabled, "no agent at a root")
         shot("folders-at-root")
-        tapWhenTappable(app.buttons["folders.entry.website"], "website")
+        // Under the Use bar at accessibility sizes: scroll to it first.
+        tapWhenTappable(scrollToVisible(app, app.buttons["folders.entry.website"]), "website")
         waitForLabel(app.staticTexts["folders.current"], "~/code/website")
         let use = app.buttons["folders.use"]
         waitForLabel(use, "Use website")
