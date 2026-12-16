@@ -65,7 +65,11 @@ final class DemoUITests: XCTestCase {
     /// The silent demo starts its voice session by itself.
     func testVoiceControlsAreInTheCapsuleMenuNotInMore() throws {
         // On iPad, ⋯ is in the sidebar, which sits beside the detail in landscape.
-        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
+        // Local runs only: CI runs this class on an iPhone.
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        }
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoPaused", "-sheepdogOpenDemo"]
         app.launch()

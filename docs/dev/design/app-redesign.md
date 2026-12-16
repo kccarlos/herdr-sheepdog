@@ -96,8 +96,9 @@ expanded, waiting), `IPadSidebar`, `AgentPane` (the iPad window pane).
 - No title and no connection chip. The top row is `Conversation | Agents`
   (segmented, with the waiting badge) plus `+` and `⋯`. Connection state
   lives in the voice capsule.
-- `⋯` holds New conversation, Stop Sheepdog, End voice session, then
-  Spaces and Settings. The gear moves into `⋯`. Type instead is not there,
+- `⋯` holds Spaces and Settings (the UI reach pass moved New
+  conversation, Stop Sheepdog and End voice session into the capsule's
+  voice menu). The gear moves into `⋯`. Type instead is not there,
   because the capsule has the keyboard.
 - No logo in navigation titles. The logo appears only on the splash, the
   first run and About.
