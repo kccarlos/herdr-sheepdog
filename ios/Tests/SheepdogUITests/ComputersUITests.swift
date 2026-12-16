@@ -57,8 +57,8 @@ final class ComputersUITests: XCTestCase {
     /// The header is there before the computer answers (the loading state
     /// used to replace the whole page), and Show screen stays for a Mac
     /// seen before, since Screen Sharing does not need sheepdog; it opens
-    /// the shipped Show screen flow for that Mac. A closed port stays
-    /// "Connecting…" for the 30 s quiet period, long enough to look.
+    /// the shipped Show screen flow for that Mac. A closed port: connecting
+    /// for the 30 s quiet period, then offline; the test takes either.
     func testTheHeaderAndShowScreenStayBeforeTheComputerAnswers() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogScreenMacFound", "-sheepdogComputers", "Work Mac=127.0.0.1:9"]

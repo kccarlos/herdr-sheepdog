@@ -914,8 +914,9 @@ final class IPadFactoryUITests: XCTestCase {
         // closeMenu's tap point lands on the "api" row since the sidebar shows
         // its computer, and would open api in place of payments.
         let header = element(app, "computerLabel.sidebar.fixture-1")
+        // A coordinate tap: under the open menu nothing is hittable. The
+        // agent actions tap below waits until it is, i.e. the menu closed.
         header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(element(app, "agentScreen.menu").waitForExistence(timeout: 5))
 
         // Agent actions Switch agent submenu must likewise exclude factory worker and coordinator panes.
         tapWhenTappable(element(app, "agentScreen.menu"), "Agent actions menu")

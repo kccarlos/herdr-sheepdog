@@ -154,8 +154,8 @@ instead of adding it twice.
 With one computer there is no Talk to, and the capsule says "Sheepdog".
 The Agents page, iPad sidebar and iPad All agents still name the computer
 in a header, also while it connects, has no agents or is offline. With one
-computer the name does not fold, and **Add a computer** ends the list, in
-the iPad sidebar (in the demo, **Pair your computer**). Every header shows the computer's summary
+computer the name does not fold, and **Add a computer** ends the list (on iPad, in
+the sidebar; in the demo, **Pair your computer**). Every header shows the computer's summary
 ("5 agents · 1 waiting") and, for a Mac whose Screen Sharing the app has
 found, a **Show screen** button ([Show screen](#show-screen-mac)).
 

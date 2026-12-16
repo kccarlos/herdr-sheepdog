@@ -33,10 +33,6 @@ public enum ScreenEntry {
         ScreenSharingHosts.hosts(addresses: computer.addresses, inUse: inUse).filter { !reachesThisDevice($0) }
     }
 
-    /// The header probes on connect only over a local address, which proves
-    /// the Local Network prompt was answered: private IPv4, link-local or a
-    /// `.local` name. A tailnet (100.64/10, fd7a::/48) or relay address
-    /// waits for the computer's Settings page (UI reach pass A).
     /// The address to probe when a computer connects: the one it answers
     /// on, when that is local; none in the demo or once a Mac was found.
     public static func probeOnConnect(onlineAddress: String?, saved: ScreenSharingResult?, isDemo: Bool) -> String? {
@@ -44,6 +40,10 @@ public enum ScreenEntry {
         return onlineAddress
     }
 
+    /// The header probes on connect only over a local address, which proves
+    /// the Local Network prompt was answered: private IPv4, link-local or a
+    /// `.local` name. A tailnet (100.64/10, fd7a::/48) or relay address
+    /// waits for the computer's Settings page (UI reach pass A).
     static func probesOnConnect(address: String?) -> Bool {
         guard let address, let host = DaemonEndpoint(text: address)?.host.lowercased() else { return false }
         let name = host.hasSuffix(".") ? String(host.dropLast()) : host

@@ -98,7 +98,7 @@ private struct SummaryLabelStyle: LabelStyle {
 /// `ComputerSectionHeader` from the session: Show screen opens that
 /// computer's (`showScreen(computerID:from:)`), and a computer that comes
 /// online over a local address has its Screen Sharing probed, at most once
-/// a minute (`ScreenEntry.probesOnConnect`).
+/// a minute (`ScreenEntry.probeOnConnect`).
 struct ComputerHeaderRow: View {
     let id: String
     var style: ComputerSectionHeader.Style = .section
