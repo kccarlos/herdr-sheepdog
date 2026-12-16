@@ -28,6 +28,7 @@ final class RemoteCardActionsUITests: XCTestCase {
     /// Catches: a card on another computer offering no Pin (the old
     /// `computer == nil` gate), or its pin or seen mark going to the voice
     /// computer. (The pin showing at once is the unit test's.)
+    // slow: two stub computers must both connect before the second one's card can be used (19 s on an iPhone 13, up to 35 s on a simulator).
     func testPinAndSeenOnAnotherComputersCardGoToThatComputer() throws {
         let work = try StubDaemon(.computer(name: "Work Mac", agents: agents("work-docs", pinned: false), questions: "[]"))
         let home = try StubDaemon(.computer(name: "Home Mac", agents: agents("home-docs", pinned: false), questions: "[]"))
