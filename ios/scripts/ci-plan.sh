@@ -3,6 +3,7 @@
 # scripts/ci-shards.txt. docs/dev/development.md (CI/CD) has the tiers.
 #
 #   scripts/ci-plan.sh tier < changed-paths     # prints full, smoke or none
+#   scripts/ci-plan.sh plan <event>   # in the checkout: tier=..., draft=... (env DRAFT, LABELS, LAST_GREEN)
 #   scripts/ci-plan.sh check [shards] [uitests dir]
 #       fails unless every UI test class is in exactly one job and no job
 #       mixes iPad and iPhone tests
@@ -32,6 +33,37 @@ tier() {
     esac
   done
   echo "$result"
+}
+
+# The tier of a run of ios.yml (the plan job).
+#   pull_request  what the PR changes (HEAD^1..HEAD); a draft gets smoke, not
+#                 full (draft=true), unless labelled ios-full (LABELS: a,b)
+#   push          the changes since LAST_GREEN, main's newest green commit
+#                 (the previous push's run may have been cancelled), at most
+#                 smoke (the full suite ran on the PR); smoke if it is unknown
+plan() {
+  local t draft=false base="${LAST_GREEN:-}"
+  case "${1:?event}" in
+    workflow_dispatch) t=full ;;
+    pull_request)
+      t="$(git diff --name-only HEAD^1 HEAD | tier)"
+      if [[ "$t" == full && "${DRAFT:-}" == true && ",${LABELS:-}," != *,ios-full,* ]]; then
+        t=smoke draft=true
+      fi
+      ;;
+    push)
+      if [[ -n "$base" ]] && { git cat-file -e "$base^{commit}" 2>/dev/null \
+        || git fetch -q --depth=1 origin "$base" 2>/dev/null; }; then
+        t="$(git diff --name-only "$base" HEAD | tier)"
+        if [[ "$t" == full ]]; then t=smoke; fi
+      else
+        t=smoke
+      fi
+      ;;
+    *) t=none ;;
+  esac
+  echo "tier=$t"
+  echo "draft=$draft"
 }
 
 # The entries, without comments and blank lines: "job id" per line.
@@ -131,7 +163,8 @@ cmd="${1:-}"
 shift || true
 case "$cmd" in
   tier) tier ;;
+  plan) plan "$@" ;;
   check) check "$@" ;;
   matrix) matrix "$@" ;;
-  *) sed -n '2,11p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
+  *) sed -n '2,12p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
 esac
