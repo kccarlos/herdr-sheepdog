@@ -302,7 +302,7 @@ jobs:
         run: |
           start=$(date +%s)
           tar -cf - -C "$DERIVED/Build" Products \
-            -C "$GITHUB_WORKSPACE" bin ios/scripts ios/Tests testdata/protocol \
+            -C "$GITHUB_WORKSPACE" bin ios/scripts ios/Tests testdata/protocol scripts/testreport.py \
             | zstd -T0 -3 -q -o "$RUNNER_TEMP/$BUILD_ARTIFACT"
           echo "XCTESTRUN=$(ls "$DERIVED"/Build/Products/*.xctestrun)" >> "$GITHUB_ENV"
           echo "products $(du -sh "$DERIVED/Build/Products" | cut -f1), packed $(du -h "$RUNNER_TEMP/$BUILD_ARTIFACT" | cut -f1) in $(( $(date +%s) - start )) s" \
@@ -456,7 +456,7 @@ jobs:
       # fails only if it fails twice. The tap-flow UI tests run without animations
       # (-sheepdogNoAnimations), so a tap no longer lands on a moving
       # sheet; a test that needed the second run is listed in the job
-      # summary and as a warning (scripts/ci-test-summary.sh).
+      # Test report below and as a warning (scripts/ci-test-summary.sh).
 
       # The job's unit and UI tests on the iPhone, but the two that need a
       # fresh restart or the restarter (below). The recordings and
@@ -517,6 +517,31 @@ jobs:
             echo "first test $(date -j -u -f '%Y-%m-%d %H:%M:%S' "$first" +%s)" >> "$TIMINGS"
           fi
           awk 'NR == 1 { t0 = $NF } { $NF = sprintf("+%ds", $NF - t0); print }' "$TIMINGS" | sort -t+ -k2 -n | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Report only (scripts/testreport.py): the job's slowest tests, the
+      # tests that passed only on a retry, the tests over their time budget
+      # (unit 1 s, UI 30 s, unless marked "// slow: <reason>") and its build
+      # and test time, from every result bundle of the job; per-test times
+      # go up as an artifact, to shard by measured time later.
+      - name: Test report
+        if: always()
+        run: |
+          for x in "$RESULTS"/*.xcresult; do
+            [ -d "$x" ] || continue
+            xcrun xcresulttool get test-results tests --path "$x" > "${x%.xcresult}.tests.json" || true
+          done
+          python3 scripts/testreport.py xcresult "$RESULTS"/*.tests.json --tests ios/Tests \
+            --timings "$TIMINGS" --out "$RUNNER_TEMP/test-times-$JOB_NAME.json" \
+            || echo "::warning title=Test report::scripts/testreport.py failed"
+
+      - name: Upload the test times
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-test-times-${{ matrix.name }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/test-times-${{ matrix.name }}.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Upload the test results
         if: failure()

@@ -1,0 +1,297 @@
+{
+ "testNodes": [
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "children": [
+        {
+         "duration": "0.019s",
+         "durationInSeconds": 0.0186920166015625,
+         "name": "testAgreeAllowsAndPersists()",
+         "nodeIdentifier": "AIConsentTests/testAgreeAllowsAndPersists()",
+         "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogKitTests/AIConsentTests/testAgreeAllowsAndPersists",
+         "nodeType": "Test Case",
+         "result": "Passed"
+        }
+       ],
+       "name": "AIConsentTests",
+       "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogKitTests/AIConsentTests",
+       "nodeType": "Test Suite",
+       "result": "Passed"
+      },
+      {
+       "children": [
+        {
+         "children": [
+          {
+           "name": "Test skipped - opt-in: TEST_RUNNER_SHEEPDOG_KEYCHAIN_DEVICE=1",
+           "nodeType": "Skip Message"
+          }
+         ],
+         "duration": "0.013s",
+         "durationInSeconds": 0.013101935386657715,
+         "name": "testRawAddStatusIsRecorded()",
+         "nodeIdentifier": "ScreenCredentialDeviceTests/testRawAddStatusIsRecorded()",
+         "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogKitTests/ScreenCredentialDeviceTests/testRawAddStatusIsRecorded",
+         "nodeType": "Test Case",
+         "result": "Skipped"
+        }
+       ],
+       "name": "ScreenCredentialDeviceTests",
+       "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogKitTests/ScreenCredentialDeviceTests",
+       "nodeType": "Test Suite",
+       "result": "Skipped"
+      },
+      {
+       "children": [
+        {
+         "children": [
+          {
+           "children": [
+            {
+             "name": "XCTAssertLessThan failed: (\"13.76274 seconds\") is not less than (\"10.0 seconds\") - a refusal does not wait out the connect timeout",
+             "nodeType": "Failure Message",
+             "sourceLocation": {
+              "filePath": "/Users/runner/work/herdr-sheepdog/herdr-sheepdog/ios/Tests/SheepdogKitTests/ScreenFailurePageTests.swift",
+              "lineNumber": 169
+             }
+            }
+           ],
+           "duration": "40s",
+           "durationInSeconds": 40.84233903884888,
+           "name": "First Run",
+           "nodeIdentifier": "1",
+           "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogKitTests/ScreenFailurePageTests/testAClosedPortThroughTheRealBackEndIsScreenSharingOff",
+           "nodeType": "Repetition",
+           "result": "Failed"
+          },
+          {
+           "children": [
+            {
+             "name": "XCTAssertLessThan failed: (\"16.158459458 seconds\") is not less than (\"10.0 seconds\") - a refusal does not wait out the connect timeout",
+             "nodeType": "Failure Message",
+             "sourceLocation": {
+              "filePath": "/Users/runner/work/herdr-sheepdog/herdr-sheepdog/ios/Tests/SheepdogKitTests/ScreenFailurePageTests.swift",
+              "lineNumber": 169
+             }
+            }
+           ],
+           "duration": "16s",
+           "durationInSeconds": 16.239553928375244,
+           "name": "Retry 1",
+           "nodeIdentifier": "2",
+           "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogKitTests/ScreenFailurePageTests/testAClosedPortThroughTheRealBackEndIsScreenSharingOff",
+           "nodeType": "Repetition",
+           "result": "Failed"
+          }
+         ],
+         "details": "Failed after 2 retries",
+         "duration": "28s",
+         "durationInSeconds": 28.54094648361206,
+         "name": "testAClosedPortThroughTheRealBackEndIsScreenSharingOff()",
+         "nodeIdentifier": "ScreenFailurePageTests/testAClosedPortThroughTheRealBackEndIsScreenSharingOff()",
+         "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogKitTests/ScreenFailurePageTests/testAClosedPortThroughTheRealBackEndIsScreenSharingOff",
+         "nodeType": "Test Case",
+         "result": "Failed"
+        }
+       ],
+       "name": "ScreenFailurePageTests",
+       "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogKitTests/ScreenFailurePageTests",
+       "nodeType": "Test Suite",
+       "result": "Failed"
+      },
+      {
+       "children": [
+        {
+         "children": [
+          {
+           "children": [
+            {
+             "name": "XCTAssertEqual failed: (\"unreachable\") is not equal to (\"notFound\")",
+             "nodeType": "Failure Message",
+             "sourceLocation": {
+              "filePath": "/Users/runner/work/herdr-sheepdog/herdr-sheepdog/ios/Tests/SheepdogKitTests/ScreenSharingProbeTests.swift",
+              "lineNumber": 44
+             }
+            }
+           ],
+           "duration": "0.05s",
+           "durationInSeconds": 0.04980504512786865,
+           "name": "First Run",
+           "nodeIdentifier": "1",
+           "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogKitTests/ScreenSharingProbeTests/testAShortBannerThenCloseIsNotFound",
+           "nodeType": "Repetition",
+           "result": "Failed"
+          },
+          {
+           "duration": "0.0079s",
+           "durationInSeconds": 0.007911920547485352,
+           "name": "Retry 1",
+           "nodeIdentifier": "2",
+           "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogKitTests/ScreenSharingProbeTests/testAShortBannerThenCloseIsNotFound",
+           "nodeType": "Repetition",
+           "result": "Passed"
+          }
+         ],
+         "details": "⚠️ Passed after 1 retry",
+         "duration": "0.029s",
+         "durationInSeconds": 0.028858482837677002,
+         "name": "testAShortBannerThenCloseIsNotFound()",
+         "nodeIdentifier": "ScreenSharingProbeTests/testAShortBannerThenCloseIsNotFound()",
+         "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogKitTests/ScreenSharingProbeTests/testAShortBannerThenCloseIsNotFound",
+         "nodeType": "Test Case",
+         "result": "Passed"
+        }
+       ],
+       "name": "ScreenSharingProbeTests",
+       "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogKitTests/ScreenSharingProbeTests",
+       "nodeType": "Test Suite",
+       "result": "Passed"
+      },
+      {
+       "children": [
+        {
+         "duration": "30s",
+         "durationInSeconds": 30.5813250541687,
+         "name": "testNoiseAloneKeepsTheGateClosed()",
+         "nodeIdentifier": "VoiceActivityDetectorTests/testNoiseAloneKeepsTheGateClosed()",
+         "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogKitTests/VoiceActivityDetectorTests/testNoiseAloneKeepsTheGateClosed",
+         "nodeType": "Test Case",
+         "result": "Passed"
+        }
+       ],
+       "name": "VoiceActivityDetectorTests",
+       "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogKitTests/VoiceActivityDetectorTests",
+       "nodeType": "Test Suite",
+       "result": "Passed"
+      }
+     ],
+     "name": "SheepdogKitTests",
+     "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogKitTests",
+     "nodeType": "Unit test bundle",
+     "result": "Failed"
+    },
+    {
+     "children": [
+      {
+       "children": [
+        {
+         "children": [
+          {
+           "children": [
+            {
+             "name": "Application 'com.github.kccarlos.herdr-sheepdog-ios' has not loaded accessibility",
+             "nodeType": "Failure Message",
+             "sourceLocation": {
+              "filePath": "/Users/runner/work/herdr-sheepdog/herdr-sheepdog/ios/Tests/SheepdogUITests/PairingLinkUITests.swift",
+              "lineNumber": 18
+             }
+            }
+           ],
+           "duration": "2m 46s",
+           "durationInSeconds": 166.53905296325684,
+           "name": "First Run",
+           "nodeIdentifier": "1",
+           "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogUITests/PairingLinkUITests/testPairingLinkOverSettingsIsQueuedNotDropped",
+           "nodeType": "Repetition",
+           "result": "Failed"
+          },
+          {
+           "children": [
+            {
+             "name": "Application 'com.github.kccarlos.herdr-sheepdog-ios' has not loaded accessibility",
+             "nodeType": "Failure Message",
+             "sourceLocation": {
+              "filePath": "/Users/runner/work/herdr-sheepdog/herdr-sheepdog/ios/Tests/SheepdogUITests/PairingLinkUITests.swift",
+              "lineNumber": 18
+             }
+            }
+           ],
+           "duration": "2m 16s",
+           "durationInSeconds": 136.2304469347,
+           "name": "Retry 1",
+           "nodeIdentifier": "2",
+           "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogUITests/PairingLinkUITests/testPairingLinkOverSettingsIsQueuedNotDropped",
+           "nodeType": "Repetition",
+           "result": "Failed"
+          }
+         ],
+         "details": "Failed after 2 retries",
+         "duration": "2m 31s",
+         "durationInSeconds": 151.38474994897842,
+         "name": "testPairingLinkOverSettingsIsQueuedNotDropped()",
+         "nodeIdentifier": "PairingLinkUITests/testPairingLinkOverSettingsIsQueuedNotDropped()",
+         "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogUITests/PairingLinkUITests/testPairingLinkOverSettingsIsQueuedNotDropped",
+         "nodeType": "Test Case",
+         "result": "Failed"
+        },
+        {
+         "duration": "1m 9s",
+         "durationInSeconds": 69.94232106208801,
+         "name": "testPairingWalkthrough()",
+         "nodeIdentifier": "PairingLinkUITests/testPairingWalkthrough()",
+         "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogUITests/PairingLinkUITests/testPairingWalkthrough",
+         "nodeType": "Test Case",
+         "result": "Passed"
+        }
+       ],
+       "name": "PairingLinkUITests",
+       "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogUITests/PairingLinkUITests",
+       "nodeType": "Test Suite",
+       "result": "Failed"
+      },
+      {
+       "children": [
+        {
+         "children": [
+          {
+           "name": "This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
+           "nodeType": "Runtime Warning"
+          }
+         ],
+         "duration": "26s",
+         "durationInSeconds": 26.162680983543396,
+         "name": "testEveryWaitingAgentHasItsOwnButtons()",
+         "nodeIdentifier": "QuestionsUITests/testEveryWaitingAgentHasItsOwnButtons()",
+         "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogUITests/QuestionsUITests/testEveryWaitingAgentHasItsOwnButtons",
+         "nodeType": "Test Case",
+         "result": "Passed"
+        }
+       ],
+       "name": "QuestionsUITests",
+       "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogUITests/QuestionsUITests",
+       "nodeType": "Test Suite",
+       "result": "Passed"
+      },
+      {
+       "children": [
+        {
+         "duration": "56s",
+         "durationInSeconds": 56.64762496948242,
+         "name": "testSettingsIsAShallowMenuWithNoSaveOrCancel()",
+         "nodeIdentifier": "SettingsMenuUITests/testSettingsIsAShallowMenuWithNoSaveOrCancel()",
+         "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogUITests/SettingsMenuUITests/testSettingsIsAShallowMenuWithNoSaveOrCancel",
+         "nodeType": "Test Case",
+         "result": "Passed"
+        }
+       ],
+       "name": "SettingsMenuUITests",
+       "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogUITests/SettingsMenuUITests",
+       "nodeType": "Test Suite",
+       "result": "Passed"
+      }
+     ],
+     "name": "SheepdogUITests",
+     "nodeIdentifierURL": "test://com.apple.xcode/Sheepdog/SheepdogUITests",
+     "nodeType": "UI test bundle",
+     "result": "Failed"
+    }
+   ],
+   "name": "Sheepdog",
+   "nodeType": "Test Plan",
+   "result": "Failed"
+  }
+ ]
+}

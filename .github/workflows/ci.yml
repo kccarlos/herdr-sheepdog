@@ -60,8 +60,39 @@ jobs:
           cache: true
       - if: needs.changes.outputs.code == 'true'
         run: go vet ./...
+      # go test -json for the report (scripts/testreport.py go), which
+      # prints the usual go test output to the log (package lines, failed
+      # tests' output) and the slowest tests and packages and the tests over
+      # 1 s (unless marked "// slow: <reason>") to the job summary.
       - if: needs.changes.outputs.code == 'true'
-        run: go test -race ./...
+        name: go test -race ./...
+        run: |
+          status=0
+          go test -race -json ./... > "$RUNNER_TEMP/go-test.json" || status=$?
+          if ! command -v python3 > /dev/null; then
+            echo "::notice::no python3 on this runner, so no test report"; cat "$RUNNER_TEMP/go-test.json"
+          elif ! python3 scripts/testreport.py go "$RUNNER_TEMP/go-test.json" --out "$RUNNER_TEMP/go-test-times.json"; then
+            echo "::warning title=Test report::scripts/testreport.py failed"; cat "$RUNNER_TEMP/go-test.json"
+          fi
+          exit "$status"
+      - if: always() && needs.changes.outputs.code == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: go-test-times-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/go-test-times.json
+          if-no-files-found: ignore
+          retention-days: 30
+      # Report only: sleeps and yield waits in test code, as warnings and
+      # in the job summary (scripts/testreport.py lint), and the report
+      # script's own tests. They run for every change, ios/ included.
+      - name: Waits in tests (report only)
+        run: |
+          if command -v python3 > /dev/null; then
+            python3 -I -m unittest discover -s scripts -p 'testreport_test.py'
+            python3 scripts/testreport.py lint .
+          else
+            echo "::notice::no python3 on this runner, so no report"
+          fi
       # The plugin's install script: download, checksum, go fallback, the
       # ~/.local/bin link (into a temp dir) and the next-step line.
       - if: needs.changes.outputs.code == 'true'

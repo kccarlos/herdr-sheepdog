@@ -198,8 +198,20 @@ more (`-retry-tests-on-failure -test-iterations 2`) and the job fails only
 if it fails twice, and a test runner that never started (once seen on a
 simulator that had just booted) gets one more start; a test
 that passed only on the second run is a flake, and
-`ios/scripts/ci-test-summary.sh` lists it in the job summary and as a
-warning on the run. It builds for the simulator only and
+`ios/scripts/ci-test-summary.sh` puts a warning for it on the run.
+After the tests, each job's Test report step (`scripts/testreport.py`,
+from its result bundles through `xcresulttool`) writes to the job summary
+its 20 slowest tests, the tests that passed only on a retry, the tests over
+their time budget (unit 1 s, UI 30 s) and its build and test time, and
+uploads every test's time, outcome and retry as the
+`ios-test-times-<job>-<attempt>` artifact. CI's `test` job does the same
+for `go test -race -json` (the slowest 20 tests and packages, tests over
+1 s; `go-test-times-<attempt>`) and lists every sleep (`Task.sleep`,
+`sleep(`, `time.Sleep`, `RunLoop.run`) and yield wait (`Task.yield`,
+`runtime.Gosched`) in test code as a warning. A `// slow: <reason>` line
+directly above a test func exempts it from the budget, and `// slow:` or
+`// sleep-ok: <reason>` on or above a wait exempts the wait. These are
+reports only for now; nothing fails on them yet. It builds for the simulator only and
 uses no secrets. Archives, signing
 and TestFlight stay on Xcode Cloud, which runs no tests, and no signing
 certificate or App Store Connect key for the app goes into GitHub. The other exception
