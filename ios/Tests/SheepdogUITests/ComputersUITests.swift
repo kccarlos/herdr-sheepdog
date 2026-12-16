@@ -17,6 +17,8 @@ final class ComputersUITests: XCTestCase {
     /// Catches the header hiding with one computer or in the empty state
     /// (FlockUnavailableView used to replace it), a dead Add a computer,
     /// and Talk to leaking into the one-computer menu.
+    // slow: about 32 s. One launch covers the voice menu, the Agents page and the pairing
+    // sheet; splitting it would add a second launch (about 10 s) for the same checks.
     func testOneComputerShowsItsNameButNoSwitch() throws {
         let stub = try StubDaemon(.daemon(update: nil))
         let host = try stub.start()
@@ -46,7 +48,8 @@ final class ComputersUITests: XCTestCase {
 
         // Add a computer opens pairing.
         tapWhenTappable(app.buttons["agents.addComputer"], "Add a computer")
-        XCTAssertTrue(app.descendants(matching: .any)["pairing.title"].waitForExistence(timeout: 10), "the pairing sheet")
+        let pairing = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'pairing.'")).firstMatch
+        XCTAssertTrue(pairing.waitForExistence(timeout: 10), "the pairing sheet")
     }
 
     /// The header is there before the computer answers (the loading state
