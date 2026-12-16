@@ -78,11 +78,21 @@ final class IPadUITests: XCTestCase {
         agent.tap()
         XCTAssertTrue(element(app, "agentScreen.terminal").waitForExistence(timeout: 10), "the window opens in the detail")
         XCTAssertTrue(element(app, "agentScreen.header").exists)
+        // Beside a terminal the capsule waits at the foot of the sidebar, with no keyboard button (the
+        // terminal owns the keyboard), and rides above the terminal's keyboard.
+        let edge = element(app, "sidebar.conversation").frame.maxX
+        XCTAssertTrue(waitForCapsule(app) { $0.maxX <= edge + 12 }, "the capsule docks in the sidebar")
         sleep(2)
         shot("agent")
+        XCTAssertFalse(app.buttons.matching(identifier: "controls.type").allElementsBoundByIndex.contains { $0.isHittable }, "no composer while docked")
+        tapWhenTappable(element(app, "agentScreen.key.typing"), "the key bar's keyboard key")
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "the terminal's keyboard")
+        XCTAssertTrue(waitForCapsule(app) { $0.maxX <= edge + 12 && $0.maxY <= keyboard.frame.minY + 1 }, "docked above the keyboard")
 
         element(app, "sidebar.allAgents").tap()
         XCTAssertTrue(element(app, "flock.agent.claude-auth").waitForExistence(timeout: 10))
+        XCTAssertTrue(waitForCapsule(app) { $0.minX >= edge }, "back over the detail")
         sleep(1)
         shot("all-agents")
     }
@@ -180,7 +190,10 @@ final class IPadUITests: XCTestCase {
     /// each pane has its own keys and composer and ✕, and a sidebar row
     /// dragged onto the detail replaces the pane that is not focused.
     func testTwoPanesSideBySide() throws {
-        let app = launchDemo()
+        // Paused: the demo's agents change state on the clock, and the Split
+        // picker lists them by state, so an unpaused picker can reorder under
+        // the tap (a CI run lost the claude-migration tap that way).
+        let app = launchDemo(["-sheepdogDemoPaused"])
         let auth = element(app, "sidebar.agent.claude-auth")
         tapWhenTappable(auth, "claude-auth in the sidebar")
         tapWhenTappable(element(app, "pane.split"), "Split")

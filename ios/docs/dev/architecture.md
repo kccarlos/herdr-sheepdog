@@ -306,7 +306,8 @@ capsule.
 
 ## New conversation
 
-⋯ ▸ New conversation calls `POST /api/conversation/reset {"via":"app"}`.
+The voice menu's New conversation (on iPad also ↺ in the Conversation
+header) calls `POST /api/conversation/reset {"via":"app"}`.
 This resets only the orchestrator's and the voice model's short-term context
 and keeps the scrollback. *Settings ▸ Clear conversation on this phone*
 drops the local copy instead. A 404 hides the menu item, and the app learns
@@ -553,10 +554,19 @@ section 6.
     the detail's own bounds already exclude the sidebar). The offset
     animates with `Theme.ease`, none under Reduce Motion. The dock shows
     on the Conversation, All agents and a factory project without a terminal
-    (`IPadDetailView.showsCapsule`; the questions only on the Conversation, as
+    (`IPadDetailView.rootTakesCapsule`; the questions only on the Conversation, as
     on iPhone, where they sit on the Agents cards): an agent's terminal has its own composer and key
-    bar, which a floating capsule must never cover, so, as on iPhone, a
-    terminal has no capsule (its voice controls are a later task).
+    bar, which a floating capsule must never cover. Beside a terminal (an
+    agent, a pair, a project's coordinator) or a page pushed over the
+    detail, the same capsule waits at the foot of the sidebar instead
+    (`FloatingDock(docked: true)` after the sidebar's scroll view), with no
+    keyboard button and no composer, its own morph namespace, and riding
+    above the terminal's keyboard. With the sidebar hidden there is none.
+    One pure rule decides it, `IPadCapsulePlace.sidebarDocks` (SheepdogKit),
+    from one `sidebarShown` value `IPadRootView` passes to both columns; the
+    factory Board page keeps its own dock only while the sidebar is hidden.
+    The detail's inset is unchanged, so a capsule under a pushed page stays
+    alive (a composer's draft survives).
 - **Two panes** (`AgentPanes.swift`): `IPadDetail.pair` puts two agents
   side by side in landscape and stacks them in portrait, each with its own
   question, keys and composer. `SceneUI` holds the rules: a sidebar row
@@ -1376,8 +1386,11 @@ and the status wraps to two lines at the accessibility sizes.
   Stop while the voice is thinking or speaking, Resume after an audio
   interruption, otherwise nothing. Its words too: "Tap the orb to connect",
   "Listening — just talk", "Muted — tap to unmute", "Hold the orb to talk".
-- **The voice menu** (tap the name): the connection, Manage computers… and
-  End voice session ("Your agents keep working."), or Start voice session.
+- **The voice menu** (tap the name): the connection, Manage computers…,
+  then the voice session's controls (`SessionMenus.VoiceValue.controls`):
+  New conversation, Stop (the orb's Stop, whatever the orb is doing) and
+  End voice session ("Your agents keep working.") while the session runs;
+  New conversation and Start voice session once it has ended.
   With several computers it adds Talk to (see "Several computers"), and
   the capsule shows the current computer's name instead of the voice's.
 - **The composer.** The keyboard morphs the capsule into `CapsuleComposer`:
@@ -1523,9 +1536,9 @@ current interface ahead of both:
 
 **The top bar** (`TopBar` in `MainView.swift`) is `Conversation | Agents`
 (`PaneSwitcher`, with the waiting badge; a menu at the accessibility sizes)
-and one pill with `+` (New agent, New factory project, New shell) and `⋯` (New conversation,
-Stop, End voice session, Settings). There is no title and no connection
-chip.
+and one pill with `+` (New agent, New factory project, New shell) and `⋯`
+(Spaces, Settings). There is no title and no connection chip; the voice
+session's controls are in the voice menu.
 
 A new question with options plays a distinct haptic pattern and a short
 chime through the audio session (`Haptics`).

@@ -12,9 +12,8 @@ enum IPadDetail: Hashable {
 
     /// Whether the floating voice capsule is over this detail. An agent's
     /// terminal has its own composer and key bar at the foot, and the
-    /// capsule must never cover them: as on iPhone, where the terminal is a
-    /// screen of its own without one (a terminal's voice controls are a
-    /// later task).
+    /// capsule must never cover them: it waits at the sidebar's foot
+    /// instead, or, with the sidebar hidden, is not there at all.
     var showsCapsule: Bool {
         switch self {
         case .conversation, .allAgents, .factoryProject: return true
@@ -51,14 +50,16 @@ struct IPadRootView: View {
     var body: some View {
         GeometryReader { proxy in
             let portrait = turned ?? proxy.isPortrait
+            // One value for both columns, so they never disagree on where the capsule is.
+            let sidebarShown = !(ui.columns == .detailOnly || (ui.columns == .automatic && portrait))
             NavigationSplitView(columnVisibility: Bindable(ui).columns) {
-                IPadSidebar(portrait: portrait)
+                IPadSidebar(portrait: portrait, sidebarShown: sidebarShown)
                     .navigationSplitViewColumnWidth(390)
                     .toolbar(removing: .sidebarToggle)
                     .toolbar(.hidden, for: .navigationBar)
             } detail: {
                 NavigationStack(path: Bindable(ui).detailPath) {
-                    IPadDetailView(sidebarHidden: ui.columns == .detailOnly || (ui.columns == .automatic && portrait), portrait: portrait)
+                    IPadDetailView(sidebarHidden: !sidebarShown, portrait: portrait)
                         .toolbar(.hidden, for: .navigationBar)
                         .navigationDestination(for: ShellRoute.self) { route in
                             ShellWindowView(route: route)
@@ -119,10 +120,12 @@ private struct SplitStyle: ViewModifier {
 
 /// Canvas "IPadSidebar": the title with `+` and `⋯`, Conversation and All
 /// agents, then the agents under their spaces. With one computer there is
-/// no computer row. The voice capsule is not here: it floats over the
-/// detail.
+/// no computer row. The voice capsule floats over the detail, unless the
+/// detail cannot take it (a terminal, a pushed page): then it waits at the
+/// sidebar's foot (`IPadCapsulePlace`).
 struct IPadSidebar: View {
     let portrait: Bool
+    let sidebarShown: Bool
     @EnvironmentObject private var model: SessionViewModel
     @Environment(SceneUI.self) private var ui
     private let scenes = SceneCoordinator.shared
@@ -157,6 +160,17 @@ struct IPadSidebar: View {
                 .padding(.vertical, 4)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // Outside the scroll view (hold to talk); it rides above the
+            // terminal's keyboard and the list scrolls above it.
+            if IPadCapsulePlace.sidebarDocks(rootTakesCapsule: IPadDetailView.rootTakesCapsule(ui.detail, model: model),
+                                             pagePushed: !ui.detailPath.isEmpty, sidebarShown: sidebarShown) {
+                FloatingDock(menus: menus, questionArea: 0, showsQuestions: false, docked: true)
+                    // Its own morph: one id live in two columns leaves a ghost.
+                    .environment(\.motionNamespace, nil)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+                    .transition(.opacity)
+            }
         }
         // Clear iPadOS 26/27 floating window controls in windowed scenes
         // without cramping the sidebar title and action buttons.
@@ -527,7 +541,7 @@ struct IPadDetailView: View {
                         guard ui.detail == .factoryProject(computerID: computerID, projectID: projectID) else { return }
                         ui.detailPath = NavigationPath()
                         ui.detail = .allAgents
-                    }, dock: AnyView(dock), draft: ui.coordinatorDraft)
+                    }, dock: sidebarHidden ? AnyView(dock) : nil, draft: ui.coordinatorDraft)  // else the sidebar has it
                         .id("\(computerID)|\(projectID)")
                 } else {
                     Color.clear.onAppear {
@@ -545,7 +559,7 @@ struct IPadDetailView: View {
         // The question, the coach mark and the capsule float over the
         // detail, which scrolls under them.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if showsCapsule {
+            if Self.rootTakesCapsule(ui.detail, model: model) {
                 dock
             }
         }
@@ -570,13 +584,13 @@ struct IPadDetailView: View {
     }
 
     /// Not over a project's terminal either, which has its own keys.
-    private var showsCapsule: Bool {
-        guard case let .factoryProject(computerID, projectID) = ui.detail else { return ui.detail.showsCapsule }
+    static func rootTakesCapsule(_ detail: IPadDetail, model: SessionViewModel) -> Bool {
+        guard case let .factoryProject(computerID, projectID) = detail else { return detail.showsCapsule }
         return model.fleet.model(computerID)?.snapshot.coordinatorPane(of: projectID) == nil
     }
 
     /// A terminal with its own keys is in front, no page over it.
-    private var terminalIsInFront: Bool { !showsCapsule && ui.detailPath.isEmpty }
+    private var terminalIsInFront: Bool { !Self.rootTakesCapsule(ui.detail, model: model) && ui.detailPath.isEmpty }
 
     /// Show sidebar, when the sidebar is not beside the detail.
     private var leading: AnyView? {

@@ -271,7 +271,7 @@ struct ScreenMoreKeysSheet: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("Mac keys")
+            .navigationTitle("Clipboard and keys")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

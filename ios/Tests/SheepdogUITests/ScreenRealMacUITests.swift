@@ -52,7 +52,7 @@ final class ScreenRealMacUITests: XCTestCase {
         XCTAssertTrue(more.waitForExistence(timeout: 10))
         attach("keyboard")
         more.tap()
-        let sheet = app.navigationBars["Mac keys"]
+        let sheet = app.navigationBars["Clipboard and keys"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
         sleep(2)
         XCTAssertTrue(sheet.exists, "the sheet must outlive the key bar")

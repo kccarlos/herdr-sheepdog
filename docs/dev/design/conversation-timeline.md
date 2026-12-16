@@ -131,7 +131,7 @@ The pinned question itself floats above the voice capsule
 | # | Kind | Text | Produced | Trigger | Renders today | Group |
 |---|---|---|---|---|---|---|
 | 20 | Day | "Today", "Yesterday", "Monday 26 October" | `ConversationTimeline.swift:108-119` | the day changes | centred caption (`DayDivider`) | no |
-| 21 | New conversation | "New conversation · 9:12" | `conversation.go:256-258` (`conversation.reset`) | ⋯ ▸ New conversation, the web page or by voice | divider (boundary) | no |
+| 21 | New conversation | "New conversation · 9:12" | `conversation.go:256-258` (`conversation.reset`) | the voice menu's New conversation, the web page or by voice | divider (boundary) | no |
 | 22 | Talking to | "Talking to M944QD4VY" | app only, `SessionViewModel.swift:1935` | you switch the current computer | local notice → `SystemCard` with an info icon | **yes** |
 
 "M944QD4VY" is the computer's `displayName`
