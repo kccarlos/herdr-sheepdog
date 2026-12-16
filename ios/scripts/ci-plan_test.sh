@@ -39,7 +39,7 @@ tier full "app and API" internal/web/server.go ios/project.yml
 # commit is HEAD, so HEAD^1..HEAD is B's docs change alone.
 repo="$work/repo"
 git init -q "$repo"
-gitc() { git -C "$repo" -c user.name=t -c user.email=t@example.invalid "$@"; }
+gitc() { git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
 mkdir -p "$repo/ios" && echo 1 > "$repo/ios/App.swift" && gitc add -A && gitc commit -qm G
 green="$(gitc rev-parse HEAD)"
 echo 2 > "$repo/ios/App.swift" && gitc commit -qam A
@@ -61,6 +61,8 @@ gitc reset -q --hard "$app"
 plan "tier=full draft=false" "app PR" pull_request DRAFT=false
 plan "tier=smoke draft=true" "draft app PR" pull_request DRAFT=true LABELS=bug
 plan "tier=full draft=false" "draft app PR labelled ios-full" pull_request DRAFT=true LABELS=bug,ios-full
+mkdir -p "$repo/internal/web" && echo w > "$repo/internal/web/x.go" && gitc add -A && gitc commit -qm API
+plan "tier=smoke draft=false" "draft API-only PR" pull_request DRAFT=true
 
 # A fixture UI test tree: three classes, one with two methods.
 tests="$work/uitests"

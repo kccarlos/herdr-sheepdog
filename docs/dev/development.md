@@ -145,7 +145,7 @@ class cannot be skipped silently.
 
 Every iOS Mac job is a test job (one Mac, one simulator), eight with the
 shards (plus the `macos` job below, nine Mac jobs in all): GitHub runs five macOS jobs of an account at once, so the sixth
-waits for a slot, and a separate build job beside the test jobs could
+to ninth wait for a slot, and a separate build job beside the test jobs could
 wait for a slot while they wait for it. One
 of them, the first to get a Mac (each job that finds no build yet
 uploads a tiny claim artifact, and the oldest claim wins; a job named in
@@ -162,7 +162,7 @@ artifact (polled through the job's Actions runtime token, as
 `actions/download-artifact` itself does; the building job uploads a
 marker when its build fails, so they stop at once; when no build has come
 10 minutes after its boot, the job with the second-oldest claim builds it
-itself and the others wait up to 15 minutes more), download it and run
+itself and the others wait 20 minutes more), download it and run
 `xcodebuild test-without-building -xctestrun` for their tests; they need
 no checkout, Go or XcodeGen. A booting simulator slows everything else
 on the Mac badly (a download or the daemon's first launch takes minutes
@@ -245,7 +245,9 @@ A newer run of a PR or of `main` cancels the older one. On `main` the plan
 job diffs against the newest commit whose run passed (`ios-summary` saves it
 as a cache entry, `ios-green-main-<sha>`; none found means smoke), so a docs
 push that cancels an app push still runs smoke for the app change
-(`ci-plan.sh plan`, tested by `ci-plan_test.sh`).
+(`ci-plan.sh plan`, tested by `ci-plan_test.sh`). Re-running a green main
+run finds its own commit, so it runs no Mac job. Adding any label to a PR
+starts a new run that cancels the one in progress.
 
 `ios.yml` starts on every PR (no `paths:` filter), so its `ios-summary`
 job always reports: it passes when the tier's Mac jobs passed, or when the

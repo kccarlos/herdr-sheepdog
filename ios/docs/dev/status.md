@@ -130,7 +130,7 @@ the UI tests that need a daemon skip themselves when none answers on `127.0.0.1:
 For UI tests that tap software keyboard keys (`ShellDemoUITests`, `IPadPortraitKeyboardUITests`), keep the on-screen keyboard visible by disabling Connect Hardware Keyboard (`defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false`) and, on headless simulators that have seen a hardware keyboard, turning off automatic minimization (`xcrun simctl spawn <udid> defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool false` and `HardwareKeyboardLastSeen -bool false`).
 
 **In CI** (`.github/workflows/ios.yml`, GitHub-hosted Macs) a smoke job and
-five shards split the suite (the first Mac job to claim the build compiles
+seven shards split the suite (the first Mac job to claim the build compiles
 the app and daemon once and shares them as an artifact, plus a `macos` job
 runs `SheepdogKitMacTests`); which changes run which jobs is in
 [development.md](../../../docs/dev/development.md#cicd). Each iPhone test job

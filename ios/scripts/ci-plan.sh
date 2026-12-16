@@ -3,8 +3,7 @@
 # scripts/ci-shards.txt. docs/dev/development.md (CI/CD) has the tiers.
 #
 #   scripts/ci-plan.sh tier < changed-paths     # prints full, smoke or none
-#   scripts/ci-plan.sh plan <event>             # in the checkout; prints
-#       tier=<full|smoke|none> and draft=<true|false> (env DRAFT, LABELS, LAST_GREEN)
+#   scripts/ci-plan.sh plan <event>   # in the checkout: tier=..., draft=... (env DRAFT, LABELS, LAST_GREEN)
 #   scripts/ci-plan.sh check [shards] [uitests dir]
 #       fails unless every UI test class is in exactly one job and no job
 #       mixes iPad and iPhone tests
@@ -37,14 +36,11 @@ tier() {
 }
 
 # The tier of a run of ios.yml (the plan job).
-#   pull_request  what the PR changes (HEAD^1..HEAD of the merge commit); a
-#                 draft PR gets smoke instead of full (draft=true) unless it
-#                 has the ios-full label (LABELS, comma-separated)
-#   push          what changed on main since LAST_GREEN, the newest commit
-#                 whose run on main passed (a newer push cancels an older
-#                 run, so the previous push may never have been tested), at
-#                 most smoke (the full suite ran on the PR); smoke when that
-#                 commit is unknown
+#   pull_request  what the PR changes (HEAD^1..HEAD); a draft gets smoke, not
+#                 full (draft=true), unless labelled ios-full (LABELS: a,b)
+#   push          the changes since LAST_GREEN, main's newest green commit
+#                 (the previous push's run may have been cancelled), at most
+#                 smoke (the full suite ran on the PR); smoke if it is unknown
 plan() {
   local t draft=false base="${LAST_GREEN:-}"
   case "${1:?event}" in
@@ -170,5 +166,5 @@ case "$cmd" in
   plan) plan "$@" ;;
   check) check "$@" ;;
   matrix) matrix "$@" ;;
-  *) sed -n '2,13p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
+  *) sed -n '2,12p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
 esac

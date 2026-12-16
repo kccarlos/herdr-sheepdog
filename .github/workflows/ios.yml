@@ -34,10 +34,9 @@ on:
 permissions:
   contents: read
 
-# A newer run of a PR or of main cancels its older run. On main that is
-# safe because a push is tiered by everything since main's last green run
-# (ci-plan.sh plan), so a docs push that cancels an app push still runs the
-# app push's smoke.
+# A newer run of a PR or of main cancels its older run. On main a push is
+# tiered by all changes since main's last green run (ci-plan.sh plan), so a
+# docs push that cancels an app push still runs the app push's smoke.
 concurrency:
   group: ios-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
@@ -80,9 +79,8 @@ jobs:
       - name: Every UI test class is in a job
         run: bash ios/scripts/ci-plan.sh check
 
-      # The newest commit whose run on main passed: ios-summary saves a tiny
-      # cache entry named after it (this workflow reads no token, so not the
-      # runs API). None found: smoke.
+      # Main's newest green commit, a cache entry ios-summary saves (this
+      # workflow reads no token, so not the runs API). None found: smoke.
       - name: Find main's last green commit
         id: green
         if: github.event_name == 'push'
@@ -114,7 +112,7 @@ jobs:
           echo "::notice::iOS tier: $tier"
 
   # Only test jobs use a Mac (smoke and seven shards; GitHub runs five macOS
-  # jobs of an account at once, so the last waits for a slot), and a
+  # jobs of an account at once, so the last ones wait for a slot), and a
   # separate build job beside them could wait for a slot while the test
   # jobs wait for it. So one test job builds: the
   # first to start (a job named in advance could get its Mac last, with
@@ -252,8 +250,8 @@ jobs:
             if (build) core.exportVariable('BUILD_HERE', 'true')
 
       # The building job: the checkout, the daemon, the project and the
-      # build, before its simulator boots. BUILD_HERE (set by "Decide who
-      # builds") runs them; the fallback below runs them again by alias.
+      # build, before its simulator boots, when BUILD_HERE is true (no id: on
+      # these steps, the fallback below repeats them by alias).
       - &checkout
         uses: actions/checkout@v7
         if: env.BUILD_HERE == 'true'
@@ -436,17 +434,17 @@ jobs:
           script: |
             const list = new (Object.getPrototypeOf(async function () {}).constructor)(process.env.LIST_ARTIFACTS)
             const want = process.env.BUILD_ARTIFACT, failed = process.env.BUILD_FAILED
-            const late = Date.now() + 10 * 60 * 1000, deadline = Date.now() + 25 * 60 * 1000
+            const late = Date.now() + 10 * 60 * 1000
+            let deadline = Date.now() + 25 * 60 * 1000
             for (let asked = false; ;) {
               const artifacts = await list(), names = artifacts.map(a => a.name)
               if (names.includes(want)) break
               if (names.includes(failed)) throw new Error('the building job failed; see its log')
-              if (Date.now() > deadline) throw new Error(`no ${want} after 25 minutes`)
-              // No build after 10 minutes (the building job stuck or gone): the
-              // second-oldest claim builds it, the others wait on. At most two
-              // builds; the first builder's, if it was only slow, replaces it.
+              if (Date.now() > deadline) throw new Error(`no ${want} after ${asked ? 'the fallback build' : '25 minutes'}`)
+              // No build after 10 minutes (the building job stuck or gone): the second-oldest
+              // claim builds it, the others wait 20 minutes more; the first builder's, if slow, replaces it.
               if (Date.now() > late && !asked) {
-                asked = true
+                asked = true, deadline = Math.max(deadline, Date.now() + 20 * 60 * 1000)
                 const second = artifacts.filter(a => a.name.startsWith(process.env.CLAIM_PREFIX))
                   .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || Number(a.database_id) - Number(b.database_id))[1]
                 core.warning(`no ${want} after 10 minutes; ${second ? second.name : 'no job'} builds it`)
