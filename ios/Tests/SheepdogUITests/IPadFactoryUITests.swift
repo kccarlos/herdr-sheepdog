@@ -910,14 +910,12 @@ final class IPadFactoryUITests: XCTestCase {
             || element(app, "pane.split.coord-notes").exists
         let splitHasWorker = app.collectionViews.buttons["worker-t8"].exists
             || element(app, "pane.split.worker-t8").exists
-        // Close it on the agent's own header: closeMenu's tap point lands in
-        // the sidebar, on the "api" row since the sidebar shows its computer,
-        // and would open api in place of payments.
-        let header = element(app, "agentScreen.header"), splitItem = element(app, "pane.split.api")
-        for _ in 0 ..< 3 where splitItem.exists {
-            header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            _ = splitItem.waitForNonExistence(timeout: 2)
-        }
+        // Close it on the sidebar's computer name (one computer: plain text).
+        // closeMenu's tap point lands on the "api" row since the sidebar shows
+        // its computer, and would open api in place of payments.
+        let header = element(app, "computerLabel.sidebar.fixture-1")
+        header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(element(app, "agentScreen.menu").waitForExistence(timeout: 5))
 
         // Agent actions Switch agent submenu must likewise exclude factory worker and coordinator panes.
         tapWhenTappable(element(app, "agentScreen.menu"), "Agent actions menu")
