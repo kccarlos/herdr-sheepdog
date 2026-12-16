@@ -314,7 +314,7 @@ Mac panel.
   from its expanded card (**Space · webapp ›**, or **Open space** in the
   card's long-press menu): Spaces opens on that space's page, and Back goes
   to the list. This works for the computer the voice is on; on another
-  computer the space is plain text.
+  computer, or with a sheepdog too old for Spaces, the space is plain text.
 - **Agent window.** "Open window" on an agent shows its live terminal,
   sized to the phone, in the agent's own colours. While the window is open
   the agent's pane on your computer takes the phone's size; it goes back

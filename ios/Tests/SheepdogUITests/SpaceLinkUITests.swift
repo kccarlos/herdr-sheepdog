@@ -17,8 +17,8 @@ final class SpaceLinkUITests: XCTestCase {
         return app
     }
 
-    /// Catches: the card's space line staying plain text, or opening the
-    /// sheet without pushing the agent's space.
+    /// Catches: the card's space line staying plain text, opening the sheet
+    /// without pushing the agent's space, or a later ⋯ ▸ Spaces pushing too.
     // slow: the demo's launch takes ~12 s of its ~21 s (31 s at most in 20 runs on a loaded Mac).
     func testTheCardsSpaceOpensThatSpace() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone; IPadUITests has the sidebar's") }
@@ -29,8 +29,11 @@ final class SpaceLinkUITests: XCTestCase {
         XCTAssertEqual(link.label, "Open space shop")
         tapWhenTappable(link, "the space link")
         XCTAssertTrue(app.buttons["space.agent.claude-migration"].waitForExistence(timeout: 15), "the space's page")
-        XCTAssertFalse(app.buttons["spaces.row.shop"].exists, "pushed past the list")
-        tapWhenTappable(app.navigationBars.buttons.element(boundBy: 0), "Back")
+        tapWhenTappable(app.navigationBars.buttons["BackButton"], "Back")
         XCTAssertTrue(app.buttons["spaces.row.shop"].waitForExistence(timeout: 10), "Back goes to the Spaces list")
+        // The link is used once: ⋯ ▸ Spaces afterwards opens on the list.
+        tapWhenTappable(app.buttons["spaces.done"], "Done")
+        tapMenuItem(app, menu: "toolbar.more", item: "toolbar.spaces", until: app.buttons["spaces.row.shop"])
+        XCTAssertFalse(app.buttons["space.agent.claude-migration"].exists, "⋯ ▸ Spaces opens on the list")
     }
 }

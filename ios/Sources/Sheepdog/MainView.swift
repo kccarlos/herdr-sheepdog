@@ -579,7 +579,10 @@ struct SessionMenus {
     @ViewBuilder
     func moreItems(_ value: BarValue) -> some View {
         Button {
-            here { model.presentation.present(.spaces) }
+            here {
+                model.navigation.spacePane = nil // the list, not a space link left over
+                model.presentation.present(.spaces)
+            }
         } label: {
             Label("Spaces", systemImage: "square.stack")
         }

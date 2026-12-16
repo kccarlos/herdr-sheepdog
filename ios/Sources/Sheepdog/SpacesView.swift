@@ -77,7 +77,7 @@ struct SpacesSheet: View {
             let pane = model.navigation.spacePane
             model.navigation.spacePane = nil
             await fetch()
-            if let pane, case let .loaded(view) = load, let id = SpaceSummary.spaceID(holding: pane, in: view) { path = [id] }
+            if let pane, path.isEmpty, case let .loaded(view) = load, let id = SpaceSummary.spaceID(holding: pane, in: view) { path = [id] }
         }
         .alert("Rename space", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)

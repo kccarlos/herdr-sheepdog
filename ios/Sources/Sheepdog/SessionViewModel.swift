@@ -1790,6 +1790,8 @@ final class SessionViewModel: ObservableObject {
         case let .primer(kind) where primer == kind:
             // Closed without an answer: "not now".
             answerPrimer(false)
+        case .spaces:
+            navigation.spacePane = nil
         default:
             break
         }
