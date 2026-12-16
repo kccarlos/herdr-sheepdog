@@ -61,7 +61,7 @@ struct TerminalComposer<Leading: View>: View {
         .animation(Theme.ease, value: focused.wrappedValue)
         #if DEBUG
         .onChange(of: text.isEmpty) { _, empty in
-            if !empty { NotificationCenter.default.post(name: .demoCardTrigger, object: "draft") }
+            if !empty, DebugLaunch.demoCardOn == "draft" { NotificationCenter.default.post(name: .demoCardTrigger, object: "draft") }
         }
         #endif
     }
