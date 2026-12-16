@@ -25,8 +25,9 @@ func corpusFiles(t *testing.T) []string {
 // TestRunCorpusOffline is the L0 gate over the whole corpus: every
 // regression, extracted and expanded case runs through the orchestrator with the
 // scripted model, and a regression that pins its baseline must still
-// catch the logged failure. The corpus must stay fast enough to run on
-// every change (docs/dev/iteration-2.md: hundreds of cases, free).
+// catch the logged failure. It runs on every change
+// (docs/dev/iteration-2.md: hundreds of cases, free); its speed is
+// watched in CI's package times, not asserted here.
 func TestRunCorpusOffline(t *testing.T) {
 	start := time.Now()
 	total := 0
@@ -58,7 +59,7 @@ func TestRunCorpusOffline(t *testing.T) {
 		t.Errorf("corpus has %d cases, want hundreds", total)
 	}
 	// No wall-clock budget: on a shared runner it measured the runner
-	// (two CI failures, 11-19 and 11-20, were the runner). CI's package
+	// (its three CI failures, 11-19 and 11-20, were the runner). CI's package
 	// timing shows a slow corpus.
 	t.Logf("%d corpus cases in %s", total, time.Since(start).Round(time.Millisecond))
 }

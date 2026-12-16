@@ -198,8 +198,8 @@ func (w *Watcher) Inject(ev StatusEvent) {
 }
 
 // Run drives the watcher until ctx is cancelled, then closes Transitions().
-// The initial snapshot failure is returned; later failures are logged and
-// retried on the next tick.
+// The initial snapshot failure is returned unless ctx was cancelled
+// meanwhile; later failures are logged and retried on the next tick.
 func (w *Watcher) Run(ctx context.Context) error {
 	defer close(w.done)
 	defer close(w.out)
