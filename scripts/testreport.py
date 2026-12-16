@@ -135,11 +135,11 @@ def over_budget(tests, slow):
 def swift_slow(tests_dir, names):
     """The names (Bundle/Class/testMethod) marked // slow: above their func in their class, or in
     any class for an inherited test (one its own class does not declare)."""
-    decl, slow, cls = set(), set(), ""
+    decl, slow = set(), set()
     class_rx = re.compile(r"^\s*(?:(?:final|public|private|internal|open)\s+)*(?:class|extension)\s+(\w+)")
     func_rx = re.compile(r"\bfunc\s+(test\w*)\s*\(")
     for p in source_files([tests_dir] if tests_dir else [], lambda p: p.endswith(".swift")):
-        lines = read_lines(p)
+        lines, cls = read_lines(p), ""
         for i, line in enumerate(lines):
             c, f = class_rx.search(line), func_rx.search(line)
             cls = c.group(1) if c else cls
