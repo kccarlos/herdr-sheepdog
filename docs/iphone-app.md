@@ -175,17 +175,18 @@ Mac panel.
 
 - **The main screen.** At the top, **Conversation | Agents** (the badge
   counts the agents waiting on you), a flag button (**Mark this moment**),
-  **+** (New agent, New factory project, New shell) and **⋯** (New
-  conversation, Spaces, Stop, End voice session, Settings). Hands-free, you
-  can also start a fresh conversation by saying *"new conversation"* or
-  *"start over"* and confirming within 20 seconds with *"yes, start over"*
-  or *"confirm reset"*.
+  **+** (New agent, New factory project, New shell) and **⋯** (Spaces,
+  Settings). Hands-free, you can also start a fresh conversation by saying
+  *"new conversation"* or *"start over"* and confirming within 20 seconds
+  with *"yes, start over"* or *"confirm reset"*.
 - **Voice.** The capsule at the bottom holds the microphone, the orb, the
   voice's name and status, and the keyboard. Talk to the voice; the mic
   button turns off only the microphone. While the voice talks or thinks,
   the orb wears a small stop badge: tap it to stop. Tap the name for the
   voice menu: the connection (tap it for the details and Health), Manage
-  computers… and **End voice session** (your agents keep working). After
+  computers…, **New conversation** (on iPad also ↺ above the
+  conversation), **Stop** (stops the voice talking or thinking, whatever
+  the orb shows) and **End voice session** (your agents keep working). After
   you end it the capsule says "Not talking": tap the orange orb to start
   again; agents, typing and answering keep working. "Hold to talk" is an
   option. The keyboard turns the capsule into a text field
@@ -414,8 +415,9 @@ Mac panel.
   running project in **Agents** and you are in its coordinator's live
   terminal: type there to ask or tell it
   something. It keeps Esc, Control-C and raw typing, and leaves out the agent
-  menu, **Stop** and **Attach**. On iPad the voice capsule is not shown over
-  it (the voice goes on). Words you have not sent stay until you leave the
+  menu, **Stop** and **Attach**. On iPad the voice capsule moves to the
+  foot of the sidebar beside it, or is hidden with the sidebar (the voice
+  goes on). Words you have not sent stay until you leave the
   project's page. The line above the terminal shows the one
   thing to know: how many questions wait for you, a problem, or how the tasks
   are going. It is amber when there is something for you to do. Tap it to
@@ -531,10 +533,15 @@ it looks exactly like the iPhone app.
   messages.
 - **The voice capsule** floats at the bottom centre of the detail, as on
   the iPhone, and moves aside when the sidebar shows. The keyboard button
-  turns it into the text field. An agent's terminal has no capsule (so
-  nothing covers its keys).
+  turns it into the text field. Beside an agent's terminal, or a page such
+  as a task or a shell, it waits at the foot of the sidebar instead, so
+  nothing covers the terminal's keys. The orb, mute and the name's menu
+  (New conversation, Stop, End voice session) work as anywhere else.
+  It has no keyboard button there (the keyboard is the terminal's). Hide
+  the sidebar for a clean view without it.
 - **Portrait:** the sidebar hides; tap the sidebar button to slide it
-  over, and the capsule stays centred in what is left.
+  over, and the capsule stays centred in what is left (beside a terminal
+  it shows at the foot of the slid-over sidebar while that is open).
 - **Two agents side by side:** tap the split button in an agent's header
   and pick another agent, or drag an agent from the sidebar onto the
   window. In portrait the two stack. Each has its own question, keys and
@@ -676,7 +683,7 @@ the voice. It plays even with the silent switch on, so mind where you turn it
 on, and it stops when you leave the app. If you hear nothing, check the Mac's
 volume, and end any call on this device: Mac sound cannot play during one.
 
-**Clipboard.** **More** ▸ **Mac keys and shortcuts** has two rows for text.
+**Clipboard.** **More** ▸ **Clipboard, keys and shortcuts** has two rows for text.
 **Paste to Mac** (the system Paste button) replaces the Mac's clipboard with the
 text you copied on this device, then pastes it where the Mac's cursor is; iOS
 asks no "Allow Paste" question. **Copy from Mac** copies the text on the Mac's

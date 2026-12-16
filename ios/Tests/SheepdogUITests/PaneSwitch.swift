@@ -321,6 +321,20 @@ extension XCTestCase {
         }
     }
 
+    /// Waits until exactly one voice capsule can be touched and `place` holds for its frame. The demo
+    /// keeps a covered capsule under its cover, so `firstMatch` can be the wrong one.
+    func waitForCapsule(_ app: XCUIApplication, timeout: TimeInterval = 10, _ place: (CGRect) -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            // A snapshot per capsule: one fading out between two reads must not fail the test.
+            let touchable = app.scrollViews.matching(identifier: "voice.capsule").allElementsBoundByIndex
+                .filter(\.isHittable).compactMap { try? $0.snapshot().frame }
+            if touchable.count == 1, place(touchable[0]) { return true }
+            usleep(100_000)
+        } while Date() < deadline
+        return false
+    }
+
     /// Swipes the screen up until `element` sits clear of the voice
     /// capsule floating over the bottom of the main view. On a short
     /// phone a card's last row can end under the capsule, where XCTest

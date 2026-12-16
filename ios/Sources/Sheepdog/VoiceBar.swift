@@ -30,6 +30,8 @@ struct VoiceCapsule<MenuValue: Equatable, VoiceMenu: View>: View {
     /// a glyph after the status, which VoiceOver announces when it changes.
     var route: AudioRoute?
     var canType = true
+    /// Off beside a terminal: the status takes the keyboard button's room.
+    var showsType = true
     /// The link says the computer cannot be reached: "no session" then
     /// reads as offline (retry), not as stopped.
     var computerUnreachable = false
@@ -123,7 +125,7 @@ struct VoiceCapsule<MenuValue: Equatable, VoiceMenu: View>: View {
             .menuOrder(.fixed)
             .overlay { nameAndStatus(showsName: false).allowsHitTesting(false) }
             .accessibilityLabel("Voice: \(name)")
-            .accessibilityHint("Shows the connection and End voice session")
+            .accessibilityHint("Shows the connection and the voice session's controls")
             .accessibilityIdentifier("voice.menu")
     }
 
@@ -142,7 +144,7 @@ struct VoiceCapsule<MenuValue: Equatable, VoiceMenu: View>: View {
             .buttonStyle(.plain)
             .accessibilityHint("Moves the voice session to this window")
             .accessibilityIdentifier("controls.useHere")
-        } else {
+        } else if showsType {
             typeButton
         }
     }

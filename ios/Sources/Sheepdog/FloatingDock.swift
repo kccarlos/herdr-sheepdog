@@ -14,6 +14,9 @@ struct FloatingDock: View {
     /// The open questions float above the capsule. Off where each sits on
     /// its agent's card instead (the Agents pane).
     let showsQuestions: Bool
+    /// At the foot of the iPad sidebar beside a terminal: no composer, whose
+    /// keyboard would take the terminal's.
+    var docked = false
 
     @EnvironmentObject private var model: SessionViewModel
     @Environment(SceneUI.self) private var ui
@@ -62,7 +65,7 @@ struct FloatingDock: View {
             }
 
             ZStack {
-                if ui.typing, scenes.isOwner(sceneID), !model.voiceElsewhere {
+                if ui.typing, !docked, scenes.isOwner(sceneID), !model.voiceElsewhere {
                     CapsuleComposer(
                         voiceName: model.voiceName,
                         sending: model.conversationModel.sendingTyped,
@@ -80,7 +83,7 @@ struct FloatingDock: View {
                 } else {
                     // Grows with the text at every size; the capsule caps
                     // its own height and scrolls inside past it.
-                    SessionCapsule(menus: menus)
+                    SessionCapsule(menus: menus, showsType: !docked)
                         .modifier(MorphSurface(namespace: motion, reduceMotion: reduceMotion))
                         .transition(.opacity)
                 }
