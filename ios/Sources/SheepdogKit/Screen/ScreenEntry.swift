@@ -33,6 +33,31 @@ public enum ScreenEntry {
         ScreenSharingHosts.hosts(addresses: computer.addresses, inUse: inUse).filter { !reachesThisDevice($0) }
     }
 
+    /// The address to probe when a computer connects: the one it answers
+    /// on, when that is local; none in the demo or once a Mac was found.
+    public static func probeOnConnect(onlineAddress: String?, saved: ScreenSharingResult?, isDemo: Bool) -> String? {
+        guard !isDemo, saved != .mac, probesOnConnect(address: onlineAddress) else { return nil }
+        return onlineAddress
+    }
+
+    /// The header probes on connect only over a local address, which proves
+    /// the Local Network prompt was answered: private IPv4, link-local or a
+    /// `.local` name. A tailnet (100.64/10, fd7a::/48) or relay address
+    /// waits for the computer's Settings page (UI reach pass A).
+    static func probesOnConnect(address: String?) -> Bool {
+        guard let address, let host = DaemonEndpoint(text: address)?.host.lowercased() else { return false }
+        let name = host.hasSuffix(".") ? String(host.dropLast()) : host
+        if name.hasSuffix(".local") || name.hasPrefix("fe80:") { return true }
+        let parts = name.split(separator: ".", omittingEmptySubsequences: false)
+        let octets = parts.compactMap { UInt8($0) }
+        guard parts.count == 4, octets.count == 4 else { return false }
+        switch (octets[0], octets[1]) {
+        case (10, _), (192, 168), (169, 254): return true
+        case (172, let b): return (16 ... 31).contains(b)
+        default: return false
+        }
+    }
+
     /// Loopback, plus what Darwin also routes to the device itself: the
     /// unspecified addresses and IPv4-mapped loopback.
     static func reachesThisDevice(_ host: String) -> Bool {

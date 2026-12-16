@@ -63,7 +63,8 @@ screenshots in section 5 are the oldest layer and lose to all of them.
   connection**, **Scan a new code** and **Remove**.
 - **Voice:** remove every voice line that names another computer. The
   voice never talks about other computers (section 4).
-- **One computer:** no "Talk to" and no computer labels anywhere.
+- **One computer:** no "Talk to"; the Agents list still names the computer
+  in its header (UI reach pass A).
 - **First run:** remove "Type the address". Pairing is by QR only; keep
   the demo.
 - **New agent:** the worktree switch is **off** by default, with a hint
@@ -275,14 +276,16 @@ side.
 
 ### The one rule for one computer
 
-**With one computer paired, the UI looks exactly as simple as today.** No
-computer names and no "Talk to". The computer level appears only when a
-second computer is paired.
+**With one computer paired, there is no computer-level switch.** No "Talk
+to", and the capsule says "Sheepdog". Since the UI reach pass (A) the Agents
+page, the iPad sidebar and All agents name the one computer in a header (no
+fold chevron, with Show screen for a found Mac and an "Add a computer" row at
+the end); everything else appears only when a second computer is paired.
 
 | Element | One computer | Several computers |
 |---|---|---|
 | Voice menu | Manage computers… and End voice session | Adds Talk to, with every computer |
-| Agents page | One list | One section per computer, in the order they were paired, with a voice marker on every section |
+| Agents page | One list under the computer's header (name, voice glyph, summary, Show screen), then "Add a computer" | One section per computer, in the order they were paired; a waveform after the voice computer's name, no switch in the header |
 | Agent window title | Agent name | Agent name, plus "Work Mac · webapp" underneath |
 | Floating question | As today | Labelled "Home Mac · blog" when it is not on the current computer, with "Answers by tap go to Home Mac." and **Talk to Home Mac** |
 | Voice | Never names a computer | Never names a computer (section 4) |
@@ -354,8 +357,8 @@ and questions appear as cards, badges and pushes; a tap switches.
   paired first.
 - The app never switches on its own. If the voice moved to wherever
   something happened, the user would not know who is listening.
-- Ways to switch: the voice marker in a computer section header on the
-  Agents page, iPad sidebar or iPad All agents; Talk to in the voice menu;
+- Ways to switch: Talk to in the voice menu (since the UI reach pass the
+  section headers only mark the voice computer, they do not switch);
   ⌘K; the floating question's **Talk to Home Mac**; a Live Activity or
   notification row from another computer, which offers "Talk to Home Mac"
   but does not switch on its own; an App Intent, "Talk to Home Mac", for
@@ -631,8 +634,8 @@ row out of the app to make a window is wired (the row carries an
 `AgentWindowRoute`) but not verified; Open in New Window is.
 
 **As built (phase 11, several computers):** the sidebar's computer rows
-(in the store order, with one voice marker each: filled here, hollow to
-move, dashed to retry), All agents' sections, and ⌘K, which talks to the next computer that
+(in the store order; since the UI reach pass a waveform after the voice
+computer's name, no switch), All agents' sections, and ⌘K, which talks to the next computer that
 answers. Another computer's agent has no window yet: its row opens All
 agents, and its card has Talk to instead of a window button. The voice
 menu cannot show a Talk to row's second line ("4 agents · 1 waiting"),

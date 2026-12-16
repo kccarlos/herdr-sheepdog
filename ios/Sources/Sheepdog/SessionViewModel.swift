@@ -12,6 +12,8 @@ enum SettingsRoute: Hashable {
     case daemon
     /// An agent page's ⋯ ▸ Show screen: start that computer's screen (SettingsView.startRoutedScreen).
     case screen(String)
+    /// The Agents list's "Add a computer" row: the pairing sheet.
+    case addComputer
 }
 
 /// An agent's Show screen: open Settings, close a plain sheet for it, or leave what is up alone.

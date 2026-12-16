@@ -250,9 +250,9 @@ final class FactoryProjectBoardUITests: XCTestCase {
         app.launch()
 
         showAgentsPane(app)
-        let workMarker = app.descendants(matching: .any).matching(identifier: "computer.voiceMarker.fixture-1").firstMatch
-        XCTAssertTrue(workMarker.waitForExistence(timeout: 10))
-        XCTAssertTrue(workMarker.isSelected)
+        let workHeader = app.descendants(matching: .any).matching(identifier: "computerLabel.section.fixture-1").firstMatch
+        XCTAssertTrue(workHeader.waitForExistence(timeout: 10))
+        XCTAssertTrue(workHeader.label.contains("voice is here"), workHeader.label)
 
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-home"].firstMatch), "Home Mac photos head")
 
@@ -268,9 +268,8 @@ final class FactoryProjectBoardUITests: XCTestCase {
         XCTAssertTrue(workStub.agentInputBodies().isEmpty)
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(workMarker.waitForExistence(timeout: 10))
-        XCTAssertTrue(workMarker.isSelected)
-        XCTAssertEqual(workMarker.label, "Voice is on Work Mac")
+        XCTAssertTrue(workHeader.waitForExistence(timeout: 10))
+        XCTAssertTrue(workHeader.label.contains("voice is here"), workHeader.label)
     }
 
     func testBoardEmptyTasksAndLoadErrorStates() throws {

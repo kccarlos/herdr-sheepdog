@@ -246,7 +246,8 @@ locked it asks iOS for secure entry, which allows only Apple's own keyboard; in
 High Performance it usually can't tell, so type the Mac's password on Apple's
 own keyboard. To know whether to offer the
 feature, the app checks port 5900 of your own computer in the background (at
-most once a minute) and reads only the version the Mac announces; it sends
+most once a minute, when its page opens or when it connects over your local
+network) and reads only the version the Mac announces; it sends
 nothing and keeps only the answer, on the phone. The Mac account's name and
 password you enter are kept, if you choose Remember, in the iOS Keychain on this
 phone only (never synced), readable only after Face ID or your passcode. Face ID

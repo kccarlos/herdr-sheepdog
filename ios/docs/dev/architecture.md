@@ -517,8 +517,8 @@ section 6.
     agents with the waiting count, active factory projects above ordinary
     agents (`SidebarSections` in Kit: non-finished factory heads with waiting
     or state meta, then spaces by name and ordinary agents by alias, running
-    only; factory worker and coordinator panes filtered out; no computer row
-    with one computer). No capsule: it floats over the detail. No agents or
+    only; factory worker and coordinator panes filtered out), under each computer's
+    `ComputerHeaderRow`, also with one computer (UI reach pass A). No capsule: it floats over the detail. No agents or
     projects: one line with the action that helps (New agent, Connect, Pair,
     Retry).
   - The detail (`SceneUI.detail`): the Conversation in a 720 pt column;

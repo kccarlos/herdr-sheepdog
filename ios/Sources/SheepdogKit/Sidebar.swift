@@ -1,9 +1,8 @@
 import Foundation
 
 /// The iPad sidebar's agent list (docs/dev/design/app-redesign.md section
-/// 6): computer → space → agent. Pure, so the one-computer rule is
-/// unit-tested: with one computer there is no computer row, and the spaces
-/// sit at the top level.
+/// 6): computer → space → agent. Every computer has its row, also when
+/// only one is paired (UI reach pass A).
 ///
 /// Running agents only. Spaces are in name order and agents in alias
 /// order inside them, so a row keeps its place (and its ⌘1…9) while
@@ -47,9 +46,6 @@ public struct SidebarSections: Equatable, Sendable {
     }
 
     public var computers: [Computer]
-
-    /// Computer rows show only once a second computer is paired.
-    public var showsComputerHeaders: Bool { computers.count > 1 }
 
     /// Every agent in sidebar order: what ⌘1…9 jump to.
     public var agents: [Agent] { computers.flatMap { $0.spaces.flatMap(\.agents) } }

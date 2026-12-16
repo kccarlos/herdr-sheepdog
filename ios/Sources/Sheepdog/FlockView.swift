@@ -5,23 +5,23 @@ private struct FlockInputs: Equatable {
     var factory = FactoryAgentsList(agents: [], heads: [], questions: [])
     var approvals: (model: SessionViewModel, current: ApprovalFlow.Card?)?
     var computers: [ComputerSnapshot] = []
-    var currentName = ""
+    var currentID = ""
+    var showsHeader = false
     var voiceQuestionID: String?
     var collapsedComputers: Set<String> = []
     var question: (String) -> ApprovalFlow.Card? = { _ in nil }
     var answer: (String, Int) -> Void = { _, _ in }
     var onNewAgent: (() -> Void)?
     var remoteCard: (String, String) -> ApprovalFlow.Card? = { _, _ in nil }
-    var talkTo: (String) -> Void = { _ in }
     var retry: (String) -> Void = { _ in }
-    var toggleComputer: (String) -> Void = { _ in }
     var expandComputer: (String) -> Void = { _ in }
 
     static func == (lhs: FlockInputs, rhs: FlockInputs) -> Bool {
         lhs.factory == rhs.factory
             && lhs.approvals?.current == rhs.approvals?.current
             && lhs.computers == rhs.computers
-            && lhs.currentName == rhs.currentName
+            && lhs.currentID == rhs.currentID
+            && lhs.showsHeader == rhs.showsHeader
             && lhs.voiceQuestionID == rhs.voiceQuestionID
             && lhs.collapsedComputers == rhs.collapsedComputers
             && (lhs.onNewAgent != nil) == (rhs.onNewAgent != nil)
@@ -65,15 +65,15 @@ struct FlockView: View {
     /// this one's (app-redesign.md 5.2). Empty with one computer, and then
     /// the page is one list as it always was.
     var computers: [ComputerSnapshot] = []
-    /// The current computer's name, for its section header.
-    var currentName = ""
+    /// The current computer's id, for its header.
+    var currentID = ""
+    /// A computer is paired (or the demo runs): its header shows, also alone.
+    var showsHeader = false
     /// Another computer's question on an agent's card: (computer, pane).
     var remoteCard: (String, String) -> ApprovalFlow.Card? = { _, _ in nil }
-    var talkTo: (String) -> Void = { _ in }
     var retry: (String) -> Void = { _ in }
     /// Closed computer sections, owned by `AgentsModel`.
     var collapsedComputers: Set<String> = []
-    var toggleComputer: (String) -> Void = { _ in }
     var expandComputer: (String) -> Void = { _ in }
 
     private var inputs: FlockInputs {
@@ -81,16 +81,15 @@ struct FlockView: View {
             factory: factory ?? FactoryAgentsList(agents: flock.all, heads: [], questions: []),
             approvals: model.map { ($0, $0.approval) },
             computers: computers,
-            currentName: currentName,
+            currentID: currentID,
+            showsHeader: showsHeader,
             voiceQuestionID: voiceQuestionID,
             collapsedComputers: collapsedComputers,
             question: question,
             answer: answer,
             onNewAgent: onNewAgent,
             remoteCard: remoteCard,
-            talkTo: talkTo,
             retry: retry,
-            toggleComputer: toggleComputer,
             expandComputer: expandComputer
         )
     }
@@ -118,16 +117,13 @@ private struct FlockScrollContent: View {
 
     private var flock: Flock { inputs.factory.agents }
     private var computers: [ComputerSnapshot] { inputs.computers }
-    private var currentName: String { inputs.currentName }
     private var voiceQuestionID: String? { inputs.voiceQuestionID }
     private var collapsedComputers: Set<String> { inputs.collapsedComputers }
     private var question: (String) -> ApprovalFlow.Card? { inputs.question }
     private var answer: (String, Int) -> Void { inputs.answer }
     private var onNewAgent: (() -> Void)? { inputs.onNewAgent }
     private var remoteCard: (String, String) -> ApprovalFlow.Card? { inputs.remoteCard }
-    private var talkTo: (String) -> Void { inputs.talkTo }
     private var retry: (String) -> Void { inputs.retry }
-    private var toggleComputer: (String) -> Void { inputs.toggleComputer }
     private var expandComputer: (String) -> Void { inputs.expandComputer }
 
     private var sectioned: Bool { computers.count > 1 }
@@ -146,6 +142,7 @@ private struct FlockScrollContent: View {
                     }
                 } else {
                     currentSection
+                    AddComputerRow()
                 }
             }
             .padding(.horizontal, 16)
@@ -157,25 +154,14 @@ private struct FlockScrollContent: View {
         .onChange(of: renderedFocusToken) { _, _ in scrollToFocus(proxy) }
     }
 
-    /// The current computer: its header (several computers only), then its
-    /// running agents and the closed Not running row.
+    /// The current computer: its header, then its running agents and the
+    /// closed Not running row.
     @ViewBuilder
     private var currentSection: some View {
-        let current = computers.first(where: \.isCurrent)
-        let id = current?.id ?? "current"
-        if sectioned {
-            let marker = marker(for: current, id: id)
-            ComputerSectionHeader(
-                id: id,
-                name: currentName,
-                detail: nil,
-                marker: marker,
-                isExpanded: isExpanded(id),
-                toggleExpanded: { withAnimation(Theme.ease) { toggleComputer(id) } },
-                moveVoice: { talkTo(id) },
-                retry: { retry(id) }
-            )
-            .padding(.top, headerTopPadding(id))
+        let id = computers.first(where: \.isCurrent)?.id ?? inputs.currentID
+        if inputs.showsHeader {
+            ComputerHeaderRow(id: id)
+                .padding(.top, headerTopPadding(id))
         }
         if isExpanded(id) {
             if flock.running.isEmpty && !inputs.factory.hasFactoryContent {
@@ -278,18 +264,8 @@ private struct FlockScrollContent: View {
     @ViewBuilder
     private func otherSection(_ computer: ComputerSnapshot) -> some View {
         let offline: Bool = { if case .offline = computer.reachability { return true }; return false }()
-        let marker = marker(for: computer, id: computer.id)
-        ComputerSectionHeader(
-            id: computer.id,
-            name: computer.name,
-            detail: offline ? nil : computer.summary(),
-            marker: marker,
-            isExpanded: isExpanded(computer.id),
-            toggleExpanded: { withAnimation(Theme.ease) { toggleComputer(computer.id) } },
-            moveVoice: { talkTo(computer.id) },
-            retry: { retry(computer.id) }
-        )
-        .padding(.top, headerTopPadding(computer.id))
+        ComputerHeaderRow(id: computer.id)
+            .padding(.top, headerTopPadding(computer.id))
         if isExpanded(computer.id) {
             if offline {
                 OfflineComputerRow(name: computer.name, lastSeen: computer.lastSeen()) { retry(computer.id) }
@@ -297,15 +273,6 @@ private struct FlockScrollContent: View {
                 rows(computer.factoryList, id: computer.id, computer: computer)
             }
         }
-    }
-
-    private func marker(for computer: ComputerSnapshot?, id: String) -> ComputerVoiceMarkerState {
-        ComputerVoiceMarkerState.resolve(
-            computerID: id,
-            currentComputerID: computers.first(where: \.isCurrent)?.id ?? id,
-            reachability: computer?.reachability ?? .online,
-            showsComputers: sectioned
-        )
     }
 
     private func isExpanded(_ id: String) -> Bool {

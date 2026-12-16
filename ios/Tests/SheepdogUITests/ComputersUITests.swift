@@ -3,20 +3,23 @@ import XCTest
 /// Several computers (docs/dev/design/app-redesign.md "The one rule for one
 /// computer"), against `StubDaemon`s on loopback (no daemon checkout).
 ///
-/// The one-computer snapshot: with one computer paired, nothing names a
-/// computer and there is no computer-level switch. Every computer label in the app
-/// carries an identifier starting with `computerLabel.`, so this test
-/// catches any new one.
+/// With one computer paired the Agents page names it (UI reach pass A), but
+/// there is no computer-level switch: no Talk to, no computer in the capsule.
 final class ComputersUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
 
-    private func computerLabels(_ app: XCUIApplication) -> XCUIElementQuery {
-        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'computerLabel.' OR identifier BEGINSWITH 'voice.talkTo'"))
-    }
-
-    func testOneComputerLooksExactlyAsItAlwaysDid() throws {
+    /// UI reach pass A, one computer: the Agents page names it in a header
+    /// that is not a fold button and marks the voice there; "Add a
+    /// computer" ends the list and opens pairing. Still no computer-level
+    /// switch: no Talk to, and the capsule does not name the computer.
+    /// Catches the header hiding with one computer or in the empty state
+    /// (FlockUnavailableView used to replace it), a dead Add a computer,
+    /// and Talk to leaking into the one-computer menu.
+    // slow: about 32 s. One launch covers the voice menu, the Agents page and the pairing
+    // sheet; splitting it would add a second launch (about 10 s) for the same checks.
+    func testOneComputerShowsItsNameButNoSwitch() throws {
         let stub = try StubDaemon(.daemon(update: nil))
         let host = try stub.start()
         defer { stub.stop() }
@@ -26,30 +29,50 @@ final class ComputersUITests: XCTestCase {
         app.launch()
 
         // The voice menu: the connection, Manage computers… and Start; no Talk to.
-        tapMenuItem(app, menu: "voice.menu", item: "voice.manageComputers")
-        XCTAssertTrue(app.buttons["settings.daemon"].waitForExistence(timeout: 10), "Settings ▸ the one computer row")
-        XCTAssertEqual(computerLabels(app).count, 0, "no computer label in Settings with one computer")
-        shot(app, "settings-one")
-        app.buttons["settings.done"].firstMatch.tapIfExists()
-
         let menu = app.buttons["voice.menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
-        menu.tap()
-        XCTAssertTrue(app.buttons["voice.manageComputers"].waitForExistence(timeout: 5))
-        XCTAssertEqual(computerLabels(app).count, 0, "no Talk to with one computer")
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Talk to'")).count, 0, "no Talk to with one computer")
-        XCTAssertFalse(starting(app, "Work Mac").exists, "the menu does not list the only computer")
-        shot(app, "voice-menu-one")
+        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'computerLabel.'")).count, 0,
+                       "no computer name on the conversation pane")
+        XCTAssertFalse(menu.label.contains("Work Mac"), "the capsule does not name the only computer: \(menu.label)")
+        openMenu(app, "voice.menu", until: "voice.manageComputers")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'voice.talkTo' OR label BEGINSWITH 'Talk to'")).count, 0, "no Talk to with one computer")
         closeMenu(app, item: "voice.manageComputers")
 
-        // The conversation and the Agents page name no computer.
-        XCTAssertFalse(app.staticTexts["Work Mac"].exists, "the main screen never names the only computer")
-        XCTAssertEqual(computerLabels(app).count, 0)
+        // The Agents page: the header above the empty state, not a button.
         showAgentsPane(app)
-        sleep(1)
-        XCTAssertFalse(app.staticTexts["Work Mac"].exists)
-        XCTAssertEqual(computerLabels(app).count, 0, "one list, no computer sections")
+        let header = app.descendants(matching: .any).matching(identifier: "computerLabel.section.fixture-1").firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 10), "the one computer's header")
+        XCTAssertTrue(header.label.hasPrefix("Work Mac, voice is here"), header.label)
+        XCTAssertFalse(app.buttons["computerLabel.section.fixture-1"].exists, "nothing to fold with one computer")
+        XCTAssertTrue(app.descendants(matching: .any)["flock.empty.refresh"].waitForExistence(timeout: 10), "the empty state under it")
+        XCTAssertTrue(app.buttons["agents.addComputer"].exists, "Add a computer ends the list")
         shot(app, "agents-one")
+
+        // Add a computer opens pairing.
+        tapWhenTappable(app.buttons["agents.addComputer"], "Add a computer")
+        let pairing = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'pairing.'")).firstMatch
+        XCTAssertTrue(pairing.waitForExistence(timeout: 10), "the pairing sheet")
+    }
+
+    /// The header is there before the computer answers (the loading state
+    /// used to replace the whole page), and Show screen stays for a Mac
+    /// seen before, since Screen Sharing does not need sheepdog; it opens
+    /// the shipped Show screen flow for that Mac. A closed port: connecting
+    /// for the 30 s quiet period, then offline; the test takes either.
+    func testTheHeaderAndShowScreenStayBeforeTheComputerAnswers() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogScreenMacFound", "-sheepdogComputers", "Work Mac=127.0.0.1:9"]
+        app.launch()
+        showAgentsPane(app)
+        let header = app.descendants(matching: .any).matching(identifier: "computerLabel.section.fixture-1").firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 10), "the header before the computer answers")
+        // Connecting for the first 30 s, then offline: both keep the header.
+        XCTAssertTrue(header.label.contains("connecting") || header.label.contains("offline"), header.label)
+
+        // Show screen: the first-time page, or the sign-in page once it was seen on this simulator.
+        tapWhenTappable(app.buttons["computer.showScreen.section.fixture-1"], "Show screen")
+        let page = app.navigationBars.matching(NSPredicate(format: "identifier IN %@", ["Show screen", "Sign in"])).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "Show screen's flow for Work Mac")
     }
 
     /// Two computers that answer and one that does not: the markers, the
@@ -105,15 +128,9 @@ final class ComputersUITests: XCTestCase {
         showAgentsPane(app)
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "computerLabel.section.fixture-1").firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "computerLabel.section.fixture-2").firstMatch.exists)
-        let workMarker = app.descendants(matching: .any).matching(identifier: "computer.voiceMarker.fixture-1").firstMatch
-        let homeMarker = app.descendants(matching: .any).matching(identifier: "computer.voiceMarker.fixture-2").firstMatch
-        XCTAssertTrue(workMarker.exists)
-        XCTAssertTrue(workMarker.isSelected)
-        XCTAssertEqual(workMarker.label, "Voice is on Work Mac")
-        XCTAssertEqual(homeMarker.label, "Move the voice to Home Mac")
+        assertVoiceHeader(app, on: "fixture-1", not: "fixture-2")
         assertHeadersAlignedAndInOrder(app, ["fixture-1", "fixture-2"])
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "computerLabel.offline.Studio").firstMatch.waitForExistence(timeout: 45), "Studio's dashed row, after the 30 s quiet period")
-        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "computer.voiceMarker.fixture-3").firstMatch.label, "Retry Studio")
         shot(app, "agents")
 
         // Answer Home Mac's question by tap: it goes to Home Mac.
@@ -155,8 +172,7 @@ final class ComputersUITests: XCTestCase {
         shot(app, "agents-after-talk-to")
     }
 
-    /// At a large text size the voice marker stays at the trailing edge and
-    /// every header is still leading-aligned.
+    /// At a large text size every header is still leading-aligned.
     func testStackedSectionHeadersAreLeadingAligned() throws {
         let workStub = try StubDaemon(.computer(name: "Work Mac", agents: #"[{"pane_id":"w1:p1","alias":"api","kind":"claude","state":"working","workspace_label":"webapp"}]"#, questions: "[]"))
         let homeStub = try StubDaemon(.computer(name: "Home Mac", agents: "[]", questions: "[]"))
@@ -170,11 +186,11 @@ final class ComputersUITests: XCTestCase {
         app.launch()
         showAgentsPane(app)
         assertHeadersAlignedAndInOrder(app, ["fixture-1", "fixture-2"])
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "computer.voiceMarker.fixture-2").firstMatch.exists)
     }
 
-    /// A section's name folds only its agents; its marker is the switch.
-    func testSectionNameCollapsesAgentsAndMarkerMovesVoice() throws {
+    /// A section's name folds only its agents (the voice moves only from
+    /// the capsule's Talk to).
+    func testSectionNameCollapsesItsAgents() throws {
         let workStub = try StubDaemon(.computer(
             name: "Work Mac",
             agents: #"[{"pane_id":"w1:p1","alias":"api","kind":"claude","state":"working","workspace_label":"webapp"}]"#,
@@ -198,24 +214,13 @@ final class ComputersUITests: XCTestCase {
         XCTAssertTrue(workCard.waitForNonExistence(timeout: 5), "the name folds the current computer's agents")
         tapWhenTappable(workName, "Work Mac's section name")
         XCTAssertTrue(workCard.waitForExistence(timeout: 5), "the name expands them again")
+    }
 
-        let homeMarker = app.descendants(matching: .any).matching(identifier: "computer.voiceMarker.fixture-2").firstMatch
-        XCTAssertEqual(homeMarker.label, "Move the voice to Home Mac")
-        tapWhenTappable(homeMarker, "Home Mac's voice marker")
-
-        let current = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier == %@ AND label == %@",
-            "computer.voiceMarker.fixture-2",
-            "Voice is on Home Mac"
-        )).firstMatch
-        let previous = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier == %@ AND label == %@",
-            "computer.voiceMarker.fixture-1",
-            "Move the voice to Work Mac"
-        )).firstMatch
-        XCTAssertTrue(current.waitForExistence(timeout: 10))
-        XCTAssertTrue(current.isSelected)
-        XCTAssertTrue(previous.waitForExistence(timeout: 10))
+    /// The voice computer's header says so; the other's does not.
+    private func assertVoiceHeader(_ app: XCUIApplication, on voice: String, not other: String, file: StaticString = #filePath, line: UInt = #line) {
+        let label = { (id: String) in app.descendants(matching: .any).matching(identifier: "computerLabel.section.\(id)").firstMatch.label }
+        XCTAssertTrue(label(voice).contains("voice is here"), label(voice), file: file, line: line)
+        XCTAssertFalse(label(other).contains("voice is here"), label(other), file: file, line: line)
     }
 
     /// The Agents page's section headers (ids as in

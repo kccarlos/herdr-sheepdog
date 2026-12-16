@@ -166,7 +166,13 @@ struct PhoneRootView: View {
                     case .conversation:
                         ConversationPane()
                     case .flock where paneState != .content && model.otherSnapshots.isEmpty:
-                        FlockUnavailableView(state: paneState)
+                        // The header stays above every state (UI reach pass A).
+                        VStack(spacing: 0) {
+                            if model.showsComputerHeader {
+                                ComputerHeaderRow(id: model.currentComputerID).padding(.horizontal, 16).padding(.top, 10)
+                            }
+                            FlockUnavailableView(state: paneState)
+                        }
                     case .flock:
                         let ownerID = model.currentComputerID
                         FlockView(
@@ -180,12 +186,11 @@ struct PhoneRootView: View {
                             onNewAgent: model.agentActionsAvailable ? { model.presentation.present(.newAgent) } : nil,
                             voiceQuestionID: model.approval?.pending.id,
                             computers: model.sectionSnapshots,
-                            currentName: model.currentComputerName,
+                            currentID: model.currentComputerID,
+                            showsHeader: model.showsComputerHeader,
                             remoteCard: { model.remoteCard(computer: $0, paneID: $1) },
-                            talkTo: { model.talk(to: $0) },
                             retry: { model.session($0)?.retry() },
                             collapsedComputers: model.agentsModel.collapsedComputers,
-                            toggleComputer: { model.agentsModel.toggleComputer($0) },
                             expandComputer: { model.agentsModel.expandComputer($0) }
                         )
                     }

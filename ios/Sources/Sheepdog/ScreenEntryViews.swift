@@ -23,10 +23,11 @@ enum ScreenEntryShared {
     /// Board 1: probes a computer's Screen Sharing in the background when its
     /// page appears, at most once a minute; true when the saved answer may
     /// have changed. The page never waits for it.
-    @MainActor static func probe(_ model: SessionViewModel, id: String) async -> Bool {
+    /// `only`: just the address the computer answers on (the header's probe on connect).
+    @MainActor static func probe(_ model: SessionViewModel, id: String, only address: String? = nil) async -> Bool {
         let computers = model.settings.computers
         guard !model.isDemo, let computer = computers.computer(id) else { return false }
-        let hosts = ScreenEntry.hosts(computer, inUse: computers.address(for: id))
+        let hosts = address.flatMap { DaemonEndpoint(text: $0)?.host }.map { [$0] } ?? ScreenEntry.hosts(computer, inUse: computers.address(for: id))
         guard !hosts.isEmpty, throttle.shouldProbe(id, now: Date()) else { return false }
         // Its own task, so it finishes (and a sleeping Mac's 12 s count) after the page closes.
         let result = await Task { await ScreenSharingProbe().check(hosts: hosts) }.value

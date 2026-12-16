@@ -1145,12 +1145,14 @@ private struct ReviewFlockHarness: View {
             expanded: Bindable(model.agentsModel).expandedAgents,
             focusedAgent: Bindable(model.navigation).focusedAgent,
             computers: box.computers,
-            currentName: model.currentComputerName,
+            currentID: model.currentComputerID,
+            showsHeader: true,
             remoteCard: { model.remoteCard(computer: $0, paneID: $1) },
             collapsedComputers: model.agentsModel.collapsedComputers,
-            toggleComputer: { model.agentsModel.toggleComputer($0) },
             expandComputer: { model.agentsModel.expandComputer($0) }
         )
+        // The headers read the session, as in the app.
+        .environmentObject(model)
     }
 }
 #endif
