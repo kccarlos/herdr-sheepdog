@@ -48,8 +48,8 @@ final class ComputersUITests: XCTestCase {
         // Show screen opens the shipped flow for this Mac (first time: what it needs).
         tapWhenTappable(app.buttons["computer.showScreen.section.fixture-1"], "Show screen")
         XCTAssertTrue(app.staticTexts["Before the first time"].waitForExistence(timeout: 10), "Show screen's first-time page")
-        app.buttons["settings.done"].firstMatch.tapIfExists()
-        XCTAssertTrue(app.buttons["agents.addComputer"].waitForExistence(timeout: 10))
+        tapWhenTappable(app.navigationBars.buttons.element(boundBy: 0), "Back to Settings")
+        tapWhenTappable(app.buttons["settings.done"].firstMatch, "Done")
 
         // Add a computer opens pairing.
         tapWhenTappable(app.buttons["agents.addComputer"], "Add a computer")
