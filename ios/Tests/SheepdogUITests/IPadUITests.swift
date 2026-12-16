@@ -178,7 +178,10 @@ final class IPadUITests: XCTestCase {
     /// each pane has its own keys and composer and ✕, and a sidebar row
     /// dragged onto the detail replaces the pane that is not focused.
     func testTwoPanesSideBySide() throws {
-        let app = launchDemo()
+        // Paused: the demo's agents change state on the clock, and the Split
+        // picker lists them by state, so an unpaused picker can reorder under
+        // the tap (a CI run lost the claude-migration tap that way).
+        let app = launchDemo(["-sheepdogDemoPaused"])
         let auth = element(app, "sidebar.agent.claude-auth")
         tapWhenTappable(auth, "claude-auth in the sidebar")
         tapWhenTappable(element(app, "pane.split"), "Split")
