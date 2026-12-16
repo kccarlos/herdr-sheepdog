@@ -290,7 +290,7 @@ final class IPadFactoryUITests: XCTestCase {
         tapWhenTappable(homeCard, "Home Mac photos card in All agents")
         XCTAssertTrue(element(app, "factoryProject.board").waitForExistence(timeout: 15))
         XCTAssertTrue(scrollToVisible(app, element(app, "factoryProject.task.T2")).exists)
-        XCTAssertEqual(element(app, "computer.sidebarVoiceMarker.fixture-1").label, "Voice is on Work Mac")
+        XCTAssertTrue(element(app, "computerLabel.sidebar.fixture-1").label.contains("voice is here"), "the voice stays on Work Mac")
 
         // Return to All agents, check multi-computer counts/labels, and also verify sidebar remote open.
         tapWhenTappable(element(app, "sidebar.allAgents"), "All agents again")
@@ -305,7 +305,7 @@ final class IPadFactoryUITests: XCTestCase {
         let homeGraph = element(app, "factoryProject.graph")
         XCTAssertTrue(homeGraph.waitForExistence(timeout: 15))
         XCTAssertEqual(homeGraph.label, "Task graph, 2 tasks shown", "one done task is drawn as itself, not folded")
-        XCTAssertEqual(element(app, "computer.sidebarVoiceMarker.fixture-1").label, "Voice is on Work Mac")
+        XCTAssertTrue(element(app, "computerLabel.sidebar.fixture-1").label.contains("voice is here"), "the voice stays on Work Mac")
 
         continueAfterFailure = true
         XCTAssertEqual(doneFoldLabel, "Done (1)", "decorative chevron in Done fold must be hidden from VoiceOver")
@@ -650,7 +650,7 @@ final class IPadFactoryUITests: XCTestCase {
         let titleLabel = allTitle.label
 
         let homeHeader = scrollToVisible(app, element(app, "computerLabel.section.fixture-2"))
-        XCTAssertTrue(homeHeader.label.contains("2 agents · 1 waiting"), homeHeader.label)
+        XCTAssertTrue(homeHeader.label.contains("2 agents, 1 waiting"), homeHeader.label)
 
         let writerCard = revealAboveCapsule(app, scrollToVisible(app, element(app, "flock.agent.writer")))
         let editorCard = revealAboveCapsule(app, scrollToVisible(app, element(app, "flock.agent.editor")))

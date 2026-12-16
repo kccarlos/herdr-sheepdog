@@ -93,12 +93,12 @@ final class RemoteAgentWindowUITests: XCTestCase {
         XCTAssertTrue(windowComputer.waitForExistence(timeout: 5))
         XCTAssertTrue(windowComputer.label.contains("Home Mac"), windowComputer.label)
 
-        // Pop back to Agents and verify the voice marker never moved off Work Mac.
+        // Pop back to Agents and verify the voice never moved off Work Mac.
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(workMarker.waitForExistence(timeout: 10))
-        XCTAssertTrue(workMarker.isSelected)
-        XCTAssertEqual(workMarker.label, "Voice is on Work Mac")
-        XCTAssertEqual(homeMarker.label, "Move the voice to Home Mac")
+        XCTAssertTrue(workHeader.waitForExistence(timeout: 10))
+        XCTAssertTrue(workHeader.label.contains("voice is here"), workHeader.label)
+        let homeHeader = app.descendants(matching: .any).matching(identifier: "computerLabel.section.fixture-2").firstMatch
+        XCTAssertFalse(homeHeader.label.contains("voice is here"), homeHeader.label)
     }
 
     @discardableResult

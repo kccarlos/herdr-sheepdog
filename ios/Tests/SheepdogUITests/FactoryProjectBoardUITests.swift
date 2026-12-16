@@ -268,9 +268,8 @@ final class FactoryProjectBoardUITests: XCTestCase {
         XCTAssertTrue(workStub.agentInputBodies().isEmpty)
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(workMarker.waitForExistence(timeout: 10))
-        XCTAssertTrue(workMarker.isSelected)
-        XCTAssertEqual(workMarker.label, "Voice is on Work Mac")
+        XCTAssertTrue(workHeader.waitForExistence(timeout: 10))
+        XCTAssertTrue(workHeader.label.contains("voice is here"), workHeader.label)
     }
 
     func testBoardEmptyTasksAndLoadErrorStates() throws {
