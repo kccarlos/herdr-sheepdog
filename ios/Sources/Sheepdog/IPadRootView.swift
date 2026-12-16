@@ -274,13 +274,7 @@ struct IPadSidebar: View {
                     }
                 }
                 ForEach(computer.spaces) { space in
-                    Text(space.name.isEmpty ? "Other" : space.name)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.muted)
-                        .padding(.horizontal, 10)
-                        .padding(.top, 12)
-                        .padding(.bottom, 2)
-                        .accessibilityAddTraits(.isHeader)
+                    spaceHeading(space, linked: !remote && model.agentActionsAvailable)
                     ForEach(space.agents) { agent in
                         if remote {
                             agentRow(agent, remote: true)
@@ -302,6 +296,33 @@ struct IPadSidebar: View {
         }
         if paneState != .loading, paneState != .reconnecting {
             AddComputerRow(identifier: "sidebar.addComputer").padding(.horizontal, 10).padding(.top, 12)
+        }
+    }
+
+    /// A space's heading; on the voice computer a button that opens Spaces
+    /// pushed to it (v1), its row 44 pt so it never overlaps the agent above.
+    @ViewBuilder
+    private func spaceHeading(_ space: SidebarSections.Space, linked: Bool) -> some View {
+        let name = space.name.isEmpty ? "Other" : space.name
+        let title = Text(name).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+        if linked, !space.name.isEmpty, let pane = space.agents.first?.paneID {
+            Button { model.showSpace(holding: pane, from: sceneID) } label: {
+                (title + Text(" ") + Text(Image(systemName: "chevron.right")).font(.caption2).foregroundStyle(Theme.muted))
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 2)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .bottomLeading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open space \(name)")
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("sidebar.space.\(name)")
+        } else {
+            title
+                .padding(.horizontal, 10)
+                .padding(.top, 12)
+                .padding(.bottom, 2)
+                .accessibilityAddTraits(.isHeader)
         }
     }
 

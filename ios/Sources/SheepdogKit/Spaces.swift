@@ -52,6 +52,12 @@ public enum SpaceSummary {
         return agents.count == 1 ? "\(count) · \(agents[0].state)" : count
     }
 
+    /// The space that holds `pane` (a card's or a sidebar heading's space
+    /// link); nil when no space has it.
+    public static func spaceID(holding pane: String, in view: SpacesView) -> String? {
+        view.spaces.first { $0.agents.contains { $0.paneID == pane } }?.id
+    }
+
     /// The agents that keep the space open: working or waiting. Close is
     /// refused while there are any (the daemon refuses too, `409`).
     public static func busy(_ space: SpacesView.Space) -> [SpacesView.SpaceAgent] {

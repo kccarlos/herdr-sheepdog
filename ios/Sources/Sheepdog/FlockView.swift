@@ -452,6 +452,7 @@ struct AgentCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openAgentWindow) private var openWindow
     @EnvironmentObject private var model: SessionViewModel
+    @Environment(\.sceneID) private var sceneID
     @State private var browser: BrowserTab?
 
     private var waiting: Bool { question != nil }
@@ -507,6 +508,9 @@ struct AgentCard: View {
         .contextMenu {
             if agent.hasAttention { attentionActions }
             if showsFiles { filesButton }
+            if let space = linkedSpace {
+                Button { openSpace() } label: { Label("Open space \(space)", systemImage: "square.stack") }
+            }
         }
         // The card looks seen while it is open on a screen that is in front.
         .modifier(SeenWhileVisible(paneID: agent.paneID, computer: computer, visible: expanded && agent.hasAttention, attention: agent.attention))
@@ -550,6 +554,14 @@ struct AgentCard: View {
             .accessibilityIdentifier("flock.agent.\(agent.alias).markUnread")
         }
     }
+
+    /// The space a link opens: voice computer only in v1 (other computers
+    /// keep the plain label), and only with the agent actions (`/api/spaces`).
+    private var linkedSpace: String? {
+        computer == nil && model.agentActionsAvailable ? agent.workspaceLabel?.trimmedOrNil : nil
+    }
+
+    private func openSpace() { model.showSpace(holding: agent.paneID, from: sceneID) }
 
     private var filesButton: some View {
         Button { browser = .files } label: { Label("Files", systemImage: "folder") }
@@ -810,8 +822,19 @@ struct AgentCard: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            if let place = agent.workspaceLabel?.trimmedOrNil {
-                Label(place, systemImage: "folder")
+            if let space = linkedSpace {
+                Button { openSpace() } label: {
+                    Label {
+                        Text("Space · \(space) ") + Text(Image(systemName: "chevron.right")).font(.caption2)
+                    } icon: { Image(systemName: "folder") }
+                }
+                .font(.footnote.weight(.medium))
+                .buttonStyle(RowLinkStyle())
+                .foregroundStyle(Theme.primaryText)
+                .accessibilityLabel("Open space \(space)")
+                .accessibilityIdentifier("flock.agent.\(agent.alias).space")
+            } else if let place = agent.workspaceLabel?.trimmedOrNil {
+                Label("Space · \(place)", systemImage: "folder")
                     .font(.caption)
                     .foregroundStyle(Theme.muted)
                     .accessibilityLabel("Space: \(place)")

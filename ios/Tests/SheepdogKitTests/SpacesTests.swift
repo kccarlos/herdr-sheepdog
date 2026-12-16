@@ -25,6 +25,19 @@ final class SpacesTests: XCTestCase {
         XCTAssertEqual(SpaceSummary.closeBlocker(space(["working", "working"])), "You can close it once auth-fix and payments are done working.")
     }
 
+    /// A card's or sidebar heading's space link (D): the sheet pushes the
+    /// space that holds the agent's pane; a pane in no space (closed since,
+    /// or a stray shell) gets nil, and the sheet stays on the list.
+    func testTheSpaceThatHoldsAPane() {
+        var other = space(["idle"])
+        other.id = "w2"
+        other.agents[0].paneID = "p9"
+        let view = SpacesView(spaces: [space(["working", "idle"]), other], folders: [], kinds: [], worktrees: false)
+        XCTAssertEqual(SpaceSummary.spaceID(holding: "p1", in: view), "w1")
+        XCTAssertEqual(SpaceSummary.spaceID(holding: "p9", in: view), "w2")
+        XCTAssertNil(SpaceSummary.spaceID(holding: "stray", in: view))
+    }
+
     func testTheCloseConfirmationNamesWhatEnds() {
         XCTAssertEqual(SpaceSummary.closeMessage(space(["done", "idle"], shells: 1)),
                        "Closing it stops auth-fix and payments and closes its shell. The folder and its files stay on your computer.")

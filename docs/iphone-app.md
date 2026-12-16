@@ -309,7 +309,11 @@ Mac panel.
   `npm test`": tap one to run it in a new tab of that space on your
   computer, swipe to **Edit** or **Delete**, **Run a command…** for a
   one-off command, or **Save a command…**. Commands are saved on your
-  computer and need the phone shell to be on.
+  computer and need the phone shell to be on. An agent's space also opens
+  from its expanded card (**Space · webapp ›**, or **Open space** in the
+  card's long-press menu): Spaces opens on that space's page, and Back goes
+  to the list. This works for the computer the voice is on; on another
+  computer the space is plain text.
 - **Agent window.** "Open window" on an agent shows its live terminal,
   sized to the phone, in the agent's own colours. While the window is open
   the agent's pane on your computer takes the phone's size; it goes back
@@ -521,7 +525,8 @@ The same app, with the room an iPad has. In Slide Over or a narrow split
 it looks exactly like the iPhone app.
 
 - **Sidebar:** Conversation, All agents (with how many are waiting), active
-  factory projects, then your agents under their spaces. A waiting agent shows
+  factory projects, then your agents under their spaces (on the computer the
+  voice is on, tap a space's name to open its page in Spaces). A waiting agent shows
   a hand and "waiting"; the others show how long they have been in their state.
   Tapping a factory project opens it directly (even on another computer,
   without moving the voice).

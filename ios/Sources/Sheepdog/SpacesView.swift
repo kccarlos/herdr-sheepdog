@@ -22,9 +22,11 @@ struct SpacesSheet: View {
     @State private var notice: String?
     /// + ▸ Choose another folder…: the folder picker is pushed.
     @State private var choosingFolder = false
+    /// The pushed space ids (one at most).
+    @State private var path: [String] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             content
                 .navigationTitle("Spaces")
                 .navigationBarTitleDisplayMode(.inline)
@@ -69,7 +71,14 @@ struct SpacesSheet: View {
                     }
                 }
         }
-        .task { await fetch() }
+        .task {
+            // A space link: push the space that holds its pane; a stray
+            // pane or a failed load stays on the list.
+            let pane = model.navigation.spacePane
+            model.navigation.spacePane = nil
+            await fetch()
+            if let pane, case let .loaded(view) = load, let id = SpaceSummary.spaceID(holding: pane, in: view) { path = [id] }
+        }
         .alert("Rename space", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
                 .accessibilityIdentifier("spaces.rename.field")
