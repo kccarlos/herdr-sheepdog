@@ -81,10 +81,8 @@ func (t *termServer) shellDir(want string) (string, error) {
 	if path == "" {
 		return "", fmt.Errorf("%s is not a folder", want)
 	}
-	for _, r := range roots {
-		if rr := realDir(r); rr != "" && inside(path, rr) {
-			return path, nil
-		}
+	if inRoots(path, roots) != "" {
+		return path, nil
 	}
 	for _, a := range t.s.deps.Store.List() {
 		if cwd := hc.LocalCwd(a.PaneID, a.Cwd); cwd != "" && realDir(cwd) == path {

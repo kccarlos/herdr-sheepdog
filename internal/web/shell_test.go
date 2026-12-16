@@ -123,6 +123,7 @@ func newShellHarness(t *testing.T, shellOn bool) (*harness, *fakeShells, string)
 	d.Shells, d.ProjectRoots = fs, []string{root}
 	h := newHarness(t, harnessOpts{term: d})
 	h.srv.shellOn.Store(shellOn)
+	h.srv.deps.ProjectRoots = d.ProjectRoots
 	return h, fs, root
 }
 

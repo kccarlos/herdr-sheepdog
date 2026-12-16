@@ -98,6 +98,12 @@ const (
 	// /api/agents/{pane_id}/files[/{path}] and /api/spaces/{id}/files[/{path}]
 	// ("Files").
 	FeatureFiles = "files"
+	// FeatureFolders: the folder picker, GET /api/folders[?path=]
+	// ("Folders").
+	FeatureFolders = "folders"
+	// FeatureFoldersCreate: POST /api/folders, a new folder inside a
+	// project root ("Folders").
+	FeatureFoldersCreate = "folders.create"
 )
 
 // Message types. Client→server: client-ready, mute, silence, speaking,
