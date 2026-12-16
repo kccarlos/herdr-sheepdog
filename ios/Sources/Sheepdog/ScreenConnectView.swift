@@ -109,6 +109,8 @@ struct ScreenConnectView: View {
     private func start(_ size: CGSize, _ insets: ScreenSizerDriver.PaneInsets) {
         guard model == nil else { return }
         let container = CGSize(width: size.width + insets.leading + insets.trailing, height: size.height + insets.top + insets.bottom)
+        // As the session lays out, so a Fill Mac is not resized at once.
+        let insets = ScreenInputModeRecord(defaults: open.defaults).fit(for: open.computerID).insets(insets)
         let request = ScreenSizerDriver.request(container: container, safeAreaInsets: insets, deviceScale: displayScale,
                                                 limits: ScreenConnector.highPerformanceLimits)
         ScreenSessionLog.write(ScreenSessionLog.pane("connect", container: container, insets: insets))

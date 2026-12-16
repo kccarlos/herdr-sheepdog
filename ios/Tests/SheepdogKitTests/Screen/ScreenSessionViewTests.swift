@@ -442,6 +442,35 @@ final class ScreenSessionViewTests: XCTestCase {
         await model.stop()
     }
 
+    /// Fill sizes the Mac's display to the whole screen and draws the picture
+    /// edge to edge; Fit, the default, keeps both inside the safe area.
+    /// Read at the start for the Mac, and a switch asks for the new display.
+    func testFillAsksForTheWholeScreenAndFitForTheSafeArea() async throws {
+        let (defaults, clean) = try suiteDefaults()
+        defer { clean() }
+        ScreenInputModeRecord(defaults: defaults).set(.fill, for: "studio")
+        let recorder = Recorder()
+        let (session, fitted) = try connect(recorder)
+        let filled = try XCTUnwrap(ScreenSizerDriver.request(
+            container: portrait, safeAreaInsets: .init(), deviceScale: 3, limits: ScreenConnector.highPerformanceLimits))
+        XCTAssertNotEqual(filled.pointSize, fitted.pointSize)
+        let clock = Clock()
+        let model = ScreenSessionModel(session: session, connectedWith: fitted, deviceScale: 3, computerID: "studio", defaults: defaults) {
+            ScreenSizerDriver(configuration: $0, deviceScale: 3, now: { clock.time }, sleep: { clock.time += $0 })
+        }
+        XCTAssertEqual(model.fit, .fill)
+        model.layout(container: portrait, safeAreaInsets: portraitInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        XCTAssertEqual(recorder.calls, [[filled]], "Fill: the display has the whole screen's shape")
+        XCTAssertEqual(model.viewport.safeAreaInsets, .zero, "Fill: the picture is drawn under the notch too")
+        model.setFit(.fit)
+        await model.sizer?.settle()
+        XCTAssertEqual(recorder.calls, [[filled], [fitted]], "a switch asks the Mac once, as a rotation does")
+        XCTAssertEqual(model.viewport.safeAreaInsets.top, portraitInsets.top)
+        XCTAssertEqual(ScreenInputModeRecord(defaults: defaults).fit(for: "studio"), .fit, "kept for this Mac")
+        await model.stop()
+    }
+
     /// A rotation the Mac does not apply ends this session as a recoverable
     /// drop, so PR 10 reconnects once, quietly, at the display wanted.
     func testADisplayChangeTheMacDoesNotApplyHandsOverToTheQuietReconnect() async throws {
@@ -832,8 +861,10 @@ final class ScreenSessionViewTests: XCTestCase {
                                   deviceID: "dev", pairedAt: Date(timeIntervalSince1970: 0)), address: "127.0.0.1:1")
         let record = ScreenInputModeRecord(defaults: defaults)
         record.set(.trackpad, for: "d1")
+        record.set(.fill, for: "d1")
         await model.removeComputer("d1")
         XCTAssertEqual(record.mode(for: "d1"), .touch, "paired again, it starts in Touch")
+        XCTAssertEqual(record.fit(for: "d1"), .fit, "and in Fit")
     }
 
     func testTheScreenRequestIsTakenAndClearedAtOnce() throws {
