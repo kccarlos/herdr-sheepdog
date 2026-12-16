@@ -11,20 +11,19 @@ final class ComputersUITests: XCTestCase {
     }
 
     /// UI reach pass A, one computer: the Agents page names it in a header
-    /// that is not a fold button, marks the voice there and offers Show
-    /// screen (a saved Mac), opening the shipped Show screen flow; "Add a
+    /// that is not a fold button and marks the voice there; "Add a
     /// computer" ends the list and opens pairing. Still no computer-level
     /// switch: no Talk to, and the capsule does not name the computer.
     /// Catches the header hiding with one computer or in the empty state
-    /// (FlockUnavailableView used to replace it), Show screen wired to
-    /// nothing, and Talk to leaking into the one-computer menu.
+    /// (FlockUnavailableView used to replace it), a dead Add a computer,
+    /// and Talk to leaking into the one-computer menu.
     func testOneComputerShowsItsNameButNoSwitch() throws {
         let stub = try StubDaemon(.daemon(update: nil))
         let host = try stub.start()
         defer { stub.stop() }
 
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogScreenMacFound", "-sheepdogComputers", "Work Mac=\(host)"]
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)"]
         app.launch()
 
         // The voice menu: the connection, Manage computers… and Start; no Talk to.
@@ -45,30 +44,30 @@ final class ComputersUITests: XCTestCase {
         XCTAssertTrue(app.buttons["agents.addComputer"].exists, "Add a computer ends the list")
         shot(app, "agents-one")
 
-        // Show screen opens the shipped flow for this Mac (first time: what it needs).
-        tapWhenTappable(app.buttons["computer.showScreen.section.fixture-1"], "Show screen")
-        XCTAssertTrue(app.staticTexts["Before the first time"].waitForExistence(timeout: 10), "Show screen's first-time page")
-        tapWhenTappable(app.navigationBars.buttons.element(boundBy: 0), "Back to Settings")
-        tapWhenTappable(app.buttons["settings.done"].firstMatch, "Done")
-
         // Add a computer opens pairing.
         tapWhenTappable(app.buttons["agents.addComputer"], "Add a computer")
         XCTAssertTrue(app.descendants(matching: .any)["pairing.title"].waitForExistence(timeout: 10), "the pairing sheet")
     }
 
-    /// The header is there before the computer answers: the loading state
-    /// used to replace the whole page. A closed port stays "Connecting…"
-    /// for the 30 s quiet period, long enough to look.
-    func testTheHeaderStaysWhileConnecting() throws {
+    /// The header is there before the computer answers (the loading state
+    /// used to replace the whole page), and Show screen stays for a Mac
+    /// seen before, since Screen Sharing does not need sheepdog; it opens
+    /// the shipped Show screen flow for that Mac. A closed port stays
+    /// "Connecting…" for the 30 s quiet period, long enough to look.
+    func testTheHeaderAndShowScreenStayWhileConnecting() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=127.0.0.1:9"]
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogScreenMacFound", "-sheepdogComputers", "Work Mac=127.0.0.1:9"]
         app.launch()
         showAgentsPane(app)
         let header = app.descendants(matching: .any).matching(identifier: "computerLabel.section.fixture-1").firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 10), "the header while connecting")
         XCTAssertTrue(header.label.contains("connecting"), header.label)
         XCTAssertTrue(app.staticTexts["Your agents appear here as soon as the daemon answers."].exists, "the loading state under it")
-        XCTAssertFalse(app.buttons["computer.showScreen.section.fixture-1"].exists, "never probed: no Show screen")
+
+        // Show screen: the first-time page, or the sign-in page once it was seen on this simulator.
+        tapWhenTappable(app.buttons["computer.showScreen.section.fixture-1"], "Show screen")
+        let page = app.navigationBars.matching(NSPredicate(format: "identifier IN %@", ["Show screen", "Sign in"])).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "Show screen's flow for Work Mac")
     }
 
     /// Two computers that answer and one that does not: the markers, the
