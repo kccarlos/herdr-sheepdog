@@ -1,5 +1,7 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-15): readReturnsNilAfterAnEndThatCameWithTheLastBytes, and
+// GreetingServer can close after its greeting.
 
 import Foundation
 import Network
@@ -92,6 +94,19 @@ private func readExactly(_ count: Int, from stream: any ByteStream) async throws
         await stream.close()
     }
 
+    /// Modified for Sheepdog (2026-12-15): when the read starts after the peer's close is already
+    /// in, the last bytes come with the end; the read after them is nil, not Network.framework's
+    /// ENODATA. The server sends the bytes and its close in one send, so either arrival order ends
+    /// in nil; the wait only raises the chance that a regression shows.
+    @Test(.timeLimit(.minutes(1))) func readReturnsNilAfterAnEndThatCameWithTheLastBytes() async throws {
+        let server = try await GreetingServer(greeting: Data("RFB 003".utf8), closeAfterGreeting: true)
+        let stream = try await TCPByteStream.connect(to: Endpoint(host: "127.0.0.1", port: server.port), timeout: .seconds(5))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(try await stream.read(upTo: 16) == Data("RFB 003".utf8))
+        #expect(try await stream.read(upTo: 16) == nil)
+        await stream.close()
+    }
+
     @Test func refusedConnectionIsUnreachable() async throws {
         // Bind then release a port so nothing is listening on it.
         let server = try await EchoServer()
@@ -131,14 +146,15 @@ private final class GreetingServer: Sendable {
     let listener: NWListener
     let port: UInt16
 
-    init(port: UInt16 = 0, greeting: Data = Data("RFB 003.889\n".utf8)) async throws {
+    init(port: UInt16 = 0, greeting: Data = Data("RFB 003.889\n".utf8), closeAfterGreeting: Bool = false) async throws {
         let parameters = NWParameters.tcp
         parameters.allowLocalEndpointReuse = true
         let listener = try NWListener(using: parameters, on: port == 0 ? .any : NWEndpoint.Port(rawValue: port)!)
         self.listener = listener
         listener.newConnectionHandler = { connection in
             connection.start(queue: .global())
-            connection.send(content: greeting, completion: .idempotent)
+            connection.send(content: greeting, contentContext: closeAfterGreeting ? .finalMessage : .defaultMessage,
+                            isComplete: closeAfterGreeting, completion: .idempotent)
         }
         self.port = try await withCheckedThrowingContinuation { continuation in
             let resumed = Mutex(false)

@@ -88,6 +88,8 @@ binary version.
   | `space-mute` | `POST /api/spaces/{id}/mute`, `space_mutes` in `/api/state`, `muted` on a space, the `space.muted` event (*Attention*) | when the daemon keeps space mutes (always, in practice) |
   | `term` | the terminal socket `GET /term` for live agent windows ([`term-contract.md`](term-contract.md)) | when herdr is 0.9.2 or newer, or herdr-core has `terminal.attach` (not with `--herdr=mock`) |
   | `files` | the read-only file browser of an agent's or a space's folder (*Files*) | always |
+  | `folders` | the folder picker, `GET /api/folders` (*Folders*) | always |
+  | `folders.create` | New folder here, `POST /api/folders` (*Folders*) | with `folders` |
 
   A new optional part of the contract is a new feature, not a new
   protocol: a client uses it only when `bot-ready` lists it, and a
@@ -1740,6 +1742,107 @@ paired phone can read the agents' folders.
 Each read is logged as `files.read {path, raw, size}` (with `space` for a
 space's folder, the agent's pane on the event), or `{path, raw, reason}`
 when it was refused; never a line of the file. A list logs nothing.
+
+## Folders
+
+Features `folders` and `folders.create`. The folder picker for New
+space, New agent and New shell: it browses `supervisor.project_roots` one
+level at a time, checks a pasted path, and makes a new empty folder. A
+paired device or this computer (`accessDevice`, like the routes beside
+it); it works with the phone shell switched off (`can_shell` reports the
+switch) and with any herdr backend. The picker only advises: `POST
+/api/spaces`, `POST /api/agents` and the shell still check the folder
+themselves, and the app shows their refusal unchanged.
+
+| Route | Answer |
+|---|---|
+| `GET /api/folders` | the roots |
+| `GET /api/folders?path=<p>` | one folder and its child folders |
+| `POST /api/folders {"parent", "name"}` | `201 {"path", "display"}`: the new folder |
+
+**The roots.**
+
+```jsonc
+{"roots": [{"name": "code", "path": "/Users/me/code", "display": "~/code"},
+           {"name": "gone", "path": "", "display": "~/gone", "missing": true}],
+ "shell": true, "needs_access": []}
+```
+
+`path` is the real path (symlinks resolved), `display` writes the home
+folder as `~`, `missing` marks a root that does not resolve to a
+folder. With no roots configured, `roots` is `[]`. `needs_access` is as
+in [Spaces](#spaces).
+
+**One folder.** `path` is absolute or starts with `~/`; the app sends back
+a `path` the daemon gave and never builds one itself.
+
+```jsonc
+{"path": "/Users/me/code/blog-engine", "display": "~/code/blog-engine", "name": "blog-engine",
+ "root": "/Users/me/code", "parent": "/Users/me/code", "git": "repo",
+ "can_start": true, "can_shell": true, "truncated": false, "needs_access": [],
+ "entries": [{"name": "api", "path": "/Users/me/code/blog-engine/api"},
+             {"name": "shared", "path": "/Users/me/code/infra/shared", "link": true, "git": "repo"}]}
+```
+
+- `root` is the outermost root that holds the folder, so nested roots
+  answer the same in any order. `parent` is `null` at that root, so Up
+  never leaves the roots.
+- `git` (on the folder and on each entry): `repo` when its own `.git` is a
+  folder, `worktree` when it is a file, absent otherwise. A parent's
+  `.git` does not count.
+- `can_start`: New space and New agent may use it (strictly inside a root,
+  and the daemon has agent actions). `can_shell`: a shell may open here
+  (the root itself counts) and the shell switch is on.
+- `entries`: child folders only, sorted ignoring case; names starting with
+  `.` are left out. A symlink is listed with `link: true` and its real
+  path only when that lies inside a root (this one or another); otherwise
+  it is left out and its target never shown. The link's target is checked
+  as text before it is followed, so a link out of the roots is never
+  touched. At most 500 entries, and at
+  most 5,000 names read; past either, `truncated: true`.
+- A folder the system will not let the daemon read answers `200` with
+  `entries: []` and `needs_access` (`denied` or `slow`, as in
+  [Spaces](#spaces)). When the access probe stops it before the folder is
+  opened, only `entries`, `truncated` and `needs_access` are sent.
+
+**New folder.** `parent` passes the same check as a browsed path (so it
+is a root or inside one, and the new folder is always strictly inside a
+root). `name` is one plain name: not empty, no `/` or `\`, no control
+characters, not starting with `.` (so not `.` or `..`), at most 255
+bytes. The folder is made relative to the opened real root (`os.Root`),
+so a parent swapped for a symlink out of the root while the request runs
+is refused, and an existing name, even a dangling symlink, is `409`.
+
+**The rail.** A path is first checked as text: after `~` and
+`filepath.Clean` it must lie under a root, as configured or as resolved
+(the roots themselves are resolved on disk). Only then is the disk touched:
+the access probe reads the matched root (or the macOS-protected folder the
+path is in), never the path itself, and the folder is opened relative to
+the real root through `os.Root`, which refuses a `..` or a symlink that
+leaves that root without following it. So a path outside the roots, or
+reached through a symlink out of one, gets the same `403` whether it
+exists, is readable or not, and never makes macOS ask for access. A pasted
+path through an absolute symlink is refused too, even one that points
+inside the root: browse to it from the listing, which gives each link's
+real path. An agent's working folder never widens any of this.
+
+**Errors** are `{"error": "…", "reason": "…"}` with fixed words, never a
+path:
+
+| Status | `reason` | Meaning |
+|---|---|---|
+| 400 | `bad_path` | Empty, relative, a NUL byte, or over 4,096 bytes. |
+| 400 | `bad_name` | The new folder's name breaks the rule above. |
+| 400 | `bad_body` | `POST`: the body is not the expected JSON. |
+| 403 | `outside_projects` | Not inside a project root (as text, or once opened). |
+| 403 | `needs_access` | `POST` only: the system will not let the daemon use the parent (`GET` answers `200` with `needs_access`). |
+| 404 | `not_a_folder` | Inside a root, but no folder there (for `POST`: the parent is gone). |
+| 409 | `exists` | `POST`: something with that name is already there. |
+| 500 | `failed` | Any other error. |
+
+Each refusal is logged as `web.folders_refused {reason}` and each new
+folder as `web.folder_created`, with no path or name. A listing logs
+nothing.
 
 ## Agent window over /ws
 

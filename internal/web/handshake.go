@@ -65,6 +65,7 @@ func (s *Server) features() []string {
 	if _, ok := s.cardHost(); ok {
 		f = append(f, wsproto.FeatureCards)
 	}
+	f = append(f, wsproto.FeatureFolders, wsproto.FeatureFoldersCreate)
 	if s.term.available() {
 		f = append(f, wsproto.FeatureTerm)
 	}
