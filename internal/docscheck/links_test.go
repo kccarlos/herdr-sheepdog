@@ -77,6 +77,7 @@ func anchors(md string) map[string]bool {
 // TestMarkdownLinks fails for every relative link in a tracked Markdown file
 // whose target file or directory does not exist, and, for the README and the
 // user docs, whose #fragment names no heading. External URLs are skipped.
+// slow: walks and parses every tracked Markdown file in the repo (thousands after the docs move), by design.
 func TestMarkdownLinks(t *testing.T) {
 	root := repoRoot(t)
 	var files []string

@@ -28,6 +28,7 @@ func corpusFiles(t *testing.T) []string {
 // catch the logged failure. It runs on every change
 // (dev/archive/iteration-2.md: hundreds of cases, free); its speed is
 // watched in CI's package times, not asserted here.
+// slow: runs the whole offline SVP corpus (hundreds of cases, each a scripted brain turn); that is the test.
 func TestRunCorpusOffline(t *testing.T) {
 	start := time.Now()
 	total := 0

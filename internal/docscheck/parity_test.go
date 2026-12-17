@@ -14,6 +14,7 @@ import (
 	"testing"
 )
 
+// slow: parses the daemon's Go sources to collect every emitted event; that scan is what it checks.
 func TestSurfaceProtocolEnumParity(t *testing.T) {
 	root := repoRoot(t)
 

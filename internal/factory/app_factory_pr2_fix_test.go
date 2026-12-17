@@ -71,6 +71,7 @@ func TestPaneCacheSkipsEndedRunsAndResolvesLiveCoordinatorDeterministically(t *t
 // wake requeue must not loop on normal replies, must bound repeated Esc retries
 // to two sends plus a logged unconfirmed outcome, and must not double-deliver
 // when a completed wake is followed by an owner follow-up.
+// slow: four scenarios, each a full coordinator wake cycle through the fake herdr server with several passes.
 func TestCoordinatorWakeRequeueDoesNotLoopOrDoubleDeliver(t *testing.T) {
 	t.Run("agy_blockquote_does_not_loop", func(t *testing.T) {
 		h, coord1 := startDeliveredWake(t, "Agy blockquote no loop")
