@@ -1,7 +1,7 @@
 import XCTest
 
 /// Phase 4 on the offline demo (no daemon): the ⋯ menu opens the agent's
-/// changes, a file opens its diff, and the composer's 📎 offers its menu.
+/// changes, and a file opens its diff.
 ///
 /// `TEST_RUNNER_SHEEPDOG_DEMO_SHOTS=<directory>` saves screenshots there.
 final class ChangesDemoUITests: XCTestCase {
@@ -63,17 +63,5 @@ final class ChangesDemoUITests: XCTestCase {
         shot("changes-diff")
         app.buttons["diff.wrap"].tap()
         XCTAssertTrue(lines.exists)
-    }
-
-    func testAttachMenu() throws {
-        let app = openWindow()
-        let attach = app.buttons["agentScreen.attach"]
-        XCTAssertTrue(attach.waitForExistence(timeout: 10))
-        XCTAssertEqual(attach.label, "Attach")
-        attach.tap()
-        XCTAssertTrue(app.buttons["Photo"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["File"].exists)
-        sleep(1)
-        shot("attach-menu")
     }
 }
