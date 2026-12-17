@@ -109,3 +109,10 @@ func TestRealtimeRatio(t *testing.T) {
 		t.Errorf("realtime_ratio = %v, want ~4", ratio)
 	}
 }
+
+// Throwaway proof plant (ci/test-quality-gates): a sleep and a changed test over 1 s.
+func TestPlantedOverBudget(t *testing.T) {
+	time.Sleep(time.Millisecond)
+	for start := time.Now(); time.Since(start) < 1200*time.Millisecond; {
+	}
+}
