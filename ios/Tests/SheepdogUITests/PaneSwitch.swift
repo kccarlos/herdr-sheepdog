@@ -139,30 +139,6 @@ extension XCTestCase {
         element.tap()
     }
 
-    /// Flips a SwiftUI toggle and waits until its value changed. The tap
-    /// goes to the switch at the trailing end of the row already found: a
-    /// tap on the row's label does not flip it, and a nested
-    /// `toggle.switches.firstMatch` query is a second lookup that hung on a
-    /// cold CI simulator (30 s per existence check, past the allowance).
-    /// For a Form or List row's Toggle, whose element ends at the switch's
-    /// trailing edge: 40 pt in from there is on the switch. A toggle with
-    /// trailing padding or its own style needs another tap point (a miss
-    /// fails at "the tap flipped", never passes).
-    func flipSwitch(_ toggle: XCUIElement, _ what: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(toggle.waitForExistence(timeout: timeout), "\(what) never appeared", file: file, line: line)
-        guard let before = toggle.value as? String else {
-            XCTFail("\(what) has no on/off value", file: file, line: line)
-            return
-        }
-        let deadline = Date().addingTimeInterval(timeout)
-        // sleep-ok: polls for a lasting state (tappable) up to the deadline
-        while !toggle.isTappable, Date() < deadline { usleep(150_000) }
-        XCTAssertTrue(toggle.isTappable, "\(what) never became tappable", file: file, line: line)
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -40, dy: 0)).tap()
-        let flipped = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: toggle)
-        XCTAssertEqual(XCTWaiter().wait(for: [flipped], timeout: timeout), .completed, "the tap flipped \(what)", file: file, line: line)
-    }
-
     /// Opens an agent's window from the Agents list and waits for its
     /// terminal (or `until`, for a window without one). The window button
     /// can be below the fold (at the largest text only a few rows fit) or
