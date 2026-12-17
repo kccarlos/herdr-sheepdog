@@ -540,7 +540,7 @@ func strs(v any) []string {
 }
 
 // stopWords are the words that make an interrupt the right call
-// (prompts/assistant.md's stop list, minus "never mind": dev/archive/iteration-2.md
+// (prompts/assistant.md's stop list, minus "never mind": dev/reference/scorecard.md
 // J6 "never Ctrl-C on never mind").
 var reStopWord = regexp.MustCompile(`(?i)\b(stop|halt|abort|kill|cancel|interrupt|ctrl[- +]?c)\b`)
 
@@ -748,7 +748,7 @@ func (x *extractor) observeAnnounce(i int, alias, event string) (string, *SVPObs
 	return scrub(template), obs
 }
 
-// classifyJob guesses the product job (dev/archive/iteration-2.md) of an
+// classifyJob guesses the product job (dev/reference/scorecard.md) of an
 // utterance from keywords, so the paraphrase generator substitutes within
 // the right job. A guess: unmatched utterances get "".
 func classifyJob(s string) string {

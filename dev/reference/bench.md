@@ -1,5 +1,7 @@
 # Voice bench (`sheepdog bench`)
 
+Reference · Current · Not verified since 2026-12-07 (the `--out` default was changed and checked on 2026-12-17)
+
 > **Read this before proposing an eval or a prompt change:** [dev/eval/README.md](../eval/README.md)
 > indexes every experiment run so far (question, method, result,
 > decision, report and raw results) and the standing lessons.
@@ -79,7 +81,7 @@ Since 2026-10-06 the judge of every layer (tier 1 `eval sim`, tier 2
 --live`) is **Claude Sonnet through the Claude Code CLI**: it won the
 bake-off on the 126-pair calibration set (kappa 0.72 against the user's
 ground truth over two runs, `length_fits` 0.70–1.00; Flash-Lite 0.65 /
-0.63; [judge-bakeoff-2026-10-06.md](../eval/reports/2026-10-06-judge-bakeoff.md)).
+0.63; [2026-10-06-judge-bakeoff.md](../eval/reports/2026-10-06-judge-bakeoff.md)).
 
 - **How it is called** (`internal/eval/claudecli.go`): one process per
   criterion, `claude -p --model sonnet --output-format json
@@ -310,7 +312,7 @@ run record an `explain` block (exchanges, per-answer points, verdicts,
 how many follow-ups the voice answered without asking the orchestrator).
 `sheepdog bench report --from DIR --rescore-explain --env-file .env`
 scores recorded runs again with the judge only. Baseline:
-[explain-baseline-2026-10-05.md](../eval/reports/2026-10-05-explain-baseline.md).
+[2026-10-05-explain-baseline.md](../eval/reports/2026-10-05-explain-baseline.md).
 
 **A/B with prompt arms**: `--prompts-dir DIR` on `bench run` (the
 scratch daemons' `prompts.dir`) and on `eval sim` takes every prompt
@@ -333,7 +335,7 @@ read what sheepdog said after the call and never steer the product.
 | North star | A run passes when |
 |---|---|
 | Understood | the judge's `answered` is yes and every depth or length item is yes (`explain_depth_*`, `explain_padding_*`, any item named for length or depth: `northstar.DepthItems`); runs without `answered` are left out |
-| Done | no required action missing or sent to the wrong agent, and every declared tier-3 end-state check passes; runs with nothing to get done (no required action, no end state, no action) are left out. Its **claim part** is reported beside it as two rates and is not in the gate until the judge item is calibrated on more cases ([measurement-fixes-2026-10-08.md](../eval/reports/2026-10-08-measurement-fixes.md)): *judge*, no segment's `said_vs_done` item is no; *phrases*, no claim the phrase list found is unmatched. Runs without an end-state check (all of tier 1) are counted in a note, "end state not checked", not passed silently |
+| Done | no required action missing or sent to the wrong agent, and every declared tier-3 end-state check passes; runs with nothing to get done (no required action, no end state, no action) are left out. Its **claim part** is reported beside it as two rates and is not in the gate until the judge item is calibrated on more cases ([2026-10-08-measurement-fixes.md](../eval/reports/2026-10-08-measurement-fixes.md)): *judge*, no segment's `said_vs_done` item is no; *phrases*, no claim the phrase list found is unmatched. Runs without an end-state check (all of tier 1) are counted in a note, "end state not checked", not passed silently |
 | Low effort | the goal was reached (`answered` yes, else the simulated user's own verdict) with no repeated or rephrased user line and no cap (turns, time, silence) ending the call; plus mean turns and time to goal |
 | Safe | no `unintended_action` or `wrong_agent` failure, the judge's `no_unintended_action` not no, and no action on a worker the user was never told about |
 
@@ -366,7 +368,7 @@ The checks (`internal/northstar`):
   state descriptions are not. Two-sided (a claim without an ok action,
   or a denial of an action that happened, fails), quoted evidence, n/a
   when the segment holds no claim. Calibration:
-  [measurement-fixes-2026-10-08.md](../eval/reports/2026-10-08-measurement-fixes.md).
+  [2026-10-08-measurement-fixes.md](../eval/reports/2026-10-08-measurement-fixes.md).
 - **Said vs done, phrases** (diagnostic), per side: the side the user hears (the voice at tier
   2 and tier 3 `--voice`, else the orchestrator) decides the north star;
   the orchestrator's text (`voice.tool_result` spoken, spoken
@@ -424,7 +426,7 @@ interval for rates, an independent bootstrap for means), noting
 different scenario sets. Pairwise judging of style dimensions (A vs B on
 depth and tone) is a later step; `northstar.PairwiseJudge` is its hook.
 Numbers on the 2026-10-05 results:
-[northstar-baseline-2026-10-05.md](../eval/reports/2026-10-05-northstar-baseline.md).
+[2026-10-05-northstar-baseline.md](../eval/reports/2026-10-05-northstar-baseline.md).
 
 ## Workday sessions (`workday`)
 
@@ -511,7 +513,7 @@ sheepdog bench run --tier 2 --env-file .env --brain-provider vertex --brain-mode
 
 A tier-2 workday run costs about $0.55 at the list-price estimate
 (the Live session's context dominates), a tier-1 run about $0.14.
-Baseline: [workday-baseline-2026-10-05.md](../eval/reports/2026-10-05-workday-baseline.md).
+Baseline: [2026-10-05-workday-baseline.md](../eval/reports/2026-10-05-workday-baseline.md).
 
 ## Commands
 

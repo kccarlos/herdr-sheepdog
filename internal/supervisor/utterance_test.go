@@ -376,7 +376,7 @@ func TestBareStopWordsAgreeWithTheRouter(t *testing.T) {
 	}
 }
 
-// "Never mind" is ordinary speech, not a stop word (dev/archive/iteration-2.md
+// "Never mind" is ordinary speech, not a stop word (dev/reference/scorecard.md
 // J6, eval case never-mind-is-not-stop): on 2026-09-24 00:13:18 it sent
 // Ctrl-C to a worker 16 s after the orchestrator gave it a task. It goes to the
 // orchestrator like any utterance; the stop procedure does not run and nothing

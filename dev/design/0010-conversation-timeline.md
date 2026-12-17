@@ -1,4 +1,6 @@
-# Conversation timeline: what shows and how
+# 0010. Conversation timeline: what shows and how
+
+Design record · Implemented (phases 1 to 3) · Not verified since 2026-12-16
 
 *Proposal, 2026-10-27, approved by the CEO the same day (section 10).
 Phases 1, 2 and 3 are built (sections 11 and 13). Code references are
@@ -14,9 +16,9 @@ into six categories, and proposes how each kind is shown. The changes are
 mostly in the app, as the CEO asked: they decide what to show, what to
 group and what to keep out of sight, and they lose nothing (section 6).
 
-It builds on [app-redesign.md](0007-app-redesign.md) (the conversation rows and
+It builds on [0007-app-redesign.md](0007-app-redesign.md) (the conversation rows and
 the floating question) and on
-[ios-state-architecture.md](0009-ios-state-architecture.md) (`ConversationModel`
+[0009-ios-state-architecture.md](0009-ios-state-architecture.md) (`ConversationModel`
 and the per-computer conversation). How the timeline is assembled today is
 in [dev/reference/app-architecture.md](../reference/app-architecture.md);
 the history API is in [ws-contract.md](../reference/ws-contract.md) "History and
@@ -310,7 +312,7 @@ and an open question never fold.
 |---|---|---|
 | 20 | Day | Unchanged. |
 | 21 | New conversation | Unchanged divider. |
-| 22 | Talking to | Divider, not a card (the redesign already says "divider", [app-redesign.md](0007-app-redesign.md) §3), with the name you gave the computer. When that name is the daemon's ComputerName and looks machine-made, the pairing screen offers to rename it (open question 4). Not grouped. |
+| 22 | Talking to | Divider, not a card (the redesign already says "divider", [0007-app-redesign.md](0007-app-redesign.md) §3), with the name you gave the computer. When that name is the daemon's ComputerName and looks machine-made, the pairing screen offers to rename it (open question 4). Not grouped. |
 | 23 | Sheepdog restarted | Keep one divider, merged with the "Voice session closed: shutdown." just before it: "Sheepdog restarted · 12:51", or "Sheepdog updated · 12:51" when it was an update, with the version on tap (needs `daemon.start`'s version, section 8). Inside a run of outcomes it moves into the group (above). |
 
 ### 5.5 System (E)

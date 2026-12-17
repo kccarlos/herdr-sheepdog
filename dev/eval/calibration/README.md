@@ -114,7 +114,7 @@ both directions.
 ## Ground truth and the judge bake-off (2026-10-06)
 
 Queue item 1 of the night of 2026-10-06.
-Full write-up with every number: [judge-bakeoff-2026-10-06.md](../reports/2026-10-06-judge-bakeoff.md).
+Full write-up with every number: [2026-10-06-judge-bakeoff.md](../reports/2026-10-06-judge-bakeoff.md).
 
 **Ground truth** is `truth.json` (above). The CEO's review overturned the
 reference on four pairs: `t1-simple-did-tests-pass` `length_fits` and
@@ -202,5 +202,5 @@ again once when an id is missing.
 `fail`), and the judge's verdicts under three wordings (`judge-v0.json` 3/4,
 `judge-v1.json` and `judge-v2.json` 4/4). The negative controls (the 31
 phrase-list artefacts) are judged in situ in the rejudged 2026-10-07 results.
-Report: [../measurement-fixes-2026-10-08.md](../reports/2026-10-08-measurement-fixes.md).
+Report: [../reports/2026-10-08-measurement-fixes.md](../reports/2026-10-08-measurement-fixes.md).
 

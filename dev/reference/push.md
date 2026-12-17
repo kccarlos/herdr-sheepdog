@@ -1,5 +1,7 @@
 # Phone notifications (APNs)
 
+Reference · Current · Not verified since 2026-11-23
+
 The daemon sends a system notification to the iOS companion app when an
 agent needs the user, even when the app is closed. This is the
 contract between the daemon, the push relay and the app; the code is
@@ -151,7 +153,7 @@ read):
   sent as `kind: blocked` (`NeedsYou: true`, `aps.category: "AGENT"`,
   `aps.interruption-level: "time-sensitive"`, `pending_id: "fask-<ask_id>"`)
   with **no quick-reply `options`** (O32 / AQ2 in
-  [`engine-v2/design.md`](factory/design.md#71-asks)), so lock-screen
+  [`factory/design.md`](factory/design.md#71-asks)), so lock-screen
   Approve / Decline is never offered and tapping opens the card to pick a
   stored option;
 - a **factory override result** (the single summary line emitted for an

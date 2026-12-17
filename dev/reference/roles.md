@@ -1,5 +1,7 @@
 # Roles: the user, the agent, the workers
 
+Contract · Current · Not verified since 2026-11-26
+
 This page is the design contract for sheepdog's agents. Both prompts
 (`prompts/assistant.md`, `prompts/svp/*.md`) are derived from it and must
 not contradict it. It was agreed on 2026-09-18

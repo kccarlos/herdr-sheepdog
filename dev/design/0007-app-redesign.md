@@ -1,4 +1,6 @@
-# App redesign: several computers, iPhone and iPad
+# 0007. App redesign: several computers, iPhone and iPad
+
+Design record · Implemented · Not verified since 2026-12-16
 
 *Built and shipped (see [dev/reference/app-architecture.md](../reference/app-architecture.md)); kept as the design record. Decided 2026-10-21; the screenshots below are throwaway SwiftUI mockups from the proposal.*
 
@@ -11,9 +13,9 @@ This covers five pieces that share one design pass:
 - New agent done the herdr way, with space management and wrap-up;
 - the Live Activity and the motion pass.
 
-It builds on [phone-terminal.md](0006-phone-terminal.md), which designed the
+It builds on [0006-phone-terminal.md](0006-phone-terminal.md), which designed the
 agent window, the key bar and the first New agent sheet, and on
-[security.md](0008-security.md), which designed pairing, device keys and the
+[0008-security.md](0008-security.md), which designed pairing, device keys and the
 computer id. The decisions that closed the review are at the
 [end](#12-closed-questions).
 
@@ -184,7 +186,7 @@ expanded, waiting), `IPadSidebar`, `AgentPane` (the iPad window pane).
   settled approvals ("You approved — Yes · by voice/tap"). Which rows
   belong in the conversation at all, how they group and what moves out
   of sight is proposed in
-  [conversation-timeline.md](0010-conversation-timeline.md).
+  [0010-conversation-timeline.md](0010-conversation-timeline.md).
 - **The open question floats** above the capsule (bottom 96 pt) and content
   scrolls under it. With several computers, a question from another
   computer is prefixed "Home Mac · blog" and has the footnote "Answers by
@@ -250,7 +252,7 @@ These add to [the glossary](../reference/glossary.md).
 
 | Word | Meaning |
 |---|---|
-| **Computer** | One paired sheepdog daemon and the herdr it drives. Paired by its own QR code (`sheepdog pair`). Its id is the daemon id ([security.md](0008-security.md)); its name comes from the daemon's config and the user can rename it in the app. |
+| **Computer** | One paired sheepdog daemon and the herdr it drives. Paired by its own QR code (`sheepdog pair`). Its id is the daemon id ([0008-security.md](0008-security.md)); its name comes from the daemon's config and the user can rename it in the app. |
 | **Current computer** | The computer the voice is talking to right now. There is exactly one while a voice session runs. |
 | **Space** | A herdr workspace: a folder (often a git checkout) with its panes. The app says "space" because herdr's own UI does. |
 | **Agent** | A coding agent in a pane (claude, codex, agy, gemini, …). |
@@ -451,7 +453,7 @@ iPhone 17 Pro and the iPad a 13-inch iPad Pro.
 - With several computers, both items act on the current computer. A
   "Computer" picker row appears at the top of the New agent sheet; with one
   computer there is no such row.
-- If the computer's shell switch is off ([security.md](0008-security.md)), New
+- If the computer's shell switch is off ([0008-security.md](0008-security.md)), New
   shell is disabled with "Shell is off on this computer".
 
 ### 5.6 New agent, the herdr way
@@ -692,7 +694,7 @@ screenshots before the phase that builds it.
      Settings);
    - an expired or already used QR;
    - "Please scan again" for a pin mismatch or a revoked phone, with each
-     reason from [security.md](0008-security.md).
+     reason from [0008-security.md](0008-security.md).
 4. **The new-device push** and the sheet it opens ("Not you? Open the
    computer's setup page to revoke.").
 5. **The agent window's `⋯` menu:** Changes, Rename, Open shell here, and
@@ -712,7 +714,7 @@ old route or shape.
 
 1. **Computer identity** (information).
    - `GET /api/hello` and the pairing QR carry `computer: {id, name}`. The
-     id is the daemon id from [security.md](0008-security.md).
+     id is the daemon id from [0008-security.md](0008-security.md).
    - The name comes from a new config key, `[computer] name`, which goes in
      CONFIG.md. It defaults to the Mac's user-visible computer name. The
      app can rename the computer locally.
@@ -759,7 +761,7 @@ old route or shape.
 
 - **`SettingsStore` becomes `ComputerStore`.** It holds a list of
   computers, `{id, name, addresses, pin, device key tag, paired date}`
-  ([security.md](0008-security.md)). There is no migration: the old saved
+  ([0008-security.md](0008-security.md)). There is no migration: the old saved
   daemon and token are dropped, and the user pairs again.
   **As built (phase 11):** the one exception is the paired computer from
   the device-key app, which moves into the store once so its user stays

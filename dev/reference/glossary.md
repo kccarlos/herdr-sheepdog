@@ -1,5 +1,7 @@
 # Glossary
 
+Reference · Partly stale: no entries yet for space, computer, attention or Show screen · Not verified since 2026-11-23
+
 One set of words for living docs, code comments and anything a person
 reads. The product and binary stay **sheepdog**. The contract behind the
 words is [`roles.md`](roles.md); the models read the same words in

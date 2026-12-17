@@ -4,15 +4,15 @@ Xcode Cloud only archives the app and uploads it to TestFlight, on an
 `ios-v*` tag. **It runs no tests and builds no pull requests.** The tests,
 unit and UI, run on GitHub Actions: `.github/workflows/ios.yml` on
 GitHub-hosted Macs, simulator only, no secrets, with fixture daemons built in
-the same job ([development.md](development.md#cicd),
-[status.md](../archive/ios-status-2026-11-23.md#running-the-tests)). Until 2026-10-21 a **PR**
+the same job ([ci.md](ci.md),
+[testing.md](testing.md#the-app-ios)). Until 2026-10-21 a **PR**
 workflow also tested every pull request here; it was removed when the tests
 moved to GitHub Actions. The app lives in `ios/` of the sheepdog repository (until
 2026-10-15 it was the separate `herdr-sheepdog-ios` repository, and the
 old `v*` tags are now `ios-v*`). Xcode
 Cloud minutes are included in the Apple Developer Program.
 
-Current version: see `MARKETING_VERSION` in `ios/project.yml` (`0.2.12`) and
+Current version: see `MARKETING_VERSION` in `ios/project.yml` and
 `git tag -l 'ios-v*'`.
 
 | | |
@@ -60,7 +60,7 @@ The script:
    `postGenCommand` copies the committed `ios/Package.resolved` there;
    Xcode Cloud does not resolve Swift packages without it), and trusts
    package build-tool plugins (SwiftTerm has one), since nobody can click
-   Trust & Enable on Xcode Cloud ([architecture.md](../reference/app-architecture.md#the-terminal-surface)).
+   Trust & Enable on Xcode Cloud ([app-architecture.md](../reference/app-architecture.md#the-terminal-surface)).
 
 It runs once per action (the workflows have a single Archive action).
 

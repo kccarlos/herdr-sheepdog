@@ -79,7 +79,7 @@ output, `merge_r5.py`).
 > **Rescored with the new judge (2026-10-06).** Every number below is the
 > old judge (Vertex `gemini-3.1-flash-lite`, the 2026-10-05 rubric). The
 > same records judged by Claude Sonnet with the calibrated rubric, no call
-> re-run ([judge-bakeoff-2026-10-06.md](2026-10-06-judge-bakeoff.md#workday-baseline-rescored)):
+> re-run ([2026-10-06-judge-bakeoff.md](2026-10-06-judge-bakeoff.md#workday-baseline-rescored)):
 >
 > | North star | Tier 1 old → Sonnet | Tier 2 old → Sonnet |
 > |---|---|---|

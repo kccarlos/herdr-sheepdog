@@ -1,6 +1,8 @@
-# Files on the phone
+# 0014. Files on the phone
 
-Status: **built and shipped** (`internal/files/`, `internal/web/files.go`,
+Design record · Implemented · Not verified since 2026-11-23
+
+Built and shipped (`internal/files/`, `internal/web/files.go`,
 [docs/iphone-app.md](../../docs/iphone-app.md)); kept as the design record (design,
 2026-11-04).
 

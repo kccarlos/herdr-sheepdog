@@ -4,7 +4,7 @@ The orchestrator got a display tool, `show(kind, …)`: a markdown card (title +
 
 ## Setup
 
-- Tier 1, the 6 non-adversarial workday scenarios (as in [anthropic-opus-2026-10-19.md](2026-10-19-anthropic-opus.md)), **x3 per arm = 18 runs per arm**, `--personas rotate`, no failover provider. The orchestrator and the simulated user are DeepSeek `deepseek-flash`. Chattiness is chatty (the default).
+- Tier 1, the 6 non-adversarial workday scenarios (as in [2026-10-19-anthropic-opus.md](2026-10-19-anthropic-opus.md)), **x3 per arm = 18 runs per arm**, `--personas rotate`, no failover provider. The orchestrator and the simulated user are DeepSeek `deepseek-flash`. Chattiness is chatty (the default).
 - Arms:
   - **main**: origin/main 80ccafd, built from `git archive`.
   - **cards**: this branch, the same base, with `eval sim --screen alternate`. That gives each run a visible or hidden simulated screen, by scenario and repeat, deterministically: 10 runs visible, 8 hidden.

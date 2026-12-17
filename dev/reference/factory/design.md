@@ -1,5 +1,7 @@
 # Engine v2: design
 
+Design · Implemented (living) · Not verified since 2026-12-13
+
 2026-11-18. The new sheepdog-factory engine, designed from scratch. Companion files: [knowledge-base.md](knowledge-base.md) (what it must do), [critique.md](../../archive/engine-v2/critique.md) (what the old engine got wrong), [plan.md](../../archive/engine-v2/plan.md) (how to build it and cut over).
 
 Words: the **owner** is the person. The **coordinator** is the one Opus agent per project. A **run** is one agent process in one herdr-core terminal. The **engine** is the Go code described here.
@@ -531,7 +533,7 @@ First match wins.
 | J4 | a plan exists, every milestone is done, no task is open, the owner has given no unhandled new goal since, and no wake is still to be delivered | held wakes are delivered first (by a live coordinator through J12, or by the one J7 starts); each `start` with a new goal (including the first `start`) bumps a persisted goal generation (`GoalGen`), and when a previous goal and an existing plan are present it marks `new_goal` and queues or replaces a held `new_goal` wake carrying that generation (before any task exists, a live coordinator, or a `new_goal` wake already held, gets the same; with neither, the new goal is simply in the next coordinator's first prompt; legacy states loaded with `new_goal: true` and `goal_gen: 0` upgrade once in `LoadState` to a nonzero `GoalGen` with the persisted goal queued and any unversioned held `new_goal` wake dropped); `new_goal` clears only on evidence tied to the current nonzero `GoalGen` (`NewGoalSettled`): (a) a non-split task added after `NewGoalTasks` (clears immediately while the new open task keeps J4 blocked), (b) a qualifying coordinator command recorded at `GoalGen` (`plan apply`, non-split `plan amend` task add, `task drop`, `recap decide drop`, or `task close`) once no `new_goal` wake is held and no coordinator turn is active, (c) a confirmed `new_goal` wake reply through J12 carrying the current nonzero `GoalGen` (not on an `error` turn or while a newer `new_goal` wake is held), or owner stop — never from idle status and empty wake lists alone, or from a zero generation, unversioned wake, or earlier-generation command or wake; J4 keeps its active-turn (`PhaseIdle`) and pending-wake guards before the final journal entry, stopping the coordinator, and recording the project finished. From then on a held wake starts nothing and the base observer holds none (it still clears its alerts). Only `start` ends that: a new goal reopens, and a repeated goal starts a coordinator only if wakes are held | "Finished" |
 | J5 | the coordinator role is held on sign-out (no configured coordinator candidate has a positive sign-in check) | the alert `agents_down` with the at-the-Mac fix; recheck sign-in on schedule even with no run; use another coordinator candidate only if configured and positively signed in; hold until a positive check for the held candidate or a completed coordinator turn | running |
 | J6 | no coordinator run is alive; a start is not allowed yet (`coordinator_gap_minutes`, `coordinator_starts_per_hour`) | wait; raise `agents_down` if the hourly limit is the reason | running |
-| J7 | no coordinator run is alive | start one: fresh with the goal if there is no plan (it greets the owner and plans only on their start: [factory-ui.md](../../design/0016-factory-ui.md) section 4), else with a handoff built from the store; held wakes (including a pending `new_goal` wake carrying the current `GoalGen`) are kept for J12 once idle | "Planning" with no plan, else running |
+| J7 | no coordinator run is alive | start one: fresh with the goal if there is no plan (it greets the owner and plans only on their start: [0016-factory-ui.md](../../design/0016-factory-ui.md) section 4), else with a handoff built from the store; held wakes (including a pending `new_goal` wake carrying the current `GoalGen`) are kept for J12 once idle | "Planning" with no plan, else running |
 | J8 | the coordinator reported an error at the end of a turn | first time: tell it to go on. Again within `quiet_minutes`: stop it (J7 follows) | running |
 | J9 | wakes were delivered, no coordinator turn followed for `coordinator_silent_minutes`, and no stopping alert is active | stop it (J7 follows); the second time in a row, raise `agents_down` | running |
 | J10 | the coordinator's run ended as `stuck` at a dialog (R29) | J7 restarts it. The second time in a row, tell the owner (the one coordinator event that speaks) and raise `agents_down` | running |
@@ -805,7 +807,7 @@ Resume, a move to another CLI, and a fresh start with a handoff are the same sta
 
 ### 9.2 The adapter
 
-One interface, three data rows (Claude Code, Codex, agy). Facts are in [notes/adapters-notes.md](../../archive/engine-v2/notes/adapters-notes.md), taken from each CLI's `--help` and the old engine.
+One interface, three data rows (Claude Code, Codex, agy). Facts are in [../../archive/engine-v2/notes/adapters-notes.md](../../archive/engine-v2/notes/adapters-notes.md), taken from each CLI's `--help` and the old engine.
 
 | Operation | Returns |
 |---|---|
@@ -1213,7 +1215,7 @@ Every surface reads a **view**: a pure function of the stored state. The JSON sh
 
 ### 12.2 Today's Go code
 
-Sources: [notes/go-surface-notes.md](../../archive/engine-v2/notes/go-surface-notes.md) (historical pre-v2 baseline); status below updated to `main` after slices 1–9.
+Sources: [../../archive/engine-v2/notes/go-surface-notes.md](../../archive/engine-v2/notes/go-surface-notes.md) (historical pre-v2 baseline); status below updated to `main` after slices 1–9.
 
 | Code | Lines | State on `main` |
 |---|---|---|
@@ -1350,7 +1352,7 @@ The old tests are not ported. [knowledge-base.md](knowledge-base.md) lists each 
 | A case per row | Every row has at least one case that lands on it and on no earlier row | A row with no case fails the suite |
 | Order | For every pair of rows that can both hold (neighbours or not; the property generator finds the pairs), a case where both hold that fixes which one wins. For neighbours the suite is also run with the pair swapped and must fail. The ladder (L1–L13) and "making sure a run is alive" are tables and get the same tests | Catches a decorative table (SDF-54: reversing the rows kept the tests green) |
 | Properties | Random histories of records and facts: the invariants hold; every row can be reached; a second pass with nothing changed asks for nothing new; an accepted record is never lost | Property-based tests over `flow`, which is pure |
-| Histories | The pass-by-pass histories of [notes/table-audit.md](../../archive/engine-v2/notes/table-audit.md) (happy path, review that never converges, size cap, the base moving, each CI class, failures, people acting outside the engine, the coordinator, the run table) are the first fixtures. Each asserts the row at every pass, that no normal pass lands on "no rule matched", and that nothing is asked for twice | Written before the rules they test |
+| Histories | The pass-by-pass histories of [../../archive/engine-v2/notes/table-audit.md](../../archive/engine-v2/notes/table-audit.md) (happy path, review that never converges, size cap, the base moving, each CI class, failures, people acting outside the engine, the coordinator, the run table) are the first fixtures. Each asserts the row at every pass, that no normal pass lands on "no rule matched", and that nothing is asked for twice | Written before the rules they test |
 | Behaviour | Pitfalls that no table row stands behind (K3) | Each test names its `KB-…` id |
 | Settings | Each setting refuses a value outside its range, and the table checks pass at each setting's minimum and maximum. (Running every behaviour test at every extreme is not done: too much surface for the first versions) | — |
 | Restart | Representative engine histories (review rounds, red-then-green CI, killed worker, killed coordinator, decision asks) replayed with a restart after every step | The end state, acts and asks must match the run without restarts |
@@ -1400,7 +1402,7 @@ From the research notes; none was tested by running an agent.
 |---|---|---|
 | 1 | The first draft: a transition table of about 150 rows | Of 599 behaviours: 120 on a named row, 181 not covered, 55 in conflict, 64 not needed, 28 deferred, the rest on an executor, observer, adapter or view. This result is why form B was chosen (section 0) |
 | 2 | Form B, before the fixes below | 19 not covered, 19 in conflict, 143 on a named rule, 93 deferred on purpose, 26 not carried on purpose, 53 not needed, 30 details, 216 on the ladder, the acceptance table, an executor rule, an observer, an adapter, a setting or a view. The three mappers also reported about 30 faults in the new rules themselves (mis-ordered rows, a normal run landing on "no rule matched", recaps that would reopen at once) |
-| after 2 | This document | The 19 gaps and the reported rule faults were fixed in the text; each of the 19 conflicts is marked fixed, deliberate, a setting, later, or open (knowledge-base.md, "Maps to"). **Not re-checked by a third mapping pass.** A separate audit by simulation is in [notes/table-audit.md](../../archive/engine-v2/notes/table-audit.md); what it found and what was done is in section 17.5 |
+| after 2 | This document | The 19 gaps and the reported rule faults were fixed in the text; each of the 19 conflicts is marked fixed, deliberate, a setting, later, or open (knowledge-base.md, "Maps to"). **Not re-checked by a third mapping pass.** A separate audit by simulation is in [../../archive/engine-v2/notes/table-audit.md](../../archive/engine-v2/notes/table-audit.md); what it found and what was done is in section 17.5 |
 
 ### 17.3 What was left out, on purpose
 
@@ -1484,7 +1486,7 @@ The first check produced 181 gaps. Absorbing them all would rebuild the old engi
 
 ### 17.5 The audit by simulation, and what it means
 
-After the second check, an independent agent walked nine families of concrete histories through the tables pass by pass ([notes/table-audit.md](../../archive/engine-v2/notes/table-audit.md)). It found 42 faults in the text as it then stood: 5 unsafe (among them: a coordinator's send-back ignored at a head that had passed; an owner's "no" forgotten by a new attempt), 6 dead ends, 3 loops, 3 normal situations with no rule, 5 order faults, 9 contradictions, 11 undefined words. The happy path was clean.
+After the second check, an independent agent walked nine families of concrete histories through the tables pass by pass ([../../archive/engine-v2/notes/table-audit.md](../../archive/engine-v2/notes/table-audit.md)). It found 42 faults in the text as it then stood: 5 unsafe (among them: a coordinator's send-back ignored at a head that had passed; an owner's "no" forgotten by a new attempt), 6 dead ends, 3 loops, 3 normal situations with no rule, 5 order faults, 9 contradictions, 11 undefined words. The happy path was clean.
 
 What was done: every unsafe, dead-end, loop, no-rule and order fault, and most of the contradictions and undefined words, were fixed in this text. The ladder, which the audit called "a second rule table written in prose", is now a table (L1–L13). One setting (`extra_rounds`) was removed as redundant.
 
@@ -1536,4 +1538,4 @@ The same reviewer returned CHANGES, narrowly ([review-2.md](../../archive/engine
 | Override m1, m2, m3, m4 | 4.3b: the engine fills each commit with `H`; the card's checks state is kept and N19 tests it; N18 updates a branch GitHub wants up to date; one result line per card; N31 cancels a stale gate ask |
 | Prompts m5 to m9 | One statement of where outcomes and proofs land (version 1; the engine's own runs are increment 1); the `ready` record's fields; `factory set` refused from a run's token; 7.2 lines for the plan reviewer; the version 1 coordinator template no longer mentions the plan reviewer |
 
-**An independent agent then checked these fixes and the agreement of the three documents** ([notes/verify-review2.md](../../archive/engine-v2/notes/verify-review2.md)): no blocker; four majors (an override that could not be spent after its checks got worse, a reject that could defeat a coordinator's send-back, a coordinator template that did not know the override, and a PR split that still broke section 13's bases) and 22 minors. All four majors and the minors were then fixed in the text: the `override` record with `spent` (section 3, N19b); a reject valid only against a reviewer's round (7.2, L10); the override line in the coordinator template; the 34-PR split. **Those last fixes have not been checked by anyone.**
+**An independent agent then checked these fixes and the agreement of the three documents** ([../../archive/engine-v2/notes/verify-review2.md](../../archive/engine-v2/notes/verify-review2.md)): no blocker; four majors (an override that could not be spent after its checks got worse, a reject that could defeat a coordinator's send-back, a coordinator template that did not know the override, and a PR split that still broke section 13's bases) and 22 minors. All four majors and the minors were then fixed in the text: the `override` record with `spent` (section 3, N19b); a reject valid only against a reviewer's round (7.2, L10); the override line in the coordinator template; the 34-PR split. **Those last fixes have not been checked by anyone.**

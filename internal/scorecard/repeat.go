@@ -9,7 +9,7 @@ import (
 )
 
 // repeatWindow is how close together two utterances have to be to count
-// as the user re-asking the same thing (dev/archive/iteration-2.md
+// as the user re-asking the same thing (dev/reference/scorecard.md
 // "repeat-ask rate (same intent re-asked within 60 s)").
 const repeatWindow = 60 * time.Second
 
@@ -18,7 +18,7 @@ const repeatWindow = 60 * time.Second
 // treated as the same ask restated.
 const repeatOverlapThreshold = 0.6
 
-// RepeatAskReport is dev/archive/iteration-2.md's repeat-ask rate.
+// RepeatAskReport is dev/reference/scorecard.md's repeat-ask rate.
 type RepeatAskReport struct {
 	Total   int // utterances considered
 	Repeats int // consecutive pairs judged a re-ask

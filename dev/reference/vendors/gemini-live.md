@@ -1,10 +1,12 @@
 # Gemini Live API notes for `internal/voice/gemini`
 
+Vendor notes · Partly stale: sections 10 to 13 describe the replaced v1 tools · Not verified since 2026-11-25
+
 Recorded 2026-09-17 against Google AI Studio; dated reference, not
 rewritten since. §§10–13 come from the v1 tool surface (the `briefing`,
 `propose` and `confirm` tools, since replaced by `to_supervisor` and
 `stop`). Vertex AI's differences are in
-[`research/vertex-live-spike-2026-09-29.md`](../../eval/reports/2026-09-29-vertex-live-spike.md)
+[`../../eval/reports/2026-09-29-vertex-live-spike.md`](../../eval/reports/2026-09-29-vertex-live-spike.md)
 and CONFIG.md `[gemini.vertex]`.
 
 Sources, in order of authority:

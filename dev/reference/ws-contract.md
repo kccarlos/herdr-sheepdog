@@ -1,5 +1,7 @@
 # Browser ↔ daemon WebSocket contract
 
+Contract · Current · JSON examples checked on 2026-12-17 against main by `internal/voice/wsproto/contract_test.go`; prose not verified since 2026-12-15
+
 The Go types for every control message live in `internal/voice/wsproto`;
 the WS server, the browser page and the iOS app are all built from this
 document. Change the doc and the Go types together: every line of every
@@ -673,7 +675,7 @@ reliably removes is the *click* — an underrun is a faded pause.
 
 ## Transport
 
-One port carries TLS and plain HTTP ([security.md](../design/0008-security.md#32-one-port-two-protocols)).
+One port carries TLS and plain HTTP ([0008-security.md](../design/0008-security.md#32-one-port-two-protocols)).
 The daemon reads the first byte of each connection: `0x16` starts a TLS
 handshake (TLS 1.2 or newer, ECDHE only, HTTP/1.1), anything else is
 plain HTTP.
@@ -772,7 +774,7 @@ restart forgets them.
 ## Pairing
 
 The setup page (`/setup`) and `sheepdog pair` show a QR code holding one
-link ([security.md](../design/0008-security.md#41-the-qr)):
+link ([0008-security.md](../design/0008-security.md#41-the-qr)):
 
 ```
 https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<name>&k=<pin>&e=<code>&u=100.101.102.103:7777&u=192.168.1.20:7777
@@ -830,7 +832,7 @@ credential) `{"code":"…","public_key":"<base64url>","name":"iPhone","kind":"io
   name to `"Mac"`. Wrong-code guesses on loopback are rate-limited like remote
   callers (`429 rate_limited` on the 6th wrong guess in a minute). A removed
   Mac's key is refused with `403 {"reason":"device_revoked"}`
-  ([security.md](../design/0008-security.md#what-we-do-not-defend-against)).
+  ([0008-security.md](../design/0008-security.md#what-we-do-not-defend-against)).
 
 **Local browser short code.** `POST /api/pair/browser-code` (`accessDevice`,
 refusing ticketless loopback with `403 device_session_required`) issues a
@@ -838,7 +840,7 @@ refusing ticketless loopback with `403 device_session_required`) issues a
 for `kind: "browser"` only, without disturbing active phone QR codes.
 `Sheepdog.app` (**Pair browser…**) uses it after enrolling as `macos` so the
 owner can pair a local browser on `/factory` to answer gated asks
-([`engine-v2/design.md`](factory/design.md) §7.1).
+([`factory/design.md`](factory/design.md) §7.1).
 
 After pairing, a phone that allows notifications registers with
 `POST /api/push/register` (authenticated like the rest of `/api`). The
@@ -869,7 +871,7 @@ its saved key; without one it asks the user to scan the pairing code.
 ## Auth
 
 Every device holds its own P-256 key; there is no shared secret
-([security.md](../design/0008-security.md#5-device-authentication)).
+([0008-security.md](../design/0008-security.md#5-device-authentication)).
 
 - **This computer** (loopback, with a loopback `Host`) needs nothing: the
   local pages, the herdr hooks and the CLI. A ticket presented on
@@ -1034,7 +1036,7 @@ and `badCodesPerMinute = 5` (`POST /api/pair`), with a 5-minute block
   client offers, in display order (English, 简体中文, 繁體中文, then
   alphabetical); `providers` lists the voice providers that support each
   entry (today every entry is supported by both;
-  [`design/language-preference.md`](../design/0005-language-preference.md)).
+  [`../design/0005-language-preference.md`](../design/0005-language-preference.md)).
 - `PUT /api/settings` takes either field or both; a field left out is
   unchanged (`{"chattiness":"quiet"}` keeps the languages,
   `{"languages":["zh-Hans","en"]}` keeps the level, `{"languages":[]}`
@@ -1184,7 +1186,7 @@ answer a question by tap. All three need a paired device under "Auth".
   `questions` with `id: "fask-<ask_id>"` (`pane_id: "factory:<project>"`),
   and answering one through `POST /api/pending/answer` requires a paired
   device session (`403 proof_required` on ticketless loopback) and mints an
-  in-process `AnswerProof` ([`engine-v2/design.md`](factory/design.md)
+  in-process `AnswerProof` ([`factory/design.md`](factory/design.md)
   §7.1); factory ask pushes carry no quick-reply options (O32, [`push.md`](push.md)).
   A question that is no longer open (answered,
   replaced, or expired and gone from the screen) is `409
@@ -1649,7 +1651,7 @@ a line of the diff.
 Feature `files`. A read-only browser of the agent's folder (`cwd` in
 `GET /api/agents`) or a space's folder (its `path` in `GET /api/spaces`),
 for a paired device or this computer, `GET` only; nothing writes a file.
-The design is [`design/file-browser.md`](../design/0014-file-browser.md). A client
+The design is [`../design/0014-file-browser.md`](../design/0014-file-browser.md). A client
 never names a folder, only a path relative to the daemon's: clean, with
 `/` between segments, no `.`, `..`, empty segment or leading `/`
 (`internal/files`).
@@ -2009,7 +2011,7 @@ app's `UserDefaults` as `hotkey.shortcut`.
 
 The factory engine (`internal/factory`) serves HTTP routes alongside the
 `/factory` board (`accessLoopback`). Per rule V1 in
-[`engine-v2/design.md`](factory/design.md#121-what-the-surfaces-read), the
+[`factory/design.md`](factory/design.md#121-what-the-surfaces-read), the
 Go structs returned by `internal/factory` and `internal/web/factory.go` are
 the single source of truth for factory JSON shapes.
 
@@ -2061,7 +2063,7 @@ the engine's task rule and decision.
 or its `/api/state` entry changes. Clients can use it to refresh the
 project state. Factory-quiet `herdr.transition` events carry `muted: true`.
 
-See [`engine-v2/design.md`](factory/design.md) §7.1 (asks, browser
+See [`factory/design.md`](factory/design.md) §7.1 (asks, browser
 enrolment, `AnswerProof`, and O32 no-quick-reply pushes) and §12.1 (views).
 
 ## Non-goals

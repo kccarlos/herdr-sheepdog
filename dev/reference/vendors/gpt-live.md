@@ -1,5 +1,7 @@
 # GPT-Live notes for `internal/voice/gptlive`
 
+Vendor notes · Dated record: recorded 2026-09-23; the GPT-Live code has changed since · Not verified since 2026-10-15
+
 Recorded 2026-09-23. Sources, in order of authority:
 
 1. The OpenAI docs, read as Markdown (append `.md` to any page):

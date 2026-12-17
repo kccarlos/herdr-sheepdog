@@ -70,7 +70,7 @@ xcodebuild -scheme Sheepdog -destination 'platform=iOS Simulator,name=iPhone 17 
 without the "Trust & Enable" prompt Xcode shows the first time; in Xcode
 itself, click Trust & Enable once instead. Most UI tests need a fixture
 daemon and skip themselves when there is none
-([dev/archive/status-2026-11-25.md](../dev/archive/ios-status-2026-11-23.md#running-the-tests));
+([dev/archive/status-2026-11-25.md](../dev/guides/testing.md#the-app-ios));
 The Kit also builds for macOS (`SheepdogKitMac`; it excludes
 `SwiftTermSurface.swift`, and `AudioRoute` is filled in by the iOS app from an
 `AVAudioSession.Port`); `xcodebuild -scheme SheepdogKitMac -destination

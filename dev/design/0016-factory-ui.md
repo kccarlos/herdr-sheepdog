@@ -1,7 +1,9 @@
-# The factory screens and Settings in the app
+# 0016. The factory screens and Settings in the app
 
-Status: proposed 2026-12-10. The iPhone and iPad screens built from [app-factory.md](0015-app-factory.md).
-The task graph has its own design, [task-graph.md](0017-task-graph.md). Boards: `FactoryProject…`, `FactoryBoard…`, `FactorySetup…` and `FactorySettings…` in Part 3 of the canvas.
+Design record · Implemented · Not verified since 2026-12-11
+
+Proposed 2026-12-10; the header said Proposed until 2026-12-17, but the screens shipped (`ios/Sources/Sheepdog/Factory*View.swift`, `FactorySettingsView.swift`). The iPhone and iPad screens built from [0015-app-factory.md](0015-app-factory.md).
+The task graph has its own design, [0017-task-graph.md](0017-task-graph.md). Boards: `FactoryProject…`, `FactoryBoard…`, `FactorySetup…` and `FactorySettings…` in Part 3 of the canvas.
 
 ## 1. Who, why, and the smallest version
 
@@ -269,7 +271,7 @@ today's Coordinator button.
 
 Update: `FactorySettingsUITests` and extensions, `FactoryProjectBoardUITests`, `IPadFactoryUITests`, `FactoryTaskAndGoalUITests`,
 `FactoryNewProjectUITests`; `FactorySayKeyboardUITests` goes. PR 1 updates CONFIG.md, `docs/factory.md`, engine-v2 `design.md` and
-[slice14-wording.md](canvas/slice14-wording.md); 2, 4 and 5, `docs/iphone-app.md` and [app-factory.md](0015-app-factory.md).
+[slice14-wording.md](canvas/slice14-wording.md); 2, 4 and 5, `docs/iphone-app.md` and [0015-app-factory.md](0015-app-factory.md).
 
 ## 8. Where each element comes from
 
@@ -293,5 +295,5 @@ Files: `view.go` and `asks.go` are in `internal/factory`, `server.go` in `intern
 | Failed check and its fix | `POST …/projects/check`, `server.go:578` | yes |
 | Start, in the sheet | `POST …/projects/start`, `server.go:579` | yes |
 | The greeting in the terminal | the coordinator's own words, prompted | PR 5 |
-| The card: Start, Not yet | `GET /api/factory/asks`, an ordinary `gate` ask | yes; opened by PR 5. Left open after a spoken start, it keeps the status line amber, until the first plan cancels it ([herdr-app.md](0018-herdr-app.md#3-the-first-ten-minutes), not built yet) |
+| The card: Start, Not yet | `GET /api/factory/asks`, an ordinary `gate` ask | yes; opened by PR 5. Left open after a spoken start, it keeps the status line amber, until the first plan cancels it ([0018-herdr-app.md](0018-herdr-app.md#3-the-first-ten-minutes), not built yet) |
 | The setting's card: Save, Keep current | `ProposeSetting`'s ask, `settings.go:62` | yes; from the coordinator PR 6 |

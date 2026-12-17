@@ -1,4 +1,8 @@
-# Language preference (2026-10-05)
+# 0005. Language preference
+
+Design record · Implemented (`internal/lang`) · Not verified since 2026-11-25
+
+Decided 2026-10-05.
 
 The user wants the language and script (for example Simplified vs
 Traditional Chinese) to be a setting, not something the models infer: in

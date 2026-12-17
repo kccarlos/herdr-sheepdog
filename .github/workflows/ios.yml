@@ -12,8 +12,8 @@ name: iOS
 # one simulator) runs its share of the tests. One of them ("build" in the
 # matrix) builds the app, its tests and the daemon once and hands them to
 # the others, which boot their simulator meanwhile. The tiers,
-# the job graph and why it looks like this are in dev/guides/development.md
-# (CI/CD); the jobs and their tests come from ios/scripts/ci-shards.txt.
+# the job graph and why it looks like this are in dev/guides/ci.md;
+# the jobs and their tests come from ios/scripts/ci-shards.txt.
 # The workflow starts on every PR, so ios-summary always reports and can be
 # the one required check.
 

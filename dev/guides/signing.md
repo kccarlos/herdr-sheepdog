@@ -93,7 +93,7 @@ an unsigned binary. The tap token comes from the same 1Password vault.
 
 The `policy` CI check (`scripts/workflow-policy.sh`) allows a macOS runner
 and these secrets in `release.yml` only inside a job that declares
-`environment: release` (see [development.md](development.md#cicd)).
+`environment: release` (see [ci.md](ci.md)).
 
 ### The `release` environment
 

@@ -1,6 +1,8 @@
-# The factory in the app and in voice: integration design
+# 0015. The factory in the app and in voice: integration design
 
-Status: step 1 of 2, revision 10 (2026-11-25). Revision 4 was accepted
+Design record · Implemented (step 1 of 2) · Not verified since 2026-12-11
+
+Step 1 of 2, revision 10 (2026-11-25). Revision 4 was accepted
 after four rounds of independent review; revisions 5 and 6 applied the
 owner's answers and a fifth review; revisions 7 to 9 follow the board
 reviews and D10; revision 10 settles the gaps the implementation split
@@ -295,7 +297,7 @@ written into [ws-contract.md](../reference/ws-contract.md) with the code.
   no such word today, and none is added.
 - **The Coordinator button shows only when a coordinator runs** (since
   2026-12-10 there is no button: the project opens on the terminal,
-  [factory-ui.md](0016-factory-ui.md)), that is
+  [0016-factory-ui.md](0016-factory-ui.md)), that is
   when the entry has a coordinator pane. A stopped or finished project has
   no terminal and the screen read accepts only a pane the engine names, so
   there is no window to open. If the coordinator goes while its window is
@@ -614,7 +616,7 @@ text box on the project head: `POST /api/factory/projects/{id}/say`.
   path.
 - **One confirmation, by voice and on the phone.** (The phone's box went
   when a project began to open on its terminal:
-  [factory-ui.md](0016-factory-ui.md).) The box is labelled
+  [0016-factory-ui.md](0016-factory-ui.md).) The box is labelled
   "Tell the notes factory", and on success the app shows "Told the notes
   factory.", the sentence the voice says (6.1). The head is the project,
   not a terminal, so neither says "coordinator" here. The other sentences
@@ -947,7 +949,7 @@ tools run only in the owner's turn.
 - The project log screen on the phone and the task view's own log card
   (later). The task graph on the iPhone, its filter and its full-screen
   window were left out here and are designed in
-  [task-graph.md](0017-task-graph.md).
+  [0017-task-graph.md](0017-task-graph.md).
 - The space-page factory section of Part 3 (`FactoryPage` and its
   states), which predates `/factory`. The flat-list boards
   (`FactoryAgents`, `FactoryIPad`, `FactoryIPadSidebar`) were redrawn
@@ -1141,7 +1143,7 @@ spec's, each checked in code.
 | Data no route serves: heads kept fresh, the run's role and start time, the last decision in the task view | Section 4: the `factory` list in `/api/state`, and the fields on the graph. |
 | Model and effort on rows; coordinator idle or working; "stopped by", "finished yesterday" | Cut (sections 3.1, 4, 9): the views carry none of them. |
 | Why a coordinator is not running has no plain fix | Section 4: the engine's alert already has a cause and a fix (`internal/factory/alerts.go`). |
-| The Coordinator button opens a window that cannot exist | Section 4: shown only when a coordinator runs. Superseded by [factory-ui.md](0016-factory-ui.md). |
+| The Coordinator button opens a window that cannot exist | Section 4: shown only when a coordinator runs. Superseded by [0016-factory-ui.md](0016-factory-ui.md). |
 | A dialog option that needs typed text | 5.1: answered as its key; the text goes in the project's text box. An ask has fixed options only. |
 | Badge and Live Activity | Section 4: unchanged in the first version. |
 

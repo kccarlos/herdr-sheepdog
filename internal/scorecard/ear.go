@@ -5,7 +5,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/eventlog"
 )
 
-// EarReport is the ear-metrics half of the scorecard (dev/archive/iteration-2.md
+// EarReport is the ear-metrics half of the scorecard (dev/reference/scorecard.md
 // "words, sentences, dashes/semicolons, technical tokens ... and
 // unfamiliar terms per spoken line"): the quality of what was actually
 // said, and separately of what the orchestrator wrote but never got spoken.

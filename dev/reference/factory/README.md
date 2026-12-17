@@ -1,14 +1,20 @@
 # Factory engine v2
 
+Reference · Current · Not verified since 2026-11-25
+
 The Go factory engine inside sheepdog (`internal/factory`). Version 1
 (slices 1–8), `agy`, O32 (no quick-reply on factory ask pushes), slice 9
 (`/factory` web board), slice 11 (plan review, #800, #803, #807), slice 12
 (the retro round, #780, #784, #794), and slice 14 (the factory's whole life
-on `/factory`, #801–#819) are merged on `main`; slice 10 (engine-run
-evidence) is parked; the next step is a docs pass then `v0.1.31`, followed
-by slice 13 (coordinator rotation and journal). The old Python
+on `/factory`, #801–#819) are merged on `main`. Slice 10 (engine-run
+evidence) and slice 13 (coordinator rotation and journal) are parked; the
+build plan and its per-slice log are in the archive. The old Python
 engine is used only as a historical knowledge base and is not in this
 repository's history on `main`.
+
+The living documents are here; the plan, the critique of the old engine
+and the two reviews are finished work and live in
+[archive/engine-v2/](../../archive/engine-v2/plan.md).
 
 - [design.md](design.md): the engine. Records tied to commits, one ordered
   first-match rule table per task, transition matrices for runs and asks,
@@ -24,6 +30,6 @@ repository's history on `main`.
   independent reviews; their answers are in design.md sections 17.6 and 17.7.
 - [transitions.html](transitions.html): the transition pictures. The
   drawn boards are on the Engine page of the design canvas
-  ([../design/canvas/](../../design/canvas/README.md)).
+  ([design/canvas/](../../design/canvas/README.md)).
 - [notes/](../../archive/engine-v2/notes/table-audit.md): working notes the documents cite. The
   histories in `notes/table-audit.md` become the slices' first failing tests.

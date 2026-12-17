@@ -1,5 +1,7 @@
 # Read-only CLI query tools (`internal/cli`, plan §3.5)
 
+Vendor notes · Dated record: recorded 2026-09-17 against the CLI versions below · Not verified since 2026-11-04
+
 Verified 2026-09-17 on macOS with **codex-cli 0.154.0** and **Claude Code
 2.1.275**, both on `PATH`. Each command below was run once in a scratch git
 repository (`README.md`, `main.go`, `medium.txt` 4 KB, `big.log` 53 KB) and

@@ -1,5 +1,7 @@
 # Engine v2: the agents' prompts
 
+Design · Implemented (living) · Not verified since 2026-12-11
+
 2026-11-18. How the engine's agents are told what to do, designed together with the engine and not left to whoever implements a template. Companion to [design.md](design.md); rule ids are that file's.
 
 **Why this is part of the design.** A prompt and a rule are two halves of one thing: what the prompt asks an agent to report is exactly what the acceptance table accepts and the rules read. Written apart, they stop matching. The owner asked for this on 2026-11-18, after putting a lot of effort into prompting the factory of another project by hand to do two things: always have a design, and keep questioning scope.

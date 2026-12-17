@@ -1,7 +1,7 @@
 # Campaign E, 2026-10-03: main after #109–#115, all three tiers
 
 Campaign E re-measures `main` at 340180c and compares it with campaign D
-([campaign-d-2026-10-03.md](2026-10-03-campaign-d.md)) and the earlier
+([2026-10-03-campaign-d.md](2026-10-03-campaign-d.md)) and the earlier
 baselines. The merges since D:
 - #109: tier-3 `--voice` mode (the simulated CEO speaks through the phone emulator).
 - #110: start a new Claude or Codex agent by voice.

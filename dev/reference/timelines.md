@@ -1,5 +1,7 @@
 # Timelines, collisions and invariants
 
+Dated record · Partly stale: code-verified up to 2026-10-03 (`043bf64`) · Not verified since 2026-11-05
+
 Written 2026-09-25 against `main` at `0be70e6`; updated through 2026-10-03 (`043bf64`). Code-verified: every claim cites the
 file that decides it. Cells marked **[V]** were read in code (and, where named, a
 test); **[I]** are inferred from code paths no test or log exercises. Log facts come

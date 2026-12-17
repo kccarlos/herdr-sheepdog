@@ -1,8 +1,8 @@
 # Measurement fixes: said vs done and agenda tagging (2026-10-08)
 
 Measurement only: no product code or prompt changed. This implements fixes
-F1 and F2 of [analysis-done-2026-10-08.md](2026-10-08-analysis-done.md) and
-fixes 1 and 6 of [analysis-coherence-2026-10-08.md](2026-10-08-analysis-coherence.md),
+F1 and F2 of [2026-10-08-analysis-done.md](2026-10-08-analysis-done.md) and
+fixes 1 and 6 of [2026-10-08-analysis-coherence.md](2026-10-08-analysis-coherence.md),
 then rejudges the 2026-10-07 chatty a0 and r results without new calls to
 the orchestrator. Raw results:
 [`../bench/results/2026-10-07-chatty-measure-2026-10-08/`](../../bench/results/2026-10-07-chatty-measure-2026-10-08/)

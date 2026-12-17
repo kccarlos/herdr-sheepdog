@@ -1,8 +1,10 @@
 # Terminal socket contract (`GET /term`)
 
+Contract · Current · JSON examples checked on 2026-12-17 against main by `internal/termproto/contract_test.go`; prose not verified since 2026-11-26
+
 The iPhone app's live agent window talks to the daemon over its own
 WebSocket, `GET /term`, separate from `/ws`. The design and its reasons are
-in [design/phone-terminal.md](../design/0006-phone-terminal.md); this page is the
+in [../design/0006-phone-terminal.md](../design/0006-phone-terminal.md); this page is the
 wire contract. The Go types are in `internal/termproto`, and its contract
 test parses every ` ```json ` block below, so the examples and the code
 cannot drift.

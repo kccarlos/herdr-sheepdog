@@ -1,7 +1,9 @@
-# Sheepdog in herdr-app
+# 0018. Sheepdog in herdr-app
 
-Status: proposed 2026-12-11, revised after one review. It replaces herdr-factory.md and, for herdr-app, the feature table of
-[desktop-client.md](0012-desktop-client.md). Boards: `HerdrApp…` in [canvas/](canvas/README.md), section "herdr app" of the canvas.
+Design record · Implemented · Not verified since 2026-12-12
+
+Proposed 2026-12-11 and revised after one review; the panel's factory board and task page shipped (`mods/sheepdog/model/factory.js`, `graph.js`). It replaces herdr-factory.md and, for herdr-app, the feature table of
+[0012-desktop-client.md](0012-desktop-client.md). Boards: `HerdrApp…` in [canvas/](canvas/README.md), section "herdr app" of the canvas.
 **T** = tried in a test VM on herdr-app 0.1.21, **C** = read in our code, **G** = herdr-app's guide, not tried.
 
 ## In five lines
@@ -61,7 +63,7 @@ They are cancelled, never answered, and applying a plan needs no proof today, so
 **Panel, top line:** name, voice state, the one voice button that works now, and ⋯. **Conversation** (`HerdrAppDay`): today's panel, with less on top; an ordinary agent question keeps its buttons and keys 1 to 9.
 
 **Factory** (`HerdrAppProject`): the projects and **New project**. Pressing one shows its coordinator (`agent.focus`, across spaces, T) and its board: the open question
-first, then counts, goal, **Graph · Project settings · History · ⋯**, and the tasks. Pressing a task shows its worker's terminal, later its page first (steps, brief, log). The words are the phone's ([factory-ui.md](0016-factory-ui.md)).
+first, then counts, goal, **Graph · Project settings · History · ⋯**, and the tasks. Pressing a task shows its worker's terminal, later its page first (steps, brief, log). The words are the phone's ([0016-factory-ui.md](0016-factory-ui.md)).
 
 | On the phone | Here |
 |---|---|

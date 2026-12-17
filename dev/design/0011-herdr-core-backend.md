@@ -1,6 +1,8 @@
-# herdr-core backend
+# 0011. herdr-core backend
 
-Status: built, 2026-10-30: `internal/herdr/backend.go` (the interface),
+Design record · Implemented · Not verified since 2026-11-24
+
+Built 2026-10-30: `internal/herdr/backend.go` (the interface),
 `internal/hc` (the client) and `internal/herdrcore` (the backend).
 
 sheepdog talks to herdr, the terminal multiplexer its agents run in, over

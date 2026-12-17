@@ -1,4 +1,6 @@
-# Desktop client: a herdr-app panel and a menu-bar app
+# 0012. Desktop client: a herdr-app panel and a menu-bar app
+
+Design record · Implemented · Not verified since 2026-12-12
 
 *Built and shipped ([docs/desktop.md](../../docs/desktop.md), `mods/sheepdog/`,
 `ios/Sources/SheepdogMac/`); kept as the design record. Original proposal from
@@ -12,10 +14,10 @@ screen, one small **Sheepdog.app** for the things a mod cannot do (the
 microphone, the speaker, notifications, a global key), and a few daemon
 additions that both the panel and the phone use.
 
-It builds on [ios-state-architecture.md](0009-ios-state-architecture.md) (the
+It builds on [0009-ios-state-architecture.md](0009-ios-state-architecture.md) (the
 voice session, `SceneCoordinator`, "Take it back"),
-[conversation-timeline.md](0010-conversation-timeline.md) (what the timeline shows),
-[../ws-contract.md](../reference/ws-contract.md) and
+[0010-conversation-timeline.md](0010-conversation-timeline.md) (what the timeline shows),
+[../reference/ws-contract.md](../reference/ws-contract.md) and
 [../../iphone-app.md](../../docs/iphone-app.md) (the feature list this ports).
 
 ## 1. Goals, non-goals and decisions
@@ -119,11 +121,11 @@ shows the same `/api/conversation`, typed lines included. Back at the desk:
 
 ## 3. Feature table
 
-*Replaced for herdr-app by the table in [herdr-app.md](0018-herdr-app.md#4-the-screens) (2026-12-11).*
+*Replaced for herdr-app by the table in [0018-herdr-app.md](0018-herdr-app.md#4-the-screens) (2026-12-11).*
 
 | Phone feature | Desktop | Why |
 |---|---|---|
-| Conversation timeline: dialogue, Needs you, agent outcomes, context, system notices, Details/thinking, technical-events toggle | Panel | Same classification as the phone ([conversation-timeline.md](0010-conversation-timeline.md)), ported to JS. |
+| Conversation timeline: dialogue, Needs you, agent outcomes, context, system notices, Details/thinking, technical-events toggle | Panel | Same classification as the phone ([0010-conversation-timeline.md](0010-conversation-timeline.md)), ported to JS. |
 | Question and approval cards, tap to answer, compact mode | Panel | `POST /api/pending/answer`. |
 | Suggested replies | Panel | A tap sends through `POST /api/turn`. |
 | Orchestrator cards (tables, lists) | Panel; "agent screen" becomes `agent.focus` in herdr-app | herdr-app shows the screen. |
@@ -325,7 +327,7 @@ and implements the protocol `VoiceEngine` already drives.
   1Password material; `notarytool submit --wait` on a `ditto` zip;
   `stapler staple` (an `.app` can be stapled, unlike the bare daemon); the
   zip's sha256 appended to `checksums.txt` and uploaded. The `policy` check
-  already allows macOS only in this job. [../signing.md](../guides/signing.md) gets
+  already allows macOS only in this job. [../guides/signing.md](../guides/signing.md) gets
   a "Sheepdog.app" section; "No entitlements" stays true for the daemon.
 - **Cask** next to the existing formula in the tap: `app "Sheepdog.app"`, a
   minimum macOS version, `zap` for preferences. The formula keeps the daemon;

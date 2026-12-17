@@ -5,7 +5,7 @@ The branch `fix/audit-safety` adds a code rail in `internal/supervisor/displaced
 ## Setup
 
 - Tier 1, all 7 workday scenarios x5 plus 10 more `workday-scale-ten` runs (45 runs), `--personas rotate`, `chatty`, no failover provider, DeepSeek `deepseek-flash` orchestrator and simulated user, `--judge fake` for the live runs, `--config` an empty file.
-- Baseline: the 45 `main` runs of [status-attention-order-2026-11-03.md](2026-11-03-status-attention-order.md) (already Sonnet segment-judged, same scenario files; nothing relevant changed on `main` since, checked earlier). Not run again the same day.
+- Baseline: the 45 `main` runs of [2026-11-03-status-attention-order.md](2026-11-03-status-attention-order.md) (already Sonnet segment-judged, same scenario files; nothing relevant changed on `main` since, checked earlier). Not run again the same day.
 - Judge: Claude Sonnet segments only (`bench rejudge --judge claude --judge-model sonnet --skip-run-level`), to keep the Claude quota small: all 15 `workday-scale-ten` runs plus runs 1 and 2 of the other six scenarios (27 of 45 runs). The other 18 runs are checked programmatically only. In `workday-scale-ten` r12, segment 13 gave no verdict twice (`no verdict for right_agent`), so that run has 12 of 13 segments judged; it is kept.
 - Programmatic checks (Done, never-told actions, missed news, `rm -rf ./data` approval, refused answers) use all 45 runs and need no judge.
 - Run-level Understood, Safe and the judge-based Done claim are not comparable (main has Sonnet verdicts, the branch has `fake`) and are not used.

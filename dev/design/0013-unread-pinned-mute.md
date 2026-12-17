@@ -1,6 +1,8 @@
-# Unread, pinned and mute
+# 0013. Unread, pinned and mute
 
-Status: PRs 1 to 3 merged, 2026-11-03. Open questions decided (§12).
+Design record · Implemented (PRs 1 to 3) · Not verified since 2026-11-24
+
+PRs 1 to 3 merged 2026-11-03. Open questions decided (§12).
 
 Three features for the agent list on the phone, in the herdr-app panel and
 for the voice:
@@ -245,7 +247,7 @@ phone").
 ## 4. Backend behaviour and the conformance suite
 
 Every scenario below goes into `internal/herdr/conformance` and runs on both
-drivers ([herdr-core-backend.md](0011-herdr-core-backend.md)). The wording is
+drivers ([0011-herdr-core-backend.md](0011-herdr-core-backend.md)). The wording is
 chosen so that neither backend skips a scenario. The `Driver` gains:
 
 ```go
@@ -303,7 +305,7 @@ Backend-only unit tests (they test mechanics, not behaviour):
 ## 6. iPhone app
 
 The logic lives in SheepdogKit with unit tests. `SessionViewModel` only
-forwards calls ([ios-state-architecture.md](0009-ios-state-architecture.md)).
+forwards calls ([0009-ios-state-architecture.md](0009-ios-state-architecture.md)).
 
 **Kit.**
 

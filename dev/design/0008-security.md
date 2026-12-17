@@ -1,6 +1,8 @@
-# Security: pairing keys, encryption and device access
+# 0008. Security: pairing keys, encryption and device access
 
-Status: **built and shipped** (`internal/pair`, `internal/web/tlsid.go`,
+Design record · Implemented · Not verified since 2026-12-11
+
+Built and shipped (`internal/pair`, `internal/web/tlsid.go`,
 `internal/web/auth.go`, `ios/Sources/SheepdogKit/DeviceKey.swift`,
 `PinnedTrust.swift`); kept as the design record (decided 2026-10-21). Section
 15 lists the phases; section 16 records how each open question was closed.
@@ -89,7 +91,7 @@ the QR once more.
   is visibility in `/setup`'s Devices list and `web.device.enroll` /
   `device_id` audit logs). Such a device can answer a factory ask, as
   `Sheepdog.app` does after the owner's click (option 1 of
-  [herdr-app.md](0018-herdr-app.md) section 5, accepted by the owner): it stops an
+  [0018-herdr-app.md](0018-herdr-app.md) section 5, accepted by the owner): it stops an
   agent that answers for itself, not a program that attacks on purpose.
   **A removed Mac stays removed:** the daemon refuses a `kind: "macos"`
   enrolment whose key belongs only to removed devices (`403

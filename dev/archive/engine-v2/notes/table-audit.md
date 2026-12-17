@@ -1,6 +1,6 @@
 # Audit of the engine-v2 rule tables, by simulation
 
-2026-11-18. Independent audit of [../design.md](../../../reference/factory/design.md), sections 0 to 8 (with 9.1, 9.4, 10.1, 11.2, 11.5, 11.6, 16 as needed). Method: concrete histories walked pass by pass through N1..N36, J1..J13, R1..R34, A1..A5, the ladder (4.6), the restart table (4.8), the acceptance table (7.2) and section 8. Only faults are listed. Default settings are assumed unless said.
+2026-11-18. Independent audit of [../../../reference/factory/design.md](../../../reference/factory/design.md), sections 0 to 8 (with 9.1, 9.4, 10.1, 11.2, 11.5, 11.6, 16 as needed). Method: concrete histories walked pass by pass through N1..N36, J1..J13, R1..R34, A1..A5, the ladder (4.6), the restart table (4.8), the acceptance table (7.2) and section 8. Only faults are listed. Default settings are assumed unless said.
 
 Notation: `c1, c2…` worker commits; `m` a merge commit made by GitHub's update-branch; `H` as in 3.1; `p` the PR snapshot.
 

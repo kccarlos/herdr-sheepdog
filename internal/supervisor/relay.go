@@ -35,7 +35,7 @@ import (
 
 // relayUnansweredAfter is how long an input of the user's speech may
 // go with no tool call and no speech of the voice's own before the
-// daemon relays it (dev/archive/iteration-2.md's lost-utterance metric counts
+// daemon relays it (dev/reference/scorecard.md's lost-utterance metric counts
 // 5 s; the voice's own tool call arrives within a second when it comes).
 const relayUnansweredAfter = 4 * time.Second
 

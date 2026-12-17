@@ -1,6 +1,8 @@
-# Phone terminal: a real agent window on the iPhone
+# 0006. Phone terminal: a real agent window on the iPhone
 
-Status: **built and shipped** (`/term`, SwiftTerm, `internal/web/term.go`,
+Design record · Implemented · Not verified since 2026-11-23
+
+Built and shipped (`/term`, SwiftTerm, `internal/web/term.go`,
 [docs/iphone-app.md](../../docs/iphone-app.md)); kept as the design record (phase 0
 decided 2026-10-20).
 
@@ -8,7 +10,7 @@ decided 2026-10-20).
 phone, so they can leave the computer. The phone talks only to the daemon
 (HTTP and WebSocket over the LAN or Tailscale; static token auth was
 superseded by paired-device TLS and `sds_` session tickets in
-[security.md](0008-security.md)). It never uses SSH.
+[0008-security.md](0008-security.md)). It never uses SSH.
 
 **Decisions**
 

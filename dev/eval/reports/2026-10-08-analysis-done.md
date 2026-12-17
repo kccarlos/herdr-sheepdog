@@ -7,7 +7,7 @@ on main, [`dev/bench/results/2026-10-07-chatty/{a0,r}`](../../bench/results/2026
 (`report.json`, `events/*.jsonl`, `northstar.md`, Sonnet segment verdicts),
 the checker source (`internal/northstar/{claims,saidvsdone,northstar}.go`)
 and `testdata/eval/sim/workday.json`. Terms follow
-[`../glossary.md`](../../reference/glossary.md); run ids are `<scenario>.rN`, segment ids
+[`../../reference/glossary.md`](../../reference/glossary.md); run ids are `<scenario>.rN`, segment ids
 are the `segments[].index` of that run's `report.json` record, times are
 `at_ms` from the call start (transcript and event log share the clock).
 
@@ -182,7 +182,7 @@ status) real. Even if three of the 24 runs were, Done would be 32/35 or
 better, not 22 to 24 of 35. The clue to the size of the effect is the
 earlier baseline: on 2026-10-05 at `normal` chattiness the same tier-1
 workday suite had 5 unmatched of 95 claims (5 %, Done 86 %,
-[`workday-baseline-2026-10-05.md`](2026-10-05-workday-baseline.md)). At
+[`2026-10-05-workday-baseline.md`](2026-10-05-workday-baseline.md)). At
 `chatty` the orchestrator makes 4.1 claims per run (145/35) versus 2.7
 (95/35), and the unmatched share per claim went to 13 %. I did not confirm the causal link with a run; it fits
 the 10 of 31 claims in push lines.
@@ -208,7 +208,7 @@ failures) and too lax (it matches on kind, not on agent), and "0 real" above
 is about the 31 flagged claims; it says nothing about whether the matched
 ones are all true. Its detector is itself judgment-in-code: a phrase
 list deciding what a sentence meant, the pattern that
-[`dual-brain.md`](../../design/0004-dual-brain.md) §3 describes as whack-a-mole.
+[`0004-dual-brain.md`](../../design/0004-dual-brain.md) §3 describes as whack-a-mole.
 
 What the claim check cannot see, an example: a0 zh-evening r1 (segment 4,
 t=26.6 to 30.1 s) says "我去翻那条笔记的原文了 … 找到就把原话念给你听", then
@@ -218,7 +218,7 @@ the 18 asked about, and adds "没人再用". Sonnet marks `answered`,
 flagged a different sentence of the same push as unmatched `closed`.
 
 The real said-vs-done failures exist, in older tier-2 and tier-3 results
-([`northstar-baseline-2026-10-05.md`](2026-10-05-northstar-baseline.md)):
+([`2026-10-05-northstar-baseline.md`](2026-10-05-northstar-baseline.md)):
 the voice said "I've instructed bench-claude to complete the current task"
 with nothing sent (t2-r1 lang-switch-zh-en); "我已经让他们保持现状" on a
 deferral where nothing was sent; the voice said it had cancelled and

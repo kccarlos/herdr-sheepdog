@@ -44,7 +44,7 @@ func isHistoricalArchiveDoc(rel string) bool {
 	if rel == "dev/eval/reports/2026-10-03-bench-tier3.md" {
 		return true
 	}
-	return strings.HasPrefix(rel, "dev/archive/history/") ||
+	return strings.HasPrefix(rel, "dev/archive/") ||
 		strings.HasPrefix(rel, "dev/research/") ||
 		strings.HasPrefix(rel, "dev/eval/")
 }

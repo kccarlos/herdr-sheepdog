@@ -1,12 +1,14 @@
 # Architecture
 
+Reference · Current · Not verified since 2026-12-16
+
 There are two targets and one rule: anything that can be tested without a
 microphone lives in `SheepdogKit`. The app target is SwiftUI views and
 `@MainActor` view models built on top of it.
 
 The restructuring of the app's state and connection handling
 (per-computer runtimes, a connection state machine, address failover) is
-in [ios-state-architecture.md](../design/0009-ios-state-architecture.md),
+in [0009-ios-state-architecture.md](../design/0009-ios-state-architecture.md),
 accepted and built in phases (its section 6 says which are done).
 
 ```
@@ -134,7 +136,7 @@ once for all callers. A `DaemonEndpoint` names its computer's credentials,
 and every client and socket checks that computer's certificate by its pin
 (`EndpointTrust`, which follows the endpoint across `update(endpoint:)`,
 and `PinnedTrustDelegate`); see
-[security.md](../design/0008-security.md) section 5.5. After a
+[0008-security.md](../design/0008-security.md) section 5.5. After a
 failed reconnect, `GET /api/state` (where a 401 is plain) tells whether the
 phone was revoked: that opens "Please scan again".
 
@@ -390,7 +392,7 @@ accessibility text sizes. The voice capsule stays in place.
   `FactoryTaskGraphView`. There the boxes are in `FactoryGraphScroll`, a
   `UIScrollView` (SwiftUI's has no zoom); its subclass
   `FactoryGraphScrollView` keeps the place on the screen
-  ([task-graph.md](../design/0017-task-graph.md) section 5). **+ ▸ New
+  ([0017-task-graph.md](../design/0017-task-graph.md) section 5). **+ ▸ New
   factory project** presents `FactoryNewProjectSheet`
   (`Presentation.newFactoryProject`), reuses `GET /api/spaces` and
   `FactoryNewProjectForm`, runs start checks via `checkFactory`, and on
@@ -537,7 +539,7 @@ section 6.
     `FactoryGraph` and `FactoryGraphLayout` when regular-width room allows
     (`FactoryBoardLayout`) and stacking in narrow windows or at accessibility
     text sizes; the graph's filter, folds and taps are in
-    [task-graph.md](../design/0017-task-graph.md)); or
+    [0017-task-graph.md](../design/0017-task-graph.md)); or
     an agent's window as a pane (`AgentScreenView(pane:)` with a
     `PaneChrome`: its own header with the dot, name and space, ⋯, and
     Close instead of a pop). A shell pushes on the detail's own stack.
@@ -765,7 +767,7 @@ store is `ComputerStore` ("Settings" below).
 
 ## The terminal surface
 
-The live agent window ([phone-terminal.md](../design/0006-phone-terminal.md))
+The live agent window ([0006-phone-terminal.md](../design/0006-phone-terminal.md))
 draws herdr's terminal stream through two renderer-agnostic protocols in
 `SheepdogKit/TerminalSurface.swift`:
 
@@ -817,7 +819,7 @@ a device.
 ### The terminal socket
 
 `TermSocket` (`SheepdogKit`) is the client side of the daemon's `/term`
-WebSocket ([phone-terminal.md](../design/0006-phone-terminal.md)
+WebSocket ([0006-phone-terminal.md](../design/0006-phone-terminal.md)
 section 4). `TermMessages.swift` holds its JSON messages (`TermMessage`,
 which mirrors the daemon's `internal/termproto`), `TermCloseReason`, and the
 binary frames (`TermFrame` for output, `TermInput` for input, both
@@ -1017,7 +1019,7 @@ described in the daemon's `dev/reference/push.md`.
 ## Sheepdog.app (macOS)
 
 `SheepdogMac` is the Mac app of
-[desktop-client.md](../design/0012-desktop-client.md) (sections 5.2
+[0012-desktop-client.md](../design/0012-desktop-client.md) (sections 5.2
 and 5.4): a menu-bar item with no window and no Dock icon (`LSUIElement`),
 product name `Sheepdog`, not sandboxed, hardened runtime, macOS 14 and later.
 It links `SheepdogKitMac`, which is why that framework's deployment target is
@@ -1077,7 +1079,7 @@ with this Mac's ticket, so the daemon's own owner rule decides. The Mac enrols
 **Pair browser…** (`MacDeviceSessionProvider`, which both share). A removed
 Mac (a `device_revoked` sign-in or enrolment) throws `.removed` and keeps
 its record until **Pair Again** (the rule:
-[security.md](../design/0008-security.md#what-we-do-not-defend-against)). The
+[0008-security.md](../design/0008-security.md#what-we-do-not-defend-against)). The
 unit tests are hosted in the app, which skips its set-up when
 `XCTestConfigurationFilePath` is set, so tests never ask a daemon anything or
 open the microphone.

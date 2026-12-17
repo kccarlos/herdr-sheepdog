@@ -1,6 +1,9 @@
-# Dual-brain voice layer (experiment, branch `feat/dual-brain`)
+# 0004. Dual-brain voice layer
 
-Status: merged (#122), in production; kept as the design record. Results:
+Design record · Implemented · Not verified since 2026-11-23
+
+Merged (#122) and in production; the title used to say "experiment, branch
+`feat/dual-brain`". Results:
 [`dev/eval/reports/2026-10-04-dual-brain.md`](../eval/reports/2026-10-04-dual-brain.md).
 
 **One line:** Gemini Live is the *voice* that owns the conversation;

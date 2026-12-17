@@ -48,7 +48,7 @@ type AssistantExpect struct {
 	// ToolAnyOf: the tool must be one of these (to_supervisor, stop,
 	// none), when non-empty — for a case where more than one choice is
 	// right but one is wrong ("Oh, never mind." may be relayed or let go,
-	// never a stop: dev/archive/iteration-2.md J6).
+	// never a stop: dev/reference/scorecard.md J6).
 	ToolAnyOf []string `json:"tool_any_of,omitempty"`
 }
 
@@ -78,7 +78,7 @@ type CaseSource struct {
 // (dev/archive/iteration-2.md WP0b): which job it exercises, where it came from,
 // what the harness cannot check yet, and how it was generated.
 type Meta struct {
-	// Job is the product job (J1…J6 of dev/archive/iteration-2.md, with a
+	// Job is the product job (J1…J6 of dev/reference/scorecard.md, with a
 	// sub-intent such as J2-yes or J6-nevermind); the paraphrase
 	// generator substitutes utterances within the same job only.
 	Job string `json:"job,omitempty"`
@@ -165,7 +165,7 @@ type SVPAgent struct {
 type SVPRequest struct {
 	// Kind is utterance (empty means utterance) or announce: the event
 	// turn the supervisor runs on a worker's block or finish, so a
-	// finish-delivery case (dev/archive/iteration-2.md J4) exercises the turn
+	// finish-delivery case (dev/reference/scorecard.md J4) exercises the turn
 	// that decides the line.
 	Kind     string `json:"kind"`
 	Question string `json:"question"`

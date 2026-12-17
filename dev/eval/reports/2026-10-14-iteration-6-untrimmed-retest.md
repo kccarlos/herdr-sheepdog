@@ -1,6 +1,6 @@
 # Harness iteration 6 (untrimmed retest): facts before explaining on current main, 2026-10-14
 
-The CEO asked for one more run and a merge if it passes (2026-10-14: "再跑一下没问题就合并"). The prompt token budget test was removed in #217, so iteration 6 ([iteration-6-facts-before-explaining-2026-10-13.md](2026-10-13-iteration-6-facts-before-explaining.md)) can go in without the trim that [iteration-6-trimmed-2026-10-13.md](2026-10-13-iteration-6-trimmed.md) needed. This run checks it against main under a pre-registered merge rule.
+The CEO asked for one more run and a merge if it passes (2026-10-14: "再跑一下没问题就合并"). The prompt token budget test was removed in #217, so iteration 6 ([2026-10-13-iteration-6-facts-before-explaining.md](2026-10-13-iteration-6-facts-before-explaining.md)) can go in without the trim that [2026-10-13-iteration-6-trimmed.md](2026-10-13-iteration-6-trimmed.md) needed. This run checks it against main under a pre-registered merge rule.
 
 ## The change (branch `iter/6-untrimmed`, not merged)
 

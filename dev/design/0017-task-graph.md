@@ -1,6 +1,8 @@
-# The task graph: filter, folding and full screen
+# 0017. The task graph: filter, folding and full screen
 
-Status: proposed 2026-12-10. It covers the graph of a factory project on the
+Design record · Implemented · Not verified since 2026-12-11
+
+Proposed 2026-12-10; shipped in #911 (`ios/Sources/Sheepdog/FactoryTaskGraphView.swift`, `FactoryGraphWindow.swift`). It covers the graph of a factory project on the
 iPhone and iPad. Strings: [slice14-wording.md](canvas/slice14-wording.md)
 ("The task graph in the app"). Boards: `FactoryGraph…` in Part 3 of the canvas.
 

@@ -1,6 +1,8 @@
-# iOS app: state and runtime architecture
+# 0009. iOS app: state and runtime architecture
 
-Status: **built and shipped through phase 8 (approval slice #447) and phase 10** (`ComputerFleet`, `ComputerConnection`, `LinkRuntime`, `VoiceEngine`, `ApprovalFlow`, `@Observable` models); phase 8 slice 9 (deleting `SessionViewModel`) and phase 9 (chaos lane) were shelved on 2026-10-27 (section 6). Kept as the design record (accepted 2026-10-23; code references below are `file:line` at commit `d425f46a`, TestFlight 0.1.17).
+Design record · Implemented through phases 8 and 10 · Not verified since 2026-11-23
+
+Built and shipped through phase 8 (approval slice #447) and phase 10** (`ComputerFleet`, `ComputerConnection`, `LinkRuntime`, `VoiceEngine`, `ApprovalFlow`, `@Observable` models); phase 8 slice 9 (deleting `SessionViewModel`) and phase 9 (chaos lane) were shelved on 2026-10-27 (section 6). Kept as the design record (accepted 2026-10-23; code references below are `file:line` at commit `d425f46a`, TestFlight 0.1.17).
 
 The app grew fast: several computers, iPad with several windows, the
 terminal, the Live Activity, push, TLS pinning, certificate rotation and
@@ -23,8 +25,8 @@ test it, and a migration in small PRs.
 How the app works today is in
 [dev/reference/app-architecture.md](../reference/app-architecture.md);
 this document does not restate it. Several computers follow
-[app-redesign.md](0007-app-redesign.md) (option A), and pairing, pins and
-rotation follow [security.md](0008-security.md).
+[0007-app-redesign.md](0007-app-redesign.md) (option A), and pairing, pins and
+rotation follow [0008-security.md](0008-security.md).
 
 ## Summary
 
@@ -574,7 +576,7 @@ APNs).
 **What the UI shows.** The chip, the Settings row, the Agents empty state
 and the sidebar all render one function, `LinkPresentation(link,
 isCurrent)`, so they cannot disagree. With one computer the copy has no
-names ([app-redesign.md](0007-app-redesign.md), "The one rule for one computer"); with several, "your computer" becomes its name.
+names ([0007-app-redesign.md](0007-app-redesign.md), "The one rule for one computer"); with several, "your computer" becomes its name.
 
 | Link | Chip | Inline copy (where the data would be) | Data on screen |
 |---|---|---|---|

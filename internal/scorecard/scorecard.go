@@ -1,4 +1,4 @@
-// Package scorecard computes dev/archive/iteration-2.md's "Scorecard metrics"
+// Package scorecard computes dev/reference/scorecard.md's "Scorecard metrics"
 // from a recorded event log: latency (time to first word, time to
 // answer, orchestrator turn duration and prompt tokens), the ear-metrics
 // quality of every spoken line (internal/earmetrics), repeat-ask rate,

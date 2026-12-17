@@ -1,6 +1,6 @@
 # Harness iteration 6 (trimmed): facts before explaining on current main, 2026-10-13
 
-The CEO approved merging iteration 6 ([iteration-6-facts-before-explaining-2026-10-13.md](2026-10-13-iteration-6-facts-before-explaining.md)) once it was shown to have no side effects (2026-10-13: "验证没有副作用后就合并第6轮"). On current main, iteration 6's RULES.md change no longer fits the prompt-size test, so it needs a trim. This run checks the trimmed version against main under a pre-registered merge rule.
+The CEO approved merging iteration 6 ([2026-10-13-iteration-6-facts-before-explaining.md](2026-10-13-iteration-6-facts-before-explaining.md)) once it was shown to have no side effects (2026-10-13: "验证没有副作用后就合并第6轮"). On current main, iteration 6's RULES.md change no longer fits the prompt-size test, so it needs a trim. This run checks the trimmed version against main under a pre-registered merge rule.
 
 ## The change (branch `iter/6-trimmed`, not merged)
 

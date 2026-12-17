@@ -1,5 +1,7 @@
 # Updates: the check, `sheepdog update` and the restart after an upgrade
 
+Reference · Current · Not verified since 2026-12-14
+
 Code: `internal/update` (the check, the cache, the installer, the watcher), `cmd/sheepdog/update.go`
 (`sheepdog update`), `cmd/sheepdog/updater.go`
 (wiring, `POST /api/update`, CLI notices, the restart), `cmd/sheepdog/serve.go` (the restart branch of the serve

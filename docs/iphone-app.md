@@ -27,7 +27,7 @@ setup.
 
 ## Screenshots
 
-Captured on an iPhone 18 Pro and an iPad Air 11-inch from the [offline demo](#try-it-without-a-computer-the-demo) and simulated factory projects. Redo them with `ios/scripts/readme-shots.sh` ([how](../dev/guides/development.md#readme-and-docs-images)).
+Captured on an iPhone 18 Pro and an iPad Air 11-inch from the [offline demo](#try-it-without-a-computer-the-demo) and simulated factory projects. Redo them with `ios/scripts/readme-shots.sh` ([how](../dev/guides/readme-media.md)).
 
 <table>
   <tr>

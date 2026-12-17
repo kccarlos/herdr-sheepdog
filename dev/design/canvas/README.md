@@ -24,7 +24,7 @@ is re-exported after every change.
   the PNGs are exported again.
 - Images referenced as `/_blob/…` live in the artifact and are not
   exported.
-- **Part 4b** (slice 14 of [../../engine-v2/plan.md](../../archive/engine-v2/plan.md),
+- **Part 4b** (slice 14 of [../../archive/engine-v2/plan.md](../../archive/engine-v2/plan.md),
   PR 14.0) is the factory page's whole life cycle: eleven `FactoryWeb…`
   boards (`LifeHome`, `NewProject`, `StartChecks`, `Pairing`,
   `ProjectActions`, `Settings`, `ReadBack`, `Models`, `TaskLife`, `Log`,
@@ -71,11 +71,11 @@ is re-exported after every change.
   design review D10-1 the window got a largest-text cell and a finished
   state, and `FactoryWindowStates` has a second, dark PNG
   (`png_dark` in `boards.json`). On 2026-12-10 the task graph
-  ([../task-graph.md](../0017-task-graph.md)) got `FactoryGraph` (the iPhone
+  ([../0017-task-graph.md](../0017-task-graph.md)) got `FactoryGraph` (the iPhone
   window), `FactoryGraphDark`, `FactoryGraphStates` and `FactoryGraphIPad`;
   the graph card of `FactoryIPadBoard` was redrawn, and `FactoryProject` got
   one **Graph** button. The same day Settings
-  ([../factory-ui.md](../0016-factory-ui.md)) was redrawn: `FactorySettings`,
+  ([../0016-factory-ui.md](../0016-factory-ui.md)) was redrawn: `FactorySettings`,
   `FactorySettingsMore`, `FactorySettingsDark` and `FactorySettingsAX`; and a project now opens its
   coordinator's terminal (`FactoryProject`), with everything else on `FactoryBoard`
   and the first minutes in `FactorySetup`, `FactorySetupStates` and
@@ -86,7 +86,7 @@ is re-exported after every change.
   the board sources in headless Chrome with the canvas runtime, not
   exported from the canvas.
 - The `HerdrApp…` boards are Sheepdog inside herdr-app on the Mac
-  ([../herdr-app.md](../0018-herdr-app.md)): `First`, `Day`, `Project`, `GraphDark`,
+  ([../0018-herdr-app.md](../0018-herdr-app.md)): `First`, `Day`, `Project`, `GraphDark`,
   `NewProject`, `Settings`, `Answer`, `Down`, `Question`, `States` and
   `Floating`. They are on the UI page of the canvas since 2026-12-11, in the
   section **herdr app** at the bottom. They are plain HTML at 1280×800; the PNGs

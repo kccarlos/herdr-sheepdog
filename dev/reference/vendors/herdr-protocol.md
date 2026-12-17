@@ -1,5 +1,7 @@
 # herdr socket protocol — notes for `internal/herdr`
 
+Vendor notes · Partly stale: recorded against herdr 0.9.0 (protocol 22); the daemon also runs on herdr-core now · Not verified since 2026-11-25
+
 Recorded 2026-09-17 against **herdr 0.9.0, protocol 22**, running locally on
 macOS. Everything below was either read from the bundled schema
 (`herdr api schema --json`, also at

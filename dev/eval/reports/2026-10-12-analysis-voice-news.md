@@ -1,6 +1,6 @@
 # Voice-layer missed news and untold actions, 2026-10-12
 
-Harness iteration 2, phase A (analysis, no live runs). Question from [vertex-2026-10-11.md](2026-10-11-vertex.md): with the voice layer (tier 2) the user misses 35 % of the news (29/84) against 15 % without it (tier 1, 32/212, same brain and prompts), and 21 % of the actions are never told (6/28) against 7 % (5/72). Where is each item lost: never delivered to the voice, delivered silent, held, cut off, superseded by the user, or said but not counted?
+Harness iteration 2, phase A (analysis, no live runs). Question from [2026-10-11-vertex.md](2026-10-11-vertex.md): with the voice layer (tier 2) the user misses 35 % of the news (29/84) against 15 % without it (tier 1, 32/212, same brain and prompts), and 21 % of the actions are never told (6/28) against 7 % (5/72). Where is each item lost: never delivered to the voice, delivered silent, held, cut off, superseded by the user, or said but not counted?
 
 ## Data and method
 

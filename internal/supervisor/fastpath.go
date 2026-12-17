@@ -22,7 +22,7 @@ import (
 // only became an ordinary orchestrator turn on Gemini.
 var (
 	//
-	// "never mind" is not one (dev/archive/iteration-2.md J6, eval case
+	// "never mind" is not one (dev/reference/scorecard.md J6, eval case
 	// never-mind-is-not-stop): it is ordinary speech that goes to the
 	// orchestrator, which decides whether it withdraws anything. As a stop word
 	// it sent Ctrl-C to a worker that had just been given a task.

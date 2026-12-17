@@ -4,7 +4,7 @@
 // already strip. It is pure (no I/O, no clock) so `internal/scorecard`
 // and tests can call it over any text, live or recorded.
 //
-// dev/archive/iteration-2.md "Scorecard metrics" is the brief: "words, sentences,
+// dev/reference/scorecard.md "Scorecard metrics" is the brief: "words, sentences,
 // dashes/semicolons, technical tokens (PR numbers, ms, versions) and
 // unfamiliar terms per spoken line". This package is the pure-function
 // half of that; `internal/scorecard` is the part that walks the event

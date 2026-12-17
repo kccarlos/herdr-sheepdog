@@ -1,6 +1,6 @@
 # Harness iteration 6b: nothing new, so ask, 2026-10-13
 
-Harness iteration 6b follows iteration 6 ([iteration-6-facts-before-explaining-2026-10-13.md](2026-10-13-iteration-6-facts-before-explaining.md)). Iteration 6 got the orchestrator to look again on a follow-up, but even with a fresh look it restated in 46 % of follow-ups. The CEO's reading (2026-10-13): after the first explanation the screen is spent. On "why", "more" or "an example" the orchestrator re-reads the screen, finds nothing new, cannot tell, and restates. The remaining facts are reachable only by asking the worker or the code, and the orchestrator started `investigate` on 1 of 70 detail turns. The CEO approved two changes, built on iteration 6's RULES.md change.
+Harness iteration 6b follows iteration 6 ([2026-10-13-iteration-6-facts-before-explaining.md](2026-10-13-iteration-6-facts-before-explaining.md)). Iteration 6 got the orchestrator to look again on a follow-up, but even with a fresh look it restated in 46 % of follow-ups. The CEO's reading (2026-10-13): after the first explanation the screen is spent. On "why", "more" or "an example" the orchestrator re-reads the screen, finds nothing new, cannot tell, and restates. The remaining facts are reachable only by asking the worker or the code, and the orchestrator started `investigate` on 1 of 70 detail turns. The CEO approved two changes, built on iteration 6's RULES.md change.
 
 ## The changes (branch `iter/6b-nothing-new`, not merged)
 
