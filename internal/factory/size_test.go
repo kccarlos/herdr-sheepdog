@@ -470,6 +470,7 @@ func TestContinueUnderGitTimeout(t *testing.T) {
 	// at once. The worker must still be told, on a context of its own.
 	l.finishWorkerTurn()
 	old := lockGitTimeout
+	t.Cleanup(func() { lockGitTimeout = old })
 	lockGitTimeout = 0
 	err := l.eng.Report("tok-coord", "recap decide", json.RawMessage(`{"task":"T1","choice":"continue","why":"git is slow"}`))
 	lockGitTimeout = old
