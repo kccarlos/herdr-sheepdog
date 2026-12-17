@@ -626,9 +626,8 @@ does not yet ask to share their screen.
 
 The Mac's screen takes over the phone's screen. A toolbar over it has **Done**,
 a badge that names the input (**Touch** or **Trackpad**), a keyboard button and
-**More**. It hides
-after 4 seconds; tap the thin handle or swipe down to bring it back. With
-VoiceOver on, it stays.
+**More**. It hides after 4 seconds; tap the thin handle or swipe down to bring
+it back. With VoiceOver on, it stays.
 
 Tap the badge to switch between **Touch** and **Trackpad**, to turn **Fill
 screen** on or off, or to show or hide the session details (High Performance,
@@ -663,9 +662,9 @@ In Touch mode taps land where your finger is, as on a touch screen. In Trackpad
 mode the screen is a trackpad: the Mac's own cursor marks the pointer, and a
 white ring shows around it while you move it and while the Mac hides its cursor
 (when you type, for example); it fades out 1.5 seconds after you stop. With the
-keyboard up the pointer stays above the Mac keys. While zoomed in, a two-finger double tap goes
-back to fit, but the first tap has already right-clicked on the Mac; press Esc
-or click to close the menu.
+keyboard up the pointer stays above the Mac keys. While zoomed in, a two-finger
+double tap goes back to fit, but the first tap has already right-clicked on the
+Mac; press Esc or click to close the menu.
 
 On an iPad, a mouse or the trackpad of a Magic Keyboard works as on a Mac, in
 both modes: the Mac's pointer goes where you point, the buttons click and

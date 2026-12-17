@@ -572,6 +572,9 @@ final class ScreenTouchInputTests: XCTestCase {
         XCTAssertEqual(sink.events.count, events, "the Mac moves its own pointer on a display change")
         stroke(input, from: 100, 50, at: 1)   // 25 pt at the new scale of 0.25: 100 pixels
         XCTAssertEqual(sink.pointers.last?.position, PixelPoint(x: 400, y: 600), "the next move goes on from the scaled point")
+        XCTAssertTrue(input.lastMoveWasOurs)
+        input.show(PointerTarget(display: display, pixelSize: PixelSize(width: 1200, height: 600), layoutGeneration: 10))
+        XCTAssertFalse(input.lastMoveWasOurs, "a resize is not our move: no ring")
     }
 
     func testTrackpadPinchZoomsAroundThePointerAndSendsNothing() {

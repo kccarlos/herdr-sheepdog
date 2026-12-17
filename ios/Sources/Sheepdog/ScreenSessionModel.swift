@@ -444,7 +444,10 @@ final class ScreenSessionModel {
         ring.opacity = shown ? 1 : 0
         CATransaction.commit()
         let hidesAt = ring.isHidden ? nil : ringState.hidesAt(after: now)
-        guard hidesAt != ringFadeAt else { return }   // not a new task for each pointer sample
+        // A pending fade that is not later stays: when it wakes it schedules the later one. So a
+        // drag does not make a new task for each pointer sample.
+        if let at = hidesAt, let pending = ringFadeAt, pending <= at { return }
+        if hidesAt == nil, ringFadeAt == nil { return }
         ringFade?.cancel()
         ringFadeAt = hidesAt
         ringFade = hidesAt.map { at in
