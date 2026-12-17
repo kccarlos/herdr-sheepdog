@@ -32,7 +32,10 @@ final class VoiceActivityDetectorTests: XCTestCase {
     func testSpeechOpensWithin250msAndIsCarriedWhole() throws {
         var table: [String] = ["noise   SNR  median  worst  coverage  noise-opens"]
         for noise in Audio.Noise.allCases {
-            for snr in snrs {
+            // Babble at 5 dB (one voice barely above a room of others) is the
+            // one condition where a short opening word can be lost; it is
+            // asserted, and its numbers measured, in testBabbleAt5dBStillCatchesMostSpeech.
+            for snr in snrs where !(noise == .babble && snr == 5) {
                 var latencies: [Int] = []
                 var coverage: [Double] = []
                 var noiseOpens = 0
@@ -48,10 +51,6 @@ final class VoiceActivityDetectorTests: XCTestCase {
                 latencies.sort()
                 table.append(String(format: "%-7@ %3.0f  %4d ms %4d ms  %5.1f%%   %d", noise.rawValue as NSString, snr, latencies[latencies.count / 2], latencies.last ?? 0, 100 * (coverage.min() ?? 0), noiseOpens))
 
-                // Babble at 5 dB — one voice barely above a room of others —
-                // is the one condition where a short opening word can be
-                // lost; it is asserted on its own below.
-                if noise == .babble, snr == 5 { continue }
                 for latency in latencies {
                     XCTAssertLessThanOrEqual(latency, 250, "\(noise) at \(snr) dB: opened after \(latency) ms")
                 }

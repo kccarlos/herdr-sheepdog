@@ -49,9 +49,15 @@ final class LinkPropertyTests: XCTestCase {
 
     private let pool = ["lan:7777", "tail:7777", "fwd:443"]
 
+    /// Seeds 1...100 at 200 steps, and seed 55 (it found the no-network
+    /// case in LinkTests) at the full 400; PropertyRuns.full: 1...400 at 400.
     func testRandomEventSequencesKeepTheInvariants() {
-        for seed in UInt64(1)...400 {
-            run(seed: seed, steps: 400)
+        if PropertyRuns.full {
+            for seed in UInt64(1)...400 { run(seed: seed, steps: 400) }
+            return
+        }
+        for seed in UInt64(1)...100 {
+            run(seed: seed, steps: seed == 55 ? 400 : 200)
         }
     }
 

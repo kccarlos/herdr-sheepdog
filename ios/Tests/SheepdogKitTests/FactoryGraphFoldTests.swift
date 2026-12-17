@@ -162,11 +162,13 @@ final class FactoryGraphFoldTests: XCTestCase {
 
     // MARK: random graphs
 
-    /// 400 random graphs, three filters, a held ref: no cycle, no task lost or doubled, no task that
-    /// needs you hidden, every kept task is a box of its own, no empty column.
+    /// 100 random graphs (400 with PropertyRuns.full; no seed is on record as having found a bug),
+    /// three filters, a held ref: no cycle, no task lost or doubled, no task that needs you hidden,
+    /// every kept task is a box of its own, no empty column.
     func testRandomGraphsKeepEveryRule() throws {
         var drawnBoxes = 0
-        for seed in 0..<400 {
+        let seeds = PropertyRuns.full ? 400 : 100
+        for seed in 0..<seeds {
             let (specs, asks, heldPick) = Fix.random(seed: UInt64(seed))
             let tasks = Fix.tasks(specs)
             let pending = asks.enumerated().map { Fix.ask(on: $1, id: "fask-\($0)") }
@@ -232,7 +234,7 @@ final class FactoryGraphFoldTests: XCTestCase {
                 }
             }
         }
-        XCTAssertGreaterThan(drawnBoxes, 1000)
+        XCTAssertGreaterThan(drawnBoxes, 1000 * seeds / 400, "the graphs are not trivially small")
     }
 
     static func hasCycle(_ g: FactoryGraph) -> Bool {

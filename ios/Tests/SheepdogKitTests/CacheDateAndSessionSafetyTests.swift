@@ -131,7 +131,10 @@ final class CacheDateAndSessionSafetyTests: XCTestCase {
         model.clearConversation()
         XCTAssertNil(cache.load(for: endpoint))
 
-        try await Task.sleep(nanoseconds: 1_150_000_000)
+        // A cancelled save ends at once; one left running would save after 1 s,
+        // and a save is seen by load as soon as it is queued.
+        let save = try XCTUnwrap(model.lastDebouncedSave, "the card started a debounced save")
+        await save.value
         XCTAssertNil(cache.load(for: endpoint), "debounced saveTask resurrected the cleared conversation cache")
     }
 
@@ -154,7 +157,8 @@ final class CacheDateAndSessionSafetyTests: XCTestCase {
         model.receiveCard(ScreenCard(cardID: "card-rm", kind: .card, title: "Summary", markdown: "Done"))
         await model.removeComputer()
 
-        try await Task.sleep(nanoseconds: 1_150_000_000)
+        let save = try XCTUnwrap(model.lastDebouncedSave, "the card started a debounced save")
+        await save.value
         XCTAssertNil(cache.load(for: workEndpoint), "debounced saveTask resurrected a removed computer's cache")
     }
 
@@ -181,7 +185,8 @@ final class CacheDateAndSessionSafetyTests: XCTestCase {
         model.fleet.current?.conversation.history.applyNewest(ConversationPage(items: [makeItem(1), makeItem(2)], nextBefore: nil))
         model.switchComputer(to: "home-id")
 
-        try await Task.sleep(nanoseconds: 1_150_000_000)
+        let save = try XCTUnwrap(model.lastDebouncedSave, "the card started a debounced save")
+        await save.value
         let saved = try XCTUnwrap(cache.load(for: workEndpoint))
         XCTAssertEqual(saved.items.map(\.id), [1, 2], "stale debounced saveTask overwrote the switch-time snapshot")
     }

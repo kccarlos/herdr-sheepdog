@@ -617,17 +617,27 @@ final class ReviewFindingsAuditTests: XCTestCase {
             probeDone.signal()
         }
 
-        let finishedWhileStalled = probeDone.wait(timeout: .now() + 0.15) == .success
+        // The probe only touches memory, so it is done long before this
+        // bound; a pass does not wait for it.
+        let finishedWhileStalled = probeDone.wait(timeout: .now() + 2.0) == .success
         released = true
         releaseIO.signal()
-        _ = probeDone.wait(timeout: .now() + 1.0)
+        if !finishedWhileStalled {
+            // Blocked behind the stall: let it finish before its results are read.
+            XCTAssertEqual(probeDone.wait(timeout: .now() + 2.0), .success, "the probe finished once disk I/O resumed")
+        }
 
         XCTAssertTrue(finishedWhileStalled, "ConversationCache.load and clear must not block behind queued disk I/O")
         XCTAssertEqual(loadedBeforeClear?.lastEventID, 99)
         XCTAssertNil(loadedAfterClear, "clear(for:) must immediately hide an enqueued snapshot")
 
-        // Give ioQueue a moment to drain and ensure the superseded enqueueSave did NOT recreate the cleared file.
-        try await Task.sleep(nanoseconds: 50_000_000)
+        // The I/O queue is serial and shared: a save queued now runs after
+        // the fast cache's save and clear, so once it reports, those ran.
+        let drained = DispatchSemaphore(value: 0)
+        blockingCache.enqueueSave(snap, for: epBlock) { _ in drained.signal() }
+        XCTAssertEqual(drained.wait(timeout: .now() + 2.0), .success, "the I/O queue drained")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fastCache.fileURL(for: epFast).path),
+                       "Draining enqueueSave after clear(for:) must not resurrect cleared file")
         XCTAssertNil(fastCache.load(for: epFast), "Draining enqueueSave after clear(for:) must not resurrect cleared file")
     }
 

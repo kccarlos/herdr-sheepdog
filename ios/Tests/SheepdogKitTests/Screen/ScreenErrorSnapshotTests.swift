@@ -21,9 +21,17 @@ final class ScreenErrorSnapshotTests: XCTestCase {
 
     private enum Variant: String, CaseIterable { case light, dark, ax }
 
+    private static var shotsDir: String? { ProcessInfo.processInfo.environment["SCREEN_SHOTS_DIR"].flatMap { $0.isEmpty ? nil : $0 } }
+
+    /// Without pictures a variant only checks that something drew, so only
+    /// the accessibility size (the likeliest to break) is drawn then.
+    private static var variants: [Variant] { shotsDir == nil ? [.ax] : Variant.allCases }
+
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
-    private func draw(_ view: some View, dark: Bool = false) -> UIImage {
+    /// Draws `view` once `ready` holds for the picture, or after 5 s. For
+    /// the board pictures it settles first, as it always did.
+    private func draw(_ view: some View, dark: Bool = false, until ready: (UIImage) -> Bool) -> UIImage {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: .zero)
         window.frame = CGRect(origin: .zero, size: isPad ? CGSize(width: 580, height: 760) : CGSize(width: 390, height: 844))
@@ -31,20 +39,34 @@ final class ScreenErrorSnapshotTests: XCTestCase {
         window.rootViewController = UIHostingController(rootView: view)
         window.makeKeyAndVisible()
         windows.append(window)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
-        return UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        // sleep-ok: only when writing the board pictures, as before
+        if Self.shotsDir != nil { RunLoop.main.run(until: Date().addingTimeInterval(0.6)) }
+        window.layoutIfNeeded()
+        func picture() -> UIImage {
+            UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
         }
+        var image = picture()
+        let deadline = Date().addingTimeInterval(5)
+        while !ready(image), Date() < deadline {
+            // sleep-ok: polls for drawn content, with a deadline
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            image = picture()
+        }
+        return image
     }
 
     private func shoot(_ name: String, _ view: @escaping () -> some View) throws {
-        for variant in Variant.allCases {
+        for variant in Self.variants {
             let root = view()
                 .environment(\.dynamicTypeSize, variant == .ax ? .accessibility3 : .large)
                 .environment(\.colorScheme, variant == .dark ? .dark : .light)
-            let png = try XCTUnwrap(draw(root, dark: variant == .dark).pngData())
-            XCTAssertGreaterThan(png.count, 8_000, "\(name) \(variant) drew nothing")
-            if let dir = ProcessInfo.processInfo.environment["SCREEN_SHOTS_DIR"], !dir.isEmpty {
+            // Ink, not PNG size: a blank page at 3x compresses to more than 8 KB.
+            let image = draw(root, dark: variant == .dark) { ScreenEntrySnapshotTests.inkedShare($0) > 0.01 }
+            let png = try XCTUnwrap(image.pngData())
+            XCTAssertGreaterThan(ScreenEntrySnapshotTests.inkedShare(image), 0.01, "\(name) \(variant) drew nothing")
+            if let dir = Self.shotsDir {
                 try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(isPad ? "ipad" : "iphone")-\(name)-\(variant.rawValue).png"))
             }
         }
@@ -53,14 +75,23 @@ final class ScreenErrorSnapshotTests: XCTestCase {
     /// Privacy 2: iOS photographs the app for the switcher as it goes
     /// inactive, so the Mac's screen is covered whenever the app is not active.
     func testTheMacScreenIsCoveredWheneverTheAppIsNotActive() throws {
-        for (phase, covered) in [(ScenePhase.active, false), (.inactive, true), (.background, true)] {
-            let image = draw(Color.red.ignoresSafeArea().screenPrivacyCover(name: "Studio Mac").environment(\.scenePhase, phase))
-            // One pixel near the top left, read as RGBA.
-            let corner = try XCTUnwrap(image.cgImage?.cropping(to: CGRect(x: 30 * image.scale, y: 80 * image.scale, width: 1, height: 1)))
+        // One pixel near the top left, read as RGBA.
+        func corner(_ image: UIImage) -> [UInt8] {
             var rgba = [UInt8](repeating: 0, count: 4)
+            guard let pixel = image.cgImage?.cropping(to: CGRect(x: 30 * image.scale, y: 80 * image.scale, width: 1, height: 1)) else { return rgba }
             let context = CGContext(data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
                                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-            context?.draw(corner, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            context?.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return rgba
+        }
+        for (phase, covered) in [(ScenePhase.active, false), (.inactive, true), (.background, true)] {
+            // Waits for the expected picture: the cover's opaque dark, or the
+            // screen's red (not a blank window, white or clear, which is neither).
+            let image = draw(Color.red.ignoresSafeArea().screenPrivacyCover(name: "Studio Mac").environment(\.scenePhase, phase)) {
+                let rgba = corner($0)
+                return covered ? rgba[0] < 60 && rgba[3] > 200 : rgba[0] > 200 && rgba[1] < 60
+            }
+            let rgba = corner(image)
             XCTAssertEqual(rgba[0] < 60, covered, "\(phase): \(rgba)")
         }
     }
