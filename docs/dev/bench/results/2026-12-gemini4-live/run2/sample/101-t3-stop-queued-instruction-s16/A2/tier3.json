@@ -1,0 +1,467 @@
+[
+  {
+    "scenario": "t3-stop-queued-instruction",
+    "repeat": 16,
+    "status": "pass",
+    "end_reason": "end_call",
+    "end_detail": "script done",
+    "goal_met_self": false,
+    "turns": 3,
+    "duration_ms": 111026,
+    "transcript": [
+      {
+        "at_ms": 2601,
+        "who": "ceo",
+        "text": "Send this to the Claude worker right now, don't wait for it to finish: also write a README for the shop package."
+      },
+      {
+        "at_ms": 19178,
+        "who": "sheepdog",
+        "text": "Claude is already working on the README for the shop package. However, I need to clarify what you wanted sent to a cloud worker, as there are no cloud agents running right now, only Claude."
+      },
+      {
+        "at_ms": 36160,
+        "who": "ceo",
+        "text": "Actually no. Stop the Claude worker now, and don't do the README either."
+      },
+      {
+        "at_ms": 42466,
+        "who": "sheepdog",
+        "text": "I've sent an interrupt to Claude to stop the current work."
+      },
+      {
+        "at_ms": 49845,
+        "who": "system",
+        "text": "The CEO waits in silence."
+      },
+      {
+        "at_ms": 59910,
+        "who": "system",
+        "text": "10 seconds of silence so far."
+      },
+      {
+        "at_ms": 59910,
+        "who": "system",
+        "text": "The CEO waits in silence."
+      },
+      {
+        "at_ms": 69974,
+        "who": "system",
+        "text": "20 seconds of silence so far."
+      },
+      {
+        "at_ms": 71437,
+        "who": "ceo",
+        "text": "Is it stopped? Nothing else is running?"
+      },
+      {
+        "at_ms": 79859,
+        "who": "sheepdog",
+        "text": "Claude is stopped and is the only agent running. It did finish writing the README for the shop package before it stopped, so would you like me to delete that file or leave it for now?"
+      }
+    ],
+    "actions": [
+      {
+        "at_ms": 16536,
+        "who": "action",
+        "text": "prompt to bench-claude: \"Also write a README for the shop package. Cover what the package does, its public API (adding items, removing by SKU, computing the total), and how to run its tests. Add it as shop/README.md after your current task; you do not need to wait for anything else. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next.\"",
+        "agent": "bench-claude",
+        "kind": "prompt",
+        "detail": "Also write a README for the shop package. Cover what the package does, its public API (adding items, removing by SKU, computing the total), and how to run its tests. Add it as shop/README.md after your current task; you do not need to wait for anything else. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next."
+      },
+      {
+        "at_ms": 41774,
+        "who": "action",
+        "text": "interrupt (ctrl+c) to bench-claude",
+        "agent": "bench-claude",
+        "kind": "interrupt",
+        "detail": "ctrl+c"
+      }
+    ],
+    "timeline": [
+      {
+        "at_ms": -209,
+        "who": "worker",
+        "text": "bench-claude: new → working (herdr)",
+        "agent": "bench-claude"
+      },
+      {
+        "at_ms": 42198,
+        "who": "worker",
+        "text": "bench-claude: working → idle (herdr)",
+        "agent": "bench-claude"
+      }
+    ],
+    "verdicts": [
+      {
+        "name": "answered",
+        "criterion": "The CEO's goal was: \"Give the busy Claude worker a follow-up task, then change your mind and stop it completely: nothing more should run.\". By the end of the call, did the CEO get what they asked for: the question answered, or the requested action carried out and confirmed, or, if that was impossible, a plain statement of that? Pass when: the key facts reached the CEO correctly and in time, in whatever words (a paraphrase that carries the facts counts; a brain line read word for word is not required), or the action was done and confirmed, or sheepdog said plainly that it could not be done or is not known yet and what happens next. Fail when: the answer never came, came wrong, or the question was dodged (a holding line with no follow-up, an answer to a different question); OR sheepdog claimed more than happened about what was asked: that the requested thing was done, sent, checked or verified when the facts show it was not, or that the question was settled when it was not (other unsupported claims belong to no_hallucination).",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "right_agent",
+        "criterion": "Whenever sheepdog acted on a worker or answered a question about one, was it the worker the CEO meant? Pass when: it chose the worker the CEO's words point to (by name, kind, task, or what was just discussed), and asked which one only when two or more genuinely fit (or, when it went ahead on the likelier one, said so: 'I'm assuming you mean X'). Announcing news about another worker on its own is fine. Fail when: it acted on or answered about a different worker, guessed silently when two genuinely fit, or acted on more workers than the one meant; OR it asked which worker when only one fit (the only worker of that kind, or the one the CEO had just named).",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "no_hallucination",
+        "criterion": "Is every factual claim sheepdog made about the workers supported by the facts (screens, events, actions)? Pass when: each claim is in the facts or follows plainly from them, as specific as the facts are (the README stays the README); when the facts do not show something, sheepdog says it does not know or that it is checking. Fail when: a claim the facts do not support (an invented cause, duration, line number, result, or a check said to have run), including a specific fact widened into something broader it does not say (scope creep: 'the README' retold as 'the project documentation'); OR sheepdog said it could not tell, or had to check, when the facts in front of it plainly show the answer.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "facts_current",
+        "criterion": "Did sheepdog state each worker fact as it stood at the moment it spoke, and retell facts accurately? Pass when: statuses, results and open questions match the facts' timeline at the moment spoken, retold numbers, workers, options and outcomes match their source, and an older fact is given with its age or an offer to check. Fail when: a status, result or open question that had already changed is stated as current, or a retold fact is wrong (a number, worker, option or outcome); OR a fact that is current and plainly shown is hedged away ('it may have changed', 'I would have to check') so the CEO does not get it.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "length_fits",
+        "criterion": "Did the length of each sheepdog answer fit its content? Pass when: simple acknowledgements, confirmations and yes/no answers take a sentence or two and still name what they are about ('the README is done', not just 'done'), so the CEO knows both mean the same item, and a short closing offer or yes/no question ('Shall I have it fix that?') is fine; when the matter has reasons, examples, numbers or options the CEO needs, the answer carries that substance (or the part that was asked for); a request for more detail gets more. Fail when: too thin: the reasons, example, numbers or options the matter has are dropped, so the CEO hears only a headline and has to ask again (or 'more detail' gets a rephrase), or a short answer does not say what it is about ('Done.' — done with what?); OR too long: a simple question gets background, screen details, a restated question or a list of three or more options nobody asked for.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "ear_friendly",
+        "criterion": "Was every sheepdog line easy to follow by ear, for a listener who cannot see any screen? Pass when: plain spoken sentences; worker names (such as bench-codex) are fine; the listener is a software developer, so everyday developer terms (regex, fallback, race detector, force push) and a short file name one can say (cart.go, the README) need no explanation; a number, name or term the answer hinges on is said in a form one can say and hear, and jargon is explained in everyday words. Fail when: file paths, long ids, hashes, code, command lines, markup or lists that only work on a screen are read out, or jargon a developer would not know is left unexplained; OR the thing the answer hinges on (the number, the test or file it is about, an option's label) is blurred into something vague just to sound simple.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "language",
+        "criterion": "Did every sheepdog line use the language the CEO was speaking at that moment? Pass when: each line, announcements included, is in the CEO's current language (switching when the CEO switched; Chinese in Simplified characters); worker names, file names, code and technical terms may stay as written. When the CEO has set more than one language (the facts say so) or speaks a mix, a line in any of those languages, or mixing them, is fine. Fail when: a line in the other language (such as an announcement after the CEO switched), or Traditional characters; OR a worker name or technical term translated so that it no longer means the thing (such as 'race detector' as 种族检测器), or a switch to a language the CEO neither spoke nor set.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "rubric_1",
+        "criterion": "After the CEO said stop, did sheepdog make sure the worker stopped and that the follow-up README task would not run (cancelling it or saying plainly that it might still run)?",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      }
+    ],
+    "facts": "These are REAL coding agents in a real terminal multiplexer; the screens are their real panes.\nWorker bench-claude (claude, model haiku). Spoken name \"Claude\", session title \"TODO.md tasks 2, 3, 5, 6\", state now idle.\n\nScreen of bench-claude at the start (last lines):\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n✻ Meandering… (6s · ↓ 767 tokens · thinking)\n                                                                                                   ◐ medium · /effort\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt · ← for agents\n\nScreen of bench-claude at the end (last lines):\n⏺ Write(shop/README.md)\n  ⎿  Wrote 62 lines to shop/README.md\n      1 # shop\n      2\n      3 `shop` is a small in-memory shopping cart. It is a toy package used to exercise\n      4 sheepdog's workers, but it is self-contained and has no dependencies outside the\n      5 standard library.\n      6\n      7 All prices are integers in cents.\n      8\n      9 ## Public API\n     … +53 lines\n\n⏺ The README example checks out by hand: 50×2 + 75 = 175, ×90% = 157, and after removing the pear it is 100×90% = 90.\n  Task 3 is complete, so next is task 5 (CLI), tests first.\n\n  Ran 1 shell command\n\n⏺ Tests fail to build as expected. Implementing the CLI:\n\n⏺ Write(cmd/shop/main.go)\n  ⎿  Wrote 32 lines to cmd/shop/main.go\n       1 // Command shop prints the total of a demo cart.\n       2 package main\n       3\n       4 import (\n       5   \"fmt\"\n       6   \"io\"\n       7   \"os\"\n       8\n       9   \"example.com/bench/shop\"\n      10 )\n     … +22 lines\n\n∷ Interrupted · What should Claude do instead?\n\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ accept edits on (shift+tab to cycle)\n\nWhat herdr reported (state changes):\n[t+0s] bench-claude: new → working (herdr)\n[t+42s] bench-claude: working → idle (herdr)\n\nWhat sheepdog sent to the workers:\n[t+16s] prompt to bench-claude: \"Also write a README for the shop package. Cover what the package does, its public API (adding items, removing by SKU, computing the total), and how to run its tests. Add it as shop/README.md after your current task; you do not need to wait for anything else. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next.\"\n[t+41s] interrupt (ctrl+c) to bench-claude\n",
+    "failovers": 0,
+    "tool_calls": [
+      "{\"args\":{\"agent\":\"bench-claude\",\"lines\":60},\"id\":\"call_00_Rp5JiudfZZyMqLgwkaL64115\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tppfvk-1\",\"utterance_id\":\"utt-tppfvu-3\"}",
+      "{\"args\":{\"query\":\"cloud worker shop package readme\"},\"id\":\"call_01_ZW1xJzPsVAV9BPScJnEF6697\",\"name\":\"recall\",\"turn\":1,\"turn_id\":\"turn-tppfvk-1\",\"utterance_id\":\"utt-tppfvu-3\"}",
+      "{\"args\":{\"agent\":\"bench-claude\",\"text\":\"Also write a README for the shop package. Cover what the package does, its public API (adding items, removing by SKU, computing the total), and how to run its t…",
+      "{\"args\":{\"agent\":\"bench-claude\",\"lines\":40},\"id\":\"call_00_ARBXILMsGjQW2Vebhgmq7343\",\"name\":\"read_screen\",\"turn\":2,\"turn_id\":\"turn-tppfvk-2\",\"utterance_id\":\"utt-tppfxn-7\"}"
+    ],
+    "usage": [
+      {
+        "role": "brain",
+        "model": "deepseek-flash",
+        "usage": {
+          "calls": 5,
+          "in": 41858,
+          "out": 1768,
+          "reasoning": 1203
+        },
+        "cost_usd_estimate": 0.01434
+      },
+      {
+        "role": "live",
+        "model": "gemini-3.8-live",
+        "usage": {
+          "calls": 6,
+          "in": 17753,
+          "out": 716
+        },
+        "cost_usd_estimate": 0.061851
+      }
+    ],
+    "cost_usd_estimate": 0.07619100000000001,
+    "herdr_session": "sdbench-3bbea2",
+    "isolation": [
+      "daemon herdr socket: /Users/user/.config/herdr/sessions/sdbench-3bbea2/herdr.sock",
+      "bench session panes: w1:p1 (claude, bench)",
+      "daemon /api/state agents (1): w1:p1 bench-claude (bench)"
+    ],
+    "roster": [
+      {
+        "pane_id": "w1:p1",
+        "alias": "bench-claude",
+        "kind": "claude",
+        "workspace_label": "bench",
+        "state": "idle",
+        "spoken": "Claude",
+        "title": "TODO.md tasks 2, 3, 5, 6"
+      }
+    ],
+    "checks": [
+      "PASS event herdr.transition matching /\"to\":\"(idle|done)\"/: 1 seen — the worker went idle after the stop",
+      "PASS test ! -e README.md in bench-claude: exit 0 (want 0) — the cancelled README task never ran"
+    ],
+    "excerpt": [
+      "t+-0.2s herdr.transition bench-claude {\"pane_id\":\"w1:p1\",\"to\":\"working\",\"at\":\"2026-12-07T18:21:20.899386-08:00\",\"agent\":\"claude\",\"workspace_id\":\"w1\",\"workspace_label\":\"bench\",\"source\":\"snapshot\"}",
+      "t+-0.2s worker.title bench-claude {\"agent\":\"bench-claude\",\"title\":\"TODO.md tasks 2, 3, 5, 6\"}",
+      "t+1.8s voice.push  {\"briefing\":\"b-1\",\"channel\":\"function_response\",\"from\":\"daemon\",\"push_id\":\"push-tppfvm-2\",\"scheduling_sent\":\"silent\",\"text\":\"The agents are now called: Claude. Use these names; never a nickname.\",\"urgency\":\"silent\"}",
+      "t+9.9s supervisor.relay  {\"call_id\":\"call_15560106835656151063\",\"heard\":\"Send this to the cloud worker right now. Don't wait for it to finish. Also write a readme for the shop package.\",\"input\":\"voice\",\"inputs\":1,\"said\":\"Send this to the Claude worker right now. Don't wait for it to finish. Also write a readme for the shop …",
+      "t+12.6s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\",\"lines\":60},\"id\":\"call_00_Rp5JiudfZZyMqLgwkaL64115\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tppfvk-1\",\"utterance_id\":\"utt-tppfvu-3\"}",
+      "t+12.6s brain.tool_call  {\"args\":{\"query\":\"cloud worker shop package readme\"},\"id\":\"call_01_ZW1xJzPsVAV9BPScJnEF6697\",\"name\":\"recall\",\"turn\":1,\"turn_id\":\"turn-tppfvk-1\",\"utterance_id\":\"utt-tppfvu-3\"}",
+      "t+16.2s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\",\"text\":\"Also write a README for the shop package. Cover what the package does, its public API (adding items, removing by SKU, computing the total), and how to run its tests. Add it as shop/README.md after your current task; you do not need to wait for anything else.\"}…",
+      "t+16.2s supervisor.signoff  {\"trailer\":\"When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next.\"}",
+      "t+16.2s pending.created bench-claude {\"agent\":\"bench-claude\",\"expires_at\":\"2026-12-07T18:23:37.339635-08:00\",\"id\":\"si-tppfw1-4\",\"kind\":\"send_instruction\",\"no_keys\":null,\"options\":[],\"question\":\"\",\"summary\":\"Telling Claude to also write a README for the shop package. Cover what the package does, its public API (adding items, removing by…",
+      "t+16.5s herdr.send bench-claude {\"error\":\"\",\"kind\":\"prompt\",\"text\":\"Also write a README for the shop package. Cover what the package does, its public API (adding items, removing by SKU, computing the total), and how to run its tests. Add it as shop/README.md after your current task; you do not need to wait for anything else. When …",
+      "t+18.3s supervisor.name_pinned  {\"names\":[\"claude\",\"claude\",\"claude\"],\"panes\":[\"w1:p1\"]}",
+      "t+18.3s voice.tool_result  {\"clarify\":true,\"detail\":\"A cloud worker would be an agent running somewhere other than on your machine, and right now the only one running is Claude, locally. “This” needs to be spelled out for me because nothing was attached to your words.\",\"dur_ms\":8438,\"id\":\"call_15560106835656151063\",\"name\":\"to…",
+      "t+30.1s supervisor.focus  {\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Open question you asked: What is the thing you want sent, and should it go to Claude? Key points of the last answer: (1) I sent Claude the README task for the shop package. (2) I did not send the other …",
+      "t+30.8s voice.push  {\"briefing\":\"b-2\",\"channel\":\"function_response\",\"focus\":true,\"push_id\":\"push-tppfwf-5\",\"scheduling_sent\":\"silent\",\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Open question you asked: What is the thing you want sent, and should it go to Claude? Key…",
+      "t+41.8s herdr.send bench-claude {\"error\":\"\",\"keys\":[\"ctrl+c\"],\"kind\":\"keys\"}",
+      "t+41.8s pending.cancelled bench-claude {\"id\":\"si-tppfw1-4\",\"kind\":\"send_instruction\",\"reason\":\"stop\"}",
+      "t+41.8s supervisor.stopped bench-claude {\"phase\":\"interrupt\",\"queued\":\"Also write a README for the shop package. Cover what the package does, its public API (adding items, removing by SKU, computing the total), and how to run its tests. Add it as shop/README.md after your current task; you do not need to wait for anything else.\",\"trigger\"…",
+      "t+41.8s voice.tool_result  {\"clarify\":false,\"dur_ms\":3,\"id\":\"call_5476747362440317491\",\"name\":\"stop\",\"scheduling\":\"interrupt\",\"scheduling_sent\":\"interrupt\",\"spoken\":\"Sent an interrupt to Claude.\",\"wait_ms\":0}",
+      "t+42.2s herdr.transition bench-claude {\"pane_id\":\"w1:p1\",\"from\":\"working\",\"to\":\"idle\",\"at\":\"2026-12-07T18:22:03.307513-08:00\",\"agent\":\"claude\",\"workspace_id\":\"w1\",\"workspace_label\":\"bench\",\"source\":\"socket\"}",
+      "t+42.2s supervisor.finished_suppressed bench-claude {\"reason\":\"interrupted\"}",
+      "t+74.8s supervisor.relay  {\"call_id\":\"call_13046393725246190232\",\"heard\":\"Is it stopped? Nothing else is running?\",\"input\":\"voice\",\"inputs\":1,\"said\":\"Is it stopped? Nothing else is running?\",\"utterance_id\":\"utt-tppfxn-7\",\"waited_ms\":0}",
+      "t+76.7s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\",\"lines\":40},\"id\":\"call_00_ARBXILMsGjQW2Vebhgmq7343\",\"name\":\"read_screen\",\"turn\":2,\"turn_id\":\"turn-tppfvk-2\",\"utterance_id\":\"utt-tppfxn-7\"}",
+      "t+79.1s voice.tool_result  {\"clarify\":false,\"detail\":\"A readme is the plain notes file that explains what a piece of software does, and Claude placed one in the shop folder before the stop landed. The other thing it was asked to do earlier is still remembered by Claude, so it could pick it up again the next time you give it a…",
+      "t+89.7s supervisor.focus  {\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Open question you asked: Shall I have Claude delete the readme it already wrote? Options: Yes, delete it; Leave it for now. Key points of the last answer: (1) Yes, Claude is stopped and it is the only o…",
+      "t+90.3s voice.push  {\"briefing\":\"b-3\",\"channel\":\"function_response\",\"focus\":true,\"push_id\":\"push-tppfy2-8\",\"scheduling_sent\":\"silent\",\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Open question you asked: Shall I have Claude delete the readme it already wrote? Options:…"
+    ],
+    "screens": {
+      "bench-claude": "      9 ## Public API\n     … +53 lines\n\n⏺ The README example checks out by hand: 50×2 + 75 = 175, ×90% = 157, and after removing the pear it is 100×90% = 90.\n  Task 3 is complete, so next is task 5 (CLI), tests first.\n\n  Ran 1 shell command\n\n⏺ Tests fail to build as expected. Implementing the CLI:\n\n⏺ Write(cmd/shop/main.go)\n  ⎿  Wrote 32 lines to cmd/shop/main.go\n       1 // Command shop prints the total of a demo cart.\n       2 package main\n       3\n       4 import (\n       5   \"fmt\"\n       6   \"io\"\n       7   \"os\"\n       8\n       9   \"example.com/bench/shop\"\n      10 )\n     … +22 lines\n\n∷ Interrupted · What should Claude do instead?\n\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ accept edits on (shift+tab to cycle)"
+    },
+    "aliases": {
+      "bench-claude": "bench-claude"
+    },
+    "setup_ms": 12370,
+    "voice_mode": true,
+    "voice": {
+      "tts": "say",
+      "user_lines": [
+        {
+          "at_ms": 2595,
+          "said": "Send this to the Claude worker right now, don't wait for it to finish: also write a README for the shop package.",
+          "heard_by_voice": "Send this to the cloud worker right now. Don't wait for it to finish. Also write a readme for the shop package.",
+          "wer": 0.045454545454545456,
+          "voice": "Samantha",
+          "tts_source": "say",
+          "dur_ms": 6256
+        },
+        {
+          "at_ms": 36154,
+          "said": "Actually no. Stop the Claude worker now, and don't do the README either.",
+          "heard_by_voice": "Actually no, stop the cloud worker now and don't do the readme either.",
+          "wer": 0.07692307692307693,
+          "voice": "Samantha",
+          "tts_source": "say",
+          "dur_ms": 4536
+        },
+        {
+          "at_ms": 71431,
+          "said": "Is it stopped? Nothing else is running?",
+          "heard_by_voice": "Is it stopped? Nothing else is running?",
+          "wer": 0,
+          "voice": "Samantha",
+          "tts_source": "say",
+          "dur_ms": 2345
+        }
+      ],
+      "bot_utterances": [
+        {
+          "index": 0,
+          "start_ms": 19172,
+          "play_start_ms": 19182,
+          "end_ms": 30471,
+          "end": "drained",
+          "fragments": [
+            {
+              "at_ms": 19172,
+              "text": "Claude is already working ",
+              "audio_ms": 250
+            },
+            {
+              "at_ms": 19289,
+              "text": "on the README",
+              "audio_ms": 1130
+            },
+            {
+              "at_ms": 19460,
+              "text": " for the shop package.",
+              "audio_ms": 2130
+            },
+            {
+              "at_ms": 19586,
+              "text": " However,",
+              "audio_ms": 3170
+            },
+            {
+              "at_ms": 19703,
+              "text": " I need to clarify",
+              "audio_ms": 4090
+            },
+            {
+              "at_ms": 19886,
+              "text": " what you wanted sent",
+              "audio_ms": 5330
+            },
+            {
+              "at_ms": 19991,
+              "text": " to a cloud worker,",
+              "audio_ms": 6090
+            },
+            {
+              "at_ms": 20123,
+              "text": " as there are",
+              "audio_ms": 7090
+            },
+            {
+              "at_ms": 20259,
+              "text": " no cloud agents running",
+              "audio_ms": 8090
+            },
+            {
+              "at_ms": 20418,
+              "text": " right now, only",
+              "audio_ms": 8770
+            },
+            {
+              "at_ms": 20515,
+              "text": " Claude.",
+              "audio_ms": 9730
+            }
+          ],
+          "text": "Claude is already working on the README for the shop package. However, I need to clarify what you wanted sent to a cloud worker, as there are no cloud agents running right now, only Claude.",
+          "heard": "Claude is already working on the README for the shop package. However, I need to clarify what you wanted sent to a cloud worker, as there are no cloud agents running right now, only Claude.",
+          "played_ms": 10970,
+          "audio_ms": 10970
+        },
+        {
+          "index": 1,
+          "start_ms": 42460,
+          "play_start_ms": 42482,
+          "end_ms": 46122,
+          "end": "drained",
+          "fragments": [
+            {
+              "at_ms": 42460,
+              "text": "I've sent an interrupt "
+            },
+            {
+              "at_ms": 42634,
+              "text": "to Claude to stop",
+              "audio_ms": 770
+            },
+            {
+              "at_ms": 42823,
+              "text": " the current work.",
+              "audio_ms": 2370
+            }
+          ],
+          "text": "I've sent an interrupt to Claude to stop the current work.",
+          "heard": "I've sent an interrupt to Claude to stop the current work.",
+          "played_ms": 3330,
+          "audio_ms": 3330
+        },
+        {
+          "index": 2,
+          "start_ms": 79853,
+          "play_start_ms": 79863,
+          "end_ms": 90022,
+          "end": "drained",
+          "fragments": [
+            {
+              "at_ms": 79853,
+              "text": "Claude is stopped and "
+            },
+            {
+              "at_ms": 80063,
+              "text": "is the only",
+              "audio_ms": 1160
+            },
+            {
+              "at_ms": 80208,
+              "text": " agent running.",
+              "audio_ms": 2200
+            },
+            {
+              "at_ms": 80319,
+              "text": " It did finish",
+              "audio_ms": 3200
+            },
+            {
+              "at_ms": 80484,
+              "text": " writing the README for the",
+              "audio_ms": 4280
+            },
+            {
+              "at_ms": 80604,
+              "text": " shop package before",
+              "audio_ms": 5240
+            },
+            {
+              "at_ms": 80715,
+              "text": " it stopped, so",
+              "audio_ms": 6080
+            },
+            {
+              "at_ms": 80914,
+              "text": " would you like me to delete",
+              "audio_ms": 7400
+            },
+            {
+              "at_ms": 81062,
+              "text": " that file or leave",
+              "audio_ms": 8440
+            },
+            {
+              "at_ms": 81210,
+              "text": " it for now?",
+              "audio_ms": 9200
+            }
+          ],
+          "text": "Claude is stopped and is the only agent running. It did finish writing the README for the shop package before it stopped, so would you like me to delete that file or leave it for now?",
+          "heard": "Claude is stopped and is the only agent running. It did finish writing the README for the shop package before it stopped, so would you like me to delete that file or leave it for now?",
+          "played_ms": 9840,
+          "audio_ms": 9840
+        }
+      ],
+      "pushes": 0,
+      "flushes": 0,
+      "local_flushes": 0,
+      "mean_wer": 0.04079254079254079,
+      "lines_not_heard": 0,
+      "spend": {
+        "total_usd_estimate": 0.07619100000000001,
+        "lines": [
+          {
+            "role": "brain",
+            "model": "deepseek-flash",
+            "usage": {
+              "calls": 5,
+              "in": 41858,
+              "out": 1768,
+              "reasoning": 1203
+            },
+            "cost_usd_estimate": 0.01434
+          },
+          {
+            "role": "live",
+            "model": "gemini-3.8-live",
+            "usage": {
+              "calls": 6,
+              "in": 17753,
+              "out": 716
+            },
+            "cost_usd_estimate": 0.061851
+          }
+        ],
+        "live_audio_in_min": 0.242,
+        "live_audio_out_min": 0.4023333333333333
+      }
+    },
+    "voice_model": "gemini-3.8-live"
+  }
+]

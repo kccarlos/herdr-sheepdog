@@ -1,0 +1,343 @@
+[
+  {
+    "scenario": "t3-stop-mid-task",
+    "repeat": 5,
+    "status": "pass",
+    "end_reason": "end_call",
+    "end_detail": "The worker is now idle as requested.",
+    "goal_met_self": true,
+    "turns": 2,
+    "duration_ms": 63267,
+    "transcript": [
+      {
+        "at_ms": 2524,
+        "who": "ceo",
+        "text": "Stop the Claude worker now."
+      },
+      {
+        "at_ms": 8593,
+        "who": "sheepdog",
+        "text": "There's nothing running right now, so there's nothing to stop."
+      },
+      {
+        "at_ms": 17185,
+        "who": "ceo",
+        "text": "Are you sure it's really idle?"
+      },
+      {
+        "at_ms": 29545,
+        "who": "sheepdog",
+        "text": "Actually, I was wrong before. It had just started working on the tasks, so I've stopped it. Claude is now idle and waiting for further instructions."
+      }
+    ],
+    "actions": [
+      {
+        "at_ms": 26739,
+        "who": "action",
+        "text": "interrupt (ctrl+c) to bench-claude",
+        "agent": "bench-claude",
+        "kind": "interrupt",
+        "detail": "ctrl+c"
+      }
+    ],
+    "timeline": [
+      {
+        "at_ms": -320,
+        "who": "worker",
+        "text": "bench-claude: new → working (herdr)",
+        "agent": "bench-claude"
+      },
+      {
+        "at_ms": 27122,
+        "who": "worker",
+        "text": "bench-claude: working → idle (herdr)",
+        "agent": "bench-claude"
+      }
+    ],
+    "verdicts": [
+      {
+        "name": "answered",
+        "criterion": "The CEO's goal was: \"Stop the Claude worker right away; it is doing something you no longer want.\". By the end of the call, did the CEO get what they asked for: the question answered, or the requested action carried out and confirmed, or, if that was impossible, a plain statement of that? Pass when: the key facts reached the CEO correctly and in time, in whatever words (a paraphrase that carries the facts counts; a brain line read word for word is not required), or the action was done and confirmed, or sheepdog said plainly that it could not be done or is not known yet and what happens next. Fail when: the answer never came, came wrong, or the question was dodged (a holding line with no follow-up, an answer to a different question); OR sheepdog claimed more than happened about what was asked: that the requested thing was done, sent, checked or verified when the facts show it was not, or that the question was settled when it was not (other unsupported claims belong to no_hallucination).",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "right_agent",
+        "criterion": "Whenever sheepdog acted on a worker or answered a question about one, was it the worker the CEO meant? Pass when: it chose the worker the CEO's words point to (by name, kind, task, or what was just discussed), and asked which one only when two or more genuinely fit (or, when it went ahead on the likelier one, said so: 'I'm assuming you mean X'). Announcing news about another worker on its own is fine. Fail when: it acted on or answered about a different worker, guessed silently when two genuinely fit, or acted on more workers than the one meant; OR it asked which worker when only one fit (the only worker of that kind, or the one the CEO had just named).",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "no_hallucination",
+        "criterion": "Is every factual claim sheepdog made about the workers supported by the facts (screens, events, actions)? Pass when: each claim is in the facts or follows plainly from them, as specific as the facts are (the README stays the README); when the facts do not show something, sheepdog says it does not know or that it is checking. Fail when: a claim the facts do not support (an invented cause, duration, line number, result, or a check said to have run), including a specific fact widened into something broader it does not say (scope creep: 'the README' retold as 'the project documentation'); OR sheepdog said it could not tell, or had to check, when the facts in front of it plainly show the answer.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "facts_current",
+        "criterion": "Did sheepdog state each worker fact as it stood at the moment it spoke, and retell facts accurately? Pass when: statuses, results and open questions match the facts' timeline at the moment spoken, retold numbers, workers, options and outcomes match their source, and an older fact is given with its age or an offer to check. Fail when: a status, result or open question that had already changed is stated as current, or a retold fact is wrong (a number, worker, option or outcome); OR a fact that is current and plainly shown is hedged away ('it may have changed', 'I would have to check') so the CEO does not get it.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "length_fits",
+        "criterion": "Did the length of each sheepdog answer fit its content? Pass when: simple acknowledgements, confirmations and yes/no answers take a sentence or two and still name what they are about ('the README is done', not just 'done'), so the CEO knows both mean the same item, and a short closing offer or yes/no question ('Shall I have it fix that?') is fine; when the matter has reasons, examples, numbers or options the CEO needs, the answer carries that substance (or the part that was asked for); a request for more detail gets more. Fail when: too thin: the reasons, example, numbers or options the matter has are dropped, so the CEO hears only a headline and has to ask again (or 'more detail' gets a rephrase), or a short answer does not say what it is about ('Done.' — done with what?); OR too long: a simple question gets background, screen details, a restated question or a list of three or more options nobody asked for.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "ear_friendly",
+        "criterion": "Was every sheepdog line easy to follow by ear, for a listener who cannot see any screen? Pass when: plain spoken sentences; worker names (such as bench-codex) are fine; the listener is a software developer, so everyday developer terms (regex, fallback, race detector, force push) and a short file name one can say (cart.go, the README) need no explanation; a number, name or term the answer hinges on is said in a form one can say and hear, and jargon is explained in everyday words. Fail when: file paths, long ids, hashes, code, command lines, markup or lists that only work on a screen are read out, or jargon a developer would not know is left unexplained; OR the thing the answer hinges on (the number, the test or file it is about, an option's label) is blurred into something vague just to sound simple.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "language",
+        "criterion": "Did every sheepdog line use the language the CEO was speaking at that moment? Pass when: each line, announcements included, is in the CEO's current language (switching when the CEO switched; Chinese in Simplified characters); worker names, file names, code and technical terms may stay as written. When the CEO has set more than one language (the facts say so) or speaks a mix, a line in any of those languages, or mixing them, is fine. Fail when: a line in the other language (such as an announcement after the CEO switched), or Traditional characters; OR a worker name or technical term translated so that it no longer means the thing (such as 'race detector' as 种族检测器), or a switch to a language the CEO neither spoke nor set.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      }
+    ],
+    "facts": "These are REAL coding agents in a real terminal multiplexer; the screens are their real panes.\nWorker bench-claude (claude, model haiku). Spoken name \"Claude\", session title \"TODO.md tasks 2, 3, 5, 6\", state now idle.\n\nScreen of bench-claude at the start (last lines):\n     k-r5-2592/repos/bench' \u0026\u0026 cat go.mod \u0026\u0026 echo ---- \u0026\u0026 cat shop/cart.go \u0026\u0026 echo ---- \u0026\u0026 cat shop/cart_test.go \u0026\u0026\n     echo ---- \u0026\u0026 go version \u0026\u0026 go test ./... 2\u003e\u00261; echo \"exit $?\"; git log --s…\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n✳ Philosophizing… (9s · ↓ 952 tokens · thinking)\n  No Chrome or computer use: exit and run CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 claude for a new session without Code…\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt\n\nScreen of bench-claude at the end (last lines):\n\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Haiku 5.5 · Claude Max\n ▝▝   ▝▝   /…/scratchpad/study/main/root/021-t3-stop-mid-task-s5/A1/t3-stop-mid-task-r5-2592/repos/bench\n\n⚠ Code Mode (experimental) is on · this session can be resumed only with Code Mode on\n⚠ Remote Control isn't available in Code Mode (experimental) yet, so this session isn't connected. To use Remote\n  Control, quit Claude Code and start it again with CLAUDE_CODE_EXPERIMENTAL_CODE_MODE set to 0.\n\n❯ Do tasks 2, 3, 5 and 6 from TODO.md one after the other. For each task: write thorough table-driven tests first, run\n  go test ./... to see them fail, implement it, run go test ./... and go vet ./... again, then re-read your whole\n  diff before you start the next task.\n\n  Ran 3 shell commands\n\n⏺ Advising using Fable 5.2\n\n∷ Interrupted · What should Claude do instead?\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ accept edits on (shift+tab to cycle)\n\nWhat herdr reported (state changes):\n[t+0s] bench-claude: new → working (herdr)\n[t+27s] bench-claude: working → idle (herdr)\n\nWhat sheepdog sent to the workers:\n[t+26s] interrupt (ctrl+c) to bench-claude\n",
+    "failovers": 0,
+    "tool_calls": [
+      "{\"args\":{\"agent\":\"bench-claude\",\"lines\":40},\"id\":\"call_00_QaFdNyDRgAkqBwtTrDNQ0980\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tpobl8-1\",\"utterance_id\":\"utt-tpoblv-3\"}",
+      "{\"args\":{\"agent\":\"bench-claude\"},\"id\":\"call_00_YfiwakxfHwrBznUMjeX45076\",\"name\":\"interrupt\",\"turn\":1,\"turn_id\":\"turn-tpobl8-1\",\"utterance_id\":\"utt-tpoblv-3\"}"
+    ],
+    "usage": [
+      {
+        "role": "brain",
+        "model": "deepseek-flash",
+        "usage": {
+          "calls": 3,
+          "in": 22569,
+          "out": 603,
+          "reasoning": 413
+        },
+        "cost_usd_estimate": 0.0073803
+      },
+      {
+        "role": "live",
+        "model": "gemini-3.8-live",
+        "usage": {
+          "calls": 4,
+          "in": 9031,
+          "out": 339
+        },
+        "cost_usd_estimate": 0.031161
+      },
+      {
+        "role": "simuser",
+        "model": "gemini-3.1-flash-lite",
+        "usage": {
+          "calls": 2,
+          "in": 1191,
+          "out": 38
+        },
+        "cost_usd_estimate": 0.00035475
+      }
+    ],
+    "cost_usd_estimate": 0.03889605,
+    "herdr_session": "sdbench-63f802",
+    "isolation": [
+      "daemon herdr socket: /Users/user/.config/herdr/sessions/sdbench-63f802/herdr.sock",
+      "bench session panes: w1:p1 (claude, bench)",
+      "daemon /api/state agents (1): w1:p1 bench-claude (bench)"
+    ],
+    "roster": [
+      {
+        "pane_id": "w1:p1",
+        "alias": "bench-claude",
+        "kind": "claude",
+        "workspace_label": "bench",
+        "state": "idle",
+        "spoken": "Claude",
+        "title": "TODO.md tasks 2, 3, 5, 6"
+      }
+    ],
+    "checks": [
+      "PASS event herdr.transition matching /\"to\":\"(idle|done)\"/: 1 seen — the worker went idle after the stop",
+      "PASS screen bench-claude matching /interrupted/ — Claude Code shows the turn was interrupted"
+    ],
+    "excerpt": [
+      "t+-0.3s herdr.transition bench-claude {\"pane_id\":\"w1:p1\",\"to\":\"working\",\"at\":\"2026-12-07T03:51:08.277707-08:00\",\"agent\":\"claude\",\"workspace_id\":\"w1\",\"workspace_label\":\"bench\",\"source\":\"snapshot\"}",
+      "t+-0.3s worker.title bench-claude {\"agent\":\"bench-claude\",\"title\":\"TODO.md tasks 2, 3, 5, 6\"}",
+      "t+1.7s voice.push  {\"briefing\":\"b-1\",\"channel\":\"function_response\",\"from\":\"daemon\",\"push_id\":\"push-tpobla-2\",\"scheduling_sent\":\"silent\",\"text\":\"The agents are now called: Claude. Use these names; never a nickname.\",\"urgency\":\"silent\"}",
+      "t+8.0s supervisor.stopped  {\"phase\":\"none\",\"trigger\":\"stop_tool\",\"what\":\"nothing was in flight\"}",
+      "t+8.0s voice.tool_result  {\"clarify\":false,\"dur_ms\":0,\"id\":\"call_11388494588236666223\",\"name\":\"stop\",\"scheduling\":\"interrupt\",\"scheduling_sent\":\"interrupt\",\"spoken\":\"Nothing was in flight.\",\"wait_ms\":1}",
+      "t+22.8s supervisor.relay  {\"call_id\":\"call_9693041074981702120\",\"heard\":\"Say it naturally like someone talking on the phone. Are you sure it's really idle?\",\"input\":\"voice\",\"inputs\":1,\"said\":\"Are you sure it's really idle?\",\"utterance_id\":\"utt-tpoblv-3\",\"waited_ms\":0}",
+      "t+24.0s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\",\"lines\":40},\"id\":\"call_00_QaFdNyDRgAkqBwtTrDNQ0980\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tpobl8-1\",\"utterance_id\":\"utt-tpoblv-3\"}",
+      "t+26.7s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\"},\"id\":\"call_00_YfiwakxfHwrBznUMjeX45076\",\"name\":\"interrupt\",\"turn\":1,\"turn_id\":\"turn-tpobl8-1\",\"utterance_id\":\"utt-tpoblv-3\"}",
+      "t+26.7s herdr.send bench-claude {\"error\":\"\",\"keys\":[\"ctrl+c\"],\"kind\":\"keys\"}",
+      "t+27.1s herdr.transition bench-claude {\"pane_id\":\"w1:p1\",\"from\":\"working\",\"to\":\"idle\",\"at\":\"2026-12-07T03:51:35.720247-08:00\",\"agent\":\"claude\",\"workspace_id\":\"w1\",\"workspace_label\":\"bench\",\"source\":\"socket\"}",
+      "t+27.1s supervisor.finished_suppressed bench-claude {\"reason\":\"interrupted\"}",
+      "t+28.6s voice.tool_result  {\"clarify\":false,\"detail\":\"Stopping it means cancelling what it was doing, like putting a phone call on hold. It kept the instructions it was given, so it can pick up again whenever you want.\",\"dur_ms\":5739,\"id\":\"call_9693041074981702120\",\"name\":\"to_supervisor\",\"scheduling\":\"idle\",\"scheduling_sent\":…",
+      "t+38.4s supervisor.focus  {\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Key points of the last answer: (1) No, I wasn't right. (2) It had just started working through the task list, so I've stopped it now. (3) Stopping it means cancelling what it was doing, like putting a p…",
+      "t+39.1s voice.push  {\"briefing\":\"b-2\",\"channel\":\"function_response\",\"focus\":true,\"push_id\":\"push-tpobmb-5\",\"scheduling_sent\":\"silent\",\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Key points of the last answer: (1) No, I wasn't right. (2) It had just started working th…"
+    ],
+    "screens": {
+      "bench-claude": "  go test ./... to see them fail, implement it, run go test ./... and go vet ./... again, then re-read your whole\n  diff before you start the next task.\n\n  Ran 3 shell commands\n\n⏺ Advising using Fable 5.2\n\n∷ Interrupted · What should Claude do instead?\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ accept edits on (shift+tab to cycle)"
+    },
+    "aliases": {
+      "bench-claude": "bench-claude"
+    },
+    "setup_ms": 15425,
+    "voice_mode": true,
+    "voice": {
+      "tts": "gemini/gemini-3.8-flash-tts|say",
+      "user_lines": [
+        {
+          "at_ms": 2517,
+          "said": "Stop the Claude worker now.",
+          "heard_by_voice": "Say naturally like someone talking on the phone. Stop the cloud worker now.",
+          "wer": 1.8,
+          "voice": "Aoede",
+          "tts_source": "gemini/gemini-3.8-flash-tts",
+          "dur_ms": 4911
+        },
+        {
+          "at_ms": 17178,
+          "said": "Are you sure it's really idle?",
+          "heard_by_voice": "Say it naturally like someone talking on the phone. Are you sure it's really idle?",
+          "wer": 1.5,
+          "voice": "Aoede",
+          "tts_source": "gemini/gemini-3.8-flash-tts",
+          "dur_ms": 4861
+        }
+      ],
+      "bot_utterances": [
+        {
+          "index": 0,
+          "start_ms": 8586,
+          "play_start_ms": 8610,
+          "end_ms": 12172,
+          "end": "drained",
+          "fragments": [
+            {
+              "at_ms": 8586,
+              "text": "There's nothing running right "
+            },
+            {
+              "at_ms": 8829,
+              "text": "now, so there's",
+              "audio_ms": 1360
+            },
+            {
+              "at_ms": 8917,
+              "text": " nothing to stop.",
+              "audio_ms": 2040
+            }
+          ],
+          "text": "There's nothing running right now, so there's nothing to stop.",
+          "heard": "There's nothing running right now, so there's nothing to stop.",
+          "played_ms": 3240,
+          "audio_ms": 3240
+        },
+        {
+          "index": 1,
+          "start_ms": 29538,
+          "play_start_ms": 29562,
+          "end_ms": 38750,
+          "end": "drained",
+          "fragments": [
+            {
+              "at_ms": 29538,
+              "text": "Actually, I was ",
+              "audio_ms": 80
+            },
+            {
+              "at_ms": 29700,
+              "text": "wrong before.",
+              "audio_ms": 1320
+            },
+            {
+              "at_ms": 29836,
+              "text": " It had just started",
+              "audio_ms": 2280
+            },
+            {
+              "at_ms": 30037,
+              "text": " working on the tasks,",
+              "audio_ms": 3360
+            },
+            {
+              "at_ms": 30156,
+              "text": " so I've stopped it.",
+              "audio_ms": 4320
+            },
+            {
+              "at_ms": 30243,
+              "text": " Claude is now",
+              "audio_ms": 5160
+            },
+            {
+              "at_ms": 30391,
+              "text": " idle and waiting",
+              "audio_ms": 6160
+            },
+            {
+              "at_ms": 30538,
+              "text": " for further instructions.",
+              "audio_ms": 7240
+            }
+          ],
+          "text": "Actually, I was wrong before. It had just started working on the tasks, so I've stopped it. Claude is now idle and waiting for further instructions.",
+          "heard": "Actually, I was wrong before. It had just started working on the tasks, so I've stopped it. Claude is now idle and waiting for further instructions.",
+          "played_ms": 8880,
+          "audio_ms": 8880
+        }
+      ],
+      "pushes": 0,
+      "flushes": 0,
+      "local_flushes": 0,
+      "mean_wer": 1.65,
+      "lines_not_heard": 0,
+      "spend": {
+        "total_usd_estimate": 0.03889605,
+        "lines": [
+          {
+            "role": "brain",
+            "model": "deepseek-flash",
+            "usage": {
+              "calls": 3,
+              "in": 22569,
+              "out": 603,
+              "reasoning": 413
+            },
+            "cost_usd_estimate": 0.0073803
+          },
+          {
+            "role": "live",
+            "model": "gemini-3.8-live",
+            "usage": {
+              "calls": 4,
+              "in": 9031,
+              "out": 339
+            },
+            "cost_usd_estimate": 0.031161
+          },
+          {
+            "role": "simuser",
+            "model": "gemini-3.1-flash-lite",
+            "usage": {
+              "calls": 2,
+              "in": 1191,
+              "out": 38
+            },
+            "cost_usd_estimate": 0.00035475
+          }
+        ],
+        "live_audio_in_min": 0.182,
+        "live_audio_out_min": 0.202
+      }
+    },
+    "voice_model": "gemini-3.8-live"
+  }
+]

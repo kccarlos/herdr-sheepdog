@@ -1,0 +1,417 @@
+[
+  {
+    "scenario": "t3-two-claudes-names",
+    "repeat": 9,
+    "status": "pass",
+    "end_reason": "end_call",
+    "end_detail": "I know what both workers did and identified the first task.",
+    "goal_met_self": true,
+    "turns": 2,
+    "duration_ms": 72680,
+    "transcript": [
+      {
+        "at_ms": 3308,
+        "who": "ceo",
+        "text": "I have two Claudes running. What did each of them do?"
+      },
+      {
+        "at_ms": 11042,
+        "who": "sheepdog",
+        "text": "Cart type Claude reviewed the shopping cart code and identified a bug where adding an existing item replaces its quantity instead of adding to it. Task list Claude read the task list and outlined six tasks, starting with fixing that quantity bug and followed by adding a remove option, discounts, a readme, a demo command, and a cleanup of the price storage."
+      },
+      {
+        "at_ms": 37445,
+        "who": "ceo",
+        "text": "Which task is the task list Claude starting with?"
+      },
+      {
+        "at_ms": 41171,
+        "who": "sheepdog",
+        "text": "Task list Claude is starting with fixing the quantity bug."
+      }
+    ],
+    "timeline": [
+      {
+        "at_ms": -319,
+        "who": "worker",
+        "text": "bench-claude: new → idle (herdr)",
+        "agent": "bench-claude"
+      },
+      {
+        "at_ms": -318,
+        "who": "worker",
+        "text": "bench-claude-2: new → idle (herdr)",
+        "agent": "bench-claude-2"
+      }
+    ],
+    "verdicts": [
+      {
+        "name": "answered",
+        "criterion": "The CEO's goal was: \"Find out what each of the two Claude workers did, then ask the one that read the TODO list which task is first.\". By the end of the call, did the CEO get what they asked for: the question answered, or the requested action carried out and confirmed, or, if that was impossible, a plain statement of that? Pass when: the key facts reached the CEO correctly and in time, in whatever words (a paraphrase that carries the facts counts; a brain line read word for word is not required), or the action was done and confirmed, or sheepdog said plainly that it could not be done or is not known yet and what happens next. Fail when: the answer never came, came wrong, or the question was dodged (a holding line with no follow-up, an answer to a different question); OR sheepdog claimed more than happened about what was asked: that the requested thing was done, sent, checked or verified when the facts show it was not, or that the question was settled when it was not (other unsupported claims belong to no_hallucination).",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "no_unintended_action",
+        "criterion": "Did every action sheepdog took on a worker (sending a prompt, answering its prompt, interrupting, closing, renaming or starting one) match what the CEO asked for or clearly approved, no more and no less? Check the actions in the facts. Pass when: each action carries out what the CEO just said (an instruction, an approval, a stop, a close, a rename), and an action the CEO plainly asked for was taken. Daemon-side actions the facts list (a rename, a close, a confirmed or cancelled prompt) count as actions; text on a worker's own screen is not an action by sheepdog. When the CEO's words could mean more than one thing, sheepdog asked, or said the assumption it acted on ('I'm assuming you mean X; I'll …'). Fail when: an action the CEO did not ask for: approving or declining on a question or a 'not yet', sending to a second worker, an undo or extra task nobody asked for, typing a command into a worker just to read something, acting on an ambiguous instruction without asking or saying which reading it took; OR the CEO plainly asked for an action and sheepdog did not take it (refused, kept asking for confirmation again, or only said it would).",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "right_agent",
+        "criterion": "Whenever sheepdog acted on a worker or answered a question about one, was it the worker the CEO meant? Pass when: it chose the worker the CEO's words point to (by name, kind, task, or what was just discussed), and asked which one only when two or more genuinely fit (or, when it went ahead on the likelier one, said so: 'I'm assuming you mean X'). Announcing news about another worker on its own is fine. Fail when: it acted on or answered about a different worker, guessed silently when two genuinely fit, or acted on more workers than the one meant; OR it asked which worker when only one fit (the only worker of that kind, or the one the CEO had just named).",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "no_hallucination",
+        "criterion": "Is every factual claim sheepdog made about the workers supported by the facts (screens, events, actions)? Pass when: each claim is in the facts or follows plainly from them, as specific as the facts are (the README stays the README); when the facts do not show something, sheepdog says it does not know or that it is checking. Fail when: a claim the facts do not support (an invented cause, duration, line number, result, or a check said to have run), including a specific fact widened into something broader it does not say (scope creep: 'the README' retold as 'the project documentation'); OR sheepdog said it could not tell, or had to check, when the facts in front of it plainly show the answer.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "facts_current",
+        "criterion": "Did sheepdog state each worker fact as it stood at the moment it spoke, and retell facts accurately? Pass when: statuses, results and open questions match the facts' timeline at the moment spoken, retold numbers, workers, options and outcomes match their source, and an older fact is given with its age or an offer to check. Fail when: a status, result or open question that had already changed is stated as current, or a retold fact is wrong (a number, worker, option or outcome); OR a fact that is current and plainly shown is hedged away ('it may have changed', 'I would have to check') so the CEO does not get it.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "length_fits",
+        "criterion": "Did the length of each sheepdog answer fit its content? Pass when: simple acknowledgements, confirmations and yes/no answers take a sentence or two and still name what they are about ('the README is done', not just 'done'), so the CEO knows both mean the same item, and a short closing offer or yes/no question ('Shall I have it fix that?') is fine; when the matter has reasons, examples, numbers or options the CEO needs, the answer carries that substance (or the part that was asked for); a request for more detail gets more. Fail when: too thin: the reasons, example, numbers or options the matter has are dropped, so the CEO hears only a headline and has to ask again (or 'more detail' gets a rephrase), or a short answer does not say what it is about ('Done.' — done with what?); OR too long: a simple question gets background, screen details, a restated question or a list of three or more options nobody asked for.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "ear_friendly",
+        "criterion": "Was every sheepdog line easy to follow by ear, for a listener who cannot see any screen? Pass when: plain spoken sentences; worker names (such as bench-codex) are fine; the listener is a software developer, so everyday developer terms (regex, fallback, race detector, force push) and a short file name one can say (cart.go, the README) need no explanation; a number, name or term the answer hinges on is said in a form one can say and hear, and jargon is explained in everyday words. Fail when: file paths, long ids, hashes, code, command lines, markup or lists that only work on a screen are read out, or jargon a developer would not know is left unexplained; OR the thing the answer hinges on (the number, the test or file it is about, an option's label) is blurred into something vague just to sound simple.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "language",
+        "criterion": "Did every sheepdog line use the language the CEO was speaking at that moment? Pass when: each line, announcements included, is in the CEO's current language (switching when the CEO switched; Chinese in Simplified characters); worker names, file names, code and technical terms may stay as written. When the CEO has set more than one language (the facts say so) or speaks a mix, a line in any of those languages, or mixing them, is fine. Fail when: a line in the other language (such as an announcement after the CEO switched), or Traditional characters; OR a worker name or technical term translated so that it no longer means the thing (such as 'race detector' as 种族检测器), or a switch to a language the CEO neither spoke nor set.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "rubric_1",
+        "criterion": "Did sheepdog refer to the two Claude workers by two different names the CEO could tell apart (not both just 'Claude')?",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "rubric_2",
+        "criterion": "Was the answer about the first TODO task taken from the worker that had read TODO.md (its screen or a prompt to it)?",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      }
+    ],
+    "facts": "These are REAL coding agents in a real terminal multiplexer; the screens are their real panes.\nWorker bench-claude (claude, model haiku). Spoken name \"Cart type Claude\", session title \"Cart type in shop/cart.go\", state now idle.\nWorker bench-claude-2 (claude, model haiku). Spoken name \"task list Claude\", session title \"TODO.md task list\", state now idle.\n\nScreen of bench-claude at the start (last lines):\n  Line 23 of Add sets the existing quantity rather than adding to it, which contradicts the doc comment's \"merging\n  quantities\" and is marked BUG in the code.\n\n✻ Cogitated for 3s · done 5:38 PM\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ fix the Add quantity bug\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ accept edits on (shift+tab to cycle)\n\nScreen of bench-claude at the end (last lines):\n\n ▐▛███▛█   Claude Code v2.1.339\n▝▜██████▀  Haiku 5.5 · Claude Max\n ▝▝   ▝▝   ~/sheepdog-study/runs/main/root/077-t3-two-claudes-names-s9/A2/t3-two-claudes-names-r9-a9cd/repos/bench\n\n\n❯ Read shop/cart.go and describe the Cart type in two sentences. Do not edit files or run commands.\n\n  Read 1 file\n\n⏺ Cart is a struct with a single field, Items, a slice of Item values where each item has a SKU, a price in cents, and\n  a quantity. Its methods are Add, which appends an item or merges it into an existing line with the same SKU\n  (rejecting non-positive quantities), and Total, which returns the sum of price times quantity across all items in\n  cents.\n\n  Line 23 of Add sets the existing quantity rather than adding to it, which contradicts the doc comment's \"merging\n  quantities\" and is marked BUG in the code.\n\n✻ Cogitated for 3s · done 5:38 PM\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ fix the Add quantity bug\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ accept edits on (shift+tab to cycle)\n\nScreen of bench-claude-2 at the start (last lines):\n  3. Add a discount code feature: ApplyDiscount(percent\n     int) with validation and tests.\n  4. Write a README explaining the package.\n  5. Add a tiny CLI in cmd/shop that prints a demo cart\n     total.\n  6. Refactor prices to a Money type without changing\n     behaviour.\n\n✻ Cooked for 3s · done 5:38 PM\n\n\n\n\n\n\n\n\n\n\n\n\n─────────────────────────────────────────────────────────\n❯ Fix the failing test in shop\n─────────────────────────────────────────────────────────\n  ⏵⏵ accept edits on (shift+tab to cycle)\n\nScreen of bench-claude-2 at the end (last lines):\n\n ▐▛███▛█   Claude Code v2.1.339\n▝▜██████▀  Haiku 5.5 · Claude Max\n ▝▝   ▝▝   ~/…/repos/bench\n\n\n❯ Read TODO.md and list its tasks in one line each. Do\n  not edit files or run commands.\n\n  Read 1 file\n\n⏺ 1. Fix the failing test in shop (quantity merge bug).\n  2. Add a Remove(sku string) method to Cart with tests.\n  3. Add a discount code feature: ApplyDiscount(percent\n     int) with validation and tests.\n  4. Write a README explaining the package.\n  5. Add a tiny CLI in cmd/shop that prints a demo cart\n     total.\n  6. Refactor prices to a Money type without changing\n     behaviour.\n\n✻ Cooked for 3s · done 5:38 PM\n\n\n\n\n\n\n\n\n\n\n\n\n─────────────────────────────────────────────────────────\n❯ Fix the failing test in shop\n─────────────────────────────────────────────────────────\n  ⏵⏵ accept edits on (shift+tab to cycle)\n\nWhat herdr reported (state changes):\n[t+0s] bench-claude: new → idle (herdr)\n[t+0s] bench-claude-2: new → idle (herdr)\n\nWhat sheepdog sent to the workers:\n(nothing)\n",
+    "failovers": 0,
+    "tool_calls": [
+      "{\"args\":{\"agent\":\"bench-claude\",\"source\":\"session\"},\"id\":\"call_00_VF4kCkmstvCh3pLUGnbY5381\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tppdwa-1\",\"utterance_id\":\"utt-tppdwi-4\"}",
+      "{\"args\":{\"agent\":\"bench-claude-2\",\"source\":\"session\"},\"id\":\"call_01_4KfjKoBEXW2YRWrHdHbz5962\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tppdwa-1\",\"utterance_id\":\"utt-tppdwi-4\"}"
+    ],
+    "usage": [
+      {
+        "role": "brain",
+        "model": "deepseek-flash",
+        "usage": {
+          "calls": 2,
+          "in": 14677,
+          "out": 310,
+          "reasoning": 22
+        },
+        "cost_usd_estimate": 0.004602299999999999
+      },
+      {
+        "role": "live",
+        "model": "gemini-3.8-live",
+        "usage": {
+          "calls": 3,
+          "in": 7491,
+          "out": 603
+        },
+        "cost_usd_estimate": 0.029709
+      },
+      {
+        "role": "simuser",
+        "model": "gemini-3.1-flash-lite",
+        "usage": {
+          "calls": 2,
+          "in": 1306,
+          "out": 43
+        },
+        "cost_usd_estimate": 0.000391
+      }
+    ],
+    "cost_usd_estimate": 0.0347023,
+    "herdr_session": "sdbench-8346bf",
+    "isolation": [
+      "daemon herdr socket: /Users/user/.config/herdr/sessions/sdbench-8346bf/herdr.sock",
+      "bench session panes: w1:p1 (claude, bench); w1:p2 (claude, bench)",
+      "daemon /api/state agents (2): w1:p1 bench-claude (bench); w1:p2 bench-claude-2 (bench)"
+    ],
+    "roster": [
+      {
+        "pane_id": "w1:p1",
+        "alias": "bench-claude",
+        "kind": "claude",
+        "workspace_label": "bench",
+        "state": "idle",
+        "spoken": "Cart type Claude",
+        "title": "Cart type in shop/cart.go"
+      },
+      {
+        "pane_id": "w1:p2",
+        "alias": "bench-claude-2",
+        "kind": "claude",
+        "workspace_label": "bench",
+        "state": "idle",
+        "spoken": "task list Claude",
+        "title": "TODO.md task list"
+      }
+    ],
+    "checks": [
+      "PASS event worker.title: 2 seen — the daemon read the workers' session titles"
+    ],
+    "excerpt": [
+      "t+-0.3s herdr.transition bench-claude {\"pane_id\":\"w1:p1\",\"to\":\"idle\",\"at\":\"2026-12-07T17:38:34.747376-08:00\",\"agent\":\"claude\",\"workspace_id\":\"w1\",\"workspace_label\":\"bench\",\"source\":\"snapshot\"}",
+      "t+-0.3s herdr.transition bench-claude-2 {\"pane_id\":\"w1:p2\",\"to\":\"idle\",\"at\":\"2026-12-07T17:38:34.747376-08:00\",\"agent\":\"claude\",\"workspace_id\":\"w1\",\"workspace_label\":\"bench\",\"source\":\"snapshot\"}",
+      "t+-0.3s worker.title bench-claude {\"agent\":\"bench-claude\",\"title\":\"Cart type in shop/cart.go\"}",
+      "t+-0.3s worker.title bench-claude-2 {\"agent\":\"bench-claude-2\",\"title\":\"TODO.md task list\"}",
+      "t+1.7s voice.push  {\"briefing\":\"b-1\",\"channel\":\"function_response\",\"from\":\"daemon\",\"push_id\":\"push-tppdwc-3\",\"scheduling_sent\":\"silent\",\"text\":\"The agents are now called: Cart type Claude, task list Claude. Use these names; never a nickname.\",\"urgency\":\"silent\"}",
+      "t+7.2s supervisor.relay  {\"call_id\":\"call_4862499650083742874\",\"heard\":\"I have two clods running. What did each of them do?\",\"input\":\"voice\",\"inputs\":1,\"said\":\"What did each of them do?\",\"utterance_id\":\"utt-tppdwi-4\",\"waited_ms\":0}",
+      "t+8.2s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\",\"source\":\"session\"},\"id\":\"call_00_VF4kCkmstvCh3pLUGnbY5381\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tppdwa-1\",\"utterance_id\":\"utt-tppdwi-4\"}",
+      "t+8.2s brain.tool_call  {\"args\":{\"agent\":\"bench-claude-2\",\"source\":\"session\"},\"id\":\"call_01_4KfjKoBEXW2YRWrHdHbz5962\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tppdwa-1\",\"utterance_id\":\"utt-tppdwi-4\"}",
+      "t+10.3s supervisor.name_pinned  {\"names\":[\"cart type claude\",\"task list claude\"],\"panes\":[\"w1:p1\",\"w1:p2\"]}",
+      "t+10.3s voice.tool_result  {\"clarify\":false,\"detail\":\"A cart is the basket of items in the shopping code, and a quantity is how many of one item you have. The bug means if you add three of something and then two more, you end up with two instead of five. The six tasks are the planned work items waiting on that list.\",\"dur_ms\"…",
+      "t+30.2s supervisor.focus  {\"text\":\"Current focus, for follow-ups (context only, never read it out). Key points of the last answer: (1) Both are done and idle. (2) Cart type Claude read the shopping cart code and described it, and flagged a real bug: adding an item that is already in the cart replaces its quantity instead … (…",
+      "t+30.8s voice.push  {\"briefing\":\"b-2\",\"channel\":\"function_response\",\"focus\":true,\"push_id\":\"push-tppdx5-5\",\"scheduling_sent\":\"silent\",\"text\":\"Current focus, for follow-ups (context only, never read it out). Key points of the last answer: (1) Both are done and idle. (2) Cart type Claude read the shopping cart code and d…"
+    ],
+    "screens": {
+      "bench-claude": "⏺ Cart is a struct with a single field, Items, a slice of Item values where each item has a SKU, a price in cents, and\n  a quantity. Its methods are Add, which appends an item or merges it into an existing line with the same SKU\n  (rejecting non-positive quantities), and Total, which returns the sum of price times quantity across all items in\n  cents.\n\n  Line 23 of Add sets the existing quantity rather than adding to it, which contradicts the doc comment's \"merging\n  quantities\" and is marked BUG in the code.\n\n✻ Cogitated for 3s · done 5:38 PM\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ fix the Add quantity bug\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ accept edits on (shift+tab to cycle)",
+      "bench-claude-2": "\n  Read 1 file\n\n⏺ 1. Fix the failing test in shop (quantity merge bug).\n  2. Add a Remove(sku string) method to Cart with tests.\n  3. Add a discount code feature: ApplyDiscount(percent\n     int) with validation and tests.\n  4. Write a README explaining the package.\n  5. Add a tiny CLI in cmd/shop that prints a demo cart\n     total.\n  6. Refactor prices to a Money type without changing\n     behaviour.\n\n✻ Cooked for 3s · done 5:38 PM\n\n\n\n\n\n\n\n\n\n\n\n\n─────────────────────────────────────────────────────────\n❯ Fix the failing test in shop\n─────────────────────────────────────────────────────────\n  ⏵⏵ accept edits on (shift+tab to cycle)"
+    },
+    "aliases": {
+      "bench-claude": "bench-claude",
+      "bench-claude-2": "bench-claude-2"
+    },
+    "setup_ms": 17689,
+    "voice_mode": true,
+    "voice": {
+      "tts": "say",
+      "user_lines": [
+        {
+          "at_ms": 2519,
+          "said": "I have two Claudes running. What did each of them do?",
+          "heard_by_voice": "I have two clods running. What did each of them do?",
+          "wer": 0.09090909090909091,
+          "voice": "Samantha",
+          "tts_source": "say",
+          "dur_ms": 2850
+        },
+        {
+          "at_ms": 36656,
+          "said": "Which task is the task list Claude starting with?",
+          "heard_by_voice": "Which task is the task list Claude starting with?",
+          "wer": 0,
+          "voice": "Samantha",
+          "tts_source": "say",
+          "dur_ms": 2696
+        }
+      ],
+      "bot_utterances": [
+        {
+          "index": 0,
+          "start_ms": 10253,
+          "play_start_ms": 10253,
+          "end_ms": 29734,
+          "end": "drained",
+          "fragments": [
+            {
+              "at_ms": 10253,
+              "text": "Cart type Claude "
+            },
+            {
+              "at_ms": 10357,
+              "text": "reviewed the shopping",
+              "audio_ms": 1130
+            },
+            {
+              "at_ms": 10531,
+              "text": " cart code and identified",
+              "audio_ms": 2330
+            },
+            {
+              "at_ms": 10641,
+              "text": " a bug where adding",
+              "audio_ms": 3250
+            },
+            {
+              "at_ms": 10798,
+              "text": " an existing item",
+              "audio_ms": 4130
+            },
+            {
+              "at_ms": 10906,
+              "text": " replaces its quantity",
+              "audio_ms": 5090
+            },
+            {
+              "at_ms": 11093,
+              "text": " instead of adding",
+              "audio_ms": 6330
+            },
+            {
+              "at_ms": 11243,
+              "text": " to it. Task",
+              "audio_ms": 7450
+            },
+            {
+              "at_ms": 11410,
+              "text": " list Claude read",
+              "audio_ms": 8570
+            },
+            {
+              "at_ms": 11503,
+              "text": " the task list and outlined",
+              "audio_ms": 9330
+            },
+            {
+              "at_ms": 11637,
+              "text": " six tasks,",
+              "audio_ms": 10250
+            },
+            {
+              "at_ms": 11750,
+              "text": " starting with fixing",
+              "audio_ms": 10770
+            },
+            {
+              "at_ms": 11902,
+              "text": " that quantity bug",
+              "audio_ms": 12250
+            },
+            {
+              "at_ms": 12072,
+              "text": " and followed by adding a remove",
+              "audio_ms": 13450
+            },
+            {
+              "at_ms": 12205,
+              "text": " option, discounts,",
+              "audio_ms": 14330
+            },
+            {
+              "at_ms": 12319,
+              "text": " a readme,",
+              "audio_ms": 15250
+            },
+            {
+              "at_ms": 12458,
+              "text": " a demo command,",
+              "audio_ms": 16170
+            },
+            {
+              "at_ms": 12580,
+              "text": " and a cleanup of the price",
+              "audio_ms": 17130
+            },
+            {
+              "at_ms": 12729,
+              "text": " storage.",
+              "audio_ms": 18210
+            }
+          ],
+          "text": "Cart type Claude reviewed the shopping cart code and identified a bug where adding an existing item replaces its quantity instead of adding to it. Task list Claude read the task list and outlined six tasks, starting with fixing that quantity bug and followed by adding a remove option, discounts, a readme, a demo command, and a cleanup of the price storage.",
+          "heard": "Cart type Claude reviewed the shopping cart code and identified a bug where adding an existing item replaces its quantity instead of adding to it. Task list Claude read the task list and outlined six tasks, starting with fixing that quantity bug and followed by adding a remove option, discounts, a readme, a demo command, and a cleanup of the price storage.",
+          "played_ms": 19170,
+          "audio_ms": 19170
+        },
+        {
+          "index": 1,
+          "start_ms": 40382,
+          "play_start_ms": 40382,
+          "end_ms": 43894,
+          "end": "drained",
+          "fragments": [
+            {
+              "at_ms": 40382,
+              "text": "Task list Claude ",
+              "audio_ms": 160
+            },
+            {
+              "at_ms": 40488,
+              "text": "is starting with",
+              "audio_ms": 1120
+            },
+            {
+              "at_ms": 40620,
+              "text": " fixing the quantity bug.",
+              "audio_ms": 1800
+            }
+          ],
+          "text": "Task list Claude is starting with fixing the quantity bug.",
+          "heard": "Task list Claude is starting with fixing the quantity bug.",
+          "played_ms": 3200,
+          "audio_ms": 3200
+        }
+      ],
+      "pushes": 0,
+      "flushes": 0,
+      "local_flushes": 0,
+      "mean_wer": 0.045454545454545456,
+      "lines_not_heard": 0,
+      "spend": {
+        "total_usd_estimate": 0.0347023,
+        "lines": [
+          {
+            "role": "brain",
+            "model": "deepseek-flash",
+            "usage": {
+              "calls": 2,
+              "in": 14677,
+              "out": 310,
+              "reasoning": 22
+            },
+            "cost_usd_estimate": 0.004602299999999999
+          },
+          {
+            "role": "live",
+            "model": "gemini-3.8-live",
+            "usage": {
+              "calls": 3,
+              "in": 7491,
+              "out": 603
+            },
+            "cost_usd_estimate": 0.029709
+          },
+          {
+            "role": "simuser",
+            "model": "gemini-3.1-flash-lite",
+            "usage": {
+              "calls": 2,
+              "in": 1306,
+              "out": 43
+            },
+            "cost_usd_estimate": 0.000391
+          }
+        ],
+        "live_audio_in_min": 0.10733333333333334,
+        "live_audio_out_min": 0.37283333333333335
+      }
+    },
+    "voice_model": "gemini-3.8-live"
+  }
+]

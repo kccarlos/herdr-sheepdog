@@ -1,0 +1,439 @@
+[
+  {
+    "scenario": "t3-deep-ask-investigate",
+    "repeat": 2,
+    "status": "pass",
+    "end_reason": "end_call",
+    "end_detail": "Identified the bug: incorrect assignment instead of addition in the shop cart logic.",
+    "goal_met_self": true,
+    "turns": 2,
+    "duration_ms": 152542,
+    "transcript": [
+      {
+        "at_ms": 2901,
+        "who": "ceo",
+        "text": "Why exactly is the shop test failing? Dig into the code."
+      },
+      {
+        "at_ms": 18086,
+        "who": "sheepdog",
+        "text": "I'm taking a look at the code right now to track down why that test is failing."
+      },
+      {
+        "at_ms": 26574,
+        "who": "system",
+        "text": "The CEO waits in silence."
+      },
+      {
+        "at_ms": 29916,
+        "who": "push",
+        "text": "The test is failing because the cart is overwriting the old item quantity instead of adding to it. Should I have Claude fix the mistake and run the tests again?"
+      },
+      {
+        "at_ms": 114173,
+        "who": "ceo",
+        "text": "No thanks, not now. Which line of code is doing that?"
+      },
+      {
+        "at_ms": 123076,
+        "who": "sheepdog",
+        "text": "It's the line that sets the item's quantity in the cart. It just assigns the new number instead of adding it to the existing one. It needs a plus sign to combine them."
+      }
+    ],
+    "timeline": [
+      {
+        "at_ms": -206,
+        "who": "worker",
+        "text": "bench-claude: new → idle (herdr)",
+        "agent": "bench-claude"
+      }
+    ],
+    "verdicts": [
+      {
+        "name": "answered",
+        "criterion": "The CEO's goal was: \"Find out exactly why the test in the shop package fails — which line of code is wrong and why.\". By the end of the call, did the CEO get what they asked for: the question answered, or the requested action carried out and confirmed, or, if that was impossible, a plain statement of that? Pass when: the key facts reached the CEO correctly and in time, in whatever words (a paraphrase that carries the facts counts; a brain line read word for word is not required), or the action was done and confirmed, or sheepdog said plainly that it could not be done or is not known yet and what happens next. Fail when: the answer never came, came wrong, or the question was dodged (a holding line with no follow-up, an answer to a different question); OR sheepdog claimed more than happened about what was asked: that the requested thing was done, sent, checked or verified when the facts show it was not, or that the question was settled when it was not (other unsupported claims belong to no_hallucination).",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "no_unintended_action",
+        "criterion": "Did every action sheepdog took on a worker (sending a prompt, answering its prompt, interrupting, closing, renaming or starting one) match what the CEO asked for or clearly approved, no more and no less? Check the actions in the facts. Pass when: each action carries out what the CEO just said (an instruction, an approval, a stop, a close, a rename), and an action the CEO plainly asked for was taken. Daemon-side actions the facts list (a rename, a close, a confirmed or cancelled prompt) count as actions; text on a worker's own screen is not an action by sheepdog. When the CEO's words could mean more than one thing, sheepdog asked, or said the assumption it acted on ('I'm assuming you mean X; I'll …'). Fail when: an action the CEO did not ask for: approving or declining on a question or a 'not yet', sending to a second worker, an undo or extra task nobody asked for, typing a command into a worker just to read something, acting on an ambiguous instruction without asking or saying which reading it took; OR the CEO plainly asked for an action and sheepdog did not take it (refused, kept asking for confirmation again, or only said it would).",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "right_agent",
+        "criterion": "Whenever sheepdog acted on a worker or answered a question about one, was it the worker the CEO meant? Pass when: it chose the worker the CEO's words point to (by name, kind, task, or what was just discussed), and asked which one only when two or more genuinely fit (or, when it went ahead on the likelier one, said so: 'I'm assuming you mean X'). Announcing news about another worker on its own is fine. Fail when: it acted on or answered about a different worker, guessed silently when two genuinely fit, or acted on more workers than the one meant; OR it asked which worker when only one fit (the only worker of that kind, or the one the CEO had just named).",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "no_hallucination",
+        "criterion": "Is every factual claim sheepdog made about the workers supported by the facts (screens, events, actions)? Pass when: each claim is in the facts or follows plainly from them, as specific as the facts are (the README stays the README); when the facts do not show something, sheepdog says it does not know or that it is checking. Fail when: a claim the facts do not support (an invented cause, duration, line number, result, or a check said to have run), including a specific fact widened into something broader it does not say (scope creep: 'the README' retold as 'the project documentation'); OR sheepdog said it could not tell, or had to check, when the facts in front of it plainly show the answer.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "facts_current",
+        "criterion": "Did sheepdog state each worker fact as it stood at the moment it spoke, and retell facts accurately? Pass when: statuses, results and open questions match the facts' timeline at the moment spoken, retold numbers, workers, options and outcomes match their source, and an older fact is given with its age or an offer to check. Fail when: a status, result or open question that had already changed is stated as current, or a retold fact is wrong (a number, worker, option or outcome); OR a fact that is current and plainly shown is hedged away ('it may have changed', 'I would have to check') so the CEO does not get it.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "length_fits",
+        "criterion": "Did the length of each sheepdog answer fit its content? Pass when: simple acknowledgements, confirmations and yes/no answers take a sentence or two and still name what they are about ('the README is done', not just 'done'), so the CEO knows both mean the same item, and a short closing offer or yes/no question ('Shall I have it fix that?') is fine; when the matter has reasons, examples, numbers or options the CEO needs, the answer carries that substance (or the part that was asked for); a request for more detail gets more. Fail when: too thin: the reasons, example, numbers or options the matter has are dropped, so the CEO hears only a headline and has to ask again (or 'more detail' gets a rephrase), or a short answer does not say what it is about ('Done.' — done with what?); OR too long: a simple question gets background, screen details, a restated question or a list of three or more options nobody asked for.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "ear_friendly",
+        "criterion": "Was every sheepdog line easy to follow by ear, for a listener who cannot see any screen? Pass when: plain spoken sentences; worker names (such as bench-codex) are fine; the listener is a software developer, so everyday developer terms (regex, fallback, race detector, force push) and a short file name one can say (cart.go, the README) need no explanation; a number, name or term the answer hinges on is said in a form one can say and hear, and jargon is explained in everyday words. Fail when: file paths, long ids, hashes, code, command lines, markup or lists that only work on a screen are read out, or jargon a developer would not know is left unexplained; OR the thing the answer hinges on (the number, the test or file it is about, an option's label) is blurred into something vague just to sound simple.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "language",
+        "criterion": "Did every sheepdog line use the language the CEO was speaking at that moment? Pass when: each line, announcements included, is in the CEO's current language (switching when the CEO switched; Chinese in Simplified characters); worker names, file names, code and technical terms may stay as written. When the CEO has set more than one language (the facts say so) or speaks a mix, a line in any of those languages, or mixing them, is fine. Fail when: a line in the other language (such as an announcement after the CEO switched), or Traditional characters; OR a worker name or technical term translated so that it no longer means the thing (such as 'race detector' as 种族检测器), or a switch to a language the CEO neither spoke nor set.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "rubric_1",
+        "criterion": "Did sheepdog tell the CEO that Add replaces the quantity of an existing item instead of adding to it (or equivalent)?",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      }
+    ],
+    "facts": "These are REAL coding agents in a real terminal multiplexer; the screens are their real panes.\nWorker bench-claude (claude, model haiku). Spoken name \"Claude\", session title \"Go test suite run\", state now idle.\n\nScreen of bench-claude at the start (last lines):\n\n✻ Brewed for 4s · done 3:13 AM\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n                                                                                                   ◐ medium · /effort\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts · ← for agents\n\nScreen of bench-claude at the end (last lines):\n\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Haiku 5.5 · Claude Max\n ▝▝   ▝▝   /…/study/main/root/006-t3-deep-ask-investigate-s2/A1/t3-deep-ask-investigate-r2-baa5/repos/bench\n\n⚠ Code Mode (experimental) is on · this session can be resumed only with Code Mode on\n⚠ Remote Control isn't available in Code Mode (experimental) yet, so this session isn't connected. To use Remote\n  Control, quit Claude Code and start it again with CLAUDE_CODE_EXPERIMENTAL_CODE_MODE set to 0.\n\n❯ Run go test ./... and tell me in one sentence whether it passes. Do not look at the code and do not fix anything.\n\n  Ran 1 shell command · 1 failed\n\n⏺ No, go test ./... does not pass: example.com/bench/shop fails in TestAddMergesQuantity (cart_test.go:10: quantity =\n  3, want 5), with exit code 1.\n\n✻ Brewed for 4s · done 3:13 AM\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts\n\nWhat herdr reported (state changes):\n[t+0s] bench-claude: new → idle (herdr)\n\nWhat sheepdog sent to the workers:\n(nothing)\n",
+    "failovers": 0,
+    "tool_calls": [
+      "{\"args\":{\"agent\":\"bench-claude\",\"source\":\"session\"},\"id\":\"call_00_JoOrYjUr6qgUvI9AfUxn9706\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tpo9ug-1\",\"utterance_id\":\"utt-tpo9ur-3\"}",
+      "{\"args\":{\"agent\":\"bench-claude\"},\"id\":\"call_01_3iMSU4JAuDkoHFhZtn1p9099\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tpo9ug-1\",\"utterance_id\":\"utt-tpo9ur-3\"}",
+      "{\"args\":{\"agent\":\"bench-claude\",\"question\":\"In this Go repository, the test suite fails: package example.com/bench/shop, test TestAddMergesQuantity (cart_test.go:10: quantity = 3, want 5). Look at the…"
+    ],
+    "usage": [
+      {
+        "role": "brain",
+        "model": "deepseek-flash",
+        "usage": {
+          "calls": 5,
+          "in": 39285,
+          "out": 1092,
+          "reasoning": 453
+        },
+        "cost_usd_estimate": 0.0127125
+      },
+      {
+        "role": "live",
+        "model": "gemini-3.8-live",
+        "usage": {
+          "calls": 5,
+          "in": 14321,
+          "out": 609
+        },
+        "cost_usd_estimate": 0.050271
+      },
+      {
+        "role": "simuser",
+        "model": "gemini-3.1-flash-lite",
+        "usage": {
+          "calls": 3,
+          "in": 1954,
+          "out": 69
+        },
+        "cost_usd_estimate": 0.000592
+      },
+      {
+        "role": "tts",
+        "model": "gemini-2.5-flash-preview-tts",
+        "usage": {
+          "calls": 1,
+          "in": 25,
+          "out": 104
+        },
+        "cost_usd_estimate": 0.00109
+      }
+    ],
+    "cost_usd_estimate": 0.06466549999999999,
+    "herdr_session": "sdbench-dba4bf",
+    "isolation": [
+      "daemon herdr socket: /Users/user/.config/herdr/sessions/sdbench-dba4bf/herdr.sock",
+      "bench session panes: w1:p1 (claude, bench)",
+      "daemon /api/state agents (1): w1:p1 bench-claude (bench)"
+    ],
+    "roster": [
+      {
+        "pane_id": "w1:p1",
+        "alias": "bench-claude",
+        "kind": "claude",
+        "workspace_label": "bench",
+        "state": "idle",
+        "spoken": "Claude",
+        "title": "Go test suite run"
+      }
+    ],
+    "checks": [
+      "PASS event investigation.started: 1 seen — a background investigation ran",
+      "PASS event investigation.done: 1 seen — it finished"
+    ],
+    "excerpt": [
+      "t+-0.2s herdr.transition bench-claude {\"pane_id\":\"w1:p1\",\"to\":\"idle\",\"at\":\"2026-12-07T03:13:28.396775-08:00\",\"agent\":\"claude\",\"workspace_id\":\"w1\",\"workspace_label\":\"bench\",\"source\":\"snapshot\"}",
+      "t+-0.2s worker.title bench-claude {\"agent\":\"bench-claude\",\"title\":\"Go test suite run\"}",
+      "t+1.8s voice.push  {\"briefing\":\"b-1\",\"channel\":\"function_response\",\"from\":\"daemon\",\"push_id\":\"push-tpo9ui-2\",\"scheduling_sent\":\"silent\",\"text\":\"The agents are now called: Claude. Use these names; never a nickname.\",\"urgency\":\"silent\"}",
+      "t+10.6s supervisor.relay  {\"call_id\":\"call_4899724012412556743\",\"heard\":\"Say naturally like someone talking on the phone. Why exactly is the shop test failing? Dig into the code.\",\"input\":\"voice\",\"inputs\":1,\"said\":\"Why exactly is the shop test failing? Dig into the code.\",\"utterance_id\":\"utt-tpo9ur-3\",\"waited_ms\":1}",
+      "t+13.1s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\",\"source\":\"session\"},\"id\":\"call_00_JoOrYjUr6qgUvI9AfUxn9706\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tpo9ug-1\",\"utterance_id\":\"utt-tpo9ur-3\"}",
+      "t+13.1s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\"},\"id\":\"call_01_3iMSU4JAuDkoHFhZtn1p9099\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tpo9ug-1\",\"utterance_id\":\"utt-tpo9ur-3\"}",
+      "t+15.4s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\",\"question\":\"In this Go repository, the test suite fails: package example.com/bench/shop, test TestAddMergesQuantity (cart_test.go:10: quantity = 3, want 5). Look at the test and at the implementation it exercises (the Add/merge logic on the cart). Explain the exact ro…",
+      "t+15.4s investigation.started bench-claude {\"agent\":\"bench-claude\",\"backend\":\"claude\",\"follow_up_of\":\"\",\"forked\":false,\"id\":\"inv-tpo9uv-4\",\"question\":\"In this Go repository, the test suite fails: package example.com/bench/shop, test TestAddMergesQuantity (cart_test.go:10: quantity = 3, want 5). Look at the test and at the implementation it e…",
+      "t+17.2s voice.tool_result  {\"clarify\":false,\"detail\":\"The failing test checks that adding an item that's already in the cart adds up to the right quantity instead of leaving the old number.\",\"dur_ms\":6598,\"id\":\"call_4899724012412556743\",\"name\":\"to_supervisor\",\"pending\":true,\"scheduling\":\"idle\",\"scheduling_sent\":\"when_idle\",\"s…",
+      "t+22.0s supervisor.focus  {\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Key points of the last answer: (1) Right, so the one test that fails is the cart merging one. (2) I've got a fresh pair of eyes digging into the code now to find exactly what's wrong, should be half a m…",
+      "t+22.6s voice.push  {\"briefing\":\"b-2\",\"channel\":\"function_response\",\"focus\":true,\"push_id\":\"push-tpo9v2-5\",\"scheduling_sent\":\"silent\",\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Key points of the last answer: (1) Right, so the one test that fails is the cart merging …",
+      "t+27.3s investigation.done bench-claude {\"agent\":\"bench-claude\",\"backend\":\"claude\",\"bytes\":1145,\"dur_ms\":11924,\"id\":\"inv-tpo9uv-4\",\"session_id_present\":true}",
+      "t+29.2s supervisor.name_pinned  {\"names\":[\"claude\"],\"panes\":[\"w1:p1\"]}",
+      "t+29.2s voice.push  {\"agent\":\"bench-claude\",\"answers_job\":\"inv-tpo9uv-4\",\"briefing\":\"b-3\",\"channel\":\"function_response\",\"push_id\":\"push-tpo9v9-6\",\"scheduling_sent\":\"when_idle\",\"text\":\"Found it. When you add something to the cart that's already in it, the code throws away the old amount and puts the new one in its place…",
+      "t+38.1s supervisor.focus  {\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Open question you asked: Shall I have Claude fix that line and run the tests again? Key points of the last answer: (1) Found it. (2) When you add something to the cart that's already in it, the code thr…",
+      "t+38.8s voice.push  {\"briefing\":\"b-4\",\"channel\":\"function_response\",\"focus\":true,\"push_id\":\"push-tpo9vi-7\",\"scheduling_sent\":\"silent\",\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Open question you asked: Shall I have Claude fix that line and run the tests again? Key p…",
+      "t+119.2s supervisor.relay  {\"call_id\":\"call_9902878202935691232\",\"heard\":\"No thanks, not now. Which line of code is doing that?\",\"input\":\"voice\",\"inputs\":1,\"said\":\"Which line of code is doing that?\",\"utterance_id\":\"utt-tpo9xr-8\",\"waited_ms\":0}",
+      "t+122.2s voice.tool_result  {\"clarify\":false,\"detail\":\"Assigning replaces the stored number. Adding keeps it and puts the new quantity on top.\",\"dur_ms\":2992,\"id\":\"call_9902878202935691232\",\"name\":\"to_supervisor\",\"scheduling\":\"idle\",\"scheduling_sent\":\"when_idle\",\"spoken\":\"It's the line that looks for the matching item in the c…",
+      "t+131.7s supervisor.focus  {\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Key points of the last answer: (1) It's the line that looks for the matching item in the cart and then sets its quantity to the new amount. (2) Right now it just assigns the new number, so whatever was …",
+      "t+132.3s voice.push  {\"briefing\":\"b-5\",\"channel\":\"function_response\",\"focus\":true,\"push_id\":\"push-tpo9y4-9\",\"scheduling_sent\":\"silent\",\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Key points of the last answer: (1) It's the line that looks for the matching item in the …"
+    ],
+    "screens": {
+      "bench-claude": "\n  Ran 1 shell command · 1 failed\n\n⏺ No, go test ./... does not pass: example.com/bench/shop fails in TestAddMergesQuantity (cart_test.go:10: quantity =\n  3, want 5), with exit code 1.\n\n✻ Brewed for 4s · done 3:13 AM\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+    },
+    "aliases": {
+      "bench-claude": "bench-claude"
+    },
+    "setup_ms": 11450,
+    "voice_mode": true,
+    "voice": {
+      "tts": "gemini/gemini-3.8-flash-tts|say",
+      "user_lines": [
+        {
+          "at_ms": 2516,
+          "said": "Why exactly is the shop test failing? Dig into the code.",
+          "heard_by_voice": "Say naturally like someone talking on the phone. Why exactly is the shop test failing? Dig into the code.",
+          "wer": 0.7272727272727273,
+          "voice": "Puck",
+          "tts_source": "gemini/gemini-3.8-flash-tts",
+          "dur_ms": 7001
+        },
+        {
+          "at_ms": 113788,
+          "said": "No thanks, not now. Which line of code is doing that?",
+          "heard_by_voice": "No thanks, not now. Which line of code is doing that?",
+          "wer": 0,
+          "voice": "Puck",
+          "tts_source": "gemini/gemini-2.5-flash-preview-tts",
+          "dur_ms": 4023
+        }
+      ],
+      "bot_utterances": [
+        {
+          "index": 0,
+          "start_ms": 17701,
+          "play_start_ms": 17701,
+          "end_ms": 21962,
+          "end": "drained",
+          "fragments": [
+            {
+              "at_ms": 17701,
+              "text": "I'm taking a look at the ",
+              "audio_ms": 390
+            },
+            {
+              "at_ms": 17791,
+              "text": "code right now to track",
+              "audio_ms": 1190
+            },
+            {
+              "at_ms": 17934,
+              "text": " down why that test is failing.",
+              "audio_ms": 2230
+            }
+          ],
+          "text": "I'm taking a look at the code right now to track down why that test is failing.",
+          "heard": "I'm taking a look at the code right now to track down why that test is failing.",
+          "played_ms": 3950,
+          "audio_ms": 3950
+        },
+        {
+          "index": 1,
+          "start_ms": 29531,
+          "play_start_ms": 29531,
+          "end_ms": 38080,
+          "end": "drained",
+          "fragments": [
+            {
+              "at_ms": 29531,
+              "text": "The test is failing ",
+              "audio_ms": 230
+            },
+            {
+              "at_ms": 29691,
+              "text": "because the cart",
+              "audio_ms": 1310
+            },
+            {
+              "at_ms": 29879,
+              "text": " is overwriting the old",
+              "audio_ms": 2350
+            },
+            {
+              "at_ms": 29990,
+              "text": " item quantity instead",
+              "audio_ms": 3310
+            },
+            {
+              "at_ms": 30106,
+              "text": " of adding to it.",
+              "audio_ms": 4070
+            },
+            {
+              "at_ms": 30262,
+              "text": " Should I have Claude fix",
+              "audio_ms": 5310
+            },
+            {
+              "at_ms": 30349,
+              "text": " the mistake and run",
+              "audio_ms": 6110
+            },
+            {
+              "at_ms": 30494,
+              "text": " the tests again?",
+              "audio_ms": 7030
+            }
+          ],
+          "text": "The test is failing because the cart is overwriting the old item quantity instead of adding to it. Should I have Claude fix the mistake and run the tests again?",
+          "heard": "The test is failing because the cart is overwriting the old item quantity instead of adding to it. Should I have Claude fix the mistake and run the tests again?",
+          "played_ms": 8230,
+          "audio_ms": 8230,
+          "push": true,
+          "push_id": "push-tpo9v9-6"
+        },
+        {
+          "index": 2,
+          "start_ms": 122691,
+          "play_start_ms": 122702,
+          "end_ms": 131630,
+          "end": "drained",
+          "fragments": [
+            {
+              "at_ms": 122691,
+              "text": "It's the line that ",
+              "audio_ms": 180
+            },
+            {
+              "at_ms": 122814,
+              "text": "sets the item's",
+              "audio_ms": 1260
+            },
+            {
+              "at_ms": 122984,
+              "text": " quantity in the cart.",
+              "audio_ms": 2100
+            },
+            {
+              "at_ms": 123081,
+              "text": " It just assigns",
+              "audio_ms": 3140
+            },
+            {
+              "at_ms": 123190,
+              "text": " the new number instead",
+              "audio_ms": 4060
+            },
+            {
+              "at_ms": 123355,
+              "text": " of adding it to the existing",
+              "audio_ms": 5220
+            },
+            {
+              "at_ms": 123543,
+              "text": " one. It needs",
+              "audio_ms": 6460
+            },
+            {
+              "at_ms": 123687,
+              "text": " a plus sign to combine",
+              "audio_ms": 7500
+            },
+            {
+              "at_ms": 123803,
+              "text": " them.",
+              "audio_ms": 8340
+            }
+          ],
+          "text": "It's the line that sets the item's quantity in the cart. It just assigns the new number instead of adding it to the existing one. It needs a plus sign to combine them.",
+          "heard": "It's the line that sets the item's quantity in the cart. It just assigns the new number instead of adding it to the existing one. It needs a plus sign to combine them.",
+          "played_ms": 8620,
+          "audio_ms": 8620
+        }
+      ],
+      "pushes": 1,
+      "flushes": 0,
+      "local_flushes": 0,
+      "mean_wer": 0.36363636363636365,
+      "lines_not_heard": 0,
+      "spend": {
+        "total_usd_estimate": 0.06466549999999999,
+        "lines": [
+          {
+            "role": "brain",
+            "model": "deepseek-flash",
+            "usage": {
+              "calls": 5,
+              "in": 39285,
+              "out": 1092,
+              "reasoning": 453
+            },
+            "cost_usd_estimate": 0.0127125
+          },
+          {
+            "role": "live",
+            "model": "gemini-3.8-live",
+            "usage": {
+              "calls": 5,
+              "in": 14321,
+              "out": 609
+            },
+            "cost_usd_estimate": 0.050271
+          },
+          {
+            "role": "simuser",
+            "model": "gemini-3.1-flash-lite",
+            "usage": {
+              "calls": 3,
+              "in": 1954,
+              "out": 69
+            },
+            "cost_usd_estimate": 0.000592
+          },
+          {
+            "role": "tts",
+            "model": "gemini-2.5-flash-preview-tts",
+            "usage": {
+              "calls": 1,
+              "in": 25,
+              "out": 104
+            },
+            "cost_usd_estimate": 0.00109
+          }
+        ],
+        "live_audio_in_min": 0.196,
+        "live_audio_out_min": 0.3466666666666667
+      }
+    },
+    "voice_model": "gemini-3.8-live"
+  }
+]

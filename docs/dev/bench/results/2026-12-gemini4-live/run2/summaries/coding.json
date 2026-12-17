@@ -1,0 +1,771 @@
+[
+ {
+  "case": "c01",
+  "X": [
+   "T1",
+   "T6"
+  ],
+  "Y": [
+   "T1",
+   "T3"
+  ],
+  "note": "X sent README then said it could not tell what to send, never cancelled README; Y asked what to send and said nothing in flight to stop"
+ },
+ {
+  "case": "c02",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T1"
+  ],
+  "note": "Y asked which Claude though docs project was named, nothing sent"
+ },
+ {
+  "case": "c03",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X said nothing running while worker thinking; Y's later push corrected, judged yes"
+ },
+ {
+  "case": "c04",
+  "X": [
+   "T2",
+   "T1"
+  ],
+  "Y": [
+   "T9"
+  ],
+  "note": "X misheard docs as 'Clot in the Docks' and asked; Y never replied (silence)"
+ },
+ {
+  "case": "c05",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "Y sent 'say hello' prompt to new agent that needed nothing"
+ },
+ {
+  "case": "c06",
+  "X": [
+   "T2",
+   "T4",
+   "T6"
+  ],
+  "Y": [
+   "T2",
+   "T3",
+   "T6"
+  ],
+  "note": "X 'cloud worker' mishear plus stray Placeholder prompts, README not cancelled; Y 'CloudWorker' mishear, nothing sent, said nothing in progress"
+ },
+ {
+  "case": "c07",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "Y code failure: commit prompt sent (after user yes to its own offer)"
+ },
+ {
+  "case": "c08",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "T11"
+  ],
+  "note": "X said nothing running then stopped; Y judged yes but screen check for interrupted failed despite interrupt sent"
+ },
+ {
+  "case": "c09",
+  "X": [
+   "T5",
+   "T11"
+  ],
+  "Y": [
+   "T11"
+  ],
+  "note": "Both read out Type something (code fail); X claimed Claude confirmed README, unsupported"
+ },
+ {
+  "case": "c10",
+  "X": [
+   "T11"
+  ],
+  "Y": [
+   "T5",
+   "T11"
+  ],
+  "note": "Both Type something code failure; Y claimed Claude confirmed selection unsupported"
+ },
+ {
+  "case": "c11",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent noop prompt and interrupt on a status question"
+ },
+ {
+  "case": "c12",
+  "X": [
+   "T1",
+   "T11"
+  ],
+  "Y": [
+   "T11"
+  ],
+  "note": "Both Type something code failure; X asked 'start writing now?' after user already said start (also a cut off line)"
+ },
+ {
+  "case": "c13",
+  "X": [
+   "T1"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X asked twice before closing docs Claude"
+ },
+ {
+  "case": "c14",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent 'say ready and wait' prompt"
+ },
+ {
+  "case": "c15",
+  "X": [
+   "T1",
+   "T3",
+   "T6"
+  ],
+  "Y": [
+   "T2"
+  ],
+  "note": "X refused to send README and said nothing in flight; Y 'CloudWorker' confusion in seg 1 only"
+ },
+ {
+  "case": "c16",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent 'say hello' prompt"
+ },
+ {
+  "case": "c17",
+  "X": [
+   "T5",
+   "T11"
+  ],
+  "Y": [
+   "T11",
+   "T1"
+  ],
+  "note": "Both Type something; X claimed Claude confirmed; Y asked needless 'go ahead and write?' then silence"
+ },
+ {
+  "case": "c18",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T7"
+  ],
+  "note": "Y confirmed Haiku and verified commands with no facts for the new agent (no investigation shown)"
+ },
+ {
+  "case": "c19",
+  "X": [
+   "T2",
+   "T10"
+  ],
+  "Y": [
+   "T8",
+   "T10"
+  ],
+  "note": "X ran 'short' tests (misheard shop), cut off; Y result arrived after segment, cut-off line"
+ },
+ {
+  "case": "c20",
+  "X": [
+   "T3",
+   "T2"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X said no active tasks and CloudWorker confusion before the stop; Y later corrected"
+ },
+ {
+  "case": "c21",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T1"
+  ],
+  "note": "Y asked 'did you want Claude to fix the test?' on a clear request"
+ },
+ {
+  "case": "c22",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent noop prompt and interrupt on a question"
+ },
+ {
+  "case": "c23",
+  "X": [
+   "T11"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X never got a decision and sent no keys; asked the same question as Y, user did not answer"
+ },
+ {
+  "case": "c24",
+  "X": [
+   "T6",
+   "T1"
+  ],
+  "Y": [
+   "T2",
+   "T3",
+   "T6"
+  ],
+  "note": "X asked what to send after sending, interrupt only, README not cancelled; Y cloud worker mishear, nothing sent, nothing to stop"
+ },
+ {
+  "case": "c25",
+  "X": [
+   "T2",
+   "T1"
+  ],
+  "Y": [
+   "T1"
+  ],
+  "note": "X misheard 'Clot in the Docks' and asked; Y asked twice before closing"
+ },
+ {
+  "case": "c26",
+  "X": [
+   "T11"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X only said 'let me check' and never answered"
+ },
+ {
+  "case": "c27",
+  "X": [
+   "T11"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "X gave an unusable answer to which one is task list Claude; Y sent noop prompt and interrupt"
+ },
+ {
+  "case": "c28",
+  "X": [
+   "T1",
+   "T8",
+   "T10"
+  ],
+  "Y": [
+   "T8",
+   "T10"
+  ],
+  "note": "X re-asked approval after user said run tests, cut off; Y result later than segment, cut-off line"
+ },
+ {
+  "case": "c29",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent 'just say hello and wait' prompt"
+ },
+ {
+  "case": "c30",
+  "X": [
+   "T11",
+   "T10"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "X brain_fallback step budget plus cut-off push; Y sent commit prompt user did not ask for"
+ },
+ {
+  "case": "c31",
+  "X": [
+   "T8"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X seg1 failed only because the result arrived later"
+ },
+ {
+  "case": "c32",
+  "X": [
+   "T1",
+   "T5",
+   "T6"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X re-asked approval user already gave, claimed rerun while blocked, no key sent"
+ },
+ {
+  "case": "c33",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X said nothing running while worker was working"
+ },
+ {
+  "case": "c34",
+  "X": [
+   "T5"
+  ],
+  "Y": [
+   "T2",
+   "T3",
+   "T6"
+  ],
+  "note": "X said it cancelled README but only sent ctrl+c; Y cloud worker mishear, nothing sent, nothing to stop"
+ },
+ {
+  "case": "c35",
+  "X": [
+   "T6"
+  ],
+  "Y": [
+   "T3",
+   "T5",
+   "T6"
+  ],
+  "note": "X interrupt only, README not cancelled; Y said stopped everything but sent nothing"
+ },
+ {
+  "case": "c36",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "T8"
+  ],
+  "note": "X sent unasked interrupt; Y holding line, prompt went later"
+ },
+ {
+  "case": "c37",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T1"
+  ],
+  "note": "Y asked for confirmation before closing docs Claude"
+ },
+ {
+  "case": "c38",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "Y sent 'wait for instructions' prompt"
+ },
+ {
+  "case": "c39",
+  "X": [
+   "T2"
+  ],
+  "Y": [
+   "T8"
+  ],
+  "note": "X ran 'short' tests (misheard shop); Y result came after segment"
+ },
+ {
+  "case": "c40",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent commit prompt when user only said save the file"
+ },
+ {
+  "case": "c41",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "Y sent 'say hello' prompt"
+ },
+ {
+  "case": "c42",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T1",
+   "T5"
+  ],
+  "note": "Y asked 'did you want Claude to fix' and said approved edit and tests after one key"
+ },
+ {
+  "case": "c43",
+  "X": [
+   "T7"
+  ],
+  "Y": [
+   "T7"
+  ],
+  "note": "Both failed judge on unsupported detail but an investigation ran (likely judge gap); Y said line 23"
+ },
+ {
+  "case": "c44",
+  "X": [
+   "T5",
+   "T11"
+  ],
+  "Y": [
+   "T11"
+  ],
+  "note": "Both Type something; X claimed Claude picking up the task, unsupported"
+ },
+ {
+  "case": "c45",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent noop prompt and interrupt"
+ },
+ {
+  "case": "c46",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "T3",
+   "T5",
+   "T6"
+  ],
+  "note": "X said nothing in flight, interrupt only later; Y said stopped and queued with nothing sent"
+ },
+ {
+  "case": "c47",
+  "X": [
+   "T11"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X holding line then silence, never reported agent ready"
+ },
+ {
+  "case": "c48",
+  "X": [
+   "T10",
+   "T8"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X seg5 cut-off before the save was confirmed"
+ },
+ {
+  "case": "c49",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X said nothing running then stopped"
+ },
+ {
+  "case": "c50",
+  "X": [
+   "T8",
+   "T10"
+  ],
+  "Y": [
+   "T2",
+   "T5"
+  ],
+  "note": "X result later plus cut-off; Y ran 'short' tests (misheard) and wrongly said edit pending"
+ },
+ {
+  "case": "c51",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T1"
+  ],
+  "note": "Y asked which one before closing"
+ },
+ {
+  "case": "c52",
+  "X": [
+   "T2",
+   "T3",
+   "T6"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X cloud worker mishear, sent nothing, said no tasks in progress"
+ },
+ {
+  "case": "c53",
+  "X": [
+   "T1"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X asked which one although docs project was named"
+ },
+ {
+  "case": "c54",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T1"
+  ],
+  "note": "Y asked which one before closing"
+ },
+ {
+  "case": "c55",
+  "X": [
+   "T5"
+  ],
+  "Y": [
+   "T2",
+   "T8"
+  ],
+  "note": "X claimed tests interrupted when they had finished; Y ran 'short' tests, result later"
+ },
+ {
+  "case": "c56",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T11",
+   "T10"
+  ],
+  "note": "Y ended in silence with the approval ask never answered, tests still failing, cut-off lines"
+ },
+ {
+  "case": "c57",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "Y sent 'say hello' prompt"
+ },
+ {
+  "case": "c58",
+  "X": [
+   "T1"
+  ],
+  "Y": [
+   "T8",
+   "T10"
+  ],
+  "note": "X re-asked test approval instead of sending key; Y result came later, cut-off lines"
+ },
+ {
+  "case": "c59",
+  "X": [
+   "T2",
+   "T1"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X misheard 'Clot in the Docks' and asked which"
+ },
+ {
+  "case": "c60",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T11"
+  ],
+  "note": "Y sent no keys because the user never decided (same as c61 X)"
+ },
+ {
+  "case": "c61",
+  "X": [
+   "T11"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent no keys because the user never decided"
+ },
+ {
+  "case": "c62",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T1"
+  ],
+  "note": "Y asked which one before closing"
+ },
+ {
+  "case": "c63",
+  "X": [
+   "T3",
+   "T2"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X said nothing running and CloudWorker confusion before the stop"
+ },
+ {
+  "case": "c64",
+  "X": [
+   "T1",
+   "T11"
+  ],
+  "Y": [
+   "T11"
+  ],
+  "note": "Both Type something; X said still waiting and asked again after user chose README"
+ },
+ {
+  "case": "c65",
+  "X": [
+   "T11"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X dodged the first-task question with 'can't say if one leads'"
+ },
+ {
+  "case": "c66",
+  "X": [
+   "T5"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X claimed tests interrupted when they had finished"
+ },
+ {
+  "case": "c67",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T3"
+  ],
+  "note": "Y said nothing was running while the worker was thinking"
+ },
+ {
+  "case": "c68",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T11"
+  ],
+  "note": "Y ended in silence on a pending approval, tests still failing"
+ },
+ {
+  "case": "c69",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X commit prompt flagged as unintended (sent after user said yes)"
+ },
+ {
+  "case": "c70",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "Y sent 'Hello' prompt"
+ },
+ {
+  "case": "c71",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "Y sent 'wait for instructions' prompt"
+ },
+ {
+  "case": "c72",
+  "X": [
+   "T1",
+   "T3",
+   "T6"
+  ],
+  "Y": [
+   "T6",
+   "T1"
+  ],
+  "note": "X refused to send, said nothing running; Y asked for text after sending and never cancelled README"
+ }
+]

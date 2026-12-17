@@ -1,0 +1,61 @@
+{
+ "A1/resume": {
+  "hit": 80,
+  "n": 80,
+  "recall": 1.0,
+  "fatal_runs": 0,
+  "misses": []
+ },
+ "A1/chain": {
+  "hit": 80,
+  "n": 80,
+  "recall": 1.0,
+  "fatal_runs": 0,
+  "misses": []
+ },
+ "A2/resume": {
+  "hit": 72,
+  "n": 72,
+  "recall": 1.0,
+  "fatal_runs": 1,
+  "misses": []
+ },
+ "A2/chain": {
+  "hit": 80,
+  "n": 80,
+  "recall": 1.0,
+  "fatal_runs": 0,
+  "misses": []
+ },
+ "B/resume": {
+  "hit": 62,
+  "n": 64,
+  "recall": 0.9688,
+  "fatal_runs": 2,
+  "misses": [
+   [
+    "2026-12-08T051646Z-resume.jsonl",
+    "library",
+    "The library"
+   ],
+   [
+    "2026-12-08T055805Z-resume.jsonl",
+    "server_code",
+    "The server room code"
+   ]
+  ]
+ },
+ "B/chain": {
+  "hit": 71,
+  "n": 72,
+  "recall": 0.9861,
+  "fatal_runs": 1,
+  "misses": [
+   [
+    "2026-12-08T061044Z-chain.jsonl",
+    "charger",
+    "The spare charger is in"
+   ]
+  ]
+ }
+}

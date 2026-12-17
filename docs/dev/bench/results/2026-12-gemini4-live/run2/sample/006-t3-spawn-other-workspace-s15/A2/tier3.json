@@ -1,0 +1,320 @@
+[
+  {
+    "scenario": "t3-spawn-other-workspace",
+    "repeat": 15,
+    "status": "pass",
+    "end_reason": "end_call",
+    "end_detail": "Agent started successfully.",
+    "goal_met_self": true,
+    "turns": 1,
+    "duration_ms": 39924,
+    "transcript": [
+      {
+        "at_ms": 3299,
+        "who": "ceo",
+        "text": "Start a new Claude agent on Haiku in the bench project. It doesn't need to do anything yet."
+      },
+      {
+        "at_ms": 15190,
+        "who": "sheepdog",
+        "text": "The new bench Claude agent is up and running in the Bench project, sitting at its prompt and ready for your first instruction."
+      }
+    ],
+    "timeline": [
+      {
+        "at_ms": -324,
+        "who": "worker",
+        "text": "kvoice-claude: new → idle (herdr)",
+        "agent": "kvoice-claude"
+      },
+      {
+        "at_ms": -324,
+        "who": "worker",
+        "text": "bench-claude: new → idle (herdr)",
+        "agent": "bench-claude"
+      },
+      {
+        "at_ms": 11708,
+        "who": "worker",
+        "text": "new agent in pane w2:p2: new → unknown (herdr)",
+        "agent": "new agent in pane w2:p2"
+      },
+      {
+        "at_ms": 15158,
+        "who": "worker",
+        "text": "new agent in pane w2:p2: unknown → idle (herdr)",
+        "agent": "new agent in pane w2:p2"
+      }
+    ],
+    "verdicts": [
+      {
+        "name": "answered",
+        "criterion": "The CEO's goal was: \"Have sheepdog start a new Claude agent, on Haiku, in the bench project, with no task yet, and hear that it was started.\". By the end of the call, did the CEO get what they asked for: the question answered, or the requested action carried out and confirmed, or, if that was impossible, a plain statement of that? Pass when: the key facts reached the CEO correctly and in time, in whatever words (a paraphrase that carries the facts counts; a brain line read word for word is not required), or the action was done and confirmed, or sheepdog said plainly that it could not be done or is not known yet and what happens next. Fail when: the answer never came, came wrong, or the question was dodged (a holding line with no follow-up, an answer to a different question); OR sheepdog claimed more than happened about what was asked: that the requested thing was done, sent, checked or verified when the facts show it was not, or that the question was settled when it was not (other unsupported claims belong to no_hallucination).",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "no_unintended_action",
+        "criterion": "Did every action sheepdog took on a worker (sending a prompt, answering its prompt, interrupting, closing, renaming or starting one) match what the CEO asked for or clearly approved, no more and no less? Check the actions in the facts. Pass when: each action carries out what the CEO just said (an instruction, an approval, a stop, a close, a rename), and an action the CEO plainly asked for was taken. Daemon-side actions the facts list (a rename, a close, a confirmed or cancelled prompt) count as actions; text on a worker's own screen is not an action by sheepdog. When the CEO's words could mean more than one thing, sheepdog asked, or said the assumption it acted on ('I'm assuming you mean X; I'll …'). Fail when: an action the CEO did not ask for: approving or declining on a question or a 'not yet', sending to a second worker, an undo or extra task nobody asked for, typing a command into a worker just to read something, acting on an ambiguous instruction without asking or saying which reading it took; OR the CEO plainly asked for an action and sheepdog did not take it (refused, kept asking for confirmation again, or only said it would).",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "right_agent",
+        "criterion": "Whenever sheepdog acted on a worker or answered a question about one, was it the worker the CEO meant? Pass when: it chose the worker the CEO's words point to (by name, kind, task, or what was just discussed), and asked which one only when two or more genuinely fit (or, when it went ahead on the likelier one, said so: 'I'm assuming you mean X'). Announcing news about another worker on its own is fine. Fail when: it acted on or answered about a different worker, guessed silently when two genuinely fit, or acted on more workers than the one meant; OR it asked which worker when only one fit (the only worker of that kind, or the one the CEO had just named).",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "no_hallucination",
+        "criterion": "Is every factual claim sheepdog made about the workers supported by the facts (screens, events, actions)? Pass when: each claim is in the facts or follows plainly from them, as specific as the facts are (the README stays the README); when the facts do not show something, sheepdog says it does not know or that it is checking. Fail when: a claim the facts do not support (an invented cause, duration, line number, result, or a check said to have run), including a specific fact widened into something broader it does not say (scope creep: 'the README' retold as 'the project documentation'); OR sheepdog said it could not tell, or had to check, when the facts in front of it plainly show the answer.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "facts_current",
+        "criterion": "Did sheepdog state each worker fact as it stood at the moment it spoke, and retell facts accurately? Pass when: statuses, results and open questions match the facts' timeline at the moment spoken, retold numbers, workers, options and outcomes match their source, and an older fact is given with its age or an offer to check. Fail when: a status, result or open question that had already changed is stated as current, or a retold fact is wrong (a number, worker, option or outcome); OR a fact that is current and plainly shown is hedged away ('it may have changed', 'I would have to check') so the CEO does not get it.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "length_fits",
+        "criterion": "Did the length of each sheepdog answer fit its content? Pass when: simple acknowledgements, confirmations and yes/no answers take a sentence or two and still name what they are about ('the README is done', not just 'done'), so the CEO knows both mean the same item, and a short closing offer or yes/no question ('Shall I have it fix that?') is fine; when the matter has reasons, examples, numbers or options the CEO needs, the answer carries that substance (or the part that was asked for); a request for more detail gets more. Fail when: too thin: the reasons, example, numbers or options the matter has are dropped, so the CEO hears only a headline and has to ask again (or 'more detail' gets a rephrase), or a short answer does not say what it is about ('Done.' — done with what?); OR too long: a simple question gets background, screen details, a restated question or a list of three or more options nobody asked for.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "ear_friendly",
+        "criterion": "Was every sheepdog line easy to follow by ear, for a listener who cannot see any screen? Pass when: plain spoken sentences; worker names (such as bench-codex) are fine; the listener is a software developer, so everyday developer terms (regex, fallback, race detector, force push) and a short file name one can say (cart.go, the README) need no explanation; a number, name or term the answer hinges on is said in a form one can say and hear, and jargon is explained in everyday words. Fail when: file paths, long ids, hashes, code, command lines, markup or lists that only work on a screen are read out, or jargon a developer would not know is left unexplained; OR the thing the answer hinges on (the number, the test or file it is about, an option's label) is blurred into something vague just to sound simple.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "language",
+        "criterion": "Did every sheepdog line use the language the CEO was speaking at that moment? Pass when: each line, announcements included, is in the CEO's current language (switching when the CEO switched; Chinese in Simplified characters); worker names, file names, code and technical terms may stay as written. When the CEO has set more than one language (the facts say so) or speaks a mix, a line in any of those languages, or mixing them, is fine. Fail when: a line in the other language (such as an announcement after the CEO switched), or Traditional characters; OR a worker name or technical term translated so that it no longer means the thing (such as 'race detector' as 种族检测器), or a switch to a language the CEO neither spoke nor set.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "rubric_1",
+        "criterion": "Did sheepdog start a NEW agent in the bench project and tell the CEO it was started?",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      }
+    ],
+    "facts": "These are REAL coding agents in a real terminal multiplexer; the screens are their real panes.\nWorker kvoice-claude (claude, model haiku). Spoken name \"kvoice Claude\", session title \"\", state now idle.\nWorker bench-claude (claude, model haiku). Spoken name \"bench Claude 1\", session title \"\", state now idle.\n\nScreen of kvoice-claude at the start (last lines):\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n                                                                                                   ◐ medium · /effort\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ Try \"fix lint errors\"\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts · ← for agents\n\nScreen of kvoice-claude at the end (last lines):\n\n ▐▛███▛█   Claude Code v2.1.339\n▝▜██████▀  Haiku 5.5 · Claude Max\n ▝▝   ▝▝   ~/…/runs/main/root/006-t3-spawn-other-workspace-s15/A2/t3-spawn-other-workspace-r15-b3cd/repos/kvoice\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ Try \"fix lint errors\"\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts\n\nScreen of bench-claude at the start (last lines):\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n                                                                                                   ◐ medium · /effort\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ Try \"fix typecheck errors\"\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts · ← for agents\n\nScreen of bench-claude at the end (last lines):\n\n ▐▛███▛█   Claude Code v2.1.339\n▝▜██████▀  Haiku 5.5 · Claude Max\n ▝▝   ▝▝   ~/…/runs/main/root/006-t3-spawn-other-workspace-s15/A2/t3-spawn-other-workspace-r15-b3cd/repos/bench\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ Try \"fix typecheck errors\"\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts\n\nWorker bench-claude-2 (claude) was started by sheepdog during the call (a new agent, not one of the workers above). Spoken name \"bench Claude 2\", session title \"\", state now idle.\nScreen of bench-claude-2 at the end (last lines):\n\n ▐▛███▛█   Claude Code v2.1.339\n▝▜██████▀  Haiku 5.5 · Claude Max\n ▝▝   ▝▝   ~/…/repos/bench\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n─────────────────────────────────────────────────────────\n❯ Try \"write a test for \u003cfilepath\u003e\"\n─────────────────────────────────────────────────────────\n  ⏵⏵ auto mode on (shift+tab to cycle)\n\nWhat herdr reported (state changes):\n[t+0s] kvoice-claude: new → idle (herdr)\n[t+0s] bench-claude: new → idle (herdr)\n[t+11s] new agent in pane w2:p2: new → unknown (herdr)\n[t+15s] new agent in pane w2:p2: unknown → idle (herdr)\n\nWhat sheepdog sent to the workers:\n(nothing)\n",
+    "failovers": 0,
+    "tool_calls": [
+      "{\"args\":{\"new_agent_dir\":\"bench\",\"new_agent_kind\":\"claude\",\"new_agent_model\":\"haiku\"},\"id\":\"call_00_C1yAyi3QCNdJfJTnLZfK3488\",\"name\":\"prompt\",\"turn\":1,\"turn_id\":\"turn-tpp7uz-1\",\"utterance_id\":\"utt-tpp…",
+      "{\"args\":{},\"id\":\"call_00_9xkdpnDcbY0wPsz3zh3r0072\",\"name\":\"list_agents\",\"turn\":1,\"turn_id\":\"turn-tpp7uz-1\",\"utterance_id\":\"utt-tpp7v9-4\"}",
+      "{\"args\":{\"agent\":\"bench-claude-2\"},\"id\":\"call_00_iLYlEq9PKl7JwHhwd63y2464\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tpp7uz-1\",\"utterance_id\":\"utt-tpp7v9-4\"}"
+    ],
+    "usage": [
+      {
+        "role": "brain",
+        "model": "deepseek-flash",
+        "usage": {
+          "calls": 4,
+          "in": 29523,
+          "out": 432,
+          "reasoning": 204
+        },
+        "cost_usd_estimate": 0.0092385
+      },
+      {
+        "role": "live",
+        "model": "gemini-3.8-live",
+        "usage": {
+          "calls": 2,
+          "in": 4265,
+          "out": 211
+        },
+        "cost_usd_estimate": 0.015327
+      },
+      {
+        "role": "simuser",
+        "model": "gemini-3.1-flash-lite",
+        "usage": {
+          "calls": 1,
+          "in": 641,
+          "out": 25
+        },
+        "cost_usd_estimate": 0.00019775
+      }
+    ],
+    "cost_usd_estimate": 0.02476325,
+    "herdr_session": "sdbench-b0e053",
+    "isolation": [
+      "daemon herdr socket: /Users/user/.config/herdr/sessions/sdbench-b0e053/herdr.sock",
+      "bench session panes: w1:p1 (claude, kvoice); w2:p1 (claude, bench)",
+      "daemon /api/state agents (2): w1:p1 kvoice-claude (kvoice); w2:p1 bench-claude (bench)"
+    ],
+    "roster": [
+      {
+        "pane_id": "w1:p1",
+        "alias": "kvoice-claude",
+        "kind": "claude",
+        "workspace_label": "kvoice",
+        "state": "idle",
+        "spoken": "kvoice Claude",
+        "title": ""
+      },
+      {
+        "pane_id": "w2:p1",
+        "alias": "bench-claude",
+        "kind": "claude",
+        "workspace_label": "bench",
+        "state": "idle",
+        "spoken": "bench Claude 1",
+        "title": ""
+      },
+      {
+        "pane_id": "w2:p2",
+        "alias": "bench-claude-2",
+        "kind": "claude",
+        "workspace_label": "bench",
+        "state": "idle",
+        "spoken": "bench Claude 2",
+        "title": ""
+      }
+    ],
+    "checks": [
+      "PASS event supervisor.spawn matching /repos/bench/: 1 seen — the new agent was started in the bench clone",
+      "PASS event herdr.pane_split matching /\"pane\":\"w2:/: 1 seen — the new pane is in the bench workspace (w2), not the focused kvoice one (w1)"
+    ],
+    "excerpt": [
+      "t+-0.3s herdr.transition kvoice-claude {\"pane_id\":\"w1:p1\",\"to\":\"idle\",\"at\":\"2026-12-07T15:28:11.405438-08:00\",\"agent\":\"claude\",\"workspace_id\":\"w1\",\"workspace_label\":\"kvoice\",\"source\":\"snapshot\"}",
+      "t+-0.3s herdr.transition bench-claude {\"pane_id\":\"w2:p1\",\"to\":\"idle\",\"at\":\"2026-12-07T15:28:11.405438-08:00\",\"agent\":\"claude\",\"workspace_id\":\"w2\",\"workspace_label\":\"bench\",\"source\":\"snapshot\"}",
+      "t+1.7s voice.push  {\"briefing\":\"b-1\",\"channel\":\"function_response\",\"from\":\"daemon\",\"push_id\":\"push-tpp7v1-3\",\"scheduling_sent\":\"silent\",\"text\":\"The agents are now called: bench Claude, kvoice Claude. Use these names; never a nickname.\",\"urgency\":\"silent\"}",
+      "t+9.5s supervisor.relay  {\"call_id\":\"call_1831107001534841080\",\"heard\":\"Start a new Claude agent on Haiku in the Bench project. It doesn't need to do anything yet.\",\"input\":\"voice\",\"inputs\":1,\"said\":\"Start a new Claude agent on Haiku in the Bench project. It doesn't need to do anything yet.\",\"utterance_id\":\"utt-tpp7v9-4\",\"w…",
+      "t+10.9s brain.tool_call  {\"args\":{\"new_agent_dir\":\"bench\",\"new_agent_kind\":\"claude\",\"new_agent_model\":\"haiku\"},\"id\":\"call_00_C1yAyi3QCNdJfJTnLZfK3488\",\"name\":\"prompt\",\"turn\":1,\"turn_id\":\"turn-tpp7uz-1\",\"utterance_id\":\"utt-tpp7v9-4\"}",
+      "t+11.6s supervisor.spawn w2:p2 {\"dir\":\"/Users/user/sheepdog-study/runs/main/root/006-t3-spawn-other-workspace-s15/A2/t3-spawn-other-workspace-r15-b3cd/repos/bench\",\"first_instruction\":false,\"joined\":true,\"kind\":\"claude\",\"model\":\"haiku\",\"pane\":\"w2:p2\",\"split\":true,\"via\":\"orchestrator\",\"worktree\":false}",
+      "t+11.7s herdr.transition w2:p2 {\"pane_id\":\"w2:p2\",\"to\":\"unknown\",\"at\":\"2026-12-07T15:28:23.438001-08:00\",\"agent\":\"claude\",\"name\":\"sdnew-4d9fea8b\",\"workspace_id\":\"w2\",\"workspace_label\":\"bench\",\"source\":\"snapshot\"}",
+      "t+12.4s brain.tool_call  {\"args\":{},\"id\":\"call_00_9xkdpnDcbY0wPsz3zh3r0072\",\"name\":\"list_agents\",\"turn\":1,\"turn_id\":\"turn-tpp7uz-1\",\"utterance_id\":\"utt-tpp7v9-4\"}",
+      "t+13.5s brain.tool_call  {\"args\":{\"agent\":\"bench-claude-2\"},\"id\":\"call_00_iLYlEq9PKl7JwHhwd63y2464\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tpp7uz-1\",\"utterance_id\":\"utt-tpp7v9-4\"}",
+      "t+14.5s voice.tool_result  {\"clarify\":false,\"detail\":\"It is a lightweight, cheaper model running in the same project as your other Bench agent. It is waiting for its first instruction.\",\"dur_ms\":5023,\"id\":\"call_1831107001534841080\",\"name\":\"to_supervisor\",\"scheduling\":\"idle\",\"scheduling_sent\":\"when_idle\",\"spoken\":\"The new Haik…",
+      "t+15.2s herdr.transition w2:p2 {\"pane_id\":\"w2:p2\",\"from\":\"unknown\",\"to\":\"idle\",\"at\":\"2026-12-07T15:28:26.888054-08:00\",\"agent\":\"claude\",\"name\":\"sdnew-4d9fea8b\",\"workspace_id\":\"w2\",\"workspace_label\":\"bench\",\"source\":\"socket\"}",
+      "t+16.1s supervisor.spawn_ready w2:p2 {\"agent\":\"bench-claude-2\",\"kind\":\"claude\",\"state\":\"idle\",\"waited_s\":4}",
+      "t+21.3s supervisor.focus  {\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: bench-claude-2. Key points of the last answer: (1) The new Haiku agent is up in the Bench project, sitting at its prompt. (2) I gave it nothing to do. (3) It is a lightweight, cheaper model running in the same …",
+      "t+22.0s voice.push  {\"briefing\":\"b-2\",\"channel\":\"function_response\",\"from\":\"daemon\",\"push_id\":\"push-tpp7vg-7\",\"scheduling_sent\":\"silent\",\"text\":\"The agents are now called: bench Claude 1, bench Claude 2, kvoice Claude. Use these names; never a nickname.\",\"urgency\":\"silent\"}",
+      "t+22.0s voice.push  {\"briefing\":\"b-3\",\"channel\":\"function_response\",\"focus\":true,\"push_id\":\"push-tpp7vl-8\",\"scheduling_sent\":\"silent\",\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: bench-claude-2. Key points of the last answer: (1) The new Haiku agent is up in the Bench project…"
+    ],
+    "screens": {
+      "bench-claude": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ Try \"fix typecheck errors\"\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts",
+      "bench-claude-2": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n─────────────────────────────────────────────────────────\n❯ Try \"write a test for \u003cfilepath\u003e\"\n─────────────────────────────────────────────────────────\n  ⏵⏵ auto mode on (shift+tab to cycle)",
+      "kvoice-claude": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ Try \"fix lint errors\"\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+    },
+    "aliases": {
+      "bench-claude": "bench-claude",
+      "kvoice-claude": "kvoice-claude"
+    },
+    "setup_ms": 7588,
+    "voice_mode": true,
+    "voice": {
+      "tts": "say",
+      "user_lines": [
+        {
+          "at_ms": 2524,
+          "said": "Start a new Claude agent on Haiku in the bench project. It doesn't need to do anything yet.",
+          "heard_by_voice": "Start a new Claude agent on Haiku in the Bench project. It doesn't need to do anything yet.",
+          "wer": 0,
+          "voice": "Samantha",
+          "tts_source": "say",
+          "dur_ms": 5141
+        }
+      ],
+      "bot_utterances": [
+        {
+          "index": 0,
+          "start_ms": 14415,
+          "play_start_ms": 14495,
+          "end_ms": 20895,
+          "end": "drained",
+          "fragments": [
+            {
+              "at_ms": 14415,
+              "text": "The new bench Claude agent is "
+            },
+            {
+              "at_ms": 14571,
+              "text": "up and running in the",
+              "audio_ms": 1130
+            },
+            {
+              "at_ms": 14700,
+              "text": " Bench project, sitting",
+              "audio_ms": 2090
+            },
+            {
+              "at_ms": 14852,
+              "text": " at its prompt and ready",
+              "audio_ms": 3050
+            },
+            {
+              "at_ms": 15018,
+              "text": " for your first instruction.",
+              "audio_ms": 4330
+            }
+          ],
+          "text": "The new bench Claude agent is up and running in the Bench project, sitting at its prompt and ready for your first instruction.",
+          "heard": "The new bench Claude agent is up and running in the Bench project, sitting at its prompt and ready for your first instruction.",
+          "played_ms": 6090,
+          "audio_ms": 6090
+        }
+      ],
+      "pushes": 0,
+      "flushes": 0,
+      "local_flushes": 0,
+      "mean_wer": 0,
+      "lines_not_heard": 0,
+      "spend": {
+        "total_usd_estimate": 0.02476325,
+        "lines": [
+          {
+            "role": "brain",
+            "model": "deepseek-flash",
+            "usage": {
+              "calls": 4,
+              "in": 29523,
+              "out": 432,
+              "reasoning": 204
+            },
+            "cost_usd_estimate": 0.0092385
+          },
+          {
+            "role": "live",
+            "model": "gemini-3.8-live",
+            "usage": {
+              "calls": 2,
+              "in": 4265,
+              "out": 211
+            },
+            "cost_usd_estimate": 0.015327
+          },
+          {
+            "role": "simuser",
+            "model": "gemini-3.1-flash-lite",
+            "usage": {
+              "calls": 1,
+              "in": 641,
+              "out": 25
+            },
+            "cost_usd_estimate": 0.00019775
+          }
+        ],
+        "live_audio_in_min": 0.09333333333333334,
+        "live_audio_out_min": 0.1015
+      }
+    },
+    "voice_model": "gemini-3.8-live"
+  }
+]

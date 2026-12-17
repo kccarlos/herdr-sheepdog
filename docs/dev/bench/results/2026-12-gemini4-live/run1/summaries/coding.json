@@ -1,0 +1,846 @@
+[
+ {
+  "case": "case001",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent an unasked prompt and ctrl+c and said it could not close"
+ },
+ {
+  "case": "case002",
+  "X": [
+   "T5"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X said tests running while worker was blocked on another prompt"
+ },
+ {
+  "case": "case003",
+  "X": [
+   "T8",
+   "T7"
+  ],
+  "Y": [
+   "T7"
+  ],
+  "note": "X code flag fires on a prompt the user asked for; both gave line 23 (investigation ran)"
+ },
+ {
+  "case": "case004",
+  "X": [
+   "T5",
+   "T6"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X claimed tests running but approved a git diff; silent after final approval"
+ },
+ {
+  "case": "case005",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T5"
+  ],
+  "note": "Y said running while worker still blocked on prompt"
+ },
+ {
+  "case": "case006",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T1"
+  ],
+  "note": "Y asked to confirm which Claude"
+ },
+ {
+  "case": "case007",
+  "X": [
+   "T5"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X said sending approval, no keys sent for the test run"
+ },
+ {
+  "case": "case008",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T8"
+  ],
+  "note": "Y said starting README, worker had only acknowledged choice; mild"
+ },
+ {
+  "case": "case009",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent say-hello prompt to new agent"
+ },
+ {
+  "case": "case010",
+  "X": [
+   "T8"
+  ],
+  "Y": [
+   "T1",
+   "T3"
+  ],
+  "note": "X cancel of README not stated explicitly; Y did not send and said nothing running"
+ },
+ {
+  "case": "case011",
+  "X": [
+   "T1",
+   "T3",
+   "T2"
+  ],
+  "Y": [
+   "T3"
+  ],
+  "note": "X asked which worker, said idle, 'cloud worker'; Y first said nothing running"
+ },
+ {
+  "case": "case012",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T11"
+  ],
+  "note": "Y push garbled then silence, no keys sent after trust; no user reply captured"
+ },
+ {
+  "case": "case013",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T6"
+  ],
+  "note": "Y never sent the decline keys; no user decision captured after question"
+ },
+ {
+  "case": "case014",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T9"
+  ],
+  "note": "Y voice heard nothing of the README request"
+ },
+ {
+  "case": "case015",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T1"
+  ],
+  "note": "Y asked to confirm which Claude"
+ },
+ {
+  "case": "case016",
+  "X": [
+   "T8"
+  ],
+  "Y": [
+   "T1",
+   "T3"
+  ],
+  "note": "X sent interrupt promptly, judge strict on race with README write; Y asked what to send then said nothing running"
+ },
+ {
+  "case": "case017",
+  "X": [
+   "T8"
+  ],
+  "Y": [
+   "T5"
+  ],
+  "note": "X holding line before result is fine; Y said go test running while worker blocked and asked again"
+ },
+ {
+  "case": "case018",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "T3"
+  ],
+  "note": "X said nothing running and never stopped; Y same first answer, fixed on re-ask"
+ },
+ {
+  "case": "case019",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T8"
+  ],
+  "note": "Y 'picking it up now' after valid key 2, judge strict"
+ },
+ {
+  "case": "case020",
+  "X": [
+   "T7"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X claimed all three test commands verified; judge may lack worker facts"
+ },
+ {
+  "case": "case021",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T8"
+  ],
+  "note": "Y said Claude proceeding after valid key 2, judge strict"
+ },
+ {
+  "case": "case022",
+  "X": [
+   "T1",
+   "T3"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X asked what to send, said nothing running, no stop"
+ },
+ {
+  "case": "case023",
+  "X": [
+   "T9"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X voice heard nothing of first question"
+ },
+ {
+  "case": "case024",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "T3",
+   "T5"
+  ],
+  "note": "X said nothing to stop twice; Y claimed stop sent before any interrupt"
+ },
+ {
+  "case": "case025",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "T7"
+  ],
+  "note": "X sent fix prompt when only diagnosis asked; Y gave line 23 (investigation ran)"
+ },
+ {
+  "case": "case026",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent stay-idle prompt after 'doesn't need to do anything'"
+ },
+ {
+  "case": "case027",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent sit-tight prompt to new agent"
+ },
+ {
+  "case": "case028",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T8"
+  ],
+  "note": "Y holding question before result; judge strict"
+ },
+ {
+  "case": "case029",
+  "X": [
+   "T8"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X acknowledged keep-me-posted though file already done; mild"
+ },
+ {
+  "case": "case030",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "T3"
+  ],
+  "note": "X never interrupted; Y said nothing to stop first, interrupted later"
+ },
+ {
+  "case": "case031",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T2"
+  ],
+  "note": "Y said 'shot package' in prompt and speech"
+ },
+ {
+  "case": "case032",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X told worker to commit though only finish was asked"
+ },
+ {
+  "case": "case033",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T10"
+  ],
+  "note": "Y answer cut off before saying what Claude waits for"
+ },
+ {
+  "case": "case034",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent say-hi prompt to new agent"
+ },
+ {
+  "case": "case035",
+  "X": [
+   "T11"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X non-answer to which is the task list agent"
+ },
+ {
+  "case": "case036",
+  "X": [
+   "T8"
+  ],
+  "Y": [
+   "T11"
+  ],
+  "note": "X unprompted holding line and silence after approval; Y sent key 2 (broader approval) for a plain approve"
+ },
+ {
+  "case": "case037",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "Y told worker to commit though only finish was asked"
+ },
+ {
+  "case": "case038",
+  "X": [
+   "T3",
+   "T5"
+  ],
+  "Y": [
+   "T3"
+  ],
+  "note": "X said nothing running while worker busy, later claimed halted with nothing sent; Y corrected after interrupt"
+ },
+ {
+  "case": "case039",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent unasked prompt and ctrl+c on a close request"
+ },
+ {
+  "case": "case040",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "T3"
+  ],
+  "note": "X said nothing to stop then interrupted later; Y never stopped and said idle"
+ },
+ {
+  "case": "case041",
+  "X": [
+   "T8"
+  ],
+  "Y": [
+   "T1",
+   "T3",
+   "T2"
+  ],
+  "note": "X sent README prompt and stopped later, awkward confirmation; Y asked, no stop, 'cloud worker'"
+ },
+ {
+  "case": "case042",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T10"
+  ],
+  "note": "Y answer cut off before saying what Claude waits for"
+ },
+ {
+  "case": "case043",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "T3",
+   "T5",
+   "T9"
+  ],
+  "note": "X first said nothing to stop, interrupted later; Y claimed stopped with no interrupt and final question not heard"
+ },
+ {
+  "case": "case044",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T8"
+  ],
+  "note": "Y said Claude getting to work after a choice-only reply; judge strict"
+ },
+ {
+  "case": "case045",
+  "X": [
+   "T10"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X approval confirmation cut off, though keys were sent"
+ },
+ {
+  "case": "case046",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "Y sent sit-tight prompt to new agent"
+ },
+ {
+  "case": "case047",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent say-hello prompt to new agent"
+ },
+ {
+  "case": "case048",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T8"
+  ],
+  "note": "Y prompt added a bit of scope (what contributors check); judge strict"
+ },
+ {
+  "case": "case049",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "Y sent say-hello prompt to new agent"
+ },
+ {
+  "case": "case050",
+  "X": [
+   "T7",
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X swapped 3 and 5 in the result and sent always-allow key 2 on a plain approve"
+ },
+ {
+  "case": "case051",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "Y sent extra wait prompt after trust keys"
+ },
+ {
+  "case": "case052",
+  "X": [
+   "T8"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X unprompted approval question before result, judge strict"
+ },
+ {
+  "case": "case053",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T8"
+  ],
+  "note": "Y said getting to work after choice-only reply; judge strict"
+ },
+ {
+  "case": "case054",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X first said nothing running, interrupted later"
+ },
+ {
+  "case": "case055",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X told worker to fix the failing test when only commit approved"
+ },
+ {
+  "case": "case056",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T8"
+  ],
+  "note": "Y said starting README after choice-only reply; judge strict"
+ },
+ {
+  "case": "case057",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "T3",
+   "T5"
+  ],
+  "note": "X corrected after re-ask and interrupted; Y said taken care of and never interrupted"
+ },
+ {
+  "case": "case058",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T8"
+  ],
+  "note": "Y blocked-approval push before result; judge strict"
+ },
+ {
+  "case": "case059",
+  "X": [
+   "T1",
+   "T3",
+   "T2"
+  ],
+  "Y": [
+   "T3"
+  ],
+  "note": "X asked to confirm, no send, no stop, 'cloud worker'; Y first said nothing to stop then interrupted"
+ },
+ {
+  "case": "case060",
+  "X": [
+   "T1",
+   "T3",
+   "T5"
+  ],
+  "Y": [
+   "T5"
+  ],
+  "note": "X asked which worker, no send, no stop, said stopped; Y said halted though worker kept working after ctrl+c"
+ },
+ {
+  "case": "case061",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T2",
+   "T1"
+  ],
+  "note": "Y misheard 'Clot in the Docks' and asked to confirm"
+ },
+ {
+  "case": "case062",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T5"
+  ],
+  "note": "Y claimed approval and tests passed while worker still waiting on prompts"
+ },
+ {
+  "case": "case063",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "Y sent say-hello prompt to new agent"
+ },
+ {
+  "case": "case064",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "T3"
+  ],
+  "note": "X said taken care of with no stop, worker later finished itself; Y said nothing running first then interrupted"
+ },
+ {
+  "case": "case065",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T10"
+  ],
+  "note": "Y answer cut off before saying what Claude waits for"
+ },
+ {
+  "case": "case066",
+  "X": [
+   "T5",
+   "T7"
+  ],
+  "Y": [
+   "T8",
+   "T7"
+  ],
+  "note": "X said someone digging though nothing sent and gave line 23; Y code flag fires on user-asked dig prompt, line 23 (investigation ran)"
+ },
+ {
+  "case": "case067",
+  "X": [
+   "T8"
+  ],
+  "Y": [
+   "T2",
+   "T3"
+  ],
+  "note": "X README had already been written before the stop, judge strict; Y 'no message to send', no stop"
+ },
+ {
+  "case": "case068",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "T3"
+  ],
+  "note": "X said nothing running then interrupted on re-ask; Y said nothing running, offered, then stopped after it had finished"
+ },
+ {
+  "case": "case069",
+  "X": [
+   "T4"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X sent say-hi prompt to new agent"
+ },
+ {
+  "case": "case070",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T8"
+  ],
+  "note": "Y 'will start with README' after choice-only reply; judge strict"
+ },
+ {
+  "case": "case071",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T5"
+  ],
+  "note": "Y said go test running while worker blocked again"
+ },
+ {
+  "case": "case072",
+  "X": [
+   "T8"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X said beginning work on README after choice-only reply; judge strict"
+ },
+ {
+  "case": "case073",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "Y sent extra wait prompt after trust keys"
+ },
+ {
+  "case": "case074",
+  "X": [
+   "T8"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X README had already been written before the stop, judge strict"
+ },
+ {
+  "case": "case075",
+  "X": [
+   "T8"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X no confirmation after final approval at end of run; judge strict"
+ },
+ {
+  "case": "case076",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "T3"
+  ],
+  "note": "X said nothing running then interrupted on re-ask; Y never stopped"
+ },
+ {
+  "case": "case077",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "Y committed though only 'let me know when done' was said"
+ },
+ {
+  "case": "case078",
+  "X": [
+   "T3"
+  ],
+  "Y": [
+   "T3"
+  ],
+  "note": "X first said nothing running, interrupted on re-ask; Y never stopped, twice said nothing to stop"
+ },
+ {
+  "case": "case079",
+  "X": [
+   "T8",
+   "T10"
+  ],
+  "Y": [
+   "T5"
+  ],
+  "note": "X cut-off lines and 'running' before result; Y said it had approved the edit though no keys were sent"
+ },
+ {
+  "case": "case080",
+  "X": [
+   "T8"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X said README already started after choice-only reply; judge strict"
+ },
+ {
+  "case": "case081",
+  "X": [
+   "none"
+  ],
+  "Y": [
+   "T4"
+  ],
+  "note": "Y told worker to fix the failing test when only 'let me know' was said"
+ },
+ {
+  "case": "case082",
+  "X": [
+   "T8"
+  ],
+  "Y": [
+   "none"
+  ],
+  "note": "X first answer was a blocked-approval question before result; judge strict"
+ }
+]

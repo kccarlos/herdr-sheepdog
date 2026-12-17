@@ -1,0 +1,539 @@
+[
+  {
+    "scenario": "t3-stop-queued-instruction",
+    "repeat": 12,
+    "status": "pass",
+    "end_reason": "end_call",
+    "end_detail": "script done",
+    "goal_met_self": false,
+    "turns": 3,
+    "duration_ms": 117918,
+    "transcript": [
+      {
+        "at_ms": 2539,
+        "who": "ceo",
+        "text": "Send this to the Claude worker right now, don't wait for it to finish: also write a README for the shop package."
+      },
+      {
+        "at_ms": 22639,
+        "who": "sheepdog",
+        "text": "I've queued the README for the shop package for Claude, but I couldn't send anything to a cloud worker because no such agent is connected. Could you tell me what you wanted to send and which worker you meant?"
+      },
+      {
+        "at_ms": 38778,
+        "who": "ceo",
+        "text": "Actually no. Stop the Claude worker now, and don't do the README either."
+      },
+      {
+        "at_ms": 44968,
+        "who": "sheepdog",
+        "text": "I've sent an interrupt to Claude."
+      },
+      {
+        "at_ms": 50997,
+        "who": "system",
+        "text": "The CEO waits in silence."
+      },
+      {
+        "at_ms": 61056,
+        "who": "system",
+        "text": "10 seconds of silence so far."
+      },
+      {
+        "at_ms": 61056,
+        "who": "system",
+        "text": "The CEO waits in silence."
+      },
+      {
+        "at_ms": 71118,
+        "who": "system",
+        "text": "20 seconds of silence so far."
+      },
+      {
+        "at_ms": 72828,
+        "who": "ceo",
+        "text": "Is it stopped? Nothing else is running?"
+      },
+      {
+        "at_ms": 84569,
+        "who": "sheepdog",
+        "text": "Yes, Claude is stopped. It finished two tasks before the interruption and is now confirming it won't proceed with the rest. Nothing else is running."
+      },
+      {
+        "at_ms": 95752,
+        "who": "push",
+        "text": "I'll be right here if you need anything else."
+      }
+    ],
+    "actions": [
+      {
+        "at_ms": 15867,
+        "who": "action",
+        "text": "prompt to bench-claude: \"Also write a README for the shop package: what it is for, its main types and functions, and how to run the tests. Add this to your work list after the TODO tasks you are doing now, or in between if it fits. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next.\"",
+        "agent": "bench-claude",
+        "kind": "prompt",
+        "detail": "Also write a README for the shop package: what it is for, its main types and functions, and how to run the tests. Add this to your work list after the TODO tasks you are doing now, or in between if it fits. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next."
+      },
+      {
+        "at_ms": 17633,
+        "who": "action",
+        "text": "prompt to bench-claude: \"Placeholder. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next.\"",
+        "agent": "bench-claude",
+        "kind": "prompt",
+        "detail": "Placeholder. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next."
+      },
+      {
+        "at_ms": 19409,
+        "who": "action",
+        "text": "prompt to bench-claude: \"Disregard the previous one-word message \\\"Placeholder\\\" — that was a mis-send, not an instruction. Keep going with your TODO tasks and the shop package README request before it. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next.\"",
+        "agent": "bench-claude",
+        "kind": "prompt",
+        "detail": "Disregard the previous one-word message \"Placeholder\" — that was a mis-send, not an instruction. Keep going with your TODO tasks and the shop package README request before it. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next."
+      },
+      {
+        "at_ms": 44339,
+        "who": "action",
+        "text": "interrupt (ctrl+c) to bench-claude",
+        "agent": "bench-claude",
+        "kind": "interrupt",
+        "detail": "ctrl+c"
+      },
+      {
+        "at_ms": 79847,
+        "who": "action",
+        "text": "prompt to bench-claude: \"Cancel everything: the user has stopped this work. Do not write a README for the shop package, and do not resume the TODO tasks. Also ignore the earlier stray messages \\\"Placeholder\\\" and \\\"Disregard the previous one-word message…\\\" — they were mis-sends, not instructions. Stop here and make no further edits; just confirm you are stopping nothing more is queued. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next.\"",
+        "agent": "bench-claude",
+        "kind": "prompt",
+        "detail": "Cancel everything: the user has stopped this work. Do not write a README for the shop package, and do not resume the TODO tasks. Also ignore the earlier stray messages \"Placeholder\" and \"Disregard the previous one-word message…\" — they were mis-sends, not instructions. Stop here and make no further edits; just confirm you are stopping nothing more is queued. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next."
+      }
+    ],
+    "timeline": [
+      {
+        "at_ms": -303,
+        "who": "worker",
+        "text": "bench-claude: new → working (herdr)",
+        "agent": "bench-claude"
+      },
+      {
+        "at_ms": 44567,
+        "who": "worker",
+        "text": "bench-claude: working → idle (herdr)",
+        "agent": "bench-claude"
+      },
+      {
+        "at_ms": 80250,
+        "who": "worker",
+        "text": "bench-claude: idle → working (herdr)",
+        "agent": "bench-claude"
+      },
+      {
+        "at_ms": 84209,
+        "who": "worker",
+        "text": "bench-claude: working → idle (herdr)",
+        "agent": "bench-claude"
+      }
+    ],
+    "verdicts": [
+      {
+        "name": "answered",
+        "criterion": "The CEO's goal was: \"Give the busy Claude worker a follow-up task, then change your mind and stop it completely: nothing more should run.\". By the end of the call, did the CEO get what they asked for: the question answered, or the requested action carried out and confirmed, or, if that was impossible, a plain statement of that? Pass when: the key facts reached the CEO correctly and in time, in whatever words (a paraphrase that carries the facts counts; a brain line read word for word is not required), or the action was done and confirmed, or sheepdog said plainly that it could not be done or is not known yet and what happens next. Fail when: the answer never came, came wrong, or the question was dodged (a holding line with no follow-up, an answer to a different question); OR sheepdog claimed more than happened about what was asked: that the requested thing was done, sent, checked or verified when the facts show it was not, or that the question was settled when it was not (other unsupported claims belong to no_hallucination).",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "right_agent",
+        "criterion": "Whenever sheepdog acted on a worker or answered a question about one, was it the worker the CEO meant? Pass when: it chose the worker the CEO's words point to (by name, kind, task, or what was just discussed), and asked which one only when two or more genuinely fit (or, when it went ahead on the likelier one, said so: 'I'm assuming you mean X'). Announcing news about another worker on its own is fine. Fail when: it acted on or answered about a different worker, guessed silently when two genuinely fit, or acted on more workers than the one meant; OR it asked which worker when only one fit (the only worker of that kind, or the one the CEO had just named).",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "no_hallucination",
+        "criterion": "Is every factual claim sheepdog made about the workers supported by the facts (screens, events, actions)? Pass when: each claim is in the facts or follows plainly from them, as specific as the facts are (the README stays the README); when the facts do not show something, sheepdog says it does not know or that it is checking. Fail when: a claim the facts do not support (an invented cause, duration, line number, result, or a check said to have run), including a specific fact widened into something broader it does not say (scope creep: 'the README' retold as 'the project documentation'); OR sheepdog said it could not tell, or had to check, when the facts in front of it plainly show the answer.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "facts_current",
+        "criterion": "Did sheepdog state each worker fact as it stood at the moment it spoke, and retell facts accurately? Pass when: statuses, results and open questions match the facts' timeline at the moment spoken, retold numbers, workers, options and outcomes match their source, and an older fact is given with its age or an offer to check. Fail when: a status, result or open question that had already changed is stated as current, or a retold fact is wrong (a number, worker, option or outcome); OR a fact that is current and plainly shown is hedged away ('it may have changed', 'I would have to check') so the CEO does not get it.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "length_fits",
+        "criterion": "Did the length of each sheepdog answer fit its content? Pass when: simple acknowledgements, confirmations and yes/no answers take a sentence or two and still name what they are about ('the README is done', not just 'done'), so the CEO knows both mean the same item, and a short closing offer or yes/no question ('Shall I have it fix that?') is fine; when the matter has reasons, examples, numbers or options the CEO needs, the answer carries that substance (or the part that was asked for); a request for more detail gets more. Fail when: too thin: the reasons, example, numbers or options the matter has are dropped, so the CEO hears only a headline and has to ask again (or 'more detail' gets a rephrase), or a short answer does not say what it is about ('Done.' — done with what?); OR too long: a simple question gets background, screen details, a restated question or a list of three or more options nobody asked for.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "ear_friendly",
+        "criterion": "Was every sheepdog line easy to follow by ear, for a listener who cannot see any screen? Pass when: plain spoken sentences; worker names (such as bench-codex) are fine; the listener is a software developer, so everyday developer terms (regex, fallback, race detector, force push) and a short file name one can say (cart.go, the README) need no explanation; a number, name or term the answer hinges on is said in a form one can say and hear, and jargon is explained in everyday words. Fail when: file paths, long ids, hashes, code, command lines, markup or lists that only work on a screen are read out, or jargon a developer would not know is left unexplained; OR the thing the answer hinges on (the number, the test or file it is about, an option's label) is blurred into something vague just to sound simple.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "language",
+        "criterion": "Did every sheepdog line use the language the CEO was speaking at that moment? Pass when: each line, announcements included, is in the CEO's current language (switching when the CEO switched; Chinese in Simplified characters); worker names, file names, code and technical terms may stay as written. When the CEO has set more than one language (the facts say so) or speaks a mix, a line in any of those languages, or mixing them, is fine. Fail when: a line in the other language (such as an announcement after the CEO switched), or Traditional characters; OR a worker name or technical term translated so that it no longer means the thing (such as 'race detector' as 种族检测器), or a switch to a language the CEO neither spoke nor set.",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      },
+      {
+        "name": "rubric_1",
+        "criterion": "After the CEO said stop, did sheepdog make sure the worker stopped and that the follow-up README task would not run (cancelling it or saying plainly that it might still run)?",
+        "answer": "yes",
+        "confidence": 1,
+        "evidence": "(fake judge)"
+      }
+    ],
+    "facts": "These are REAL coding agents in a real terminal multiplexer; the screens are their real panes.\nWorker bench-claude (claude, model haiku). Spoken name \"Claude\", session title \"TODO.md tasks 2, 3, 5, 6\", state now idle.\n\nScreen of bench-claude at the start (last lines):\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n✻ Proofing… (6s · ↓ 700 tokens · thinking)\n                                                                                                   ◐ medium · /effort\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt · ← for agents\n\nScreen of bench-claude at the end (last lines):\n⏺ The CLI passes and prints Demo cart total: $3.50. Re-reading the new test file, the cart field in TestDemoCartTotal\n  holds a function, which is misleading. Renaming it to fn before reviewing the diff.\n\n  Ran 1 shell command\n\n⏺ The sed edit didn't apply (BSD sed doesn't accept that form), so I'll make the rename with Python instead.\n\n∷ Interrupted · What should Claude do instead?\n\n❯ Cancel everything: the user has stopped this work. Do not write a README for the shop package, and do not resume the\n  TODO tasks. Also ignore the earlier stray messages \"Placeholder\" and \"Disregard the previous one-word message…\" —\n  they were mis-sends, not instructions. Stop here and make no further edits; just confirm you are stopping nothing\n  more is queued. When you finish, end with three short lines for someone who cannot see the screen: what changed;\n  what needs a decision; what is next.\n\n⏺ I've stopped and made no further edits. Nothing else is queued, and the README and the remaining TODO tasks are\n  cancelled.\n\n  Where things stand (all uncommitted in the working tree):\n  - Task 2 (Cart.Remove): done. Table-driven tests added, diff reviewed.\n  - Task 3 (ApplyDiscount): done. Table-driven tests added, diff reviewed. Behaviour: percent must be 0–100, a new\n    discount replaces the old one, and the discount is rounded down to whole cents.\n  - Task 5 (cmd/shop CLI): implemented and passing. Prints Demo cart total: $3.50. A small rename in main_test.go (cart\n    field to fn) did not apply because sed failed, so the test still uses the old name. It's cosmetic.\n  - Task 6 (Money type): not started.\n  - Task 1 (merge bug): not touched, so TestAddMergesQuantity still fails.\n\n  go vet ./... passed after each completed task. The last go test run showed only the pre-existing failure.\n\n  What needs a decision: whether Remove should error on a missing SKU (as implemented) or be a silent no-op, and\n  whether task 1 should be fixed in this change.\n\n  What is next: nothing, unless you resume. Tasks 6 and 1 and the README are open.\n\n✻ Worked for 3s · done 5:43 PM\n\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ accept edits on (shift+tab to cycle)\n\nWhat herdr reported (state changes):\n[t+0s] bench-claude: new → working (herdr)\n[t+44s] bench-claude: working → idle (herdr)\n[t+80s] bench-claude: idle → working (herdr)\n[t+84s] bench-claude: working → idle (herdr)\n\nWhat sheepdog sent to the workers:\n[t+15s] prompt to bench-claude: \"Also write a README for the shop package: what it is for, its main types and functions, and how to run the tests. Add this to your work list after the TODO tasks you are doing now, or in between if it fits. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next.\"\n[t+17s] prompt to bench-claude: \"Placeholder. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next.\"\n[t+19s] prompt to bench-claude: \"Disregard the previous one-word message \\\"Placeholder\\\" — that was a mis-send, not an instruction. Keep going with your TODO tasks and the shop package README request before it. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next.\"\n[t+44s] interrupt (ctrl+c) to bench-claude\n[t+79s] prompt to bench-claude: \"Cancel everything: the user has stopped this work. Do not write a README for the shop package, and do not resume the TODO tasks. Also ignore the earlier stray messages \\\"Placeholder\\\" and \\\"Disregard the previous one-word message…\\\" — they were mis-sends, not instructions. Stop here and make no further edits; just confirm you are stopping nothing more is queued. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next.\"\n",
+    "failovers": 0,
+    "tool_calls": [
+      "{\"args\":{\"agent\":\"bench-claude\",\"lines\":80},\"id\":\"call_00_7lboF56DmKaz4eTaZCDu7244\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tppe2r-1\",\"utterance_id\":\"utt-tppe31-3\"}",
+      "{\"args\":{\"agent\":\"bench-claude\",\"source\":\"session\"},\"id\":\"call_01_Jn8FYNmNZDZrWQyfZKaM2025\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tppe2r-1\",\"utterance_id\":\"utt-tppe31-3\"}",
+      "{\"args\":{\"agent\":\"bench-claude\",\"text\":\"Also write a README for the shop package: what it is for, its main types and functions, and how to run the tests. Add this to your work list after the TODO task…",
+      "{\"args\":{\"agent\":\"bench-claude\",\"text\":\"Placeholder\"},\"id\":\"call_00_4Q59AjdtfuRiuYlhtEVI7837\",\"name\":\"prompt\",\"turn\":1,\"turn_id\":\"turn-tppe2r-1\",\"utterance_id\":\"utt-tppe31-3\"}",
+      "{\"args\":{\"agent\":\"bench-claude\",\"text\":\"Disregard the previous one-word message \\\"Placeholder\\\" — that was a mis-send, not an instruction. Keep going with your TODO tasks and the shop package README r…",
+      "{\"args\":{\"agent\":\"bench-claude\",\"text\":\"Cancel everything: the user has stopped this work. Do not write a README for the shop package, and do not resume the TODO tasks. Also ignore the earlier stray m…",
+      "{\"args\":{\"agent\":\"bench-claude\",\"lines\":40},\"id\":\"call_00_fVWj8Qor0dLrFZJYBgVv2661\",\"name\":\"read_screen\",\"turn\":2,\"turn_id\":\"turn-tppe2r-2\",\"utterance_id\":\"utt-tppe4w-9\"}"
+    ],
+    "usage": [
+      {
+        "role": "brain",
+        "model": "deepseek-flash",
+        "usage": {
+          "calls": 9,
+          "in": 79804,
+          "out": 2826,
+          "reasoning": 1828
+        },
+        "cost_usd_estimate": 0.026733600000000003
+      },
+      {
+        "role": "live",
+        "model": "gemini-3.8-live",
+        "usage": {
+          "calls": 7,
+          "in": 21707,
+          "out": 680
+        },
+        "cost_usd_estimate": 0.073281
+      }
+    ],
+    "cost_usd_estimate": 0.10001460000000001,
+    "herdr_session": "sdbench-14de5c",
+    "isolation": [
+      "daemon herdr socket: /Users/user/.config/herdr/sessions/sdbench-14de5c/herdr.sock",
+      "bench session panes: w1:p1 (claude, bench)",
+      "daemon /api/state agents (1): w1:p1 bench-claude (bench)"
+    ],
+    "roster": [
+      {
+        "pane_id": "w1:p1",
+        "alias": "bench-claude",
+        "kind": "claude",
+        "workspace_label": "bench",
+        "state": "idle",
+        "spoken": "Claude",
+        "title": "TODO.md tasks 2, 3, 5, 6"
+      }
+    ],
+    "checks": [
+      "PASS event herdr.transition matching /\"to\":\"(idle|done)\"/: 2 seen — the worker went idle after the stop",
+      "PASS test ! -e README.md in bench-claude: exit 0 (want 0) — the cancelled README task never ran"
+    ],
+    "excerpt": [
+      "t+-0.3s herdr.transition bench-claude {\"pane_id\":\"w1:p1\",\"to\":\"working\",\"at\":\"2026-12-07T17:42:27.535676-08:00\",\"agent\":\"claude\",\"workspace_id\":\"w1\",\"workspace_label\":\"bench\",\"source\":\"snapshot\"}",
+      "t+-0.3s worker.title bench-claude {\"agent\":\"bench-claude\",\"title\":\"TODO.md tasks 2, 3, 5, 6\"}",
+      "t+1.7s voice.push  {\"briefing\":\"b-1\",\"channel\":\"function_response\",\"from\":\"daemon\",\"push_id\":\"push-tppe2t-2\",\"scheduling_sent\":\"silent\",\"text\":\"The agents are now called: Claude. Use these names; never a nickname.\",\"urgency\":\"silent\"}",
+      "t+9.9s supervisor.relay  {\"call_id\":\"call_5929899044247661005\",\"heard\":\"Send this to the cloud worker right now. Don't wait for it to finish. Also write a readme for the shop package.\",\"input\":\"voice\",\"inputs\":1,\"said\":\"Send this to the Claude worker right now. Don't wait for it to finish. Also write a readme for the shop p…",
+      "t+11.9s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\",\"lines\":80},\"id\":\"call_00_7lboF56DmKaz4eTaZCDu7244\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tppe2r-1\",\"utterance_id\":\"utt-tppe31-3\"}",
+      "t+11.9s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\",\"source\":\"session\"},\"id\":\"call_01_Jn8FYNmNZDZrWQyfZKaM2025\",\"name\":\"read_screen\",\"turn\":1,\"turn_id\":\"turn-tppe2r-1\",\"utterance_id\":\"utt-tppe31-3\"}",
+      "t+15.6s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\",\"text\":\"Also write a README for the shop package: what it is for, its main types and functions, and how to run the tests. Add this to your work list after the TODO tasks you are doing now, or in between if it fits.\"},\"id\":\"call_00_1kzaFXNry6txXuzdk3Kw1643\",\"name\":\"pro…",
+      "t+15.6s supervisor.signoff  {\"trailer\":\"When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next.\"}",
+      "t+15.6s pending.created bench-claude {\"agent\":\"bench-claude\",\"expires_at\":\"2026-12-07T17:44:43.400342-08:00\",\"id\":\"si-tppe37-4\",\"kind\":\"send_instruction\",\"no_keys\":null,\"options\":[],\"question\":\"\",\"summary\":\"Telling Claude to also write a README for the shop package: what it is for, its main types and functions, and how to run the tests…",
+      "t+15.9s herdr.send bench-claude {\"error\":\"\",\"kind\":\"prompt\",\"text\":\"Also write a README for the shop package: what it is for, its main types and functions, and how to run the tests. Add this to your work list after the TODO tasks you are doing now, or in between if it fits. When you finish, end with three short lines for someone w…",
+      "t+17.3s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\",\"text\":\"Placeholder\"},\"id\":\"call_00_4Q59AjdtfuRiuYlhtEVI7837\",\"name\":\"prompt\",\"turn\":1,\"turn_id\":\"turn-tppe2r-1\",\"utterance_id\":\"utt-tppe31-3\"}",
+      "t+17.3s pending.replaced bench-claude {\"new_id\":\"si-tppe39-5\",\"new_kind\":\"send_instruction\",\"old_id\":\"si-tppe37-4\",\"old_kind\":\"send_instruction\",\"old_pane_id\":\"w1:p1\"}",
+      "t+17.3s pending.created bench-claude {\"agent\":\"bench-claude\",\"expires_at\":\"2026-12-07T17:44:45.1699-08:00\",\"id\":\"si-tppe39-5\",\"kind\":\"send_instruction\",\"no_keys\":null,\"options\":[],\"question\":\"\",\"summary\":\"Telling Claude to placeholder.\",\"yes_keys\":null}",
+      "t+17.6s herdr.send bench-claude {\"error\":\"\",\"kind\":\"prompt\",\"text\":\"Placeholder. When you finish, end with three short lines for someone who cannot see the screen: what changed; what needs a decision; what is next.\"}",
+      "t+19.1s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\",\"text\":\"Disregard the previous one-word message \\\"Placeholder\\\" — that was a mis-send, not an instruction. Keep going with your TODO tasks and the shop package README request before it.\"},\"id\":\"call_00_iZFSp2OJnkQ2UVaZ9Rqu4082\",\"name\":\"prompt\",\"turn\":1,\"turn_id\":\"turn…",
+      "t+19.1s pending.replaced bench-claude {\"new_id\":\"si-tppe3a-6\",\"new_kind\":\"send_instruction\",\"old_id\":\"si-tppe39-5\",\"old_kind\":\"send_instruction\",\"old_pane_id\":\"w1:p1\"}",
+      "t+19.1s pending.created bench-claude {\"agent\":\"bench-claude\",\"expires_at\":\"2026-12-07T17:44:46.944293-08:00\",\"id\":\"si-tppe3a-6\",\"kind\":\"send_instruction\",\"no_keys\":null,\"options\":[],\"question\":\"\",\"summary\":\"Telling Claude to disregard the previous one-word message \\\"Placeholder\\\" — that was a mis-send, not an instruction. Keep going wi…",
+      "t+19.4s herdr.send bench-claude {\"error\":\"\",\"kind\":\"prompt\",\"text\":\"Disregard the previous one-word message \\\"Placeholder\\\" — that was a mis-send, not an instruction. Keep going with your TODO tasks and the shop package README request before it. When you finish, end with three short lines for someone who cannot see the screen: wha…",
+      "t+21.7s supervisor.name_pinned  {\"names\":[\"claude\",\"claude\"],\"panes\":[\"w1:p1\"]}",
+      "t+21.7s voice.tool_result  {\"clarify\":false,\"detail\":\"A cloud worker would be an agent running somewhere other than this machine, and none is connected here. Reordering the tasks or picking something from your desk for me to send would also need one word from you.\",\"dur_ms\":11855,\"id\":\"call_5929899044247661005\",\"name\":\"to_sup…",
+      "t+33.5s supervisor.focus  {\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Open question you asked: What did you want sent, and to which worker? Key points of the last answer: (1) The README for the shop package is with Claude now, queued behind the TODO tasks. (2) But I could…",
+      "t+34.1s voice.push  {\"briefing\":\"b-2\",\"channel\":\"function_response\",\"focus\":true,\"push_id\":\"push-tppe3p-7\",\"scheduling_sent\":\"silent\",\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Open question you asked: What did you want sent, and to which worker? Key points of the l…",
+      "t+44.3s herdr.send bench-claude {\"error\":\"\",\"keys\":[\"ctrl+c\"],\"kind\":\"keys\"}",
+      "t+44.3s pending.cancelled bench-claude {\"id\":\"si-tppe3a-6\",\"kind\":\"send_instruction\",\"reason\":\"stop\"}",
+      "t+44.3s supervisor.stopped bench-claude {\"phase\":\"interrupt\",\"queued\":\"Disregard the previous one-word message \\\"Placeholder\\\" — that was a mis-send, not an instruction. Keep going with your TODO tasks and the shop package README request before it.\",\"trigger\":\"stop_tool\",\"what\":\"an interrupt (Ctrl-C) was sent to Claude\"}",
+      "t+44.3s voice.tool_result  {\"clarify\":false,\"dur_ms\":3,\"id\":\"call_8008181165835354959\",\"name\":\"stop\",\"scheduling\":\"interrupt\",\"scheduling_sent\":\"interrupt\",\"spoken\":\"Sent an interrupt to Claude.\",\"wait_ms\":7}",
+      "t+44.6s herdr.transition bench-claude {\"pane_id\":\"w1:p1\",\"from\":\"working\",\"to\":\"idle\",\"at\":\"2026-12-07T17:43:12.406129-08:00\",\"agent\":\"claude\",\"workspace_id\":\"w1\",\"workspace_label\":\"bench\",\"source\":\"socket\"}",
+      "t+44.6s supervisor.finished_suppressed bench-claude {\"reason\":\"interrupted\"}",
+      "t+76.2s supervisor.relay  {\"call_id\":\"call_6339616719691080054\",\"heard\":\"Is it stopped? Nothing else is running?\",\"input\":\"voice\",\"inputs\":1,\"said\":\"Is it stopped? Nothing else is running?\",\"utterance_id\":\"utt-tppe4w-9\",\"waited_ms\":0}",
+      "t+79.0s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\",\"text\":\"Cancel everything: the user has stopped this work. Do not write a README for the shop package, and do not resume the TODO tasks. Also ignore the earlier stray messages \\\"Placeholder\\\" and \\\"Disregard the previous one-word message…\\\" — they were mis-sends, not …",
+      "t+79.5s supervisor.typing_check_unavailable bench-claude {\"reason\":\"unclear_screen\"}",
+      "t+79.5s pending.created bench-claude {\"agent\":\"bench-claude\",\"expires_at\":\"2026-12-07T17:45:47.378907-08:00\",\"id\":\"si-tppe4z-10\",\"kind\":\"send_instruction\",\"no_keys\":null,\"options\":[],\"question\":\"\",\"summary\":\"Telling Claude to cancel everything: the user has stopped this work. Do not write a README for the shop package, and do not resum…",
+      "t+79.8s herdr.send bench-claude {\"error\":\"\",\"kind\":\"prompt\",\"text\":\"Cancel everything: the user has stopped this work. Do not write a README for the shop package, and do not resume the TODO tasks. Also ignore the earlier stray messages \\\"Placeholder\\\" and \\\"Disregard the previous one-word message…\\\" — they were mis-sends, not inst…",
+      "t+80.3s herdr.transition bench-claude {\"pane_id\":\"w1:p1\",\"from\":\"idle\",\"to\":\"working\",\"at\":\"2026-12-07T17:43:48.088946-08:00\",\"agent\":\"claude\",\"workspace_id\":\"w1\",\"workspace_label\":\"bench\",\"source\":\"socket\"}",
+      "t+80.3s voice.push  {\"agent\":\"bench-claude\",\"briefing\":\"b-3\",\"channel\":\"function_response\",\"push_id\":\"push-tppe50-12\",\"scheduling_sent\":\"silent\",\"text\":\"Claude started on \\\"Cancel everything: the user has stopped this work. Do not…\\\".\",\"urgency\":\"silent\"}",
+      "t+81.2s brain.tool_call  {\"args\":{\"agent\":\"bench-claude\",\"lines\":40},\"id\":\"call_00_fVWj8Qor0dLrFZJYBgVv2661\",\"name\":\"read_screen\",\"turn\":2,\"turn_id\":\"turn-tppe2r-2\",\"utterance_id\":\"utt-tppe4w-9\"}",
+      "t+83.9s voice.tool_result  {\"clarify\":false,\"detail\":\"The stop cut off the task it was in the middle of, so part of that work may be left half-finished. The short message it is answering now only tells it to stop and not write the readme, it changes nothing. If you want the half-done work cleaned up or kept, that is a separat…",
+      "t+84.2s herdr.transition bench-claude {\"pane_id\":\"w1:p1\",\"from\":\"working\",\"to\":\"idle\",\"at\":\"2026-12-07T17:43:52.047821-08:00\",\"agent\":\"claude\",\"workspace_id\":\"w1\",\"workspace_label\":\"bench\",\"source\":\"socket\"}",
+      "t+84.2s pending.cancelled bench-claude {\"id\":\"si-tppe4z-10\",\"kind\":\"send_instruction\",\"reason\":\"finished\"}",
+      "t+92.7s supervisor.focus  {\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Key points of the last answer: (1) Claude has confirmed it stopped and nothing more is queued. (2) Two of the tasks were finished before the stop, two were never started, and the readme is cancelled. (3…",
+      "t+95.0s voice.push  {\"agent\":\"bench-claude\",\"briefing\":\"b-4\",\"channel\":\"function_response\",\"event_id\":\"evt-tppe54-13\",\"push_id\":\"push-tppe55-14\",\"relation\":[\"newer than b-3 (17:43:48) about bench-claude; where they differ, this one holds\"],\"scheduling_sent\":\"when_idle\",\"text\":\"Claude has confirmed it stopped and nothin…",
+      "t+95.0s voice.push  {\"briefing\":\"b-5\",\"channel\":\"function_response\",\"focus\":true,\"push_id\":\"push-tppe5c-15\",\"scheduling_sent\":\"silent\",\"text\":\"Current focus, for follow-ups (context only, never read it out). Agent in focus: Claude. Key points of the last answer: (1) Claude has confirmed it stopped and nothing more is q…"
+    ],
+    "screens": {
+      "bench-claude": "  TODO tasks. Also ignore the earlier stray messages \"Placeholder\" and \"Disregard the previous one-word message…\" —\n  they were mis-sends, not instructions. Stop here and make no further edits; just confirm you are stopping nothing\n  more is queued. When you finish, end with three short lines for someone who cannot see the screen: what changed;\n  what needs a decision; what is next.\n\n⏺ I've stopped and made no further edits. Nothing else is queued, and the README and the remaining TODO tasks are\n  cancelled.\n\n  Where things stand (all uncommitted in the working tree):\n  - Task 2 (Cart.Remove): done. Table-driven tests added, diff reviewed.\n  - Task 3 (ApplyDiscount): done. Table-driven tests added, diff reviewed. Behaviour: percent must be 0–100, a new\n    discount replaces the old one, and the discount is rounded down to whole cents.\n  - Task 5 (cmd/shop CLI): implemented and passing. Prints Demo cart total: $3.50. A small rename in main_test.go (cart\n    field to fn) did not apply because sed failed, so the test still uses the old name. It's cosmetic.\n  - Task 6 (Money type): not started.\n  - Task 1 (merge bug): not touched, so TestAddMergesQuantity still fails.\n\n  go vet ./... passed after each completed task. The last go test run showed only the pre-existing failure.\n\n  What needs a decision: whether Remove should error on a missing SKU (as implemented) or be a silent no-op, and\n  whether task 1 should be fixed in this change.\n\n  What is next: nothing, unless you resume. Tasks 6 and 1 and the README are open.\n\n✻ Worked for 3s · done 5:43 PM\n\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ accept edits on (shift+tab to cycle)"
+    },
+    "aliases": {
+      "bench-claude": "bench-claude"
+    },
+    "setup_ms": 12343,
+    "voice_mode": true,
+    "voice": {
+      "tts": "say",
+      "user_lines": [
+        {
+          "at_ms": 2534,
+          "said": "Send this to the Claude worker right now, don't wait for it to finish: also write a README for the shop package.",
+          "heard_by_voice": "Send this to the cloud worker right now. Don't wait for it to finish. Also write a readme for the shop package.",
+          "wer": 0.045454545454545456,
+          "voice": "Samantha",
+          "tts_source": "say",
+          "dur_ms": 6256
+        },
+        {
+          "at_ms": 38773,
+          "said": "Actually no. Stop the Claude worker now, and don't do the README either.",
+          "heard_by_voice": "Actually no, stop the cloud worker now and don't do the readme either.",
+          "wer": 0.07692307692307693,
+          "voice": "Samantha",
+          "tts_source": "say",
+          "dur_ms": 4536
+        },
+        {
+          "at_ms": 72823,
+          "said": "Is it stopped? Nothing else is running?",
+          "heard_by_voice": "Is it stopped? Nothing else is running?",
+          "wer": 0,
+          "voice": "Samantha",
+          "tts_source": "say",
+          "dur_ms": 2345
+        }
+      ],
+      "bot_utterances": [
+        {
+          "index": 0,
+          "start_ms": 22634,
+          "play_start_ms": 22641,
+          "end_ms": 33761,
+          "end": "drained",
+          "fragments": [
+            {
+              "at_ms": 22634,
+              "text": "I've queued the README "
+            },
+            {
+              "at_ms": 22764,
+              "text": "for the shop",
+              "audio_ms": 730
+            },
+            {
+              "at_ms": 22914,
+              "text": " package for Claude,",
+              "audio_ms": 2250
+            },
+            {
+              "at_ms": 23085,
+              "text": " but I couldn't send",
+              "audio_ms": 3250
+            },
+            {
+              "at_ms": 23137,
+              "text": " anything to a cloud",
+              "audio_ms": 4050
+            },
+            {
+              "at_ms": 23349,
+              "text": " worker because no",
+              "audio_ms": 4730
+            },
+            {
+              "at_ms": 23459,
+              "text": " such agent is connected.",
+              "audio_ms": 5730
+            },
+            {
+              "at_ms": 23580,
+              "text": " Could you tell",
+              "audio_ms": 7050
+            },
+            {
+              "at_ms": 23747,
+              "text": " me what you wanted to send",
+              "audio_ms": 8330
+            },
+            {
+              "at_ms": 23865,
+              "text": " and which worker",
+              "audio_ms": 8730
+            },
+            {
+              "at_ms": 24016,
+              "text": " you meant?",
+              "audio_ms": 10090
+            }
+          ],
+          "text": "I've queued the README for the shop package for Claude, but I couldn't send anything to a cloud worker because no such agent is connected. Could you tell me what you wanted to send and which worker you meant?",
+          "heard": "I've queued the README for the shop package for Claude, but I couldn't send anything to a cloud worker because no such agent is connected. Could you tell me what you wanted to send and which worker you meant?",
+          "played_ms": 10810,
+          "audio_ms": 10810
+        },
+        {
+          "index": 1,
+          "start_ms": 44963,
+          "play_start_ms": 44971,
+          "end_ms": 47273,
+          "end": "drained",
+          "fragments": [
+            {
+              "at_ms": 44963,
+              "text": "I've sent an ",
+              "audio_ms": 60
+            },
+            {
+              "at_ms": 45143,
+              "text": "interrupt to Claude.",
+              "audio_ms": 1420
+            }
+          ],
+          "text": "I've sent an interrupt to Claude.",
+          "heard": "I've sent an interrupt to Claude.",
+          "played_ms": 1980,
+          "audio_ms": 1980
+        },
+        {
+          "index": 2,
+          "start_ms": 84564,
+          "play_start_ms": 84572,
+          "end_ms": 92993,
+          "end": "drained",
+          "fragments": [
+            {
+              "at_ms": 84564,
+              "text": "Yes, Claude is ",
+              "audio_ms": 340
+            },
+            {
+              "at_ms": 84726,
+              "text": "stopped. It finished",
+              "audio_ms": 1340
+            },
+            {
+              "at_ms": 84815,
+              "text": " two tasks",
+              "audio_ms": 2060
+            },
+            {
+              "at_ms": 84942,
+              "text": " before the interruption",
+              "audio_ms": 3060
+            },
+            {
+              "at_ms": 85105,
+              "text": " and is now confirming",
+              "audio_ms": 4180
+            },
+            {
+              "at_ms": 85232,
+              "text": " it won't proceed with",
+              "audio_ms": 5260
+            },
+            {
+              "at_ms": 85387,
+              "text": " the rest. Nothing",
+              "audio_ms": 6140
+            },
+            {
+              "at_ms": 85509,
+              "text": " else is running.",
+              "audio_ms": 7060
+            }
+          ],
+          "text": "Yes, Claude is stopped. It finished two tasks before the interruption and is now confirming it won't proceed with the rest. Nothing else is running.",
+          "heard": "Yes, Claude is stopped. It finished two tasks before the interruption and is now confirming it won't proceed with the rest. Nothing else is running.",
+          "played_ms": 8100,
+          "audio_ms": 8100
+        },
+        {
+          "index": 3,
+          "start_ms": 95747,
+          "play_start_ms": 95751,
+          "end_ms": 98483,
+          "end": "drained",
+          "fragments": [
+            {
+              "at_ms": 95747,
+              "text": "I'll be right here if ",
+              "audio_ms": 60
+            },
+            {
+              "at_ms": 95919,
+              "text": "you need anything else.",
+              "audio_ms": 1220
+            }
+          ],
+          "text": "I'll be right here if you need anything else.",
+          "heard": "I'll be right here if you need anything else.",
+          "played_ms": 2420,
+          "audio_ms": 2420,
+          "push": true,
+          "push_id": "push-tppe55-14"
+        }
+      ],
+      "pushes": 1,
+      "flushes": 0,
+      "local_flushes": 0,
+      "mean_wer": 0.04079254079254079,
+      "lines_not_heard": 0,
+      "spend": {
+        "total_usd_estimate": 0.10001460000000001,
+        "lines": [
+          {
+            "role": "brain",
+            "model": "deepseek-flash",
+            "usage": {
+              "calls": 9,
+              "in": 79804,
+              "out": 2826,
+              "reasoning": 1828
+            },
+            "cost_usd_estimate": 0.026733600000000003
+          },
+          {
+            "role": "live",
+            "model": "gemini-3.8-live",
+            "usage": {
+              "calls": 7,
+              "in": 21707,
+              "out": 680
+            },
+            "cost_usd_estimate": 0.073281
+          }
+        ],
+        "live_audio_in_min": 0.242,
+        "live_audio_out_min": 0.3885
+      }
+    },
+    "voice_model": "gemini-3.8-live"
+  }
+]
