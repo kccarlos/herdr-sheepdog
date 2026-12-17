@@ -1027,7 +1027,9 @@ Order and dependencies:
     `IPadRenderChurnUITests` (the sidebar's menus, the voice and mini
     capsule menus, a pane's split and ⋯). Each opens a menu under
     `-sheepdogRenderChurn` and checks that it stays open with the same
-    items and is not drawn again. `ScreenStreamRouterTests` is in Kit.
+    items; the iPhone tests also check it is not drawn again, and
+    `StableMenuTests` checks the value-only equality.
+    `ScreenStreamRouterTests` is in Kit.
   - **Left for later phases:**
     - the model still re-renders every observer on any real change, such
       as transcripts while the voice talks (phase 8);
