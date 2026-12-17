@@ -69,16 +69,19 @@ When your computer runs sheepdog on `herdr-core`, the app shows your [factory](f
 
 ## Pair
 
-1. On the computer: open the setup page (`sheepdog setup`), or run
-   `sheepdog pair`. It shows a pairing code. Each code works once, for 10
-   minutes.
-2. In the app: **Scan the pairing code** on the first screen (later:
+1. On the computer, turn on phone access if it is off (it is off by
+   default, so no phone can reach sheepdog): step 4 of `sheepdog setup`, or
+   **Turn on phone access** in the Mac panel. See
+   [remote-access.md](remote-access.md).
+2. Open the setup page (`sheepdog setup`), or run `sheepdog pair`. It shows
+   a pairing code. Each code works once, for 10 minutes.
+3. In the app: **Scan the pairing code** on the first screen (later:
    ⋯ ▸ Settings, your computer's row, **Scan a new code**). The app asks
    for the camera first.
-3. The app checks the computer's key against the code, makes this phone's
+4. The app checks the computer's key against the code, makes this phone's
    own key and shows **Paired with <computer>**. Every other paired device
    is told that a new one was added.
-4. Allow the microphone and notifications. Tap the orb to connect.
+5. Allow the microphone and notifications. Tap the orb to connect.
    Notifications reach you even with the app closed: see
    [Notifications](#notifications).
 
@@ -571,7 +574,7 @@ it looks exactly like the iPhone app.
 
 ## Show screen (Mac)
 
-*Coming in the next app version.* For a Mac that sheepdog runs on, **Show
+For a Mac that sheepdog runs on, **Show
 screen** on the computer's page, or the screen button in its header on the
 Agents page, shows that Mac's screen on the phone and lets
 you tap, type and scroll, for what a terminal cannot show (a macOS dialog, a

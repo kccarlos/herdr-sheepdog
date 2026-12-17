@@ -31,14 +31,23 @@ must still avoid.
 the orchestrator provider, nowhere else. There is no telemetry.
 [privacy.md](privacy.md).
 
-**How talkative is it?** Pick `quiet`, `normal` or `chatty` (the default) in the
-`/debug` header or set `supervisor.chattiness`:
+**How talkative is it?** Pick Quiet, Normal or Chatty (the default) in the
+iPhone app (Settings ▸ Health ▸ Chattiness), in the Mac panel's settings (reply
+style), or set `supervisor.chattiness`:
 
 | Level | Announced |
 |---|---|
 | `quiet` | An agent's question, an agent exiting or losing its pane while busy, and promises you asked for. |
 | `normal` | `quiet`, plus informational blocks and the finish of any agent you dealt with recently. |
 | `chatty` | `normal`, plus every finish and "started on…" for your instructions. |
+
+**Can I see my Mac's screen from the phone?** Yes, with **Show screen** in the
+iPhone and iPad app: it shows the Mac's screen through the Mac's own Screen
+Sharing and lets you tap, type and scroll, for a macOS dialog or a browser
+sign-in a terminal cannot show. Turn on Screen Sharing on the Mac; it needs
+an Apple silicon Mac with macOS 14 or later. The picture goes only between
+the phone and the Mac, never to an AI service.
+[iphone-app.md](iphone-app.md#show-screen-mac).
 
 **Which language?** Set your languages in the app's Settings, Languages (most
 preferred first); the voice and the orchestrator answer in the language you use.

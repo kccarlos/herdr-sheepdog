@@ -63,6 +63,8 @@ you changed `web.port`.
 ## Phone
 
 See [remote-access.md](remote-access.md) and [iphone-app.md](iphone-app.md).
+For **Show screen**, every failure opens a page with the reason and the fix:
+[When it does not connect](iphone-app.md#when-it-does-not-connect).
 
 ## Update, uninstall, data
 

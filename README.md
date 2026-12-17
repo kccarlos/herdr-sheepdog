@@ -41,6 +41,7 @@ https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a
 - **ask why** — it reads screens and session records, and asks a read-only fork of the agent when a screen is not enough. [faq →](docs/faq.md)
 - **it remembers** — "tell me when claude-auth is done", and it comes back to a question it could not answer. [faq →](docs/faq.md)
 - **iPhone app** — QR pairing, Live Activity, earbud remote, and lock-screen notifications through an end-to-end encrypted relay. [iPhone app →](docs/iphone-app.md)
+- **Show screen** — see and control your Mac's screen from your iPhone or iPad, through the Mac's own Screen Sharing; the picture never goes to an AI service. [Show screen →](docs/iphone-app.md#show-screen-mac)
 - **Mac panel and menu bar** — read the conversation, type, answer and talk in herdr-app; Sheepdog.app supplies the microphone, notifications and a global shortcut. [Mac →](docs/desktop.md)
 - **herdr-app panel and layout** — on herdr.dev's [mods](https://herdr.dev/mods/) and [layouts](https://herdr.dev/layouts/) pages (community). `sheepdog setup` installs both.
 - **unattended factory** — give a repo a goal and let sheepdog plan, build, review, and merge it ([factory mode below](#new-factory-mode), [guide →](docs/factory.md)).
@@ -106,7 +107,7 @@ brew install --cask kccarlos/tap/sheepdog-app                                   
 Paste this to Claude Code, Codex or another agent running on the computer:
 
 ```text
-Set up Sheepdog on this computer for me: https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/v0.1.37/docs/agent-setup.md
+Set up Sheepdog on this computer for me: https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/v0.1.38/docs/agent-setup.md
 ```
 
 It looks at what is installed, asks you a few questions and does the rest. It never sees your API keys: you type each one in your own terminal with `sheepdog keys set`, where it is checked and not shown. [What the agent follows →](docs/agent-setup.md)

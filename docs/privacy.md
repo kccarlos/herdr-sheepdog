@@ -229,7 +229,7 @@ an agent's or space's working directory and git diffs; secret filenames
 hidden in code (`403 hidden for safety`), and the event log records only the
 path, size and line count read (`files.read`), never file contents.
 
-**Show screen (Mac).** With **Show screen** (coming in the next app version), the
+**Show screen (Mac).** With **Show screen**, the
 app shows your Mac's screen through the Mac's built-in Screen Sharing and sends
 your touches and keys back. The screen and your input go only between your phone
 and your Mac, over your Wi-Fi or Tailscale. Screen content never goes to an AI

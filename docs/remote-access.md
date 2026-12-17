@@ -60,6 +60,15 @@ it away from home, install Tailscale on this computer and your phone", or, when
 Tailscale is on, "Tailscale is on this computer: with Tailscale on your phone
 too (same account), the app works away from home."
 
+## Show screen away from home
+
+**Show screen** in the iPhone and iPad app connects straight to the Mac's own
+Screen Sharing, not through sheepdog, so it has its own network needs: UDP
+5900 to 5902 must reach the Mac, and over Tailscale the path must be direct.
+A relayed Tailscale path is slow and can lose the picture. At home on the
+same Wi-Fi it needs nothing more. See
+[iphone-app.md](iphone-app.md#show-screen-mac).
+
 ## Through a router
 
 A work computer that cannot run Tailscale can still be reached through a
@@ -156,5 +165,6 @@ put a public tunnel in front of sheepdog (see above).
 | `sheepdog status` shows `0 registered` phones | Normal until a phone has connected and allowed notifications. |
 | `403` opening `/setup` from the phone | By design. Open `http://127.0.0.1:7777/setup` on the computer. |
 | Corporate or guest Wi-Fi blocks it | These networks often isolate devices. Use Tailscale. |
+| Show screen can't reach the Mac, or the picture can't get through | Show screen needs UDP 5900 to 5902 to the Mac and, over Tailscale, a direct path. Each error page in the app names its fix ([iphone-app.md](iphone-app.md#when-it-does-not-connect)). |
 
 `sheepdog doctor` checks the bind and the port.
