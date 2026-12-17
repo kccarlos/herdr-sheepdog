@@ -86,6 +86,7 @@ final class VoiceRobustnessUITests: XCTestCase {
 
         // Diagnostics: the voice detection numbers.
         tapWhenReady(app.buttons["settings.diagnostics"], "Settings ▸ Diagnostics")
+        XCTAssertTrue(app.buttons["settings.health"].waitForExistence(timeout: 5), "Health is under Diagnostics")
         for _ in 0 ..< 4 { app.swipeUp() }
         XCTAssertTrue(app.descendants(matching: .any)["settings.diag.gate"].waitForExistence(timeout: 5))
         sleep(1)

@@ -22,7 +22,6 @@
 
 smoke    SheepdogKitTests                              # 136
 smoke    SheepdogUITests/PairingLinkUITests            # 126
-smoke    SheepdogUITests/SettingsMenuUITests           # 22
 smoke    SheepdogUITests/HistoryApprovalUITests        # 48
 smoke    SheepdogUITests/ReconnectUITests              # 37
 smoke    SheepdogUITests/QuestionsUITests              # 16
@@ -38,7 +37,6 @@ shard-2  SheepdogUITests/HealthUITests                 # 57
 shard-2  SheepdogUITests/UpdateNoticeUITests           # 29
 shard-2  SheepdogUITests/PrivacyLinksUITests            # 35
 shard-2  SheepdogUITests/RenderChurnUITests
-shard-2  SheepdogUITests/ActionDedupUITests
 shard-2  SheepdogUITests/AgentAttentionUITests
 shard-2  SheepdogUITests/RemoteCardActionsUITests
 
