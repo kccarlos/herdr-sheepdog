@@ -1340,9 +1340,11 @@ Noise alone (60 s of each kind at −31, −45 and −60 dBFS) opens the gate
 others. It is asserted separately, and Voice Isolation is the answer for
 that room.
 
-**Voice Isolation.** Settings ▸ Microphone shows
-`AVCaptureDevice.activeMicrophoneMode` and opens the system panel. A
-one-time tip suggests it after the first listening session.
+**Voice Isolation.** Settings ▸ Voice ▸ Microphone mode shows
+`AVCaptureDevice.activeMicrophoneMode` and opens the system panel, only
+while `SessionCore.microphoneRunning` (and, in the demo, `DemoVoice`
+listens): iOS shows the panel empty otherwise, so the row says what to do
+instead. A one-time tip suggests it after the first listening session.
 
 **No microphone signal.** `MicSignalWatchdog` watches for 3 s in which the
 app is unmuted and capturing but every sample is digital zero (or no

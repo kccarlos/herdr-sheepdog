@@ -258,22 +258,49 @@ struct VoiceSettingsView: View {
     @EnvironmentObject private var model: SessionViewModel
     @State private var keepListening = true
 
+    /// Why Mic Mode cannot open now (iOS shows it empty without the microphone).
+    static func micOffNote(voiceOn: Bool) -> String {
+        voiceOn ? "Turn the microphone on (or allow it) to change it: iOS offers Mic Mode only while the microphone runs."
+            : "Start the voice to change it: iOS offers Mic Mode only while the microphone is on. Then come back here, or use Control Center ▸ Mic Mode."
+    }
+
+    private func microphoneModeRow(chevron: Bool) -> some View {
+        LabeledContent("Microphone mode") {
+            HStack(spacing: 4) {
+                Text(model.voice.microphoneMode.label)
+                if chevron {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        }
+    }
+
     var body: some View {
         Form {
             Section {
-                Button {
-                    model.voice.showMicrophoneModes()
-                } label: {
-                    LabeledContent("Microphone mode") {
-                        HStack(spacing: 4) {
-                            Text(model.voice.microphoneMode.label)
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
+                Group {
+                    if model.voice.microphoneRunning {
+                        Button {
+                            model.voice.showMicrophoneModes()
+                        } label: {
+                            microphoneModeRow(chevron: true)
                         }
+                        .foregroundStyle(Color(.label))
+                    } else {
+                        // iOS opens Mic Mode empty while the microphone is
+                        // off: say what to do instead of opening it.
+                        VStack(alignment: .leading, spacing: 4) {
+                            microphoneModeRow(chevron: false)
+                            Text(Self.micOffNote(voiceOn: model.voice.wantsConnection))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityElement(children: .combine)
                     }
                 }
-                .foregroundStyle(Color(.label))
                 .accessibilityIdentifier("settings.microphoneMode")
 
                 Toggle("Hold to talk", isOn: Binding(
