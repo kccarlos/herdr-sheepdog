@@ -39,6 +39,7 @@ final class RenderChurnUITests: XCTestCase {
         let app = launchDemo()
         openWindow(app, "claude-auth")
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "agentScreen.menu"), item: app.buttons["agentScreen.menu.copy"], probe: "agent")
+        XCTAssertEqual(app.buttons["agentScreen.attach"].label, "Attach")
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "agentScreen.attach"), item: app.buttons["Photo"], probe: "attach")
     }
 

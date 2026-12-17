@@ -1,6 +1,6 @@
 import XCTest
 
-/// The folder picker on the offline demo, whose
+/// The folder picker and New shell ▸ Where on the offline demo, whose
 /// small folder tree sits under ~/code (`DemoFolders`).
 ///
 /// `TEST_RUNNER_SHEEPDOG_DEMO_SHOTS=<directory>` saves screenshots there.
@@ -75,5 +75,57 @@ final class FolderPickerUITests: XCTestCase {
         tapWhenTappable(use, "Use website")
         XCTAssertTrue(app.buttons["newAgent.start"].waitForExistence(timeout: 10), "Which agent, with Start")
         XCTAssertTrue(app.switches["newAgent.worktree"].exists, "website is a repository: a worktree is possible")
+    }
+
+    /// Catches: a path outside the roots accepted or passed over in
+    /// silence, a pasted path not opening before it is used, or New folder
+    /// here not opening the new folder ready to use.
+    func testPasteAPathThenMakeAFolder() throws {
+        let app = launch()
+        openPicker(app)
+        let field = app.textFields["folders.path"]
+        typeWhenFocused(field, "/tmp\n")
+        let error = app.staticTexts["folders.pasteError"]
+        XCTAssertTrue(error.waitForExistence(timeout: 10))
+        XCTAssertTrue(error.label.hasPrefix("That path is outside your project folders"), error.label)
+        waitForLabel(app.staticTexts["folders.current"], "~/code")
+        shot("folders-paste-outside")
+        replaceText(field, with: "~/code/notes")
+        waitForLabel(app.staticTexts["folders.current"], "~/code/notes")
+        XCTAssertFalse(error.exists)
+
+        tapWhenTappable(scrollToVisible(app, app.buttons["folders.new"]), "New folder here")
+        let name = app.textFields["folders.newName"]
+        typeWhenFocused(name, ".hidden")
+        XCTAssertTrue(app.staticTexts["folders.newError"].waitForExistence(timeout: 5), "the name rule, before the daemon")
+        XCTAssertFalse(app.buttons["folders.create"].isEnabled)
+        // Return would create it: delete and type instead, then tap Create.
+        typeWhenFocused(name, String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7) + "new-app")
+        tapWhenTappable(scrollToVisible(app, app.buttons["folders.create"]), "Create")
+        waitForLabel(app.staticTexts["folders.current"], "~/code/notes/new-app")
+        let use = app.buttons["folders.use"]
+        waitForLabel(use, "Use new-app")
+        XCTAssertTrue(use.isEnabled)
+        shot("folders-created")
+    }
+
+    /// Catches: + ▸ New shell opening the first project folder without
+    /// asking, or the picker refusing a root for a shell (can_shell).
+    func testNewShellAsksWhereFirst() throws {
+        let app = launch()
+        if UIDevice.current.userInterfaceIdiom != .pad { showAgentsPane(app) }
+        let place = app.descendants(matching: .any)["newShell.where"]
+        tapMenuItem(app, menu: "toolbar.new", item: "new.shell", until: place)
+        XCTAssertTrue(app.buttons["newShell.default"].waitForExistence(timeout: 10), "the default space")
+        shot("new-shell-where")
+        tapWhenTappable(scrollToVisible(app, app.buttons["newShell.chooseFolder"]), "Choose another folder")
+        tapWhenTappable(app.buttons["folders.root.code"], "the root ~/code")
+        let use = app.buttons["folders.use"]
+        waitForLabel(use, "Open shell in ~/code")
+        XCTAssertTrue(use.isEnabled, "a shell may open in a root")
+        tapWhenTappable(use, "Open shell in ~/code")
+        let header = app.descendants(matching: .any).matching(identifier: "shell.header").firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 10))
+        XCTAssertTrue(header.label.contains("Shell · code"), header.label)
     }
 }
