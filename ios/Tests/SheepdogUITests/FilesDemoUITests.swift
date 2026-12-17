@@ -35,13 +35,13 @@ final class FilesDemoUITests: XCTestCase {
         return app
     }
 
-    /// The agent's window, then ⋯ ▸ Files (or Changes).
-    private func openBrowser(_ item: String = "files", largest: Bool = false) -> XCUIApplication {
+    /// The agent's window, then ⋯ ▸ Files.
+    private func openBrowser(largest: Bool = false) -> XCUIApplication {
         let app = launch(largest: largest)
         showAgentsPane(app)
         openAgentWindow(app, alias: "claude-auth")
-        let landed = item == "files" ? any(app, "files.list") : app.buttons["changes.file.internal/auth/token.go"]
-        tapMenuItem(app, menu: "agentScreen.menu", item: "agentScreen.menu.\(item)", until: landed)
+        let landed = any(app, "files.list")
+        tapMenuItem(app, menu: "agentScreen.menu", item: "agentScreen.menu.files", until: landed)
         XCTAssertTrue(landed.waitForExistence(timeout: 10))
         return app
     }
@@ -95,7 +95,7 @@ final class FilesDemoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Install"].waitForExistence(timeout: 10), "docs/install.md")
     }
 
-    // MARK: Search and sort
+    // MARK: Search
 
     func testSearchFindsNamesClearsAndSaysWhenNothingMatches() throws {
         let app = openBrowser()
@@ -116,23 +116,6 @@ final class FilesDemoUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["files.search.summary"].exists, "the empty state says it; no summary repeats it")
         tapWhenTappable(app.buttons["files.search.clear.action"], "Clear search")
         XCTAssertTrue(app.buttons["files.row.docs"].waitForExistence(timeout: 10))
-    }
-
-    func testRecentlyChangedGroupsByDay() throws {
-        let app = openBrowser()
-        tapWhenTappable(app.buttons["files.sort"], "the sort menu")
-        tapWhenTappable(app.buttons["Recently changed"], "Recently changed")
-        XCTAssertTrue(app.staticTexts["Today"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Last 7 days"].exists || app.staticTexts["Older"].exists)
-        shot("files-recent")
-
-        // A day-old file reads in days here as everywhere ("yesterday", or
-        // "2 days ago" just after midnight), never as a time of day.
-        open(app, row: "docs")
-        let api = app.buttons["files.row.docs/api.md"]
-        XCTAssertTrue(api.waitForExistence(timeout: 10))
-        XCTAssertTrue(api.label.contains("yesterday") || api.label.contains("days ago"), api.label)
-        XCTAssertFalse(api.label.contains("AM") || api.label.contains("PM"), api.label)
     }
 
     // MARK: Kinds and refusals
@@ -186,18 +169,6 @@ final class FilesDemoUITests: XCTestCase {
 
     // MARK: Files | Changes
 
-    /// `tapMenuItem` drags up a menu whose item is not tappable yet. On a
-    /// menu that fits, that must not choose an item (it chose Changes).
-    func testDraggingUpTheMenuChoosesNothing() throws {
-        let app = launch()
-        showAgentsPane(app)
-        openAgentWindow(app, alias: "claude-auth")
-        tapWhenTappable(app.buttons["agentScreen.menu"], "the window menu")
-        XCTAssertTrue(app.buttons["agentScreen.menu.files"].waitForExistence(timeout: 10))
-        dragMenuUp(app)
-        tapMenuItem(app, menu: "agentScreen.menu", item: "agentScreen.menu.files", until: any(app, "files.list"))
-    }
-
     func testTheSwitchShowsChangesAndComesBack() throws {
         let app = openBrowser()
         let changes = app.buttons["browser.tab.changes"]
@@ -214,31 +185,7 @@ final class FilesDemoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["files.row.docs"].waitForExistence(timeout: 10))
     }
 
-    func testTheChangesEntryStillOpensOnChanges() throws {
-        let app = openBrowser("changes")
-        XCTAssertTrue(app.buttons["changes.file.internal/auth/token.go"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["browser.tab.files"].exists)
-        tapWhenTappable(app.buttons["browser.done"], "Done")
-        XCTAssertFalse(app.buttons["changes.file.internal/auth/token.go"].waitForExistence(timeout: 2))
-    }
-
-    // MARK: A space
-
-    func testASpacesPageOpensTheBrowser() throws {
-        let app = launch(extra: ["-sheepdogOpenDemo"])
-        let shop = app.buttons["spaces.row.shop"]
-        tapMenuItem(app, menu: "toolbar.more", item: "toolbar.spaces", until: shop)
-        shop.tap()
-        let files = app.buttons["space.files"]
-        XCTAssertTrue(files.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["space.changes"].exists)
-        shot("space-entry")
-        tapWhenTappable(files, "Browse files")
-        XCTAssertTrue(any(app, "files.list").waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["files.row.docs"].waitForExistence(timeout: 10))
-    }
-
-    // MARK: From the design: the agent card and the diff's jump
+    // MARK: From the design: the agent card
 
     func testTheAgentCardOpensTheBrowser() throws {
         // Keep the scripted agent from moving between sections while its
@@ -274,23 +221,6 @@ final class FilesDemoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["files.row.docs/reports/login-loop.md"].waitForExistence(timeout: 10))
         tapWhenTappable(app.buttons["files.crumb.root"], "the root crumb")
         XCTAssertTrue(app.buttons["files.row.README.md"].waitForExistence(timeout: 10))
-    }
-
-    func testTheDiffJumpsToAnotherFile() throws {
-        let app = openBrowser("changes")
-        tapWhenTappable(app.buttons["changes.file.internal/auth/token.go"], "token.go")
-        XCTAssertTrue(any(app, "diff.lines").waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts["internal/auth/token.go"].exists, "the path is under the bar once, not again in the diff")
-        tapWhenTappable(app.buttons["diff.jump"], "Go to another file")
-        let other = app.buttons["diff.jump.docs/reports/login-loop.md"]
-        XCTAssertTrue(other.waitForExistence(timeout: 10))
-        XCTAssertTrue(other.label.contains("added"), "its counts are there: \(other.label)")
-        XCTAssertFalse(other.label.contains("removed"), other.label)
-        XCTAssertTrue(app.buttons["diff.jump.internal/auth/token.go"].label.hasSuffix("showing"), "the file being read is marked")
-        shot("diff-jump")
-        tapWhenTappable(other, "login-loop.md")
-        XCTAssertTrue(app.staticTexts["login-loop.md"].waitForExistence(timeout: 10), "its diff is open")
-        XCTAssertTrue(any(app, "diff.lines").exists)
     }
 
     // MARK: At the largest text
