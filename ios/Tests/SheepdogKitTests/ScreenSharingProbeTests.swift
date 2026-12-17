@@ -56,19 +56,14 @@ final class ScreenSharingProbeTests: XCTestCase {
     }
 
     /// Nothing listens (Screen Sharing off, or a computer that has none).
-    /// The port is bound but never listened on, so nothing can accept and
-    /// no other test can take it (the old version cancelled a listener and
-    /// slept). This pins the vendored transport's `unreachable(detail:)`
-    /// text for ECONNREFUSED end to end: a changed text reads as
-    /// "unreachable", not "not found". The transport redials a refusal after
-    /// 1 s and 2 s and then reports it (about 3 s); a budget shorter than
-    /// that ends in the middle of a redial as a timeout, so this one is long
-    /// enough never to be reached.
+    /// This pins the vendored transport's
+    /// `unreachable(detail:)` text for ECONNREFUSED.
     func testAClosedPortIsNotFound() async throws {
-        let closed = try ClosedPort()
-        defer { closed.close() }
-        // slow: about 3 s, the transport's own redials of a refusal
-        let result = await ScreenSharingProbe(budget: .seconds(20)).check(host: "127.0.0.1", port: closed.port)
+        let server = try await FakeRFBServer(greeting: nil)
+        let port = server.port
+        server.listener.cancel()
+        try await Task.sleep(for: .milliseconds(200))
+        let result = await probe.check(host: "127.0.0.1", port: port)
         XCTAssertEqual(result, .notFound)
     }
 
@@ -150,34 +145,6 @@ final class ScreenSharingProbeTests: XCTestCase {
         XCTAssertEqual(result, .mac)
         XCTAssertLessThan(ContinuousClock.now - start, .seconds(1), "the address after the Mac is never opened")
     }
-}
-
-/// A loopback TCP port that is bound but never listened on: a connection to
-/// it is refused, and no one else can take the port while it is held.
-private struct ClosedPort {
-    let fd: Int32
-    let port: UInt16
-
-    init() throws {
-        let fd = socket(AF_INET, SOCK_STREAM, 0)
-        guard fd >= 0 else { throw POSIXError(.EBADF) }
-        var address = sockaddr_in()
-        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        address.sin_port = 0
-        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let bound = withUnsafeMutablePointer(to: &address) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(fd, $0, length) == 0 && getsockname(fd, $0, &length) == 0
-            }
-        }
-        guard bound else { Darwin.close(fd); throw POSIXError(.EADDRINUSE) }
-        self.fd = fd
-        port = UInt16(bigEndian: address.sin_port)
-    }
-
-    func close() { Darwin.close(fd) }
 }
 
 /// A local TCP server that greets each connection the way an RFB server
