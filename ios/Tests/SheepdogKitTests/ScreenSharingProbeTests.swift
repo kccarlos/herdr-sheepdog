@@ -56,24 +56,27 @@ final class ScreenSharingProbeTests: XCTestCase {
     }
 
     /// Nothing listens (Screen Sharing off, or a computer that has none).
-    /// This pins the vendored transport's `unreachable(detail:)` text for
-    /// ECONNREFUSED. The port is bound but never listened on, so nothing can
-    /// accept (a silent accept would also be "not found"), and the kernel
-    /// refuses at once. The transport redials a refusal after 1 s and, when
-    /// its time runs out, reports the refusal it is waiting on: a budget
-    /// under that first redial sees it without the 3 s of redials.
+    /// The port is bound but never listened on, so nothing can accept and
+    /// no other test can take it (the old version cancelled a listener and
+    /// slept). This pins the vendored transport's `unreachable(detail:)`
+    /// text for ECONNREFUSED end to end: a changed text reads as
+    /// "unreachable", not "not found".
     func testAClosedPortIsNotFound() async throws {
         let closed = try ClosedPort()
         defer { closed.close() }
-        do {
-            _ = try await TCPByteStream.connect(to: Endpoint(host: "127.0.0.1", port: closed.port), timeout: .milliseconds(500))
-            XCTFail("nothing listens on the port")
-        } catch {
-            guard case TransportError.unreachable(let detail) = error else { return XCTFail("not a refusal: \(error)") }
-            XCTAssertEqual(detail, String(describing: POSIXErrorCode.ECONNREFUSED))
-        }
-        let result = await ScreenSharingProbe(budget: .milliseconds(500)).check(host: "127.0.0.1", port: closed.port)
+        let result = await probe.check(host: "127.0.0.1", port: closed.port)
         XCTAssertEqual(result, .notFound)
+    }
+
+    /// What each failure means, without a socket: a refusal is "not found",
+    /// a timeout or another error "can't reach".
+    func testWhatAFailureMeans() {
+        let refused = TransportError.unreachable(detail: String(describing: POSIXErrorCode.ECONNREFUSED))
+        XCTAssertEqual(ScreenSharingProbe.result(for: refused), .notFound)
+        XCTAssertEqual(ScreenSharingProbe.result(for: ARDError.transport(refused)), .notFound)
+        XCTAssertEqual(ScreenSharingProbe.result(for: TransportError.unreachable(detail: String(describing: POSIXErrorCode.EHOSTUNREACH))), .unreachable)
+        XCTAssertEqual(ScreenSharingProbe.result(for: TransportError.timedOut), .unreachable)
+        XCTAssertEqual(ScreenSharingProbe.result(for: TransportError.localNetworkDenied), .localNetworkDenied)
     }
 
     /// The end of the stream can come with the last bytes (when the read
