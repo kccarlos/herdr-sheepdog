@@ -131,9 +131,9 @@ final class AgentAttentionLargestTextUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    // slow: one launch at the largest text, then a scroll per row; allow 4 min
+    // slow: one launch at the largest text, a scroll per row, then a pin (the pin alone took up to 291 s at the default size on a slow CI runner)
     func testSectionsAreInOrderAndAnOpenCardCanBePinned() throws {
-        executionTimeAllowance = 240
+        executionTimeAllowance = 420
         let app = launchAttentionDemo(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         assertListOrder(app, attentionListOrder)
 
