@@ -22,6 +22,17 @@ final class QuestionPresentationUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// The largest text sizes: even the short approval goes to the bar
+    /// (the accessibility rule, folded into the same decision).
+    func testLargestTextUsesTheBar() throws {
+        let app = launchDemo(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let bar = app.buttons["questions.answer"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 40))
+        XCTAssertFalse(app.buttons["approval.option.1"].exists)
+        tapWhenTappable(bar, "the Answer bar")
+        XCTAssertTrue(app.buttons["approval.option.1"].waitForExistence(timeout: 10), "the sheet shows the options")
+    }
+
     func testLongQuestionGoesCompactAndTheSheetAnswers() throws {
         let app = launchDemo(["-sheepdogDemoLongQuestion"])
         if UIDevice.current.userInterfaceIdiom == .pad {
