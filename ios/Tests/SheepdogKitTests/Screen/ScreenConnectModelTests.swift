@@ -266,6 +266,7 @@ final class ScreenConnectModelTests: XCTestCase {
         model.scene(active: true)
         XCTAssertEqual(model.awayFor, 180)
         XCTAssertNil(model.session, "the old session is ended")
+        XCTAssertFalse(model.showsPicture, "no picture while it comes back: the iPhone stays portrait")
         await until("disconnected") { session.disconnected == 1 }
         await until("connected again") { model.state == .connected(screenLocked: false) }
         XCTAssertEqual(script.unlocks, 1)
