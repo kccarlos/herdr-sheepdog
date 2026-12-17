@@ -226,7 +226,7 @@ final class AgentWindowDemoUITests: XCTestCase {
         shot("agent-window-observe")
 
         // Take over asks first, then the window is live.
-        app.buttons["agentScreen.notice.action"].tap()
+        tapWhenTappable(app.buttons["agentScreen.notice.action"], "Take over")
         let confirm = app.buttons["agentScreen.takeoverConfirm"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()

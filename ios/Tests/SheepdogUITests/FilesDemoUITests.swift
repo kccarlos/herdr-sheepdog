@@ -343,7 +343,6 @@ final class FilesDemoUITests: XCTestCase {
         tapWhenTappable(app.buttons["files.row.docs/reports/login-loop.md"], "login-loop.md")
         XCTAssertTrue(any(app, "viewer.markdown").waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["login-loop.md"].exists, "the name is the first thing on the page")
-        sleep(1)
         shot("largest-viewer")
     }
 
