@@ -54,7 +54,7 @@ final class AgentWindowDemoUITests: XCTestCase {
 
         // A key goes to the pane as raw input: the demo echoes typed text,
         // and Enter clears its prompt line.
-        app.buttons["agentScreen.key.enter"].tap()
+        tapWhenTappable(app.buttons["agentScreen.key.enter"], "Enter")
         XCTAssertTrue(terminal.exists)
     }
 
@@ -241,7 +241,7 @@ final class AgentWindowDemoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["This agent closed."].exists)
         XCTAssertFalse(app.buttons["agentScreen.key.enter"].isEnabled)
         shot("agent-window-gone")
-        back.tap()
+        tapWhenTappable(back, "Back to the agents")
         XCTAssertTrue(app.descendants(matching: .any)["flock.agent.claude-migration"].waitForExistence(timeout: 10), "back to the agents")
     }
 
