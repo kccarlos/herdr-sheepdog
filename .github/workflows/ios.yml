@@ -625,7 +625,7 @@ jobs:
             xcrun xcresulttool get test-results tests --path "$x" > "${x%.xcresult}.tests.json" || true
           done
           # A cancelled job's interrupted test is no verdict for ios-summary.
-          out="$RUNNER_TEMP/test-times-$JOB_NAME.json"
+          out="$RUNNER_TEMP/test-times-$JOB_NAME-$GITHUB_RUN_ATTEMPT.json"
           if [ "$JOB_STATUS" = cancelled ]; then out=/dev/null; fi
           python3 scripts/testreport.py xcresult "$RESULTS"/*.tests.json --tests ios/Tests \
             --timings "$TIMINGS" --out "$out" \
@@ -637,7 +637,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ios-test-times-${{ matrix.name }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/test-times-${{ matrix.name }}.json
+          path: ${{ runner.temp }}/test-times-${{ matrix.name }}-${{ github.run_attempt }}.json
           if-no-files-found: ignore
           retention-days: 30
 

@@ -121,9 +121,11 @@ class IosGateTests(unittest.TestCase):
                                        "U/A/testOld": ui([300, 300])},
         }
         with tempfile.TemporaryDirectory() as d:
-            for name, tests in arts.items():
-                os.makedirs(os.path.join(d, name))
-                with open(os.path.join(d, name, "t.json"), "w") as f:
+            for name, tests in arts.items():  # one in a folder, one unpacked straight into d
+                job = name.removeprefix("ios-test-times-")
+                folder = os.path.join(d, name) if job.endswith("-1") else d
+                os.makedirs(folder, exist_ok=True)
+                with open(os.path.join(folder, "test-times-%s.json" % job), "w") as f:
                     json.dump(tests, f)
             src = os.path.join(d, "ios", "Tests", "U")
             os.makedirs(src)

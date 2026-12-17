@@ -205,15 +205,18 @@ def cmd_go(base, count):
 
 
 def ios_gate(times, tests_dir, jobs, touched_ids):
-    """Errors and notes from the ios-test-times-<job>-<attempt> artifacts of a run:
+    """Errors, notes and flaky tests from the ios-test-times artifacts of a run:
     a retry pass, a test that failed in one attempt and passed in a later one, a
     test job with no artifact, and a changed test over budget in its job's last attempt."""
     runs, errors, notes, flaky = {}, [], [], []
-    for d in sorted(os.listdir(times)):
-        m = re.match(r"ios-test-times-(.+)-(\d+)$", d)
-        for f in os.listdir(os.path.join(times, d)) if m else []:
-            with open(os.path.join(times, d, f)) as fh:
-                runs.setdefault(m.group(1), {})[int(m.group(2))] = json.load(fh)
+    # test-times-<job>-<attempt>.json, in a folder per artifact or not (a lone
+    # artifact is unpacked straight into times).
+    for d, _, files in os.walk(times):
+        for f in files:
+            m = re.match(r"test-times-(.+)-(\d+)\.json$", f)
+            if m:
+                with open(os.path.join(d, f)) as fh:
+                    runs.setdefault(m.group(1), {})[int(m.group(2))] = json.load(fh)
     errors += ["tests (%s) left no test times, so its tests cannot be checked" % j for j in jobs if j not in runs]
     last = {}
     for job, attempts in sorted(runs.items()):
