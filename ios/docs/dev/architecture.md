@@ -1643,8 +1643,9 @@ re-renders every view that observes it. The rules that keep that cheap:
   menu under `-sheepdogRenderChurn` (the model announces a change ten
   times a second) and check it stays open with its item unchanged; the
   iPhone ones also check it is not drawn again (SwiftUI's own redraw of
-  an open menu varies by launch on iPad, so there `StableMenuTests`
-  checks the equality that lets it skip);
+  an open menu varies by launch, most on iPad, so there
+  `StableMenuTests` checks the equality that lets it skip; #982 tracks
+  the iPhone case);
   `testTerminalFramesReRenderOnlyTheSurface` streams frames
   (`-sheepdogFrameChurn`) and counts announcements with
   `-sheepdogCountRenders` (`RenderProbe`).
