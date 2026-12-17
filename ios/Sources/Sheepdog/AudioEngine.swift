@@ -58,7 +58,7 @@ final class AudioEngine {
     /// orb's waveform follows it. 0 when the voice stops.
     var onOutputLevel: ((Float) -> Void)?
     /// A playback report for the daemon (`started`, `drained`, `flushed`;
-    /// docs/ws-contract.md "Playback reports"), in the order they happened.
+    /// dev/ws-contract.md "Playback reports"), in the order they happened.
     var onPlaybackReport: ((PlaybackQueue.Report) -> Void)?
     /// Every time the player ran dry, for the daemon's `drain` message.
     var onDrain: ((PlaybackQueue.DrainRecord) -> Void)?

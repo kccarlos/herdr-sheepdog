@@ -42,7 +42,7 @@ import Foundation
 /// not a drain and not a finished utterance: it does not move the adaptive
 /// target either way.
 ///
-/// **Playback reports** (docs/ws-contract.md "Playback reports"). The queue
+/// **Playback reports** (dev/ws-contract.md "Playback reports"). The queue
 /// also says what its player did, as the daemon wants to hear it, exactly
 /// as the browser's `Player` (`web/voice/audio-util.js`) does: `started`
 /// when a run begins playing after being empty (not when it resumes from
@@ -70,7 +70,7 @@ public struct PlaybackQueue: Sendable {
         public var message: WSMessage { .playback(state, playedMs: playedMilliseconds) }
     }
 
-    /// One `drain` for the daemon (feature `feedback`, docs/ws-contract.md
+    /// One `drain` for the daemon (feature `feedback`, dev/ws-contract.md
     /// "Feedback and drains"): every time the player ran dry — the end of
     /// a reply as well as an underrun — with what it had played and
     /// received, for diagnosing a pause the user marked.

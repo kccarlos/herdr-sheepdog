@@ -5,7 +5,7 @@
 <p align="center"><strong>sheepdog</strong></p>
 
 <p align="center">
-  <a href="#try-it-in-three-minutes">install</a> · <a href="docs/quick-start.md">quick start</a> · <a href="docs/README.md">docs</a> · <a href="docs/iphone-app.md">iPhone app</a>
+  <a href="#start">start</a> · <a href="docs/overview.md">overview</a> · <a href="docs/quick-start.md">quick start</a> · <a href="https://kccarlos.github.io/herdr-sheepdog/docs/">docs</a> · <a href="docs/phone.md">iPhone app</a>
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
 
 # Manage your Herdr agents by voice.
 
-**Hands-free, from anywhere. Hear who's stuck, approve with a word, ask what broke.**
+**Sheepdog watches the coding agents you run in herdr and tells you, out loud, who needs you and what happened. You answer by voice or with a tap, from your iPhone, your Mac or a browser.**
 
 https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a
 
@@ -32,114 +32,44 @@ https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a
   <img src="assets/readme/app/approval.png" alt="An approval card: an agent asks to run a command and you answer with a tap or a word" width="190">
   <img src="assets/readme/app/files.png" alt="The Files browser: the agent's folder, with its changed files marked" width="190">
 </p>
-<p align="center"><sub>The iPhone app in its offline demo: the conversation, who needs you, an approval, the agent's files. <a href="docs/iphone-app.md#screenshots">More screenshots →</a></sub></p>
+<p align="center"><sub>The iPhone app in its offline demo. <a href="docs/app-screens.md#screenshots">More screenshots</a></sub></p>
 
-- **a voice-first agent harness** — a realtime voice model and a stateful orchestrator that reads your agents, wired together with rails in code (approvals only on your words) and tuned by evals, not prompt tricks. [how it works →](dev/design/0001-voice-and-orchestrator.md)
-- **hands-free voice** — talk to your agents on your phone and earbuds, no screen needed. Real-time voice by the latest Gemini 3.8 Live or GPT-Live. [quick start →](docs/quick-start.md)
-- **who's stuck, first** — "what's going on?" covers the whole fleet and names who needs you before anyone else. [commands →](docs/commands.md)
-- **approve by voice** — an approval is answered only on your own words, enforced in code, not a prompt. [safety →](docs/safety.md)
-- **ask why** — it reads screens and session records, and asks a read-only fork of the agent when a screen is not enough. [faq →](docs/faq.md)
-- **it remembers** — "tell me when claude-auth is done", and it comes back to a question it could not answer. [faq →](docs/faq.md)
-- **iPhone app** — QR pairing, Live Activity, earbud remote, and lock-screen notifications through an end-to-end encrypted relay. [iPhone app →](docs/iphone-app.md)
-- **Show screen** — see and control your Mac's screen from your iPhone or iPad, through the Mac's own Screen Sharing; the picture never goes to an AI service. [Show screen →](docs/iphone-app.md#show-screen-mac)
-- **Mac panel and menu bar** — read the conversation, type, answer and talk in herdr-app; Sheepdog.app supplies the microphone, notifications and a global shortcut. [Mac →](docs/desktop.md)
-- **herdr-app panel and layout** — on herdr.dev's [mods](https://herdr.dev/mods/) and [layouts](https://herdr.dev/layouts/) pages (community). `sheepdog setup` installs both.
-- **unattended factory** — give a repo a goal and let sheepdog plan, build, review, and merge it ([factory mode below](#new-factory-mode), [guide →](docs/factory.md)).
-- **bring your own models** — one free Gemini key is enough; Gemini Live or GPT-Live for the voice, Gemini, DeepSeek or any OpenAI-compatible endpoint for the brain. [models →](docs/models.md)
-- **measured** — every prompt and harness change merges only past an eval suite with confidence intervals; the losses are published. [evals →](dev/eval/README.md)
+## Start
 
-## New: factory mode
-
-Point sheepdog at a GitHub repository and give it a goal: a **coordinator** plans the work into small tasks, **workers** build each task in its own worktree, independent **reviewers** check the diffs, CI runs on every pull request, and finished PRs squash-merge into your base branch. Watch progress at `/factory`—on a live task list or dependency graph—and step in only when an ask needs the owner, on the card, on your phone, or by voice. [Factory guide →](docs/factory.md)
-
-A factory project needs a GitHub repository with CI (a workflow that runs tests on each pull request); [what it needs →](docs/factory.md#what-you-need)
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/factory/graph-dark.png">
-    <img src="assets/readme/factory/graph-light.png" alt="The /factory task dependency graph showing twenty tasks across five layers, their states, and live progress" width="720">
-  </picture>
-</p>
-
-<p align="center">
-  <img src="assets/readme/app/factory-board.png" alt="A factory project board on iPhone: project controls and active tasks" width="190">
-  <img src="assets/readme/app/factory-settings.png" alt="Factory project settings on iPhone: per-role model rows and an inline read-back confirmation ask to save a setting change" width="190">
-</p>
-<p align="center"><sub>Factory projects in the iPhone app: the project board with its tasks, and project settings with a read-back confirmation ask. <a href="docs/iphone-app.md#factory">More iPhone and iPad factory screenshots →</a></sub></p>
-
----
-
-<a id="install"></a>
-
-## try it in three minutes
-
-**You need:**
-
-- [herdr-tui](https://github.com/herdrdev/herdr), or herdr-core (`hc`) and optionally herdr-app ([how to install them](docs/quick-start.md#herdr-app-on-herdr-core))
-- macOS (Apple silicon) or Linux (x86-64 or ARM64); Windows is not supported
-- a microphone, in a browser, the iPhone app, or Sheepdog.app
-- one free Gemini key from <https://aistudio.google.com/apikey>, or [another model](docs/models.md)
-
-### On herdr-tui
-
-```bash
-herdr plugin install kccarlos/herdr-sheepdog
-sheepdog setup
-```
-
-This needs herdr-tui 0.9.4 or newer. [Quick start →](docs/quick-start.md#herdr-tui)
-
-<p align="center"><img src="assets/readme/setup.gif" alt="The setup page that sheepdog setup opens: pick a starting point, paste a key and see it checked, then scan the pairing QR code with the phone" width="560"></p>
-
-### On herdr-app (herdr-core)
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh | sh   # installs sheepdog, then runs sheepdog setup
-brew install --cask kccarlos/tap/sheepdog-app                                                      # Sheepdog.app: the Mac's microphone
-```
-
-`sheepdog setup` installs the panel and switches herdr-app to the Sheepdog layout. [Quick start →](docs/quick-start.md#herdr-app-on-herdr-core)
-
-<p align="center"><img src="assets/readme/herdr-app.gif" alt="The one-line installer, sheepdog setup finding herdr-core and herdr-app, and herdr-app switching to the Sheepdog layout" width="800"></p>
-
-### Or let your coding agent set it up
-
-Paste this to Claude Code, Codex or another agent running on the computer:
+Paste this into Claude Code, Codex or another coding agent on your computer. It sets Sheepdog up and has you type your API keys yourself, so it never sees them:
 
 ```text
 Set up Sheepdog on this computer for me: https://kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md
 ```
 
-It looks at what is installed, asks you a few questions and does the rest. It never sees your API keys: you type each one in your own terminal with `sheepdog keys set`, where it is checked and not shown. [What the agent follows →](docs/agent-setup.md)
+Or install it yourself on a Mac with Apple silicon or on Linux, then follow the setup page it opens:
 
-`sheepdog setup` detects which herdr program is installed and running. It opens a page, checks your key on the spot, and ends with a button that starts talking. No agents yet? The last step's **Try it with demo agents** runs three scripted ones you can talk to (also `sheepdog demo`, once the key is saved). Over SSH with no browser, see [quick start →](docs/quick-start.md#over-ssh-with-no-browser).
+```bash
+curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh | sh
+```
 
-**iPhone app:** [join the TestFlight beta](https://testflight.apple.com/join/bjCaFYgK) (install the TestFlight app first), or [build it yourself](ios/README.md). To pair it, turn on phone access in the setup wizard (step 4), then run `sheepdog pair`. It has an offline demo mode that needs no computer. [iPhone app →](docs/iphone-app.md)
+You need [herdr](docs/install.md#first-herdr) and one API key; a free Gemini key is enough to start. [Quick start](docs/quick-start.md) has both paths, step by step.
 
-**Away from home:** install [Tailscale](https://tailscale.com) on the computer and the phone, sign into the same account, then pair again. [remote access →](docs/remote-access.md)
+## What's new
 
-Something wrong? Run `sheepdog doctor`; every problem prints its fix. [troubleshooting →](docs/troubleshooting.md)
+December 2026:
 
-## docs
+- **Show screen:** see and control your Mac's screen from your iPhone or iPad. [Show screen](docs/show-screen.md)
+- **Run the factory from your Mac:** the herdr-app panel shows your factory projects, their board and task graph, and Sheepdog.app answers their questions. [Mac](docs/mac.md)
+- **Your coding agent can set Sheepdog up:** paste one line and type your keys yourself. [Quick start](docs/quick-start.md#with-your-coding-agent)
 
-[quick start](docs/quick-start.md) · [factory](docs/factory.md) · [Mac](docs/desktop.md) · [iPhone app](docs/iphone-app.md) · [remote access](docs/remote-access.md) · [models](docs/models.md) · [commands](docs/commands.md) · [configuration](CONFIG.md) · [troubleshooting](docs/troubleshooting.md) · [safety](docs/safety.md) · [privacy](docs/privacy.md) · [faq](docs/faq.md) · [developer docs](dev/reference/architecture.md)
+Every change is in [CHANGELOG.md](CHANGELOG.md).
 
-## thanks
+## Learn more
 
-If sheepdog helps you, a ⭐ helps others find it.
+[Overview](docs/overview.md) · [Quick start](docs/quick-start.md) · [All docs](docs/README.md), also on [the website](https://kccarlos.github.io/herdr-sheepdog/docs/) · [Changelog](CHANGELOG.md) · [iPhone app on TestFlight](https://testflight.apple.com/join/bjCaFYgK)
 
-## contributing
+Something wrong? Run `sheepdog doctor`; every problem prints its fix. Then see [troubleshooting](docs/troubleshooting.md), or [open an issue](https://github.com/kccarlos/herdr-sheepdog/issues/new/choose) with `sheepdog doctor --report`.
 
-Bug reports and ideas are welcome: [open an issue](https://github.com/kccarlos/herdr-sheepdog/issues/new/choose) (attach `sheepdog doctor --report`). Code changes: read [CONTRIBUTING.md](CONTRIBUTING.md).
+## Contributing
 
-## agent instructions
+Code changes: read [CONTRIBUTING.md](CONTRIBUTING.md) and the developer docs in [dev/README.md](dev/README.md). AI agents working on this repository: read [AGENTS.md](AGENTS.md) first.
 
-If you are an AI agent working on this repository, read [`AGENTS.md`](AGENTS.md) first.
+## License
 
-## license
-
-sheepdog is licensed under the [MIT License](LICENSE). Security reports: [SECURITY.md](SECURITY.md).
-
-## why a sheepdog
-
-sheepdog is a border collie wearing a headset: it sits between you and your flock of coding agents, listens to them and talks to you. The whole look comes from that one picture; see [dev/reference/brand.md](dev/reference/brand.md).
+Sheepdog is licensed under the [MIT License](LICENSE). Security reports: [SECURITY.md](SECURITY.md).

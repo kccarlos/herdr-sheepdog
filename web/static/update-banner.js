@@ -4,7 +4,7 @@
 // page reloads once the daemon runs the new version. A source checkout gets the command instead.
 // Never spoken; dismissing hides it for that version only.
 
-export const UPDATE_DOC = 'https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/quick-start.md#update';
+export const UPDATE_DOC = 'https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/install.md#update';
 
 /** What the banner says for /api/state's `update` object, or null for no banner. */
 export function bannerModel(u) {

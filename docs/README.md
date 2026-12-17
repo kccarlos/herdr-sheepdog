@@ -4,24 +4,50 @@
 
 # Documentation
 
-**For people who use sheepdog. Start with the quick start.**
+**For people who use Sheepdog. New here? Read the overview, then the quick start.**
 
-| Doc | Type | Read it to |
-|---|---|---|
-| [quick-start.md](quick-start.md) | Tutorial | Go from install to your first spoken answer |
-| [agent-setup.md](agent-setup.md) | How-to | Let your coding agent install and set up sheepdog (the page the agent follows; also `sheepdog agent-guide`) |
-| [factory.md](factory.md) | Explanation and how-to | Run the unattended factory over herdr-core, watch `/factory`, and answer owner asks and overrides |
-| [mac.md](mac.md) | How-to | Use the Sheepdog panel in herdr-app, talk through Sheepdog.app and move the voice between Mac and phone |
-| [iphone-app.md](iphone-app.md) | How-to | Install the app, pair it, use notifications and earbuds, and see your Mac's screen with Show screen |
-| [remote-access.md](remote-access.md) | How-to | Use it away from home with Tailscale, and stay safe |
-| [models.md](models.md) | Explanation and how-to | Choose and switch the voice and orchestrator models |
-| [commands.md](commands.md) | Reference | Look up a `sheepdog` command |
-| [config.md](config.md) | Reference | Look up a config key |
-| [troubleshooting.md](troubleshooting.md) | How-to | Fix a problem from the exact message you see |
-| [safety.md](safety.md) | Explanation | Know what it does on its own, and what to avoid |
-| [privacy.md](privacy.md) | Explanation | See what is stored and what goes to whom (also the iOS privacy policy) |
-| [faq.md](faq.md) | Explanation | Quick answers |
+## Start
 
-Developers and contributors: [dev/](../dev/) holds the architecture, protocol,
-evals, research and history. Start with
-[dev/reference/architecture.md](../dev/reference/architecture.md) and [../CONTRIBUTING.md](../CONTRIBUTING.md).
+| Page | Read it to |
+|---|---|
+| [overview.md](overview.md) | See what Sheepdog does and how the parts fit together |
+| [quick-start.md](quick-start.md) | Go from nothing to your first spoken answer |
+| [agent-setup.md](agent-setup.md) | Let your coding agent set Sheepdog up (the page the agent follows; also `sheepdog agent-guide`) |
+| [install.md](install.md) | Install another way, update, or uninstall |
+
+## Use it
+
+| Page | Read it to |
+|---|---|
+| [phone.md](phone.md) | Install the iPhone app, pair it, get notifications and answer your agents |
+| [ipad.md](ipad.md) | Use the iPad's room: agents side by side, windows and keyboard shortcuts |
+| [show-screen.md](show-screen.md) | See and control your Mac's screen from your iPhone or iPad |
+| [mac.md](mac.md) | Use the Sheepdog panel in herdr-app and talk through Sheepdog.app |
+| [browser.md](browser.md) | Talk from a browser, on Linux, Android or any computer |
+| [factory.md](factory.md) | Give a repository a goal and let the factory build it |
+| [remote-access.md](remote-access.md) | Use it away from home with Tailscale, and stay safe |
+
+## Reference
+
+| Page | Read it to |
+|---|---|
+| [app-screens.md](app-screens.md) | Look up a screen or button in the iPhone and iPad app |
+| [commands.md](commands.md) | Look up a `sheepdog` command |
+| [config.md](config.md) | Look up a config key |
+| [models.md](models.md) | Choose and switch the voice and orchestrator models |
+
+## Help
+
+| Page | Read it to |
+|---|---|
+| [faq.md](faq.md) | Get quick answers |
+| [troubleshooting.md](troubleshooting.md) | Fix a problem from what you see |
+
+## Trust
+
+| Page | Read it to |
+|---|---|
+| [safety.md](safety.md) | Know what it does on its own, and what to avoid |
+| [privacy.md](privacy.md) | See what is stored and what goes to whom (also the iOS privacy policy) |
+
+Working on Sheepdog itself? Start with [CONTRIBUTING.md](../CONTRIBUTING.md).

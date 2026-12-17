@@ -1,7 +1,7 @@
 import Foundation
 
 /// The `/ws` protocol handshake, client side (the daemon's
-/// docs/ws-contract.md "Protocol version and handshake").
+/// dev/ws-contract.md "Protocol version and handshake").
 ///
 /// The app and the daemon ship separately. On every open the socket sends
 /// `client-ready` first; the daemon answers `bot-ready` with the protocol it

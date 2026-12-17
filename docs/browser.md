@@ -1,0 +1,79 @@
+# Voice in a browser
+
+**Talk to your agents from a web page, on any computer or phone with a browser.**
+
+Needs: Sheepdog running with a voice key saved
+([quick-start.md](quick-start.md)), a browser with a microphone, and, from
+another device, phone access turned on and the browser paired.
+
+The voice page at `/voice` is the voice client for Linux and Android, where
+there is no Sheepdog app. It works on a Mac and an iPhone too. It does what the
+app's conversation does: you talk, it answers, and agents' questions show up as
+cards you can answer.
+
+## Open it
+
+- **On the computer Sheepdog runs on:** run `sheepdog open`, or open
+  `http://127.0.0.1:7777/voice` (your port is 7777 unless you changed
+  `web.port`). The page needs no pairing there.
+- **From another device on your network or on Tailscale:** turn on phone
+  access, show a pairing code (`sheepdog pair`, or the setup page), and point
+  the device's camera at it or open its link. The link opens the voice page
+  over https. The browser warns once about the certificate, because the
+  certificate is Sheepdog's own: accept it, and the page pairs itself. Each
+  code works once, for 10 minutes. See
+  [remote-access.md](remote-access.md#pair-a-phone-or-a-browser) for the
+  network side, and how to avoid the warning with a Tailscale certificate.
+- **From a server over SSH:** forward the port to your own computer and open
+  the page there ([install.md](install.md#on-a-server-over-ssh)).
+
+On an iPhone or iPad, the page offers **Open in the Sheepdog app** or **Use in
+this browser**.
+
+A browser asks for the microphone only on `http://localhost`,
+`http://127.0.0.1` or an https address. It asks per address, so
+`127.0.0.1:7777` and `localhost:7777` are two separate permissions.
+
+## Use it
+
+- Press **Connect** and allow the microphone. Then talk: "what's going on?"
+- **Mute** turns the microphone off; **Stop** stops the voice talking and
+  cancels what it was doing.
+- Type in the text box and press Enter or **Send** when you cannot talk.
+- **New conversation** starts over, after you confirm. It clears the conversation
+  so far; your agents and their open questions are kept.
+- An agent's question shows as a card with one button per option. Click one, or
+  say it.
+- The transcript keeps what you and the voice said.
+
+When Sheepdog is updated, the page reloads itself once it is idle, and keeps
+anything you were typing.
+
+### Keyboard shortcuts
+
+| Key | Does |
+|---|---|
+| 1 to 9 | Pick an option of the open question |
+| M | Mute or unmute the microphone |
+| Space or Esc | Stop the voice and cancel the current turn |
+| Enter | Send what you typed (in the text box) |
+| ? | Show or hide the shortcuts |
+
+### A quiet microphone
+
+The page has a noise gate that ignores sound below room noise. If it cuts off a
+quiet microphone, open `/voice?gate=off` to turn it off, or
+`/voice?gate_floor=0.008` to lower its floor.
+
+## If it does not work
+
+| You see | Fix |
+|---|---|
+| No microphone prompt, or the microphone is blocked | On a Mac: System Settings, Privacy & Security, Microphone, then turn on your browser. In the browser, allow the microphone for this address. |
+| "Setup needed" | Run `sheepdog setup` and save a voice key. |
+| "Pair this browser" | Show the pairing code on your computer and scan it with this device. |
+| "Scan the pairing code again" | This browser was removed on your computer. Scan a new code. |
+| "This code was already used or has expired" | Show a new code on the computer and scan it. |
+| The browser warns about the certificate | Expected once per browser. Check you opened the address from the code. |
+
+More in [troubleshooting.md](troubleshooting.md).

@@ -294,7 +294,14 @@ it is done".
 End with a short summary: what you installed, what they chose, the doctor
 checks that are still not `ok` and why that is fine (or what they still need
 to do), and where to look next:
-[troubleshooting](https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/troubleshooting.md).
+[troubleshooting](https://kccarlos.github.io/herdr-sheepdog/docs/troubleshooting/).
+
+If they chose the iPhone or iPad and this computer is a Mac with Apple silicon
+and macOS 14 or later, tell them about **Show screen**: the app can show and
+control this Mac's screen once they turn on Screen Sharing (System Settings,
+General, Sharing, Screen Sharing). They turn it on themselves; do not change
+the Mac's sharing settings. Details:
+[Show screen](https://kccarlos.github.io/herdr-sheepdog/docs/show-screen/).
 
 Then offer the factory once: if they work in a git repository with a GitHub
 remote, say that it (Part 2) can build work there unattended and ask whether
@@ -315,7 +322,7 @@ Run `sheepdog factory --skill` and follow it. In short: check the folder
 with `sheepdog factory doctor --json` in the repository (the same fields as
 above; do only the fixes the person agrees to), ask the person for the goal in one sentence, and start
 it with `sheepdog factory start`. Details:
-[factory.md](https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/factory.md).
+[factory](https://kccarlos.github.io/herdr-sheepdog/docs/factory/).
 
 On path M, the panel's Welcome has **Build something**, **Set up with an
 agent**: it opens an agent in a new space with this same skill.

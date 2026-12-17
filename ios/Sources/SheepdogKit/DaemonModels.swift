@@ -37,7 +37,7 @@ public struct Hello: Codable, Equatable, Sendable {
     /// on older daemons; in that case callers can use a handshake if any.
     public var features: [String]?
     /// The `/ws` protocol the daemon speaks and the oldest client protocol
-    /// it serves (docs/ws-contract.md "Protocol version and handshake").
+    /// it serves (dev/ws-contract.md "Protocol version and handshake").
     /// Absent on daemons from before the handshake: protocol 1.
     public var `protocol`: Int?
     public var minProtocol: Int?

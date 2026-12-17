@@ -116,7 +116,7 @@ final class PairingE2ETests: XCTestCase {
         XCTAssertNotEqual(credentials.header(), "Bearer sds_bogus")
 
         // The /ws upgrade over the pinned session, with the ticket: the
-        // daemon's first frame is a status (docs/ws-contract.md). A
+        // daemon's first frame is a status (dev/ws-contract.md). A
         // WebSocket-level ping is no proof: URLSessionWebSocketTask reads
         // the pong only while a receive is pending, so it waits forever
         // (the app's own liveness ping is the contract's JSON one).

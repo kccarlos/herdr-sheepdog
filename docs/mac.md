@@ -1,6 +1,9 @@
 # Sheepdog on your Mac (herdr-app)
 
-**The same conversation and voice, beside your agents.**
+**The same conversation and voice, beside your agents in herdr-app.**
+
+Needs: herdr-app on herdr-core, with Sheepdog running on the same Mac. For the
+voice, Sheepdog.app on an Apple silicon Mac with macOS 14 or later.
 
 The herdr-app panel shows Sheepdog's conversation in the sidebar. Sheepdog.app
 is a small menu-bar app that gives the panel the microphone, the speaker,
@@ -123,45 +126,14 @@ state and how many agents need you. From its menu you can:
 You can use the panel without a browser. A browser is still useful for
 `sheepdog setup`, but it is not needed to talk once Sheepdog.app is installed.
 
-## Install
+## Set it up
 
-### 1. Install sheepdog
+Install Sheepdog, then run `sheepdog setup` with herdr-app installed: it
+installs the panel, switches herdr-app to the Sheepdog layout and ends in the
+panel. Then install Sheepdog.app for the voice. The steps, updates and other
+ways to add the panel are in [install.md](install.md#the-herdr-app-panel).
 
-Install the daemon with the one-liner from
-[the quick start](quick-start.md#herdr-app-on-herdr-core)
-or `brew install kccarlos/tap/sheepdog`, then run `sheepdog setup`.
-
-### 2. Choose herdr-core if both backends are running
-
-`sheepdog setup` uses the herdr that is running, or the only one installed,
-without asking. It asks whether to use `herdr-core` or
-[herdr-tui](https://github.com/herdrdev/herdr) only when both are running and
-none is pinned yet, and restarts a running daemon when it pins one.
-For non-interactive or manual configuration, see
-[`herdr.backend`](config.md#herdr).
-
-### 3. Install the panel and layout
-
-Run `sheepdog setup` after herdr-app is installed. It installs or updates the
-panel, offers the Sheepdog layout and switches herdr-app to it, and optionally
-adds a keyboard shortcut (`Cmd+Shift+S` on macOS, `Ctrl+Shift+S` on Linux) in
-`~/.config/herdr-app/keys.json` that focuses the panel (or opens its window when
-collapsed to the narrow rail) without overwriting an existing binding unless you
-confirm. After a "no" to the shortcut, setup does not ask again until the panel is removed (`sheepdog uninstall`) and installed anew. The layout is herdr-app's usual window with the panel docked on the
-right. Setup builds it on your computer from herdr-app's own window (`layouts/main.json`; when you
-switch from herdr-app's main layout it has herdr-app copy it first, which keeps its theme and sizes), so
-it has herdr-app's current look. If you say no, or keep your own layout, choose **Sheepdog** in herdr-app's
-command palette (herdr-app 0.1.18 or newer) to open the panel as a window; when the
-panel is docked on screen (not as the narrow rail) it takes the keyboard instead. The panel is
-checked on herdr-app 0.1.21; 0.1.12 cannot load it (its `gpui-base` has no `ScrollHandle`).
-
-When herdr-app is running and shows the panel, setup ends with "Done. The rest
-is in the panel." and opens no browser; it prints the setup page's address for
-start at login. If herdr-app is closed (setup says to open it) or did not switch,
-over SSH, without herdr-app, or when you say no to the panel or the layout, it
-ends on the setup page as before.
-
-#### Welcome
+## Welcome
 
 Until there is a factory project, a voice key or a paired phone, the panel shows
 Welcome. **Skip** goes back to the conversation for good; the rest stays in the
@@ -200,83 +172,11 @@ Factory tab, Settings and the ⋯ menu.
 - **Answer on this Mac**, on a Mac without Sheepdog.app: **Get Sheepdog.app**
   runs the Homebrew line in a tab.
 
-#### Updating the panel
-
-The panel comes with the `sheepdog` program. After you upgrade sheepdog (and
-the daemon restarts into the new version), the daemon atomically swaps in the
-new panel and layout, and herdr-app reloads the panel without a restart. It does
-this only for a panel that `sheepdog setup` installed and that you have not
-changed (setup leaves `.sheepdog-install.json` in the panel folder to tell). It
-never creates the panel folder; that is setup's job. Turn it off with
-`panel.auto_update = false` ([config.md](config.md#panel)).
-
-If you changed a panel file, or installed the panel another way (herdr.dev, by
-hand, an agent), sheepdog leaves it alone. The panel then says "A newer panel is
-available" with a button that runs `sheepdog setup`; `sheepdog status` says it
-too. Setup replaces the panel with the new one (it asks first).
-
-When herdr-app's own window changes (an herdr-app update), the daemon builds the
-Sheepdog layout again from it, if the layout is still exactly what sheepdog
-wrote (resizing or hiding panes does not count). A layout from an older sheepdog
-that you never edited is built the same way. If you edited it, or herdr-app
-docked another mod into it, it stays as it is and the panel says once
-"herdr-app has a newer window" with **Use it**, which runs
-`sheepdog setup --layout`: your layout is kept as
-`layouts/sheepdog.json.old-<time>` and a new one is built.
-
-`sheepdog uninstall` (preview with `sheepdog uninstall --dry-run`) removes an
-unchanged panel, layout and setup-installed shortcut, and switches herdr-app
-back to your previous layout when `sheepdog` is still active; modified files are
-preserved. From a layout you edited it takes out only the Sheepdog block, and
-keeps the file as it was in `layouts/sheepdog.json.old-<time>`.
-
-You can also ask a coding agent to add the panel:
-
-```text
-Read ~/.config/herdr-app/AGENTS.md, then add this mod: https://github.com/kccarlos/herdr-sheepdog
-```
-
-It is listed on https://herdr.dev/mods/. A panel added this way is not updated
-by the daemon; run `sheepdog setup` to hand its updates, and the layout, to
-sheepdog.
-
-If you need to install it by hand from a checkout of this repository, copy the
-panel, then let setup build the layout:
-
-```sh
-HERDR_APP_HOME="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
-mkdir -p "$HERDR_APP_HOME/mods"
-cp -R mods/sheepdog "$HERDR_APP_HOME/mods/"
-herdr-app check "$HERDR_APP_HOME/mods/sheepdog"
-sheepdog setup
-```
-
-As a last fallback, you can open the panel with
-`herdr-app do mod.open --name sheepdog` and choose **Copy my layout**. That
-makes a layout you own; add a block for the mod `sheepdog` on its right side
-and reload herdr-app. The
-[panel README](../mods/sheepdog/README.md) explains the docking rules.
-
-### 4. Install Sheepdog.app
-
-```sh
-brew install --cask kccarlos/tap/sheepdog-app
-```
-
-Sheepdog.app is available from the first sheepdog release that ships it;
-older releases do not have the cask. Open **Sheepdog** from Applications. The
-microphone prompt appears the first time you press **Talk** or hold
-Option+Space.
-
-The panel only needs the daemon for typing and reading the conversation. It
-offers the voice controls when it finds Sheepdog.app in `/Applications` or
-`~/Applications`.
-
 ## Agents on other machines
 
 Agents in terminals on a machine you added to herdr-core with `hc machine add`
 show up like the ones on this Mac: in the panel, in
-[the iPhone app](iphone-app.md#agents-on-other-machines) and to the voice, with
+[the iPhone app](phone.md#agents-on-other-machines) and to the voice, with
 their status, screen reads, prompts, answers and focus in herdr-app. Features
 that read or open a folder on this Mac — file browsing, Changes, attachments,
 Spaces, the phone shell and local investigations — are unavailable for remote
@@ -294,7 +194,7 @@ same daemon. A line you type in the panel appears with the same reply on the
 phone. You can keep typing and answering questions in the panel while the phone
 holds the voice; **Mute**, **Stop** and **Hold to talk** are sent to the phone.
 
-Read [the iPhone app guide](iphone-app.md) for pairing, notifications and using
+Read [the iPhone app guide](phone.md) for pairing, notifications and using
 the phone away from your desk.
 
 ## Troubleshooting
@@ -304,7 +204,7 @@ the phone away from your desk.
 | **Sheepdog isn't running** in the panel | Start the daemon with `sheepdog start`. If it will not start, run `sheepdog doctor` and follow its fix. |
 | **Voice on iPhone**, or another device has the voice | That device took the voice. Choose **Use here** in the panel or the menu-bar app to bring it back. |
 | The voice controls are off and the panel says Sheepdog.app is not installed | Install it with `brew install --cask kccarlos/tap/sheepdog-app`, then reopen Applications. The panel notices it within 30 seconds. |
-| **Open panel** says the Sheepdog panel isn't installed in herdr-app | Install the panel (step 3 above), then choose **Open panel** again. |
+| **Open panel** says the Sheepdog panel isn't installed in herdr-app | Install the panel ([install.md](install.md#the-herdr-app-panel)), then choose **Open panel** again. |
 | The microphone prompt was denied, or the menu says **Microphone off** | Open System Settings, Privacy & Security, Microphone, and turn on Sheepdog. The app's menu also has **Open Microphone Settings…** after a denial. |
 | There are no notifications | Open System Settings, Notifications, Sheepdog, and allow notifications. Sheepdog.app posts them locally; you do not need phone push for them. |
 | The panel cannot find the daemon, or Sheepdog.app talks to the wrong port | Point both clients at the same port, below. |

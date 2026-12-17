@@ -3,7 +3,7 @@ import Foundation
 /// The JSON control messages exchanged over the daemon's `/ws`.
 ///
 /// A direct mirror of the daemon's `internal/voice/wsproto` package and of
-/// `docs/ws-contract.md`. Binary frames carry raw PCM16 and need no type;
+/// `dev/ws-contract.md`. Binary frames carry raw PCM16 and need no type;
 /// every text frame is one `WSMessage`.
 ///
 /// Client → server: `client-ready`, `mute`, `silence`, `speaking`,
@@ -44,7 +44,7 @@ public struct WSMessage: Codable, Equatable, Sendable {
         case mute
     }
 
-    /// Who is talking, on `client-ready` (docs/ws-contract.md "Protocol
+    /// Who is talking, on `client-ready` (dev/ws-contract.md "Protocol
     /// version and handshake"). Mirrors `wsproto.ClientInfo`.
     public struct ClientInfo: Codable, Equatable, Sendable {
         public var name: String
@@ -83,7 +83,7 @@ public struct WSMessage: Codable, Equatable, Sendable {
         }
     }
 
-    /// What a `playback` report says the player did (docs/ws-contract.md
+    /// What a `playback` report says the player did (dev/ws-contract.md
     /// "Playback reports"). Mirrors `wsproto.Playback*`.
     public enum PlaybackState: String, Codable, Sendable {
         /// Began playing after being empty (not on an underrun resume).
@@ -143,7 +143,7 @@ public struct WSMessage: Codable, Equatable, Sendable {
     /// clock). Required for `drained` and `flushed`.
     public var state: PlaybackState?
     public var playedMs: Int?
-    /// `drain` (feature `feedback`, docs/ws-contract.md "Feedback and
+    /// `drain` (feature `feedback`, dev/ws-contract.md "Feedback and
     /// drains"): when the player ran dry (RFC 3339 with milliseconds),
     /// the run's stream ms received by then, and in `reason` how the
     /// player noticed (`dry`, `early`). `buffer_ms` is what it believed
@@ -333,7 +333,7 @@ public struct WSMessage: Codable, Equatable, Sendable {
 
     // MARK: - Client → server constructors
 
-    /// The handshake's first frame (docs/ws-contract.md "Protocol version
+    /// The handshake's first frame (dev/ws-contract.md "Protocol version
     /// and handshake").
     public static func clientReady(protocol p: Int = ProtocolHandshake.protocolVersion, client: ClientInfo, monoMs: Int64? = nil) -> WSMessage {
         WSMessage(type: .clientReady, protocol: p, client: client, monoMs: monoMs)
@@ -529,7 +529,7 @@ public enum WSMessageError: Error, Equatable, CustomStringConvertible {
     }
 }
 
-/// Audio contract of the binary frames (docs/ws-contract.md).
+/// Audio contract of the binary frames (dev/ws-contract.md).
 public enum AudioContract {
     /// Sample rate of client → server PCM16 frames.
     public static let captureRate: Double = 16_000

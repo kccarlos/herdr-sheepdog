@@ -159,3 +159,47 @@ func TestMarkdownLinks(t *testing.T) {
 	}
 	t.Logf("checked %d Markdown files, %d broken links", len(files), bad)
 }
+
+// TestUserDocsStayOutOfDev keeps the user docs readable on their own: a page
+// under docs/ links into the developer docs (dev/) only for the evaluation
+// notes, which the models and safety pages cite as evidence.
+func TestUserDocsStayOutOfDev(t *testing.T) {
+	root := repoRoot(t)
+	pages, err := filepath.Glob(filepath.Join(root, "docs", "*.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) == 0 {
+		t.Fatal("no docs/*.md pages found")
+	}
+	const allowed = "dev/eval/README.md"
+	for _, page := range pages {
+		b, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		md := fenceRe.ReplaceAllString(string(b), "\n")
+		md = inlineCodeRe.ReplaceAllString(md, "")
+		var targets []string
+		for _, m := range mdLinkRe.FindAllStringSubmatch(md, -1) {
+			targets = append(targets, m[1])
+		}
+		for _, m := range htmlRefRe.FindAllStringSubmatch(md, -1) {
+			targets = append(targets, m[1])
+		}
+		rel, _ := filepath.Rel(root, page)
+		for _, target := range targets {
+			if strings.Contains(target, "://") || strings.HasPrefix(target, "#") || strings.HasPrefix(target, "mailto:") {
+				continue
+			}
+			p := target
+			if i := strings.IndexAny(p, "#?"); i >= 0 {
+				p = p[:i]
+			}
+			resolved := filepath.ToSlash(filepath.Clean(filepath.Join("docs", p)))
+			if (resolved == "dev" || strings.HasPrefix(resolved, "dev/")) && resolved != allowed {
+				t.Errorf("%s links to %s: user docs may link into dev/ only for %s", rel, target, allowed)
+			}
+		}
+	}
+}

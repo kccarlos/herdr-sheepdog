@@ -209,7 +209,7 @@ final class RedesignShotsUITests: XCTestCase {
         shot("settings-connection")
     }
 
-    /// Factory screens for README and docs/iphone-app.md against `StubDaemon`
+    /// Factory screens for README and docs/app-screens.md against `StubDaemon`
     /// (no live daemon, no network, demo names only): the project's
     /// terminal with a question waiting, its board,
     /// project settings with a read-back ask, and the new-project sheet with

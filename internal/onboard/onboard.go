@@ -640,12 +640,12 @@ func CheckPush(ctx context.Context, e Endpoints, p config.Push) Result {
 	}
 	switch mode {
 	case config.PushModeOff:
-		return Result{Name: name, Status: Skip, Detail: "push.mode is off: no phone notifications (docs/iphone-app.md)"}
+		return Result{Name: name, Status: Skip, Detail: "push.mode is off: no phone notifications (docs/phone.md#notifications)"}
 	case config.PushModeRelay:
 		v, err := push.Health(ctx, e.client(), p.Relay.URL)
 		switch {
 		case err != nil && strings.Contains(p.Relay.URL, ".REPLACE."):
-			return Result{Name: name, Status: Warn, Detail: "push.mode relay: " + err.Error(), Fix: "set push.relay.url to your own relay, or push.mode = \"apns\" with your own key (docs/iphone-app.md)"}
+			return Result{Name: name, Status: Warn, Detail: "push.mode relay: " + err.Error(), Fix: "set push.relay.url to your own relay, or push.mode = \"apns\" with your own key (docs/phone.md#notifications)"}
 		case err != nil:
 			return Result{Name: name, Status: Fail, Detail: "push relay " + p.Relay.URL + ": " + err.Error(), Fix: "check the network and push.relay.url (relay/README.md)"}
 		}

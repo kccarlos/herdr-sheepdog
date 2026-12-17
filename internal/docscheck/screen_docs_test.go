@@ -56,8 +56,9 @@ func TestScreenSharingDocs(t *testing.T) {
 	mentions("docs/privacy.md", section("docs/privacy.md", privacy, "**Show screen"),
 		"AI service", "daemon", "relay", "Keychain")
 
-	guideRel := "docs/iphone-app.md"
-	guide := section(guideRel, read(guideRel), "## Show screen (Mac)")
+	// The Show screen guide is its own page; the whole page is the guide.
+	guideRel := "docs/show-screen.md"
+	guide := read(guideRel)
 	mentions(guideRel, guide, "Screen Sharing", "High Performance", "Apple silicon", "macOS 14", "UDP", "5900")
 	if strings.Contains(guide, "Standard") {
 		t.Errorf("%s offers a Standard mode, but Show screen is High Performance only", guideRel)

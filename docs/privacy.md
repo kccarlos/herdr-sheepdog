@@ -160,7 +160,7 @@ the timing and the encrypted payload.
 You can avoid the shared relay: run your own copy of it on your own
 Cloudflare account, or build the app under your own Apple team and set
 `push.mode = "apns"` so the daemon talks to Apple directly
-([iphone-app.md](iphone-app.md), "Notifications"). `push.mode = "off"`
+([Notifications](phone.md#notifications)). `push.mode = "off"`
 sends nothing.
 
 ## Delete your data
@@ -197,7 +197,7 @@ analytics or tracking code is in it, and it loads no web content.
 computer's address and the fingerprint of its self-signed TLS certificate. The
 app then connects over TLS and accepts only a certificate with that
 fingerprint, and it signs in with a key held in the phone's Secure Enclave
-([security.md](../dev/design/0008-security.md)). It refuses plain HTTP to any
+([SECURITY.md](../SECURITY.md)). It refuses plain HTTP to any
 address except the phone itself (used in development). Because iOS cannot
 check a pinned self-signed certificate on a home or Tailscale IP address, the
 app turns off iOS's own certificate check (`NSAllowsArbitraryLoads`) and
@@ -257,7 +257,7 @@ in. Forget password, or removing the computer, deletes them.
 
 **Files.** Set `web.files = false` to disable the Files browser; Changes remains available.
 A paired phone can read the files in an agent's or a space's
-folder through your daemon ([iphone-app.md](iphone-app.md)). Those reads go
+folder through your daemon ([Files](app-screens.md#files)). Those reads go
 only between your phone and your computer, never to an AI service or the push
 relay. Each read is logged in the daemon's event log (`files.read`) by path
 and size (or the reason it was refused) and never logs the file's content;

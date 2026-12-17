@@ -247,7 +247,7 @@ HOME=$home PATH="$work/uname-linux-aarch64:/usr/bin:/bin" SHEEPDOG_INSTALL_DIR=$
 	SHEEPDOG_RELEASE_URL="file://$oldrel" SHEEPDOG_NO_SETUP=1 \
 	sh "$here/install.sh" >"$work/out" 2>&1 && rc=1 || rc=0
 check "a release without linux_arm64 fails" "$rc"
-grep -q "the release has no linux_arm64 asset; build from source: https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/quick-start.md#other-ways-to-install" "$work/out" && rc=0 || rc=1
+grep -q "the release has no linux_arm64 asset; build from source: https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/install.md#other-ways" "$work/out" && rc=0 || rc=1
 check "a release without linux_arm64 says build from source" "$rc"
 
 # 7. Unsupported platforms get one clear line before downloads. The fake
@@ -262,8 +262,8 @@ fake_uname() { # fake_uname <os> <arch> <name> <expected>
 }
 
 fake_uname MINGW64_NT x86_64 windows "Windows is not supported."
-fake_uname Linux armv7l linux-arm32 "No release build for Linux armv7l; build from source: https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/quick-start.md#other-ways-to-install"
-fake_uname Darwin x86_64 intel-mac "No release build for Darwin x86_64; build from source: https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/quick-start.md#other-ways-to-install"
+fake_uname Linux armv7l linux-arm32 "No release build for Linux armv7l; build from source: https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/install.md#other-ways"
+fake_uname Darwin x86_64 intel-mac "No release build for Darwin x86_64; build from source: https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/install.md#other-ways"
 [ ! -e "$work/never/sheepdog" ]
 rc=$?
 check "unsupported platforms install nothing" "$rc"

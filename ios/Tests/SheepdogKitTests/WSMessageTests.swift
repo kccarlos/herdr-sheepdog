@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// One test per control message of docs/ws-contract.md. The JSON literals
+/// One test per control message of dev/ws-contract.md. The JSON literals
 /// are the ones the Go side produces (`internal/voice/wsproto`), so a drift
 /// in either direction fails here.
 final class WSMessageTests: XCTestCase {

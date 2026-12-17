@@ -16,7 +16,8 @@ agents. There is no sheepdog server and no account.
 </p>
 
 **Using the app** (install, the demo, pairing, factory projects, notifications,
-troubleshooting) is in [docs/iphone-app.md](../docs/iphone-app.md). Its
+troubleshooting) is in [docs/phone.md](../docs/phone.md), with the screen-by-screen
+tour in [docs/app-screens.md](../docs/app-screens.md). Its
 privacy policy is the daemon's [privacy page](../docs/privacy.md). This
 page is about building the app.
 
@@ -55,7 +56,7 @@ a key of the team that signed the app, so the shared relay (the daemon's
 default) cannot reach a build signed by your team. Either create an APNs
 auth key (`.p8`) for your team in the Apple developer portal and set it in
 the daemon's `[push.apns]` ([docs/config.md](../docs/config.md),
-[iphone-app.md](../docs/iphone-app.md#notifications)), or run your own
+[phone.md](../docs/phone.md#notifications)), or run your own
 relay ([relay/README.md](../relay/README.md#self-hosting)). Debug builds
 use the APNs sandbox and Release builds use production; the app tells the
 daemon which one applies.

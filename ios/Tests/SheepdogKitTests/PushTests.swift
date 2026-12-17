@@ -111,7 +111,7 @@ final class PushTests: XCTestCase {
 
     // MARK: - Payload
 
-    /// The payload exactly as herdr-sheepdog's docs/push.md shows it.
+    /// The payload exactly as herdr-sheepdog's dev/push.md shows it.
     static let approvalUserInfo: [AnyHashable: Any] = [
         "aps": [
             "alert": ["title": "auth", "body": "auth asks to run git push. Yes or no?"],

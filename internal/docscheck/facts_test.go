@@ -99,17 +99,22 @@ func TestDocFacts(t *testing.T) {
 	mustContain("docs/commands.md", cmdDoc, "project folders")
 	mustNotContain("docs/commands.md", cmdDoc, "port, bind, token, push")
 
-	// Finding #3/F1, #10, F2, F3: docs/iphone-app.md.
-	iosDoc := read("docs/iphone-app.md")
-	mustContain("docs/iphone-app.md", iosDoc,
+	// Finding #3/F1, #10, F2, F3: the app's screen tour and the iPad guide
+	// (split out of the old docs/iphone-app.md).
+	screensDoc := read("docs/app-screens.md")
+	mustContain("docs/app-screens.md", screensDoc,
 		"Save a command",
 		"Mark this moment",
 		"start over",
-		"⌘K",
 		"Control Center",
 		"**Files**",
 	)
-	mustNotContain("docs/iphone-app.md", iosDoc, "Add a command…")
+	mustNotContain("docs/app-screens.md", screensDoc, "Add a command…")
+	padDoc := read("docs/ipad.md")
+	mustContain("docs/ipad.md", padDoc, "⌘K")
+	phoneDoc := read("docs/phone.md")
+	mustContain("docs/phone.md", phoneDoc, "Mark this moment")
+	mustNotContain("docs/phone.md", phoneDoc, "Add a command…")
 
 	// Finding F3: docs/mac.md spoken reset.
 	deskDoc := read("docs/mac.md")

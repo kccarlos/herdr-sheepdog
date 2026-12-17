@@ -1,6 +1,6 @@
 import Foundation
 
-/// One entry of `GET /api/conversation` (docs/ws-contract.md "History and
+/// One entry of `GET /api/conversation` (dev/ws-contract.md "History and
 /// resume"): the conversation rebuilt by the daemon from its event log.
 ///
 /// `id` is the event id of the item's first event — the same number the

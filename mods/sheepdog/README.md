@@ -14,7 +14,7 @@ The build brief is [../../RECIPE.md](../../RECIPE.md), and the user guide is [do
 
 ## Install
 
-Needs the sheepdog daemon on the same computer (`sheepdog setup`; default `http://127.0.0.1:7777`) and a herdr-app with mods. `sheepdog setup` installs the panel and builds the Sheepdog layout from herdr-app's own window (`layouts/main.json`, or herdr-app's copy of it by `layout.clone` when you switch from main), adding a 340 px block for this mod before the right margin of the row `work-body`, then offers to switch herdr-app to it. The daemon builds it again when herdr-app's window changes and you did not edit it ([docs/mac.md](../../docs/mac.md#updating-the-panel)).
+Needs the sheepdog daemon on the same computer (`sheepdog setup`; default `http://127.0.0.1:7777`) and a herdr-app with mods. `sheepdog setup` installs the panel and builds the Sheepdog layout from herdr-app's own window (`layouts/main.json`, or herdr-app's copy of it by `layout.clone` when you switch from main), adding a 340 px block for this mod before the right margin of the row `work-body`, then offers to switch herdr-app to it. The daemon builds it again when herdr-app's window changes and you did not edit it ([docs/install.md](../../docs/install.md#updating-the-panel)).
 
 You can also ask a coding agent to add the panel:
 
@@ -26,7 +26,7 @@ It is listed on https://herdr.dev/mods/.
 
 To install by hand, copy this folder into `~/.config/herdr-app/mods/` (leave `README.md` and the `*.test.mjs` files out if you like), run `herdr-app check` on the copied folder, then `sheepdog setup` for the layout. A layout that ships with herdr-app cannot be changed by a mod. As a last fallback, `herdr-app do mod.open --name sheepdog` opens the panel as a window with **Copy my layout** (`layout.clone`); add a block for the mod `sheepdog` to that copy. Written and checked with the runtime `herdr-app check` reports as gpui-shell 0.7.1.
 
-**Updates.** The panel ships inside the `sheepdog` program. `sheepdog setup` writes `.sheepdog-install.json` into the installed folder (the version and a hash per file); when the daemon starts after an upgrade it replaces the folder with its own copy if every file still matches that marker (herdr-app reloads it), and does nothing to a folder you changed, one without a marker, or one that is a symlink. A panel left behind shows "A newer panel is available" (`model/panel-update.js`, from `/api/state`'s `panel`) with a button that runs `sheepdog setup`. The mod itself still never writes a file. See [docs/mac.md](../../docs/mac.md#updating-the-panel).
+**Updates.** The panel ships inside the `sheepdog` program. `sheepdog setup` writes `.sheepdog-install.json` into the installed folder (the version and a hash per file); when the daemon starts after an upgrade it replaces the folder with its own copy if every file still matches that marker (herdr-app reloads it), and does nothing to a folder you changed, one without a marker, or one that is a symlink. A panel left behind shows "A newer panel is available" (`model/panel-update.js`, from `/api/state`'s `panel`) with a button that runs `sheepdog setup`. The mod itself still never writes a file. See [docs/install.md](../../docs/install.md#updating-the-panel).
 
 To point it at another address, set `url` in the layout block's `props` or the shared key `sheepdog.url`. Only plain `http://host[:port]` works (the stream is read over a raw socket).
 

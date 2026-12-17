@@ -8,7 +8,7 @@ import Foundation
 /// computer").
 ///
 /// Everything here mirrors the browser page (`web/voice/app.js`) and
-/// docs/ws-contract.md:
+/// dev/ws-contract.md:
 ///
 /// * the `ping` is the contract's **JSON** message (it carries the gate
 ///   counters the daemon logs, plus the jitter buffer's `underruns` and

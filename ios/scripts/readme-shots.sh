@@ -1,5 +1,5 @@
 #!/bin/bash
-# The README's and docs/iphone-app.md's screenshots, from the offline demo and
+# The README's and docs/app-screens.md's screenshots, from the offline demo and
 # StubDaemon factory scenes: conversation, an approval, Agents grouped by who
 # needs you, the agent window, Files, a Markdown file, Changes, dark mode,
 # iPad, and the factory views (board, coordinator window, new project checks,
