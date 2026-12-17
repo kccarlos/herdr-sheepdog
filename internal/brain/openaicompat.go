@@ -551,7 +551,7 @@ func schemaOf(s *genai.Schema) map[string]any {
 //
 // DeepSeek requires the reasoning_content of the assistant messages of
 // the current turn's tool loop while tools are declared; earlier turns'
-// may go (CONFIG.md [deepseek], verified live). So it is replayed only
+// may go (docs/config.md [deepseek], verified live). So it is replayed only
 // for the messages of the newest turn in msgs (Message.Turn; a window
 // with no turn numbers replays all) — the older blobs were ~20 k
 // characters of every captured request, uncounted by the window's

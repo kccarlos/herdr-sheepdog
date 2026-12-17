@@ -92,7 +92,7 @@ latest release of sheepdog, to tell you when a new version exists. The
 request carries nothing about you, your agents or your setup beyond what any
 web request carries (your IP address, and a generic user agent). The answer
 is cached in `~/.local/share/sheepdog/update-check.json`. Turn it off with
-`update.check = false` ([CONFIG.md](../CONFIG.md)); `sheepdog update` makes
+`update.check = false` ([config.md](config.md)); `sheepdog update` makes
 the same request when you run it, then downloads the release from github.com
 (or runs Homebrew or herdr, which download it).
 
@@ -132,7 +132,7 @@ Everything is in two directories you own; `data_dir` moves the second.
 | `<repo>/.git/config` (`sheepdog.projectId`) | The project id written to local git config by `sheepdog factory start` so moving or renaming the checkout keeps the same project. | Until you unset `sheepdog.projectId` in the repo. |
 | `<git-dir>/sheepdog-proofs/<head>-<n>.log` | Combined proof-command output logs written inside the worktree's git directory when a factory worker runs `sheepdog factory report ready` (mode 0600). | Until the worktree's git directory is pruned or deleted. |
 
-(Source of truth: [CONFIG.md](../CONFIG.md), "What sheepdog stores".)
+(Source of truth: [config.md](config.md), "What sheepdog stores".)
 
 ## Phone notifications
 

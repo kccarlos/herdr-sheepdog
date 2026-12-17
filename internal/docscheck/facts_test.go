@@ -36,16 +36,16 @@ func TestDocFacts(t *testing.T) {
 		}
 	}
 
-	// Finding #2 & #9: CONFIG.md storage table, env vars, and init prose.
-	cfgDoc := read("CONFIG.md")
-	mustContain("CONFIG.md", cfgDoc,
+	// Finding #2 & #9: docs/config.md storage table, env vars, and init prose.
+	cfgDoc := read("docs/config.md")
+	mustContain("docs/config.md", cfgDoc,
 		"cards.jsonl",
 		"wrapups.json",
 		"tsnet.crt",
 		"ANTHROPIC_API_KEY",
 		"OPENAI_API_KEY",
 	)
-	mustNotContain("CONFIG.md", cfgDoc,
+	mustNotContain("docs/config.md", cfgDoc,
 		"A new an existing",
 		"gets a long random web token",
 	)
@@ -111,9 +111,9 @@ func TestDocFacts(t *testing.T) {
 	)
 	mustNotContain("docs/iphone-app.md", iosDoc, "Add a command…")
 
-	// Finding F3: docs/desktop.md spoken reset.
-	deskDoc := read("docs/desktop.md")
-	mustContain("docs/desktop.md", deskDoc, "start over")
+	// Finding F3: docs/mac.md spoken reset.
+	deskDoc := read("docs/mac.md")
+	mustContain("docs/mac.md", deskDoc, "start over")
 
 	// Finding F2, F4: docs/troubleshooting.md.
 	trDoc := read("docs/troubleshooting.md")

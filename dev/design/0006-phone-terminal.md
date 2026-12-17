@@ -544,7 +544,7 @@ scratch `herdr --session` only in an opt-in e2e test.
      reaps the process.
    - Recorded fixtures go in `testdata/herdr/terminal-session/`.
    - New config key `herdr.bin`, defaulting to `herdr` on `PATH`, then
-     `~/.local/bin/herdr`. Document it in [CONFIG.md](../../CONFIG.md).
+     `~/.local/bin/herdr`. Document it in [docs/config.md](../../docs/config.md).
    - Version gate from `Ping`: 0.9.2 or newer.
 2. **`feat(web): /term socket with channels`.**
    - New `internal/termproto/` (types and a contract test) and
@@ -684,7 +684,7 @@ herdr UI client in a 120×40 tmux window, Claude Code 2.1.304):
    - Applies the `RemoteAddr` gate (`pair.Kind` knows only 100.64.0.0/10
     today; this PR adds Tailscale's IPv6 range fd7a:115c:a1e0::/48), and
     adds `web.shell_lan` to
-     [CONFIG.md](../../CONFIG.md) and to the setup page
+     [docs/config.md](../../docs/config.md) and to the setup page
      (`web/setup/index.html`, `setup.js` with tests).
    - Files: `internal/web/term.go`, `internal/web/setup.go`, `internal/pair`.
 2. **`feat(ios): shell window`.**

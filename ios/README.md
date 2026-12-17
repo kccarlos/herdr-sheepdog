@@ -54,7 +54,7 @@ notifications. Automatic signing creates what they need.
 a key of the team that signed the app, so the shared relay (the daemon's
 default) cannot reach a build signed by your team. Either create an APNs
 auth key (`.p8`) for your team in the Apple developer portal and set it in
-the daemon's `[push.apns]` ([CONFIG.md](../CONFIG.md),
+the daemon's `[push.apns]` ([docs/config.md](../docs/config.md),
 [iphone-app.md](../docs/iphone-app.md#notifications)), or run your own
 relay ([relay/README.md](../relay/README.md#self-hosting)). Debug builds
 use the APNs sandbox and Release builds use production; the app tells the

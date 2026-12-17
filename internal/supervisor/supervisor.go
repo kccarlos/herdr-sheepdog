@@ -113,7 +113,7 @@ type Config struct {
 	// this feature never spawns its goroutine.
 	RepromptPoll time.Duration
 	// RepromptPollInterval is the poll's cadence (default 1 s; tests
-	// only — not in CONFIG.md, the design fixes it at 1 s).
+	// only — not in docs/config.md, the design fixes it at 1 s).
 	RepromptPollInterval time.Duration
 	// SnapshotInterval is how often the reconciler (reprompt.go) sweeps
 	// every blocked pane for a prompt the poll's window closed on or one

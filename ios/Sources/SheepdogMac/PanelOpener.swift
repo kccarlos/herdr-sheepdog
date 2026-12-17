@@ -87,8 +87,8 @@ public enum PanelOpenProblem: Equatable, Sendable {
     /// Where the guide explains the fix.
     public var guide: URL {
         switch self {
-        case .herdrAppMissing: return URL(string: "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/desktop.md#requirements")!
-        case .panelMissing, .failed: return URL(string: "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/desktop.md#3-install-the-panel")!
+        case .herdrAppMissing: return URL(string: "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/mac.md#requirements")!
+        case .panelMissing, .failed: return URL(string: "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/mac.md#3-install-the-panel")!
         }
     }
 }

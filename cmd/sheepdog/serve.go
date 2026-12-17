@@ -325,7 +325,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		if !cfg.Web.IsLoopback() {
 			// web.bind is not loopback: print every non-loopback IPv4 of the
 			// host, so the operator can read the LAN or Tailscale URL off the
-			// log instead of guessing which interface it is (CONFIG.md
+			// log instead of guessing which interface it is (docs/config.md
 			// "web.bind").
 			for _, u := range a.URLs() {
 				fprintf(stdout, "  lan url     %s\n", u)

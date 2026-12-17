@@ -65,7 +65,7 @@ placeholder text.
 You need your own relay only if you build the iOS app under your own
 bundle id and want the daemon to stay keyless. (With your own build you
 can also skip the relay entirely: `push.mode = "apns"` with your key in
-the daemon's `[push.apns]`, see [`../CONFIG.md`](../CONFIG.md).) An
+the daemon's `[push.apns]`, see [`docs/config.md`](../docs/config.md).) An
 APNs device token only works with a key from the team that signed the
 app, so a self-hosted relay cannot serve the App Store build.
 

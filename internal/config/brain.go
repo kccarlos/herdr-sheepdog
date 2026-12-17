@@ -168,7 +168,7 @@ type DeepSeek struct {
 	// Thinking turns DeepSeek's thinking mode on (default true).
 	Thinking bool `toml:"thinking"`
 	// ReasoningEffort is the thinking effort: low, high or max (default
-	// low, measured against the 8 s ask budget; see CONFIG.md).
+	// low, measured against the 8 s ask budget; see docs/config.md).
 	ReasoningEffort string `toml:"reasoning_effort"`
 }
 

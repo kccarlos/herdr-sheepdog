@@ -764,7 +764,7 @@ func TestWebDeviceAuth(t *testing.T) {
 // TestAppURLsNonLoopbackBind proves App.URLs() falls back to URL() alone
 // when web.bind is loopback (unchanged from before web.bind existed)
 // and returns at least one well-formed http:// URL for a non-loopback
-// bind (CONFIG.md "web.bind": the LAN URL a phone reads off the log).
+// bind (docs/config.md "web.bind": the LAN URL a phone reads off the log).
 func TestAppURLsNonLoopbackBind(t *testing.T) {
 	cfg := testConfig(t)
 	a, err := Build(cfg, Options{Voice: VoiceOff, Herdr: HerdrMock})

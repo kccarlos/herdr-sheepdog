@@ -400,7 +400,7 @@ func (a *App) URL() string {
 }
 
 // URLs returns every URL the daemon can be reached on: just URL() for a
-// loopback bind (unchanged); for a non-loopback bind (CONFIG.md
+// loopback bind (unchanged); for a non-loopback bind (docs/config.md
 // "web.bind"), "https://<ip>:<port>" for every non-loopback IPv4 address
 // of the host, so the operator can read the LAN or Tailscale URL off the
 // log instead of guessing which interface it is — falling back to

@@ -64,7 +64,7 @@ Saving writes what changed to the env file (`SHEEPDOG_GEMINI_MODEL`,
 `SHEEPDOG_GEMINI_BACKEND`) and reloads the daemon in place. To change the
 model or the voice later, run `sheepdog setup` again, or set `gemini.model`,
 `gemini.voice`, `voice.openai.model` or `voice.openai.voice`
-([CONFIG.md](../CONFIG.md)).
+([config.md](config.md)).
 
 ## Orchestrator
 
@@ -107,7 +107,7 @@ known provider. The base URL stays visible, read-only, under **Details**.
 - Saving writes a `[[brain.openai_compat]]` entry named after the preset
   (`openrouter`, `openai`, `ollama`, `lmstudio`) to `config.toml`, or updates
   it, and starts the orchestrator on it. Details:
-  [CONFIG.md](../CONFIG.md#brainopenai_compat).
+  [config.md](config.md#brainopenai_compat).
 
 The Gemini and DeepSeek Understood numbers come from different runs on the
 same tier-1 simulated-workday suite; DeepSeek minus Gemini is +10 points (CI +5
@@ -185,7 +185,7 @@ declined request is answered, in the same call, by the model Anthropic
 recommends for that case, which may be an older Claude model. A request that
 is still declined fails that turn, and sheepdog answers in its own words.
 Turn the fallbacks off with `anthropic.fallbacks = false`
-([CONFIG.md](../CONFIG.md#anthropic)).
+([config.md](config.md#anthropic)).
 
 ## Vertex AI
 
@@ -216,7 +216,7 @@ The key is saved in the env file (`VERTEX_API_KEY`), the project and
 location in `config.toml` (`[gemini.vertex]`). A saved key is only reused
 for the project it was saved for. The orchestrator always calls Vertex at
 `global`; Vertex does not list its models for an API key, so the page
-offers the models we checked there. Details: [CONFIG.md](../CONFIG.md).
+offers the models we checked there. Details: [config.md](config.md).
 
 ## What goes to whom
 
@@ -240,5 +240,5 @@ Check each provider's own terms, especially for free-tier keys.
   turn. The choice survives a restart.
 - **Config:** `voice.provider`, `gemini.model`, `gemini.voice`,
   `voice.openai.model`, `voice.openai.voice`, `brain.provider` and `brain.model` in
-  [CONFIG.md](../CONFIG.md), keys in `~/.config/sheepdog/.env`.
+  [config.md](config.md), keys in `~/.config/sheepdog/.env`.
   `sheepdog config show` prints the effective config with keys redacted.

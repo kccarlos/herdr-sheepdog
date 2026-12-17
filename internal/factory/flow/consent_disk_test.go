@@ -8,7 +8,7 @@ import (
 )
 
 // TestPR5b9_DiskFullPercentSettingDefaultRangeAndChanged checks the new
-// disk_full_percent setting (design.md section 6, 10.1; CONFIG.md):
+// disk_full_percent setting (design.md section 6, 10.1; docs/config.md):
 // default 90, allowed range 50–99, reported by Changed() when non-default,
 // and defaulted on legacy state.json lacking the key.
 func TestPR5b9_DiskFullPercentSettingDefaultRangeAndChanged(t *testing.T) {

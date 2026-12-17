@@ -111,7 +111,7 @@ type CLI struct {
 }
 
 // Log configures the daemon's runtime log, <data_dir>/logs/sheepdog.log
-// (CONFIG.md "What sheepdog stores"). Secrets are always redacted.
+// (docs/config.md "What sheepdog stores"). Secrets are always redacted.
 type Log struct {
 	// Level is debug, info (default), warn or error: which events are
 	// mirrored into the runtime log as text lines (logging.EventMirror).

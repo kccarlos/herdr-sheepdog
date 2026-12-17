@@ -6,14 +6,14 @@
 (Claude Code, Codex, agy). Use either
 [herdr-tui](https://github.com/herdrdev/herdr) or herdr-core (`hc`). sheepdog
 finds whichever is running when it starts;
-`herdr.backend` in [CONFIG.md](../CONFIG.md) picks one. On herdr-core some things
+`herdr.backend` in [config.md](config.md) picks one. On herdr-core some things
 are not there yet: renaming or closing a space, worktrees and renaming an
 agent. Agents sheepdog starts show up in herdr-app, each in a space and tab.
 To try it without herdr, use `sheepdog demo` or the iPhone app's demo
 ([quick-start.md](quick-start.md)).
 
 **Do I need an iPhone?** No. On a Mac with herdr-app on herdr-core, the
-[desktop client](desktop.md) gives you the conversation, voice controls and
+[desktop client](mac.md) gives you the conversation, voice controls and
 Sheepdog.app. Without it, the voice page works in a desktop browser:
 `sheepdog open`. The iPhone app adds the lock screen, earbuds and being away
 from your desk. There is no Android app.

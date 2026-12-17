@@ -75,7 +75,7 @@ These subcommands are called only by factory coordinator, worker, and reviewer r
 | `sheepdog service install` | Start at login (launchd on macOS, `systemd --user` on Linux). Also `uninstall`, `start`, `status`, `logs`; `install --dry-run` prints the unit. |
 | `sheepdog data clear` | Delete the event log and transcripts (`--events`, the default) or everything under the data directory (`--all`). Asks first; `--yes` skips. Stop the daemon first. |
 | `sheepdog redact-logs` | Mask API keys, tokens and private keys in existing `brain/*.jsonl` and `*.requests.jsonl` logs atomically, keeping each JSON line valid. `--config PATH`, `--env-file PATH`. Stop the daemon first. |
-| `sheepdog config show` | Print the effective config (the file, the env file and `SHEEPDOG_*` variables, as the daemon loads them), secrets redacted; `--env-file PATH`. `sheepdog config init` writes a commented `config.toml`. Keys: [CONFIG.md](../CONFIG.md). |
+| `sheepdog config show` | Print the effective config (the file, the env file and `SHEEPDOG_*` variables, as the daemon loads them), secrets redacted; `--env-file PATH`. `sheepdog config init` writes a commented `config.toml`. Keys: [config.md](config.md). |
 | `sheepdog version` | Version, commit and build date. |
 
 ## [herdr-tui](https://github.com/herdrdev/herdr) plugin actions

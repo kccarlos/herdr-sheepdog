@@ -19,7 +19,7 @@ const (
 )
 
 // GPTLivePrice is the GPT-Live price line the setup page and the docs
-// show (CONFIG.md voice.provider).
+// show (docs/config.md voice.provider).
 const GPTLivePrice = "$0.05 per minute of open session"
 
 // modelName is what a model id may look like before it is written to the

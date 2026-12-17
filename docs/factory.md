@@ -6,7 +6,7 @@ The factory runs inside the sheepdog daemon. You give a repository a goal; a **c
 
 ## What you need
 
-- **A Mac (or Linux machine) running sheepdog on `herdr-core` (`hc`).** The factory uses `herdr-core`, not `herdr-tui`. On a Mac, [herdr-app and Sheepdog.app](desktop.md) let you pair your local browser to start projects, change settings, and answer asks right on `/factory`.
+- **A Mac (or Linux machine) running sheepdog on `herdr-core` (`hc`).** The factory uses `herdr-core`, not `herdr-tui`. On a Mac, [herdr-app and Sheepdog.app](mac.md) let you pair your local browser to start projects, change settings, and answer asks right on `/factory`.
 - **A local git repository (Git 2.38 or later) with a GitHub remote and push access.** Install the [GitHub CLI (`gh`)](https://cli.github.com) and sign in with an account that can push to the repo and read its CI. A fine-grained token needs, besides write access to **Contents** and **Pull requests**, read access to **Commit statuses** and **Actions** (it cannot be given Checks, so the factory reads only the checks' overall state and the workflow runs; without them it never sees CI finish and merges nothing). With such a token a red CI cannot name the failed check, so the worker is told to look with `gh run list`, and a flaky job is not re-run for it.
 - **A pull-request CI workflow on the default branch** (under `.github/workflows/`), with **no required approving or code-owner review** on that branch—the factory merges passing PRs itself.
 - **The coding CLIs you want to use, installed and signed in.** A new project defaults to Claude Code (`claude`) for the coordinator, workers, and reviewers; you can choose Codex (`codex`) or Antigravity CLI (`agy`) for coordinator, worker, and reviewer roles—and `claude` or `agy` (not `codex`) for retro and plan reviewer roles—when you start a project or later in settings.
@@ -162,7 +162,7 @@ Scroll down on a project's board to open **settings**. Everything here applies t
 
 - **Models per role:** Click **Edit** on **Coordinator models**, **Worker models**, **Reviewer models**, **Second look models** (used when a task's reviews keep failing), or **Plan checker models** (checks new plans before workers start) to choose an ordered list of CLI, model, and effort (`low`, `medium`, `high`). Coordinator, worker, and reviewer roles support `claude`, `codex`, and `agy`; **Second look models** and **Plan checker models** support `claude` and `agy` (not `codex`). The factory uses the first candidate it can start, and enforces as a hard rule that reviewers (and retro reviewers) differ from the worker—it refuses to start if no distinct reviewer candidate exists.
 - **Tasks at once:** Sets how many tasks run concurrently (`1–20`, default `5`; one extra slot beyond `max_running` is granted at the cap for an urgent task or one you just answered).
-- **All settings:** Expand **all settings** for review counts, timeouts, size caps, and quota floors—every key, default, and range is documented in [CONFIG.md](../CONFIG.md#factory-settings).
+- **All settings:** Expand **all settings** for review counts, timeouts, size caps, and quota floors—every key, default, and range is documented in [config.md](config.md#factory-settings).
 
 When you change a setting on `/factory`, sheepdog reads back the new and current values on a confirmation card (**Save** / **Keep current**). Confirming **Save** applies the change on the next pass without restarting running agents.
 
@@ -187,7 +187,7 @@ For git, CLI sign-in, GitHub remote/access, PR workflow, and branch-rule failure
 ## Further reading
 
 - [commands.md](commands.md#factory) — every `sheepdog factory` command and flag.
-- [CONFIG.md](../CONFIG.md#factory-settings) — all per-project factory settings and stored files.
+- [config.md](config.md#factory-settings) — all per-project factory settings and stored files.
 - [safety.md](safety.md#factory) — owner proofs, role separation, and override rules.
 - [privacy.md](privacy.md#what-is-stored-on-your-computer) — what the factory stores locally and sends to providers.
 - [dev/reference/factory/README.md](../dev/reference/factory/README.md) — developer docs for how the factory engine works inside.

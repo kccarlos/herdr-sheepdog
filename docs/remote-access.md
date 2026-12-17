@@ -24,7 +24,7 @@ sheepdog pair
   `http://127.0.0.1:7777/factory` without turning on phone access, open
   **Sheepdog.app** in the Mac menu bar and choose **Pair browser…** for a
   single-use 5-minute `XXXX-XXXX` code, then enter it on `/factory`
-  ([desktop.md](desktop.md#sheepdogapp),
+  ([mac.md](mac.md#sheepdogapp),
   [factory.md](factory.md#when-it-needs-you)). Short browser codes are
   accepted only on loopback. On Linux (or without `Sheepdog.app`), answer
   factory asks from the paired iPhone or iPad app or by live voice.
@@ -79,7 +79,7 @@ router that does (OpenWrt, GL.iNet and the like):
   home.
 - **A port forward** from the router's own address: the computer cannot
   know that address. Add it to `web.advertise` in
-  [CONFIG.md](../CONFIG.md) (for example `["100.101.1.1:7777"]`) and show
+  [config.md](config.md) (for example `["100.101.1.1:7777"]`) and show
   a new code.
 
 The app checks the computer by its certificate's fingerprint, never by
@@ -135,7 +135,7 @@ to loopback.
 The iPhone app can open a plain shell in a project folder ("Open shell
 here" in an agent's ⋯ menu). **Shell from your phone** on the setup page
 switches it for every paired device of this computer; it is on by default
-and takes effect at once (`web.shell` in [CONFIG.md](../CONFIG.md)).
+and takes effect at once (`web.shell` in [config.md](config.md)).
 Turned off, the app hides the shell, attachments and wrap-up commands;
 agent windows, git changes and the read-only file browser still work
 (with `.env`, `.ssh`, private keys and other sensitive filenames hidden in

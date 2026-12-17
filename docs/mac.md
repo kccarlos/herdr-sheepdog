@@ -138,7 +138,7 @@ without asking. It asks whether to use `herdr-core` or
 [herdr-tui](https://github.com/herdrdev/herdr) only when both are running and
 none is pinned yet, and restarts a running daemon when it pins one.
 For non-interactive or manual configuration, see
-[`herdr.backend`](../CONFIG.md#herdr).
+[`herdr.backend`](config.md#herdr).
 
 ### 3. Install the panel and layout
 
@@ -208,7 +208,7 @@ new panel and layout, and herdr-app reloads the panel without a restart. It does
 this only for a panel that `sheepdog setup` installed and that you have not
 changed (setup leaves `.sheepdog-install.json` in the panel folder to tell). It
 never creates the panel folder; that is setup's job. Turn it off with
-`panel.auto_update = false` ([CONFIG.md](../CONFIG.md#panel)).
+`panel.auto_update = false` ([config.md](config.md#panel)).
 
 If you changed a panel file, or installed the panel another way (herdr.dev, by
 hand, an agent), sheepdog leaves it alone. The panel then says "A newer panel is
@@ -312,7 +312,7 @@ the phone away from your desk.
 ### A daemon on another port
 
 The default is `http://127.0.0.1:7777`. The daemon's port is `web.port` in
-[CONFIG.md](../CONFIG.md).
+[config.md](config.md).
 
 For the panel, set `url` in the layout block's `props`, or the shared key
 `sheepdog.url`, to the plain HTTP address, for example

@@ -2,7 +2,7 @@
 
 Design record · Implemented · Not verified since 2026-12-12
 
-*Built and shipped ([docs/desktop.md](../../docs/desktop.md), `mods/sheepdog/`,
+*Built and shipped ([docs/mac.md](../../docs/mac.md), `mods/sheepdog/`,
 `ios/Sources/SheepdogMac/`); kept as the design record. Original proposal from
 2026-10-30; code references below are to `main` at `562d0054`.*
 
@@ -37,7 +37,7 @@ voice session, `SceneCoordinator`, "Take it back"),
 - A windowed Mac app, Mac Catalyst, or "Designed for iPad" on the Mac.
 - Agents on remote machines in v1 (since lifted for machines added to
   herdr-core with `hc machine add`; see
-  [desktop.md](../../docs/desktop.md#agents-on-other-machines)), and any remote
+  [mac.md](../../docs/mac.md#agents-on-other-machines)), and any remote
   daemon in v1.
 - Terminal, agent list, Spaces and shells: herdr-app already has them.
 
@@ -57,7 +57,7 @@ voice session, `SceneCoordinator`, "Take it back"),
 4. v1: the daemon runs on the same computer as herdr-app; the panel reaches
    it over loopback without auth. Remote machines' agents are not watched.
    (Since then the daemon watches agents on machines added with
-   `hc machine add`; see [desktop.md](../../docs/desktop.md#agents-on-other-machines).)
+   `hc machine add`; see [mac.md](../../docs/mac.md#agents-on-other-machines).)
    Switching computers is v2 (through a loopback proxy in Sheepdog.app that
    the panel talks to); the panel's data layer is built around one base URL
    so that v2 only swaps it.
@@ -562,7 +562,7 @@ planned here): the loopback proxy and computer switcher, a pairing code.
   phone: a known v1 limit. (Update: agents on machines added to herdr-core
   with `hc machine add` are now watched over the same daemon; folder-backed
   features stay local to this Mac — see
-  [desktop.md](../../docs/desktop.md#agents-on-other-machines).)
+  [mac.md](../../docs/mac.md#agents-on-other-machines).)
 - **IME.** Only one commit was measured; the retest may add a guard.
 - **Where the panel's code lives.** It is in this repo at `mods/sheepdog/`,
   so it shares the classification fixtures, protocol fixtures and CI with the

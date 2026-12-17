@@ -80,11 +80,11 @@ The installer downloads the latest release, verifies its sha256, puts
 installs the panel and offers to switch herdr-app to the Sheepdog layout).
 With the panel shown, setup ends with "The rest is in the panel" and opens no
 browser: the panel's Welcome sets up a factory with a coding agent, adds a
-voice key and pairs a phone ([desktop.md](desktop.md#welcome)). A factory
+voice key and pairs a phone ([mac.md](mac.md#welcome)). A factory
 project needs a GitHub repository with CI; see [what it needs](factory.md#what-you-need).
 Sheepdog.app provides the microphone, speaker, notifications and global
 shortcut on the Mac. Keep the conversation in herdr-app's sidebar and use
-Sheepdog.app for voice: [Sheepdog on your Mac](desktop.md).
+Sheepdog.app for voice: [Sheepdog on your Mac](mac.md).
 
 ## herdr-core without herdr-app, or on a Linux server
 
@@ -109,7 +109,7 @@ restarts a running daemon. For another platform, [build from source](#other-ways
 `sheepdog setup` prints which herdr program (`herdr-tui` or `herdr-core`)
 Sheepdog will use, and asks which one to use only when both are running
 (agents in the other one will not appear in Sheepdog); the setting is
-[`herdr.backend`](../CONFIG.md#herdr). Setup starts the daemon if needed,
+[`herdr.backend`](config.md#herdr). Setup starts the daemon if needed,
 confirms the herdr backend it connected to, and opens this page:
 
 ```text
@@ -279,7 +279,7 @@ instead: `git pull` in your clone, then `make install`.
 If you upgrade another way (`brew upgrade`, rerunning the installer), the
 daemon notices within a minute that its program was replaced and restarts
 into it right away; a voice session drops for a few seconds and reconnects.
-Turn that off with `update.auto_restart = false` ([CONFIG.md](../CONFIG.md));
+Turn that off with `update.auto_restart = false` ([config.md](config.md));
 `sheepdog update` then restarts it.
 
 `update.check = false` turns the daily check and its notices off.

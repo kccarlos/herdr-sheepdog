@@ -8,7 +8,7 @@ the agents. The app talks only to your own daemon (and to Apple for
 notifications, if you set up push). It needs iOS 26 or newer, and runs on
 iPad too (iPadOS 26; see [On iPad](#on-ipad)).
 
-Also on your Mac: [the herdr-app panel and Sheepdog.app](desktop.md).
+Also on your Mac: [the herdr-app panel and Sheepdog.app](mac.md).
 
 ## Install
 
@@ -171,7 +171,7 @@ Mac — Spaces, **Open shell here**, **Files**, **Changes** and **📎 Attach** 
 are unavailable for remote agents because their folders live on the other
 machine (remote-only spaces and **Open shell here** are omitted; tapping
 **Files**, **Changes** or **📎 Attach** reports that there is no local folder).
-See also [Agents on other machines](desktop.md#agents-on-other-machines) for the
+See also [Agents on other machines](mac.md#agents-on-other-machines) for the
 Mac panel.
 
 ## What it does
@@ -764,7 +764,7 @@ and pick an option, or say the option.
 
 Apple only delivers a notification sent with the push key of the team that
 publishes the app, so there are three ways to set this up (`push.mode` in
-[CONFIG.md](../CONFIG.md)):
+[config.md](config.md)):
 
 1. **The shared relay (the default, nothing to set up).** The daemon sends
    each notification through sheepdog's push relay, which holds the App

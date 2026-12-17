@@ -287,7 +287,7 @@ func CheckCompat(ctx context.Context, ep Endpoints, c Compat, probe bool) []Resu
 	}
 	m, err := brain.NewOpenAICompatModel(brain.OpenAICompatConfig{Provider: c.Name, BaseURL: c.BaseURL, APIKey: c.APIKey, NoKey: c.NoKey, Thinking: c.Thinking, HTTPClient: ep.client()})
 	if err != nil {
-		return []Result{{Name: name, Status: Fail, Detail: err.Error(), Fix: "fix the provider's config (CONFIG.md [[brain.openai_compat]])"}}
+		return []Result{{Name: name, Status: Fail, Detail: err.Error(), Fix: "fix the provider's config (docs/config.md [[brain.openai_compat]])"}}
 	}
 	console := consoleOf(c.Name, c.BaseURL)
 	models, err := m.ListModels(ctx)
