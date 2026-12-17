@@ -36,24 +36,27 @@ final class IPadRenderChurnUITests: XCTestCase {
         executionTimeAllowance = 420
         let app = launchDemo()
         XCTAssertTrue(element(app, "sidebar.conversation").waitForExistence(timeout: 10))
-        assertSidebarMenu(app, menu: app.buttons.matching(identifier: "voice.menu"), item: app.buttons["voice.manageComputers"], probe: "voice")
-        assertSidebarMenu(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.agent"], probe: "new")
-        assertSidebarMenu(app, menu: app.buttons.matching(identifier: "toolbar.more"), item: app.buttons["toolbar.settings"], probe: "more")
+        // Closing taps where nothing opens (the tap also reaches the view
+        // under the menu): the sidebar's title for a menu in the detail, the
+        // sidebar's empty end for one in its header. The left edge halfway
+        // down, the usual spot, is a sidebar row: on a 13-inch iPad the
+        // demo's "Pair your computer", which leaves the demo.
+        let sidebarTitle = element(app, "toolbar.new").coordinate(withNormalizedOffset: CGVector(dx: -3, dy: 0.5))
+        let sidebarEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.92))
+        assertMenu(app, menu: app.buttons.matching(identifier: "voice.menu"), item: app.buttons["voice.manageComputers"], probe: "voice", closeAt: sidebarTitle)
+        assertMenu(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.agent"], probe: "new", closeAt: sidebarEnd)
+        assertMenu(app, menu: app.buttons.matching(identifier: "toolbar.more"), item: app.buttons["toolbar.settings"], probe: "more", closeAt: sidebarEnd)
 
         // An agent in the detail: its split and ⋯ menus.
         tapWhenTappable(element(app, "sidebar.agent.claude-auth"), "claude-auth in the sidebar")
         XCTAssertTrue(element(app, "agentScreen.terminal").waitForExistence(timeout: 10))
-        assertSidebarMenu(app, menu: app.buttons.matching(identifier: "pane.split"), item: app.collectionViews.buttons["claude-migration"].firstMatch, probe: "split")
-        assertSidebarMenu(app, menu: app.buttons.matching(identifier: "agentScreen.menu"), item: app.buttons["agentScreen.menu.copy"], probe: "agent")
+        assertMenu(app, menu: app.buttons.matching(identifier: "pane.split"), item: app.collectionViews.buttons["claude-migration"].firstMatch, probe: "split", closeAt: sidebarTitle)
+        assertMenu(app, menu: app.buttons.matching(identifier: "agentScreen.menu"), item: app.buttons["agentScreen.menu.copy"], probe: "agent", closeAt: sidebarTitle)
     }
 
-    /// Closes each menu on the sidebar's title row, left of `+`, where
-    /// nothing opens. The usual spot (the left edge halfway down) is a
-    /// sidebar row in landscape: on a 13-inch iPad the demo's "Pair your
-    /// computer", which leaves the demo, so every later menu failed.
-    private func assertSidebarMenu(_ app: XCUIApplication, menu: XCUIElementQuery, item: XCUIElement, probe: String, line: UInt = #line) {
-        let titleRow = element(app, "toolbar.new").coordinate(withNormalizedOffset: CGVector(dx: -0.5, dy: 0.5))
-        assertMenuStaysOpen(app, menu: menu, item: item, probe: probe, countsDraws: false, closeAt: titleRow, line: line)
+    /// `assertMenuStaysOpen`, and the close tap did not leave the demo.
+    private func assertMenu(_ app: XCUIApplication, menu: XCUIElementQuery, item: XCUIElement, probe: String, closeAt: XCUICoordinate, line: UInt = #line) {
+        assertMenuStaysOpen(app, menu: menu, item: item, probe: probe, countsDraws: false, closeAt: closeAt, line: line)
         XCTAssertTrue(element(app, "demo.header").exists, "\(probe): closing the menu left the demo", line: line)
     }
 
