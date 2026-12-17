@@ -108,7 +108,7 @@ final class ScreenSessionModel {
     /// Whether the ring shows: a hidden Mac cursor or a recent move.
     @ObservationIgnored private(set) var ringState = ScreenPointerRing()
     @ObservationIgnored private var ringFade: Task<Void, Never>?
-    @ObservationIgnored private var placingFromMac = false
+    @ObservationIgnored private var ringFadeAt: Double?
     /// The session ended by itself or by the person (PR 10's reconnect).
     @ObservationIgnored var onEnded: ((DisconnectReason) -> Void)?
     /// The display this session now has, or last asked for and did not get:
@@ -241,7 +241,7 @@ final class ScreenSessionModel {
         touch.onPointerMoved = { [weak self] in
             guard let self else { return }
             renderer.setLocalPointer($0)
-            if !placingFromMac { ringState.moved(at: ProcessInfo.processInfo.systemUptime) }   // the Mac's own moves show its cursor
+            if touch.lastMoveWasOurs, inputMode == .trackpad { ringState.moved(at: ProcessInfo.processInfo.systemUptime) }   // the Mac's own moves show its cursor
             placeRing()
         }
         sizer?.onApplied = { [weak self] in self?.onDisplay?($0.request) }
@@ -417,8 +417,6 @@ final class ScreenSessionModel {
     private func macPointerMoved(_ position: PixelPoint) {
         guard let origin = display?.frameInDesktop else { return }
         let point = PixelPoint(x: position.x - Double(origin.x), y: position.y - Double(origin.y))
-        placingFromMac = true
-        defer { placingFromMac = false }
         #if DEBUG
         let ours = touch.context.pointer
         let taken = touch.placePointer(point)
@@ -445,11 +443,16 @@ final class ScreenSessionModel {
         CATransaction.setAnimationDuration(0.3)
         ring.opacity = shown ? 1 : 0
         CATransaction.commit()
+        let hidesAt = ring.isHidden ? nil : ringState.hidesAt(after: now)
+        guard hidesAt != ringFadeAt else { return }   // not a new task for each pointer sample
         ringFade?.cancel()
-        ringFade = ringState.hidesAt(after: now).map { at in
+        ringFadeAt = hidesAt
+        ringFade = hidesAt.map { at in
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(at - now))
-                if !Task.isCancelled { self?.placeRing() }
+                guard !Task.isCancelled else { return }
+                self?.ringFadeAt = nil
+                self?.placeRing()
             }
         }
     }
@@ -467,6 +470,7 @@ final class ScreenSessionModel {
         ring.shadowRadius = 1
         ring.shadowOffset = .zero
         ring.isHidden = true
+        ring.opacity = 0   // shown by `ringState` only
         return ring
     }
 

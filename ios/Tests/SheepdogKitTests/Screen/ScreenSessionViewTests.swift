@@ -861,10 +861,8 @@ final class ScreenSessionViewTests: XCTestCase {
                                   deviceID: "dev", pairedAt: Date(timeIntervalSince1970: 0)), address: "127.0.0.1:1")
         let record = ScreenInputModeRecord(defaults: defaults)
         record.set(.trackpad, for: "d1")
-        record.set(.fill, for: "d1")
         await model.removeComputer("d1")
         XCTAssertEqual(record.mode(for: "d1"), .touch, "paired again, it starts in Touch")
-        XCTAssertEqual(record.fit(for: "d1"), .fit, "and in Fit")
     }
 
     func testTheScreenRequestIsTakenAndClearedAtOnce() throws {

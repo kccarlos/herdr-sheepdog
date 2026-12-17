@@ -1837,7 +1837,7 @@ There is no daemon change: the app finds a Mac itself.
   `CAShapeLayer` the model owns, above the Metal layer, moved from
   `onPointerMoved` and `onViewportChanged` with actions off. Its opacity is
   `ScreenPointerRing`: shown while the Mac hides its cursor and for 1.5 s
-  after our own move (not one `placePointer` takes at once from the Mac),
+  after our own move (`ScreenTouchInput.lastMoveWasOurs`: not a Mac move or a resize),
   then faded, or hidden at once with Reduce Motion. The Mac key bar's
   measured height is part of the keyboard obstruction, so `reveal` keeps the
   pointer above it. An iPad's mouse or trackpad goes, in both modes, to a
