@@ -56,11 +56,11 @@ final class ScreenEntrySnapshotTests: XCTestCase {
 
     /// Draws `view` full screen (iPhone) or at the form-sheet size (iPad),
     /// once per variant for the pictures. Without them a variant only checks
-    /// that something drew, so only the accessibility size (the likeliest to
-    /// break) is drawn.
+    /// that something drew, so only dark and the accessibility size (the
+    /// likeliest to break) are drawn.
     private func shoot(_ name: String, _ view: @escaping () -> some View) throws {
         let size = isPad ? CGSize(width: 580, height: 760) : CGSize(width: 390, height: 844)
-        for variant in Self.shotsDir == nil ? [Variant.ax] : Variant.allCases {
+        for variant in Self.shotsDir == nil ? [Variant.dark, .ax] : Variant.allCases {
             let root = view()
                 .environment(\.dynamicTypeSize, variant == .ax ? .accessibility3 : .large)
                 .environment(\.colorScheme, variant == .dark ? .dark : .light)

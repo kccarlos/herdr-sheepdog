@@ -558,7 +558,8 @@ final class ScreenSessionViewTests: XCTestCase {
         await model.stop()
     }
 
-    /// A Mac that never says it woke still gets the change, after the 1 s limit.
+    /// A Mac that never says it woke still gets the change, after the limit
+    /// (1 s in the app, 300 ms here).
     func testAMacThatStaysAsleepGetsTheChangeAfterTheLimit() async throws {
         let recorder = Recorder()
         let (session, request) = try connect(recorder)

@@ -24,8 +24,9 @@ final class ScreenErrorSnapshotTests: XCTestCase {
     private static var shotsDir: String? { ProcessInfo.processInfo.environment["SCREEN_SHOTS_DIR"].flatMap { $0.isEmpty ? nil : $0 } }
 
     /// Without pictures a variant only checks that something drew, so only
-    /// the accessibility size (the likeliest to break) is drawn then.
-    private static var variants: [Variant] { shotsDir == nil ? [.ax] : Variant.allCases }
+    /// dark (a page that draws nothing there) and the accessibility size
+    /// (the likeliest to break) are drawn then.
+    private static var variants: [Variant] { shotsDir == nil ? [.dark, .ax] : Variant.allCases }
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
