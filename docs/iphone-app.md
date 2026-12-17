@@ -644,8 +644,8 @@ The Mac's screen is resized to the shape of your phone, so text is readable
 without zooming. On iPhone the session turns with the phone (portrait or either
 landscape, not upside down; the rest of the app stays portrait, and leaving the
 session returns to it). Rotating the phone or changing the window size asks the
-Mac for a new size once, after the window has stopped moving. The keyboard never resizes
-the screen: the picture moves up so the text cursor stays visible.
+Mac for a new size once, after the window has stopped moving. The keyboard never
+resizes the screen: the picture moves up so the text cursor stays visible.
 
 | Gesture | Touch | Trackpad |
 |---|---|---|

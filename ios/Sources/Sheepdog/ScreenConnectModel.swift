@@ -75,13 +75,14 @@ final class ScreenConnectModel {
         if button == .tryAgain || button == .connectAgain { send(.showScreen(passwordSaved: connection.passwordSaved())) }
     }
 
-    /// The picture is on screen, or kept while a quiet reconnect runs: only
-    /// then may the iPhone turn. The sign-in and failure pages stay portrait,
-    /// even with the last picture kept behind them.
+    /// The picture is on screen (also the last one, kept while a quiet
+    /// reconnect runs): only then may the iPhone turn. As `page` shows them,
+    /// the sign-in and failure pages stay portrait even with a picture kept
+    /// behind them, and so does a status page with none.
     var showsPicture: Bool {
         switch state {
         case .failed, .signingIn: false
-        default: session != nil || state == .reconnecting
+        default: session != nil
         }
     }
 
