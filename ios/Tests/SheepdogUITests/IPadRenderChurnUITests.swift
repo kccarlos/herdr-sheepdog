@@ -21,7 +21,7 @@ final class IPadRenderChurnUITests: XCTestCase {
     private func launchDemo() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoPaused",
-                               "-sheepdogOpenDemo", "-sheepdogCountRenders", "-sheepdogRenderChurn"]
+                               "-sheepdogOpenDemo", "-sheepdogRenderChurn"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
         return app
