@@ -190,12 +190,12 @@ func TestNoBrainRepeatFallback(t *testing.T) {
 
 	h.say("what's going on")
 	res := h.say("still?")
-	if !strings.HasPrefix(res.Spoken, "No change since I last checked: ") {
+	if !strings.HasPrefix(res.Spoken, noBrainLine+" No change since I last checked: ") {
 		t.Fatalf("within the window = %+v", res)
 	}
 	h.block("w5:p1", "codex-approval-prompt.screen.txt")
 	res = h.say("now?")
-	if strings.HasPrefix(res.Spoken, "No change since I last checked: ") {
+	if strings.Contains(res.Spoken, "No change since I last checked: ") {
 		t.Fatalf("after a transition = %+v", res)
 	}
 }

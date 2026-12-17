@@ -77,6 +77,11 @@ type Config struct {
 	// cancellable (default 120 s). An answer_prompt has no clock: it
 	// lives while its pane is blocked at the same prompt (pending.go).
 	PendingTTL time.Duration
+	// BrainOffReason is why there is no orchestrator, as the app found it
+	// ("--brain=off", "brain.enabled=false", "no ANTHROPIC_API_KEY", …);
+	// the no-orchestrator answer tells the voice (noBrainDetail). Empty when
+	// there is one, or the reason is not known.
+	BrainOffReason string
 	// ExpiryTick is the period of the expiry check in Run (default 1 s).
 	ExpiryTick time.Duration
 	// ReadLines is how many recent lines a pane read asks for (default

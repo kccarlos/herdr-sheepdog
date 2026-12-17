@@ -33,7 +33,7 @@ func TestFallbackAfterStatusNeverClaimsNoChange(t *testing.T) {
 	if res.Spoken != brainFailedLine {
 		t.Errorf("fallback = %q, want %q", res.Spoken, brainFailedLine)
 	}
-	for _, bad := range []string{"No change", "One agent", "auth is working", noBrainTrailer} {
+	for _, bad := range []string{"No change", "One agent", "auth is working", noBrainLine} {
 		if strings.Contains(res.Spoken, bad) {
 			t.Errorf("fallback %q contains %q", res.Spoken, bad)
 		}
