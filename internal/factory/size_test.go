@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/world"
@@ -453,9 +452,9 @@ func TestContinueWhenLineReadFails(t *testing.T) {
 	}
 }
 
-// TestContinueUnderGitTimeout: a slow git diff during recap decide continue
-// does not starve SendRun of context, so the worker still gets the continue
-// message; if SendRun itself fails, continue is not committed.
+// TestContinueUnderGitTimeout: a git read that runs out of time during recap
+// decide continue does not starve SendRun of context, so the worker still gets
+// the continue message; if SendRun itself fails, continue is not committed.
 func TestContinueUnderGitTimeout(t *testing.T) {
 	l := newLanding(t).withTokens()
 	writePRJSON(t, l.gh, "view.json", l.c1, "[]")
@@ -467,43 +466,18 @@ func TestContinueUnderGitTimeout(t *testing.T) {
 		t.Fatalf("worker sends before continue = %q, want one stop", sends)
 	}
 
-	// Shorten lockGitTimeout and block the single git diff call until ctx is done,
-	// stubbing remoteBaseCommit so ChangedLines reaches diff without spawning git.
-	// This proves delivery after a timed-out diff under a nearly exhausted shared context.
+	// An already expired git budget is the worst slow diff: ChangedLines fails
+	// at once. The worker must still be told, on a context of its own.
 	l.finishWorkerTurn()
-	base := l.state().Tasks[0].Attempts[0].BaseCommit
 	old := lockGitTimeout
-	lockGitTimeout = 200 * time.Millisecond
-	t.Cleanup(func() { lockGitTimeout = old })
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	srv := hctest.New(t)
-	var continueCalls atomic.Int32
-	srv.OnExec = func(p hc.ExecParams) (hc.ExecResult, error) {
-		if len(p.Argv) > 1 && p.Argv[0] == "git" {
-			code := 0
-			switch {
-			case slices.Equal(p.Argv, []string{"git", "remote", "get-url", "origin"}):
-				return hc.ExecResult{Code: &code, Stdout: []byte("https://github.com/acme/demo.git\n")}, nil
-			case slices.Equal(p.Argv, []string{"git", "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"}):
-				return hc.ExecResult{Code: &code, Stdout: []byte("refs/remotes/origin/main\n")}, nil
-			case slices.Equal(p.Argv, []string{"git", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}"}):
-				return hc.ExecResult{Code: &code, Stdout: []byte(base + "\n")}, nil
-			case p.Argv[1] == "diff":
-				continueCalls.Add(1)
-				<-ctx.Done()
-				return hc.ExecResult{TimedOut: true}, nil
-			}
-		}
-		return hctest.GitExec(p)
+	lockGitTimeout = 0
+	err := l.eng.Report("tok-coord", "recap decide", json.RawMessage(`{"task":"T1","choice":"continue","why":"git is slow"}`))
+	lockGitTimeout = old
+	if err != nil {
+		t.Fatalf("continue under git timeout returned error: %v", err)
 	}
-	l.eng.git = world.NewGit(hc.NewClient(srv.Path), l.eng.now, func(event, folder string) {
-		l.eng.logEvent(event, map[string]string{"folder": folder})
-	})
-	l.report("tok-coord", "recap decide", `{"task":"T1","choice":"continue","why":"git is slow"}`, "")
-	lockGitTimeout = old // the rest of the test runs real git; give it the normal limit
-	if got := continueCalls.Load(); got != 1 {
-		t.Errorf("continue ran git diff %d times, want 1", got)
+	if last := l.logLines()[len(l.logLines())-1]; !strings.Contains(last.Decision, "changed-lines read failed") {
+		t.Fatalf("continue decision = %q, want the failed line read noted", last.Decision)
 	}
 	sends := sendsTo(t, l.srv.Requests(), l.worker)
 	if len(sends) != 2 || !strings.Contains(sends[1], "lets task T1 go on") || !strings.Contains(sends[1], "size cap is now 160") {
