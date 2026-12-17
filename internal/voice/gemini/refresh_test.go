@@ -47,6 +47,7 @@ func refreshUntil(h *harness, within time.Duration) bool {
 // conversation (the bare "On it." left out) and emits
 // EventResumed{ContextLost} so the supervisor re-pushes the briefing.
 // The refresh loop finds the moment by itself.
+// slow: the refresh loop finds the moment on its own 1 s tick (refreshEvery), which is what this exercises.
 func TestSessionRefreshedAfterTwoHours(t *testing.T) {
 	c1, c2 := newFakeConn("c1"), newFakeConn("c2")
 	d := &fakeDialer{results: []func() (Conn, error){ok(c1), ok(c2)}}

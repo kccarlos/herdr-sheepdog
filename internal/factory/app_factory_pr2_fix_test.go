@@ -149,6 +149,7 @@ func TestCoordinatorWakeRequeueDoesNotLoopOrDoubleDeliver(t *testing.T) {
 // wake recovery must not silently drop in-flight wakes on Agy Esc, when an owner
 // reply scrolls the wake out of the 200-line evidence read (Claude or Codex),
 // or when the screen is temporarily unreadable on the idle tick.
+// slow: several full coordinator wake cycles through the fake herdr server, each with many scheduler passes.
 func TestCoordinatorWakeSurvivesAgyEscScrolledEvidenceAndUnreadableScreen(t *testing.T) {
 	ctx := context.Background()
 
