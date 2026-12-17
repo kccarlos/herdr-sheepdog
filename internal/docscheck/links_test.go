@@ -92,7 +92,7 @@ func TestMarkdownLinks(t *testing.T) {
 			}
 			return nil
 		}
-		// CHANGELOG.md is generated from commit subjects (scripts/changelog.sh).
+		// CHANGELOG.md is generated from changes/*.md (scripts/changelog/changes.py).
 		if strings.HasSuffix(rel, ".md") && rel != "CHANGELOG.md" {
 			files = append(files, rel)
 		}

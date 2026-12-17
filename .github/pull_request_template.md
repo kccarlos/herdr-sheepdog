@@ -12,4 +12,8 @@
 
 ## Docs
 
-<!-- Which docs were updated (a docs/ page, a dev/reference page, a new dev/design record, CONFIG.md, …), or "none needed". -->
+<!-- Which docs were updated (a docs/ page, a dev/reference page, a new dev/design record, docs/config.md, …), or "none needed". -->
+
+## User-facing change
+
+<!-- The changes/<name>.md file this PR adds (changes/README.md), or `no-changelog` and why nobody using Sheepdog would notice. -->

@@ -45,11 +45,26 @@ jobs:
       - name: Build release binaries
         run: scripts/release-build.sh "${GITHUB_REF_NAME}" release
 
+      # What's new for users first (the changes/*.md files this tag ships,
+      # scripts/changelog/changes.py), then every commit (scripts/changelog.sh).
+      # The Cloud Run image has no python3; there the notes are the commit list
+      # alone, with a warning.
       - name: Generate release notes
         run: |
           set -euo pipefail
           PREV_TAG="$(git describe --tags --match 'v*' --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
-          ./scripts/changelog.sh "${PREV_TAG:+${PREV_TAG}..}${GITHUB_REF_NAME}" "${GITHUB_REF_NAME}" > release/notes.md
+          : > "$RUNNER_TEMP/whats-new.md"
+          if command -v python3 > /dev/null; then
+            python3 -I scripts/changelog/changes.py release-notes "${GITHUB_REF_NAME}" > "$RUNNER_TEMP/whats-new.md"
+          else
+            echo "::warning title=Release notes::no python3 on this runner, so the notes have no What's new part (scripts/changelog/changes.py)"
+          fi
+          heading="${GITHUB_REF_NAME}"
+          if [ -s "$RUNNER_TEMP/whats-new.md" ]; then heading="All commits in ${GITHUB_REF_NAME}"; fi
+          {
+            cat "$RUNNER_TEMP/whats-new.md"
+            ./scripts/changelog.sh "${PREV_TAG:+${PREV_TAG}..}${GITHUB_REF_NAME}" "$heading"
+          } > release/notes.md
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3

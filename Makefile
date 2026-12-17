@@ -25,8 +25,6 @@ install: build
 run-dev: build
 	./bin/$(BINARY) serve --voice=off --herdr=mock --dev
 
-# Regenerates CHANGELOG.md from the full commit history (there are no
-# tags yet; see scripts/changelog.sh).
 # Signs and notarizes the darwin binary of a published release on this Mac
 # and replaces its tarball and checksums.txt (dev/guides/signing.md). Local
 # fallback: release.yml's sign-macos job normally does this in Actions.
@@ -35,8 +33,11 @@ release-sign:
 	@test -n "$(TAG)" || { echo "usage: make release-sign TAG=v0.1.0 [DRY_RUN=1]"; exit 2; }
 	./scripts/release-sign.sh $(if $(DRY_RUN),--dry-run) $(TAG)
 
+# Regenerates CHANGELOG.md from changes/*.md (scripts/changelog/changes.py;
+# needs the tags: git fetch --tags). The commit list of each release stays in
+# its GitHub Release (scripts/changelog.sh).
 changelog:
-	{ echo "# Changelog"; echo; ./scripts/changelog.sh; } > CHANGELOG.md
+	python3 -I scripts/changelog/changes.py changelog --out CHANGELOG.md
 
 test:
 	go test -race ./...
