@@ -2,7 +2,10 @@ import XCTest
 
 /// Settings' update line, against `StubDaemon` (no daemon checkout, so it
 /// runs on Xcode Cloud too): shown when `/api/state` reports a newer
-/// release, absent when the daemon is too old to report one.
+/// release. No line without an update, and none in the demo without
+/// `-sheepdogDemoUpdate`, are the unit tests' (UpdateNoticeTests,
+/// DemoUpdateFlagTests, DemoDaemonTests.testUpdateOnlyWhenARecordingSetsOne):
+/// here they could only be checked as an absence after a fixed wait.
 final class UpdateNoticeUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -29,15 +32,6 @@ final class UpdateNoticeUITests: XCTestCase {
         }
     }
 
-    func testDemoHasNoUpdateWithoutTheFlag() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogDemoSilent", "-sheepdogOpenDemo", "-sheepdogDemoPaused"]
-        app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
-        sleep(3)
-        XCTAssertFalse(app.descendants(matching: .any)["updateNotice"].exists)
-    }
-
     func testSettingsShowsAnAvailableUpdate() throws {
         let stub = try StubDaemon(.daemon(update: #"{"current":"v0.1.4","latest":"v0.1.5","available":true,"how":"brew upgrade sheepdog","auto_restart":true}"#))
         let host = try stub.start()
@@ -61,20 +55,5 @@ final class UpdateNoticeUITests: XCTestCase {
         if let dir = ProcessInfo.processInfo.environment["SHEEPDOG_SHOTS_DIR"], !dir.isEmpty {
             try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("settings-update.png"))
         }
-    }
-
-    func testNoLineWhenTheDaemonReportsNoUpdate() throws {
-        let stub = try StubDaemon(.daemon(update: nil))
-        let host = try stub.start()
-        defer { stub.stop() }
-
-        let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", host]
-        app.launch()
-        tapMenuItem(app, menu: "toolbar.more", item: "toolbar.settings")
-        XCTAssertTrue(app.buttons["settings.daemon"].waitForExistence(timeout: 10))
-        // Give the state refresh time to land before asserting absence.
-        sleep(2)
-        XCTAssertFalse(app.descendants(matching: .any)["settings.update"].exists, "no line from a daemon that reports no update")
     }
 }

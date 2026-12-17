@@ -1712,7 +1712,8 @@ or an installed one not running yet; `UpdateInfo.notice` (SheepdogKit,
 `UpdateNoticeTests`) picks the words from `available`, `how`,
 `restart_pending` and `auto_restart`. Settings refreshes `/api/state` when
 it opens. A daemon without the field shows nothing
-(`UpdateNoticeUITests`, against `StubDaemon`).
+(`UpdateNoticeTests.testAnOlderDaemonHasNoUpdateAndNoLine`); the line
+that is shown is `UpdateNoticeUITests`, against `StubDaemon`.
 
 Pairing is by code only (`PairingFlow.swift`): one sheet runs the camera
 primer, the scanner (an `AVCaptureSession` with a QR metadata output),

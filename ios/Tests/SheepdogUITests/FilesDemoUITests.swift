@@ -86,15 +86,6 @@ final class FilesDemoUITests: XCTestCase {
         XCTAssertTrue(any(app, "diff.lines").waitForExistence(timeout: 10))
     }
 
-    func testTheBreadcrumbGoesBackUp() throws {
-        let app = openBrowser()
-        open(app, row: "docs")
-        open(app, row: "docs/reports")
-        XCTAssertTrue(app.buttons["files.row.docs/reports/login-loop.md"].waitForExistence(timeout: 10))
-        tapWhenTappable(app.buttons["files.crumb.root"], "the root crumb")
-        XCTAssertTrue(app.buttons["files.row.README.md"].waitForExistence(timeout: 10))
-    }
-
     func testALinkInADocumentOpensTheOtherFile() throws {
         let app = openBrowser()
         open(app, row: "README.md")
@@ -107,7 +98,7 @@ final class FilesDemoUITests: XCTestCase {
 
     // MARK: Search and sort
 
-    func testSearchFindsNamesAndClears() throws {
+    func testSearchFindsNamesClearsAndSaysWhenNothingMatches() throws {
         let app = openBrowser()
         typeWhenFocused(app.textFields["files.search"], "login")
         let hit = app.buttons["files.row.docs/reports/login-loop.md"]
@@ -119,10 +110,8 @@ final class FilesDemoUITests: XCTestCase {
 
         app.buttons["files.search.clear"].tap()
         XCTAssertTrue(app.buttons["files.row.docs"].waitForExistence(timeout: 10))
-    }
 
-    func testSearchWithNoMatchSaysSo() throws {
-        let app = openBrowser()
+        // No match says so.
         typeWhenFocused(app.textFields["files.search"], "ledger")
         XCTAssertTrue(any(app, "files.noResults").waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["No files named “ledger”"].exists)
@@ -287,6 +276,12 @@ final class FilesDemoUITests: XCTestCase {
         open(app, row: "docs")
         XCTAssertTrue(app.buttons["files.row.docs/api.md"].waitForExistence(timeout: 10))
         wait(for: [XCTNSPredicateExpectation(predicate: marked, object: app.buttons["files.row.docs/reports"])], timeout: 10)
+
+        // The breadcrumb goes back up.
+        open(app, row: "docs/reports")
+        XCTAssertTrue(app.buttons["files.row.docs/reports/login-loop.md"].waitForExistence(timeout: 10))
+        tapWhenTappable(app.buttons["files.crumb.root"], "the root crumb")
+        XCTAssertTrue(app.buttons["files.row.README.md"].waitForExistence(timeout: 10))
     }
 
     func testTheDiffJumpsToAnotherFile() throws {
@@ -333,10 +328,25 @@ final class FilesDemoUITests: XCTestCase {
         shot("largest-changes")
     }
 
-    func testAtTheLargestTextAFileOpensFromTheList() throws {
+    /// The too-big state keeps its words and Back in reach, then a file opens
+    /// from the list, two folders down.
+    func testAtTheLargestTextTheTooBigStateAndAFileFromTheList() throws {
         let app = openBrowser(largest: true)
-        scrollToVisible(app, app.buttons["files.row.docs"])
-        tapWhenTappable(app.buttons["files.row.docs"], "docs")
+        scrollToVisible(app, app.buttons["files.row.big-photo.png"])
+        tapWhenTappable(app.buttons["files.row.big-photo.png"], "big-photo.png")
+        XCTAssertTrue(any(app, "browser.state.too_large").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Too big to show here"].exists)
+        shot("largest-too-big")
+        scrollToVisible(app, app.buttons["browser.state.back"])
+        tapWhenTappable(app.buttons["browser.state.back"], "Back")
+        XCTAssertTrue(any(app, "files.list").waitForExistence(timeout: 10))
+
+        // The list may still be scrolled down after Back: pull it down
+        // slowly, only while docs is out of reach (a pull past the top would
+        // close the sheet).
+        let docs = app.buttons["files.row.docs"]
+        for _ in 0 ..< 8 where !(docs.exists && docs.isTappable) { app.swipeDown(velocity: .slow) }
+        tapWhenTappable(docs, "docs")
         XCTAssertTrue(any(app, "files.crumb.current").waitForExistence(timeout: 10))
         scrollToVisible(app, app.buttons["files.row.docs/reports"])
         tapWhenTappable(app.buttons["files.row.docs/reports"], "reports")
@@ -346,19 +356,6 @@ final class FilesDemoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["login-loop.md"].exists, "the name is the first thing on the page")
         sleep(1)
         shot("largest-viewer")
-    }
-
-    func testAtTheLargestTextTheTooBigStateKeepsItsWordsAndBackInReach() throws {
-        let app = openBrowser(largest: true)
-        scrollToVisible(app, app.buttons["files.row.big-photo.png"])
-        tapWhenTappable(app.buttons["files.row.big-photo.png"], "big-photo.png")
-        XCTAssertTrue(any(app, "browser.state.too_large").waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Too big to show here"].exists)
-        sleep(1)
-        shot("largest-too-big")
-        scrollToVisible(app, app.buttons["browser.state.back"])
-        tapWhenTappable(app.buttons["browser.state.back"], "Back")
-        XCTAssertTrue(any(app, "files.list").waitForExistence(timeout: 10))
     }
 
     func testAtTheLargestTextASpacesRowsKeepTheirWords() throws {
