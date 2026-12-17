@@ -11,7 +11,8 @@
 The Markdown goes to $GITHUB_STEP_SUMMARY (stdout when unset). A test over its
 budget (unit and Go 1 s, UI 60 s) is listed unless the line above its func
 (attributes aside) has "// slow: <reason>"; a lint hit is a warning unless it
-or the line above has "// slow:" or "// sleep-ok: <reason>". Nothing fails yet.
+or the line above has "// slow:" or "// sleep-ok: <reason>". Nothing fails here;
+scripts/testgate.py fails pull requests on part of it.
 Tests: python3 -I -m unittest discover -s scripts -p 'testreport_test.py'
 """
 import json, os, re, sys

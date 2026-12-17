@@ -125,7 +125,7 @@ Keep Go-only PRs separate so they do not queue behind that integration run.
 
 | Change | Mac jobs |
 |---|---|
-| A PR that changes `ios/` (Markdown and `ios/docs/` aside), `ios.yml` or `scripts/testreport.py`; a manual run | smoke and seven shards, the full suite |
+| A PR that changes `ios/` (Markdown and `ios/docs/` aside), `ios.yml`, `scripts/testreport.py` or `scripts/testgate.py`; a manual run | smoke and seven shards, the full suite |
 | The same PR while it is a draft, unless it has the `ios-full` label | smoke |
 | A PR that changes only the daemon's API: `cmd/`, `internal/web/`, `internal/voice/wsproto/`, `internal/termproto/`, `testdata/protocol/`, `go.mod`, `go.sum` | smoke |
 | A push to `main`, when any of the above changed since main's last green run | smoke |
@@ -279,29 +279,34 @@ what the PR adds or changes, so old code does not block it
 (`scripts/testgate.py`, tested by `scripts/testgate_test.py`; on your
 committed changes: `python3 scripts/testgate.py waits origin/main`, or `go`
 instead of `waits`). A test counts as changed when an added line, or a deleted
-one, is inside its func or in the comments right above it.
+one, is inside its func or in the comments right above it; a test moved to
+another file counts as changed (a renamed file does not).
 
 - **A sleep added to test code** fails CI's `test` job: the sleeps of the
   wait report above, on an added line of a `*_test.go` file or of `ios/Tests`.
   Wait for a lasting state with a timeout, or use a fake clock; a wait that
   must be real is marked `// sleep-ok: <reason>` on its line or the comment
   line above.
-- **A changed Go test** runs 10 more times with `-race` in the `test` job;
-  one failure, or a median run over 1 s, fails it. A test that needs longer is
-  marked `// slow: <reason>` above its func.
+- **A changed Go test** runs 10 times with `-race` in the `test` job (3 when
+  its first run is over 1 s, so a slow test cannot reach the 15-minute
+  timeout); one failure, or a median run over 1 s, fails it. A test that needs
+  longer is marked `// slow: <reason>` above its func.
 - **An app test that passed only on a retry**, or that failed in one attempt
   of the run and passed in a later one (a re-run), fails `ios-summary`, which
   names the test, its job and the attempt whose step log has both runs. No
   marker exempts it: fix the flake, in its own PR when it is not this PR's.
-  `ios-summary` also fails when a test job left no test times.
-- **A changed app test** runs 5 more times, with no retry, in the test job
-  that runs its class (no extra Mac job or simulator boot); one failure fails
-  that job, and a median run over its budget (unit 1 s, UI 60 s) without
-  `// slow: <reason>` fails `ios-summary`. At most 10 UI tests of a PR run
-  again (a warning names the rest); a test of the `HistoryApproval` or
-  `Reconnect` step, or of a class outside the tier (a draft's smoke), does not
-  (a notice says so). The cost is the changed tests' time: a 40 s UI test adds
-  about 3.5 minutes to its job, unit tests seconds.
+  `ios-summary` also fails when a test job left no test times. Once the gates
+  failed on a commit, every later run of that commit fails them too (a cache
+  entry `ios-gate-failed-<sha>`), so neither a re-run nor a label clears them.
+- **A changed app test** runs 4 more times (5 in all), with no retry, in the
+  test job that runs its class, after the job's other tests and before
+  `HistoryApproval` and `Reconnect` (no extra Mac job or simulator boot); one
+  failure fails that job, and a median run over its budget (unit 1 s, UI 60 s)
+  without `// slow: <reason>` fails `ios-summary`. A job runs at most 12
+  minutes of these, judged by each test's first run (a notice names the tests
+  left out); tests of the `HistoryApproval` or `Reconnect` step or of a class
+  outside the tier (a draft's smoke) do not run again. The cost is the changed
+  tests' time 4 times: a 40 s UI test adds under 3 minutes to its job.
 
 Each marker a PR adds is listed in the job summary and as a notice on its
 line, so no exemption is silent. Pushes to `main` skip the gates and keep the

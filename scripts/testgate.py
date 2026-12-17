@@ -7,6 +7,9 @@
   testgate.py go <base> [count]       runs the changed Go tests count times (10)
                                       with -race; fails on a failure or a median
                                       over 1 s
+  testgate.py pick <xcodebuild log>...  (env TOUCHED, IPHONE_TESTS, IPAD_TESTS)
+                                      the -only-testing arguments of the changed tests
+                                      to run again in this job, within its time budget
   testgate.py ios <artifacts> <ios/Tests>   (env MATRIX, TOUCHED: the plan job's)
                                       fails on an iOS retry pass, a pass only in a
                                       later attempt, and a changed test over budget
@@ -34,9 +37,10 @@ def is_test_file(p):
 
 def parse_diff(text):
     """path -> (added line numbers, lines after which lines were deleted), for test files."""
-    out, path = {}, None
+    out, path, prev = {}, None, ""
     for line in text.splitlines():
-        if line.startswith("+++ "):
+        header, prev = prev.startswith("--- "), line
+        if header and line.startswith("+++ "):
             p = line[4:].removeprefix("b/")
             path = p if p != "/dev/null" and is_test_file(p) else None
             if path:
@@ -59,9 +63,9 @@ def funcs(path, lines):
     for i, line in enumerate(lines):
         if path.endswith(".go"):
             m, indent = GO_FUNC.match(line), ""
-            name = m and os.path.dirname(path) + "." + m.group(1)
+            name = m and (os.path.dirname(path) or ".") + "." + m.group(1)
         else:
-            c = re.match(r"^(\s*)(?:(?:final|public|private|fileprivate|internal|open)\s+)*(?:class|extension)\s+(\w+)", line)
+            c = re.match(r"^(\s*)(?:(?:@\w+|final|public|private|fileprivate|internal|open)\s+)*(?:class|extension)\s+(\w+)", line)
             if c:  # the enclosing class is the nearest one indented less
                 classes = [k for k in classes if len(k[0]) < len(c.group(1))] + [c.groups()]
             m = SWIFT_FUNC.match(line)
@@ -157,30 +161,47 @@ def go_runs(lines):
     return tests
 
 
+def go_test(names, count):
+    """Runs the named tests count times with -race: (exit status, dir.TestName -> run times)."""
+    dirs = sorted({"./" + n.rsplit(".", 1)[0] for n in names})
+    run = "^(%s)$" % "|".join(sorted({n.rsplit(".", 1)[1] for n in names}))
+    p = subprocess.run(["go", "test", "-race", "-json", "-timeout=15m", "-count=%d" % count, "-run", run] + dirs,
+                       capture_output=True, text=True)
+    module = subprocess.run(["go", "list", "-m"], capture_output=True, text=True).stdout.strip()
+    if p.returncode:
+        tr.go_tests(p.stdout.splitlines(), module)
+    return p.returncode, go_names(go_runs(p.stdout.splitlines()), module)
+
+
+def go_names(runs, module):
+    return {(pkg.removeprefix(module).lstrip("/") or ".") + "." + t: r for (pkg, t), r in runs.items()}
+
+
 def cmd_go(base, count):
+    """One run of each changed test for its time, then count-1 more of those under
+    the budget and 2 more of the slower ones (their runs could reach the timeout)."""
     names = touched({p: c for p, c in git_changes(base).items() if p.endswith(".go")}, read_head)
     if not names:
         print("No Go test changed.")
         return 0
-    dirs = sorted({"./" + n.rsplit(".", 1)[0] for n in names})
-    run = "^(%s)$" % "|".join(sorted({n.rsplit(".", 1)[1] for n in names}))
-    print("Running %d changed Go tests %d times: %s" % (len(names), count, " ".join(names)), flush=True)
-    p = subprocess.run(["go", "test", "-race", "-json", "-count=%d" % count, "-run", run] + dirs,
-                       capture_output=True, text=True)
-    module = subprocess.run(["go", "list", "-m"], capture_output=True, text=True).stdout.strip()
-    got = {pkg.removeprefix(module).lstrip("/") + "." + t: {"kind": "go", "runs": r}
-           for (pkg, t), r in go_runs(p.stdout.splitlines()).items()}
-    tests = {n: got[n] for n in names if n in got}
+    print("Running %d changed Go tests: %s" % (len(names), " ".join(names)), flush=True)
+    status, runs = go_test(names, 1)
+    fast = [n for n in names if max(runs.get(n, [0])) <= tr.BUDGET["go"]]
+    for group, more in ((fast, count - 1), ([n for n in names if n not in fast], 2)):
+        if group and not status:
+            status, again = go_test(group, more)
+            for n, r in again.items():
+                runs.setdefault(n, []).extend(r)
+    tests = {n: {"kind": "go", "runs": runs[n]} for n in names if n in runs}
     over = over_budget(tests, tr.go_slow("."))
-    if p.returncode:
-        tr.go_tests(p.stdout.splitlines(), module)
-        print("::error title=Changed Go tests::a changed test failed in one of %d runs" % count)
+    if status:
+        print("::error title=Changed Go tests::a changed test failed in one of its runs")
     for n in over:
         print("::error title=Test over budget::%s: median %.1f s over %d runs, budget 1 s; make it faster or "
               "mark it // slow: <reason>" % (n, statistics.median(tests[n]["runs"]), len(tests[n]["runs"])))
-    summary(["### Changed Go tests, %d runs each" % count, ""] +
-            ["- %s: median %.2f s" % (n, statistics.median(r["runs"])) for n, r in sorted(tests.items())])
-    return 1 if p.returncode or over else 0
+    summary(["### Changed Go tests (%d runs, 3 when over 1 s)" % count, ""] +
+            ["- %s: median %.2f s over %d runs" % (n, statistics.median(r["runs"]), len(r["runs"])) for n, r in sorted(tests.items())])
+    return 1 if status or over else 0
 
 
 def ios_gate(times, tests_dir, jobs, touched_ids):
@@ -215,9 +236,46 @@ def ios_gate(times, tests_dir, jobs, touched_ids):
     for n in over_budget(changed, slow):
         errors.append("%s: median %.1f s over %d runs, budget %d s; make it faster or mark it // slow: <reason>"
                       % (n, statistics.median(last[n]["runs"]), len(last[n]["runs"]), tr.BUDGET[last[n]["kind"]]))
-    notes += ["%s changed but was not run again here (cap, tier or its own step)" % n
+    notes += ["%s changed but was not run again (time budget, tier or its own step)" % n
               for n in touched_ids if len(last.get(n, {}).get("runs", [])) < 2]
     return errors, notes
+
+
+LOG_CASE = re.compile(r"^Test Case '-\[(\w+)\.(\w+) (\w+)\]' (?:passed|failed) \((\d+\.\d+) seconds\)")
+
+
+def pick(ids, job_tests, seconds, runs=4, budget=720):
+    """The changed tests (ids) this job runs (job_tests: its -only-testing list)
+    whose runs more fit in the budget, by first-run time (seconds), in order;
+    and notes for the ones left out."""
+    chosen, notes, total = [], [], 0.0
+    for n in ids:
+        b, c, _ = n.split("/")
+        if not {"-only-testing:" + x for x in (b, b + "/" + c, n)} & set(job_tests):
+            continue
+        cost = runs * seconds.get(n, budget)
+        if n not in seconds or total + cost > budget:
+            notes.append("%s is not run again here: %s" % (n, "it did not run" if n not in seconds else
+                         "its %d runs would pass the job's %d-minute budget" % (runs, budget // 60)))
+            continue
+        chosen.append(n)
+        total += cost
+    return chosen, notes
+
+
+def cmd_pick(logs):
+    seconds = {}
+    for p in logs:
+        for line in tr.read_lines(p) if os.path.exists(p) else []:
+            m = LOG_CASE.match(line)
+            if m:
+                seconds["%s/%s/%s" % m.groups()[:3]] = float(m.group(4))
+    jobs = (os.environ.get("IPHONE_TESTS", "") + " " + os.environ.get("IPAD_TESTS", "")).split()
+    chosen, notes = pick(os.environ.get("TOUCHED", "").split(), jobs, seconds)
+    for n in notes:
+        print("::notice title=Test gate::" + n, file=sys.stderr)
+    print(" ".join("-only-testing:" + n for n in chosen))
+    return 0
 
 
 def cmd_ios(times, tests_dir):
@@ -237,6 +295,8 @@ def main(argv):
         print("\n".join(touched(git_changes(args[0]), read_head)))
     elif cmd == "waits" and args:
         sys.exit(cmd_waits(args[0]))
+    elif cmd == "pick":
+        sys.exit(cmd_pick(args))
     elif cmd == "ios" and len(args) == 2:
         sys.exit(cmd_ios(*args))
     elif cmd == "go" and args:

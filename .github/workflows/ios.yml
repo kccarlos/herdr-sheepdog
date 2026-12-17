@@ -60,7 +60,6 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       draft: ${{ steps.plan.outputs.draft }}
       touched: ${{ steps.touched.outputs.touched }}
-      repeat: ${{ steps.touched.outputs.repeat }}
     steps:
       # On a PR the checkout is the merge commit; its first parent is the
       # base branch, so HEAD^1..HEAD is what the PR changes.
@@ -114,22 +113,13 @@ jobs:
           echo "::notice::iOS tier: $tier"
 
       # The app tests this PR adds or changes (scripts/testgate.py): each test
-      # job runs those of its own classes 5 more times, at most 10 UI tests
-      # (unit tests are cheap), and ios-summary checks their budget.
+      # job runs those of its own classes again, and ios-summary checks them.
       - name: The tests this PR changes
         id: touched
         if: github.event_name == 'pull_request' && steps.plan.outputs.tier != 'none'
         run: |
           all=$(python3 scripts/testgate.py touched HEAD^1)
-          ids=$(grep -E '^Sheepdog(Kit|UI)Tests/' <<< "$all" || true)
-          ui=$(grep '^SheepdogUITests/' <<< "$ids" || true)
-          if [ "$(grep -c . <<< "$ui")" -gt 10 ]; then
-            echo "::warning title=Test gate::more than 10 UI tests changed; these do not run again: $(tail -n +11 <<< "$ui" | paste -sd' ' -)"
-          fi
-          {
-            echo "touched=$(paste -sd' ' - <<< "$ids")"
-            echo "repeat=$({ grep -v '^SheepdogUITests/' <<< "$ids"; head -10 <<< "$ui"; } | grep . | paste -sd' ' -)"
-          } | tee -a "$GITHUB_OUTPUT"
+          echo "touched=$(grep -E '^Sheepdog(Kit|UI)Tests/' <<< "$all" | paste -sd' ' -)" | tee -a "$GITHUB_OUTPUT"
 
   # Only test jobs use a Mac (smoke and seven shards; GitHub runs five macOS
   # jobs of an account at once, so the last ones wait for a slot), and a
@@ -357,7 +347,7 @@ jobs:
         run: |
           start=$(date +%s)
           tar -cf - -C "$DERIVED/Build" Products \
-            -C "$GITHUB_WORKSPACE" bin ios/scripts ios/Tests testdata/protocol scripts/testreport.py \
+            -C "$GITHUB_WORKSPACE" bin ios/scripts ios/Tests testdata/protocol scripts/testreport.py scripts/testgate.py \
             | zstd -T0 -3 -q -o "$RUNNER_TEMP/$BUILD_ARTIFACT"
           echo "XCTESTRUN=$(ls "$DERIVED"/Build/Products/*.xctestrun)" >> "$GITHUB_ENV"
           echo "products $(du -sh "$DERIVED/Build/Products" | cut -f1), packed $(du -h "$RUNNER_TEMP/$BUILD_ARTIFACT" | cut -f1) in $(( $(date +%s) - start )) s" \
@@ -554,6 +544,31 @@ jobs:
           # shellcheck disable=SC2086 # IPHONE_TESTS is a list of arguments
           sh scripts/ci-xctest.sh tests "${{ steps.sim.outputs.udid }}" $IPHONE_TESTS
 
+      # The iPad layout (IPadUITests, offline demo, no daemon).
+      - name: UI tests - iPad
+        if: ${{ !cancelled() && steps.wait.outcome == 'success' && matrix.ipad != '' }}
+        working-directory: ios
+        run: |
+          # shellcheck disable=SC2086 # IPAD_TESTS is a list of arguments
+          sh scripts/ci-xctest.sh ipad "${{ steps.sim.outputs.udid }}" $IPAD_TESTS
+
+      # The tests this PR changes (plan job) that this job runs, 4 more runs
+      # each with no retry: one failure fails the job, and ios-summary checks
+      # their median time. At most 12 minutes of them by their first run's
+      # time (scripts/testgate.py pick); before the History and Reconnect
+      # steps, which restart the daemon.
+      - name: Changed tests, 4 more runs
+        if: ${{ success() && needs.plan.outputs.touched != '' }}
+        timeout-minutes: 20
+        working-directory: ios
+        env:
+          TOUCHED: ${{ needs.plan.outputs.touched }}
+        run: |
+          args=$(python3 ../scripts/testgate.py pick "$RESULTS/tests.log" "$RESULTS/ipad.log")
+          if [ -z "$args" ]; then echo "No changed test to run again in this job."; exit 0; fi
+          # shellcheck disable=SC2086 # args is a list of arguments
+          REPEAT=4 sh scripts/ci-xctest.sh repeat "${{ steps.sim.outputs.udid }}" $args
+
       # Expects a restart divider in the history, so the main daemon restarts
       # just before it (the other UI tests add conversation after the seeded
       # restart).
@@ -578,33 +593,6 @@ jobs:
           kill "$(cat "$RUNNER_TEMP/restarter.pid")" || true
           exit "$status"
 
-      # The iPad layout (IPadUITests, offline demo, no daemon).
-      - name: UI tests - iPad
-        if: ${{ !cancelled() && steps.wait.outcome == 'success' && matrix.ipad != '' }}
-        working-directory: ios
-        run: |
-          # shellcheck disable=SC2086 # IPAD_TESTS is a list of arguments
-          sh scripts/ci-xctest.sh ipad "${{ steps.sim.outputs.udid }}" $IPAD_TESTS
-
-      # The tests this PR changes that this job's classes hold (plan job), 5
-      # runs each with no retry: one failure fails the job; ios-summary checks
-      # their median time. HistoryApproval and Reconnect (own steps) are not run again.
-      - name: Changed tests, 5 runs
-        if: ${{ !cancelled() && steps.wait.outcome == 'success' && (env.DEVICE == 'ipad' || steps.fixture.outcome == 'success') && needs.plan.outputs.repeat != '' }}
-        working-directory: ios
-        env:
-          REPEAT_IDS: ${{ needs.plan.outputs.repeat }}
-        run: |
-          args=""
-          for id in $REPEAT_IDS; do
-            case " $IPHONE_TESTS $IPAD_TESTS " in
-              *" -only-testing:${id%%/*} "*|*" -only-testing:${id%/*} "*|*" -only-testing:$id "*) args="$args -only-testing:$id" ;;
-            esac
-          done
-          if [ -z "$args" ]; then echo "No changed test is in this job."; exit 0; fi
-          # shellcheck disable=SC2086 # args is a list of arguments
-          REPEAT=5 sh scripts/ci-xctest.sh repeat "${{ steps.sim.outputs.udid }}" $args
-
       - name: Stop the fixture daemons
         if: always() && env.SHEEPDOG_FIXTURE_DATA != ''
         run: ios/scripts/fixture-daemons.sh stop || true
@@ -624,18 +612,23 @@ jobs:
 
       # Report only (scripts/testreport.py): the job's slowest tests, the
       # tests that passed only on a retry, the tests over their time budget
-      # (unit 1 s, UI 30 s, unless marked "// slow: <reason>") and its build
+      # (unit 1 s, UI 60 s, unless marked "// slow: <reason>") and its build
       # and test time, from every result bundle of the job; per-test times
       # go up as an artifact, to shard by measured time later.
       - name: Test report
         if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
         run: |
           for x in "$RESULTS"/*.xcresult; do
             [ -d "$x" ] || continue
             xcrun xcresulttool get test-results tests --path "$x" > "${x%.xcresult}.tests.json" || true
           done
+          # A cancelled job's interrupted test is no verdict for ios-summary.
+          out="$RUNNER_TEMP/test-times-$JOB_NAME.json"
+          if [ "$JOB_STATUS" = cancelled ]; then out=/dev/null; fi
           python3 scripts/testreport.py xcresult "$RESULTS"/*.tests.json --tests ios/Tests \
-            --timings "$TIMINGS" --out "$RUNNER_TEMP/test-times-$JOB_NAME.json" \
+            --timings "$TIMINGS" --out "$out" \
             || echo "::warning title=Test report::scripts/testreport.py failed"
 
       - name: Upload the test times
@@ -763,7 +756,9 @@ jobs:
       # Test gates, PRs only (scripts/testgate.py, docs/dev/development.md):
       # from every attempt's ios-test-times artifacts, a test that passed only
       # on a retry or only in a later attempt, a test job with no times, and a
-      # changed test over its budget fail.
+      # changed test over its budget fail. A failure is kept for the commit
+      # (cache ios-gate-failed-<sha>), so a later run of it (a label, a
+      # reopened PR) fails too.
       - if: github.event_name == 'pull_request' && needs.plan.outputs.tier != 'none'
         uses: actions/checkout@v7
       - if: github.event_name == 'pull_request' && needs.plan.outputs.tier != 'none'
@@ -771,12 +766,36 @@ jobs:
         with:
           pattern: ios-test-times-*
           path: ${{ runner.temp }}/times
+      - name: An earlier run of this commit failed the test gates
+        id: earlier
+        if: github.event_name == 'pull_request' && needs.plan.outputs.tier != 'none'
+        uses: actions/cache/restore@v6
+        with:
+          path: ios-gate-failed
+          key: ios-gate-failed-${{ github.event.pull_request.head.sha }}
+          lookup-only: true
       - name: Test gates
+        id: gate
         if: github.event_name == 'pull_request' && needs.plan.outputs.tier != 'none'
         env:
           MATRIX: ${{ needs.plan.outputs.matrix }}
           TOUCHED: ${{ needs.plan.outputs.touched }}
-        run: python3 scripts/testgate.py ios "$RUNNER_TEMP/times" ios/Tests
+          EARLIER: ${{ steps.earlier.outputs.cache-hit }}
+        run: |
+          status=0
+          python3 scripts/testgate.py ios "$RUNNER_TEMP/times" ios/Tests || status=$?
+          if [ "$EARLIER" = true ]; then
+            echo "::error title=Test gate::an earlier run of this commit failed the test gates; push a fix"
+            exit 1
+          fi
+          exit "$status"
+      - if: failure() && steps.gate.outcome == 'failure'
+        run: echo "$GITHUB_RUN_ID" > ios-gate-failed
+      - if: failure() && steps.gate.outcome == 'failure'
+        uses: actions/cache/save@v6
+        with:
+          path: ios-gate-failed
+          key: ios-gate-failed-${{ github.event.pull_request.head.sha }}
 
       # For the next push's tier (the plan job).
       - name: Remember main's green commit
