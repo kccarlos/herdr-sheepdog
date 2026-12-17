@@ -260,8 +260,8 @@ struct VoiceSettingsView: View {
 
     /// Why Mic Mode cannot open now (iOS shows it empty without the microphone).
     static func micOffNote(voiceOn: Bool) -> String {
-        voiceOn ? "iOS offers Mic Mode only while the microphone is on: it comes back once the microphone runs again."
-            : "Start the voice to change it: iOS offers Mic Mode only while the microphone is on. Then use Settings ▸ Voice ▸ Microphone mode or Control Center ▸ Mic Mode."
+        voiceOn ? "Turn the microphone on (or allow it) to change it: iOS offers Mic Mode only while the microphone runs."
+            : "Start the voice to change it: iOS offers Mic Mode only while the microphone is on. Then come back here, or use Control Center ▸ Mic Mode."
     }
 
     private func microphoneModeRow(chevron: Bool) -> some View {

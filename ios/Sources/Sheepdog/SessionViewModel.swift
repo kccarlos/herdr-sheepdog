@@ -1947,7 +1947,7 @@ final class SessionViewModel: ObservableObject {
             notices.banner = nil
             if !voice.showMicrophoneModes() {
                 show(Banner(tone: .info, message: voice.wantsConnection ? "The microphone is not running." : "Start the voice first.",
-                            hint: VoiceSettingsView.micOffNote(voiceOn: voice.wantsConnection), retryTitle: nil))
+                            hint: "iOS offers Mic Mode only while the microphone runs. Then use Control Center ▸ Mic Mode or Settings ▸ Voice ▸ Microphone mode.", retryTitle: nil))
             }
         }
     }
@@ -2594,7 +2594,7 @@ extension SessionViewModel: VoiceEngineHost {
         show(Banner(
             tone: .info,
             message: "Noisy room? Turn on Voice Isolation.",
-            hint: "iOS filters out the room before \(voiceName) hears it. It is in Control Center ▸ Mic Mode, or Settings ▸ Microphone mode.",
+            hint: "iOS filters out the room before \(voiceName) hears it. It is in Control Center ▸ Mic Mode, or Settings ▸ Voice ▸ Microphone mode.",
             retryTitle: "Microphone mode",
             action: .microphoneModes
         ))

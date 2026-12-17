@@ -100,6 +100,12 @@ final class VoiceEngineTests: XCTestCase {
         engine.toggleMute()
         XCTAssertTrue(engine.showMicrophoneModes(), "muted: the engine still runs, the panel has its modes")
         XCTAssertEqual(micModePanels, 2)
+        engine.send(.interruption(paused: true))
+        XCTAssertFalse(engine.microphoneRunning, "paused by iOS (a call)")
+        engine.send(.interruption(paused: false))
+        engine.send(.audioStopped("route change"))
+        XCTAssertFalse(engine.microphoneRunning, "the engine stopped by itself")
+        XCTAssertEqual(micModePanels, 2)
 
         engine.send(.endTapped)
         XCTAssertFalse(engine.microphoneRunning, "the row says what to do instead")
