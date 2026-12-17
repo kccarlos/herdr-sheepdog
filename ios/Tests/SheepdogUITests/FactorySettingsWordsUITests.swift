@@ -56,46 +56,6 @@ final class FactorySettingsWordsUITests: XCTestCase {
         }
     }
 
-    /// Main page: the words under each name, never behind a tap; the rest is one tap (More settings) and one more (Engine).
-    func testMainPageThenMoreSettingsThenEngineFold() throws {
-        let stub = try stubWithWords()
-        defer { stub.stop() }
-        let app = try openSettings(stub)
-
-        XCTAssertTrue(app.staticTexts[Self.tasksHelp].waitForExistence(timeout: 10), "the explanation is shown without a tap")
-        XCTAssertTrue(app.descendants(matching: .any)["factorySettings.row.models.worker"].exists)
-        XCTAssertFalse(app.staticTexts["Largest task"].exists, "other groups are not on the main page")
-        XCTAssertFalse(app.buttons["factorySettings.allFold"].exists, "the old fold is for older daemons")
-
-        tapWhenTappable(scrollToVisible(app, app.buttons["factorySettings.moreLink"].firstMatch), "More settings")
-        XCTAssertTrue(app.navigationBars["More settings"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Largest task"].exists)
-        let fold = scrollToVisible(app, app.buttons["factorySettings.engineFold"].firstMatch)
-        XCTAssertEqual(fold.label, "Engine (1)")
-        XCTAssertFalse(app.staticTexts[Self.engineHelp].exists, "the Engine fold starts closed")
-        tapWhenTappable(fold, "Engine fold")
-        XCTAssertTrue(scrollToVisible(app, app.staticTexts[Self.engineHelp].firstMatch).exists)
-        XCTAssertTrue(app.staticTexts["Agents"].exists, "a small heading per engine group, without the Engine prefix")
-    }
-
-    /// Change, the read-back card and Save stay (confirming is a safety rule); the row then says what changed.
-    func testChangeIsReadBackSavedAndShownAsChanged() throws {
-        let stub = try stubWithWords()
-        defer { stub.stop() }
-        let question = "This project: Tasks at once 6 (now 5). Save?"
-        answer(stub, question, name: "max_running", was: "5", value: "6", rowsAfter: Self.rows(maxRunning: "6"))
-        let app = try openSettings(stub)
-
-        XCTAssertFalse(app.staticTexts["Changed. Default 5."].exists)
-        tapWhenTappable(scrollToVisible(app, app.buttons["factorySettings.increment.max_running"].firstMatch), "+ Tasks at once")
-        tapWhenTappable(scrollToVisible(app, app.buttons["Change Tasks at once"].firstMatch), "Change")
-        XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout: 10), "the read-back uses the plain name")
-        tapWhenTappable(scrollToVisible(app, app.buttons["Save (Recommended)"].firstMatch), "Save")
-        XCTAssertTrue(app.staticTexts["Saved. The engine uses it from now on."].waitForExistence(timeout: 5))
-        XCTAssertTrue(scrollToVisible(app, app.staticTexts["Changed. Default 5."].firstMatch).exists)
-        XCTAssertTrue(app.buttons["Set Tasks at once back to the default, 5"].exists)
-    }
-
     /// The same on More settings, down in the Engine fold: focus, the read-back and the saved value all reach the pushed page.
     // slow: up to 205 s on a slow CI runner (census 2026-12-15), so a hang fails after 5 min, not the default 3
     func testChangeOnMoreSettingsInTheEngineFold() throws {

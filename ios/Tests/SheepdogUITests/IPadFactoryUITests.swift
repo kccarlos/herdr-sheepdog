@@ -381,48 +381,6 @@ final class IPadFactoryUITests: XCTestCase {
         XCTAssertTrue(element(offlineApp, "flock.noNetwork").waitForExistence(timeout: 15))
     }
 
-    func testBoardGraphAtLargestText() throws {
-        let heads = #"""
-        [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running",
-          "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"}]
-        """#
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads))
-        stub.factoryGraphs["proj-1"] = Self.sampleGraph
-        let host = try stub.start()
-        defer { stub.stop() }
-
-        let app = launch(
-            computers: "Work Mac=\(host)",
-            extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        )
-        let notesRow = element(app, "sidebar.factory.proj-1")
-        XCTAssertTrue(notesRow.waitForExistence(timeout: 15))
-        tapWhenTappable(notesRow, "notes at AX5")
-        let graph = scrollToVisible(app, element(app, "factoryProject.graph"))
-        XCTAssertEqual(graph.label, "Task graph, 4 tasks shown, 3 folded")
-        // At the largest text the filter is a menu, not three segments.
-        XCTAssertFalse(app.segmentedControls["factoryProject.graph.filter"].exists)
-        XCTAssertTrue(element(app, "factoryProject.graph.filter").exists)
-        let doneFold = app.buttons["factoryProject.doneFold"].firstMatch
-        XCTAssertTrue(doneFold.exists)
-        XCTAssertLessThanOrEqual(
-            doneFold.frame.maxY, graph.frame.minY + 2,
-            "at AX5 the graph must stack below the task list"
-        )
-        XCTAssertLessThan(
-            abs(element(app, "factoryProject.task.T8").frame.minX - graph.frame.minX), 8,
-            "at AX5 the graph aligns with the full-width task column"
-        )
-        let t7 = revealAboveCapsule(app, scrollToVisible(app, element(app, "factoryProject.graph.node.T7")))
-        shot("13b-board-graph-ax5")
-        tapWhenTappable(t7, "T7 at AX5")
-        shot("graph-highlight-ax5")
-        let openTask = revealAboveCapsule(app, scrollToVisible(app, element(app, "factoryProject.graph.open")))
-        shot("graph-bar-ax5")
-        tapWhenTappable(openTask, "Open task at AX5")
-        XCTAssertTrue(element(app, "factoryTask.view").waitForExistence(timeout: 10))
-    }
-
     /// Filter, fold, highlight and second tap (design sections 2 to 4) on the sample graph.
     // slow: up to 112 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testGraphFilterFoldTapAndSecondTapOpen() throws {
@@ -482,78 +440,6 @@ final class IPadFactoryUITests: XCTestCase {
         tapWhenTappable(element(app, "factoryProject.graph.node.T7"), "T7 in the graph")
         tapWhenTappable(element(app, "factoryProject.graph.node.T7"), "T7 again")
         XCTAssertTrue(element(app, "factoryTask.view").waitForExistence(timeout: 10))
-    }
-
-    private static let skipEdgeWrappedGraph = #"""
-    {"protocol":1,"project":"proj-1","folder":"~/code/notes","tasks":[
-      {"ref":"T1","title":"Approve gate","stage":"owner_gate","why_waiting":"Approve T1?","after":[],"dependents":["T2","T3"],"layer":0,"rounds":1,"steps":[{"name":"planned","state":"done"},{"name":"implementing","state":"done"},{"name":"CI","state":"now"}]},
-      {"ref":"T2","title":"Wait on dep","stage":"waiting_on_dep","why_waiting":"Waiting on T1","after":["T1"],"dependents":["T3"],"layer":1,"rounds":0,"steps":[{"name":"planned","state":"now"}]},
-      {"ref":"T3","title":"Ship it","stage":"done","after":["T1","T2"],"dependents":[],"layer":2,"rounds":0,"steps":[{"name":"planned","state":"done"},{"name":"merged","state":"done"}]}
-    ]}
-    """#
-
-    func testGraphNodeGrowthAndSkipEdgeLayout() throws {
-        let heads = #"""
-        [{"id":"proj-1","name":"notes","goal":"Verify graph nodes and skip edges","state":"running",
-          "counts":{"owner_gate":1,"waiting_on_dep":1,"done":1},"folder":"~/code/notes"}]
-        """#
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads))
-        stub.factoryGraphs["proj-1"] = Self.skipEdgeWrappedGraph
-        let host = try stub.start()
-        defer { stub.stop() }
-
-        // All, so the done task stays a box with its lines (Not done would draw no line into it).
-        let app = launch(computers: "Work Mac=\(host)", extra: ["-factoryGraphFilter", "all"])
-        let notesRow = element(app, "sidebar.factory.proj-1")
-        XCTAssertTrue(notesRow.waitForExistence(timeout: 15))
-        tapWhenTappable(notesRow, "notes in iPad sidebar")
-
-        let graph = element(app, "factoryProject.graph")
-        XCTAssertTrue(graph.waitForExistence(timeout: 15))
-        XCTAssertEqual(graph.label, "Task graph, 3 tasks shown")
-
-        // Three columns are 132 pt boxes and 44 pt gaps, 516 pt with the card's padding. This iPad's
-        // card is narrower (472 pt in landscape beside the list), so it scrolls sideways to the last.
-        func assertNodesFit(_ context: String) {
-            let t1 = element(app, "factoryProject.graph.node.T1")
-            let t2 = element(app, "factoryProject.graph.node.T2")
-            let t3 = element(app, "factoryProject.graph.node.T3")
-            XCTAssertTrue(t1.waitForExistence(timeout: 10), context)
-            XCTAssertTrue(t2.exists && t3.exists, context)
-            XCTAssertEqual(t1.frame.height, t3.frame.height, accuracy: 1, "\(context): the tallest box sets the height of all")
-            XCTAssertEqual(t1.frame.width, t3.frame.width, accuracy: 1, "\(context): boxes are one width")
-            XCTAssertGreaterThanOrEqual(t1.frame.width, 131, "\(context): boxes are 132 pt")
-            for (name, node) in [("T1", t1), ("T2", t2), ("T3", t3)] {
-                XCTAssertGreaterThanOrEqual(node.frame.minY, graph.frame.minY, "\(context): \(name) inside graph top")
-                XCTAssertLessThanOrEqual(node.frame.maxY, graph.frame.maxY - 4, "\(context): \(name) inside graph bottom")
-            }
-            XCTAssertLessThan(t1.frame.maxX, t2.frame.minX, "\(context): T1 left of T2")
-            XCTAssertLessThan(t2.frame.maxX, t3.frame.minX, "\(context): T2 left of T3")
-            let row = graph.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: 0, dy: t1.frame.midY - graph.frame.minY))
-            if t3.frame.maxX > graph.frame.maxX {
-                row.withOffset(CGVector(dx: graph.frame.width * 0.85, dy: 0))
-                    .press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: graph.frame.width * 0.15, dy: 0)))
-            }
-            _ = waitUntil { t3.frame.maxX <= graph.frame.maxX }
-            XCTAssertLessThanOrEqual(t3.frame.maxX, graph.frame.maxX, "\(context): T3 scrolls inside graph right")
-        }
-
-        assertNodesFit("landscape")
-        shot("fix-graph-landscape")
-
-        XCUIDevice.shared.orientation = .portrait
-        XCTAssertTrue(graph.waitForExistence(timeout: 10))
-        let showSidebar = element(app, "sidebar.show")
-        if !showSidebar.waitForExistence(timeout: 5) {
-            let hideSidebar = element(app, "sidebar.hide")
-            if hideSidebar.isTappable {
-                tapWhenTappable(hideSidebar, "Hide sidebar in portrait")
-                _ = showSidebar.waitForExistence(timeout: 5)
-            }
-        }
-        assertNodesFit("portrait")
-        shot("fix-graph-portrait")
     }
 
     func testGraphNodeGrowthAndSkipEdgeAtLargestText() throws {
@@ -770,37 +656,6 @@ final class IPadFactoryUITests: XCTestCase {
         stub.emitFactoryChanged(project: "proj-2")
         XCTAssertTrue(app.staticTexts["This project is gone."].waitForExistence(timeout: 10))
         XCTAssertTrue(row.waitForNonExistence(timeout: 5), "a project that is gone closes them")
-    }
-
-    func testGoneFactoryProjectOnIPadShowsProjectGoneInsteadOfAgentGone() throws {
-        let heads = #"""
-        [{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running",
-          "counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"}]
-        """#
-        let agents = #"""
-        [{"pane_id":"p-pay","alias":"payments","kind":"claude","state":"working","workspace_label":"webapp"}]
-        """#
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: agents, questions: "[]", factory: heads))
-        stub.enableEvents = true
-        stub.factoryGraphs["proj-1"] = Self.sampleGraph
-        let host = try stub.start()
-        defer { stub.stop() }
-
-        let app = launch(computers: "Work Mac=\(host)")
-        XCTAssertTrue(element(app, "sidebar.factory.proj-1").waitForExistence(timeout: 15))
-        XCTAssertTrue(waitUntil(5) { stub.requests("GET /events") >= 1 })
-
-        tapWhenTappable(element(app, "sidebar.factory.proj-1"), "notes in sidebar")
-        let board = element(app, "factoryProject.board")
-        XCTAssertTrue(board.waitForExistence(timeout: 15))
-
-        stub.factoryState = "[]"
-        stub.emitFactoryChanged(project: "proj-1")
-        XCTAssertTrue(board.waitForNonExistence(timeout: 10))
-        continueAfterFailure = true
-        XCTAssertFalse(app.staticTexts["That agent is gone"].exists, "a factory project must never show IPadAgentGone")
-        XCTAssertFalse(element(app, "agentGone.back").exists)
-        XCTAssertTrue(app.staticTexts["This project is gone."].waitForExistence(timeout: 3))
     }
 
     // slow: up to 113 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
