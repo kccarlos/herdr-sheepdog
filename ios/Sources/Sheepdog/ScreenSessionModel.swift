@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import QuartzCore
+import UIKit
 import os
 import RemoteDesktopCore
 import RemoteDesktopInteraction
@@ -93,6 +94,8 @@ final class ScreenSessionModel {
     private(set) var displaysAsleep = false
     private(set) var ended: DisconnectReason?
     private(set) var inputMode: ScreenInputMode
+    /// Fit or Fill, kept per Mac like the input mode.
+    private(set) var fit: ScreenFit
     private(set) var soundOn = false
     private(set) var voiceHeld = true
     @ObservationIgnored private let sound: ScreenSound
@@ -102,6 +105,10 @@ final class ScreenSessionModel {
     /// Trackpad mode's pointer ring (board 16): a layer above the picture,
     /// moved from the pointer callbacks, no per-sample observable state.
     @ObservationIgnored let ring = ScreenSessionModel.makeRing()
+    /// Whether the ring shows: a hidden Mac cursor or a recent move.
+    @ObservationIgnored private(set) var ringState = ScreenPointerRing()
+    @ObservationIgnored private var ringFade: Task<Void, Never>?
+    @ObservationIgnored private var ringFadeAt: Double?
     /// The session ended by itself or by the person (PR 10's reconnect).
     @ObservationIgnored var onEnded: ((DisconnectReason) -> Void)?
     /// The display this session now has, or last asked for and did not get:
@@ -120,6 +127,8 @@ final class ScreenSessionModel {
     @ObservationIgnored private let modes: ScreenInputModeRecord
     @ObservationIgnored private var drawn: DisplayID?
     @ObservationIgnored private var paneLogged = ""
+    /// The last `layout` call, so a Fit or Fill switch lays out again.
+    @ObservationIgnored private var lastLayout: (container: CGSize, insets: ScreenSizerDriver.PaneInsets, keyboard: Double, keyBar: Double)?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var suspended = false
     @ObservationIgnored private var started = false
@@ -142,6 +151,7 @@ final class ScreenSessionModel {
         self.modes = modes
         let mode = modes.mode(for: computerID)
         inputMode = mode
+        fit = modes.fit(for: computerID)
         info = session.info
         sink = MarkingSink(inner: session.input, marks: marks)
         let keys = ScreenKeySender(sink: sink)
@@ -186,7 +196,17 @@ final class ScreenSessionModel {
         inputMode = mode
         touch.setMode(mode)
         modes.set(mode, for: computerID)
+        if mode == .trackpad { ringState.moved(at: ProcessInfo.processInfo.systemUptime) }   // shows where the pointer is
         placeRing()
+    }
+
+    /// The badge menu's Fill screen, kept for this Mac: asks the Mac for the
+    /// new display as a rotation does.
+    func setFit(_ fit: ScreenFit) {
+        guard fit != self.fit else { return }
+        self.fit = fit
+        modes.set(fit, for: computerID)
+        if let last = lastLayout { layout(container: last.container, safeAreaInsets: last.insets, keyboardHeight: last.keyboard, keyBarHeight: last.keyBar) }
     }
 
     var soundAvailable: Bool { sound.available }
@@ -219,8 +239,10 @@ final class ScreenSessionModel {
             self?.placeRing()
         }
         touch.onPointerMoved = { [weak self] in
-            self?.renderer.setLocalPointer($0)
-            self?.placeRing()
+            guard let self else { return }
+            renderer.setLocalPointer($0)
+            if touch.lastMoveWasOurs, inputMode == .trackpad { ringState.moved(at: ProcessInfo.processInfo.systemUptime) }   // the Mac's own moves show its cursor
+            placeRing()
         }
         sizer?.onApplied = { [weak self] in self?.onDisplay?($0.request) }
         sizer?.onFailure = { [weak self] _, wanted in self?.displayNotApplied(wanted) }
@@ -241,6 +263,10 @@ final class ScreenSessionModel {
         tasks.append(Task { [weak self] in
             var moves: UInt64?
             for await state in cursor {
+                if let self, self.ringState.cursorHidden == state.isVisible {
+                    self.ringState.cursorHidden = !state.isVisible
+                    self.placeRing()
+                }
                 // Each move made at the Mac (Cursor.swift). The position alone is
                 // our own last move, so at a usual start nothing comes here and a
                 // Trackpad starts in the middle.
@@ -264,7 +290,9 @@ final class ScreenSessionModel {
     }
 
     /// The view's size and safe area; the keyboard only moves the picture.
-    func layout(container: CGSize, safeAreaInsets insets: ScreenSizerDriver.PaneInsets, keyboardHeight: Double, keyBarHeight: Double = 0) {
+    func layout(container: CGSize, safeAreaInsets safeArea: ScreenSizerDriver.PaneInsets, keyboardHeight: Double, keyBarHeight: Double = 0) {
+        lastLayout = (container, safeArea, keyboardHeight, keyBarHeight)
+        let insets = fit.insets(safeArea)   // Fill: the picture and the display use the whole screen
         touch.layout(viewSize: ViewSize(width: container.width, height: container.height),
                      safeAreaInsets: ViewInsets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing),
                      deviceScale: deviceScale)
@@ -309,6 +337,8 @@ final class ScreenSessionModel {
         sound.stop()
         clipboard?.stop()
         tasks.forEach { $0.cancel() }
+        ringFade?.cancel()
+        ringFadeAt = nil
         touch.cancel()
         sizer?.stop()
         renderer.stop()
@@ -399,13 +429,37 @@ final class ScreenSessionModel {
     }
 
     /// The ring on the pointer, in Trackpad only, once there is a pointer to mark.
+    /// `isHidden` is Trackpad's rail; the opacity is `ringState`, faded out (not with Reduce Motion).
     private func placeRing() {
+        let now = ProcessInfo.processInfo.systemUptime
+        let shown = ringState.shows(at: now)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         ring.isHidden = !(inputMode == .trackpad && touch.pointerPlaced && touch.context.target != nil)
         let spot = touch.context.viewport.viewPoint(for: touch.context.pointer)
         ring.position = CGPoint(x: spot.x, y: spot.y)
         CATransaction.commit()
+        CATransaction.begin()
+        CATransaction.setDisableActions(shown || UIAccessibility.isReduceMotionEnabled)
+        CATransaction.setAnimationDuration(0.3)
+        ring.opacity = shown ? 1 : 0
+        CATransaction.commit()
+        let hidesAt = ring.isHidden ? nil : ringState.hidesAt(after: now)
+        // A pending fade that is not later stays (the deadline only grows: the last move plus the
+        // linger): when it wakes it schedules the later one. So a
+        // drag does not make a new task for each pointer sample.
+        if let at = hidesAt, let pending = ringFadeAt, pending <= at { return }
+        if hidesAt == nil, ringFadeAt == nil { return }
+        ringFade?.cancel()
+        ringFadeAt = hidesAt
+        ringFade = hidesAt.map { at in
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(at - now))
+                guard !Task.isCancelled else { return }
+                self?.ringFadeAt = nil
+                self?.placeRing()
+            }
+        }
     }
 
     /// 32 pt, a 2 pt white line with a thin dark edge: it reads on any picture.
@@ -421,6 +475,7 @@ final class ScreenSessionModel {
         ring.shadowRadius = 1
         ring.shadowOffset = .zero
         ring.isHidden = true
+        ring.opacity = 0   // shown by `ringState` only
         return ring
     }
 

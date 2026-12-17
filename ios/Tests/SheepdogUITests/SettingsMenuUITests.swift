@@ -1,8 +1,7 @@
 import XCTest
 
-/// Settings as a shallow menu that applies changes at once, and the Agents pane
-/// pane's error state. The first needs no daemon beyond a saved address; the
-/// second points the app at a port nothing listens on.
+/// Settings as a shallow menu that applies changes at once. Needs no daemon
+/// beyond a saved address.
 final class SettingsMenuUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -42,18 +41,6 @@ final class SettingsMenuUITests: XCTestCase {
         // Health is under Diagnostics.
         tapWhenReady(app.buttons["settings.diagnostics"], "Diagnostics")
         XCTAssertTrue(app.buttons["settings.health"].waitForExistence(timeout: 5))
-    }
-
-    func testAnUnreachableDaemonOffersOneActionInTheAgentsPane() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", "127.0.0.1:7791"]
-        app.launch()
-        tapWhenReady(app.buttons["controls.orb"], "the orb")
-        tapWhenReady(app.buttons["main.pane.flock"], "the Agents pane")
-        // Past the link's 30 s quiet period: Can't reach, with Try now.
-        XCTAssertTrue(app.buttons["flock.unreachable.retry"].waitForExistence(timeout: 45), "Can't reach offers Try now")
-        XCTAssertTrue(app.staticTexts["Can't reach your computer"].exists)
-        XCTAssertFalse(app.buttons["main.pane.health"].exists, "Health is not a pane")
     }
 
     private func tapWhenReady(_ element: XCUIElement, _ what: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {

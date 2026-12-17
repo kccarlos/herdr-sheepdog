@@ -130,15 +130,19 @@ final class AgentAttentionLargestTextUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    // slow: one launch at the largest text, then a scroll per row; allow 4 min
+    // slow: one launch at the largest text, a scroll per row, then a pin (the pin alone took up to 291 s at the default size on a slow CI runner)
     func testSectionsAreInOrderAndAnOpenCardCanBePinned() throws {
-        executionTimeAllowance = 240
+        executionTimeAllowance = 420
         let app = launchAttentionDemo(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         assertListOrder(app, attentionListOrder)
 
         scrollToTop(app)
         tapWhenTappable(scrollToVisible(app, app.buttons["flock.agent.claude-migration.toggle"].firstMatch), "claude-migration's card")
         tapWhenTappable(revealAboveCapsule(app, scrollToVisible(app, app.buttons["flock.agent.claude-migration.pinButton"].firstMatch)), "Pin to top")
+        // The card moved up the list: find it again from the top.
+        scrollToTop(app)
+        let toggle = scrollToVisible(app, app.buttons["flock.agent.claude-migration.toggle"].firstMatch)
+        XCTAssertEqual(toggle.value as? String, "Pinned")
         XCTAssertTrue(app.descendants(matching: .any)["flock.agent.claude-migration.pinned"].firstMatch.waitForExistence(timeout: 10), "the pin glyph")
     }
 }

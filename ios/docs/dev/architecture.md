@@ -471,7 +471,8 @@ accessibility text sizes. The voice capsule stays in place.
 ## iPad and several windows
 
 The app runs on iPad (`TARGETED_DEVICE_FAMILY` 1,2 for every target; the
-iPhone stays portrait, the iPad turns every way) with several windows
+the iPad turns every way, the iPhone only for a screen session: see `ScreenRotation`)
+with several windows
 (`UIApplicationSupportsMultipleScenes`). Design: docs/dev/design/app-redesign.md
 section 6.
 
@@ -1340,9 +1341,11 @@ Noise alone (60 s of each kind at −31, −45 and −60 dBFS) opens the gate
 others. It is asserted separately, and Voice Isolation is the answer for
 that room.
 
-**Voice Isolation.** Settings ▸ Microphone shows
-`AVCaptureDevice.activeMicrophoneMode` and opens the system panel. A
-one-time tip suggests it after the first listening session.
+**Voice Isolation.** Settings ▸ Voice ▸ Microphone mode shows
+`AVCaptureDevice.activeMicrophoneMode` and opens the system panel, only
+while `SessionCore.microphoneRunning` (and, in the demo, `DemoVoice`
+listens): iOS shows the panel empty otherwise, so the row says what to do
+instead. A one-time tip suggests it after the first listening session.
 
 **No microphone signal.** `MicSignalWatchdog` watches for 3 s in which the
 app is unmuted and capturing but every sample is digital zero (or no
@@ -1493,7 +1496,7 @@ Low Data Mode), including a model added later:
   `/events` closed and refresh every 30 s.
 
 The demo always has Wi-Fi (`ManualNetworkPath`), and the debug launch
-argument `-sheepdogNoNetwork` has none (`LinkStatusUITests`).
+argument `-sheepdogNoNetwork` has none (`FactoryAgentsUITests`).
 
 **Foreground and background** (`LinkDemand.channels(on:)`):
 
@@ -1641,7 +1644,11 @@ re-renders every view that observes it. The rules that keep that cheap:
   `+` and `⋯` menus from `voiceValue` and `barValue`.
 - **Tests.** `RenderChurnUITests` and `IPadRenderChurnUITests` open each
   menu under `-sheepdogRenderChurn` (the model announces a change ten
-  times a second) and check it stays open and is not drawn again;
+  times a second) and check it stays open with its item unchanged; the
+  iPhone ones also check it is not drawn again (SwiftUI's own redraw of
+  an open menu varies by launch, most on iPad, so there
+  `StableMenuTests` checks the equality that lets it skip; #982 tracks
+  the iPhone case);
   `testTerminalFramesReRenderOnlyTheSurface` streams frames
   (`-sheepdogFrameChurn`) and counts announcements with
   `-sheepdogCountRenders` (`RenderProbe`).
@@ -1710,7 +1717,8 @@ or an installed one not running yet; `UpdateInfo.notice` (SheepdogKit,
 `UpdateNoticeTests`) picks the words from `available`, `how`,
 `restart_pending` and `auto_restart`. Settings refreshes `/api/state` when
 it opens. A daemon without the field shows nothing
-(`UpdateNoticeUITests`, against `StubDaemon`).
+(`UpdateNoticeTests.testAnOlderDaemonHasNoUpdateAndNoLine`); the line
+that is shown is `UpdateNoticeUITests`, against `StubDaemon`.
 
 Pairing is by code only (`PairingFlow.swift`): one sheet runs the camera
 primer, the scanner (an `AVCaptureSession` with a QR metadata output),
@@ -1812,7 +1820,10 @@ There is no daemon change: the app finds a Mac itself.
   background the reconnect is behind Face ID.
 - **Sizer.** `ScreenSizerDriver` turns the pane (the safe area; the keyboard
   never changes it) into the Mac's virtual display: one request after the pane
-  has been still for 0.35 s, applied with `setVirtualDisplays`.
+  has been still for 0.35 s, applied with `setVirtualDisplays`. Fill screen
+  (`ScreenFit`, kept as `screen.fill.<id>` by `ScreenInputModeRecord`)
+  passes zero insets instead, to the sizer, the viewport and the connect-time
+  request alike; a switch lays out again with the last pane.
 - **Input.** `ScreenTouchInput` feeds touches to the vendored
   `TouchInterpreter` (Touch, the default) or `TrackpadInterpreter` with
   `zoomAnchor: .pointer` (Trackpad); `setMode` cancels the old interpreter
@@ -1832,7 +1843,10 @@ There is no daemon change: the app finds a Mac itself.
   first touch, which is what a usual start does; a display resize
   scales the pointer into the new size, sending nothing. The pointer ring is a
   `CAShapeLayer` the model owns, above the Metal layer, moved from
-  `onPointerMoved` and `onViewportChanged` with actions off. The Mac key bar's
+  `onPointerMoved` and `onViewportChanged` with actions off. Its opacity is
+  `ScreenPointerRing`: shown while the Mac hides its cursor and for 1.5 s
+  after our own move (`ScreenTouchInput.lastMoveWasOurs`: not a Mac move or a resize),
+  then faded, or hidden at once with Reduce Motion. The Mac key bar's
   measured height is part of the keyboard obstruction, so `reveal` keeps the
   pointer above it. An iPad's mouse or trackpad goes, in both modes, to a
   vendored `PointerInterpreter` sharing the same `context`: `ScreenTouchView`

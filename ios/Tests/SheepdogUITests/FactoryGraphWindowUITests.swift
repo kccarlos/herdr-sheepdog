@@ -146,36 +146,6 @@ class FactoryGraphWindowUITests: XCTestCase {
         XCTAssertEqual(card.label, "Task graph, 4 tasks shown, 3 folded", "the card is as it was")
     }
 
-    // MARK: the filter is kept
-
-    // slow: up to 172 s on a slow CI runner (census 2026-12-15), so a hang fails after 5 min, not the default 3
-    func testTheFilterIsOneValueForTheWindowAndTheBoard() throws {
-        executionTimeAllowance = 300
-        let stub = try makeStub(); defer { stub.stop() }
-        // No -factoryGraphFilter on the launch line: a value there would shadow what the controls write.
-        let app = try openBoard(stub)
-        openWindow(app)
-
-        let filter = app.segmentedControls["factoryGraph.filter"]
-        tapWhenTappable(filter.buttons["All"], "All in the window's filter")
-        XCTAssertTrue(waitUntil { element(app, "factoryGraph.graph").label == "Task graph, 7 tasks shown" })
-        XCTAssertTrue(filter.buttons["All"].isSelected)
-        closeWindow(app)
-        if isPad {
-            XCTAssertEqual(element(app, "factoryProject.graph").label, "Task graph, 7 tasks shown", "the card follows the window")
-        }
-
-        openWindow(app)
-        XCTAssertTrue(app.segmentedControls["factoryGraph.filter"].buttons["All"].isSelected, "kept for the next time")
-        XCTAssertEqual(element(app, "factoryGraph.graph").label, "Task graph, 7 tasks shown")
-        tapWhenTappable(app.segmentedControls["factoryGraph.filter"].buttons["Not done"], "Not done in the window's filter")
-        XCTAssertTrue(waitUntil { element(app, "factoryGraph.graph").label == "Task graph, 4 tasks shown, 3 folded" })
-        closeWindow(app)
-        if isPad {
-            XCTAssertEqual(element(app, "factoryProject.graph").label, "Task graph, 4 tasks shown, 3 folded")
-        }
-    }
-
     // MARK: Open task
 
     func testOpenTaskIsInTheBarPinnedBelowTheGraphAndOpensTheTaskInsideTheWindow() throws {

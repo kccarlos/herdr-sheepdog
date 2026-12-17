@@ -133,6 +133,14 @@ public struct SessionCore: Equatable, Sendable {
         MuteSync.daemonMute(intent: mic.muted, suspended: suspension.backgroundSuspended)
     }
 
+    /// The audio engine should be capturing (muted or not: mute only drops
+    /// the samples). iOS fills Control Center's Mic Mode panel only while
+    /// the app's microphone runs; otherwise the panel opens empty.
+    public var microphoneRunning: Bool {
+        !mic.unavailable && !suspension.pausedByIOS && !suspension.engineStopped
+            && AudioLifecycle.engineShouldRun(socketOpen: connection.socket == .open, voice: voice.status, suspended: suspension.backgroundSuspended)
+    }
+
     public var stateInputs: SessionState.Inputs {
         SessionState.Inputs(
             socket: connection.socket,

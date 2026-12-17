@@ -159,6 +159,7 @@ func (a *App) wire() error {
 		InvestigateMax:        time.Duration(cfg.Brain.InvestigateMaxS) * time.Second,
 		InvestigateSessionTTL: time.Duration(cfg.Brain.InvestigateSessionTTLS) * time.Second,
 		Brain:                 a.brain,
+		BrainOffReason:        a.brainOff,
 		Notifier:              notifier,
 		Marker:                a.marker,
 		Mutes:                 a.mutes,

@@ -90,8 +90,8 @@ final class ScreenEntryTests: XCTestCase {
         XCTAssertTrue(ScreenIntroRecord(defaults: defaults).seen("a"), "kept across launches")
     }
 
-    /// Decision 3: the input mode is kept per computer on this device, and a
-    /// session with no computer id (the debug hook) never writes one.
+    /// Decision 3: the input mode and Fill are kept per computer on this device,
+    /// and a session with no computer id (the debug hook) never writes one.
     func testTheInputModeIsKeptPerComputerAndNeverWithoutOne() {
         let suite = "ScreenEntryTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -100,12 +100,22 @@ final class ScreenEntryTests: XCTestCase {
         XCTAssertEqual(record.mode(for: "a"), .touch, "a new Mac starts in Touch")
         record.set(.trackpad, for: "a")
         XCTAssertEqual(ScreenInputModeRecord(defaults: defaults).mode(for: "a"), .trackpad, "kept across launches")
+        XCTAssertEqual(record.fit(for: "a"), .fit, "a new Mac starts in Fit")
+        record.set(.fill, for: "a")
+        XCTAssertEqual(ScreenInputModeRecord(defaults: defaults).fit(for: "a"), .fill, "kept across launches")
+        record.set(.touch, for: "a")
+        record.set(.trackpad, for: "a")
+        XCTAssertEqual(record.fit(for: "a"), .fill, "a switch to Touch keeps Fill")
         XCTAssertEqual(record.mode(for: "b"), .touch, "another Mac is not changed")
+        XCTAssertEqual(record.fit(for: "b"), .fit)
         record.set(.trackpad, for: nil)
+        record.set(.fill, for: nil)
         XCTAssertEqual(record.mode(for: nil), .touch)
-        XCTAssertEqual(defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("screen.inputMode.") }, ["screen.inputMode.a"])
+        XCTAssertEqual(record.fit(for: nil), .fit)
+        XCTAssertEqual(defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("screen.") }.sorted(), ["screen.fill.a", "screen.inputMode.a"])
         record.forget("a")
         XCTAssertEqual(record.mode(for: "a"), .touch)
+        XCTAssertEqual(record.fit(for: "a"), .fit, "removing the computer forgets Fill too")
     }
 
     func testConnectNeedsBothFields() {

@@ -624,22 +624,28 @@ does not yet ask to share their screen.
 
 ### In a session
 
-The picture fills the screen. A toolbar over it has **Done**, a badge that names
-the input (**Touch** or **Trackpad**), a keyboard button and **More**. It hides
-after 4 seconds; tap the thin handle or swipe down to bring it back. With
-VoiceOver on, it stays.
+The Mac's screen takes over the phone's screen. A toolbar over it has **Done**,
+a badge that names the input (**Touch** or **Trackpad**), a keyboard button and
+**More**. It hides after 4 seconds; tap the thin handle or swipe down to bring
+it back. With VoiceOver on, it stays.
 
-Tap the badge to switch between **Touch** and **Trackpad**, or to show or hide
-the session details (High Performance, the codec, the size and the encryption;
-they also show for a few seconds when a session starts). Each Mac starts in
-Touch; the app remembers the mode you last used with each Mac, on this device
-only, and forgets it when you remove the computer. After a switch, a short note
+Tap the badge to switch between **Touch** and **Trackpad**, to turn **Fill
+screen** on or off, or to show or hide the session details (High Performance,
+the codec, the size and the encryption; they also show for a few seconds when a
+session starts). Each Mac starts in Touch with Fill screen off: the Mac's screen
+keeps clear of the camera and the home indicator, with black bands around it.
+With Fill screen on, the Mac's screen is resized to the whole screen, under the
+camera too; the toolbar stays where you can reach it. The app remembers both
+choices for each Mac, on this device only, and forgets them when you remove the
+computer. After a switch, a short note
 says what the gestures do (VoiceOver reads it instead).
 
 The Mac's screen is resized to the shape of your phone, so text is readable
-without zooming. Rotating the phone or changing the window size asks the Mac for
-a new size once, after the window has stopped moving. The keyboard never resizes
-the screen: the picture moves up so the text cursor stays visible.
+without zooming. On iPhone the session turns with the phone (portrait or either
+landscape, not upside down; the rest of the app stays portrait, and leaving the
+session returns to it). Rotating the phone or changing the window size asks the
+Mac for a new size once, after the window has stopped moving. The keyboard never
+resizes the screen: the picture moves up so the text cursor stays visible.
 
 | Gesture | Touch | Trackpad |
 |---|---|---|
@@ -655,11 +661,12 @@ the screen: the picture moves up so the text cursor stays visible.
 | Two-finger double tap | Back to fit (see below) | Back to fit |
 
 In Touch mode taps land where your finger is, as on a touch screen. In Trackpad
-mode the screen is a trackpad: a white ring marks the pointer, also while the
-Mac hides its cursor (when you type, for example), and with the keyboard up the
-pointer stays above the Mac keys. While zoomed in, a two-finger double tap goes
-back to fit, but the first tap has already right-clicked on the Mac; press Esc
-or click to close the menu.
+mode the screen is a trackpad: the Mac's own cursor marks the pointer, and a
+white ring shows around it while you move it and while the Mac hides its cursor
+(when you type, for example); it fades out 1.5 seconds after you stop. With the
+keyboard up the pointer stays above the Mac keys. While zoomed in, a two-finger
+double tap goes back to fit, but the first tap has already right-clicked on the
+Mac; press Esc or click to close the menu.
 
 On an iPad, a mouse or the trackpad of a Magic Keyboard works as on a Mac, in
 both modes: the Mac's pointer goes where you point, the buttons click and

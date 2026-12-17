@@ -330,8 +330,9 @@ final class FilesDemoUITests: XCTestCase {
         tapWhenTappable(app.buttons["browser.state.back"], "Back")
         XCTAssertTrue(any(app, "files.list").waitForExistence(timeout: 10))
 
-        // Back keeps the list where it was: pull it down slowly, only while
-        // docs is out of reach (a pull past the top would close the sheet).
+        // The list may still be scrolled down after Back: pull it down
+        // slowly, only while docs is out of reach (a pull past the top would
+        // close the sheet).
         let docs = app.buttons["files.row.docs"]
         for _ in 0 ..< 8 where !(docs.exists && docs.isTappable) { app.swipeDown(velocity: .slow) }
         tapWhenTappable(docs, "docs")
@@ -342,6 +343,7 @@ final class FilesDemoUITests: XCTestCase {
         tapWhenTappable(app.buttons["files.row.docs/reports/login-loop.md"], "login-loop.md")
         XCTAssertTrue(any(app, "viewer.markdown").waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["login-loop.md"].exists, "the name is the first thing on the page")
+        sleep(1)
         shot("largest-viewer")
     }
 

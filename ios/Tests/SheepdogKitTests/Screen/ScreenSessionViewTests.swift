@@ -442,6 +442,60 @@ final class ScreenSessionViewTests: XCTestCase {
         await model.stop()
     }
 
+    /// Fill sizes the Mac's display to the whole screen and draws the picture
+    /// edge to edge; Fit, the default, keeps both inside the safe area.
+    /// Read at the start for the Mac, and a switch asks for the new display.
+    func testFillAsksForTheWholeScreenAndFitForTheSafeArea() async throws {
+        let (defaults, clean) = try suiteDefaults()
+        defer { clean() }
+        ScreenInputModeRecord(defaults: defaults).set(.fill, for: "studio")
+        let recorder = Recorder()
+        let (session, fitted) = try connect(recorder)
+        let filled = try XCTUnwrap(ScreenSizerDriver.request(
+            container: portrait, safeAreaInsets: .init(), deviceScale: 3, limits: ScreenConnector.highPerformanceLimits))
+        XCTAssertNotEqual(filled.pointSize, fitted.pointSize)
+        let clock = Clock()
+        let model = ScreenSessionModel(session: session, connectedWith: fitted, deviceScale: 3, computerID: "studio", defaults: defaults) {
+            ScreenSizerDriver(configuration: $0, deviceScale: 3, now: { clock.time }, sleep: { clock.time += $0 })
+        }
+        XCTAssertEqual(model.fit, .fill)
+        model.layout(container: portrait, safeAreaInsets: portraitInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        XCTAssertEqual(recorder.calls, [[filled]], "Fill: the display has the whole screen's shape")
+        XCTAssertEqual(model.viewport.safeAreaInsets, .zero, "Fill: the picture is drawn under the notch too")
+        model.setFit(.fit)
+        await model.sizer?.settle()
+        XCTAssertEqual(recorder.calls, [[filled], [fitted]], "a switch asks the Mac once, as a rotation does")
+        XCTAssertEqual(model.viewport.safeAreaInsets.top, portraitInsets.top)
+        XCTAssertEqual(ScreenInputModeRecord(defaults: defaults).fit(for: "studio"), .fit, "kept for this Mac")
+        // Turned (iPhone 13): Fill takes the whole 844x390, under the island and the
+        // home indicator too (1298x600 at 2x; keeping the side insets would give 1154x600).
+        // Fit's landscape (750x369, 1220x600) is testRotationAsksForTheLandscapeRetinaDisplayOnce.
+        model.setFit(.fill)
+        model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        XCTAssertEqual(recorder.calls.last?.map(\.pointSize), [PixelSize(width: 1298, height: 600)], "Fill: edge to edge when turned too")
+        XCTAssertEqual(model.viewport.safeAreaInsets, .zero)
+        await model.stop()
+    }
+
+    /// iPhone: only a page showing a session turns, never upside down, and
+    /// leaving it returns to portrait; the iPad turns every way (the delegate's
+    /// answer replaces its Info.plist list too).
+    func testOnlyAScreenSessionTurnsTheIPhone() {
+        let (page, next) = (UUID(), UUID())
+        defer { ScreenRotation.set(page, showing: false); ScreenRotation.set(next, showing: false) }
+        XCTAssertEqual(ScreenRotation.orientations(phone: true), .portrait)
+        ScreenRotation.set(page, showing: true)
+        XCTAssertEqual(ScreenRotation.orientations(phone: true), .allButUpsideDown)
+        ScreenRotation.set(next, showing: true)
+        ScreenRotation.set(page, showing: false)
+        XCTAssertEqual(ScreenRotation.orientations(phone: true), .allButUpsideDown, "a page that goes after the next one came keeps the turn")
+        ScreenRotation.set(next, showing: false)
+        XCTAssertEqual(ScreenRotation.orientations(phone: true), .portrait, "leaving the session returns to portrait")
+        XCTAssertEqual(ScreenRotation.orientations(phone: false), .all)
+    }
+
     /// A rotation the Mac does not apply ends this session as a recoverable
     /// drop, so PR 10 reconnects once, quietly, at the display wanted.
     func testADisplayChangeTheMacDoesNotApplyHandsOverToTheQuietReconnect() async throws {
@@ -801,6 +855,14 @@ final class ScreenSessionViewTests: XCTestCase {
         let kept2 = await Task { await ScreenConnectView.keep(session) }.value
         XCTAssertTrue(kept2)
         XCTAssertEqual(session.calls, ["disconnect"])
+    }
+
+    /// A turned iPhone's keyboard guide lags at the old safe area (34 over 20):
+    /// that is no keyboard, so no key bar and no obstruction.
+    func testOnlyAKeyboardTypingToTheMacCounts() {
+        XCTAssertEqual(ScreenDisplayView.keyboardHeight(covered: 34, safeBottom: 20, typing: false), 0)
+        XCTAssertEqual(ScreenDisplayView.keyboardHeight(covered: 180, safeBottom: 20, typing: true), 180)
+        XCTAssertEqual(ScreenDisplayView.keyboardHeight(covered: 20, safeBottom: 20, typing: true), 0, "the safe area alone")
     }
 
     /// Privacy 4: keys to the Mac learn nothing, and while the Mac's lock

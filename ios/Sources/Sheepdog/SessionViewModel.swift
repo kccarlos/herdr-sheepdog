@@ -1945,7 +1945,10 @@ final class SessionViewModel: ObservableObject {
             retry()
         case .microphoneModes:
             notices.banner = nil
-            voice.showMicrophoneModes()
+            if !voice.showMicrophoneModes() {
+                show(Banner(tone: .info, message: voice.wantsConnection ? "The microphone is not running." : "Start the voice first.",
+                            hint: "iOS offers Mic Mode only while the microphone runs. Then use Control Center ▸ Mic Mode or Settings ▸ Voice ▸ Microphone mode.", retryTitle: nil))
+            }
         }
     }
 
@@ -2093,6 +2096,7 @@ final class SessionViewModel: ObservableObject {
         voice.onHeard = { [weak self] text in self?.askDemo(text) }
         voice.onListenerFailed = { [weak self] message in self?.send(.audioStartFailed(message)) }
         demoVoice = voice
+        self.voice.demoCapturing = { [weak voice] in voice?.listening ?? false }
         demo.onLines = { [weak self] lines in
             guard let self, self.voice.core.connection.wantsConnection else { return }
             for line in lines { voice.say(line.text) }
@@ -2115,6 +2119,8 @@ final class SessionViewModel: ObservableObject {
         Task {
             guard let granted = await speaker.listenOnFirstUse() else { return }
             if !granted, !voice.core.mic.muted { send(.muteTapped) }
+            // Listening started outside the core: publish it (Settings' Mic Mode row).
+            if granted { send(.audioStarted(gateClosed: true)) }
         }
     }
 
@@ -2588,7 +2594,7 @@ extension SessionViewModel: VoiceEngineHost {
         show(Banner(
             tone: .info,
             message: "Noisy room? Turn on Voice Isolation.",
-            hint: "iOS filters out the room before \(voiceName) hears it. It is in Control Center ▸ Mic Mode, or Settings ▸ Microphone mode.",
+            hint: "iOS filters out the room before \(voiceName) hears it. It is in Control Center ▸ Mic Mode, or Settings ▸ Voice ▸ Microphone mode.",
             retryTitle: "Microphone mode",
             action: .microphoneModes
         ))
