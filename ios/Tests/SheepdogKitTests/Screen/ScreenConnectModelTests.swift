@@ -182,6 +182,28 @@ final class ScreenConnectModelTests: XCTestCase {
         XCTAssertEqual(script.opens, 2, "only one reconnect per session")
     }
 
+    /// The iPhone turns only with the picture on screen: the sign-in page a
+    /// quiet reconnect asks for stays portrait, though the last picture is kept.
+    func testOnlyThePictureLetsTheIPhoneTurn() async {
+        let script = Script()
+        script.results = [.success(FakeSession()), .success(FakeSession())]
+        let model = model(script)
+        XCTAssertFalse(model.showsPicture, "connecting")
+        await until("connected") { model.state == .connected(screenLocked: false) }
+        XCTAssertTrue(model.showsPicture)
+        var whileReconnecting: Bool?
+        script.during = { prompts in
+            whileReconnecting = model.showsPicture
+            _ = await prompts.resolve(.credentials(CredentialRequest(context: .remoteDesktop(host: "192.0.2.20"), attempt: 2)))
+        }
+        model.dropped(.connectionLost(detail: "x"))
+        await until("asked again") { model.state == .signingIn(rejected: true) }
+        XCTAssertEqual(whileReconnecting, true, "the last picture turns while it reconnects")
+        XCTAssertNotNil(model.session, "the last picture is kept behind the page")
+        XCTAssertFalse(model.showsPicture, "the sign-in page stays portrait")
+        model.press(.done)
+    }
+
     /// An iPad turned while the Mac kept its old display: the quiet reconnect
     /// asks for the display the session wanted, not the one it opened with.
     func testAReconnectAsksForTheDisplayTheSessionLastWanted() async {

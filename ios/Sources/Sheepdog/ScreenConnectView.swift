@@ -76,8 +76,7 @@ struct ScreenConnectView: View {
         .screenPrivacyCover(name: open.name)
         .onChange(of: scenePhase) { if scenePhase != .inactive { model?.scene(active: scenePhase == .active) } }
         .onChange(of: model?.state) { if case .idle = model?.state { onClose() } }
-        // The picture may turn with the phone; sign-in and the other pages stay portrait.
-        .onChange(of: model?.session != nil || model?.state == .reconnecting, initial: true) { ScreenRotation.set(open.id, showing: $1) }
+        .onChange(of: model?.showsPicture == true, initial: true) { ScreenRotation.set(open.id, showing: $1) }
         // Also when the page goes without Done (a pairing link, a second offer,
         // the iPad window closing): no session may start that nothing shows.
         .onDisappear { model?.press(.done); ScreenRotation.set(open.id, showing: false) }
