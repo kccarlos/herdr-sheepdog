@@ -338,6 +338,7 @@ final class ScreenSessionModel {
         clipboard?.stop()
         tasks.forEach { $0.cancel() }
         ringFade?.cancel()
+        ringFadeAt = nil
         touch.cancel()
         sizer?.stop()
         renderer.stop()
@@ -444,7 +445,8 @@ final class ScreenSessionModel {
         ring.opacity = shown ? 1 : 0
         CATransaction.commit()
         let hidesAt = ring.isHidden ? nil : ringState.hidesAt(after: now)
-        // A pending fade that is not later stays: when it wakes it schedules the later one. So a
+        // A pending fade that is not later stays (the deadline only grows: the last move plus the
+        // linger): when it wakes it schedules the later one. So a
         // drag does not make a new task for each pointer sample.
         if let at = hidesAt, let pending = ringFadeAt, pending <= at { return }
         if hidesAt == nil, ringFadeAt == nil { return }
