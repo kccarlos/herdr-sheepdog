@@ -107,7 +107,7 @@ brew install --cask kccarlos/tap/sheepdog-app                                   
 Paste this to Claude Code, Codex or another agent running on the computer:
 
 ```text
-Set up Sheepdog on this computer for me: https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/v0.1.38/docs/agent-setup.md
+Set up Sheepdog on this computer for me: https://kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md
 ```
 
 It looks at what is installed, asks you a few questions and does the rest. It never sees your API keys: you type each one in your own terminal with `sheepdog keys set`, where it is checked and not shown. [What the agent follows →](docs/agent-setup.md)

@@ -87,6 +87,20 @@ class DocsTest(unittest.TestCase):
         self.assertIn("%sdocs/quick-start.md" % build.BASE_URL, build.read(os.path.join(out, "llms.txt")))
         self.assertIn("%sdocs/quick-start/" % build.BASE_URL, build.read(os.path.join(out, "sitemap.xml")))
 
+    def test_the_guide_names_its_release_under_the_title(self):
+        # The README prompt points at the website's copy, so the copy has to say which release
+        # it belongs to; the source and every other twin stay as they are.
+        out = tempfile.mkdtemp()
+        with AT_FLOOR:
+            build.build(out, "v0.1.36", False)
+        src = build.git_show("v0.1.36", "docs/agent-setup.md").decode()
+        title, _, rest = src.partition("\n")
+        twin = build.read(os.path.join(out, "docs", "agent-setup.md"))
+        self.assertEqual(twin, "%s\n\nThis copy is for sheepdog **v0.1.36**, the newest release when this website was built.\n%s" % (title, rest))
+        self.assertIn("This copy is for sheepdog <strong>v0.1.36</strong>", build.read(os.path.join(out, "docs", "agent-setup", "index.html")))
+        with self.assertRaisesRegex(build.BuildError, "does not start with a # title"):
+            build.stamp_guide("no title\n", "v0.1.36")
+
     def test_docs_ref_is_for_previews_only(self):
         with self.assertRaisesRegex(build.BuildError, "--docs-ref is for previews"):
             build.build(tempfile.mkdtemp(), "v0.1.37", False, docs_ref="HEAD")

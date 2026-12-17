@@ -17,11 +17,12 @@ one Xcode Cloud/Xcode use for the iOS app.
 
 ## The release flow
 
-After a `v*` tag is published, bump the tag in the README's "Or let your
-coding agent set it up" prompt (`raw.githubusercontent.com/…/<tag>/docs/agent-setup.md`)
-to that tag in a docs PR: the prompt names a release, never `main`, and
-`go test ./internal/docscheck` rejects a branch name there. The tag must
-exist before the README can point at it.
+The README's "Or let your coding agent set it up" prompt needs no edit after
+a release. It points at the website's copy of the guide
+(`kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md`), which the site
+deploy after each `v*` tag rebuilds from that tag and stamps with it, so the
+agent installs the release the page belongs to. `go test ./internal/docscheck`
+keeps the prompt on that address.
 
 Signing runs in GitHub Actions, in `.github/workflows/release.yml`, since
 the repository went public (macOS runner minutes are free on public

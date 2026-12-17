@@ -109,6 +109,19 @@ def guide_url(tag):
     return RAW % tag + "docs/agent-setup.md"
 
 
+STAMP = "This copy is for sheepdog **%s**, the newest release when this website was built."
+
+
+def stamp_guide(source, tag):
+    """The website's copy of the agent guide names its release under the title. The README
+    prompt points at this copy, so it needs no edit after a release, and the agent still
+    installs the release the page belongs to (the guide's "Which version")."""
+    title, sep, rest = source.partition("\n")
+    if not title.startswith("# ") or not sep:
+        raise BuildError("docs/agent-setup.md does not start with a # title")
+    return "%s\n\n%s\n%s" % (title, STAMP % tag, rest)
+
+
 def json_ld(tag, description):
     return '<script type="application/ld+json">%s</script>' % json.dumps({
         "@context": "https://schema.org", "@type": "SoftwareApplication", "name": "sheepdog",
@@ -187,6 +200,8 @@ def build_docs(out, tag, context, preview, ref):
     each, the images they use, and /llms.txt. Returns the page paths for the sitemap."""
     names, images, paths = docs_list(ref), set(), []
     sources = {n: git_show(ref, "docs/%s.md" % n).decode() for n in names}
+    if "agent-setup" in sources:
+        sources["agent-setup"] = stamp_guide(sources["agent-setup"], tag)
     titles = {n: html.escape(re.search(r"^# (.+)$", s, re.M).group(1).strip("*`")) for n, s in sources.items()}
     ctx = dict(context, doc_names=names, doc_titles=titles)
     for n in names:
