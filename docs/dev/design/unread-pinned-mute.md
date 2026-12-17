@@ -496,11 +496,12 @@ QA:
   settle; `NotificationGate`.
 - UI test `AgentAttentionUITests` (demo, `-sheepdogDemoSilent
   -sheepdogNoAnimations`, `PaneSwitch` helpers):
-  - section headers in order;
   - the unread agent's VoiceOver value is "Unread", and it reads otherwise
     after opening its window and coming back;
-  - Pin from the context menu moves the agent to the top of its section;
-  - muting a space shows `bell.slash` on its agents.
+  - muting a space shows `bell.slash` on its agents;
+  - section headers in order and Pin from an open card are in
+    `AgentAttentionLargestTextUITests` (largest text); the pinned agent
+    moving to the top of its section is `AttentionOverlayTests`'.
 - Run on the iPhone 18 Pro and iPad Air 11 (M4) simulators, then shut both
   down.
 - Screenshots in light and dark mode and at an accessibility text size,
