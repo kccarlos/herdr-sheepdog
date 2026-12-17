@@ -118,6 +118,24 @@ final class FilesDemoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["files.row.docs"].waitForExistence(timeout: 10))
     }
 
+    func testRecentlyChangedGroupsByDay() throws {
+        let app = openBrowser()
+        tapWhenTappable(app.buttons["files.sort"], "the sort menu")
+        tapWhenTappable(app.buttons["Recently changed"], "Recently changed")
+        XCTAssertTrue(app.staticTexts["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Last 7 days"].exists || app.staticTexts["Older"].exists)
+        sleep(1)
+        shot("files-recent")
+
+        // A day-old file reads in days here as everywhere ("yesterday", or
+        // "2 days ago" just after midnight), never as a time of day.
+        open(app, row: "docs")
+        let api = app.buttons["files.row.docs/api.md"]
+        XCTAssertTrue(api.waitForExistence(timeout: 10))
+        XCTAssertTrue(api.label.contains("yesterday") || api.label.contains("days ago"), api.label)
+        XCTAssertFalse(api.label.contains("AM") || api.label.contains("PM"), api.label)
+    }
+
     // MARK: Kinds and refusals
 
     func testAnImageOpensAndZooms() throws {
