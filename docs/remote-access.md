@@ -9,7 +9,9 @@ and for paired devices only.
 
 ## Pair a phone or a browser
 
-Show a pairing code on the computer, on the setup page or with:
+Turn on phone access first: it is off by default, so nothing but the computer
+itself can reach Sheepdog ([phone.md](phone.md#pair), step 1). Then show a
+pairing code on the computer, on the setup page or with:
 
 ```sh
 sheepdog pair
