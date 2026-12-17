@@ -6,7 +6,7 @@ import unittest
 
 import testgate as tg
 
-SWIFT = """final class AlphaTests: XCTestCase {
+SWIFT = """@MainActor final class AlphaTests: XCTestCase {
     private final class Fake {
         func testLooksLikeATest() {}
     }
@@ -41,11 +41,11 @@ func TestB(t *testing.T) {
 }
 """.splitlines()
 
-FILES = {"ios/Tests/SheepdogKitTests/AlphaTests.swift": SWIFT, "internal/a/a_test.go": GO}
+FILES = {"ios/Tests/SheepdogKitTests/AlphaTests.swift": SWIFT, "internal/a/a_test.go": GO, "root_test.go": GO}
 
 
 def diff(path, *hunks):
-    return "+++ b/%s\n" % path + "\n".join("@@ -1,1 +%s @@" % h for h in hunks)
+    return "--- a/%s\n+++ b/%s\n" % (path, path) + "\n".join("@@ -1,1 +%s @@\n+++ an added line" % h for h in hunks)
 
 
 class TouchedTests(unittest.TestCase):
@@ -58,10 +58,11 @@ class TouchedTests(unittest.TestCase):
             diff("internal/a/a_test.go", "8", "12,0"),
             diff("internal/a/testdata/x_test.go", "1"),
             diff("internal/a/a.go", "1"),
+            diff("root_test.go", "3"),
         ])
         changes = tg.parse_diff(text)
-        self.assertEqual(sorted(changes), ["internal/a/a_test.go", "ios/Tests/SheepdogKitTests/AlphaTests.swift"])
-        self.assertEqual(tg.touched(changes, FILES.get), ["internal/a.TestB", "SheepdogKitTests/AlphaTests/testOne"])
+        self.assertEqual(sorted(changes), ["internal/a/a_test.go", "ios/Tests/SheepdogKitTests/AlphaTests.swift", "root_test.go"])
+        self.assertEqual(tg.touched(changes, FILES.get), ["internal/a.TestB", "SheepdogKitTests/AlphaTests/testOne", "..TestA"])
 
 
 class WaitTests(unittest.TestCase):
@@ -70,7 +71,7 @@ class WaitTests(unittest.TestCase):
     # an added marker not listed.
     def test_added_sleeps(self):
         changes = tg.parse_diff("\n".join([
-            diff("ios/Tests/SheepdogKitTests/AlphaTests.swift", "9,6"),
+            diff("ios/Tests/SheepdogKitTests/AlphaTests.swift", "9,7"),
             diff("internal/a/a_test.go", "8"),
         ]))
         hits, marks = tg.wait_hits(changes, FILES.get)
@@ -99,6 +100,8 @@ class BudgetTests(unittest.TestCase):
                  '{"Action":"pass","Package":"m/a","Test":"TestA/sub","Elapsed":9}',
                  'not json', '{"Action":"pass","Package":"m/a","Elapsed":3}']
         self.assertEqual(tg.go_runs(lines), {("m/a", "TestA"): [0.5, 2]})
+        # The names match go_slow's and touched's (dir.TestName, "." for the root package).
+        self.assertEqual(sorted(tg.go_names({("m/a", "TestA"): [1], ("m", "TestR"): [1]}, "m")), ["..TestR", "a.TestA"])
 
 
 class IosGateTests(unittest.TestCase):

@@ -34,9 +34,10 @@ def is_test_file(p):
 
 def parse_diff(text):
     """path -> (added line numbers, lines after which lines were deleted), for test files."""
-    out, path = {}, None
+    out, path, prev = {}, None, ""
     for line in text.splitlines():
-        if line.startswith("+++ "):
+        header, prev = prev.startswith("--- "), line
+        if header and line.startswith("+++ "):
             p = line[4:].removeprefix("b/")
             path = p if p != "/dev/null" and is_test_file(p) else None
             if path:
@@ -59,9 +60,9 @@ def funcs(path, lines):
     for i, line in enumerate(lines):
         if path.endswith(".go"):
             m, indent = GO_FUNC.match(line), ""
-            name = m and os.path.dirname(path) + "." + m.group(1)
+            name = m and (os.path.dirname(path) or ".") + "." + m.group(1)
         else:
-            c = re.match(r"^(\s*)(?:(?:final|public|private|fileprivate|internal|open)\s+)*(?:class|extension)\s+(\w+)", line)
+            c = re.match(r"^(\s*)(?:(?:@\w+|final|public|private|fileprivate|internal|open)\s+)*(?:class|extension)\s+(\w+)", line)
             if c:  # the enclosing class is the nearest one indented less
                 classes = [k for k in classes if len(k[0]) < len(c.group(1))] + [c.groups()]
             m = SWIFT_FUNC.match(line)
@@ -157,30 +158,47 @@ def go_runs(lines):
     return tests
 
 
+def go_test(names, count):
+    """Runs the named tests count times with -race: (exit status, dir.TestName -> run times)."""
+    dirs = sorted({"./" + n.rsplit(".", 1)[0] for n in names})
+    run = "^(%s)$" % "|".join(sorted({n.rsplit(".", 1)[1] for n in names}))
+    p = subprocess.run(["go", "test", "-race", "-json", "-timeout=15m", "-count=%d" % count, "-run", run] + dirs,
+                       capture_output=True, text=True)
+    module = subprocess.run(["go", "list", "-m"], capture_output=True, text=True).stdout.strip()
+    if p.returncode:
+        tr.go_tests(p.stdout.splitlines(), module)
+    return p.returncode, go_names(go_runs(p.stdout.splitlines()), module)
+
+
+def go_names(runs, module):
+    return {(pkg.removeprefix(module).lstrip("/") or ".") + "." + t: r for (pkg, t), r in runs.items()}
+
+
 def cmd_go(base, count):
+    """One run of each changed test for its time, then count-1 more of those under
+    the budget and 2 more of the slower ones (their runs could reach the timeout)."""
     names = touched({p: c for p, c in git_changes(base).items() if p.endswith(".go")}, read_head)
     if not names:
         print("No Go test changed.")
         return 0
-    dirs = sorted({"./" + n.rsplit(".", 1)[0] for n in names})
-    run = "^(%s)$" % "|".join(sorted({n.rsplit(".", 1)[1] for n in names}))
-    print("Running %d changed Go tests %d times: %s" % (len(names), count, " ".join(names)), flush=True)
-    p = subprocess.run(["go", "test", "-race", "-json", "-count=%d" % count, "-run", run] + dirs,
-                       capture_output=True, text=True)
-    module = subprocess.run(["go", "list", "-m"], capture_output=True, text=True).stdout.strip()
-    got = {pkg.removeprefix(module).lstrip("/") + "." + t: {"kind": "go", "runs": r}
-           for (pkg, t), r in go_runs(p.stdout.splitlines()).items()}
-    tests = {n: got[n] for n in names if n in got}
+    print("Running %d changed Go tests: %s" % (len(names), " ".join(names)), flush=True)
+    status, runs = go_test(names, 1)
+    fast = [n for n in names if max(runs.get(n, [0])) <= tr.BUDGET["go"]]
+    for group, more in ((fast, count - 1), ([n for n in names if n not in fast], 2)):
+        if group and not status:
+            status, again = go_test(group, more)
+            for n, r in again.items():
+                runs.setdefault(n, []).extend(r)
+    tests = {n: {"kind": "go", "runs": runs[n]} for n in names if n in runs}
     over = over_budget(tests, tr.go_slow("."))
-    if p.returncode:
-        tr.go_tests(p.stdout.splitlines(), module)
-        print("::error title=Changed Go tests::a changed test failed in one of %d runs" % count)
+    if status:
+        print("::error title=Changed Go tests::a changed test failed in one of its runs")
     for n in over:
         print("::error title=Test over budget::%s: median %.1f s over %d runs, budget 1 s; make it faster or "
               "mark it // slow: <reason>" % (n, statistics.median(tests[n]["runs"]), len(tests[n]["runs"])))
-    summary(["### Changed Go tests, %d runs each" % count, ""] +
-            ["- %s: median %.2f s" % (n, statistics.median(r["runs"])) for n, r in sorted(tests.items())])
-    return 1 if p.returncode or over else 0
+    summary(["### Changed Go tests (%d runs, 3 when over 1 s)" % count, ""] +
+            ["- %s: median %.2f s over %d runs" % (n, statistics.median(r["runs"]), len(r["runs"])) for n, r in sorted(tests.items())])
+    return 1 if status or over else 0
 
 
 def ios_gate(times, tests_dir, jobs, touched_ids):
