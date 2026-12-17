@@ -32,6 +32,7 @@ tier full "app source" ios/Sources/Sheepdog/App.swift
 tier full "the shard list" ios/scripts/ci-shards.txt
 tier full "ios.yml" .github/workflows/ios.yml
 tier full "the test report script" scripts/testreport.py
+tier full "the test gate script" scripts/testgate.py
 tier full "app and API" internal/web/server.go ios/project.yml
 
 # plan <want> <name> <event> [VAR=value...]: in a fixture repo whose commits

@@ -19,7 +19,7 @@ default_tests="$here/../Tests/SheepdogUITests"
 
 # The changed paths (one per line on stdin) decide what runs on a Mac:
 #   full   the app itself, its CI (this script's inputs and the test report
-#          script included) or ios.yml
+#          and test gate scripts included) or ios.yml
 #   smoke  the daemon's API the app talks to, and its wire goldens
 #   none   anything else, including all Markdown
 tier() {
@@ -27,7 +27,7 @@ tier() {
   while IFS= read -r path; do
     case "$path" in
       ''|*.md|ios/docs/*) continue ;;
-      ios/*|.github/workflows/ios.yml|scripts/testreport.py) echo full; return ;;
+      ios/*|.github/workflows/ios.yml|scripts/testreport.py|scripts/testgate.py) echo full; return ;;
       cmd/*|internal/web/*|internal/voice/wsproto/*|internal/termproto/*|testdata/protocol/*|go.mod|go.sum)
         result=smoke ;;
     esac

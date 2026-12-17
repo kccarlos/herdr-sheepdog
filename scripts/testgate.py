@@ -7,6 +7,9 @@
   testgate.py go <base> [count]       runs the changed Go tests count times (10)
                                       with -race; fails on a failure or a median
                                       over 1 s
+  testgate.py pick <xcodebuild log>...  (env TOUCHED, IPHONE_TESTS, IPAD_TESTS)
+                                      the -only-testing arguments of the changed tests
+                                      to run again in this job, within its time budget
   testgate.py ios <artifacts> <ios/Tests>   (env MATRIX, TOUCHED: the plan job's)
                                       fails on an iOS retry pass, a pass only in a
                                       later attempt, and a changed test over budget
@@ -233,9 +236,46 @@ def ios_gate(times, tests_dir, jobs, touched_ids):
     for n in over_budget(changed, slow):
         errors.append("%s: median %.1f s over %d runs, budget %d s; make it faster or mark it // slow: <reason>"
                       % (n, statistics.median(last[n]["runs"]), len(last[n]["runs"]), tr.BUDGET[last[n]["kind"]]))
-    notes += ["%s changed but was not run again here (cap, tier or its own step)" % n
+    notes += ["%s changed but was not run again (time budget, tier or its own step)" % n
               for n in touched_ids if len(last.get(n, {}).get("runs", [])) < 2]
     return errors, notes
+
+
+LOG_CASE = re.compile(r"^Test Case '-\[(\w+)\.(\w+) (\w+)\]' (?:passed|failed) \((\d+\.\d+) seconds\)")
+
+
+def pick(ids, job_tests, seconds, runs=4, budget=720):
+    """The changed tests (ids) this job runs (job_tests: its -only-testing list)
+    whose runs more fit in the budget, by first-run time (seconds), in order;
+    and notes for the ones left out."""
+    chosen, notes, total = [], [], 0.0
+    for n in ids:
+        b, c, _ = n.split("/")
+        if not {"-only-testing:" + x for x in (b, b + "/" + c, n)} & set(job_tests):
+            continue
+        cost = runs * seconds.get(n, budget)
+        if n not in seconds or total + cost > budget:
+            notes.append("%s is not run again here: %s" % (n, "it did not run" if n not in seconds else
+                         "its %d runs would pass the job's %d-minute budget" % (runs, budget // 60)))
+            continue
+        chosen.append(n)
+        total += cost
+    return chosen, notes
+
+
+def cmd_pick(logs):
+    seconds = {}
+    for p in logs:
+        for line in tr.read_lines(p) if os.path.exists(p) else []:
+            m = LOG_CASE.match(line)
+            if m:
+                seconds["%s/%s/%s" % m.groups()[:3]] = float(m.group(4))
+    jobs = (os.environ.get("IPHONE_TESTS", "") + " " + os.environ.get("IPAD_TESTS", "")).split()
+    chosen, notes = pick(os.environ.get("TOUCHED", "").split(), jobs, seconds)
+    for n in notes:
+        print("::notice title=Test gate::" + n, file=sys.stderr)
+    print(" ".join("-only-testing:" + n for n in chosen))
+    return 0
 
 
 def cmd_ios(times, tests_dir):
@@ -255,6 +295,8 @@ def main(argv):
         print("\n".join(touched(git_changes(args[0]), read_head)))
     elif cmd == "waits" and args:
         sys.exit(cmd_waits(args[0]))
+    elif cmd == "pick":
+        sys.exit(cmd_pick(args))
     elif cmd == "ios" and len(args) == 2:
         sys.exit(cmd_ios(*args))
     elif cmd == "go" and args:

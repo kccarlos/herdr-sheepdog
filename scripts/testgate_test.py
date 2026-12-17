@@ -141,5 +141,19 @@ class IosGateTests(unittest.TestCase):
         self.assertEqual([n.split(" ")[0] for n in notes], ["U/A/testOnce"])
 
 
+class PickTests(unittest.TestCase):
+    # Catches a test of another job run here (its class or bundle not in this
+    # job's list), the time budget ignored, a test that did not run picked, and
+    # the log's time format misread.
+    def test_pick(self):
+        line = "Test Case '-[SheepdogUITests.B testSlow]' passed (200.500 seconds)."
+        self.assertEqual(tg.LOG_CASE.match(line).groups(), ("SheepdogUITests", "B", "testSlow", "200.500"))
+        ids = ["U/A/testOne", "U/B/testSlow", "U/B/testFast", "U/C/testOther", "K/X/testUnit", "U/B/testSkipped"]
+        seconds = {"U/A/testOne": 50, "U/B/testSlow": 200.5, "U/B/testFast": 40, "U/C/testOther": 1, "K/X/testUnit": 0.1}
+        chosen, notes = tg.pick(ids, ["-only-testing:K", "-only-testing:U/A/testOne", "-only-testing:U/B"], seconds)
+        self.assertEqual(chosen, ["U/A/testOne", "U/B/testFast", "K/X/testUnit"])
+        self.assertEqual([n.split(" ")[0] for n in notes], ["U/B/testSlow", "U/B/testSkipped"])
+
+
 if __name__ == "__main__":
     unittest.main()

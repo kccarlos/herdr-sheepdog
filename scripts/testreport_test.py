@@ -41,10 +41,11 @@ class XcresultTests(unittest.TestCase):
     # Catches the changed tests' repeat bundle overwriting the test's first
     # runs (the gate would see one run and skip the budget) or its retry.
     def test_two_bundles_keep_all_runs(self):
-        tests = load_xcresult()
-        tr.merge(tests, load_xcresult())
-        probe = tests["SheepdogKitTests/ScreenSharingProbeTests/testAShortBannerThenCloseIsNotFound"]
-        self.assertEqual((len(probe["runs"]), probe["retried"]), (4, True))
+        name = "SheepdogKitTests/ScreenSharingProbeTests/testAShortBannerThenCloseIsNotFound"
+        tests, again = load_xcresult(), load_xcresult()
+        again[name]["retried"] = False
+        tr.merge(tests, again)
+        self.assertEqual((len(tests[name]["runs"]), tests[name]["retried"]), (4, True))
 
 
 class GoTests(unittest.TestCase):

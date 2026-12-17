@@ -125,7 +125,7 @@ Keep Go-only PRs separate so they do not queue behind that integration run.
 
 | Change | Mac jobs |
 |---|---|
-| A PR that changes `ios/` (Markdown and `ios/docs/` aside), `ios.yml` or `scripts/testreport.py`; a manual run | smoke and seven shards, the full suite |
+| A PR that changes `ios/` (Markdown and `ios/docs/` aside), `ios.yml`, `scripts/testreport.py` or `scripts/testgate.py`; a manual run | smoke and seven shards, the full suite |
 | The same PR while it is a draft, unless it has the `ios-full` label | smoke |
 | A PR that changes only the daemon's API: `cmd/`, `internal/web/`, `internal/voice/wsproto/`, `internal/termproto/`, `testdata/protocol/`, `go.mod`, `go.sum` | smoke |
 | A push to `main`, when any of the above changed since main's last green run | smoke |
