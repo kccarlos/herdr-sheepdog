@@ -8,7 +8,8 @@ import SwiftUI
 @Observable
 final class CardLabelModel {
     private(set) var state = CardLabelState()
-    @ObservationIgnored private var timer: Task<Void, Never>?
+    /// The running timer; a test awaits it instead of a real wait.
+    @ObservationIgnored private(set) var timer: Task<Void, Never>?
     @ObservationIgnored private let duration: Duration
 
     init(duration: Duration? = nil) {

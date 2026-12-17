@@ -467,6 +467,8 @@ targets:
           - AudioRoutePortTests.swift
           - VoiceEngineTests.swift
           - AppTransportSecurityTests.swift
+          - CardLabelModelTests.swift
+          - TypedSendDedupTests.swift
           - PrivacyManifestTests.swift
           - PurposeStringsTests.swift
       # The classification cases the panel's node tests share (section 6.1).
