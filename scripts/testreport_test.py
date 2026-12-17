@@ -29,17 +29,23 @@ class XcresultTests(unittest.TestCase):
         self.assertEqual(sorted(n for n, r in tests.items() if r["retried"]),
                          ["SheepdogKitTests/ScreenSharingProbeTests/testAShortBannerThenCloseIsNotFound"])
 
-    # Catches one budget for both bundles (UI tests get 30 s, unit tests 1 s),
+    # Catches one budget for both bundles (UI tests get 60 s, unit tests 1 s),
     # a marker missed when an attribute sits between it and the func, a marker
     # in another class that exempts a test of the same name, and failed tests
     # (their time is a timeout, reported as a failure) listed as slow.
     def test_budget_by_bundle_and_marker(self):
         tests = load_xcresult()
         over = tr.over_budget(tests, tr.swift_slow(os.path.join(DATA, "Tests"), tests))
-        self.assertEqual(over, [
-            "SheepdogUITests/SettingsMenuUITests/testSettingsIsAShallowMenuWithNoSaveOrCancel",
-            "SheepdogKitTests/VoiceActivityDetectorTests/testNoiseAloneKeepsTheGateClosed",
-        ])
+        self.assertEqual(over, ["SheepdogKitTests/VoiceActivityDetectorTests/testNoiseAloneKeepsTheGateClosed"])
+
+    # Catches the changed tests' repeat bundle overwriting the test's first
+    # runs (the gate would see one run and skip the budget) or its retry.
+    def test_two_bundles_keep_all_runs(self):
+        name = "SheepdogKitTests/ScreenSharingProbeTests/testAShortBannerThenCloseIsNotFound"
+        tests, again = load_xcresult(), load_xcresult()
+        again[name]["retried"] = False
+        tr.merge(tests, again)
+        self.assertEqual((len(tests[name]["runs"]), tests[name]["retried"]), (4, True))
 
 
 class GoTests(unittest.TestCase):

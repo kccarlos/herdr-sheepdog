@@ -104,5 +104,75 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(sorted(tg.go_names({("m/a", "TestA"): [1], ("m", "TestR"): [1]}, "m")), ["..TestR", "a.TestA"])
 
 
+class IosGateTests(unittest.TestCase):
+    # Catches a retry pass or a pass only in a later attempt (re-run) let
+    # through for a changed test, an unchanged one failing the PR (default) or
+    # not failing it (IOS_RETRY_GATE=all), a test job with no times passing
+    # silently, a changed test's budget missed, a // slow: marker ignored, and
+    # an unchanged or a not-repeated slow test failed.
+    def gate(self, touched, retry_gate="changed"):
+        import json, os, tempfile
+        ui = lambda runs, outcome="passed", retried=False: {"kind": "ui", "runs": runs, "outcome": outcome, "retried": retried}
+        arts = {
+            "ios-test-times-smoke-1": {"U/A/testFlaky": ui([5, 6], retried=True), "U/A/testRerun": ui([200], "failed"),
+                                       "U/A/testSlow": ui([61, 70, 65]), "U/A/testMarked": ui([90, 90]),
+                                       "U/A/testOld": ui([300]), "U/A/testOnce": ui([300])},
+            "ios-test-times-smoke-2": {"U/A/testRerun": ui([10]), "U/A/testSlow": ui([61, 70, 65]),
+                                       "U/A/testMarked": ui([90, 90]), "U/A/testOnce": ui([300]),
+                                       "U/A/testOld": ui([300, 300])},
+        }
+        with tempfile.TemporaryDirectory() as d:
+            for name, tests in arts.items():  # one in a folder, one unpacked straight into d
+                job = name.removeprefix("ios-test-times-")
+                folder = os.path.join(d, name) if job.endswith("-1") else d
+                os.makedirs(folder, exist_ok=True)
+                with open(os.path.join(folder, "test-times-%s.json" % job), "w") as f:
+                    json.dump(tests, f)
+            src = os.path.join(d, "ios", "Tests", "U")
+            os.makedirs(src)
+            with open(os.path.join(src, "A.swift"), "w") as f:
+                f.write("class A: XCTestCase {\n    // slow: two launches\n    func testMarked() {\n    }\n}\n")
+            cwd = os.getcwd()
+            os.chdir(d)
+            try:
+                return tg.ios_gate(os.path.join(d), "ios/Tests", ["smoke", "shard-1"], touched, retry_gate)
+            finally:
+                os.chdir(cwd)
+
+    def test_ios_gate(self):
+        errors, notes, flaky, warnings = self.gate(["U/A/testFlaky", "U/A/testSlow", "U/A/testMarked", "U/A/testOnce"])
+        # testRerun (not changed) only warns; the budget applies to changed tests only.
+        self.assertEqual([e.split(" ")[0] for e in errors], ["tests", "U/A/testFlaky", "U/A/testSlow:"])
+        self.assertEqual([n.split(" ")[0] for n in notes], ["U/A/testFlaky", "U/A/testOnce"])
+        self.assertEqual([w.split(" ")[0] for w in warnings], ["U/A/testRerun"])
+        # Only a changed test's flake is kept for the commit.
+        self.assertEqual(flaky, ["U/A/testFlaky"])
+
+    def test_unchanged_retry_pass_warns_only(self):
+        errors, _, flaky, warnings = self.gate([])
+        self.assertEqual([e.split(" ")[0] for e in errors], ["tests"])  # only the missing smoke-times job
+        self.assertEqual([w.split(" ")[0] for w in warnings], ["U/A/testFlaky", "U/A/testRerun"])
+        self.assertEqual(flaky, [])  # the per-commit memory ignores it
+
+    def test_strict_switch_fails_all(self):
+        errors, _, flaky, warnings = self.gate([], "all")
+        self.assertEqual([e.split(" ")[0] for e in errors], ["tests", "U/A/testFlaky", "U/A/testRerun"])
+        self.assertEqual((flaky, warnings), (["U/A/testFlaky", "U/A/testRerun"], []))
+
+
+class PickTests(unittest.TestCase):
+    # Catches a test of another job run here (its class or bundle not in this
+    # job's list), the time budget ignored, a test that did not run picked, and
+    # the log's time format misread.
+    def test_pick(self):
+        line = "Test Case '-[SheepdogUITests.B testSlow]' passed (200.500 seconds)."
+        self.assertEqual(tg.LOG_CASE.match(line).groups(), ("SheepdogUITests", "B", "testSlow", "200.500"))
+        ids = ["U/A/testOne", "U/B/testSlow", "U/B/testFast", "U/C/testOther", "K/X/testUnit", "U/B/testSkipped"]
+        seconds = {"U/A/testOne": 50, "U/B/testSlow": 200.5, "U/B/testFast": 40, "U/C/testOther": 1, "K/X/testUnit": 0.1}
+        chosen, notes = tg.pick(ids, ["-only-testing:K", "-only-testing:U/A/testOne", "-only-testing:U/B"], seconds)
+        self.assertEqual(chosen, ["U/A/testOne", "U/B/testFast", "K/X/testUnit"])
+        self.assertEqual([n.split(" ")[0] for n in notes], ["U/B/testSlow", "U/B/testSkipped"])
+
+
 if __name__ == "__main__":
     unittest.main()

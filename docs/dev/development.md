@@ -125,7 +125,7 @@ Keep Go-only PRs separate so they do not queue behind that integration run.
 
 | Change | Mac jobs |
 |---|---|
-| A PR that changes `ios/` (Markdown and `ios/docs/` aside), `ios.yml` or `scripts/testreport.py`; a manual run | smoke and seven shards, the full suite |
+| A PR that changes `ios/` (Markdown and `ios/docs/` aside), `ios.yml`, `scripts/testreport.py` or `scripts/testgate.py`; a manual run | smoke and seven shards, the full suite |
 | The same PR while it is a draft, unless it has the `ios-full` label | smoke |
 | A PR that changes only the daemon's API: `cmd/`, `internal/web/`, `internal/voice/wsproto/`, `internal/termproto/`, `testdata/protocol/`, `go.mod`, `go.sum` | smoke |
 | A push to `main`, when any of the above changed since main's last green run | smoke |
@@ -203,8 +203,9 @@ Each test step runs `ios/scripts/ci-xctest.sh`: a failing test is run once
 more (`-retry-tests-on-failure -test-iterations 2`) and the job fails only
 if it fails twice, and a test runner that never started (once seen on a
 simulator that had just booted) gets one more start; a test
-that passed only on the second run is a flake, and
-`ios/scripts/ci-test-summary.sh` puts a warning for it on the run.
+that passed only on the second run is a flake:
+`ios/scripts/ci-test-summary.sh` puts a warning for it on the run, and on a
+PR it fails `ios-summary` ([test gates](#test-gates)).
 A test that hangs fails after 3 minutes (`-test-timeouts-enabled`;
 XCTest rounds to whole minutes) instead of running until the job's limit;
 a UI test that needs longer is marked `// slow: <reason>` and sets its own
@@ -228,7 +229,7 @@ appears anywhere else, including a `release.yml` job without
 After the tests, each job's Test report step (`scripts/testreport.py`,
 from its result bundles through `xcresulttool`) writes to the job summary
 its 20 slowest tests, the tests that passed only on a retry, the passed tests
-over their time budget (unit 1 s, UI 30 s) and its build and test time, and
+over their time budget (unit 1 s, UI 60 s) and its build and test time, and
 uploads every test's time, outcome and retry as the
 `ios-test-times-<job>-<attempt>` artifact. CI's `test` job does the same
 for `go test -race -json` (the slowest 20 tests and packages, tests over
@@ -290,10 +291,30 @@ another file counts as changed (a renamed file does not).
   its first run is over 1 s, so a slow test cannot reach the 15-minute
   timeout); one failure, or a median run over 1 s, fails it. A test that needs
   longer is marked `// slow: <reason>` above its func.
+- **An app test that passed only on a retry**, or that failed in one attempt
+  of the run and passed in a later one (a re-run), fails `ios-summary` when it
+  is one of the PR's changed tests; for any other test it is a warning in the
+  summary. `IOS_RETRY_GATE: all` in `ios.yml` fails every one; the default
+  `changed` is temporary until the known flaky tests are fixed. The failure
+  names the test, its job and the attempt whose step log has both runs. No
+  marker exempts it: fix the flake, in its own PR when it is not this PR's.
+  `ios-summary` also fails when a test job left no test times. Once a commit
+  had such a changed-test flake, every later run of that commit fails too (a cache entry
+  `ios-gate-failed-<sha>`), so neither a re-run nor a label clears it.
+- **A changed app test** runs 4 more times (5 in all), with no retry, in the
+  test job that runs its class, after the job's other tests and before
+  `HistoryApproval` and `Reconnect` (no extra Mac job or simulator boot); one
+  failure fails that job, and a median run over its budget (unit 1 s, UI 60 s)
+  without `// slow: <reason>` fails `ios-summary`. A job runs at most 12
+  minutes of these, judged by each test's first run (a notice names the tests
+  left out); tests of the `HistoryApproval` or `Reconnect` step or of a class
+  outside the tier (a draft's smoke) do not run again. The cost is the changed
+  tests' time 4 times: a 40 s UI test adds under 3 minutes to its job.
 
 Each marker a PR adds is listed in the job summary and as a notice on its
-line, so no exemption is silent. Pushes to `main` skip the gates (the PR ran
-them). They need python3 and fail without it.
+line, so no exemption is silent. Pushes to `main` skip the gates and keep the
+reports: the PR ran them, and a flake on `main` should not hold back its green
+commit or a release. They need python3 and fail without it.
 
 ### README and docs images
 

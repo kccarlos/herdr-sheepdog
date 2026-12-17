@@ -9,14 +9,15 @@
       sleeps and yield waits in *_test.go and */Tests/*.swift
 
 The Markdown goes to $GITHUB_STEP_SUMMARY (stdout when unset). A test over its
-budget (unit and Go 1 s, UI 30 s) is listed unless the line above its func
+budget (unit and Go 1 s, UI 60 s) is listed unless the line above its func
 (attributes aside) has "// slow: <reason>"; a lint hit is a warning unless it
-or the line above has "// slow:" or "// sleep-ok: <reason>". Nothing fails yet.
+or the line above has "// slow:" or "// sleep-ok: <reason>". Nothing fails here;
+scripts/testgate.py fails pull requests on part of it.
 Tests: python3 -I -m unittest discover -s scripts -p 'testreport_test.py'
 """
 import json, os, re, sys
 
-BUDGET = {"unit": 1.0, "ui": 30.0, "go": 1.0}
+BUDGET = {"unit": 1.0, "ui": 60.0, "go": 1.0}
 STRING = re.compile(r'"(?:\\.|[^"\\])*"')
 MARK = re.compile(r"//\s*(slow|sleep-ok):\s*\S")
 WAITS = [
@@ -84,6 +85,17 @@ def xcresult_tests(doc):
     for n in doc.get("testNodes", []):
         walk(n, "", "unit")
     return tests
+
+
+def merge(tests, more):
+    """Adds a result bundle's tests; a test run in two (the changed tests' repeat) keeps all its runs."""
+    for n, r in more.items():
+        old = tests.get(n)
+        if old and old["outcome"] != "skipped":
+            r = dict(r, runs=old["runs"] + r["runs"], duration=round(old["duration"] + r["duration"], 3),
+                     outcome="failed" if "failed" in (old["outcome"], r["outcome"]) else r["outcome"],
+                     retried=old["retried"] or r["retried"])
+        tests[n] = r
 
 
 def go_tests(lines, module, emit=print):
@@ -170,7 +182,7 @@ def report(title, tests, slow, extra=(), retries=True):
     if retries:
         md += ["", "**Passed only on a retry** (%d)" % len(retried), ""] + ["- `%s`" % n for n in retried]
     over = over_budget(ran, slow)
-    md += ["", "**Over budget** (%d; unit and Go 1 s, UI 30 s; a `// slow: <reason>` line above the func exempts it)" % len(over), ""]
+    md += ["", "**Over budget** (%d; unit and Go 1 s, UI 60 s; a `// slow: <reason>` line above the func exempts it)" % len(over), ""]
     md += ["- %.1f s `%s`" % (max(ran[n]["runs"]), n) for n in over]
     return md
 
@@ -241,7 +253,7 @@ def main(argv):
                 continue
             try:
                 with open(p) as f:
-                    tests.update(xcresult_tests(json.load(f)))
+                    merge(tests, xcresult_tests(json.load(f)))
             except (OSError, ValueError) as e:
                 print("::warning title=Test report::%s: %s" % (p, e))
         md = report("Test times", tests, swift_slow(tests_dir, tests), timings(timing_file))

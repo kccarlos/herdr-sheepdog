@@ -10,18 +10,21 @@
 # (the unmarked UI tests passed in at most about 110 s on a slow runner), or
 # what a test marked "// slow:" sets for itself, at most 10. XCTest rounds an
 # allowance up to whole minutes. A timed-out test is run once more, like any
-# failure, so a hang costs two allowances.
+# failure, so a hang costs two allowances. With REPEAT=<n> (the changed
+# tests) each test runs n times with no retry, stopping at its first failure.
 name=$1
 udid=$2
 shift 2
 log="$RESULTS/$name.log"
+iterate="-retry-tests-on-failure -test-iterations 2"
+if [ -n "${REPEAT:-}" ]; then iterate="-run-tests-until-failure -test-iterations $REPEAT"; fi
 run() {
   rm -rf "$RESULTS/$name.xcresult"
   xcodebuild test-without-building \
     -xctestrun "$XCTESTRUN" \
     -destination "id=$udid" \
     -collect-test-diagnostics never \
-    -retry-tests-on-failure -test-iterations 2 \
+    $iterate \
     -test-timeouts-enabled YES \
     -default-test-execution-time-allowance 180 \
     -maximum-test-execution-time-allowance 600 \
