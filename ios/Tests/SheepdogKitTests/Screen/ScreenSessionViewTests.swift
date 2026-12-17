@@ -558,11 +558,13 @@ final class ScreenSessionViewTests: XCTestCase {
         await model.stop()
     }
 
-    /// A Mac that never says it woke still gets the change, after the 1 s limit.
+    /// A Mac that never says it woke still gets the change, after the limit
+    /// (1 s in the app, 300 ms here).
     func testAMacThatStaysAsleepGetsTheChangeAfterTheLimit() async throws {
         let recorder = Recorder()
         let (session, request) = try connect(recorder)
         let model = model(session, request, recorder)
+        model.wake.limit = .milliseconds(300)
         model.start()
         session.send(.notice(.remoteDisplaysAsleep(true)))
         for _ in 0..<200 where !model.displaysAsleep { await Task.yield() }
@@ -570,7 +572,9 @@ final class ScreenSessionViewTests: XCTestCase {
         model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
         await model.sizer?.settle()
         XCTAssertEqual(recorder.calls.count, 1)
-        XCTAssertGreaterThanOrEqual(ContinuousClock.now - before, .milliseconds(900), "waited for the wake")
+        // A sleep never ends early, so only the lower bound is exact; the
+        // upper one only catches a wait that never ends.
+        XCTAssertGreaterThanOrEqual(ContinuousClock.now - before, .milliseconds(290), "waited for the wake")
         XCTAssertLessThan(ContinuousClock.now - before, .seconds(3), "waited too long")
         await model.stop()
     }
@@ -655,6 +659,7 @@ final class ScreenSessionViewTests: XCTestCase {
         let (silent, _) = try connect(recorder)
         let second = model(silent, request, recorder)
         second.testPassword = "not-a-real-password"
+        second.testUnlockFallback = .milliseconds(100)
         second.start()
         for _ in 0..<500 where typed(silent).isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(typed(silent), ["not-a-real-password"], "after the first picture when the Mac never asks")

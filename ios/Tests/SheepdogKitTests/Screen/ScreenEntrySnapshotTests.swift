@@ -52,11 +52,15 @@ final class ScreenEntrySnapshotTests: XCTestCase {
 
     private enum Variant: String, CaseIterable { case light, dark, ax }
 
+    private static var shotsDir: String? { ProcessInfo.processInfo.environment["SCREEN_SHOTS_DIR"].flatMap { $0.isEmpty ? nil : $0 } }
+
     /// Draws `view` full screen (iPhone) or at the form-sheet size (iPad),
-    /// once per variant.
+    /// once per variant for the pictures. Without them a variant only checks
+    /// that something drew, so only dark and the accessibility size (the
+    /// likeliest to break) are drawn.
     private func shoot(_ name: String, _ view: @escaping () -> some View) throws {
         let size = isPad ? CGSize(width: 580, height: 760) : CGSize(width: 390, height: 844)
-        for variant in Variant.allCases {
+        for variant in Self.shotsDir == nil ? [Variant.dark, .ax] : Variant.allCases {
             let root = view()
                 .environment(\.dynamicTypeSize, variant == .ax ? .accessibility3 : .large)
                 .environment(\.colorScheme, variant == .dark ? .dark : .light)
@@ -67,13 +71,25 @@ final class ScreenEntrySnapshotTests: XCTestCase {
             window.rootViewController = UIHostingController(rootView: root)
             window.makeKeyAndVisible()
             windows.append(window)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.8))
-            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            // The board pictures settle as they always did; the check polls.
+            // sleep-ok: only when writing the board pictures, as before
+            if Self.shotsDir != nil { RunLoop.main.run(until: Date().addingTimeInterval(0.8)) }
+            window.layoutIfNeeded()
+            func picture() -> UIImage {
+                UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                    window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                }
+            }
+            var image = picture()
+            let deadline = Date().addingTimeInterval(5)
+            while Self.inkedShare(image) <= 0.01, Date() < deadline {
+                // sleep-ok: polls for drawn content, with a deadline
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                image = picture()
             }
             let png = try XCTUnwrap(image.pngData())
             XCTAssertGreaterThan(Self.inkedShare(image), 0.01, "\(name) \(variant) drew nothing")
-            if let dir = ProcessInfo.processInfo.environment["SCREEN_SHOTS_DIR"], !dir.isEmpty {
+            if let dir = Self.shotsDir {
                 let device = isPad ? "ipad" : "iphone"
                 try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(device)-\(name)-\(variant.rawValue).png"))
             }
@@ -81,19 +97,21 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         }
     }
 
-    /// The share of pixels that differ from the top-left one: a blank page is 0.
-    private static func inkedShare(_ image: UIImage) -> Double {
+    /// The share of pixels that differ from the top-left one: a blank page is
+    /// 0. Every 7th pixel is read (a full scan is slow in a Debug build).
+    static func inkedShare(_ image: UIImage) -> Double {
         guard let cg = image.cgImage else { return 0 }
         let (w, h) = (cg.width, cg.height)
         var buf = [UInt8](repeating: 0, count: w * h * 4)
         let ctx = CGContext(data: &buf, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         ctx?.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-        var differ = 0
-        for i in stride(from: 0, to: buf.count, by: 4) where abs(Int(buf[i]) - Int(buf[0])) + abs(Int(buf[i + 1]) - Int(buf[1])) + abs(Int(buf[i + 2]) - Int(buf[2])) > 24 {
-            differ += 1
+        var differ = 0, read = 0
+        for i in stride(from: 0, to: buf.count, by: 4 * 7) {
+            read += 1
+            if abs(Int(buf[i]) - Int(buf[0])) + abs(Int(buf[i + 1]) - Int(buf[1])) + abs(Int(buf[i + 2]) - Int(buf[2])) > 24 { differ += 1 }
         }
-        return Double(differ) / Double(w * h)
+        return Double(differ) / Double(max(1, read))
     }
 
     /// A screen page as pushed under Settings' inline root.
@@ -170,7 +188,8 @@ final class ScreenEntrySnapshotTests: XCTestCase {
 
     // MARK: What the rows show and do (assertions that can fail, not pictures)
 
-    /// Hosts `view` in a light window on the app's scene and lets it settle.
+    /// Hosts `view` in a light window on the app's scene; callers wait for
+    /// the rows they expect.
     private func show(_ view: some View) {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: .zero)
@@ -178,10 +197,7 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         window.rootViewController = UIHostingController(rootView: view)
         window.makeKeyAndVisible()
         windows.append(window)
-        settle()
     }
-
-    private func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.8)) }
 
     /// The rows of the list in the shown window (List is a collection view;
     /// SwiftUI builds no accessibility tree in a unit test, so count rows).
@@ -204,16 +220,21 @@ final class ScreenEntrySnapshotTests: XCTestCase {
     func testShowScreenOnlyForAMacAndScreenSignInOnlyWithASavedPassword() {
         let model = model([("mac", "Studio Mac", .mac), ("box", "Build Box", .notFound)], current: "mac")
         let store = FakeScreenCredentialStore()
-        func shown(_ id: String) -> Int {
+        // The count once it reaches `expected`, read again a moment later so
+        // a row that comes in late (one too many) is still seen.
+        func shown(_ id: String, expecting expected: Int) -> Int {
             windows.forEach { $0.isHidden = true }
             show(NavigationStack { List { Text("Top"); ScreenRows(id: id, store: store) } }.environmentObject(model))
+            _ = rows(reaching: expected)
+            // sleep-ok: a short look for a row that comes in late, after the poll
+            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
             return rows()
         }
-        XCTAssertEqual(shown("mac"), 2, "Show screen, no Screen sign-in before a password is saved")
-        XCTAssertEqual(shown("box"), 1, "a computer without Screen Sharing has neither")
+        XCTAssertEqual(shown("mac", expecting: 2), 2, "Show screen, no Screen sign-in before a password is saved")
+        XCTAssertEqual(shown("box", expecting: 1), 1, "a computer without Screen Sharing has neither")
         store.saved["mac"] = ScreenCredential(account: "studio", password: "not-a-real-password")
-        XCTAssertEqual(shown("mac"), 3, "Show screen and Screen sign-in")
-        XCTAssertEqual(shown("box"), 1)
+        XCTAssertEqual(shown("mac", expecting: 3), 3, "Show screen and Screen sign-in")
+        XCTAssertEqual(shown("box", expecting: 1), 1)
     }
 
     /// Whether `done` holds within 5 s: a push, pop or cover that has
@@ -231,7 +252,7 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         let store = FakeScreenCredentialStore()
         let nav = ScreenRowsPath()
         show(ScreenRowsHost(nav: nav, store: store).environmentObject(model))
-        XCTAssertEqual(rows(), 1, "Show screen only")
+        XCTAssertEqual(rows(reaching: 1), 1, "Show screen only")
         XCTAssertTrue(until { nav.listShown }, "the list is on screen")
         nav.path = [.about]
         XCTAssertTrue(until { !nav.listShown }, "the page is pushed over the list")
@@ -252,7 +273,7 @@ final class ScreenEntrySnapshotTests: XCTestCase {
         let store = FakeScreenCredentialStore()
         let nav = ScreenRowsPath()
         show(ScreenRowsHost(nav: nav, store: store).environmentObject(model))
-        XCTAssertEqual(rows(), 1)
+        XCTAssertEqual(rows(reaching: 1), 1)
         nav.cover = true
         XCTAssertTrue(until { nav.coverShown }, "the cover is up")
         store.saved["mac"] = ScreenCredential(account: "studio", password: "not-a-real-password")

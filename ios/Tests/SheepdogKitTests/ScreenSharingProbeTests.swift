@@ -67,6 +67,17 @@ final class ScreenSharingProbeTests: XCTestCase {
         XCTAssertEqual(result, .notFound)
     }
 
+    /// What each failure means, without a socket: a refusal is "not found",
+    /// a timeout or another error "can't reach".
+    func testWhatAFailureMeans() {
+        let refused = TransportError.unreachable(detail: String(describing: POSIXErrorCode.ECONNREFUSED))
+        XCTAssertEqual(ScreenSharingProbe.result(for: refused), .notFound)
+        XCTAssertEqual(ScreenSharingProbe.result(for: ARDError.transport(refused)), .notFound)
+        XCTAssertEqual(ScreenSharingProbe.result(for: TransportError.unreachable(detail: String(describing: POSIXErrorCode.EHOSTUNREACH))), .unreachable)
+        XCTAssertEqual(ScreenSharingProbe.result(for: TransportError.timedOut), .unreachable)
+        XCTAssertEqual(ScreenSharingProbe.result(for: TransportError.localNetworkDenied), .localNetworkDenied)
+    }
+
     /// The end of the stream can come with the last bytes (when the read
     /// starts after the server's FIN is already in). The read
     /// after them is the end, not an error: Network.framework answers a
