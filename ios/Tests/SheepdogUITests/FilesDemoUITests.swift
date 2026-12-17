@@ -200,6 +200,11 @@ final class FilesDemoUITests: XCTestCase {
         shot("changes-tab")
         tapWhenTappable(app.buttons["browser.tab.files"], "Files")
         XCTAssertTrue(app.buttons["files.row.docs"].waitForExistence(timeout: 10))
+
+        // Done closes the browser.
+        tapWhenTappable(app.buttons["browser.done"], "Done")
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.buttons["browser.tab.files"])
+        waitForExpectations(timeout: 10)
     }
 
     // MARK: From the design: the agent card

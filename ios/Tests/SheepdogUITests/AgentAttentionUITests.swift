@@ -112,7 +112,13 @@ final class AgentAttentionLargestTextUITests: XCTestCase {
         scrollToTop(app)
         let toggle = scrollToVisible(app, app.buttons["flock.agent.claude-migration.toggle"].firstMatch)
         XCTAssertEqual(toggle.value as? String, "Pinned")
-        XCTAssertTrue(app.descendants(matching: .any)["flock.agent.claude-migration.pinned"].firstMatch.waitForExistence(timeout: 10), "the pin glyph")
+        let pinned = app.descendants(matching: .any)["flock.agent.claude-migration.pinned"].firstMatch
+        XCTAssertTrue(pinned.waitForExistence(timeout: 10), "the pin glyph")
+
+        // And back: the same button unpins.
+        tapWhenTappable(revealAboveCapsule(app, scrollToVisible(app, app.buttons["flock.agent.claude-migration.pinButton"].firstMatch)), "Unpin")
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: pinned)
+        waitForExpectations(timeout: 10)
     }
 }
 
