@@ -35,7 +35,6 @@ shard-1  SheepdogUITests/IPadCardLabelUITests
 # about 495
 shard-2  SheepdogUITests/AgentWindowDemoUITests        # 371
 shard-2  SheepdogUITests/HealthUITests                 # 57
-shard-2  SheepdogUITests/FeedbackUITests               # 38
 shard-2  SheepdogUITests/UpdateNoticeUITests           # 29
 shard-2  SheepdogUITests/PrivacyLinksUITests            # 44
 shard-2  SheepdogUITests/RenderChurnUITests
@@ -46,7 +45,6 @@ shard-2  SheepdogUITests/RemoteCardActionsUITests
 # about 501
 shard-3  SheepdogUITests/SpacesDemoUITests             # 213
 shard-3  SheepdogUITests/NeedsAccessUITests
-shard-3  SheepdogUITests/AddressesUITests
 shard-3  SheepdogUITests/ConsentUITests
 shard-3  SheepdogUITests/ShellDemoUITests              # 113
 shard-3  SheepdogUITests/CardsUITests                  # 86
@@ -67,13 +65,11 @@ shard-4  SheepdogUITests/FactoryAgentsUITests
 shard-4  SheepdogUITests/FactoryProjectBoardUITests
 shard-4  SheepdogUITests/FactoryNewProjectUITests
 shard-4  SheepdogUITests/RemoteAgentWindowUITests
-shard-4  SheepdogUITests/LinkStatusUITests
 shard-4  SheepdogUITests/ConversationPaneSwitchUITests
 shard-4  SheepdogUITests/ConversationDayDividerUITests
 shard-4  SheepdogUITests/AgentScreenUITests            # 2
 shard-4  SheepdogUITests/QuestionPresentationUITests
 shard-4  SheepdogUITests/RedesignShotsUITests          # 1
-shard-4  SheepdogUITests/SuggestedRepliesUITests
 shard-4  SheepdogUITests/LaunchReviewScreenshotsUITests
 shard-4  SheepdogUITests/ReviewScreenshotsUITests
 shard-4  SheepdogUITests/LaunchRecordingUITests

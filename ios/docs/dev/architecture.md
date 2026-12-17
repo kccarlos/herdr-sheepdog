@@ -1493,7 +1493,7 @@ Low Data Mode), including a model added later:
   `/events` closed and refresh every 30 s.
 
 The demo always has Wi-Fi (`ManualNetworkPath`), and the debug launch
-argument `-sheepdogNoNetwork` has none (`LinkStatusUITests`).
+argument `-sheepdogNoNetwork` has none (`FactoryAgentsUITests`).
 
 **Foreground and background** (`LinkDemand.channels(on:)`):
 

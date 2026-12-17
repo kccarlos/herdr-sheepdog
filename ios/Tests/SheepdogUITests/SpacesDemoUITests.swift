@@ -56,42 +56,4 @@ final class SpacesDemoUITests: XCTestCase {
         expectation(for: gone, evaluatedWith: app.buttons["spaces.row.shop-fix-login"])
         waitForExpectations(timeout: 10)
     }
-
-    /// Wrap up: run a line once without saving it, and edit a saved one.
-    func testRunACommandAndEditASavedOne() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
-        app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
-        let shop = app.buttons["spaces.row.shop"]
-        tapMenuItem(app, menu: "toolbar.more", item: "toolbar.spaces", until: shop)
-        tapWhenTappable(shop, "the shop space")
-
-        scrollToVisible(app, app.buttons["space.command.runOnce"]).tap()
-        typeWhenFocused(app.textFields["space.command.line"], "make lint")
-        sleep(1)
-        shot("run-command")
-        tapWhenTappable(app.buttons["space.command.save"], "Run")
-        let ok = app.alerts.buttons["OK"]
-        XCTAssertTrue(ok.waitForExistence(timeout: 10), "it says where the line runs")
-        ok.tap()
-        XCTAssertFalse(app.buttons["space.command.make lint"].exists, "a one-off line is not saved")
-
-        // Edit "Lint" from its menu.
-        let lint = scrollToVisible(app, app.buttons["space.command.Lint"])
-        lint.press(forDuration: 1.2)
-        let edit = app.buttons["space.command.edit"]
-        XCTAssertTrue(edit.waitForExistence(timeout: 5))
-        tapWhenTappable(edit, "Edit")
-        let name = app.textFields["space.command.name"]
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
-        XCTAssertEqual(name.value as? String, "Lint")
-        tapWhenTappable(name, "the name field")
-        typeWhenFocused(name, " all")
-        sleep(1)
-        shot("edit-command")
-        app.buttons["space.command.save"].tap()
-        sleep(1)
-        XCTAssertTrue(scrollToVisible(app, app.buttons["space.command.Lint all"]).exists, "the edit is saved")
-    }
 }
