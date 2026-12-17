@@ -90,7 +90,8 @@ enum DebugLaunch {
     /// `-sheepdogDemoUpdate`: the demo's daemon reports a newer release,
     /// so the update notice can be filmed without an older daemon
     /// (docs/dev/launch-video.md, shot 10b).
-    static var demoUpdate: UpdateInfo? {
+    static var demoUpdate: UpdateInfo? { demoUpdate(arguments: arguments) }
+    static func demoUpdate(arguments: [String]) -> UpdateInfo? {
         guard arguments.contains("-sheepdogDemoUpdate") else { return nil }
         return UpdateInfo(current: "v0.1.16", latest: "v0.1.17", available: true, how: "brew upgrade sheepdog", autoRestart: true)
     }
