@@ -6,8 +6,12 @@
 The site follows releases: --tag (default: the newest v* tag) names the release whose
 prompt and docs the site shows. A deploy refuses a tag older than DEPLOY_FLOOR;
 --preview skips that floor, adds noindex and writes a PREVIEW file, so the output
-is never deployed. Strings live in site/lang/<lang>/*.json and may use {{tag}}."""
+is never deployed. Strings live in site/lang/<lang>/*.json and may use {{tag}}.
+
+The changelog (/changelog/, /changelog.xml, /changelog.md) comes from changes/ in this
+checkout (main), not from the tag, so an app-only change shows once its ios-v* tag exists."""
 import argparse
+import datetime
 import glob
 import html.parser
 import json
@@ -22,10 +26,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves the script's directory out
-import md  # noqa: E402
-
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves the script's directory out
+sys.path.insert(1, os.path.join(ROOT, "scripts", "changelog"))
+import md  # noqa: E402
+import changes  # noqa: E402
+
 SITE = os.path.join(ROOT, "site")
 REPO = "kccarlos/herdr-sheepdog"
 BASE_URL = "https://kccarlos.github.io/herdr-sheepdog/"
@@ -36,6 +42,7 @@ BASE_URL = "https://kccarlos.github.io/herdr-sheepdog/"
 DEPLOY_FLOOR = "v0.1.37"
 LANGS = ["en"]  # en is served at the root; zh-Hans comes later
 MAX_PAGE_BYTES = 100_000
+WARN_PAGE_BYTES = 60_000  # a warning, not a failure: time to split the page
 HEX = re.compile(r"#[0-9A-Fa-f]{3,8}\b")
 
 
@@ -195,13 +202,83 @@ def doc_page(tag, name, src, images):
     return extra
 
 
-def build_docs(out, tag, context, preview, ref):
-    """/docs/ from the release tag: one page per doc listed in docs/README.md, a .md twin of
-    each, the images they use, and /llms.txt. Returns the page paths for the sitemap."""
-    names, images, paths = docs_list(ref), set(), []
+# The home page and the footer name these doc pages by what they cover, not by file: the
+# docs get regrouped, and the site shows the docs of a release tag, so each resolves to
+# the page that tag has (changes.FALLBACKS), with its section when it has one.
+DOC_LINKS = {"d_phone": "phone", "d_ipad": "ipad", "d_mac": "mac", "d_show_screen": "show-screen"}
+# Doc pages that moved. Once the docs have the new page and not the old one, the old
+# address gets a page that sends the reader on (GitHub Pages has no server redirects).
+REDIRECTS = {"iphone-app": "phone", "desktop": "mac"}
+REDIRECT = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>%(title)s · sheepdog docs</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="%(canonical)s">
+<meta http-equiv="refresh" content="0; url=%(target)s">
+<script>location.replace("%(target)s" + location.hash)</script>
+</head>
+<body>
+<p>This page moved: <a href="%(target)s">%(title)s</a>.</p>
+</body>
+</html>
+"""
+
+
+def load_docs(tag, ref):
+    """(names, sources, ids): the docs pages at ref in docs/README.md's order, their Markdown
+    (the agent guide stamped with the tag) and each page's heading ids."""
+    names = docs_list(ref)
     sources = {n: git_show(ref, "docs/%s.md" % n).decode() for n in names}
     if "agent-setup" in sources:
         sources["agent-setup"] = stamp_guide(sources["agent-setup"], tag)
+    ids = {}
+    for n in names:
+        try:
+            ids[n] = md.render(sources[n])[1]
+        except md.MarkdownError as e:
+            raise BuildError("docs/%s.md at %s: %s" % (n, ref, e))
+    return names, sources, ids
+
+
+def doc_links(ids):
+    """{{d_phone}} and the rest: the path of the page (and section) each names in these docs."""
+    out = {}
+    for key, target in DOC_LINKS.items():
+        found = changes.resolve_docs(target, ids)
+        if not found:
+            raise BuildError("no doc page for {{%s}} (%s): the docs have neither it nor a fallback" % (key, target))
+        out[key] = changes.page_path(found[0]) + ("#" + found[1] if found[1] else "")
+    return out
+
+
+def template_slugs():
+    """The doc pages the templates and strings link by name ({{root}}docs/<name>/)."""
+    found = set()
+    for path in glob.glob(os.path.join(SITE, "templates", "*.html")) + glob.glob(os.path.join(SITE, "lang", "*", "*.json")):
+        text = read(path)
+        found |= set(re.findall(r"\{\{root\}\}docs/([\w-]+)/", text))
+        if "{{root}}privacy/" in text:
+            found.add("privacy")
+    return found
+
+
+def check_slugs(names):
+    """Templates come from main and docs from the tag: a page a template names must be in
+    the docs of every tag the site may show, or be linked through DOC_LINKS."""
+    missing = sorted(template_slugs() - set(names))
+    if missing:
+        raise BuildError("the templates link doc pages these docs do not have: %s (use a DOC_LINKS entry with a fallback)"
+                         % ", ".join(missing))
+
+
+def build_docs(out, tag, context, preview, ref, docs):
+    """/docs/ from the release tag: one page per doc listed in docs/README.md, a .md twin of
+    each, the images they use and the moved pages' redirects. Returns the page paths for
+    the sitemap and the pages' titles."""
+    names, sources, _ = docs
+    images, paths = set(), []
     titles = {n: html.escape(re.search(r"^# (.+)$", s, re.M).group(1).strip("*`")) for n, s in sources.items()}
     ctx = dict(context, doc_names=names, doc_titles=titles)
     for n in names:
@@ -218,25 +295,163 @@ def build_docs(out, tag, context, preview, ref):
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         with open(dest, "wb") as f:
             f.write(git_show(ref, img))
-    write(os.path.join(out, "llms.txt"), "# sheepdog\n\n> Manage your Herdr agents by voice. Docs for %s, as Markdown.\n\n## Docs\n\n%s"
-          % (tag, "".join("- [%s](%sdocs/%s.md)\n" % (html.unescape(titles[n]), BASE_URL, n) for n in names)))
-    return paths
+    for old, new in REDIRECTS.items():
+        if new in names and old not in names:
+            write(os.path.join(out, "docs", old, "index.html"), REDIRECT % {
+                "title": titles[new], "target": "../%s/" % new, "canonical": BASE_URL + doc_path(new)})
+            write(os.path.join(out, "docs", "%s.md" % old), "# %s\n\nThis page moved to %sdocs/%s.md\n"
+                  % (html.unescape(titles[new]), BASE_URL, new))
+    return paths, titles
 
 
-def build(out, tag, preview, fetch=None, docs_ref=None):
-    """docs_ref: where the docs come from, the tag unless a PR previews its own docs."""
+def nice_date(iso):
+    d = datetime.date.fromisoformat(iso)
+    return "%s %d, %d" % (d.strftime("%b"), d.day, d.year)
+
+
+def version_ids(entry):
+    """The anchors an entry can carry: v0-1-38 for a daemon release, app-0-2-16 for the app."""
+    ids = []
+    if entry.version and entry.product != "app":
+        ids.append(re.sub(r"\W+", "-", entry.version))
+    if entry.app_version and entry.product != "computer":
+        ids.append("app-" + re.sub(r"\W+", "-", changes.bare(entry.app_version)))
+    return ids
+
+
+def plain(text):
+    return re.sub(r"\*\*|`", "", text)
+
+
+def changelog_page(entries, ids):
+    """extra() for page(): /changelog/ from the released changes, a section per month,
+    each release's anchor on its first entry."""
+    def extra(root, values):
+        parts, nav, seen = [], [], set()
+        for key, group in changes.months(entries):
+            hid = "m-" + key
+            name = html.escape(changes.month_name(key))
+            nav.append('<li><a href="#%s">%s</a></li>' % (hid, name))
+            parts.append('<h2 id="%s">%s</h2>\n<p class="sm mut">%s</p>\n<ul class="cl">' % (hid, name, html.escape(changes.span(group))))
+            for e in group:
+                marks = "".join('<span id="%s"></span>' % v for v in version_ids(e) if not (v in seen or seen.add(v)))
+                found = changes.resolve_docs(e.docs, ids) if e.docs else None
+                more = ' <a href="%s%s%s">%s</a>' % (root, changes.page_path(found[0]), "#" + found[1] if found[1] else "", values["cl_docs"]) if found else ""
+                shipped = e.shipped().replace("Sheepdog ", values["cl_daemon"] + " ").replace("app ", values["cl_app"] + " ")
+                parts.append('<li id="%s">%s<span class="chip">%s</span> <b>%s</b> %s <span class="xs mut">%s · %s</span>%s</li>' % (
+                    e.anchor, marks, values["cl_" + e.kind], inline(e.headline), inline(e.detail), html.escape(shipped), nice_date(e.date), more))
+            parts.append("</ul>")
+        return {"content": "\n".join(parts), "nav_items": "".join(nav), "title": "%s · sheepdog" % values["cl_title"],
+                "description": values["cl_lead"]}
+    return extra
+
+
+def changelog_href(entries, tag):
+    """The hero's link: the tag's first entry on /changelog/, or the page when the tag has none."""
+    vid = re.sub(r"\W+", "-", tag)
+    return "changelog/#" + vid if any(vid in version_ids(e) for e in entries if e.released) else "changelog/"
+
+
+def atom(entries, title, subtitle):
+    """/changelog.xml: the 50 newest released changes as an Atom feed."""
+    rel = sorted((e for e in entries if e.released), key=lambda e: (e.date, e.rank()), reverse=True)[:50]
+    esc = lambda t: html.escape(t, quote=True)  # noqa: E731
+    items = []
+    for e in rel:
+        url = "%schangelog/#%s" % (BASE_URL, e.anchor)
+        items.append("<entry>\n<title>%s: %s</title>\n<id>%s</id>\n<link rel=\"alternate\" type=\"text/html\" href=\"%s\"/>\n"
+                     "<updated>%sT12:00:00-08:00</updated>\n<summary>%s</summary>\n</entry>\n" % (
+                         esc(changes.KINDS[e.kind]), esc(plain(e.headline)), url, url, e.date,
+                         esc(("%s (%s)" % (plain(e.detail), e.shipped())).strip())))
+    updated = rel[0].date if rel else "2026-10-15"
+    return ('<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom">\n'
+            "<title>%s</title>\n<subtitle>%s</subtitle>\n<id>%schangelog/</id>\n"
+            '<link rel="self" type="application/atom+xml" href="%schangelog.xml"/>\n'
+            '<link rel="alternate" type="text/html" href="%schangelog/"/>\n'
+            "<updated>%sT12:00:00-08:00</updated>\n<author><name>sheepdog</name></author>\n%s</feed>\n"
+            % (esc(title), esc(subtitle), BASE_URL, BASE_URL, BASE_URL, updated, "".join(items)))
+
+
+def tag_date(tag):
+    """The tag's date, as Dec 16, 2026, or "" when the tag is not here."""
+    out = subprocess.run(["git", "-C", ROOT, "for-each-ref", "--format=%(creatordate:short)", "refs/tags/" + tag],
+                         capture_output=True, text=True).stdout.strip()
+    return nice_date(out) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", out) else ""
+
+
+def star_count():
+    """The repository's stars from the GitHub API at build time (the visitor's browser never
+    calls it), or None when the API does not answer."""
+    req = urllib.request.Request("https://api.github.com/repos/" + REPO,
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "sheepdog-site-build"})
+    if os.environ.get("GITHUB_TOKEN"):
+        req.add_header("Authorization", "Bearer " + os.environ["GITHUB_TOKEN"])
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            n = json.load(r).get("stargazers_count")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return n if isinstance(n, int) and not isinstance(n, bool) else None
+
+
+def star_html(n):
+    """The count beside Star, from 100 stars on: 240, 1.2k, 12k."""
+    if not isinstance(n, int) or n < 100:
+        return ""
+    text = str(n) if n < 1000 else re.sub(r"\.0$", "", "%.*f" % (0 if n >= 10000 else 1, n / 1000)) + "k"
+    return '<span class="count">%s</span>' % text
+
+
+LLMS = """# sheepdog
+
+> To set up Sheepdog, follow %(base)sdocs/agent-setup.md (the guide for %(tag)s). Sheepdog manages your Herdr agents by voice. These are the docs of %(tag)s, as Markdown.
+
+## Docs
+
+%(docs)s
+## Changelog
+
+- [What's new](%(base)schangelog.md): every user-visible change, newest first
+"""
+
+
+def build(out, tag, preview, fetch=None, docs_ref=None, stars=None):
+    """docs_ref: where the docs come from, the tag unless a PR previews its own docs.
+    stars: the star count to show (main fetches it unless --offline)."""
     if docs_ref and not preview:
         raise BuildError("--docs-ref is for previews; a release shows the docs at its tag")
     check_floor(tag, preview)
+    ref = docs_ref or tag
+    docs = load_docs(tag, ref)
+    names, _, ids = docs
+    check_slugs(names)
+    try:
+        entries = changes.load()
+    except changes.ChangeError as e:
+        raise BuildError("changes/: %s" % e)
+    released = [e for e in entries if e.released]
+    when = tag_date(tag)
     context = {"tag": tag, "base_url": BASE_URL, "guide_url": guide_url(tag), "raw_url": RAW % tag, "repo_url": "https://github.com/" + REPO,
-               "tree_url": "https://github.com/%s/blob/%s/" % (REPO, tag)}
+               "tree_url": "https://github.com/%s/blob/%s/" % (REPO, tag), "tag_when": " · " + when if when else "",
+               "star_count": star_html(stars), "changelog_href": changelog_href(released, tag)}
+    context.update(doc_links(ids))
     if os.path.isdir(out):
         shutil.rmtree(out)
     shutil.copytree(os.path.join(SITE, "static"), os.path.join(out, "static"))
     paths = [""]
     for lang in LANGS:
         write(os.path.join(out, "index.html"), page(lang, "home", "", context, preview))
-    paths += build_docs(out, tag, context, preview, docs_ref or tag)
+    doc_paths, titles = build_docs(out, tag, context, preview, ref, docs)
+    paths += doc_paths
+    write(os.path.join(out, "changelog", "index.html"), page("en", "changelog", "changelog/", context, preview, changelog_page(released, ids)))
+    raw = strings("en")
+    write(os.path.join(out, "changelog.xml"), atom(released, raw["cl_feed_title"], raw["cl_lead"]))
+    # The site's copy of CHANGELOG.md: its one relative link (to changes/) points at GitHub.
+    write(os.path.join(out, "changelog.md"), changes.changelog(released, BASE_URL, pages=ids)
+          .replace("](changes/)", "](https://github.com/%s/tree/main/changes)" % REPO))
+    paths.append("changelog/")
+    write(os.path.join(out, "llms.txt"), LLMS % {"base": BASE_URL, "tag": tag, "docs": "".join(
+        "- [%s](%sdocs/%s.md)\n" % (html.unescape(titles[n]), BASE_URL, n) for n in names)})
     write(os.path.join(out, "sitemap.xml"), '<?xml version="1.0" encoding="UTF-8"?>\n'
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n%s</urlset>\n'
           % "".join("<url><loc>%s%s</loc></url>\n" % (BASE_URL, p) for p in paths))
@@ -244,7 +459,8 @@ def build(out, tag, preview, fetch=None, docs_ref=None):
           % ("Disallow: /" if preview else "Allow: /", BASE_URL))
     if preview:
         write(os.path.join(out, "PREVIEW"), "Built with --preview from %s: do not deploy.\n" % tag)
-    check(out, tag, fetch)
+    for warning in check(out, tag, fetch):
+        print("site build warning: " + warning, file=sys.stderr)
 
 
 class Parse(html.parser.HTMLParser):
@@ -275,8 +491,9 @@ class Parse(html.parser.HTMLParser):
 
 def check(out, tag, fetch=None):
     """Fails the build on a broken link or anchor, a missing alt, lang or title, a {{ left over,
-    a page of 100 KB or more, a prompt or install line pinned to another tag than the docs, keyframes that move anything but opacity and transform, raw hex outside the CSS token blocks, or a guide URL that does not answer."""
-    errors, pages = [], {}
+    a page of 100 KB or more, a prompt or install line pinned to another tag than the docs, keyframes that move anything but opacity and transform, raw hex outside the CSS token blocks, or a guide URL that does not answer.
+    Returns the warnings: a page of 60 KB or more, which should be split before it fails."""
+    errors, warnings, pages = [], [], {}
     for path in glob.glob(os.path.join(out, "**", "*.html"), recursive=True):
         text, rel = read(path), os.path.relpath(path, out)
         p = pages[os.path.normpath(path)] = Parse()
@@ -293,6 +510,8 @@ def check(out, tag, fetch=None):
             errors.append("%s: a {{ was left in the output" % rel)
         if len(text.encode()) >= MAX_PAGE_BYTES:
             errors.append("%s: %d KB, the limit is 100 KB" % (rel, len(text.encode()) // 1000))
+        elif len(text.encode()) >= WARN_PAGE_BYTES:
+            warnings.append("%s: %d KB of the 100 KB limit; split it before it fails the build" % (rel, len(text.encode()) // 1000))
     for path, p in pages.items():
         for link in p.links:
             if re.match(r"[a-z]+:", link):
@@ -318,6 +537,7 @@ def check(out, tag, fetch=None):
             errors.append("%s answers %s" % (guide_url(tag), status))
     if errors:
         raise BuildError("\n  ".join(["%d problem(s):" % len(errors)] + errors))
+    return sorted(warnings)
 
 
 def head_status(url, tries=3):
@@ -339,12 +559,13 @@ def main():
     ap.add_argument("--out", default=os.path.join(ROOT, "_site"))
     ap.add_argument("--tag", help="release tag to build (default: the newest v* tag)")
     ap.add_argument("--preview", action="store_true", help="skip the deploy floor; never deploy")
-    ap.add_argument("--offline", action="store_true", help="skip the check that the guide URL answers")
+    ap.add_argument("--offline", action="store_true", help="skip the check that the guide URL answers and the star count")
     ap.add_argument("--docs-ref", help="with --preview: take the docs from this git ref (a PR previews its own docs)")
     args = ap.parse_args()
     try:
         tag = args.tag or latest_tag()
-        build(args.out, tag, args.preview, None if args.offline else head_status, args.docs_ref)
+        build(args.out, tag, args.preview, None if args.offline else head_status, args.docs_ref,
+              None if args.offline else star_count())
     except BuildError as e:
         sys.exit("site build failed: %s" % e)
     print("built %s from %s%s" % (args.out, tag, " (preview)" if args.preview else ""))

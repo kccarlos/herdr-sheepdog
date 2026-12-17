@@ -81,35 +81,6 @@
     });
   });
 
-  /* ---------- GitHub: star count and latest release, cached for the session, silent on failure ---------- */
-  var API = "https://api.github.com/repos/kccarlos/herdr-sheepdog";
-  function cached(key, url, pick, cb) {
-    var v = store(key);
-    if (v) { try { cb(JSON.parse(v)); return; } catch (e) { /* refetch */ } }
-    if (!window.fetch) return;
-    fetch(url, { headers: { Accept: "application/vnd.github+json" } })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { if (!j) return; var p = pick(j); store(key, JSON.stringify(p)); cb(p); })
-      .catch(function () {});
-  }
-  var starEls = $$("[data-stars]");
-  if (starEls.length) {
-    cached("sd-repo", API, function (j) { return { s: j.stargazers_count }; }, function (p) {
-      if (typeof p.s !== "number" || p.s < 100) return;
-      var t = p.s >= 1000 ? (p.s / 1000).toFixed(p.s >= 10000 ? 0 : 1).replace(/\.0$/, "") + "k" : String(p.s);
-      starEls.forEach(function (e) { e.textContent = t; e.hidden = false; });
-    });
-  }
-  var latest = $("[data-latest]");
-  if (latest) {
-    cached("sd-release", API + "/releases/latest", function (j) { return { t: j.tag_name, p: j.published_at }; }, function (p) {
-      if (!p.t || !/^v[\d.]+$/.test(p.t)) return;
-      var date = "";
-      try { date = new Date(p.p).toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" }); } catch (e) { date = ""; }
-      latest.textContent = "Latest: " + p.t + (date ? " · " + date : "");
-    });
-  }
-
   /* ---------- menu: closes on link tap, Escape and outside click ---------- */
   var menu = $("[data-menu]");
   if (menu) {

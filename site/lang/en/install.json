@@ -65,5 +65,6 @@
  "s_talk_linux": "Run `sheepdog open`, press **Connect** and say “what’s going on?”",
  "s_talk_ssh": "Say “what’s going on?” in that browser tab.",
  "sample_note": "A sample run. Your agent asks only what it cannot see for itself.",
- "req_2": "herdr-tui 0.9.4 or newer, or herdr-core (`hc`); herdr-app is optional"
+ "req_2": "herdr-tui 0.9.4 or newer, or herdr-core (`hc`); herdr-app is optional",
+ "req_5": "For the app: an iPhone or iPad on iOS or iPadOS 26. Show screen also needs an Apple-silicon Mac on macOS 14 or later with Screen Sharing on"
 }

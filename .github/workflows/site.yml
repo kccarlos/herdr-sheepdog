@@ -6,12 +6,16 @@ name: Site
 #   - after the Release workflow succeeds on a v* tag (its release is made with GITHUB_TOKEN,
 #     which fires no release event, so this follows the workflow run instead),
 #   - on a release published by hand,
-#   - on manual dispatch (optionally naming the tag).
-# The site code comes from main; the prompt and docs come from the tag.
+#   - on manual dispatch (optionally naming the tag),
+#   - on an ios-v* tag push (a new app release: the changelog and its dates), still showing
+#     the newest v* release.
+# The site code and the changelog (changes/) come from main; the prompt and docs come from the tag.
 # One-time setting, not done here: Settings > Pages > Source: GitHub Actions.
 on:
   pull_request:
-    paths: ['site/**', 'scripts/site/**', '.github/workflows/site.yml']
+    paths: ['site/**', 'scripts/site/**', 'scripts/changelog/**', 'changes/**', '.github/workflows/site.yml']
+  push:
+    tags: ['ios-v*']
   release:
     types: [published]
   workflow_run:
@@ -46,15 +50,20 @@ jobs:
           fetch-depth: 0 # the tags: the site shows the newest release
           ref: ${{ github.event_name != 'pull_request' && github.event.repository.default_branch || '' }}
       - name: Unit tests
-        run: python3 -m unittest discover -s scripts/site
+        run: |
+          python3 -m unittest discover -s scripts/site
+          python3 -m unittest discover -s scripts/changelog
       - name: Build and check the site
         env:
           EVENT: ${{ github.event_name }}
           TAG: ${{ inputs.tag || github.event.release.tag_name || github.event.workflow_run.head_branch }}
+          # For the star count only; a PR build asks the API without it.
+          GITHUB_TOKEN: ${{ github.event_name != 'pull_request' && github.token || '' }}
         run: |
           set -euo pipefail
           args=(--out _site)
-          if [ -n "$TAG" ]; then args+=(--tag "$TAG"); fi
+          # An app release (ios-v*) is not a site release: show the newest v* tag.
+          case "$TAG" in ''|ios-v*) ;; *) args+=(--tag "$TAG") ;; esac
           if [ "$EVENT" = pull_request ]; then args+=(--preview --docs-ref HEAD); fi
           python3 -I scripts/site/build.py "${args[@]}"
       - name: Refuse a preview build

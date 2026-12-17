@@ -1,0 +1,16 @@
+{
+ "cl_title": "What’s new",
+ "cl_lead": "Every change you would notice in sheepdog and its iPhone and iPad app, newest first. The app’s changes show here once they reach TestFlight.",
+ "cl_feed_title": "sheepdog: what’s new",
+ "cl_months": "Months",
+ "cl_nav_note": "This page follows main: it lists app releases too.",
+ "cl_feed": "Atom feed",
+ "cl_commits": "Every commit, per release",
+ "cl_docs": "Read the guide",
+ "cl_daemon": "sheepdog",
+ "cl_app": "app",
+ "cl_new": "New",
+ "cl_better": "Better",
+ "cl_fixed": "Fixed",
+ "cl_breaking": "Upgrade note"
+}

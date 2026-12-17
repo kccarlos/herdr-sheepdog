@@ -295,7 +295,7 @@ def span(entries):
 # section, until a release has the new one. Tried in order; README is the docs index.
 FALLBACKS = {
     "phone": ["iphone-app"],
-    "ipad": ["iphone-app#on-ipad", "iphone-app"],
+    "ipad": ["iphone-app#on-ipad", "phone", "iphone-app"],
     "show-screen": ["iphone-app#show-screen-mac", "phone", "iphone-app"],
     "app-screens": ["iphone-app#what-it-does", "phone", "iphone-app"],
     "mac": ["desktop"],

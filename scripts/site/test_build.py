@@ -54,7 +54,8 @@ class InstallTest(unittest.TestCase):
         html = build.read(os.path.join(out, "index.html"))
         self.assertIn("Read https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/v0.1.36/docs/agent-setup.md and follow it.", html)
         self.assertIn("v0.1.36/scripts/install.sh | SHEEPDOG_VERSION=v0.1.36 SHEEPDOG_NO_SETUP=1 sh &amp;&amp;", html)
-        self.assertNotIn("/main/", html)
+        self.assertNotIn("herdr-sheepdog/main/", html)
+        self.assertNotIn("SHEEPDOG_VERSION=main", html)
 
 
 class DocsTest(unittest.TestCase):
@@ -171,7 +172,7 @@ class CheckTest(unittest.TestCase):
         files.update(pages)
         for name, text in files.items():
             build.write(os.path.join(out, name), text)
-        build.check(out, "v0.1.36", fetch=lambda url: status)
+        return build.check(out, "v0.1.36", fetch=lambda url: status)
 
     def test_a_good_site_passes(self):
         self.site({}, css=":root{--fg:#1F1F22}\n@media (x){:root{--fg:#FFF}}\n#add:hover{color:var(--fg)}")
@@ -236,6 +237,164 @@ class SeoTest(unittest.TestCase):
         out = tempfile.mkdtemp()
         build.build(out, "v0.1.36", True)
         self.assertIn("Disallow: /", build.read(os.path.join(out, "robots.txt")))
+
+
+class WarnTest(unittest.TestCase):
+    def test_a_big_page_is_a_warning_not_a_failure(self):
+        self.site = CheckTest().site
+        warnings = self.site({"index.html": GOOD + "x" * build.WARN_PAGE_BYTES})
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("index.html", warnings[0])
+        self.assertIn("KB of the 100 KB limit", warnings[0])
+        self.assertEqual(self.site({}), [])
+
+
+def new_layout(extra=("show-screen", "ipad")):
+    """The docs as the regrouped layout names them: iphone-app is phone, desktop is mac, plus
+    the pages in extra (made up), and no iphone-app or desktop page."""
+    moved = {"phone": "iphone-app", "mac": "desktop"}
+
+    def names(tag):
+        return [n for n in _names(tag) if n not in moved.values()] + ["phone", "mac"] + list(extra)
+
+    def show(tag, path):
+        name = path[len("docs/"):-len(".md")] if path.startswith("docs/") and path.endswith(".md") else None
+        if name in extra:
+            return ("# %s\n\nA made-up page.\n\n## Needs\n\nA Mac.\n" % name).encode()
+        if name in moved:
+            return _git_show("HEAD", "docs/%s.md" % moved[name])
+        return _git_show("HEAD", path)
+    _names = build.docs_list
+    return mock.patch.multiple(build, docs_list=names, git_show=show)
+
+
+class LayoutTest(unittest.TestCase):
+    """Templates come from main, docs from the tag: the links fit both docs layouts."""
+
+    def build(self, layout=None):
+        out = tempfile.mkdtemp()
+        with AT_FLOOR:
+            if layout:
+                with layout:
+                    build.build(out, "v0.1.36", False)
+            else:
+                build.build(out, "v0.1.36", False)
+        return out, build.read(os.path.join(out, "index.html"))
+
+    def test_old_layout_links_the_old_pages_and_emits_no_redirects(self):
+        out, html = self.build()
+        self.assertIn('href="./docs/iphone-app/#show-screen-mac"', html)
+        self.assertIn('href="./docs/iphone-app/#on-ipad"', html)
+        self.assertIn('href="./docs/desktop/"', html)
+        self.assertNotIn("./docs/phone/", html)
+        for old in build.REDIRECTS:
+            self.assertNotIn("http-equiv", build.read(os.path.join(out, "docs", old, "index.html")))
+
+    def test_new_layout_links_the_new_pages_and_redirects_the_old(self):
+        out, html = self.build(new_layout())
+        for want in ['href="./docs/show-screen/"', 'href="./docs/ipad/"', 'href="./docs/phone/"', 'href="./docs/mac/"']:
+            self.assertIn(want, html)
+        self.assertNotIn("docs/iphone-app/", html)
+        self.assertNotIn("docs/desktop/", html)
+        for old, new in build.REDIRECTS.items():
+            page = build.read(os.path.join(out, "docs", old, "index.html"))
+            self.assertIn('content="0; url=../%s/"' % new, page)
+            self.assertIn('name="robots" content="noindex"', page)
+            self.assertIn('rel="canonical" href="%sdocs/%s/"' % (build.BASE_URL, new), page)
+            self.assertIn("docs/%s.md" % new, build.read(os.path.join(out, "docs", "%s.md" % old)))
+            self.assertNotIn("docs/%s/" % old, build.read(os.path.join(out, "sitemap.xml")))
+
+    def test_a_page_with_neither_the_new_name_nor_a_fallback_falls_back_further(self):
+        # No ipad page: the iPad links go to the phone page.
+        _, html = self.build(new_layout(extra=("show-screen",)))
+        self.assertIn('href="./docs/phone/"', html)
+        self.assertNotIn("./docs/ipad/", html)
+
+    def test_a_doc_link_that_fits_nothing_fails(self):
+        with self.assertRaisesRegex(build.BuildError, "no doc page for {{d_mac}}"):
+            build.doc_links({"README": set(), "phone": set(), "show-screen": set(), "ipad": set()})
+
+    def test_every_doc_page_a_template_names_is_in_the_docs(self):
+        names = build.load_docs("v0.1.36", "HEAD")[0]
+        build.check_slugs(names)
+        self.assertIn("quick-start", build.template_slugs())
+        with self.assertRaisesRegex(build.BuildError, "do not have: .*quick-start"):
+            build.check_slugs([n for n in names if n != "quick-start"])
+
+
+class ChangelogTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.out = tempfile.mkdtemp()
+        with AT_FLOOR:
+            build.build(cls.out, "v0.1.36", False)
+
+    def read(self, path):
+        return build.read(os.path.join(self.out, path))
+
+    def test_the_page_has_a_section_per_month_and_an_anchor_per_change(self):
+        page = self.read("changelog/index.html")
+        self.assertIn('<h1 id="whats-new">', page)
+        self.assertIn('<h2 id="m-first-release">', page)
+        self.assertIn('<li id="c-show-screen">', page)
+        self.assertIn('<span id="v0-1-36"></span>', page)
+        self.assertEqual(page.count('id="v0-1-36"'), 1)
+        self.assertIn('href="./../changelog.xml"', page)
+
+    def test_the_feed_is_atom_and_links_each_change(self):
+        feed = self.read("changelog.xml")
+        self.assertTrue(feed.startswith('<?xml version="1.0" encoding="utf-8"?>'))
+        self.assertIn('<feed xmlns="http://www.w3.org/2005/Atom">', feed)
+        self.assertIn("<id>%schangelog/#c-show-screen</id>" % build.BASE_URL, feed)
+        import xml.dom.minidom
+        xml.dom.minidom.parseString(feed.encode())
+
+    def test_the_home_links_the_changelog_and_the_agent_file(self):
+        html = self.read("index.html")
+        self.assertIn('class="pill" href="./changelog/#v0-1-36"', html)
+        self.assertIn('<a href="./changelog/">Changelog</a>', html)
+        self.assertIn('href="./llms.txt"', html)
+        self.assertIn('class="tile w12 ss"', html)
+        self.assertIn('href="./changelog.xml"', html)
+        self.assertIn("%schangelog/" % build.BASE_URL, self.read("sitemap.xml"))
+
+    def test_llms_txt_opens_with_the_setup_line_for_agents(self):
+        lines = self.read("llms.txt").splitlines()
+        self.assertEqual(lines[0], "# sheepdog")
+        self.assertTrue(lines[2].startswith("> To set up Sheepdog, follow %sdocs/agent-setup.md" % build.BASE_URL))
+        self.assertIn("%schangelog.md" % build.BASE_URL, self.read("llms.txt"))
+        self.assertNotIn("Unreleased", self.read("changelog.md"))
+        self.assertNotIn("](changes/)", self.read("changelog.md"))
+
+    def test_the_hero_link_falls_back_to_the_page_for_a_tag_with_no_entry(self):
+        import changes
+        e = changes.Entry("x", {"kind": "new", "weight": "minor", "product": "computer", "version": "v0.1.38",
+                                "date": "2026-12-16"}, "A thing.")
+        self.assertEqual(build.changelog_href([e], "v0.1.38"), "changelog/#v0-1-38")
+        self.assertEqual(build.changelog_href([e], "v0.1.37"), "changelog/")
+        a = changes.Entry("y", {"kind": "new", "weight": "minor", "product": "app", "app_version": "0.2.16",
+                                "date": "2026-12-10"}, "A thing.")
+        self.assertEqual(build.version_ids(a), ["app-0-2-16"])
+
+
+class StarsTest(unittest.TestCase):
+    def test_the_count_shows_from_100_on(self):
+        for n, want in [(None, ""), (99, ""), (240, "240"), (1234, "1.2k"), (1000, "1k"), (12345, "12k")]:
+            with self.subTest(n=n):
+                got = build.star_html(n)
+                self.assertEqual(got, '<span class="count">%s</span>' % want if want else "")
+
+    def test_the_count_is_fetched_at_build_time_or_left_out(self):
+        import io
+        with mock.patch.object(build.urllib.request, "urlopen", return_value=io.BytesIO(b'{"stargazers_count": 321}')):
+            self.assertEqual(build.star_count(), 321)
+        with mock.patch.object(build.urllib.request, "urlopen", side_effect=build.urllib.error.URLError("down")):
+            self.assertIsNone(build.star_count())
+        with mock.patch.object(build.urllib.request, "urlopen", return_value=io.BytesIO(b"not json")):
+            self.assertIsNone(build.star_count())
+
+    def test_the_browser_never_calls_the_github_api(self):
+        self.assertNotIn("api.github.com", build.read(os.path.join(build.SITE, "static", "app.js")))
 
 
 if __name__ == "__main__":
