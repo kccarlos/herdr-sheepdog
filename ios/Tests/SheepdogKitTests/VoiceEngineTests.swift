@@ -94,10 +94,7 @@ final class VoiceEngineTests: XCTestCase {
         XCTAssertFalse(engine.showMicrophoneModes(), "connecting: the microphone has not started")
         XCTAssertEqual(micModePanels, 0)
 
-        engine.send(.probeSucceeded(micGranted: true))
-        engine.send(.socketOpened)
-        engine.send(.status(.status(.connected, muted: false)))
-        engine.send(.audioStarted(gateClosed: false))
+        connect(engine)
         XCTAssertTrue(engine.microphoneRunning)
         XCTAssertTrue(engine.showMicrophoneModes())
         engine.toggleMute()
@@ -108,6 +105,19 @@ final class VoiceEngineTests: XCTestCase {
         XCTAssertFalse(engine.microphoneRunning, "the row says what to do instead")
         XCTAssertFalse(engine.showMicrophoneModes(), "voice ended: not opened")
         XCTAssertEqual(micModePanels, 2)
+
+        // The demo before the microphone is allowed: the session runs, nothing captures.
+        var demoListening = false
+        let demo = self.engine(host: Host())
+        demo.demoCapturing = { demoListening }
+        connect(demo)
+        XCTAssertFalse(demo.microphoneRunning)
+        XCTAssertFalse(demo.showMicrophoneModes(), "demo not listening: not opened")
+        demoListening = true
+        demo.send(.audioStarted(gateClosed: true))
+        XCTAssertTrue(demo.microphoneRunning)
+        XCTAssertTrue(demo.showMicrophoneModes())
+        XCTAssertEqual(micModePanels, 3)
     }
 
     func testConnectAndEndPublishTheStateAndTellTheHost() {

@@ -258,7 +258,11 @@ struct VoiceSettingsView: View {
     @EnvironmentObject private var model: SessionViewModel
     @State private var keepListening = true
 
-    static let micOffNote = "Start the voice to change it: iOS offers Mic Mode only while the microphone is on. Then tap here, or use Control Center ▸ Mic Mode."
+    /// Why Mic Mode cannot open now (iOS shows it empty without the microphone).
+    static func micOffNote(voiceOn: Bool) -> String {
+        voiceOn ? "iOS offers Mic Mode only while the microphone is on: it comes back once the microphone runs again."
+            : "Start the voice to change it: iOS offers Mic Mode only while the microphone is on. Then use Settings ▸ Voice ▸ Microphone mode or Control Center ▸ Mic Mode."
+    }
 
     private func microphoneModeRow(chevron: Bool) -> some View {
         LabeledContent("Microphone mode") {
@@ -289,7 +293,7 @@ struct VoiceSettingsView: View {
                         // off: say what to do instead of opening it.
                         VStack(alignment: .leading, spacing: 4) {
                             microphoneModeRow(chevron: false)
-                            Text(Self.micOffNote)
+                            Text(Self.micOffNote(voiceOn: model.voice.wantsConnection))
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)

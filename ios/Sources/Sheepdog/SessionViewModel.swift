@@ -1946,7 +1946,8 @@ final class SessionViewModel: ObservableObject {
         case .microphoneModes:
             notices.banner = nil
             if !voice.showMicrophoneModes() {
-                show(Banner(tone: .info, message: "Start the voice first.", hint: "iOS offers Mic Mode only while the microphone is on. Start the voice, then use Control Center ▸ Mic Mode or Settings ▸ Microphone mode.", retryTitle: nil))
+                show(Banner(tone: .info, message: voice.wantsConnection ? "The microphone is not running." : "Start the voice first.",
+                            hint: VoiceSettingsView.micOffNote(voiceOn: voice.wantsConnection), retryTitle: nil))
             }
         }
     }
@@ -2095,6 +2096,7 @@ final class SessionViewModel: ObservableObject {
         voice.onHeard = { [weak self] text in self?.askDemo(text) }
         voice.onListenerFailed = { [weak self] message in self?.send(.audioStartFailed(message)) }
         demoVoice = voice
+        self.voice.demoCapturing = { [weak voice] in voice?.listening ?? false }
         demo.onLines = { [weak self] lines in
             guard let self, self.voice.core.connection.wantsConnection else { return }
             for line in lines { voice.say(line.text) }
@@ -2117,6 +2119,8 @@ final class SessionViewModel: ObservableObject {
         Task {
             guard let granted = await speaker.listenOnFirstUse() else { return }
             if !granted, !voice.core.mic.muted { send(.muteTapped) }
+            // Listening started outside the core: publish it (Settings' Mic Mode row).
+            if granted { send(.audioStarted(gateClosed: true)) }
         }
     }
 

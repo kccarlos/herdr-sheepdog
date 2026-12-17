@@ -75,6 +75,9 @@ final class VoiceEngine {
     private(set) var preferredMicrophoneMode: MicrophoneModeName = .standard
     /// The microphone runs, so Mic Mode can be shown (`SessionCore.microphoneRunning`).
     private(set) var microphoneRunning = false
+    /// The offline demo captures with its own engine (`DemoVoice.listening`),
+    /// not this one's: it says whether that runs.
+    @ObservationIgnored var demoCapturing: (() -> Bool)?
     /// The provider the live `/ws` status names.
     private(set) var liveVoiceProvider: String? {
         didSet { providerSourcesChanged() }
@@ -262,10 +265,12 @@ final class VoiceEngine {
     /// microphone runs: iOS shows the panel empty otherwise. False: not opened.
     @discardableResult
     func showMicrophoneModes() -> Bool {
-        guard core.microphoneRunning else { return false }
+        guard capturing else { return false }
         openMicrophoneModes()
         return true
     }
+
+    private var capturing: Bool { core.microphoneRunning && (demoCapturing?() ?? true) }
 
     /// Once per install: what Mute does and does not do.
     private func offerMuteHint() {
@@ -515,7 +520,7 @@ final class VoiceEngine {
             if !holding { talkLimit?.cancel(); talkLimit = nil }
         }
         if noMicSignal != core.mic.noSignal { noMicSignal = core.mic.noSignal }
-        if microphoneRunning != core.microphoneRunning { microphoneRunning = core.microphoneRunning }
+        if microphoneRunning != capturing { microphoneRunning = capturing }
         if wantsConnection != core.connection.wantsConnection {
             wantsConnection = core.connection.wantsConnection
             host?.voiceEngineWantsConnectionChanged(self)
