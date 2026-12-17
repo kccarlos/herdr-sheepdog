@@ -5,7 +5,7 @@ import SheepdogKit
 
 /// os_signpost intervals for measuring a screen-sharing session in Instruments.
 /// ios/scripts/screen_metrics.py reads them by these exact names (its test
-/// checks this file), and dev/ios/screen-measurement.md says where the
+/// checks this file), and dev/guides/screen-measurement.md says where the
 /// session code begins and ends each one.
 enum Signposts {
     static let subsystem = "com.github.kccarlos.herdr-sheepdog-ios.screen"

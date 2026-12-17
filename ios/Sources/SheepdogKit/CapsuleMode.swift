@@ -1,7 +1,7 @@
 import Foundation
 
 /// The floating voice capsule's look, one of the canvas's 16 modes
-/// (dev/design/app-redesign.md, "Voice capsule — every state"; its 15
+/// (dev/design/0007-app-redesign.md, "Voice capsule — every state"; its 15
 /// tiles add two dark repeats). Pure: the view draws a mode, this decides
 /// which one. What the orb *does* stays in `VoiceBarModel`.
 public enum CapsuleMode: String, Equatable, Sendable, CaseIterable {

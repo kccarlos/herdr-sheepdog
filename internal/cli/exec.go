@@ -19,7 +19,7 @@ const stderrCapBytes = 4 << 10
 // the tail. Codex announces the session on its first line and then
 // streams every command's output, so a talkative run pushes
 // thread.started out of the tail: without the head a follow-up could
-// never resume the session (dev/cli-query-tools.md §2b).
+// never resume the session (dev/reference/vendors/cli-query-tools.md §2b).
 const stdoutHeadBytes = 4 << 10
 
 // execResult is the raw outcome of one child process, before any

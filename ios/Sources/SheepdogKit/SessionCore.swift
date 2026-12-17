@@ -23,7 +23,7 @@ public struct SessionCore: Equatable, Sendable {
     /// The voice's `/ws` socket. Whether the app can talk to the computer
     /// at all, and when a lost socket opens again, is not here: that is the
     /// computer's `ComputerLink`, which every status surface renders
-    /// (`LinkPresentation`, dev/design/ios-state-architecture.md 3.2).
+    /// (`LinkPresentation`, dev/design/0009-ios-state-architecture.md 3.2).
     /// While the link backs off, the orb says "Reconnecting…" and the chip
     /// says why (Reconnecting…, Offline with Try now, No network); the
     /// voice raises no banner of its own for it.

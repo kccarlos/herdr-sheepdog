@@ -344,7 +344,7 @@ func (sw *Switcher) carryRecap(old, inner Session, from, to string) {
 
 // carryPushes moves the pushes still queued in the retired session onto
 // the new one, in order, so a provider switch does not discard lines
-// nobody has heard yet (dev/timelines.md C15: the old session's queue
+// nobody has heard yet (dev/reference/timelines.md C15: the old session's queue
 // used to be closed with it, with no event). Each goes through the new
 // session's own queue and rules (hold, urgency, arbitration); its queue
 // age restarts. Logs voice.push_carried {count}; a line the new session
@@ -601,7 +601,7 @@ func (sw *Switcher) PushTagged(text string, u Urgency, tags map[string]any) erro
 
 // Reset drops the current session's conversational memory and starts it
 // over fresh, on the same provider ("New conversation",
-// dev/roles.md): for Gemini, the resumption handle is dropped and the
+// dev/reference/roles.md): for Gemini, the resumption handle is dropped and the
 // session reconnects with none; for GPT-Live, an open billed session is
 // closed (no recap) and reopens later on the next speech or push. A
 // no-op before Start, after Close, or when the current provider's
@@ -714,7 +714,7 @@ func (sw *Switcher) HasListener() bool {
 }
 
 // ClientPlayback forwards a /ws client playback report to the current
-// session (dev/ws-contract.md "Playback reports").
+// session (dev/reference/ws-contract.md "Playback reports").
 func (sw *Switcher) ClientPlayback(state string, playedMs int) {
 	if p, ok := sw.cur().(interface{ ClientPlayback(string, int) }); ok {
 		p.ClientPlayback(state, playedMs)

@@ -3,7 +3,7 @@ import Foundation
 /// A computer's name as the daemon reports it is the Mac's macOS
 /// ComputerName, which on a managed Mac is an asset tag ("M944QD4VY"). The
 /// pairing screen then suggests a name a person would say
-/// (dev/design/conversation-timeline.md, section 10, decision 4).
+/// (dev/design/0010-conversation-timeline.md, section 10, decision 4).
 public enum ComputerNaming {
     /// What the pairing screen suggests.
     public static let suggestion = "Work Mac"

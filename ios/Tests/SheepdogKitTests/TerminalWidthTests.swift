@@ -1,7 +1,7 @@
 import SheepdogKit
 import XCTest
 
-/// R1 of dev/design/phone-terminal.md: the renderer agrees with herdr
+/// R1 of dev/design/0006-phone-terminal.md: the renderer agrees with herdr
 /// (ghostty-vt) on character widths. Recorded herdr frames go into the
 /// headless grid at the frame's size, and the grid is compared with
 ///

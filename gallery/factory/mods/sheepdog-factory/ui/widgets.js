@@ -1,5 +1,5 @@
 // Small pieces both views use. Every colour is a `theme()` name, so dark and
-// light both work (dev/design/desktop-client.md, section 6.5).
+// light both work (dev/design/0012-desktop-client.md, section 6.5).
 
 import { div, image } from "gpui-kit";
 import { h_flex } from "gpui-base";

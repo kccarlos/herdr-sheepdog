@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Records the fixed screen-sharing scene on a connected iPhone or iPad with
 # xctrace, exports the frame, hitch and signpost tables to XML and prints the
-# smoothness table (screen_metrics.py). Recipe: dev/ios/screen-measurement.md.
+# smoothness table (screen_metrics.py). Recipe: dev/guides/screen-measurement.md.
 #
 #   measure-screen.sh scene --device UDID --label NAME --app BUNDLE_ID --process PROCESS --out DIR
 #                           --xctestrun FILE --host ADDRESS --account NAME --keychain SERVICE

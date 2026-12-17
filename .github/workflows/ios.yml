@@ -6,13 +6,13 @@ name: iOS
 # simulator only, so it needs no signing certificate, no App Store Connect
 # key and no secret of any kind (scripts/workflow-policy.sh checks that).
 # Xcode Cloud only archives and uploads TestFlight builds on ios-v* tags; it
-# runs no tests (dev/ios/xcode-cloud.md).
+# runs no tests (dev/guides/xcode-cloud.md).
 #
 # plan (Linux) picks the tier and the test jobs; each test job (one Mac and
 # one simulator) runs its share of the tests. One of them ("build" in the
 # matrix) builds the app, its tests and the daemon once and hands them to
 # the others, which boot their simulator meanwhile. The tiers,
-# the job graph and why it looks like this are in dev/development.md
+# the job graph and why it looks like this are in dev/guides/development.md
 # (CI/CD); the jobs and their tests come from ios/scripts/ci-shards.txt.
 # The workflow starts on every PR, so ios-summary always reports and can be
 # the one required check.
@@ -621,7 +621,7 @@ jobs:
           retention-days: 7
 
   # SheepdogKit built for macOS (the Mac app's shared code,
-  # dev/design/desktop-client.md) and its platform-neutral unit tests,
+  # dev/design/0012-desktop-client.md) and its platform-neutral unit tests,
   # run hostless on the runner itself: no simulator, no fixture daemon and
   # no build shared with the tests jobs. It runs beside them; only
   # ios-summary waits for it.

@@ -66,7 +66,7 @@ button{font:inherit;cursor:pointer}
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"dark": {"editor": "boolean", "default": false}, "ax": {"editor": "boolean", "default": false}, "card": {"editor": "boolean", "default": false}, "filter": {"editor": "enum", "options": ["notDone", "working", "all"], "default": "notDone"}, "sample": {"editor": "enum", "options": ["notes", "big", "done", "idle", "dropped"], "default": "notes"}, "sel": {"editor": "text", "default": "T8"}, "fit": {"editor": "boolean", "default": false}, "msg": {"editor": "text", "default": ""}, "w": {"editor": "number", "default": 390}, "h": {"editor": "number", "default": 844}, "$preview": {"width": 390, "height": 844}}'>
-// The fold, column and line rules of dev/design/task-graph.md.
+// The fold, column and line rules of dev/design/0017-task-graph.md.
 function buildGraph(tasks, show, held, per) {
   const by = {}, ord = {}; tasks.forEach((t, i) => { by[t.ref] = t; ord[t.ref] = i; });
   const done = (t) => t.stage === 'done';

@@ -4,7 +4,7 @@
 # uploads Sheepdog-<version>-macos.zip with its line in checksums.txt.
 # release.yml's sign-macos job runs it after scripts/release-sign.sh, with
 # the same temporary keychain (SIGN_KEYCHAIN) and API key (NOTARY_KEY*);
-# it also runs by hand. See dev/signing.md ("Sheepdog.app").
+# it also runs by hand. See dev/guides/signing.md ("Sheepdog.app").
 #
 #   scripts/release-sign-app.sh [--dry-run] <tag>
 #

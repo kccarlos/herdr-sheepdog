@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// One port, two protocols (dev/design/security.md "One port, two
+// One port, two protocols (dev/design/0008-security.md "One port, two
 // protocols"): the listener reads the first byte of each connection; 0x16
 // starts a TLS handshake, anything else is plain HTTP. Plain HTTP is
 // served to loopback only (guard below).

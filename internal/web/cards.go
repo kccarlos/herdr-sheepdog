@@ -7,7 +7,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/wsproto"
 )
 
-// Cards over /ws (dev/ws-contract.md "Cards"): the client reports
+// Cards over /ws (dev/reference/ws-contract.md "Cards"): the client reports
 // whether its screen is visible (visibility), and the orchestrator's show
 // tool puts a card on it (card). The web layer owns the visibility: only
 // the attached client counts, it starts not visible, and it stops counting

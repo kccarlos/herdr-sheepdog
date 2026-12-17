@@ -45,7 +45,7 @@ public struct Hello: Codable, Equatable, Sendable {
     /// and its name (the daemon's `computer.name`).
     public var computer: Computer?
     /// The daemon keeps the reply to a POST sent with an `Idempotency-Key`
-    /// (dev/ws-contract.md "Idempotency keys"), so a typed line or a
+    /// (dev/reference/ws-contract.md "Idempotency keys"), so a typed line or a
     /// New agent may be retried after a timeout. Absent on older daemons.
     public var idempotencyKeys: Bool?
     /// Why the live terminal is unavailable, from this daemon (e.g. an old
@@ -548,7 +548,7 @@ public struct BrainInfo: Codable, Equatable, Sendable {
 /// `POST /api/conversation/reset {"via": "app"}` — forgets the orchestrator's
 /// and the voice model's short-term conversation; the roster, open
 /// approvals, promises and notes, and the scrollback itself, are kept (see
-/// dev/architecture.md "New conversation"). `DaemonClient.resetConversation`
+/// dev/reference/architecture.md "New conversation"). `DaemonClient.resetConversation`
 /// answers `nil` for a 404, the same convention as `voiceProviders()`: an
 /// older daemon simply does not have the route yet.
 public struct ConversationReset: Codable, Equatable, Sendable {
@@ -861,7 +861,7 @@ public struct HerdrBackendSwitch: Equatable, Sendable {
     }
 }
 
-/// `/api/state`'s `update` (daemon dev/update.md): whether a newer
+/// `/api/state`'s `update` (daemon dev/reference/update.md): whether a newer
 /// daemon release exists, whether one is installed but not running yet, and
 /// the progress of `POST /api/update`. The Go side omits the false and
 /// empty fields.

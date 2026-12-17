@@ -7,7 +7,7 @@ private struct TallestBoxKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-/// The task graph (dev/design/task-graph.md): the filter, the boxes and lines, and the
+/// The task graph (dev/design/0017-task-graph.md): the filter, the boxes and lines, and the
 /// highlighted task's bar. It is the card of the iPad factory board (`FactoryIPadBoard.dc.html`),
 /// and with `fullScreen` all of `FactoryGraphWindow`.
 struct FactoryTaskGraphView: View {

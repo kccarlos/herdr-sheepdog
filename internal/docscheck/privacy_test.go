@@ -41,10 +41,10 @@ func skipRecordedRunRelPath(rel string) bool {
 // audit note that documents past local paths. Secret, email, phone, and
 // hostname checks STILL run on these files.
 func isHistoricalArchiveDoc(rel string) bool {
-	if rel == "dev/bench/tier3-2026-10-03.md" {
+	if rel == "dev/eval/reports/2026-10-03-bench-tier3.md" {
 		return true
 	}
-	return strings.HasPrefix(rel, "dev/history/") ||
+	return strings.HasPrefix(rel, "dev/archive/history/") ||
 		strings.HasPrefix(rel, "dev/research/") ||
 		strings.HasPrefix(rel, "dev/eval/")
 }

@@ -7,7 +7,7 @@ import (
 )
 
 // claudeResult is the subset of `claude --output-format json`'s result
-// object Runner needs (dev/cli-query-tools.md §2). NumTurns, DurationMS
+// object Runner needs (dev/reference/vendors/cli-query-tools.md §2). NumTurns, DurationMS
 // and TotalCostUSD are pointers so a field claude's JSON omitted stays
 // distinguishable from a reported zero.
 type claudeResult struct {
@@ -53,7 +53,7 @@ func (r claudeResult) reported() string {
 
 // parseClaudeResult extracts the answer from claude's JSON stdout. ok is
 // false when stdout is not that JSON shape, in which case the caller
-// falls back to the raw text (dev/cli-query-tools.md: "extract result,
+// falls back to the raw text (dev/reference/vendors/cli-query-tools.md: "extract result,
 // fall back to raw text if not JSON").
 func parseClaudeResult(stdout string) (out claudeResult, ok bool) {
 	if err := json.Unmarshal([]byte(stdout), &out); err != nil {

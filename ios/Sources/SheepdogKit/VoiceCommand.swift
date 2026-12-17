@@ -1,7 +1,7 @@
 import Foundation
 
 /// What the daemon's `voice-command` asks this client to do
-/// (dev/ws-contract.md "Voice commands over HTTP").
+/// (dev/reference/ws-contract.md "Voice commands over HTTP").
 public enum VoiceCommandAction: Equatable, Sendable {
     /// The daemon already cut the speech. Drop what is playing.
     case stopPlayback

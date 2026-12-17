@@ -1,5 +1,5 @@
 // A hand-written SSE client for the daemon's `GET /events`, over the mod
-// runtime's raw TCP socket (dev/design/desktop-client.md, section 6.2):
+// runtime's raw TCP socket (dev/design/0012-desktop-client.md, section 6.2):
 // `fetch` there is buffered (8 MiB, 30 s), so a stream cannot use it.
 //
 // Layers, each testable on its own: `Dechunker` takes the HTTP/1.1 chunked

@@ -1,6 +1,6 @@
 import Foundation
 
-// The `/term` WebSocket's messages (dev/design/phone-terminal.md
+// The `/term` WebSocket's messages (dev/design/0006-phone-terminal.md
 // section 4, "Protocol: the terminal socket"). Text frames are JSON control
 // messages with a `type`, the same convention as `/ws`; binary frames carry
 // terminal output (daemon → app) and raw input (app → daemon). The daemon's

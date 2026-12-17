@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Real-agent end-to-end check (dev/e2e.md, "Nightly regression").
+# Real-agent end-to-end check (dev/guides/e2e.md, "Nightly regression").
 #
 #   scripts/e2e/real-agent.sh claude|codex [--timeout S] [--budget-reserved]
 #

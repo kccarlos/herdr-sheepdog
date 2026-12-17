@@ -79,7 +79,7 @@ type Agent struct {
 	// carrying a pre-/clear or pre-/new SessionStart id do not overwrite a
 	// rotated PID-discovered session while a genuinely new herdr session
 	// still updates. Cwd is the pane's working directory
-	// (dev/iteration-2.md WP4, internal/workerlog).
+	// (dev/archive/iteration-2.md WP4, internal/workerlog).
 	SessionSource   string `json:"session_source,omitempty"`
 	SessionKind     string `json:"session_kind,omitempty"`
 	SessionValue    string `json:"session_value,omitempty"`
@@ -87,7 +87,7 @@ type Agent struct {
 	Cwd             string `json:"cwd,omitempty"`
 	// Journal is the agent's work journal, oldest first, capped at
 	// MaxJournal: one entry per done, idle or blocked transition, read
-	// from the worker's own transcript (dev/roles.md "Worker history").
+	// from the worker's own transcript (dev/reference/roles.md "Worker history").
 	Journal []JournalEntry `json:"journal,omitempty"`
 	// Labels carries terminal labels (such as sheepdog.project and sheepdog.role).
 	Labels map[string]string `json:"labels,omitempty"`
@@ -152,7 +152,7 @@ type Result struct {
 	StopReason string `json:"stop_reason,omitempty"`
 }
 
-// Promise is promised work (dev/roles.md "Promises"): the user asked to
+// Promise is promised work (dev/reference/roles.md "Promises"): the user asked to
 // be told when something happens to an agent, and the supervisor keeps
 // it at the matching event whatever the chattiness level. Kept in the
 // session so it survives a restart.
@@ -178,7 +178,7 @@ type Promise struct {
 	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
 	// CarriedOver marks a promise made before the daemon's current run
 	// that was announced once at startup ("Still watching for …",
-	// dev/history/roles-status.md): the briefing trailer never repeats it
+	// dev/archive/history/roles-status.md): the briefing trailer never repeats it
 	// again, and it is never re-announced, even across another restart.
 	// It is still kept normally at its matching event.
 	CarriedOver bool `json:"carried_over,omitempty"`
@@ -193,7 +193,7 @@ const (
 )
 
 // Investigation is one background job the orchestrator started to answer a
-// question the screen cannot (dev/roles.md "Investigations and
+// question the screen cannot (dev/reference/roles.md "Investigations and
 // explanations"): a read-only CLI sub-agent in the worker's repository,
 // or a read-only fork of the worker's own CLI session (source: worker),
 // which never touches the pane. Kept in the session so `recall`

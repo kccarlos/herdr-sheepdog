@@ -1,5 +1,5 @@
 // The open questions as the panel floats them, and what a tap on an option
-// does (dev/design/conversation-timeline.md, section 15; ports
+// does (dev/design/0010-conversation-timeline.md, section 15; ports
 // ApprovalFlow, ios/Sources/SheepdogKit). Each question, by the daemon's id,
 // is open, sending, answered or gone:
 //
@@ -38,7 +38,7 @@ export const ANSWER_ELSEWHERE = "Answer it in the Sheepdog app on your phone, by
 // Where Sheepdog.app runs (macOS, the app installed) a factory card has
 // Answer…, which opens the app with the question's id and nothing else: the
 // app reads the question from the daemon and answers as this Mac's paired
-// device (dev/design/herdr-app.md section 5). "answer", "update" (an
+// device (dev/design/0018-herdr-app.md section 5). "answer", "update" (an
 // app too old to open the link), or null: anything not known yet keeps the
 // card as it is.
 export function answersInApp({ platform, installed, appVersion } = {}) {

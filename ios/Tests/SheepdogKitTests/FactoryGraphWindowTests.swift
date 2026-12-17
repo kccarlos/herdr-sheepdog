@@ -3,7 +3,7 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 
-/// Task graph PR 3 (dev/design/task-graph.md section 5, "The full-screen window"): the pure
+/// Task graph PR 3 (dev/design/0017-task-graph.md section 5, "The full-screen window"): the pure
 /// rules behind the window. Written to fail first. The rules that already exist and stay green
 /// (`openingOffset`, `anchorShift` with nil when no box is left, `FactoryGraphSelection.refresh`,
 /// `FactoryGraph.message`) are not tested again here.

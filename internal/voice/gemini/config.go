@@ -29,7 +29,7 @@ type Config struct {
 	// the input transcription CustomVocabulary.
 	Aliases []string
 	// Names, when set, returns the agents' current spoken names
-	// (dev/roles.md "Agent names") and replaces Aliases: read at every
+	// (dev/reference/roles.md "Agent names") and replaces Aliases: read at every
 	// (re)connect, so the system prompt and the vocabulary follow the
 	// roster; the supervisor's silent names line covers a running
 	// connection. An empty result falls back to Aliases.
@@ -60,7 +60,7 @@ type Config struct {
 	// in both.
 	SystemPrompt string
 	// Prompts resolves prompts/assistant.md against its override
-	// (dev/roles.md "Prompt files"); nil uses the embedded default.
+	// (dev/reference/roles.md "Prompt files"); nil uses the embedded default.
 	// Re-rendered on every (re)connect, so a Reload takes effect on the
 	// next reconnect, not mid-session.
 	Prompts *prompts.Loader

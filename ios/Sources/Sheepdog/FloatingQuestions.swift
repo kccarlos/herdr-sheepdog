@@ -6,7 +6,7 @@ import SwiftUI
 /// each question cut to three lines with "More"; compact, one bar,
 /// "codex asked · Answer", that opens every card in full in a sheet.
 /// `QuestionPresentation.decide` picks between them from the cards'
-/// measured height and the screen's (dev/design/conversation-timeline.md,
+/// measured height and the screen's (dev/design/0010-conversation-timeline.md,
 /// "When a question goes compact"). Either way the timeline keeps its
 /// amber pointer row, and an answer goes through the same `answer` (the
 /// ActionRunner path) as anywhere else.

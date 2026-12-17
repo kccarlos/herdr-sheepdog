@@ -1,4 +1,4 @@
-// The task graph (dev/design/task-graph.md): the phone's FactoryGraph.swift and FactoryGraphLayout.swift,
+// The task graph (dev/design/0017-task-graph.md): the phone's FactoryGraph.swift and FactoryGraphLayout.swift,
 // ported; ios/Tests/Fixtures/factory-graph.json holds the cases both must draw the same. No herdr imports.
 
 import { stageLabel } from "./factory.js";

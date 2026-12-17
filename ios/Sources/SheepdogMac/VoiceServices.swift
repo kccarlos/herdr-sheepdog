@@ -4,7 +4,7 @@ import Foundation
 import SheepdogKit
 
 /// What the voice host needs from the system, each behind a protocol so
-/// `MacVoiceHostTests` runs with fakes (dev/design/desktop-client.md
+/// `MacVoiceHostTests` runs with fakes (dev/design/0012-desktop-client.md
 /// section 5.2).
 
 /// The microphone and the speaker: what `MacAudioEngine` offers the host.

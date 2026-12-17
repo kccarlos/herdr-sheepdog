@@ -1,7 +1,7 @@
 import XCTest
 
 /// A double tap on a slow computer does the thing once
-/// (dev/design/ios-state-architecture.md 3.5): Approve and Send go
+/// (dev/design/0009-ios-state-architecture.md 3.5): Approve and Send go
 /// through the computer's `ActionRunner`, and the second tap, landing while
 /// the first is in flight, sends nothing. Against `StubDaemon`, which
 /// counts the requests; needs no daemon checkout.

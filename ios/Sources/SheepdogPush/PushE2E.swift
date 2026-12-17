@@ -3,7 +3,7 @@ import Foundation
 import UserNotifications
 
 // End-to-end encrypted notifications through the shared push relay
-// (herdr-sheepdog `dev/push.md`, "End-to-end encryption"). The daemon
+// (herdr-sheepdog `dev/reference/push.md`, "End-to-end encryption"). The daemon
 // seals the same `{aps, sheepdog}` JSON the direct APNs path sends with
 // AES-256-GCM under this phone's content key; APNs delivers a placeholder
 // alert ("Sheepdog" / "New update", `mutable-content: 1`) carrying

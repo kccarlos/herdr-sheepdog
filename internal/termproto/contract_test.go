@@ -11,12 +11,12 @@ import (
 	"testing"
 )
 
-// TestContractExamplesRoundTrip keeps dev/term-contract.md and this
+// TestContractExamplesRoundTrip keeps dev/reference/term-contract.md and this
 // package from drifting: every line of every ```json block parses into
 // Message with no unknown field, validates, and re-encodes to the same
 // JSON (ignoring key order).
 func TestContractExamplesRoundTrip(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "dev", "term-contract.md"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "dev", "reference", "term-contract.md"))
 	if err != nil {
 		t.Fatal(err)
 	}

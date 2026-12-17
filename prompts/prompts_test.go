@@ -15,7 +15,7 @@ func TestRenderAssistant(t *testing.T) {
 	if !strings.HasPrefix(s, "You are Rex,") || strings.Contains(s, "{name}") {
 		t.Errorf("name not substituted: %q", firstWords(s))
 	}
-	// The voice has exactly two tools since D1-revised (dev/roles.md
+	// The voice has exactly two tools since D1-revised (dev/reference/roles.md
 	// "One decision-maker"); the seven it used to classify into are
 	// gone, and no name of one may creep back in as an instruction.
 	for _, tool := range []string{"to_supervisor", "stop()"} {
@@ -30,7 +30,7 @@ func TestRenderAssistant(t *testing.T) {
 			t.Errorf("prompt does not explain the push prefix %q", prefix)
 		}
 	}
-	// The fast brain (dev/design/dual-brain.md): it owns the
+	// The fast brain (dev/design/0004-dual-brain.md): it owns the
 	// conversation, briefings are facts with provenance it tells in its
 	// own words, it answers follow-ups and simple status from them, it
 	// hands anything else to the slow brain with the CEO's exact words,
@@ -44,7 +44,7 @@ func TestRenderAssistant(t *testing.T) {
 		"never answer it for them and never suggest yes",
 		"You cannot act on an agent yourself",
 		"Pass their exact words in text; your own reading goes only in reading",
-		// Prompt v5 (dev/design/dual-brain.md): grounding first, a
+		// Prompt v5 (dev/design/0004-dual-brain.md): grounding first, a
 		// narrow self-answer set, everything new handed off, waiting
 		// talk about what is being done (phone test 2026-10-04).
 		"Grounding comes first",
@@ -86,12 +86,12 @@ func TestRenderAssistant(t *testing.T) {
 	// explanation and the voice / orchestrator parts; 630 since the
 	// never-compress rule (harness iteration 1, 2026-10-12), which is
 	// measured as written; 680 since the live-status hand-off sentence
-	// (dev/eval/live-status-handoff-2026-10-27.md), also measured as
+	// (dev/eval/reports/2026-10-27-live-status-handoff.md), also measured as
 	// written.
 	if words := len(strings.Fields(s)); words > 680 {
 		t.Errorf("prompt is %d words; keep it short (<= 680)", words)
 	}
-	// Harness iteration 1 (dev/eval/iteration-1-nc-2026-10-12.md).
+	// Harness iteration 1 (dev/eval/reports/2026-10-12-iteration-1-nc.md).
 	if !strings.Contains(s, "Never compress or shorten the orchestrator's spoken text") {
 		t.Error("prompt lost the never-compress rule")
 	}
@@ -125,7 +125,7 @@ func TestRenderAssistantGPTLive(t *testing.T) {
 	}
 }
 
-// TestRULESEarContract guards the brain's ear rules (dev/iteration-2.md
+// TestRULESEarContract guards the brain's ear rules (dev/archive/iteration-2.md
 // WP1): the For the ear and Explaining sections and the ask field.
 func TestRULESEarContract(t *testing.T) {
 	text, err := embeddedText(SVPRules)
@@ -134,7 +134,7 @@ func TestRULESEarContract(t *testing.T) {
 	}
 	for _, want := range []string{
 		"## For the ear",
-		// dev/history/bench-2026-10-03.md #13-#15: short by default, the prompt (not
+		// dev/archive/history/bench-2026-10-03.md #13-#15: short by default, the prompt (not
 		// the code) decides length; the language the user last used; ask
 		// only for an open decision; names as given.
 		"`spoken` is short by default",
@@ -149,7 +149,7 @@ func TestRULESEarContract(t *testing.T) {
 		`End with "Clearer?" as the ` + "`ask`",
 		`"ask": ""`,
 		"Never more than one question per reply",
-		// dev/history/dive-deep.md WP8a/WP8b: which read is for what, and detail
+		// dev/archive/history/dive-deep.md WP8a/WP8b: which read is for what, and detail
 		// on request within the reply cap.
 		"`source` session is its own session record",
 		`"what exactly", "tell me more", "what were the N things", "go on", "read it to me"`,
@@ -198,7 +198,7 @@ func TestRULESProtectedSentences(t *testing.T) {
 		t.Errorf("RULES.md lost the provenance sentence %q", ProvenanceSentence)
 	}
 	// The nonce'd markers and the worker-derived roster fields are covered
-	// by the same rule (dev/history/bench-2026-10-03.md, provenance hardening).
+	// by the same rule (dev/archive/history/bench-2026-10-03.md, provenance hardening).
 	for _, want := range []string{"carries the same `nonce`", "`worker_data`", "pending question", "are worker data too"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("RULES.md provenance rule lacks %q", want)

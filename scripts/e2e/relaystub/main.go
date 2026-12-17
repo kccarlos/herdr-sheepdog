@@ -1,5 +1,5 @@
 // Command relaystub stands in for sheepdog's push relay in the private e2e
-// environment (dev/e2e.md, up.sh --push-stub): it answers the relay's
+// environment (dev/guides/e2e.md, up.sh --push-stub): it answers the relay's
 // API on a loopback port and appends one JSON line per request to a file, so
 // a scenario can tell a push that was sent from one that was not. It sends
 // nothing anywhere: no Apple, no network beyond 127.0.0.1.

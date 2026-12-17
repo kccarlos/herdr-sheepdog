@@ -3,7 +3,7 @@ import SheepdogKit
 import SwiftUI
 import UIKit
 
-/// Where the pairing flow is (dev/design/security.md "Pairing"): the
+/// Where the pairing flow is (dev/design/0008-security.md "Pairing"): the
 /// camera primer and scanner, the work, and how it ended.
 enum PairingStage: Equatable {
     /// Before the system camera prompt.

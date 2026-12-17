@@ -31,7 +31,7 @@ enum IPadDetail: Hashable {
     }
 }
 
-/// The iPad layout at regular width (dev/design/app-redesign.md
+/// The iPad layout at regular width (dev/design/0007-app-redesign.md
 /// section 6): a `NavigationSplitView` with the sidebar (Conversation, All
 /// agents, the agents by space) and the detail (an agent's window, the
 /// Conversation in a 720 pt column, or All agents). The voice capsule

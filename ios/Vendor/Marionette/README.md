@@ -50,7 +50,7 @@ Each changed file says so under its SPDX header.
   `suspendDrawing()`. The app's screen measurement uses them to end its signposts at the time a
   frame reached the screen (in the Simulator, whose drawables have no presented handler, when the
   GPU finished the draw) and to drop open ones when drawing stops
-  ([dev/ios/screen-measurement.md](../../../dev/ios/screen-measurement.md)). Changed:
+  ([dev/guides/screen-measurement.md](../../../dev/guides/screen-measurement.md)). Changed:
   `DisplayRenderer.swift`, `RenderCore.swift`, and `DisplayRendererTests.swift` (its tests).
 
 - `RemoteDesktopCore` and `AppleScreenSharing` (2026-12-14): `SessionNotice.remoteDisplaysAsleep(Bool)`,
@@ -72,7 +72,7 @@ Each changed file says so under its SPDX header.
 
 - `SwiftSRTP` (2026-12-14): libsrtp's AES-ICM and HMAC-SHA1 come from Apple's CommonCrypto, so the
   app compiles no cipher or hash of its own and can declare `ITSAppUsesNonExemptEncryption = false`
-  ([app-store-review.md](../../../dev/app-store-review.md#61-export-compliance)).
+  ([app-store-review.md](../../../dev/guides/app-store-review.md#61-export-compliance)).
   - **New:** `libsrtp/crypto/cipher/aes_icm_cc.c` and `libsrtp/crypto/hash/hmac_cc.c`. They are
     libsrtp's own OpenSSL backend files (`aes_icm_ossl.c`, `hmac_ossl.c`, same commit) with
     CommonCrypto calls in place of OpenSSL's: `CCCryptorCreateWithMode` with `kCCModeCTR` and

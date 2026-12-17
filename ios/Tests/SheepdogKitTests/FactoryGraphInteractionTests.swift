@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 
-/// Task graph PR 2 (dev/design/task-graph.md sections 3, 4 and 7): the pure state behind the
+/// Task graph PR 2 (dev/design/0017-task-graph.md sections 3, 4 and 7): the pure state behind the
 /// graph view. Written to fail first. The nine tasks of design example 2 in Not done are the boxes
 /// fold:done (T1 to T4 and T9), T5, T6 (needs you), T7, T8 and the lines fold:done to T5 and T6,
 /// T5 to T7, T6 to T8.

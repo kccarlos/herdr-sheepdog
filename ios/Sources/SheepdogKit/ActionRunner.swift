@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Every tap that changes something on a computer goes through that
-/// computer's runner (dev/design/ios-state-architecture.md 3.5):
+/// computer's runner (dev/design/0009-ios-state-architecture.md 3.5):
 ///
 /// - **Captured at tap time.** The runner belongs to one `ComputerModel`
 ///   and the action keeps the epoch it was tapped in. Switching computers

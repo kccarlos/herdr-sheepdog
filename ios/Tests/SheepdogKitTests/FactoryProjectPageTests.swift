@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 
-/// What a project's page shows (dev/design/factory-ui.md section 2): the coordinator's terminal
+/// What a project's page shows (dev/design/0016-factory-ui.md section 2): the coordinator's terminal
 /// or the Board, the one status line, and the counts.
 final class FactoryProjectPageTests: XCTestCase {
     private func head(

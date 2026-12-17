@@ -13,7 +13,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
 
-// The voice's two tools (dev/roles.md "One decision-maker"):
+// The voice's two tools (dev/reference/roles.md "One decision-maker"):
 // to_supervisor carries the user's words verbatim, stop runs the stop
 // procedure. Nothing else is declared to the voice model.
 const (
@@ -58,7 +58,7 @@ func (s *Supervisor) workspaceDir(ctx context.Context, row state.Agent) string {
 // noBrain is everything the daemon can say without one: why that is all,
 // then the roster sentence composeBriefing already keeps. Nothing is sent
 // to a worker — instructions are the orchestrator's judgment
-// (dev/roles.md "One decision-maker"). Within
+// (dev/reference/roles.md "One decision-maker"). Within
 // supervisor.repeat_window_s of an identical roster, the roster is
 // prefixed "No change since I last checked: …" — there is no orchestrator
 // here to add a note to instead, and the roster is the whole answer, so

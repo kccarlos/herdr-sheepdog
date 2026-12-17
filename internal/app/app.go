@@ -47,7 +47,7 @@ const (
 	// VoiceFake runs a voice session with no model and no network
 	// (internal/voice/fakevoice): open at once, holds a /ws client, answers
 	// a text message with a canned transcript. Dev only (needs --dev), for
-	// the private end-to-end environment (dev/e2e.md).
+	// the private end-to-end environment (dev/guides/e2e.md).
 	VoiceFake   = "fake"
 	HerdrSocket = "socket"
 	HerdrMock   = "mock"

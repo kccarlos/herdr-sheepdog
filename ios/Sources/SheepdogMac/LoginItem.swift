@@ -1,7 +1,7 @@
 import ServiceManagement
 
 /// Launch at login. Off by default; the menu toggles it
-/// (dev/design/desktop-client.md section 5.4).
+/// (dev/design/0012-desktop-client.md section 5.4).
 public protocol LoginItemControlling: AnyObject {
     var isEnabled: Bool { get }
     func setEnabled(_ enabled: Bool) throws

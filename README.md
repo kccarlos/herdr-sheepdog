@@ -122,7 +122,7 @@ Something wrong? Run `sheepdog doctor`; every problem prints its fix. [troublesh
 
 ## docs
 
-[quick start](docs/quick-start.md) · [factory](docs/factory.md) · [Mac](docs/desktop.md) · [iPhone app](docs/iphone-app.md) · [remote access](docs/remote-access.md) · [models](docs/models.md) · [commands](docs/commands.md) · [configuration](CONFIG.md) · [troubleshooting](docs/troubleshooting.md) · [safety](docs/safety.md) · [privacy](docs/privacy.md) · [faq](docs/faq.md) · [developer docs](dev/architecture.md)
+[quick start](docs/quick-start.md) · [factory](docs/factory.md) · [Mac](docs/desktop.md) · [iPhone app](docs/iphone-app.md) · [remote access](docs/remote-access.md) · [models](docs/models.md) · [commands](docs/commands.md) · [configuration](CONFIG.md) · [troubleshooting](docs/troubleshooting.md) · [safety](docs/safety.md) · [privacy](docs/privacy.md) · [faq](docs/faq.md) · [developer docs](dev/reference/architecture.md)
 
 ## thanks
 
@@ -142,4 +142,4 @@ sheepdog is licensed under the [MIT License](LICENSE). Security reports: [SECURI
 
 ## why a sheepdog
 
-sheepdog is a border collie wearing a headset: it sits between you and your flock of coding agents, listens to them and talks to you. The whole look comes from that one picture; see [dev/brand.md](dev/brand.md).
+sheepdog is a border collie wearing a headset: it sits between you and your flock of coding agents, listens to them and talks to you. The whole look comes from that one picture; see [dev/reference/brand.md](dev/reference/brand.md).

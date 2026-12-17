@@ -59,7 +59,7 @@ type StateResponse struct {
 	// voice never speaks it.
 	Update *update.Status `json:"update,omitempty"`
 	// Panel is the herdr-app panel installed by `sheepdog setup`, against
-	// the one in this daemon (dev/update.md). Omitted when the daemon
+	// the one in this daemon (dev/reference/update.md). Omitted when the daemon
 	// does not track it.
 	Panel *panelsync.State `json:"panel,omitempty"`
 	// AttentionCounts and SpaceMutes are omitted by a daemon without the
@@ -814,7 +814,7 @@ func (s *Server) handleTurn(w http.ResponseWriter, r *http.Request) {
 
 // typed records text as something the user typed, before it reaches
 // the voice model or the text router: the one rail reads these inputs,
-// never the tool argument the model relays (dev/roles.md "The one
+// never the tool argument the model relays (dev/reference/roles.md "The one
 // rail").
 func (s *Server) typed(text string) {
 	if s.deps.Supervisor != nil {

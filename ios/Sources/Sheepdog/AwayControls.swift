@@ -52,7 +52,7 @@ final class AwayControls {
 /// with immediate dismissal when the session ends. It is requested with a
 /// push token (`onPushToken`), which the app gives the daemon: once the
 /// app has been away for a while, the daemon pushes the updates
-/// (dev/push.md "Live Activity updates").
+/// (dev/reference/push.md "Live Activity updates").
 @MainActor
 final class VoiceLiveActivity {
     private typealias Content = LiveActivityContent

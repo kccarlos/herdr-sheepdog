@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Real-voice end-to-end check (dev/e2e.md, "Nightly regression").
+# Real-voice end-to-end check (dev/guides/e2e.md, "Nightly regression").
 #
 #   scripts/e2e/real-voice.sh [--only s1,s2] [--out DIR]
 #

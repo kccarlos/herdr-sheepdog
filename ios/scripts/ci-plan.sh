@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Plans the iOS CI run (.github/workflows/ios.yml's plan job) from
-# scripts/ci-shards.txt. dev/development.md (CI/CD) has the tiers.
+# scripts/ci-shards.txt. dev/guides/development.md (CI/CD) has the tiers.
 #
 #   scripts/ci-plan.sh tier < changed-paths     # prints full, smoke or none
 #   scripts/ci-plan.sh plan <event>   # in the checkout: tier=..., draft=... (env DRAFT, LABELS, LAST_GREEN)

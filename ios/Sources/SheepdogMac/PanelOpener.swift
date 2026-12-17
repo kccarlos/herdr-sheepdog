@@ -119,7 +119,7 @@ public struct PanelProblemAlert: PanelProblemReporting {
 }
 
 /// "Open panel": the herdr-app panel mod, `herdr-app do mod.open --name
-/// sheepdog` (dev/design/desktop-client.md section 2).
+/// sheepdog` (dev/design/0012-desktop-client.md section 2).
 public protocol PanelOpening {
     func openPanel() throws
 }

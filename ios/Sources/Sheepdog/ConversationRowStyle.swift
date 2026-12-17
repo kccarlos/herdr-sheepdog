@@ -1,7 +1,7 @@
 import SheepdogKit
 import SwiftUI
 
-// The conversation's visual system (dev/design/conversation-timeline.md,
+// The conversation's visual system (dev/design/0010-conversation-timeline.md,
 // section 12). Shape tells the kinds apart and colour confirms: a bubble is
 // talk, a round well is an outcome, a square well is a thing to open, a
 // hairline is context. Every row kind gets its look from the primitives in

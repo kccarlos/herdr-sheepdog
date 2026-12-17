@@ -122,9 +122,9 @@ func TestDocFacts(t *testing.T) {
 		"gate=off",
 	)
 
-	// Finding #11: dev/ws-contract.md.
-	wsDoc := read("dev/ws-contract.md")
-	mustContain("dev/ws-contract.md", wsDoc,
+	// Finding #11: dev/reference/ws-contract.md.
+	wsDoc := read("dev/reference/ws-contract.md")
+	mustContain("dev/reference/ws-contract.md", wsDoc,
 		"term_unavailable",
 		"/api/brain/models",
 		"/api/brain/model",
@@ -134,7 +134,7 @@ func TestDocFacts(t *testing.T) {
 		"not a tracked agent",
 		"hidden for safety",
 	)
-	mustNotContain("dev/ws-contract.md", wsDoc,
+	mustNotContain("dev/reference/ws-contract.md", wsDoc,
 		"ConstantTimeCompare",
 		"There is no rate limiting",
 	)
@@ -142,16 +142,16 @@ func TestDocFacts(t *testing.T) {
 
 // Pins app-factory.md §4 and §10 PR 1: new /api/state factory list keys,
 // factory.changed, TaskView keys and PendingView.factory are written into
-// dev/ws-contract.md with the code.
+// dev/reference/ws-contract.md with the code.
 func TestDocWSContractFactoryPR1Keys(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join(repoRoot(t), "dev/ws-contract.md"))
+	b, err := os.ReadFile(filepath.Join(repoRoot(t), "dev/reference/ws-contract.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	doc := string(b)
 	for _, key := range []string{"coordinator_pane", "factory.changed", "run_role", "run_cli", "run_started_at", "last_actor_decision"} {
 		if !strings.Contains(doc, key) {
-			t.Errorf("dev/ws-contract.md is missing PR 1 key %q", key)
+			t.Errorf("dev/reference/ws-contract.md is missing PR 1 key %q", key)
 		}
 	}
 }

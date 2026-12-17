@@ -82,7 +82,7 @@ func TestBlockEditsKeepTheText(t *testing.T) {
 }
 
 // The layout files a person can have, what the daemon does when herdr-app's
-// window changes, and what uninstall leaves (dev/design/herdr-app.md, PR 7).
+// window changes, and what uninstall leaves (dev/design/0018-herdr-app.md, PR 7).
 func TestLayoutFiles(t *testing.T) {
 	legacy := `{"id":"root","type":"row","children":[{"id":"sheepdog","type":"block","content":{"mod":"sheepdog"}}]}`
 	other := func(t *testing.T, s string) string { // herdr-app docks another mod into the file

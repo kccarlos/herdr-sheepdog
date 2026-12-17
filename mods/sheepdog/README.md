@@ -1,6 +1,6 @@
 # Sheepdog panel for herdr-app
 
-A [herdr-app](https://herdr.dev) mod for [sheepdog](../../README.md), the daemon that lets you manage your coding agents by voice. It shows the conversation you also see on the phone: what you and the voice said, the questions that need you, what your agents did. You can type to Sheepdog, answer its questions, tap its suggested replies and control the voice (Talk, Mute, Stop, hold to talk) from it. Talking itself needs Sheepdog.app (the menu-bar app); the panel never opens the microphone. The design is [dev/design/desktop-client.md](../../dev/design/desktop-client.md) (sections 6 to 8).
+A [herdr-app](https://herdr.dev) mod for [sheepdog](../../README.md), the daemon that lets you manage your coding agents by voice. It shows the conversation you also see on the phone: what you and the voice said, the questions that need you, what your agents did. You can type to Sheepdog, answer its questions, tap its suggested replies and control the voice (Talk, Mute, Stop, hold to talk) from it. Talking itself needs Sheepdog.app (the menu-bar app); the panel never opens the microphone. The design is [dev/design/0012-desktop-client.md](../../dev/design/0012-desktop-client.md) (sections 6 to 8).
 
 The build brief is [../../RECIPE.md](../../RECIPE.md), and the user guide is [docs/desktop.md](../../docs/desktop.md).
 

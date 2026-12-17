@@ -1,5 +1,5 @@
 // Package files is the read-only file browser's view of one folder
-// (dev/design/file-browser.md): list, search and read paths relative
+// (dev/design/0014-file-browser.md): list, search and read paths relative
 // to a root the daemon chose. Nothing here writes a file.
 //
 // The rails are in code, here:
@@ -28,7 +28,7 @@ import (
 )
 
 // The errors every call returns; the web layer maps each to a status and
-// a reason (dev/ws-contract.md "Files").
+// a reason (dev/reference/ws-contract.md "Files").
 var (
 	ErrBadPath     = errors.New("not a clean relative path")
 	ErrOutside     = errors.New("that leaves the folder")

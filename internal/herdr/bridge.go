@@ -18,7 +18,7 @@ import (
 )
 
 // The terminal session bridge: one `herdr terminal session control|observe
-// <pane>` child process per open phone window (dev/design/phone-terminal.md
+// <pane>` child process per open phone window (dev/design/0006-phone-terminal.md
 // §3). It speaks newline-delimited JSON: herdr's TerminalAnsi render stream
 // comes out on stdout as terminal.frame lines (base64 ANSI diffs, each
 // wrapped in DEC 2026), and a controller takes terminal.input, .resize,
@@ -107,7 +107,7 @@ const (
 // terminal.closed reason text or the process exit.
 type CloseReason string
 
-// The close reasons (dev/design/phone-terminal.md §4 term-closed).
+// The close reasons (dev/design/0006-phone-terminal.md §4 term-closed).
 const (
 	// CloseReleased: the daemon released control (herdr says "detached").
 	CloseReleased CloseReason = "released"
@@ -573,7 +573,7 @@ func (b *Bridge) Resize(cols, rows int) error {
 const MaxWheelNotches = 1000
 
 // Scroll turns `lines` of scrolling into that many wheel notches, one per
-// line (dev/term-contract.md#wheel-notches). herdr's terminal.scroll
+// line (dev/reference/term-contract.md#wheel-notches). herdr's terminal.scroll
 // moves its own scrollback by `lines`, but sends a full-screen app that
 // asked for the mouse (Codex) exactly ONE wheel event whatever `lines`
 // says. One line per message is the same distance in the scrollback and

@@ -4,7 +4,7 @@ import Foundation
 /// `/api/state`'s `factory`, the `factory` object on a `fask-` question,
 /// and the read-only views the project page reads. Go's `internal/factory`
 /// (`ProjectHead`, `ProjectView`, `GraphView`) and `internal/web/factory.go`
-/// are the source of truth (dev/ws-contract.md "Factory").
+/// are the source of truth (dev/reference/ws-contract.md "Factory").
 /// At the state boundary, malformed factory heads and card metadata are dropped.
 
 /// A project's state word. Anything else reads as `.unknown`, as `Agent.State`.

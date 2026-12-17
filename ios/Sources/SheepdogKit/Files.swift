@@ -1,6 +1,6 @@
 import Foundation
 
-// The read-only file browser (dev/ws-contract.md "Files", feature
+// The read-only file browser (dev/reference/ws-contract.md "Files", feature
 // `files`): the wire shapes, the routes, and what each refusal means in
 // plain words. Nothing here writes a file, on the phone or on the computer.
 
@@ -8,7 +8,7 @@ public enum FileBrowser {
     /// The `bot-ready` feature.
     public static let feature = "files"
 
-    /// The daemon's own limits (dev/design/file-browser.md section 3),
+    /// The daemon's own limits (dev/design/0014-file-browser.md section 3),
     /// kept here so the app can say them and not fetch what would be refused.
     public static let textLimit = 1 << 20
     public static let imageLimit = 16 << 20
@@ -153,7 +153,7 @@ public struct FileContent: Codable, Equatable, Sendable {
 // MARK: - Refusals
 
 /// Why the daemon would not list or read something: its `reason`
-/// (dev/ws-contract.md "Files", Errors), plus the one answer that is
+/// (dev/reference/ws-contract.md "Files", Errors), plus the one answer that is
 /// not a refusal: a daemon from before the feature.
 public enum FileProblem: String, Equatable, Sendable {
     case noAgent = "no_agent"

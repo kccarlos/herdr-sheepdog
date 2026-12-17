@@ -44,7 +44,7 @@ type ResumeDay struct {
 	// before (generation 1), Later* the resumes of an already resumed
 	// session (generation 2 and up): the canary found that a handle
 	// issued by a resumed connection restores only that connection's own
-	// content (dev/research/live-resume-context-2026-10-04.md).
+	// content (dev/eval/reports/2026-10-04-live-resume-context.md).
 	// FreshAfterResume counts the reconnects that opened a fresh session
 	// instead of resuming a resumed one (voice.handle_dropped reason
 	// resumed_twice, the user's option 1): re-seeded, not resumed, so not

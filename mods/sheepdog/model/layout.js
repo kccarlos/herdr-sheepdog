@@ -1,5 +1,5 @@
 // How the one block draws itself: the full panel, or the compact rail
-// (dev/design/desktop-client.md, section 6.1). Docked in the sidebar the
+// (dev/design/0012-desktop-client.md, section 6.1). Docked in the sidebar the
 // block IS the panel; only a sidebar too narrow for it shows the rail, and the
 // window overlay is the same panel (it is also what opens when the mod is not
 // docked). Pure, so node tests it. No herdr imports.

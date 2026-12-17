@@ -2,7 +2,7 @@ import Foundation
 
 /// What a failed request says where the user tapped (a sheet, a card): one
 /// slow answer is not an unreachable computer
-/// (dev/design/ios-state-architecture.md 3.5, "Errors"). With the
+/// (dev/design/0009-ios-state-architecture.md 3.5, "Errors"). With the
 /// computer's link online, a timeout says "taking longer than usual, try
 /// again"; only a link that is down says "couldn't reach".
 public struct RequestFailure: Equatable, Sendable {

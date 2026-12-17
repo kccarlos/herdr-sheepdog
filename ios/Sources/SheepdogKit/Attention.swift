@@ -1,7 +1,7 @@
 import Foundation
 
-// Unread, pinned and muted (dev/ws-contract.md "Attention", features
-// `attention` and `space-mute`; design in dev/design/unread-pinned-mute.md).
+// Unread, pinned and muted (dev/reference/ws-contract.md "Attention", features
+// `attention` and `space-mute`; design in dev/design/0013-unread-pinned-mute.md).
 // The daemon computes each agent's group, unread and pinned once; the phone
 // only orders them. A daemon without the feature sends none of it, and the
 // phone then groups by state alone and offers no pin, unread or mute.

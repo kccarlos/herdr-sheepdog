@@ -197,7 +197,7 @@ analytics or tracking code is in it, and it loads no web content.
 computer's address and the fingerprint of its self-signed TLS certificate. The
 app then connects over TLS and accepts only a certificate with that
 fingerprint, and it signs in with a key held in the phone's Secure Enclave
-([security.md](../dev/design/security.md)). It refuses plain HTTP to any
+([security.md](../dev/design/0008-security.md)). It refuses plain HTTP to any
 address except the phone itself (used in development). Because iOS cannot
 check a pinned self-signed certificate on a home or Tailscale IP address, the
 app turns off iOS's own certificate check (`NSAllowsArbitraryLoads`) and

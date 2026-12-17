@@ -1,7 +1,7 @@
 package panelsync
 
 // The Sheepdog layout is built on this computer from herdr-app's own window,
-// layouts/main.json, plus one block for the panel (dev/design/herdr-app.md,
+// layouts/main.json, plus one block for the panel (dev/design/0018-herdr-app.md,
 // section 2). A copy we shipped would never get herdr-app's updates.
 
 import (

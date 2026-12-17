@@ -1,6 +1,6 @@
 import Foundation
 
-/// The paired computers (dev/design/app-redesign.md sections 3, 4 and
+/// The paired computers (dev/design/0007-app-redesign.md sections 3, 4 and
 /// 10): each keyed by its daemon id, with its own record, pins, addresses
 /// and ticket (`DeviceCredentials`), and which one is current, the one the
 /// voice talks to.

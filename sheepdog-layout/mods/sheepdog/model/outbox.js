@@ -7,7 +7,7 @@
 // Remove, pausing auto-drain of queued follow-ups so nothing runs out of order.
 // Active, queued and failed entries persist in herdr-app shared state across
 // mod reloads so in-flight turns reattach via Idempotency-Key. No herdr
-// imports: node tests it (dev/design/desktop-client.md, sections 4.1, 4.2
+// imports: node tests it (dev/design/0012-desktop-client.md, sections 4.1, 4.2
 // and 6.4).
 
 export const OUTBOX_KEY = "sheepdog.outbox";

@@ -11,7 +11,7 @@ final class PushE2ETests: XCTestCase {
     /// Sealed with Go's crypto/cipher exactly like herdr-sheepdog
     /// internal/push.Seal (AES-256-GCM, 12-byte nonce, 16-byte tag appended,
     /// no associated data), by scripts/push-e2e-vector.go with a fixed key
-    /// (bytes 0…31) and nonce (a0…ab). The plaintext is dev/push.md's
+    /// (bytes 0…31) and nonce (a0…ab). The plaintext is dev/reference/push.md's
     /// example payload.
     enum Vector {
         static let key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="

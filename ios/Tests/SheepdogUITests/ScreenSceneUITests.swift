@@ -1,6 +1,6 @@
 import XCTest
 
-/// Opt-in: the fixed smoothness scene (dev/ios/screen-measurement.md),
+/// Opt-in: the fixed smoothness scene (dev/guides/screen-measurement.md),
 /// played on a device against a real Mac, for Sheepdog or for another
 /// screen-sharing app given by bundle id, while ios/scripts/measure-screen.sh
 /// records with xctrace. Skipped unless TEST_RUNNER_SHEEPDOG_SCENE_APP is set.

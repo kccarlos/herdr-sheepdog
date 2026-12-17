@@ -19,7 +19,7 @@ enum ChangesPhase {
     }
 }
 
-/// The agent's changes, read-only (dev/design/phone-terminal.md §5
+/// The agent's changes, read-only (dev/design/0006-phone-terminal.md §5
 /// "Changes view"): what changed in the folder since the last commit, a
 /// file at a time. A tab of the browser sheet beside Files.
 struct ChangesListView: View {

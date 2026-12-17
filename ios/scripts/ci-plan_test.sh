@@ -22,12 +22,12 @@ tier() {
 }
 
 tier none "docs only" docs/iphone-app.md README.md
-tier none "app docs only" ios/README.md dev/ios/status.md
+tier none "app docs only" ios/README.md dev/archive/ios-status-2026-11-23.md
 tier none "Go outside the API" internal/brain/brain.go
 tier none "no paths"
 tier smoke "the daemon's web API" internal/web/server.go
 tier smoke "a wire golden" testdata/protocol/ws/hello.json
-tier smoke "go.mod" go.mod dev/development.md
+tier smoke "go.mod" go.mod dev/guides/development.md
 tier full "app source" ios/Sources/Sheepdog/App.swift
 tier full "the shard list" ios/scripts/ci-shards.txt
 tier full "ios.yml" .github/workflows/ios.yml

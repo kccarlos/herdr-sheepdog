@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-command private end-to-end environment (dev/e2e.md).
+# One-command private end-to-end environment (dev/guides/e2e.md).
 #
 #   scripts/e2e/up.sh [--port N] [--panel-from <dir>] [--no-herdr-app]
 #                     [--herdr mock|socket|hc] [--brain fake|off] [--cli on|off]

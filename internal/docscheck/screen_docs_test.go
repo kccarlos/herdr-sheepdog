@@ -46,11 +46,11 @@ func TestScreenSharingDocs(t *testing.T) {
 		}
 	}
 
-	review := read("dev/app-store-review.md")
+	review := read("dev/guides/app-store-review.md")
 	if strings.Contains(strings.ToLower(review), "not a screen mirror") {
-		t.Error("dev/app-store-review.md still says the app is not a screen mirror")
+		t.Error("dev/guides/app-store-review.md still says the app is not a screen mirror")
 	}
-	mentions("dev/app-store-review.md", review, "remote-desktop")
+	mentions("dev/guides/app-store-review.md", review, "remote-desktop")
 
 	privacy := read("docs/privacy.md")
 	mentions("docs/privacy.md", section("docs/privacy.md", privacy, "**Show screen"),
@@ -75,8 +75,8 @@ func TestScreenSharingDocs(t *testing.T) {
 	mentions("docs/privacy.md", section("docs/privacy.md", privacy, "**Show screen"), "only when you tap", "stays on the Mac's clipboard")
 	mentions("docs/privacy.md", privacy, "port 5900", "Face ID", "show your Mac's screen")
 
-	arch := read("dev/ios/architecture.md")
-	mentions("dev/ios/architecture.md", section("dev/ios/architecture.md", arch, "## Remote screen"),
+	arch := read("dev/reference/app-architecture.md")
+	mentions("dev/reference/app-architecture.md", section("dev/reference/app-architecture.md", arch, "## Remote screen"),
 		"ScreenSharingProbe", "ScreenSessionMachine", "ScreenSizerDriver", "ScreenCredentialStore", "High Performance")
-	mentions("dev/app-store-review.md", review, "5.1.1", "Mac password")
+	mentions("dev/guides/app-store-review.md", review, "5.1.1", "Mac password")
 }

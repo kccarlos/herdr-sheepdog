@@ -4,12 +4,12 @@ Every label, read-back question, option, refusal and empty-state sentence
 that slice 14 writes on `/factory`, with the tab order and the
 screen-reader label of each new control. The code PRs 14.1–14.10 copy these
 strings; a test's expected string is the **Text** column
-([plan.md](../../engine-v2/plan.md), slice 14, UX line 7).
+([plan.md](../../archive/engine-v2/plan.md), slice 14, UX line 7).
 
 - The boards are the `FactoryWeb…` boards of Part 4b on the design canvas
   ([README.md](README.md), [boards.json](boards.json)). Board and table
   were printed from one list of strings, so they agree.
-- Words are the [glossary](../../glossary.md)'s. On screen the owner is
+- Words are the [glossary](../../reference/glossary.md)'s. On screen the owner is
   "you". No rule id and no setting key with underscores appears, except
   `rule N22` inside the task view's details fold.
 - **Not in this table:** start check names, details and fixes. The page
@@ -176,7 +176,7 @@ strings; a test's expected string is the **Text** column
 | `rb.cancelled` | status | Not saved: the project finished before you answered, so this change was cancelled. You can make it again. | the ask was cancelled with the others when the project finished |
 | `rb.card.meta` | card text | setting · the engine asks | the card's top line under asks for you |
 
-**The names and explanations of the 44 settings** are in [../factory-ui.md](../factory-ui.md) (section 4), for the app
+**The names and explanations of the 44 settings** are in [../factory-ui.md](../0016-factory-ui.md) (section 4), for the app
 and the web. They replace the code names in this file's examples ("max running" is "Tasks at once"). In the app, Settings also has:
 
 | Id | Kind | Text | Where and when |
@@ -310,7 +310,7 @@ and the web. They replace the code names in this file's examples ("max running" 
 
 ## The app (canvas Part 3)
 
-**Since 2026-12-10** a project opens its coordinator's terminal ([../factory-ui.md](../factory-ui.md)). The `app.tell.*`, `app.coord.btn`,
+**Since 2026-12-10** a project opens its coordinator's terminal ([../factory-ui.md](../0016-factory-ui.md)). The `app.tell.*`, `app.coord.btn`,
 `app.win.ask`, `app.win.off.body`, `app.win.stopped*`, `app.win.finished*`, `app.win.back` and `app.pair.say` rows below are gone once its PR 4 lands.
 
 Strings the iPhone and iPad app shows that `/factory` does not have. The
@@ -374,7 +374,7 @@ lowercase.
 
 ### The task graph in the app
 
-Boards: `FactoryGraph` and `FactoryGraph…`; rules: [task-graph.md](../task-graph.md).
+Boards: `FactoryGraph` and `FactoryGraph…`; rules: [task-graph.md](../0017-task-graph.md).
 
 | Id | Kind | Text | Where and when |
 |---|---|---|---|

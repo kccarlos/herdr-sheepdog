@@ -4,7 +4,7 @@
 #
 # - `smoke` runs on every PR that changes the app or the daemon's API and on
 #   pushes to main; the other jobs run only for app changes (the full
-#   suite). dev/development.md (CI/CD) has the tiers.
+#   suite). dev/guides/development.md (CI/CD) has the tiers.
 # - Smoke is the unit tests (with the protocol goldens) and the fixture-
 #   daemon UI tests closest to the API (pairing, history, settings,
 #   reconnect, questions), kept under about 10 minutes of tests; the

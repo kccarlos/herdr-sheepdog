@@ -1,8 +1,8 @@
 import Foundation
 import SheepdogKit
 
-/// Several computers (dev/design/app-redesign.md sections 3 and 4,
-/// option A, and dev/design/ios-state-architecture.md 3.1): every
+/// Several computers (dev/design/0007-app-redesign.md sections 3 and 4,
+/// option A, and dev/design/0009-ios-state-architecture.md 3.1): every
 /// paired computer is a `ComputerModel` in `fleet`, the current one
 /// included. The session attaches to the current one (its conversation,
 /// its `/events`, the voice); each other one shows its agents and
@@ -73,7 +73,7 @@ extension SessionViewModel {
 
     /// The addresses a computer's link races: the preferred one first (the
     /// store's address, set by Prefer), then the rest in the pairing's order
-    /// (dev/design/ios-state-architecture.md 3.3).
+    /// (dev/design/0009-ios-state-architecture.md 3.3).
     static func raceAddresses(preferred: String, _ addresses: [String]) -> [String] {
         var order = preferred.isEmpty ? [] : [preferred]
         for address in addresses where !order.contains(address) { order.append(address) }

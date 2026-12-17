@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Every paired computer's runtime, and which one is current
-/// (dev/design/ios-state-architecture.md 3.1). The current computer is
+/// (dev/design/0009-ios-state-architecture.md 3.1). The current computer is
 /// a `ComputerModel` like the others, with the voice attached: switching
 /// changes one id, and nothing is rebuilt or repointed.
 ///

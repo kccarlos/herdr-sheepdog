@@ -2,7 +2,7 @@ import Foundation
 
 /// Which sheet or cover is up, and what waits for it to close: the pure
 /// part of the app's `PresentationCoordinator`
-/// (dev/design/ios-state-architecture.md, 3.6).
+/// (dev/design/0009-ios-state-architecture.md, 3.6).
 ///
 /// - One item at a time. Asking for another while one is up, or while one
 ///   is still sliding away, queues it; the next one is shown when the

@@ -57,7 +57,7 @@ What is real:
   earlier the farther it is from the centre (so it scrolls outward). Between
   turns the bars rest as dots. Nothing else is animated to the sound.
 - **Everything else** is drawn by `compose.py` in the brand
-  ([dev/brand.md](../../../dev/brand.md)): the title, captions,
+  ([dev/reference/brand.md](../../../dev/reference/brand.md)): the title, captions,
   speaker labels, the devices scene and the end card (one orange command,
   `herdr plugin install kccarlos/herdr-sheepdog`), in Outfit and Inter from
   `web/static/fonts`. A footnote says the voices are text-to-speech.

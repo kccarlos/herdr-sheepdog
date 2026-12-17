@@ -438,7 +438,7 @@ final class BrowserPairingTests: XCTestCase {
         }
     }
 
-    // A Mac removed on the computer stays removed (dev/design/herdr-app.md
+    // A Mac removed on the computer stays removed (dev/design/0018-herdr-app.md
     // section 5): it does not enrol again unasked, even from a daemon that
     // would let it, and only Pair it again enrols, with a new key.
     func testMacSessionProviderStaysRemovedUntilPairAgain() async throws {

@@ -1,5 +1,5 @@
 // The markdown an orchestrator card carries (`markdown` of a `card` item's
-// card, dev/ws-contract.md "Cards"), split into blocks the way the phone
+// card, dev/reference/ws-contract.md "Cards"), split into blocks the way the phone
 // does: paragraphs, bullet and numbered lists, fenced code, GitHub-style
 // tables, headings as bold text. It ports MarkdownRenderer.blocks
 // (ios/Sources/SheepdogKit). Inline styles are not drawn: `plainInline` keeps

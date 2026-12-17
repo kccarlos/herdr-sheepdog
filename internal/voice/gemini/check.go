@@ -10,7 +10,7 @@ import (
 // CheckVertexLive opens one Gemini Live session on Vertex AI with apiKey
 // in project at location, waits for setupComplete and closes it: no audio
 // or text is sent. It proves that the location serves model, which the
-// REST side cannot tell (dev/research/vertex-live-spike-2026-09-29.md).
+// REST side cannot tell (dev/eval/reports/2026-09-29-vertex-live-spike.md).
 // A location without the model fails with a close 1008 "Publisher model
 // … was not found". ctx bounds the whole check.
 func CheckVertexLive(ctx context.Context, apiKey, project, location, model string) error {

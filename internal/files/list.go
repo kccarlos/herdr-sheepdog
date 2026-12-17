@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// The list and search limits (dev/design/file-browser.md, section 3).
+// The list and search limits (dev/design/0014-file-browser.md, section 3).
 const (
 	// ListMax caps the entries of one list.
 	ListMax = 2000

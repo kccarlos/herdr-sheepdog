@@ -1,5 +1,5 @@
 // What the rail and the panel say about the daemon and the voice, from the
-// store's snapshot: the states of dev/design/desktop-client.md, section
+// store's snapshot: the states of dev/design/0012-desktop-client.md, section
 // 6.4, that apply without sending anything. Words and a theme colour name
 // per state; the views only draw them. No herdr imports.
 
@@ -7,7 +7,7 @@ import { attentionCounts, attentionLine } from "./agents.js";
 import { noHolderView } from "./host-app.js";
 
 // What the user calls the device that holds the voice, from the `platform` of
-// its client-ready (dev/ws-contract.md "Protocol version and handshake").
+// its client-ready (dev/reference/ws-contract.md "Protocol version and handshake").
 const DEVICES = { ios: "iPhone", macos: "this Mac", web: "a browser" };
 
 // The /api/state `voice.client` holder, in words. `here` is this Mac's own

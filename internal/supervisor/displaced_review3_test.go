@@ -16,7 +16,7 @@ import (
 )
 
 // The displacement rail after the 2026-11-04 bench
-// (dev/eval/approval-rail-2026-11-04.md, "Refused answers") and the
+// (dev/eval/reports/2026-11-04-approval-rail.md, "Refused answers") and the
 // third review: a question the orchestrator told the user about counts as
 // told, words that name the agent are about it, a repeated answer after a
 // confirmed one is refused without a re-ask, and a muted space's question

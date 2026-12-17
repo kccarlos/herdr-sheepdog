@@ -1,6 +1,6 @@
 package main
 
-// The update notice and the restart after an upgrade (dev/update.md):
+// The update notice and the restart after an upgrade (dev/reference/update.md):
 // the daemon's goroutines (the daily check, the executable watcher with
 // its idle gate) and the CLI's notices.
 

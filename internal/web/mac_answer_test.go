@@ -9,7 +9,7 @@ import (
 )
 
 // Sheepdog.app answers a factory question as the paired Mac it enrols
-// without a code (dev/design/herdr-app.md section 5): it reads the
+// without a code (dev/design/0018-herdr-app.md section 5): it reads the
 // question from /api/state without a ticket and sends only the owner's pick,
 // with its ticket, as ios/Sources/SheepdogMac/FactoryAnswer.swift does. A
 // question already closed sends 409.

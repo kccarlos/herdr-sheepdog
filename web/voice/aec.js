@@ -1,4 +1,4 @@
-// Echo-cancellation check for /voice (dev/ws-contract.md `ping` `aec`).
+// Echo-cancellation check for /voice (dev/reference/ws-contract.md `ping` `aec`).
 // Pure, so node can test it without a browser.
 
 /** The hint the page shows when the browser's echo cancellation is off. */

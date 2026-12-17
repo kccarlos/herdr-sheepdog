@@ -17,7 +17,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 )
 
-// Attachments (dev/ws-contract.md "Attachments"): the app uploads a
+// Attachments (dev/reference/ws-contract.md "Attachments"): the app uploads a
 // photo or a file for a tracked agent, the daemon keeps it under
 // <data_dir>/attachments/<pane>/ and answers its path on the computer, and
 // the app puts that path into the prompt. Claude Code and Codex read image

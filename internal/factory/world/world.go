@@ -1,5 +1,5 @@
 // Package world holds the engine's executors and observers over herdr-core and
-// git. It makes no policy decisions (dev/engine-v2/design.md 9.4, 13).
+// git. It makes no policy decisions (dev/reference/factory/design.md 9.4, 13).
 package world
 
 import (

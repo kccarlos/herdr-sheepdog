@@ -2,7 +2,7 @@
 import XCTest
 
 /// An option's description and the agent's recommendation arrive as their
-/// own fields (dev/ws-contract.md "Approve by tap"); an older daemon
+/// own fields (dev/reference/ws-contract.md "Approve by tap"); an older daemon
 /// sends the label alone.
 final class PendingOptionTests: XCTestCase {
     private func decode(_ json: String) throws -> PendingOption {

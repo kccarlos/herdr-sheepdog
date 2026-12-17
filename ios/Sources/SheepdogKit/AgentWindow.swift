@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 // The live agent window's decisions, without SwiftUI or a socket
-// (dev/design/phone-terminal.md section 5): which path draws the
+// (dev/design/0006-phone-terminal.md section 5): which path draws the
 // window (a `/term` channel or the older `screen` snapshot), what each
 // `term-closed` reason turns into, what to do on background and
 // foreground, and the key bar's bytes. `AgentWindowController` (the app)

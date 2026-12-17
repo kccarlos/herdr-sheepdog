@@ -22,7 +22,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
 
-// Starting a new agent (dev/roles.md "Starting an agent"), by voice
+// Starting a new agent (dev/reference/roles.md "Starting an agent"), by voice
 // (the orchestrator's prompt tool with new_agent_dir) or by a tap on New
 // agent in the app (UserNewAgent). Both go through startAgent. The
 // judgement — which project the user meant, which kind, whether to ask —

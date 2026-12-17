@@ -12,8 +12,8 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 )
 
-// The live terminal on herdr-core (dev/design/herdr-core-backend.md,
-// dev/term-contract.md): one framed hc connection and one
+// The live terminal on herdr-core (dev/design/0011-herdr-core-backend.md,
+// dev/reference/term-contract.md): one framed hc connection and one
 // terminal.attach stream per open phone window. hc sends the program's raw
 // output where the old herdr's bridge sends rendered diffs, but the app
 // feeds every frame to a full terminal emulator, so the bytes go through
@@ -299,7 +299,7 @@ func (br *Bridge) resync() error {
 // Scroll turns `lines` of scrolling into that many wheel notches, as the
 // mouse encoding the program asked for. hc has no scrollback to move for a
 // program that does not use the mouse, so that is an error
-// (dev/term-contract.md#wheel-notches). up is the direction; the wheel
+// (dev/reference/term-contract.md#wheel-notches). up is the direction; the wheel
 // lands on col,row, or on the middle of the terminal when either is nil.
 func (br *Bridge) Scroll(up bool, lines int, col, row *int) error {
 	if br.opts.Mode != herdr.BridgeControl {

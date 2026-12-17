@@ -17,7 +17,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 )
 
-// Attention (dev/design/unread-pinned-mute.md): which agents want a
+// Attention (dev/design/0013-unread-pinned-mute.md): which agents want a
 // person's eyes (unread, pinned, the group they list under) and which spaces
 // the user muted. The marks live in the terminal (herdr.Marker); the mutes in
 // <data_dir>/space_mutes.json (attention.Mutes). This file is the daemon's

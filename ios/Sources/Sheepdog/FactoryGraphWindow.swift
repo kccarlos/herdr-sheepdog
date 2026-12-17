@@ -1,7 +1,7 @@
 import SheepdogKit
 import SwiftUI
 
-/// The task graph over the whole screen (dev/design/task-graph.md section 5). A task opens
+/// The task graph over the whole screen (dev/design/0017-task-graph.md section 5). A task opens
 /// inside it, and Back returns to the same place.
 struct FactoryGraphWindow: View {
     let head: FactoryProjectHead

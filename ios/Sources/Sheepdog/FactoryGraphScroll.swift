@@ -1,7 +1,7 @@
 import SheepdogKit
 import SwiftUI
 
-/// The graph in the platform's own pan and pinch (dev/design/task-graph.md section 5): a
+/// The graph in the platform's own pan and pinch (dev/design/0017-task-graph.md section 5): a
 /// `UIScrollView`, as `ZoomableImage`, because SwiftUI's scroll view does not zoom.
 struct FactoryGraphScroll<Content: View>: UIViewRepresentable {
     let graph: FactoryGraph

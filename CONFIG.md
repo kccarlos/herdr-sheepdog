@@ -51,7 +51,7 @@ and prints it as a QR code: the app scans it, and so does any phone's
 camera (it opens `/voice` in the browser). It holds the daemon's
 Tailscale and LAN addresses, `web.advertise`, the certificate's
 fingerprint and a code that works once and expires after 10 minutes
-(dev/ws-contract.md "Pairing"); on a terminal it draws the code in explicit colours, so it scans on a light or a dark theme (`--plain` and `--invert` otherwise). It needs a running daemon with a non-loopback bind.
+(dev/reference/ws-contract.md "Pairing"); on a terminal it draws the code in explicit colours, so it scans on a light or a dark theme (`--plain` and `--invert` otherwise). It needs a running daemon with a non-loopback bind.
 `sheepdog start` runs the daemon in the background and `stop`, `restart`,
 `status [--json]` and `logs [-f] [-n N]` manage it, with or without the
 login service. `sheepdog service install` runs it as a user service (a
@@ -99,7 +99,7 @@ so they have no `SHEEPDOG_*` override.
 
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
-| `herdr.backend` | `SHEEPDOG_HERDR_BACKEND` | `auto` | Which multiplexer the agents run in: `herdr` means [herdr-tui](https://github.com/herdrdev/herdr), `hc` means herdr-core, and `auto` asks both sockets at startup and takes the one that answers. When both answer, `auto` takes `herdr`; when neither does, it keeps asking both and takes whichever answers first. `SHEEPDOG_HERDR_BACKEND` overrides a pin in `config.toml`. `sheepdog setup` never changes a pin. Under `auto` it pins (writes `SHEEPDOG_HERDR_BACKEND`) the only one running, or else the only one installed; it asks only when both are running (interactive runs; others print the line to add), and leaves `auto` alone when both are installed and neither runs. Settings in the iPhone app and the Sheepdog.app menu bar (`PUT /api/herdr/backend`) also write `SHEEPDOG_HERDR_BACKEND` to `.env` and reload the daemon in place when the chosen backend's socket answers and nothing in the process environment or `--herdr` overrides the file. The choice is logged as `daemon.herdr_backend` and reported by `sheepdog status`. On herdr-core some things are not available yet: renaming or closing a space, worktrees and renaming an agent ([`dev/design/herdr-core-backend.md`](dev/design/herdr-core-backend.md)). |
+| `herdr.backend` | `SHEEPDOG_HERDR_BACKEND` | `auto` | Which multiplexer the agents run in: `herdr` means [herdr-tui](https://github.com/herdrdev/herdr), `hc` means herdr-core, and `auto` asks both sockets at startup and takes the one that answers. When both answer, `auto` takes `herdr`; when neither does, it keeps asking both and takes whichever answers first. `SHEEPDOG_HERDR_BACKEND` overrides a pin in `config.toml`. `sheepdog setup` never changes a pin. Under `auto` it pins (writes `SHEEPDOG_HERDR_BACKEND`) the only one running, or else the only one installed; it asks only when both are running (interactive runs; others print the line to add), and leaves `auto` alone when both are installed and neither runs. Settings in the iPhone app and the Sheepdog.app menu bar (`PUT /api/herdr/backend`) also write `SHEEPDOG_HERDR_BACKEND` to `.env` and reload the daemon in place when the chosen backend's socket answers and nothing in the process environment or `--herdr` overrides the file. The choice is logged as `daemon.herdr_backend` and reported by `sheepdog status`. On herdr-core some things are not available yet: renaming or closing a space, worktrees and renaming an agent ([`dev/design/0011-herdr-core-backend.md`](dev/design/0011-herdr-core-backend.md)). |
 | `herdr.socket` | `SHEEPDOG_HERDR_SOCKET` | `~/.config/herdr/herdr.sock` | Path of the herdr-tui unix domain socket (`--herdr=socket`, the default; ignored under `--herdr=mock`). |
 | `herdr.bin` | `SHEEPDOG_HERDR_BIN` | *(empty)* | The herdr-tui binary the daemon runs for the iPhone app's live agent windows (`herdr terminal session control`, one child process per open window, pointed at `herdr.socket`). Empty finds `herdr` on `PATH`, then `~/.local/bin/herdr`. The live window needs herdr-tui 0.9.2 or newer; with an older herdr-tui the app shows the read-only screen instead. |
 | `herdr.hc_socket` | `SHEEPDOG_HC_SOCKET` | hc's own: `$HC_SOCKET`, else `<session>.sock` in `$XDG_RUNTIME_DIR/herdr-core/`, else `~/.local/state/herdr-core/<session>/<session>.sock` (`HC_SESSION`, default `default`) | Path of herdr-core's socket, for `herdr.backend = "hc"` or `auto`. |
@@ -123,7 +123,7 @@ The Gemini Live voice session.
 | `gemini.stall_after_s` | `SHEEPDOG_GEMINI_STALL_AFTER_S` | `10` | Seconds an utterance may go without any model response (tool call or audio) before `voice.stalled` is logged and the pages show "stalled". The second stall on one connection (or the second idle push that outwaits the 30 s turn timeout) recycles the connection: a reconnect with the still-valid resumption handle (`voice.recycle`), keeping the conversation. |
 | `gemini.start_sensitivity` | `SHEEPDOG_GEMINI_START_SENSITIVITY` | `low` | Live's automatic activity detection, start of speech: `low`, `high` or `default` (the server's own). `low` needs clearer speech before a turn starts, so room noise is not transcribed as words ("fishing", "Discord" were heard from noise at the default). |
 | `gemini.end_sensitivity` | `SHEEPDOG_GEMINI_END_SENSITIVITY` | `default` | End of speech: `low` (waits longer before closing the turn), `high` (closes sooner) or `default`. |
-| `gemini.briefing_channel` | `SHEEPDOG_GEMINI_BRIEFING_CHANNEL` | `function_response` | How the daemon's and the orchestrator's words reach the Live model: `function_response` (a function response to a call the model never made, named `briefing`, labelled with who it comes from, the time and how it relates to earlier briefings; dev/design/dual-brain.md) or `user_turn` (the older marked user-role client turn). |
+| `gemini.briefing_channel` | `SHEEPDOG_GEMINI_BRIEFING_CHANNEL` | `function_response` | How the daemon's and the orchestrator's words reach the Live model: `function_response` (a function response to a call the model never made, named `briefing`, labelled with who it comes from, the time and how it relates to earlier briefings; dev/design/0004-dual-brain.md) or `user_turn` (the older marked user-role client turn). |
 | `gemini.backend` | `SHEEPDOG_GEMINI_BACKEND` | `aistudio` | Where the Gemini Live connection goes: `aistudio` (Google AI Studio, the `gemini.api_keys` pool) or `vertex` (Vertex AI, `[gemini.vertex]`). Only the connection differs: session, pushes, re-seed, tools and playback are the same. The `/debug` voice picker labels the backend ("Gemini Live (Vertex)") and `voice.connect` carries `backend`. The orchestrator uses the AI Studio pool as provider `gemini`; with `[gemini.vertex]` key and project set it can also run on Vertex as provider `vertex`, whatever this says (`[brain]`). |
 
 ### `[gemini.vertex]`
@@ -136,7 +136,7 @@ retries the same key, never a hot retry. The Live socket is
 with the key in an `x-goog-api-key` header; `gemini.model` stays the bare
 id (`gemini-3.8-live`) and the daemon names it
 `projects/{project}/locations/{location}/publishers/google/models/{model}`
-in the setup. See `dev/research/vertex-live-spike-2026-09-29.md`.
+in the setup. See `dev/eval/reports/2026-09-29-vertex-live-spike.md`.
 
 The same key and project also back the orchestrator's `vertex`
 provider ("Gemini (Vertex)" in the `/debug` picker), whatever
@@ -172,7 +172,7 @@ on AI Studio). A saved key is reused only for the project it was saved for.
 ## `[voice]`
 
 The voice's spoken half, as the operator meets it
-([`dev/roles.md`](dev/roles.md) "Names").
+([`dev/reference/roles.md`](dev/reference/roles.md) "Names").
 
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
@@ -217,7 +217,7 @@ turn is sent with `"thinking": {"type": "disabled"}` and no
 `reasoning_effort`, whatever `deepseek.thinking` says (on Gemini: the
 `minimal` thinking level, `low` on a Pro model); so is the compaction
 summary: reasoning tokens cost latency, and a judgement call on an
-announce does not need them (dev/iteration-2.md WP5). User turns
+announce does not need them (dev/archive/iteration-2.md WP5). User turns
 keep the setting below.
 
 **The reasoning replay trade-off.** DeepSeek's thinking mode returns a
@@ -251,7 +251,7 @@ API (official Go SDK), **paid per token** (docs/models.md). With a key,
 `brain.provider` says, and `sheepdog brain-test --provider anthropic`
 runs a turn on it. `brain.provider = "anthropic"` without `brain.model`
 starts on `claude-opus-5-5`. The voice session never uses it. The design
-is in dev/anthropic-adapter.md.
+is in dev/reference/vendors/anthropic-adapter.md.
 
 **Thinking is always on** on the current models, so effort is the only
 control: `anthropic.effort` on user turns, `anthropic.event_effort` on
@@ -284,7 +284,7 @@ fails the call and the orchestrator's failover decides.
 |---|---|---|---|
 | `anthropic.api_key` | `ANTHROPIC_API_KEY` | `""` | The Anthropic API key (`x-api-key`). Normally left out of the TOML file and set via the environment or `--env-file`; an empty env value does not clear a file value. Never logged: `config show` prints `set`/`unset`. Without it the provider is listed in the picker as unavailable ("no ANTHROPIC_API_KEY") and `brain.provider = "anthropic"` leaves the orchestrator off. A 401 or 402 marks the provider down (`brain.provider_down`) and the user is told which key to fix or to top up. |
 | `anthropic.base_url` | `SHEEPDOG_ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | API root. A proxy here that rejects the beta headers is retried once without them. |
-| `anthropic.effort` | `SHEEPDOG_ANTHROPIC_EFFORT` | `medium` | `output_config.effort` on user turns: `low`, `medium`, `high`, `xhigh` or `max`. `medium` is Opus 5.5's own default. Measured 2026-10-19 (dev/eval/anthropic-opus-2026-10-19.md): user turns 7.4 s median, 12.5 s p90, well inside `brain.utterance_timeout_s`; `low` here is not yet measured. |
+| `anthropic.effort` | `SHEEPDOG_ANTHROPIC_EFFORT` | `medium` | `output_config.effort` on user turns: `low`, `medium`, `high`, `xhigh` or `max`. `medium` is Opus 5.5's own default. Measured 2026-10-19 (dev/eval/reports/2026-10-19-anthropic-opus.md): user turns 7.4 s median, 12.5 s p90, well inside `brain.utterance_timeout_s`; `low` here is not yet measured. |
 | `anthropic.event_effort` | `SHEEPDOG_ANTHROPIC_EVENT_EFFORT` | `low` | The same on event turns and the compaction summary, which have the shortest budgets (`brain.announce_turn_timeout_s`). Measured at `low`: 4.8 s median, 7.2 s p90 against the 6 s budget. |
 | `anthropic.fallbacks` | `SHEEPDOG_ANTHROPIC_FALLBACKS` | `true` | Server-side refusal fallbacks (above). `false` sends none: a refusal fails the turn. |
 
@@ -297,7 +297,7 @@ device (docs/remote-access.md).
 
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
-| `web.bind` | `SHEEPDOG_WEB_BIND` | `127.0.0.1` | The listen address. `127.0.0.1` (or `localhost`, `::1`) is loopback: reachable only from this machine. Any other address — a LAN IP, a Tailscale IP, or `0.0.0.0` for every interface — lets paired devices in: off this machine the daemon answers TLS only, with its own certificate, and every request needs a paired device's session (dev/ws-contract.md "Auth"). With a non-loopback bind, `daemon.start`'s `urls` and the startup banner list every non-loopback IPv4 address of the host, so you can read the LAN URL off the log instead of guessing which interface it is. A single LAN or Tailscale IP also gets a loopback listener on the same port, so `sheepdog status`, `open`, `pair` and the setup page keep working on this machine. |
+| `web.bind` | `SHEEPDOG_WEB_BIND` | `127.0.0.1` | The listen address. `127.0.0.1` (or `localhost`, `::1`) is loopback: reachable only from this machine. Any other address — a LAN IP, a Tailscale IP, or `0.0.0.0` for every interface — lets paired devices in: off this machine the daemon answers TLS only, with its own certificate, and every request needs a paired device's session (dev/reference/ws-contract.md "Auth"). With a non-loopback bind, `daemon.start`'s `urls` and the startup banner list every non-loopback IPv4 address of the host, so you can read the LAN URL off the log instead of guessing which interface it is. A single LAN or Tailscale IP also gets a loopback listener on the same port, so `sheepdog status`, `open`, `pair` and the setup page keep working on this machine. |
 | `web.port` | `SHEEPDOG_WEB_PORT` | `7777` | TCP port (`serve --port N` overrides it for one run, including the logged `web.port` and the `SHEEPDOG_WEB_PORT` passed to factory runs). `0` with an empty config picks a free port (used by tests). |
 | `web.dev` | *(flag only: `serve --dev`)* | `false` | Turns on developer-only routes: `/testdata/<name>.wav` serves the audio fixtures so `/voice?src=file` can use one as a fake microphone. |
 | `web.dev_testdata_dir` | *(TOML only)* | `testdata/audio` (relative to the working directory) | Where `/testdata/` serves from when `web.dev` is on and this is empty. |
@@ -310,7 +310,7 @@ device (docs/remote-access.md).
 
 The read-only CLI query tool: codex and/or claude,
 invoked non-interactively and read-only to answer questions the orchestrator
-cannot answer from a screen alone (its `run_cli` tool). See `dev/cli-query-tools.md` for why each
+cannot answer from a screen alone (its `run_cli` tool). See `dev/reference/vendors/cli-query-tools.md` for why each
 flag in the argv templates is there.
 
 | Key | Env override | Default | Meaning |
@@ -337,13 +337,13 @@ announces.
 | `supervisor.chattiness` | `SHEEPDOG_SUPERVISOR_CHATTINESS` | `chatty` | The initial push policy: `quiet` (agent questions and exits, plus what you are owed at every level: a kept promise, the finish of an instruction you gave), `normal` (plus the finish of any agent you dealt with recently, with a one-line result), or `chatty` (every finish, plus "started on …" when an instruction you sent is picked up). Changeable at runtime from the `/debug` header or `PUT /api/settings {"chattiness": …}`; the runtime choice is kept in the state file's `session.chattiness` and wins over this value on restart. |
 | `supervisor.recent_minutes` | `SHEEPDOG_SUPERVISOR_RECENT_MINUTES` | `30` | The `normal` level's window: a finish is announced when the agent was blocked, was sent an answer or an instruction, was asked about, or was named in a spoken briefing within this many minutes. |
 | `supervisor.promise_ttl_s` | `SHEEPDOG_SUPERVISOR_PROMISE_TTL_S` | `7200` | How long a promise ("tell me when it's done") waits for its event before it expires silently (`promise.expired`). Open promises live in the state file's `session.promises`, so a restart keeps them. |
-| `supervisor.cancel_window_s` | `SHEEPDOG_SUPERVISOR_CANCEL_WINDOW_S` | `30` | How soon after an instruction went to a *working* agent a "stop" still interrupts it with Ctrl-C (the stop procedure's phase 3, [`dev/roles.md`](dev/roles.md) "Stop"). Past it a stop no longer touches the agent: use an instruction ("tell it to revert that") instead. |
-| `supervisor.reprompt_poll_s` | `SHEEPDOG_SUPERVISOR_REPROMPT_POLL_S` | `10` | How long the post-answer poll watches a pane, once every second, after keys go to it: herdr reports a pane's status only on change, so a worker that answers one prompt and is already showing the next within herdr's own poll window never leaves `blocked` ([`dev/roles.md`](dev/roles.md) "blocked → blocked is a block"). A periodic reconciler (the `snapshot_interval_s` cadence) and a startup sweep catch what the poll's window missed. |
-| `supervisor.repeat_window_s` | `SHEEPDOG_SUPERVISOR_REPEAT_WINDOW_S` | `60` | How long an identical roster sentence counts as "already reported": a status question inside the window carries a note the orchestrator can act on ("no change since I last checked") instead of the roster spoken again in full; with the orchestrator off, the daemon's own fallback sentence is prefixed the same way (`dev/history/issues-2026-09-18.md` "Smaller items"). |
-| `supervisor.authorise_window_s` | `SHEEPDOG_SUPERVISOR_AUTHORISE_WINDOW_S` | `30` | How recent the user's own words must be to answer a worker's approval prompt (the one rail, [`dev/roles.md`](dev/roles.md)). The daemon records every user input — a voice transcript, typed text (`/api/utterance`, the `/voice` text box) or a tap (`POST /api/pending/answer`) — and `send_keys` or the bare-answer fast path runs only when one arrived after the prompt appeared and within this many seconds, and that input's own text (never the voice model's tool argument) answers it. A refusal logs `brain.rail_blocked {reason}`. |
-| `supervisor.project_roots` | `SHEEPDOG_SUPERVISOR_PROJECT_ROOTS` (`:`-separated) | `["~/Documents"]` | Where the orchestrator may start a new Claude Code or Codex agent by voice ("open a new Claude in sheepdog-bench", the `prompt` tool's `new_agent_*` parameters, [`dev/roles.md`](dev/roles.md) "Starting an agent"). A new agent may start in a folder at any depth below one of these directories (not the directory itself), or in the directory of an existing herdr workspace; any other path is refused, symlinks included (`supervisor.spawn_refused {reason}`). The app's folder picker browses only these directories, and its New folder makes folders only inside them ([`dev/ws-contract.md`](dev/ws-contract.md) "Folders"). A leading `~/` is the home directory. |
+| `supervisor.cancel_window_s` | `SHEEPDOG_SUPERVISOR_CANCEL_WINDOW_S` | `30` | How soon after an instruction went to a *working* agent a "stop" still interrupts it with Ctrl-C (the stop procedure's phase 3, [`dev/reference/roles.md`](dev/reference/roles.md) "Stop"). Past it a stop no longer touches the agent: use an instruction ("tell it to revert that") instead. |
+| `supervisor.reprompt_poll_s` | `SHEEPDOG_SUPERVISOR_REPROMPT_POLL_S` | `10` | How long the post-answer poll watches a pane, once every second, after keys go to it: herdr reports a pane's status only on change, so a worker that answers one prompt and is already showing the next within herdr's own poll window never leaves `blocked` ([`dev/reference/roles.md`](dev/reference/roles.md) "blocked → blocked is a block"). A periodic reconciler (the `snapshot_interval_s` cadence) and a startup sweep catch what the poll's window missed. |
+| `supervisor.repeat_window_s` | `SHEEPDOG_SUPERVISOR_REPEAT_WINDOW_S` | `60` | How long an identical roster sentence counts as "already reported": a status question inside the window carries a note the orchestrator can act on ("no change since I last checked") instead of the roster spoken again in full; with the orchestrator off, the daemon's own fallback sentence is prefixed the same way (`dev/archive/history/issues-2026-09-18.md` "Smaller items"). |
+| `supervisor.authorise_window_s` | `SHEEPDOG_SUPERVISOR_AUTHORISE_WINDOW_S` | `30` | How recent the user's own words must be to answer a worker's approval prompt (the one rail, [`dev/reference/roles.md`](dev/reference/roles.md)). The daemon records every user input — a voice transcript, typed text (`/api/utterance`, the `/voice` text box) or a tap (`POST /api/pending/answer`) — and `send_keys` or the bare-answer fast path runs only when one arrived after the prompt appeared and within this many seconds, and that input's own text (never the voice model's tool argument) answers it. A refusal logs `brain.rail_blocked {reason}`. |
+| `supervisor.project_roots` | `SHEEPDOG_SUPERVISOR_PROJECT_ROOTS` (`:`-separated) | `["~/Documents"]` | Where the orchestrator may start a new Claude Code or Codex agent by voice ("open a new Claude in sheepdog-bench", the `prompt` tool's `new_agent_*` parameters, [`dev/reference/roles.md`](dev/reference/roles.md) "Starting an agent"). A new agent may start in a folder at any depth below one of these directories (not the directory itself), or in the directory of an existing herdr workspace; any other path is refused, symlinks included (`supervisor.spawn_refused {reason}`). The app's folder picker browses only these directories, and its New folder makes folders only inside them ([`dev/reference/ws-contract.md`](dev/reference/ws-contract.md) "Folders"). A leading `~/` is the home directory. |
 
-Two timings are fixed, not options ([`dev/roles.md`](dev/roles.md) "One
+Two timings are fixed, not options ([`dev/reference/roles.md`](dev/reference/roles.md) "One
 decision-maker"): a `to_supervisor` call with no fresh user input
 waits up to 1.5 s for the input transcription (it and the tool call reach
 the daemon on different paths, and Gemini's transcription can trail the
@@ -352,7 +352,7 @@ tool call and no speech from the voice for 4 s is relayed by the daemon.
 
 ## `[brain]`
 
-The orchestrator (plan D7-revised, [`dev/roles.md`](dev/roles.md)):
+The orchestrator (plan D7-revised, [`dev/reference/roles.md`](dev/reference/roles.md)):
 a stateful agent behind `to_supervisor` (one utterance turn per thing the
 user says) and the workers' announcements, that reasons with tools
 (`read_screen`, `run_cli`, `list_agents`, `recall`) and acts with
@@ -403,10 +403,10 @@ announce wait elapse.
 | `brain.step_reserve_s` | `SHEEPDOG_BRAIN_STEP_RESERVE_S` | `0` (default `3`) | When less of the turn's timeout remains after a tool round than this, the next model call is answer-only (no more tools), so the turn ends with an answer instead of another read. `0` takes the package default (3s); negative is rejected. |
 | `brain.final_grace_s` | `SHEEPDOG_BRAIN_FINAL_GRACE_S` | `0` (default `3`) | How far past the turn's timeout that one forced answer-only call may still run before the turn falls back to the code sentence. `0` takes the package default (3s); negative disables the grace entirely (fall back right at the timeout). |
 | `brain.announce_turn_timeout_s` | `SHEEPDOG_BRAIN_ANNOUNCE_TURN_TIMEOUT_S` | `6` | Budget of an ordinary event turn: the `announce` turn that decides what the assistant says about a block or finish and how urgently (docs/faq.md "How talkative is it?"). A finish waits this long (plus `brain.final_grace_s`) for the orchestrator's line before anything is said about it; on expiry the daemon's own sentence is spoken instead (`brain.push_decision {via: template, reason: timeout, wait: turn}`; a promise falls back to "As you asked: …"). Event turns get only the read tools. An announce the user is owed gets the longer `brain.announce_timeout_s` instead. |
-| `brain.announce_timeout_s` | `SHEEPDOG_BRAIN_ANNOUNCE_TIMEOUT_S` | `15` | Budget of an announce turn the user is owed: a finish (or block) that keeps a promise, or the finish of an instruction the user gave this run. Such a finish waits up to this long for the orchestrator's line with the finding and speaks it alone; if the turn times out, the one line is the code sentence saying the findings could not be had ("auth finished, but I couldn't get its findings in time. Ask me and I'll read its screen."; dev/roles.md "Pushes"). Every other event turn keeps `brain.announce_turn_timeout_s`. A timed-out model call logs `prompt_tokens_est` on its `brain.step`. Note: one model call can run this long, and a user utterance waiting behind it only overtakes it between steps. |
+| `brain.announce_timeout_s` | `SHEEPDOG_BRAIN_ANNOUNCE_TIMEOUT_S` | `15` | Budget of an announce turn the user is owed: a finish (or block) that keeps a promise, or the finish of an instruction the user gave this run. Such a finish waits up to this long for the orchestrator's line with the finding and speaks it alone; if the turn times out, the one line is the code sentence saying the findings could not be had ("auth finished, but I couldn't get its findings in time. Ask me and I'll read its screen."; dev/reference/roles.md "Pushes"). Every other event turn keeps `brain.announce_turn_timeout_s`. A timed-out model call logs `prompt_tokens_est` on its `brain.step`. Note: one model call can run this long, and a user utterance waiting behind it only overtakes it between steps. |
 | `brain.announce_wait_s` | `SHEEPDOG_BRAIN_ANNOUNCE_WAIT_S` | `2` | How long a **block** (an approval prompt, or a finish that left a prompt on screen) waits for the orchestrator's announce turn before the daemon speaks its own code sentence, the parsed prompt (`brain.push_decision {via: template, reason: wait, wait: announce_wait}`). A finish does not use it: a finish is not urgent and waits for the announce turn's own budget (`brain.announce_turn_timeout_s`, or `brain.announce_timeout_s` when owed). A orchestrator line that lands after the prompt was spoken is dropped (`brain.push_late`) unless it says the user must act (`needs_user`), or it is the finding of an owed finish that also asked; either is added once at idle. A line about a prompt that was answered meanwhile is dropped too. |
 | `brain.reply_wait_s` | `SHEEPDOG_BRAIN_REPLY_WAIT_S` | `30` | How long a `to_supervisor` call waits for the orchestrator's reply. A reply inside the wait is the tool result, as before; past it the call returns at once with a silent `pending` result (the voice has already said "on it"; `brain.reply_pending`) and the reply is pushed at the next pause when it lands, tagged `answers_utterance` (`brain.reply_delivered`). A late reply is stale once the user's next request was accepted: dropped if the turn sent nothing (`brain.reply_stale`), pushed silently as context if it acted. A stop still cancels the turn and nothing is delivered. `0` takes the default; negative waits for the whole turn (the synchronous behaviour, which `--voice=off` and `brain-test` always use). |
-| `brain.investigate_max_s` | `SHEEPDOG_BRAIN_INVESTIGATE_MAX_S` | `600` | Sanity ceiling of one background investigation (`investigate`, dev/roles.md "Investigations and explanations") — the only limit on how long its answer may take, so a stuck job dies. What is bounded tightly is the acknowledgement, which is an ordinary orchestrator turn. A job past the ceiling is killed and logged as `investigation.error`. |
+| `brain.investigate_max_s` | `SHEEPDOG_BRAIN_INVESTIGATE_MAX_S` | `600` | Sanity ceiling of one background investigation (`investigate`, dev/reference/roles.md "Investigations and explanations") — the only limit on how long its answer may take, so a stuck job dies. What is bounded tightly is the acknowledgement, which is an ordinary orchestrator turn. A job past the ceiling is killed and logged as `investigation.error`. |
 | `brain.investigate_session_ttl_s` | `SHEEPDOG_BRAIN_INVESTIGATE_SESSION_TTL_S` | `3600` | How long a finished investigation's sub-agent session stays resumable: within it, `investigate(follow_up_of: …)` continues the same CLI session (`cli.codex_resume_cmd` / `cli.claude_resume_cmd`); past it the follow-up starts a fresh sub-agent with the previous answer prepended to the question. The ledger row itself stays either way (`session.investigations`, the last 20). |
 | `brain.openai_compat` | — (the key: the variable `api_key_env` names) | none | Extra orchestrator providers over any OpenAI-compatible chat completions endpoint, one `[[brain.openai_compat]]` table each (below). |
 
@@ -484,7 +484,7 @@ writes no key. Unticking it later switches the same entry back to
 
 Tuned from logs and kept as constants: the Gemini voice session refresh
 (30 min away, or 2 h of age, 54 min on AI Studio, `voice.session_refreshed`,
-[`dev/timelines.md`](dev/timelines.md) §1.4); the orchestrator's per-tool
+[`dev/reference/timelines.md`](dev/reference/timelines.md) §1.4); the orchestrator's per-tool
 timeouts (2 s in-memory reads, 4 s `read_screen`, 5 s starting an
 investigation, 8 s `run_cli`; `brain.tool_timeout`); provider failover
 (one retry of a step on the next registered provider on 429 / 5xx /
@@ -493,7 +493,7 @@ event (4th within 30 s dropped).
 
 ## `[prompts]`
 
-The prompt workspace (dev/roles.md "Prompt files"): user overrides of
+The prompt workspace (dev/reference/roles.md "Prompt files"): user overrides of
 the embedded `assistant.md`, `assistant-gptlive.md`, `USER.md` and
 `svp/{SOUL,RULES}.md`.
 
@@ -632,7 +632,7 @@ service and asks before deleting either directory.
 
 ## `[push]`
 
-Phone notifications for the iOS companion app (dev/push.md; the
+Phone notifications for the iOS companion app (dev/reference/push.md; the
 three ways to set them up are in docs/iphone-app.md "Notifications").
 
 | Key | Env override | Default | Meaning |

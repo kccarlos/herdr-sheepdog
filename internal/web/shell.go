@@ -17,7 +17,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/termproto"
 )
 
-// The phone shell (dev/term-contract.md "The plain shell"): a plain
+// The phone shell (dev/reference/term-contract.md "The plain shell"): a plain
 // shell in a project folder, opened over /term as a herdr tab, one per
 // folder and reused. The old herdr puts it in the "phone shell" workspace;
 // herdr-core joins the folder's existing space. One switch per computer

@@ -32,9 +32,9 @@ import (
 // then commit testdata/protocol with the change.
 //
 //   - ws/server, ws/client: one /ws message per file, built from wsproto
-//     values (dev/ws-contract.md).
+//     values (dev/reference/ws-contract.md).
 //   - term/server, term/client: the /term control messages
-//     (dev/term-contract.md).
+//     (dev/reference/term-contract.md).
 //   - rest: /api/hello and /api/state answered by a test daemon, with
 //     every time and the TLS pin replaced by fixed values; rest/files the
 //     file browser's list and reads.

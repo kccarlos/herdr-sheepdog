@@ -33,7 +33,7 @@ type pushRegisterRequest struct {
 
 // pushRegisterResponse answers POST /api/push/register: the phone's
 // end-to-end content key, which the app keeps for its notification
-// service extension (dev/push.md "End-to-end encryption").
+// service extension (dev/reference/push.md "End-to-end encryption").
 type pushRegisterResponse struct {
 	OK         bool   `json:"ok"`
 	ContentKey string `json:"content_key"`
@@ -116,7 +116,7 @@ func (s *Server) forgetPush(ids []string) {
 }
 
 // devicePaired tells every other paired device that a new one paired
-// (dev/design/security.md "The new-device push"); tapping it shows
+// (dev/design/0008-security.md "The new-device push"); tapping it shows
 // how to revoke.
 func (s *Server) devicePaired(d Device) {
 	if s.deps.Push == nil {

@@ -92,7 +92,7 @@ final class LaunchReviewScreenshotsUITests: XCTestCase {
         shot("08-demo-settings")
     }
 
-    /// The App Store set (dev/app-store-review.md section 8): the offline
+    /// The App Store set (dev/guides/app-store-review.md section 8): the offline
     /// demo, light mode, saved as `NN-name.png` with no prefix. Run once per
     /// device with the status bar overridden (`ios/scripts/appstore-shots.sh`).
     /// The demo's clock starts at 9:38 so its timestamps agree with the 9:41

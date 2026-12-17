@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where the iPad's voice capsule goes when the detail cannot take it
-/// (dev/ios/architecture.md, "The dock").
+/// (dev/reference/app-architecture.md, "The dock").
 public enum IPadCapsulePlace {
     /// The capsule waits at the foot of the sidebar when a terminal is in
     /// front (its keys are at the detail's foot) or a page is pushed over

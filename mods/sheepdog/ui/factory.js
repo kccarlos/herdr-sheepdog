@@ -1,4 +1,4 @@
-// The Factory tab (dev/design/herdr-app.md, section 4; boards
+// The Factory tab (dev/design/0018-herdr-app.md, section 4; boards
 // HerdrAppProject and HerdrAppStates): the projects, then one project's board.
 // What it says is model/factory.js's; main.js holds the state and the actions.
 

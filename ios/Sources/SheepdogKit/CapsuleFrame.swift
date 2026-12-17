@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where the floating voice capsule sits on iPad (dev/design/app-redesign.md,
+/// Where the floating voice capsule sits on iPad (dev/design/0007-app-redesign.md,
 /// "The voice capsule"): one per window, 366 pt wide, centred in the
 /// content area, never over the sidebar. Pure geometry; the view animates
 /// between frames.

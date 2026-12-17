@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Settings ▸ Connection ▸ Addresses: the paired computer's addresses, which
 /// one the app uses now and why, and the preferred one
-/// (dev/design/ios-state-architecture.md 3.3). The app tries the
+/// (dev/design/0009-ios-state-architecture.md 3.3). The app tries the
 /// preferred address first and uses the first that answers with the
 /// computer's key (its pin), so a phone that leaves home moves to another
 /// address by itself. "Add address" is for a router's port forward, whose

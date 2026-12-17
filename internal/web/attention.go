@@ -11,7 +11,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 )
 
-// Attention: seen, pinned and space mute (dev/ws-contract.md
+// Attention: seen, pinned and space mute (dev/reference/ws-contract.md
 // "Attention", features attention and space-mute). The marks belong to the
 // agent's terminal and live in herdr (labels) or in the daemon's own store;
 // a space mute is kept by the space's folder. Each call is logged as

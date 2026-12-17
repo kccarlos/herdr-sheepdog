@@ -1,5 +1,5 @@
 // The rows the panel lists, and what the neighbours decide about them
-// (dev/design/conversation-timeline.md, sections 5 and 11): `make test-panel`.
+// (dev/design/0010-conversation-timeline.md, sections 5 and 11): `make test-panel`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildRows, dayTitle, gap, layoutEntries, ledgerPositions, newestFirst, visibleRows } from "./timeline.js";

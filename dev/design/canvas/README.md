@@ -9,7 +9,7 @@ is re-exported after every change.
 - `canvas.json` is the canvas index: every board's frame, title, page and
   section notes. The canvas has two pages: **UI** (the iPhone and iPad app,
   with Part 3, the factory) and **Engine** (the boards of the new factory
-  engine in [../../engine-v2/](../../engine-v2/design.md)).
+  engine in [../../engine-v2/](../../reference/factory/design.md)).
 - Each `*.dc.html` file is one board's full source. Boards whose names
   start with `Factory` are the factory's UI; boards whose names start with
   `Engine` are the engine's rule tables.
@@ -24,7 +24,7 @@ is re-exported after every change.
   the PNGs are exported again.
 - Images referenced as `/_blob/…` live in the artifact and are not
   exported.
-- **Part 4b** (slice 14 of [../../engine-v2/plan.md](../../engine-v2/plan.md),
+- **Part 4b** (slice 14 of [../../engine-v2/plan.md](../../archive/engine-v2/plan.md),
   PR 14.0) is the factory page's whole life cycle: eleven `FactoryWeb…`
   boards (`LifeHome`, `NewProject`, `StartChecks`, `Pairing`,
   `ProjectActions`, `Settings`, `ReadBack`, `Models`, `TaskLife`, `Log`,
@@ -46,7 +46,7 @@ is re-exported after every change.
   [slice14-wording.md](slice14-wording.md).
 - **Part 3** (the factory in the iPhone and iPad app, and in voice) was
   redrawn in place on 2026-11-25 from the accepted integration design
-  `dev/design/app-factory.md` (branch `docs/app-factory-design`), then
+  `dev/design/0015-app-factory.md` (branch `docs/app-factory-design`), then
   revised after design review 1. Boards: the project head and its states
   (`FactoryHead`, `FactoryHeadStates`), the ask card and its four kinds
   (`FactoryAskCard`, `FactoryAskCardStates`), Agents (`FactoryAgents…`), the project board (`FactoryProject…`,
@@ -71,11 +71,11 @@ is re-exported after every change.
   design review D10-1 the window got a largest-text cell and a finished
   state, and `FactoryWindowStates` has a second, dark PNG
   (`png_dark` in `boards.json`). On 2026-12-10 the task graph
-  ([../task-graph.md](../task-graph.md)) got `FactoryGraph` (the iPhone
+  ([../task-graph.md](../0017-task-graph.md)) got `FactoryGraph` (the iPhone
   window), `FactoryGraphDark`, `FactoryGraphStates` and `FactoryGraphIPad`;
   the graph card of `FactoryIPadBoard` was redrawn, and `FactoryProject` got
   one **Graph** button. The same day Settings
-  ([../factory-ui.md](../factory-ui.md)) was redrawn: `FactorySettings`,
+  ([../factory-ui.md](../0016-factory-ui.md)) was redrawn: `FactorySettings`,
   `FactorySettingsMore`, `FactorySettingsDark` and `FactorySettingsAX`; and a project now opens its
   coordinator's terminal (`FactoryProject`), with everything else on `FactoryBoard`
   and the first minutes in `FactorySetup`, `FactorySetupStates` and
@@ -86,7 +86,7 @@ is re-exported after every change.
   the board sources in headless Chrome with the canvas runtime, not
   exported from the canvas.
 - The `HerdrApp…` boards are Sheepdog inside herdr-app on the Mac
-  ([../herdr-app.md](../herdr-app.md)): `First`, `Day`, `Project`, `GraphDark`,
+  ([../herdr-app.md](../0018-herdr-app.md)): `First`, `Day`, `Project`, `GraphDark`,
   `NewProject`, `Settings`, `Answer`, `Down`, `Question`, `States` and
   `Floating`. They are on the UI page of the canvas since 2026-12-11, in the
   section **herdr app** at the bottom. They are plain HTML at 1280×800; the PNGs

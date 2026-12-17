@@ -478,7 +478,7 @@ func setupEnvironment(ctx context.Context, cfg config.Config, envPath string, o 
 	if env.HerdrApp && installedPanel {
 		prevShown := env.ShownLayout
 		// Say what was installed, so the daemon can keep it current after an
-		// upgrade (dev/update.md); the layout step adds the layout to it.
+		// upgrade (dev/reference/update.md); the layout step adds the layout to it.
 		if err := panelsync.Record(env.HerdrAppHome, src); err != nil {
 			fprintf(o.Out, "Warning: could not record the panel install: %v\n", err)
 		}
@@ -714,7 +714,7 @@ func herdrAppAnswerError(out string) error {
 }
 
 // setupWriteLayout builds the Sheepdog layout from herdr-app's own window
-// (dev/design/herdr-app.md, section 2): herdr-app's copy of main when the
+// (dev/design/0018-herdr-app.md, section 2): herdr-app's copy of main when the
 // person switches to it from main, else layouts/main.json. Our unedited layout
 // is built again; an edited one is kept.
 func setupWriteLayout(ctx context.Context, env onboard.Environment, o setupEnvironmentOptions, clone bool) bool {

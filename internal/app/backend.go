@@ -30,7 +30,7 @@ const reasonNeither = "auto: neither answers, uses whichever starts first"
 const hcTermOff = "the live terminal needs a running herdr-core that has terminal.attach"
 
 // newBackend builds the backend herdr.backend picks (auto: asks both
-// sockets once, dev/design/herdr-core-backend.md "Choosing the
+// sockets once, dev/design/0011-herdr-core-backend.md "Choosing the
 // backend") and logs the choice as daemon.herdr_backend, with the live
 // terminal deps of that backend.
 func (a *App) newBackend(cfg config.Config) (b herdr.Backend, term *web.TermDeps) {

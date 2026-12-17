@@ -11,7 +11,7 @@ and grades the answers by keywords. It measures; nothing reacts to the
 result and no exit code depends on it.
 
 Work item: "Gemini Live context retention across resumes". Results and the write-up:
-dev/research/live-resume-context-2026-10-04.md; raw JSONL in
+dev/eval/reports/2026-10-04-live-resume-context.md; raw JSONL in
 dev/research/live-resume-context-results/.
 
 ## Running it

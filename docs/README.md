@@ -24,4 +24,4 @@
 
 Developers and contributors: [dev/](../dev/) holds the architecture, protocol,
 evals, research and history. Start with
-[dev/architecture.md](../dev/architecture.md) and [../CONTRIBUTING.md](../CONTRIBUTING.md).
+[dev/reference/architecture.md](../dev/reference/architecture.md) and [../CONTRIBUTING.md](../CONTRIBUTING.md).

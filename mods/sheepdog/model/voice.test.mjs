@@ -1,4 +1,4 @@
-// The voice controls (dev/design/desktop-client.md, sections 2 and 6.4):
+// The voice controls (dev/design/0012-desktop-client.md, sections 2 and 6.4):
 // which buttons work in which state, what each sends, and the controller:
 // `make test-panel`.
 import { test } from "node:test";

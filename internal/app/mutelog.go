@@ -11,7 +11,7 @@ import (
 // when the agent's space is muted: the one place that does it, for the
 // Watcher, the injector and the supervisor alike. Sheepdog.app and the
 // phone's own notices read it, so a muted agent's transition or question
-// does not become a notification there (dev/ws-contract.md "Attention").
+// does not become a notification there (dev/reference/ws-contract.md "Attention").
 // The mute check must not call herdr: events are logged under locks.
 type mutedLogger struct {
 	logging.Logger

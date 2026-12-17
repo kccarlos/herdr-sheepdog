@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// Phase 6, address failover (dev/design/ios-state-architecture.md
+/// Phase 6, address failover (dev/design/0009-ios-state-architecture.md
 /// 3.3, 3.4, decisions 1 and 10): the staggered, pinned race across every
 /// address of a computer, the winners per interface, Prefer, and every
 /// channel on the address in use. A fake network and a manual clock.

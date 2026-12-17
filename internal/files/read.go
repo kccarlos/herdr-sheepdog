@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-// The read limits (dev/design/file-browser.md, section 3).
+// The read limits (dev/design/0014-file-browser.md, section 3).
 const (
 	// TextMax caps the text one read returns; past it Truncated is set.
 	TextMax = 1 << 20

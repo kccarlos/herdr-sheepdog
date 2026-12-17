@@ -1,5 +1,5 @@
 // Package identity is this computer's identity for the apps: the daemon
-// id (dev/design/security.md "The daemon's identity"), made once and
+// id (dev/design/0008-security.md "The daemon's identity"), made once and
 // kept in the data directory, and the computer's name.
 package identity
 

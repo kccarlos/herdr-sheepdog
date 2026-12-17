@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// The folder picker's logic (dev/ws-contract.md "Folders"): what the
+/// The folder picker's logic (dev/reference/ws-contract.md "Folders"): what the
 /// app reads from the daemon, the name rule it checks first, and the words
 /// and buttons each answer turns into.
 final class FoldersTests: XCTestCase {

@@ -12,7 +12,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
 
-// The /debug Context tab's record of this session (dev/architecture.md
+// The /debug Context tab's record of this session (dev/reference/architecture.md
 // "Context capture"). Gemini Live keeps the conversation on the server
 // and it cannot be read back, so the voice context is reconstructed from
 // what the daemon sent: every connection is wrapped in a recConn that

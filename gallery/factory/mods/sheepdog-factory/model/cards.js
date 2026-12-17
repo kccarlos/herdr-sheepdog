@@ -1,5 +1,5 @@
 // What the orchestrator put on the screen with its `show` tool: the `card` of a
-// `card` item of GET /api/conversation (dev/ws-contract.md "Cards"). It
+// `card` item of GET /api/conversation (dev/reference/ws-contract.md "Cards"). It
 // ports the words of ScreenCard (ios/Sources/SheepdogKit/Cards.swift). Display
 // only: an approval card carries the question read-only, never a way to answer
 // it. Pure. No herdr imports.

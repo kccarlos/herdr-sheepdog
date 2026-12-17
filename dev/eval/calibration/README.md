@@ -114,7 +114,7 @@ both directions.
 ## Ground truth and the judge bake-off (2026-10-06)
 
 Queue item 1 of the night of 2026-10-06.
-Full write-up with every number: [judge-bakeoff-2026-10-06.md](../judge-bakeoff-2026-10-06.md).
+Full write-up with every number: [judge-bakeoff-2026-10-06.md](../reports/2026-10-06-judge-bakeoff.md).
 
 **Ground truth** is `truth.json` (above). The CEO's review overturned the
 reference on four pairs: `t1-simple-did-tests-pass` `length_fits` and
@@ -172,7 +172,7 @@ price). `--judge vertex` keeps Flash-Lite (about $0.06–0.16 per 126 pairs).
 ## Segment judging on the calibration set (2026-10-06)
 
 Segment-level judging asks one call per transcript segment that scores
-every item that applies (dev/bench/README.md, "Segment-level judging").
+every item that applies (dev/reference/bench.md, "Segment-level judging").
 The calibration items are segment-sized, so the same 126 pairs measure
 it: `sheepdog eval calib judge --segment` asks one call per item (30
 calls) scoring all its rubric ids, and `calib agree --labels truth.json`
@@ -202,5 +202,5 @@ again once when an id is missing.
 `fail`), and the judge's verdicts under three wordings (`judge-v0.json` 3/4,
 `judge-v1.json` and `judge-v2.json` 4/4). The negative controls (the 31
 phrase-list artefacts) are judged in situ in the rejudged 2026-10-07 results.
-Report: [../measurement-fixes-2026-10-08.md](../measurement-fixes-2026-10-08.md).
+Report: [../measurement-fixes-2026-10-08.md](../reports/2026-10-08-measurement-fixes.md).
 

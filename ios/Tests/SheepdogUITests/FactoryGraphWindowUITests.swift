@@ -1,6 +1,6 @@
 import XCTest
 
-/// Task graph PR 3 (dev/design/task-graph.md section 5, "The full-screen window"): UI tests for
+/// Task graph PR 3 (dev/design/0017-task-graph.md section 5, "The full-screen window"): UI tests for
 /// the window on iPhone and iPad against `StubDaemon`. Written to fail first: the window does not
 /// exist yet. Second Mac only (iPhone 18 Pro and iPad Air 11 M4).
 ///

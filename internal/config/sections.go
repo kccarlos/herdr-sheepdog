@@ -6,7 +6,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 )
 
-// Prompts configures the prompt workspace (dev/roles.md "Prompt files"):
+// Prompts configures the prompt workspace (dev/reference/roles.md "Prompt files"):
 // user overrides of the embedded assistant/SVP/USER prompt files.
 type Prompts struct {
 	// Dir is the override directory: <dir>/<same relative path as in the
@@ -33,25 +33,25 @@ type Supervisor struct {
 	// for its event before it expires silently (default 7200, 2 h).
 	PromiseTTLS int `toml:"promise_ttl_s"`
 	// CancelWindowS is how soon after an instruction went to a working
-	// agent a "stop" still interrupts it with Ctrl-C (dev/roles.md
+	// agent a "stop" still interrupts it with Ctrl-C (dev/reference/roles.md
 	// "Stop", phase 3; default 30).
 	CancelWindowS int `toml:"cancel_window_s"`
 	// RepromptPollS is how long the post-answer poll watches a pane after
 	// keys go to it, in case it is already showing a different prompt
 	// within herdr's own poll window with no state change in between
-	// (dev/roles.md "blocked -> blocked is a block"; default 10).
+	// (dev/reference/roles.md "blocked -> blocked is a block"; default 10).
 	RepromptPollS int `toml:"reprompt_poll_s"`
 	// RepeatWindowS is how long an unchanged roster sentence counts as
 	// "already reported": a status question inside it gets a "no change
 	// since I last checked" note instead of the roster repeated in full
-	// (dev/history/issues-2026-09-18.md "Smaller items"; default 60).
+	// (dev/archive/history/issues-2026-09-18.md "Smaller items"; default 60).
 	RepeatWindowS int `toml:"repeat_window_s"`
 	// AuthoriseWindowS is how recent the user's own words (a voice
 	// transcript, typed text or a tap) must be to authorise answering a
-	// worker's approval prompt (dev/roles.md "The one rail"; default 30).
+	// worker's approval prompt (dev/reference/roles.md "The one rail"; default 30).
 	AuthoriseWindowS int `toml:"authorise_window_s"`
 	// ProjectRoots are the directories a new agent may be started in
-	// (dev/roles.md "Starting an agent"): any immediate subdirectory of
+	// (dev/reference/roles.md "Starting an agent"): any immediate subdirectory of
 	// one of them, or the directory of an existing herdr workspace. A
 	// leading "~/" is the home directory (default ["~/Documents"]).
 	ProjectRoots []string `toml:"project_roots"`
@@ -79,7 +79,7 @@ func validChattiness(v string) bool {
 // background investigation in a worker's repository. CodexCmd and
 // ClaudeCmd are argv templates ({question}, {cwd}, {model} and
 // {reasoning} are substituted), the *ResumeCmd ones take {session} too;
-// no shell is invoked. See dev/cli-query-tools.md for why each flag is
+// no shell is invoked. See dev/reference/vendors/cli-query-tools.md for why each flag is
 // there.
 type CLI struct {
 	// Prefer picks the backend: "codex", "claude" or "auto" (codex if
@@ -96,7 +96,7 @@ type CLI struct {
 	// CodexResumeCmd / ClaudeResumeCmd are the argv templates of an
 	// investigation's follow-up: the same read-only invocation with
 	// {session} — the session id the first run reported — substituted as
-	// well (dev/cli-query-tools.md §3).
+	// well (dev/reference/vendors/cli-query-tools.md §3).
 	CodexResumeCmd  []string `toml:"codex_resume_cmd"`
 	ClaudeResumeCmd []string `toml:"claude_resume_cmd"`
 	// ClaudeModel fills {model} in ClaudeCmd (default a cheap Haiku id).
@@ -132,7 +132,7 @@ type Events struct {
 }
 
 // Update configures the daily update check and the restart after an
-// upgrade (dev/update.md).
+// upgrade (dev/reference/update.md).
 type Update struct {
 	// Check turns on the check for a newer release once a day: one GET to
 	// api.github.com, nothing personal sent. Default true.
@@ -142,7 +142,7 @@ type Update struct {
 	AutoRestart bool `toml:"auto_restart"`
 }
 
-// Panel configures the herdr-app panel the daemon ships (dev/update.md).
+// Panel configures the herdr-app panel the daemon ships (dev/reference/update.md).
 type Panel struct {
 	// AutoUpdate replaces the installed panel and layout with this
 	// build's when sheepdog installed them and they are unchanged.
@@ -180,7 +180,7 @@ var HerdrBackends = []string{HerdrBackendAuto, HerdrBackendHerdr, HerdrBackendHC
 var LogLevels = []string{"debug", "info", "warn", "error"}
 
 // Herdr configures how the daemon reaches the agents: the old herdr's
-// socket, or herdr-core's (dev/design/herdr-core-backend.md).
+// socket, or herdr-core's (dev/design/0011-herdr-core-backend.md).
 type Herdr struct {
 	// Backend picks the multiplexer: auto (default: whichever socket
 	// answers at startup, the old herdr when both or neither do), herdr
@@ -211,7 +211,7 @@ type State struct {
 }
 
 // defaultCLI mirrors the argv templates verified in
-// dev/cli-query-tools.md §3. {question}, {cwd}, {model} and {reasoning}
+// dev/reference/vendors/cli-query-tools.md §3. {question}, {cwd}, {model} and {reasoning}
 // are substituted by internal/cli; no shell is invoked.
 func defaultCLI() CLI {
 	return CLI{

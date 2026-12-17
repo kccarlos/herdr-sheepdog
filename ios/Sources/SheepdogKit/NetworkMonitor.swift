@@ -2,7 +2,7 @@ import Foundation
 import Network
 
 /// Where the phone's network path comes from
-/// (dev/design/ios-state-architecture.md 3.2 "Network path"): one
+/// (dev/design/0009-ios-state-architecture.md 3.2 "Network path"): one
 /// source for the app, which `ComputerFleet.setPath` hands to every
 /// computer's link. The app uses `SystemNetworkMonitor` (`NWPathMonitor`);
 /// the tests, the demo and the debug launch arguments use

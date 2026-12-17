@@ -3,7 +3,7 @@ import Foundation
 /// How the open questions float above the capsule: the cards themselves
 /// (`inline`), or one bar, "codex asked · Answer", that opens them in a
 /// sheet (`compact`). The rule lives here, in one function, and is
-/// documented in dev/design/conversation-timeline.md ("When a
+/// documented in dev/design/0010-conversation-timeline.md ("When a
 /// question goes compact"). The view measures; this decides.
 public enum QuestionPresentation: Equatable, Sendable {
     case inline
@@ -48,7 +48,7 @@ public enum QuestionPresentation: Equatable, Sendable {
     /// (half the screen), so everything that fitted before still floats,
     /// and the rest of the safe area keeps the capsule and the latest
     /// lines of the conversation in view. Measured on an iPhone in portrait
-    /// at the default text size (dev/design/conversation-timeline.md
+    /// at the default text size (dev/design/0010-conversation-timeline.md
     /// §15): Codex's three-option command approval, the most common
     /// prompt, stays inline; a question whose options carry descriptions
     /// goes to the sheet.

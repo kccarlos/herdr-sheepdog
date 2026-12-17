@@ -1,5 +1,5 @@
 // Text/background pairs the three pages use must reach WCAG AA (4.5:1) in light and dark
-// (dev/brand.md, accessibility). Colours come from tokens.css; `make test-web`.
+// (dev/reference/brand.md, accessibility). Colours come from tokens.css; `make test-web`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

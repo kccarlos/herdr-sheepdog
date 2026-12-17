@@ -5,7 +5,7 @@ import XCTest
 /// Runs the task graph's shared cases (`ios/Tests/Fixtures/factory-graph.json`)
 /// through `FactoryGraph` and `FactoryGraphLayout`. The herdr-app panel's
 /// `model/graph.js` runs the same file under `node --test`, so the phone and the
-/// panel draw the same graph for the same project (dev/design/herdr-app.md,
+/// panel draw the same graph for the same project (dev/design/0018-herdr-app.md,
 /// section 7, PR 8).
 final class FactoryGraphFixtureTests: XCTestCase {
     private final class BundleToken {}

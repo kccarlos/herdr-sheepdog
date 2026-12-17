@@ -1,6 +1,6 @@
 import Foundation
 
-// The folder picker (dev/ws-contract.md "Folders"): New space, New
+// The folder picker (dev/reference/ws-contract.md "Folders"): New space, New
 // agent and New shell browse the project roots one level at a time, check a
 // pasted path, and make a new folder. The daemon decides what can be listed,
 // used or made; the app only shows its answers and sends back the paths it

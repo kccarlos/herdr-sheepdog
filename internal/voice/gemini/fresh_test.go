@@ -11,7 +11,7 @@ import (
 
 // Never resume a resumed session (handle.go): a handle issued by a
 // connection that was itself opened by a resume restores only that
-// connection's own content (dev/research/live-resume-context-2026-10-04.md),
+// connection's own content (dev/eval/reports/2026-10-04-live-resume-context.md),
 // so the reconnect after it opens a fresh session and re-seeds it. The
 // rule is Vertex's: on AI Studio chained resumes keep the context
 // (chainedResumesKeepContext), so these tests run on a Vertex config.

@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 
-/// Several computers (dev/design/app-redesign.md sections 3, 4 and
+/// Several computers (dev/design/0007-app-redesign.md sections 3, 4 and
 /// 10): each keyed by its daemon id with its own record, pins and ticket;
 /// one current computer the app never changes on its own; the old single
 /// pairing moved over so an existing user stays paired.

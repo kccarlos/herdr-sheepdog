@@ -1,6 +1,6 @@
 import XCTest
 
-/// Several computers (dev/design/app-redesign.md "The one rule for one
+/// Several computers (dev/design/0007-app-redesign.md "The one rule for one
 /// computer"), against `StubDaemon`s on loopback (no daemon checkout).
 ///
 /// With one computer paired the Agents page names it (UI reach pass A), but

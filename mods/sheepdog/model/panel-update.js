@@ -2,7 +2,7 @@
 // daemon replaces an unchanged panel by itself after an upgrade (herdr-app
 // reloads it), so this shows only when it must not or may not: the panel was
 // changed, was not installed by `sheepdog setup`, or panel.auto_update is
-// off. `panel` is /api/state's `panel` (dev/ws-contract.md). Pure; no
+// off. `panel` is /api/state's `panel` (dev/reference/ws-contract.md). Pure; no
 // herdr imports.
 
 export const PANEL_UPDATE_COMMAND = "sheepdog setup";

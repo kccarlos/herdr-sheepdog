@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// Failing unit tests for app-factory PR 8 (`dev/design/app-factory.md`
+/// Failing unit tests for app-factory PR 8 (`dev/design/0015-app-factory.md`
 /// §3.1, §4, D1–D12, §10 row 8; `FactoryAgents`, `FactoryHead`,
 /// `FactoryHeadStates`, `FactoryAskCard`, `FactoryAskCardStates`;
 /// `slice14-wording.md`).

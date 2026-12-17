@@ -1,5 +1,5 @@
 // Command wsclient holds the voice on a daemon as a macOS /ws client with no
-// audio, so /api/state shows a real voice.client (dev/e2e.md,
+// audio, so /api/state shows a real voice.client (dev/guides/e2e.md,
 // scenario voice-client). It sends client-ready, drains every frame and,
 // with -say, sends one text message once attached (a daemon running
 // --voice=fake then "speaks"). It runs until killed or until the daemon
