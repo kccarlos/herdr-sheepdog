@@ -324,7 +324,21 @@ enum VADTestAudio {
         return SpeechResult(noise: kind, snr: snr, utterances: utterances, noiseOpens: noiseOpens, noiseSeconds: Double(noiseFrames * frameMs) / 1000)
     }
 
+    private static let noiseLock = NSLock()
+    nonisolated(unsafe) private static var noiseMade: [String: [Double]] = [:]
+
+    /// Made once per kind, length, seed and excluded voices: the scenarios
+    /// mix the same noise at several levels, and making it is slow in a
+    /// Debug build. The noise is deterministic, so this changes no result.
     static func noiseExcluding(_ kind: Noise, samples n: Int, seed: UInt64, excluding: [String]) throws -> [Double] {
+        let key = "\(kind.rawValue) \(n) \(seed) \(excluding.joined(separator: ","))"
+        if let made = noiseLock.withLock({ noiseMade[key] }) { return made }
+        let made = try makeNoiseExcluding(kind, samples: n, seed: seed, excluding: excluding)
+        noiseLock.withLock { noiseMade[key] = made }
+        return made
+    }
+
+    private static func makeNoiseExcluding(_ kind: Noise, samples n: Int, seed: UInt64, excluding: [String]) throws -> [Double] {
         guard kind == .babble else { return try noise(kind, samples: n, seed: seed) }
         var rng = RNG(seed: seed)
         var out = [Double](repeating: 0, count: n)

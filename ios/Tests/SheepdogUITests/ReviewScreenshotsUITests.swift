@@ -24,7 +24,7 @@ final class ReviewScreenshotsUITests: XCTestCase {
         guard reachable(daemon) else { throw XCTSkip("no sheepdog daemon on \(host)") }
         addUIInterruptionMonitor(withDescription: "system dialog") { element in
             for title in ["Allow", "OK", "Not Now"] where element.buttons[title].exists {
-                element.buttons[title].tap()
+                element.buttons[title].firstMatch.tap()
                 return true
             }
             return false

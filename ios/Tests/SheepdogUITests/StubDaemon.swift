@@ -24,12 +24,7 @@ final class StubDaemon {
         ///
         /// `history` is how many conversation lines it has; with more than
         /// one, the last is "Latest from <name>."
-        ///
-        /// `reply`, when given, is an orchestrator reply with these options
-        /// (`voice.tool_result` from `to_supervisor` in `/api/events`), half
-        /// a minute after the first line; every line typed
-        /// (`POST /api/turn`) is then added to the conversation.
-        case computer(name: String, agents: String, questions: String, history: Int = 1, idBase: Int = 0, reply: (spoken: String, options: [String])? = nil, factory: String? = nil, pendingAction: String? = nil)
+        case computer(name: String, agents: String, questions: String, history: Int = 1, idBase: Int = 0, factory: String? = nil, pendingAction: String? = nil)
     }
 
     private let listener: NWListener
@@ -294,7 +289,7 @@ final class StubDaemon {
                 return http(200, "application/json", #"{"agents":[],"# + voice + #","version":"v0.1.4""# + tail + "}")
             }
             return http(404, "application/json", #"{"error":"not found"}"#)
-        case let .computer(name, agents, questions, history, idBase, reply, factory, pendingAction):
+        case let .computer(name, agents, questions, history, idBase, factory, pendingAction):
             if path.hasPrefix("/api/hello") {
                 let feats = helloFeatures.map { #","features":["# + $0.map(Self.json).joined(separator: ",") + "]" } ?? ""
                 return http(200, "application/json", #"{"name":"sheepdog","version":"v0.1.4","auth":"token","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"},"computer":{"id":"stub","name":""# + name + #""}"# + feats + "}")
@@ -321,8 +316,7 @@ final class StubDaemon {
             }
             if path.hasPrefix("/api/turn") {
                 let turn = lock.withLock { typed.count }
-                let text = reply?.spoken ?? "Received."
-                return http(200, "application/json", #"{"reply":"# + Self.json(text) + #","turn_id":"stub-turn-\#(turn)","acted":false}"#)
+                return http(200, "application/json", #"{"reply":"Received.","turn_id":"stub-turn-\#(turn)","acted":false}"#)
             }
             if path.hasPrefix("/api/conversation") {
                 if let custom = conversationHandler {
@@ -335,20 +329,7 @@ final class StubDaemon {
                         : index == 0 ? "Hi from \(name)." : "Line \(index) from \(name)."
                     return #"{"id":"# + String(1_790_127_618_456_893 + index + idBase) + #","ts":"2026-10-23T09:00:00Z","kind":"dog","text":""# + text + #""}"#
                 }
-                let typed = reply == nil ? [] : lock.withLock { self.typed }
-                let said = typed.enumerated().map { index, text -> String in
-                    let ts = "2026-10-23T09:01:" + String(format: "%02d", min(index, 59)) + "Z"
-                    return #"{"id":"# + String(1_790_127_718_456_893 + index + idBase) + #","ts":""# + ts + #"","kind":"shepherd","via":"typed","text":"# + Self.json(text) + "}"
-                }
-                return http(200, "application/json", #"{"items":["# + (lines + said).joined(separator: ",") + "]}")
-            }
-            if path.hasPrefix("/api/events"), let reply {
-                // The orchestrator's reply; no held pushes.
-                guard path.contains("voice.tool_result") else { return http(200, "application/json", "[]") }
-                let options = reply.options.map(Self.json).joined(separator: ",")
-                let payload = #"{"name":"to_supervisor","spoken":"# + Self.json(reply.spoken) + #","options":["# + options + "]}"
-                let event = #"{"id":"# + String(1_790_127_648_456_893 + idBase) + #","ts":"2026-10-23T09:00:30.000Z","source":"voice","type":"voice.tool_result","payload":"# + payload + "}"
-                return http(200, "application/json", "[" + event + "]")
+                return http(200, "application/json", #"{"items":["# + lines.joined(separator: ",") + "]}")
             }
             if path.hasPrefix("/api/agents/") {
                 let raw = path.dropFirst("/api/agents/".count).prefix { $0 != "/" && $0 != "?" }

@@ -71,13 +71,6 @@ struct SheepdogApp: App {
                 // The pairing screens for screenshots (no camera needed).
                 PairingFlowView(stage: Self.pairingStage(ProcessInfo.processInfo.arguments[i + 1]))
                     .environmentObject(model)
-            } else if let i = ProcessInfo.processInfo.arguments.firstIndex(of: "-sheepdogAddressesScreen"),
-                      i + 1 < ProcessInfo.processInfo.arguments.count {
-                // Settings ▸ Connection ▸ Addresses with made-up addresses,
-                // for screenshots and the UI test ("list" or "error").
-                NavigationStack {
-                    AddressesFixture(error: ProcessInfo.processInfo.arguments[i + 1] == "error")
-                }
             } else if ProcessInfo.processInfo.arguments.contains("-sheepdogCapsuleGallery") {
                 CapsuleGallery()
             } else if let host = ProcessInfo.processInfo.environment["SHEEPDOG_SCREEN_TEST_HOST"] {

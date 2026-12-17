@@ -1,8 +1,8 @@
 import XCTest
 
 /// The one-time AI-services consent: the first real connection asks, Agree
-/// goes on, Settings > Privacy withdraws and then blocks with the way
-/// back, and the demo never asks. Needs no daemon (a closed loopback
+/// goes on, Not now asks again, and the demo never asks (withdrawing is
+/// `AIConsentTests` and `VoiceConsentTests`). Needs no daemon (a closed loopback
 /// port): the screen comes before anything is sent.
 final class ConsentUITests: XCTestCase {
     override func setUpWithError() throws {
@@ -24,12 +24,6 @@ final class ConsentUITests: XCTestCase {
 
     private func consentScreen(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)["consent.screen"]
-    }
-
-    private func openPrivacy(_ app: XCUIApplication) {
-        tapMenuItem(app, menu: "toolbar.more", item: "toolbar.settings")
-        let row = app.buttons["settings.privacy"]
-        tapWhenTappable(row, "Settings > Privacy")
     }
 
     func testFirstRealConnectAsksAndAgreeGoesOn() throws {
@@ -62,33 +56,6 @@ final class ConsentUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["banner"].exists, "nothing was sent")
         tapWhenTappable(app.buttons["controls.orb"], "the orb")
         XCTAssertTrue(consentScreen(app).waitForExistence(timeout: 10), "it asks again")
-    }
-
-    func testWithdrawBlocksWithTheExplanationAndAWayBack() throws {
-        let app = launchConfigured()
-        tapWhenTappable(app.buttons["controls.orb"], "the orb")
-        tapWhenTappable(app.buttons["consent.agree"], "Agree")
-        XCTAssertTrue(app.descendants(matching: .any)["banner"].waitForExistence(timeout: 20))
-
-        openPrivacy(app)
-        let toggle = app.switches["privacy.aiSwitch"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-        XCTAssertEqual(toggle.value as? String, "1", "on after Agree")
-        shot("privacy-on")
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-        let off = NSPredicate(format: "value == '0'")
-        expectation(for: off, evaluatedWith: toggle)
-        waitForExpectations(timeout: 8)
-        shot("privacy-off")
-        tapWhenTappable(app.navigationBars.buttons.firstMatch, "Back")
-        tapWhenTappable(app.buttons["settings.done"], "Done")
-
-        tapWhenTappable(app.buttons["controls.orb"], "the orb")
-        XCTAssertTrue(consentScreen(app).waitForExistence(timeout: 10), "blocked: the screen comes up instead")
-        XCTAssertTrue(app.staticTexts["Sending to AI services is off"].exists, "with the explanation")
-        shot("consent-withdrawn")
-        tapWhenTappable(app.buttons["consent.agree"], "Turn it back on")
-        XCTAssertFalse(consentScreen(app).waitForExistence(timeout: 3), "the way back")
     }
 
     func testDemoNeverAsks() throws {

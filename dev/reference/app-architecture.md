@@ -472,8 +472,8 @@ accessibility text sizes. The voice capsule stays in place.
 
 ## iPad and several windows
 
-The app runs on iPad (`TARGETED_DEVICE_FAMILY` 1,2 for every target; the
-iPhone stays portrait, the iPad turns every way) with several windows
+The app runs on iPad (`TARGETED_DEVICE_FAMILY` 1,2 for every target; the iPad turns every way, the iPhone only for a screen session: see `ScreenRotation`)
+with several windows
 (`UIApplicationSupportsMultipleScenes`). Design: dev/design/0007-app-redesign.md
 section 6.
 
@@ -1497,7 +1497,7 @@ Low Data Mode), including a model added later:
   `/events` closed and refresh every 30 s.
 
 The demo always has Wi-Fi (`ManualNetworkPath`), and the debug launch
-argument `-sheepdogNoNetwork` has none (`LinkStatusUITests`).
+argument `-sheepdogNoNetwork` has none (`FactoryAgentsUITests`).
 
 **Foreground and background** (`LinkDemand.channels(on:)`):
 
@@ -1645,7 +1645,11 @@ re-renders every view that observes it. The rules that keep that cheap:
   `+` and `⋯` menus from `voiceValue` and `barValue`.
 - **Tests.** `RenderChurnUITests` and `IPadRenderChurnUITests` open each
   menu under `-sheepdogRenderChurn` (the model announces a change ten
-  times a second) and check it stays open and is not drawn again;
+  times a second) and check it stays open with its item unchanged; the
+  iPhone ones also check it is not drawn again (SwiftUI's own redraw of
+  an open menu varies by launch, most on iPad, so there
+  `StableMenuTests` checks the equality that lets it skip; #982 tracks
+  the iPhone case);
   `testTerminalFramesReRenderOnlyTheSurface` streams frames
   (`-sheepdogFrameChurn`) and counts announcements with
   `-sheepdogCountRenders` (`RenderProbe`).

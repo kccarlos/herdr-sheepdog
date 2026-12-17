@@ -33,7 +33,7 @@ var skipRepoDirs = map[string]bool{
 // skipRecordedRunRelPath matches links_test.go: local benchmark run output
 // (bench-results/, gitignored) is generated, not source, docs or fixtures.
 // The recorded runs that used to sit in dev/ were removed from the tree on
-// 2026-12-17 (on main at d1302c0, under docs/dev/).
+// 2026-12-17 (tag archive/raw-eval-data-2026-12-17, under docs/dev/).
 func skipRecordedRunRelPath(rel string) bool {
 	return rel == "bench-results" || strings.HasSuffix(rel, "/bench-results")
 }

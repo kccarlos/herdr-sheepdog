@@ -7,11 +7,12 @@ import XCTest
 ///
 /// `TEST_RUNNER_SHEEPDOG_REDESIGN_SHOTS=<dir>` saves screenshots there.
 ///
-/// `AgentAttentionLargestTextUITests` checks the list at the largest
-/// accessibility text size, where only a few rows fit and the voice capsule
-/// is a row of its own, and that an open card can still be pinned (the
-/// card's actions have their own layout there). The pin, unread and mute
-/// logic is the same at every size, so it runs once, here.
+/// Here: opening an agent's window marks its turn seen, and a muted space
+/// shows on its agents. The section order and pinning from a card are
+/// `AgentAttentionLargestTextUITests`' (at the largest text size, where
+/// only a few rows fit); the order rule and the pinned row moving up are
+/// the unit tests' (AttentionFixtureTests, AttentionOverlayTests,
+/// MultiComputerIsolationTests).
 final class AgentAttentionUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -42,12 +43,6 @@ final class AgentAttentionUITests: XCTestCase {
         return scrollToVisible(app, toggle(app, alias))
     }
 
-    func testSectionsAreInOrderAndAgentsSitUnderTheirs() throws {
-        let app = launch()
-        assertListOrder(app, attentionListOrder)
-        shot("list")
-    }
-
     // slow: up to 132 s on a slow CI runner (census 2026-12-15), so a hang fails after 4 min, not the default 3
     func testOnlyTheUnreadAgentIsUnreadAndOpeningItMarksItSeen() throws {
         executionTimeAllowance = 240
@@ -61,39 +56,12 @@ final class AgentAttentionUITests: XCTestCase {
         // Open its window and come back: the daemon marked the turn seen.
         _ = showToggle(app, "claude-auth")
         openAgentWindow(app, alias: "claude-auth")
-        sleep(1)
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tapWhenTappable(app.navigationBars.buttons.element(boundBy: 0), "Back from claude-auth's window")
         showAgentsPane(app)
         let read = NSPredicate(format: "value != 'Unread'")
         expectation(for: read, evaluatedWith: showToggle(app, "claude-auth"))
         waitForExpectations(timeout: 15)
         XCTAssertFalse(element(app, "flock.agent.claude-auth.unread").exists)
-    }
-
-    // slow: up to 291 s on a slow CI runner (census 2026-12-15), so a hang fails after 7 min, not the default 3
-    func testPinningMovesAnAgentToTheTopOfItsSection() throws {
-        executionTimeAllowance = 420
-        let app = launch()
-        let pinButton = app.buttons["flock.agent.claude-migration.pinButton"].firstMatch
-        assertListOrder(app, ["flock.agent.claude-auth", "flock.agent.claude-migration"])
-
-        // Expand the read agent and pin it from its card.
-        tapWhenTappable(showToggle(app, "claude-migration"), "claude-migration's card")
-        tapWhenTappable(revealAboveCapsule(app, scrollToVisible(app, pinButton)), "Pin to top")
-        // The card moved up the list: find it again from the top.
-        let pinned = element(app, "flock.agent.claude-migration.pinned")
-        XCTAssertEqual(showToggle(app, "claude-migration").value as? String, "Pinned")
-        XCTAssertTrue(pinned.waitForExistence(timeout: 10), "the pin glyph")
-        assertListOrder(app, ["flock.agent.claude-migration", "flock.agent.claude-auth"])
-        shot("pinned")
-
-        // And back.
-        _ = showToggle(app, "claude-migration")
-        tapWhenTappable(revealAboveCapsule(app, scrollToVisible(app, pinButton)), "Unpin")
-        let gone = NSPredicate(format: "exists == false")
-        expectation(for: gone, evaluatedWith: pinned)
-        waitForExpectations(timeout: 10)
-        assertListOrder(app, ["flock.agent.claude-auth", "flock.agent.claude-migration"])
     }
 
     // slow: up to 145 s on a slow CI runner (census 2026-12-15), so a hang fails after 4 min, not the default 3
@@ -144,7 +112,13 @@ final class AgentAttentionLargestTextUITests: XCTestCase {
         scrollToTop(app)
         let toggle = scrollToVisible(app, app.buttons["flock.agent.claude-migration.toggle"].firstMatch)
         XCTAssertEqual(toggle.value as? String, "Pinned")
-        XCTAssertTrue(app.descendants(matching: .any)["flock.agent.claude-migration.pinned"].firstMatch.waitForExistence(timeout: 10), "the pin glyph")
+        let pinned = app.descendants(matching: .any)["flock.agent.claude-migration.pinned"].firstMatch
+        XCTAssertTrue(pinned.waitForExistence(timeout: 10), "the pin glyph")
+
+        // And back: the same button unpins.
+        tapWhenTappable(revealAboveCapsule(app, scrollToVisible(app, app.buttons["flock.agent.claude-migration.pinButton"].firstMatch)), "Unpin")
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: pinned)
+        waitForExpectations(timeout: 10)
     }
 }
 

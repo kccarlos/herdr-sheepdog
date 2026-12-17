@@ -468,7 +468,32 @@ final class ScreenSessionViewTests: XCTestCase {
         XCTAssertEqual(recorder.calls, [[filled], [fitted]], "a switch asks the Mac once, as a rotation does")
         XCTAssertEqual(model.viewport.safeAreaInsets.top, portraitInsets.top)
         XCTAssertEqual(ScreenInputModeRecord(defaults: defaults).fit(for: "studio"), .fit, "kept for this Mac")
+        // Turned (iPhone 13): Fill takes the whole 844x390, under the island and the
+        // home indicator too (1298x600 at 2x; keeping the side insets would give 1154x600).
+        // Fit's landscape (750x369, 1220x600) is testRotationAsksForTheLandscapeRetinaDisplayOnce.
+        model.setFit(.fill)
+        model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
+        await model.sizer?.settle()
+        XCTAssertEqual(recorder.calls.last?.map(\.pointSize), [PixelSize(width: 1298, height: 600)], "Fill: edge to edge when turned too")
+        XCTAssertEqual(model.viewport.safeAreaInsets, .zero)
         await model.stop()
+    }
+
+    /// iPhone: only a page showing a session turns, never upside down, and
+    /// leaving it returns to portrait; the iPad turns every way (the delegate's
+    /// answer replaces its Info.plist list too).
+    func testOnlyAScreenSessionTurnsTheIPhone() {
+        let (page, next) = (UUID(), UUID())
+        defer { ScreenRotation.set(page, showing: false); ScreenRotation.set(next, showing: false) }
+        XCTAssertEqual(ScreenRotation.orientations(phone: true), .portrait)
+        ScreenRotation.set(page, showing: true)
+        XCTAssertEqual(ScreenRotation.orientations(phone: true), .allButUpsideDown)
+        ScreenRotation.set(next, showing: true)
+        ScreenRotation.set(page, showing: false)
+        XCTAssertEqual(ScreenRotation.orientations(phone: true), .allButUpsideDown, "a page that goes after the next one came keeps the turn")
+        ScreenRotation.set(next, showing: false)
+        XCTAssertEqual(ScreenRotation.orientations(phone: true), .portrait, "leaving the session returns to portrait")
+        XCTAssertEqual(ScreenRotation.orientations(phone: false), .all)
     }
 
     /// A rotation the Mac does not apply ends this session as a recoverable
@@ -533,11 +558,13 @@ final class ScreenSessionViewTests: XCTestCase {
         await model.stop()
     }
 
-    /// A Mac that never says it woke still gets the change, after the 1 s limit.
+    /// A Mac that never says it woke still gets the change, after the limit
+    /// (1 s in the app, 300 ms here).
     func testAMacThatStaysAsleepGetsTheChangeAfterTheLimit() async throws {
         let recorder = Recorder()
         let (session, request) = try connect(recorder)
         let model = model(session, request, recorder)
+        model.wake.limit = .milliseconds(300)
         model.start()
         session.send(.notice(.remoteDisplaysAsleep(true)))
         for _ in 0..<200 where !model.displaysAsleep { await Task.yield() }
@@ -545,7 +572,9 @@ final class ScreenSessionViewTests: XCTestCase {
         model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
         await model.sizer?.settle()
         XCTAssertEqual(recorder.calls.count, 1)
-        XCTAssertGreaterThanOrEqual(ContinuousClock.now - before, .milliseconds(900), "waited for the wake")
+        // A sleep never ends early, so only the lower bound is exact; the
+        // upper one only catches a wait that never ends.
+        XCTAssertGreaterThanOrEqual(ContinuousClock.now - before, .milliseconds(290), "waited for the wake")
         XCTAssertLessThan(ContinuousClock.now - before, .seconds(3), "waited too long")
         await model.stop()
     }
@@ -630,6 +659,7 @@ final class ScreenSessionViewTests: XCTestCase {
         let (silent, _) = try connect(recorder)
         let second = model(silent, request, recorder)
         second.testPassword = "not-a-real-password"
+        second.testUnlockFallback = .milliseconds(100)
         second.start()
         for _ in 0..<500 where typed(silent).isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(typed(silent), ["not-a-real-password"], "after the first picture when the Mac never asks")
@@ -830,6 +860,14 @@ final class ScreenSessionViewTests: XCTestCase {
         let kept2 = await Task { await ScreenConnectView.keep(session) }.value
         XCTAssertTrue(kept2)
         XCTAssertEqual(session.calls, ["disconnect"])
+    }
+
+    /// A turned iPhone's keyboard guide lags at the old safe area (34 over 20):
+    /// that is no keyboard, so no key bar and no obstruction.
+    func testOnlyAKeyboardTypingToTheMacCounts() {
+        XCTAssertEqual(ScreenDisplayView.keyboardHeight(covered: 34, safeBottom: 20, typing: false), 0)
+        XCTAssertEqual(ScreenDisplayView.keyboardHeight(covered: 180, safeBottom: 20, typing: true), 180)
+        XCTAssertEqual(ScreenDisplayView.keyboardHeight(covered: 20, safeBottom: 20, typing: true), 0, "the safe area alone")
     }
 
     /// Privacy 4: keys to the Mac learn nothing, and while the Mac's lock

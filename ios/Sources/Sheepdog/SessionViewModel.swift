@@ -377,6 +377,9 @@ final class SessionViewModel: ObservableObject {
     }
     private let cache: ConversationCache
     private var saveTask: Task<Void, Never>?
+    /// The last debounced save, kept after it is cancelled so a test can wait
+    /// for it to end instead of sleeping past the debounce.
+    private(set) var lastDebouncedSave: Task<Void, Never>?
     private var historySyncTask: Task<Void, Never>?
     private var settleTask: Task<Void, Never>?
     /// How long a bubble may sit without a fragment before it counts as
@@ -1725,6 +1728,7 @@ final class SessionViewModel: ObservableObject {
                 SheepdogLog.socket.error("cache: \(String(describing: error), privacy: .public)")
             }
         }
+        lastDebouncedSave = saveTask
     }
 
     // MARK: - Approvals

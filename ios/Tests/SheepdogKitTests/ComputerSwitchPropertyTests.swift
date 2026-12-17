@@ -9,7 +9,9 @@ import XCTest
 /// current; an answer always finishes on its own computer.
 @MainActor
 final class ComputerSwitchPropertyTests: XCTestCase {
-    static let seeds: UInt64 = 40
+    /// No seed is on record as having found a bug here; 1...10 is the
+    /// fixed set (PropertyRuns.full: 1...40).
+    static var seeds: UInt64 { PropertyRuns.full ? 40 : 10 }
     static let steps = 50
 
     func testNoReplyIsAppliedToTheWrongComputer() async {

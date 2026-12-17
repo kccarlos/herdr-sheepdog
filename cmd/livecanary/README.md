@@ -13,7 +13,7 @@ result and no exit code depends on it.
 Work item: "Gemini Live context retention across resumes". Results and the write-up:
 dev/eval/reports/2026-10-04-live-resume-context.md. The raw JSONL of those
 runs was in docs/dev/research/live-resume-context-results/ until 2026-12-17; it
-is in git history (on main at d1302c0, under docs/dev/research/).
+is in git history (tag archive/raw-eval-data-2026-12-17, under docs/dev/research/).
 
 ## Running it
 

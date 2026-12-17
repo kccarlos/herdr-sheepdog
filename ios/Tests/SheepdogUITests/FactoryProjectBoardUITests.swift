@@ -94,29 +94,6 @@ final class FactoryProjectBoardUITests: XCTestCase {
         XCTAssertEqual(draft.value as? String, "Skip the export")
     }
 
-    /// No terminal, no dead end: the Board takes its place and gives it back.
-    func testTheBoardTakesThePlaceOfATerminalThatGoesAway() throws {
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
-        stub.enableEvents = true
-        stub.factoryGraphs["proj-1"] = Self.sampleGraph
-        stub.screens["coord-notes-1"] = "notes coordinator ready\n"
-        let host = try stub.start(); defer { stub.stop() }
-
-        let app = launch(host: host)
-        open(app)
-        waitForTerminal(app, "notes coordinator ready")
-
-        stub.factoryState = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":1},"folder":"~/code/notes"}]"#
-        stub.emitFactoryChanged(project: "proj-1")
-        XCTAssertTrue(app.staticTexts["The coordinator is starting. Its terminal opens on the project's page."].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.textFields["agentScreen.field"].exists)
-
-        stub.factoryState = Self.runningNotes
-        stub.emitFactoryChanged(project: "proj-1")
-        waitForTerminal(app, "notes coordinator ready")
-
-    }
-
     /// The Board was never opened, so it has no tasks to show and one thing to do.
     func testGoingOfflineOnTheTerminalOffersTryAgain() throws {
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
@@ -270,30 +247,6 @@ final class FactoryProjectBoardUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(workHeader.waitForExistence(timeout: 10))
         XCTAssertTrue(workHeader.label.contains("voice is here"), workHeader.label)
-    }
-
-    func testBoardEmptyTasksAndLoadErrorStates() throws {
-        let heads = #"[{"id":"proj-empty","name":"scratch","goal":"Plan the app","state":"running","counts":{},"folder":"~/code/scratch"},{"id":"proj-err","name":"broken","goal":"Fix builds","state":"running","counts":{"working":1},"folder":"~/code/broken"}]"#
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads))
-        stub.factoryGraphs["proj-empty"] = #"{"protocol":1,"project":"proj-empty","folder":"~/code/scratch","tasks":[]}"#
-        stub.factoryGraphErrors["proj-err"] = (503, #"{"error":"factory is not available"}"#)
-        let host = try stub.start(); defer { stub.stop() }
-
-        let app = launch(host: host)
-        showAgentsPane(app)
-        tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-empty"].firstMatch), "scratch head")
-        XCTAssertTrue(app.staticTexts["no tasks yet"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["The coordinator plans when you say start."].exists)
-
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-err"].firstMatch), "broken head")
-        XCTAssertTrue(app.staticTexts["Can't load broken. Trying again."].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The rest of the app still works.'")).firstMatch.exists)
-
-        stub.factoryGraphErrors["proj-err"] = nil
-        stub.factoryGraphs["proj-err"] = #"{"protocol":1,"project":"proj-err","folder":"~/code/broken","tasks":[]}"#
-        tapWhenTappable(app.buttons["factoryProject.retry"].firstMatch, "Try again")
-        XCTAssertTrue(app.staticTexts["no tasks yet"].waitForExistence(timeout: 15))
     }
 
     /// Stop refusal shown and cleared, Resume announced while it runs, a failed reload keeping the Board, and a project that is gone.

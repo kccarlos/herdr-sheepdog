@@ -1207,7 +1207,7 @@ func (e *Engine) acceptRecapDecideLocked(id string, s *flow.State, role string, 
 			msg = fmt.Sprintf("The coordinator lets task %s go on: %s. Your size cap is now %d changed lines%s. Continue the task.", t.ID, why, newCap, cur)
 		}
 		if a.RunID != "" || a.Run != nil && a.Run.State == flow.PhaseEnded {
-			sctx, scancel := context.WithTimeout(context.Background(), lockGitTimeout)
+			sctx, scancel := context.WithTimeout(context.Background(), workerSendTimeout)
 			defer scancel()
 			if _, err := e.deliverWorkerLocked(sctx, id, t.ID, s, a, msg, false, ""); err != nil {
 				e.logError("factory.exec_error", id, err)

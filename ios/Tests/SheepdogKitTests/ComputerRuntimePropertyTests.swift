@@ -7,7 +7,9 @@ import XCTest
 /// model shows only its own computer's replies, from its current pairing.
 @MainActor
 final class ComputerRuntimePropertyTests: XCTestCase {
-    static let seeds: UInt64 = 40
+    /// No seed is on record as having found a bug here; 1...10 is the
+    /// fixed set (PropertyRuns.full: 1...40).
+    static var seeds: UInt64 { PropertyRuns.full ? 40 : 10 }
     static let steps = 40
 
     func testRepliesNeverLandOnTheWrongComputerOrAnOlderPairing() async {

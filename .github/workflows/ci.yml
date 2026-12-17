@@ -53,7 +53,10 @@ jobs:
     steps:
       # Checkout, Go and the docs check run for every change, ios/ included
       # (ios/**/*.md links and ios/README.md's sheepdog commands are checked).
+      # Depth 2: on a PR, HEAD^1..HEAD is what the PR changes (test gates).
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -117,6 +120,19 @@ jobs:
       # (Also part of go test above; kept as its own step so a docs failure
       # is named in the checks list.)
       - run: go test -run 'TestMarkdownLinks|TestDocCommandsExist|TestCommandExtraction' ./internal/docscheck
+      # Test gates, PRs only (scripts/testgate.py, dev/guides/ci.md):
+      # a sleep added to test code fails, and the Go tests the PR adds or
+      # changes run 10 times (3 when over 1 s) and fail on a failure or a
+      # median over 1 s. Last, so a gate failure skips none of the checks
+      # above. They need python3: without it they fail, not pass silently.
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        name: Test gates - sleeps added to tests
+        run: |
+          python3 -I -m unittest discover -s scripts -p 'testgate_test.py'
+          python3 scripts/testgate.py waits HEAD^1
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.code == 'true' }}
+        name: Test gates - changed Go tests, 10 runs
+        run: python3 scripts/testgate.py go HEAD^1 10
 
   lint:
     needs: changes

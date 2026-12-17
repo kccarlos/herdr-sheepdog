@@ -50,8 +50,8 @@ settings:
     # fails a tag build otherwise. The build number is not kept here:
     # Xcode Cloud gives every build its own (CI_BUILD_NUMBER) and uses it
     # for the uploaded build, so CURRENT_PROJECT_VERSION stays 1 for local
-    # builds. dev/xcode-cloud.md.
-    MARKETING_VERSION: "0.2.20"
+    # builds. dev/guides/xcode-cloud.md.
+    MARKETING_VERSION: "0.2.21"
     CURRENT_PROJECT_VERSION: "1"
     # The paid team. Automatic signing locally; Xcode Cloud
     # signs with its own cloud-managed certificates for this team.
@@ -238,8 +238,10 @@ targets:
         LSRequiresIPhoneOS: true
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        # The iPhone stays portrait; the iPad turns every way, which iPad
-        # multitasking (Split View, Stage Manager) also requires.
+        # The iPhone launches portrait; the iPad turns every way, which iPad
+        # multitasking (Split View, Stage Manager) also requires. While the app
+        # runs, the app delegate's ScreenRotation replaces these lists (an
+        # iPhone screen session turns too).
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         UISupportedInterfaceOrientations~ipad:

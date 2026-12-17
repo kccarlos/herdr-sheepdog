@@ -120,7 +120,7 @@ final class ScreenSessionModel {
     @ObservationIgnored private(set) var sizer: ScreenSizerDriver?
     @ObservationIgnored private let session: any RemoteSession
     @ObservationIgnored private let sink: MarkingSink
-    @ObservationIgnored private let wake: ScreenDisplayWake
+    @ObservationIgnored let wake: ScreenDisplayWake
     @ObservationIgnored private let marks = Signposts.marks()
     @ObservationIgnored private let deviceScale: Double
     @ObservationIgnored private let computerID: String?
@@ -255,7 +255,8 @@ final class ScreenSessionModel {
         ScreenTestUnlock.sessionsStarted += 1
         if testPassword != nil {
             ScreenSessionLog.write("screen test: sign-in armed")
-            tasks.append(Task { [weak self] in try? await Task.sleep(for: .seconds(2)); self?.unlockForTests() })
+            let fallback = testUnlockFallback
+            tasks.append(Task { [weak self] in try? await Task.sleep(for: fallback); self?.unlockForTests() })
         }
         #endif
         // A second subscriber is fine: the stream replays the latest state.
@@ -389,6 +390,8 @@ final class ScreenSessionModel {
     /// Real-Mac UI tests sign in at the lock screen through the session, never through XCUITest
     /// (`ScreenTestUnlock`): once, when the Mac asks or 2 s after the first picture.
     @ObservationIgnored var testPassword: String?
+    /// After the first picture; a unit test shortens it.
+    @ObservationIgnored var testUnlockFallback: Duration = .seconds(2)
     @ObservationIgnored private var unlockedForTests = false
     private func unlockForTests() {
         guard !unlockedForTests, ended == nil, !stopped, let password = testPassword, !password.isEmpty else { return }
@@ -502,6 +505,8 @@ final class ScreenSessionModel {
 @MainActor
 final class ScreenDisplayWake {
     private(set) var asleep = false
+    /// The longest a display change waits for sleeping displays; a unit test shortens it.
+    var limit: Duration = .seconds(1)
     private let input: any InputSink
 
     init(input: any InputSink) {
@@ -523,7 +528,7 @@ final class ScreenDisplayWake {
     /// and takes a change asked right after a wake). One still asleep then
     /// gets the change anyway; if it does not apply it, the session's one
     /// quiet reconnect asks again.
-    func awake(within limit: Duration = .seconds(1)) async {
+    func awake() async {
         send()
         let deadline = ContinuousClock.now + limit
         while asleep, ContinuousClock.now < deadline {

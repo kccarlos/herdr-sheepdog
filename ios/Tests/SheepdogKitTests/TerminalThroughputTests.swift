@@ -55,7 +55,8 @@ final class TerminalThroughputTests: XCTestCase {
         for (name, frames) in try workload() {
             var feed: [Double] = []
             var draw: [Double] = []
-            for _ in 0..<10 {
+            // Three rounds: the worst-case workload is one frame, so its p50 is a true median.
+            for _ in 0..<3 {
                 for frame in frames {
                     let t0 = CACurrentMediaTime()
                     surface.feed(frame.bytes)

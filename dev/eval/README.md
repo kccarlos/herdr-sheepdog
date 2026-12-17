@@ -82,14 +82,15 @@ How to run the Go, web and app tests is in [testing.md](../guides/testing.md).
 
 The raw run data (bench run folders, eval run folders and the resume-context
 canary runs, about 830 MB) was removed from the tree on 2026-12-17 and lives
-in git history. It is on `main` at `d1302c0`, the last commit before the
-developer docs moved out of `docs/`, so it sits under `docs/dev/`. The
-"raw" paths in the table below and in the reports are paths at that commit;
-restore one with, for example:
+in git history, kept by the tag `archive/raw-eval-data-2026-12-17` (main before the developer
+docs moved out of `docs/`), so it sits under the old `docs/dev/` path. The
+"raw" paths in the table below and in the reports are paths at that tag
+(`d1302c0` in the reports is an ancestor of it); restore one with, for
+example:
 
 ```sh
-git checkout d1302c0 -- docs/dev/bench/results
-git checkout d1302c0 -- docs/dev/eval/2026-10-03
+git checkout archive/raw-eval-data-2026-12-17 -- docs/dev/bench/results
+git checkout archive/raw-eval-data-2026-12-17 -- docs/dev/eval/2026-10-03
 ```
 
 ## Experiments
