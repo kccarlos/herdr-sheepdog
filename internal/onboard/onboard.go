@@ -287,7 +287,7 @@ func CheckCompat(ctx context.Context, ep Endpoints, c Compat, probe bool) []Resu
 	}
 	m, err := brain.NewOpenAICompatModel(brain.OpenAICompatConfig{Provider: c.Name, BaseURL: c.BaseURL, APIKey: c.APIKey, NoKey: c.NoKey, Thinking: c.Thinking, HTTPClient: ep.client()})
 	if err != nil {
-		return []Result{{Name: name, Status: Fail, Detail: err.Error(), Fix: "fix the provider's config (CONFIG.md [[brain.openai_compat]])"}}
+		return []Result{{Name: name, Status: Fail, Detail: err.Error(), Fix: "fix the provider's config (docs/config.md [[brain.openai_compat]])"}}
 	}
 	console := consoleOf(c.Name, c.BaseURL)
 	models, err := m.ListModels(ctx)
@@ -636,16 +636,16 @@ func CheckPush(ctx context.Context, e Endpoints, p config.Push) Result {
 	}
 	mode := p.EffectiveMode()
 	if set > 0 && set < 4 && mode != config.PushModeOff {
-		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("[push.apns] has %d of its 4 values (push.mode %s)", set, mode), Fix: "set key_path, key_id, team_id and topic, or none (docs/dev/push.md)"}
+		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("[push.apns] has %d of its 4 values (push.mode %s)", set, mode), Fix: "set key_path, key_id, team_id and topic, or none (dev/reference/push.md)"}
 	}
 	switch mode {
 	case config.PushModeOff:
-		return Result{Name: name, Status: Skip, Detail: "push.mode is off: no phone notifications (docs/iphone-app.md)"}
+		return Result{Name: name, Status: Skip, Detail: "push.mode is off: no phone notifications (docs/phone.md#notifications)"}
 	case config.PushModeRelay:
 		v, err := push.Health(ctx, e.client(), p.Relay.URL)
 		switch {
 		case err != nil && strings.Contains(p.Relay.URL, ".REPLACE."):
-			return Result{Name: name, Status: Warn, Detail: "push.mode relay: " + err.Error(), Fix: "set push.relay.url to your own relay, or push.mode = \"apns\" with your own key (docs/iphone-app.md)"}
+			return Result{Name: name, Status: Warn, Detail: "push.mode relay: " + err.Error(), Fix: "set push.relay.url to your own relay, or push.mode = \"apns\" with your own key (docs/phone.md#notifications)"}
 		case err != nil:
 			return Result{Name: name, Status: Fail, Detail: "push relay " + p.Relay.URL + ": " + err.Error(), Fix: "check the network and push.relay.url (relay/README.md)"}
 		}
@@ -653,11 +653,11 @@ func CheckPush(ctx context.Context, e Endpoints, p config.Push) Result {
 	}
 	a := p.APNs
 	if set == 0 {
-		return Result{Name: name, Status: Fail, Detail: "push.mode is apns but [push.apns] is empty", Fix: "set key_path, key_id, team_id and topic, or push.mode = \"relay\" (docs/dev/push.md)"}
+		return Result{Name: name, Status: Fail, Detail: "push.mode is apns but [push.apns] is empty", Fix: "set key_path, key_id, team_id and topic, or push.mode = \"relay\" (dev/reference/push.md)"}
 	}
 	st, err := os.Stat(a.KeyPath)
 	if err != nil {
-		return Result{Name: name, Status: Fail, Detail: "APNs key file: " + err.Error(), Fix: "point push.apns.key_path at the .p8 file (docs/dev/push.md)"}
+		return Result{Name: name, Status: Fail, Detail: "APNs key file: " + err.Error(), Fix: "point push.apns.key_path at the .p8 file (dev/reference/push.md)"}
 	}
 	if st.Mode().Perm()&0o077 != 0 {
 		return Result{Name: name, Status: Warn, Detail: "APNs key file is readable by other users", Fix: "chmod 600 " + a.KeyPath}

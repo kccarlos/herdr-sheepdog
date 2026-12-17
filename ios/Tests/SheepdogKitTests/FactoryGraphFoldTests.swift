@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 
-/// Task graph PR 1 (docs/dev/design/task-graph.md): the filter table and the fold rules F1 to F6,
+/// Task graph PR 1 (dev/design/0017-task-graph.md): the filter table and the fold rules F1 to F6,
 /// F8, F9 and F11, with the worked examples of section 6. Written to fail first.
 final class FactoryGraphFilterTests: XCTestCase {
     private func task(_ stage: String, ended: String? = nil) -> FactoryTask {

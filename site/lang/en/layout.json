@@ -35,5 +35,7 @@
  "f_iphone_doc": "iPhone and iPad app",
  "f_mac": "On your Mac",
  "motion_pause": "Pause motion",
- "motion_play": "Play motion"
+ "motion_play": "Play motion",
+ "f_show_screen": "Show screen",
+ "f_agents": "For agents (llms.txt)"
 }

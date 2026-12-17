@@ -79,7 +79,7 @@ func (a *App) wire() error {
 		model, model2 := braintest.Reflex(), braintest.Reflex()
 		model2.Models = braintest.Catalog2()
 		if v := os.Getenv("SHEEPDOG_FAKE_BRAIN_DELAY_MS"); v != "" {
-			// A dev knob for watching turns overlap (CONFIG.md [brain]):
+			// A dev knob for watching turns overlap (docs/config.md [brain]):
 			// every fake model call takes this long.
 			ms, err := strconv.Atoi(v)
 			if err != nil || ms < 0 {
@@ -189,7 +189,7 @@ func (a *App) wire() error {
 		Voice:   cfg.Gemini.Voice,
 		Aliases: a.aliases(),
 		// The running agents' spoken names, read at every (re)connect
-		// (docs/dev/roles.md "Agent names").
+		// (dev/reference/roles.md "Agent names").
 		Names: sup.SpokenNames,
 		// Every briefing about an agent names it by its spoken name and
 		// says its state as of delivery (information, prompt v5).

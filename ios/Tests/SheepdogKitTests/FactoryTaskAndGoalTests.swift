@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 
-/// Failing unit tests for app-factory PR 10 (`docs/dev/design/app-factory.md`
+/// Failing unit tests for app-factory PR 10 (`dev/design/0015-app-factory.md`
 /// §4, §5.3, §8, D8, D10–D11, §10 row 10; `FactoryTask`, `FactoryProject`,
 /// `FactoryProjectActions`; `slice14-wording.md`; `internal/web/factory.go`).
 final class FactoryTaskAndGoalTests: XCTestCase {

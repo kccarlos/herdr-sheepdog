@@ -15,7 +15,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/fsaccess"
 )
 
-// The folder picker (docs/dev/ws-contract.md "Folders", features folders
+// The folder picker (dev/reference/ws-contract.md "Folders", features folders
 // and folders.create): browse the project roots one level at a time, check
 // a pasted path, and make a new folder inside a root. The rail is in code:
 // a path must sit under a root as text before the disk is touched (no

@@ -47,7 +47,7 @@ const (
 	// VoiceFake runs a voice session with no model and no network
 	// (internal/voice/fakevoice): open at once, holds a /ws client, answers
 	// a text message with a canned transcript. Dev only (needs --dev), for
-	// the private end-to-end environment (docs/dev/e2e.md).
+	// the private end-to-end environment (dev/guides/e2e.md).
 	VoiceFake   = "fake"
 	HerdrSocket = "socket"
 	HerdrMock   = "mock"
@@ -400,7 +400,7 @@ func (a *App) URL() string {
 }
 
 // URLs returns every URL the daemon can be reached on: just URL() for a
-// loopback bind (unchanged); for a non-loopback bind (CONFIG.md
+// loopback bind (unchanged); for a non-loopback bind (docs/config.md
 // "web.bind"), "https://<ip>:<port>" for every non-loopback IPv4 address
 // of the host, so the operator can read the LAN or Tailscale URL off the
 // log instead of guessing which interface it is — falling back to

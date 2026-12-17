@@ -6,7 +6,7 @@ The factory runs inside the sheepdog daemon. You give a repository a goal; a **c
 
 ## What you need
 
-- **A Mac (or Linux machine) running sheepdog on `herdr-core` (`hc`).** The factory uses `herdr-core`, not `herdr-tui`. On a Mac, [herdr-app and Sheepdog.app](desktop.md) let you pair your local browser to start projects, change settings, and answer asks right on `/factory`.
+- **A Mac (or Linux machine) running sheepdog on `herdr-core` (`hc`).** The factory uses `herdr-core`, not `herdr-tui`. On a Mac, [herdr-app and Sheepdog.app](mac.md) let you pair your local browser to start projects, change settings, and answer asks right on `/factory`.
 - **A local git repository (Git 2.38 or later) with a GitHub remote and push access.** Install the [GitHub CLI (`gh`)](https://cli.github.com) and sign in with an account that can push to the repo and read its CI. A fine-grained token needs, besides write access to **Contents** and **Pull requests**, read access to **Commit statuses** and **Actions** (it cannot be given Checks, so the factory reads only the checks' overall state and the workflow runs; without them it never sees CI finish and merges nothing). With such a token a red CI cannot name the failed check, so the worker is told to look with `gh run list`, and a flaky job is not re-run for it.
 - **A pull-request CI workflow on the default branch** (under `.github/workflows/`), with **no required approving or code-owner review** on that branch—the factory merges passing PRs itself.
 - **The coding CLIs you want to use, installed and signed in.** A new project defaults to Claude Code (`claude`) for the coordinator, workers, and reviewers; you can choose Codex (`codex`) or Antigravity CLI (`agy`) for coordinator, worker, and reviewer roles—and `claude` or `agy` (not `codex`) for retro and plan reviewer roles—when you start a project or later in settings.
@@ -130,16 +130,16 @@ You can answer an open ask in four ways:
 
 1. **In Sheepdog.app (Mac).** Press **Answer…** on the ask's card in the Sheepdog panel in herdr-app. Sheepdog.app shows the question and its options; **Not now** (also Return and Escape) sends nothing. The first answer adds this Mac to sheepdog's paired devices, with no code.
 2. **On the card in `/factory` (Mac).** Click an option button on the card. If the browser is not paired yet, pair it with a one-time code from **Sheepdog.app** ([remote-access.md](remote-access.md#pair-a-phone-or-a-browser)), and your answer sends automatically.
-3. **On the card in the iPhone or iPad app.** Factory asks arrive as push notifications and appear as question cards. Tap the notification to open the card and choose an option—factory notifications deliberately have no lock-screen **Approve** or **Decline** buttons ([iphone-app.md](iphone-app.md#notifications)).
+3. **On the card in the iPhone or iPad app.** Factory asks arrive as push notifications and appear as question cards. Tap the notification to open the card and choose an option—factory notifications deliberately have no lock-screen **Approve** or **Decline** buttons ([phone.md](phone.md#notifications)).
 4. **By live voice.** While a voice session is live, sheepdog reads open asks with their options and recommendation. Say the option label, or *"option 1"* through *"option 3"* (*"first"* through *"third"*) to pick options 1–3 on any ask; bare numbers like *"1"* are not matched, and options 4 and above require the exact label. If more than one ask is open, name it too—a task ask is named by its task ID, and a project-wide ask by its project ID.
 
-On Linux (or a Mac without `Sheepdog.app`), answer from the paired iPhone or iPad app or by live voice. Typed chat messages and agents can never answer a gated ask ([safety.md](safety.md#factory)).
+On Linux (or a Mac without `Sheepdog.app`), answer from the paired iPhone or iPad app or by live voice. Typed chat messages and agents can never answer a gated ask ([how the factory stays safe](#how-the-factory-stays-safe)).
 
 The Sheepdog panel in herdr-app shows an open ask too, but does not answer it itself: its card (behind **See question** when the panel is short) lists the options, and keys 1-9 do nothing while it is the first question. On a Mac with Sheepdog.app installed the card has **Answer…**, which opens the ask in Sheepdog.app; with an older Sheepdog.app it says "Get the latest Sheepdog.app (brew upgrade --cask sheepdog-app) to answer here". Elsewhere the card says to answer in one of the other ways. While the coordinator's terminal runs, the **Start with this plan?** card also says to say start there, with **Show the coordinator**.
 
 ### Merging early (overrides)
 
-If you want to merge a ready task without waiting for review or CI, tell the coordinator in its terminal (for example, *"merge T1 now"*). The coordinator opens an **override** card filled directly from live git and GitHub state (task, PR, commit, CI state, and whether the worktree has unreported work) with **Yes, merge now** and **No, wait** (recommended). Confirming covers that commit (or clean base merges ahead of it), cancels itself if CI gets worse, and still respects merge conflicts, unmet dependencies, and one merge at a time ([safety.md](safety.md#factory)).
+If you want to merge a ready task without waiting for review or CI, tell the coordinator in its terminal (for example, *"merge T1 now"*). The coordinator opens an **override** card filled directly from live git and GitHub state (task, PR, commit, CI state, and whether the worktree has unreported work) with **Yes, merge now** and **No, wait** (recommended). Confirming covers that commit (or clean base merges ahead of it), cancels itself if CI gets worse, and still respects merge conflicts, unmet dependencies, and one merge at a time ([how the factory stays safe](#how-the-factory-stays-safe)).
 
 ## Stop, resume, new goal, reopen
 
@@ -162,7 +162,7 @@ Scroll down on a project's board to open **settings**. Everything here applies t
 
 - **Models per role:** Click **Edit** on **Coordinator models**, **Worker models**, **Reviewer models**, **Second look models** (used when a task's reviews keep failing), or **Plan checker models** (checks new plans before workers start) to choose an ordered list of CLI, model, and effort (`low`, `medium`, `high`). Coordinator, worker, and reviewer roles support `claude`, `codex`, and `agy`; **Second look models** and **Plan checker models** support `claude` and `agy` (not `codex`). The factory uses the first candidate it can start, and enforces as a hard rule that reviewers (and retro reviewers) differ from the worker—it refuses to start if no distinct reviewer candidate exists.
 - **Tasks at once:** Sets how many tasks run concurrently (`1–20`, default `5`; one extra slot beyond `max_running` is granted at the cap for an urgent task or one you just answered).
-- **All settings:** Expand **all settings** for review counts, timeouts, size caps, and quota floors—every key, default, and range is documented in [CONFIG.md](../CONFIG.md#factory-settings).
+- **All settings:** Expand **all settings** for review counts, timeouts, size caps, and quota floors—every key, default, and range is documented in [config.md](config.md#factory-settings).
 
 When you change a setting on `/factory`, sheepdog reads back the new and current values on a confirmation card (**Save** / **Keep current**). Confirming **Save** applies the change on the next pass without restarting running agents.
 
@@ -173,7 +173,23 @@ From a terminal in the project's folder, `sheepdog factory settings` prints ever
 - **It runs unattended and merges passing PRs.** Factory workers run without per-command approval prompts and squash-merge PRs into your base branch once review and CI pass.
 - **It spends your model accounts' quota.** Every coordinator, worker, and reviewer run uses the coding CLI accounts you chose; install `codexbar` to hand off and pause before a quota window hits its floor.
 
-Read [safety.md](safety.md#factory) for the safety rails (worktrees, read-only reviewers, role tokens, owner proofs, and overrides) and [privacy.md](privacy.md) for what stays on your computer and what goes to your model providers and GitHub.
+Read [privacy.md](privacy.md) for what stays on your computer and what goes to your model providers and GitHub.
+
+### How the factory stays safe
+
+The factory starts its coordinators and workers without interactive approval prompts (`claude --permission-mode bypassPermissions`, `codex --dangerously-bypass-approvals-and-sandbox`, `agy --dangerously-skip-permissions`). With no prompt in front of each command, these rails do the job instead:
+
+- **Only you answer the questions that matter.** A gate, a release, an early merge (override), a paid key, a delete, an install, a reset or a setting change waits for you. The coordinator, a worker, typed chat text or a local web request cannot answer it. Only a tap on a paired phone or a paired browser on `/factory`, or your live voice, can.
+- **Settings change only on your Save.** There is one exception: at a project's first start, the terminal that starts it (you, or an agent helping you set up) may choose its models and `max_running` with `sheepdog factory start --set`. Once the project exists, even stopped, a start with different values is refused; only deleting its data (`sheepdog data clear --all`) makes the next start a first start again.
+- **No Lock Screen quick answer.** A push for a factory question has no Approve or Decline button. Tap it to open the card, or say the option in a live voice session.
+- **Each role can do only its own job.** Every factory run gets its own random token, so a worker cannot start or stop a project, apply plans, submit reviews or open your questions. All runs share your user account, so this stops agent mistakes, not a hostile program on your computer; GitHub branch protection and the factory's checks are the backstops.
+- **An early merge covers one commit.** An override card is filled from live git and GitHub state and recommends **No, wait**. It always needs your confirmation, covers only that exact commit (or clean base merges ahead of it), stops if CI gets worse than the card showed, and still respects merge conflicts, unmet dependencies and one merge at a time.
+- **Checks before and after.** `sheepdog factory start` runs every start check and refuses on any failure ([What you need](#what-you-need)). Workers must report ready from a clean worktree with passing proofs. Reviewers run read-only where the CLI allows it (Claude Code and Codex), every reviewer's worktree is checked to be clean, and a changed worktree voids the review.
+- **Second looks need Claude Code or agy.** The second look and the plan check run only on `claude` or `agy`, so a project that uses only Codex gets neither: its plans are accepted unchecked.
+
+### Updates while it runs
+
+A running factory carries on through a Sheepdog update. The daemon is away for a few seconds; agents keep working in their herdr-core terminals, and the new daemon reads its records and GitHub again and goes on where the old one stopped. A `sheepdog factory` report, start, stop or settings proposal sent in that gap waits up to 20 seconds for the daemon instead of failing; other factory commands, such as status, fail at once, so run them again. A GitHub call the restart cuts short is either made again, where repeating it is safe (a push, opening, updating or merging the pull request), or never sent twice (a CI re-run, a workflow dispatch), and the factory moves on without it.
 
 ## Troubleshooting
 
@@ -187,7 +203,6 @@ For git, CLI sign-in, GitHub remote/access, PR workflow, and branch-rule failure
 ## Further reading
 
 - [commands.md](commands.md#factory) — every `sheepdog factory` command and flag.
-- [CONFIG.md](../CONFIG.md#factory-settings) — all per-project factory settings and stored files.
-- [safety.md](safety.md#factory) — owner proofs, role separation, and override rules.
+- [config.md](config.md#factory-settings) — all per-project factory settings and stored files.
+- [safety.md](safety.md) — what Sheepdog does on its own, and what to avoid.
 - [privacy.md](privacy.md#what-is-stored-on-your-computer) — what the factory stores locally and sends to providers.
-- [dev/engine-v2/README.md](dev/engine-v2/README.md) — developer docs for how the factory engine works inside.

@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// Cards (docs/ws-contract.md "Cards"): the `visibility` reports, the
+/// Cards (dev/ws-contract.md "Cards"): the `visibility` reports, the
 /// `card` message, the `card` conversation item, and the rule that a card
 /// pops up by itself once, and never from history or a replay.
 final class CardsTests: XCTestCase {

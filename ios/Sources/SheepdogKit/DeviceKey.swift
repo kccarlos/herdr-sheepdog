@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// This device's key for one computer (docs/dev/design/security.md "Key
+/// This device's key for one computer (dev/design/0008-security.md "Key
 /// storage"): a P-256 key tagged with the daemon id. On iPhone and iPad it
 /// lives in the Secure Enclave, usable after the first unlock (so a
 /// notification's Approve works on a locked phone) and never in backups or
@@ -92,7 +92,7 @@ public enum DeviceKey {
     }
 }
 
-/// What a device signs for a session (docs/dev/ws-contract.md "Auth"): the
+/// What a device signs for a session (dev/reference/ws-contract.md "Auth"): the
 /// daemon id and pin bind it to this computer, the nonce makes it one-time.
 public enum SignedText {
     public static func session(daemonID: String, pin: String, deviceID: String, nonce: String, unix: Int64) -> String {

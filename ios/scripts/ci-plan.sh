@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Plans the iOS CI run (.github/workflows/ios.yml's plan job) from
-# scripts/ci-shards.txt. docs/dev/development.md (CI/CD) has the tiers.
+# scripts/ci-shards.txt. dev/guides/ci.md has the tiers.
 #
 #   scripts/ci-plan.sh tier < changed-paths     # prints full, smoke or none
 #   scripts/ci-plan.sh plan <event>   # in the checkout: tier=..., draft=... (env DRAFT, LABELS, LAST_GREEN)
@@ -23,13 +23,16 @@ default_tests="$here/../Tests/SheepdogUITests"
 #   smoke  the daemon's API the app talks to, and its wire goldens
 #   none   anything else, including all Markdown
 tier() {
+  # It reads all of stdin, never returning early: a writer such as
+  # git diff would get SIGPIPE from a closed pipe, and under pipefail a diff
+  # of thousands of files then failed the caller with 141.
   local path result=none
   while IFS= read -r path; do
     case "$path" in
       ''|*.md|ios/docs/*) continue ;;
-      ios/*|.github/workflows/ios.yml|scripts/testreport.py|scripts/testgate.py) echo full; return ;;
+      ios/*|.github/workflows/ios.yml|scripts/testreport.py|scripts/testgate.py) result=full ;;
       cmd/*|internal/web/*|internal/voice/wsproto/*|internal/termproto/*|testdata/protocol/*|go.mod|go.sum)
-        result=smoke ;;
+        [[ "$result" == full ]] || result=smoke ;;
     esac
   done
   echo "$result"

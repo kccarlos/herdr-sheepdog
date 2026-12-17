@@ -4,8 +4,8 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
 
-// Resumption handles and the silent context after them (docs/
-// gemini-live-notes.md §7). The server sends a new handle after every
+// Resumption handles and the silent context after them (dev/reference/vendors/
+// gemini-live.md §7). The server sends a new handle after every
 // completed turn, and a resume continues from the context the handle was
 // issued at: a clean resume loses nothing up to it, but silent context
 // sent after it (a names line, a focus line, a briefing: pushes that
@@ -16,8 +16,8 @@ import (
 // so a context shrink in the log can be matched to the handle it came
 // from.
 
-// Never resume a resumed session (user decision, docs/dev/handover-2026-10-04.md;
-// docs/dev/research/live-resume-context-2026-10-04.md). A handle issued by a
+// Never resume a resumed session (user decision, dev/handover-2026-10-04.md;
+// dev/eval/reports/2026-10-04-live-resume-context.md). A handle issued by a
 // connection that was itself opened by a resume restores only what was
 // said on that connection, not the context it inherited (canary chain
 // arm: 9 of 9 runs, 0 of 8 facts); the first resume of a fresh session
@@ -55,7 +55,7 @@ const reasonSessionExpired = "session_expired"
 // connection restores the whole session on this backend, so the rule
 // above does not apply. AI Studio: yes (canary chain arm 2026-10-20,
 // 8 of 8 facts after three resumes in a row, the prompt never shrank;
-// docs/dev/research/live-resume-context-2026-10-04.md). The rule stays
+// dev/eval/reports/2026-10-04-live-resume-context.md). The rule stays
 // for Vertex, where it was measured.
 func (s *Session) chainedResumesKeepContext() bool {
 	return s.cfg.Backend() == "aistudio"

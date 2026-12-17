@@ -173,7 +173,7 @@ final class DemoUITests: XCTestCase {
     /// Settings ▸ Health ▸ Show technical events brings back the plumbing
     /// the conversation hides: the demo's seeded reconnect that lost
     /// nothing is absent, shown with the switch on, and gone again with it
-    /// off (docs/dev/design/conversation-timeline.md, section 6).
+    /// off (dev/design/0010-conversation-timeline.md, section 6).
     // slow: up to 262 s on a slow CI runner (census 2026-12-15), so a hang fails after 7 min, not the default 3
     func testShowTechnicalEventsRevealsAHiddenReconnect() throws {
         executionTimeAllowance = 420

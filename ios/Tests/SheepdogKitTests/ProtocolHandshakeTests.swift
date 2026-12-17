@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// The `/ws` protocol handshake's state machine (docs/ws-contract.md
+/// The `/ws` protocol handshake's state machine (dev/ws-contract.md
 /// "Protocol version and handshake" on the daemon side): every transition,
 /// against a new daemon, an older one, and a mismatch either way.
 final class ProtocolHandshakeTests: XCTestCase {

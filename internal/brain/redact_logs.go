@@ -42,14 +42,15 @@ func isCredentialKey(k string) bool {
 }
 
 // protectedBrainDir reports whether dir sits inside repository fixtures or
-// recorded benchmark/eval data, which must never be rewritten.
+// recorded benchmark/eval data (including bench-results/, the default output
+// of `sheepdog bench run`), which must never be rewritten.
 func protectedBrainDir(dir string) bool {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return true
 	}
 	abs = filepath.ToSlash(abs) + "/"
-	for _, p := range []string{"/docs/dev/bench/", "/docs/dev/eval/", "/docs/bench/", "/docs/eval/", "/testdata/"} {
+	for _, p := range []string{"/bench-results/", "/dev/bench/", "/dev/eval/", "/docs/dev/bench/", "/docs/dev/eval/", "/docs/bench/", "/docs/eval/", "/testdata/"} {
 		if strings.Contains(abs, p) {
 			return true
 		}

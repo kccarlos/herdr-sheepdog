@@ -99,7 +99,7 @@ final class SessionViewModel: ObservableObject {
     let linkModel = LinkModel()
     /// Can the app talk to the current computer right now, and if not, why
     /// and what it is doing about it: the computer's `ComputerLink`, run by
-    /// `linkRuntime` (docs/dev/design/ios-state-architecture.md 3.2). The
+    /// `linkRuntime` (dev/design/0009-ios-state-architecture.md 3.2). The
     /// one truth for the connection; not published, because `lastSeen`
     /// moves on every request.
     private(set) var link = ComputerLink(addresses: [])
@@ -327,7 +327,7 @@ final class SessionViewModel: ObservableObject {
 
     let settings: SettingsStore
     /// Every computer's runtime, the current one included
-    /// (docs/dev/design/ios-state-architecture.md 3.1): switching changes
+    /// (dev/design/0009-ios-state-architecture.md 3.1): switching changes
     /// one id, and nothing is rebuilt or repointed.
     let fleet: ComputerFleet
     /// The phone's network path (`NWPathMonitor`), handed to every
@@ -2196,7 +2196,7 @@ final class SessionViewModel: ObservableObject {
         case failed(title: String, detail: String)
     }
 
-    /// Pairs with the computer a scanned code names (docs/dev/ws-contract.md
+    /// Pairs with the computer a scanned code names (dev/reference/ws-contract.md
     /// "Pairing"): finds the first address whose key matches the code's pin,
     /// reuses or makes this phone's key, enrolls once (codes are one-time),
     /// saves the computer and repoints the app, warming a session ticket on

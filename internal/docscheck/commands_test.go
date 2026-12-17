@@ -12,7 +12,7 @@ import (
 )
 
 // The user-facing docs: the README, the community files, everything in
-// docs/ except docs/dev, and the iPhone app's README (ios/README.md). Developer docs describe commands that change with
+// docs/ except dev, and the iPhone app's README (ios/README.md). Developer docs describe commands that change with
 // the code and are not held to this check.
 func userDocs(t testing.TB, root string) []string {
 	t.Helper()

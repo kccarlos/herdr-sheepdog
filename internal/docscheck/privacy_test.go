@@ -30,23 +30,20 @@ var skipRepoDirs = map[string]bool{
 	"dist":               true,
 }
 
-// skipRecordedRunRelPaths matches links_test.go: recorded benchmark and
-// research run outputs are frozen generated artifacts, not source/docs/fixtures.
+// skipRecordedRunRelPath matches links_test.go: local benchmark run output
+// (bench-results/, gitignored) is generated, not source, docs or fixtures.
+// The recorded runs that used to sit in dev/ were removed from the tree on
+// 2026-12-17 (tag archive/raw-eval-data-2026-12-17, under docs/dev/).
 func skipRecordedRunRelPath(rel string) bool {
-	return rel == "docs/dev/bench/results" ||
-		rel == "docs/dev/research/live-resume-context-results"
+	return rel == "bench-results" || strings.HasSuffix(rel, "/bench-results")
 }
 
 // isHistoricalArchiveDoc reports whether rel is a dated historical report or
 // audit note that documents past local paths. Secret, email, phone, and
 // hostname checks STILL run on these files.
 func isHistoricalArchiveDoc(rel string) bool {
-	if rel == "docs/dev/bench/tier3-2026-10-03.md" {
-		return true
-	}
-	return strings.HasPrefix(rel, "docs/dev/history/") ||
-		strings.HasPrefix(rel, "docs/dev/research/") ||
-		strings.HasPrefix(rel, "docs/dev/eval/")
+	return strings.HasPrefix(rel, "dev/archive/") ||
+		strings.HasPrefix(rel, "dev/eval/")
 }
 
 // isSyntheticSecretFixture reports whether rel is an automated test or media

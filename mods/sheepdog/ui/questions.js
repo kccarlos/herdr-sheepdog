@@ -1,4 +1,4 @@
-// The open questions as the phone floats them (docs/dev/design/conversation-
+// The open questions as the phone floats them (dev/design/0010-conversation-
 // timeline.md, section 15): a card per question with the agent, the words, the
 // command and one button per option, or, when they do not fit
 // (model/presentation.js), one bar that opens them over the timeline. Above the

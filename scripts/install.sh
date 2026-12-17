@@ -8,7 +8,7 @@
 # and SHEEPDOG_RELEASE_URL replaces the download directory (tests use it).
 set -eu
 
-quickstart=https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/quick-start.md#other-ways-to-install
+quickstart=https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/install.md#other-ways
 
 die() {
 	printf 'sheepdog installer: %s\n' "$*" >&2

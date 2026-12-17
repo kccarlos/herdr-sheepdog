@@ -1,6 +1,6 @@
 import Foundation
 
-/// The pairing code the daemon shows (docs/dev/ws-contract.md "Pairing"):
+/// The pairing code the daemon shows (dev/reference/ws-contract.md "Pairing"):
 ///
 ///     https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<name>&k=<pin>&e=<code>&u=<host:port>&u=…
 ///

@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 
-/// Pure `SheepdogKit` unit tests for app-factory PR 13 (`docs/dev/design/app-factory.md`
+/// Pure `SheepdogKit` unit tests for app-factory PR 13 (`dev/design/0015-app-factory.md`
 /// §3.1, §4, D12, §10 row 13; `FactoryIPad*`, `FactoryWebGraph*`; `slice14-wording.md`).
 final class FactoryIPadGraphTests: XCTestCase {
     private func decodeGraph(_ json: String) throws -> FactoryGraphView {

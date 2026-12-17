@@ -1,6 +1,6 @@
 import XCTest
 
-/// The floating question, inline or compact (docs/dev/design/conversation-timeline.md,
+/// The floating question, inline or compact (dev/design/0010-conversation-timeline.md,
 /// "When a question goes compact"), in the offline demo: no daemon. The
 /// decision itself is `QuestionPresentationTests`. `-sheepdogDemoLongQuestion`
 /// asks a three-option question with descriptions, which goes to the bar,

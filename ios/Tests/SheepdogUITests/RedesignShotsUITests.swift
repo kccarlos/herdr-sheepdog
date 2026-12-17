@@ -1,6 +1,6 @@
 import XCTest
 
-/// Screenshots of the redesigned screens (docs/dev/design/app-redesign.md),
+/// Screenshots of the redesigned screens (dev/design/0007-app-redesign.md),
 /// in the offline demo: no daemon, no network. Runs only when asked:
 ///
 ///     xcodebuild … test -only-testing:SheepdogUITests/RedesignShotsUITests \
@@ -209,7 +209,7 @@ final class RedesignShotsUITests: XCTestCase {
         shot("settings-connection")
     }
 
-    /// Factory screens for README and docs/iphone-app.md against `StubDaemon`
+    /// Factory screens for README and docs/app-screens.md against `StubDaemon`
     /// (no live daemon, no network, demo names only): the project's
     /// terminal with a question waiting, its board,
     /// project settings with a read-back ask, and the new-project sheet with

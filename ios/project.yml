@@ -15,10 +15,10 @@ options:
 # Package.resolved (next to this file) pins its dependencies too: XcodeGen's
 # postGenCommand above copies it into the generated project, because Xcode
 # Cloud refuses to resolve packages without one. To update a pin, see
-# docs/dev/architecture.md "The terminal surface".
+# dev/reference/architecture.md "The terminal surface".
 packages:
   # The terminal renderer behind TerminalSurface (SheepdogKit), MIT.
-  # docs/dev/design/phone-terminal.md section 2.
+  # dev/design/0006-phone-terminal.md section 2.
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm
     exactVersion: 1.99.0
@@ -50,7 +50,7 @@ settings:
     # fails a tag build otherwise. The build number is not kept here:
     # Xcode Cloud gives every build its own (CI_BUILD_NUMBER) and uses it
     # for the uploaded build, so CURRENT_PROJECT_VERSION stays 1 for local
-    # builds. docs/dev/xcode-cloud.md.
+    # builds. dev/guides/xcode-cloud.md.
     MARKETING_VERSION: "0.2.21"
     CURRENT_PROJECT_VERSION: "1"
     # The paid team. Automatic signing locally; Xcode Cloud
@@ -94,7 +94,7 @@ targets:
         DEFINES_MODULE: YES
         SKIP_INSTALL: YES
 
-  # The same Kit for the Mac app (docs/dev/design/desktop-client.md section
+  # The same Kit for the Mac app (dev/design/0012-desktop-client.md section
   # 5.1): one source tree, two products, so they cannot drift. Not in it:
   # SwiftTermSurface.swift (SwiftTerm's UIKit view; the Mac app uses the
   # TerminalSurface protocol only and has no terminal) and, of SheepdogPush
@@ -123,13 +123,13 @@ targets:
         DEFINES_MODULE: YES
         SKIP_INSTALL: YES
 
-  # Sheepdog.app for the Mac (docs/dev/design/desktop-client.md section 5):
+  # Sheepdog.app for the Mac (dev/design/0012-desktop-client.md section 5):
   # a menu-bar item with no window and no Dock icon. Not sandboxed: it talks
   # to a loopback daemon, and a sandbox needs extra entitlements for no gain
   # on a Developer ID app. Hardened runtime, with the one entitlement the
   # microphone needs (the voice session). Debug is signed
   # automatically with the team; Developer ID signing is release.yml's
-  # (docs/dev/signing.md).
+  # (dev/guides/signing.md).
   SheepdogMac:
     type: application
     platform: macOS
@@ -203,7 +203,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.github.kccarlos.herdr-sheepdog-ios
         PRODUCT_NAME: Sheepdog
-        # iPhone and iPad (docs/dev/design/app-redesign.md section 6).
+        # iPhone and iPad (dev/design/0007-app-redesign.md section 6).
         TARGETED_DEVICE_FAMILY: "1,2"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -271,7 +271,7 @@ targets:
           - audio
         # The voice session's Live Activity (SheepdogWidgets). The app
         # requests it with pushType .token, so the daemon updates it through
-        # the relay (docs/dev/push.md); aps-environment covers that, so there
+        # the relay (dev/reference/push.md); aps-environment covers that, so there
         # is no separate push-type entitlement.
         NSSupportsLiveActivities: true
         # sheepdog://talk starts the voice session, sheepdog://agent/<pane id>
@@ -304,7 +304,7 @@ targets:
         # Opens the Mac account saved for screen sharing (ScreenCredentialStore).
         NSFaceIDUsageDescription: >-
           Face ID unlocks the Mac password saved for showing your Mac's screen.
-        # Every address but loopback is TLS (docs/dev/design/security.md):
+        # Every address but loopback is TLS (dev/design/0008-security.md):
         # the app checks the daemon's self-signed certificate by its pin
         # (PinnedTrustDelegate). ATS cannot express that: even after the
         # delegate accepts the pinned key, ATS runs its own system trust
@@ -322,7 +322,7 @@ targets:
         # own AES and SHA-1 left out. The app's own code does only the
         # big-integer maths of the Mac login (SRP and Diffie-Hellman), for
         # authentication and key agreement. Our reading, not legal advice:
-        # docs/dev/app-store-review.md, section 6.1.
+        # dev/guides/app-store-review.md, section 6.1.
         ITSAppUsesNonExemptEncryption: false
         # sandbox or production, from the configuration (above); read by
         # PushCoordinator when it registers the device token with the daemon.
@@ -335,9 +335,9 @@ targets:
   # It renders only; its buttons are App Intents the system runs in the
   # app's process. It joins the App Group for one thing: the push content
   # key in the group's keychain, which opens the sealed rows of a pushed
-  # Live Activity update (docs/dev/push.md). Its bundle ID needs App
+  # Live Activity update (dev/reference/push.md). Its bundle ID needs App
   # Groups enabled and the group assigned before the next archive
-  # (docs/dev/xcode-cloud.md).
+  # (dev/xcode-cloud.md).
   # It links SheepdogKit (embedded in the app, found through the
   # extension's default ../../Frameworks runpath) for the content state,
   # LiveActivityContent, and its words.
@@ -376,7 +376,7 @@ targets:
         SKIP_INSTALL: YES
 
   # Decrypts end-to-end encrypted relay notifications (the daemon's
-  # docs/dev/push.md "End-to-end encryption") with the content key the app
+  # dev/reference/push.md "End-to-end encryption") with the content key the app
   # stored in the App Group keychain, and passes direct-APNs notifications
   # through. Kept small: CryptoKit, Security and UserNotifications only, no
   # SheepdogKit, no networking.
@@ -428,7 +428,7 @@ targets:
     sources:
       - path: Tests/SheepdogKitTests
       # Cases shared with the herdr-app panel's node tests
-      # (docs/dev/design/desktop-client.md, section 6.1).
+      # (dev/design/0012-desktop-client.md, section 6.1).
       - path: Tests/Fixtures
     # Hosted in the app so the keychain test runs with the app's entitlements
     # (a hostless XCTest bundle has no keychain access group and every
@@ -507,7 +507,7 @@ schemes:
   # Test runs the unit suite and the UI tests. The UI tests that need a
   # fixture daemon skip themselves when none answers on 127.0.0.1:7799;
   # .github/workflows/ios.yml starts the fixture daemons and runs them all,
-  # split by scripts/ci-shards.txt (docs/dev/status.md). Xcode Cloud only archives this scheme.
+  # split by scripts/ci-shards.txt (dev/archive/status-2026-11-25.md). Xcode Cloud only archives this scheme.
   Sheepdog:
     build:
       targets:

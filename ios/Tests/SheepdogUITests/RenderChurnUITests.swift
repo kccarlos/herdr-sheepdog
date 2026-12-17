@@ -1,7 +1,7 @@
 import XCTest
 
 /// Menus and windows that must stay still while the app re-renders around
-/// them (docs/dev/design/ios-state-architecture.md, 3.7 and phase 2).
+/// them (dev/design/0009-ios-state-architecture.md, 3.7 and phase 2).
 ///
 /// `-sheepdogRenderChurn` makes the session view models announce a change
 /// ten times a second, as a live voice session does; `-sheepdogFrameChurn`

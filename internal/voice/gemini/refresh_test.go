@@ -39,7 +39,7 @@ func refreshUntil(h *harness, within time.Duration) bool {
 	return false
 }
 
-// TestSessionRefreshedAfterTwoHours is docs/dev/history/bench-2026-10-03.md #9: run
+// TestSessionRefreshedAfterTwoHours is dev/archive/history/bench-2026-10-03.md #9: run
 // 1's 18-hour, ~120-resume session voiced 5 % of push bodies and relayed
 // 17/17 Chinese push questions back, where run 2's fresh session voiced
 // them whole. Past two hours the session no longer resumes: at a quiet
@@ -47,6 +47,7 @@ func refreshUntil(h *harness, within time.Duration) bool {
 // conversation (the bare "On it." left out) and emits
 // EventResumed{ContextLost} so the supervisor re-pushes the briefing.
 // The refresh loop finds the moment by itself.
+// slow: the refresh loop finds the moment on its own 1 s tick (refreshEvery), which is what this exercises.
 func TestSessionRefreshedAfterTwoHours(t *testing.T) {
 	c1, c2 := newFakeConn("c1"), newFakeConn("c2")
 	d := &fakeDialer{results: []func() (Conn, error){ok(c1), ok(c2)}}

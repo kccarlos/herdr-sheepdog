@@ -1,5 +1,5 @@
 #!/bin/bash
-# App Store screenshots on the three required simulators (docs/dev/app-store-review.md
+# App Store screenshots on the three required simulators (dev/guides/app-store-review.md
 # section 8), from the offline demo, light mode, clean status bar.
 #   ios/scripts/appstore-shots.sh <output dir> [large|medium|ipad ...]
 # Local only: the files are not committed. Boots one simulator at a time and shuts it down.

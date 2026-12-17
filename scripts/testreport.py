@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report-only test timings and test waits for CI (docs/dev/development.md, CI/CD).
+"""Report-only test timings and test waits for CI (dev/guides/ci.md).
 
   testreport.py xcresult <tests.json>... [--tests DIR] [--timings FILE] [--out JSON]
       each tests.json from: xcrun xcresulttool get test-results tests --path X.xcresult

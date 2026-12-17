@@ -3,7 +3,7 @@
 # this Mac, and replaces the release's darwin tarball and checksums.txt.
 # release.yml's sign-macos job runs it in Actions with a temporary keychain
 # (SIGN_KEYCHAIN) and an API key (NOTARY_KEY*); `make release-sign` runs it
-# locally. See docs/dev/signing.md.
+# locally. See dev/guides/signing.md.
 #
 #   scripts/release-sign.sh [--dry-run] <tag>     # or: make release-sign TAG=<tag>
 #

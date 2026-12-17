@@ -1,4 +1,4 @@
-// The voice controls of the panel (docs/dev/design/desktop-client.md, sections
+// The voice controls of the panel (dev/design/0012-desktop-client.md, sections
 // 2, 4 and 6.4): which of Talk, Mute, Stop and hold-to-talk work for a state of
 // /api/state, what each one sends, and the controller that sends it. The
 // daemon relays mute, stop and push-to-talk to whoever holds the voice (this

@@ -10,7 +10,7 @@ struct AgentWindowRoute: Hashable, Codable {
     var computer: String? = nil
 }
 
-/// An agent's live terminal window (docs/dev/design/phone-terminal.md
+/// An agent's live terminal window (dev/design/0006-phone-terminal.md
 /// section 5). The terminal is the screen, edge to edge; the chrome is a
 /// slim header (name, state, ⋯), at most one notice line, the approval card
 /// when the agent asks, a key bar and the prompt composer.

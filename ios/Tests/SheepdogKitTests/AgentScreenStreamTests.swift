@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// The agent window over `/ws` (the daemon's docs/ws-contract.md "Agent
+/// The agent window over `/ws` (the daemon's dev/ws-contract.md "Agent
 /// window over /ws"): the messages as the Go side sends them, and when the
 /// window streams or falls back to polling.
 final class AgentScreenStreamTests: XCTestCase {

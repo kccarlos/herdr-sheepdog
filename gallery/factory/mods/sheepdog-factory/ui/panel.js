@@ -1,5 +1,5 @@
 // The panel: the one block, docked in the sidebar or opened as a window over
-// the layout (docs/dev/design/desktop-client.md, sections 6.1 and 6.4). Top to
+// the layout (dev/design/0012-desktop-client.md, sections 6.1 and 6.4). Top to
 // bottom: the status header (the voice and who holds it, how many agents need
 // you), a banner for the states that qualify it (daemon down, setup needed,
 // live updates paused, "put me in the sidebar"), the voice controls, the

@@ -48,7 +48,7 @@ func printServeUsage(w io.Writer) {
 	fprintln(w, "  --voice MODE      on | gemini | openai | fake | off (default on: the provider in the state")
 	fprintln(w, "                    file or voice.provider; gemini/openai force it for this run;")
 	fprintln(w, "                    off logs pushes as skipped; fake, with --dev, is a voice with no model")
-	fprintln(w, "                    or network for end-to-end tests, docs/dev/e2e.md)")
+	fprintln(w, "                    or network for end-to-end tests, dev/guides/e2e.md)")
 	fprintln(w, "  --herdr MODE      socket | mock (default socket; mock needs no running herdr)")
 	fprintln(w, "  --cli MODE        on | off (default on; off takes the orchestrator's run_cli tool")
 	fprintln(w, "                    away, so it answers from the screen alone)")
@@ -230,7 +230,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	defer sdemo.Stop("the daemon stopped")
 
 	// The update notice and the restart after an upgrade
-	// (docs/dev/update.md): the tracker is the notice /api/state shows;
+	// (dev/reference/update.md): the tracker is the notice /api/state shows;
 	// the watcher asks for the restart when the executable on disk changed
 	// and the daemon is idle.
 	tracker := update.NewTracker(cfg.DataDir, version, installHow(), cfg.Update.AutoRestart)
@@ -263,7 +263,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		}
 	}, stdout)
 
-	// SIGHUP re-reads the prompt override directory (docs/dev/roles.md
+	// SIGHUP re-reads the prompt override directory (dev/reference/roles.md
 	// "Prompt files") so the user's prompt edits take effect without a
 	// restart: the orchestrator picks it up on its next turn, the voice session
 	// on its next (re)connect. Separate from the INT/TERM context so a
@@ -325,7 +325,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		if !cfg.Web.IsLoopback() {
 			// web.bind is not loopback: print every non-loopback IPv4 of the
 			// host, so the operator can read the LAN or Tailscale URL off the
-			// log instead of guessing which interface it is (CONFIG.md
+			// log instead of guessing which interface it is (docs/config.md
 			// "web.bind").
 			for _, u := range a.URLs() {
 				fprintf(stdout, "  lan url     %s\n", u)

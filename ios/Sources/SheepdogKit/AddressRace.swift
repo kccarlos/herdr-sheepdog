@@ -22,7 +22,7 @@ public enum LinkError: Equatable, Sendable {
 }
 
 /// The staggered, pinned race across a computer's addresses
-/// (docs/dev/design/ios-state-architecture.md 3.3), as a value.
+/// (dev/design/0009-ios-state-architecture.md 3.3), as a value.
 ///
 /// The remembered winner for the current interface goes first. If it has
 /// not answered after `stagger`, the next one starts, and so on; a failure

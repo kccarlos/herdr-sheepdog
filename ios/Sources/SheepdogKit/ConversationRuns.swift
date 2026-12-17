@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// Where a ledger line sits in its run: consecutive agent outcomes share
-/// one card (docs/dev/design/conversation-timeline.md, section 12), so a
+/// one card (dev/design/0010-conversation-timeline.md, section 12), so a
 /// line joined above or below drops that corner and its border.
 public struct LedgerPosition: Equatable, Sendable {
     public var joinsAbove: Bool

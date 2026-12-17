@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// Live Activity push updates (docs/dev/push.md "Live Activity updates").
+// Live Activity push updates (dev/reference/push.md "Live Activity updates").
 // While the app runs it updates the voice session's lock-screen banner
 // itself; once it has been away (suspended, closed) for a while, the daemon
 // keeps the banner current by pushing updates to the activity's push token.

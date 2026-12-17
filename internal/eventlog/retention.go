@@ -11,16 +11,18 @@ import (
 	"time"
 )
 
-// protected reports whether dir must never be pruned: the repository's
-// recorded benchmark and eval data (docs/dev/bench, docs/dev/eval, testdata)
-// is kept whatever retention says, even if a data_dir points into it.
+// protected reports whether dir must never be pruned: recorded benchmark
+// and eval data (bench-results/, where `sheepdog bench run` writes by
+// default; dev/bench, dev/eval and testdata in the repository; docs/dev/...
+// in checkouts from before the move) is kept whatever retention says, even
+// if a data_dir points into it.
 func protected(dir string) bool {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return true
 	}
 	abs = filepath.ToSlash(abs) + "/"
-	for _, p := range []string{"/docs/dev/bench/", "/docs/dev/eval/", "/docs/bench/", "/docs/eval/", "/testdata/"} {
+	for _, p := range []string{"/bench-results/", "/dev/bench/", "/dev/eval/", "/docs/dev/bench/", "/docs/dev/eval/", "/docs/bench/", "/docs/eval/", "/testdata/"} {
 		if strings.Contains(abs, p) {
 			return true
 		}
@@ -94,7 +96,7 @@ func CardsFile(dataDir string) string {
 // <data_dir>/cards.jsonl older than then, and returns the deleted/pruned
 // paths. days <= 0 deletes nothing (keep forever). It never recurses,
 // follows a symlink or touches a file that is not a day file, and never
-// runs under docs/dev/bench, docs/dev/eval or testdata.
+// runs under dev/bench, dev/eval or testdata.
 func Prune(dataDir string, days int, now time.Time) ([]string, error) {
 	if days <= 0 || protected(dataDir) {
 		return nil, nil

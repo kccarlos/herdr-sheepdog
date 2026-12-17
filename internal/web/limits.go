@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Connection limits (docs/dev/design/security.md section 8). Loopback is
+// Connection limits (dev/design/0008-security.md section 8). Loopback is
 // never limited: the setup page must always open.
 const (
 	// maxRemoteConns is how many connections from non-loopback addresses

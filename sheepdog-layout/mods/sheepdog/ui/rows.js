@@ -1,4 +1,4 @@
-// How each row of the timeline looks (docs/dev/design/conversation-timeline.md,
+// How each row of the timeline looks (dev/design/0010-conversation-timeline.md,
 // section 12): shape tells the kinds apart and colour confirms. Dialogue is a
 // bubble with one 6 px corner (you on the right, the voice on the left); Needs
 // you is the one amber, a pointer; outcomes are lines of a ledger, consecutive

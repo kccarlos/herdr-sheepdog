@@ -40,7 +40,7 @@ const logSource = "web"
 // Supervisor is what the web layer needs from the supervisor: the tool
 // handler (cancel goes through it like every other tool), the runtime
 // settings behind /api/settings, the user's typed inputs the one rail
-// reads (docs/dev/roles.md "The one rail") and the tap behind
+// reads (dev/reference/roles.md "The one rail") and the tap behind
 // POST /api/pending/answer.
 type Supervisor interface {
 	Handler() voice.ToolHandler
@@ -53,12 +53,12 @@ type Supervisor interface {
 	FactoryQuestions() []state.PendingAction
 	// ConversationStartedAt and ResetConversation back GET /api/state's
 	// conversation_started_at and POST /api/conversation/reset ("New
-	// conversation", docs/dev/roles.md).
+	// conversation", dev/reference/roles.md).
 	ConversationStartedAt() time.Time
 	ResetConversation(ctx context.Context, via string) (id string, at time.Time, err error)
 	// Screen, WindowPrompt and WindowKeys back the agent window: GET
 	// /api/agents/{pane_id}/screen and POST /api/agents/{pane_id}/input
-	// (docs/dev/ws-contract.md "Agent window: screen and input").
+	// (dev/reference/ws-contract.md "Agent window: screen and input").
 	Screen(ctx context.Context, paneID string, lines int) (supervisor.Screen, error)
 	// ScreenANSI backs the coloured snapshot (?ansi=1, screen-subscribe):
 	// the visible screen with SGR colours, feature screen-ansi.
@@ -161,7 +161,7 @@ type Deps struct {
 	SystemPrompt func() string
 	Aliases      []string
 	// Names, when set, returns the running agents' current spoken names
-	// (docs/dev/roles.md "Agent names"): the list the system prompt is
+	// (dev/reference/roles.md "Agent names"): the list the system prompt is
 	// rendered with at the next (re)connect. GET /api/voice/system_prompt
 	// answers it in place of Aliases (the static start-up list) whenever
 	// it returns any.
@@ -199,7 +199,7 @@ type Deps struct {
 	RouterContext *ctxcap.VoiceSession
 
 	// Push backs POST/DELETE /api/push/register and GET /api/push/status
-	// (the iOS app's device registration, docs/dev/push.md); nil answers 503.
+	// (the iOS app's device registration, dev/reference/push.md); nil answers 503.
 	Push PushService
 
 	// Heartbeat is the SSE keepalive period (default 15 s).
@@ -213,7 +213,7 @@ type Deps struct {
 	ToolTimeout time.Duration
 	// HandshakeTimeout is how long /ws waits for a client-ready before
 	// it refuses the client (default 10 s;
-	// docs/dev/ws-contract.md "Protocol version and handshake").
+	// dev/reference/ws-contract.md "Protocol version and handshake").
 	HandshakeTimeout time.Duration
 	// MinProtocol is the oldest /ws client protocol served (default
 	// wsproto.MinProtocolVersion); a lower one is refused with
@@ -222,7 +222,7 @@ type Deps struct {
 	// ScreenInterval is how often a /ws screen subscription reads the
 	// agent's window (default 1 s); ScreenMinGap is the least time between
 	// two reads, when a transition or an input asks for one sooner
-	// (default 250 ms). docs/dev/ws-contract.md "Agent window over /ws".
+	// (default 250 ms). dev/reference/ws-contract.md "Agent window over /ws".
 	ScreenInterval time.Duration
 	ScreenMinGap   time.Duration
 	// Now overrides the clock (tests).
@@ -244,7 +244,7 @@ type Deps struct {
 	Restart func(reason string)
 
 	// Term backs GET /term, the terminal socket of the app's live agent
-	// windows (docs/dev/term-contract.md), and the `term` feature; nil
+	// windows (dev/reference/term-contract.md), and the `term` feature; nil
 	// (herdr mock mode) serves neither.
 	Term *TermDeps
 	// Shell is config web.shell: paired devices may open the phone shell
@@ -301,7 +301,7 @@ type Server struct {
 	kindHook func(remote string) string
 
 	// devices, auth, enroll and live are device auth
-	// (docs/dev/design/security.md): the paired devices, open challenges
+	// (dev/design/0008-security.md): the paired devices, open challenges
 	// and tickets, the one-time pairing code, and every long-lived
 	// connection by device.
 	devices       *deviceStore
@@ -413,7 +413,7 @@ func New(deps Deps) (*Server, error) {
 	return s, nil
 }
 
-// access is who may use a route (docs/dev/design/security.md "Loopback-only
+// access is who may use a route (dev/design/0008-security.md "Loopback-only
 // routes"). Every route is registered through routeTable with one, so a
 // new route without a rule cannot exist.
 type access int

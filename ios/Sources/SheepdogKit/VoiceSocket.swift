@@ -4,11 +4,11 @@ import Foundation
 /// and a liveness ping. It is a channel of the current computer's link
 /// (`LinkChannelClient`): it never retries by itself. A drop is reported to
 /// the link, which probes once and says when to open it again
-/// (docs/dev/design/ios-state-architecture.md 3.2 "One schedule per
+/// (dev/design/0009-ios-state-architecture.md 3.2 "One schedule per
 /// computer").
 ///
 /// Everything here mirrors the browser page (`web/voice/app.js`) and
-/// docs/ws-contract.md:
+/// dev/ws-contract.md:
 ///
 /// * the `ping` is the contract's **JSON** message (it carries the gate
 ///   counters the daemon logs, plus the jitter buffer's `underruns` and
@@ -202,7 +202,7 @@ public final class VoiceSocket: LinkChannelClient {
         let generation = self.generation
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
-        // The session ticket on the upgrade (docs/dev/ws-contract.md "Auth").
+        // The session ticket on the upgrade (dev/reference/ws-contract.md "Auth").
         endpoint.authorize(&request)
         let task = session.webSocketTask(with: request)
         // Model chunks can be ~700 ms of 24 kHz PCM16; leave plenty of room.

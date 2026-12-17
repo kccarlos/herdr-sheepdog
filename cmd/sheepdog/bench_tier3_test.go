@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/bench/tier3"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
@@ -130,4 +131,25 @@ func TestRejudgeTier3Resumes(t *testing.T) {
 	if code := rejudgeTier3(t.Context(), dir, j, "fake-id", glob, "", io.Discard); code != 0 || len(j.Inputs()) != calls {
 		t.Fatalf("second pass: exit %d, %d new judge calls", code, len(j.Inputs())-calls)
 	}
+}
+
+// bench run without --out writes under bench-results/, and that folder must
+// stay gitignored: a run folder is megabytes of JSON, and dev/bench/results
+// had grown to 819 MB in the tree before the default moved here.
+func TestDefaultBenchOutIsGitignored(t *testing.T) {
+	now := time.Date(2026, 12, 17, 9, 5, 7, 0, time.UTC)
+	got := defaultBenchOut("tier2", now)
+	if want := filepath.Join("bench-results", "2026-12-17-090507-tier2"); got != want {
+		t.Fatalf("defaultBenchOut = %q, want %q", got, want)
+	}
+	b, err := os.ReadFile("../../.gitignore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if l := strings.TrimSpace(line); l == benchResultsDir+"/" || l == "/"+benchResultsDir+"/" {
+			return
+		}
+	}
+	t.Errorf(".gitignore has no %s/ line: bench runs would land in the tree", benchResultsDir)
 }

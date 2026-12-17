@@ -1,7 +1,7 @@
 import XCTest
 
 /// iOS PR 2 "settings in plain words" against `StubDaemon`: a daemon that sends `help` and `group`
-/// (`docs/dev/design/factory-ui.md` section 5). The older-daemon layout stays covered by `FactorySettingsUITests`.
+/// (`dev/design/0016-factory-ui.md` section 5). The older-daemon layout stays covered by `FactorySettingsUITests`.
 final class FactorySettingsWordsUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 

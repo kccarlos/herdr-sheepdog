@@ -2,7 +2,7 @@ import Foundation
 
 /// Can this app talk to this computer right now, and if not, why, and what
 /// is it doing about it: one computer's connection as a pure value
-/// (docs/dev/design/ios-state-architecture.md 3.2–3.4).
+/// (dev/design/0009-ios-state-architecture.md 3.2–3.4).
 ///
 /// Written like `SessionCore`: every socket, probe, timer, network and
 /// lifecycle callback becomes a `LinkEvent`, `apply(_:now:using:)` updates

@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// The playback reports of docs/ws-contract.md "Playback reports", as
+/// The playback reports of dev/ws-contract.md "Playback reports", as
 /// `PlaybackQueue` produces them: `started` / `drained` / `flushed`, the
 /// 300 ms underrun rule, and `played_ms` in stream time.
 final class PlaybackReportTests: XCTestCase {

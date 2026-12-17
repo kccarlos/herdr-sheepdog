@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test-quality gates for pull requests (docs/dev/development.md, Test gates).
+"""Test-quality gates for pull requests (dev/guides/ci.md, Test gates).
 
   testgate.py touched <base>          the test funcs this branch adds or changes
                                       (Go dir.TestName, Swift Bundle/Class/method)

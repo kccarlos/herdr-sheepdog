@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// Which lines share a ledger card, and the space between rows (docs/dev/
+/// Which lines share a ledger card, and the space between rows (dev/
 /// design/conversation-timeline.md, section 12).
 final class ConversationRunsTests: XCTestCase {
     private func item(_ id: Int64, _ kind: ConversationItem.Kind, resolution: ConversationItem.Resolution? = nil, urgency: String? = nil, via: String? = nil) -> TimelineRow {

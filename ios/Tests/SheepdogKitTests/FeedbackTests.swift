@@ -2,7 +2,7 @@ import XCTest
 @testable import SheepdogKit
 
 /// The feedback mark (`POST /api/feedback`) and the `drain` message of
-/// the daemon's docs/ws-contract.md "Feedback and drains".
+/// the daemon's dev/ws-contract.md "Feedback and drains".
 final class FeedbackTests: XCTestCase {
     override func tearDown() {
         StubProtocol.handler = nil

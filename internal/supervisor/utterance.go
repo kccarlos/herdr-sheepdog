@@ -12,7 +12,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
 
-// One decision-maker (docs/dev/roles.md): the voice hands over whatever the
+// One decision-maker (dev/reference/roles.md): the voice hands over whatever the
 // user said and decides nothing. The words every path below runs on are
 // the ones the daemon recorded (inputs.go's claimInput) — the voice's
 // input transcription, typed text or a tap — never the voice model's
@@ -134,7 +134,7 @@ func utteranceOf(ctx context.Context) *inflightUtterance {
 	return u
 }
 
-// UtteranceOf is the words an utterance runs on (docs/dev/roles.md "One
+// UtteranceOf is the words an utterance runs on (dev/reference/roles.md "One
 // decision-maker"): what the daemon recorded the user saying, typing
 // or tapping (heard), and the voice model's to_supervisor argument
 // (said) only when nothing was recorded — fallback is true then. The
@@ -270,7 +270,7 @@ func (s *Supervisor) handleUtterance(ctx context.Context, c claim, callID string
 		return res, false
 	}
 	// The "New conversation" bare-phrase trigger and its confirm
-	// (docs/dev/roles.md "Triggers" (b)): a fast path, like the stop word
+	// (dev/reference/roles.md "Triggers" (b)): a fast path, like the stop word
 	// above — no model, and only this claimed user input can ask or
 	// confirm it.
 	if res, ok := s.resetConfirmFastPath(ctx, text); ok {
@@ -330,7 +330,7 @@ func (s *Supervisor) handleUtterance(ctx context.Context, c claim, callID string
 }
 
 // coalesce merges the utterance u took the slot from into u when that
-// one's orchestrator turn is still queued behind another turn (docs/dev/roles.md
+// one's orchestrator turn is still queued behind another turn (dev/reference/roles.md
 // "One decision-maker"): two back-to-back sentences ("Okay, I closed
 // the UC summary Codex agent." / "Check the remaining.", 2026-09-24
 // 00:41) are one request, and two turns answered them over each other.

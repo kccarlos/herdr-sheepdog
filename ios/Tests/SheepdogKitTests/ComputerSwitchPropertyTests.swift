@@ -2,7 +2,7 @@ import XCTest
 @testable import SheepdogKit
 
 /// Fast computer switching with requests in flight
-/// (docs/dev/design/ios-state-architecture.md 3.5, decision 6): seeded
+/// (dev/design/0009-ios-state-architecture.md 3.5, decision 6): seeded
 /// interleavings of switches, requests on the current computer, answers,
 /// re-pairing and replies in any order. A reply is applied only to the
 /// computer it was asked of, and only while that computer is still

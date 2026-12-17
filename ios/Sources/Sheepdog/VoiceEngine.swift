@@ -5,7 +5,7 @@ import SheepdogKit
 /// What the voice hands back to the app around it (today
 /// `SessionViewModel`): the effects that touch the conversation, banners
 /// and refreshes, the socket's non-voice traffic, and the moments the app
-/// must follow the voice (docs/dev/design/ios-state-architecture.md 3.1).
+/// must follow the voice (dev/design/0009-ios-state-architecture.md 3.1).
 @MainActor
 protocol VoiceEngineHost: AnyObject {
     /// Every effect, before the engine runs it. True: the host ran it

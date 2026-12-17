@@ -5,7 +5,7 @@ description: "Drive sheepdog like a user and capture proof across a private Go d
 
 # Verify Sheepdog
 
-Reuses `scripts/e2e/*`, `ios/scripts/fixture-daemons.sh`, and `scripts/readme-media/cdprec.go` (no new helper scripts; panel checklist at [/docs/dev/e2e/checklists/panel.md](/docs/dev/e2e/checklists/panel.md), architecture at [/docs/dev/e2e.md](/docs/dev/e2e.md)). Use glossary terms only: `user`, `voice`, `orchestrator`, `agents`/`workers`.
+Reuses `scripts/e2e/*`, `ios/scripts/fixture-daemons.sh`, and `scripts/readme-media/cdprec.go` (no new helper scripts; panel checklist at [/dev/guides/e2e/checklists/panel.md](/dev/guides/e2e/checklists/panel.md), architecture at [/dev/guides/e2e.md](/dev/guides/e2e.md)). Use glossary terms only: `user`, `voice`, `orchestrator`, `agents`/`workers`.
 
 ## Hard Safety Rules (Non-Negotiable)
 

@@ -38,7 +38,7 @@ type Device struct {
 	ContentKey  string `json:"content_key,omitempty"`
 	Environment string `json:"environment"`
 	Name        string `json:"device,omitempty"`
-	// DeviceID is the paired device (docs/dev/design/security.md) this
+	// DeviceID is the paired device (dev/design/0008-security.md) this
 	// registration belongs to: revoking it drops the registration, and a
 	// device has one registration at a time.
 	DeviceID     string    `json:"device_id,omitempty"`

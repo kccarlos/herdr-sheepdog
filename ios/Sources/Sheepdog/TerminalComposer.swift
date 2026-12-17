@@ -1,7 +1,7 @@
 import SheepdogKit
 import SwiftUI
 
-/// The agent window's prompt field (docs/dev/design/phone-terminal.md
+/// The agent window's prompt field (dev/design/0006-phone-terminal.md
 /// section 5): one compact line until it is used, then up to six. The
 /// trailing button is Send while there is a draft, and Stop while the
 /// draft is blank and the agent is working. `leading` is the slot for the

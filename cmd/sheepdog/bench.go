@@ -20,10 +20,22 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/eval"
 )
 
+// benchResultsDir is where `bench run` writes when --out is not given. It is
+// gitignored (.gitignore) and protected from retention and log redaction
+// (internal/eventlog, internal/brain), so run data is kept but never lands
+// in the tree: the dev/bench/results folder it replaced grew to 819 MB.
+const benchResultsDir = "bench-results"
+
+// defaultBenchOut is the run folder for one campaign under benchResultsDir,
+// relative to the current directory: <date>-<time>-<kind>.
+func defaultBenchOut(kind string, now time.Time) string {
+	return filepath.Join(benchResultsDir, now.Format("2006-01-02-150405")+"-"+kind)
+}
+
 func printBenchUsage(w io.Writer) {
 	fprintln(w, "usage: sheepdog bench <calibrate|run|render|validate|report|rejudge|northstar> [flags]")
 	fprintln(w, "")
-	fprintln(w, "The voice benchmark (docs/dev/bench/README.md): synthetic speech (Gemini TTS on")
+	fprintln(w, "The voice benchmark (dev/reference/bench.md): synthetic speech (Gemini TTS on")
 	fprintln(w, "AI Studio or Vertex) from a phone emulator into scratch daemons on ports 7790-7792 with the")
 	fprintln(w, "real voice model and orchestrator over a mock herdr scripted from the eval sim worlds.")
 	fprintln(w, "")
@@ -401,7 +413,7 @@ func runBenchRun(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	repeat := fs.Int("repeat", 1, "runs per scenario")
 	repeatStart := fs.Int("repeat-start", 1, "index of the first repeat (seeds follow it: one block = one --repeat-start N with --repeat 1)")
 	budget := fs.Float64("budget-usd", 0, "stop starting runs once the estimated spend reaches this (0 = no limit)")
-	out := fs.String("out", "", "output directory (report.json, report.md, runs/, events/)")
+	out := fs.String("out", "", "output directory (report.json, report.md, runs/, events/); default "+benchResultsDir+"/<time>-tier2, gitignored")
 	portsFlag := fs.String("ports", "7790,7791,7792", "scratch daemon ports (one parallel worker each)")
 	parallel := fs.Int("parallel", 3, "conversations at once (at most the number of ports)")
 	fixtures := fs.String("fixtures", "testdata/herdr", "screen fixtures")
@@ -431,9 +443,13 @@ func runBenchRun(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fprintln(stderr, "sheepdog bench run: --tier must be 2 or 3")
 		return 2
 	}
-	if *out == "" || *repeat < 1 || *repeatStart < 1 || *budget < 0 {
-		fprintln(stderr, "sheepdog bench run: --out is required; --repeat >= 1; --repeat-start >= 1; --budget-usd >= 0")
+	if *repeat < 1 || *repeatStart < 1 || *budget < 0 {
+		fprintln(stderr, "sheepdog bench run: --repeat >= 1; --repeat-start >= 1; --budget-usd >= 0")
 		return 2
+	}
+	if *out == "" {
+		*out = defaultBenchOut("tier2", time.Now())
+		fprintf(stderr, "sheepdog bench run: writing to %s\n", *out)
 	}
 	var ports []int
 	for _, p := range strings.Split(*portsFlag, ",") {

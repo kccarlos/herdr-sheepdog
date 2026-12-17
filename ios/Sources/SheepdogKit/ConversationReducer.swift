@@ -4,7 +4,7 @@ import Foundation
 /// the chat bubbles the main screen shows.
 ///
 /// The merging rules come from the browser page (`web/voice/app.js`,
-/// `addTranscript`) and from docs/ws-contract.md: fragments of one utterance
+/// `addTranscript`) and from dev/ws-contract.md: fragments of one utterance
 /// arrive in order and `final:true` closes it; output fragments may never
 /// carry `final`, so the next `in` transcript — or a `flush` — is the
 /// boundary.

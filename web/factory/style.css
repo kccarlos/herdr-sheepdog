@@ -1,4 +1,4 @@
-/* The factory page (docs/dev/design/canvas/FactoryWeb*.dc.html). Colours come from /static/tokens.css only. */
+/* The factory page (dev/design/canvas/FactoryWeb*.dc.html). Colours come from /static/tokens.css only. */
 body { margin: 0; font-size: 15px; line-height: 1.5; }
 [hidden] { display: none !important; }
 .page { max-width: 1360px; margin: 0 auto; padding: 20px clamp(16px, 3vw, 32px) 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; }

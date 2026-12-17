@@ -7,7 +7,7 @@
 // controls, a confirmed new conversation, and the Settings actions; it never
 // opens /ws, which would take the voice away from the phone. Only this file and
 // ui/ import "herdr"; net/ and model/ run under node, so they are tested there
-// (docs/dev/design/desktop-client.md, section 6).
+// (dev/design/0012-desktop-client.md, section 6).
 
 import { View } from "gpui-kit";
 import { InputState, TextareaState } from "gpui-base";
@@ -96,7 +96,7 @@ export default class Sheepdog extends View {
     this.size = this.overlay ? { width: WINDOW.width, height: WINDOW.height } : { width: DOCKED_WIDTH, height: 640 };
     if (this.overlayRole === "panel" && !p.docked) {
       // The palette's Sheepdog opens this window; a docked panel on screen
-      // takes the keyboard instead (docs/dev/design/herdr-app.md, section 2).
+      // takes the keyboard instead (dev/design/0018-herdr-app.md, section 2).
       try {
         if (dockedIn(shownLayout())) {
           closeOverlay(p.overlay);

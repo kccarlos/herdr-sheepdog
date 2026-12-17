@@ -4,7 +4,7 @@ import XCTest
 /// (PinnedTrustDelegate). ATS cannot express a pin: with ATS on, iOS fails
 /// a Tailscale or LAN address with "ATS failed system trust" even after the
 /// delegate accepts the key, and pairing ends at "None of the code's
-/// addresses answered" (docs/dev/design/security.md). So the app turns ATS
+/// addresses answered" (dev/design/0008-security.md). So the app turns ATS
 /// off, and nothing may switch that back off by accident.
 final class AppTransportSecurityTests: XCTestCase {
     func testArbitraryLoadsSoThePinIsTheCheck() throws {

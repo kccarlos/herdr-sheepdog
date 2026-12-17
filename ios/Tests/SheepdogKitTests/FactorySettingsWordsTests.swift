@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 
-/// iOS PR 2 "settings in plain words" (`docs/dev/design/factory-ui.md` section 5 and the PR table).
+/// iOS PR 2 "settings in plain words" (`dev/design/0016-factory-ui.md` section 5 and the PR table).
 /// The daemon (PR 1) sends `help` and `group` on every row; the app must also work with an older daemon that sends neither.
 /// The pure layout rules live in `FactorySettingsLayout`, so no view is needed to test them.
 final class FactorySettingsWordsTests: XCTestCase {

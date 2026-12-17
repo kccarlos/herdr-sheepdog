@@ -11,10 +11,15 @@ only the questions in step 2, and only those step 1 did not answer. Once
 sheepdog is installed, `sheepdog agent-guide` prints this page as it matches
 the installed version: prefer that copy.
 
-**Which version.** The address you read this page from names a release:
-`…/herdr-sheepdog/TAG/docs/agent-setup.md`, for example `v0.1.37`. That tag is
-the version of sheepdog to install (step 3), so the program and this page agree.
-If the address has no tag (a branch such as `main`), install the latest release.
+**Which version.** Install the release this page belongs to, so the program
+and this page agree. That release, the tag used in step 3, is:
+- the line under the title, on the website's copy
+  (`https://kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md`, rebuilt
+  from the newest release); or
+- the tag in the address you read this page from,
+  `…/herdr-sheepdog/TAG/docs/agent-setup.md`, for example `v0.1.37`.
+
+If neither names one (a branch such as `main`), install the latest release.
 (The herdr-tui plugin and the Sheepdog.app cask are not pinned: they install
 the latest release.)
 
@@ -141,13 +146,13 @@ Skip if `sheepdog version` worked.
 
 - **herdr-tui:** `herdr plugin install kccarlos/herdr-sheepdog` (not pinned: it
   installs the latest release; then prefer `sheepdog agent-guide`)
-- **herdr-app or herdr-core (Mac or Linux):** set `TAG` to the tag from the
-  address of this page (see "Which version"; `v0.1.37` below is an example):
+- **herdr-app or herdr-core (Mac or Linux):** set `TAG` to the tag from
+  "Which version" (`v0.1.37` below is an example):
   ```sh
   TAG=v0.1.37
   curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/$TAG/scripts/install.sh | SHEEPDOG_VERSION=$TAG SHEEPDOG_NO_SETUP=1 sh
   ```
-  With no tag in the address, use `main` for `$TAG` in the path only and leave
+  With no tag (see "Which version"), use `main` for `$TAG` in the path only and leave
   out `SHEEPDOG_VERSION=$TAG`: the installer then takes the latest release.
   `SHEEPDOG_NO_SETUP=1` stops the installer from asking to run an interactive
   `sheepdog setup`. Do not redirect its input (`</dev/null` after `sh` empties
@@ -156,7 +161,7 @@ Skip if `sheepdog version` worked.
   and `sh` run it, which exits 0 and installs nothing. Run
   `~/.local/bin/sheepdog version`: it must print the tag's number
   (`0.1.37` for `v0.1.37`). If it fails or prints another version, stop
-  and tell the person (the tag in the address may not exist).
+  and tell the person (that tag may not exist).
 - **Path M:** also `brew install --cask kccarlos/tap/sheepdog-app`
   (Sheepdog.app: the Mac's microphone, and the place to answer factory
   questions on this Mac).
@@ -289,7 +294,14 @@ it is done".
 End with a short summary: what you installed, what they chose, the doctor
 checks that are still not `ok` and why that is fine (or what they still need
 to do), and where to look next:
-[troubleshooting](https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/troubleshooting.md).
+[troubleshooting](https://kccarlos.github.io/herdr-sheepdog/docs/troubleshooting/).
+
+If they chose the iPhone or iPad and this computer is a Mac with Apple silicon
+and macOS 14 or later, tell them about **Show screen**: the app can show and
+control this Mac's screen once they turn on Screen Sharing (System Settings,
+General, Sharing, Screen Sharing). They turn it on themselves; do not change
+the Mac's sharing settings. Details:
+[Show screen](https://kccarlos.github.io/herdr-sheepdog/docs/show-screen/).
 
 Then offer the factory once: if they work in a git repository with a GitHub
 remote, say that it (Part 2) can build work there unattended and ask whether
@@ -310,7 +322,7 @@ Run `sheepdog factory --skill` and follow it. In short: check the folder
 with `sheepdog factory doctor --json` in the repository (the same fields as
 above; do only the fixes the person agrees to), ask the person for the goal in one sentence, and start
 it with `sheepdog factory start`. Details:
-[factory.md](https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/factory.md).
+[factory](https://kccarlos.github.io/herdr-sheepdog/docs/factory/).
 
 On path M, the panel's Welcome has **Build something**, **Set up with an
 agent**: it opens an agent in a new space with this same skill.

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where the screen session's two measurement intervals begin and end
-/// (ios/docs/dev/screen-measurement.md), fed by the renderer's frame events:
+/// (dev/guides/screen-measurement.md), fed by the renderer's frame events:
 ///
 /// - FrameDecodeToPresent: a frame leaves the mailbox (`submitted`) until a
 ///   draw of it, or of a newer frame that replaced it, is on screen.

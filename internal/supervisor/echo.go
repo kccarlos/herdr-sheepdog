@@ -11,7 +11,7 @@ import (
 // Possible echo. On 2026-09-24 18:23:50 the iOS speaker played "No
 // change, all four are idle…", the mic picked it up and Gemini
 // transcribed "new change" as the user's words; on speakerphone the
-// bot's own speech came back often (docs/dev/bench/tier2-2026-10-03.md #3).
+// bot's own speech came back often (dev/eval/reports/2026-10-03-bench-tier2.md #3).
 // The client may have no echo cancellation and the voice model reports
 // only text, so the daemon cannot tell the two apart for sure, and it no
 // longer tries to decide (dual-brain, #122): an input that began while
@@ -28,11 +28,11 @@ import (
 // input transcription arrives after the echoed audio ends.
 //
 // The window is anchored to the end of playback when the client reports
-// it (docs/dev/ws-contract.md "Playback reports": the web page, and the iOS
+// it (dev/reference/ws-contract.md "Playback reports": the web page, and the iOS
 // app since herdr-sheepdog-ios #14): Gemini generates ~4x real time, so
 // its turnComplete comes seconds before a long reply's tail is played,
 // and an echo of that tail used to arrive after a window anchored at
-// turnComplete had closed (docs/dev/timelines.md C5). While the client says
+// turnComplete had closed (dev/reference/timelines.md C5). While the client says
 // the reply is still playing (started, no drained yet) the voice counts
 // as speaking, for up to echoPlayingMax after it stopped generating. A
 // client without reports keeps the anchor at turnComplete.

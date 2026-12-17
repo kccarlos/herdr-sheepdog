@@ -38,12 +38,13 @@ var (
 )
 
 // skipDirs are not scanned: vendored code, VCS data, and recorded run
-// output whose links belong to the run, not to the docs.
+// output whose links belong to the run, not to the docs (bench-results/,
+// gitignored, is where `sheepdog bench run` writes by default).
 func skipDir(rel string) bool {
 	switch {
 	case rel == ".git", rel == "node_modules", strings.HasSuffix(rel, "/node_modules"):
 		return true
-	case rel == "docs/dev/bench/results", rel == "docs/dev/research/live-resume-context-results":
+	case rel == "bench-results", strings.HasSuffix(rel, "/bench-results"):
 		return true
 	}
 	return false
@@ -76,6 +77,7 @@ func anchors(md string) map[string]bool {
 // TestMarkdownLinks fails for every relative link in a tracked Markdown file
 // whose target file or directory does not exist, and, for the README and the
 // user docs, whose #fragment names no heading. External URLs are skipped.
+// slow: walks and parses every tracked Markdown file in the repo (thousands after the docs move), by design.
 func TestMarkdownLinks(t *testing.T) {
 	root := repoRoot(t)
 	var files []string
@@ -91,7 +93,7 @@ func TestMarkdownLinks(t *testing.T) {
 			}
 			return nil
 		}
-		// CHANGELOG.md is generated from commit subjects (scripts/changelog.sh).
+		// CHANGELOG.md is generated from changes/*.md (scripts/changelog/changes.py).
 		if strings.HasSuffix(rel, ".md") && rel != "CHANGELOG.md" {
 			files = append(files, rel)
 		}
@@ -137,7 +139,7 @@ func TestMarkdownLinks(t *testing.T) {
 				bad++
 				continue
 			}
-			userDoc := dest == "README.md" || (strings.HasPrefix(dest, "docs/") && !strings.HasPrefix(dest, "docs/dev/")) || dest == "CONFIG.md" || dest == "CONTRIBUTING.md" || dest == "ios/README.md"
+			userDoc := dest == "README.md" || strings.HasPrefix(dest, "docs/") || dest == "CONTRIBUTING.md" || dest == "ios/README.md"
 			if frag == "" || !userDoc || !strings.HasSuffix(dest, ".md") {
 				continue
 			}
@@ -157,4 +159,48 @@ func TestMarkdownLinks(t *testing.T) {
 		}
 	}
 	t.Logf("checked %d Markdown files, %d broken links", len(files), bad)
+}
+
+// TestUserDocsStayOutOfDev keeps the user docs readable on their own: a page
+// under docs/ links into the developer docs (dev/) only for the evaluation
+// notes, which the models and safety pages cite as evidence.
+func TestUserDocsStayOutOfDev(t *testing.T) {
+	root := repoRoot(t)
+	pages, err := filepath.Glob(filepath.Join(root, "docs", "*.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) == 0 {
+		t.Fatal("no docs/*.md pages found")
+	}
+	const allowed = "dev/eval/README.md"
+	for _, page := range pages {
+		b, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		md := fenceRe.ReplaceAllString(string(b), "\n")
+		md = inlineCodeRe.ReplaceAllString(md, "")
+		var targets []string
+		for _, m := range mdLinkRe.FindAllStringSubmatch(md, -1) {
+			targets = append(targets, m[1])
+		}
+		for _, m := range htmlRefRe.FindAllStringSubmatch(md, -1) {
+			targets = append(targets, m[1])
+		}
+		rel, _ := filepath.Rel(root, page)
+		for _, target := range targets {
+			if strings.Contains(target, "://") || strings.HasPrefix(target, "#") || strings.HasPrefix(target, "mailto:") {
+				continue
+			}
+			p := target
+			if i := strings.IndexAny(p, "#?"); i >= 0 {
+				p = p[:i]
+			}
+			resolved := filepath.ToSlash(filepath.Clean(filepath.Join("docs", p)))
+			if (resolved == "dev" || strings.HasPrefix(resolved, "dev/")) && resolved != allowed {
+				t.Errorf("%s links to %s: user docs may link into dev/ only for %s", rel, target, allowed)
+			}
+		}
+	}
 }

@@ -14,7 +14,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 )
 
-// Pins app-factory.md §5.1, §10 PR 4 & docs/dev/eval/README.md (scale-ten bar):
+// Pins app-factory.md §5.1, §10 PR 4 & dev/eval/README.md (scale-ten bar):
 // projects beside workday-scale-ten's 10 ordinary agents keep ordinary lines
 // verbatim/ordered, add 1 compact row per running/stopped project (no finished
 // projects or factory terminals), and bound roster growth.

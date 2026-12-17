@@ -9,22 +9,24 @@ and for paired devices only.
 
 ## Pair a phone or a browser
 
-Show a pairing code on the computer, on the setup page or with:
+Turn on phone access first: it is off by default, so nothing but the computer
+itself can reach Sheepdog ([phone.md](phone.md#pair), step 1). Then show a
+pairing code on the computer, on the setup page or with:
 
 ```sh
 sheepdog pair
 ```
 
 - **iPhone or iPad:** scan it in the Sheepdog app (the first screen, or
-  Settings ▸ Connection ▸ Scan a new code). See [iphone-app.md](iphone-app.md).
+  Settings, your computer's row, Scan a new code). See [phone.md](phone.md#pair).
 - **Android, a laptop or any browser:** point the camera at it, or open
   the link. The browser opens sheepdog's voice page, warns once about the
-  certificate (accept it), and pairs itself.
+  certificate (accept it), and pairs itself ([browser.md](browser.md)).
 - **A local browser for `/factory` (Mac only):** to answer gated factory asks on
   `http://127.0.0.1:7777/factory` without turning on phone access, open
   **Sheepdog.app** in the Mac menu bar and choose **Pair browser…** for a
   single-use 5-minute `XXXX-XXXX` code, then enter it on `/factory`
-  ([desktop.md](desktop.md#sheepdogapp),
+  ([mac.md](mac.md#sheepdogapp),
   [factory.md](factory.md#when-it-needs-you)). Short browser codes are
   accepted only on loopback. On Linux (or without `Sheepdog.app`), answer
   factory asks from the paired iPhone or iPad app or by live voice.
@@ -39,7 +41,7 @@ The iPhone app tries every address and uses the first that answers with the
 computer's certificate, and it remembers the winner separately for Wi-Fi and
 for cellular. So with Tailscale on both, the phone uses the Wi-Fi address at
 home and the Tailscale address away from home, and switches by itself
-([iphone-app.md](iphone-app.md#pair)).
+([phone.md](phone.md#how-the-app-finds-your-computer)).
 
 **A code works once and expires after 10 minutes.** Showing a new one
 replaces it. The setup page lists every paired device; if one is not
@@ -60,6 +62,14 @@ it away from home, install Tailscale on this computer and your phone", or, when
 Tailscale is on, "Tailscale is on this computer: with Tailscale on your phone
 too (same account), the app works away from home."
 
+## Show screen away from home
+
+**Show screen** in the iPhone and iPad app connects straight to the Mac's own
+Screen Sharing, not through sheepdog, so it has its own network needs: UDP
+5900 to 5902 must reach the Mac, and over Tailscale the path must be direct.
+A relayed Tailscale path is slow and can lose the picture. At home on the
+same Wi-Fi it needs nothing more. See [show-screen.md](show-screen.md).
+
 ## Through a router
 
 A work computer that cannot run Tailscale can still be reached through a
@@ -70,7 +80,7 @@ router that does (OpenWrt, GL.iNet and the like):
   home.
 - **A port forward** from the router's own address: the computer cannot
   know that address. Add it to `web.advertise` in
-  [CONFIG.md](../CONFIG.md) (for example `["100.101.1.1:7777"]`) and show
+  [config.md](config.md) (for example `["100.101.1.1:7777"]`) and show
   a new code.
 
 The app checks the computer by its certificate's fingerprint, never by
@@ -126,7 +136,7 @@ to loopback.
 The iPhone app can open a plain shell in a project folder ("Open shell
 here" in an agent's ⋯ menu). **Shell from your phone** on the setup page
 switches it for every paired device of this computer; it is on by default
-and takes effect at once (`web.shell` in [CONFIG.md](../CONFIG.md)).
+and takes effect at once (`web.shell` in [config.md](config.md)).
 Turned off, the app hides the shell, attachments and wrap-up commands;
 agent windows, git changes and the read-only file browser still work
 (with `.env`, `.ssh`, private keys and other sensitive filenames hidden in
@@ -156,5 +166,6 @@ put a public tunnel in front of sheepdog (see above).
 | `sheepdog status` shows `0 registered` phones | Normal until a phone has connected and allowed notifications. |
 | `403` opening `/setup` from the phone | By design. Open `http://127.0.0.1:7777/setup` on the computer. |
 | Corporate or guest Wi-Fi blocks it | These networks often isolate devices. Use Tailscale. |
+| Show screen can't reach the Mac, or the picture can't get through | Show screen needs UDP 5900 to 5902 to the Mac and, over Tailscale, a direct path. Each error page in the app names its fix ([show-screen.md](show-screen.md#when-it-does-not-connect)). |
 
 `sheepdog doctor` checks the bind and the port.

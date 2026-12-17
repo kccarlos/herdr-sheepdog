@@ -1,8 +1,8 @@
 // The factory in the panel: the projects of /api/state's `factory`, the one
 // line about each, the board's tasks and the commands behind Stop, Resume and
-// New goal (docs/dev/design/herdr-app.md, section 4). The words and their
+// New goal (dev/design/0018-herdr-app.md, section 4). The words and their
 // order are the phone's (ios/Sources/SheepdogKit: FactoryStatusLine,
-// FactoryAgentsList, FactoryProjectBoard; docs/dev/design/factory-ui.md). No
+// FactoryAgentsList, FactoryProjectBoard; dev/design/0016-factory-ui.md). No
 // herdr imports: node tests it.
 
 const text = (v) => (typeof v === "string" ? v.trim() : "");

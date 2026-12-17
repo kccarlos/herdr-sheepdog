@@ -8,26 +8,29 @@ import (
 	"testing"
 )
 
-// TestAgentSetupPrompt checks the copy-paste prompt in README.md. It names a
-// release tag, never main: main's guide changes with the code, so a prompt
-// that follows it breaks for a person who installs an older release. The
-// release checklist (docs/dev/signing.md) bumps the tag.
+// guideSiteURL is the website's copy of docs/agent-setup.md. Each site deploy
+// rebuilds it from the newest release and stamps that tag under the title
+// (scripts/site/build.py stamp_guide), so a prompt that points at it never
+// needs an edit after a release and still installs the release the page
+// belongs to.
+const guideSiteURL = "https://kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md"
+
+// TestAgentSetupPrompt checks the copy-paste prompt in README.md: it points at
+// the website's copy of the guide. Not at main, whose guide changes with the
+// code and breaks for a person who installs an older release; and not at a
+// raw tag address, which would need a bump after every release.
 func TestAgentSetupPrompt(t *testing.T) {
 	root := repoRoot(t)
 	b, err := os.ReadFile(filepath.Join(root, "README.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	re := regexp.MustCompile(`raw\.githubusercontent\.com/kccarlos/herdr-sheepdog/([^/\s]+)/docs/agent-setup\.md`)
-	m := re.FindAllStringSubmatch(string(b), -1)
-	if len(m) == 0 {
-		t.Fatal("README.md has no agent-setup prompt")
+	if !strings.Contains(string(b), "Set up Sheepdog on this computer for me: "+guideSiteURL) {
+		t.Errorf("README.md has no agent-setup prompt pointing at %s", guideSiteURL)
 	}
-	tag := regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
-	for _, x := range m {
-		if !tag.MatchString(x[1]) {
-			t.Errorf("README.md prompt points at %q: pin it to a release tag such as v0.1.36, not a branch", x[1])
-		}
+	re := regexp.MustCompile(`raw\.githubusercontent\.com/kccarlos/herdr-sheepdog/([^/\s]+)/docs/agent-setup\.md`)
+	for _, x := range re.FindAllStringSubmatch(string(b), -1) {
+		t.Errorf("README.md links the guide at %q: use %s, which follows the newest release", x[1], guideSiteURL)
 	}
 }
 

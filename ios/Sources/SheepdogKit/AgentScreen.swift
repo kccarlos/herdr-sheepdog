@@ -1,7 +1,7 @@
 import Foundation
 
 /// One read of an agent's terminal window, from
-/// `GET /api/agents/{pane_id}/screen` (docs/ws-contract.md in the daemon,
+/// `GET /api/agents/{pane_id}/screen` (dev/ws-contract.md in the daemon,
 /// "Agent window: screen and input"). When the client passed the last
 /// `hash` back and nothing changed, `unchanged` is true and `text` is nil.
 public struct AgentScreen: Codable, Equatable, Sendable {
@@ -233,7 +233,7 @@ public enum AgentScreenEvent: Equatable, Sendable {
     case error(String, ended: Bool)
 }
 
-/// The agent window over `/ws` (the daemon's docs/ws-contract.md "Agent
+/// The agent window over `/ws` (the daemon's dev/ws-contract.md "Agent
 /// window over /ws"), without the socket: which window is open, whether
 /// the daemon streams it, and what to send when the window or the
 /// connection changes. The daemon allows one subscription per client, so

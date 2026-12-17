@@ -6,7 +6,7 @@
 
 export const APP_NAME = "Sheepdog";
 export const APP_PROCESS = "Sheepdog";
-// The cask is in the project's tap (docs/desktop.md).
+// The cask is in the project's tap (docs/mac.md).
 export const INSTALL_COMMAND = "brew install --cask kccarlos/tap/sheepdog-app";
 
 // The look: pgrep -x exits 0 when a process has exactly that name, 1 when none

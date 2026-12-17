@@ -1,5 +1,5 @@
 // Package wsproto defines the JSON control messages exchanged over the
-// browser ↔ daemon WebSocket (docs/dev/ws-contract.md). Binary frames carry raw
+// browser ↔ daemon WebSocket (dev/reference/ws-contract.md). Binary frames carry raw
 // PCM16 and need no types; every text frame is one Message.
 //
 // Both the WS server (WP5/WP7) and the tests for the browser page (WP6)
@@ -20,7 +20,7 @@ const (
 	ServerSampleRate = 24000
 )
 
-// Protocol versions of the /ws contract (docs/dev/ws-contract.md "Protocol
+// Protocol versions of the /ws contract (dev/reference/ws-contract.md "Protocol
 // version and handshake"). ProtocolVersion is what this build speaks;
 // MinProtocolVersion is the oldest client protocol the daemon still
 // serves. A client that never sends client-ready is refused.
@@ -57,7 +57,7 @@ const (
 	// /api/conversation/reset and POST /api/pending/answer ("History
 	// and resume").
 	FeatureHistory = "history"
-	// FeaturePush: APNs registration (docs/dev/push.md); absent when the
+	// FeaturePush: APNs registration (dev/reference/push.md); absent when the
 	// daemon has no push service.
 	FeaturePush = "push"
 	// FeatureModels: the orchestrator model picker (GET /api/brain/models, PUT
@@ -73,7 +73,7 @@ const (
 	// FeatureCards: the client's visibility reports and the daemon's
 	// card messages (the orchestrator's show tool; "Cards").
 	FeatureCards = "cards"
-	// FeatureTerm: the terminal socket GET /term (docs/dev/term-contract.md);
+	// FeatureTerm: the terminal socket GET /term (dev/reference/term-contract.md);
 	// listed only when herdr is new enough for its terminal bridge.
 	FeatureTerm = "term"
 	// FeatureVoiceCommand: the voice-command message and POST
@@ -138,7 +138,7 @@ const (
 	TypeVoiceCommand = "voice-command"
 )
 
-// Actions of a voice-command message (docs/dev/ws-contract.md "Voice
+// Actions of a voice-command message (dev/reference/ws-contract.md "Voice
 // commands over HTTP").
 const (
 	// ActionStop: the speech was cut; the client drops what it plays.
@@ -158,7 +158,7 @@ const (
 	VoiceClosed       = "closed"
 )
 
-// Playback states carried by a playback message (docs/dev/ws-contract.md
+// Playback states carried by a playback message (dev/reference/ws-contract.md
 // "Playback reports").
 const (
 	PlaybackStarted = "started"
@@ -249,7 +249,7 @@ const (
 type Message struct {
 	Type string `json:"type"`
 
-	// client-ready and bot-ready (docs/dev/ws-contract.md "Protocol version
+	// client-ready and bot-ready (dev/reference/ws-contract.md "Protocol version
 	// and handshake"): the protocol the client speaks / the daemon will
 	// speak on this connection, who is talking, and the daemon's
 	// optional features. MinProtocol (bot-ready) is the oldest client
@@ -263,7 +263,7 @@ type Message struct {
 	// mute, silence and speaking; voice-command with action ptt
 	On *bool `json:"on,omitempty"`
 	// silence (on: true) and ping / client-ready timing stamps (optional,
-	// docs/dev/ws-contract.md "Silence gate"): SpeechEndMs is client
+	// dev/reference/ws-contract.md "Silence gate"): SpeechEndMs is client
 	// monotonic ms elapsed since the last voiced frame in the open segment
 	// (omitted when 0 voiced frames occurred); Seq is cumulative binary
 	// PCM frames sent on this socket so far; MonoMs is the client's
@@ -280,7 +280,7 @@ type Message struct {
 	State    string `json:"state,omitempty"`
 	PlayedMs *int   `json:"played_ms,omitempty"`
 
-	// drain: the client's player ran dry (docs/dev/ws-contract.md "Feedback
+	// drain: the client's player ran dry (dev/reference/ws-contract.md "Feedback
 	// and drains"). At is when, on the client's clock (RFC 3339 with
 	// milliseconds); PlayedMs and ReceivedMs are the run's stream ms
 	// played and received by then, BufferMs what the client believed was
@@ -301,7 +301,7 @@ type Message struct {
 	BufferMs  *int `json:"buffer_ms,omitempty"`
 	// Rate and StretchedMs are the adaptive time-stretch's current
 	// playback rate and the total wall-clock ms played at a rate other
-	// than 1.0, docs/dev/ws-contract.md "Playback jitter buffer".
+	// than 1.0, dev/reference/ws-contract.md "Playback jitter buffer".
 	Rate        *float64 `json:"rate,omitempty"`
 	StretchedMs *int     `json:"stretched_ms,omitempty"`
 	// AudioState is the page's AudioContext state ("running",
@@ -332,7 +332,7 @@ type Message struct {
 
 	// error and screen-error
 	Message string `json:"message,omitempty"`
-	// error about an account problem (docs/dev/ws-contract.md "Account
+	// error about an account problem (dev/reference/ws-contract.md "Account
 	// problems"): Problem is invalid_key, quota or balance, Role what it
 	// blocks (orchestrator, voice), Provider (above) the service, and Fix
 	// the one-line fix. Absent on any other error.
@@ -377,11 +377,11 @@ func Mute(on bool) Message { return Message{Type: TypeMute, On: &on} }
 
 // Silence builds a client→server silence-gate message: on means the
 // client's capture gate closed (near-zero input, no frames follow until
-// off). See docs/dev/ws-contract.md, "Silence gate".
+// off). See dev/reference/ws-contract.md, "Silence gate".
 func Silence(on bool) Message { return Message{Type: TypeSilence, On: &on} }
 
 // Speaking builds a client→server speech-detector message: on means the
-// client hears the user speaking. See docs/dev/ws-contract.md, "Client
+// client hears the user speaking. See dev/reference/ws-contract.md, "Client
 // speech detector".
 func Speaking(on bool) Message { return Message{Type: TypeSpeaking, On: &on} }
 

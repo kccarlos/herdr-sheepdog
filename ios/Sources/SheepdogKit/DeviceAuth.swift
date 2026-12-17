@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// Why the app must scan the pairing code again (docs/dev/design/security.md
+/// Why the app must scan the pairing code again (dev/design/0008-security.md
 /// "When the app must scan again"), each with what the app says.
 public enum PairingProblem: Error, Equatable, Sendable {
     /// Every address offered a key that matches no pin.
@@ -48,7 +48,7 @@ public enum PairingProblem: Error, Equatable, Sendable {
 
     /// A key that matches no pin: "renewed while away" once the computer
     /// may have switched to its next key (from 7 days before the served
-    /// certificate expires, docs/dev/design/security.md "Certificate
+    /// certificate expires, dev/design/0008-security.md "Certificate
     /// rotation"), else the interception warning.
     public static func forPinMismatch(certExpires: Date?, now: Date = Date()) -> PairingProblem {
         guard let certExpires, now >= certExpires.addingTimeInterval(-certificateSwitchLead) else { return .pinMismatch }

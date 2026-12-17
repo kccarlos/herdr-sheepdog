@@ -17,7 +17,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 )
 
-// The changes view (docs/dev/ws-contract.md "Changes"): a read-only look at
+// The changes view (dev/reference/ws-contract.md "Changes"): a read-only look at
 // what an agent changed in its working directory, computed with git. git
 // runs with an argument list (no shell), a timeout and output caps, never
 // takes optional locks (so it cannot collide with the agent's own git) and

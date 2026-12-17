@@ -4,7 +4,7 @@ import (
 	"strings"
 )
 
-// Push configures phone notifications (docs/dev/push.md).
+// Push configures phone notifications (dev/reference/push.md).
 type Push struct {
 	// Mode is how notifications reach APNs: "relay" (sheepdog's shared
 	// relay, or your own: [push.relay]), "apns" (directly, with your own

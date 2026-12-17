@@ -4,7 +4,7 @@ name: Release
 # notarize the darwin binary and Sheepdog.app -> publish the Homebrew
 # formula and cask.
 # Dispatch: re-sign and re-publish an existing release without rebuilding it
-# (docs/dev/signing.md has the commands).
+# (dev/guides/signing.md has the commands).
 on:
   push:
     tags:
@@ -45,11 +45,30 @@ jobs:
       - name: Build release binaries
         run: scripts/release-build.sh "${GITHUB_REF_NAME}" release
 
+      # What's new for users first (the changes/*.md files this tag ships,
+      # scripts/changelog/changes.py), then every commit (scripts/changelog.sh).
+      # The Cloud Run image has no python3; there the notes are the commit list
+      # alone, with a warning.
       - name: Generate release notes
         run: |
           set -euo pipefail
           PREV_TAG="$(git describe --tags --match 'v*' --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
-          ./scripts/changelog.sh "${PREV_TAG:+${PREV_TAG}..}${GITHUB_REF_NAME}" "${GITHUB_REF_NAME}" > release/notes.md
+          : > "$RUNNER_TEMP/whats-new.md"
+          if command -v python3 > /dev/null; then
+            # A broken changes/ file must not stop a release: warn and ship the commit list.
+            if ! python3 -I scripts/changelog/changes.py release-notes "${GITHUB_REF_NAME}" > "$RUNNER_TEMP/whats-new.md"; then
+              echo "::warning title=Release notes::scripts/changelog/changes.py failed, so the notes have no What's new part"
+              : > "$RUNNER_TEMP/whats-new.md"
+            fi
+          else
+            echo "::warning title=Release notes::no python3 on this runner, so the notes have no What's new part (scripts/changelog/changes.py)"
+          fi
+          heading="${GITHUB_REF_NAME}"
+          if [ -s "$RUNNER_TEMP/whats-new.md" ]; then heading="All commits in ${GITHUB_REF_NAME}"; fi
+          {
+            cat "$RUNNER_TEMP/whats-new.md"
+            ./scripts/changelog.sh "${PREV_TAG:+${PREV_TAG}..}${GITHUB_REF_NAME}" "$heading"
+          } > release/notes.md
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
@@ -60,7 +79,7 @@ jobs:
             release/checksums.txt
 
       - name: Note the unsigned darwin asset
-        run: echo "::notice title=darwin binary unsigned::sheepdog_${GITHUB_REF_NAME}_darwin_arm64.tar.gz stays unsigned until the sign-macos job runs, after the release environment is approved (docs/dev/signing.md)."
+        run: echo "::notice title=darwin binary unsigned::sheepdog_${GITHUB_REF_NAME}_darwin_arm64.tar.gz stays unsigned until the sign-macos job runs, after the release environment is approved (dev/guides/signing.md)."
 
   # Signs and notarizes the darwin binary with scripts/release-sign.sh (the
   # same script as `make release-sign`), replacing the tarball and
@@ -104,7 +123,7 @@ jobs:
           [ -n "$OP_SERVICE_ACCOUNT_TOKEN" ] || missing="$missing OP_SERVICE_ACCOUNT_TOKEN"
           if [ -n "$missing" ]; then
             echo "ok=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=darwin binary not signed::the release environment lacks${missing}: skipping signing and the Homebrew formula (docs/dev/signing.md)"
+            echo "::notice title=darwin binary not signed::the release environment lacks${missing}: skipping signing and the Homebrew formula (dev/guides/signing.md)"
             exit 0
           fi
           gh release view "$TAG" -R "$RELEASE_REPO" --json tagName -q .tagName > /dev/null \
@@ -222,7 +241,7 @@ jobs:
           echo "::notice title=darwin binary signed::$asset is signed and notarized"
 
       # Sheepdog.app, after the daemon: the same keychain and API key
-      # (docs/dev/signing.md, "Sheepdog.app"). The Xcode and XcodeGen are
+      # (dev/guides/signing.md, "Sheepdog.app"). The Xcode and XcodeGen are
       # the ones ios.yml pins, so the app is archived with the toolchain its
       # tests ran on.
       - name: Select Xcode 27.1
@@ -341,7 +360,7 @@ jobs:
             echo "ok=true" >> "$GITHUB_OUTPUT"
           else
             echo "ok=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Homebrew formula not published::the release environment lacks OP_SERVICE_ACCOUNT_TOKEN: skipping the tap update (docs/dev/signing.md)"
+            echo "::notice title=Homebrew formula not published::the release environment lacks OP_SERVICE_ACCOUNT_TOKEN: skipping the tap update (dev/guides/signing.md)"
           fi
 
       - if: steps.creds.outputs.ok == 'true'

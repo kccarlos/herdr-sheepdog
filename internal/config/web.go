@@ -8,7 +8,7 @@ import (
 // loopback only by default; a non-loopback Bind (a LAN or Tailscale
 // address, or 0.0.0.0 for every interface) is how a phone reaches the
 // daemon. Off this computer it serves TLS only, and only to paired
-// devices (docs/dev/design/security.md).
+// devices (dev/design/0008-security.md).
 type Web struct {
 	// Bind is the listen address (default 127.0.0.1).
 	Bind string `toml:"bind"`

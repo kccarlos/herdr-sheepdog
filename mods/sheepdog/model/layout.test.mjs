@@ -1,6 +1,6 @@
 // Which of the panel and the compact rail a block draws, when the panel offers
-// to be docked, and the vertical budget it shares (docs/dev/design/
-// desktop-client.md, section 6.1): `make test-panel`.
+// to be docked, and the vertical budget it shares (dev/design/
+// 0012-desktop-client.md, section 6.1): `make test-panel`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -161,7 +161,7 @@ test("routine approvals stay inline on desktop panels without double-halving que
 });
 
 // The palette's "Sheepdog" opens a window; with a docked panel on screen that
-// window gives way to it (docs/dev/design/herdr-app.md, section 2, rule 4).
+// window gives way to it (dev/design/0018-herdr-app.md, section 2, rule 4).
 test("dockedIn: only a shown sheepdog block counts", () => {
   const block = { id: "sheepdog", type: "block", content: { mod: "sheepdog" } };
   const row = (...children) => ({ id: "root", type: "row", children });

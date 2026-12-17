@@ -3,7 +3,7 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 
-/// Task graph PR 1 (docs/dev/design/task-graph.md sections 3 and 4): columns, order, boxes with no
+/// Task graph PR 1 (dev/design/0017-task-graph.md sections 3 and 4): columns, order, boxes with no
 /// line, line routes, the opening view and the anchor. Metrics: 132 x 78 boxes, 44 and 14 gaps.
 final class FactoryGraphLayoutTests: XCTestCase {
     typealias Fix = GraphFixtures

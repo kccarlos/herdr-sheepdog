@@ -5,7 +5,7 @@ import XCTest
 /// Runs the task page's shared cases (`ios/Tests/Fixtures/factory-task.json`)
 /// through `FactoryTaskDetail`. The herdr-app panel's `model/task.js` runs the
 /// same file under `node --test`, so the phone and the panel word a task the
-/// same way (docs/dev/design/herdr-app.md, section 7, PR 11).
+/// same way (dev/design/0018-herdr-app.md, section 7, PR 11).
 final class FactoryTaskFixtureTests: XCTestCase {
     private final class BundleToken {}
 

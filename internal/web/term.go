@@ -16,7 +16,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/termproto"
 )
 
-// GET /term: the terminal socket (docs/dev/term-contract.md). One
+// GET /term: the terminal socket (dev/reference/term-contract.md). One
 // connection per app carries up to termproto.MaxChannels windows
 // ("channels"), each a herdr terminal session bridge on one tracked
 // agent's pane. Text frames are JSON control messages; binary frames are

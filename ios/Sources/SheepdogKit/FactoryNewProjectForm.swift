@@ -1,7 +1,7 @@
 import Foundation
 
 /// What the New project sheet shows: a folder, one sentence, and only what stops Start
-/// (`docs/dev/design/factory-ui.md` §4).
+/// (`dev/design/0016-factory-ui.md` §4).
 public struct FactoryNewProjectForm: Equatable, Sendable {
     public struct FolderOption: Identifiable, Equatable, Sendable {
         public let path: String

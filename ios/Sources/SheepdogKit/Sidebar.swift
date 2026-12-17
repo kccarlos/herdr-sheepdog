@@ -1,6 +1,6 @@
 import Foundation
 
-/// The iPad sidebar's agent list (docs/dev/design/app-redesign.md section
+/// The iPad sidebar's agent list (dev/design/0007-app-redesign.md section
 /// 6): computer → space → agent. Every computer has its row, also when
 /// only one is paired (UI reach pass A).
 ///

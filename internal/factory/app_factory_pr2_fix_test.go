@@ -67,10 +67,11 @@ func TestPaneCacheSkipsEndedRunsAndResolvesLiveCoordinatorDeterministically(t *t
 	}
 }
 
-// Pins review-pr2-neon finding 2 and PR 2b (docs/dev/design/app-factory.md §10):
+// Pins review-pr2-neon finding 2 and PR 2b (dev/design/0015-app-factory.md §10):
 // wake requeue must not loop on normal replies, must bound repeated Esc retries
 // to two sends plus a logged unconfirmed outcome, and must not double-deliver
 // when a completed wake is followed by an owner follow-up.
+// slow: four scenarios, each a full coordinator wake cycle through the fake herdr server with several passes.
 func TestCoordinatorWakeRequeueDoesNotLoopOrDoubleDeliver(t *testing.T) {
 	t.Run("agy_blockquote_does_not_loop", func(t *testing.T) {
 		h, coord1 := startDeliveredWake(t, "Agy blockquote no loop")
@@ -144,10 +145,11 @@ func TestCoordinatorWakeRequeueDoesNotLoopOrDoubleDeliver(t *testing.T) {
 	})
 }
 
-// Pins review-pr2-neon finding 3 and PR 2b (docs/dev/design/app-factory.md §10):
+// Pins review-pr2-neon finding 3 and PR 2b (dev/design/0015-app-factory.md §10):
 // wake recovery must not silently drop in-flight wakes on Agy Esc, when an owner
 // reply scrolls the wake out of the 200-line evidence read (Claude or Codex),
 // or when the screen is temporarily unreadable on the idle tick.
+// slow: several full coordinator wake cycles through the fake herdr server, each with many scheduler passes.
 func TestCoordinatorWakeSurvivesAgyEscScrolledEvidenceAndUnreadableScreen(t *testing.T) {
 	ctx := context.Background()
 

@@ -2,8 +2,7 @@
 
 **Every sheepdog command, grouped by what you want to do.**
 
-`sheepdog --help` lists these; `--help` after a command (`sheepdog doctor --help`) gives its flags. Developer commands live under `sheepdog dev` and are covered in
-[dev/development.md](dev/development.md).
+`sheepdog --help` lists these; `--help` after a command (`sheepdog doctor --help`) gives its flags. Commands for people working on Sheepdog itself are under `sheepdog dev --help`.
 
 ## Set up
 
@@ -37,7 +36,7 @@ Run and inspect the unattended factory over `herdr-core` ([factory.md](factory.m
 | Command | What it does |
 |---|---|
 | `sheepdog factory doctor` | Check unattended factory prerequisites for `[folder]` (default `.`) with one-line fixes: `herdr-core`, a timed project-volume probe, logged-in agent CLIs plus a canary start, `codexbar`, leftover sweep checks (terminals, worktrees, branches, local base, scoped Codex home), and all start checks ([factory.md](factory.md#what-you-need)). Exit 1 on any FAIL. `--no-canary` spends no tokens; `--json` prints the checks as `sheepdog doctor --json` does (sign-ins are marked for the `person`); `--folder PATH`, `--config PATH`, `--hc-socket PATH`. |
-| `sheepdog factory start` | Start the factory coordinator for `<folder>` with `--goal "<sentence>"` (needs the running daemon and `herdr-core`). Runs the start checks first and refuses on any FAIL, printing each failing line with its fix. Before a project's first plan, the coordinator [waits for you to say start](factory.md#the-coordinator-asks-before-it-starts); end the goal with `Start now.` to skip that. `--max-running N` (1–20, default 5) and `--set NAME=VALUE` (repeatable; `models.<role>=cli/model/effort, …` or `max_running=N`) apply at a project's first start ([safety.md](safety.md#factory)). `--config PATH`. |
+| `sheepdog factory start` | Start the factory coordinator for `<folder>` with `--goal "<sentence>"` (needs the running daemon and `herdr-core`). Runs the start checks first and refuses on any FAIL, printing each failing line with its fix. Before a project's first plan, the coordinator [waits for you to say start](factory.md#the-coordinator-asks-before-it-starts); end the goal with `Start now.` to skip that. `--max-running N` (1–20, default 5) and `--set NAME=VALUE` (repeatable; `models.<role>=cli/model/effort, …` or `max_running=N`) apply at a project's first start ([factory.md](factory.md#how-the-factory-stays-safe)). `--config PATH`. |
 | `sheepdog factory status` | Print a factory project's tasks (id, title, stage, last logged rule, age, and why line matching `/factory`) plus any active project alerts or outages, even with zero tasks. Queries the running daemon (including in-memory alerts), or falls back to stored `state.json` and `log.jsonl` when stopped. `[folder]` (repo root or any subfolder) is optional when only one project is started or stored; `--config PATH`. |
 | `sheepdog factory log` | Print a factory project's step log (`log.jsonl`) and its first-look pass rate once any task has a reviewed round. `[folder]` is optional when only one project is started or stored; `-n N` shows the last N lines; `--config PATH`. |
 | `sheepdog factory settings` | Print a project's settings from the running daemon, one per line: name, value, default, allowed values, and what it changes. `[project]` is a project id or folder; without it, the project of the folder you are in. |
@@ -45,37 +44,18 @@ Run and inspect the unattended factory over `herdr-core` ([factory.md](factory.m
 | `sheepdog factory --skill` | Print a short page for an agent (what the factory is; set one up, start it, look after it; ask the owner, never answer for them), then the factory's own help text. Nothing is installed. Any agent in herdr can run it to start a factory for its user. |
 | `sheepdog factory stop` | Stop a started factory project (`[folder]`, optional when only one is running) and its runs. `--config PATH`. |
 
-### Factory agent commands
-
-These subcommands are called only by factory coordinator, worker, and reviewer runs inside `herdr-core`. Each run authenticates with its per-run `SHEEPDOG_RUN_TOKEN`; running them from your own terminal is refused.
-
-| Command | Role | What it does |
-|---|---|---|
-| `sheepdog factory plan apply` | Coordinator | Apply the initial JSON plan from `<file>` (Conventional Commit titles, scope fields, verifiable outcomes, line estimates, and optional `kind`, `gate`, `after`, `priority`, and model `request` overrides). Refused if a plan already exists or any check fails. |
-| `sheepdog factory plan amend` | Coordinator | Add tasks or update existing open tasks (`title`, `brief`, `outcomes`, `estimate_lines`, `after`, `priority`, or `request`) from `<file>` with a reason. Changing a started task's brief or outcomes resets counted review rounds and notifies a live worker. |
-| `sheepdog factory recap decide` | Coordinator | Resolve an open recap for `<task>` with `<choice>` and `--why "<why>"`: `split` (with `--child '<json>'`), `drop`, `new` (only after `plan amend` changed brief or outcomes), or `continue` (offered by size, CI, and time recaps, up to three times per task by default; on a size recap, sets the cap to current changed lines plus 400). |
-| `sheepdog factory task` | Coordinator | Run `park`, `unpark`, `drop`, `close`, or `send-back` on `<task>` with `--why "<why>"`. `close` requires a prior nothing-to-change report with no new commits. |
-| `sheepdog factory task retry` | Coordinator | Retry `<task>` with `--why "<why>"` when it is stuck on exhausted runs or failures, a closed or wrong-base PR (starts a fresh attempt and PR), or a diverged or unreadable branch after a wake. |
-| `sheepdog factory task say` | Coordinator | Send `--why "<message>"` to `<task>`'s worker (delivered now if idle, or held until next idle). |
-| `sheepdog factory report ready` | Worker | Run proof commands (`--proof`), check artifacts (`--artifact`), save combined proof logs under the worktree's `.git` dir, and report `HEAD` ready with `--touched` and `--skipped`. Requires a clean worktree and new commit. Also supports `--reject "<why>"` and `--nothing-to-change --why "<why>"`. |
-| `sheepdog factory report review` | Reviewer | Submit a `pass` or `changes` verdict with `--code`, `--head`, `--self-check-misses`, `--deletable`, and optional `--class`, `--not-run`, and `--findings <path>` (outside the worktree). A dirty worktree voids the round and stops the reviewer. |
-| `sheepdog factory report retro` | Retro | Submit a `ship`, `fix`, or `redesign` verdict with `--code`, `--head`, `--cause`, `--worker-change`, `--worker-change-kind` (`check`\|`brief`), `--coordinator-change`, `--coordinator-change-kind` (`check`\|`brief`), and optional `--findings <path>`. |
-| `sheepdog factory report plan-review` | Plan reviewer | Submit a `pass` or `changes` verdict with `--code` and optional `--findings <path>`. |
-| `sheepdog factory plan reject <task> --why "<why>"` | Coordinator | Reject an open plan-review finding on a task, with the reason. |
-| `sheepdog factory report ask` | Worker / Reviewer | Send a `decision` question (2–9 options and a `--recommend` pick) to the coordinator and wake it. |
-| `sheepdog factory ask` | Coordinator | Open a structured ask (`--kind`; for a setting, use `sheepdog factory settings propose`), or open an engine-filled override card (`--kind override --task <task> [...]`). Gated kinds go to the owner. |
-| `sheepdog factory answer` | Coordinator | Answer an open `decision` ask (`<ask> "<option>" [--why "<why>"]`) and deliver it to the asking worker (or hold it for a replacement) or live reviewer (cancelling the ask if the reviewer already ended). Gated asks require an owner proof. |
+The factory's own coordinator, worker and reviewer runs use more `sheepdog factory` subcommands, such as `plan apply` and `report ready`. They work only inside a factory run and are refused from your own terminal; `sheepdog factory --help` lists them.
 
 ## Manage
 
 | Command | What it does |
 |---|---|
-| `sheepdog update` | Check for a new release now; if there is one, install it the way you installed sheepdog (installer, Homebrew, herdr plugin; on a Mac also Sheepdog.app when Homebrew installed it) and restart the running daemon. Asks nothing. A source checkout gets the steps instead. The daemon also checks once a day and shows the result in `sheepdog status` ([quick-start.md](quick-start.md#update)). |
+| `sheepdog update` | Check for a new release now; if there is one, install it the way you installed sheepdog (installer, Homebrew, herdr plugin; on a Mac also Sheepdog.app when Homebrew installed it) and restart the running daemon. Asks nothing. A source checkout gets the steps instead. The daemon also checks once a day and shows the result in `sheepdog status` ([install.md](install.md#update)). |
 | `sheepdog uninstall` | Stop, remove the login service, the `~/.local/bin/sheepdog` link, and unchanged `herdr-app` panel/layout/shortcut files (restoring your previous layout if `sheepdog` was active), ask before deleting config and data, then print the herdr-tui command that finishes the job. `--dry-run` previews every step without changing anything; `--yes` deletes without asking; `--keep-data` keeps config and data. |
 | `sheepdog service install` | Start at login (launchd on macOS, `systemd --user` on Linux). Also `uninstall`, `start`, `status`, `logs`; `install --dry-run` prints the unit. |
 | `sheepdog data clear` | Delete the event log and transcripts (`--events`, the default) or everything under the data directory (`--all`). Asks first; `--yes` skips. Stop the daemon first. |
 | `sheepdog redact-logs` | Mask API keys, tokens and private keys in existing `brain/*.jsonl` and `*.requests.jsonl` logs atomically, keeping each JSON line valid. `--config PATH`, `--env-file PATH`. Stop the daemon first. |
-| `sheepdog config show` | Print the effective config (the file, the env file and `SHEEPDOG_*` variables, as the daemon loads them), secrets redacted; `--env-file PATH`. `sheepdog config init` writes a commented `config.toml`. Keys: [CONFIG.md](../CONFIG.md). |
+| `sheepdog config show` | Print the effective config (the file, the env file and `SHEEPDOG_*` variables, as the daemon loads them), secrets redacted; `--env-file PATH`. `sheepdog config init` writes a commented `config.toml`. Keys: [config.md](config.md). |
 | `sheepdog version` | Version, commit and build date. |
 
 ## [herdr-tui](https://github.com/herdrdev/herdr) plugin actions

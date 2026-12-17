@@ -238,7 +238,7 @@ test("phone access off: no code is asked; Turn on phone access posts once, then 
   assert.deepEqual(host.pairForm.matrix, { rows: [] });
 });
 
-// Row 9 of docs/dev/design/herdr-app.md: a change the daemon refuses keeps what
+// Row 9 of dev/design/0018-herdr-app.md: a change the daemon refuses keeps what
 // was there and says why, in plain words. Catches a change shown before the daemon
 // took it, a reason that is dropped, and a file path shown to the person.
 test("a refused change shows the reason and the old value", async () => {

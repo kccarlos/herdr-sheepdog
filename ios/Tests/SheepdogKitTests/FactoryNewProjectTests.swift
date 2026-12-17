@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 
-/// The New project sheet (`docs/dev/design/factory-ui.md` §4) and its two routes.
+/// The New project sheet (`dev/design/0016-factory-ui.md` §4) and its two routes.
 final class FactoryNewProjectTests: XCTestCase {
     private func head(id: String, name: String, state: FactoryProjectState, folder: String) throws -> FactoryProjectHead {
         let obj: [String: Any] = ["id": id, "name": name, "goal": "Goal", "state": state.rawValue, "counts": [String: Int](), "folder": folder]

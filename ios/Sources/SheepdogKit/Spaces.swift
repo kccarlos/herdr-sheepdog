@@ -1,6 +1,6 @@
 import Foundation
 
-// Space management from the app (the daemon's docs/dev/ws-contract.md
+// Space management from the app (the daemon's dev/reference/ws-contract.md
 // "Spaces"): rename and close a space, its worktrees, and its saved
 // wrap-up commands.
 

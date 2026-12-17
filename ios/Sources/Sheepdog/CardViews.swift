@@ -1,7 +1,7 @@
 import SheepdogKit
 import SwiftUI
 
-// Cards (docs/ws-contract.md "Cards"): what the orchestrator's `show` tool
+// Cards (dev/ws-contract.md "Cards"): what the orchestrator's `show` tool
 // put on the screen. A new one opens once by itself as a sheet; the
 // conversation keeps it as a row that opens it again. Display only: an
 // approval card never answers, the pinned approval card does.

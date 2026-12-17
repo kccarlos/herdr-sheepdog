@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// Device kinds (docs/dev/design/security.md "Device identity").
+// Device kinds (dev/design/0008-security.md "Device identity").
 const (
 	DeviceIOS     = "ios"
 	DeviceIPadOS  = "ipados"

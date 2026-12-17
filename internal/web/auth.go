@@ -18,7 +18,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/wsproto"
 )
 
-// Device authentication (docs/dev/design/security.md "Device
+// Device authentication (dev/design/0008-security.md "Device
 // authentication"): a device signs a one-time challenge with its key and
 // gets a session ticket, kept in memory only. Every request then carries
 // the ticket: the app as `Authorization: Bearer sds_<ticket>`, a browser
@@ -212,7 +212,7 @@ type SessionRequest struct {
 
 // SessionResponse is the answer: the ticket, its lifetime, the device,
 // when the served certificate expires and, during a certificate rotation,
-// the next pin (docs/dev/design/security.md "Certificate rotation"). The
+// the next pin (dev/design/0008-security.md "Certificate rotation"). The
 // app keeps both pins and tells a missed rotation from an interception by
 // CertExpires.
 type SessionResponse struct {
@@ -464,7 +464,7 @@ func (s *Server) revokeDevices(ids []string, by string) ([]string, error) {
 var errNoComputerID = errors.New("this daemon has no id (its data directory is not writable)")
 
 // HelloResponse is the body of GET /api/hello: public, so a client (a
-// phone app, docs/dev/ws-contract.md "Auth") can check it found a sheepdog
+// phone app, dev/reference/ws-contract.md "Auth") can check it found a sheepdog
 // daemon and the audio format /ws expects before it connects.
 type HelloResponse struct {
 	Name    string `json:"name"`
@@ -484,7 +484,7 @@ type HelloResponse struct {
 	// bot-ready. REST clients need them before a voice session is opened.
 	Features []string `json:"features"`
 	// Protocol is the /ws protocol this daemon speaks and MinProtocol
-	// the oldest client protocol it serves (docs/dev/ws-contract.md
+	// the oldest client protocol it serves (dev/reference/ws-contract.md
 	// "Protocol version and handshake"). Version is the binary's
 	// version; the two ship and move separately.
 	Protocol    int `json:"protocol"`
@@ -493,7 +493,7 @@ type HelloResponse struct {
 	// (computer.name, else the system's): the app keys everything by
 	// the id. Omitted when the daemon has no id (a test server).
 	Computer *identity.Computer `json:"computer,omitempty"`
-	// Security is the TLS key the daemon serves (docs/dev/design/security.md
+	// Security is the TLS key the daemon serves (dev/design/0008-security.md
 	// "GET /api/hello"). The pin is a public key hash, safe to publish;
 	// the app never trusts this field, it trusts the pairing code's pin.
 	Security HelloSecurity `json:"security"`
@@ -518,7 +518,7 @@ type HelloSecurity struct {
 	TailscaleHTTPS string `json:"tailscale_https,omitempty"`
 }
 
-// HelloAudio is the /ws audio contract (docs/dev/ws-contract.md): what a
+// HelloAudio is the /ws audio contract (dev/reference/ws-contract.md): what a
 // client must send and should expect back.
 type HelloAudio struct {
 	InHz   int    `json:"in_hz"`

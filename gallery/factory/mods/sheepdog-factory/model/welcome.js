@@ -1,5 +1,5 @@
 // Welcome, for someone who installed sheepdog today, and Set up with an agent
-// (docs/dev/design/herdr-app.md, section 3). The agents come from the daemon's
+// (dev/design/0018-herdr-app.md, section 3). The agents come from the daemon's
 // GET /api/factory/agents, the only ones the factory can launch; herdr-app's
 // knownAgents() only says how to run one. No herdr imports.
 

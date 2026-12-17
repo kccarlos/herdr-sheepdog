@@ -68,5 +68,8 @@
  "fac_ask_b": "Like T15: “Keep archived notes in search results by default?” Releases, overrides, gates and settings wait for a tap on a paired device or your live voice. A factory push carries no lock-screen Approve button.",
  "fac_safe_t": "Factory agents run without approval prompts.",
  "fac_safe_b": "Unlike the agents you talk to, factory coordinators and workers run with approvals bypassed, each inside an isolated git worktree. The boundary is read-only reviewers, GitHub CI and branch protection, and gated asks only you can answer.",
- "fac_safety": "How the factory stays safe"
+ "fac_safety": "How the factory stays safe",
+ "phone_ss": "**Show screen** puts your Mac’s own screen on the phone, for a macOS dialog or a browser sign-in: tap, type, or use it as a trackpad.",
+ "ipad_ss": "**Show screen** works on iPad too, with a mouse or trackpad, the Mac’s sound, and copy and paste between the iPad and the Mac.",
+ "fac_mod": "On a Mac the board is also a herdr.dev mod of its own, Software factory, in a tab as wide as the window: add it from the herdr.dev gallery."
 }

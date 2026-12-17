@@ -87,8 +87,8 @@ public enum PanelOpenProblem: Equatable, Sendable {
     /// Where the guide explains the fix.
     public var guide: URL {
         switch self {
-        case .herdrAppMissing: return URL(string: "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/desktop.md#requirements")!
-        case .panelMissing, .failed: return URL(string: "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/desktop.md#3-install-the-panel")!
+        case .herdrAppMissing: return URL(string: "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/mac.md#requirements")!
+        case .panelMissing, .failed: return URL(string: "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/install.md#the-herdr-app-panel")!
         }
     }
 }
@@ -119,7 +119,7 @@ public struct PanelProblemAlert: PanelProblemReporting {
 }
 
 /// "Open panel": the herdr-app panel mod, `herdr-app do mod.open --name
-/// sheepdog` (docs/dev/design/desktop-client.md section 2).
+/// sheepdog` (dev/design/0012-desktop-client.md section 2).
 public protocol PanelOpening {
     func openPanel() throws
 }

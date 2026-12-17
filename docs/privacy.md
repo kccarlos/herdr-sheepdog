@@ -92,7 +92,7 @@ latest release of sheepdog, to tell you when a new version exists. The
 request carries nothing about you, your agents or your setup beyond what any
 web request carries (your IP address, and a generic user agent). The answer
 is cached in `~/.local/share/sheepdog/update-check.json`. Turn it off with
-`update.check = false` ([CONFIG.md](../CONFIG.md)); `sheepdog update` makes
+`update.check = false` ([config.md](config.md)); `sheepdog update` makes
 the same request when you run it, then downloads the release from github.com
 (or runs Homebrew or herdr, which download it).
 
@@ -132,7 +132,7 @@ Everything is in two directories you own; `data_dir` moves the second.
 | `<repo>/.git/config` (`sheepdog.projectId`) | The project id written to local git config by `sheepdog factory start` so moving or renaming the checkout keeps the same project. | Until you unset `sheepdog.projectId` in the repo. |
 | `<git-dir>/sheepdog-proofs/<head>-<n>.log` | Combined proof-command output logs written inside the worktree's git directory when a factory worker runs `sheepdog factory report ready` (mode 0600). | Until the worktree's git directory is pruned or deleted. |
 
-(Source of truth: [CONFIG.md](../CONFIG.md), "What sheepdog stores".)
+(Source of truth: [config.md](config.md), "What sheepdog stores".)
 
 ## Phone notifications
 
@@ -160,7 +160,7 @@ the timing and the encrypted payload.
 You can avoid the shared relay: run your own copy of it on your own
 Cloudflare account, or build the app under your own Apple team and set
 `push.mode = "apns"` so the daemon talks to Apple directly
-([iphone-app.md](iphone-app.md), "Notifications"). `push.mode = "off"`
+([Notifications](phone.md#notifications)). `push.mode = "off"`
 sends nothing.
 
 ## Delete your data
@@ -197,7 +197,7 @@ analytics or tracking code is in it, and it loads no web content.
 computer's address and the fingerprint of its self-signed TLS certificate. The
 app then connects over TLS and accepts only a certificate with that
 fingerprint, and it signs in with a key held in the phone's Secure Enclave
-([security.md](dev/design/security.md)). It refuses plain HTTP to any
+([SECURITY.md](../SECURITY.md)). It refuses plain HTTP to any
 address except the phone itself (used in development). Because iOS cannot
 check a pinned self-signed certificate on a home or Tailscale IP address, the
 app turns off iOS's own certificate check (`NSAllowsArbitraryLoads`) and
@@ -229,7 +229,7 @@ an agent's or space's working directory and git diffs; secret filenames
 hidden in code (`403 hidden for safety`), and the event log records only the
 path, size and line count read (`files.read`), never file contents.
 
-**Show screen (Mac).** With **Show screen** (coming in the next app version), the
+**Show screen (Mac).** With **Show screen**, the
 app shows your Mac's screen through the Mac's built-in Screen Sharing and sends
 your touches and keys back. The screen and your input go only between your phone
 and your Mac, over your Wi-Fi or Tailscale. Screen content never goes to an AI
@@ -257,7 +257,7 @@ in. Forget password, or removing the computer, deletes them.
 
 **Files.** Set `web.files = false` to disable the Files browser; Changes remains available.
 A paired phone can read the files in an agent's or a space's
-folder through your daemon ([iphone-app.md](iphone-app.md)). Those reads go
+folder through your daemon ([Files](app-screens.md#files)). Those reads go
 only between your phone and your computer, never to an AI service or the push
 relay. Each read is logged in the daemon's event log (`files.read`) by path
 and size (or the reason it was refused) and never logs the file's content;

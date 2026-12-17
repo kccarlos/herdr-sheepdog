@@ -22,12 +22,12 @@ tier() {
 }
 
 tier none "docs only" docs/iphone-app.md README.md
-tier none "app docs only" ios/README.md ios/docs/dev/status.md
+tier none "app docs only" ios/README.md dev/archive/ios-status-2026-11-23.md
 tier none "Go outside the API" internal/brain/brain.go
 tier none "no paths"
 tier smoke "the daemon's web API" internal/web/server.go
 tier smoke "a wire golden" testdata/protocol/ws/hello.json
-tier smoke "go.mod" go.mod docs/dev/development.md
+tier smoke "go.mod" go.mod dev/guides/development.md
 tier full "app source" ios/Sources/Sheepdog/App.swift
 tier full "the shard list" ios/scripts/ci-shards.txt
 tier full "ios.yml" .github/workflows/ios.yml
@@ -64,6 +64,13 @@ plan "tier=smoke draft=true" "draft app PR" pull_request DRAFT=true LABELS=bug
 plan "tier=full draft=false" "draft app PR labelled ios-full" pull_request DRAFT=true LABELS=bug,ios-full
 mkdir -p "$repo/internal/web" && echo w > "$repo/internal/web/x.go" && gitc add -A && gitc commit -qm API
 plan "tier=smoke draft=false" "draft API-only PR" pull_request DRAFT=true
+# A huge diff (the docs overhaul moved ~7000 files) whose first path already
+# decides the tier: tier must read it all, or git diff dies of SIGPIPE and
+# pipefail fails the plan with 141.
+blob="$(echo x | gitc hash-object -w --stdin)"
+seq 1 20000 | sed "s|.*|100644 $blob\t&|;s|\t\([0-9]*\)$|\tios/gen/dir-with-a-long-name-to-fill-the-pipe/file-\1.swift|" | gitc update-index --add --index-info
+gitc commit -qm BIG
+plan "tier=full draft=false" "20000-file diff" pull_request DRAFT=false
 
 # A fixture UI test tree: three classes, one with two methods.
 tests="$work/uitests"

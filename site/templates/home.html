@@ -1,7 +1,7 @@
 <section class="theatre hero" aria-labelledby="hero-h">
 <div class="wrap hgrid">
 <div class="hcopy">
-<a class="pill" href="{{repo_url}}/releases/tag/{{tag}}"><span class="pdot" aria-hidden="true"></span><b>{{tag}}</b><span class="pl">{{hero_release}}</span><svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a>
+<a class="pill" href="{{root}}{{changelog_href}}"><span class="pdot" aria-hidden="true"></span><b>{{tag}}</b><span class="pl">{{hero_release}}</span><svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a>
 <h1 class="display" id="hero-h"><span class="l1">{{tagline}}</span> <span class="l2">{{tagline_2}}</span></h1>
 <p class="lead">{{hero_lead}}</p>
 <div class="ctas" data-herocta><a class="btn p" href="#install">{{cta_install}}</a><a class="btn g" href="{{root}}static/media/launch-1280.mp4" data-film><svg width="12" height="12" aria-hidden="true"><use href="#i-play"/></svg>{{cta_film}}</a></div>
@@ -125,7 +125,7 @@
 <h3 class="tt">{{kb_t}}</h3><p class="tb">{{kb_b}}</p>
 <div class="viz"><p class="keys" aria-hidden="true"><kbd data-hot="1">⌥ Option</kbd><span>+</span><kbd class="sp" data-hot="1">Space</kbd></p>
 <p class="bub you" data-in="2">“{{kb_q}}”</p><p class="bub sd" data-in="3">{{kb_a}}</p></div>
-<a class="more" href="{{root}}docs/desktop/">{{f_mac}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a>
+<a class="more" href="{{root}}{{d_mac}}">{{f_mac}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a>
 </article>
 <article class="tile w4 md">
 <h3 class="tt">{{m_t}}</h3><p class="tb">{{m_b}}</p>
@@ -136,6 +136,12 @@
 <div class="mdl w-opus"><p class="mh">Claude Opus</p><dl><div><dt>{{m_voice}}</dt><dd>Gemini Live</dd></div><div><dt>{{m_brain}}</dt><dd>Claude Opus 5.5</dd></div><div><dt>{{m_keys}}</dt><dd>{{m_opus_keys}}</dd></div></dl><p class="mn">{{m_opus_note}}</p></div>
 </div>
 <a class="more" href="{{root}}docs/models/">{{f_models}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a>
+</article>
+<article class="tile w12 ss">
+<h3 class="tt">{{ss_t}}</h3><p class="tb">{{ss_b}}</p>
+<ul class="ticks sm"><li>{{ss_1}}</li><li>{{ss_2}}</li><li>{{ss_3}}</li><li>{{ss_4}}</li></ul>
+<p class="sm mut">{{ss_needs}}</p>
+<a class="more" href="{{root}}{{d_show_screen}}">{{ss_link}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a>
 </article>
 <article class="tile w12 cmp">
 <h3 class="tt">{{cmp_title}}</h3>
@@ -160,13 +166,13 @@
 </div></div>
 <div class="panels">
 <div class="way" id="way-app"><div class="wmedia"><div class="win"><span class="tl" aria-hidden="true"><i></i><i></i><i></i></span><video width="800" height="500" muted playsinline loop preload="none" poster="{{root}}static/media/herdr-app-poster.webp" data-src="{{root}}static/media/herdr-app.mp4" aria-label="{{app_alt}}"></video></div></div>
-<div class="wcopy"><p class="chip">{{app_chip}}</p><h3 class="h3">{{app_title}}</h3><p class="xs up">{{first_run}}</p><p>{{app_first}}</p><p class="sm mut">{{app_note}}</p><a class="more" href="{{root}}docs/desktop/">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></div></div>
+<div class="wcopy"><p class="chip">{{app_chip}}</p><h3 class="h3">{{app_title}}</h3><p class="xs up">{{first_run}}</p><p>{{app_first}}</p><p class="sm mut">{{app_note}}</p><a class="more" href="{{root}}{{d_mac}}">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></div></div>
 <div class="way" id="way-web"><div class="wmedia"><div class="win web"><span class="tl" aria-hidden="true"><i></i><i></i><i></i><span class="url">127.0.0.1:7777/voice</span></span><video width="800" height="470" muted playsinline loop preload="none" poster="{{root}}static/media/status-poster.webp" data-src="{{root}}static/media/status.mp4" aria-label="{{web_alt}}"></video></div></div>
 <div class="wcopy"><p class="chip">{{web_chip}}</p><h3 class="h3">{{web_title}}</h3><p class="xs up">{{first_run}}</p><p>{{web_first}}</p><p class="sm mut">{{web_note}}</p><a class="more" href="{{root}}docs/remote-access/">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></div></div>
 <div class="way" id="way-phone"><div class="wmedia"><div class="phone mid"><video width="368" height="800" muted playsinline loop preload="none" poster="{{root}}static/media/phone-poster.webp" data-src="{{root}}static/media/phone.mp4" aria-label="{{phone_alt}}"></video></div></div>
-<div class="wcopy"><p class="chip">{{phone_chip}}</p><h3 class="h3">{{phone_title}}</h3><p class="xs up">{{first_run}}</p><p>{{phone_first}}</p><p class="sm mut">{{phone_note}}</p><p class="links2"><a class="more" href="https://testflight.apple.com/join/bjCaFYgK">{{testflight}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a><a class="more" href="{{root}}docs/iphone-app/">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></p></div></div>
+<div class="wcopy"><p class="chip">{{phone_chip}}</p><h3 class="h3">{{phone_title}}</h3><p class="xs up">{{first_run}}</p><p>{{phone_first}}</p><p>{{phone_ss}}</p><p class="sm mut">{{phone_note}}</p><p class="links2"><a class="more" href="https://testflight.apple.com/join/bjCaFYgK">{{testflight}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a><a class="more" href="{{root}}{{d_phone}}">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></p></div></div>
 <div class="way" id="way-ipad"><div class="wmedia"><div class="tablet"><img src="{{root}}static/media/ipad.webp" width="1100" height="764" loading="lazy" alt="{{ipad_alt}}"></div></div>
-<div class="wcopy"><p class="chip">{{ipad_chip}}</p><h3 class="h3">{{ipad_title}}</h3><p class="xs up">{{first_run}}</p><p>{{ipad_first}}</p><p class="sm mut">{{ipad_note}}</p><a class="more" href="{{root}}docs/iphone-app/">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></div></div>
+<div class="wcopy"><p class="chip">{{ipad_chip}}</p><h3 class="h3">{{ipad_title}}</h3><p class="xs up">{{first_run}}</p><p>{{ipad_first}}</p><p>{{ipad_ss}}</p><p class="sm mut">{{ipad_note}}</p><a class="more" href="{{root}}{{d_ipad}}">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></div></div>
 <div class="way" id="way-tui"><div class="wmedia"><div class="win term"><span class="tl" aria-hidden="true"><i></i><i></i><i></i></span><video width="800" height="760" muted playsinline loop preload="none" poster="{{root}}static/media/herdr-tui-poster.webp" data-src="{{root}}static/media/herdr-tui.mp4" aria-label="{{tui_alt}}"></video></div></div>
 <div class="wcopy"><p class="chip">{{tui_chip}}</p><h3 class="h3">{{tui_title}}</h3><p class="xs up">{{first_run}}</p><p>{{tui_first}}</p><p class="sm mut">{{tui_note}}</p><a class="more" href="{{root}}docs/quick-start/">{{guide}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></div></div>
 </div>
@@ -207,7 +213,7 @@
 </div>
 <div class="fnotes">
 <div class="fask"><span class="dot ask" aria-hidden="true"></span><div><h3 class="h3">{{fac_ask_t}}</h3><p class="mut">{{fac_ask_b}}</p></div></div>
-<div class="fsafe"><h3 class="h3">{{fac_safe_t}}</h3><p class="mut">{{fac_safe_b}}</p><p class="sm mut">{{fac_needs}}</p><p class="ctas l"><a class="btn g" href="{{root}}docs/factory/">{{fac_guide}}</a><a class="btn g" href="{{root}}docs/safety/">{{fac_safety}}</a></p></div>
+<div class="fsafe"><h3 class="h3">{{fac_safe_t}}</h3><p class="mut">{{fac_safe_b}}</p><p class="sm mut">{{fac_needs}}</p><p class="sm mut">{{fac_mod}} <a href="{{root}}{{d_mac}}">{{f_mac}}</a></p><p class="ctas l"><a class="btn g" href="{{root}}docs/factory/">{{fac_guide}}</a><a class="btn g" href="{{root}}docs/safety/">{{fac_safety}}</a></p></div>
 </div>
 </div>
 </section>
@@ -218,7 +224,7 @@
 <ul class="tgrid">
 <li class="tc rv"><h3 class="h3">{{t1_t}}</h3><p class="mut">{{t1_b}}</p><a class="more" href="{{root}}docs/safety/">{{t1_l}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></li>
 <li class="tc rv"><h3 class="h3">{{t2_t}}</h3><p class="mut">{{t2_b}}</p><a class="more" href="{{root}}docs/models/">{{t2_l}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></li>
-<li class="tc rv"><h3 class="h3">{{t3_t}}</h3><p class="mut">{{t3_b}}</p><a class="more" href="{{root}}docs/iphone-app/">{{t3_l}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></li>
+<li class="tc rv"><h3 class="h3">{{t3_t}}</h3><p class="mut">{{t3_b}}</p><a class="more" href="{{root}}{{d_phone}}">{{t3_l}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></li>
 <li class="tc rv"><h3 class="h3">{{t4_t}}</h3><p class="mut">{{t4_b}}</p><a class="more" href="{{root}}privacy/">{{t4_l}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></li>
 <li class="tc rv"><h3 class="h3">{{t5_t}}</h3><p class="mut">{{t5_b}}</p><a class="more" href="{{root}}docs/remote-access/">{{t5_l}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></li>
 <li class="tc rv"><h3 class="h3">{{t6_t}}</h3><p class="mut">{{t6_b}}</p><a class="more" href="{{repo_url}}">{{t6_l}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></li>
@@ -230,7 +236,7 @@
 <div class="evr"><p class="sm"><b>{{ev_r2}}</b> <span class="mut">{{ev_r2v}}</span></p><div class="ciw" style="--a:45%;--b:85%;--p:65%"><span class="ci"></span><span class="pt"></span></div></div>
 <p class="evax xs" aria-hidden="true"><span>−10</span><span>−5</span><span>0</span><span>+5</span><span>+10</span></p></div>
 <p class="xs mut">{{ev_axis}}</p></div>
-<figcaption class="evf"><p class="sm">{{ev_rule}}</p><p class="xs mut">{{ev_src}} <a href="{{tree_url}}docs/dev/eval/README.md">{{ev_link}}</a></p></figcaption>
+<figcaption class="evf"><p class="sm">{{ev_rule}}</p><p class="xs mut">{{ev_src}} <a href="{{repo_url}}/blob/main/dev/eval/README.md">{{ev_link}}</a></p></figcaption>
 </figure>
 </div>
 </section>
@@ -269,7 +275,7 @@
 <p class="xs mut">{{sample_note}}</p>
 </div>
 <div class="two">
-<div class="card"><h3 class="h3">{{req_title}}</h3><ul class="ticks sm"><li>{{req_1}}</li><li>{{req_2}}</li><li>{{req_3}}</li><li>{{req_4}}</li></ul></div>
+<div class="card"><h3 class="h3">{{req_title}}</h3><ul class="ticks sm"><li>{{req_1}}</li><li>{{req_2}}</li><li>{{req_3}}</li><li>{{req_4}}</li><li>{{req_5}}</li></ul></div>
 <div class="card"><h3 class="h3">{{only_you_title}}</h3><ul class="ticks sm"><li>{{only_you_1}}</li><li>{{only_you_2}}</li><li>{{only_you_3}}</li><li>{{only_you_4}}</li></ul></div>
 </div>
 <p class="sm mut plat">{{platforms}}</p>
@@ -281,12 +287,13 @@
 <header class="shead"><p class="eyebrow">{{faq_eyebrow}}</p><h2 class="h2" id="faq-h">{{faq_title}}</h2><p><a class="more" href="{{root}}docs/faq/">{{faq_all}} <svg width="12" height="12" aria-hidden="true"><use href="#i-arr"/></svg></a></p></header>
 <div class="qs">
 <details><summary>{{q1}}</summary><p>{{a1}} <a href="{{root}}docs/quick-start/">{{f_quick}}</a></p></details>
-<details><summary>{{q2}}</summary><p>{{a2}} <a href="{{root}}docs/desktop/">{{f_mac}}</a></p></details>
+<details><summary>{{q2}}</summary><p>{{a2}} <a href="{{root}}{{d_mac}}">{{f_mac}}</a></p></details>
 <details><summary>{{q3}}</summary><p>{{a3}} <a href="{{root}}docs/models/">{{f_models}}</a></p></details>
 <details><summary>{{q4}}</summary><p>{{a4}} <a href="{{root}}docs/safety/">{{f_safety}}</a></p></details>
 <details><summary>{{q5}}</summary><p>{{a5}} <a href="{{root}}privacy/">{{footer_privacy}}</a></p></details>
 <details><summary>{{q6}}</summary><p>{{a6}}</p></details>
 <details><summary>{{q7}}</summary><p>{{a7}}</p></details>
+<details><summary>{{q9}}</summary><p>{{a9}} <a href="{{root}}{{d_show_screen}}">{{ss_link}}</a></p></details>
 <details><summary>{{q8}}</summary><p>{{a8}} <a href="{{root}}docs/commands/">{{more}}</a></p></details>
 </div>
 </div>
@@ -297,7 +304,7 @@
 <header class="shead rv"><p class="eyebrow">{{os_eyebrow}}</p><h2 class="h2" id="os-h">{{os_title}} <span class="m">{{os_title_2}}</span></h2></header>
 <div class="ogrid">
 <a class="ocard" href="{{repo_url}}"><h3 class="h3">{{c_repo}}</h3><p class="sm mut">{{c_repo_b}}</p><span class="xs ourl">github.com/kccarlos/herdr-sheepdog</span></a>
-<a class="ocard" href="{{repo_url}}/releases"><h3 class="h3">{{c_rel}}</h3><p class="sm mut">{{c_rel_b}}</p><span class="xs ourl" data-latest>{{c_rel_fallback}}</span></a>
+<a class="ocard" href="{{root}}changelog/"><h3 class="h3">{{c_rel}}</h3><p class="sm mut">{{c_rel_b}}</p><span class="xs ourl">{{c_rel_latest}}</span></a>
 <a class="ocard" href="{{root}}docs/"><h3 class="h3">{{c_docs}}</h3><p class="sm mut">{{c_docs_b}}</p><span class="xs ourl">{{c_docs_u}}</span></a>
 <a class="ocard" href="{{repo_url}}/issues/new/choose"><h3 class="h3">{{c_issue}}</h3><p class="sm mut">{{c_issue_b}}</p><span class="xs ourl">{{c_issue_u}}</span></a>
 <a class="ocard" href="{{tree_url}}CONTRIBUTING.md"><h3 class="h3">{{c_contrib}}</h3><p class="sm mut">{{c_contrib_b}}</p><span class="xs ourl">CONTRIBUTING.md</span></a>
@@ -310,7 +317,7 @@
 <img class="mascot" src="{{root}}static/media/mascot-celebrating.webp" width="400" height="359" loading="lazy" alt="{{mascot_alt}}">
 <div>
 <h2 class="h2 big" id="end-h">{{end_title}} <span class="m">{{end_title_2}}</span></h2>
-<div class="ctas l"><a class="btn p" href="#install">{{cta_install}}</a><a class="btn g" href="{{repo_url}}" data-star><svg width="16" height="16" aria-hidden="true"><use href="#i-star"/></svg>{{star}}<span class="count" data-stars hidden></span></a></div>
+<div class="ctas l"><a class="btn p" href="#install">{{cta_install}}</a><a class="btn g" href="{{repo_url}}"><svg width="16" height="16" aria-hidden="true"><use href="#i-star"/></svg>{{star}}{{star_count}}</a></div>
 <p class="xs mut">{{end_note}}</p>
 <p class="sm why"><b>{{why_title}}</b> <span class="mut">{{why_body}}</span></p>
 </div>

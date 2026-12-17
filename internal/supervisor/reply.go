@@ -15,7 +15,7 @@ import (
 const replyPendingDetail = "Still working on it; the answer follows on its own."
 
 // awaitReply runs the utterance turn detached and waits up to
-// Config.ReplyWait for it (docs/dev/history/roles-status.md). A reply inside the
+// Config.ReplyWait for it (dev/archive/history/roles-status.md). A reply inside the
 // wait is the tool result, exactly as a synchronous call's would be.
 // Past it the call returns a silent pending result at once — the voice
 // said "on it" as it called the tool, and a second acknowledgement would
@@ -182,7 +182,7 @@ func (s *Supervisor) deliverLate(turnCtx context.Context, u *inflightUtterance, 
 			// ask for the floor, but it is not tagged needs_user — that
 			// exception is a decision on a block the push itself brings
 			// (announce.go's announceTags), so the voice still waits out
-			// its own sentence (docs/dev/roles.md "Pushes").
+			// its own sentence (dev/reference/roles.md "Pushes").
 			urgency = voice.UrgencyInterrupt
 		}
 	} else {

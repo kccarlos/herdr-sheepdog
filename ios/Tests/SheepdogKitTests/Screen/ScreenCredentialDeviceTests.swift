@@ -6,7 +6,7 @@ import XCTest
 /// device or simulator. Needs no human: it never reads the password back,
 /// because that shows Face ID. Without a passcode it checks that nothing is
 /// saved; with one it saves, sees the item without a prompt and forgets it.
-/// The Face ID read itself is a manual check (ios/docs/dev/status.md).
+/// The Face ID read itself is a manual check (dev/archive/ios-status-2026-11-23.md).
 final class ScreenCredentialDeviceTests: XCTestCase {
     private let service = "com.github.kccarlos.herdr-sheepdog-ios.tests.screen.\(UUID().uuidString)"
     private let mac = "computer-1"

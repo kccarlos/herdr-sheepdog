@@ -3,7 +3,7 @@ import SheepdogKit
 import UIKit
 import XCTest
 
-/// R2 of docs/dev/design/phone-terminal.md, measured on the simulator only:
+/// R2 of dev/design/0006-phone-terminal.md, measured on the simulator only:
 /// how long the renderer takes per herdr frame. The design's pass mark
 /// (under 4 ms of main-thread time per frame, on an iPhone 12-class device)
 /// needs a device; these tests print the simulator's numbers ("R2: …") and

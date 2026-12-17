@@ -1,6 +1,6 @@
 ## Why
 
-<!-- The failure or need this answers: a log, an eval case id, a scorecard metric (docs/dev/iteration-2.md "Rules for every change"). -->
+<!-- The failure or need this answers: a log, an eval case id, a scorecard metric (dev/reference/scorecard.md). -->
 
 ## What changed
 
@@ -12,4 +12,8 @@
 
 ## Docs
 
-<!-- Which docs were updated (docs/dev/status.md, CONFIG.md, roles.md, …), or "none needed". -->
+<!-- Which docs were updated (a docs/ page, a dev/reference page, a new dev/design record, docs/config.md, …), or "none needed". -->
+
+## User-facing change
+
+<!-- The changes/<name>.md file this PR adds (changes/README.md), or `no-changelog` and why nobody using Sheepdog would notice. -->

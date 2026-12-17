@@ -1,7 +1,7 @@
 // How the open questions float above the composer: the cards themselves
 // ("inline"), or one bar, "Codex asked · Answer", that opens them over the
 // timeline ("compact"). It ports QuestionPresentation.decide
-// (ios/Sources/SheepdogKit; docs/dev/design/conversation-timeline.md, "When a
+// (ios/Sources/SheepdogKit; dev/design/0010-conversation-timeline.md, "When a
 // question goes compact"). The phone measures each card with SwiftUI; the mod
 // runtime has no measuring call a render may use (a size is only reported to a
 // handler), so `estimateHeight` guesses a card's height from its words and the

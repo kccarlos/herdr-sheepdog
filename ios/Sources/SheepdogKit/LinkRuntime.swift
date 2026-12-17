@@ -3,7 +3,7 @@ import Foundation
 /// Runs one computer's `ComputerLink`: it executes the link's effects
 /// (probes with their 4 s timeout, timers with their tokens, the channel
 /// set, the address in use, the remembered race winners) and feeds every
-/// result back as a `LinkEvent` (docs/dev/design/ios-state-architecture.md
+/// result back as a `LinkEvent` (dev/design/0009-ios-state-architecture.md
 /// 3.2–3.4).
 ///
 /// All I/O is behind two small protocols, `LinkTransport` (the pinned
