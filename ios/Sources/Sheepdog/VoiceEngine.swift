@@ -73,6 +73,8 @@ final class VoiceEngine {
     /// Control Center ▸ Mic Mode, as iOS reports it.
     private(set) var microphoneMode: MicrophoneModeName = .standard
     private(set) var preferredMicrophoneMode: MicrophoneModeName = .standard
+    /// The microphone runs, so Mic Mode can be shown (`SessionCore.microphoneRunning`).
+    private(set) var microphoneRunning = false
     /// The provider the live `/ws` status names.
     private(set) var liveVoiceProvider: String? {
         didSet { providerSourcesChanged() }
@@ -92,6 +94,7 @@ final class VoiceEngine {
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let readMicrophoneModes: @MainActor () -> (active: MicrophoneModeName, preferred: MicrophoneModeName)
+    @ObservationIgnored private let openMicrophoneModes: @MainActor () -> Void
     /// The voice provider from every source the host knows, freshest first:
     /// the audio engine's jitter-buffer profile follows it.
     @ObservationIgnored var resolveProvider: () -> String? = { nil }
@@ -116,12 +119,14 @@ final class VoiceEngine {
 
     init(endpoint: DaemonEndpoint, talkMode: TalkMode, keepListeningWhenLocked: Bool, defaults: UserDefaults = .standard,
          microphoneModes: @escaping @MainActor () -> (active: MicrophoneModeName, preferred: MicrophoneModeName) = VoiceEngine.systemMicrophoneModes,
+         openMicrophoneModes: @escaping @MainActor () -> Void = { AVCaptureDevice.showSystemUserInterface(.microphoneModes) },
          claim: VoiceAudioClaim? = nil) {
         self.claim = claim ?? .shared
         socket = VoiceSocket(endpoint: endpoint)
         core = SessionCore(talkMode: talkMode, keepListeningWhenLocked: keepListeningWhenLocked)
         self.defaults = defaults
         readMicrophoneModes = microphoneModes
+        self.openMicrophoneModes = openMicrophoneModes
         self.talkMode = talkMode
         if talkMode == .holdToTalk { audio.setManualGate(false) }
         wire()
@@ -253,9 +258,13 @@ final class VoiceEngine {
         if preferred != preferredMicrophoneMode { preferredMicrophoneMode = preferred }
     }
 
-    /// Control Center's Mic Mode panel, on top of the app.
-    func showMicrophoneModes() {
-        AVCaptureDevice.showSystemUserInterface(.microphoneModes)
+    /// Control Center's Mic Mode panel, on top of the app. Only while the
+    /// microphone runs: iOS shows the panel empty otherwise. False: not opened.
+    @discardableResult
+    func showMicrophoneModes() -> Bool {
+        guard core.microphoneRunning else { return false }
+        openMicrophoneModes()
+        return true
     }
 
     /// Once per install: what Mute does and does not do.
@@ -506,6 +515,7 @@ final class VoiceEngine {
             if !holding { talkLimit?.cancel(); talkLimit = nil }
         }
         if noMicSignal != core.mic.noSignal { noMicSignal = core.mic.noSignal }
+        if microphoneRunning != core.microphoneRunning { microphoneRunning = core.microphoneRunning }
         if wantsConnection != core.connection.wantsConnection {
             wantsConnection = core.connection.wantsConnection
             host?.voiceEngineWantsConnectionChanged(self)

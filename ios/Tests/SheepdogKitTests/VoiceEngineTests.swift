@@ -47,12 +47,14 @@ final class VoiceEngineTests: XCTestCase {
     /// Holding every host until tearDown keeps the effects with the test.
     private var hosts: [Host] = []
     private var modes: (active: MicrophoneModeName, preferred: MicrophoneModeName) = (.standard, .standard)
+    private var micModePanels = 0
 
     override func setUp() {
         super.setUp()
         UserDefaults().removePersistentDomain(forName: suite)
         defaults = UserDefaults(suiteName: suite)
         modes = (.standard, .standard)
+        micModePanels = 0
         hosts = []
     }
 
@@ -65,7 +67,8 @@ final class VoiceEngineTests: XCTestCase {
     private func engine(talkMode: TalkMode = .openMic, host: Host, claim: VoiceAudioClaim? = nil) -> VoiceEngine {
         let engine = VoiceEngine(endpoint: DaemonEndpoint(host: "127.0.0.1", port: 9), talkMode: talkMode,
                                  keepListeningWhenLocked: false, defaults: defaults,
-                                 microphoneModes: { [unowned self] in self.modes }, claim: claim ?? VoiceAudioClaim())
+                                 microphoneModes: { [unowned self] in self.modes },
+                                 openMicrophoneModes: { [unowned self] in self.micModePanels += 1 }, claim: claim ?? VoiceAudioClaim())
         hosts.append(host)
         engine.host = host
         return engine
@@ -78,6 +81,33 @@ final class VoiceEngineTests: XCTestCase {
         engine.send(.socketOpened)
         engine.send(.status(.status(.connected, muted: muted)))
         engine.send(.audioStarted(gateClosed: engine.talkMode == .holdToTalk))
+    }
+
+    /// iOS shows Control Center's Mic Mode panel empty unless the app's
+    /// microphone runs (Settings ▸ Voice ▸ Microphone mode opened a blank
+    /// screen with the voice off): it opens only while the engine runs,
+    /// muted included, and the row learns it through `microphoneRunning`.
+    func testMicModeOpensOnlyWhileTheMicrophoneRuns() {
+        let engine = engine(host: Host())
+        XCTAssertFalse(engine.showMicrophoneModes(), "voice off: not opened")
+        engine.send(.connectTapped)
+        XCTAssertFalse(engine.showMicrophoneModes(), "connecting: the microphone has not started")
+        XCTAssertEqual(micModePanels, 0)
+
+        engine.send(.probeSucceeded(micGranted: true))
+        engine.send(.socketOpened)
+        engine.send(.status(.status(.connected, muted: false)))
+        engine.send(.audioStarted(gateClosed: false))
+        XCTAssertTrue(engine.microphoneRunning)
+        XCTAssertTrue(engine.showMicrophoneModes())
+        engine.toggleMute()
+        XCTAssertTrue(engine.showMicrophoneModes(), "muted: the engine still runs, the panel has its modes")
+        XCTAssertEqual(micModePanels, 2)
+
+        engine.send(.endTapped)
+        XCTAssertFalse(engine.microphoneRunning, "the row says what to do instead")
+        XCTAssertFalse(engine.showMicrophoneModes(), "voice ended: not opened")
+        XCTAssertEqual(micModePanels, 2)
     }
 
     func testConnectAndEndPublishTheStateAndTellTheHost() {

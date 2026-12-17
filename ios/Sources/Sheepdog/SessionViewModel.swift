@@ -1945,7 +1945,9 @@ final class SessionViewModel: ObservableObject {
             retry()
         case .microphoneModes:
             notices.banner = nil
-            voice.showMicrophoneModes()
+            if !voice.showMicrophoneModes() {
+                show(Banner(tone: .info, message: "Start the voice first.", hint: "iOS offers Mic Mode only while the microphone is on. Start the voice, then use Control Center ▸ Mic Mode or Settings ▸ Microphone mode.", retryTitle: nil))
+            }
         }
     }
 

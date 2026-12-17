@@ -77,7 +77,8 @@ final class VoiceRobustnessUITests: XCTestCase {
         shot(app, "34-settings-models")
         tapWhenReady(app.navigationBars["Models"].buttons.firstMatch, "Back to Settings")
         tapWhenReady(app.buttons["settings.voice"], "Settings ▸ Voice")
-        let micMode = app.buttons["settings.microphoneMode"]
+        // A button while the microphone runs, a note while it is off.
+        let micMode = app.descendants(matching: .any)["settings.microphoneMode"].firstMatch
         XCTAssertTrue(micMode.waitForExistence(timeout: 5))
         sleep(1)
         shot(app, "22-settings-voice-microphone")
