@@ -60,8 +60,7 @@ final class AgentAttentionUITests: XCTestCase {
         // Open its window and come back: the daemon marked the turn seen.
         _ = showToggle(app, "claude-auth")
         openAgentWindow(app, alias: "claude-auth")
-        sleep(1)
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tapWhenTappable(app.navigationBars.buttons.element(boundBy: 0), "Back from claude-auth's window")
         showAgentsPane(app)
         let read = NSPredicate(format: "value != 'Unread'")
         expectation(for: read, evaluatedWith: showToggle(app, "claude-auth"))

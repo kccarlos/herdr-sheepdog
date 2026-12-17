@@ -12,6 +12,7 @@ final class FilesDemoUITests: XCTestCase {
 
     private func shot(_ name: String) {
         guard let dir = ProcessInfo.processInfo.environment["SHEEPDOG_DEMO_SHOTS"] else { return }
+        sleep(1) // sleep-ok: lets the screen settle for the picture; only when pictures are asked for
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
     }
 
@@ -58,7 +59,6 @@ final class FilesDemoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["browser.tab.files"].exists, "Files | Changes")
         XCTAssertTrue(app.buttons["files.row.docs"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["files.row.README.md"].exists)
-        sleep(1)
         shot("files-list")
 
         open(app, row: "docs")
@@ -73,7 +73,6 @@ final class FilesDemoUITests: XCTestCase {
         let bar = app.buttons["viewer.changes"]
         XCTAssertTrue(bar.waitForExistence(timeout: 5), "this file is among the changes")
         XCTAssertTrue(bar.label.hasPrefix("New in Changes"), bar.label)
-        sleep(1)
         shot("viewer-markdown")
 
         tapWhenTappable(app.buttons["viewer.mode.raw"], "Raw")
@@ -105,10 +104,9 @@ final class FilesDemoUITests: XCTestCase {
         XCTAssertTrue(hit.waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["files.search.summary"].label, "3 files named “login” in shop")
         XCTAssertTrue(hit.label.contains("docs/reports"), hit.label)
-        sleep(1)
         shot("files-search")
 
-        app.buttons["files.search.clear"].tap()
+        tapWhenTappable(app.buttons["files.search.clear"], "Clear the search")
         XCTAssertTrue(app.buttons["files.row.docs"].waitForExistence(timeout: 10))
 
         // No match says so.
@@ -126,7 +124,6 @@ final class FilesDemoUITests: XCTestCase {
         tapWhenTappable(app.buttons["Recently changed"], "Recently changed")
         XCTAssertTrue(app.staticTexts["Today"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Last 7 days"].exists || app.staticTexts["Older"].exists)
-        sleep(1)
         shot("files-recent")
 
         // A day-old file reads in days here as everywhere ("yesterday", or
@@ -147,7 +144,6 @@ final class FilesDemoUITests: XCTestCase {
         let zoom = app.staticTexts["viewer.image.zoom"]
         XCTAssertTrue(zoom.waitForExistence(timeout: 10), "the image is open")
         XCTAssertEqual(zoom.label, "Pinch or double-tap to zoom")
-        sleep(1)
         shot("viewer-image")
 
         tapWhenTappable(app.buttons["viewer.image.zoomChoice.actual"], "100%")
@@ -167,7 +163,6 @@ final class FilesDemoUITests: XCTestCase {
         open(app, row: "notes.md")
         XCTAssertTrue(any(app, "browser.state.outside").waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["This file is outside shop"].exists)
-        sleep(1)
         shot("state-outside")
         tapWhenTappable(app.buttons["browser.state.back"], "Back")
 
@@ -214,7 +209,6 @@ final class FilesDemoUITests: XCTestCase {
         XCTAssertTrue(file.waitForExistence(timeout: 10))
         XCTAssertTrue(file.label.contains("41") || file.label.contains("added"), file.label)
         XCTAssertTrue(app.staticTexts["Everything changed in this folder since the last commit, by any agent. Read only."].exists)
-        sleep(1)
         shot("changes-tab")
         tapWhenTappable(app.buttons["browser.tab.files"], "Files")
         XCTAssertTrue(app.buttons["files.row.docs"].waitForExistence(timeout: 10))
@@ -238,9 +232,8 @@ final class FilesDemoUITests: XCTestCase {
         let files = app.buttons["space.files"]
         XCTAssertTrue(files.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["space.changes"].exists)
-        sleep(1)
         shot("space-entry")
-        files.tap()
+        tapWhenTappable(files, "Browse files")
         XCTAssertTrue(any(app, "files.list").waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["files.row.docs"].waitForExistence(timeout: 10))
     }
@@ -259,7 +252,6 @@ final class FilesDemoUITests: XCTestCase {
             tapWhenTappable(card, "the card")
         }
         revealAboveCapsule(app, files)
-        sleep(1)
         shot("entry-card")
         tapWhenTappable(files, "Browse files")
         XCTAssertTrue(any(app, "files.list").waitForExistence(timeout: 10))
@@ -295,7 +287,6 @@ final class FilesDemoUITests: XCTestCase {
         XCTAssertTrue(other.label.contains("added"), "its counts are there: \(other.label)")
         XCTAssertFalse(other.label.contains("removed"), other.label)
         XCTAssertTrue(app.buttons["diff.jump.internal/auth/token.go"].label.hasSuffix("showing"), "the file being read is marked")
-        sleep(1)
         shot("diff-jump")
         tapWhenTappable(other, "login-loop.md")
         XCTAssertTrue(app.staticTexts["login-loop.md"].waitForExistence(timeout: 10), "its diff is open")
@@ -313,7 +304,6 @@ final class FilesDemoUITests: XCTestCase {
         let menu = tab.buttons.firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
         XCTAssertTrue(menu.label.contains("Files"), menu.label)
-        sleep(1)
         shot("largest-files")
         tapWhenTappable(menu, "the Files | Changes menu")
         let changes = app.buttons["browser.tab.changes"]
@@ -324,7 +314,6 @@ final class FilesDemoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["changes.file.docs/reports/login-loop.md"].waitForExistence(timeout: 10) || scrollToVisible(app, app.buttons["changes.file.docs/reports/login-loop.md"]).exists)
         let chosen = any(app, "browser.tab").buttons.firstMatch
         XCTAssertEqual(chosen.label, "Changes, 5 files", "VoiceOver speaks the selected choice and count")
-        sleep(1)
         shot("largest-changes")
     }
 
@@ -336,7 +325,6 @@ final class FilesDemoUITests: XCTestCase {
         tapWhenTappable(app.buttons["files.row.big-photo.png"], "big-photo.png")
         XCTAssertTrue(any(app, "browser.state.too_large").waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Too big to show here"].exists)
-        sleep(1)
         shot("largest-too-big")
         scrollToVisible(app, app.buttons["browser.state.back"])
         tapWhenTappable(app.buttons["browser.state.back"], "Back")
@@ -352,7 +340,6 @@ final class FilesDemoUITests: XCTestCase {
         tapWhenTappable(app.buttons["files.row.docs/reports/login-loop.md"], "login-loop.md")
         XCTAssertTrue(any(app, "viewer.markdown").waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["login-loop.md"].exists, "the name is the first thing on the page")
-        sleep(1)
         shot("largest-viewer")
     }
 
@@ -362,7 +349,6 @@ final class FilesDemoUITests: XCTestCase {
         tapMenuItem(app, menu: "toolbar.more", item: "toolbar.spaces", until: shop)
         tapWhenTappable(shop, "shop")
         scrollToVisible(app, app.buttons["space.changes"])
-        sleep(1)
         shot("largest-space")
         let files = app.buttons["space.files"]
         if !files.isTappable {

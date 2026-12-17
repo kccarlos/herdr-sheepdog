@@ -19,7 +19,7 @@ final class ReadmeRecordingUITests: XCTestCase {
         try XCTSkipIf(marksPath == nil, "only for the README recording")
         addUIInterruptionMonitor(withDescription: "permissions") { alert in
             for title in ["Allow", "OK", "Don’t Allow", "Don't Allow"] where alert.buttons[title].exists {
-                alert.buttons[title].tap()
+                alert.buttons[title].firstMatch.tap()
                 return true
             }
             return false
@@ -71,7 +71,7 @@ final class ReadmeRecordingUITests: XCTestCase {
             let alert = springboard.alerts.firstMatch
             guard alert.waitForExistence(timeout: 4) else { break }
             for title in ["Allow", "OK"] where alert.buttons[title].exists {
-                alert.buttons[title].tap()
+                alert.buttons[title].firstMatch.tap()
                 break
             }
         }
