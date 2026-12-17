@@ -7,8 +7,8 @@ Code: `internal/update` (the check, the cache, the installer, the watcher), `cmd
 (wiring, `POST /api/update`, CLI notices, the restart), `cmd/sheepdog/serve.go` (the restart branch of the serve
 loop), `web/static/update-banner.js` (the pages), `ios/Sources/SheepdogKit/MacUpdater.swift` (the
 Mac menu). The user's view is
-[quick-start.md](../../docs/quick-start.md#update); the keys are `update.check` and
-`update.auto_restart` in [CONFIG.md](../../CONFIG.md).
+[install.md](../../docs/install.md#update); the keys are `update.check` and
+`update.auto_restart` in [docs/config.md](../../docs/config.md).
 
 ## The check
 
@@ -123,8 +123,8 @@ lock back and carries on), leaves only the notice.
 
 Code: `internal/panelsync` (the logic), `cmd/sheepdog/panel.go` (the daemon's tracker),
 `cmd/sheepdog/setup_cmd.go` (the marker), `mods/sheepdog/model/panel-update.js` (the notice). The
-user's view is [desktop.md](../../docs/desktop.md#updating-the-panel); the key is `panel.auto_update` in
-[CONFIG.md](../../CONFIG.md#panel).
+user's view is [install.md](../../docs/install.md#updating-the-panel); the key is `panel.auto_update` in
+[docs/config.md](../../docs/config.md#panel).
 
 The daemon binary carries the panel and the layout it was built with: the root package's
 `herdrsheepdog.Panel` (an `embed.FS` of `mods/sheepdog`, runtime files only) and

@@ -716,7 +716,7 @@ old route or shape.
    - `GET /api/hello` and the pairing QR carry `computer: {id, name}`. The
      id is the daemon id from [0008-security.md](0008-security.md).
    - The name comes from a new config key, `[computer] name`, which goes in
-     CONFIG.md. It defaults to the Mac's user-visible computer name. The
+     docs/config.md. It defaults to the Mac's user-visible computer name. The
      app can rename the computer locally.
 2. **Several pending questions** (information, and the rail stays).
    - The daemon sends every open question as a list, so every blocked

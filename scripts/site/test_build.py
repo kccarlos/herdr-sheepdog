@@ -249,23 +249,18 @@ class WarnTest(unittest.TestCase):
         self.assertEqual(self.site({}), [])
 
 
-def new_layout(extra=("show-screen", "ipad")):
-    """The docs as the regrouped layout names them: iphone-app is phone, desktop is mac, plus
-    the pages in extra (made up), and no iphone-app or desktop page."""
-    moved = {"phone": "iphone-app", "mac": "desktop"}
+OLD_LAYOUT_TAG = "v0.1.38"  # the last release with iphone-app.md and desktop.md
 
-    def names(tag):
-        return [n for n in _names(tag) if n not in moved.values()] + ["phone", "mac"] + list(extra)
 
-    def show(tag, path):
-        name = path[len("docs/"):-len(".md")] if path.startswith("docs/") and path.endswith(".md") else None
-        if name in extra:
-            return ("# %s\n\nA made-up page.\n\n## Needs\n\nA Mac.\n" % name).encode()
-        if name in moved:
-            return _git_show("HEAD", "docs/%s.md" % moved[name])
-        return _git_show("HEAD", path)
-    _names = build.docs_list
-    return mock.patch.multiple(build, docs_list=names, git_show=show)
+def old_layout():
+    """The docs as v0.1.38 has them: iphone-app and desktop, no phone, ipad, mac or show-screen."""
+    return mock.patch.object(build, "git_show", lambda tag, path: _git_show(OLD_LAYOUT_TAG, path))
+
+
+def without(*gone):
+    """The docs in this commit, less the pages in gone."""
+    names = build.docs_list
+    return mock.patch.object(build, "docs_list", lambda tag: [n for n in names(tag) if n not in gone])
 
 
 class LayoutTest(unittest.TestCase):
@@ -282,7 +277,7 @@ class LayoutTest(unittest.TestCase):
         return out, build.read(os.path.join(out, "index.html"))
 
     def test_old_layout_links_the_old_pages_and_emits_no_redirects(self):
-        out, html = self.build()
+        out, html = self.build(old_layout())
         self.assertIn('href="./docs/iphone-app/#show-screen-mac"', html)
         self.assertIn('href="./docs/iphone-app/#on-ipad"', html)
         self.assertIn('href="./docs/desktop/"', html)
@@ -291,7 +286,7 @@ class LayoutTest(unittest.TestCase):
             self.assertNotIn("http-equiv", build.read(os.path.join(out, "docs", old, "index.html")))
 
     def test_new_layout_links_the_new_pages_and_redirects_the_old(self):
-        out, html = self.build(new_layout())
+        out, html = self.build()
         for want in ['href="./docs/show-screen/"', 'href="./docs/ipad/"', 'href="./docs/phone/"', 'href="./docs/mac/"']:
             self.assertIn(want, html)
         self.assertNotIn("docs/iphone-app/", html)
@@ -306,7 +301,7 @@ class LayoutTest(unittest.TestCase):
 
     def test_a_page_with_neither_the_new_name_nor_a_fallback_falls_back_further(self):
         # No ipad page: the iPad links go to the phone page.
-        _, html = self.build(new_layout(extra=("show-screen",)))
+        _, html = self.build(without("ipad"))
         self.assertIn('href="./docs/phone/"', html)
         self.assertNotIn("./docs/ipad/", html)
 

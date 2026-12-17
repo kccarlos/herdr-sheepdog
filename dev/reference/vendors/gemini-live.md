@@ -7,7 +7,7 @@ rewritten since. §§10–13 come from the v1 tool surface (the `briefing`,
 `propose` and `confirm` tools, since replaced by `to_supervisor` and
 `stop`). Vertex AI's differences are in
 [`../../eval/reports/2026-09-29-vertex-live-spike.md`](../../eval/reports/2026-09-29-vertex-live-spike.md)
-and CONFIG.md `[gemini.vertex]`.
+and docs/config.md `[gemini.vertex]`.
 
 Sources, in order of authority:
 

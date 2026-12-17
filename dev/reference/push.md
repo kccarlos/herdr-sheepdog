@@ -45,7 +45,7 @@ constant in `internal/config`).
 
 `[push]` and `[push.apns]` in the config file, or the `SHEEPDOG_PUSH_*`
 and `SHEEPDOG_APNS_*` environment variables (see
-[`../CONFIG.md`](../../CONFIG.md)):
+[`docs/config.md`](../../docs/config.md)):
 
 ```toml
 [push]

@@ -238,7 +238,7 @@ does. Either way the user sees it on the computer too.
   `supervisor.project_roots` entry or be a tracked agent's own folder (a
   worktree herdr put elsewhere). An empty `cwd` is the first project root.
   Anything else is `refused:outside_projects`.
-- **The gate** is the computer's shell switch, [`web.shell`](../../CONFIG.md)
+- **The gate** is the computer's shell switch, [`web.shell`](../../docs/config.md)
   (on by default, set on the setup page), the same for every paired
   device on every network. It applies to the shell target, to a shell's
   `pane_id` (nobody attaches to a shell while the switch is off) and to

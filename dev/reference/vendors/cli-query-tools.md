@@ -426,7 +426,7 @@ follow-up resumes the fork's id through the resume templates above.
 
 An investigation is not bounded by `timeout_s` but by
 `brain.investigate_max_s` (600 s), which is a sanity ceiling, not a
-budget: the answer may take as long as it takes (CONFIG.md).
+budget: the answer may take as long as it takes (docs/config.md).
 
 Runner notes:
 

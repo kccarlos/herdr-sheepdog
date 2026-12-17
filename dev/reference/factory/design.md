@@ -821,7 +821,7 @@ One interface, three data rows (Claude Code, Codex, agy). Facts are in [../../ar
 
 Per-CLI differences that are **data**: base command, fixed environment (Claude Code's auto-updater is switched off on every start and resume, because an updated binary made macOS ask for volume access and every new agent hung), the flags for model, effort and each permission mode, how the first prompt is passed, the resume form, the session file location, the pool name. Three adapter rules from field failures: environment markers of the parent session are removed before a start, or the new agent writes no transcript and cannot be found or resumed; Codex runs on its own app server, never a shared one (a shared one once made every turn fail); and a CLI's own config file is edited only to pre-set trust for a worktree, keeping its mode and every other field, honouring a config-folder override, and leaving a malformed file alone (Claude Code; Codex needs no edit, below).
 
-**Codex as a reviewer, as built** (opt-in with the project setting `second_reviewer`, whose row is in [CONFIG.md](../../../CONFIG.md); facts from spike S0.3's Codex half and PR #700). Codex reviews a round only when an opus pass already covers the head, so it gives L8's second passing round; every other round stays on Claude Code until candidate lists (`models`) select otherwise.
+**Codex as a reviewer, as built** (opt-in with the project setting `second_reviewer`, whose row is in [docs/config.md](../../../docs/config.md); facts from spike S0.3's Codex half and PR #700). Codex reviews a round only when an opus pass already covers the head, so it gives L8's second passing round; every other round stays on Claude Code until candidate lists (`models`) select otherwise.
 
 | Fact | Rule |
 |---|---|
@@ -1307,7 +1307,7 @@ Deleted against this: about 3,250 lines of Go glue, 21,460 lines of Python and 1
 - `log.jsonl` is the audit trail and the owner's factory log. A line: `{seq, at, project, by, wake, task, input, facts, rule, asked, decision, why, model}` (in v1, `LogLine` writes `seq, at, project, by, task, input, facts, rule, asked, decision, why`). A refused report or command changes no record, so it goes to the daemon's event log, not here.
 - Settings are stored in `state.json` (and later `engine.json` by scope). There is no layered settings file and nothing is read from `~/.config`.
 - Done tasks stay in `state.json` in v1 (archiving to `projects/<id>/archive.json` on milestone close is a later slice). *Estimate, not measured:* a few hundred tasks is about 1 MB, written a few times a minute.
-- New data files are added to `CONFIG.md`'s data table (`internal/factory/store.go`).
+- New data files are added to `docs/config.md`'s data table (`internal/factory/store.go`).
 
 **One commit, two files.**
 - **S1.** A commit appends its line to `log.jsonl`, then writes `state.json` with that line's `seq`. `state.json` is the truth: a line counts only when a state with its `seq` or a later one is written.

@@ -792,7 +792,7 @@ https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<name>&k=<pin>&e=<code
 - `u` (one or more): `host:port` addresses, Tailscale first (100.64.0.0/10
   or a `tailscale*` interface), then real LAN addresses (RFC 1918 on a
   non-virtual interface, the default route's first), then
-  [`web.advertise`](../../CONFIG.md). With a loopback bind and no
+  [`web.advertise`](../../docs/config.md). With a loopback bind and no
   `web.advertise` there is no code.
 
 **The enroll code works once and expires 10 minutes after it is made.**
@@ -949,7 +949,7 @@ request forgery). The app sends no `Origin`.
   `/ws`. `computer.id` is the daemon id (`<data_dir>/tls/daemon_id`, 16
   random bytes base64url, made once): the app keys a computer's
   settings, cache and pushes by it. `computer.name` is
-  [`computer.name`](../../CONFIG.md), else the system's computer name;
+  [`computer.name`](../../docs/config.md), else the system's computer name;
   the app may rename it locally.
 
 ## Voice provider
@@ -1593,7 +1593,7 @@ does not track, `413 {"error":"too big (max 20 MB)"}`, `400` for a missing
 or empty file, `503` without a data directory. Each upload is logged as
 `web.attachment {bytes, type, remote_kind}`, never the file's name.
 
-Uploads follow the computer's shell switch ([`web.shell`](../../CONFIG.md)):
+Uploads follow the computer's shell switch ([`web.shell`](../../docs/config.md)):
 off, `403` ("attachments are off on this computer, like the shell"),
 since they write files on the computer.
 

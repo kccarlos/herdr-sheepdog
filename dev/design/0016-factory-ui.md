@@ -270,7 +270,7 @@ it to the Board's row). 8 after 4. **First version: 1, 6, 5a, 5, 4.** Until 4 la
 today's Coordinator button.
 
 Update: `FactorySettingsUITests` and extensions, `FactoryProjectBoardUITests`, `IPadFactoryUITests`, `FactoryTaskAndGoalUITests`,
-`FactoryNewProjectUITests`; `FactorySayKeyboardUITests` goes. PR 1 updates CONFIG.md, `docs/factory.md`, engine-v2 `design.md` and
+`FactoryNewProjectUITests`; `FactorySayKeyboardUITests` goes. PR 1 updates docs/config.md, `docs/factory.md`, engine-v2 `design.md` and
 [slice14-wording.md](canvas/slice14-wording.md); 2, 4 and 5, `docs/iphone-app.md` and [0015-app-factory.md](0015-app-factory.md).
 
 ## 8. Where each element comes from

@@ -204,7 +204,7 @@ Not in v1, each refused with the message the app already shows:
 
 ## Choosing the backend
 
-`herdr.backend` (CONFIG.md): `auto` (default), `herdr` or `hc`.
+`herdr.backend` (docs/config.md): `auto` (default), `herdr` or `hc`.
 `herdr.hc_socket` overrides the hc socket path (default: hc's own rules
 above). `auto` asks both sockets once at startup: the one that answers
 wins; if both answer, the old herdr (behaviour unchanged for its users)

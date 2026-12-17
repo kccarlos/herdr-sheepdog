@@ -571,7 +571,7 @@ There is no automatic expiry of unused devices.
 
 - **"Shell from your phone"** on the setup page, **on by default**, one
   per computer (config `web.shell`, documented in
-  [CONFIG.md](../../CONFIG.md) when it is built).
+  [docs/config.md](../../docs/config.md) when it is built).
 - It applies to every paired device of that computer, on every network.
   The old "on this network" wording and `web.shell_lan` go away.
 - When it is off, `/term`'s shell target answers `refused:shell_off`, and
@@ -805,7 +805,7 @@ router's address, which the daemon cannot know. Both ways are offered:
 
 - the config key `web.advertise` (for example `["100.101.1.1:7777"]`),
   also set on the setup page under "Other addresses", which the QR then
-  lists (documented in [CONFIG.md](../../CONFIG.md) when it is built);
+  lists (documented in [docs/config.md](../../docs/config.md) when it is built);
 - "Add address" in the app's Settings ▸ Connection for that computer. The
   pin and the key carry over, so no re-pairing.
 
@@ -937,7 +937,7 @@ daemons stop working at phase 3, which is fine with one tester.
    the new QR. `web.token`, `/api/login`, `?token=` and `web.shell_lan`
    are deleted in the same PR. Files: new `internal/web/devices.go`,
    `internal/pair`, `internal/web/pair.go`, `internal/web/auth.go`,
-   [ws-contract.md](../reference/ws-contract.md), [CONFIG.md](../../CONFIG.md).
+   [ws-contract.md](../reference/ws-contract.md), [docs/config.md](../../docs/config.md).
 4. **`feat(ios): pinned TLS and a Secure Enclave device key`.** The pin
    delegate, the key, `PairingLink` reads the new QR, the per-computer
    Keychain entry, the "scan again" messages, Remove revokes, the ATS

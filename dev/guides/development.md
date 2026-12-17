@@ -3,7 +3,7 @@
 For people working on sheepdog itself. Users: [docs/README.md](../../docs/README.md).
 The design decisions are in [`design/`](../README.md#design-records), the code map in
 [`architecture.md`](../reference/architecture.md), every config key in
-[`CONFIG.md`](../../CONFIG.md), the commands users run in
+[`docs/config.md`](../../docs/config.md), the commands users run in
 [`commands.md`](../../docs/commands.md).
 
 ## Developer commands and daemon flags
