@@ -23,13 +23,16 @@ default_tests="$here/../Tests/SheepdogUITests"
 #   smoke  the daemon's API the app talks to, and its wire goldens
 #   none   anything else, including all Markdown
 tier() {
+  # It reads all of stdin, never returning early: a writer such as
+  # git diff would get SIGPIPE from a closed pipe, and under pipefail a diff
+  # of thousands of files then failed the caller with 141.
   local path result=none
   while IFS= read -r path; do
     case "$path" in
       ''|*.md|ios/docs/*) continue ;;
-      ios/*|.github/workflows/ios.yml|scripts/testreport.py|scripts/testgate.py) echo full; return ;;
+      ios/*|.github/workflows/ios.yml|scripts/testreport.py|scripts/testgate.py) result=full ;;
       cmd/*|internal/web/*|internal/voice/wsproto/*|internal/termproto/*|testdata/protocol/*|go.mod|go.sum)
-        result=smoke ;;
+        [[ "$result" == full ]] || result=smoke ;;
     esac
   done
   echo "$result"
