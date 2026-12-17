@@ -3,16 +3,15 @@ import XCTest
 /// Failing UI tests for app-factory PR 8 against `StubDaemon` (no daemon
 /// checkout): permanent project heads, Stopped section, collapsed Done for
 /// finished projects, filtering factory workers/coordinators, factory ask
-/// cards answering through `/api/pending/answer`, VoiceOver labels, and
-/// empty/error states.
+/// cards answering through `/api/pending/answer`, and VoiceOver labels.
 final class FactoryAgentsUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
 
-    private func launch(host: String, extraArgs: [String] = []) -> XCUIApplication {
+    private func launch(host: String) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)"] + extraArgs
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)"]
         app.launch()
         return app
     }

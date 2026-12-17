@@ -146,8 +146,6 @@ class FactoryGraphWindowUITests: XCTestCase {
         XCTAssertEqual(card.label, "Task graph, 4 tasks shown, 3 folded", "the card is as it was")
     }
 
-    // MARK: the filter is kept
-
     // MARK: Open task
 
     func testOpenTaskIsInTheBarPinnedBelowTheGraphAndOpensTheTaskInsideTheWindow() throws {
