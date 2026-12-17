@@ -859,6 +859,14 @@ final class ScreenSessionViewTests: XCTestCase {
     /// Privacy 4: keys to the Mac learn nothing, and while the Mac's lock
     /// screen asks for its password they are secure entry: the system
     /// keyboard only, no dictation, no predictions.
+    /// A turned iPhone's keyboard guide lags at the old safe area (34 over 20):
+    /// that is no keyboard, so no key bar and no obstruction.
+    func testOnlyAKeyboardTypingToTheMacCounts() {
+        XCTAssertEqual(ScreenDisplayView.keyboardHeight(covered: 34, safeBottom: 20, typing: false), 0)
+        XCTAssertEqual(ScreenDisplayView.keyboardHeight(covered: 180, safeBottom: 20, typing: true), 180)
+        XCTAssertEqual(ScreenDisplayView.keyboardHeight(covered: 20, safeBottom: 20, typing: true), 0, "the safe area alone")
+    }
+
     func testTheMacKeyboardLearnsNothingAndIsSecureWhileTheMacIsLocked() {
         let view = ScreenDisplayView()
         XCTAssertEqual(view.inlinePredictionType, .no)

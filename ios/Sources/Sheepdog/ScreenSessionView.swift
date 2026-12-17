@@ -416,13 +416,21 @@ final class ScreenDisplayView: UIView, UIKeyInput, UITextInputTraits {
         metal?.frame = bounds
         // In this view's own space, so an iPad window that does not fill the
         // screen measures it right. With no keyboard the guide is the safe area.
-        let covered = bounds.maxY - keyboardLayoutGuide.layoutFrame.minY
-        let height = covered > safeAreaInsets.bottom + 1 ? covered : 0
+        let height = Self.keyboardHeight(covered: bounds.maxY - keyboardLayoutGuide.layoutFrame.minY,
+                                         safeBottom: safeAreaInsets.bottom, typing: isFirstResponder)
         if height != reported {
             reported = height
             // Not inside a layout pass: SwiftUI state changes after it.
             DispatchQueue.main.async { [weak self] in self?.onKeyboard?(height) }
         }
+    }
+
+    /// The keyboard is this view's only while it takes the typing. Just after
+    /// the iPhone turns, the guide still stands at the old safe area's height
+    /// (34 points over landscape's 20): without the check, a key bar showed
+    /// with no keyboard until the next layout pass.
+    static func keyboardHeight(covered: Double, safeBottom: Double, typing: Bool) -> Double {
+        typing && covered > safeBottom + 1 ? covered : 0
     }
 
     override var canBecomeFirstResponder: Bool { true }
