@@ -9,8 +9,9 @@ import XCTest
 ///
 /// `AgentAttentionLargestTextUITests` checks the list at the largest
 /// accessibility text size, where only a few rows fit and the voice capsule
-/// is a row of its own. Pinning, unread and mute are the same code at every
-/// size, so they run once, here.
+/// is a row of its own, and that an open card can still be pinned (the
+/// card's actions have their own layout there). The pin, unread and mute
+/// logic is the same at every size, so it runs once, here.
 final class AgentAttentionUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -122,15 +123,24 @@ final class AgentAttentionUITests: XCTestCase {
 }
 
 /// The list at the largest accessibility text size: the sections and their
-/// agents stay in order and each row can be scrolled to past the capsule.
+/// agents stay in order, each row can be scrolled to past the capsule, and
+/// an open card's actions (one per line at these sizes, their own layout
+/// branch) still offer Pin.
 final class AgentAttentionLargestTextUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
 
-    func testSectionsAreInOrderAndAgentsSitUnderTheirs() throws {
+    // slow: one launch at the largest text, then a scroll per row; allow 4 min
+    func testSectionsAreInOrderAndAnOpenCardCanBePinned() throws {
+        executionTimeAllowance = 240
         let app = launchAttentionDemo(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         assertListOrder(app, attentionListOrder)
+
+        scrollToTop(app)
+        tapWhenTappable(scrollToVisible(app, app.buttons["flock.agent.claude-migration.toggle"].firstMatch), "claude-migration's card")
+        tapWhenTappable(revealAboveCapsule(app, scrollToVisible(app, app.buttons["flock.agent.claude-migration.pinButton"].firstMatch)), "Pin to top")
+        XCTAssertTrue(app.descendants(matching: .any)["flock.agent.claude-migration.pinned"].firstMatch.waitForExistence(timeout: 10), "the pin glyph")
     }
 }
 

@@ -4,8 +4,8 @@ import XCTest
 /// runs on Xcode Cloud too): shown when `/api/state` reports a newer
 /// release. No line without an update, and none in the demo without
 /// `-sheepdogDemoUpdate`, are the unit tests' (UpdateNoticeTests,
-/// DemoDaemonTests.testUpdateOnlyWhenARecordingSetsOne): here they could
-/// only be checked as an absence after a fixed wait.
+/// DemoUpdateFlagTests, DemoDaemonTests.testUpdateOnlyWhenARecordingSetsOne):
+/// here they could only be checked as an absence after a fixed wait.
 final class UpdateNoticeUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false

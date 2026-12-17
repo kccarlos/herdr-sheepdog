@@ -336,15 +336,16 @@ final class FilesDemoUITests: XCTestCase {
         tapWhenTappable(app.buttons["files.row.big-photo.png"], "big-photo.png")
         XCTAssertTrue(any(app, "browser.state.too_large").waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Too big to show here"].exists)
-        sleep(1)
         shot("largest-too-big")
         scrollToVisible(app, app.buttons["browser.state.back"])
         tapWhenTappable(app.buttons["browser.state.back"], "Back")
         XCTAssertTrue(any(app, "files.list").waitForExistence(timeout: 10))
 
-        scrollToTop(app)
-        scrollToVisible(app, app.buttons["files.row.docs"])
-        tapWhenTappable(app.buttons["files.row.docs"], "docs")
+        // Back keeps the list where it was: pull it down slowly, only while
+        // docs is out of reach (a pull past the top would close the sheet).
+        let docs = app.buttons["files.row.docs"]
+        for _ in 0 ..< 8 where !(docs.exists && docs.isTappable) { app.swipeDown(velocity: .slow) }
+        tapWhenTappable(docs, "docs")
         XCTAssertTrue(any(app, "files.crumb.current").waitForExistence(timeout: 10))
         scrollToVisible(app, app.buttons["files.row.docs/reports"])
         tapWhenTappable(app.buttons["files.row.docs/reports"], "reports")
