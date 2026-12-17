@@ -1,5 +1,5 @@
 // Package termproto is the wire format of the daemon's terminal socket,
-// GET /term (docs/dev/term-contract.md): JSON text frames for control and
+// GET /term (dev/term-contract.md): JSON text frames for control and
 // two binary frame kinds, a terminal frame (daemon → client) and raw
 // input (client → daemon). It has no dependencies, so the web layer, its
 // tests and tools share one definition.
@@ -93,7 +93,7 @@ type Target struct {
 }
 
 // Message is every JSON control message, both directions; Type says which
-// fields apply (docs/dev/term-contract.md).
+// fields apply (dev/term-contract.md).
 type Message struct {
 	Type        string      `json:"type"`
 	Protocol    *int        `json:"protocol,omitempty"`

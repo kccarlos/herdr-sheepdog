@@ -1,6 +1,6 @@
 // Package update tells the user a newer sheepdog exists, installs it
 // (Install, for `sheepdog update`) and notices when an upgrade replaced
-// the running daemon's executable (docs/dev/update.md).
+// the running daemon's executable (dev/update.md).
 //
 // The daemon asks GitHub for the
 // latest v* release once a day (Run), caches the answer in the data

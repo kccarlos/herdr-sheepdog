@@ -27,19 +27,19 @@ func TestSurfaceProtocolEnumParity(t *testing.T) {
 	}
 
 	// Verify ws-contract.md documents every CardKind and AccountProblem value.
-	wsContractBytes, err := os.ReadFile(filepath.Join(root, "docs/dev/ws-contract.md"))
+	wsContractBytes, err := os.ReadFile(filepath.Join(root, "dev/ws-contract.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	wsContract := string(wsContractBytes)
 	for _, k := range cardKinds {
 		if !strings.Contains(wsContract, "`"+k+"`") && !strings.Contains(wsContract, `"`+k+`"`) {
-			t.Errorf("docs/dev/ws-contract.md does not document CardKind %q", k)
+			t.Errorf("dev/ws-contract.md does not document CardKind %q", k)
 		}
 	}
 	for _, p := range problems {
 		if !strings.Contains(wsContract, "`"+p+"`") && !strings.Contains(wsContract, `"`+p+`"`) {
-			t.Errorf("docs/dev/ws-contract.md does not document AccountProblem %q", p)
+			t.Errorf("dev/ws-contract.md does not document AccountProblem %q", p)
 		}
 	}
 

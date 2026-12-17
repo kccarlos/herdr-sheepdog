@@ -69,7 +69,7 @@ final class EventsTLSE2ETests: XCTestCase {
 
     /// Two addresses, the preferred one dead (nothing listens on port 9):
     /// the computer's runtime races both over pinned TLS, goes online on the
-    /// live one, and opens `/events` there (docs/dev/design/ios-state-architecture.md 3.3).
+    /// live one, and opens `/events` there (dev/design/ios-state-architecture.md 3.3).
     @MainActor
     func testTheRaceSkipsADeadAddressAndStreamsFromTheLiveOne() async throws {
         let data: Data

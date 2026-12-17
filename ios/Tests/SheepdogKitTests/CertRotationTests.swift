@@ -3,7 +3,7 @@ import Security
 import XCTest
 @testable import SheepdogKit
 
-/// The app's half of the certificate rotation (docs/dev/design/security.md
+/// The app's half of the certificate rotation (dev/design/security.md
 /// "Certificate rotation"): a handshake that matches the next pin switches
 /// to it and keeps the ticket, sign-in signs with the pin the server's key
 /// matched (once more with the other one on bad_signature), and a key that

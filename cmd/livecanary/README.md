@@ -11,14 +11,14 @@ and grades the answers by keywords. It measures; nothing reacts to the
 result and no exit code depends on it.
 
 Work item: "Gemini Live context retention across resumes". Results and the write-up:
-docs/dev/research/live-resume-context-2026-10-04.md; raw JSONL in
-docs/dev/research/live-resume-context-results/.
+dev/research/live-resume-context-2026-10-04.md; raw JSONL in
+dev/research/live-resume-context-results/.
 
 ## Running it
 
 ```sh
 set -a; . ./.env; set +a          # VERTEX_API_KEY, VERTEX_PROJECT
-go run ./cmd/livecanary -arm resume -out docs/dev/research/live-resume-context-results
+go run ./cmd/livecanary -arm resume -out dev/research/live-resume-context-results
 # AI Studio (GEMINI_API_KEY): text turns, see below
 go run ./cmd/livecanary -backend aistudio -text-turns -arm chain -chain-talk -chain-fill 0 -chain-n 3
 ```

@@ -16,8 +16,8 @@ import (
 // so a context shrink in the log can be matched to the handle it came
 // from.
 
-// Never resume a resumed session (user decision, docs/dev/handover-2026-10-04.md;
-// docs/dev/research/live-resume-context-2026-10-04.md). A handle issued by a
+// Never resume a resumed session (user decision, dev/handover-2026-10-04.md;
+// dev/research/live-resume-context-2026-10-04.md). A handle issued by a
 // connection that was itself opened by a resume restores only what was
 // said on that connection, not the context it inherited (canary chain
 // arm: 9 of 9 runs, 0 of 8 facts); the first resume of a fresh session
@@ -55,7 +55,7 @@ const reasonSessionExpired = "session_expired"
 // connection restores the whole session on this backend, so the rule
 // above does not apply. AI Studio: yes (canary chain arm 2026-10-20,
 // 8 of 8 facts after three resumes in a row, the prompt never shrank;
-// docs/dev/research/live-resume-context-2026-10-04.md). The rule stays
+// dev/research/live-resume-context-2026-10-04.md). The rule stays
 // for Vertex, where it was measured.
 func (s *Session) chainedResumesKeepContext() bool {
 	return s.cfg.Backend() == "aistudio"

@@ -2,7 +2,7 @@ import XCTest
 @testable import SheepdogKit
 
 /// Every row kind has one category, and the timeline, the grouping and
-/// "Show technical events" all follow it (docs/dev/design/
+/// "Show technical events" all follow it (dev/design/
 /// conversation-timeline.md, sections 4 and 6).
 final class ConversationClassificationTests: XCTestCase {
     private func item(

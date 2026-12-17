@@ -37,7 +37,7 @@ First public release.
 
 - User docs in [docs/](docs/README.md): quick start, commands, models,
   safety, privacy, remote access, the iPhone app, FAQ and troubleshooting.
-- Developer docs in [docs/dev/](docs/dev/).
+- Developer docs in [dev/](dev/).
 
 ## Unreleased
 

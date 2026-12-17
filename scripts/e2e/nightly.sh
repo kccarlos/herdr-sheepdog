@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Nightly regression (docs/dev/e2e.md, "Nightly regression").
+# Nightly regression (dev/e2e.md, "Nightly regression").
 #
 #   scripts/e2e/nightly.sh [--only vm,linux,real,audit] [--no-fixer]
 #
@@ -360,7 +360,7 @@ run_fixer() {
 The report is $REPORT; every step's log is beside it in $OUT. You are in a fresh git worktree of the repo at $wt.
 
 Do this:
-1. Read AGENTS.md and docs/dev/e2e.md, then the report and the failing logs.
+1. Read AGENTS.md and dev/e2e.md, then the report and the failing logs.
 2. Reproduce the first failure ($first) with scripts/e2e (up.sh, scenario.sh, selftest.sh, panel-auto.sh, real-agent.sh, real-voice.sh). Real voice and real agents cost money: they count in scripts/e2e/budget.sh and refuse past the daily cap; use at most 2 voice turns and 3 agent tasks.
 3. Find the root cause. If it is not a sheepdog bug (a machine down, a CLI logged out, a flaky external service), do not change code: say so in FIX.md and stop.
 4. Otherwise fix it with a test that fails before the fix, and verify: make test, make vet lint, scripts/e2e/selftest.sh, and the failing check again.

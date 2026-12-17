@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 /// The offline demo's files (`/api/agents/{pane}/files`, `/api/spaces/{id}/files`):
 /// one scripted "shop" folder behind the same routes, shapes and refusals as
-/// the daemon's (docs/dev/ws-contract.md "Files"), so the browser's own
+/// the daemon's (dev/ws-contract.md "Files"), so the browser's own
 /// code runs unchanged. Every other folder is a small one. Nothing is read
 /// from this phone and nothing is written.
 struct DemoFiles {

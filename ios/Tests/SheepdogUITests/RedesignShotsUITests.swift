@@ -1,6 +1,6 @@
 import XCTest
 
-/// Screenshots of the redesigned screens (docs/dev/design/app-redesign.md),
+/// Screenshots of the redesigned screens (dev/design/app-redesign.md),
 /// in the offline demo: no daemon, no network. Runs only when asked:
 ///
 ///     xcodebuild … test -only-testing:SheepdogUITests/RedesignShotsUITests \

@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 
-/// The screen session's measurement intervals (ios/docs/dev/screen-measurement.md):
+/// The screen session's measurement intervals (dev/ios/screen-measurement.md):
 /// FrameDecodeToPresent runs from a frame leaving the mailbox to its present,
 /// TouchToFrame from an input being sent to the first present of a frame that
 /// arrived after it. These tests drive ScreenFrameMarks with the renderer's

@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// The rows the neighbours decide (docs/dev/design/conversation-timeline.md,
+/// The rows the neighbours decide (dev/design/conversation-timeline.md,
 /// sections 5.1, 5.3, 5.5 and 10): reconnects that matter, replies folded
 /// into the voice's bubble, settled questions as one line, missed pushes,
 /// and this phone's own notices.

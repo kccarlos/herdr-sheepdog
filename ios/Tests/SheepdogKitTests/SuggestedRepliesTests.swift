@@ -3,7 +3,7 @@ import XCTest
 
 /// The orchestrator's suggested replies: which are live, which option the
 /// user chose, how each option is drawn, and the one action that sends
-/// (docs/dev/design/conversation-timeline.md, section 14).
+/// (dev/design/conversation-timeline.md, section 14).
 final class SuggestedRepliesTests: XCTestCase {
     private let base = Date(timeIntervalSince1970: 1_790_000_000)
     private let options = ["Yes, start the logging", "Not yet"]

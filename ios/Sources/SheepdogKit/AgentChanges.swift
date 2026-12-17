@@ -1,8 +1,8 @@
 import Foundation
 import UniformTypeIdentifiers
 
-// Phase 4 of docs/dev/design/phone-terminal.md: attachments and the
-// read-only changes view. Wire shapes are in docs/dev/ws-contract.md
+// Phase 4 of dev/design/phone-terminal.md: attachments and the
+// read-only changes view. Wire shapes are in dev/ws-contract.md
 // ("Attachments", "Changes").
 
 /// One changed file (`GET /api/agents/{pane}/changes`).

@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// Phase 5 of docs/dev/design/ios-state-architecture.md, the pure part:
+/// Phase 5 of dev/design/ios-state-architecture.md, the pure part:
 /// `/ws`, `/events` and `/term` are channels of the link, which alone says
 /// when a lost one opens again; the network path and the foreground kick
 /// it.

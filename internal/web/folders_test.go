@@ -17,7 +17,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/wsproto"
 )
 
-// The folder picker's routes (docs/dev/ws-contract.md "Folders"): a test
+// The folder picker's routes (dev/ws-contract.md "Folders"): a test
 // per rail, each named after the regression it catches.
 
 // folderAnswer is the wire shape, with its own tags so a renamed JSON key

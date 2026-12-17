@@ -9,7 +9,7 @@
 # To update a pin: change the version in project.yml, run
 # `scripts/install-package-resolved.sh --update` (it deletes the copy, lets
 # xcodebuild resolve again and saves the result next to project.yml), then
-# commit both files. docs/dev/architecture.md "The terminal surface".
+# commit both files. dev/architecture.md "The terminal surface".
 set -e
 
 ios=$(cd "$(dirname "$0")/.." && pwd)

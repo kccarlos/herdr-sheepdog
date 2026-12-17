@@ -1,4 +1,4 @@
-// Browser pairing (docs/dev/design/security.md "Browser or Android
+// Browser pairing (dev/design/security.md "Browser or Android
 // phone"): the pairing QR is an https link to this page with everything in
 // the fragment. The page enrolls a non-extractable WebCrypto P-256 key with
 // the one-time code, keeps it in IndexedDB, and signs a challenge for a

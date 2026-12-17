@@ -4,7 +4,7 @@
 // voice's /api/voice/mute, /stop and /ptt. `fetch` is the mod runtime's
 // (buffered, so only for these small JSON answers; the event stream is
 // net/sse.js), passed in so node tests it. Every POST carries an
-// Idempotency-Key (docs/dev/ws-contract.md).
+// Idempotency-Key (dev/ws-contract.md).
 
 // What went wrong, for the store. `kind`: "down" (nothing answered), "http"
 // (an error status, `status`; for a POST the message is the daemon's own

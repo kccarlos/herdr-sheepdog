@@ -1,7 +1,7 @@
 import SheepdogKit
 import SwiftUI
 
-/// New agent, the herdr way (docs/dev/design/app-redesign.md 5.6), on
+/// New agent, the herdr way (dev/design/app-redesign.md 5.6), on
 /// `GET /api/spaces`:
 ///
 /// 1. **Where:** the open spaces with their agents, then New space (the

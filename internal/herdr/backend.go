@@ -6,7 +6,7 @@ import "context"
 // status stream, the lifecycle stream used to discover panes, and a signal
 // that a stream was re-established and the snapshot should be re-read.
 // *Client is the old herdr's; a backend for another multiplexer
-// (docs/dev/design/herdr-core-backend.md) translates its own events into
+// (dev/design/herdr-core-backend.md) translates its own events into
 // these types so the same dedup and debounce path applies.
 type EventSource interface {
 	Snapshot(ctx context.Context) (Snapshot, error)

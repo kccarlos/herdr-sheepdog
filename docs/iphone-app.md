@@ -27,7 +27,7 @@ setup.
 
 ## Screenshots
 
-Captured on an iPhone 18 Pro and an iPad Air 11-inch from the [offline demo](#try-it-without-a-computer-the-demo) and simulated factory projects. Redo them with `ios/scripts/readme-shots.sh` ([how](dev/development.md#readme-and-docs-images)).
+Captured on an iPhone 18 Pro and an iPad Air 11-inch from the [offline demo](#try-it-without-a-computer-the-demo) and simulated factory projects. Redo them with `ios/scripts/readme-shots.sh` ([how](../dev/development.md#readme-and-docs-images)).
 
 <table>
   <tr>
@@ -788,7 +788,7 @@ publishes the app, so there are three ways to set this up (`push.mode` in
 answers. `push.mode = "off"` turns notifications off. Without them the app
 still works while it is open and connected, with the Live Activity and the
 earbud remote, but nothing arrives while it is closed. The architecture is
-in [dev/push.md](dev/push.md).
+in [dev/push.md](../dev/push.md).
 
 ## Troubleshooting
 

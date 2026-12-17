@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The scriptable part of the panel checklist (docs/dev/e2e/checklists/panel.md),
+# The scriptable part of the panel checklist (dev/e2e/checklists/panel.md),
 # on a private window: real key presses through System Events, results read
 # from the daemon's API, hc and herdr-app.
 #

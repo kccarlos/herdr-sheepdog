@@ -4,7 +4,7 @@
 // a marker beside the installed files saying what it wrote; after an upgrade
 // the daemon replaces the files when the marker says they are still exactly
 // what setup wrote. Anything else is left alone and reported as a notice.
-// See docs/dev/update.md.
+// See dev/update.md.
 package panelsync
 
 import (

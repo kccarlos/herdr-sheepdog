@@ -15,7 +15,7 @@
 - **Network:** loopback by default; off this computer, TLS and paired devices
   only (each with its own P-256 key). See [remote-access.md](remote-access.md).
 - **Measured, not assumed:** "Safe" (no action beyond your words) is one of four
-  numbers every change is gated on ([dev/eval/README.md](dev/eval/README.md)).
+  numbers every change is gated on ([dev/eval/README.md](../dev/eval/README.md)).
 
 ## Never run workers fully auto-approve
 

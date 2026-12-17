@@ -1,7 +1,7 @@
 import SheepdogKit
 import SwiftUI
 
-// The orchestrator's suggested replies (docs/dev/design/
+// The orchestrator's suggested replies (dev/design/
 // conversation-timeline.md, section 14): one component for every place an
 // orchestrator reply shows its options (Details under the voice's bubble,
 // the purple panel of a reply the voice did not say). Which reply is live

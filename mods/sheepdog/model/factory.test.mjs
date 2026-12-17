@@ -4,7 +4,7 @@ import { actions, barNote, board, boardDue, factoryJump, failureNote, projects, 
 
 const head = (over = {}) => ({ id: "notes", name: "notes", goal: "Make notes fast.", state: "running", counts: { working: 2, done: 1 }, folder: "/Users/me/notes", coordinator_pane: "t9", ...over });
 
-// Which words win when two states are true (docs/dev/design/herdr-app.md, PR 6):
+// Which words win when two states are true (dev/design/herdr-app.md, PR 6):
 // the phone's order is a question, then a coordinator stuck at a prompt, then the alert, then the counts.
 test("the status line: a question beats a stuck coordinator, which beats the alert, which beats the counts", () => {
   const alert = { kind: "quota", cause: "Out of quota until 3:04 PM.", fix: "" };

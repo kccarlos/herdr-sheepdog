@@ -1,7 +1,7 @@
 // The composer's rules, apart from the textarea that feeds them (a herdr
 // import, so main.js owns it). What a `submit` event sends, what a failed send
 // puts back, how unsent drafts persist across mod reloads, and the
-// Idempotency-Key a send carries (docs/dev/design/desktop-client.md, sections
+// Idempotency-Key a send carries (dev/design/desktop-client.md, sections
 // 6.2 and 6.3). Pure, so node tests it. No herdr imports.
 
 export const DRAFT_KEY = "sheepdog.draft";

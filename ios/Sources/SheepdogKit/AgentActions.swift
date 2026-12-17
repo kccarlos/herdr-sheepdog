@@ -1,6 +1,6 @@
 import Foundation
 
-// The user's own agent actions (the daemon's docs/dev/ws-contract.md
+// The user's own agent actions (the daemon's dev/ws-contract.md
 // "Agent actions", feature `agent-actions`): New agent, Rename, Stop and
 // Close from the app.
 

@@ -3,7 +3,7 @@ import Foundation
 /// What every status surface shows for one computer's link: the chip, the
 /// Settings row, the inline copy where the data would be, Health, and
 /// whether the data is live and the buttons work
-/// (docs/dev/design/ios-state-architecture.md 3.2 "What the UI shows" and
+/// (dev/design/ios-state-architecture.md 3.2 "What the UI shows" and
 /// 3.10). The chip, Settings, the Agents empty state and the sidebar all
 /// render this one value, so they cannot disagree.
 ///

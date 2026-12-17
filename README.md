@@ -34,7 +34,7 @@ https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a
 </p>
 <p align="center"><sub>The iPhone app in its offline demo: the conversation, who needs you, an approval, the agent's files. <a href="docs/iphone-app.md#screenshots">More screenshots →</a></sub></p>
 
-- **a voice-first agent harness** — a realtime voice model and a stateful orchestrator that reads your agents, wired together with rails in code (approvals only on your words) and tuned by evals, not prompt tricks. [how it works →](docs/dev/design-overview.md)
+- **a voice-first agent harness** — a realtime voice model and a stateful orchestrator that reads your agents, wired together with rails in code (approvals only on your words) and tuned by evals, not prompt tricks. [how it works →](dev/design-overview.md)
 - **hands-free voice** — talk to your agents on your phone and earbuds, no screen needed. Real-time voice by the latest Gemini 3.8 Live or GPT-Live. [quick start →](docs/quick-start.md)
 - **who's stuck, first** — "what's going on?" covers the whole fleet and names who needs you before anyone else. [commands →](docs/commands.md)
 - **approve by voice** — an approval is answered only on your own words, enforced in code, not a prompt. [safety →](docs/safety.md)
@@ -46,7 +46,7 @@ https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a
 - **herdr-app panel and layout** — on herdr.dev's [mods](https://herdr.dev/mods/) and [layouts](https://herdr.dev/layouts/) pages (community). `sheepdog setup` installs both.
 - **unattended factory** — give a repo a goal and let sheepdog plan, build, review, and merge it ([factory mode below](#new-factory-mode), [guide →](docs/factory.md)).
 - **bring your own models** — one free Gemini key is enough; Gemini Live or GPT-Live for the voice, Gemini, DeepSeek or any OpenAI-compatible endpoint for the brain. [models →](docs/models.md)
-- **measured** — every prompt and harness change merges only past an eval suite with confidence intervals; the losses are published. [evals →](docs/dev/eval/README.md)
+- **measured** — every prompt and harness change merges only past an eval suite with confidence intervals; the losses are published. [evals →](dev/eval/README.md)
 
 ## New: factory mode
 
@@ -122,7 +122,7 @@ Something wrong? Run `sheepdog doctor`; every problem prints its fix. [troublesh
 
 ## docs
 
-[quick start](docs/quick-start.md) · [factory](docs/factory.md) · [Mac](docs/desktop.md) · [iPhone app](docs/iphone-app.md) · [remote access](docs/remote-access.md) · [models](docs/models.md) · [commands](docs/commands.md) · [configuration](CONFIG.md) · [troubleshooting](docs/troubleshooting.md) · [safety](docs/safety.md) · [privacy](docs/privacy.md) · [faq](docs/faq.md) · [developer docs](docs/dev/architecture.md)
+[quick start](docs/quick-start.md) · [factory](docs/factory.md) · [Mac](docs/desktop.md) · [iPhone app](docs/iphone-app.md) · [remote access](docs/remote-access.md) · [models](docs/models.md) · [commands](docs/commands.md) · [configuration](CONFIG.md) · [troubleshooting](docs/troubleshooting.md) · [safety](docs/safety.md) · [privacy](docs/privacy.md) · [faq](docs/faq.md) · [developer docs](dev/architecture.md)
 
 ## thanks
 
@@ -142,4 +142,4 @@ sheepdog is licensed under the [MIT License](LICENSE). Security reports: [SECURI
 
 ## why a sheepdog
 
-sheepdog is a border collie wearing a headset: it sits between you and your flock of coding agents, listens to them and talks to you. The whole look comes from that one picture; see [docs/dev/brand.md](docs/dev/brand.md).
+sheepdog is a border collie wearing a headset: it sits between you and your flock of coding agents, listens to them and talks to you. The whole look comes from that one picture; see [dev/brand.md](dev/brand.md).

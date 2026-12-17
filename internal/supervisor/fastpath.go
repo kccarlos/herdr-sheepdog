@@ -10,7 +10,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
 
-// The bare fast-path words (docs/dev/roles.md "One decision-maker"). *Bare*
+// The bare fast-path words (dev/roles.md "One decision-maker"). *Bare*
 // means the whole utterance, so "don't stop the tests" never matches a
 // stop and "yes please run it" never answers a prompt — only these exact
 // (normalised) phrasings do, including the user's polite ones.
@@ -22,7 +22,7 @@ import (
 // only became an ordinary orchestrator turn on Gemini.
 var (
 	//
-	// "never mind" is not one (docs/dev/iteration-2.md J6, eval case
+	// "never mind" is not one (dev/iteration-2.md J6, eval case
 	// never-mind-is-not-stop): it is ordinary speech that goes to the
 	// orchestrator, which decides whether it withdraws anything. As a stop word
 	// it sent Ctrl-C to a worker that had just been given a task.
@@ -113,7 +113,7 @@ func (s *Supervisor) fastAnswer(ctx context.Context, in *shepherdInput, text str
 		// Minutes after the announcement a bare "yes" may be about
 		// something else the user heard since: the orchestrator gets the
 		// words, with the prompt and how long it has waited in its
-		// roster, and decides (docs/dev/history/bench-2026-10-03.md #8).
+		// roster, and decides (dev/history/bench-2026-10-03.md #8).
 		s.log.Log(logSource, "supervisor.fast_path_skipped", p.PaneID, map[string]any{"reason": "prompt_old", "age_s": int(age.Seconds()), "text": text, "id": p.ID})
 		s.mu.Unlock()
 		return voice.ToolResult{}, false

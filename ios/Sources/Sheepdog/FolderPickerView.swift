@@ -1,7 +1,7 @@
 import SheepdogKit
 import SwiftUI
 
-/// "Choose a folder" (docs/dev/ws-contract.md "Folders"): New space, New
+/// "Choose a folder" (dev/ws-contract.md "Folders"): New space, New
 /// agent and New shell browse the computer's project roots one level at a
 /// time, paste or type a path, and make a new folder. Pushed inside the
 /// sheet that asks; the daemon decides what can be used, and every path

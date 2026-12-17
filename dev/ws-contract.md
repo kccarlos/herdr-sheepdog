@@ -1,0 +1,2073 @@
+# Browser ↔ daemon WebSocket contract
+
+The Go types for every control message live in `internal/voice/wsproto`;
+the WS server, the browser page and the iOS app are all built from this
+document. Change the doc and the Go types together: every line of every
+fenced `json` block below is one control message, and
+`internal/voice/wsproto/contract_test.go` parses each one with the Go
+type (unknown fields fail), re-encodes it and requires the same JSON back
+(a field the type drops fails), and requires an example of every message
+type. Schemas with placeholders (`true|false`, `N`) stay in tables and
+inline code; only real messages go in `json` blocks.
+
+## Endpoint
+
+- `GET /ws` on the daemon's HTTP port, upgraded to a WebSocket. Same origin as
+  `/voice`. Open to this computer (loopback) and to paired devices; see
+  "Auth" below.
+- **One client at a time.** A second connection replaces the first: the
+  daemon sends the first client `{"type":"status","voice":"closed","reason":"replaced"}`
+  and closes it with WebSocket code 1000, then serves the new one. The
+  replacement waits for the new client's `client-ready` to be accepted
+  (see *Protocol version and handshake*), so a refused client never
+  kicks the attached one off. Until then the new client has had its
+  connect `status` (with `muted:false`, the state it will start in) and
+  nothing else; on attach it gets a fresh `status` if the voice state
+  changed meanwhile. With no client attached a new one attaches at once.
+- The Gemini session lives in the daemon (decision D2). Opening, closing or
+  replacing a browser connection never restarts it. A new client immediately
+  receives one `status` message describing the current voice state and then
+  continues the same conversation.
+
+## Protocol version and handshake
+
+The daemon and its clients ship separately (the iOS app through
+TestFlight, the daemon as a binary), so `/ws` carries a **protocol
+version**: an integer that changes only when the contract below changes
+in a way a client must know about. It is independent of the daemon's
+binary version.
+
+| Protocol | Contract |
+|---|---|
+| 1 | Everything in this document (the contract as of the handshake's introduction, plus the handshake itself). |
+
+- **`GET /api/hello`** carries `protocol` (what the daemon speaks),
+  `min_protocol` (the oldest client protocol it still serves), `shell`
+  (whether the phone shell is offered now), and `term_unavailable` (the
+  daemon's plain-words reason when the live terminal is unavailable), so a
+  client can tell before it connects. `shell` is false without a working
+  live terminal or with the shell switch off; `term_unavailable` is absent
+  when the live terminal is available.
+- **`client-ready`.** Every client sends this as its **first text
+  frame**, before `mute`, `silence`, `speaking` or any audio:
+
+  ```json
+  {"type":"client-ready","protocol":1,"client":{"name":"sheepdog-ios","version":"0.2.0 (12)","platform":"ios"}}
+  {"type":"client-ready","protocol":1,"client":{"name":"sheepdog-mac","version":"0.1.0 (1)","platform":"macos"}}
+  {"type":"client-ready","protocol":1,"client":{"name":"sheepdog-voice","version":"embedded","platform":"web"}}
+  ```
+
+  `protocol` is required; `client` (`name`, `version`, `platform`) is
+  for the log and should always be sent.
+- **`bot-ready`.** The daemon answers with the protocol it will speak on
+  this connection (its own: a newer client steps down to it, or closes if
+  it cannot), the oldest it serves, its binary version and its
+  **features** — optional parts of the contract and the HTTP API beside
+  it, so a client branches on a name rather than a version number:
+
+  ```json
+  {"type":"bot-ready","protocol":1,"min_protocol":1,"daemon":{"version":"0.4.2"},"features":["playback","speaking","silence","provider","history","push","models","screen","feedback"]}
+  ```
+
+  | Feature | Meaning | Listed |
+  |---|---|---|
+  | `playback` | playback reports drive "speaking" and cut transcripts (*Playback reports*) | always |
+  | `speaking` | the client speech detector (*Client speech detector*) | always |
+  | `silence` | the silence gate (*Silence gate*) | always |
+  | `provider` | `status.provider` and the runtime voice switch (*Voice provider*) | when a voice is configured |
+  | `history` | `/events` resume, `/api/conversation`, reset, answer by tap (*History and resume*) | always |
+  | `push` | Push registration and the content key ([`push.md`](push.md)) | when the daemon has a push service |
+  | `models` | the orchestrator model picker (`/api/brain/models`) | when the orchestrator is on |
+  | `screen` | the agent window over `/ws` (*Agent window over /ws*) | when the daemon has a supervisor (always, in practice) |
+  | `voice-command` | the `voice-command` message and `POST /api/voice/stop` and `/ptt` (*Voice commands over HTTP*) | when a voice is configured |
+  | `feedback` | `POST /api/feedback` and the client's `drain` messages (*Feedback and drains*) | always |
+  | `cards` | the client's `visibility` reports and the daemon's `card` messages (*Cards*) | when the daemon has a supervisor (always, in practice) |
+  | `screen-ansi` | coloured window frames: every `screen` frame, and `?ansi=1` on the screen route (*Agent window over /ws*) | with `screen` |
+  | `agent-actions` | the user's own New agent, Rename, Stop and Close routes (*Agent actions*) | with `screen` |
+  | `attention` | each agent of `/api/state` has an `attention`, plus `attention_counts`; `POST /api/agents/{pane_id}/seen` and `/pin`; the `agent.attention` event (*Attention*) | when the daemon keeps seen and pinned marks (always, in practice) |
+  | `space-mute` | `POST /api/spaces/{id}/mute`, `space_mutes` in `/api/state`, `muted` on a space, the `space.muted` event (*Attention*) | when the daemon keeps space mutes (always, in practice) |
+  | `term` | the terminal socket `GET /term` for live agent windows ([`term-contract.md`](term-contract.md)) | when herdr is 0.9.2 or newer, or herdr-core has `terminal.attach` (not with `--herdr=mock`) |
+  | `files` | the read-only file browser of an agent's or a space's folder (*Files*) | always |
+  | `folders` | the folder picker, `GET /api/folders` (*Folders*) | always |
+  | `folders.create` | New folder here, `POST /api/folders` (*Folders*) | with `folders` |
+
+  A new optional part of the contract is a new feature, not a new
+  protocol: a client uses it only when `bot-ready` lists it, and a
+  daemon without it never sees its messages, so `protocol` stays 1.
+
+- **Order.** The daemon sends its `status` **at once** on connect,
+  before the handshake; `bot-ready` follows the client's `client-ready`. A client must
+  not wait for `bot-ready` before it sends audio or its `mute`/`silence`
+  state — it sends `client-ready` first and carries on.
+- **No `client-ready`.** A client whose first frame is anything other
+  than `client-ready` (a control message or audio), or that sends nothing
+  for **10 s**, predates the handshake. It is refused as protocol 0, as
+  under *Too old*, and nothing it sent reaches the voice.
+- **Too old.** A client below `min_protocol` (a `client-ready` with a
+  lower `protocol`, or no `client-ready` at all)
+  gets an `error` it can show as is, then `status` `closed` with reason
+  `protocol_too_old`, then a close with WebSocket code **4001** and a
+  short reason; it sees no `bot-ready`. It should not reconnect in a
+  loop: it tells the user to update the app. A refused client never
+  replaces the client already attached.
+
+  ```json
+  {"type":"error","message":"This app speaks /ws protocol 0; the daemon (version 0.4.2) needs protocol 1 or newer. Update the app."}
+  {"type":"status","voice":"closed","muted":false,"reason":"protocol_too_old"}
+  ```
+
+- **Too new.** A client that needs a newer daemon than the one it got (a
+  `bot-ready` `protocol` below the client's own minimum) closes and tells
+  the user to update the daemon.
+- `web.client.connect {client_id, remote, replaced, pending}` —
+  `pending` when another client was attached, in which case
+  `web.client.attach {client_id, replaced}` follows once the handshake is
+  accepted.
+- Logged as `web.client.hello {client_id, protocol, client, accepted}`:
+  `client` is the `client-ready`'s `{name, version, platform}` (null
+  without one); a client refused for skipping `client-ready` adds `why`
+  (`first_frame` or `timeout`). A second `client-ready` on the same
+  connection is ignored.
+
+## Frame types
+
+| Frame        | Direction        | Payload                                             |
+|--------------|------------------|-----------------------------------------------------|
+| binary       | client → server  | raw PCM16 little-endian, mono, **16 000 Hz**        |
+| binary       | server → client  | raw PCM16 little-endian, mono, **24 000 Hz**        |
+| text         | both             | one JSON object per frame, `{"type": …}`            |
+
+There is no framing inside a binary frame: it is a contiguous run of samples
+(`byte length` must be even). Recommended client frame size is 20–100 ms
+(640–3 200 bytes at 16 kHz); the daemon forwards frames as they arrive.
+Server frames are whatever the model returns (observed 40–730 ms); the client
+must play them gaplessly by appending to a playback buffer, never by
+scheduling each frame at "now".
+
+## Client → server control messages
+
+| Message                              | Meaning                                                                                                   |
+|--------------------------------------|-----------------------------------------------------------------------------------------------------------|
+| `{"type":"mute","on":true\|false}`   | Mute state changed. See *Mute semantics*.                                                                 |
+| `{"type":"silence","on":true\|false,"speech_end_ms":N?,"seq":N?,"mono_ms":N?,"rtt_ms":N?}` | The client's silence gate closed (`on:true`, no binary frames follow) or reopened (`on:false`). Optional timing stamps on `on:true` decompose end-of-speech latency; see *Silence gate*. |
+| `{"type":"speaking","on":true\|false}` | The client's own speech detector opened (`on:true`, it hears the user) or closed. Optional; see *Client speech detector*. |
+| `{"type":"playback","state":"started\|drained\|flushed","played_ms":N}` | The client's player started, drained or flushed. See *Playback reports*. `played_ms` is required for `drained` and `flushed` (optional, taken as 0, for `started`). |
+| `{"type":"drain","at":"…","buffer_ms":N,"played_ms":N,"received_ms":N?,"reason":"dry\|early"?}` | The client's player ran dry, for diagnosis only. Requires the `feedback` feature. See *Feedback and drains*. |
+| `{"type":"cancel"}`                  | The "stop" button. The daemon stops current playback (it will send `flush`) and runs the `stop` tool (the stop procedure) in the supervisor. Equivalent to the user saying "stop". |
+| `{"type":"text","text":"…"}`         | Simulate an utterance: the text is fed to the voice session as if the user had spoken it (`/debug` and the `/voice` text box use this). It is recorded as a typed user input, which the one rail accepts like a transcript (dev/roles.md "The one rail"). Without a voice session (`--voice=off`) the daemon echoes it as an `in` transcript and answers through its text router with one `out` transcript (a text routed to `cancel` yields `flush` then the `out`), or with an `error` when the text cannot be routed. |
+| `{"type":"screen-subscribe","pane_id":"…"}` | Show me this agent's window; `screen` frames follow. Replaces the client's previous subscription. See *Agent window over /ws*. |
+| `{"type":"screen-unsubscribe"}`      | Stop the window's `screen` frames. |
+| `{"type":"visibility","visible":true\|false,"voice_screen":true\|false}` | Whether the client's screen can be seen now (`visible`: the app in the foreground, the page not hidden) and its voice screen is the one in front (`voice_screen`, taken as false when absent). Requires the `cards` feature. See *Cards*. |
+| `{"type":"ping","gated_frames":N?,"peak":N?,"underruns":N?,"drains":N?,"buffer_ms":N?,"rate":F?,"stretched_ms":N?,"audio_state":S?,"aec":S?}` | Liveness probe; the daemon answers `pong`. Clients should send one every 5–30 s; `/voice` sends one every 5 s (the `web.client.stats` interval) and waits for the pong before the next. The optional counters (frames withheld by the silence gate so far; last input peak in Int16 LSB; the playback jitter buffer's underrun and drain counts and the audio buffered right now in ms; the time-stretch's current playback rate and the total wall-clock ms played at a rate other than 1.0 — see "Playback jitter buffer" below; the page's AudioContext state, `running`/`suspended`/`interrupted`/`closed` — a context that is not running plays nothing and stops updating the counters; `aec`, the microphone's echo cancellation as the browser reports it in `track.getSettings().echoCancellation`: `"true"`, `"false"`, or `"unknown"` when the browser does not say — other values are ignored; `/voice` also shows "Use headphones or the app: this browser's echo cancellation is off" when it is `false`, or `unknown` on a mobile browser) are copied into every following `web.client.stats` event until the next ping, with `playback_age_ms` (how old that sample is; absent before the first ping with `buffer_ms`), `audio_state` and `aec`. A value repeated across stats lines with a growing `playback_age_ms` is one old sample, not a stalled player. The event also carries `send_wait_max_ms`/`send_wait_p95_ms` (how long a recent audio frame waited in the daemon's per-client send queue; near 0 in normal operation), and with Gemini Live the echo gate's `echo_armed`, `echo_withheld_frames`, `echo_released_frames`, `echo_opens` (dev/research/echo-2026-10-03.md: once this client's echo has shown itself, microphone audio the playing reply explains is held back). |
+
+Unknown `type` values are answered with an `error` message and otherwise
+ignored; the connection stays open. Unknown *fields* are ignored (a newer
+client's extra `ping` counters must not break an older daemon).
+
+Examples (`client-ready` is under *Protocol version and handshake*):
+
+```json
+{"type":"mute","on":true}
+{"type":"silence","on":false}
+{"type":"silence","on":true,"speech_end_ms":300,"seq":48,"mono_ms":12400,"rtt_ms":22}
+{"type":"speaking","on":true}
+{"type":"cancel"}
+{"type":"text","text":"what is auth doing"}
+{"type":"screen-subscribe","pane_id":"w1:p2"}
+{"type":"screen-unsubscribe"}
+{"type":"visibility","visible":true,"voice_screen":true}
+{"type":"visibility","visible":false,"voice_screen":true}
+{"type":"ping"}
+{"type":"ping","gated_frames":120,"peak":3400,"underruns":1,"drains":4,"buffer_ms":180,"rate":0.97,"stretched_ms":2300,"audio_state":"running","aec":"true"}
+```
+
+## Server → client control messages
+
+| Message                                                                  | Meaning                                                                                                         |
+|--------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
+| `{"type":"flush"}`                                                       | **Drop the playback buffer now.** Sent when the model was interrupted (barge-in, `cancel`, an interrupting push). Audio frames received before this message must not be played; frames received after it start a new utterance. |
+| `{"type":"status","voice":"connecting\|connected\|reconnecting\|closed","muted":bool,"reason":"…"?,"stalled":true?,"provider":"gemini\|openai"?}` | Voice session state. Sent once on connect and on every change. `reason` is set for `closed` (e.g. `"replaced"`, `"shutdown"`, `"error"`); with GPT-Live, `connected` carries `reason:"standby"` while no billed session is open (it opens on the next speech or push) and no reason while one is. `muted` echoes the daemon's view of the mute state. `stalled` is present (true) while the model has not reacted to the user's last utterance for `gemini.stall_after_s`; the next status without it means the model answered or the connection was recycled. `provider` is the voice provider behind the session (absent with `--voice=off`); a provider switch sends `flush` then a fresh `status` with the new provider. |
+| `{"type":"transcript","dir":"in\|out","text":"…","final":bool}`          | Incremental transcription. `in` = what the model heard from the user, `out` = what the model is saying. Fragments of one utterance arrive in order; `final:true` closes it. Output fragments rarely carry `final:true`; treat the next `in` transcript or a `flush` as the boundary. When the model's turn completes while an `out` utterance is open, the daemon also sends an empty closing fragment (`"text":"","final":true`, once per turn); append nothing and mark the utterance final. An older daemon never sends it, so a client also closes an utterance that got no fragment for a few seconds. GPT-Live has no end-of-utterance event: the daemon closes an `in` utterance with an **empty** fragment (`"text":"","final":true`) once the words stop; a client appends nothing and starts a new bubble for the next `in` text. |
+| `{"type":"error","message":"…","problem":"…"?,"role":"…"?,"provider":"…"?,"fix":"…"?}` | A non-fatal problem the user should see (e.g. rate limited, bad control message). The connection stays open. With `problem` it is an account problem; see *Account problems*. |
+| `{"type":"pong"}`                                                        | Reply to `ping`.                                                                                                |
+| `{"type":"screen","screen":{…}}`                                         | The subscribed agent's window changed (*Agent window over /ws*).                                                 |
+| `{"type":"screen-error","pane_id":"…","message":"…","ended":true?}`      | The subscribed window could not be read; `ended` means the subscription is over.                                 |
+| `{"type":"card","card":{…}}`                                             | The orchestrator put something on the user's screen (*Cards*). Only sent to a client that reported itself visible (`voice_screen` or not). |
+| `{"type":"voice-command","action":"stop"\|"ptt"\|"mute","on":bool?}`      | Another client of the daemon controls this one's voice (*Voice commands over HTTP*). Requires the `voice-command` feature; a client that does not know the type ignores it. |
+
+Examples (`bot-ready` is under *Protocol version and handshake*):
+
+```json
+{"type":"flush"}
+{"type":"status","voice":"connected","muted":false,"provider":"gemini"}
+{"type":"status","voice":"connected","muted":false,"reason":"standby","provider":"openai"}
+{"type":"status","voice":"connected","muted":true,"stalled":true,"provider":"gemini"}
+{"type":"status","voice":"closed","muted":false,"reason":"replaced"}
+{"type":"transcript","dir":"in","text":"is auth done","final":true}
+{"type":"transcript","dir":"out","text":"Auth finished its tests.","final":false}
+{"type":"error","message":"rate limited, retrying"}
+{"type":"error","message":"DeepSeek says the balance is used up, so the orchestrator cannot use it.","problem":"balance","role":"orchestrator","provider":"deepseek","fix":"top up the account (https://platform.deepseek.com)"}
+{"type":"pong"}
+{"type":"voice-command","action":"stop"}
+{"type":"voice-command","action":"ptt","on":true}
+```
+
+## Account problems
+
+When the orchestrator's or the voice's provider fails because of the
+account — an invalid key (`problem:"invalid_key"`), a used-up quota
+(`"quota"`, not a per-minute rate limit) or a used-up balance
+(`"balance"`, HTTP 402) — the daemon sends one `error` message with
+these optional fields:
+
+- `message`: a plain sentence naming the service and what it blocks;
+- `problem`: `invalid_key`, `quota` or `balance`;
+- `role`: what it blocks, `orchestrator` or `voice`;
+- `provider`: the provider id (`gemini`, `vertex`, `deepseek`, `openai`, or an
+  OpenAI-compatible provider's name);
+- `fix`: the one-line fix, which may name the key's variable and the
+  console URL.
+
+It is sent once when the problem starts, not on every retry, and again
+to each client that attaches while it lasts (after the first `status`).
+It lasts until the provider answers again (or, for the orchestrator, the
+provider is selected again in the model picker). Nothing tells the
+client that it ended; a client may hide it after a while. Show `message`
+and `fix`; an older client shows `message` alone, which is a complete
+sentence. The orchestrator's problems are also spoken once by the voice,
+in the user's language (and are the answer to the user's words while the
+orchestrator has no provider left). The voice's own problems cannot be
+spoken by the voice: `/voice` reads them aloud once with the browser's
+speech synthesis.
+
+## Mute semantics
+
+- **Muted means silence, not zeros.** While muted the client sends **no
+  binary frames at all** (do not send zero-filled frames). The daemon also
+  drops any audio frame that arrives while it believes the client is muted,
+  so a race around the `mute` message cannot leak audio.
+- The client sends `{"type":"mute","on":true}` *before* it stops sending and
+  `{"type":"mute","on":false}` *before* it resumes. The daemon confirms the
+  state in the next `status` message.
+- Muting does not stop playback: the model can keep speaking and pushes are
+  still delivered. There is no barge-in from a muted mic (plan §6).
+- Reconnecting clients start **unmuted**; a client that wants to stay muted
+  sends `mute` right after connecting.
+- `POST /api/voice/mute {"on":true|false}` changes the same hub mute
+  state without opening `/ws` (a second `/ws` client would replace the
+  attached one). It has the same auth as `GET /api/state`, sends the
+  attached `/ws` client the same confirmation `status`, and answers
+  `{"muted":bool now}`. A body without a boolean `on` is `400`; with
+  `--voice=off` it is `503` with
+  `{"error":"the voice is off (--voice=off)"}`. The
+  `web.client.mute` event carries `via:"http"`, versus `via:"ws"` for
+  the control message. Like every mute, it lasts until the next `/ws` client connects
+  (which starts unmuted).
+- `POST /api/turn {"text":"…"}` is a typed turn for the orchestrator with a
+  text reply: it answers `{"reply":"…","turn_id":"…","acted":bool}` once the
+  turn is over. It runs the same orchestrator turn a spoken `to_supervisor`
+  does (tools, approvals and history as for speech), but waits for the reply
+  whatever `brain.reply_wait_s` is, and nothing is spoken. The voice gets one
+  `voice.push` at `urgency: silent` saying what was typed and answered, so its
+  next spoken turn knows. `turn_id` is the utterance id on the turn's `brain.*`
+  events. A missing, empty or non-string `text` is `400`; with the orchestrator
+  off it is `503` with `{"error":"the orchestrator is off (<reason>)"}`, plus
+  `"key"` naming the variable when a missing key is the reason
+  (`"GEMINI_API_KEY"`, `"ANTHROPIC_API_KEY"`, …); if a
+  spoken turn claimed the typed words first (it answers them), `409`. It
+  takes an `Idempotency-Key` like any device `POST`. `GET /api/conversation`
+  shows the typed line (`kind:"shepherd"`, `via:"typed"`) and the reply
+  (`kind:"dog"`, `via:"typed"`).
+
+## Voice commands over HTTP
+
+A client that does not hold `/ws` (the desktop panel) controls the voice
+of the one that does. Both routes have the same auth as `GET /api/state`
+and the checks of `POST /api/voice/mute`: with `--voice=off` they are
+`503` with `{"error":"the voice is off (--voice=off)"}`, and with no
+attached `/ws` client `409` with `{"error":"no voice client"}`. They
+answer `{"ok":true}`.
+
+- `POST /api/voice/stop` (no body) cuts the current speech. The daemon
+  does it itself, through the path of the `cancel` control message (the
+  stop tool, `flush`, an interrupting push of the result), so it works
+  with any client. It then sends the holder
+  `{"type":"voice-command","action":"stop"}` as a notice: a client that
+  keeps its own playback or capture state can follow (end push-to-talk,
+  show "stopped"). The client sends nothing back.
+- `POST /api/voice/ptt {"on":true|false}` is hold-to-talk: the daemon has
+  no state to change, so it only sends the holder
+  `{"type":"voice-command","action":"ptt","on":true|false}`. The client
+  opens its microphone while `on` is true and closes it when false, with
+  the usual `mute`, `silence` and `speaking` messages. A body without a
+  boolean `on` is `400`. Logged as `web.client.ptt {on}`.
+- `POST /api/voice/mute {"on":true|false}` (*Mute semantics*) also sends
+  the holder `{"type":"voice-command","action":"mute","on":true|false}`,
+  **before** the `status` that confirms the mute. A client that owns its
+  mute state and answers a disagreeing `status` by restating its own (the
+  iPhone app and Sheepdog.app) takes the command as the user's own mute,
+  so the status that follows agrees. Unlike the two routes above, mute
+  needs no holder: with none it only changes the hub state.
+
+```json
+{"type":"voice-command","action":"stop"}
+{"type":"voice-command","action":"ptt","on":false}
+{"type":"voice-command","action":"mute","on":true}
+```
+
+A client that does not know `voice-command`, or one of its actions,
+ignores it, as it does any message it does not know. The iPhone app
+implements `mute` only.
+
+## Silence gate
+
+Near-zero PCM streamed continuously degrades the model session (WP7b:
+turns answered only after 4–35 s, idle pushes swallowed), and a hardware-muted or very quiet microphone produces exactly
+that. The client therefore gates its capture:
+
+- A frame whose peak is below **8 LSB** (Int16) counts as silent. After
+  **300 ms** of consecutive silent frames the gate closes: the client sends
+  `{"type":"silence","on":true}` and then **no binary frames** until the
+  input rises again.
+- The first frame at or above the floor reopens the gate: the client sends
+  `{"type":"silence","on":false}`, then the last **100 ms** of withheld
+  frames (pre-roll, so the first syllable is not clipped), then the live
+  frames.
+- The daemon logs each transition as `web.client.silence {on}`; when the
+  client includes optional timing stamps on `on:true` (`speech_end_ms`,
+  ms elapsed on the client since the last voiced frame in the open
+  segment, omitted when 0 voiced frames occurred; `seq`, cumulative
+  binary frames sent on this socket; `mono_ms`, client monotonic ms, also
+  sent on `client-ready` and `ping`; `rtt_ms`, latest `/ws` `ping`→`pong`
+  round-trip ms), the daemon logs `speech_end_ms`, `seq`,
+  `audio_frames_in` and skew-free `uplink_lag_ms` alongside `on`. On
+  `on:true` it tells the model the audio stream paused (Gemini: 1 s of a
+  ±8 LSB comfort-noise floor at real-time pace, then `audioStreamEnd`,
+  the same signal `mute` sends) so the server VAD closes the user's turn
+  instead of waiting for frames that will not come — without the tail an
+  utterance followed by digital silence was never transcribed (the
+  audio-e2e harness, `dev/history/audio-e2e-results.md`). The next binary frame
+  cancels a tail still running and reopens the stream on the model side.
+  GPT-Live instead gets silence frames from the daemon while the gate is
+  closed, since its session timeline advances with input audio.
+- `web.client.stats` reports `silent` (gate closed right now),
+  `silence_transitions`, and the ping-carried `gated_frames` and `peak`.
+- The thresholds are the client's; `/voice` takes `?gate=off` and
+  `?gate_floor=LSB&gate_hold=ms&gate_preroll=ms`. A client that never sends
+  `silence` is treated as always open, and a reconnecting client starts
+  open (send `silence` right after connecting if the gate is closed).
+
+`mute` and `silence` are independent: a muted client sends neither frames
+nor `silence` transitions; the gate resumes its own bookkeeping on unmute.
+
+## Playback reports
+
+Added for WP-B, WP-C, WP-D. The daemon only knows what it *sent*; Gemini generates
+~4× real time, so the model's turn is over seconds before the user
+has heard it. The client therefore reports what its player does:
+
+```json
+{"type":"playback","state":"started","played_ms":0}
+{"type":"playback","state":"drained","played_ms":4200}
+{"type":"playback","state":"flushed","played_ms":1850}
+```
+
+- **`started`** — the player began playing after being empty (the
+  jitter buffer reached its start target). Not sent when it resumes
+  from a mid-reply underrun (see `drained`).
+- **`drained`** — the queue ran empty, the last sample played, and no
+  new audio arrived within the underrun window (300 ms; *Playback
+  jitter buffer*). An underrun that resumes within the window is the
+  same run: no `drained`, no `started`, and `played_ms` keeps counting.
+  A client that cannot tell may send `drained` at every dry ring: the
+  daemon keeps "speaking" for 300 ms after `drained` and carries the
+  run's remaining audio over, so the only cost is an extra message.
+- **`flushed`** — on **every** `flush` from the daemon (and on a local
+  flush such as the page's stop button), even with nothing playing
+  (`played_ms: 0`).
+- **`played_ms`** is the audio of the current run actually played since
+  the last `drained`/`flushed` — at `drained` the run's whole length,
+  at `flushed` how much of the cut-off run was heard. It is measured in
+  **stream time**: milliseconds of the daemon's 24 kHz audio consumed
+  by the player (samples received minus samples still buffered), not
+  wall-clock time, so the adaptive time-stretch (0.85–1.05×) does not
+  skew it. The web page's `Player` (`audio-util.js`) implements this;
+  the iOS app must match (stream time, and `flushed` on every flush).
+
+What the daemon does with them:
+
+- **"Speaking" means the user is still hearing it.** The voice
+  session counts as speaking while the model generates **or** the
+  client plays: from `started` until `drained` (+ 300 ms, a gap hold)
+  or `flushed`; audio sent that the client has not started yet counts
+  until its expected end. An INTERRUPT push that arrives while the
+  client still plays a finished turn is deferred to WHEN_IDLE
+  (`voice.push_deferred`) instead of cutting the sentence, and the gap
+  between spoken pushes (`PushGap`, 2 s) runs from `drained`. A started
+  run with no `drained` stops counting 5 s after the expected end of
+  the audio sent (a lost message cannot pin the voice "speaking"), and
+  a client that detaches or is replaced is forgotten at once.
+- **Without playback reports** (an older client, `voice-test`) the
+  daemon falls back to a timing guess: a reply counts as playing until
+  the audio sent so far would have finished at real time from when it
+  started arriving (audio_ms delivered minus wall time), with no
+  jitter-buffer allowance. The session treats a client as reporting
+  once it has sent one `playback` message.
+- **The orchestrator hears what the user heard.** Each `flushed` whose
+  `played_ms` is short of the run (by more than 150 ms) maps
+  `played_ms` onto the run's output transcript — each transcript
+  fragment is placed at the number of audio bytes sent when it arrived,
+  and the fragment straddling the cut contributes a proportional share
+  of its words — and the orchestrator's `Assistant said` line for that speech
+  becomes `Assistant said (cut off after N s): "…heard part…"`. GPT-Live
+  uses the same byte-count method rather than the `start_ms`/`end_ms` on
+  its output transcript: the daemon drops silent output audio before it
+  reaches `/ws`, so the model's own timeline is not the stream the
+  client played.
+- Each report is logged as `voice.playback {state, played_ms, run_ms}`
+  (`run_ms`: audio the daemon sent in that run; a cut adds `cut`,
+  `heard`, `said`).
+- Not done (TODO): telling the voice model silently which part was
+  heard ("the user heard only: …"). A context push right after a
+  barge-in lands while the user is talking, where Gemini's turn
+  handling is most fragile, and it cannot be verified offline.
+
+## Feedback and drains
+
+The user can mark a moment of the conversation from the app ("that
+paused"), and the mark has to say where the pause came from: the voice
+model stopped sending audio, the audio was late on its way to the
+phone, or the phone's player lost or ran out of audio it had. Both
+parts are behind the `feedback` feature.
+
+**`POST /api/feedback`** (auth like every `/api` route). Body:
+
+```text
+{"tag":"paused","note":"that paused","client_ts":"2026-10-08T00:49:01.250Z","conversation_turn":"b-12"}
+```
+
+- `tag` is one of `paused` (the app's one-tap default, and what an
+  empty tag means), `wrong_answer`, `too_short`, `too_long`,
+  `misheard`, `other`; anything else is `400`.
+- `note` is optional free text (the first 500 characters are kept);
+  `client_ts` is when the user tapped, RFC 3339 on the phone's clock
+  (`400` if it does not parse); `conversation_turn` optionally names
+  the conversation item on screen (the app's own id).
+- Answer: `{"ok":true,"id":"fb-…","ts":"…"}`.
+- Logged as `user.feedback {id, tag, note, server_ts, client_ts,
+  skew_ms, conversation_turn, snapshot}`. `skew_ms` is the server
+  time minus `client_ts` (request latency plus clock offset). The
+  `snapshot` is the last 30 s as the daemon saw it: the voice provider
+  and model; each run of the voice's output audio with a chunk in the
+  window, with its timing (the `voice.audio_timing` shape) and every
+  chunk's arrival, length and write to the client
+  (`[arrival ms, audio ms, written ms or -1]` from the run's start);
+  the window's transcripts, playback reports, drains, client stats,
+  pushes, tool calls and orchestrator turns (long strings cut to 200
+  characters); and the orchestrator turns still in flight.
+  `sheepdog feedback` lists the marks with a diagnosis read off it.
+
+**`drain`** (client → server). Each time the client's player runs out
+of audio — the end of every reply as well as a mid-reply underrun — it
+may send:
+
+```json
+{"type":"drain","at":"2026-10-08T00:48:51.950Z","buffer_ms":0,"played_ms":3850,"received_ms":3850,"reason":"dry"}
+{"type":"drain","at":"2026-10-08T00:48:51.950Z","buffer_ms":3900,"played_ms":3850,"received_ms":7800,"reason":"early"}
+```
+
+- `at` (required) is when it ran dry, RFC 3339 with milliseconds on
+  the client's clock; `played_ms` (required) and `received_ms` are the
+  current run's stream ms played and received by then (as in
+  *Playback reports*); `buffer_ms` (required) is what the client
+  believed it still had buffered: 0 for an ordinary dry ring, more when
+  the player finished early and that audio never played.
+- `reason`: `dry` (the predicted playhead ran out) or `early` (the
+  player said it had finished before the predicted playhead got there:
+  on iOS an audio-engine restart discards what was scheduled).
+- **Diagnostic only.** It does not count as a playback report: the
+  `started`/`drained` reports still drive "speaking", and a daemon
+  without the feature answers it with an `error`, so a client sends it
+  only when `bot-ready` lists `feedback`.
+- Logged as `web.client.drain {client_id, at, buffer_ms, played_ms,
+  received_ms, reason, skew_ms}` (`skew_ms`: the daemon's receive time
+  minus `at`).
+
+## Client speech detector
+
+Push timing needs to know when the user is talking; the input
+transcript arrives late (the daemon's own rule is "an input transcript
+within 1.5 s"), so a push can start just as the user does.
+
+- A client with its own voice-activity detector sends
+  `{"type":"speaking","on":true}` when it opens on the user's
+  speech and `{"type":"speaking","on":false}` when it closes. Once a
+  client has sent one `speaking` message, `speaking` is
+  **authoritative** for that connection.
+- A client that never sends `speaking` has its **silence gate** read
+  the same way: `silence` `on:false` (the gate reopened) counts as
+  speaking, `on:true` as not. This is what `/voice` does today — its
+  "detector" is the gate, which opens on any input above the noise
+  floor.
+- While the detector is open, spoken pushes wait (both urgencies); when
+  it closes they wait 300 ms more. An open detector holds pushes on its
+  own for at most 8 s since it opened — a gate held open by room noise
+  must not hold pushes forever; past that only input transcripts hold
+  them. The transcript rule stays in force alongside (whichever holds
+  longer): after `silence on:true` the daemon still streams 1 s of
+  comfort noise before `audioStreamEnd`, so the model's own turn for
+  the user is still open for a moment.
+- Logged as `web.client.speaking {client_id, on}` (`speaking`
+  messages; gate transitions stay `web.client.silence`).
+
+## Playback jitter buffer
+
+Server audio frames arrive in bursts (observed 40–730 ms per frame, and
+on GPT-Live, gaps up to ~1.5 s within one reply — `dev/history/audio-e2e-results.md`,
+"GPT-Live playback gaps"), and GPT-Live delivered its audio at
+only **0.72–0.86× real time** on sustained average until the daemon paced
+its input at real time (2026-09-25: ≈1.0×, gaps under ~320 ms; see
+"GPT-Live input pacing" in `dev/history/audio-e2e-results.md`). A client that starts
+playing a frame the instant it arrives, or that buffers a fixed small
+amount, underruns audibly mid-sentence. Every client (the web page's
+`audio-util.js` `Player` + `Wsola`; the iOS app implements the **same
+numbers**) runs an **adaptive jitter buffer with pitch-preserving
+adaptive time-stretch**:
+
+**Target per provider** (the client learns the provider from
+`status.provider`; until it knows, Gemini's):
+
+| Provider | Start target (and floor) | Cap |
+|---|---|---|
+| `gemini` | 150 ms | 500 ms |
+| `openai` (GPT-Live) | 400 ms | 2000 ms |
+
+- **Start**: buffer the target before playing the first frame of an
+  utterance (or of a resume after running dry); a short utterance that
+  never reaches it starts anyway after target + 250 ms of waiting.
+- **On a mid-utterance underrun** (the buffer ran dry and more audio
+  arrives within 300 ms — not the natural end of the reply): raise the
+  target by **100 ms**, up to the cap, and do **not** resume on the first
+  new chunk — wait until the buffer refills to the (now higher) target.
+  The raised target persists for the session.
+- **After an utterance that played through without an underrun**, decay
+  the target by **20 ms**, floored at the provider's start value.
+- **Playback rate** r is a function of the buffered audio b (everything
+  received and not yet played, including the stretcher's own lookahead)
+  against the current target T:
+
+  | b | r |
+  |---|---|
+  | b > 2T | 1.05 while the lag debt is > 0 (catch up), else 1.00 |
+  | T ≤ b ≤ 2T | 1.00 |
+  | T/2 ≤ b < T | linear, 0.90 at T/2 → 1.00 at T |
+  | T/4 < b < T/2 | linear, 0.85 at T/4 → 0.90 at T/2 |
+  | b ≤ T/4 | 0.85 (floor) |
+
+  r < 1 plays slower than real time, so the buffer drains more slowly.
+  **Catch-up only pays back lag the slow-down added:** while r < 1 the
+  client accumulates a lag debt of (1 − r)·dt; r = 1.05 is allowed only
+  while the debt is > 0 and b > 2T, and each step at r > 1 subtracts
+  (r − 1)·dt (the debt never goes below 0). The debt is reset at the end
+  of each reply (a drain) and on `flush`. So a source that arrives far
+  ahead of real time (Gemini, ~4×) plays at 1.00, not 5 % fast.
+  Rate changes are **slewed at most 0.02 per 20 ms** of output (re-evaluated
+  every 10 ms hop), so they are inaudible. r is only applied while playing.
+- **Time-stretch is pitch-preserving WSOLA** (waveform-similarity
+  overlap-add) on the 24 kHz mono stream, before resampling to the device
+  rate: frame **20 ms** (480 samples), overlap **10 ms** (50 %, periodic
+  Hann windows that sum to 1), similarity search **±8 ms** (±192 samples)
+  around the nominal input position, maximising the normalised
+  cross-correlation with the natural continuation of the previous frame
+  over the overlap. The output advances 10 ms per frame, the input
+  10 ms × r on average. At r = 1 every frame is the natural continuation,
+  which reconstructs the input exactly. With less lookahead than a frame
+  plus the search (the end of a reply, a nearly dry buffer) the stretcher
+  plays the continuation at r = 1, and with less than a frame it passes
+  the remaining samples through unchanged — it never holds audio back.
+- **Cross-fade every start or resume over ~8 ms** (ramp in from silence)
+  so a fresh utterance or a post-underrun resume never clicks; fade out
+  over ~2 ms on a drain or a `flush`, which also resets the rate to 1 and
+  the lag debt to 0 and empties the stretcher.
+- Report `underruns`, `drains`, `buffer_ms` (audio buffered right now,
+  including the stretcher's lookahead), the current `rate` and
+  `stretched_ms` (total wall-clock ms played at r ≠ 1.0, either direction)
+  on the `ping`
+  message (above) so `web.client.stats` can see them.
+
+This does not guarantee zero underruns: the floor is 0.85×, so a reply
+whose audio arrives slower than that on sustained average
+(`realtime_ratio` in the daemon's `voice.audio_timing` log) still runs dry
+once the buffer is spent. On the recorded GPT-Live timelines
+(`web/voice/testdata/gptlive-*.json`, 0.78× and 0.69×) underruns go from
+3 → 0, 2 → 1 and 4 → 1 (chained) versus the Gemini policy without
+stretch (`playback-timeline.test.mjs`); on a synthetic 60 s reply built
+from the same recorded gaps (0.73×) from 23 → 11. What the policy
+reliably removes is the *click* — an underrun is a faded pause.
+
+## Ordering guarantees
+
+- Within one direction, frames are delivered in the order sent (WebSocket
+  guarantee). The daemon emits `flush` on the same connection *before* the
+  first audio frame of the next model utterance, so "everything received
+  before `flush` is stale" is exact.
+- Text and binary frames are interleaved in the order the daemon produced
+  them; a `transcript` may precede or follow the audio it describes by a few
+  frames, so clients must not synchronise captions to audio byte counts.
+- The daemon never sends binary frames before the first `status` message.
+  `bot-ready` comes after that `status`, in reply to `client-ready`;
+  audio may arrive before it.
+- Client control messages are handled in order; `cancel` followed by audio
+  frames means the audio is a new utterance.
+
+## Reconnect behaviour
+
+- **Browser reconnect.** The daemon session persists. The new client gets a
+  `status` and then continues: any model audio produced while no client was
+  attached is **dropped**, not queued (the conversation is real time), and
+  logged once per model turn as `web.audio_unheard {bytes, provider}` (the
+  turn's `voice.audio_timing` has its length). A pending `flush` is not
+  replayed.
+- **Pushes wait for a listener.** While no client is attached, the voice
+  session holds every spoken push (idle or interrupt) — an orchestrator reply that
+  came after the page closed, an announce, a kept promise — instead of
+  making the model say it to nobody: `voice.push_held {text, urgency,
+  reason: no_listener, push_id, …}` once per push, then `voice.push_released
+  {…, held_ms}` and the usual `voice.push` when a client attaches, where
+  it goes out under the usual urgency rules (after the model's turn, never
+  over the user). A push held 5 minutes is dropped
+  (`voice.push_dropped {reason: no_listener, age_ms}`). Silent pushes are
+  context and are never held. Both providers log `voice.client {attached}`
+  when the attach state changes; an open GPT-Live session is not kept open
+  (billed) for a held push, and a fresh one opens for it on attach. What
+  cannot be held is the model's own reply to audio it heard before the
+  page went away (see `web.audio_unheard` above), except for the
+  mid-turn handoff below.
+- **Mid-turn handoff.** When the client is replaced or detaches while the
+  model is speaking a turn (its `turn complete` has not come), the part of
+  the turn's out transcript the user has not heard becomes a push, so the
+  next client says the rest: the daemon logs `web.turn_handoff {reason
+  replaced|detach, chars}` and pushes it (`when_idle`, tagged `handoff`)
+  through the session's push queue, where it is held like any spoken push
+  (`voice.push_held`, dropped after 5 minutes). *Heard* is what the
+  playback reports acknowledge: the turn's transcript up to the last
+  `drained` report from the attached client, so with no `drained` yet the
+  whole turn so far is handed off. The report gives no finer position
+  mid-turn, and a handoff is better too long than silent. What the model
+  generates after a detach is audio for nobody; when the turn completes
+  with nobody attached, that tail is handed off as a second push. A text
+  is handed off once (replacing twice hands off nothing the second time),
+  a turn that is complete or was cut (`flush`, barge-in) hands off nothing,
+  and the reply Gemini finished generating but the client is still playing
+  is out of scope (its turn is complete). `/api/conversation` keeps the
+  turn's full text as its `dog` item; the handoff push is not a chat item.
+- **Voice reconnect.** When the daemon reconnects to the model (GoAway, drop,
+  rate limit), clients see `status: reconnecting` then `status: connected`.
+  Audio frames the client sends during the gap are buffered by the daemon
+  (bounded, oldest dropped) and replayed on reconnect; nothing is required
+  from the client.
+- **Voice closed.** `status: closed` with a `reason` means the voice session
+  is gone for good (daemon shutting down, all API keys exhausted). The client
+  should stop capturing and show the reason. It may retry `/ws` after a few
+  seconds; a `connecting` status means the daemon is trying again.
+
+## Transport
+
+One port carries TLS and plain HTTP ([security.md](design/security.md#32-one-port-two-protocols)).
+The daemon reads the first byte of each connection: `0x16` starts a TLS
+handshake (TLS 1.2 or newer, ECDHE only, HTTP/1.1), anything else is
+plain HTTP.
+
+- **TLS** uses the daemon's own self-signed P-256 certificate, valid for
+  one year, kept in `<data_dir>/tls/` (`key.pem`, `cert.pem`; the
+  directory 0700, the files 0600). Clients pin its key, never a host name
+  or address: the pin is `base64url(SHA-256(SubjectPublicKeyInfo))`
+  without padding.
+- **Plain HTTP is served to loopback only** (`127.0.0.0/8`, `::1`), for
+  the local pages, the herdr hooks and the CLI. From any other address a
+  page (`GET /`, `/voice`, `/debug`, their assets) answers `308` to the
+  same path over `https://` at the same host and port, and everything
+  else (`/api/*`, `/ws`, `/events`, `/term`) answers
+  `426 {"error":"tls_required"}`, logged as `web.tls_required {path, remote}`.
+- **On loopback every route checks `Host`**: it must be `127.0.0.1` (any
+  `127.x`), `::1` or `localhost`, with any port. Anything else answers
+  `403 {"error":"host_not_allowed"}` (`web.host_refused`), which stops a
+  DNS-rebinding page.
+- A connection has 10 seconds to send its first byte, and the TLS
+  handshake and request headers must arrive within 10 seconds.
+
+`GET /api/hello` carries the served key as `security`:
+`{"pin":"<pin>","cert_expires":"2027-10-21T00:00:00Z","tailscale_https":"<name>"?}`.
+The pin is a public key hash; a client never trusts this field, only the
+pin in the pairing code. `tailscale_https` is the computer's `*.ts.net`
+name while `web.tailscale_https` is on and its real certificate is
+served: a TLS client asking for that name (SNI) gets it, every other
+client (the app connects by address, with no SNI) gets the pinned key.
+The pairing link's browser host is then that name; the `u=` addresses
+stay the same.
+
+### Loopback-only routes
+
+These answer only this computer (`127.0.0.0/8`, `::1`) and refuse any
+other caller with `403 {"error":"loopback_only"}` (`web.loopback_only
+{path, remote}`), whatever it presents:
+
+- pairing: `GET /api/pair`, `GET /api/pair/qr.svg`, `GET /api/pair/qr.json`;
+- debug and internal: the `/debug` page, `/api/inject/*` (blocked,
+  pane, done, state, screen, remove), `POST /api/herdr/event` (the herdr
+  hooks), `POST /api/prompts/reload`, `GET /api/voice/system_prompt`,
+  `GET /api/brain/{transcript,context,system_prompt}`,
+  `GET /api/context/*`, `/testdata/*`;
+- factory local board and CLI control: the `/factory` page,
+  `GET /api/factory/status`, `POST /api/factory/{start,stop,report}`;
+- the setup page, `/setup` and `/api/setup/*`, which also wants a change
+  from its own origin as JSON (*Auth*).
+
+The model picker (`GET /api/brain/models`, `PUT /api/brain/model`), the
+composer (`POST /api/utterance`) and pending cancellation
+(`POST /api/pending/cancel`) stay open to a paired device (`accessDevice`):
+
+- `GET /api/brain/models[?provider=<id>&refresh=1]` →
+  `{"provider":"…","model":"…","providers":[{"id":"…","label":"…","default_model":"…","available":true|false,"reason":"…"?}],"models":["…"],"notes":{"<model>":"…"}?,"account_problem":{"provider":"…","kind":"…","status":401,"detail":"…","fix":"…","at":"…"}?,"error":"…"?}`
+  (`503` when the orchestrator is off).
+- `PUT /api/brain/model {"provider":"…"?, "model":"…"}` switches the
+  orchestrator's provider and/or model at runtime (`brain.SetModel`),
+  persists `session.brain_provider` and `session.brain_model` in the
+  state file, and returns `{"provider":"…","model":"…"}` (`400` on an
+  invalid or unavailable provider/model, `503` when the orchestrator is
+  off).
+- `POST /api/utterance {"text":"…"}` (was `/api/inject/utterance`) feeds
+  a user utterance through `HandleUtterance` (`400` when `text` is empty,
+  `503` without a supervisor) and returns `{"ok":true}`.
+- `POST /api/pending/cancel {"id":"…"}` cancels the open pending question
+  matching `id` (`pending.cancelled {reason:"manual"}`, `200 {"ok":true}`,
+  `409 {"error":"no matching pending action"}` when `id` does not match,
+  `503` without a supervisor).
+
+`internal/web/routes_test.go` walks the route table: every route has
+exactly one of public, device, loopback or setup.
+
+### Idempotency keys
+
+Any `POST` a paired device makes may carry `Idempotency-Key: <key>`
+(1–128 visible ASCII characters; anything else is `400`). The daemon
+keeps the reply for 10 minutes per device, route and key. A repeat with
+the same key gets the same status and body, with
+`Idempotent-Replayed: true`, and the action does not run again
+(`web.idempotent_replay {path, status}`); a repeat that arrives while the
+first is still running waits for it. Another key, another device or
+another route runs as usual, and so does a request with no key.
+`GET /api/hello` says `"idempotency_keys": true`; the app retries a
+non-idempotent action only on a daemon that says so.
+
+The app sends a fresh key with every action that is not idempotent on
+its own (a typed line, `POST /api/agents`, agent input, the Spaces
+actions) and reuses it only to retry after a timeout or a lost
+connection, so a retry never starts a second agent or types a line
+twice. Memory is bounded: at most 256 replies per device and 1024 in
+all, the oldest finished one going first, and a reply over 64 KiB is not
+kept (a later repeat runs again, and one that was waiting for it gets `409`). The replies live in memory only; a
+restart forgets them.
+
+## Pairing
+
+The setup page (`/setup`) and `sheepdog pair` show a QR code holding one
+link ([security.md](design/security.md#41-the-qr)):
+
+```
+https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<name>&k=<pin>&e=<code>&u=100.101.102.103:7777&u=192.168.1.20:7777
+```
+
+- It opens `/voice` at the first address, so a phone camera or a laptop
+  opens it in the browser, which pairs itself (*Browser pairing*). The
+  app's scanner reads the same link and never opens the browser.
+- Everything after `#` is a fragment, form-encoded: browsers never send
+  it to a server. Parse the raw fragment (`%26` in a name is a literal
+  `&`).
+- `d`: the daemon id. `n`: the computer's name (`computer.name`). `k`: the
+  TLS pin (*Transport*). `e`: the **enroll code**, 16 random bytes,
+  base64url.
+- `u` (one or more): `host:port` addresses, Tailscale first (100.64.0.0/10
+  or a `tailscale*` interface), then real LAN addresses (RFC 1918 on a
+  non-virtual interface, the default route's first), then
+  [`web.advertise`](../CONFIG.md). With a loopback bind and no
+  `web.advertise` there is no code.
+
+**The enroll code works once and expires 10 minutes after it is made.**
+Only this computer gets one (loopback only):
+
+- `GET /api/pair` answers `{"link":"…","expires":"…","addresses":[{"url":"https://…","kind":"tailscale"|"lan"|"advertised"}]}`,
+  or `{"addresses":[],"error":"…"}` when there is no reachable address, with
+  `"phone_access_off":true` when the daemon listens on loopback only
+  (`POST /api/setup/phone {"enable":true}` turns phone access on and restarts it).
+  Reading it again returns the same code until it expires or is used;
+  `?new=1` makes a new one, which invalidates the old one.
+- `GET /api/pair/qr.svg` is the current code as SVG (`?new=1` as above).
+- `GET /api/pair/qr.json` is the current code as
+  `{"size":n,"modules":["010…","…"]}` (`?new=1` as above). `modules` has
+  `n` rows, each `n` characters: `1` is a dark module and `0` is light.
+  The quiet zone is included, and these are the same modules the SVG
+  draws. Rows of strings are smaller than a boolean matrix.
+- `web.pair.code {expires}` is logged for each new code. No event, page
+  state or log line carries a code.
+
+**Enrolling.** `POST /api/devices/enroll` (public; the code is the
+credential) `{"code":"…","public_key":"<base64url>","name":"iPhone","kind":"ios"|"ipados"|"browser"|"macos","hardware":true}`:
+
+- `public_key` is the device's P-256 public key as the uncompressed point
+  (65 bytes, `0x04‖X‖Y`); a DER SubjectPublicKeyInfo is accepted too.
+- `200 {"device_id":"…","daemon_id":"…","name":"…"}`. The same key
+  enrolled again (the app scanning a new code for a computer it knows)
+  keeps its device id.
+- `410 {"error":"This code was already used or has expired…","reason":"code_used"|"code_expired"}`,
+  logged as `web.pair.code_refused {reason, remote}`. A code never shown
+  is `code_used`.
+- `400` for a bad key or kind. Logged as `web.device.enroll {device_id,
+  kind, name, hardware, remote_kind}`.
+- `kind: "macos"` (used by `Sheepdog.app`) accepts an empty `code` only from
+  unproxied loopback with a loopback `Host` (`403 loopback_only` /
+  `host_not_allowed` otherwise, `400` with a non-empty `code`), defaulting the
+  name to `"Mac"`. Wrong-code guesses on loopback are rate-limited like remote
+  callers (`429 rate_limited` on the 6th wrong guess in a minute). A removed
+  Mac's key is refused with `403 {"reason":"device_revoked"}`
+  ([security.md](design/security.md#what-we-do-not-defend-against)).
+
+**Local browser short code.** `POST /api/pair/browser-code` (`accessDevice`,
+refusing ticketless loopback with `403 device_session_required`) issues a
+5-minute, single-use 8-character short code (`{"code","expires","expires_in":300}`)
+for `kind: "browser"` only, without disturbing active phone QR codes.
+`Sheepdog.app` (**Pair browser…**) uses it after enrolling as `macos` so the
+owner can pair a local browser on `/factory` to answer gated asks
+([`engine-v2/design.md`](engine-v2/design.md) §7.1).
+
+After pairing, a phone that allows notifications registers with
+`POST /api/push/register` (authenticated like the rest of `/api`). The
+answer carries the phone's **notification content key**
+(`{"ok":true,"content_key":"<base64, 32 bytes>","encryption":"aes-256-gcm"}`):
+generated by the daemon for that phone at its first registration, the
+same on every later one. The app keeps it for its notification service
+extension, which decrypts the end-to-end encrypted notifications that
+come through the push relay ([`push.md`](push.md), "End-to-end
+encryption").
+
+### Browser pairing
+
+`/voice` opened with a pairing fragment removes it from the address bar
+(`history.replaceState`), then:
+
+- on an iPhone or iPad offers **Open in the Sheepdog app**
+  (`sheepdog://pair#<the same fragment>`) and **Use in this browser**; the
+  code is used only by whichever enrolls;
+- elsewhere, or after "Use in this browser", makes a non-extractable
+  WebCrypto P-256 key, enrolls it (`kind: "browser"`, a name such as
+  "Android · Chrome"), keeps it in IndexedDB keyed by daemon id, and signs
+  in for the session cookie (`web/voice/pairing.js`).
+
+A browser on a later visit that gets a `401` signs a new challenge with
+its saved key; without one it asks the user to scan the pairing code.
+
+## Auth
+
+Every device holds its own P-256 key; there is no shared secret
+([security.md](design/security.md#5-device-authentication)).
+
+- **This computer** (loopback, with a loopback `Host`) needs nothing: the
+  local pages, the herdr hooks and the CLI. A ticket presented on
+  loopback is still checked.
+- **Public:** `GET /`, `/voice` and their assets, `GET /api/hello`,
+  `GET /api/auth/challenge`, `POST /api/auth/session` and
+  `POST /api/devices/enroll`.
+- **Loopback only:** the routes in *Loopback-only routes*.
+- **Everything else** — `GET /ws`, `GET /events`, `GET /term` and every
+  other `/api/*` route — needs a session ticket, before any upgrade: the
+  app sends `Authorization: Bearer sds_<ticket>`, a browser the
+  `sheepdog_session` cookie (`HttpOnly`, `Secure` over TLS,
+  `SameSite=Strict`). No credential is ever put in a URL.
+
+**Signing in.**
+
+1. `GET /api/auth/challenge` → `{"nonce":"<base64url, 32 bytes>","daemon_id":"…","expires_in":60}`.
+   The nonce works once, for 60 seconds.
+2. The device signs, ECDSA P-256 with SHA-256, the UTF-8 text
+   `sheepdog-auth-v1\n<daemon id>\n<pin>\n<device id>\n<nonce>\n<unix time>\nsession`.
+   A browser signs an empty pin line. The signature may be ASN.1 DER
+   (Security framework) or `r‖s` (WebCrypto), in any base64 alphabet.
+3. `POST /api/auth/session {"device_id","nonce","time","signature","client":"app"|"browser"}`
+   → `200 {"ticket":"…","expires_in":43200,"device":{"id","name"},"cert_expires":"2027-10-21T00:00:00Z","next_pin":"…"?}`;
+   a browser also gets the cookie. `cert_expires` is when the served
+   certificate expires. `next_pin` appears from 37 days before that, when
+   the daemon has made its next key; 7 days before it the daemon serves
+   that key, and the session then accepts a signature over the new pin
+   only (or the empty browser pin). An app keeps both pins, accepts either
+   in the TLS handshake and signs with the one the server's key matched
+   ([security design §4.4](design/security.md#44-certificate-rotation)). Refused with `401 {"error":"unauthorized","reason":…}`:
+   `bad_nonce`, `bad_time` (more than 5 minutes off), `bad_signature`,
+   `unknown_device`, `device_revoked`. Logged as `web.device.session
+   {device_id, remote_kind}` or `web.device.auth_failed {reason, remote,
+   device_id}`.
+4. Tickets live in memory for 12 hours; a restart forgets them all.
+
+**Refusals.** A request without a usable ticket answers
+`401 {"error":"unauthorized","reason":"no_session"|"session_expired"|"device_revoked"|"unknown_device"}`
+(never the ticket in a log). On `no_session` or `session_expired` sign
+again and retry once; on `device_revoked` or `unknown_device` the device
+must scan a new code. A WebSocket upgrade or an SSE stream refused this
+way never reaches the contract below it.
+
+**Origin.** An upgrade, or a request that changes something, with an
+`Origin` that is not the daemon's own is refused with
+`403 {"error":"origin_not_allowed"}` (cross-site WebSocket hijacking,
+request forgery). The app sends no `Origin`.
+
+**Devices.**
+
+- `GET /api/devices/self` is the caller's record; `DELETE /api/devices/self`
+  unpairs it (the app's Remove), logged as `web.device.revoke {device_id, by: "self"}`.
+- The setup page's list (loopback only; a change only from its own
+  origin as JSON): `GET /api/devices` → `{"devices":[{"id","name","kind","public_key","hardware","created","last_seen","last_network"}]}`;
+  `PATCH /api/devices/{id} {"name"}`; `DELETE /api/devices/{id}`;
+  `POST /api/devices/disconnect-all` → `{"ok":true,"count":n}` (the
+  certificate stays); `POST /api/devices/reset-pairing` (also a new TLS
+  key, certificate and pin; the daemon id stays). Logged as
+  `web.device.revoke {device_id, by: "setup"}`,
+  `web.device.disconnect_all {count}`, `web.device.reset_pairing {count}`.
+- **Revoking** drops the device's tickets and closes its `/ws` and
+  `/term` (close code **4003**, reason `device_revoked`) and its
+  `/events` stream at once.
+
+- The setup page itself, `/setup` and `/api/setup/*`, answers only a
+  loopback client that names a loopback host (`127.0.0.1`, `::1`,
+  `localhost`), and a request that changes something only from that
+  origin as JSON; anything else gets `403` with "The setup page only
+  opens on the computer sheepdog runs on…".
+- When `web.files` is false, `files` is omitted from both feature lists and the four file routes return 403 with reason `files_off`; Changes remains available.
+- `GET /api/hello` answers `{"name":"sheepdog","version":"…","voice_name":"…","auth":"device","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"},"voice_provider":"gemini"|"openai"|"off","voice_model":"…","protocol":1,"min_protocol":1,"features":["playback","speaking","silence","history","files","feedback"],"computer":{"id":"…","name":"Studio Mac"},"security":{"pin":"…","cert_expires":"…","tailscale_https":"…"?},"idempotency_keys":true,"shell":true|false}`. `features` lists the daemon's current optional contract features, matching `/ws` `bot-ready`; it lets clients expose available features before opening a voice session. Older daemons omit it.
+  so a client can confirm it found a sheepdog daemon, this contract's audio format, the voice model behind it and the
+  `/ws` protocol (*Protocol version and handshake*) before it ever opens
+  `/ws`. `computer.id` is the daemon id (`<data_dir>/tls/daemon_id`, 16
+  random bytes base64url, made once): the app keys a computer's
+  settings, cache and pushes by it. `computer.name` is
+  [`computer.name`](../CONFIG.md), else the system's computer name;
+  the app may rename it locally.
+
+## Voice provider
+
+The voice behind `/ws` is Gemini Live (`gemini`) or GPT-Live
+(`openai`), switchable at runtime. **The `/ws` contract does not change
+with the provider**: 16 kHz PCM16 in, 24 kHz PCM16 out, the same
+control messages; the daemon resamples for GPT-Live (which runs at
+24 kHz both ways).
+
+- `GET /api/voice/providers` (device-authenticated) →
+  `{"provider":"gemini","model":"gemini-3.8-live","providers":[{"id":"gemini","label":"Gemini Live","model":"gemini-3.8-live","available":true},{"id":"openai","label":"GPT-Live","model":"gpt-live-1","available":false,"reason":"no OPENAI_API_KEY","billing":"per_minute"}]}`.
+  `reason` appears only on an unavailable provider, `billing:"per_minute"`
+  only on one billed by session time (GPT-Live, $0.05/min). With
+  `--voice=off`: `{"provider":"off","model":"","providers":[]}`.
+- `PUT /api/voice/provider {"provider":"openai"}` switches: the current
+  voice session closes, the new provider's starts (GPT-Live: in standby,
+  opening on the next speech or push), the choice is kept in the state
+  file (`session.voice_provider`, it wins over `voice.provider` on
+  restart) and `voice.provider_changed {from, to, via}` is logged. It
+  answers with the GET shape; `400 {"error":"provider \"x\": …"}` for an
+  unknown or unavailable provider (the reason is in the message), `503`
+  with `--voice=off`.
+- `GET /api/state` has top-level `voice_provider` and `voice_model`, and
+  `conversation_started_at`: when the current conversation began (the
+  last "New conversation" reset, below, or daemon start), and `update`,
+  the update notice (omitted when the daemon does not track updates):
+  `{current, latest, available, how, url, restart_pending, restart_to,
+  auto_restart, can_install, state, error}`. `available`: `latest` is a newer `v*` release than
+  `current` (never for a development build); `how` is the upgrade command
+  for the install method; `restart_pending`: the program on disk is not the
+  one running ("update installed, restart to finish"), `restart_to` its
+  version; `can_install`: `POST /api/update` can install it (not a source
+  checkout); `state`: `installing` while that runs, `failed` with `error`
+  when it did not finish. `POST /api/update` starts it: `202` with this
+  object, `409 {"error": …}` when there is nothing to do. The voice never
+  speaks it ([`update.md`](update.md#the-update-button-post-apiupdate)). `panel` is the herdr-app panel installed on
+  this computer against the one built into the daemon (omitted when the
+  daemon does not track it): `{installed, version, modified,
+  update_available, auto_update, layout, layout_base}` (`layout`, when set:
+  `newer` or `no_place`, see [`update.md`](update.md#the-panel-after-an-upgrade)); `version` is the sheepdog that installed
+  it (empty without an install marker), `modified`: not exactly what setup
+  wrote, so the daemon never replaces it ([`update.md`](update.md#the-panel-after-an-upgrade)).
+- `GET /api/state`'s `voice` object reports `speaking`: true while the
+  live voice session's `Speaking()` says the model's speech is reaching
+  the user, and false when the voice is off or there is no session.
+- `GET /api/state`'s `voice.client` is `{name, platform, since}` for the
+  client holding `/ws`, taken from its accepted `client-ready` handshake
+  (the `version` is not included). `since` is when that handshake was
+  accepted. The field is omitted when no client holds `/ws`, or when a
+  connected client has not supplied `client` in its handshake. It is
+  cleared when that client disconnects and replaced when a new client's
+  accepted handshake takes over `/ws`.
+- **GPT-Live is billed per second of open session**, so the daemon opens
+  one only while a client is attached (`/ws` connected) and unmuted and
+  there is speech (a frame loud enough) or a push to say, and closes it
+  after `voice.openai.idle_close_s` (default 45 s) without a transcript,
+  a reply, a delegation or a push (`voice.session_open {reason}` /
+  `voice.session_close {reason, dur_ms, billed_s}`;
+  `web.client.stats` carries `voice_billed_seconds` and
+  `voice_session_open`). The first words after a standby are buffered
+  (about 0.5 s of pre-roll plus the ~0.6–0.9 s the session takes to
+  open) and replayed, so nothing the user says is lost; a client
+  needs no special handling beyond showing `standby` as "ready".
+  Disconnecting, muting or letting the silence gate close all let the
+  idle timer run.
+
+Off-loopback connections and auth endpoints are rate-limited per source IP
+(`internal/web/limits.go`): `maxRemoteConns = 32` concurrent non-loopback
+connections, `challengesPerMinute = 30` (`POST /api/auth/challenge`),
+`badSignaturesPerMinute = 10` (`POST /api/auth/session` and `POST /api/pair`),
+and `badCodesPerMinute = 5` (`POST /api/pair`), with a 5-minute block
+(`limitBlock`) after a limit is exceeded (`429` with `Retry-After: 60` and
+`{"error":"…","reason":"rate_limited"}`).
+
+## Settings
+
+`GET /api/settings` (device-authenticated; also the `settings` field of
+`GET /api/state`) →
+`{"chattiness":"normal","levels":["quiet","normal","chatty"],"languages":["zh-Hans","en"],"language_options":[{"code":"en","name":"English","native":"English","providers":["gemini","openai"]},{"code":"zh-Hans","name":"Chinese (Simplified)","native":"简体中文","providers":["gemini","openai"]},…]}`.
+
+- `languages` is the user's language preference, most preferred
+  first (`[]` when none is set). `language_options` is the catalog a
+  client offers, in display order (English, 简体中文, 繁體中文, then
+  alphabetical); `providers` lists the voice providers that support each
+  entry (today every entry is supported by both;
+  [`design/language-preference.md`](design/language-preference.md)).
+- `PUT /api/settings` takes either field or both; a field left out is
+  unchanged (`{"chattiness":"quiet"}` keeps the languages,
+  `{"languages":["zh-Hans","en"]}` keeps the level, `{"languages":[]}`
+  clears the preference). Codes match case-insensitively and come back
+  in catalog spelling, duplicates dropped. It answers with the GET shape;
+  `400 {"error":…}` for an unknown level or language code (nothing is
+  changed). The choice is kept in the state file (`session.chattiness`,
+  `session.languages`) and logged as `supervisor.settings`.
+- A changed language preference is information for the voice and the orchestrator: the
+  orchestrator's state block gets it on its next call, the running voice
+  session gets it at once as silent context (`supervisor.languages`,
+  then a `voice.push`), and every new voice session has it as the last
+  line of its system instruction (`voice.system_prompt` carries
+  `language`). Nothing in the daemon picks a language for the models.
+
+## History and resume
+
+Added so a client that was away (a phone asleep, a browser tab
+reloaded, the daemon restarted) can show the conversation it missed and
+answer a question by tap. All three need a paired device under "Auth".
+
+- **Event ids.** Every event-log line carries `id`: an integer, strictly
+  increasing across day files and daemon restarts, close to the event's
+  time in Unix microseconds (the log takes max(now, last + 1)). Lines
+  written before ids existed get one derived the same way when read
+  back.
+- **`GET /events` resumes.** Every SSE frame is `id: <event id>`,
+  `event: log`, `data: <the JSON line>`. A reconnecting `EventSource`
+  sends `Last-Event-ID` itself; `?since=<id>` does the same by hand
+  (the header wins). The daemon replays what came after that id from the
+  log — across days and restarts — then streams live, with no
+  duplicates. The replay is bounded to the newest 2 000 events after the
+  id (a `: replay truncated …` comment says so). `?n=<count>` replays the
+  last count events of the current run instead (what `/debug` does on a
+  fresh load; a `?since=` below 10¹² is read as a count, as before).
+- **`GET /events?kinds=<kind,...>`** keeps only events whose `type` has
+  one of the comma-separated first dotted components as its kind:
+  `herdr.state` is `herdr`, `pending.created` is `pending`, and
+  `supervisor.relay` is `supervisor`. The current kinds are `agent`,
+  `brain`, `card`, `cli`, `context`, `conversation`, `daemon`,
+  `eventlog`, `events`, `factory`, `files`, `herdr`, `investigation`, `note`,
+  `observe`, `pending`, `promise`, `prompts`, `push`, `question`,
+  `space`, `supervisor`, `turn`, `user`, `voice`, `web`, and `worker`.
+  An unknown kind is a 400 with
+  `{"error":"unknown event kind \"…\""}`. Without `kinds`, the existing
+  `source`, `pane`, and `type` filters behave as before. `GET /api/events`
+  accepts the same filters. The herdr-app panel (`mods/sheepdog`,
+  a client of this section, `GET /api/state` and six POSTs over loopback,
+  never `/ws`) asks for
+  `kinds=card,conversation,daemon,pending,voice,web`
+  and `since=<newest conversation item id>`, sends `Last-Event-ID` on a
+  reconnect, reads the stream over a raw socket (so it de-chunks the HTTP
+  body) and takes the `: keepalive` comment as its liveness: no frame for
+  40 s and it reconnects. An event tells it to ask `GET /api/state`
+  and `GET /api/conversation` again; the one payload it reads is a
+  `voice.tool_result` of `to_supervisor`, whose `options` are the suggested
+  replies it offers (the conversation items do not carry them). Its overlays
+  use the same daemon routes as the phone: Settings reads and changes the
+  voice and orchestrator models, languages and chattiness, lists and removes
+  paired devices, and shows `/api/state`'s update notice; Pair a phone reads
+  `/api/pair` and `/api/pair/qr.json`; agent details read `/api/agents`.
+  It makes six POSTs, each with an `Idempotency-Key`: `/api/turn`,
+  `/api/pending/answer`, `/api/conversation/reset {"via":"app"}` after a
+  confirmation, and `/api/voice/mute`, `/api/voice/stop` and
+  `/api/voice/ptt` for the voice controls. It reuses a typed line's key only
+  when the send got no answer, because the daemon keeps a refusal under its
+  key too.
+- **`GET /api/conversation?limit=200&before=<id>`** answers
+  `{"items": [...], "next_before": <id>|null}`: the conversation rebuilt
+  from the log, newest last, at most `limit` items (default 200, at most
+  1 000) older than `before` (omit it for the newest page); pass
+  `next_before` as the next `before` to page back, until it is `null`.
+  Each item is `{id, ts, kind, text, via?, agent?, urgency?, pending_id?,
+  options?, answered?, answer?, resolution?, subkind?, reason?, version?,
+  card_id?, card?}`
+  with `kind`:
+  - `shepherd` — what the user said (voice transcript fragments
+    merged per turn, `via: "voice"`) or typed (`via: "typed"`);
+  - `dog` — what the voice said (output transcript merged per turn, or the
+    spoken reply with `--voice=off`);
+  - `push` — a push the voice spoke (never a silent one), with `urgency`
+    and the `agent` it is about;
+  - `approval` — a worker's approval prompt: `text` its summary,
+    `agent`, `pending_id`, `options` `[{index, label, keys, default}]`,
+    `answered`, `answer` and `via` (`tap`, `fast_path`, `brain`) once
+    answered, `resolution` `open` | `confirmed` | `expired` |
+    `cancelled` | `replaced`; once closed unanswered, `reason` says how:
+    `expired`, `replaced`, or the cancel reason (`prompt_gone`,
+    `agent_exited`, `pane_closed`, `closed`, `brain_interrupt`; absent on
+    lines logged before the reason was);
+  - `card` — a card the orchestrator showed (*Cards*): `text` its title,
+    `card_id`, `agent`, and `card`;
+  - `notice` — a divider, told apart by `subkind`: `start` (the daemon
+    started; `version` is its version), `reset` (`text: "New
+    conversation"`), `closed` (the voice session closed; `reason` the
+    event's), `context_lost` (the voice dropped its resumption handle;
+    `reason` the handle drop's), `fresh` (reconnected with a fresh session,
+    earlier context lost) or `resumed` (reconnected, the conversation
+    continues). A client that sees no `subkind` (an older daemon) or one it
+    does not know reads `text`.
+
+  `id` is the first event's id, so items sort and page with the SSE
+  stream's ids.
+- **New conversation.** `POST /api/conversation/reset {"via":"app"|
+  "debug"|"voice_page"}` resets the orchestrator's transcript window (a fresh
+  segment; the compaction summary is gone) and the voice model's own
+  session (Gemini: a fresh reconnect with no resumption handle;
+  GPT-Live: an open billed session closes now, no recap, and reopens
+  later) — the roster, its ledger, open approval prompts, promises,
+  notes, investigations and the event log itself are untouched
+  (dev/roles.md "New conversation"). It answers `{"ok":true,
+  "reset_id":"<id>","at":"<RFC3339>"}`, logs `conversation.reset {via,
+  reset_id, at}` (so the SSE stream and a reconnecting client's replay
+  both carry it), and adds the `notice`/`reset` item above to
+  `GET /api/conversation`. The same reset is reachable by a bare voice
+  phrase ("start over", "new conversation", "start from scratch", "reset
+  the conversation", "clear the conversation"): the voice asks "Start a
+  new conversation? Say \"yes, start over\" to confirm.", and only the
+  exact confirm phrase ("yes, start over" / "confirm reset"), from real
+  user input, within 20 s, carries it out — a bare "yes" keeps its
+  ordinary approval-prompt meaning, and the fresh session then says one
+  short line ("Fresh start. What's next?").
+- **Approve by tap.** `GET /api/state`'s `pending_action` (and the
+  `pending.created` event) carries `agent`, `summary`, `question`,
+  `command` and `options: [{index, label, keys, default, description?,
+  recommended?, title?}]`. `label` is the option as the screen shows it;
+  `description` is the text the prompt draws under it (Claude Code's
+  AskUserQuestion), never part of `label`; `recommended` is true when the
+  label ends in the agent's recommendation marker ("(Recommended)",
+  "(推荐)"), and `title` is then the label without it. The three are
+  optional additions: an older client shows `label` alone. It is the
+  question the voice is on. `questions` lists **every** open question
+  in the same shape, oldest first: one per blocked agent whose prompt
+  was read, `pending_action`'s among them, so each blocked agent gets
+  its answer buttons. A question leaves the list when it is answered,
+  its agent leaves blocked or closes, or its prompt is gone from the
+  screen (checked on every reconcile tick; a different prompt replaces
+  it quietly).
+  `POST /api/pending/answer {"id": "<pending id>", "option": <index>}`
+  answers any of them; for one the voice is not on, the daemon reads the
+  agent's screen first and refuses (`409`) when the prompt changed, and
+  the voice stays on its own question. The answer: the tap is recorded as a user input and passes the same
+  rail as a spoken answer (dev/roles.md "The one rail"), the option's
+  keys go to the worker, and the answer is `{"ok": true, "spoken":
+  "Told auth Yes."}`; the voice is told silently ("The user tapped
+  Yes on auth's question"). Open gated factory asks also appear in
+  `questions` with `id: "fask-<ask_id>"` (`pane_id: "factory:<project>"`),
+  and answering one through `POST /api/pending/answer` requires a paired
+  device session (`403 proof_required` on ticketless loopback) and mints an
+  in-process `AnswerProof` ([`engine-v2/design.md`](engine-v2/design.md)
+  §7.1); factory ask pushes carry no quick-reply options (O32, [`push.md`](push.md)).
+  A question that is no longer open (answered,
+  replaced, or expired and gone from the screen) is `409
+  {"error":"that question is no longer open"}`; an option the question
+  does not have is `400`.
+- **The chosen answer.** An agent's `last_block` is `{question, seen_at,
+  answered, answer?, via?}`: when sheepdog sent the answer, `answer` is
+  the option's label and `via` is `voice` or `tap`; both are absent when
+  the agent left the question some other way (answered at the computer,
+  cancelled). Each agent also carries `title`, its own session title
+  (Claude Code's, Codex's thread name) when it has one.
+- **An agent exit.** When an agent exits back to its shell, it leaves
+  `GET /api/state`'s `agents` (and `/api/agents`) on the next watcher
+  transition; the terminal remains a shell and still appears in its
+  space's `shells`. If a later agent starts in that same terminal, it gets
+  a fresh state-table row and kind.
+
+## Agent window: screen and input
+
+Not part of `/ws`: two device-authenticated JSON routes let the app show an
+agent's terminal window and operate it. Both serve ordinary tracked agents
+and the factory's current coordinator, even without a row in
+`GET /api/agents`. Worker and reviewer pane IDs are refused with
+`404 {"error":"no such agent"}`. A pane id with `:` or `%` is path-escaped
+as usual. A terminal on a machine added with `hc machine add` has a pane id
+with `~` between the machine and the terminal (`devbox~t4`); its processes
+run on that machine, not on the daemon's.
+
+- **`GET /api/agents/{pane_id}/screen?lines=N&hash=H`** — the agent's
+  current screen: the same herdr read the orchestrator's `read_screen` uses
+  (`pane.read`, source `recent-unwrapped`, ANSI stripped; no model is
+  involved). `lines` defaults to 120 and is capped at 500. The answer is
+
+  ```jsonc
+  {"pane_id": "w1:p2", "alias": "auth", "spoken": "Auth fix", "kind": "codex",
+   "state": "working", "state_since": "…", "text": "…", "lines": 120,
+   "truncated": true, "hash": "9f2c0e1a44b7d310", "unchanged": false}
+  ```
+
+  `hash` is a fingerprint of `state` and `text`. A client that polls
+  passes the last `hash` back as `?hash=`; when nothing changed the
+  answer is `{"pane_id", "alias", "spoken", "kind", "state", "state_since",
+  "lines", "hash", "unchanged": true}` without `text`, so an idle window
+  costs a few bytes. A client whose daemon lists the `screen` feature
+  streams the window over `/ws` instead (*Agent window over /ws*); this
+  route stays for older daemons and for one-off reads, where polling
+  every 1–2 s is the intended use. A read herdr refuses is `502`. Reading a window does not
+  make the agent the conversation's subject: looking is not talking.
+- **`POST /api/agents/{pane_id}/input`** — the user operating the window
+  himself. Exactly one of:
+  - `{"text": "…", "submit": true}` — a prompt, sent as one submission
+    (`agent.prompt`, text + Enter; `submit` defaults to true, `false` is
+    `400`). Text is trimmed, non-empty, at most 64 KB (a pasted log or
+    file reaches the agent whole). The agent's `current_task`, and the
+    orchestrator's note below, get its first 600 bytes. An agent waiting at an approval or
+    question prompt refuses a prompt: `409` with the reason.
+  - `{"keys": ["enter"]}` — up to 8 keys from the allow-list `enter`,
+    `esc`, `ctrl+c`, `1`…`9`, `up`, `down`, `tab` (anything else is
+    `400`), sent as one `pane.send_keys`.
+
+  The answer is `{"ok": true, "kind": "prompt"|"keys"|"answer", "spoken":
+  "…"}`. The authority is the user's own tap, so this does not pass the
+  orchestrator's approval rail (dev/roles.md "The one rail"); instead every
+  input is logged as `web.agent_input {kind, len}` (a prompt's length,
+  never its text) or `{kind, keys}`. For regular agents the orchestrator gets
+  a transcript line ("the user typed a prompt in Auth fix's window: …", "the
+  User pressed esc in Auth fix's window"). When
+  the keys select one option of the open approval question for that
+  agent (the option's own keys or the digit it is listed under), they answer
+  it through the tap path (`POST /api/pending/answer`'s
+  code): `kind` is `answer`, the pending action is confirmed and cleared
+  (`pending.confirmed {via: "tap"}`), and the voice and orchestrator hear it the
+  way they hear a tap. `enter` (and every other key) goes to the pane
+  as it is: the user may have moved the cursor with `up`/`down`, so the
+  recorded default is not necessarily what it selects; the transition
+  off `blocked` closes the question. A herdr send that fails is `502`.
+
+  Coordinator input goes straight to the terminal without creating a roster
+  row, a transcript line, an owner wake, or an answer proof. A blocked
+  coordinator refuses text with `409` and still takes keys for its terminal
+  dialog. The screen and input routes also handle a tracked blocked
+  coordinator while the engine catches up.
+
+## Agent actions
+
+Feature `agent-actions`. Device-authenticated JSON routes for what the
+user does with a tap in the app: start, rename, stop or close an agent.
+The tap is the user's own, so these do not pass the words rail that
+guards the orchestrator's writes ([roles.md](roles.md#the-users-own-actions));
+the rails that are not about who asked stay in the supervisor. Errors are
+`{"error": "…"}` in plain words: `400` a bad name, kind or branch, `403` a
+rail (outside the project roots, the runaway cap, the daemon's own pane,
+or a factory pane for rename, interrupt or close),
+`404` an agent the daemon does not track, `502` herdr failed or cannot
+do it here. Every call is logged as `web.agent_action {action, …}` with
+metadata only (a first prompt's length, never its text), and the
+orchestrator gets one transcript line ("the user closed Auth fix from the
+phone").
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/agents` | `{"kind", "space"}` or `{"kind", "dir", "worktree"?: {"branch"}}`, plus `"text"?`, `"name"?` | `{"ok": true, "pane_id", "spoken", "blocked"}` once the agent is ready |
+| `POST /api/agents/{pane_id}/rename` | `{"name"}` | `{"ok": true, "spoken"}` |
+| `POST /api/agents/{pane_id}/interrupt` | | `{"ok": true, "spoken"}` |
+| `POST /api/agents/{pane_id}/close` | | `{"ok": true, "spoken"}` |
+
+- **New agent.** `kind` is one of the `kinds` of `GET /api/spaces`
+  ([Spaces](#spaces)). With `space` (a space's `id`) the agent joins that
+  space: its pane is split from the space's first pane, in the space's
+  folder. With `dir` a folder's name or full path is resolved as for the
+  orchestrator (inside a project root, or an open space's own folder, a
+  trailing slash or symlink aside): when a space already works there the
+  agent joins it, exactly as with `space` (`supervisor.spawn` has
+  `joined: true`), and only a folder with no space opens a new one.
+  With `worktree` (a branch name: letters, digits and `. _ / -`), herdr's
+  `worktree.create` makes the branch's worktree in that repository and
+  a new space opens there, even when a space works in the folder. herdr's `agent.start` starts the agent in
+  the new shell, and the answer comes once herdr reports it ready (up to
+  about a minute): `spoken` is "Claude is ready in bench.", or, with
+  `blocked: true`, the agent started at a question (its first-run trust
+  question), which is now an open question. `text`, at most 64 KB, is
+  sent once the agent sits idle at its prompt. `name` (at most 60
+  characters) becomes the agent's herdr name once the launch is done, as
+  a rename would. Counts toward the cap of
+  3 new agents per 10 minutes. A start that fails once its pane is open
+  is `502` `{"error", "pane_id", "reason"}`: the pane is left at its
+  shell prompt, so the app can offer to open it.
+- **Reasons.** An error the app has its own screen for carries
+  `reason`: `not_installed` (`400`, the kind is not installed here),
+  `not_git` (`400`, a worktree for a folder outside git),
+  `branch_exists` (`400`, the branch is already checked out in a
+  worktree of the repository: open that worktree instead; an existing
+  branch checked out nowhere is fine), `timeout` (`502`, herdr never saw the agent running) and
+  `start_failed` (`502`, herdr refused `agent.start`).
+- **Rename** takes 1 to 60 characters, as the orchestrator's rename does
+  (herdr gets its own spelling when it allows one).
+- **Interrupt** stops the current turn the way the orchestrator's
+  `interrupt` does: Ctrl-C, then a check, and a second one if the turn
+  still runs; it drops the agent's open question.
+- **Close** ends the agent's pane (`pane.close`). The app confirms it with
+  the agent's name first. The pane sheepdog itself runs in is refused.
+
+## Spaces
+
+Feature `agent-actions`, same errors and logging as [Agent actions](#agent-actions)
+(`404` also for a space or command that does not exist, `409` for a
+close or removal refused while an agent there is busy, or a dirty
+worktree). A **space** is a herdr workspace: a folder with its agents and
+shells. Each action is logged as `web.space_action {action, space}` and
+`supervisor.space_*` / `supervisor.worktree_*` / `supervisor.wrapup_*`,
+and told to the orchestrator in one line.
+
+**`needs_access`** (always present, `[]` when nothing is blocked) lists the
+folders the daemon could not read, so `GET /api/spaces` answers within a
+couple of seconds instead of waiting on them. `path` is the folder that
+needs the user's permission (on macOS the protected folder itself, such as
+`~/Documents`, `~/Desktop`, `~/Downloads` or iCloud Drive; otherwise the
+folder) and `reason` is `denied` (the system refused) or `slow` (the read
+did not answer in time: macOS is showing its permission prompt). Spaces
+inside such a folder are still listed, with their `path` as herdr reported
+it and `git` false, no `repo` or `branch`; its project folders are left
+out of `folders`. The first time a path appears the daemon logs
+`web.spaces.no_access {path, reason}` (again only after it was readable
+in between). The app shows "sheepdog needs access to <folder>: allow it in
+System Settings, Privacy & Security, Files and Folders" instead of
+"Couldn't reach your computer".
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /api/spaces` | | `{"spaces": [Space], "folders": [{"name", "path", "git"}], "kinds": [{"kind", "name"}], "worktrees": true, "needs_access": [{"path", "reason"}]}` |
+| `POST /api/spaces` | `{"dir", "name"?, "worktree"?: {"branch"}}` | `{"ok": true, "space", "pane_id"}` |
+| `POST /api/spaces/{id}/rename` | `{"name"}` | `{"ok": true, "spoken"}` |
+| `POST /api/spaces/{id}/close` | | `{"ok": true, "spoken"}` |
+| `GET /api/spaces/{id}/worktrees` | | `{"repo", "repo_root", "worktrees": [{"path", "branch", "label", "is_linked_worktree", "is_detached", "is_prunable", "is_bare", "open_workspace_id"}]}` |
+| `POST /api/spaces/{id}/worktrees/open` | `{"path"}` or `{"branch"}` | `{"ok": true, "pane_id"}` |
+| `POST /api/spaces/{id}/worktree/remove` | `{"force"?}` | `{"ok": true, "spoken"}` |
+| `GET /api/spaces/{id}/commands` | | `{"commands": [{"id", "name", "command"}]}` |
+| `POST /api/spaces/{id}/commands` | `{"name", "command"}` | `{"ok": true, "command": {"id", "name", "command"}}` |
+| `PUT /api/spaces/{id}/commands/{cid}` | `{"name", "command"}` | `{"ok": true, "command"}` |
+| `DELETE /api/spaces/{id}/commands/{cid}` | | `{"ok": true}` |
+| `POST /api/spaces/{id}/commands/{cid}/run` | | `{"ok": true, "pane_id"}` |
+| `POST /api/spaces/{id}/run` | `{"command", "name"?}` | `{"ok": true, "pane_id"}` |
+| `POST /api/spaces/{id}/mute` | `{"muted": true, "until"?: "RFC 3339"}` or `{"muted": false}` | `{"ok": true, "space": {"id", "path", "muted", "until"?}}` (feature `space-mute`, see [Attention](#attention)) |
+
+A `Space` is `{"id", "name", "path", "git", "repo"?, "branch"?,
+"worktree", "agents": [{"pane_id", "alias", "name", "kind", "state",
+"title"?}], "shells": ["<pane_id>"], "commands": [{"id", "name",
+"command"}], "muted", "until"?}`:
+
+- `id` is herdr's workspace id and `name` its label. `path` is its
+  folder: the checkout of a worktree space, else the folder of its first
+  pane. `git` says the folder is in a git repository; `repo` is the
+  repository's folder name and `branch` its checked-out branch (a short
+  commit when detached), read from `.git` without running git.
+  `worktree` marks a linked worktree, not the repository's main checkout.
+- `muted` is true while the space's notifications are muted
+  ([Attention](#attention)); `until` is when that ends, absent for "until
+  I turn them back on". An old phone ignores both.
+- `agents` are the space's tracked agents with their spoken `name`;
+  `shells` are its panes with no agent.
+- **Folders** are the folders directly inside `supervisor.project_roots`
+  that no space works in yet: where a new space can open.
+- **Kinds** are the agent kinds herdr supports (its agent manifests,
+  `server.agent_manifests`) whose executable is on the daemon's PATH, in
+  herdr's order, each with the `name` the user hears ("agy",
+  "Antigravity"). They are the kinds a tap may start; the orchestrator
+  still starts only Claude and Codex. `worktrees` says this herdr can make
+  a fresh worktree (a space's `git` says whether its folder can have one).
+- **New space** opens a space with no agent yet: a herdr workspace in
+  `dir` (resolved as for a new agent), or a fresh worktree of its
+  repository with `worktree`, named `name` (at most 60 characters;
+  default the folder's name, or the branch). It answers with the space
+  and its first pane, a shell. Errors and `reason` codes are those of a
+  new agent.
+- **Close** ends the space and every pane in it (`workspace.close`). It is
+  refused (`409`) while one of its agents is working or waiting for an
+  answer, and for the space sheepdog itself runs in (`403`). The app
+  confirms first.
+- **Worktrees** are the checkouts of the space's repository
+  (`worktree.list`; `400` when the space is not in a git repository).
+  **Open** opens a space for one of them (`worktree.open`, unfocused) and
+  returns its root pane. **Remove** removes the linked worktree the space
+  works in and closes the space (`worktree.remove`). It is refused for a
+  repository's main checkout (`400`), while an agent there is busy
+  (`409`), and for a checkout with uncommitted changes (`409`, from `git
+  status --porcelain`) unless `force` is set. The app confirms first.
+- **Wrap-up commands** are saved per space folder in
+  `<data_dir>/wrapups.json` (mode 0600), at most 20 per space: a `name` of
+  1 to 40 characters and a one-line `command` of at most 1000 bytes. GET
+  `/api/spaces` carries them too. **Run** opens a new tab in the space,
+  in its folder, waits for the shell and types the command with Enter
+  (herdr's `pane run`), then answers with `{"ok": true, "pane_id"}` (the
+  app shows a confirmation notice, `Started "…" in a new tab of …`).
+  Running a command is shell-equivalent, so it
+  sits behind the [phone shell's](term-contract.md#the-plain-shell) gate
+  (`403` where the shell is off). **Run a line** (`POST
+  /api/spaces/{id}/run`) runs a one-off `command` the same way without
+  saving it, in a tab named `name` or after the command's first word,
+  behind the same gate.
+
+## Attention
+
+Features `attention` and `space-mute`. Which agents want a person's eyes,
+and which spaces the user asked not to hear about. The design and its
+decisions are in `design/unread-pinned-mute.md` (PR 538); words follow
+the [glossary](glossary.md). "Space mute" is not the voice mute
+(`POST /api/voice/mute`, which turns the microphone off).
+
+**Marks.** The seen and pinned state of one terminal. They belong to the
+terminal, not to the agent in it: an agent that exits and a new one started
+in the same shell keep them, and they end when the terminal closes. On
+herdr-core they are the terminal labels `herdr.seen=<turn>` and
+`herdr.pinned=1` that herdr-app uses too, so a pin set on the phone shows in
+every Herdr window and the other way round. On the original herdr, which has
+no labels, the daemon keeps them in `<data_dir>/agent_marks.json`
+(`attention.shared` is then false: "Seen and pinned on this computer only").
+
+**`GET /api/state`.** Every agent gains `attention`; the top level gains
+`attention_counts` and `space_mutes`. A daemon without the feature sends none
+of them, and a client then groups by `state` alone.
+
+```text
+{"pane_id": "w5:p1", "alias": "auth", "state": "done", "...": "...",
+ "attention": {"group": "done", "unread": true, "pinned": false,
+               "turn": 7, "seen": 6, "muted": false, "shared": true}}
+"attention_counts": {"needs_you": 1, "working": 2, "done_unread": 1},
+"space_mutes": [{"path": "/Users/u/code/auth", "name": "auth",
+                 "until": "2026-11-03T11:00:00Z"}]
+```
+
+- `group` is `needs_you` (blocked, or herdr-core's status word `error`),
+  `working`, `done` (idle or done) or `not_running`. `unread` is true only
+  for a `done` agent that finished a turn nobody looked at: `turn` (the
+  backend's count of finished turns) is above `seen`; with no `seen` record
+  the backend's own word decides (`done` is unread, `idle` is read).
+  `pinned` is set in every group. The daemon computes all three once
+  (`attention.Classify`); the order is the client's: groups in that order,
+  pinned first within a group, unread first within Done, then by spoken name.
+- `seen` is absent when there is no record. `shared` says the marks are hc
+  labels every Herdr client shares. `muted` is true when the agent's space is
+  muted.
+- `attention_counts` count the same groups across all agents. **The badges do
+  not count unread done agents**: the Agents badge and the panel's amber
+  stay "needs you" only; unread shows as a bold name. (Product default, design
+  question Q3.)
+- `space_mutes` lists the muted spaces (folder, the space's name, the end
+  time when there is one). A mute that ended is not listed.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/agents/{pane_id}/seen` | `{"turn": 7}` | `{"ok": true, "attention": {…}}` |
+| `POST /api/agents/{pane_id}/seen` | `{"unread": true}` | `{"ok": true, "attention": {…}}` |
+| `POST /api/agents/{pane_id}/pin` | `{"pinned": true}` | `{"ok": true, "attention": {…}}` |
+| `POST /api/spaces/{id}/mute` | `{"muted": true, "until"?: "RFC 3339"}` | `{"ok": true, "space": {"id", "path", "muted", "until"?}}` |
+
+All of them are for a paired device (or this computer), take an
+`Idempotency-Key`, use the usual `{"error"}` body and log metadata only
+(`web.agent_action` `seen`, `unread`, `pin`; `web.space_action` `mute`).
+`400` is a bad body, `404` an agent or space the daemon does not track, `502`
+herdr refused the write, `503` a daemon without the feature.
+
+- **`seen` with `turn`** is the turn the client showed. The daemon writes
+  `min(turn, current turn)` only when that raises the mark: it never goes
+  down, and never above a turn nobody saw. A lower value is not an error (the
+  answer shows the marks as they are); a `turn` above the current one is
+  clamped, not refused. `turn: 0` is a valid turn. Exactly one of `turn` and
+  `unread: true` is required (`400` otherwise).
+- **`seen` with `unread: true`** is Mark as unread: `seen` becomes one turn
+  short of the current turn. At turn 0 nothing changes and the answer says so.
+- **Hearing the voice announce a finish does not mark it seen.** The agent
+  stays under Done, unread, until a client shows it. (Product default,
+  design question Q2.)
+- **`mute`.** The space `id` is resolved to its folder (the `path` of
+  `GET /api/spaces`) and the mute is stored by that folder in
+  `<data_dir>/space_mutes.json` (mode 0600), so it survives herdr renumbering
+  its workspaces; two spaces in one folder share a mute. `muted: false`
+  removes it (`until` with it is `400`). `until` is when it ends; in the past
+  is `400`; absent means until it is turned off. A mute that ended while the
+  daemon was down, and one whose folder no longer exists, are dropped at
+  start. The phone offers "For 1 hour", "Until tomorrow morning" (08:00
+  local) and "Until I turn them back on", and sends the instant. (Product
+  defaults, design question Q4: `attention.MuteForHour`,
+  `attention.UntilTomorrowMorning`.)
+
+**What a space mute silences**, and nothing else. The lists, the groups, the
+unread state, the badges, the question cards, answering by tap or by voice
+and "what needs me" are unchanged. The check is in code, next to the
+chattiness ceiling, not in a prompt.
+
+| Channel | Muted space | Still comes through |
+|---|---|---|
+| Voice announcements (a block, a finish) | No orchestrator turn and no sentence; `supervisor.push_quiet` with `reason: "space_muted"`. The worker event still reaches the orchestrator's window as context. | A **kept promise** ("tell me when auth finishes") and the finish of the user's **own instruction** still speak. |
+| Phone alerts (`approval`, `blocked`) | Not sent: the phone hears what the voice would, as before ([`push.md`](push.md#when-a-notification-is-sent)). | A kept-promise push still goes. |
+| Live Activity | A new waiting agent in a muted space updates the banner at priority 5, not 10, so it does not alert. | The rows and counts. |
+| Sheepdog.app notifications | `pending.created` and `herdr.transition` events carry `muted: true` for the agent; the app drops their notifications. | Voice-error notices. |
+| Phone haptics for `pending.created` | Off for events with `muted: true`. | |
+
+**A held question is never answered by "yes".** A question from a muted
+space is not announced, and a spoken or typed "yes" may only answer what the
+user was told about, so it never takes the voice's pending slot, not even
+when it is the only open question (nor does it replace a question the user
+did hear). It is listed in `questions` for the phone and answerable by tap
+or API on its own id (`pending.created` carries `held: true`). With only
+held questions open, a bare yes or no sends nothing and the voice says
+"Nothing is waiting for an answer here. auth has a question in a muted
+space; you can answer it on your phone."; the orchestrator's `answer_prompt`
+on it is refused for the same reason. A held question becomes the pending
+answer (`pending.promoted`) only when it is announced: by a kept promise or
+the user's own instruction (the exceptions above), or when the space is
+unmuted or its mute ends, which announces the held questions once. So a
+question is answerable by voice only after it was heard.
+
+Prompt reminders ("Still waiting for your answer") are held back in a muted
+space too. Exit-while-busy notices and "started" lines are not about a block
+or a finish and are not muted.
+
+**Events** (`GET /events`, `GET /api/events`; the families `agent` and
+`space`):
+
+| Type | Fields | Who reacts |
+|---|---|---|
+| `agent.attention` | `group, unread, pinned, turn, seen?, via` (`phone`, `panel`, `herdr`, `tui_focus`) | clients re-read `/api/state` (debounced, as for `herdr.transition`) |
+| `space.muted` | `path, name, muted, until?, via` (`phone`, `panel`, `expired`) | phone, panel, Sheepdog.app |
+
+`agent.attention` is logged when a mark changes and the new attention differs
+from the last one logged for the pane. `via: "herdr"` covers a change that
+came in on a label (herdr-app, another `hc` client); `tui_focus` a pane
+looked at in the original herdr's own window; an own write carries the
+caller's `via`. The orchestrator gets one line for a space mute ("the user
+muted auth's notifications from the phone") and none for seen or pin.
+
+**Back-compat.** A client uses the fields and routes only when `bot-ready`
+lists the feature (the panel, which never opens `/ws`, checks whether
+`attention` is in `/api/state`). A new phone on an old daemon sees no
+`attention`, groups by state, offers no pin or mute and writes nothing. An
+old phone on a new daemon ignores the new fields, never writes seen (unread
+then clears only from another client) and never mutes. `/ws` protocol stays
+1. A pane the daemon's marker does not follow (the debug injector's panes on
+herdr-core) has an `attention` computed from its state alone and answers
+seen and pin with `404`.
+
+## Attachments
+
+**`POST /api/agents/{pane_id}/attachments`** — a photo or file the user
+attaches in the agent window (dev/design/phone-terminal.md, phase 4).
+The body is `multipart/form-data` with one `file` field, at most 20 MB.
+The daemon sniffs the type from the bytes (the client's header is
+ignored) and takes PNG, JPEG, GIF, WebP, PDF and plain text; anything else
+is `415`. It saves the file as `<data_dir>/attachments/<pane>/<time>-<random>-<name>`
+(mode 0600, folder 0700): the name is the client's base name reduced to
+`A–Z a–z 0–9 . _ -` (no spaces, so the path reads as one word in a prompt),
+at most 64 characters, with the sniffed type's extension. The answer is
+`201`:
+
+```jsonc
+{"path": "/Users/me/.local/share/sheepdog/attachments/w1_p2/20261020-101500-3fa2c1-screenshot.png",
+ "name": "20261020-101500-3fa2c1-screenshot.png", "bytes": 48213, "type": "image/png"}
+```
+
+The app puts `path` into the prompt; Claude Code and Codex read an image
+or file path given in a prompt. Files older than 7 days are removed when
+the daemon starts and on every upload. Errors: `404` for a pane the daemon
+does not track, `413 {"error":"too big (max 20 MB)"}`, `400` for a missing
+or empty file, `503` without a data directory. Each upload is logged as
+`web.attachment {bytes, type, remote_kind}`, never the file's name.
+
+Uploads follow the computer's shell switch ([`web.shell`](../CONFIG.md)):
+off, `403` ("attachments are off on this computer, like the shell"),
+since they write files on the computer.
+
+## Changes
+
+A read-only look at what the agent changed in its working directory
+(`cwd` in `GET /api/agents`), computed by `git` on the computer. git runs
+with an argument list (no shell), a 5 s timeout per call,
+`--no-optional-locks` and `GIT_OPTIONAL_LOCKS=0` (so it never takes the
+index lock the agent's own git needs), `core.fsmonitor=false`,
+`--no-ext-diff` and `--no-textconv`.
+
+- **`GET /api/agents/{pane_id}/changes`** — the changed files against
+  `HEAD` (staged, unstaged and untracked together):
+
+  ```jsonc
+  {"repo": true, "root": "/Users/me/code/app", "branch": "fix-login",
+   "files": [
+     {"path": "internal/auth/token.go", "status": "modified", "added": 30, "deleted": 5},
+     {"path": "new.txt", "old_path": "old.txt", "status": "renamed", "added": 0, "deleted": 0},
+     {"path": "logo.png", "status": "untracked", "added": 0, "deleted": 0, "binary": true}
+   ],
+   "added": 30, "deleted": 5}
+  ```
+
+  `status` is `modified`, `added`, `deleted`, `renamed`, `typechange`,
+  `untracked` or `conflicted`; `branch` is empty when detached. At most
+  500 files are listed; `truncated: true` says there were more. A changed
+  file the Files rule hides (a sensitive name on its path, or on either side
+  of a rename; see *Files*) is left out of the list and of the totals, and
+  counted in `hidden` (absent when 0). When there
+  is no repository the answer is still `200`, with `{"repo": false,
+  "reason": "not_repo"|"no_cwd"|"no_git", "files": []}`. An untracked
+  `pane_id` is `404 {"error":"not a tracked agent"}`; when the agent's
+  `cwd` (or the repository root) has a sensitive segment it is
+  `403 {"error":"hidden for safety","reason":"sensitive"}`, and when it is
+  the home folder, an ancestor of it, or the daemon's data folder (or an
+  ancestor or child of it) it is `403` with `reason` `home_root` or
+  `private_root`.
+- **`GET /api/agents/{pane_id}/changes/{path}`** — one file's unified
+  diff: the file's fields plus `"diff": "…"` (empty for a binary file)
+  and `truncated` past 512 KB. `path` is the file's `path` from the list,
+  slashes unescaped. Only a path the status call lists is served, so no
+  other file, inside or outside the repository, can be read; anything else
+  is `404`. A hidden file, or a path with a sensitive segment, is `403`
+  `{"error", "reason": "sensitive"}`. An untracked symlink is listed as
+  binary and never followed.
+
+Both are logged as metadata only: `web.changes {repo, files, hidden, truncated,
+dur_ms}` and `web.changes.diff {bytes, truncated, status}`, never a path or
+a line of the diff.
+
+## Files
+
+Feature `files`. A read-only browser of the agent's folder (`cwd` in
+`GET /api/agents`) or a space's folder (its `path` in `GET /api/spaces`),
+for a paired device or this computer, `GET` only; nothing writes a file.
+The design is [`design/file-browser.md`](design/file-browser.md). A client
+never names a folder, only a path relative to the daemon's: clean, with
+`/` between segments, no `.`, `..`, empty segment or leading `/`
+(`internal/files`).
+
+| Route | Answer |
+|---|---|
+| `GET /api/agents/{pane_id}/files?path=<rel>&q=<text>` | a list |
+| `GET /api/agents/{pane_id}/files/{path...}` | one file |
+| `GET /api/spaces/{id}/files?path=<rel>&q=<text>` | a list |
+| `GET /api/spaces/{id}/files/{path...}` | one file |
+
+**List.** `path` is the folder (absent or empty for the root):
+
+```jsonc
+{"root_name": "shop", "path": "docs", "truncated": false, "hidden": 1,
+ "entries": [{"name": "plots", "path": "docs/plots", "kind": "dir", "size": 0, "modified": "2026-11-03T21:02:11Z"},
+             {"name": "report.md", "path": "docs/report.md", "kind": "file", "size": 1204, "modified": "2026-11-03T21:02:11Z"},
+             {"name": "outside", "path": "docs/outside", "kind": "link", "size": 0, "modified": "2026-11-03T21:02:11Z", "blocked": true}]}
+```
+
+- `root_name` is the folder's own name. `kind` is `file`, `dir` or `link`;
+  `size` is a file's (0 for the others); `modified` is UTC, whole seconds.
+  A link whose target leaves the folder (an absolute target, or one that
+  climbs above it) has `blocked: true`. FIFOs, sockets and devices are not
+  listed.
+- Folders first, then by name ignoring case. At most 2,000 entries, and at
+  most 20,000 names read from one folder; past either, `truncated: true`.
+- `hidden` counts the sensitive names left out (below), so the app can say
+  so.
+- With `q`, the answer is a search instead: the names under `path` that
+  contain `q` ignoring case (names, not contents), in the same shape and
+  order. The walk goes shallowest first, does not follow links, skips
+  `node_modules`, never matches or looks under a sensitive name (`hidden`
+  counts the ones that would have matched), and stops at 20,000 entries
+  seen, 200 matches or 2 s with `truncated: true`.
+
+**One file.** `path` is the file's `path` from a list, slashes unescaped.
+JSON unless `?raw=1`:
+
+```jsonc
+{"path": "docs/report.md", "size": 1204, "modified": "2026-11-03T21:02:11Z", "kind": "text", "text": "…", "truncated": false}
+```
+
+- `kind` comes from the file's first bytes, never its name: `image` for
+  PNG, JPEG, GIF and WebP, `text` for UTF-8 with no NUL byte (SVG is text),
+  else `binary`. Only `text` carries `text` (absent for an empty file):
+  at most 1 MiB, cut on a character boundary, with `truncated: true` past
+  it.
+- `?raw=1` serves an image's bytes with the content type of its format,
+  `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src
+  'none'; sandbox` and `Cache-Control: no-store`. Over 16 MiB is `413`; a
+  file that is not an image is `415`.
+- Only a regular file is read: its type comes from the open handle (the
+  open does not wait, so a FIFO cannot hang it). A link inside the folder is
+  followed; every name it passes through gets the sensitive rule.
+
+**Errors** are `{"error": "…", "reason": "…"}`:
+
+| Status | `reason` | Meaning |
+|---|---|---|
+| 404 | `no_agent`, `no_space` | No such agent or space. |
+| 404 | `no_cwd` | The agent or space has no folder yet. |
+| 404 | `not_found` | Gone, the folder was removed, or a list of something that is not a folder. |
+| 403 | `outside` | The path leaves the folder through a link. |
+| 403 | `sensitive` | Hidden for safety. |
+| 403 | `home_root` | The folder is the user's home folder or above it. |
+| 403 | `private_root` | The folder is the daemon's data folder, above it, or inside it. |
+| 403 | `files_off` | File browsing is disabled (`web.files = false`). |
+| 403 | `not_file` | A read of a folder, FIFO, socket or device. |
+| 403 | `denied` | The system refused. |
+| 413 | `too_large` | `?raw=1` on an image over 16 MiB. |
+| 415 | `not_image` | `?raw=1` on a file that is not an image. |
+| 400 | `bad_path` | Absolute, or not a clean relative path. |
+| 500 | `failed` | Any other error. |
+
+The `error` text is fixed words; it never carries a path on the computer or a
+system error. A list or search that outlasts its 5 s timeout answers what it has, with
+`truncated: true`. A space route is also `503` on a daemon without spaces; when herdr
+cannot say where the space is, it is `500` `failed`.
+
+**Sensitive names** are not listed, searched or read: the list in
+[the design](design/file-browser.md#5-sensitive-names) (`.git`, `.env`,
+`.envrc`, `.ssh`, private keys, `*.tfvars`, `credentials`, …), kept in code as
+`files.Sensitive` and matched on any segment of the path or of a link's
+target, under Unicode case folding and NFC (so `id_rſa` is `id_rsa`, as on
+APFS). A folder whose own path has a sensitive segment is not served at all:
+`403` `sensitive`. This is a rail against the likely case, not a promise: a
+paired phone can read the agents' folders.
+
+Each read is logged as `files.read {path, raw, size}` (with `space` for a
+space's folder, the agent's pane on the event), or `{path, raw, reason}`
+when it was refused; never a line of the file. A list logs nothing.
+
+## Folders
+
+Features `folders` and `folders.create`. The folder picker for New
+space, New agent and New shell: it browses `supervisor.project_roots` one
+level at a time, checks a pasted path, and makes a new empty folder. A
+paired device or this computer (`accessDevice`, like the routes beside
+it); it works with the phone shell switched off (`can_shell` reports the
+switch) and with any herdr backend. The picker only advises: `POST
+/api/spaces`, `POST /api/agents` and the shell still check the folder
+themselves, and the app shows their refusal unchanged.
+
+| Route | Answer |
+|---|---|
+| `GET /api/folders` | the roots |
+| `GET /api/folders?path=<p>` | one folder and its child folders |
+| `POST /api/folders {"parent", "name"}` | `201 {"path", "display"}`: the new folder |
+
+**The roots.**
+
+```jsonc
+{"roots": [{"name": "code", "path": "/Users/me/code", "display": "~/code"},
+           {"name": "gone", "path": "", "display": "~/gone", "missing": true}],
+ "shell": true, "needs_access": []}
+```
+
+`path` is the real path (symlinks resolved), `display` writes the home
+folder as `~`, `missing` marks a root that does not resolve to a
+folder. With no roots configured, `roots` is `[]`. `needs_access` is as
+in [Spaces](#spaces).
+
+**One folder.** `path` is absolute or starts with `~/`; the app sends back
+a `path` the daemon gave and never builds one itself.
+
+```jsonc
+{"path": "/Users/me/code/blog-engine", "display": "~/code/blog-engine", "name": "blog-engine",
+ "root": "/Users/me/code", "parent": "/Users/me/code", "git": "repo",
+ "can_start": true, "can_shell": true, "truncated": false, "needs_access": [],
+ "entries": [{"name": "api", "path": "/Users/me/code/blog-engine/api"},
+             {"name": "shared", "path": "/Users/me/code/infra/shared", "link": true, "git": "repo"}]}
+```
+
+- `root` is the outermost root that holds the folder, so nested roots
+  answer the same in any order. `parent` is `null` at that root, so Up
+  never leaves the roots.
+- `git` (on the folder and on each entry): `repo` when its own `.git` is a
+  folder, `worktree` when it is a file, absent otherwise. A parent's
+  `.git` does not count.
+- `can_start`: New space and New agent may use it (strictly inside a root,
+  and the daemon has agent actions). `can_shell`: a shell may open here
+  (the root itself counts) and the shell switch is on.
+- `entries`: child folders only, sorted ignoring case; names starting with
+  `.` are left out. A symlink is listed with `link: true` and its real
+  path only when that lies inside a root (this one or another); otherwise
+  it is left out and its target never shown. The link's target is checked
+  as text before it is followed, so a link out of the roots is never
+  touched. At most 500 entries, and at
+  most 5,000 names read; past either, `truncated: true`.
+- A folder the system will not let the daemon read answers `200` with
+  `entries: []` and `needs_access` (`denied` or `slow`, as in
+  [Spaces](#spaces)). When the access probe stops it before the folder is
+  opened, only `entries`, `truncated` and `needs_access` are sent.
+
+**New folder.** `parent` passes the same check as a browsed path (so it
+is a root or inside one, and the new folder is always strictly inside a
+root). `name` is one plain name: not empty, no `/` or `\`, no control
+characters, not starting with `.` (so not `.` or `..`), at most 255
+bytes. The folder is made relative to the opened real root (`os.Root`),
+so a parent swapped for a symlink out of the root while the request runs
+is refused, and an existing name, even a dangling symlink, is `409`.
+
+**The rail.** A path is first checked as text: after `~` and
+`filepath.Clean` it must lie under a root, as configured or as resolved
+(the roots themselves are resolved on disk). Only then is the disk touched:
+the access probe reads the matched root (or the macOS-protected folder the
+path is in), never the path itself, and the folder is opened relative to
+the real root through `os.Root`, which refuses a `..` or a symlink that
+leaves that root without following it. So a path outside the roots, or
+reached through a symlink out of one, gets the same `403` whether it
+exists, is readable or not, and never makes macOS ask for access. A pasted
+path through an absolute symlink is refused too, even one that points
+inside the root: browse to it from the listing, which gives each link's
+real path. An agent's working folder never widens any of this.
+
+**Errors** are `{"error": "…", "reason": "…"}` with fixed words, never a
+path:
+
+| Status | `reason` | Meaning |
+|---|---|---|
+| 400 | `bad_path` | Empty, relative, a NUL byte, or over 4,096 bytes. |
+| 400 | `bad_name` | The new folder's name breaks the rule above. |
+| 400 | `bad_body` | `POST`: the body is not the expected JSON. |
+| 403 | `outside_projects` | Not inside a project root (as text, or once opened). |
+| 403 | `needs_access` | `POST` only: the system will not let the daemon use the parent (`GET` answers `200` with `needs_access`). |
+| 404 | `not_a_folder` | Inside a root, but no folder there (for `POST`: the parent is gone). |
+| 409 | `exists` | `POST`: something with that name is already there. |
+| 500 | `failed` | Any other error. |
+
+Each refusal is logged as `web.folders_refused {reason}` and each new
+folder as `web.folder_created`, with no path or name. A listing logs
+nothing.
+
+## Agent window over /ws
+
+Feature `screen`. The same window as `GET /api/agents/{pane_id}/screen`,
+pushed over the `/ws` connection the app already holds instead of
+polled. The client asks for one agent's window; the daemon sends a
+frame at once and then whenever the window changes.
+
+- **`screen-subscribe {pane_id}`** starts the subscription. **At most
+  one per client**: a second subscribe replaces the first (to switch
+  agents, or to get a fresh frame at once). It accepts the same panes as
+  the screen route. The window is the coloured one (feature
+  `screen-ansi`): herdr's visible screen with its SGR colours kept
+  (`pane.read` format `ansi`), one line per row at the pane's own width.
+  Its frames carry `ansi: true`. `GET /api/agents/{pane_id}/screen?ansi=1`
+  is the same read. The app uses it when the live terminal (`term`,
+  [term-contract.md](term-contract.md)) is not available, drawing it in
+  the same terminal renderer. (With `--herdr=mock`, which has no colour
+  read, the frames are the plain screen without `ansi`.)
+
+  ```json
+  {"type":"screen-subscribe","pane_id":"w1:p2"}
+  {"type":"screen","screen":{"pane_id":"w1:p2","alias":"auth","spoken":"Auth fix","kind":"codex","state":"working","text":"\u001b[1;32m•\u001b[0m Running go test ./...","lines":1,"truncated":false,"hash":"77d1a90c3e2b4f05","ansi":true}}
+  ```
+
+- **`screen-unsubscribe`** ends it. Closing the window sends it; the
+  connection ending (closed, replaced, refused, daemon shutdown) ends
+  it too, and a reconnecting client subscribes again: nothing carries
+  over to the next connection, nor to a client that replaces this one.
+- **`screen {screen}`**: `screen` is the route's body without
+  `unchanged`: `pane_id`, `alias`, `spoken`, `kind`, `state`,
+  `state_since`, `text`, `lines`, `truncated`, `hash`, `ansi`. The first frame
+  comes right after the subscribe; after that a frame is sent only when
+  `hash` (state and text) changed, so an idle window sends nothing.
+
+  ```json
+  {"type":"screen","screen":{"pane_id":"w1:p2","alias":"auth","spoken":"Auth fix","kind":"codex","state":"working","state_since":"2026-10-05T09:12:03Z","text":"› run the tests\n• Running go test ./...","lines":200,"truncated":true,"hash":"9f2c0e1a44b7d310"}}
+  ```
+
+- **`screen-error {pane_id, message, ended?}`**: `ended: true` when the
+  subscription is over. The screen route would refuse the pane
+  (`no such agent`), or the daemon has no supervisor. Otherwise a read
+  failed (herdr down): it is sent once per run of failures, reads go on,
+  and the next good read sends a full `screen` frame even if nothing
+  changed, so the client can clear its error.
+
+  ```json
+  {"type":"screen-error","pane_id":"w1:p9","message":"no such agent","ended":true}
+  {"type":"screen-error","pane_id":"w1:p2","message":"herdr: pane.read: read: EOF"}
+  ```
+
+- **When the daemon reads.** herdr offers no plain "output changed"
+  event to wait on (`events.wait` refuses output matches, herdr protocol
+  22; a catch-all `pane.output_matched` subscription was not evaluated),
+  so the daemon reads the subscribed window itself, the same `pane.read` the route does: every
+  **1 s**, and sooner when the event log shows the watcher's debounced
+  `herdr.transition` or a `herdr.send` for that pane (a state change,
+  or input the user, the orchestrator or a tap sent it). **Rate cap:** two
+  reads are never less than **250 ms** apart, so at most four frames a
+  second and usually one. With one `/ws` client and one subscription
+  per client, the daemon reads at most one window this way, however
+  the app is used.
+- **Fallback.** A client without a `/ws` connection at the moment
+  polls the route. A subscribed client that loses its
+  `/ws` connection polls until it is back, then subscribes again.
+- Logged as `web.screen.subscribe {client_id}` and
+  `web.screen.end {client_id, reason, frames, reads, failures}` with the
+  pane id; `reason` is `unsubscribe`, `resubscribe`, `gone`, `closed`
+  (replaced, refused or shut down) or `disconnect`. Each read logs
+  `herdr.read` as the route's does.
+
+## Cards
+
+Feature `cards`. The orchestrator's `show` tool puts something on the
+user's screen instead of saying it — a list, a table, steps, a diff,
+an agent's window, a screen excerpt, an open approval — and the voice
+says one short sentence ("it's on your screen") with the gist. It is
+display only: a card changes nothing, and an approval card carries no
+way to answer (the user answers through the existing approval card,
+`POST /api/pending/answer`, dev/roles.md "The one rail").
+
+- **`visibility {visible, voice_screen}`** (client → server): the client
+  says whether its screen can be seen. The iOS app sends it on every
+  change of its scene phase and of the screen in front; `/voice` sends
+  it on `visibilitychange` (its page is the voice screen). The daemon
+  sends a card only while the **attached** client's last report was
+  `visible: true`. With `voice_screen: true` the card is presented; with
+  `voice_screen: false` (the app is open on another screen) it is sent
+  all the same and the client files it as a conversation row (a notice
+  the user can tap), and the orchestrator is told so. A client starts not
+  visible, and a replaced or disconnected client stops counting, so a
+  client that never reports (an older app or page) never gets a card:
+  the tool then answers "not visible" and the orchestrator speaks.
+  Logged as `web.client.visibility {client_id, visible, voice_screen}`
+  on a change.
+- **`card {card}`** (server → client): `card` is `card_id`, `kind`,
+  `at` (RFC 3339) and `title`, plus by kind:
+
+  | `kind` | Fields | Show it as |
+  |---|---|---|
+  | `card` | `markdown` (at most 6 000 bytes; a longer one is cut and ends `…(cut)`) | rendered markdown: headings, lists, tables, code fences |
+  | `agent` | `agent` (alias), `spoken`, `pane_id` | a way into that agent's window (*Agent window*) |
+  | `excerpt` | `agent`, `spoken`, `pane_id`, `text` (the last lines of its screen, verbatim, read by the daemon) | monospace text |
+  | `approval` | `agent`, `spoken`, `pane_id`, `pending_id`, `question`, `command`, `options` (`{index, label, keys, default}`, `supervisor.PendingOption`) | the question, read-only, pointing at the approval card that answers it |
+
+  A client shows a new card once by itself (a sheet), keeps it in the
+  conversation as a row that opens it again, and never pops up a card
+  it got from history or replay.
+
+  ```json
+  {"type":"card","card":{"card_id":"cmh2x1","kind":"card","at":"2026-10-20T09:12:03Z","title":"Failing tests","markdown":"| Test | Error |\n|---|---|\n| TestLogin | timeout |"}}
+  {"type":"card","card":{"card_id":"cmh2x2","kind":"approval","at":"2026-10-20T09:13:10Z","title":"Auth fix is asking","agent":"auth","spoken":"Auth fix","pane_id":"w1:p2","pending_id":"p7","question":"to run the migration","command":"make migrate","options":[{"index":1,"label":"Yes","keys":["y"],"default":true},{"index":2,"label":"No","keys":["n"],"default":false}]}}
+  ```
+
+- **History.** The card is stored in `<data_dir>/cards.jsonl` (the
+  newest 500 are kept) and logged as `card.shown {card_id, kind,
+  agent, turn, title_chars, bytes, options}` with the pane id: metadata
+  only. `GET /api/conversation` has a `card` item at that point: `text`
+  is the title, `card_id`, `agent`, and `card` (the card as above;
+  absent, with a text that says so, once the store no longer has it).
+  A show refused because the app was not visible logs `card.refused
+  {kind, turn, reason}` (`not_visible`, or `not_delivered` when the
+  client went away between the check and the send).
+
+## Phone notifications
+
+Not part of `/ws`: the iOS app registers its APNs device token over
+`POST /api/push/register` and the daemon sends system notifications for
+events that need the user, whether or not a `/ws` client is attached.
+The contract (routes, payload, when an alert is sent) is in
+[`push.md`](push.md).
+
+### Desktop notifications
+
+Sheepdog.app uses the same `GET /events` stream for local macOS notifications;
+there is no desktop push registration. It notifies for an answerable
+`pending.created` (the title is the agent and the body is
+`PendingAction.displaySummary`), a `herdr.transition` from `working` to `done`
+or `idle` (`"<agent> finished."`), and a failed or unexpectedly closed voice
+session (`voice.connect_error`, `voice.session_error`, `daemon.voice_error`,
+`daemon.voice_provider_error`, or a `voice.closed` other than `shutdown`,
+`replaced`, and `voice_off`). The voice wording comes from `LocalNotice`, so
+it matches the phone's own notice text.
+
+An event with `muted: true` (the agent's space is muted, [Attention](#attention))
+does not become a notification.
+
+The app asks for notification permission when the first such event arrives,
+not at launch. Until the panel reports whether it is visible, the stand-in is
+the voice state: while this Mac holds `/ws` and the client's existing
+microphone speech detector (`core.mic.speaking`) says the user is talking,
+the event does not become a notification. Clicking one runs
+`herdr-app do mod.open --name sheepdog` through the same panel opener as the
+menu.
+
+The global shortcut is local to Sheepdog.app, not part of this protocol. It
+uses Carbon's `RegisterEventHotKey` on Option+Space by default (Control+Space
+and Control+Option+Space are the other fixed choices), with no Accessibility
+permission. Key-down starts push-to-talk; a release at or after 300 ms ends
+it, while a shorter release also toggles mute. The choice is stored in the
+app's `UserDefaults` as `hotkey.shortcut`.
+
+## Factory
+
+The factory engine (`internal/factory`) serves HTTP routes alongside the
+`/factory` board (`accessLoopback`). Per rule V1 in
+[`engine-v2/design.md`](engine-v2/design.md#121-what-the-surfaces-read), the
+Go structs returned by `internal/factory` and `internal/web/factory.go` are
+the single source of truth for factory JSON shapes.
+
+- **Paired device (`accessDevice`):** `GET /api/factory/projects`,
+  `GET /api/factory/projects/{id}/graph`, `GET /api/factory/projects/{id}/log`,
+  `GET /api/factory/asks`, and `POST /api/factory/asks/{id}/answer` (refuses
+  ticketless loopback with `403 proof_required` and mints an in-process
+  `AnswerProof` for paired devices).
+- `GET /api/factory/agents` (`accessDevice`, read only) lists the agent
+  programs the factory can launch (`claude`, `codex`, `agy`) as
+  `{"agents":[{"cli","name","known","installed","signed_in","prompt_flag","install"}]}`,
+  probed in herdr-core's shell and cached with the launches' probes for 2
+  minutes. `known: false` means no probe could tell yet (it is asked again next
+  time), not "not installed". The herdr-app panel's Welcome opens only an installed one.
+- To tell a project, `POST /api/factory/projects/{id}/say` takes
+  `{"text":"…"}` and returns `{"ok":true}` when it queues an instruction,
+  including while stopped. It requires a paired-device identity and returns
+  `403 proof_required` to ticketless loopback. It takes an exact project ID
+  (`404` if unknown), refuses empty text or text over 1,000 characters with `400`, and
+  refuses a finished project with `409 already_closed`.
+- **Loopback only (`accessLoopback`):** `GET /api/factory/status`,
+  `POST /api/factory/start`, `POST /api/factory/stop`,
+  `POST /api/factory/setting` (opens a setting's card, saves nothing), and
+  `POST /api/factory/report`.
+
+`GET /api/state` includes `factory` when there are projects. Each entry has
+`id`, `name`, `goal`, `state` (running, stopped or finished), and `counts`
+(task counts by stage). It also includes `folder` when known,
+`coordinator_pane` when the coordinator has a live pane, and `alert` when
+one is open. The alert has `kind`, `cause`, and an optional `fix`. The
+stopping alert wins, then the first `agents_down` alert by key, then the
+first remaining alert by key. It also includes `goal_undelivered: true` when
+a running project's current new goal has no queued or in-flight delivery and
+no handling evidence in the current generation. The project view shares
+`name`, `coordinator_pane`, `alert` and `goal_undelivered` with this entry.
+The name comes from the last
+part of the folder path and falls back to the id when there is no folder.
+
+Factory question cards include `factory` with `project` (the id), `kind`
+and `task` when the ask is about a task. Their `agent` is the project name.
+Graph tasks can include `run_role`, `run_cli` and `run_started_at` from
+the live run (left out while the task is held, for example for quota),
+`ended_at` on a done task (the time of the engine's last rule on it), plus `last_actor_decision` with `by`, `decision`, `at` and
+`why` when available. It is the most recent nonempty decision for the task
+by the coordinator or owner. `last_rule` and `last_decision` still carry
+the engine's task rule and decision.
+
+`factory.changed` carries `{project}` when the project gets a log line
+or its `/api/state` entry changes. Clients can use it to refresh the
+project state. Factory-quiet `herdr.transition` events carry `muted: true`.
+
+See [`engine-v2/design.md`](engine-v2/design.md) §7.1 (asks, browser
+enrolment, `AnswerProof`, and O32 no-quick-reply pushes) and §12.1 (views).
+
+## Non-goals
+
+No compression, no multiple clients, no more than one agent window per client, no client-side resampling contract
+beyond "send 16 kHz PCM16 mono", no timestamps in frames. Never put the
+port on the open internet: off this computer it is TLS and paired
+devices only (*Transport*, *Auth*), but it is meant for a private network
+(a LAN you trust, or a tailnet).

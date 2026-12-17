@@ -8,7 +8,7 @@ import (
 )
 
 // TestPR2bProjectGuards pins the flow/project.go and flow/records.go requirements
-// of the accepted PR 2b wake state table (docs/dev/engine-v2/design.md §10):
+// of the accepted PR 2b wake state table (dev/engine-v2/design.md §10):
 //   - J12 and J13 require len(CoordWakesInFlight) == 0.
 //   - ProjectFinished (J4) requires len(CoordWakesInFlight) == 0 when !p.Finished,
 //     while keeping its already-finished (p.Finished == true) branch and priority.

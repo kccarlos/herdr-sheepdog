@@ -38,7 +38,7 @@ var VoiceProviders = []string{"gemini", "openai"}
 var GeminiSensitivities = []string{"low", "high", "default"}
 
 // DefaultVoiceName is the built-in voice.name: what the voice calls
-// itself (docs/dev/roles.md "Names").
+// itself (dev/roles.md "Names").
 const DefaultVoiceName = "Sheepdog"
 
 // Gemini configures the voice session (plan §6).
@@ -62,7 +62,7 @@ type Gemini struct {
 	StartSensitivity string `toml:"start_sensitivity"`
 	EndSensitivity   string `toml:"end_sensitivity"`
 	// BriefingChannel is how the daemon's and the orchestrator's words reach the
-	// Live model (docs/dev/design/dual-brain.md): "function_response" (the
+	// Live model (dev/design/dual-brain.md): "function_response" (the
 	// default; a function response labelled with provenance) or
 	// "user_turn" (the older marked user-role client turn, the A/B
 	// control).

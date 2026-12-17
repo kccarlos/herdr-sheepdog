@@ -14,7 +14,7 @@ import (
 )
 
 // The user's own agent actions from the app's agent window and Agents
-// tab (docs/dev/roles.md "The user's own actions"): New agent, Rename,
+// tab (dev/roles.md "The user's own actions"): New agent, Rename,
 // Stop and Close. A tap is the user's, like a typed prompt in the window
 // (WindowPrompt), so the words rail that guards the orchestrator's writes
 // does not apply and no words are spent. The rails that are not about

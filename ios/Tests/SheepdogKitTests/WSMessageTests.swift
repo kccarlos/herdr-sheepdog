@@ -155,7 +155,7 @@ final class WSMessageTests: XCTestCase {
         XCTAssertThrowsError(try decode(#"{"type":"bark"}"#))
     }
 
-    /// `voice-command` (docs/dev/ws-contract.md): Sheepdog.app implements it,
+    /// `voice-command` (dev/ws-contract.md): Sheepdog.app implements it,
     /// the iPhone app's `VoiceEngine` only its `mute`.
     func testVoiceCommandStopAndPTT() throws {
         let stop = try decode(#"{"type":"voice-command","action":"stop"}"#)

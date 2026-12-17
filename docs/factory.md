@@ -190,4 +190,4 @@ For git, CLI sign-in, GitHub remote/access, PR workflow, and branch-rule failure
 - [CONFIG.md](../CONFIG.md#factory-settings) — all per-project factory settings and stored files.
 - [safety.md](safety.md#factory) — owner proofs, role separation, and override rules.
 - [privacy.md](privacy.md#what-is-stored-on-your-computer) — what the factory stores locally and sends to providers.
-- [dev/engine-v2/README.md](dev/engine-v2/README.md) — developer docs for how the factory engine works inside.
+- [dev/engine-v2/README.md](../dev/engine-v2/README.md) — developer docs for how the factory engine works inside.

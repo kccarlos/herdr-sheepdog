@@ -1,5 +1,5 @@
 // Keeps the store current: the live stream when it is up, a poll when it is
-// not (docs/dev/design/desktop-client.md, section 6.2). The words of an event
+// not (dev/design/desktop-client.md, section 6.2). The words of an event
 // are shown at once by the store (model/fragments.js); a daemon event that
 // changes anything else makes the store ask /api/state and /api/conversation
 // again, and the ones whose words are already shown ask once things settle.

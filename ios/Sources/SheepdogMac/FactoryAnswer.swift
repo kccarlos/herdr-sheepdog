@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import SheepdogKit
 
-/// Answers a factory question from this Mac (docs/dev/design/herdr-app.md
+/// Answers a factory question from this Mac (dev/design/herdr-app.md
 /// section 5). The panel's **Answer…** opens `sheepdog://answer/<id>`; the
 /// link names only the question. The question, its words and its options are
 /// read from the daemon; the owner's pick goes out as this Mac's paired device,

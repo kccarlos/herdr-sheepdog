@@ -1,6 +1,6 @@
 // The update banner shared by /setup and /voice: a small dismissible line under the header when
 // /api/state says a newer sheepdog exists or an upgrade is installed but not running yet
-// (docs/dev/update.md). Its Update button is POST /api/update (what `sheepdog update` does); the
+// (dev/update.md). Its Update button is POST /api/update (what `sheepdog update` does); the
 // page reloads once the daemon runs the new version. A source checkout gets the command instead.
 // Never spoken; dismissing hides it for that version only.
 

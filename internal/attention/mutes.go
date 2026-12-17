@@ -22,7 +22,7 @@ const mutesVersion = 1
 // pick its own.
 //
 // These are product defaults, not settled decisions: see
-// docs/dev/design/unread-pinned-mute.md "Open questions for KC" (Q4). They
+// dev/design/unread-pinned-mute.md "Open questions for KC" (Q4). They
 // are the one place to change a duration.
 const (
 	// MuteForHour is "For 1 hour".

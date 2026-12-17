@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Spaces (docs/dev/ws-contract.md "Spaces"): herdr's workspaces with their
+// Spaces (dev/ws-contract.md "Spaces"): herdr's workspaces with their
 // agents, worktrees and saved wrap-up commands, and what the user does
 // with them by tap. The supervisor keeps the rails (a busy space is not
 // closed, a dirty worktree is not removed unless forced); running a

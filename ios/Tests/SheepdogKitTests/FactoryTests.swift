@@ -2,8 +2,8 @@ import XCTest
 @testable import SheepdogKit
 
 /// Factory wire models, `DaemonClient` routes, and event refresh rules for
-/// app-factory PR 7 (`docs/dev/design/app-factory.md` §3, §4, §5, D10–D12,
-/// §10 row 7; `docs/dev/ws-contract.md` "Factory").
+/// app-factory PR 7 (`dev/design/app-factory.md` §3, §4, §5, D10–D12,
+/// §10 row 7; `dev/ws-contract.md` "Factory").
 final class FactoryStateDecodeTests: XCTestCase {
     private final class BundleToken {}
 

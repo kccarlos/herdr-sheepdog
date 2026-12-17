@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// The `/term` client (docs/dev/design/phone-terminal.md section 4) against
+/// The `/term` client (dev/design/phone-terminal.md section 4) against
 /// a fake transport: no daemon, no network.
 @MainActor
 final class TermSocketTests: XCTestCase {

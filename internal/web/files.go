@@ -13,7 +13,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 )
 
-// The file browser (docs/dev/ws-contract.md "Files", feature files): a
+// The file browser (dev/ws-contract.md "Files", feature files): a
 // read-only look at an agent's or a space's folder. internal/files keeps
 // the rails (os.Root, the sensitive names, regular files only); this layer
 // finds the folder the daemon knows, maps each error to a status and a

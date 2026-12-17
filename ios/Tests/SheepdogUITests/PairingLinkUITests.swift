@@ -1,6 +1,6 @@
 import XCTest
 
-/// Pairing by code (docs/dev/ws-contract.md "Pairing"). The Simulator has
+/// Pairing by code (dev/ws-contract.md "Pairing"). The Simulator has
 /// no camera, so the tests open the code the way the voice page hands it
 /// to the app (`sheepdog://pair#…`): the app asks first, then pairs. The
 /// first two need no daemon (the code points at a closed port); the

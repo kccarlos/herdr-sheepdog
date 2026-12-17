@@ -204,7 +204,7 @@ public final class MacDeviceSessionProvider: BrowserPairingSessionProviding {
         let auth = DeviceAuth(base: base, session: urlSession), account = "mac.device.\(daemonID)"
         lock.withLock { self.daemonID = daemonID }
         if let deviceID = secrets.secret(for: account), let key = keys.load(daemonID: daemonID) {
-            // A removed Mac keeps its record and asks before it pairs again (docs/dev/design/herdr-app.md section 5).
+            // A removed Mac keeps its record and asks before it pairs again (dev/design/herdr-app.md section 5).
             do { return cache(try await auth.signIn(daemonID: daemonID, pin: pin, deviceID: deviceID, key: key), for: base) }
             catch PairingProblem.unknownDevice { secrets.setSecret(nil, for: account); invalidateTicket() }
             catch { throw BrowserPairingError.map(error) }

@@ -10,10 +10,10 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 )
 
-// The user's own agent actions from the app (docs/dev/ws-contract.md
+// The user's own agent actions from the app (dev/ws-contract.md
 // "Agent actions", feature agent-actions): New agent, Rename, Stop and
 // Close. A tap is the user's, so these do not pass the words rail
-// (docs/dev/roles.md "The user's own actions"); the supervisor keeps the
+// (dev/roles.md "The user's own actions"); the supervisor keeps the
 // rails that are not about who asked. Each is logged as web.agent_action
 // with metadata only (never a prompt's text).
 

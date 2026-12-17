@@ -1,6 +1,6 @@
 package main
 
-// The herdr-app panel the daemon ships and keeps current (docs/dev/update.md,
+// The herdr-app panel the daemon ships and keeps current (dev/update.md,
 // "The panel after an upgrade"): setup records what it installed, the daemon
 // replaces an unchanged panel at startup, and /api/state reports the rest.
 

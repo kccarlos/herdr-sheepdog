@@ -1,7 +1,7 @@
 import SheepdogKit
 import XCTest
 
-/// The phone shell (docs/dev/design/phone-terminal.md section 5, "Shell"):
+/// The phone shell (dev/design/phone-terminal.md section 5, "Shell"):
 /// the window's decisions for a shell, its words, the hub's shell target
 /// and `term-ready.shell`, on the demo's transport. No daemon.
 final class PhoneShellTests: XCTestCase {

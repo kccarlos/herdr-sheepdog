@@ -1,5 +1,5 @@
 // The rail: what the docked block shrinks to when its sidebar is too narrow
-// for the panel (model/layout.js, docs/dev/design/desktop-client.md, section
+// for the panel (model/layout.js, dev/design/desktop-client.md, section
 // 6.1): the logo, a dot for the voice and a badge for how many agents need
 // you, like the shipped sidebars' compact column. Clicking it opens the
 // panel as a window.

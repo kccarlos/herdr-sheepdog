@@ -43,7 +43,7 @@ public protocol VoiceControlling: AnyObject {
 
 /// The thin host of the Mac's `/ws` voice session: the macOS counterpart of
 /// `SessionViewModel` and `VoiceEngine` around Kit's `SessionCore`
-/// (docs/dev/design/desktop-client.md section 5.1). Every callback becomes a
+/// (dev/design/desktop-client.md section 5.1). Every callback becomes a
 /// `SessionEvent`, the core decides, and the effects it returns are run here
 /// over `VoiceSocket`, `MacAudioEngine` and the microphone permission. What
 /// has no meaning without a screen (haptics, banners, the conversation) is
@@ -224,7 +224,7 @@ final class MacVoiceHost: VoiceControlling {
         }
     }
 
-    /// `voice-command` (docs/dev/ws-contract.md): another client of the
+    /// `voice-command` (dev/ws-contract.md): another client of the
     /// daemon controls this one's voice.
     private func receive(command message: WSMessage) {
         switch message.action {

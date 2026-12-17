@@ -1,7 +1,7 @@
 import SheepdogKit
 import SwiftUI
 
-/// ⋯ ▸ Spaces (docs/dev/design/app-redesign.md 5.7): herdr's spaces on this
+/// ⋯ ▸ Spaces (dev/design/app-redesign.md 5.7): herdr's spaces on this
 /// computer, each with its state. Swipe to rename or close; a space's page
 /// holds its agents, worktrees and wrap-up commands.
 struct SpacesSheet: View {

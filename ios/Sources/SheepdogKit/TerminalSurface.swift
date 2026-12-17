@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-// The terminal renderer seam (docs/dev/design/phone-terminal.md section 2).
+// The terminal renderer seam (dev/design/phone-terminal.md section 2).
 //
 // The app draws herdr's terminal stream through these protocols and never
 // names the renderer. SwiftTermSurface.swift is the only file that imports
@@ -164,7 +164,7 @@ public struct TerminalRGB: Equatable, Sendable {
 }
 
 /// The terminal's colours in one appearance. The brand's surfaces
-/// (docs/dev/brand.md, assets/brand/colors.json): cream-cousin background
+/// (dev/brand.md, assets/brand/colors.json): cream-cousin background
 /// and ink text in light, the cool dark surface and cream text in dark.
 /// The ANSI palette is tuned per appearance so every colour reads at 3:1
 /// or better on its background (`TerminalThemeTests`), since agents draw

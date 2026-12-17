@@ -1,7 +1,7 @@
 import SheepdogKit
 import SwiftUI
 
-/// The agent window's own actions in the ⋯ menu (docs/dev/design/
+/// The agent window's own actions in the ⋯ menu (dev/design/
 /// phone-terminal.md section 5): Rename, Stop current turn and Close
 /// agent. Stop and Close ask first; Close names the agent. They need a
 /// daemon with `agent-actions`.

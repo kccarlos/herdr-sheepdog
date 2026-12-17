@@ -1,7 +1,7 @@
 import Foundation
 
 /// The `/term` connection: terminal windows on herdr panes, several per
-/// connection (docs/dev/design/phone-terminal.md section 4).
+/// connection (dev/design/phone-terminal.md section 4).
 ///
 /// - Same address and token as `/ws` (`Authorization: Bearer` on the
 ///   upgrade), path `/term`.

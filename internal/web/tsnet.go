@@ -22,7 +22,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 )
 
-// The Tailscale certificate (web.tailscale_https, docs/dev/design/security.md
+// The Tailscale certificate (web.tailscale_https, dev/design/security.md
 // "Public *.ts.net certificates"): a real Let's Encrypt certificate for the
 // computer's *.ts.net name, from `tailscale cert`, served only to a TLS
 // client that asks for that name (SNI). Browsers opening the name get no

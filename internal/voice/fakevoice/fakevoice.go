@@ -1,5 +1,5 @@
 // Package fakevoice is a voice Session with no model and no network, for
-// `sheepdog serve --voice=fake --dev` (docs/dev/e2e.md). It reports the
+// `sheepdog serve --voice=fake --dev` (dev/e2e.md). It reports the
 // voice as open the moment it starts, so a /ws client can hold it and
 // /api/state shows voice.status "connected", and it answers a text message
 // from the client with a canned transcript while it "speaks" for a moment.

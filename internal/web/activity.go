@@ -16,7 +16,7 @@ import (
 )
 
 // The voice session's Live Activity, kept current while the app is away
-// (docs/dev/push.md "Live Activity updates"). The app registers its
+// (dev/push.md "Live Activity updates"). The app registers its
 // activity's push token; while the device holds a connection the app
 // updates the banner itself, and once it has had none for activityGrace
 // the daemon pushes each change of the waiting agents and the counts.

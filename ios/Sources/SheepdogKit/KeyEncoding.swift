@@ -1,6 +1,6 @@
 import Foundation
 
-// The bytes a terminal sends for each key (docs/dev/term-contract.md
+// The bytes a terminal sends for each key (dev/term-contract.md
 // "Binary frames": the daemon forwards them unchanged), the key bar's
 // one-shot Ctrl and Alt, and the snippets the more-keys sheet keeps.
 // `KeyEncodingTests` pins every sequence.

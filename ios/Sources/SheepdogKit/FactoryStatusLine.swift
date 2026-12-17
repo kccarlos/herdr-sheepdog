@@ -1,7 +1,7 @@
 import Foundation
 
 /// The one line about a project, over its coordinator's terminal and on its Board
-/// (docs/dev/design/factory-ui.md section 2).
+/// (dev/design/factory-ui.md section 2).
 public struct FactoryStatusLine: Equatable, Sendable {
     public enum Kind: Sendable { case offline, question, prompt, alert, progress }
 

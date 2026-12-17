@@ -47,7 +47,7 @@ public enum ComputerAddress {
 
 /// One row of Settings ▸ Connection ▸ Addresses: the address, whether it
 /// is the preferred one (first in the race), and what the link says about
-/// it now (docs/dev/design/ios-state-architecture.md 3.3 and 3.4).
+/// it now (dev/design/ios-state-architecture.md 3.3 and 3.4).
 public struct AddressRow: Equatable, Identifiable, Sendable {
     public enum Status: Equatable, Sendable {
         /// The link is online here; the interface says why ("on Wi-Fi").

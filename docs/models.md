@@ -112,12 +112,12 @@ known provider. The base URL stays visible, read-only, under **Details**.
 The Gemini and DeepSeek Understood numbers come from different runs on the
 same tier-1 simulated-workday suite; DeepSeek minus Gemini is +10 points (CI +5
 to +15). The Gemini runs went through Vertex AI. The report is
-[dev/eval/vertex-2026-10-11.md](dev/eval/vertex-2026-10-11.md). Claude Opus 5.5
+[dev/eval/vertex-2026-10-11.md](../dev/eval/vertex-2026-10-11.md). Claude Opus 5.5
 and DeepSeek ran side by side in one batch: Opus minus DeepSeek is +0 points (CI
 −5 to +6) on Understood, +5 points (CI +1 to +10) on segments without an
 unsupported statement (one of about 20 comparisons, so possibly chance); report:
-[dev/eval/anthropic-opus-2026-10-19.md](dev/eval/anthropic-opus-2026-10-19.md).
-How every number is produced is in [dev/eval/README.md](dev/eval/README.md).
+[dev/eval/anthropic-opus-2026-10-19.md](../dev/eval/anthropic-opus-2026-10-19.md).
+How every number is produced is in [dev/eval/README.md](../dev/eval/README.md).
 
 OpenAI-compatible examples (each is one `[[brain.openai_compat]]` table in
 `~/.config/sheepdog/config.toml`; the setup page's presets and its Other URL

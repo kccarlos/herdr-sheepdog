@@ -1,7 +1,7 @@
 // sheepdog's push relay: a stateless Cloudflare Worker between sheepdog
 // daemons and APNs. It holds the Apple key, so a daemon needs none; it
 // never sees a notification's content (the daemon encrypts that with a
-// key only the phone has). See README.md and docs/dev/push.md.
+// key only the phone has). See README.md and dev/push.md.
 
 import { sendAPNs, type APNsCredentials } from "./apns";
 import { b64Decode, isDeviceToken, isEnvironment, openToken, sealToken } from "./token";

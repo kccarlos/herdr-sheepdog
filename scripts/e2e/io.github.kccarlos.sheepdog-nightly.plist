@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Template for scripts/e2e/nightly-install.sh, which fills in the @...@
-     values and loads it (docs/dev/e2e.md, "Nightly regression"). -->
+     values and loads it (dev/e2e.md, "Nightly regression"). -->
 <plist version="1.0">
 <dict>
   <key>Label</key>

@@ -2,7 +2,7 @@
 # Writes a rendered formula, and optionally a cask, into a checkout of
 # kccarlos/homebrew-tap and commits them as "sheepdog <version>". It does not
 # push. Used by the homebrew job in .github/workflows/release.yml
-# (docs/dev/signing.md).
+# (dev/signing.md).
 #
 #   packaging/homebrew/tap-update.sh <tap checkout> <formula file> [<cask file>] <tag>
 #

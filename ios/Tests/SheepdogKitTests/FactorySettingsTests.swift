@@ -2,8 +2,8 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 
-/// Unit tests for app-factory PR 11a (`docs/dev/design/app-factory.md` §8, D11, §10 row 11;
-/// `docs/dev/design/canvas/slice14-wording.md`; `internal/web/factory.go`,
+/// Unit tests for app-factory PR 11a (`dev/design/app-factory.md` §8, D11, §10 row 11;
+/// `dev/design/canvas/slice14-wording.md`; `internal/web/factory.go`,
 /// `internal/factory/settings.go`, `internal/factory/flow/settings.go`).
 final class FactorySettingsTests: XCTestCase {
     static let sampleRowsJSON = #"""

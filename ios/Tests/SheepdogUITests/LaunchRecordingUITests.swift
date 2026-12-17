@@ -11,7 +11,7 @@ import XCTest
 /// simulator a lock and unlock leaves the display frozen for `simctl io
 /// recordVideo` (every frame after it is the same one).
 ///
-/// The take (docs/dev/launch-video.md), silent (the video's voices are
+/// The take (dev/launch-video.md), silent (the video's voices are
 /// added in the edit), in two launches:
 ///   1. the demo paused (`-sheepdogDemoPaused`, so every agent stays at
 ///      work): the Agents page → claude-auth's window → Changes → a diff;

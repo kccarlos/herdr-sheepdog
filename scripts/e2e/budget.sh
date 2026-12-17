@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The daily budget of real (paid) checks (docs/dev/e2e.md, "Nightly regression").
+# The daily budget of real (paid) checks (dev/e2e.md, "Nightly regression").
 #
 #   scripts/e2e/budget.sh reserve voice|agent N   take N, or refuse (exit 1)
 #   scripts/e2e/budget.sh show                    print today's counts

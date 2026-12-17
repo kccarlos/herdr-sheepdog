@@ -4,7 +4,7 @@
 Reads the displayed-surfaces-interval, hitches and OSSignpostIntervals tables
 that ios/scripts/measure-screen.sh exports, and prints one Markdown table row
 per app: fps, p50/p95 frame time, hitch ratio and the app's own signpost
-latencies. Recipe: ios/docs/dev/screen-measurement.md.
+latencies. Recipe: dev/ios/screen-measurement.md.
 
 Usage: screen_metrics.py [--phases] LABEL:PROCESS=EXPORT.xml[,EXPORT.xml...] [...]
 (--phases: one row per phase of the scene, cut by the UI test's signposts;

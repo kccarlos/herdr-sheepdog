@@ -4,7 +4,7 @@ import SheepdogKit
 /// Where the daemon is. v1 is this Mac's own loopback daemon on the default
 /// port; `defaults write … sheepdogDaemonPort -int N` (or a host) moves it,
 /// for a daemon on another port. Several computers are v2
-/// (docs/dev/design/desktop-client.md section 5.2).
+/// (dev/design/desktop-client.md section 5.2).
 public protocol DaemonLocating {
     var endpoint: DaemonEndpoint { get }
 }

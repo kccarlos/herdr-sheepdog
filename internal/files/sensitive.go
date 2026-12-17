@@ -7,7 +7,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// The sensitive names (docs/dev/design/file-browser.md, section 5), matched
+// The sensitive names (dev/design/file-browser.md, section 5), matched
 // on one path segment under fold: the way a case-folding filesystem (APFS)
 // sees a name, so "id_r\u017Fa" (long s) is "id_rsa".
 var (

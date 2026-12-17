@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// A computer this phone is paired with (docs/dev/design/security.md "Key
+/// A computer this phone is paired with (dev/design/security.md "Key
 /// storage"): what the pairing code said, plus the device id the computer
 /// gave this phone. Kept in the keychain as one record per computer
 /// (`ComputerStore`); the key itself is `DeviceKey` (tagged with the daemon

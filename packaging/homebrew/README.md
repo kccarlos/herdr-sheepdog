@@ -3,7 +3,7 @@
 The formula and the cask are published to the tap `kccarlos/homebrew-tap` as
 `Formula/sheepdog.rb` and `Casks/sheepdog-app.rb` by the `homebrew` job of
 `.github/workflows/release.yml`, after the darwin binary is signed and
-notarized (docs/dev/signing.md). The cask moves only when Sheepdog.app was
+notarized (dev/signing.md). The cask moves only when Sheepdog.app was
 signed and verified; an app failure does not hold back the daemon formula:
 `brew install kccarlos/tap/sheepdog` and
 `brew install --cask kccarlos/tap/sheepdog-app`. The cask's token differs

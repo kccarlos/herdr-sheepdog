@@ -636,7 +636,7 @@ func CheckPush(ctx context.Context, e Endpoints, p config.Push) Result {
 	}
 	mode := p.EffectiveMode()
 	if set > 0 && set < 4 && mode != config.PushModeOff {
-		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("[push.apns] has %d of its 4 values (push.mode %s)", set, mode), Fix: "set key_path, key_id, team_id and topic, or none (docs/dev/push.md)"}
+		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("[push.apns] has %d of its 4 values (push.mode %s)", set, mode), Fix: "set key_path, key_id, team_id and topic, or none (dev/push.md)"}
 	}
 	switch mode {
 	case config.PushModeOff:
@@ -653,11 +653,11 @@ func CheckPush(ctx context.Context, e Endpoints, p config.Push) Result {
 	}
 	a := p.APNs
 	if set == 0 {
-		return Result{Name: name, Status: Fail, Detail: "push.mode is apns but [push.apns] is empty", Fix: "set key_path, key_id, team_id and topic, or push.mode = \"relay\" (docs/dev/push.md)"}
+		return Result{Name: name, Status: Fail, Detail: "push.mode is apns but [push.apns] is empty", Fix: "set key_path, key_id, team_id and topic, or push.mode = \"relay\" (dev/push.md)"}
 	}
 	st, err := os.Stat(a.KeyPath)
 	if err != nil {
-		return Result{Name: name, Status: Fail, Detail: "APNs key file: " + err.Error(), Fix: "point push.apns.key_path at the .p8 file (docs/dev/push.md)"}
+		return Result{Name: name, Status: Fail, Detail: "APNs key file: " + err.Error(), Fix: "point push.apns.key_path at the .p8 file (dev/push.md)"}
 	}
 	if st.Mode().Perm()&0o077 != 0 {
 		return Result{Name: name, Status: Warn, Detail: "APNs key file is readable by other users", Fix: "chmod 600 " + a.KeyPath}

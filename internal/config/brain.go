@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Brain configures the orchestrator (plan D7-revised, docs/dev/roles.md):
+// Brain configures the orchestrator (plan D7-revised, dev/roles.md):
 // the stateful agent that answers the user's relayed words and the
 // workers' events with tools over a function-calling model (Gemini or DeepSeek, switchable at runtime),
 // keeping one transcript per daemon run under <data_dir>/brain/. When
@@ -35,12 +35,12 @@ type Brain struct {
 	UtteranceTimeoutS int `toml:"utterance_timeout_s"`
 	// WindowTokens is the context window target (estimated tokens); above
 	// it the oldest half is compacted into a summary (default 12000;
-	// 24000 before docs/dev/iteration-2.md WP5).
+	// 24000 before dev/iteration-2.md WP5).
 	WindowTokens int `toml:"window_tokens"`
 	// PruneAfterTurns is how many turns a tool result (screen, CLI output)
 	// stays verbatim in the window before it is replaced by a one-line
 	// stub; the disk transcript keeps it (default 2; 3 before
-	// docs/dev/iteration-2.md WP5).
+	// dev/iteration-2.md WP5).
 	PruneAfterTurns int `toml:"prune_after_turns"`
 	// StepReserveS: when less of the turn's timeout remains after a tool
 	// round than this, the next step is answer-only (no more tools), so
@@ -65,7 +65,7 @@ type Brain struct {
 	// AnnounceWaitS is how long a block waits for the orchestrator's announce
 	// turn before the parsed prompt is spoken; a late line follows only
 	// when it says the user must act (default 2). A finish does not
-	// use it: it waits for the turn's own budget (docs/dev/roles.md "Pushes").
+	// use it: it waits for the turn's own budget (dev/roles.md "Pushes").
 	AnnounceWaitS int `toml:"announce_wait_s"`
 	// ReplyWaitS is how long a to_supervisor call waits for the orchestrator's
 	// reply before it returns a silent pending result and the reply is
@@ -173,7 +173,7 @@ type DeepSeek struct {
 }
 
 // Anthropic configures the native Anthropic orchestrator provider
-// (docs/dev/anthropic-adapter.md): the Messages API, paid per token.
+// (dev/anthropic-adapter.md): the Messages API, paid per token.
 // Registered with the orchestrator when APIKey is set; selectable at
 // runtime from the /debug model picker whatever brain.provider says.
 type Anthropic struct {

@@ -1,5 +1,5 @@
 // Package pair builds the pairing link the app and browsers scan
-// (docs/dev/design/security.md "The QR"): an https link to /voice with
+// (dev/design/security.md "The QR"): an https link to /voice with
 // the daemon id, the computer's name, the TLS pin, a one-time enroll code
 // and the daemon's reachable addresses (Tailscale first, then LAN, then
 // web.advertise) in the fragment. `sheepdog pair` and the setup page show
@@ -229,7 +229,7 @@ func Explain(addrs []Address) string {
 	return "Uses your Wi-Fi address " + host(first) + ": the phone must be on the same Wi-Fi. To use it away from home, install Tailscale on this computer and your phone, then pair again."
 }
 
-// LinkInfo is what a pairing link holds (docs/dev/design/security.md
+// LinkInfo is what a pairing link holds (dev/design/security.md
 // "The QR").
 type LinkInfo struct {
 	DaemonID string

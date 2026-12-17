@@ -1,5 +1,5 @@
 // A factory task's page, the project's log (History), and the Dock badge and
-// toast for questions (docs/dev/design/herdr-app.md, sections 4 and 7, PR 11).
+// toast for questions (dev/design/herdr-app.md, sections 4 and 7, PR 11).
 // The task's words are the phone's FactoryTaskDetail (cases shared through
 // ios/Tests/Fixtures/factory-task.json); the log's are the web's
 // (web/factory/log.js, board FactoryWebLog). No herdr imports: node tests it.

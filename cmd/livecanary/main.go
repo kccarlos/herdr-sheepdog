@@ -10,7 +10,7 @@
 // numbers and it never touches a running sheepdog daemon.
 //
 //	set -a; . ./.env; set +a
-//	go run ./cmd/livecanary -arm resume -out docs/dev/research/live-resume-context-results
+//	go run ./cmd/livecanary -arm resume -out dev/research/live-resume-context-results
 //
 // See README.md for the arms and their baselines.
 package main

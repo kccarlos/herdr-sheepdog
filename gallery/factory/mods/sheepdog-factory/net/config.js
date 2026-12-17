@@ -1,4 +1,4 @@
-// The one base URL the panel talks to (docs/dev/design/desktop-client.md,
+// The one base URL the panel talks to (dev/design/desktop-client.md,
 // section 6.2). v1 is the daemon on this computer; v2 points it at
 // Sheepdog.app's loopback proxy, and nothing else changes.
 

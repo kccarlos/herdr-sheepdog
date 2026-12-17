@@ -69,7 +69,7 @@ public struct DaemonEndpoint: Equatable, Sendable {
 
     /// The same computer (its credentials, so the same pin) at another of
     /// its addresses: the one its link is using
-    /// (docs/dev/design/ios-state-architecture.md 3.3). Itself when
+    /// (dev/design/ios-state-architecture.md 3.3). Itself when
     /// `address` is nil or not an address.
     public func at(_ address: String?) -> DaemonEndpoint {
         guard let address, let moved = DaemonEndpoint(text: address, secure: secure, credentials: credentials) else { return self }
@@ -151,7 +151,7 @@ public enum DaemonError: Error, Equatable, Sendable {
     case timedOut(endpoint: String)
     /// Something answered over TLS with a key that matches none of the
     /// computer's pins: nothing was sent. On its own this is not "scan
-    /// again" (decision 1 of docs/dev/design/ios-state-architecture.md):
+    /// again" (decision 1 of dev/design/ios-state-architecture.md):
     /// the connection's `ComputerLink` decides, across the computer's
     /// addresses, between the untrusted-answer warning and a rescan.
     case untrusted(endpoint: String)
@@ -223,7 +223,7 @@ public enum DaemonError: Error, Equatable, Sendable {
 ///
 /// Auth is the session ticket (`Authorization: Bearer sds_…`) on everything
 /// sent to the paired computer, including the WebSocket upgrades
-/// (docs/dev/ws-contract.md "Auth"); `perform` signs in when there is no
+/// (dev/ws-contract.md "Auth"); `perform` signs in when there is no
 /// ticket and once more on a `401 session_expired`.
 public final class DaemonClient: @unchecked Sendable {
     public private(set) var endpoint: DaemonEndpoint

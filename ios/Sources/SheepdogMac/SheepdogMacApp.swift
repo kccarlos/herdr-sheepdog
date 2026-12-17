@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Sheepdog for the Mac: a menu-bar item, no windows and no Dock icon
 /// (`LSUIElement`). The app has no scene of its own; everything is in the
-/// delegate. docs/dev/design/desktop-client.md section 5.
+/// delegate. dev/design/desktop-client.md section 5.
 @main
 struct SheepdogMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate

@@ -27,7 +27,7 @@ make vet lint
 make eval         # offline eval sets, no network, no keys
 ```
 
-Architecture first: [docs/dev/architecture.md](docs/dev/architecture.md). The developer guide is [docs/dev/development.md](docs/dev/development.md); the vocabulary is [docs/dev/glossary.md](docs/dev/glossary.md).
+Architecture first: [dev/architecture.md](dev/architecture.md). The developer guide is [dev/development.md](dev/development.md); the vocabulary is [dev/glossary.md](dev/glossary.md).
 
 The herdr.dev listings are the repository root (the voice panel), `sheepdog-layout/`
 and `gallery/factory/` (the Software factory mod). The last two hold mod folders
@@ -40,7 +40,7 @@ Tests clean up after themselves: use `t.TempDir()` (or `b.TempDir()`), which Go 
 
 ## Changes
 
-- **One change per PR**, with a test that fails without it. Prompt and harness changes also need the eval evidence described in [docs/dev/eval/README.md](docs/dev/eval/README.md); several ideas that looked good lost there.
+- **One change per PR**, with a test that fails without it. Prompt and harness changes also need the eval evidence described in [dev/eval/README.md](dev/eval/README.md); several ideas that looked good lost there.
 - **Docs travel with the code.** A user-visible change updates the matching page in [docs/](docs/README.md); a new config key needs its entry in [CONFIG.md](CONFIG.md) (`go test` fails otherwise). Every relative link and every `sheepdog …` command in the user docs is checked by `go test ./internal/docscheck`.
 - **Conventional Commits** for every commit and PR title: `feat(scope): …`, `fix(scope): …`, `docs: …`, `test:`, `refactor:`, `ci:`, `build:`, `perf:`, `chore:`. The changelog is generated from them.
 - **Pull requests** target `main`, use the template, and merge by squash once CI is green. Describe what a user sees, with the exact output when it changed.
@@ -58,12 +58,12 @@ xcodegen generate
 xcodebuild -scheme Sheepdog -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -skipPackagePluginValidation test
 ```
 
-To build onto a device under your own Apple team, see [ios/README.md](ios/README.md#build-it-yourself). The UI tests that need a daemon skip themselves without one; to run them, start the fixture daemons with `ios/scripts/fixture-daemons.sh` as described in [ios/docs/dev/status.md](ios/docs/dev/status.md#running-the-tests). Read [ios/docs/dev/architecture.md](ios/docs/dev/architecture.md) before you change the app.
+To build onto a device under your own Apple team, see [ios/README.md](ios/README.md#build-it-yourself). The UI tests that need a daemon skip themselves without one; to run them, start the fixture daemons with `ios/scripts/fixture-daemons.sh` as described in [dev/ios/status.md](dev/ios/status.md#running-the-tests). Read [dev/ios/architecture.md](dev/ios/architecture.md) before you change the app.
 
 - Logic goes in `ios/Sources/SheepdogKit` with a unit test. A flow the user sees gets an XCUITest, and it should run without a daemon when it can (see `ios/Tests/SheepdogUITests/StubDaemon.swift`).
 - **Design the unhappy paths.** A new screen needs its empty state and its error states with a plain fix, and it must work in dark mode, at the largest Dynamic Type size and on a small iPhone.
-- **iOS CI.** A PR that changes `ios/` runs the app's whole test suite on GitHub-hosted Macs (`.github/workflows/ios.yml`, no secrets), built once and split into a smoke job and seven shards; a draft PR runs smoke only, so open a PR with `gh pr create --draft` and mark it ready (`gh pr ready`) after its reviews and the local check, which runs the full suite once (the `ios-full` label runs it on a draft); a PR that changes only the daemon's API runs smoke; the UI tests run against fixture daemons built from the same checkout ([tiers](docs/dev/development.md#cicd)). A new UI test class must be added to `ios/scripts/ci-shards.txt`, or the `plan` job fails. Require the `ios-summary` check, not the per-job ones. The only other macOS job is `release.yml`'s signing job, in the approval-gated `release` environment ([docs/dev/signing.md](docs/dev/signing.md)); do not add macOS jobs anywhere else, the `policy` check fails if one does. Xcode Cloud runs no tests: it only archives TestFlight builds on `ios-v*` tags ([ios/docs/dev/xcode-cloud.md](ios/docs/dev/xcode-cloud.md)).
-- App releases are `ios-v*` tags (`ios-v` + `MARKETING_VERSION`); plain `v*` tags are daemon releases: the tag builds the release, and after the maintainer approves the `release` environment, Actions signs and notarizes the macOS binary and publishes the Homebrew formula ([docs/dev/signing.md](docs/dev/signing.md)).
+- **iOS CI.** A PR that changes `ios/` runs the app's whole test suite on GitHub-hosted Macs (`.github/workflows/ios.yml`, no secrets), built once and split into a smoke job and seven shards; a draft PR runs smoke only, so open a PR with `gh pr create --draft` and mark it ready (`gh pr ready`) after its reviews and the local check, which runs the full suite once (the `ios-full` label runs it on a draft); a PR that changes only the daemon's API runs smoke; the UI tests run against fixture daemons built from the same checkout ([tiers](dev/development.md#cicd)). A new UI test class must be added to `ios/scripts/ci-shards.txt`, or the `plan` job fails. Require the `ios-summary` check, not the per-job ones. The only other macOS job is `release.yml`'s signing job, in the approval-gated `release` environment ([dev/signing.md](dev/signing.md)); do not add macOS jobs anywhere else, the `policy` check fails if one does. Xcode Cloud runs no tests: it only archives TestFlight builds on `ios-v*` tags ([dev/ios/xcode-cloud.md](dev/ios/xcode-cloud.md)).
+- App releases are `ios-v*` tags (`ios-v` + `MARKETING_VERSION`); plain `v*` tags are daemon releases: the tag builds the release, and after the maintainer approves the `release` environment, Actions signs and notarizes the macOS binary and publishes the Homebrew formula ([dev/signing.md](dev/signing.md)).
 
 ## License
 

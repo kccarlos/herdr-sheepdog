@@ -1,5 +1,5 @@
 // A factory project's settings, in its own window from the board's Project
-// settings (docs/dev/design/herdr-app.md, section 4). The words and places
+// settings (dev/design/herdr-app.md, section 4). The words and places
 // are the phone's (model/projset.js). A change is only proposed: the engine
 // opens a card, answered in the panel, on a phone or by voice.
 

@@ -1,6 +1,6 @@
 // Package flow holds the engine's records, settings and rule tables. It is
 // pure: no I/O and no clock; the time comes in as an argument
-// (docs/dev/engine-v2/design.md sections 2.1 and 13).
+// (dev/engine-v2/design.md sections 2.1 and 13).
 package flow
 
 import (

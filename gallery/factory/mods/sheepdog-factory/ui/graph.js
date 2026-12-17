@@ -1,4 +1,4 @@
-// The task graph window (docs/dev/design/task-graph.md, herdr-app.md section 4;
+// The task graph window (dev/design/task-graph.md, herdr-app.md section 4;
 // board HerdrAppGraphDark): the filter, Fit, the boxes and lines, and the bar of
 // the highlighted task. What it draws is model/graph.js's; main.js holds the
 // state, asks the daemon and runs Open task.

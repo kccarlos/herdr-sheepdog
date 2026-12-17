@@ -1,5 +1,5 @@
 // The orchestrator's replies that carry suggested next steps, and whether the
-// newest one can still be tapped (docs/dev/design/conversation-timeline.md,
+// newest one can still be tapped (dev/design/conversation-timeline.md,
 // section 14). The options are not in GET /api/conversation: they are in the
 // `voice.tool_result` event of the reply, so the panel folds those events (the
 // one place it reads an event's payload) like BrainActivity.fold, and

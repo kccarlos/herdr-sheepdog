@@ -18,7 +18,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/wsproto"
 )
 
-// Protocol goldens (docs/dev/audit-2026-10-21.md, "Shared Go↔Swift
+// Protocol goldens (dev/audit-2026-10-21.md, "Shared Go↔Swift
 // protocol fixtures"): this test writes what the daemon puts on the wire
 // into testdata/protocol/, and the iPhone app's ProtocolGoldenTests
 // decode the same files, so a Go-side change that the app cannot read
@@ -32,9 +32,9 @@ import (
 // then commit testdata/protocol with the change.
 //
 //   - ws/server, ws/client: one /ws message per file, built from wsproto
-//     values (docs/dev/ws-contract.md).
+//     values (dev/ws-contract.md).
 //   - term/server, term/client: the /term control messages
-//     (docs/dev/term-contract.md).
+//     (dev/term-contract.md).
 //   - rest: /api/hello and /api/state answered by a test daemon, with
 //     every time and the TLS pin replaced by fixed values; rest/files the
 //     file browser's list and reads.

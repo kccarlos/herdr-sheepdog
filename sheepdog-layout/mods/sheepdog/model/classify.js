@@ -6,7 +6,7 @@
 // ios/Tests/Fixtures/timeline-classification.json; a change to either
 // classifier lands with a change to it. No herdr imports: node tests this.
 
-// The categories an item can have (docs/dev/design/conversation-timeline.md,
+// The categories an item can have (dev/design/conversation-timeline.md,
 // section 4). "screen" is the phone's folded group, which nothing here makes.
 export const CATEGORIES = {
   dialogue: { code: "DLG", title: "Dialogue" },
@@ -23,7 +23,7 @@ const KINDS = new Set(["shepherd", "dog", "push", "approval", "card", "notice"])
 // would notice. Made here, never sent by the daemon.
 export const VOICE_RESTARTED = "voice_restarted";
 
-// The daemon's `subkind` tags on a notice (docs/dev/ws-contract.md "History
+// The daemon's `subkind` tags on a notice (dev/ws-contract.md "History
 // and resume").
 const SUBKINDS = new Map([
   ["start", "restarted"], ["reset", "reset"], ["context_lost", "contextLost"],

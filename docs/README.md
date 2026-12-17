@@ -22,6 +22,6 @@
 | [privacy.md](privacy.md) | Explanation | See what is stored and what goes to whom (also the iOS privacy policy) |
 | [faq.md](faq.md) | Explanation | Quick answers |
 
-Developers and contributors: [dev/](dev/) holds the architecture, protocol,
+Developers and contributors: [dev/](../dev/) holds the architecture, protocol,
 evals, research and history. Start with
-[dev/architecture.md](dev/architecture.md) and [../CONTRIBUTING.md](../CONTRIBUTING.md).
+[dev/architecture.md](../dev/architecture.md) and [../CONTRIBUTING.md](../CONTRIBUTING.md).

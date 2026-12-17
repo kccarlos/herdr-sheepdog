@@ -1,7 +1,7 @@
 import Foundation
 
 /// The app's one `/term` connection, shared by every open agent window
-/// (docs/dev/design/phone-terminal.md section 4, "Channels").
+/// (dev/design/phone-terminal.md section 4, "Channels").
 ///
 /// Each window opens its own channel and gets only its own channel's
 /// events, plus the connection's state. The connection opens with the

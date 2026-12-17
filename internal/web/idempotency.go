@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Idempotency keys (docs/dev/ws-contract.md "Idempotency keys"). A paired
+// Idempotency keys (dev/ws-contract.md "Idempotency keys"). A paired
 // device may send `Idempotency-Key: <key>` with any POST. The daemon
 // remembers the reply for idemTTL per device, route and key; a repeat
 // gets the same reply without the action running again, and a repeat

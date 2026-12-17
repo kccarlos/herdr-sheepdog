@@ -10,7 +10,7 @@ public enum ScreenEntry {
     /// An agent page's ⋯ ▸ Show screen: the computer the agent runs on, when
     /// the row would show for it, in a main window, outside the demo. A pane
     /// id with "~" or "/" is a terminal on a machine added to herdr-core
-    /// (docs/dev/ws-contract.md), not on the paired Mac: no item.
+    /// (dev/ws-contract.md), not on the paired Mac: no item.
     public static func showScreenTarget(agentComputer: String?, currentID: String, computers: [PairedComputer],
                                         paneID: String, isDemo: Bool, inMainWindow: Bool) -> String? {
         let id = agentComputer ?? currentID

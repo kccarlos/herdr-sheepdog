@@ -4,7 +4,7 @@
 # 30 s, no sound) and the window that shows them (scene-viewer.js, which
 # measure-screen.sh compiles on the Mac). Copy DIR to ~/screen-scene on the Mac
 # you measure against.
-# Recipe: ios/docs/dev/screen-measurement.md.
+# Recipe: dev/ios/screen-measurement.md.
 #
 #   screen-scene.sh DIR
 set -euo pipefail

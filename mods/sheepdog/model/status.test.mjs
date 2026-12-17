@@ -1,5 +1,5 @@
 // The states the rail and the panel show without sending anything
-// (docs/dev/design/desktop-client.md, section 6.4), and which daemon events
+// (dev/design/desktop-client.md, section 6.4), and which daemon events
 // make the panel ask again: `make test-panel`.
 import { test } from "node:test";
 import assert from "node:assert/strict";

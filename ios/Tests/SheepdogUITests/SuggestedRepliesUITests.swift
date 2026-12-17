@@ -1,7 +1,7 @@
 import XCTest
 
 /// The orchestrator's suggested replies under the voice's bubble
-/// (docs/dev/design/conversation-timeline.md, section 14): a tap says the
+/// (dev/design/conversation-timeline.md, section 14): a tap says the
 /// option as a typed line, once, the line shows as your typed bubble, and
 /// the options stop being buttons. Against `StubDaemon`; needs no daemon
 /// checkout.

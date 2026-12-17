@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// Phase 3 of the conversation timeline (docs/dev/design/
+/// Phase 3 of the conversation timeline (dev/design/
 /// conversation-timeline.md, section 13): the daemon's notice `subkind`,
 /// `reason` and `version`, with and without them (an older daemon sends
 /// none, and the words decide as before).

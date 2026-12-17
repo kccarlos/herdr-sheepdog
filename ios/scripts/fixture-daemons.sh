@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts, restarts and stops the two fixture daemons the UI tests talk to
-# (ios/docs/dev/status.md, "Running the tests"). ios.yml runs it on the
+# (dev/ios/status.md, "Running the tests"). ios.yml runs it on the
 # GitHub-hosted Mac; it works the same on yours.
 #
 #   SHEEPDOG_DAEMON_REPO=$PWD ios/scripts/fixture-daemons.sh start    # both, plus a restart divider

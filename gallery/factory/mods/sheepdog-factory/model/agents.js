@@ -33,7 +33,7 @@ export function agentDetails(agents, name) {
 // How many agents are in each attention group, from /api/state's `agents`.
 // The daemon sends `attention.group` (needs_you, working, done, not_running);
 // an older daemon sends none, and the state decides, as the order in
-// docs/dev/design/unread-pinned-mute.md section 5 does for the phone.
+// dev/design/unread-pinned-mute.md section 5 does for the phone.
 const GROUP_OF_STATE = { blocked: "needs_you", working: "working", idle: "done", done: "done" };
 const KEY_OF_GROUP = { needs_you: "needsYou", working: "working", done: "done", not_running: "notRunning" };
 

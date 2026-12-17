@@ -1,6 +1,6 @@
 import Foundation
 
-/// The six kinds of thing the conversation can show (docs/dev/design/
+/// The six kinds of thing the conversation can show (dev/design/
 /// conversation-timeline.md, section 4). Every row has exactly one; the
 /// timeline, the grouping and "Show technical events" all read it from
 /// `ConversationTimeline.classify`.

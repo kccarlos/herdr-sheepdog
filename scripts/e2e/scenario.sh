@@ -22,7 +22,7 @@
 #   daemon-down           stop the private daemon
 #   daemon-up             start it again (same port, same voice mode)
 #
-# Nothing here leaves the private environment; see docs/dev/e2e.md.
+# Nothing here leaves the private environment; see dev/e2e.md.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"

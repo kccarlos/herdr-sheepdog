@@ -43,7 +43,7 @@ func skipDir(rel string) bool {
 	switch {
 	case rel == ".git", rel == "node_modules", strings.HasSuffix(rel, "/node_modules"):
 		return true
-	case rel == "docs/dev/bench/results", rel == "docs/dev/research/live-resume-context-results":
+	case rel == "dev/bench/results", rel == "dev/research/live-resume-context-results":
 		return true
 	}
 	return false
@@ -137,7 +137,7 @@ func TestMarkdownLinks(t *testing.T) {
 				bad++
 				continue
 			}
-			userDoc := dest == "README.md" || (strings.HasPrefix(dest, "docs/") && !strings.HasPrefix(dest, "docs/dev/")) || dest == "CONFIG.md" || dest == "CONTRIBUTING.md" || dest == "ios/README.md"
+			userDoc := dest == "README.md" || (strings.HasPrefix(dest, "docs/") && !strings.HasPrefix(dest, "dev/")) || dest == "CONFIG.md" || dest == "CONTRIBUTING.md" || dest == "ios/README.md"
 			if frag == "" || !userDoc || !strings.HasSuffix(dest, ".md") {
 				continue
 			}

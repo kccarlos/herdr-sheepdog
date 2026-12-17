@@ -21,10 +21,10 @@ import (
 )
 
 // CertLifetime is how long the daemon's self-signed certificate is valid
-// (docs/dev/design/security.md "The daemon's identity").
+// (dev/design/security.md "The daemon's identity").
 const CertLifetime = 365 * 24 * time.Hour
 
-// The certificate rotates on its own (docs/dev/design/security.md
+// The certificate rotates on its own (dev/design/security.md
 // "Certificate rotation"): RotateLead before it expires the daemon makes
 // the next key and announces its pin (SessionResponse.NextPin); RotateSwitch
 // before it expires it serves the next key.

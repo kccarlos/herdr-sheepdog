@@ -23,7 +23,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 )
 
-// Spaces (docs/dev/ws-contract.md "Spaces"): herdr's workspaces as the
+// Spaces (dev/ws-contract.md "Spaces"): herdr's workspaces as the
 // app shows them, each a folder with its agents, plus what the user does
 // with them by tap: rename, close, its git worktrees, and saved wrap-up
 // commands. Like the other agent actions a tap is the user's own; the

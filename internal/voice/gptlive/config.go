@@ -22,7 +22,7 @@ const (
 
 // Voices are the output voices the setup page offers, DefaultVoice
 // first: the list in OpenAI's gpt-live-1 docs as read on 2026-09-23
-// (docs/dev/gpt-live-notes.md). The voice is fixed per session.
+// (dev/gpt-live-notes.md). The voice is fixed per session.
 var Voices = []string{
 	DefaultVoice, "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse",
 	"quartz", "ripple", "vesper", "willow", "stone", "gleam", "meridian", "bossa", "tempo", "beacon", "delta", "cinder",

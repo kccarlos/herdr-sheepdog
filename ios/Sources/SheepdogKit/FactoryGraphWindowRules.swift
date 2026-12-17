@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-// docs/dev/design/task-graph.md section 5: the pure rules behind the full-screen graph window.
+// dev/design/task-graph.md section 5: the pure rules behind the full-screen graph window.
 
 /// Where a project shows its graph: the card (regular width), the **Graph** button that opens the
 /// window (compact width), or nothing (fewer than two tasks).

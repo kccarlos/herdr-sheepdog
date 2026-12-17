@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import Security
 
-/// The daemon's TLS pin (docs/dev/design/security.md "The app checks the
+/// The daemon's TLS pin (dev/design/security.md "The app checks the
 /// pin"): base64url, without padding, of SHA-256 over the certificate key's
 /// SubjectPublicKeyInfo. The app checks the key by this pin, never by a
 /// host name or an address, so any path to the computer works.
@@ -91,7 +91,7 @@ public final class EndpointTrust: @unchecked Sendable {
 /// including `URLSession.bytes(for:)` (`/events`) and the web sockets. That
 /// is also what lets a per-task delegate (`attempt()`) answer it instead,
 /// so each request learns whether *its own* handshake matched
-/// (docs/dev/design/ios-state-architecture.md 3.4). There is no shared,
+/// (dev/design/ios-state-architecture.md 3.4). There is no shared,
 /// sticky "saw a mismatch" flag any more: one used to turn any later
 /// cancellation, including the app's own, into "scan again".
 public final class PinnedTrustDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {

@@ -1,5 +1,5 @@
 // web/static/tokens.css and assets/brand/colors.json are two views of one palette
-// (docs/dev/brand.md). This fails if a colour they share differs: `make test-web`.
+// (dev/brand.md). This fails if a colour they share differs: `make test-web`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

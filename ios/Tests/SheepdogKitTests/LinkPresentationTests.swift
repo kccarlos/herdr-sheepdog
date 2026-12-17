@@ -2,7 +2,7 @@ import XCTest
 @testable import SheepdogKit
 
 /// The copy every status surface shows for each link state
-/// (docs/dev/design/ios-state-architecture.md 3.2 "What the UI shows").
+/// (dev/design/ios-state-architecture.md 3.2 "What the UI shows").
 final class LinkPresentationTests: XCTestCase {
     private let lan = "lan:7777"
     private func time(_ date: Date) -> String { "9:12" }

@@ -3,7 +3,7 @@ import Foundation
 /// Hands the daemon's `screen` pushes (`/ws`) straight to the window that
 /// shows that pane, by a call: no observable property carries them, so a
 /// frame re-renders nothing but that window's surface
-/// (docs/dev/design/ios-state-architecture.md, 3.7).
+/// (dev/design/ios-state-architecture.md, 3.7).
 ///
 /// High-frequency: up to a frame per screen change. Its only readers are
 /// the agent windows' controllers (`AgentWindowController`).

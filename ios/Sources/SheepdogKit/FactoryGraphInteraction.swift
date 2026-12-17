@@ -1,6 +1,6 @@
 import Foundation
 
-// docs/dev/design/task-graph.md sections 3 and 4. Pure state, no SwiftUI.
+// dev/design/task-graph.md sections 3 and 4. Pure state, no SwiftUI.
 
 extension FactoryGraph {
     /// What a highlighted box makes strong (section 4): the box, the boxes at the other ends of

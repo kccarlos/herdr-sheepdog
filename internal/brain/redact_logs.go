@@ -49,7 +49,7 @@ func protectedBrainDir(dir string) bool {
 		return true
 	}
 	abs = filepath.ToSlash(abs) + "/"
-	for _, p := range []string{"/docs/dev/bench/", "/docs/dev/eval/", "/docs/bench/", "/docs/eval/", "/testdata/"} {
+	for _, p := range []string{"/dev/bench/", "/dev/eval/", "/docs/dev/bench/", "/docs/dev/eval/", "/docs/bench/", "/docs/eval/", "/testdata/"} {
 		if strings.Contains(abs, p) {
 			return true
 		}

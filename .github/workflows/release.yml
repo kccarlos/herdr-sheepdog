@@ -4,7 +4,7 @@ name: Release
 # notarize the darwin binary and Sheepdog.app -> publish the Homebrew
 # formula and cask.
 # Dispatch: re-sign and re-publish an existing release without rebuilding it
-# (docs/dev/signing.md has the commands).
+# (dev/signing.md has the commands).
 on:
   push:
     tags:
@@ -60,7 +60,7 @@ jobs:
             release/checksums.txt
 
       - name: Note the unsigned darwin asset
-        run: echo "::notice title=darwin binary unsigned::sheepdog_${GITHUB_REF_NAME}_darwin_arm64.tar.gz stays unsigned until the sign-macos job runs, after the release environment is approved (docs/dev/signing.md)."
+        run: echo "::notice title=darwin binary unsigned::sheepdog_${GITHUB_REF_NAME}_darwin_arm64.tar.gz stays unsigned until the sign-macos job runs, after the release environment is approved (dev/signing.md)."
 
   # Signs and notarizes the darwin binary with scripts/release-sign.sh (the
   # same script as `make release-sign`), replacing the tarball and
@@ -104,7 +104,7 @@ jobs:
           [ -n "$OP_SERVICE_ACCOUNT_TOKEN" ] || missing="$missing OP_SERVICE_ACCOUNT_TOKEN"
           if [ -n "$missing" ]; then
             echo "ok=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=darwin binary not signed::the release environment lacks${missing}: skipping signing and the Homebrew formula (docs/dev/signing.md)"
+            echo "::notice title=darwin binary not signed::the release environment lacks${missing}: skipping signing and the Homebrew formula (dev/signing.md)"
             exit 0
           fi
           gh release view "$TAG" -R "$RELEASE_REPO" --json tagName -q .tagName > /dev/null \
@@ -222,7 +222,7 @@ jobs:
           echo "::notice title=darwin binary signed::$asset is signed and notarized"
 
       # Sheepdog.app, after the daemon: the same keychain and API key
-      # (docs/dev/signing.md, "Sheepdog.app"). The Xcode and XcodeGen are
+      # (dev/signing.md, "Sheepdog.app"). The Xcode and XcodeGen are
       # the ones ios.yml pins, so the app is archived with the toolchain its
       # tests ran on.
       - name: Select Xcode 27.1
@@ -341,7 +341,7 @@ jobs:
             echo "ok=true" >> "$GITHUB_OUTPUT"
           else
             echo "ok=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Homebrew formula not published::the release environment lacks OP_SERVICE_ACCOUNT_TOKEN: skipping the tap update (docs/dev/signing.md)"
+            echo "::notice title=Homebrew formula not published::the release environment lacks OP_SERVICE_ACCOUNT_TOKEN: skipping the tap update (dev/signing.md)"
           fi
 
       - if: steps.creds.outputs.ok == 'true'

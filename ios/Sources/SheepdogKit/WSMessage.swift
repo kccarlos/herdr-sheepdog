@@ -29,7 +29,7 @@ public struct WSMessage: Codable, Equatable, Sendable {
         /// something the orchestrator put on it.
         case visibility, card
         /// Another client of the daemon controls this one's voice (`stop`,
-        /// hold-to-talk, mute; docs/dev/ws-contract.md). Sheepdog.app
+        /// hold-to-talk, mute; dev/ws-contract.md). Sheepdog.app
         /// implements all three; the iPhone app only `mute`.
         case voiceCommand = "voice-command"
     }
@@ -105,7 +105,7 @@ public struct WSMessage: Codable, Equatable, Sendable {
         case outgoing = "out"
     }
 
-    /// Account problems carried on `error` (`docs/dev/ws-contract.md` "Account problems").
+    /// Account problems carried on `error` (`dev/ws-contract.md` "Account problems").
     /// Mirrors `brain.AccountProblem`.
     public enum AccountProblem: String, Codable, Sendable {
         case invalidKey = "invalid_key"

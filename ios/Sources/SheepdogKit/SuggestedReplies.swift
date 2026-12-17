@@ -3,7 +3,7 @@ import Observation
 
 /// The next steps an orchestrator reply suggested ("Yes, start the
 /// logging", "Not yet"), and whether they can still be tapped
-/// (docs/dev/design/conversation-timeline.md, section 14). A tap is the
+/// (dev/design/conversation-timeline.md, section 14). A tap is the
 /// user typing that line: it goes through the typed-line path, so every
 /// rail on the daemon applies unchanged.
 ///

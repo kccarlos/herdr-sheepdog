@@ -32,7 +32,7 @@ public struct MenuItemSpec: Equatable {
 }
 
 /// The menu-bar item: a template icon (with the "needs you" count beside it)
-/// and the menu (docs/dev/design/desktop-client.md section 5.4). No window,
+/// and the menu (dev/design/desktop-client.md section 5.4). No window,
 /// no Dock icon. Talk, Mute, Stop and Use here drive the Mac's voice session
 /// (`VoiceControlling`); the daemon must answer for the ones that connect.
 @MainActor

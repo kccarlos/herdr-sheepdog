@@ -5,7 +5,7 @@ notifications to Apple's push service (APNs). It holds the Apple key, so
 a sheepdog daemon needs none, and it never sees what a notification says:
 the daemon encrypts the content with a key only the paired phone has, and
 the relay passes the ciphertext through. The architecture and the
-privacy trade-offs are in [`../docs/dev/push.md`](../docs/dev/push.md);
+privacy trade-offs are in [`../dev/push.md`](../dev/push.md);
 the user-facing choice between the shared relay, your own key and your
 own relay is in [`../docs/iphone-app.md`](../docs/iphone-app.md).
 

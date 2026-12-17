@@ -1,4 +1,4 @@
-// The composer under the question card, above the timeline (docs/dev/design/
+// The composer under the question card, above the timeline (dev/design/
 // desktop-client.md, sections 6.1 and 6.3): the suggested replies the orchestrator offered (only the live
 // ones), failed or queued outbox items with inline Retry / Edit / Remove
 // controls, the textarea, and what the last send said. The textarea's state is

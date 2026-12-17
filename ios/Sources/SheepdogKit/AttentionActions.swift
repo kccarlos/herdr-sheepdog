@@ -1,6 +1,6 @@
 import Foundation
 
-// What the phone writes for unread, pinned and muted (docs/dev/ws-contract.md
+// What the phone writes for unread, pinned and muted (dev/ws-contract.md
 // "Attention"): the requests, the mute times, the optimistic overlay and the
 // rule for when an agent counts as looked at.
 

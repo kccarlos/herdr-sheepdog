@@ -5,7 +5,7 @@ import XCTest
 /// herdr-app panel (`ios/Tests/Fixtures/timeline-classification.json`): an
 /// item in, its category and style out. The panel's `model/classify.js`
 /// runs the same file under `node --test`, so a change to either classifier
-/// lands with a change to the fixture (docs/dev/design/desktop-client.md,
+/// lands with a change to the fixture (dev/design/desktop-client.md,
 /// section 6.1).
 final class TimelineClassificationFixtureTests: XCTestCase {
     private final class BundleToken {}

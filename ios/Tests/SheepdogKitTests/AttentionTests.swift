@@ -96,7 +96,7 @@ final class AttentionFixtureTests: XCTestCase {
 }
 
 final class AttentionDecodeTests: XCTestCase {
-    /// The literal JSON of docs/dev/ws-contract.md "Attention".
+    /// The literal JSON of dev/ws-contract.md "Attention".
     private let newDaemon = #"""
     {"agents":[{"pane_id": "w5:p1", "alias": "auth", "state": "done",
      "attention": {"group": "done", "unread": true, "pinned": false,
