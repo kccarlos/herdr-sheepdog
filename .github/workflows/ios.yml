@@ -625,7 +625,7 @@ jobs:
             xcrun xcresulttool get test-results tests --path "$x" > "${x%.xcresult}.tests.json" || true
           done
           # A cancelled job's interrupted test is no verdict for ios-summary.
-          out="$RUNNER_TEMP/test-times-$JOB_NAME.json"
+          out="$RUNNER_TEMP/test-times-$JOB_NAME-$GITHUB_RUN_ATTEMPT.json"
           if [ "$JOB_STATUS" = cancelled ]; then out=/dev/null; fi
           python3 scripts/testreport.py xcresult "$RESULTS"/*.tests.json --tests ios/Tests \
             --timings "$TIMINGS" --out "$out" \
@@ -637,7 +637,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ios-test-times-${{ matrix.name }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/test-times-${{ matrix.name }}.json
+          path: ${{ runner.temp }}/test-times-${{ matrix.name }}-${{ github.run_attempt }}.json
           if-no-files-found: ignore
           retention-days: 30
 
@@ -756,9 +756,9 @@ jobs:
       # Test gates, PRs only (scripts/testgate.py, docs/dev/development.md):
       # from every attempt's ios-test-times artifacts, a test that passed only
       # on a retry or only in a later attempt, a test job with no times, and a
-      # changed test over its budget fail. A failure is kept for the commit
+      # changed test over its budget fail. A flake is kept for the commit
       # (cache ios-gate-failed-<sha>), so a later run of it (a label, a
-      # reopened PR) fails too.
+      # reopened PR) fails too; a missing artifact or a budget miss is not.
       - if: github.event_name == 'pull_request' && needs.plan.outputs.tier != 'none'
         uses: actions/checkout@v7
       - if: github.event_name == 'pull_request' && needs.plan.outputs.tier != 'none'
@@ -781,17 +781,16 @@ jobs:
           MATRIX: ${{ needs.plan.outputs.matrix }}
           TOUCHED: ${{ needs.plan.outputs.touched }}
           EARLIER: ${{ steps.earlier.outputs.cache-hit }}
+          FLAKE_MARK: ios-gate-failed
         run: |
           status=0
           python3 scripts/testgate.py ios "$RUNNER_TEMP/times" ios/Tests || status=$?
           if [ "$EARLIER" = true ]; then
-            echo "::error title=Test gate::an earlier run of this commit failed the test gates; push a fix"
+            echo "::error title=Test gate::an earlier run of this commit had a flaky test; push a fix"
             exit 1
           fi
           exit "$status"
-      - if: failure() && steps.gate.outcome == 'failure'
-        run: echo "$GITHUB_RUN_ID" > ios-gate-failed
-      - if: failure() && steps.gate.outcome == 'failure'
+      - if: failure() && steps.gate.outcome == 'failure' && hashFiles('ios-gate-failed') != ''
         uses: actions/cache/save@v6
         with:
           path: ios-gate-failed

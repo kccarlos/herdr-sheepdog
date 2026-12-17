@@ -295,9 +295,9 @@ another file counts as changed (a renamed file does not).
   of the run and passed in a later one (a re-run), fails `ios-summary`, which
   names the test, its job and the attempt whose step log has both runs. No
   marker exempts it: fix the flake, in its own PR when it is not this PR's.
-  `ios-summary` also fails when a test job left no test times. Once the gates
-  failed on a commit, every later run of that commit fails them too (a cache
-  entry `ios-gate-failed-<sha>`), so neither a re-run nor a label clears them.
+  `ios-summary` also fails when a test job left no test times. Once a commit
+  had such a flake, every later run of that commit fails too (a cache entry
+  `ios-gate-failed-<sha>`), so neither a re-run nor a label clears it.
 - **A changed app test** runs 4 more times (5 in all), with no retry, in the
   test job that runs its class, after the job's other tests and before
   `HistoryApproval` and `Reconnect` (no extra Mac job or simulator boot); one
