@@ -4,7 +4,7 @@ Branch `iter/1-nc`. One labelled change (prompt): arm `nc` adds one paragraph to
 
 > Never compress or shorten the orchestrator's spoken text: say its substance fully in your own spoken words (reasons, examples, numbers); keep it short only when the briefing itself is short.
 
-Arm `a` is main's prompts (871fe38). Prompt snapshots: [prompt-arms/2026-10-11/](../prompt-arms/2026-10-11/). Raw data, scripts and run log: `dev/bench/results/2026-10-12-nc/` at `2859d40` (`STATUS.md`).
+Arm `a` is main's prompts (871fe38). Prompt snapshots: [prompt-arms/2026-10-11/](../prompt-arms/2026-10-11/). Raw data, scripts and run log: `docs/dev/bench/results/2026-10-12-nc/` at `d1302c0` (`STATUS.md`).
 
 ## Decision: merged
 

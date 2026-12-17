@@ -398,7 +398,9 @@ def changelog(entries, site=SITE, pages=None):
 
 def release_notes(entries, tag, site=SITE, pages=None):
     """The What's new part of the GitHub Release for daemon tag vX.Y.Z (empty when it has none)."""
-    mine = order([e for e in entries if e.released and e.product != "app" and e.version == tag])
+    # Selected by this side's own tag: a change for both parts belongs in the daemon's notes as
+    # soon as the daemon ships it, even while the app side is still waiting for its tag.
+    mine = order([e for e in entries if e.product != "app" and e.version == tag])
     if not mine:
         return ""
     out = ["## What's new in %s" % tag, ""] + [bullet(e, site, when=False, pages=pages) for e in mine]
@@ -410,7 +412,7 @@ def testflight(entries, tag):
     if not APP_TAG.fullmatch(tag):
         raise ChangeError("%r is not an app tag like ios-v0.2.20" % tag)
     version = bare(tag)
-    mine = order([e for e in entries if e.released and e.product != "computer" and e.app_version == version])
+    mine = order([e for e in entries if e.product != "computer" and e.app_version == version])
     if not mine:
         return ("Sheepdog %s has fixes and small changes and nothing new to try. Please use the app as you "
                 "usually do and report anything that looks wrong.\n" % version)

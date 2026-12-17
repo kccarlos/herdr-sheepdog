@@ -31,7 +31,7 @@ The change adds about 140 tokens. It was trimmed to fit `TestAnnouncePromptBudge
 
 ## Setup
 
-Tier 1. Brain: DeepSeek `deepseek-flash`, `--fallback-provider none`. Simulated user: DeepSeek `deepseek-flash`, because workday includes adversarial content and stays off Google. Judge: fake, then the Sonnet fact judge on the explain runs. Chattiness: chatty. Main d52defc vs fix 9a6ad69. Explain ×5 per arm, interleaved (main b1 ×3 and b2 ×2; fix f1 ×3 and f2 ×2). Workday ×5 per arm for the gate. The first workday chunk stopped at the per-chunk $1.5 budget and was topped up. The gate uses the first 5 finished runs per scenario, a rule fixed before the top-up ran. The metric, the guards and the rule were written into `STATUS.md` before the fix arm ran. Raw data: `dev/bench/results/2026-10-13-iter6/` at `2859d40`.
+Tier 1. Brain: DeepSeek `deepseek-flash`, `--fallback-provider none`. Simulated user: DeepSeek `deepseek-flash`, because workday includes adversarial content and stays off Google. Judge: fake, then the Sonnet fact judge on the explain runs. Chattiness: chatty. Main d52defc vs fix 9a6ad69. Explain ×5 per arm, interleaved (main b1 ×3 and b2 ×2; fix f1 ×3 and f2 ×2). Workday ×5 per arm for the gate. The first workday chunk stopped at the per-chunk $1.5 budget and was topped up. The gate uses the first 5 finished runs per scenario, a rule fixed before the top-up ran. The metric, the guards and the rule were written into `STATUS.md` before the fix arm ran. Raw data: `docs/dev/bench/results/2026-10-13-iter6/` at `d1302c0`.
 
 ## Results
 

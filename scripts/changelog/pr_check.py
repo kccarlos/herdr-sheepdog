@@ -25,6 +25,7 @@ show-screen spawn status supervisor update voice voice-web web window
 """.split())
 TITLE = re.compile(r"(feat|fix)\(([a-z0-9-]+(?:,[a-z0-9-]+)*)\)!?:\s*\S")
 OPT_OUT = re.compile(r"(?<![\w-])no-changelog(?![\w-])", re.I)
+COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.S)
 
 
 def needs_entry(title):
@@ -47,7 +48,8 @@ def decide(title, body, files):
     entries = [f for f in files if is_entry(f)]
     if entries:
         return True, "changelog: %s" % ", ".join(sorted(entries))
-    if OPT_OUT.search(body or ""):
+    # The PR template's own hint names no-changelog inside an HTML comment, so comments don't count.
+    if OPT_OUT.search(COMMENT.sub("", body or "")):
         return True, "changelog: the description says no-changelog"
     return False, ("changelog: %r is a product change (scope %s) and adds no changes/*.md file. Add one, "
                    "one or two sentences for users (changes/README.md), or write no-changelog in the PR "

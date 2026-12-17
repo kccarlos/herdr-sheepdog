@@ -4,7 +4,7 @@ Question: can Claude Haiku 5.5 replace Sonnet as the calibration judge?
 Same set as the 2026-10-06 bake-off: 126 pairs against
 `calibration/2026-10-05/truth.json`, segment mode (`--segment`, one call
 per item), final rubric and prompt, Claude CLI judge. Raw verdicts and
-`agree` reports: `dev/eval/haiku-2026-10-07/`.
+`agree` reports: `docs/dev/eval/haiku-2026-10-07/`.
 
 The `haiku` alias resolves to **`claude-haiku-5-5`** (checked with
 `claude -p "reply OK" --model haiku --output-format json`, `modelUsage`).

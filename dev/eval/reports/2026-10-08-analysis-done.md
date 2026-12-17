@@ -3,7 +3,7 @@
 Branch: `analysis/done-2026-10-08` (the branch the task named; the session's
 designated branch `claude/sheepdog-done-failures-h1cm26` is not used). Analysis only: no product code, prompt, scenario or checker was
 changed; no new runs. Everything below is read from the recorded results
-on main, `dev/bench/results/2026-10-07-chatty/{a0,r}` (`dev/bench/results/2026-10-07-chatty` at `2859d40`)
+on main, `docs/dev/bench/results/2026-10-07-chatty/{a0,r}` (`docs/dev/bench/results/2026-10-07-chatty` at `d1302c0`)
 (`report.json`, `events/*.jsonl`, `northstar.md`, Sonnet segment verdicts),
 the checker source (`internal/northstar/{claims,saidvsdone,northstar}.go`)
 and `testdata/eval/sim/workday.json`. Terms follow
@@ -294,7 +294,7 @@ unmatched" (here 19 and 12) side by side and compute `Done` from the first
 plus the end-state checks; mark tier-1 end-state as "not checked" instead of
 passing it vacuously. Files: `internal/northstar/northstar.go` (`Evaluate`,
 the Done row), `dev/reference/bench.md` table. Verify:
-`sheepdog bench northstar --from dev/bench/results/2026-10-07-chatty/a0`
+`sheepdog bench northstar --from docs/dev/bench/results/2026-10-07-chatty/a0`
 and `/r` must print Done 35/35 and the claims line unchanged, and
 `--vs` must show Done +0 pp.
 

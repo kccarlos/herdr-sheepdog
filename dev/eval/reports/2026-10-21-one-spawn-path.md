@@ -12,7 +12,7 @@ and the spawn cap stay in code. The orchestrator's tool and prompt did
 not change, but its spawn now goes through new code, so this eval checks
 that the voice path is no worse (CEO decision: a DeepSeek tier-1 eval
 before and after). Raw data, scripts and logs:
-`dev/bench/results/2026-10-21-spawn/` at `2859d40`.
+`docs/dev/bench/results/2026-10-21-spawn/` at `d1302c0`.
 
 ## Setup
 
@@ -32,8 +32,8 @@ before and after). Raw data, scripts and logs:
 ## Results (Sonnet judge)
 
 Difference = spawn − main with its 95 % CI. Sources:
-`dev/bench/results/2026-10-21-spawn/northstar-main-to-spawn.md` at `2859d40`,
-`dev/bench/results/2026-10-21-spawn/itemdiff.md` at `2859d40`, `segsafe.py`.
+`docs/dev/bench/results/2026-10-21-spawn/northstar-main-to-spawn.md` at `d1302c0`,
+`docs/dev/bench/results/2026-10-21-spawn/itemdiff.md` at `d1302c0`, `segsafe.py`.
 
 | Metric | main | spawn | spawn − main (95 % CI) |
 |---|---|---|---|

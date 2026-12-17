@@ -9,9 +9,9 @@ sentences with reasons and an example, the voice said two, and on
 orchestrator. This page measures that on current main, before any prompt
 change, so the A/B of step 3 has a baseline.
 
-Raw reports: `dev/bench/results/2026-10-05-explain/` at `2859d40`
+Raw reports: `docs/dev/bench/results/2026-10-05-explain/` at `d1302c0`
 (`t1/` and `t2/`: `report.md`, `report.json`, tier-2 `spend.log`).
-Per-scenario table: `dev/eval/explain-baseline-2026-10-05/` at `2859d40`
+Per-scenario table: `docs/dev/eval/explain-baseline-2026-10-05/` at `d1302c0`
 (`aggregate.py` and its output).
 
 ## What is measured
@@ -177,7 +177,7 @@ sheepdog eval sim ... --prompts-dir DIR_B --out OUT/B-t1
 sheepdog bench run ... --prompts-dir DIR_B --out OUT/B-t2
 # Score recorded runs again (judge only), e.g. after a scorer change:
 sheepdog bench report --from OUT/A-t2 --rescore-explain --env-file .env
-python3 dev/eval/explain-baseline-2026-10-05/aggregate.py OUT/A-t1 OUT/A-t2
+python3 docs/dev/eval/explain-baseline-2026-10-05/aggregate.py OUT/A-t1 OUT/A-t2
 ```
 
 `--prompts-dir` is checked before the campaign: a file there that the

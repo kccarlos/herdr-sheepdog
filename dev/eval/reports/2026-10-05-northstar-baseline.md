@@ -5,7 +5,7 @@ the north-star block and the programmatic checks
 ([dev/reference/bench.md](../../reference/bench.md#north-star-and-programmatic-checks-internalnorthstar)),
 computed offline from the recorded results with `sheepdog bench
 northstar`; no new run, $0. The tier-2 runs and all event logs come from
-`dev/bench/results/2026-10-05/runs-and-events.tar.gz` (extracted
+`docs/dev/bench/results/2026-10-05/runs-and-events.tar.gz` (extracted
 elsewhere); the explain tier-2 campaign kept only its report, so it has
 summaries only.
 
@@ -65,8 +65,8 @@ Commands (tier 2 from the extracted tarball, tier 1 and 3 with its event
 logs):
 
 ```sh
-sheepdog bench northstar --from dev/bench/results/2026-10-05/t1 --events /tmp/res/t1-events
+sheepdog bench northstar --from docs/dev/bench/results/2026-10-05/t1 --events /tmp/res/t1-events
 sheepdog bench northstar --from /tmp/res/t2-r2
-sheepdog bench northstar --from dev/bench/results/2026-10-05/t3-voice --events /tmp/res/t3-voice-events
+sheepdog bench northstar --from docs/dev/bench/results/2026-10-05/t3-voice --events /tmp/res/t3-voice-events
 sheepdog bench northstar --from /tmp/res/t2-r2 --vs /tmp/res/t2-aistudio
 ```

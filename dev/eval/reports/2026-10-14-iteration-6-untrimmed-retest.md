@@ -12,7 +12,7 @@ The CEO asked for one more run and a merge if it passes (2026-10-14: "再跑一�
 - **Models.** Tier 1. DeepSeek `deepseek-flash` runs the orchestrator (`--fallback-provider none`) and the simulated user. Workday is kept off Google.
 - **Arms.** main bdda0b6 against fix 9466819. The eval harness is main's, unchanged.
 - **Runs.** explain.json ×5 per arm (70 detail lines each), judged by iteration 6's Sonnet fact judge (whole screens). Workday ×5 per arm, with code checks and then the Sonnet segment judge on both arms.
-- **Pre-registration.** The metrics and the merge rule were committed and pushed before any comparison run (`dev/bench/results/2026-10-14-iter6u/STATUS.md` at `2859d40`). That included a rule for held-out failures caused by a provider error: rerun once and note it. No such rerun was needed. Explain CIs come from a per-run cluster bootstrap. Raw data: `dev/bench/results/2026-10-14-iter6u/` at `2859d40`.
+- **Pre-registration.** The metrics and the merge rule were committed and pushed before any comparison run (`docs/dev/bench/results/2026-10-14-iter6u/STATUS.md` at `d1302c0`). That included a rule for held-out failures caused by a provider error: rerun once and note it. No such rerun was needed. Explain CIs come from a per-run cluster bootstrap. Raw data: `docs/dev/bench/results/2026-10-14-iter6u/` at `d1302c0`.
 
 ## Results
 

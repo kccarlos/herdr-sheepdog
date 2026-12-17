@@ -209,6 +209,16 @@ class RenderTest(unittest.TestCase):
         with self.assertRaises(changes.ChangeError):
             changes.testflight(ENTRIES, "v0.1.38")
 
+    def test_a_change_for_both_parts_is_in_each_sides_notes_when_that_side_ships(self):
+        daemon_first = entry("pair", body="Pair headline. Detail.", product="both", version="v0.1.40")
+        app_first = entry("sheet", body="Sheet headline. Detail.", product="both", app_version="0.2.30")
+        self.assertFalse(daemon_first.released or app_first.released)
+        self.assertIn("Pair headline.", changes.release_notes([daemon_first, app_first], "v0.1.40"))
+        self.assertNotIn("Sheet", changes.release_notes([daemon_first, app_first], "v0.1.40"))
+        text = changes.testflight([daemon_first, app_first], "ios-v0.2.30")
+        self.assertIn("Sheet headline.", text)
+        self.assertNotIn("Pair", text)
+
     def test_testflight_text_stays_under_the_limit(self):
         many = [released("e%d" % i, product="app", app="0.3.0", body="A long headline. " + "x" * 300) for i in range(30)]
         self.assertLess(len(changes.testflight(many, "ios-v0.3.0")), 4000)

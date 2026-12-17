@@ -143,9 +143,9 @@ The 2026-10-05 workday baseline (tier 1 ×5 and tier 2 ×3 on seven
 sessions) judged again by Claude Sonnet with the final rubric, without
 running a call: `sheepdog bench rejudge` on copies of the raw results
 (tier 1 `report.json`; tier 2 `runs/`, plus `--orchestrator`). Results:
-`dev/bench/results/2026-10-05-workday-rejudged/` at `2859d40`;
+`docs/dev/bench/results/2026-10-05-workday-rejudged/` at `d1302c0`;
 north-star files `northstar-*-sonnet.md` and `aggregate-output-sonnet.md` in
-`dev/eval/workday-baseline-2026-10-05/` at `2859d40`.
+`docs/dev/eval/workday-baseline-2026-10-05/` at `d1302c0`.
 
 | North star | Tier 1 old judge | Tier 1 Sonnet | Tier 2 old judge | Tier 2 Sonnet |
 |---|---|---|---|---|

@@ -9,7 +9,7 @@ DeepSeek `deepseek-flash` brain and simulated user, fake judge during the
 run, then `sheepdog bench rejudge --skip-run-level` (Claude Sonnet, one call
 per segment). Baseline: arm A0 of step 4 (main's binary and embedded
 prompts, run 2026-10-06 with the same setup;
-`dev/bench/results/2026-10-06-arms/t1-a0/workday/` at `2859d40`).
+`docs/dev/bench/results/2026-10-06-arms/t1-a0/workday/` at `d1302c0`).
 Candidates run main's binary (cbac287; main has had only docs since) with
 `--prompts-dir` holding the changed prompts. Comparison:
 `sheepdog bench northstar --from <A0> --vs <candidate>`. A0 vs arm A (the
@@ -38,7 +38,7 @@ what it just finished, a few words each (agents doing the same thing can
 share a clause). "The others are working" leaves the shepherd knowing
 nothing."
 
-Results (`dev/bench/results/2026-10-07-iter1/` at `2859d40`):
+Results (`docs/dev/bench/results/2026-10-07-iter1/` at `d1302c0`):
 
 | Metric | main (A0) | iteration 1 | Δ (95 % CI) |
 |---|---|---|---|
@@ -67,7 +67,7 @@ choices are; on a follow-up about a choice they already heard (an example,
 a why, a status, a repeat), answer that, leave `options` empty and keep the
 `ask` to a few words."
 
-Results (`dev/bench/results/2026-10-07-iter2/` at `2859d40`):
+Results (`docs/dev/bench/results/2026-10-07-iter2/` at `d1302c0`):
 
 | Metric | main (A0) | iteration 2 | Δ (95 % CI) |
 |---|---|---|---|

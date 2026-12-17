@@ -4,7 +4,7 @@ Branch: `eval/rebaseline-2026-10-08` (push accepted; no fallback branch needed).
 
 Setup: tier 1, `workday` x5, all 7 scenarios (35 runs), `--personas rotate`, `--live --provider deepseek --model deepseek-flash --fallback-provider none --simuser deepseek --simuser-model deepseek-flash --judge fake`, default prompts, default chattiness (chatty). Same flags as the 10-07 chatty baseline, so the product/measurement comparison is clean. Run in two chunks (3 + 4 scenarios, about 5 min each), committed per chunk. Then `bench rejudge --judge claude --judge-model sonnet --skip-run-level` (segment level, incl. `said_vs_done`), then `bench northstar`.
 
-Files in `dev/bench/results/2026-10-08-rebaseline/`: `parts/` (per scenario), `merged-raw/` (before rejudge), `merged/` (rejudged), `northstar.md`, `northstar-vs-1007-a0.md`, `rejudge*.log`, `run-chunk.sh`.
+Files in `docs/dev/bench/results/2026-10-08-rebaseline/`: `parts/` (per scenario), `merged-raw/` (before rejudge), `merged/` (rejudged), `northstar.md`, `northstar-vs-1007-a0.md`, `rejudge*.log`, `run-chunk.sh`.
 
 ## Budget
 

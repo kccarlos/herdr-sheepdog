@@ -41,6 +41,10 @@ class DecideTest(unittest.TestCase):
             ("feat(ios): x", "Internal only.\n\nno-changelog", ["ios/A.swift"], True),
             ("feat(ios): x", "NO-CHANGELOG: a refactor", ["ios/A.swift"], True),
             ("feat(ios): x", "see no-changelogs-here", ["ios/A.swift"], False),
+            # the template's own hint mentions no-changelog inside a comment
+            ("feat(ios): x", "## User-facing change\n\n<!-- The changes file, or `no-changelog` and why. -->\n", ["ios/A.swift"], False),
+            ("feat(ios): x", "<!-- hint -->\nno-changelog: refactor", ["ios/A.swift"], True),
+            ("feat(ios): x", "<!-- unclosed no-changelog", ["ios/A.swift"], False),
             ("test(ios): x", "", ["ios/A.swift"], True),
             ("fix(bench): x", "", [], True),
         ]

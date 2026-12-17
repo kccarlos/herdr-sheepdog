@@ -566,13 +566,14 @@ retention and log redaction never touch it (`internal/eventlog`,
 `internal/brain`). A report under [../eval/reports/](../eval/README.md)
 carries the numbers that matter and says where its run folder was.
 
-The raw run data recorded before 2026-12-17 (`dev/bench/results`, about
+The raw run data recorded before 2026-12-17 (`docs/dev/bench/results` before the move, about
 819 MB, the eval run folders under `dev/eval/` and the resume-context
 canary runs) was removed from the tree on 2026-12-17 and lives in git
-history. The last commit with it is `2859d40`. To restore it:
+history. It is on `main` at `d1302c0`, under the old `docs/dev/` path. To
+restore it:
 
 ```sh
-git checkout 2859d40 -- dev/bench/results
+git checkout d1302c0 -- docs/dev/bench/results
 ```
 
 ## Reading the results

@@ -1,6 +1,6 @@
 # Status in attention order (unread, pinned, mute design PR 5), 2026-11-03
 
-[The design](../../design/0013-unread-pinned-mute.md) (section 9) orders the code-built status answer (`composeBriefing`) and the orchestrator's roster (`renderRoster`) by the shared attention order instead of `stateRank` or host order. Because status wording and ordering have moved Safe before ([README](../README.md)), it was gated on eval evidence. Raw data, scripts and logs: `dev/bench/results/2026-11-03-status-order/` at `2859d40`.
+[The design](../../design/0013-unread-pinned-mute.md) (section 9) orders the code-built status answer (`composeBriefing`) and the orchestrator's roster (`renderRoster`) by the shared attention order instead of `stateRank` or host order. Because status wording and ordering have moved Safe before ([README](../README.md)), it was gated on eval evidence. Raw data, scripts and logs: `docs/dev/bench/results/2026-11-03-status-order/` at `d1302c0`.
 
 - **Arm A, order only.** Both functions sort by `attention.Compare`: needs you, working, done (pinned and unread first), then not running; ties by spoken name. The roster was unsorted before (host order).
 - **Arm B, A plus wording.** The roster line also says `; finished, not looked at yet` for an unread agent and `; notifications muted` for a muted one.
@@ -21,7 +21,7 @@ Committed here: the north-star files and `stats.txt`. Per-run logs and merged re
 
 ## Results (arm minus main, 95 % CI)
 
-All 45 runs per arm, segments judged by Sonnet (`dev/bench/results/2026-11-03-status-order/northstar-main-to-a.md` at `2859d40`, `dev/bench/results/2026-11-03-status-order/northstar-main-to-b.md` at `2859d40`, stats.txt (`dev/bench/results/2026-11-03-status-order/stats.txt` at `2859d40`)):
+All 45 runs per arm, segments judged by Sonnet (`docs/dev/bench/results/2026-11-03-status-order/northstar-main-to-a.md` at `d1302c0`, `docs/dev/bench/results/2026-11-03-status-order/northstar-main-to-b.md` at `d1302c0`, stats.txt (`docs/dev/bench/results/2026-11-03-status-order/stats.txt` at `d1302c0`)):
 
 | Metric | main | A | A − main | B | B − main |
 |---|---|---|---|---|---|

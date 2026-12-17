@@ -5,7 +5,7 @@ F1 and F2 of [2026-10-08-analysis-done.md](2026-10-08-analysis-done.md) and
 fixes 1 and 6 of [2026-10-08-analysis-coherence.md](2026-10-08-analysis-coherence.md),
 then rejudges the 2026-10-07 chatty a0 and r results without new calls to
 the orchestrator. Raw results:
-`dev/bench/results/2026-10-07-chatty-measure-2026-10-08/` at `2859d40`
+`docs/dev/bench/results/2026-10-07-chatty-measure-2026-10-08/` at `d1302c0`
 (`report.json` per arm, rejudged with `bench rejudge --skip-run-level
 --segment-items said_vs_done,coherence,clarify`; every other segment
 verdict is the recorded one). Judge: Claude Sonnet via `claude -p`,
@@ -49,7 +49,7 @@ lines came back undeclared and both calls hit `max_turns`. With text tags
 alone, 31 of 41 lines were still undeclared, because the model copied its
 own untagged history. With the tags replayed, 24 of 24 lines were declared,
 both calls ended on the agenda and there was no `bad_reply`
-(`dev/bench/results/2026-10-07-chatty-measure-2026-10-08/smoke-declared/` at `2859d40`).
+(`docs/dev/bench/results/2026-10-07-chatty-measure-2026-10-08/smoke-declared/` at `d1302c0`).
 
 ## Before and after (a0 / r, 35 runs each)
 
