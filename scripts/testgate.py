@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Test-quality gates for pull requests (docs/dev/development.md, Test gates).
+
+  testgate.py touched <base>          the test funcs this branch adds or changes
+                                      (Go dir.TestName, Swift Bundle/Class/method)
+  testgate.py waits <base>            fails on a sleep added to test code
+  testgate.py go <base> [count]       runs the changed Go tests count times (10)
+                                      with -race; fails on a failure or a median
+                                      over 1 s
+
+<base> is diffed as <base>...HEAD (committed changes only). An added line with a
+sleep passes when it or the comment line above has "// sleep-ok: <reason>"; a test
+over budget passes with "// slow: <reason>" above its func. Each marker added is
+listed. Tests: python3 -I -m unittest discover -s scripts -p 'testgate_test.py'
+"""
+import json, os, re, statistics, subprocess, sys
+
+import testreport as tr
+
+HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+GO_FUNC = re.compile(r"^func\s+(Test\w*)\s*\(")
+SWIFT_FUNC = re.compile(r"^(\s*)(?:[@\w]+\s+)*func\s+(test\w*)\s*\(")
+ADDED_MARK = re.compile(r"//\s*(slow|sleep-ok):\s*\S.*")
+
+
+def is_test_file(p):
+    if any(d in p.split("/") for d in ("testdata", "Vendor", "vendor", "node_modules")):
+        return False
+    return p.endswith("_test.go") or (p.endswith(".swift") and p.startswith("ios/Tests/"))
+
+
+def parse_diff(text):
+    """path -> (added line numbers, lines after which lines were deleted), for test files."""
+    out, path = {}, None
+    for line in text.splitlines():
+        if line.startswith("+++ "):
+            p = line[4:].removeprefix("b/")
+            path = p if p != "/dev/null" and is_test_file(p) else None
+            if path:
+                out[path] = (set(), set())
+        elif path and line.startswith("@@"):
+            m = HUNK.match(line)
+            start, count = int(m.group(1)), int(m.group(2) or 1)
+            if count:
+                out[path][0].update(range(start, start + count))
+            else:
+                out[path][1].add(start)
+    return out
+
+
+def funcs(path, lines):
+    """(name, first line, last line), 1-based, for every test func; the first line
+    takes in the comments and attributes right above it."""
+    found, classes = [], []
+    bundle = path.split("/")[2] if path.startswith("ios/Tests/") else ""
+    for i, line in enumerate(lines):
+        if path.endswith(".go"):
+            m, indent = GO_FUNC.match(line), ""
+            name = m and os.path.dirname(path) + "." + m.group(1)
+        else:
+            c = re.match(r"^(\s*)(?:(?:final|public|private|fileprivate|internal|open)\s+)*(?:class|extension)\s+(\w+)", line)
+            if c:  # the enclosing class is the nearest one indented less
+                classes = [k for k in classes if len(k[0]) < len(c.group(1))] + [c.groups()]
+            m = SWIFT_FUNC.match(line)
+            indent = m and m.group(1)
+            # XCTest runs the methods of a top-level class, not of one nested in it.
+            cls = m and next((k for k in reversed(classes) if len(k[0]) < len(indent)), ("?", ""))
+            m = m if m and cls[0] == "" else None
+            name = m and "%s/%s/%s" % (bundle, cls[1], m.group(2))
+        if not m:
+            continue
+        end = next((j for j in range(i + 1, len(lines)) if lines[j].rstrip() == indent + "}"), len(lines) - 1)
+        first = i
+        while first > 0 and lines[first - 1].strip().startswith(("//", "@")):
+            first -= 1
+        found.append((name, first + 1, end + 1))
+    return found
+
+
+def touched(changes, read):
+    """The test funcs with an added line, or a deleted one inside them, in order."""
+    names = []
+    for path, (added, deleted) in sorted(changes.items()):
+        for name, a, b in funcs(path, read(path)):
+            if any(a <= n <= b for n in added) or any(a <= n < b for n in deleted):
+                names.append(name)
+    return names
+
+
+def wait_hits(changes, read):
+    """(path, line, text) of every unmarked sleep on an added line, and the markers added."""
+    hits, marks = [], []
+    for path, (added, _) in sorted(changes.items()):
+        lines = read(path)
+        for n in sorted(added):
+            line = lines[n - 1]
+            m = ADDED_MARK.search(line)
+            if m:
+                marks.append((path, n, m.group(0)))
+            code = tr.STRING.sub('""', line).split("//")[0]
+            if tr.WAITS[0][1].search(code) and not tr.marked(lines, n - 1, ("slow", "sleep-ok")):
+                hits.append((path, n, line.strip()))
+    return hits, marks
+
+
+def over_budget(tests, slow):
+    """The changed tests run more than once whose median run is over budget, unmarked."""
+    return sorted(n for n, r in tests.items() if len(r["runs"]) > 1 and n not in slow
+                  and statistics.median(r["runs"]) > tr.BUDGET[r["kind"]])
+
+
+def git_changes(base):
+    diff = subprocess.run(["git", "diff", "-U0", "--no-color", "--no-ext-diff", base + "...HEAD"],
+                          check=True, capture_output=True, text=True).stdout
+    return parse_diff(diff)
+
+
+def read_head(path):
+    return subprocess.run(["git", "show", "HEAD:" + path], check=True, capture_output=True,
+                          text=True).stdout.splitlines()
+
+
+def summary(md):
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    with open(path, "a") if path else sys.stdout as f:
+        f.write("\n".join(md) + "\n\n")
+
+
+def list_marks(marks):
+    for p, n, m in marks:
+        print("::notice file=%s,line=%d,title=Marker added::%s" % (p, n, m))
+    return ["**Markers added** (%d)" % len(marks), ""] + ["- `%s:%d` %s" % m for m in marks]
+
+
+def cmd_waits(base):
+    hits, marks = wait_hits(git_changes(base), read_head)
+    for p, n, t in hits:
+        print("::error file=%s,line=%d,title=Sleep added to a test::%s: wait for a lasting state "
+              "with a timeout (or a fake clock), or mark it // sleep-ok: <reason>" % (p, n, t))
+    summary(["### Sleeps added to tests: %d" % len(hits), ""] + ["- `%s:%d` `%s`" % h for h in hits] + [""] + list_marks(marks))
+    return 1 if hits else 0
+
+
+def go_runs(lines):
+    """(package, TestName) -> run times, from go test -json (top-level tests)."""
+    tests = {}
+    for raw in lines:
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get("Test") and "/" not in e["Test"] and e.get("Action") in ("pass", "fail"):
+            tests.setdefault((e["Package"], e["Test"]), []).append(e.get("Elapsed", 0.0))
+    return tests
+
+
+def cmd_go(base, count):
+    names = touched({p: c for p, c in git_changes(base).items() if p.endswith(".go")}, read_head)
+    if not names:
+        print("No Go test changed.")
+        return 0
+    dirs = sorted({"./" + n.rsplit(".", 1)[0] for n in names})
+    run = "^(%s)$" % "|".join(sorted({n.rsplit(".", 1)[1] for n in names}))
+    print("Running %d changed Go tests %d times: %s" % (len(names), count, " ".join(names)), flush=True)
+    p = subprocess.run(["go", "test", "-race", "-json", "-count=%d" % count, "-run", run] + dirs,
+                       capture_output=True, text=True)
+    module = subprocess.run(["go", "list", "-m"], capture_output=True, text=True).stdout.strip()
+    got = {pkg.removeprefix(module).lstrip("/") + "." + t: {"kind": "go", "runs": r}
+           for (pkg, t), r in go_runs(p.stdout.splitlines()).items()}
+    tests = {n: got[n] for n in names if n in got}
+    over = over_budget(tests, tr.go_slow("."))
+    if p.returncode:
+        tr.go_tests(p.stdout.splitlines(), module)
+        print("::error title=Changed Go tests::a changed test failed in one of %d runs" % count)
+    for n in over:
+        print("::error title=Test over budget::%s: median %.1f s over %d runs, budget 1 s; make it faster or "
+              "mark it // slow: <reason>" % (n, statistics.median(tests[n]["runs"]), len(tests[n]["runs"])))
+    summary(["### Changed Go tests, %d runs each" % count, ""] +
+            ["- %s: median %.2f s" % (n, statistics.median(r["runs"])) for n, r in sorted(tests.items())])
+    return 1 if p.returncode or over else 0
+
+
+def main(argv):
+    cmd, args = (argv or ["help"])[0], argv[1:]
+    if cmd == "touched" and args:
+        print("\n".join(touched(git_changes(args[0]), read_head)))
+    elif cmd == "waits" and args:
+        sys.exit(cmd_waits(args[0]))
+    elif cmd == "go" and args:
+        sys.exit(cmd_go(args[0], int(args[1]) if len(args) > 1 else 10))
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

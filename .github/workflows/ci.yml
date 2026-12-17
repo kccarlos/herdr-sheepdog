@@ -53,7 +53,10 @@ jobs:
     steps:
       # Checkout, Go and the docs check run for every change, ios/ included
       # (ios/**/*.md links and ios/README.md's sheepdog commands are checked).
+      # Depth 2: on a PR, HEAD^1..HEAD is what the PR changes (test gates).
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -90,6 +93,18 @@ jobs:
             echo "::warning title=Test report::scripts/testreport.py failed"; cat "$RUNNER_TEMP/go-test.json"
           fi
           exit "$status"
+      # Test gates, PRs only (scripts/testgate.py, docs/dev/development.md):
+      # a sleep added to test code fails, and the Go tests the PR adds or
+      # changes run 10 more times and fail on a failure or a median over 1 s.
+      # They need python3: without it they fail rather than pass silently.
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        name: Test gates - sleeps added to tests
+        run: |
+          python3 -I -m unittest discover -s scripts -p 'testgate_test.py'
+          python3 scripts/testgate.py waits HEAD^1
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.code == 'true' }}
+        name: Test gates - changed Go tests, 10 runs
+        run: python3 scripts/testgate.py go HEAD^1 10
       - if: always() && needs.changes.outputs.code == 'true'
         continue-on-error: true
         uses: actions/upload-artifact@v7
