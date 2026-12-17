@@ -7,6 +7,9 @@
   testgate.py go <base> [count]       runs the changed Go tests count times (10)
                                       with -race; fails on a failure or a median
                                       over 1 s
+  testgate.py ios <artifacts> <ios/Tests>   (env MATRIX, TOUCHED: the plan job's)
+                                      fails on an iOS retry pass, a pass only in a
+                                      later attempt, and a changed test over budget
 
 <base> is diffed as <base>...HEAD (committed changes only). An added line with a
 sleep passes when it or the comment line above has "// sleep-ok: <reason>"; a test
@@ -73,7 +76,7 @@ def funcs(path, lines):
         first = i
         while first > 0 and lines[first - 1].strip().startswith(("//", "@")):
             first -= 1
-        found.append((name, first + 1, end + 1))
+        found.append((name, first + 1, end + 1, i + 1))
     return found
 
 
@@ -81,7 +84,7 @@ def touched(changes, read):
     """The test funcs with an added line, or a deleted one inside them, in order."""
     names = []
     for path, (added, deleted) in sorted(changes.items()):
-        for name, a, b in funcs(path, read(path)):
+        for name, a, b, _ in funcs(path, read(path)):
             if any(a <= n <= b for n in added) or any(a <= n < b for n in deleted):
                 names.append(name)
     return names
@@ -180,12 +183,62 @@ def cmd_go(base, count):
     return 1 if p.returncode or over else 0
 
 
+def ios_gate(times, tests_dir, jobs, touched_ids):
+    """Errors and notes from the ios-test-times-<job>-<attempt> artifacts of a run:
+    a retry pass, a test that failed in one attempt and passed in a later one, a
+    test job with no artifact, and a changed test over budget in its job's last attempt."""
+    runs, errors, notes = {}, [], []
+    for d in sorted(os.listdir(times)):
+        m = re.match(r"ios-test-times-(.+)-(\d+)$", d)
+        for f in os.listdir(os.path.join(times, d)) if m else []:
+            with open(os.path.join(times, d, f)) as fh:
+                runs.setdefault(m.group(1), {})[int(m.group(2))] = json.load(fh)
+    errors += ["tests (%s) left no test times, so its tests cannot be checked" % j for j in jobs if j not in runs]
+    last = {}
+    for job, attempts in sorted(runs.items()):
+        failed = set()
+        for a in sorted(attempts):
+            for n, r in sorted(attempts[a].items()):
+                where = "tests (%s), attempt %d" % (job, a)
+                if r["retried"]:
+                    errors.append("%s passed only on a retry (%s; its log has both runs)" % (n, where))
+                elif r["outcome"] == "passed" and n in failed:
+                    errors.append("%s failed in an earlier attempt and passed in %s" % (n, where))
+                if r["outcome"] == "failed":
+                    failed.add(n)
+        last.update(attempts[max(attempts)])
+    slow = set()
+    for p in tr.source_files([tests_dir], lambda p: p.endswith(".swift")):
+        lines = tr.read_lines(p)
+        slow |= {n for n, _, _, i in funcs(p, lines) if tr.marked(lines, i - 1)}
+    changed = {n: last[n] for n in touched_ids if n in last}
+    for n in over_budget(changed, slow):
+        errors.append("%s: median %.1f s over %d runs, budget %d s; make it faster or mark it // slow: <reason>"
+                      % (n, statistics.median(last[n]["runs"]), len(last[n]["runs"]), tr.BUDGET[last[n]["kind"]]))
+    notes += ["%s changed but was not run again here (cap, tier or its own step)" % n
+              for n in touched_ids if len(last.get(n, {}).get("runs", [])) < 2]
+    return errors, notes
+
+
+def cmd_ios(times, tests_dir):
+    jobs = [j["name"] for j in json.loads(os.environ.get("MATRIX") or '{"include": []}')["include"]]
+    errors, notes = ios_gate(times, tests_dir, jobs, os.environ.get("TOUCHED", "").split())
+    for e in errors:
+        print("::error title=Test gate::" + e)
+    for n in notes:
+        print("::notice title=Test gate::" + n)
+    summary(["### Test gates: %d failures" % len(errors), ""] + ["- " + e for e in errors + notes])
+    return 1 if errors else 0
+
+
 def main(argv):
     cmd, args = (argv or ["help"])[0], argv[1:]
     if cmd == "touched" and args:
         print("\n".join(touched(git_changes(args[0]), read_head)))
     elif cmd == "waits" and args:
         sys.exit(cmd_waits(args[0]))
+    elif cmd == "ios" and len(args) == 2:
+        sys.exit(cmd_ios(*args))
     elif cmd == "go" and args:
         sys.exit(cmd_go(args[0], int(args[1]) if len(args) > 1 else 10))
     else:

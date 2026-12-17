@@ -203,8 +203,9 @@ Each test step runs `ios/scripts/ci-xctest.sh`: a failing test is run once
 more (`-retry-tests-on-failure -test-iterations 2`) and the job fails only
 if it fails twice, and a test runner that never started (once seen on a
 simulator that had just booted) gets one more start; a test
-that passed only on the second run is a flake, and
-`ios/scripts/ci-test-summary.sh` puts a warning for it on the run.
+that passed only on the second run is a flake:
+`ios/scripts/ci-test-summary.sh` puts a warning for it on the run, and on a
+PR it fails `ios-summary` ([test gates](#test-gates)).
 A test that hangs fails after 3 minutes (`-test-timeouts-enabled`;
 XCTest rounds to whole minutes) instead of running until the job's limit;
 a UI test that needs longer is marked `// slow: <reason>` and sets its own
@@ -228,7 +229,7 @@ appears anywhere else, including a `release.yml` job without
 After the tests, each job's Test report step (`scripts/testreport.py`,
 from its result bundles through `xcresulttool`) writes to the job summary
 its 20 slowest tests, the tests that passed only on a retry, the passed tests
-over their time budget (unit 1 s, UI 30 s) and its build and test time, and
+over their time budget (unit 1 s, UI 60 s) and its build and test time, and
 uploads every test's time, outcome and retry as the
 `ios-test-times-<job>-<attempt>` artifact. CI's `test` job does the same
 for `go test -race -json` (the slowest 20 tests and packages, tests over
@@ -288,10 +289,24 @@ one, is inside its func or in the comments right above it.
 - **A changed Go test** runs 10 more times with `-race` in the `test` job;
   one failure, or a median run over 1 s, fails it. A test that needs longer is
   marked `// slow: <reason>` above its func.
+- **An app test that passed only on a retry**, or that failed in one attempt
+  of the run and passed in a later one (a re-run), fails `ios-summary`, which
+  names the test, its job and the attempt whose step log has both runs. No
+  marker exempts it: fix the flake, in its own PR when it is not this PR's.
+  `ios-summary` also fails when a test job left no test times.
+- **A changed app test** runs 5 more times, with no retry, in the test job
+  that runs its class (no extra Mac job or simulator boot); one failure fails
+  that job, and a median run over its budget (unit 1 s, UI 60 s) without
+  `// slow: <reason>` fails `ios-summary`. At most 10 UI tests of a PR run
+  again (a warning names the rest); a test of the `HistoryApproval` or
+  `Reconnect` step, or of a class outside the tier (a draft's smoke), does not
+  (a notice says so). The cost is the changed tests' time: a 40 s UI test adds
+  about 3.5 minutes to its job, unit tests seconds.
 
 Each marker a PR adds is listed in the job summary and as a notice on its
-line, so no exemption is silent. Pushes to `main` skip the gates (the PR ran
-them). They need python3 and fail without it.
+line, so no exemption is silent. Pushes to `main` skip the gates and keep the
+reports: the PR ran them, and a flake on `main` should not hold back its green
+commit or a release. They need python3 and fail without it.
 
 ### README and docs images
 

@@ -101,5 +101,42 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(tg.go_runs(lines), {("m/a", "TestA"): [0.5, 2]})
 
 
+class IosGateTests(unittest.TestCase):
+    # Catches a retry pass or a pass only in a later attempt (re-run) let
+    # through, a test job with no times passing silently, a changed test's
+    # budget missed, a // slow: marker ignored, and an unchanged or a
+    # not-repeated slow test failed.
+    def test_ios_gate(self):
+        import json, os, tempfile
+        ui = lambda runs, outcome="passed", retried=False: {"kind": "ui", "runs": runs, "outcome": outcome, "retried": retried}
+        arts = {
+            "ios-test-times-smoke-1": {"U/A/testFlaky": ui([5, 6], retried=True), "U/A/testRerun": ui([200], "failed"),
+                                       "U/A/testSlow": ui([61, 70, 65]), "U/A/testMarked": ui([90, 90]),
+                                       "U/A/testOld": ui([300]), "U/A/testOnce": ui([300])},
+            "ios-test-times-smoke-2": {"U/A/testRerun": ui([10]), "U/A/testSlow": ui([61, 70, 65]),
+                                       "U/A/testMarked": ui([90, 90]), "U/A/testOnce": ui([300]),
+                                       "U/A/testOld": ui([300, 300])},
+        }
+        with tempfile.TemporaryDirectory() as d:
+            for name, tests in arts.items():
+                os.makedirs(os.path.join(d, name))
+                with open(os.path.join(d, name, "t.json"), "w") as f:
+                    json.dump(tests, f)
+            src = os.path.join(d, "ios", "Tests", "U")
+            os.makedirs(src)
+            with open(os.path.join(src, "A.swift"), "w") as f:
+                f.write("class A: XCTestCase {\n    // slow: two launches\n    func testMarked() {\n    }\n}\n")
+            cwd = os.getcwd()
+            os.chdir(d)
+            try:
+                errors, notes = tg.ios_gate(os.path.join(d), "ios/Tests", ["smoke", "shard-1"],
+                                            ["U/A/testSlow", "U/A/testMarked", "U/A/testOnce"])
+            finally:
+                os.chdir(cwd)
+        self.assertEqual([e.split(" ")[0] for e in errors],
+                         ["tests", "U/A/testFlaky", "U/A/testRerun", "U/A/testSlow:"])
+        self.assertEqual([n.split(" ")[0] for n in notes], ["U/A/testOnce"])
+
+
 if __name__ == "__main__":
     unittest.main()
