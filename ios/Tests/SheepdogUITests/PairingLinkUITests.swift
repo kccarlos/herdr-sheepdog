@@ -55,6 +55,7 @@ final class PairingLinkUITests: XCTestCase {
     }
 
     func testPairReportsAnUnreachableCode() throws {
+        // Throwaway proof plant (ci/test-quality-gates): changed, so it runs 4 more times.
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations"]
         app.launch()
