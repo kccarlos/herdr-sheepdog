@@ -373,7 +373,7 @@ func TestBrainIngestsSupervisorEvents(t *testing.T) {
 }
 
 // Without an orchestrator the transcript hooks are no-ops and a request gets the
-// roster sentence with no detail.
+// roster sentence after the line that says why.
 func TestNoBrainIsInert(t *testing.T) {
 	h := newHarness(t)
 	h.addAgent("w5:p1", "auth", "codex", herdr.StateWorking)
@@ -382,7 +382,7 @@ func TestNoBrainIsInert(t *testing.T) {
 	if h.sup.Brain() != nil {
 		t.Error("brain attached")
 	}
-	if res := h.say("what is auth doing?"); res.Spoken != "One agent: auth is working on something. "+noBrainTrailer || res.Detail != "" {
+	if res := h.say("what is auth doing?"); res.Spoken != noBrainLine+" One agent: auth is working on something." {
 		t.Errorf("a request without a brain = %+v", res)
 	}
 }

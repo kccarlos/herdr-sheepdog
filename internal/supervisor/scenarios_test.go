@@ -36,7 +36,7 @@ func TestScenario1BriefingNoModelCall(t *testing.T) {
 	h := twoAgents(t)
 	res := h.say("what's going on")
 	want := "Two agents: auth is working on something and docs is idle."
-	if res.Spoken != want+" "+noBrainTrailer || res.Scheduling != voice.UrgencyInterrupt {
+	if res.Spoken != noBrainLine+" "+want || res.Scheduling != voice.UrgencyInterrupt {
 		t.Errorf("status = %+v, want %q", res, want)
 	}
 	if len(h.srv.RequestsFor("pane.read")) != 0 {
@@ -159,7 +159,7 @@ func TestScenario3ConfirmSendsKeys(t *testing.T) {
 	}
 	// A second "yes" finds nothing to answer: no keys, and with no orchestrator
 	// the roster is the whole answer.
-	if res := h.say("yes"); !strings.HasSuffix(res.Spoken, noBrainTrailer) {
+	if res := h.say("yes"); !strings.HasPrefix(res.Spoken, noBrainLine) {
 		t.Errorf("second yes = %q", res.Spoken)
 	}
 	if n := len(h.sendKeysRequests()); n != 1 {
