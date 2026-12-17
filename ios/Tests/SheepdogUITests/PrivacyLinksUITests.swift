@@ -1,8 +1,9 @@
 import XCTest
 
-/// The privacy policy and open-source licences are reachable from the
-/// first-run Welcome screen and from Settings > About. Needs no daemon: a
-/// closed port is enough to open Settings.
+/// The privacy policy and open-source licences are reachable from
+/// Settings > About (the Welcome screen's link is checked in
+/// `FirstRunUITests`). Needs no daemon: a closed port is enough to open
+/// Settings.
 ///
 /// Set `TEST_RUNNER_SHEEPDOG_SHOTS=<dir>` to also save the About screen in
 /// light and dark as `about-privacy-{light,dark}.png`.
@@ -16,15 +17,6 @@ final class PrivacyLinksUITests: XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         while !element.isTappable, Date() < deadline { usleep(150_000) }
         element.tap()
-    }
-
-    func testWelcomeLinksToThePrivacyPolicy() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations"]
-        app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["settings.firstRun.intro"].waitForExistence(timeout: 15))
-        let link = app.descendants(matching: .any)["legal.privacy"]
-        XCTAssertTrue(link.waitForExistence(timeout: 5), "the Welcome screen links to the privacy policy")
     }
 
     func testAboutHasThePrivacyPolicyAndLicences() throws {

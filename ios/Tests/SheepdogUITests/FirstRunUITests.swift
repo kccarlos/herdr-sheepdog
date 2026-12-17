@@ -25,6 +25,7 @@ final class FirstRunUITests: XCTestCase {
         let requirement = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'sheepdog setup'")).firstMatch
         XCTAssertTrue(requirement.exists, "the first run names `sheepdog setup`")
         XCTAssertTrue(app.descendants(matching: .any)["settings.firstRun.guide"].exists, "a link to the setup guide")
+        XCTAssertTrue(app.descendants(matching: .any)["legal.privacy"].waitForExistence(timeout: 5), "the Welcome screen links to the privacy policy")
         let demo = app.buttons["settings.firstRun.tryDemo"]
         XCTAssertTrue(demo.isTappable, "Try the demo is on the first screen without scrolling")
         XCTAssertEqual(app.keyboards.count, 0, "no keyboard covers the first screen")
@@ -48,6 +49,7 @@ final class FirstRunUITests: XCTestCase {
         // the 30 s quiet period, then Can't reach with Try now.
         tapWhenReady(app.buttons["main.pane.flock"], "the Agents pane")
         XCTAssertTrue(app.buttons["flock.unreachable.retry"].waitForExistence(timeout: 45))
+        XCTAssertTrue(app.staticTexts["Can't reach your computer"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["flock.unreachable.help"].exists)
     }
 

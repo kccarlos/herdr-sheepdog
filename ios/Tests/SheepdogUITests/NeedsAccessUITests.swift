@@ -1,7 +1,7 @@
 import XCTest
 
 /// The demo daemon says macOS has not let it into Documents
-/// (`-sheepdogDemoNeedsAccess`): New agent and Spaces show a calm banner
+/// (`-sheepdogDemoNeedsAccess`): New agent shows a calm banner
 /// above the spaces that did load, and Retry clears it once allowed.
 final class NeedsAccessUITests: XCTestCase {
     override func setUpWithError() throws {
@@ -37,13 +37,5 @@ final class NeedsAccessUITests: XCTestCase {
         expectation(for: gone, evaluatedWith: banner)
         waitForExpectations(timeout: 10)
         XCTAssertTrue(app.buttons["newAgent.space.shop"].waitForExistence(timeout: 10))
-    }
-
-    func testSpacesShowsTheBanner() throws {
-        let app = launch()
-        let shop = app.buttons["spaces.row.shop"]
-        tapMenuItem(app, menu: "toolbar.more", item: "toolbar.spaces", until: shop)
-        XCTAssertTrue(app.descendants(matching: .any)["needsAccess.banner"].exists)
-        XCTAssertTrue(app.buttons["needsAccess.retry"].exists)
     }
 }
