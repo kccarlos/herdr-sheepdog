@@ -76,9 +76,10 @@ struct ScreenConnectView: View {
         .screenPrivacyCover(name: open.name)
         .onChange(of: scenePhase) { if scenePhase != .inactive { model?.scene(active: scenePhase == .active) } }
         .onChange(of: model?.state) { if case .idle = model?.state { onClose() } }
+        .onChange(of: model?.showsPicture == true, initial: true) { ScreenRotation.set(open.id, showing: $1) }
         // Also when the page goes without Done (a pairing link, a second offer,
         // the iPad window closing): no session may start that nothing shows.
-        .onDisappear { model?.press(.done) }
+        .onDisappear { model?.press(.done); ScreenRotation.set(open.id, showing: false) }
     }
 
     @ViewBuilder private func page(_ model: ScreenConnectModel) -> some View {
@@ -144,6 +145,41 @@ struct ScreenConnectView: View {
         guard Task.isCancelled else { return true }
         await session.disconnect()
         return false
+    }
+}
+
+/// The iPhone app stays portrait; while a screen session shows the Mac (or
+/// reconnects to it) the phone may turn, all but upside down, and leaving it
+/// returns to portrait. The iPad turns every way. The app delegate answers
+/// with `orientations`: it replaces Info.plist's lists, the iPad's too.
+@MainActor
+enum ScreenRotation {
+    /// The pages showing a session now: two for a moment when one replaces another.
+    private static var showing: Set<UUID> = []
+
+    static func orientations(phone: Bool, showingScreen: Bool) -> UIInterfaceOrientationMask {
+        guard phone else { return .all }
+        return showingScreen ? .allButUpsideDown : .portrait
+    }
+
+    static func orientations(phone: Bool) -> UIInterfaceOrientationMask { orientations(phone: phone, showingScreen: !showing.isEmpty) }
+
+    static var orientations: UIInterfaceOrientationMask { orientations(phone: UIDevice.current.userInterfaceIdiom == .phone) }
+
+    static func set(_ page: UUID, showing shows: Bool) {
+        let before = orientations
+        if shows { showing.insert(page) } else { showing.remove(page) }
+        guard UIDevice.current.userInterfaceIdiom == .phone, orientations != before else { return }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                var controller = window.rootViewController
+                while let shown = controller {
+                    shown.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    controller = shown.presentedViewController
+                }
+            }
+            if orientations == .portrait { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) }
+        }
     }
 }
 

@@ -238,8 +238,10 @@ targets:
         LSRequiresIPhoneOS: true
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        # The iPhone stays portrait; the iPad turns every way, which iPad
-        # multitasking (Split View, Stage Manager) also requires.
+        # The iPhone launches portrait; the iPad turns every way, which iPad
+        # multitasking (Split View, Stage Manager) also requires. While the app
+        # runs, the app delegate's ScreenRotation replaces these lists (an
+        # iPhone screen session turns too).
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         UISupportedInterfaceOrientations~ipad:

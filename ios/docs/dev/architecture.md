@@ -471,7 +471,8 @@ accessibility text sizes. The voice capsule stays in place.
 ## iPad and several windows
 
 The app runs on iPad (`TARGETED_DEVICE_FAMILY` 1,2 for every target; the
-iPhone stays portrait, the iPad turns every way) with several windows
+the iPad turns every way, the iPhone only for a screen session: see `ScreenRotation`)
+with several windows
 (`UIApplicationSupportsMultipleScenes`). Design: docs/dev/design/app-redesign.md
 section 6.
 
