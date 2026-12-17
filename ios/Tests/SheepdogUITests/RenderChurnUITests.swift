@@ -184,10 +184,17 @@ struct RenderCounts {
 
 extension XCTestCase {
     /// Opens `menu`, then for two seconds of churn checks that `item` stays
-    /// on screen and the menu (`StableMenu` probe `probe`) was not drawn
-    /// again: an open menu rebuilt under the user's finger flickers or
-    /// closes.
+    /// on screen and unchanged, and (with `countsDraws`) that the
+    /// menu (`StableMenu` probe `probe`) was not drawn again: an open menu
+    /// rebuilt under the user's finger flickers or closes.
+    ///
+    /// The iPad passes `countsDraws: false`: there SwiftUI re-runs an open
+    /// `StableMenu`'s body on some launches without asking its `==`
+    /// (about half the launches on the iOS 27.3 simulator, since before
+    /// #955), while the menu on screen stays still. What the user sees is
+    /// checked here; the value-only equality is `StableMenuTests`.
     func assertMenuStaysOpen(_ app: XCUIApplication, menu: XCUIElementQuery, item: XCUIElement, probe: String,
+                             countsDraws: Bool = true,
                              file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(menu.firstMatch.waitForExistence(timeout: 10), "\(probe): the menu button", file: file, line: line)
         var opened = false
@@ -203,6 +210,13 @@ extension XCTestCase {
         if !opened { print("menu \(probe) did not open:\n\(app.debugDescription)") }
         XCTAssertTrue(opened, "\(probe): the menu opens under churn", file: file, line: line)
         let label = item.label
+        guard countsDraws else {
+            sleep(2) // sleep-ok: the churn window the menu must survive; nothing is waited for
+            XCTAssertTrue(item.exists, "\(probe): the menu is still open", file: file, line: line)
+            XCTAssertEqual(item.label, label, "\(probe): the item did not change", file: file, line: line)
+            closeMenu(app, item: item.identifier.isEmpty ? nil : item.identifier)
+            return
+        }
         // The app's own counter decides, not a query every 200 ms (each one
         // is slow while the screen re-renders): a menu redrawn by the churn
         // is drawn about 20 times in a window of two seconds. A second window

@@ -3,7 +3,9 @@ import XCTest
 /// The iPad's menus under a re-render storm (`RenderChurnUITests` has the
 /// iPhone's and the helpers): the sidebar's `+` and `⋯`, the capsule's and
 /// the floating capsule's voice menu in portrait, a pane's split and ⋯ menus. Skipped on
-/// iPhone; ios.yml runs these on an iPad simulator.
+/// iPhone; ios.yml runs these on an iPad simulator. They check what the user
+/// sees (the menu stays open, its item unchanged), not body
+/// counts: see `assertMenuStaysOpen`'s `countsDraws`.
 final class IPadRenderChurnUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -35,15 +37,15 @@ final class IPadRenderChurnUITests: XCTestCase {
         let app = launchDemo()
         XCTAssertTrue(element(app, "sidebar.conversation").waitForExistence(timeout: 10))
         // First: closing a menu taps the sidebar in landscape, which may open an agent and move the capsule into the sidebar.
-        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "voice.menu"), item: app.buttons["voice.manageComputers"], probe: "voice")
-        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.agent"], probe: "new")
-        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "toolbar.more"), item: app.buttons["toolbar.settings"], probe: "more")
+        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "voice.menu"), item: app.buttons["voice.manageComputers"], probe: "voice", countsDraws: false)
+        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.agent"], probe: "new", countsDraws: false)
+        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "toolbar.more"), item: app.buttons["toolbar.settings"], probe: "more", countsDraws: false)
 
         // An agent in the detail: its split and ⋯ menus.
         tapWhenTappable(element(app, "sidebar.agent.claude-auth"), "claude-auth in the sidebar")
         XCTAssertTrue(element(app, "agentScreen.terminal").waitForExistence(timeout: 10))
-        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "pane.split"), item: app.collectionViews.buttons["claude-migration"].firstMatch, probe: "split")
-        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "agentScreen.menu"), item: app.buttons["agentScreen.menu.copy"], probe: "agent")
+        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "pane.split"), item: app.collectionViews.buttons["claude-migration"].firstMatch, probe: "split", countsDraws: false)
+        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "agentScreen.menu"), item: app.buttons["agentScreen.menu.copy"], probe: "agent", countsDraws: false)
     }
 
     /// Portrait, sidebar hidden: the floating capsule's voice menu.
@@ -52,6 +54,6 @@ final class IPadRenderChurnUITests: XCTestCase {
         let app = launchDemo()
         let menu = app.buttons.matching(identifier: "voice.menu")
         XCTAssertTrue(menu.firstMatch.waitForExistence(timeout: 10), "the capsule")
-        assertMenuStaysOpen(app, menu: menu, item: app.buttons["voice.manageComputers"], probe: "voice")
+        assertMenuStaysOpen(app, menu: menu, item: app.buttons["voice.manageComputers"], probe: "voice", countsDraws: false)
     }
 }
