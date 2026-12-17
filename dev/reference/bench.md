@@ -525,15 +525,16 @@ sheepdog bench render --env-file .env
 # Offline check (also in make eval).
 sheepdog bench validate
 # A campaign: three scratch daemons, every scenario three times, a budget.
-sheepdog bench run --tier 2 --env-file .env --repeat 3 --budget-usd 40 --out /tmp/bench-run
+# Without --out it writes to bench-results/<date>-<time>-tier2/ (gitignored).
+sheepdog bench run --tier 2 --env-file .env --repeat 3 --budget-usd 40 --out bench-results/my-run
 # Ask only some segment items again on a recorded tier-1 result (copy it first).
 sheepdog bench rejudge --from /tmp/copy --judge claude --skip-run-level --segment-items said_vs_done,coherence,clarify
 # The north-star block of a result directory, and arm A vs arm B (offline).
-sheepdog bench northstar --from /tmp/bench-run
+sheepdog bench northstar --from bench-results/my-run
 sheepdog bench northstar --from /tmp/arm-a --vs /tmp/arm-b
 ```
 
-`bench run` flags: `--scenarios`, `--filter` (ids or categories),
+`bench run` flags: `--out DIR` (see Output below), `--scenarios`, `--filter` (ids or categories),
 `--repeat`, `--repeat-start N` (the first repeat's index; seeds follow
 it, so one block of an A/B is the same N on every arm), `--voice-backend`
 / `--voice-model` / `--brain-provider` / `--brain-model` (see step 1
@@ -550,11 +551,29 @@ share one limit of four calls in flight with jittered backoff and the
 alternating Flash-Lite model (#94); the Claude judge has its own limit
 of three processes.
 
-Output: `report.md`, `report.json`, `spend.log` (one line per finished
+Output, in the `--out` folder (default `bench-results/<date>-<time>-tier2/`
+under the current directory, gitignored; tier 3 uses `…-tier3/`):
+`report.md`, `report.json`, `spend.log` (one line per finished
 run with the running total), `runs/<id>.r<n>.json` (the full record:
 transcript as heard, user lines with what the voice model heard and its
 WER, bot utterances, actions, verdicts, latency, voice counters,
 failovers, an event excerpt) and `events/<id>.r<n>.jsonl`.
+
+## Raw run data
+
+Run folders are kept out of the tree: `bench-results/` is gitignored, and
+retention and log redaction never touch it (`internal/eventlog`,
+`internal/brain`). A report under [../eval/reports/](../eval/README.md)
+carries the numbers that matter and says where its run folder was.
+
+The raw run data recorded before 2026-12-17 (`dev/bench/results`, about
+819 MB, the eval run folders under `dev/eval/` and the resume-context
+canary runs) was removed from the tree on 2026-12-17 and lives in git
+history. The last commit with it is `2859d40`. To restore it:
+
+```sh
+git checkout 2859d40 -- dev/bench/results
+```
 
 ## Reading the results
 

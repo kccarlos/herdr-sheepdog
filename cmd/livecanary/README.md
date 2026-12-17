@@ -11,20 +11,21 @@ and grades the answers by keywords. It measures; nothing reacts to the
 result and no exit code depends on it.
 
 Work item: "Gemini Live context retention across resumes". Results and the write-up:
-dev/eval/reports/2026-10-04-live-resume-context.md; raw JSONL in
-dev/research/live-resume-context-results/.
+dev/eval/reports/2026-10-04-live-resume-context.md. The raw JSONL of those
+runs was in dev/research/live-resume-context-results/ until 2026-12-17; it
+is in git history (last in commit 2859d40).
 
 ## Running it
 
 ```sh
 set -a; . ./.env; set +a          # VERTEX_API_KEY, VERTEX_PROJECT
-go run ./cmd/livecanary -arm resume -out dev/research/live-resume-context-results
+go run ./cmd/livecanary -arm resume -out bench-results/livecanary
 # AI Studio (GEMINI_API_KEY): text turns, see below
 go run ./cmd/livecanary -backend aistudio -text-turns -arm chain -chain-talk -chain-fill 0 -chain-n 3
 ```
 
 Flags: `-arm`, `-no-resume` (the same arm without the resume: the
-within-connection control), `-out DIR` (one dated JSONL per run),
+within-connection control), `-out DIR` (one dated JSONL per run; `bench-results/` is gitignored),
 `-backend` (`vertex`, the default, or `aistudio`), `-text-turns`,
 `-model`, `-location`, `-transparent`, `-mic-minutes` (longmic),
 `-goaway-max`, `-fill-to` (goaway). Every line of the JSONL carries `t`
@@ -35,7 +36,8 @@ it (total and per modality), and the missed facts.
 Cost: a short arm is about 1.5 minutes of Live audio (cents); `goaway`
 waits for the server's GoAway (about 9 minutes) and `longmic` streams 5
 minutes of audio; all of it is well under $1 a run. Run weekly, on a model or
-backend change, and before a release; keep the dated results.
+backend change, and before a release; keep the dated results outside the
+tree and put the numbers in a report under dev/eval/reports/.
 
 ## What is checked
 

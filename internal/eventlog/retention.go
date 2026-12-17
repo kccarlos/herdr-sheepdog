@@ -11,16 +11,18 @@ import (
 	"time"
 )
 
-// protected reports whether dir must never be pruned: the repository's
-// recorded benchmark and eval data (dev/bench, dev/eval, testdata, and
-// docs/dev/... in checkouts from before the move) is kept whatever retention says, even if a data_dir points into it.
+// protected reports whether dir must never be pruned: recorded benchmark
+// and eval data (bench-results/, where `sheepdog bench run` writes by
+// default; dev/bench, dev/eval and testdata in the repository; docs/dev/...
+// in checkouts from before the move) is kept whatever retention says, even
+// if a data_dir points into it.
 func protected(dir string) bool {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return true
 	}
 	abs = filepath.ToSlash(abs) + "/"
-	for _, p := range []string{"/dev/bench/", "/dev/eval/", "/docs/dev/bench/", "/docs/dev/eval/", "/docs/bench/", "/docs/eval/", "/testdata/"} {
+	for _, p := range []string{"/bench-results/", "/dev/bench/", "/dev/eval/", "/docs/dev/bench/", "/docs/dev/eval/", "/docs/bench/", "/docs/eval/", "/testdata/"} {
 		if strings.Contains(abs, p) {
 			return true
 		}

@@ -112,6 +112,11 @@ per harness iteration. `eval/calibration/` is the judge's calibration set
 (the code reads it) and `eval/prompt-arms/` holds the prompt variants one
 experiment compared.
 
+Raw run output is not kept in the tree: `sheepdog bench run` writes to the
+gitignored `bench-results/`, and the run folders recorded before 2026-12-17
+are in git history ([bench.md](reference/bench.md#raw-run-data) says how to
+get them back).
+
 ## Archive
 
 Kept for the record and not kept up to date. Links into it are fine; do not

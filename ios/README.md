@@ -70,7 +70,7 @@ xcodebuild -scheme Sheepdog -destination 'platform=iOS Simulator,name=iPhone 17 
 without the "Trust & Enable" prompt Xcode shows the first time; in Xcode
 itself, click Trust & Enable once instead. Most UI tests need a fixture
 daemon and skip themselves when there is none
-([dev/archive/status-2026-11-25.md](../dev/guides/testing.md#the-app-ios));
+([dev/guides/testing.md](../dev/guides/testing.md#the-app-ios));
 The Kit also builds for macOS (`SheepdogKitMac`; it excludes
 `SwiftTermSurface.swift`, and `AudioRoute` is filled in by the iOS app from an
 `AVAudioSession.Port`); `xcodebuild -scheme SheepdogKitMac -destination
@@ -89,17 +89,17 @@ team's certificate, add `CODE_SIGN_IDENTITY=-` to run the tests with ad-hoc
 signing. The app reads the daemon on `127.0.0.1:7777`; to point it at another
 port, `defaults write com.github.kccarlos.herdr-sheepdog-mac sheepdogDaemonPort -int 7801`.
 How it is built is in
-[dev/reference/architecture.md](../dev/reference/app-architecture.md#sheepdogapp-macos).
+[dev/reference/app-architecture.md](../dev/reference/app-architecture.md#sheepdogapp-macos).
 `.github/workflows/ios.yml` runs the whole suite, fixture daemons included,
 on every PR that touches the app, and its smoke tests on every PR that
 touches the daemon's API.
 
 ## Developer docs
 
-- [dev/reference/architecture.md](../dev/reference/app-architecture.md): how the code works.
-- [dev/xcode-cloud.md](../dev/guides/xcode-cloud.md): TestFlight releases,
+- [dev/reference/app-architecture.md](../dev/reference/app-architecture.md): how the code works.
+- [dev/guides/xcode-cloud.md](../dev/guides/xcode-cloud.md): TestFlight releases,
   which only Xcode Cloud archives (tags `ios-v*`; it runs no tests).
-- [dev/screen-measurement.md](../dev/guides/screen-measurement.md): how to
+- [dev/guides/screen-measurement.md](../dev/guides/screen-measurement.md): how to
   measure screen-sharing smoothness against Marionette.
 - Contributing, security reports and agent rules are shared with the
   daemon: [CONTRIBUTING.md](../CONTRIBUTING.md#the-iphone-app-ios),

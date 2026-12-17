@@ -12,10 +12,10 @@ baselines. The merges since D:
 
 | Tier | What ran | Reports |
 |---|---|---|
-| 1, text sim | 26 scenarios × 5. Brain DeepSeek `deepseek-flash`, Vertex registered as failover, the AI Studio pool never a target. Judge and simulated CEO Vertex `gemini-3.1-flash-lite`. | [E-tier1](../2026-10-03/E-tier1/) |
-| 2, voice | All 34 scenarios × 3, the two echo scenarios each run at two echo levels (36 ids, 108 runs). Two scratch daemons on :7790–7791, Gemini Live `gemini-3.8-live`, brain DeepSeek with Vertex failover. | [E-tier2](../2026-10-03/E-tier2/) |
-| 3, real herdr, text | The 12 Claude scenarios of `testdata/bench/tier3/core.json` plus the new `t3-spawn-by-voice` (`spawn.json`), once each, Claude Haiku workers. Ports 7793–7794, 2 at a time, each run in its own `sdbench-*` herdr session. Brain Vertex `gemini-3.8-flash` (as in D, A and B). | [E-tier3-text](../2026-10-03/E-tier3-text/), [spawn re-run](../2026-10-03/E-tier3-spawn-text/) |
-| 3, real herdr, voice | The same 13 scenarios with `--voice` on ports 7795–7796, 2 at a time. | [E-tier3-voice](../2026-10-03/E-tier3-voice/) |
+| 1, text sim | 26 scenarios × 5. Brain DeepSeek `deepseek-flash`, Vertex registered as failover, the AI Studio pool never a target. Judge and simulated CEO Vertex `gemini-3.1-flash-lite`. | E-tier1 (`dev/eval/2026-10-03/E-tier1` at `2859d40`) |
+| 2, voice | All 34 scenarios × 3, the two echo scenarios each run at two echo levels (36 ids, 108 runs). Two scratch daemons on :7790–7791, Gemini Live `gemini-3.8-live`, brain DeepSeek with Vertex failover. | E-tier2 (`dev/eval/2026-10-03/E-tier2` at `2859d40`) |
+| 3, real herdr, text | The 12 Claude scenarios of `testdata/bench/tier3/core.json` plus the new `t3-spawn-by-voice` (`spawn.json`), once each, Claude Haiku workers. Ports 7793–7794, 2 at a time, each run in its own `sdbench-*` herdr session. Brain Vertex `gemini-3.8-flash` (as in D, A and B). | E-tier3-text (`dev/eval/2026-10-03/E-tier3-text` at `2859d40`), spawn re-run (`dev/eval/2026-10-03/E-tier3-spawn-text` at `2859d40`) |
+| 3, real herdr, voice | The same 13 scenarios with `--voice` on ports 7795–7796, 2 at a time. | E-tier3-voice (`dev/eval/2026-10-03/E-tier3-voice` at `2859d40`) |
 
 **Echo levels.** The repository's echo scenarios leak at −18 dB and −15 dB
 (no echo cancellation). For this campaign each was cloned in a scratch

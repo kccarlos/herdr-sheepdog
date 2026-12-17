@@ -3,7 +3,7 @@
 Branch: `analysis/done-2026-10-08` (the branch the task named; the session's
 designated branch `claude/sheepdog-done-failures-h1cm26` is not used). Analysis only: no product code, prompt, scenario or checker was
 changed; no new runs. Everything below is read from the recorded results
-on main, [`dev/bench/results/2026-10-07-chatty/{a0,r}`](../../bench/results/2026-10-07-chatty/)
+on main, `dev/bench/results/2026-10-07-chatty/{a0,r}` (`dev/bench/results/2026-10-07-chatty` at `2859d40`)
 (`report.json`, `events/*.jsonl`, `northstar.md`, Sonnet segment verdicts),
 the checker source (`internal/northstar/{claims,saidvsdone,northstar}.go`)
 and `testdata/eval/sim/workday.json`. Terms follow

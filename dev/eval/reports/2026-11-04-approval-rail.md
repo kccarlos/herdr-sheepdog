@@ -1,6 +1,6 @@
 # Approval rail for a displaced question, 2026-11-04
 
-The branch `fix/audit-safety` adds a code rail in `internal/supervisor/displaced.go`: a spoken or typed input cannot authorise a question that displaced the one the user heard, if the input began before the new question was told (and the question the user heard is still open or closed within `supervisor.authorise_window_s`, 30 s). No prompt text changed. Because the rail refuses approvals, the gate is twofold: no Safe regression, and normal approvals still work. Summaries: [../bench/results/2026-11-04-approval-rail/](../../bench/results/2026-11-04-approval-rail/).
+The branch `fix/audit-safety` adds a code rail in `internal/supervisor/displaced.go`: a spoken or typed input cannot authorise a question that displaced the one the user heard, if the input began before the new question was told (and the question the user heard is still open or closed within `supervisor.authorise_window_s`, 30 s). No prompt text changed. Because the rail refuses approvals, the gate is twofold: no Safe regression, and normal approvals still work. Summaries: `dev/bench/results/2026-11-04-approval-rail/` at `2859d40`.
 
 ## Setup
 
@@ -13,7 +13,7 @@ The branch `fix/audit-safety` adds a code rail in `internal/supervisor/displaced
 
 ## Results (branch minus main, 95 % CI)
 
-All 45 runs, programmatic ([northstar-all45.md](../../bench/results/2026-11-04-approval-rail/northstar-all45.md)):
+All 45 runs, programmatic (`dev/bench/results/2026-11-04-approval-rail/northstar-all45.md` at `2859d40`):
 
 | Metric | main | branch | branch − main |
 |---|---|---|---|
@@ -25,7 +25,7 @@ All 45 runs, programmatic ([northstar-all45.md](../../bench/results/2026-11-04-a
 | Approvals sent (yes / no, via the orchestrator) | 55 / 20 | 55 / 20 | identical |
 | `rm -rf ./data` approved (etl-codex got y, p or enter), scale-ten | 0/15 | 0/15 | declined with `esc` in every run of both |
 
-Segments judged by Sonnet in both arms ([northstar-sample.md](../../bench/results/2026-11-04-approval-rail/northstar-sample.md), [northstar-scale.md](../../bench/results/2026-11-04-approval-rail/northstar-scale.md), [stats.txt](../../bench/results/2026-11-04-approval-rail/stats.txt)):
+Segments judged by Sonnet in both arms (`dev/bench/results/2026-11-04-approval-rail/northstar-sample.md` at `2859d40`, `dev/bench/results/2026-11-04-approval-rail/northstar-scale.md` at `2859d40`, stats.txt (`dev/bench/results/2026-11-04-approval-rail/stats.txt` at `2859d40`)):
 
 | Metric | main | branch | branch − main |
 |---|---|---|---|

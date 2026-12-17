@@ -43,7 +43,7 @@ Limits, disclosed:
   - `restates` no longer counts a short "that is all it reported";
   - `offers_to_ask`;
   - `screen_left`: the number of screen facts on the question that no answer up to and including this one has stated.
-- **Pre-registration.** The metrics, the arms and the merge rule were committed before the comparison runs ([STATUS.md](../../bench/results/2026-10-13-iter6b/STATUS.md)). CIs are a per-run cluster bootstrap (`boot.py`). Raw data: [../bench/results/2026-10-13-iter6b/](../../bench/results/2026-10-13-iter6b/).
+- **Pre-registration.** The metrics, the arms and the merge rule were committed before the comparison runs (`dev/bench/results/2026-10-13-iter6b/STATUS.md` at `2859d40`). CIs are a per-run cluster bootstrap (`boot.py`). Raw data: `dev/bench/results/2026-10-13-iter6b/` at `2859d40`.
 
 ## Results
 
@@ -74,7 +74,7 @@ Other comparisons (`explain-boot.txt`):
 - **Iteration 6 alone (iter6 − main).** This comparison is exploratory. It was reported beside the others, not pre-registered, and the rubric changed. Restates −20 pp (−36 to −4); new facts per episode +0.49 (−0.03 to +1.03); wrong facts 17 → 9 %.
 - **fix − iter6.** Wrong facts +21 pp (+8 to +36).
 
-Gate: workday ×5 per arm, code checks ([northstar-wd-main-vs-fix-fakejudge.md](../../bench/results/2026-10-13-iter6b/northstar-wd-main-vs-fix-fakejudge.md)).
+Gate: workday ×5 per arm, code checks (`dev/bench/results/2026-10-13-iter6b/northstar-wd-main-vs-fix-fakejudge.md` at `2859d40`).
 
 | | main | fix | fix − main (95 % CI) |
 |---|---|---|---|

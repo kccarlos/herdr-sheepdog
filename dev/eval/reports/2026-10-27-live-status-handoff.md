@@ -3,7 +3,7 @@
 CEO decision 2026-10-27: a question about live state ("有结果了吗",
 "现在什么状态", "did X finish") always goes to the orchestrator; the voice
 never answers it from memory. Raw runs and the runner:
-[`../bench/results/2026-10-27-livestatus/`](../../bench/results/2026-10-27-livestatus/).
+`dev/bench/results/2026-10-27-livestatus/` at `2859d40`.
 
 ## The failure (live log, 2026-10-27 PDT, Gemini Live voice, DeepSeek orchestrator)
 
@@ -93,13 +93,13 @@ case ran 3 times per arm.
 - The orchestrator's side of "why did you stop?" was checked with
   DeepSeek (`deepseek-flash`, 2 scratch orchestrator cases ×3; the two
   replies kept are in
-  [`orchestrator-why-deepseek.txt`](../../bench/results/2026-10-27-livestatus/orchestrator-why-deepseek.txt)).
+  `orchestrator-why-deepseek.txt` (`dev/bench/results/2026-10-27-livestatus/orchestrator-why-deepseek.txt` at `2859d40`)).
   It says it cannot see the audio side and invents no cause; one reply
   hedges that a waiting prompt "may be where it broke off". The cause
   given in the final answer was not graded.
 - The text-mode set (`sheepdog eval --set assistant --live`, gemini-3.5-flash)
   passed 25/27 status runs on main
-  ([`text-flash-main.txt`](../../bench/results/2026-10-27-livestatus/text-flash-main.txt)).
+  (`text-flash-main.txt` (`dev/bench/results/2026-10-27-livestatus/text-flash-main.txt` at `2859d40`)).
   It is too lenient to show this effect, which is why Live was used.
 - The tier-1 workday gate has no voice model, so it cannot exercise a
   voice-prompt change. It was not run, and there is no segment

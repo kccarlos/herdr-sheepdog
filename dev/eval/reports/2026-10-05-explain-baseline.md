@@ -9,9 +9,9 @@ sentences with reasons and an example, the voice said two, and on
 orchestrator. This page measures that on current main, before any prompt
 change, so the A/B of step 3 has a baseline.
 
-Raw reports: [`dev/bench/results/2026-10-05-explain/`](../../bench/results/2026-10-05-explain/)
+Raw reports: `dev/bench/results/2026-10-05-explain/` at `2859d40`
 (`t1/` and `t2/`: `report.md`, `report.json`, tier-2 `spend.log`).
-Per-scenario table: [`explain-baseline-2026-10-05/`](../explain-baseline-2026-10-05/)
+Per-scenario table: `dev/eval/explain-baseline-2026-10-05/` at `2859d40`
 (`aggregate.py` and its output).
 
 ## What is measured

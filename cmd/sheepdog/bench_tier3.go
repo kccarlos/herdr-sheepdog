@@ -56,7 +56,8 @@ func printBenchTier3Usage(w io.Writer) {
 	fprintln(w, judgeHelp)
 	fprintln(w, "  --judge-model ID      judge model (default sonnet for claude, "+eval.DefaultVertexModel+" for vertex;")
 	fprintln(w, "                        with --judge vertex it is the simulated user's model too)")
-	fprintln(w, "  --out DIR             write report.json and report.md under DIR")
+	fprintln(w, "  --out DIR             write report.json and report.md under DIR (default")
+	fprintln(w, "                        "+benchResultsDir+"/<time>-tier3, gitignored)")
 	fprintln(w, "  --events DIR          write each run's full daemon event log under DIR")
 	fprintln(w, "  --keep                keep each run's scratch directory")
 	fprintln(w, "  --voice               the simulated user speaks: TTS through the tier-2 phone emulator into")
@@ -113,7 +114,7 @@ func runBenchTier3(ctx context.Context, args []string, stdout, stderr io.Writer)
 	simuser := fs.String("simuser", "", "simulated user backend")
 	judgeKind := fs.String("judge", "", "judge backend")
 	judgeModel := fs.String("judge-model", "", "judge model")
-	out := fs.String("out", "", "report directory")
+	out := fs.String("out", "", "report directory (default "+benchResultsDir+"/<time>-tier3)")
 	events := fs.String("events", "", "event log directory")
 	keep := fs.Bool("keep", false, "keep scratch directories")
 	voice := fs.Bool("voice", false, "the simulated user speaks through the phone emulator")
@@ -140,6 +141,10 @@ func runBenchTier3(ctx context.Context, args []string, stdout, stderr io.Writer)
 	if *repeatStart < 1 {
 		fprintln(stderr, "sheepdog bench run: --repeat-start must be >= 1")
 		return 2
+	}
+	if *out == "" {
+		*out = defaultBenchOut("tier3", time.Now())
+		fprintf(stderr, "sheepdog bench run: writing to %s\n", *out)
 	}
 	scs, err := tier3.LoadGlob(*files, *filter)
 	if err != nil {

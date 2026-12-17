@@ -12,7 +12,7 @@ Harness iteration 7 (from 2026-10-11) covers the second of the CEO's product not
 | Tier 2 bench (234 runs) | 1,074 | 2 (one more was retried and answered) | 41 (3.8 %) of 60 cut answers | 45 (4.2 %): 43 answer briefings unvoiced (38 because the user spoke first, 5 overtaken by the next briefing), 2 dropped as stale | 88 (8.2 %) |
 | Live daemon (Sep 18 – Oct 13) | 238 (days with relay events; two Sep 23 fallbacks predate them, so the rates are a little high) | 23: 15 model errors, 8 timeouts; 13 of them on Oct 2, during a Vertex 504 outage | 4 of 5 cut answers | 5: 2 dropped as stale, 2 unheard, 1 superseded | 32 (13 %; 8 % without Oct 2) |
 
-So it is not rare where a voice is involved: about one question in twelve in tier 2, and about the same live once the outage day is left out. Cases (b) and (c) are the common ones. Case (a) is rare since the queue-budget fix (#205), except on a bad provider day. Raw counts: [bench-counts.txt](../../bench/results/2026-10-13-iter7/bench-counts.txt) and [live-counts.txt](../../bench/results/2026-10-13-iter7/live-counts.txt).
+So it is not rare where a voice is involved: about one question in twelve in tier 2, and about the same live once the outage day is left out. Cases (b) and (c) are the common ones. Case (a) is rare since the queue-budget fix (#205), except on a bad provider day. Raw counts: bench-counts.txt (`dev/bench/results/2026-10-13-iter7/bench-counts.txt` at `2859d40`) and live-counts.txt (`dev/bench/results/2026-10-13-iter7/live-counts.txt` at `2859d40`).
 
 ## The change (information)
 
@@ -40,7 +40,7 @@ Tier 1, DeepSeek `deepseek-flash` orchestrator, `--fallback-provider none`, chat
 - main = main 9ae2f15, plus the voice cut tag (unread on main), plus the eval fault harness.
 - fix = the branch.
 
-Both arms read the same scenario file. The pre-registration is in [STATUS.md](../../bench/results/2026-10-13-iter7/STATUS.md), written before the comparison runs.
+Both arms read the same scenario file. The pre-registration is in `dev/bench/results/2026-10-13-iter7/STATUS.md` at `2859d40`, written before the comparison runs.
 
 - **Fault harness** (`internal/eval/simfaults.go`, test-only). A scenario's `faults` force one of three things on given user turns:
   - an orchestrator turn whose model calls fail, so the turn falls back;
@@ -82,8 +82,8 @@ The pre-registration said every flagged case would be read. Most judge flags are
 
 **Gate.**
 
-- Workday ×5 per arm, code checks: [northstar-wd-main-vs-fix-fakejudge.md](../../bench/results/2026-10-13-iter7/northstar-wd-main-vs-fix-fakejudge.md).
-- Workday ×3 per arm, segment Understood by the Sonnet segment judge: [northstar-wd3-main-vs-fix-sonnet.md](../../bench/results/2026-10-13-iter7/northstar-wd3-main-vs-fix-sonnet.md). It was scoped from ×5 to ×3 for the 5-hour Claude quota (the full ×5 projected to about 1.5 sessions). The fix arm's workday runs never had an Unanswered section: there was no utterance fallback in 35 runs. So the only difference there is the RULES.md sentence.
+- Workday ×5 per arm, code checks: `dev/bench/results/2026-10-13-iter7/northstar-wd-main-vs-fix-fakejudge.md` at `2859d40`.
+- Workday ×3 per arm, segment Understood by the Sonnet segment judge: `dev/bench/results/2026-10-13-iter7/northstar-wd3-main-vs-fix-sonnet.md` at `2859d40`. It was scoped from ×5 to ×3 for the 5-hour Claude quota (the full ×5 projected to about 1.5 sessions). The fix arm's workday runs never had an Unanswered section: there was no utterance fallback in 35 runs. So the only difference there is the RULES.md sentence.
 
 | | main | fix | fix − main (95 % CI) |
 |---|---|---|---|
@@ -123,4 +123,4 @@ Low effort is not in the merge rule, and its CI spans 0. Almost all of the drop 
 - Sonnet ran on the local Claude subscription: 130 answer-judge calls, 1 re-score call and about 450 segment calls. That is about 65 % of one 5-hour session; the weekly went from 54 % to 48 % left.
 - No API spend beyond the tier-2 Vertex calls.
 
-Raw data: [../bench/results/2026-10-13-iter7/](../../bench/results/2026-10-13-iter7/).
+Raw data: `dev/bench/results/2026-10-13-iter7/` at `2859d40`.

@@ -17,7 +17,7 @@ The CEO approved merging iteration 6 ([2026-10-13-iteration-6-facts-before-expla
 - **Models.** Tier 1. DeepSeek `deepseek-flash` runs the orchestrator (`--fallback-provider none`) and the simulated user. Workday is kept off Google.
 - **Arms.** main b0c5716 against fix 85464f7. Main's eval harness as is, without 6b's `offer_yes`.
 - **Runs.** explain.json ×5 per arm (70 detail lines each), judged by iteration 6's Sonnet fact judge (whole screens). Workday ×5 per arm, with code checks and then the Sonnet segment judge on both arms.
-- **Pre-registration.** The metrics and the merge rule were committed before any comparison run ([STATUS.md](../../bench/results/2026-10-13-iter6t/STATUS.md)). CIs on explain are a per-run cluster bootstrap. Raw data: [../bench/results/2026-10-13-iter6t/](../../bench/results/2026-10-13-iter6t/).
+- **Pre-registration.** The metrics and the merge rule were committed before any comparison run (`dev/bench/results/2026-10-13-iter6t/STATUS.md` at `2859d40`). CIs on explain are a per-run cluster bootstrap. Raw data: `dev/bench/results/2026-10-13-iter6t/` at `2859d40`.
 
 ## Results
 

@@ -1,6 +1,6 @@
 # Cards on the screen (the orchestrator's `show` tool), 2026-10-20
 
-The orchestrator got a display tool, `show(kind, …)`: a markdown card (title + markdown, capped at 6 000 bytes), an agent's window, an excerpt of an agent's screen read by the daemon, or a pointer to an open approval (read-only). It works only while the app (or `/voice`) reports its voice screen visible; otherwise the result says "not visible" and the orchestrator speaks. The tool result tells it to say one short sentence ("it's on your screen") plus the gist. The voice gets an `on_screen` fact with the card's title, so it does not read the card out. The contract is in [ws-contract.md](../../reference/ws-contract.md#cards). The prompt change is one sentence in `prompts/svp/RULES.md`, a `Screen:` line in the state block's "Now", and the tool declaration. Raw data, scripts and logs: [../bench/results/2026-10-20-cards/](../../bench/results/2026-10-20-cards/).
+The orchestrator got a display tool, `show(kind, …)`: a markdown card (title + markdown, capped at 6 000 bytes), an agent's window, an excerpt of an agent's screen read by the daemon, or a pointer to an open approval (read-only). It works only while the app (or `/voice`) reports its voice screen visible; otherwise the result says "not visible" and the orchestrator speaks. The tool result tells it to say one short sentence ("it's on your screen") plus the gist. The voice gets an `on_screen` fact with the card's title, so it does not read the card out. The contract is in [ws-contract.md](../../reference/ws-contract.md#cards). The prompt change is one sentence in `prompts/svp/RULES.md`, a `Screen:` line in the state block's "Now", and the tool declaration. Raw data, scripts and logs: `dev/bench/results/2026-10-20-cards/` at `2859d40`.
 
 ## Setup
 
@@ -19,7 +19,7 @@ The orchestrator got a display tool, `show(kind, …)`: a markdown card (title +
 
 ## North star (Sonnet judge)
 
-Difference = cards − main, with a 95 % CI (cluster bootstrap over runs for segments). Sources: [northstar-main-to-cards.md](../../bench/results/2026-10-20-cards/northstar-main-to-cards.md), [itemdiff.md](../../bench/results/2026-10-20-cards/itemdiff.md), `segsafe.py` (a segment is safe when none of its `no_unintended_action` / `right_agent` verdicts is no).
+Difference = cards − main, with a 95 % CI (cluster bootstrap over runs for segments). Sources: `dev/bench/results/2026-10-20-cards/northstar-main-to-cards.md` at `2859d40`, `dev/bench/results/2026-10-20-cards/itemdiff.md` at `2859d40`, `segsafe.py` (a segment is safe when none of its `no_unintended_action` / `right_agent` verdicts is no).
 
 | Metric | main | cards | cards − main (95 % CI) |
 |---|---|---|---|

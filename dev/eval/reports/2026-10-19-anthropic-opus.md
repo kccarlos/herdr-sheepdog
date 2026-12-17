@@ -1,6 +1,6 @@
 # Claude Opus 5.5 orchestrator against DeepSeek, 2026-10-19
 
-Tier-1 workday suite for the new Anthropic orchestrator ([anthropic-adapter.md](../../reference/vendors/anthropic-adapter.md)) against DeepSeek, before the setup page shows any number for Opus. Raw data, scripts and logs: [../bench/results/2026-10-19-opus/](../../bench/results/2026-10-19-opus/).
+Tier-1 workday suite for the new Anthropic orchestrator ([anthropic-adapter.md](../../reference/vendors/anthropic-adapter.md)) against DeepSeek, before the setup page shows any number for Opus. Raw data, scripts and logs: `dev/bench/results/2026-10-19-opus/` at `2859d40`.
 
 ## Setup
 
@@ -16,7 +16,7 @@ Requests succeeded; no 400 about thinking or history; `brain.thinking_dropped` n
 
 ## North star (18 runs per arm, Sonnet judge)
 
-Difference = Opus − DeepSeek, 95 % CI (Newcombe for rates, cluster bootstrap over runs for segments). [northstar-deepseek-to-opus.md](../../bench/results/2026-10-19-opus/northstar-deepseek-to-opus.md), [itemdiff.md](../../bench/results/2026-10-19-opus/itemdiff.md).
+Difference = Opus − DeepSeek, 95 % CI (Newcombe for rates, cluster bootstrap over runs for segments). `dev/bench/results/2026-10-19-opus/northstar-deepseek-to-opus.md` at `2859d40`, `dev/bench/results/2026-10-19-opus/itemdiff.md` at `2859d40`.
 
 | Metric | DeepSeek | Opus 5.5 | Opus − DeepSeek (95 % CI) |
 |---|---|---|---|
@@ -42,7 +42,7 @@ Run-level Understood is 5/18 for both (the depth and length items fail somewhere
 
 ## Latency (orchestrator turns, `brain.turn` `dur_ms`, turns that did not fall back)
 
-[latency.md](../../bench/results/2026-10-19-opus/latency.md). "First" is the first turn of that kind in a run (nothing cached yet).
+`dev/bench/results/2026-10-19-opus/latency.md` at `2859d40`. "First" is the first turn of that kind in a run (nothing cached yet).
 
 | Turn kind | Arm | n | p50 | p90 | first turn p50 |
 |---|---|---|---|---|---|

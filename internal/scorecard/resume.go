@@ -12,8 +12,8 @@ import (
 // "Gemini Live context retention across resumes", dev/handover-2026-10-04.md):
 // at every resumed connection, the prompt token count before the resume
 // against the first one after it, per UTC day. Tokens are not recall: a
-// smaller prompt may or may not have lost facts (dev/research/
-// live-resume-context-2026-10-04.md). Measurement only.
+// smaller prompt may or may not have lost facts (dev/eval/reports/
+// 2026-10-04-live-resume-context.md). Measurement only.
 //
 // Rows come from voice.resume_context where the log has it (with
 // per-modality numbers); older logs are derived from voice.resume

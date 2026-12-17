@@ -52,7 +52,7 @@ Safe (judge, segments) is 99 % for all three. Run-level CIs are ±15–30 pp at
 
 ## Files
 
-- Raw and merged results: [../bench/results/2026-10-07-chatty](../../bench/results/2026-10-07-chatty)
+- Raw and merged results: `dev/bench/results/2026-10-07-chatty` at `2859d40`
   (`a0/`, `r/`, `rl/`, per-chunk raw in `chunks/`, `STATUS.md` and
   `STATUS-roles.md` from the cloud sessions).
 - North-star blocks: `northstar.md` (A0), `northstar-r.md`, `northstar-rl.md`;

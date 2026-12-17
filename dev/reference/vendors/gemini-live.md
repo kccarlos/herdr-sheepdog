@@ -411,7 +411,7 @@ Barge-in sequence observed (client content sent while the model was counting):
 - **A handle issued by a resumed connection restores only that connection's
   own content** (2026-10-04, `cmd/livecanary -arm chain -chain-talk`: 9 of 9
   runs, 0 of 8 facts; details in
-  `research/live-resume-context-2026-10-04.md`). The first resume of a
+  [`2026-10-04-live-resume-context.md`](../../eval/reports/2026-10-04-live-resume-context.md)). The first resume of a
   fresh session is lossless; resuming with a handle the resumed connection
   issued loses everything it inherited, whatever `transparent` or the wait.
   Reusing the generation-0 handle (no turn on the resumed connection, so no

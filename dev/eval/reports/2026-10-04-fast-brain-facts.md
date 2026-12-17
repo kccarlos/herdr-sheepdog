@@ -3,7 +3,7 @@
 Item 1 of the 2026-10-04 overnight plan. PR #141.
 Design: dev/design/0004-dual-brain.md ("The fast-brain prompt", v5, and
 the briefing payload). Raw reports, the analysis script and its output:
-[`fast-brain-facts-2026-10-04/`](../fast-brain-facts-2026-10-04/).
+`dev/eval/fast-brain-facts-2026-10-04/` at `2859d40`.
 
 ## Setup
 

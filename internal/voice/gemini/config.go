@@ -38,7 +38,7 @@ type Config struct {
 	// of its state as of now ("idle for 4 min; it last finished work 4
 	// min ago"), by alias: every briefing about an agent carries both,
 	// computed when the briefing reaches the model (dev/design/
-	// dual-brain.md, prompt v5). ok is false for an unknown alias.
+	// 0004-dual-brain.md, prompt v5). ok is false for an unknown alias.
 	AgentNow func(alias string) (name, state string, ok bool)
 	// DecisionsNow, when set, says whether any agent is waiting for the
 	// user's answer as a briefing reaches the model ("none: …" or "yes:

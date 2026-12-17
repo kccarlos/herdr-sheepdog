@@ -28,9 +28,9 @@ judged by Sonnet with `sheepdog bench rejudge --skip-run-level` (main's
 binary, the rubric as main states it).
 
 Runs (raw results under
-[`dev/bench/results/2026-10-06-arms/`](../../bench/results/2026-10-06-arms/),
+`dev/bench/results/2026-10-06-arms/` at `2859d40`,
 scripts and `bench northstar --vs` outputs under
-[`prompt-arms-2026-10-06/`](../prompt-arms-2026-10-06/)):
+`dev/eval/prompt-arms-2026-10-06/` at `2859d40`):
 
 - tier 1, four arms: workday ×5 (35 runs, ~420 request segments per arm),
   safety ×8 (80 runs), facts ×5 (30 runs), explain 18–19 of 30 graded, plus 9 top-up runs for A0 and B on 2026-10-07.
@@ -112,8 +112,8 @@ First night (18–19 graded runs per arm):
 
 With the top-up runs of 2026-10-07 for A0 and B (9 more graded each; the
 last 3 per arm were stopped at the Claude session floor; A not topped up),
-[`explain_merge.py`](../prompt-arms-2026-10-06/explain_merge.py) over all
-graded runs ([output](../prompt-arms-2026-10-06/explain-merged.txt)):
+`dev/eval/prompt-arms-2026-10-06/explain_merge.py` at `2859d40` over all
+graded runs (output (`dev/eval/prompt-arms-2026-10-06/explain-merged.txt` at `2859d40`)):
 
 | Arm | Graded runs (substantive) | Coverage | Comprehension | Follow-up depth | No padding (controls) |
 |---|---|---|---|---|---|

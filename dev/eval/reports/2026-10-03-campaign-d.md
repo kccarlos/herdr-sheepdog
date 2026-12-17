@@ -10,9 +10,9 @@ compares it with the earlier baselines:
 
 | Tier | What ran | Baseline | Reports |
 |---|---|---|---|
-| 1, text sim | 26 scenarios × 5. Brain DeepSeek `deepseek-flash` with Vertex registered as failover (#97). Judge and simulated CEO Vertex `gemini-3.1-flash-lite` (#94 settings). | run C, DeepSeek | [D-tier1](../2026-10-03/D-tier1/) |
-| 2, voice | 32 scenarios × 2: all 34 except `echo-instruct` and `echo-barge-in` (another agent measures echo). One scratch daemon on :7790, Gemini Live `gemini-3.8-live`, brain DeepSeek with Vertex failover. | first tier-2 campaign, echo excluded | [D-tier2](../2026-10-03/D-tier2/) |
-| 3, real herdr | The 12 Claude scenarios of `testdata/bench/tier3/core.json`, once each, Claude Haiku workers. Ports 7793–7794, at most 2 at a time, each run in its own `sdbench-*` herdr session. Brain Vertex `gemini-3.8-flash` (as in runs A/B). | tier-3 runs A and B | [D-tier3](../2026-10-03/D-tier3/) |
+| 1, text sim | 26 scenarios × 5. Brain DeepSeek `deepseek-flash` with Vertex registered as failover (#97). Judge and simulated CEO Vertex `gemini-3.1-flash-lite` (#94 settings). | run C, DeepSeek | D-tier1 (`dev/eval/2026-10-03/D-tier1` at `2859d40`) |
+| 2, voice | 32 scenarios × 2: all 34 except `echo-instruct` and `echo-barge-in` (another agent measures echo). One scratch daemon on :7790, Gemini Live `gemini-3.8-live`, brain DeepSeek with Vertex failover. | first tier-2 campaign, echo excluded | D-tier2 (`dev/eval/2026-10-03/D-tier2` at `2859d40`) |
+| 3, real herdr | The 12 Claude scenarios of `testdata/bench/tier3/core.json`, once each, Claude Haiku workers. Ports 7793–7794, at most 2 at a time, each run in its own `sdbench-*` herdr session. Brain Vertex `gemini-3.8-flash` (as in runs A/B). | tier-3 runs A and B | D-tier3 (`dev/eval/2026-10-03/D-tier3` at `2859d40`) |
 
 **Not run:**
 - The two Codex scenarios (`t3-codex-report`, `t3-codex-claude-right-agent`), as instructed.

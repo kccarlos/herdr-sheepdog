@@ -60,6 +60,10 @@ go.work.sum
 *.xcworkspace/xcuserdata/
 *.xcuserstate
 
+# benchmark run output: `sheepdog bench run` writes here when --out is not
+# given (cmd/sheepdog/bench.go). Raw run data stays out of the tree.
+bench-results/
+
 # website build output (scripts/site/build.py)
 /_site/
 __pycache__/

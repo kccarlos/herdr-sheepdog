@@ -62,7 +62,6 @@ stored data, clients or history:
 - Event types and payload fields (`brain.turn`, `ceo_say`, `trigger: ceo`),
   JSON and wire fields, state-file fields, config keys and env vars
   (`[brain]`, `SHEEPDOG_BRAIN_*`).
-- History: `dev/archive/history/`, dated reports under `dev/eval/`,
-  `dev/research/` and `dev/bench/results/`, `docs/handover-*.md`, the
+- History: `dev/archive/`, dated reports under `dev/eval/reports/`, `docs/handover-*.md`, the
   changelog and the history sections of design docs. They say what was
   true when written.

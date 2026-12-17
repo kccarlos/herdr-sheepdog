@@ -38,12 +38,13 @@ var (
 )
 
 // skipDirs are not scanned: vendored code, VCS data, and recorded run
-// output whose links belong to the run, not to the docs.
+// output whose links belong to the run, not to the docs (bench-results/,
+// gitignored, is where `sheepdog bench run` writes by default).
 func skipDir(rel string) bool {
 	switch {
 	case rel == ".git", rel == "node_modules", strings.HasSuffix(rel, "/node_modules"):
 		return true
-	case rel == "dev/bench/results", rel == "dev/research/live-resume-context-results":
+	case rel == "bench-results", strings.HasSuffix(rel, "/bench-results"):
 		return true
 	}
 	return false

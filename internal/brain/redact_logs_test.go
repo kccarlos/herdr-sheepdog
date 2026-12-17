@@ -637,3 +637,34 @@ func mustReadFile(t *testing.T, p string) []byte {
 	}
 	return b
 }
+
+// A data_dir inside recorded bench output (bench-results/, the default of
+// `sheepdog bench run --out`) or the repository's dev/eval data is a record,
+// not a live log: RedactLogs must leave it byte for byte as it was.
+func TestRedactLogsLeavesRecordedBenchDataAlone(t *testing.T) {
+	secret := "sk-proj-1234567890abcdefghijkl"
+	for _, sub := range [][]string{
+		{"bench-results", "2026-12-17-120000-tier2", "daemon"},
+		{"dev", "eval", "calibration", "daemon"},
+	} {
+		dataDir := filepath.Join(append([]string{t.TempDir()}, sub...)...)
+		path := filepath.Join(dataDir, TranscriptDir, "run.jsonl")
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		line := []byte(`{"content":"` + secret + `"}` + "\n")
+		if err := os.WriteFile(path, line, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := RedactLogs(dataDir, redact.New(secret)); err != nil {
+			t.Fatalf("%v: %v", sub, err)
+		}
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != string(line) {
+			t.Errorf("%v: rewritten to %q", sub, got)
+		}
+	}
+}

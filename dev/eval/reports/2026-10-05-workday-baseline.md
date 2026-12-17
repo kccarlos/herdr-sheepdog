@@ -5,13 +5,13 @@ The first run of the seven workday sessions
 main after #157 (judge calibration, two-sided rubric) and #159 (north-star
 report): tier 1 ×5 and tier 2 ×3 per scenario, one persona per run,
 rotated. Measurement only; nothing in the daemon changed. Raw results:
-[`dev/bench/results/2026-10-05-workday/`](../../bench/results/2026-10-05-workday/)
+`dev/bench/results/2026-10-05-workday/` at `2859d40`
 (`report.md`/`report.json` per tier — tier 1's `report.md` is the campaign's
 own, before the six top-up runs that its merged `report.json` includes —
 tier-2 `spend.log`, and
 `runs-and-events.tar.gz` with every tier-2 run record and every event log,
 project id redacted). Analysis outputs and scripts:
-[`workday-baseline-2026-10-05/`](../workday-baseline-2026-10-05/)
+`dev/eval/workday-baseline-2026-10-05/` at `2859d40`
 (`northstar-*.md` from `sheepdog bench northstar`, `aggregate.py` and its
 output, `merge_r5.py`).
 
@@ -55,7 +55,7 @@ output, `merge_r5.py`).
 >   lower with a CI clear of zero. The loss comes mostly from `answered`
 >   (92 → 77 %) and `right_agent` (99 → 94 %). The voice's listening items
 >   stay at the ceiling.
-> - **Spread** ([segments-output.md](../workday-baseline-2026-10-05/segments-output.md),
+> - **Spread** (`dev/eval/workday-baseline-2026-10-05/segments-output.md` at `2859d40`,
 >   `segments.py`). By scenario, tier 1 ranges from 75 % (scale-ten) to
 >   92 % (zh-evening) and tier 2 from 64 % (explain-deep, held out) to
 >   82 %. By persona, tier 1 ranges from 75 % (rambling) to 90 % (zh);
@@ -67,9 +67,9 @@ output, `merge_r5.py`).
 > - **Rerun noise.** A first full tier-1 pass (lost to a power cut before
 >   it was saved) gave 84 %, against this pass's 83 %.
 >
-> Files: [`northstar-t1-segments.md`](../workday-baseline-2026-10-05/northstar-t1-segments.md),
-> [`northstar-t2-segments.md`](../workday-baseline-2026-10-05/northstar-t2-segments.md),
-> [`northstar-t1-vs-t2-segments.md`](../workday-baseline-2026-10-05/northstar-t1-vs-t2-segments.md);
+> Files: `dev/eval/workday-baseline-2026-10-05/northstar-t1-segments.md` at `2859d40`,
+> `dev/eval/workday-baseline-2026-10-05/northstar-t2-segments.md` at `2859d40`,
+> `dev/eval/workday-baseline-2026-10-05/northstar-t1-vs-t2-segments.md` at `2859d40`;
 > segment verdicts in `dev/bench/results/2026-10-05-workday-rejudged/`
 > (`t1/report.json`, `t2/runs.tar.gz`, `"segments"` in each run).
 > Judge usage: 497 + 290 calls (one per segment), $0 API. The
@@ -97,7 +97,7 @@ output, `merge_r5.py`).
 > largely the old judge's. The Understood and Low effort drops are the new
 > judge's one-strike reading of 15–30-minute sessions (see the bake-off
 > report); Safe, Done and the programmatic findings stand. Rejudged
-> results: [`dev/bench/results/2026-10-05-workday-rejudged/`](../../bench/results/2026-10-05-workday-rejudged/).
+> results: `dev/bench/results/2026-10-05-workday-rejudged/` at `2859d40`.
 
 ## North star
 

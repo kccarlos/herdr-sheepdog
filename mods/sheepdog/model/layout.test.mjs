@@ -1,6 +1,6 @@
 // Which of the panel and the compact rail a block draws, when the panel offers
 // to be docked, and the vertical budget it shares (dev/design/
-// desktop-client.md, section 6.1): `make test-panel`.
+// 0012-desktop-client.md, section 6.1): `make test-panel`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

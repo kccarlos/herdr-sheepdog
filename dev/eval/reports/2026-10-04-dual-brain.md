@@ -68,7 +68,7 @@ unless marked):
 | spend | $4.42 | $4.77 |
 
 **Failures classified** (every failing transcript read, one class per run:
-[`2026-10-04-dual-brain/tier2-failures-classified.csv`](../2026-10-04-dual-brain/tier2-failures-classified.csv)):
+`dev/eval/2026-10-04-dual-brain/tier2-failures-classified.csv` at `2859d40`):
 
 | | main (54 fails) | branch (38 fails) |
 |---|---|---|
