@@ -3,7 +3,7 @@
 Design record · Implemented · Not verified since 2026-11-23
 
 Built and shipped (`/term`, SwiftTerm, `internal/web/term.go`,
-[docs/iphone-app.md](../../docs/iphone-app.md)); kept as the design record (phase 0
+[docs/phone.md](../../docs/phone.md)); kept as the design record (phase 0
 decided 2026-10-20).
 
 **Goal.** Anything the user can do at the computer, they can do from the
@@ -628,7 +628,7 @@ herdr UI client in a 120×40 tmux window, Claude Code 2.1.304):
      `-sheepdogDemoSilent` demo world (`DemoDaemon.swift`, `DemoWorld.swift`)
      with a recorded session.
 4. **`docs: iPhone app window`.**
-   - User docs: [iphone-app.md](../../docs/iphone-app.md).
+   - User docs: [phone.md](../../docs/phone.md).
    - Developer docs: `dev/reference/app-architecture.md`.
 
 ### Phase 3: composer, key bar, actions
@@ -690,7 +690,7 @@ herdr UI client in a 120×40 tmux window, Claude Code 2.1.304):
 2. **`feat(ios): shell window`.**
    - Entry points, typing mode by default, the close confirmation, and the
      Settings explanation when the shell is off.
-   - Docs: [iphone-app.md](../../docs/iphone-app.md) and
+   - Docs: [phone.md](../../docs/phone.md) and
      [privacy.md](../../docs/privacy.md).
 
 ## 7. Risks and asks

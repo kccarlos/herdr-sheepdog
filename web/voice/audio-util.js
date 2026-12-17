@@ -871,7 +871,7 @@ export class CapturePipeline {
 /**
  * Silence gate for capture frames (dev/reference/ws-contract.md, "Silence gate").
  * Near-zero PCM streamed continuously degrades the Gemini session
- * (dev/archive/history/e2e-results.md, "zero-valued audio frames"), so frames whose peak
+ * (dev/archive/history/audio-e2e-results.md, the silence gate), so frames whose peak
  * stays below `floor` (Int16 LSB) for `holdMs` are not sent at all. The
  * last `prerollMs` of gated frames are kept in a ring and released with
  * the first loud frame so the first syllable is not clipped.

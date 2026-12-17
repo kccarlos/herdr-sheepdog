@@ -18,7 +18,7 @@ It builds on [0009-ios-state-architecture.md](0009-ios-state-architecture.md) (t
 voice session, `SceneCoordinator`, "Take it back"),
 [0010-conversation-timeline.md](0010-conversation-timeline.md) (what the timeline shows),
 [../reference/ws-contract.md](../reference/ws-contract.md) and
-[../../iphone-app.md](../../docs/iphone-app.md) (the feature list this ports).
+[docs/phone.md](../../docs/phone.md) (the feature list this ports).
 
 ## 1. Goals, non-goals and decisions
 

@@ -55,7 +55,11 @@ jobs:
           PREV_TAG="$(git describe --tags --match 'v*' --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
           : > "$RUNNER_TEMP/whats-new.md"
           if command -v python3 > /dev/null; then
-            python3 -I scripts/changelog/changes.py release-notes "${GITHUB_REF_NAME}" > "$RUNNER_TEMP/whats-new.md"
+            # A broken changes/ file must not stop a release: warn and ship the commit list.
+            if ! python3 -I scripts/changelog/changes.py release-notes "${GITHUB_REF_NAME}" > "$RUNNER_TEMP/whats-new.md"; then
+              echo "::warning title=Release notes::scripts/changelog/changes.py failed, so the notes have no What's new part"
+              : > "$RUNNER_TEMP/whats-new.md"
+            fi
           else
             echo "::warning title=Release notes::no python3 on this runner, so the notes have no What's new part (scripts/changelog/changes.py)"
           fi

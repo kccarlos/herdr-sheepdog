@@ -3,7 +3,7 @@
 Design record · Implemented · Not verified since 2026-11-23
 
 Built and shipped (`internal/files/`, `internal/web/files.go`,
-[docs/iphone-app.md](../../docs/iphone-app.md)); kept as the design record (design,
+[docs/phone.md](../../docs/phone.md)); kept as the design record (design,
 2026-11-04).
 
 Away from the desk, an agent says it wrote a report or an image. The app
@@ -138,7 +138,7 @@ nothing.
   by side.
 - Entry points: an agent's ⋯ menu beside Changes, and the space detail.
 - Offline, gone, denied, hidden and too large each have a plain message.
-- Docs: [iphone-app.md](../../docs/iphone-app.md), [privacy.md](../../docs/privacy.md),
+- Docs: [phone.md](../../docs/phone.md), [privacy.md](../../docs/privacy.md),
   [ws-contract.md](../reference/ws-contract.md).
 
 ## 8. Work breakdown

@@ -101,6 +101,9 @@ func TestPairingStartsWithPhoneAccess(t *testing.T) {
 			t.Fatal(err)
 		}
 		rel, _ := filepath.Rel(root, page)
+		if movedStubs[filepath.Base(page)] {
+			continue // only says where the section went
+		}
 		md := string(b)
 		starts := sectionRe.FindAllStringIndex(md, -1)
 		for i, s := range starts {

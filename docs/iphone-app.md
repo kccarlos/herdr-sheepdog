@@ -8,3 +8,37 @@
 - [App screens](app-screens.md): every screen and button, with screenshots
 
 Problems are in [troubleshooting.md](troubleshooting.md#iphone-and-ipad-app).
+
+The headings below keep old links working.
+
+## Install
+
+Now in [phone.md](phone.md#install).
+
+## Screenshots
+
+Now in [app-screens.md](app-screens.md#screenshots).
+
+## Pair
+
+Now in [phone.md](phone.md#pair).
+
+## What it does
+
+Now in [app-screens.md](app-screens.md).
+
+## On iPad
+
+Now in [ipad.md](ipad.md).
+
+## Show screen (Mac)
+
+Now in [show-screen.md](show-screen.md).
+
+## Notifications
+
+Now in [phone.md](phone.md#notifications).
+
+## Troubleshooting
+
+Now in [troubleshooting.md](troubleshooting.md#iphone-and-ipad-app).

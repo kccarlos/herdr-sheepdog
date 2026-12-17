@@ -6,7 +6,7 @@ import (
 )
 
 // baseline101 is the line the user heard on 2026-09-24
-// (dev/archive/history/scorecard-baseline-2026-09-24.md): 101 words, three em dashes,
+// (the 2026-09-24 scorecard baseline, not kept in the repo): 101 words, three em dashes,
 // two PR numbers.
 const baseline101Once = "Both landed: the Context tab is merged as daemon #49 — a new /debug tab beside Supervisor showing the brain's exact request and the voice model's context side by side, linked, with a scrubber and diffs against the previous step — and the first app refactor went in as #12, dead code out and duplicated state merged, behaviour unchanged with 245 tests green. It's asking whether to carry on with the next two in parallel — the daemon's dead-code and docs cleanup then removing the legacy tool surface, and the app's testable SessionCore — and I'd say yes."
 

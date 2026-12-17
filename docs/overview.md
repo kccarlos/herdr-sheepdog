@@ -2,7 +2,7 @@
 
 **Sheepdog lets you look after your AI coding agents by talking to them, from your phone, your Mac or a browser.**
 
-Needs: a Mac or Linux computer that runs herdr, and an API key for a voice
+Needs: a Mac with Apple silicon, or a Linux computer, that runs herdr, and an API key for a voice
 model ([Models](models.md)). The iPhone and iPad app and Tailscale are
 optional.
 

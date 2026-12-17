@@ -49,7 +49,7 @@ agent on a machine added to herdr-core or an agent in its own iPad window.
 The first tap explains what the Mac needs. Then you enter the Mac account's name
 and password, the ones you sign in to the Mac with.
 
-- **Remember on this iPhone** is on by default. The password is saved only in
+- **Remember on this iPhone** (on an iPad, **Remember on this iPad**) is on by default. The password is saved only in
   this device's Keychain, never synced, and opened with Face ID or your
   passcode on every connection. The account name is shown only after Face ID
   too. **Forget password** on the computer's Screen sign-in page deletes it,

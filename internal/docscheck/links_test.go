@@ -138,7 +138,7 @@ func TestMarkdownLinks(t *testing.T) {
 				bad++
 				continue
 			}
-			userDoc := dest == "README.md" || (strings.HasPrefix(dest, "docs/") && !strings.HasPrefix(dest, "dev/")) || dest == "CONTRIBUTING.md" || dest == "ios/README.md"
+			userDoc := dest == "README.md" || strings.HasPrefix(dest, "docs/") || dest == "CONTRIBUTING.md" || dest == "ios/README.md"
 			if frag == "" || !userDoc || !strings.HasSuffix(dest, ".md") {
 				continue
 			}

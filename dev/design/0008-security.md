@@ -961,7 +961,7 @@ daemons stop working at phase 3, which is fine with one tester.
    in the app, and the off-by-default Tailscale certificate switch.
 
 User docs ([remote-access.md](../../docs/remote-access.md),
-[iphone-app.md](../../docs/iphone-app.md), [privacy.md](../../docs/privacy.md)) change
+[phone.md](../../docs/phone.md), [privacy.md](../../docs/privacy.md)) change
 in the phase that changes the behaviour, not before.
 
 ---

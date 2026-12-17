@@ -209,6 +209,38 @@ DOC_LINKS = {"d_phone": "phone", "d_ipad": "ipad", "d_mac": "mac", "d_show_scree
 # Doc pages that moved. Once the docs have the new page and not the old one, the old
 # address gets a page that sends the reader on (GitHub Pages has no server redirects).
 REDIRECTS = {"iphone-app": "phone", "desktop": "mac"}
+# Where each heading of an old page went, so an old link with an anchor (in a release's notes,
+# a bookmark, CHANGELOG.md) lands on the right page. Anchors not listed go to the page above.
+REDIRECT_ANCHORS = {
+    "iphone-app": {
+        "install": "../phone/#install",
+        "try-it-without-a-computer-the-demo": "../phone/#try-it-without-a-computer-the-demo",
+        "screenshots": "../app-screens/#screenshots",
+        "factory": "../app-screens/#factory",
+        "pair": "../phone/#pair",
+        "several-computers": "../phone/#several-computers",
+        "agents-on-other-machines": "../phone/#agents-on-other-machines",
+        "what-it-does": "../app-screens/",
+        "on-ipad": "../ipad/",
+        "show-screen-mac": "../show-screen/",
+        "what-the-mac-needs": "../show-screen/#what-the-mac-needs",
+        "how-the-row-appears": "../show-screen/#open-it",
+        "the-first-time": "../show-screen/#the-first-time",
+        "in-a-session": "../show-screen/#in-a-session",
+        "when-it-does-not-connect": "../show-screen/#when-it-does-not-connect",
+        "ai-services-and-your-consent": "../phone/#ai-services-and-your-consent",
+        "notifications": "../phone/#notifications",
+        "troubleshooting": "../troubleshooting/#iphone-and-ipad-app",
+    },
+    "desktop": {
+        "requirements": "../mac/#requirements",
+        "install": "../install/#the-herdr-app-panel",
+        "1-install-sheepdog": "../install/",
+        "2-choose-herdr-core-if-both-backends-are-running": "../install/#first-herdr",
+        "3-install-the-panel-and-layout": "../install/#the-herdr-app-panel",
+        "4-install-sheepdog-app": "../install/#sheepdogapp-mac",
+    },
+}
 REDIRECT = """<!doctype html>
 <html lang="en">
 <head>
@@ -217,7 +249,7 @@ REDIRECT = """<!doctype html>
 <meta name="robots" content="noindex">
 <link rel="canonical" href="%(canonical)s">
 <meta http-equiv="refresh" content="0; url=%(target)s">
-<script>location.replace("%(target)s" + location.hash)</script>
+<script>var to = %(anchors)s[location.hash.slice(1)]; location.replace(to || "%(target)s" + location.hash)</script>
 </head>
 <body>
 <p>This page moved: <a href="%(target)s">%(title)s</a>.</p>
@@ -298,7 +330,8 @@ def build_docs(out, tag, context, preview, ref, docs):
     for old, new in REDIRECTS.items():
         if new in names and old not in names:
             write(os.path.join(out, "docs", old, "index.html"), REDIRECT % {
-                "title": titles[new], "target": "../%s/" % new, "canonical": BASE_URL + doc_path(new)})
+                "title": titles[new], "target": "../%s/" % new, "canonical": BASE_URL + doc_path(new),
+                "anchors": json.dumps(REDIRECT_ANCHORS.get(old, {}), sort_keys=True)})
             write(os.path.join(out, "docs", "%s.md" % old), "# %s\n\nThis page moved to %sdocs/%s.md\n"
                   % (html.unescape(titles[new]), BASE_URL, new))
     return paths, titles

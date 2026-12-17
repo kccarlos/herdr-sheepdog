@@ -271,7 +271,7 @@ today's Coordinator button.
 
 Update: `FactorySettingsUITests` and extensions, `FactoryProjectBoardUITests`, `IPadFactoryUITests`, `FactoryTaskAndGoalUITests`,
 `FactoryNewProjectUITests`; `FactorySayKeyboardUITests` goes. PR 1 updates docs/config.md, `docs/factory.md`, engine-v2 `design.md` and
-[slice14-wording.md](canvas/slice14-wording.md); 2, 4 and 5, `docs/iphone-app.md` and [0015-app-factory.md](0015-app-factory.md).
+[slice14-wording.md](canvas/slice14-wording.md); 2, 4 and 5, `docs/iphone-app.md` (now [phone.md](../../docs/phone.md) and [app-screens.md](../../docs/app-screens.md)) and [0015-app-factory.md](0015-app-factory.md).
 
 ## 8. Where each element comes from
 

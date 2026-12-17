@@ -1,12 +1,15 @@
 # changes/: what's new, one file per change
 
 Every change that someone using Sheepdog would notice gets one small file here, in the
-same pull request as the code. The files become, with no other step:
+same pull request as the code. The first three of these come from the files with no
+other step; the last is a command you run and paste:
 
 - the website's changelog at /changelog/ and its Atom feed, /changelog.xml;
 - [CHANGELOG.md](../CHANGELOG.md) (`make changelog` rewrites it; don't edit it by hand);
 - the "What's new" part of each daemon release on GitHub, above the commit list;
-- the "What to Test" text of an app build on TestFlight.
+- the "What to Test" text of an app build on TestFlight: Xcode Cloud doesn't fill it in
+  yet, so run `changes.py testflight ios-vX.Y.Z` (below) and paste the output into App
+  Store Connect.
 
 ## The file
 

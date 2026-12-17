@@ -299,6 +299,19 @@ class LayoutTest(unittest.TestCase):
             self.assertIn("docs/%s.md" % new, build.read(os.path.join(out, "docs", "%s.md" % old)))
             self.assertNotIn("docs/%s/" % old, build.read(os.path.join(out, "sitemap.xml")))
 
+    def test_old_anchors_redirect_to_headings_that_exist(self):
+        out, _ = self.build()
+        for old, anchors in build.REDIRECT_ANCHORS.items():
+            page = build.read(os.path.join(out, "docs", old, "index.html"))
+            self.assertIn('"show-screen-mac": "../show-screen/"' if old == "iphone-app" else '"requirements": "../mac/#requirements"', page)
+            for anchor, target in anchors.items():
+                with self.subTest(old=old, anchor=anchor):
+                    name, _, frag = target[len("../"):].partition("/#")
+                    name = name.rstrip("/")
+                    self.assertTrue(os.path.exists(os.path.join(out, "docs", name, "index.html")), target)
+                    if frag:
+                        self.assertIn('id="%s"' % frag, build.read(os.path.join(out, "docs", name, "index.html")))
+
     def test_a_page_with_neither_the_new_name_nor_a_fallback_falls_back_further(self):
         # No ipad page: the iPad links go to the phone page.
         _, html = self.build(without("ipad"))
