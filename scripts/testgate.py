@@ -208,7 +208,7 @@ def ios_gate(times, tests_dir, jobs, touched_ids):
     """Errors and notes from the ios-test-times-<job>-<attempt> artifacts of a run:
     a retry pass, a test that failed in one attempt and passed in a later one, a
     test job with no artifact, and a changed test over budget in its job's last attempt."""
-    runs, errors, notes = {}, [], []
+    runs, errors, notes, flaky = {}, [], [], []
     for d in sorted(os.listdir(times)):
         m = re.match(r"ios-test-times-(.+)-(\d+)$", d)
         for f in os.listdir(os.path.join(times, d)) if m else []:
@@ -222,8 +222,10 @@ def ios_gate(times, tests_dir, jobs, touched_ids):
             for n, r in sorted(attempts[a].items()):
                 where = "tests (%s), attempt %d" % (job, a)
                 if r["retried"]:
+                    flaky.append(n)
                     errors.append("%s passed only on a retry (%s; its log has both runs)" % (n, where))
                 elif r["outcome"] == "passed" and n in failed:
+                    flaky.append(n)
                     errors.append("%s failed in an earlier attempt and passed in %s" % (n, where))
                 if r["outcome"] == "failed":
                     failed.add(n)
@@ -238,7 +240,7 @@ def ios_gate(times, tests_dir, jobs, touched_ids):
                       % (n, statistics.median(last[n]["runs"]), len(last[n]["runs"]), tr.BUDGET[last[n]["kind"]]))
     notes += ["%s changed but was not run again (time budget, tier or its own step)" % n
               for n in touched_ids if len(last.get(n, {}).get("runs", [])) < 2]
-    return errors, notes
+    return errors, notes, flaky
 
 
 LOG_CASE = re.compile(r"^Test Case '-\[(\w+)\.(\w+) (\w+)\]' (?:passed|failed) \((\d+\.\d+) seconds\)")
@@ -280,7 +282,10 @@ def cmd_pick(logs):
 
 def cmd_ios(times, tests_dir):
     jobs = [j["name"] for j in json.loads(os.environ.get("MATRIX") or '{"include": []}')["include"]]
-    errors, notes = ios_gate(times, tests_dir, jobs, os.environ.get("TOUCHED", "").split())
+    errors, notes, flaky = ios_gate(times, tests_dir, jobs, os.environ.get("TOUCHED", "").split())
+    if flaky and os.environ.get("FLAKE_MARK"):  # kept for the commit by ios.yml; a budget miss is not
+        with open(os.environ["FLAKE_MARK"], "w") as f:
+            f.write("\n".join(flaky) + "\n")
     for e in errors:
         print("::error title=Test gate::" + e)
     for n in notes:

@@ -132,13 +132,15 @@ class IosGateTests(unittest.TestCase):
             cwd = os.getcwd()
             os.chdir(d)
             try:
-                errors, notes = tg.ios_gate(os.path.join(d), "ios/Tests", ["smoke", "shard-1"],
+                errors, notes, flaky = tg.ios_gate(os.path.join(d), "ios/Tests", ["smoke", "shard-1"],
                                             ["U/A/testSlow", "U/A/testMarked", "U/A/testOnce"])
             finally:
                 os.chdir(cwd)
         self.assertEqual([e.split(" ")[0] for e in errors],
                          ["tests", "U/A/testFlaky", "U/A/testRerun", "U/A/testSlow:"])
         self.assertEqual([n.split(" ")[0] for n in notes], ["U/A/testOnce"])
+        # Only flakes are kept for the commit; a missing artifact or a budget miss is not.
+        self.assertEqual(flaky, ["U/A/testFlaky", "U/A/testRerun"])
 
 
 class PickTests(unittest.TestCase):
