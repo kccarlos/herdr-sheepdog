@@ -472,6 +472,19 @@ final class IPadFactoryUITests: XCTestCase {
         // genuinely exercise horizontal scrolling inside the graph card rather than fitting unclipped.
         let graph = scrollToVisible(app, element(app, "factoryProject.graph"))
         XCTAssertEqual(graph.label, "Task graph, 4 tasks shown")
+        // At the largest text the filter is a menu, not three segments.
+        XCTAssertFalse(app.segmentedControls["factoryProject.graph.filter"].exists)
+        XCTAssertTrue(element(app, "factoryProject.graph.filter").exists)
+        let doneFold = app.buttons["factoryProject.doneFold"].firstMatch
+        XCTAssertTrue(doneFold.exists)
+        XCTAssertLessThanOrEqual(
+            doneFold.frame.maxY, graph.frame.minY + 2,
+            "at AX5 the graph must stack below the task list"
+        )
+        XCTAssertLessThan(
+            abs(element(app, "factoryProject.task.T1").frame.minX - graph.frame.minX), 8,
+            "at AX5 the graph aligns with the full-width task column"
+        )
         let t1 = revealAboveCapsule(app, scrollToVisible(app, element(app, "factoryProject.graph.node.T1")))
         let t2 = element(app, "factoryProject.graph.node.T2")
         let t3 = element(app, "factoryProject.graph.node.T3")
