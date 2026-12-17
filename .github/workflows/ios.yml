@@ -782,6 +782,9 @@ jobs:
           TOUCHED: ${{ needs.plan.outputs.touched }}
           EARLIER: ${{ steps.earlier.outputs.cache-hit }}
           FLAKE_MARK: ios-gate-failed
+          # changed: a retry pass fails the PR only for its own tests (others
+          # warn); all: strict. Switch to all once the known flaky tests are fixed.
+          IOS_RETRY_GATE: changed
         run: |
           status=0
           python3 scripts/testgate.py ios "$RUNNER_TEMP/times" ios/Tests || status=$?

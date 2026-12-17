@@ -292,11 +292,14 @@ another file counts as changed (a renamed file does not).
   timeout); one failure, or a median run over 1 s, fails it. A test that needs
   longer is marked `// slow: <reason>` above its func.
 - **An app test that passed only on a retry**, or that failed in one attempt
-  of the run and passed in a later one (a re-run), fails `ios-summary`, which
+  of the run and passed in a later one (a re-run), fails `ios-summary` when it
+  is one of the PR's changed tests; for any other test it is a warning in the
+  summary. `IOS_RETRY_GATE: all` in `ios.yml` fails every one; the default
+  `changed` is temporary until the known flaky tests are fixed. The failure
   names the test, its job and the attempt whose step log has both runs. No
   marker exempts it: fix the flake, in its own PR when it is not this PR's.
   `ios-summary` also fails when a test job left no test times. Once a commit
-  had such a flake, every later run of that commit fails too (a cache entry
+  had such a changed-test flake, every later run of that commit fails too (a cache entry
   `ios-gate-failed-<sha>`), so neither a re-run nor a label clears it.
 - **A changed app test** runs 4 more times (5 in all), with no retry, in the
   test job that runs its class, after the job's other tests and before

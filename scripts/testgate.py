@@ -204,11 +204,20 @@ def cmd_go(base, count):
     return 1 if status or over else 0
 
 
-def ios_gate(times, tests_dir, jobs, touched_ids):
-    """Errors, notes and flaky tests from the ios-test-times artifacts of a run:
-    a retry pass, a test that failed in one attempt and passed in a later one, a
-    test job with no artifact, and a changed test over budget in its job's last attempt."""
-    runs, errors, notes, flaky = {}, [], [], []
+def ios_gate(times, tests_dir, jobs, touched_ids, retry_gate="changed"):
+    """Errors, notes, flaky tests and warnings from the ios-test-times artifacts of a run:
+    a retry pass or a test that failed in one attempt and passed in a later one (an error
+    for a changed test, or for any test when retry_gate is "all"; else a warning), a test
+    job with no artifact, and a changed test over budget in its job's last attempt."""
+    runs, errors, notes, flaky, warnings = {}, [], [], [], []
+    strict = lambda n: retry_gate == "all" or n in touched_ids
+
+    def retry(n, msg):
+        if strict(n):
+            flaky.append(n)
+            errors.append(msg)
+        else:
+            warnings.append(msg + "; not changed in this PR, so it only warns")
     # test-times-<job>-<attempt>.json, in a folder per artifact or not (a lone
     # artifact is unpacked straight into times).
     for d, _, files in os.walk(times):
@@ -225,11 +234,9 @@ def ios_gate(times, tests_dir, jobs, touched_ids):
             for n, r in sorted(attempts[a].items()):
                 where = "tests (%s), attempt %d" % (job, a)
                 if r["retried"]:
-                    flaky.append(n)
-                    errors.append("%s passed only on a retry (%s; its log has both runs)" % (n, where))
+                    retry(n, "%s passed only on a retry (%s; its log has both runs)" % (n, where))
                 elif r["outcome"] == "passed" and n in failed:
-                    flaky.append(n)
-                    errors.append("%s failed in an earlier attempt and passed in %s" % (n, where))
+                    retry(n, "%s failed in an earlier attempt and passed in %s" % (n, where))
                 if r["outcome"] == "failed":
                     failed.add(n)
         last.update(attempts[max(attempts)])
@@ -243,7 +250,7 @@ def ios_gate(times, tests_dir, jobs, touched_ids):
                       % (n, statistics.median(last[n]["runs"]), len(last[n]["runs"]), tr.BUDGET[last[n]["kind"]]))
     notes += ["%s changed but was not run again (time budget, tier or its own step)" % n
               for n in touched_ids if len(last.get(n, {}).get("runs", [])) < 2]
-    return errors, notes, flaky
+    return errors, notes, flaky, warnings
 
 
 LOG_CASE = re.compile(r"^Test Case '-\[(\w+)\.(\w+) (\w+)\]' (?:passed|failed) \((\d+\.\d+) seconds\)")
@@ -285,15 +292,20 @@ def cmd_pick(logs):
 
 def cmd_ios(times, tests_dir):
     jobs = [j["name"] for j in json.loads(os.environ.get("MATRIX") or '{"include": []}')["include"]]
-    errors, notes, flaky = ios_gate(times, tests_dir, jobs, os.environ.get("TOUCHED", "").split())
+    # IOS_RETRY_GATE: changed (default, only the PR's own tests fail) or all (strict).
+    errors, notes, flaky, warnings = ios_gate(times, tests_dir, jobs, os.environ.get("TOUCHED", "").split(),
+                                              os.environ.get("IOS_RETRY_GATE") or "changed")
     if flaky and os.environ.get("FLAKE_MARK"):  # kept for the commit by ios.yml; a budget miss is not
         with open(os.environ["FLAKE_MARK"], "w") as f:
             f.write("\n".join(flaky) + "\n")
     for e in errors:
         print("::error title=Test gate::" + e)
+    for w in warnings:
+        print("::warning title=Test gate::" + w)
     for n in notes:
         print("::notice title=Test gate::" + n)
-    summary(["### Test gates: %d failures" % len(errors), ""] + ["- " + e for e in errors + notes])
+    summary(["### Test gates: %d failures, %d warnings" % (len(errors), len(warnings)), ""] +
+            ["- " + e for e in errors] + ["- warning: " + w for w in warnings] + ["- " + n for n in notes])
     return 1 if errors else 0
 
 

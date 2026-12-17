@@ -41,7 +41,7 @@ Tests clean up after themselves: use `t.TempDir()` (or `b.TempDir()`), which Go 
 ## Changes
 
 - **One change per PR**, with a test that fails without it. Prompt and harness changes also need the eval evidence described in [docs/dev/eval/README.md](docs/dev/eval/README.md); several ideas that looked good lost there.
-- **Tests are gated.** A sleep added to a test fails CI, an app test that passes only on a retry fails the PR, and each test you add or change runs several more times and must stay within its time budget unless it says why ([test gates](docs/dev/development.md#test-gates)).
+- **Tests are gated.** A sleep added to a test fails CI, a changed app test that passes only on a retry fails the PR (any other one warns, for now), and each test you add or change runs several more times and must stay within its time budget unless it says why ([test gates](docs/dev/development.md#test-gates)).
 - **Docs travel with the code.** A user-visible change updates the matching page in [docs/](docs/README.md); a new config key needs its entry in [CONFIG.md](CONFIG.md) (`go test` fails otherwise). Every relative link and every `sheepdog …` command in the user docs is checked by `go test ./internal/docscheck`.
 - **Conventional Commits** for every commit and PR title: `feat(scope): …`, `fix(scope): …`, `docs: …`, `test:`, `refactor:`, `ci:`, `build:`, `perf:`, `chore:`. The changelog is generated from them.
 - **Pull requests** target `main`, use the template, and merge by squash once CI is green. Describe what a user sees, with the exact output when it changed.

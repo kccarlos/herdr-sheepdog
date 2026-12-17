@@ -106,10 +106,11 @@ class BudgetTests(unittest.TestCase):
 
 class IosGateTests(unittest.TestCase):
     # Catches a retry pass or a pass only in a later attempt (re-run) let
-    # through, a test job with no times passing silently, a changed test's
-    # budget missed, a // slow: marker ignored, and an unchanged or a
-    # not-repeated slow test failed.
-    def test_ios_gate(self):
+    # through for a changed test, an unchanged one failing the PR (default) or
+    # not failing it (IOS_RETRY_GATE=all), a test job with no times passing
+    # silently, a changed test's budget missed, a // slow: marker ignored, and
+    # an unchanged or a not-repeated slow test failed.
+    def gate(self, touched, retry_gate="changed"):
         import json, os, tempfile
         ui = lambda runs, outcome="passed", retried=False: {"kind": "ui", "runs": runs, "outcome": outcome, "retried": retried}
         arts = {
@@ -134,15 +135,29 @@ class IosGateTests(unittest.TestCase):
             cwd = os.getcwd()
             os.chdir(d)
             try:
-                errors, notes, flaky = tg.ios_gate(os.path.join(d), "ios/Tests", ["smoke", "shard-1"],
-                                            ["U/A/testSlow", "U/A/testMarked", "U/A/testOnce"])
+                return tg.ios_gate(os.path.join(d), "ios/Tests", ["smoke", "shard-1"], touched, retry_gate)
             finally:
                 os.chdir(cwd)
-        self.assertEqual([e.split(" ")[0] for e in errors],
-                         ["tests", "U/A/testFlaky", "U/A/testRerun", "U/A/testSlow:"])
-        self.assertEqual([n.split(" ")[0] for n in notes], ["U/A/testOnce"])
-        # Only flakes are kept for the commit; a missing artifact or a budget miss is not.
-        self.assertEqual(flaky, ["U/A/testFlaky", "U/A/testRerun"])
+
+    def test_ios_gate(self):
+        errors, notes, flaky, warnings = self.gate(["U/A/testFlaky", "U/A/testSlow", "U/A/testMarked", "U/A/testOnce"])
+        # testRerun (not changed) only warns; the budget applies to changed tests only.
+        self.assertEqual([e.split(" ")[0] for e in errors], ["tests", "U/A/testFlaky", "U/A/testSlow:"])
+        self.assertEqual([n.split(" ")[0] for n in notes], ["U/A/testFlaky", "U/A/testOnce"])
+        self.assertEqual([w.split(" ")[0] for w in warnings], ["U/A/testRerun"])
+        # Only a changed test's flake is kept for the commit.
+        self.assertEqual(flaky, ["U/A/testFlaky"])
+
+    def test_unchanged_retry_pass_warns_only(self):
+        errors, _, flaky, warnings = self.gate([])
+        self.assertEqual([e.split(" ")[0] for e in errors], ["tests"])  # only the missing smoke-times job
+        self.assertEqual([w.split(" ")[0] for w in warnings], ["U/A/testFlaky", "U/A/testRerun"])
+        self.assertEqual(flaky, [])  # the per-commit memory ignores it
+
+    def test_strict_switch_fails_all(self):
+        errors, _, flaky, warnings = self.gate([], "all")
+        self.assertEqual([e.split(" ")[0] for e in errors], ["tests", "U/A/testFlaky", "U/A/testRerun"])
+        self.assertEqual((flaky, warnings), (["U/A/testFlaky", "U/A/testRerun"], []))
 
 
 class PickTests(unittest.TestCase):
