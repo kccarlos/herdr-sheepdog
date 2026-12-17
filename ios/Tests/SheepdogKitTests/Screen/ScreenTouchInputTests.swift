@@ -491,8 +491,10 @@ final class ScreenTouchInputTests: XCTestCase {
         }
         let events = sink.events.count
         XCTAssertEqual(input.context.pointer, PixelPoint(x: 430, y: 300))
+        XCTAssertTrue(input.lastMoveWasOurs, "our stroke: the ring shows")
         await input.settle()
         XCTAssertEqual(input.context.pointer, PixelPoint(x: 700, y: 500))
+        XCTAssertFalse(input.lastMoveWasOurs, "the Mac's own move, even taken late, shows the Mac's cursor only")
         XCTAssertEqual(pointerMoves.last, PixelPoint(x: 700, y: 500), "the ring and the drawn cursor go there")
         XCTAssertGreaterThanOrEqual(clock.time, 1.5, "not before quietTime after our last move")
         XCTAssertEqual(sink.events.count, events, "the Mac's pointer is already there")
@@ -570,6 +572,9 @@ final class ScreenTouchInputTests: XCTestCase {
         XCTAssertEqual(sink.events.count, events, "the Mac moves its own pointer on a display change")
         stroke(input, from: 100, 50, at: 1)   // 25 pt at the new scale of 0.25: 100 pixels
         XCTAssertEqual(sink.pointers.last?.position, PixelPoint(x: 400, y: 600), "the next move goes on from the scaled point")
+        XCTAssertTrue(input.lastMoveWasOurs)
+        input.show(PointerTarget(display: display, pixelSize: PixelSize(width: 1200, height: 600), layoutGeneration: 10))
+        XCTAssertFalse(input.lastMoveWasOurs, "a resize is not our move: no ring")
     }
 
     func testTrackpadPinchZoomsAroundThePointerAndSendsNothing() {

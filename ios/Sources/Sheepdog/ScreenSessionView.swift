@@ -155,6 +155,9 @@ struct ScreenSessionView: View {
                 Toggle("Touch", systemImage: "hand.point.up.left", isOn: mode(.touch)).accessibilityIdentifier("screen.mode.touch")
                 Toggle("Trackpad", systemImage: "rectangle.and.hand.point.up.left", isOn: mode(.trackpad))
                     .accessibilityIdentifier("screen.mode.trackpad")
+                Toggle("Fill screen", systemImage: "arrow.up.left.and.arrow.down.right", isOn: fill)
+                    .accessibilityHint("Uses the whole screen, under the camera and the home indicator.")
+                    .accessibilityIdentifier("screen.fill")
                 Button(chrome.detailsShown ? "Hide session details" : "Show session details", systemImage: "info.circle") { chrome.toggleDetails() }
                     .accessibilityIdentifier("screen.mode.details")
             }
@@ -166,7 +169,7 @@ struct ScreenSessionView: View {
             } icon: { Circle().fill(.green).frame(width: 8, height: 8) }
         }
         .accessibilityLabel("Input: \(Self.name(model.inputMode))").accessibilityValue(model.badgeAccessibilityLabel)
-        .accessibilityHint(model.inputMode == .touch ? "Switch to trackpad or see session details" : "Switch to touch or see session details")
+        .accessibilityHint("Switch to \(model.inputMode == .touch ? "trackpad" : "touch"), fill the screen or see session details")
         .accessibilityIdentifier("screen.badge")
     }
 
@@ -176,6 +179,13 @@ struct ScreenSessionView: View {
             model.setInputMode(mode)
             AccessibilityNotification.Announcement("\(Self.hint(mode).title) \(Self.hint(mode).text)").post()
             chrome.showHint()
+        })
+    }
+
+    private var fill: Binding<Bool> {
+        Binding(get: { model.fit == .fill }, set: { on in
+            model.setFit(on ? .fill : .fit)
+            AccessibilityNotification.Announcement(on ? "The picture fills the screen" : "The picture fits inside the screen").post()
         })
     }
 

@@ -1812,7 +1812,10 @@ There is no daemon change: the app finds a Mac itself.
   background the reconnect is behind Face ID.
 - **Sizer.** `ScreenSizerDriver` turns the pane (the safe area; the keyboard
   never changes it) into the Mac's virtual display: one request after the pane
-  has been still for 0.35 s, applied with `setVirtualDisplays`.
+  has been still for 0.35 s, applied with `setVirtualDisplays`. Fill screen
+  (`ScreenFit`, kept as `screen.fill.<id>` by `ScreenInputModeRecord`)
+  passes zero insets instead, to the sizer, the viewport and the connect-time
+  request alike; a switch lays out again with the last pane.
 - **Input.** `ScreenTouchInput` feeds touches to the vendored
   `TouchInterpreter` (Touch, the default) or `TrackpadInterpreter` with
   `zoomAnchor: .pointer` (Trackpad); `setMode` cancels the old interpreter
@@ -1832,7 +1835,10 @@ There is no daemon change: the app finds a Mac itself.
   first touch, which is what a usual start does; a display resize
   scales the pointer into the new size, sending nothing. The pointer ring is a
   `CAShapeLayer` the model owns, above the Metal layer, moved from
-  `onPointerMoved` and `onViewportChanged` with actions off. The Mac key bar's
+  `onPointerMoved` and `onViewportChanged` with actions off. Its opacity is
+  `ScreenPointerRing`: shown while the Mac hides its cursor and for 1.5 s
+  after our own move (`ScreenTouchInput.lastMoveWasOurs`: not a Mac move or a resize),
+  then faded, or hidden at once with Reduce Motion. The Mac key bar's
   measured height is part of the keyboard obstruction, so `reveal` keeps the
   pointer above it. An iPad's mouse or trackpad goes, in both modes, to a
   vendored `PointerInterpreter` sharing the same `context`: `ScreenTouchView`

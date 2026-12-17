@@ -11,6 +11,9 @@ import RemoteDesktopInteraction
 public final class ScreenTouchInput {
     public var onViewportChanged: ((ViewportModel) -> Void)?
     public var onPointerMoved: ((PixelPoint) -> Void)?
+    /// Whether the last `onPointerMoved` came from our own input (a finger, a mouse), not a move
+    /// made at the Mac (taken now or once quiet) or a resize: the ring shows after ours only.
+    public private(set) var lastMoveWasOurs = false
     public var onFeedback: ((InteractionEffect.Feedback) -> Void)?
 
     public private(set) var context = InteractionContext()
@@ -124,7 +127,7 @@ public final class ScreenTouchInput {
         pendingMacPointer = nil
         let first = !pointerPlaced
         pointerPlaced = true
-        if !movePointer(to: point), first { onPointerMoved?(context.pointer) }   // show the ring
+        if !movePointer(to: point), first { lastMoveWasOurs = false; onPointerMoved?(context.pointer) }   // place the ring
     }
 
     public func fit() {
@@ -209,6 +212,7 @@ public final class ScreenTouchInput {
     @discardableResult private func movePointer(to point: PixelPoint) -> Bool {
         guard let target = context.target, target.clamp(point) != context.pointer else { return false }
         context.pointer = target.clamp(point)
+        lastMoveWasOurs = false   // the Mac's own move or a resize; ours come through `apply`
         onPointerMoved?(context.pointer)
         return true
     }
@@ -259,7 +263,7 @@ public final class ScreenTouchInput {
             }
         }
         if viewportChanged { onViewportChanged?(context.viewport) }
-        if pointerMoved { onPointerMoved?(context.pointer) }
+        if pointerMoved { lastMoveWasOurs = true; onPointerMoved?(context.pointer) }
         schedule()
         takePendingWhenQuiet()
     }
