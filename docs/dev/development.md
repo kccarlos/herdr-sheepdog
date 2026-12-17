@@ -278,16 +278,18 @@ what the PR adds or changes, so old code does not block it
 (`scripts/testgate.py`, tested by `scripts/testgate_test.py`; on your
 committed changes: `python3 scripts/testgate.py waits origin/main`, or `go`
 instead of `waits`). A test counts as changed when an added line, or a deleted
-one, is inside its func or in the comments right above it.
+one, is inside its func or in the comments right above it; a test moved to
+another file counts as changed (a renamed file does not).
 
 - **A sleep added to test code** fails CI's `test` job: the sleeps of the
   wait report above, on an added line of a `*_test.go` file or of `ios/Tests`.
   Wait for a lasting state with a timeout, or use a fake clock; a wait that
   must be real is marked `// sleep-ok: <reason>` on its line or the comment
   line above.
-- **A changed Go test** runs 10 more times with `-race` in the `test` job;
-  one failure, or a median run over 1 s, fails it. A test that needs longer is
-  marked `// slow: <reason>` above its func.
+- **A changed Go test** runs 10 times with `-race` in the `test` job (3 when
+  its first run is over 1 s, so a slow test cannot reach the 15-minute
+  timeout); one failure, or a median run over 1 s, fails it. A test that needs
+  longer is marked `// slow: <reason>` above its func.
 
 Each marker a PR adds is listed in the job summary and as a notice on its
 line, so no exemption is silent. Pushes to `main` skip the gates (the PR ran
