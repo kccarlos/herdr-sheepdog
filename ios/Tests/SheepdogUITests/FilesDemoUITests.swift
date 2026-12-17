@@ -124,7 +124,6 @@ final class FilesDemoUITests: XCTestCase {
         tapWhenTappable(app.buttons["Recently changed"], "Recently changed")
         XCTAssertTrue(app.staticTexts["Today"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Last 7 days"].exists || app.staticTexts["Older"].exists)
-        sleep(1)
         shot("files-recent")
 
         // A day-old file reads in days here as everywhere ("yesterday", or
