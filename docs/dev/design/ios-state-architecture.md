@@ -1135,8 +1135,9 @@ Order and dependencies:
       `ComputersTests` on links.
     - `PairingE2ETests` checks the per-request verdict over real TLS, an
       untrusted sign-in and a cancellation.
-    - `LinkStatusUITests`: `StubDaemon` 404s `/events` forever and the
-      status stays Connected, with Health saying the rest.
+    - `LinkPresentationTests.testDegradedShowsConnectedAndSaysItOnlyInHealth`:
+      a stream that keeps failing leaves the status Connected, with Health
+      saying the rest.
   - **Left for later:**
     - phase 4a: other computers still use `ComputerSession`;
     - phase 5: `VoiceSocket` and `TermSocket` still back off on their own
@@ -1318,7 +1319,8 @@ Order and dependencies:
     detached channel). `LinkPropertyTests` now also checks that a reopen
     happens only on a usable link with no race in flight, once per event,
     and that the reopen wait stays within the cap.
-    `LinkStatusUITests.testNoNetworkSaysSoAndConnectSaysWhy`. The socket
+    `LinkPresentationTests.testNoNetwork` and
+    `SessionCoreTests.testConnectWithNoNetworkEndsWithTheLinksWords`. The socket
     tests that asserted the deleted loops now assert that a lost socket
     waits for the link.
   - **Left for later:**
@@ -1376,8 +1378,8 @@ Order and dependencies:
     every channel without a new epoch; an added address is raced.
     `EventsTLSE2ETests.testTheRaceSkipsADeadAddressAndStreamsFromTheLiveOne`
     pairs with the fixture daemon and races a dead `127.0.0.1:9` against it
-    over pinned TLS. `AddressesUITests` checks the in-use and Preferred
-    labels and that a tap moves them.
+    over pinned TLS. `AddressRow.statusText` (the in-use and mismatch
+    labels) is checked in `AddressFailoverTests`.
   - **Left for later:**
     - phase 7: three callers still build a `DaemonClient` from a
       computer's preferred address, not the address in use: push
@@ -1385,9 +1387,8 @@ Order and dependencies:
       from a notification action (`PushNotifications.swift`), and the
       unpair call when a computer is removed. Route them through the
       computer's model like the other requests;
-    - `AddressesUITests` runs on a fixture (`AddressesFixture`) that
-      builds the rows itself, so `SessionViewModel.presentAddresses` is
-      covered by the Kit tests of `AddressRow` only;
+    - `SessionViewModel.presentAddresses` and the Addresses screen's row
+      labels are covered by the Kit tests of `AddressRow` only;
     - phase 7: the voice's approval card, typed lines and New agent through
       `ActionRunner` with keys, and the 30 s background task;
     - a per-Wi-Fi-network memory stays out (decision 10).
