@@ -50,6 +50,10 @@ var planReviewerTemplate string
 
 var lockGitTimeout = world.GitStageTimeout
 
+// workerSendTimeout bounds telling the worker after recap decide continue. It
+// is its own budget, so a git read that ran out of time never shortens it.
+const workerSendTimeout = world.GitStageTimeout
+
 // ghTimeout bounds one GitHub executor or snapshot (a push plus gh calls).
 var ghTimeout = time.Minute
 
