@@ -341,8 +341,9 @@ final class FilesDemoUITests: XCTestCase {
         tapWhenTappable(app.buttons["browser.state.back"], "Back")
         XCTAssertTrue(any(app, "files.list").waitForExistence(timeout: 10))
 
-        // Back keeps the list where it was: pull it down slowly, only while
-        // docs is out of reach (a pull past the top would close the sheet).
+        // The list may still be scrolled down after Back: pull it down
+        // slowly, only while docs is out of reach (a pull past the top would
+        // close the sheet).
         let docs = app.buttons["files.row.docs"]
         for _ in 0 ..< 8 where !(docs.exists && docs.isTappable) { app.swipeDown(velocity: .slow) }
         tapWhenTappable(docs, "docs")
