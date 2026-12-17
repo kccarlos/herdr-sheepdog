@@ -60,11 +60,15 @@ final class ScreenSharingProbeTests: XCTestCase {
     /// no other test can take it (the old version cancelled a listener and
     /// slept). This pins the vendored transport's `unreachable(detail:)`
     /// text for ECONNREFUSED end to end: a changed text reads as
-    /// "unreachable", not "not found".
+    /// "unreachable", not "not found". The transport redials a refusal after
+    /// 1 s and 2 s and then reports it (about 3 s); a budget shorter than
+    /// that ends in the middle of a redial as a timeout, so this one is long
+    /// enough never to be reached.
     func testAClosedPortIsNotFound() async throws {
         let closed = try ClosedPort()
         defer { closed.close() }
-        let result = await probe.check(host: "127.0.0.1", port: closed.port)
+        // slow: about 3 s, the transport's own redials of a refusal
+        let result = await ScreenSharingProbe(budget: .seconds(20)).check(host: "127.0.0.1", port: closed.port)
         XCTAssertEqual(result, .notFound)
     }
 
