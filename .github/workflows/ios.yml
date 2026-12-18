@@ -761,6 +761,8 @@ jobs:
       # reopened PR) fails too; a missing artifact or a budget miss is not.
       - if: github.event_name == 'pull_request' && needs.plan.outputs.tier != 'none'
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2  # HEAD^1 is the base: the new-UI-test check diffs against it
       - if: github.event_name == 'pull_request' && needs.plan.outputs.tier != 'none'
         uses: actions/download-artifact@v8
         with:
@@ -788,6 +790,7 @@ jobs:
         run: |
           status=0
           python3 scripts/testgate.py ios "$RUNNER_TEMP/times" ios/Tests || status=$?
+          python3 scripts/testgate.py uitests HEAD^1 || status=$?
           if [ "$EARLIER" = true ]; then
             echo "::error title=Test gate::an earlier run of this commit had a flaky test; push a fix"
             exit 1
