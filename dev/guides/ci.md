@@ -107,6 +107,12 @@ A test that hangs fails after 3 minutes (`-test-timeouts-enabled`;
 XCTest rounds to whole minutes) instead of running until the job's limit;
 a UI test that needs longer is marked `// slow: <reason>` and sets its own
 `executionTimeAllowance`, at most 10 minutes.
+It also launches the app with `OS_ACTIVITY_DT_MODE=NO` (set in the
+`.xctestrun`): otherwise every `os_log` line, XCTest's own logging of each
+query inside the app among them, goes to a pseudo-terminal that xcodebuild
+reads, and on a busy runner the app's main thread waits on that write until
+queries time out ("Timed out while evaluating UI query"). The app's log stays
+in the simulator's unified log.
 It builds for the simulator only and
 uses no secrets. Archives, signing
 and TestFlight stay on Xcode Cloud, which runs no tests, and no signing
