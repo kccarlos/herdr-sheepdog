@@ -122,6 +122,13 @@ Every rule comes from a failure we had. A rule a script can check is a CI gate;
 the others are for the writer and the reviewer. A marker is `// <kind>: <reason>`
 on the line or the comment above it, and CI lists every marker a PR adds.
 
+A test must not depend on timing, order, speed, the network, the clock or this
+machine: wait for a state that lasts instead of sleeping, and use a fake clock
+and its own temporary folder. UI tests tap through the helpers in
+`ios/Tests/SheepdogUITests/PaneSwitch.swift` (`tapWhenTappable`,
+`tapMenuItem(until:)`, `typeWhenFocused`). Run a new or changed
+timing-sensitive or UI test several times before you call it done.
+
 ### Checked by CI
 
 Mechanics are in [ci.md](ci.md#test-gates).
