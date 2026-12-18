@@ -158,6 +158,32 @@ func TestLoadUsesRealEnv(t *testing.T) {
 	}
 }
 
+// The Live voice defaults to gemini-live-1 on AI Studio; Vertex AI, where
+// live-1 was not checked, keeps gemini-3.8-live unless a model is set.
+func TestGeminiDefaultModel(t *testing.T) {
+	dir := t.TempDir()
+	write := func(body string) string {
+		p := filepath.Join(dir, "c.toml")
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	for _, tc := range []struct{ body, want string }{
+		{"", "gemini-live-1"},
+		{"[gemini]\nbackend = \"vertex\"\n", "gemini-3.8-live"},
+		{"[gemini]\nbackend = \"vertex\"\nmodel = \"gemini-x\"\n", "gemini-x"},
+	} {
+		cfg, err := load(write(tc.body), noEnv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Gemini.Model != tc.want {
+			t.Errorf("%q: model %q, want %q", tc.body, cfg.Gemini.Model, tc.want)
+		}
+	}
+}
+
 func TestGeminiKeyPool(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.toml")

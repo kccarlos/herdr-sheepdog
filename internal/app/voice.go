@@ -54,6 +54,9 @@ func (a *App) voiceProviders(gcfg gemini.Config, handler voice.ToolHandler) []vo
 	g := voice.Provider{ProviderInfo: voice.ProviderInfo{ID: VoiceGemini, Label: geminiLabel(gcfg.Vertex), Model: gcfg.Model, Available: missing == ""}}
 	if gcfg.Model == "" {
 		g.Model = gemini.DefaultModel
+		if gcfg.Vertex != nil {
+			g.Model = gemini.VertexDefaultModel
+		}
 	}
 	if g.Available {
 		g.New = func() (voice.Session, error) { return gemini.New(gcfg, a.log) }

@@ -78,7 +78,7 @@ func TestSetupVoiceModelsKeepsLiveModels(t *testing.T) {
 	f.sd.Endpoints.GeminiBase = fakeLiveModels(t)
 
 	r, raw := voiceModels(t, f, `{"provider":"gemini"}`)
-	if strings.Join(r.Models, ",") != "gemini-3.8-live,gemini-3.5-flash-live" || !r.Listed || r.Current != "gemini-3.8-live" || r.Error != "" {
+	if strings.Join(r.Models, ",") != "gemini-live-1,gemini-3.8-live,gemini-3.5-flash-live" || !r.Listed || r.Current != "gemini-live-1" || r.Error != "" {
 		t.Errorf("saved key: %s", raw)
 	}
 
@@ -90,7 +90,7 @@ func TestSetupVoiceModelsKeepsLiveModels(t *testing.T) {
 
 	const wrong = "AIzaWrongKeyForTheVoiceTest000000000"
 	r, raw = voiceModels(t, f, `{"provider":"gemini","key":"`+wrong+`"}`)
-	if r.Listed || r.Error == "" || strings.Join(r.Models, ",") != "gemini-old-live,gemini-3.8-live" || strings.Contains(raw, wrong) {
+	if r.Listed || r.Error == "" || strings.Join(r.Models, ",") != "gemini-old-live,gemini-live-1" || strings.Contains(raw, wrong) {
 		t.Errorf("wrong key: %s", raw)
 	}
 
@@ -134,7 +134,7 @@ func TestSetupStateHasTheVoicePicks(t *testing.T) {
 	f := newSetupFixture(t, cfg)
 	st := setupState(t, f)
 	g, o := st.Voice.Gemini, st.Voice.OpenAI
-	if g.Model != "gemini-3.8-live" || g.Voice != "Fenrir" || g.DefaultVoice != "Puck" || strings.Join(g.Voices, ",") != "Puck,Kore,Charon,Aoede,Fenrir" {
+	if g.Model != "gemini-live-1" || g.Voice != "Fenrir" || g.DefaultVoice != "Puck" || strings.Join(g.Voices, ",") != "Puck,Kore,Charon,Aoede,Fenrir" {
 		t.Errorf("gemini pick: %+v", g)
 	}
 	if o.Model != "gpt-live-1" || o.Voice != "marin" || o.Voices[0] != "marin" || len(o.Voices) < 10 {
