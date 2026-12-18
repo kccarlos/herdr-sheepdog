@@ -2,6 +2,7 @@
 
 You are working on **sheepdog**, a Go daemon that lets a person manage coding agents running in herdr by voice and run unattended factory workflows (`internal/factory`), plus its iPhone/iPad and Mac app in [ios/](ios/README.md). Read this file, then [dev/reference/architecture.md](dev/reference/architecture.md) before you change code. [CONTRIBUTING.md](CONTRIBUTING.md) is the human version of the rules below.
 
+- **Every change:** check the platforms in [dev/guides/platform-check.md](dev/guides/platform-check.md) before you say it is done.
 - **Words:** use the terms in [dev/reference/glossary.md](dev/reference/glossary.md) (user, voice, orchestrator, agents/workers; and owner, coordinator, run, record/fact/rule for `internal/factory`).
 - **Run the tests** before you say a change works: `make test` (Go, race detector, includes the docs checks), `make test-web`, `make vet lint`, and `make eval` for prompt or orchestrator changes. Show the output.
 - **Tests: quality and stability, not number.** Before you add a test, say which regression it catches and see it fail with the bug put back; run a new or changed timing-sensitive or UI test several times. A test that passes only on a retry is a bug: find whether the test or the app is wrong; never hide it behind a longer wait, a retry or a skip. The rules are in [dev/guides/testing.md](dev/guides/testing.md#test-rules).
