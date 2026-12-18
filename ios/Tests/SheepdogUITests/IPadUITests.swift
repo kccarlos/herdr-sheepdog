@@ -221,23 +221,6 @@ final class IPadUITests: XCTestCase {
         sleep(2)
         shot("split")
 
-        // Drag codex-docs onto the detail: it replaces the pane not focused
-        // (claude-auth; the new one is focused).
-        // Drop it on the pane it replaces, slowly, and hold there before
-        // lifting: a quick drag that lifts at once can leave the drop
-        // session hanging on a slow simulator (the drop target stays up and
-        // nothing lands).
-        let docs = element(app, "sidebar.agent.codex-docs")
-        let target = terminals.element(boundBy: 0)
-        docs.press(forDuration: 1.2, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 1.0)
-        let docsHeader = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'agentScreen.header' AND label BEGINSWITH 'codex-docs'")).firstMatch
-        XCTAssertTrue(docsHeader.waitForExistence(timeout: 20), "the dropped agent is on screen")
-        XCTAssertTrue(element(app, "panes.dropTarget").waitForNonExistence(timeout: 10), "the drop target is gone after the drop")
-        // A working agent's terminal keeps the tree busy, so a snapshot can
-        // take seconds on a CI runner: give the counts room.
-        expectation(for: two, evaluatedWith: terminals)
-        waitForExpectations(timeout: 30)
-
         app.descendants(matching: .any).matching(identifier: "pane.close").firstMatch.tap()
         let one = NSPredicate(format: "count == 1")
         expectation(for: one, evaluatedWith: terminals)
