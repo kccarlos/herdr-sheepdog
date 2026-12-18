@@ -37,3 +37,27 @@ func TestVoiceNamesAndValidation(t *testing.T) {
 		}
 	}
 }
+
+// A model that lists no methods (gemini-live-1) still belongs in the
+// voice picker, but duplex, translate and transcribe models do not.
+func TestIsLiveVoiceModel(t *testing.T) {
+	for _, tc := range []struct {
+		id      string
+		methods []string
+		want    bool
+	}{
+		{"gemini-live-1", nil, true},
+		{"gemini-4-live", []string{"bidiGenerateContent"}, true},
+		{"gemini-live-duplex-1", nil, false},
+		{"gemini-4-live-translate", nil, false},
+		{"gemini-3.5-live-translate-preview", nil, false},
+		{"gemini-transcribe-live-1", nil, false},
+		{"gemini-3.5-transcribe-live", nil, false},
+		{"gemini-4-flash", nil, false},
+		{"gemini-4-live-text", []string{"generateContent"}, false},
+	} {
+		if got := isLiveVoiceModel(tc.id, tc.methods); got != tc.want {
+			t.Errorf("isLiveVoiceModel(%q, %v) = %v, want %v", tc.id, tc.methods, got, tc.want)
+		}
+	}
+}
