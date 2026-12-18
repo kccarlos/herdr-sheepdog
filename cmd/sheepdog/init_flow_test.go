@@ -248,15 +248,16 @@ func TestFlowCards(t *testing.T) {
 			// Anthropic key and model kept; no tool test.
 			name:    "opus",
 			stdin:   answers("2", flowGemini, "", "", flowAnthropic, "", "n", "n"),
-			summary: "Summary: You talk to gemini-3.8-live (Google AI Studio). Your agents are handled by claude-opus-5-5 (Anthropic). Cost: free with daily limits · $4/$20 per million tokens",
+			summary: "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by claude-opus-5-5 (Anthropic). Cost: free with daily limits · $4/$20 per million tokens",
 			keys:    map[string]string{"GEMINI_API_KEY": flowGemini, "ANTHROPIC_API_KEY": flowAnthropic},
 			input:   onboard.ModelsInput{Voice: "gemini", Orchestrator: "anthropic"},
 			labels:  2,
 		},
 		{
-			// 1 Recommended: DeepSeek, and the second Live model and a voice.
+			// 1 Recommended: DeepSeek, and the third listed Live model (the
+			// default is first) and a voice.
 			name:    "recommended",
-			stdin:   answers("1", flowGemini, "2", "kore", flowDeepSeek, "n"),
+			stdin:   answers("1", flowGemini, "3", "kore", flowDeepSeek, "n"),
 			summary: "Summary: You talk to gemini-3.5-live (Google AI Studio). Your agents are handled by deepseek-flash (DeepSeek). Cost: free with daily limits · pay per use",
 			keys:    map[string]string{"GEMINI_API_KEY": flowGemini, "DEEPSEEK_API_KEY": flowDeepSeek},
 			input:   onboard.ModelsInput{Voice: "gemini", Orchestrator: "deepseek", VoiceModel: "gemini-3.5-live", VoiceName: "Kore"},
@@ -267,7 +268,7 @@ func TestFlowCards(t *testing.T) {
 			// model is the second one listed (the default is first).
 			name:    "free",
 			stdin:   answers("3", flowGemini, "", "", "2", "n"),
-			summary: "Summary: You talk to gemini-3.8-live (Google AI Studio). Your agents are handled by gemini-3.8-flash (Gemini). Cost: free with daily limits · free with daily limits",
+			summary: "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by gemini-3.8-flash (Gemini). Cost: free with daily limits · free with daily limits",
 			keys:    map[string]string{"GEMINI_API_KEY": flowGemini},
 			input:   onboard.ModelsInput{Voice: "gemini", Orchestrator: "gemini", GeminiModel: "gemini-3.8-flash"},
 			labels:  1,
@@ -324,7 +325,7 @@ func TestFlowCustomOllama(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("code %d\n%s", r.code, r.out)
 	}
-	if !strings.Contains(r.out, "Ollama is running (2 models)") || !strings.Contains(r.out, "Summary: You talk to gemini-3.8-live (Google AI Studio). Your agents are handled by llama3.2 (Ollama). Cost: free with daily limits · free on this computer") {
+	if !strings.Contains(r.out, "Ollama is running (2 models)") || !strings.Contains(r.out, "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by llama3.2 (Ollama). Cost: free with daily limits · free on this computer") {
 		t.Errorf("output:\n%s", r.out)
 	}
 	if len(*prompts) != 1 {
