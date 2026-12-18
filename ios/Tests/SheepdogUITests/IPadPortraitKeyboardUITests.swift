@@ -47,8 +47,14 @@ final class IPadPortraitKeyboardUITests: XCTestCase {
         tapWhenTappable(app.buttons.matching(identifier: "agentScreen.key.typing").firstMatch, "the keyboard key")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard comes up in portrait")
         XCTAssertTrue(element(app, "agentScreen.typingHint").waitForExistence(timeout: 5))
-        sleep(1)
         shot("ipad-portrait-keyboard")
+
+        // A shell window's typing mode brings the keyboard up too (typing into
+        // it is ShellDemoUITests').
+        tapWhenTappable(app.buttons.matching(identifier: "agentScreen.menu").firstMatch, "the window menu")
+        tapWhenTappable(app.buttons.matching(identifier: "agentScreen.menu.shell").firstMatch, "Open shell here")
+        XCTAssertTrue(element(app, "shell.typingHint").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the shell's keyboard comes up in portrait")
     }
 
     /// Turning the iPad upright while a sheet's keyboard is up: portrait shows the page alone. The
@@ -94,20 +100,5 @@ final class IPadPortraitKeyboardUITests: XCTestCase {
         XCTAssertTrue(element(app, "demo.header").waitForExistence(timeout: 20))
         XCTAssertTrue(element(app, "sidebar.show").waitForExistence(timeout: 10), "the sidebar is hidden in portrait")
         stressCloseTypingBox(app)
-    }
-
-    func testShellWindowTypesInPortrait() throws {
-        let app = openAgent()
-        tapWhenTappable(app.buttons.matching(identifier: "agentScreen.menu").firstMatch, "the window menu")
-        tapWhenTappable(app.buttons.matching(identifier: "agentScreen.menu.shell").firstMatch, "Open shell here")
-        XCTAssertTrue(element(app, "shell.typingHint").waitForExistence(timeout: 10))
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the shell's keyboard comes up in portrait")
-        for key in ["l", "s"] { app.keyboards.keys[key].tap() }
-        let ret = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'return'")).firstMatch
-        if ret.exists { ret.tap() } else { app.keyboards.keys.matching(NSPredicate(format: "label ==[c] 'return'")).firstMatch.tap() }
-        let listed = app.descendants(matching: .any).matching(identifier: "agentScreen.terminal")
-            .matching(NSPredicate(format: "value CONTAINS 'package.json'")).firstMatch
-        XCTAssertTrue(listed.waitForExistence(timeout: 10), "what was typed reached the shell")
-        shot("ipad-portrait-shell-keyboard")
     }
 }

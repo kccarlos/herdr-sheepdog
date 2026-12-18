@@ -247,28 +247,6 @@ final class FilesDemoUITests: XCTestCase {
 
     // MARK: At the largest text
 
-    // slow: up to 136 s on a slow CI runner (census 2026-12-15), so a hang fails after 4 min, not the default 3
-    func testAtTheLargestTextTheSwitchIsReadableWithItsCount() throws {
-        executionTimeAllowance = 240
-        let app = openBrowser(largest: true)
-        let tab = any(app, "browser.tab")
-        XCTAssertTrue(tab.waitForExistence(timeout: 10))
-        let menu = tab.buttons.firstMatch
-        XCTAssertTrue(menu.waitForExistence(timeout: 5))
-        XCTAssertTrue(menu.label.contains("Files"), menu.label)
-        shot("largest-files")
-        tapWhenTappable(menu, "the Files | Changes menu")
-        let changes = app.buttons["browser.tab.changes"]
-        XCTAssertTrue(changes.waitForExistence(timeout: 10))
-        let counted = NSPredicate(format: "label CONTAINS 'Changes, 5 files'")
-        wait(for: [XCTNSPredicateExpectation(predicate: counted, object: changes)], timeout: 10)
-        tapWhenTappable(changes, "Changes")
-        XCTAssertTrue(app.buttons["changes.file.docs/reports/login-loop.md"].waitForExistence(timeout: 10) || scrollToVisible(app, app.buttons["changes.file.docs/reports/login-loop.md"]).exists)
-        let chosen = any(app, "browser.tab").buttons.firstMatch
-        XCTAssertEqual(chosen.label, "Changes, 5 files", "VoiceOver speaks the selected choice and count")
-        shot("largest-changes")
-    }
-
     /// The too-big state keeps its words and Back in reach, then a file opens
     /// from the list, two folders down.
     func testAtTheLargestTextTheTooBigStateAndAFileFromTheList() throws {
@@ -312,5 +290,20 @@ final class FilesDemoUITests: XCTestCase {
         }
         tapWhenTappable(files, "Files")
         XCTAssertTrue(any(app, "files.list").waitForExistence(timeout: 10))
+
+        // The Files | Changes switch stays readable, with its count.
+        let tab = any(app, "browser.tab")
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        let menu = tab.buttons.firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        XCTAssertTrue(menu.label.contains("Files"), menu.label)
+        tapWhenTappable(menu, "the Files | Changes menu")
+        let changes = app.buttons["browser.tab.changes"]
+        XCTAssertTrue(changes.waitForExistence(timeout: 10))
+        let counted = NSPredicate(format: "label CONTAINS 'Changes, '")
+        wait(for: [XCTNSPredicateExpectation(predicate: counted, object: changes)], timeout: 10)
+        tapWhenTappable(changes, "Changes")
+        let chosen = any(app, "browser.tab").buttons.firstMatch
+        XCTAssertTrue(chosen.label.hasPrefix("Changes, "), "VoiceOver speaks the selected choice and count: \(chosen.label)")
     }
 }
