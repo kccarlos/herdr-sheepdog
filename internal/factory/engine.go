@@ -555,7 +555,9 @@ func (e *Engine) readProjectDirs() ([]os.DirEntry, error) {
 	return os.ReadDir(dir)
 }
 
-func (e *Engine) eachStateLocked(fn func(id string, s flow.State) bool) {
+// eachState reads every project's state.json from disk. It needs no lock: a
+// state is saved as a temp file and a rename, so a read sees a whole state.
+func (e *Engine) eachState(fn func(id string, s flow.State) bool) {
 	for _, ent := range e.projectDirs() {
 		if s, err := LoadState(e.Paths.State(ent.Name())); err == nil && !fn(ent.Name(), s) {
 			return

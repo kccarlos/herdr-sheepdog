@@ -29,7 +29,7 @@ func TestReadsDoNotWaitForPass(t *testing.T) {
 		asks []flow.Ask
 		err  error
 	}
-	done := make(chan result)
+	done := make(chan result, 1)
 	eng.mu.Lock() // a pass in progress, held until the reads have answered
 	go func() {
 		rows, err := eng.SettingRows("p1")
