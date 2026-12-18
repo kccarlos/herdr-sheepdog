@@ -501,7 +501,7 @@ const DefaultVertexLocation = onboard.DefaultVertexLocation
 func setupVertex(cfg config.Config) SetupVertex {
 	v := SetupVertex{
 		Project: cfg.Gemini.Vertex.Project, Location: cfg.Gemini.Vertex.Location, DefaultLocation: DefaultVertexLocation,
-		LiveModel: cfg.Gemini.Model, Voice: cfg.Gemini.Voice, DefaultModel: brain.DefaultModel, APIURL: onboard.VertexAPIURL,
+		LiveModel: cfg.Gemini.VertexModel(), Voice: cfg.Gemini.Voice, DefaultModel: brain.DefaultModel, APIURL: onboard.VertexAPIURL,
 		Models: []string{}, LiveModels: append([]string(nil), gemini.VertexModels...),
 	}
 	// The configured model counts as known on Vertex only when the voice

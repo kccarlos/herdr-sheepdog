@@ -21,7 +21,7 @@ type Config struct {
 	// Google AI Studio (config gemini.backend = "vertex"). Only the
 	// connection differs; everything above it is backend-agnostic.
 	Vertex *Vertex
-	// Model is the Live model (default "gemini-3.8-live").
+	// Model is the Live model (default "gemini-live-1", "gemini-3.8-live" on Vertex).
 	Model string
 	// Voice is the prebuilt voice name (default "Puck").
 	Voice string
@@ -146,7 +146,11 @@ func (c Config) Backend() string {
 }
 
 // DefaultModel is the Live model used when Config.Model is empty.
-const DefaultModel = "gemini-3.8-live"
+const DefaultModel = "gemini-live-1"
+
+// VertexDefaultModel is the Live model used on Vertex AI when Config.Model is
+// empty: gemini-live-1 was not checked on Vertex.
+const VertexDefaultModel = "gemini-3.8-live"
 
 // DefaultVoice is the prebuilt voice used when Config.Voice is empty.
 const DefaultVoice = "Puck"
@@ -161,7 +165,7 @@ var Voices = []string{DefaultVoice, "Kore", "Charon", "Aoede"}
 // VertexModels are the Live models known to answer on Vertex AI (its
 // model listing refuses an API key): gemini-3.8-live, checked at
 // us-central1 by cmd/livecanary on 2026-10-04.
-var VertexModels = []string{DefaultModel}
+var VertexModels = []string{VertexDefaultModel}
 
 // ErrNoAPIKeys is returned by New when the key pool is empty.
 var ErrNoAPIKeys = errors.New("gemini: no API keys configured")
@@ -173,6 +177,9 @@ var ErrVertexConfig = errors.New("gemini: vertex needs a project and a location"
 func (c Config) withDefaults() Config {
 	if c.Model == "" {
 		c.Model = DefaultModel
+		if c.Vertex != nil {
+			c.Model = VertexDefaultModel
+		}
 	}
 	if c.Voice == "" {
 		c.Voice = DefaultVoice

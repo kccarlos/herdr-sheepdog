@@ -280,7 +280,7 @@ func ValidateKey(ctx context.Context, ep Endpoints, cfg config.Config, presets [
 		}
 		live := ""
 		if req.Voice {
-			live = OrDefault(req.LiveModel, cfg.Gemini.Model)
+			live = OrDefault(req.LiveModel, cfg.Gemini.VertexModel())
 			if !ValidModelName(live) {
 				return Check{Name: "vertex", Status: "fail", Detail: "the voice model name may only hold letters, digits and . _ / -", Fix: "pick a model from the list"}
 			}

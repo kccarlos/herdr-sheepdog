@@ -42,7 +42,7 @@ free key, selected by default), **Gemini Live on Vertex AI** and
 
 Once the card's key checks out (or a key is already saved; for Vertex AI,
 once the Google Cloud block checks out), the page says which model and voice
-you will hear, for example "You'll talk to gemini-3.8-live, voice Puck.",
+you will hear, for example "You'll talk to gemini-live-1, voice Puck.",
 with a picker for each:
 
 | Card | Models offered | Voices offered |
