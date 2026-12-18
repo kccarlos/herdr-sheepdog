@@ -2057,8 +2057,10 @@ final class SessionViewModel: ObservableObject {
     #endif
 
     /// The demo without its on-device voice (`-sheepdogDemoSilent`, UI
-    /// tests only).
+    /// tests only). Unit tests set `silentDemo` before `start()`.
+    var silentDemo = false
     private var demoSilent: Bool {
+        if silentDemo { return true }
         #if DEBUG
         return DebugLaunch.demoSilent
         #else

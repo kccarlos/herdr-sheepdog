@@ -267,13 +267,13 @@ struct AllAgentsView: View {
     /// accessibility sizes.
     @ViewBuilder
     private func columns(_ items: [CardItem], computer: ComputerSnapshot?, firstAskID: String?) -> some View {
-        if dynamicTypeSize.isAccessibilitySize {
+        let split = AgentFilter.columns(items, accessibilitySize: dynamicTypeSize.isAccessibilitySize)
+        if split.count == 1 {
             column(items, computer: computer, firstAskID: firstAskID)
         } else {
-            let (left, right) = AgentFilter.columns(items)
             HStack(alignment: .top, spacing: 14) {
-                column(left, computer: computer, firstAskID: firstAskID)
-                column(right, computer: computer, firstAskID: firstAskID)
+                column(split[0], computer: computer, firstAskID: firstAskID)
+                column(split[1], computer: computer, firstAskID: firstAskID)
             }
         }
     }

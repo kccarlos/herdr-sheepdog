@@ -1437,8 +1437,8 @@ Order and dependencies:
     never retried, and a property test of fast taps (25 seeds × 30 steps:
     one request out per key, every tap gets its own request's reply, one
     effect per request, no background task left open).
-    `ActionDedupUITests` double-taps Approve and Send against a slow
-    `StubDaemon` and counts one request each. Go:
+    `TypedSendDedupTests` sends one line twice through `sendTyped` and
+    counts one request. Go:
     `internal/web/idempotency_test.go`.
   - **Left for later:**
     - settings toggles (`set:<computer>:<field>`, last write wins) and

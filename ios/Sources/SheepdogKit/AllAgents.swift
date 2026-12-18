@@ -41,6 +41,15 @@ public enum AgentFilter: String, CaseIterable, Identifiable, Sendable {
         }
         return (left, right)
     }
+
+    /// The columns for the screen's text size: one at the accessibility
+    /// sizes (a half-width card does not fit its words), otherwise the two
+    /// of `columns(_:)`.
+    public static func columns<T>(_ items: [T], accessibilitySize: Bool) -> [[T]] {
+        if accessibilitySize { return [items] }
+        let (left, right) = columns(items)
+        return [left, right]
+    }
 }
 
 extension Agent {

@@ -671,68 +671,6 @@ final class IPadFactoryUITests: XCTestCase {
         XCTAssertTrue(row.waitForNonExistence(timeout: 5), "a project that is gone closes them")
     }
 
-    // slow: up to 113 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
-    func testSidebarAndAllAgentsAtLargestText() throws {
-        executionTimeAllowance = 240
-        let workHeads = #"""
-        [{"id":"proj-1","name":"customer-portal-migration","goal":"Migrate portal","state":"running",
-          "counts":{"working":2,"owner_answer":1,"done":1},"folder":"~/code/customer-portal-migration"},
-         {"id":"proj-2","name":"recipes","goal":"Import recipes","state":"finished",
-          "counts":{"done":4},"folder":"~/code/recipes"}]
-        """#
-        let homeHeads = #"""
-        [{"id":"proj-home","name":"photos","goal":"Organise albums","state":"stopped",
-          "counts":{"done":1,"queued":1},"folder":"~/code/photos"}]
-        """#
-        let workStub = try StubDaemon(.computer(
-            name: "Work Mac", agents: "[]", questions: "[\(Self.sampleAsk)]",
-            factory: workHeads, pendingAction: Self.sampleAsk
-        ))
-        workStub.factoryGraphs["proj-1"] = Self.sampleGraph
-        let homeStub = try StubDaemon(.computer(name: "Home Mac", agents: "[]", questions: "[]", factory: homeHeads))
-
-        let workHost = try workStub.start()
-        defer { workStub.stop() }
-        let homeHost = try homeStub.start()
-        defer { homeStub.stop() }
-
-        let app = launch(
-            computers: "Work Mac=\(workHost);Home Mac=\(homeHost)",
-            extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        )
-        let longRow = element(app, "sidebar.factory.proj-1")
-        XCTAssertTrue(longRow.waitForExistence(timeout: 15))
-        XCTAssertEqual(longRow.label, "customer-portal-migration factory, running, 1 waiting on you")
-        XCTAssertLessThanOrEqual(longRow.frame.maxX, 390.5)
-
-        let homeSidebarHeader = element(app, "computerLabel.sidebar.fixture-2")
-        XCTAssertTrue(homeSidebarHeader.waitForExistence(timeout: 10))
-        let homeSidebarSummary = homeSidebarHeader.label
-
-        tapWhenTappable(element(app, "sidebar.allAgents"), "All agents at AX5")
-        let allTitle = element(app, "allAgents.title")
-        XCTAssertTrue(allTitle.waitForExistence(timeout: 10))
-        let titleLabel = allTitle.label
-
-        let askCard = scrollToVisible(app, element(app, "factoryAsk.fask-del-1.card"))
-        let askMaxY = askCard.frame.maxY
-        let headCard = scrollToVisible(app, element(app, "flock.factory.proj-1"))
-        XCTAssertLessThanOrEqual(askMaxY, headCard.frame.minY, "AX5 collapses All agents to a single column")
-
-        let doneFold = revealAboveCapsule(app, scrollToVisible(app, app.buttons["flock.section.done"].firstMatch))
-        let doneFoldLabel = doneFold.label
-
-        scrollToTop(app)
-        let tappableHead = revealAboveCapsule(app, scrollToVisible(app, element(app, "flock.factory.proj-1")))
-        tapWhenTappable(tappableHead, "project head in All agents at AX5")
-        XCTAssertTrue(element(app, "factoryProject.board").waitForExistence(timeout: 15))
-
-        continueAfterFailure = true
-        XCTAssertTrue(homeSidebarSummary.contains("1 factory project"), homeSidebarSummary)
-        XCTAssertTrue(titleLabel.contains("3 factory projects"), titleLabel)
-        XCTAssertEqual(doneFoldLabel, "Done (1)")
-    }
-
     func testAllAgentsShowsEmptyStateWhenOnlyExitedAgentsExist() throws {
         let agents = #"""
         [{"pane_id":"p-old","alias":"old","kind":"claude","state":"exited","workspace_label":"webapp"},

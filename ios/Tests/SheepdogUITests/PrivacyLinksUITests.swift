@@ -28,6 +28,12 @@ final class PrivacyLinksUITests: XCTestCase {
             app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", "127.0.0.1:7791"]
             app.launch()
             tapMenuItem(app, menu: "toolbar.more", item: "toolbar.settings")
+            if style == "light" {
+                // Health is under Diagnostics.
+                tapWhenReady(app.buttons["settings.diagnostics"], "Diagnostics")
+                XCTAssertTrue(app.buttons["settings.health"].waitForExistence(timeout: 5), "Health is under Diagnostics")
+                tapWhenReady(app.navigationBars["Diagnostics"].buttons.firstMatch, "Back to Settings")
+            }
             for _ in 0 ..< 4 where !app.buttons["settings.about"].isHittable { app.swipeUp() }
             tapWhenReady(app.buttons["settings.about"], "About")
 

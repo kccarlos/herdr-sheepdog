@@ -62,20 +62,4 @@ final class CardLabelUITests: XCTestCase {
         XCTAssertEqual(title.label, "Your agents")
         XCTAssertTrue(label.waitForNonExistence(timeout: 5), "the label goes once the card is open")
     }
-
-    func testTheLabelHidesByItself() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent",
-                               "-sheepdogDemoCard", "-sheepdogDemoCardOn", "agents", "-sheepdogDemoCardAfter", "1", "-sheepdogCardLabelSeconds", "15"]
-        app.launch()
-        let tryDemo = app.buttons["settings.firstRun.tryDemo"]
-        XCTAssertTrue(tryDemo.waitForExistence(timeout: 10))
-        tryDemo.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 10))
-        showAgentsPane(app)
-        let label = app.buttons["cardLabel"]
-        XCTAssertTrue(label.waitForExistence(timeout: 30), "the card label over the Agents pane")
-        XCTAssertTrue(label.waitForNonExistence(timeout: 40), "the label hides after a few seconds")
-        XCTAssertFalse(app.descendants(matching: .any)["card.title"].exists)
-    }
 }

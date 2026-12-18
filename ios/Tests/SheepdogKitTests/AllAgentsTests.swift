@@ -17,6 +17,11 @@ final class AllAgentsTests: XCTestCase {
         XCTAssertEqual(right, [2, 4])
     }
 
+    func testAtTheLargestTextAllAgentsIsOneColumn() {
+        XCTAssertEqual(AgentFilter.columns([1, 2, 3, 4], accessibilitySize: true), [[1, 2, 3, 4]], "one column, every card, in order")
+        XCTAssertEqual(AgentFilter.columns([1, 2, 3, 4], accessibilitySize: false), [[1, 3], [2, 4]])
+    }
+
     func testEarlierIsTheThreeBeforeTheNewestNewestFirst() {
         let entries = (1 ... 6).map { Agent.JournalEntry(event: "e\($0)", lastAssistant: $0 == 3 ? "  " : "m\($0)") }
         let agent = Agent(paneID: "a", alias: "a", state: .done, journal: entries)
