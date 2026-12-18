@@ -92,6 +92,63 @@ func TestVoiceProviderEndpoints(t *testing.T) {
 	waitUntil(t, "client detached", func() bool { return !h.session2.isAttached() })
 }
 
+// The model picker's contract: GET lists each provider's models (the
+// unavailable one too, as a fixed list), and PUT checks a model against
+// that provider's own list before anything switches or is written, then
+// keeps an explicit model under the provider's backend key. Catches a
+// Gemini model accepted for GPT-Live (decision d), a refused PUT that
+// still switches or persists, and a model kept under the wrong key.
+func TestVoiceModelPut(t *testing.T) {
+	h := newHarness(t, harnessOpts{voice: true, switcher: true})
+	var got VoiceProvidersResponse
+	h.getJSON("/api/voice/providers", &got)
+	if g := got.Providers[0]; g.DefaultModel != "gemini-live-1" || g.ModelsSource != "builtin" || len(g.Models) != 2 || g.Models[0] != (voice.ModelChoice{ID: "gemini-live-1", Default: true}) || g.Models[1].ID != "gemini-3.8-live" {
+		t.Errorf("gemini = %+v", g)
+	}
+	if o := got.Providers[2]; o.ModelsSource != "fixed" || o.Models == nil {
+		t.Errorf("unavailable = %+v", o)
+	}
+	var e map[string]string
+	for _, body := range []map[string]any{
+		{"provider": "openai", "model": "gemini-live-1"},
+		{"provider": "gemini", "model": "gpt-live-1"},
+		{"provider": "gemini", "model": "gemini-9-live"},
+	} {
+		if code, raw := h.sendJSON(http.MethodPut, "/api/voice/provider", body, &e); code != http.StatusBadRequest || !strings.Contains(e["error"], "choose one of") {
+			t.Fatalf("PUT %v = %d %s", body, code, raw)
+		}
+	}
+	h.getJSON("/api/voice/providers", &got)
+	if ss := h.store.Snapshot().Session; got.Provider != "gemini" || got.Model != "gemini-3.8-live" || ss.VoiceProvider != "" || ss.VoiceModels != nil {
+		t.Fatalf("a refused PUT changed something: %s/%s %+v", got.Provider, got.Model, ss)
+	}
+	if code, raw := h.sendJSON(http.MethodPut, "/api/voice/provider", map[string]any{"provider": "openai", "model": "gpt-live-1"}, &got); code != http.StatusOK || got.Model != "gpt-live-1" {
+		t.Fatalf("PUT openai = %d %s", code, raw)
+	}
+	if ss := h.store.Snapshot().Session; ss.VoiceProvider != "openai" || len(ss.VoiceModels) != 1 || ss.VoiceModels["openai"] != "gpt-live-1" {
+		t.Errorf("session = %+v", ss)
+	}
+}
+
+// busySwitch is a switcher in the middle of a start or switch.
+type busySwitch struct{ VoiceSwitcher }
+
+func (busySwitch) SetVoice(string, string, string) error { return voice.ErrBusy }
+
+// A PUT while the voice is connecting is a 409 the app can retry, and
+// keeps nothing. Catches the busy case answered as a 502 (a failed
+// switch) or persisted as if it had switched.
+func TestVoiceModelPutBusy(t *testing.T) {
+	h := newHarness(t, harnessOpts{voice: true, switcher: true, wrapVoice: func(s VoiceSwitcher) VoiceSwitcher { return busySwitch{s} }})
+	var e map[string]string
+	if code, raw := h.sendJSON(http.MethodPut, "/api/voice/provider", map[string]any{"provider": "openai", "model": "gpt-live-1"}, &e); code != http.StatusConflict || !strings.Contains(e["error"], "try again") {
+		t.Errorf("PUT = %d %s", code, raw)
+	}
+	if ss := h.store.Snapshot().Session; ss.VoiceProvider != "" || ss.VoiceModels != nil {
+		t.Errorf("session = %+v", ss)
+	}
+}
+
 func TestVoiceProviderEndpointsVoiceOff(t *testing.T) {
 	h := newHarness(t, harnessOpts{})
 	var got VoiceProvidersResponse

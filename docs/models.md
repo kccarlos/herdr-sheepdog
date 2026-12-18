@@ -48,7 +48,7 @@ with a picker for each:
 | Card | Models offered | Voices offered |
 |---|---|---|
 | Gemini Live | the models your key lists as Live-capable (`bidiGenerateContent` in Google's model list); the configured one if the list fails | Puck (default), Kore, Charon, Aoede |
-| Gemini Live on Vertex AI | the configured model and `gemini-3.8-live`, the one we checked on Vertex (Vertex does not list its models for an API key) | the same as Gemini Live |
+| Gemini Live on Vertex AI | the configured model, `gemini-live-1` (not yet checked on Vertex) and `gemini-3.8-live`, the one we checked on Vertex (Vertex does not list its models for an API key) | the same as Gemini Live |
 | GPT-Live | the `gpt-live…` models your key lists; `gpt-live-1` if the list fails | marin (default), cedar, alloy, ash, ballad, coral, echo, sage, shimmer, verse, quartz, ripple, vesper, willow, stone, gleam, meridian, bossa, tempo, beacon, delta, cinder |
 
 The two Gemini cards share one model and voice setting. Google has more

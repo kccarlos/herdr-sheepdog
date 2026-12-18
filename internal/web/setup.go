@@ -56,9 +56,11 @@ type SetupDeps struct {
 	// daemon can take the port); nil: not supported.
 	InstallService func() error
 	// ClearOverrides forgets the voice provider and orchestrator model
-	// picked at runtime (the state file's session overrides), so the
-	// choice saved here is the one the daemon starts with.
-	ClearOverrides func() error
+	// picked at runtime (the state file's session overrides), and the
+	// voice model picked at runtime for voiceBackend ("gemini", "vertex"
+	// or "openai": the voice card saved), so the choice saved here is the
+	// one the daemon starts with.
+	ClearOverrides func(voiceBackend string) error
 	// Demo runs the scripted demo daemon; nil: no demo offered.
 	Demo DemoControl
 	// SysAddrs and TailscaleCLI detect the networks (tests replace them).
@@ -743,7 +745,7 @@ func (s *Server) saveKeys(ctx context.Context, req SetupKeysRequest) (SetupKeysR
 		return resp, http.StatusInternalServerError
 	}
 	if sd.ClearOverrides != nil {
-		if err := sd.ClearOverrides(); err != nil {
+		if err := sd.ClearOverrides(voiceP); err != nil {
 			s.log.Log(logSource, "web.setup_error", "", map[string]any{"step": "clear_overrides", "error": err.Error()})
 		}
 	}

@@ -445,6 +445,8 @@ type harnessOpts struct {
 	// second fake provider "openai" (h.session2) and an unavailable
 	// "other", as Deps.Voice and Deps.VoiceSwitch.
 	switcher bool
+	// wrapVoice, when set, wraps the switcher as Deps.VoiceSwitch.
+	wrapVoice func(VoiceSwitcher) VoiceSwitcher
 	// voiceCtx attaches a voice context log (the Context tab) with the
 	// text router's session recording into it, as the daemon does with
 	// --voice=off.
@@ -565,8 +567,8 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 			session2 = newFakeSession()
 			session2.trackPlayback = o.trackPlayback
 			sw, err = voice.NewSwitcher([]voice.Provider{
-				{ProviderInfo: voice.ProviderInfo{ID: "gemini", Label: "Gemini Live", Model: "gemini-3.8-live", Available: true}, New: func() (voice.Session, error) { return session, nil }},
-				{ProviderInfo: voice.ProviderInfo{ID: "openai", Label: "GPT-Live", Model: "gpt-live-1", Available: true, Billing: voice.BillingPerMinute}, New: func() (voice.Session, error) { return session2, nil }},
+				{ProviderInfo: voice.ProviderInfo{ID: "gemini", Label: "Gemini Live", Model: "gemini-3.8-live", Available: true, DefaultModel: "gemini-live-1", Builtin: []string{"gemini-live-1", "gemini-3.8-live"}, ModelsSource: "builtin", MemoryKey: "gemini"}, New: func(string) (voice.Session, error) { return session, nil }},
+				{ProviderInfo: voice.ProviderInfo{ID: "openai", Label: "GPT-Live", Model: "gpt-live-1", Available: true, Billing: voice.BillingPerMinute, DefaultModel: "gpt-live-1", Builtin: []string{"gpt-live-1"}, ModelsSource: "builtin", MemoryKey: "openai"}, New: func(string) (voice.Session, error) { return session2, nil }},
 				{ProviderInfo: voice.ProviderInfo{ID: "other", Label: "Other", Model: "x", Available: false, Reason: "no OTHER_KEY"}},
 			}, "gemini", log)
 			if err != nil {
@@ -576,6 +578,9 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 				t.Fatal(err)
 			}
 			deps.Voice, deps.VoiceSwitch = sw, sw
+			if o.wrapVoice != nil {
+				deps.VoiceSwitch = o.wrapVoice(sw)
+			}
 		}
 	}
 	var watcher *fakeWatcher
