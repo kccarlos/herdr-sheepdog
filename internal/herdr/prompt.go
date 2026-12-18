@@ -79,6 +79,9 @@ const (
 	cursorMenuMaxLabel = 80
 	cursorMenuTrailer  = 3
 	cursorMenuMax      = 12
+	// ompAskTrailer is how many non-blank lines omp's Ask form may have
+	// below its box (hint line, two status lines).
+	ompAskTrailer = 4
 )
 
 // Option is one selectable choice of an approval prompt.
@@ -259,12 +262,27 @@ func parseOmpAsk(lines []string) (p Prompt, handled bool) {
 	if top < 0 || !reOmpAskTop.MatchString(lines[top]) {
 		return Prompt{}, false
 	}
-	var question, rows []string
-	cursor, submit, other := -1, false, false
-	for _, line := range lines[top+1:] {
-		if strings.HasPrefix(line, "╰") {
+	// Only a box near the end of the screen is a live form: omp's own
+	// status lines may follow it, but a prompt of another agent below an old
+	// box (omp died with a form open) is not hidden by it.
+	bottom, after := len(lines), 0
+	for i := top + 1; i < len(lines); i++ {
+		if strings.HasPrefix(lines[i], "╰") {
+			bottom = i
 			break
 		}
+	}
+	for _, line := range lines[min(bottom+1, len(lines)):] {
+		if strings.TrimSpace(line) != "" {
+			after++
+		}
+	}
+	if after > ompAskTrailer {
+		return Prompt{}, false
+	}
+	var question, rows []string
+	cursor, submit, other := -1, false, false
+	for _, line := range lines[top+1 : bottom] {
 		body := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(line, "│")), "│"))
 		if m := reOmpAskRow.FindStringSubmatch(body); m != nil && !submit {
 			if other {

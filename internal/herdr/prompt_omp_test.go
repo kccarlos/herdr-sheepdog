@@ -72,6 +72,30 @@ func TestParsePromptOmpAsk(t *testing.T) {
 	}
 }
 
+// TestParsePromptOmpAskStaleBox: an old omp form above a later prompt of
+// another agent (omp died with the form open, then Claude Code ran in the
+// pane) does not hide that prompt.
+func TestParsePromptOmpAskStaleBox(t *testing.T) {
+	// The last 12 lines of the capture: short enough that the box stays inside the parser's window.
+	cl := strings.Split(strings.TrimRight(screen(t, "claude-bash-prompt.screen.txt"), "\n"), "\n")
+	claude := strings.Join(cl[len(cl)-12:], "\n")
+	p, ok := herdr.ParsePrompt(screen(t, "omp-single-select-120.screen.txt") + "\n" + claude)
+	if !ok || len(p.Options) != 3 || p.Options[0].Label != "Yes" || strings.Join(p.Options[0].Keys, " ") != "1" {
+		t.Fatalf("want the Claude prompt, got %+v ok=%v", p, ok)
+	}
+}
+
+// TestParsePromptOmpAskUnrecognisedStaysUnparsed: an open omp form that is
+// not recognised must not fall through to the generic parsers. A
+// multi-select whose rows lack the box borders (a narrow redraw), so the cursor-menu parser
+// alone would read them (and send keys that toggle nothing useful).
+func TestParsePromptOmpAskUnrecognisedStaysUnparsed(t *testing.T) {
+	borderless := "╭─ Ask ─────\nWhich toppings?\n❯ ☐ Cheese\n  ☐ Ham\n  ☐ Olives\n  ☐ Other: type your own\n\n  Submit\n"
+	if p, ok := herdr.ParsePrompt(borderless); ok {
+		t.Errorf("parsed as a prompt: %+v", p)
+	}
+}
+
 // TestParsePromptOmpAskNotSingleSelect: the omp forms that need other
 // keys, or whose state is unclear, stay unparsed (the user answers in the
 // terminal): multi-select, free text, several questions in one form, and a
