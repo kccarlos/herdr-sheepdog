@@ -54,7 +54,7 @@ type SpendMeter struct {
 // NewSpendMeter returns an empty meter billing Live at liveModel.
 func NewSpendMeter(liveModel string) *SpendMeter {
 	if liveModel == "" {
-		liveModel = "gemini-3.8-live"
+		liveModel = "gemini-live-1"
 	}
 	return &SpendMeter{Meter: eval.NewMeter(), LiveModel: liveModel}
 }
