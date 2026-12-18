@@ -2,6 +2,7 @@ package herdr
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -47,6 +48,12 @@ var (
 	reCommand = regexp.MustCompile(`^\s*\$\s+(.+?)\s*$`)
 	reReason  = regexp.MustCompile(`^\s*Reason:\s*(.+?)\s*$`)
 	reMeta    = regexp.MustCompile(`^\s*(Environment|Model|Sandbox|Approval):`)
+	// reOmpAskTop is the top border of omp's open Ask form with one
+	// question; "╭─── ? Ask" is an answered one, "Ask · 0 of 2 answered" a
+	// form of several. reOmpAskRow is an option row: the cursor marker, a
+	// radio glyph and the label (☐/☑ rows do not match).
+	reOmpAskTop = regexp.MustCompile("^╭─ Ask ─+")
+	reOmpAskRow = regexp.MustCompile(`^(❯)?\s*[○◉]\s+(.+)$`)
 	// reRule matches the separator rules the TUIs draw between sections.
 	reRule = regexp.MustCompile(`^[\s─━═╌╍┄┅–—_\-·•\*]+$`)
 	// reCursorRow is the cursor row of an unnumbered menu: the marker,
@@ -72,6 +79,9 @@ const (
 	cursorMenuMaxLabel = 80
 	cursorMenuTrailer  = 3
 	cursorMenuMax      = 12
+	// ompAskTrailer is how many non-blank lines omp's Ask form may have
+	// below its box (hint line, two status lines).
+	ompAskTrailer = 4
 )
 
 // Option is one selectable choice of an approval prompt.
@@ -166,6 +176,9 @@ func isChatOption(label string) bool { return labelKey(label) == "chat about thi
 func ParsePrompt(screen string) (Prompt, bool) {
 	all := strings.Split(screen, "\n")
 	lines := all[max(len(all)-promptTailLines, 0):]
+	if p, handled := parseOmpAsk(lines); handled {
+		return p, p.Options != nil
+	}
 	opts, first, cursor, ok := findOptions(lines)
 	numbered := ok
 	if !ok {
@@ -213,6 +226,111 @@ func ParsePrompt(screen string) (Prompt, bool) {
 	}
 	if len(p.YesKeys) == 0 && p.Default >= 0 && !opts[p.Default].Meta {
 		p.YesKeys = opts[p.Default].Keys
+	}
+	return p, true
+}
+
+// parseOmpAsk reads omp's (oh-my-pi) Ask form when it is the last box on the
+// screen. handled is true for any open Ask form, so that a form that is
+// not recognised does not fall through to the generic parsers; p has no
+// Options then. Only one single-select question is recognised (captures
+// from omp 19.8.1):
+//
+//	╭─ Ask ──────────────╮
+//	│ Which color?       │
+//	│ ❯ ○ Red            │
+//	│   ○ Green          │
+//	│   ○ Other: type your own
+//	│                    │
+//	│   Submit           │
+//	╰────────────────────╯
+//
+// Enter on an option row selects it and submits, so the keys are the
+// arrows from the cursor row, then enter, as in a cursor menu. The Other
+// row is not an answer (enter on it, empty, closes the form with no
+// answer). A multi-select (☐/☑), free text (no ○ rows), several questions
+// ("Ask · 0 of 2 answered") or a cursor that is not on an option row (after
+// Esc) is not recognised.
+func parseOmpAsk(lines []string) (p Prompt, handled bool) {
+	top := -1
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.HasPrefix(lines[i], "╭") {
+			top = i
+			break
+		}
+	}
+	if top < 0 || !reOmpAskTop.MatchString(lines[top]) {
+		return Prompt{}, false
+	}
+	// Only a box near the end of the screen is a live form: omp's own
+	// status lines may follow it, but a prompt of another agent below an old
+	// box (omp died with a form open) is not hidden by it.
+	bottom, after := len(lines), 0
+	for i := top + 1; i < len(lines); i++ {
+		if strings.HasPrefix(lines[i], "╰") {
+			bottom = i
+			break
+		}
+	}
+	for _, line := range lines[min(bottom+1, len(lines)):] {
+		if strings.TrimSpace(line) != "" {
+			after++
+		}
+	}
+	if after > ompAskTrailer {
+		return Prompt{}, false
+	}
+	var question, rows []string
+	cursor, submit, other := -1, false, false
+	for _, line := range lines[top+1 : bottom] {
+		body := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(line, "│")), "│"))
+		if m := reOmpAskRow.FindStringSubmatch(body); m != nil && !submit {
+			if other {
+				return Prompt{}, true
+			}
+			if m[1] != "" {
+				if cursor >= 0 {
+					return Prompt{}, true
+				}
+				cursor = len(rows)
+			}
+			if strings.HasPrefix(m[2], "Other:") {
+				other = true
+				continue
+			}
+			rows = append(rows, m[2])
+			continue
+		}
+		switch {
+		case body == "":
+		case body == "Submit" && len(rows) > 0:
+			submit = true
+		case len(rows) == 0 && !strings.HasPrefix(body, "❯"):
+			question = append(question, body)
+		default:
+			return Prompt{}, true
+		}
+	}
+	if len(rows) < 2 || cursor < 0 || cursor >= len(rows) || !submit {
+		return Prompt{}, true
+	}
+	q := strings.Join(question, " ")
+	if i := strings.Index(q, "?"); i >= 0 {
+		q = q[:i+1]
+	}
+	p = Prompt{Question: q, Default: cursor}
+	for i, label := range rows {
+		p.Options = append(p.Options, recommended(Option{Number: i + 1, Label: truncate(label, promptMaxOptionLabel), Keys: navKeys(i - cursor)}))
+	}
+	// As in ParsePrompt: yes is the first "Yes…" option, else what enter does.
+	p.YesKeys = p.Options[cursor].Keys
+	for _, o := range slices.Backward(p.Options) {
+		switch label := strings.ToLower(o.Label); {
+		case strings.HasPrefix(label, "yes"):
+			p.YesKeys = o.Keys
+		case strings.HasPrefix(label, "no"):
+			p.NoKeys = o.Keys
+		}
 	}
 	return p, true
 }

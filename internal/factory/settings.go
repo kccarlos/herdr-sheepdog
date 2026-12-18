@@ -28,9 +28,9 @@ func (e *Engine) loadProjectState(project string) (flow.State, error) {
 }
 
 func (e *Engine) decorateModelRows(rows []flow.SettingRow) []flow.SettingRow {
-	e.mu.Lock()
+	e.probeMu.Lock() // not e.mu: a pass holds that for a long time
 	probes := maps.Clone(e.cliProbes)
-	e.mu.Unlock()
+	e.probeMu.Unlock()
 	for i := range rows {
 		role, ok := strings.CutPrefix(rows[i].Name, "models.")
 		for _, cli := range []string{"claude", world.CodexCLI, world.AgyCLI} {
@@ -118,6 +118,7 @@ func (e *Engine) proposeSetting(project, name, value, by string, input map[strin
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.probeMu.Lock()
 	if len(probedCLIs) > 0 && e.cliProbes == nil {
 		e.cliProbes = map[string]cachedCLIProbe{}
 	}
@@ -125,6 +126,7 @@ func (e *Engine) proposeSetting(project, name, value, by string, input map[strin
 		f, known := probed.CLIs[cli]
 		e.cliProbes[cli] = cachedCLIProbe{at: e.now(), facts: f, known: known}
 	}
+	e.probeMu.Unlock()
 	s, err := e.loadProjectState(project)
 	if errors.Is(err, ErrProjectNotFound) {
 		return flow.Ask{}, e.refuse("", "not_found", fmt.Sprintf("No project %q exists.", project))
