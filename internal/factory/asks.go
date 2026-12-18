@@ -86,9 +86,10 @@ func SortAskViews(out []flow.Ask) []flow.Ask {
 }
 
 // Asks returns asks across projects (open only when open is true) in creation order.
+// It takes no e.mu: a pass holds that for a whole project pass, and every state
+// write is a temp file and a rename, so a read sees the old or the new file and
+// a writer has saved before it returns.
 func (e *Engine) Asks(open bool) []flow.Ask {
-	e.mu.Lock()
-	defer e.mu.Unlock()
 	var out []flow.Ask
 	e.eachStateLocked(func(id string, s flow.State) bool {
 		out = AppendAskViews(out, s.Asks, id, s.Project.Folder, open)

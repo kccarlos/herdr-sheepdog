@@ -87,7 +87,8 @@ type Engine struct {
 	writeState        func(string, flow.State) error                    // store write hook; nil uses SaveState
 	writeLog          func(string, LogLine) error                       // log append hook; nil uses AppendLog
 	volumeTimeout     time.Duration                                     // protected-folder probe timeout; 0 uses defaultVolumeTimeout
-	cliProbes         map[string]cachedCLIProbe                         // shared across launches and projects under mu
+	probeMu           sync.Mutex                                        // guards cliProbes so reads need not wait for a pass
+	cliProbes         map[string]cachedCLIProbe                         // shared across launches and projects; guarded by probeMu
 	pools             map[string]cachedPool                             // shared per-provider quota readings under mu
 	passPools         map[string]poolReading                            // current pass's immutable pool readings under mu
 	passPoolCheck     func(flow.Candidate) flow.ResolveReason           // current pass's immutable pool check under mu
@@ -1189,7 +1190,7 @@ type cachedCLIProbe struct {
 	known bool
 }
 
-// probeLaunchFacts is called under e.mu by launch executors.
+// probeLaunchFacts is called under e.mu by launch executors; cliProbes has its own lock.
 func (e *Engine) probeLaunchFacts(ctx context.Context, role string, task flow.Task, settings flow.Settings) flow.ResolveFacts {
 	now, ttl := e.now(), cliProbeTTL
 	if p := time.Duration(settings.PoolMinutes) * time.Minute; p > 0 && p < ttl {
@@ -1201,7 +1202,10 @@ func (e *Engine) probeLaunchFacts(ctx context.Context, role string, task flow.Ta
 			continue
 		}
 		clis = append(clis, c.CLI)
-		if probe, ok := e.cliProbes[c.CLI]; !ok || now.Before(probe.at) || now.Sub(probe.at) >= ttl {
+		e.probeMu.Lock()
+		probe, ok := e.cliProbes[c.CLI]
+		e.probeMu.Unlock()
+		if !ok || now.Before(probe.at) || now.Sub(probe.at) >= ttl {
 			stale = append(stale, c.CLI)
 		}
 	}
@@ -1213,6 +1217,7 @@ func (e *Engine) probeLaunchFacts(ctx context.Context, role string, task flow.Ta
 		case e.HC != nil && e.HC.Socket != "":
 			probed = probeResolveFacts(ctx, stale, hcExecRunner(e.HC.Socket))
 		}
+		e.probeMu.Lock()
 		if e.cliProbes == nil {
 			e.cliProbes = make(map[string]cachedCLIProbe)
 		}
@@ -1221,13 +1226,16 @@ func (e *Engine) probeLaunchFacts(ctx context.Context, role string, task flow.Ta
 			facts, known := probed.CLIs[cli]
 			e.cliProbes[cli] = cachedCLIProbe{at: probedAt, facts: facts, known: known}
 		}
+		e.probeMu.Unlock()
 	}
 	facts := flow.ResolveFacts{CLIs: make(map[string]flow.CLIFacts, len(clis)), Pool: e.passPoolCheck}
+	e.probeMu.Lock()
 	for _, cli := range clis {
 		if probe := e.cliProbes[cli]; probe.known {
 			facts.CLIs[cli] = probe.facts
 		}
 	}
+	e.probeMu.Unlock()
 	return facts
 }
 
