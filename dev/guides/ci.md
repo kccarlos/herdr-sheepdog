@@ -208,6 +208,12 @@ another file counts as changed (a renamed file does not).
   outside the tier (a draft's smoke) do not run again. The cost is the changed
   tests' time 4 times: a 40 s UI test adds under 3 minutes to its job.
 
+- **A new UI test** (a new func in `SheepdogUITests`, not in the opt-in screenshot
+  and recording classes) fails `ios-summary` without `// ui-only: <reason>`
+  on the line above or in its doc comment: why a unit test cannot catch it
+  (`python3 scripts/testgate.py uitests origin/main`). Only new funcs are
+  checked, no old test; the reviewer judges the reason.
+
 Each marker a PR adds is listed in the job summary and as a notice on its
 line, so no exemption is silent. Pushes to `main` skip the gates and keep the
 reports: the PR ran them, and a flake on `main` should not hold back its green

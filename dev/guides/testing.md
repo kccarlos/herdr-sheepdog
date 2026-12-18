@@ -1,8 +1,7 @@
 # Testing
 
-How to run every test suite. Rules on what makes a good test are in
-[AGENTS.md](../../AGENTS.md) and [CONTRIBUTING.md](../../CONTRIBUTING.md); which CI job
-runs what is in [ci.md](ci.md); prompt and harness changes also need the eval
+How to run every test suite. The rules on what makes a good test are
+[at the end of this page](#test-rules); which CI job runs what is in [ci.md](ci.md); prompt and harness changes also need the eval
 evidence in [eval/README.md](../eval/README.md).
 
 ## The daemon, the browser pages and the panel
@@ -116,3 +115,53 @@ xcodebuild -scheme SheepdogUITests -destination 'platform=iOS Simulator,name=iPh
   Ctrl-C and sends a prompt, and writes the agent-window screenshots. Same
   flags as the review screenshots; it needs a daemon with the
   `/api/agents/{pane_id}/screen` and `/input` routes and skips otherwise.
+
+## Test rules
+
+Every rule comes from a failure we had. A rule a script can check is a CI gate;
+the others are for the writer and the reviewer. A marker is `// <kind>: <reason>`
+on the line or the comment above it, and CI lists every marker a PR adds.
+
+A test must not depend on timing, order, speed, the network, the clock or this
+machine: wait for a state that lasts instead of sleeping, and use a fake clock
+and its own temporary folder. UI tests tap through the helpers in
+`ios/Tests/SheepdogUITests/PaneSwitch.swift` (`tapWhenTappable`,
+`tapMenuItem(until:)`, `typeWhenFocused`). Run a new or changed
+timing-sensitive or UI test several times before you call it done.
+
+### Checked by CI
+
+Mechanics are in [ci.md](ci.md#test-gates).
+
+- **No sleep added to a test** without `// sleep-ok:`. A 250 ms `Task.sleep` in UIAndLifecycleAuditTests passed only on a retry 30+ times until #958 awaited the task.
+- **A changed test must not pass only on a retry** (`IOS_RETRY_GATE`). In 39 runs 25 tests passed only on a retry.
+- **A changed Go test runs 10 times with `-race`.** A 200 ms send budget ran out under `-race` on a slow runner (#983).
+- **A changed test stays under its time budget** or says `// slow:`. The first big PR marked six tests instead of speeding them up.
+- **Every UI test class is in exactly one shard.** RemoteCardActionsUITests ran in no job (#962).
+- **A new UI test says `// ui-only: <reason>`:** the system, gesture, navigation or layout at a real size that a unit test cannot catch. The reviewer judges the reason. Pass 2 found 31 UI tests that could be unit tests.
+
+### Rules that need judgment
+
+1. **Name the mutation that fails the test, and run it.** Break the behaviour where it really lives; if you cannot name a mutation, do not add the test. #989's first cover claim broke `Flock.sections`, but the screen sorts at FlockView.swift:202.
+2. **Assert what the user sees.** Break the behaviour and the test fails; restructure the internals with the same result and it still passes. The iPad RenderChurn tests counted redraws and failed while the menu worked; #981 checks the open menu.
+3. **Lowest level that can catch it.** Logic goes in SheepdogKit or Go; UI tests cover gestures, navigation, scenes and layout at real sizes. The two flakes that found real bugs were a unit test (#953) and a Go test (#970).
+4. **A flaky test is a bug report:** find whether the test or the app is wrong. A test that passes only on a retry is a bug; never answer it with a longer wait, a retry or a skip. #970's watcher returned the cancelled dial error when stopped during its first snapshot.
+5. **Prove a flake fix.** Put a delay at the gap: the old test fails every time with CI's message, the new one passes with the delay still in. CardLabel failed 2 of 2 with a 17 s hold, then passed 10 of 10 after #963.
+6. **Wait for what you assert.** Wait on the event you then read, not on a neighbour. Three of six Go flakes waited for the send and then read the log line once.
+7. **A deadline only bounds a failure.** The pass path waits for an event (await the task, an expectation, a gate the test opens); never assert that something took, or stayed under, a wall-clock time. VoiceEngine's 3 s deadline had 24 retry passes (#958).
+8. **After a tap, wait for its effect** (`tapMenuItem(until:)`, a switch's value), never a fixed time or another tap. SettingsMenu and VoiceRobustness lost switch flips even through a wait-then-tap helper; the cause is open.
+9. **Start from a state, not the clock.** CardLabel starts its overlay by a launch argument at a screen state, not after a fixed time (#963).
+10. **Launches are the cost.** The first query after launch took up to 108 s on slow runners. A helper must not open with a query for something absent (up to 30 s each, PaneSwitch.swift). Share a launch rather than add one; mark a merged test over 60 s `// slow: shares a launch`. Do not relaunch to recover; a relaunch is fine when it is what you test.
+11. **Shared state (fixture daemon, simulator, device): do not depend on what another test left.** DemoUITests' `resetAuthorizationStatus(for: .microphone)` undid the job's privacy grant, so VoiceRobustness failed its first try in every shard-4 run.
+12. **A test that cannot fail is a finding.** `_ = waitUntil { … }` drops the result (IPadFactory); `png.count > 8000`; a semaphore already used up (#988).
+13. **Deleting a test:** name the kept test that catches it, show a mutation failing there, and say what is lost. Five pass-2 deletions were restored when the mutation passed.
+14. **A layout test names the size it holds for.** FactorySettingsWords failed every time on an 844 pt iPhone (#963).
+15. **Code no job runs is untested,** and a gate fails safe when its input is missing. SHEEPDOG_PROPERTY_FULL is set nowhere; a class outside the shards (#962); #986 "left no test times".
+
+### Keeping the rules alive
+
+- Every CI run lists its retry passes and added markers in the summary. A weekly retry report is planned, not built.
+- Before working on a flaky-test list, check each entry against the commits since: 4 of 21 were already fixed.
+- A PR that fixes a flaky test replaces a rule's example when its own is better (never add a second), or proposes a check.
+- New lessons go into a rule here; counts and status go to the report, not here.
+- Switch `IOS_RETRY_GATE` to `all` when the known flaky tests are fixed.

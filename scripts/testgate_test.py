@@ -79,6 +79,58 @@ class WaitTests(unittest.TestCase):
         self.assertEqual([(n, m) for _, n, m in marks], [(9, "// sleep-ok: measures a real delay")])
 
 
+UI_OLD = """final class BetaUITests: XCTestCase {
+    func testOld() {
+        let a = 1
+    }
+}
+""".splitlines()
+
+UI_NEW = """final class BetaUITests: XCTestCase {
+    func testOld() {
+        let a = 2
+    }
+
+    func testNoReason() {
+    }
+
+    // ui-only: a swipe at a real size
+    func testMarked() {
+    }
+
+    /// Opens the menu.
+    // ui-only:
+    func testEmptyReason() {
+    }
+}
+
+final class ShotScreenshotsUITests: XCTestCase {
+    func testShot() {
+    }
+}
+""".splitlines()
+
+
+class NewUiTests(unittest.TestCase):
+    # Catches a new UI test without a reason let through, a marked one or a
+    # marker with no reason accepted, a changed (not new) test or an opt-in
+    # screenshot class checked, and a marker not listed.
+    def test_new_ui_tests(self):
+        path = "ios/Tests/SheepdogUITests/BetaUITests.swift"
+        changes = tg.parse_diff(diff(path, "3", "6,22"))
+        out = tg.new_ui_tests(changes, lambda p: UI_NEW, lambda p: UI_OLD)
+        self.assertEqual([(n, m) for _, _, n, m in out], [
+            ("SheepdogUITests/BetaUITests/testNoReason", None),
+            ("SheepdogUITests/BetaUITests/testMarked", "// ui-only: a swipe at a real size"),
+            ("SheepdogUITests/BetaUITests/testEmptyReason", None)])
+
+    def test_new_file_and_other_dirs(self):
+        path = "ios/Tests/SheepdogUITests/BetaUITests.swift"
+        changes = tg.parse_diff(diff(path, "1,20") + "\n" + diff("ios/Tests/SheepdogKitTests/AlphaTests.swift", "1,20"))
+        out = tg.new_ui_tests(changes, lambda p: UI_NEW if "UITests" in p else SWIFT, lambda p: [])
+        self.assertEqual([n.split("/")[-1] for _, _, n, _ in out], ["testOld", "testNoReason", "testMarked", "testEmptyReason"])
+
+
 class BudgetTests(unittest.TestCase):
     # Catches the slowest run (one slow runner) failing a test instead of the
     # median, a test run only once (not repeated) gated, and a marker ignored.

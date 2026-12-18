@@ -4,6 +4,7 @@
   testgate.py touched <base>          the test funcs this branch adds or changes
                                       (Go dir.TestName, Swift Bundle/Class/method)
   testgate.py waits <base>            fails on a sleep added to test code
+  testgate.py uitests <base>          fails on a new UI test func without "// ui-only: <reason>"
   testgate.py go <base> [count]       runs the changed Go tests count times (10)
                                       with -race; fails on a failure or a median
                                       over 1 s
@@ -16,8 +17,9 @@
 
 <base> is diffed as <base>...HEAD (committed changes only). An added line with a
 sleep passes when it or the comment line above has "// sleep-ok: <reason>"; a test
-over budget passes with "// slow: <reason>" above its func. Each marker added is
-listed. Tests: python3 -I -m unittest discover -s scripts -p 'testgate_test.py'
+over budget passes with "// slow: <reason>" above its func. A new test func in
+SheepdogUITests (not in an opt-in screenshot or recording class) passes with
+"// ui-only: <reason>" above it. Each marker added is listed. Tests: python3 -I -m unittest discover -s scripts -p 'testgate_test.py'
 """
 import json, os, re, statistics, subprocess, sys
 
@@ -27,6 +29,9 @@ HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 GO_FUNC = re.compile(r"^func\s+(Test\w*)\s*\(")
 SWIFT_FUNC = re.compile(r"^(\s*)(?:[@\w]+\s+)*func\s+(test\w*)\s*\(")
 ADDED_MARK = re.compile(r"//\s*(slow|sleep-ok):\s*\S.*")
+UI_ONLY = re.compile(r"//\s*ui-only:\s*\S.*")
+UI_DIR = "ios/Tests/SheepdogUITests/"
+OPT_IN = re.compile(r"Screenshots|Recording")  # opt-in classes: not tests of behaviour
 
 
 def is_test_file(p):
@@ -110,6 +115,23 @@ def wait_hits(changes, read):
     return hits, marks
 
 
+def new_ui_tests(changes, read, read_base):
+    """(name, line, marker or None) of every UI test func the head adds (its name is not in
+    the base file), outside the opt-in screenshot and recording classes."""
+    out = []
+    for path, (added, _) in sorted(changes.items()):
+        if not path.startswith(UI_DIR):
+            continue
+        lines = read(path)
+        old = {f[0] for f in funcs(path, read_base(path))}
+        for name, first, end, line in funcs(path, lines):
+            if name in old or OPT_IN.search(name.split("/")[1]) or not any(first <= n <= end for n in added):
+                continue
+            mark = next((m.group(0) for s in lines[max(first - 2, 0):line] if (m := UI_ONLY.search(s))), None)
+            out.append((path, line, name, mark))
+    return out
+
+
 def over_budget(tests, slow):
     """The changed tests run more than once whose median run is over budget, unmarked."""
     return sorted(n for n, r in tests.items() if len(r["runs"]) > 1 and n not in slow
@@ -137,6 +159,24 @@ def list_marks(marks):
     for p, n, m in marks:
         print("::notice file=%s,line=%d,title=Marker added::%s" % (p, n, m))
     return ["**Markers added** (%d)" % len(marks), ""] + ["- `%s:%d` %s" % m for m in marks]
+
+
+def read_at(base):
+    def read(path):
+        r = subprocess.run(["git", "show", base + ":" + path], capture_output=True, text=True)
+        return r.stdout.splitlines() if r.returncode == 0 else []  # a new file: all its tests are new
+    return read
+
+
+def cmd_uitests(base):
+    new = new_ui_tests(git_changes(base), read_head, read_at(base))
+    missing = [t for t in new if not t[3]]
+    for p, n, name, _ in missing:
+        print("::error file=%s,line=%d,title=New UI test without a reason::%s: say why a unit test "
+              "cannot catch it: // ui-only: <system, gesture, navigation or layout at a real size>" % (p, n, name))
+    summary(["### New UI tests without a reason: %d" % len(missing), ""] + ["- `%s:%d` %s" % t[:3] for t in missing] + [""]
+            + list_marks([(p, n, m) for p, n, _, m in new if m]))
+    return 1 if missing else 0
 
 
 def cmd_waits(base):
@@ -315,6 +355,8 @@ def main(argv):
         print("\n".join(touched(git_changes(args[0]), read_head)))
     elif cmd == "waits" and args:
         sys.exit(cmd_waits(args[0]))
+    elif cmd == "uitests" and args:
+        sys.exit(cmd_uitests(args[0]))
     elif cmd == "pick":
         sys.exit(cmd_pick(args))
     elif cmd == "ios" and len(args) == 2:
