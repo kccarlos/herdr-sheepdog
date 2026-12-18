@@ -39,6 +39,13 @@ run() {
 # they stay in the simulator's log.
 plutil -replace SheepdogUITests.UITargetAppEnvironmentVariables.OS_ACTIVITY_DT_MODE -string NO "$XCTESTRUN" ||
   { echo "::error::cannot set OS_ACTIVITY_DT_MODE in $XCTESTRUN"; exit 1; }
+# The app writes a line there when its main thread stops answering for over
+# 2 s (Sources/Sheepdog/StallProbe.swift); the results folder is uploaded
+# when the job fails.
+stalls="$RESULTS/$name.stalls"
+rm -f "$stalls"
+plutil -replace SheepdogUITests.UITargetAppEnvironmentVariables.SHEEPDOG_STALL_LOG -string "$stalls" "$XCTESTRUN" ||
+  { echo "::error::cannot set SHEEPDOG_STALL_LOG in $XCTESTRUN"; exit 1; }
 status=0
 run "$@" || status=$?
 if [ "$status" -ne 0 ] && grep -q "never finished bootstrapping" "$log" && ! grep -q "^Test Case " "$log"; then
@@ -46,5 +53,9 @@ if [ "$status" -ne 0 ] && grep -q "never finished bootstrapping" "$log" && ! gre
   mv "$log" "$RESULTS/$name.first.log"
   status=0
   run "$@" || status=$?
+fi
+if [ -s "$stalls" ]; then
+  echo "::notice title=App stalled::the app's main thread stopped answering ($name), see $name.stalls"
+  tail -n 40 "$stalls"
 fi
 sh "$(dirname "$0")/ci-test-summary.sh" "$log" "$status"
