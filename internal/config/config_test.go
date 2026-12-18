@@ -158,8 +158,8 @@ func TestLoadUsesRealEnv(t *testing.T) {
 	}
 }
 
-// The Live voice defaults to gemini-live-1 on AI Studio; Vertex AI, where
-// live-1 was not checked, keeps gemini-3.8-live unless a model is set.
+// The Live voice defaults to gemini-live-1 on AI Studio and on Vertex AI
+// (unverified there); a set model wins.
 func TestGeminiDefaultModel(t *testing.T) {
 	dir := t.TempDir()
 	write := func(body string) string {
@@ -171,7 +171,7 @@ func TestGeminiDefaultModel(t *testing.T) {
 	}
 	for _, tc := range []struct{ body, want string }{
 		{"", "gemini-live-1"},
-		{"[gemini]\nbackend = \"vertex\"\n", "gemini-3.8-live"},
+		{"[gemini]\nbackend = \"vertex\"\n", "gemini-live-1"},
 		{"[gemini]\nbackend = \"vertex\"\nmodel = \"gemini-x\"\n", "gemini-x"},
 	} {
 		cfg, err := load(write(tc.body), noEnv)

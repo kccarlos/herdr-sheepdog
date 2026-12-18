@@ -15,7 +15,9 @@ type VoiceSwitcher interface {
 	Provider() string
 	Model() string
 	Providers() []voice.ProviderInfo
-	SetProvider(id, via string) error
+	MemoryKey(id string) string
+	CheckVoice(id, model string) error
+	SetVoice(id, model, via string) error
 }
 
 // VoiceProvidersResponse is the body of GET /api/voice/providers and PUT
@@ -27,9 +29,11 @@ type VoiceProvidersResponse struct {
 	Providers []voice.ProviderInfo `json:"providers"`
 }
 
-// SetVoiceProviderRequest is the body of PUT /api/voice/provider.
+// SetVoiceProviderRequest is the body of PUT /api/voice/provider. Model
+// is optional: empty means the provider's remembered model.
 type SetVoiceProviderRequest struct {
 	Provider string `json:"provider"`
+	Model    string `json:"model,omitempty"`
 }
 
 // voiceProvider is the current provider id, "off" without a voice.
@@ -61,11 +65,15 @@ func (s *Server) handleVoiceProviders(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.voiceProvidersResponse())
 }
 
-// handleSetVoiceProvider switches the voice provider: the current voice
-// session closes and the new provider's opens (GPT-Live: on the next
-// speech or push). The choice is kept in the state file
-// (session.voice_provider) and wins over voice.provider on restart. An
-// unknown or unavailable provider is a 400 with the reason.
+// handleSetVoiceProvider switches the voice provider and, with a model,
+// the model: the current voice session closes and the new one opens
+// (GPT-Live: on the next speech or push). The choice is kept in the state
+// file (session.voice_provider, and session.voice_models under the
+// provider's backend key when a model was given) and wins over the
+// configuration on restart. An unknown or unavailable provider, or a
+// model not in the provider's list, is a 400 with the reason; a start or
+// switch in progress a 409; a new session that fails to start a 502 (the
+// old one keeps running and nothing is kept).
 func (s *Server) handleSetVoiceProvider(w http.ResponseWriter, r *http.Request) {
 	if s.deps.VoiceSwitch == nil {
 		writeError(w, http.StatusServiceUnavailable, "the voice is off (--voice=off)")
@@ -77,16 +85,33 @@ func (s *Server) handleSetVoiceProvider(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id := strings.ToLower(strings.TrimSpace(req.Provider))
-	if err := s.deps.VoiceSwitch.SetProvider(id, "api"); err != nil {
+	model := strings.TrimSpace(req.Model)
+	err := s.deps.VoiceSwitch.CheckVoice(id, model)
+	if err == nil {
+		err = s.deps.VoiceSwitch.SetVoice(id, model, "api")
+	}
+	if err != nil {
 		status := http.StatusBadGateway
-		if errors.Is(err, voice.ErrUnknownProvider) || errors.Is(err, voice.ErrUnavailableProvider) {
+		switch {
+		case errors.Is(err, voice.ErrUnknownProvider), errors.Is(err, voice.ErrUnavailableProvider), errors.Is(err, voice.ErrUnknownModel):
 			status = http.StatusBadRequest
+		case errors.Is(err, voice.ErrBusy):
+			status = http.StatusConflict
 		}
 		writeError(w, status, "provider "+strconv.Quote(id)+": "+err.Error())
 		return
 	}
 	provider := s.deps.VoiceSwitch.Provider()
-	if err := s.deps.Store.UpdateSession(func(ss *state.Session) { ss.VoiceProvider = provider }); err != nil {
+	key := s.deps.VoiceSwitch.MemoryKey(provider)
+	if err := s.deps.Store.UpdateSession(func(ss *state.Session) {
+		ss.VoiceProvider = provider
+		if model != "" && key != "" {
+			if ss.VoiceModels == nil {
+				ss.VoiceModels = map[string]string{}
+			}
+			ss.VoiceModels[key] = model
+		}
+	}); err != nil {
 		writeError(w, http.StatusInternalServerError, "persist: "+err.Error())
 		return
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -21,19 +22,64 @@ const (
 // ProviderInfo describes one voice provider for the API and the /debug
 // picker. Unavailable providers are listed with the reason.
 type ProviderInfo struct {
-	ID        string `json:"id"`
-	Label     string `json:"label"`
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	// Model is the model this provider runs: its remembered choice, else
+	// the configured one (in a Provider given to NewSwitcher: the
+	// configured one, or the default).
 	Model     string `json:"model"`
 	Available bool   `json:"available"`
 	Reason    string `json:"reason,omitempty"`
 	Billing   string `json:"billing,omitempty"`
+	// DefaultModel is the model the provider runs when nothing is
+	// configured or remembered.
+	DefaultModel string `json:"default_model,omitempty"`
+	// Models are the models PUT /api/voice/provider accepts for this
+	// provider (ModelChoices). Always present on a daemon that accepts a
+	// model in that PUT: clients show the picker only when it is.
+	Models []ModelChoice `json:"models"`
+	// ModelsSource says where Models came from: "builtin" (the built-in
+	// list; a live list may replace it) or "fixed" (the list cannot be
+	// fetched: Vertex AI, or an unavailable provider).
+	ModelsSource string `json:"models_source,omitempty"`
+	// MemoryKey is where the provider's chosen model is kept in the state
+	// file's session.voice_models: "gemini" (AI Studio), "vertex" or
+	// "openai", so a choice made on one backend never applies to another.
+	// Empty: not kept.
+	MemoryKey string `json:"-"`
+	// Builtin are the provider's built-in models (ModelChoices adds the
+	// default, the configured and the remembered one).
+	Builtin []string `json:"-"`
 }
 
-// Provider is a ProviderInfo plus the constructor of its Session (nil
-// when unavailable).
+// ModelChoice is one model of a provider's list.
+type ModelChoice struct {
+	ID      string `json:"id"`
+	Default bool   `json:"default,omitempty"`
+}
+
+// ModelChoices is a provider's model list: the default first, then the
+// current model when it differs, then the others in order, without
+// repeats or empty ids. The current and configured models are always in
+// it, so the picker always shows what runs.
+func ModelChoices(def, current string, others ...string) []ModelChoice {
+	out := []ModelChoice{}
+	seen := map[string]bool{}
+	for i, id := range append([]string{def, current}, others...) {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, ModelChoice{ID: id, Default: i == 0})
+	}
+	return out
+}
+
+// Provider is a ProviderInfo plus the constructor of its Session for a
+// model (nil when unavailable).
 type Provider struct {
 	ProviderInfo
-	New func() (Session, error)
+	New func(model string) (Session, error)
 }
 
 // ErrUnknownProvider and ErrUnavailableProvider are SetProvider's
@@ -41,6 +87,11 @@ type Provider struct {
 var (
 	ErrUnknownProvider     = errors.New("voice: unknown provider")
 	ErrUnavailableProvider = errors.New("voice: provider unavailable")
+	// ErrUnknownModel: CheckVoice was given a model not in the
+	// provider's list.
+	ErrUnknownModel = errors.New("voice: unknown model")
+	// ErrBusy: a start or a switch is in progress.
+	ErrBusy = errors.New("voice: the voice is connecting; try again in a moment")
 )
 
 // Switcher is the daemon's one voice.Session: it runs the current
@@ -59,13 +110,18 @@ type Switcher struct {
 	audioChunks chan AudioChunk
 	events      chan Event
 
-	mu           sync.RWMutex
-	ctx          context.Context
-	started      bool
-	closed       bool
-	switching    bool
-	starting     bool
-	current      string
+	mu        sync.RWMutex
+	ctx       context.Context
+	started   bool
+	closed    bool
+	switching bool
+	starting  bool
+	current   string
+	// models is each provider's model (by id): what New is called with.
+	models map[string]string
+	// changed gets a token when SetVoice changes the provider or model
+	// before Start (Changed).
+	changed      chan struct{}
 	inner        Session
 	innerRetired chan struct{}
 	innerEpoch   atomic.Uint64
@@ -97,6 +153,11 @@ func NewSwitcher(providers []Provider, initial string, log logging.Logger) (*Swi
 		audio:       make(chan []byte),
 		audioChunks: make(chan AudioChunk),
 		events:      make(chan Event, 1024),
+		models:      map[string]string{},
+		changed:     make(chan struct{}, 1),
+	}
+	for _, p := range providers {
+		sw.models[p.ID] = p.Model
 	}
 	if _, err := sw.lookup(initial); err != nil && !errors.Is(err, ErrUnavailableProvider) {
 		return nil, err
@@ -125,14 +186,85 @@ func (sw *Switcher) lookup(id string) (Provider, error) {
 // Call before Start.
 func (sw *Switcher) SetContextLog(l *ctxcap.VoiceLog) { sw.ctxlog = l }
 
-// Providers lists every provider, available or not.
+// Providers lists every provider, available or not, each with the model
+// it runs now and its model list.
 func (sw *Switcher) Providers() []ProviderInfo {
+	sw.mu.RLock()
+	defer sw.mu.RUnlock()
 	out := make([]ProviderInfo, len(sw.providers))
 	for i, p := range sw.providers {
-		out[i] = p.ProviderInfo
+		info := p.ProviderInfo
+		info.Model = sw.models[p.ID]
+		info.Models = ModelChoices(p.DefaultModel, info.Model, append([]string{p.Model}, p.Builtin...)...)
+		if info.ModelsSource == "" || !info.Available {
+			info.ModelsSource = "fixed"
+		}
+		out[i] = info
 	}
 	return out
 }
+
+// MemoryKey is provider id's ProviderInfo.MemoryKey ("" when unknown).
+func (sw *Switcher) MemoryKey(id string) string {
+	for _, p := range sw.providers {
+		if p.ID == id {
+			return p.MemoryKey
+		}
+	}
+	return ""
+}
+
+// CheckVoice reports whether SetVoice(id, model) would be accepted: the
+// provider exists and is available (ErrUnknownProvider,
+// ErrUnavailableProvider), and model, when not empty, is in its list
+// (ErrUnknownModel, naming the choices). It changes nothing.
+func (sw *Switcher) CheckVoice(id, model string) error {
+	if _, err := sw.lookup(id); err != nil {
+		return err
+	}
+	if model == "" {
+		return nil
+	}
+	var ids []string
+	for _, p := range sw.Providers() {
+		if p.ID != id {
+			continue
+		}
+		for _, m := range p.Models {
+			if m.ID == model {
+				return nil
+			}
+			ids = append(ids, m.ID)
+		}
+	}
+	return fmt.Errorf("%w: %q is not a %s voice model; choose one of: %s", ErrUnknownModel, model, id, strings.Join(ids, ", "))
+}
+
+// RememberModel sets provider id's model without switching to it: the
+// model its next session starts with (the state file's
+// session.voice_models at startup). The model is not checked against
+// the list: a remembered model stays what the user chose. Refused for
+// the running provider after Start (use SetVoice).
+func (sw *Switcher) RememberModel(id, model string) error {
+	sw.mu.Lock()
+	defer sw.mu.Unlock()
+	if _, err := sw.lookup(id); errors.Is(err, ErrUnknownProvider) {
+		return err
+	}
+	if model == "" {
+		return nil
+	}
+	if (sw.started || sw.starting || sw.switching) && id == sw.current {
+		return fmt.Errorf("voice: %s is running; switch with SetVoice", id)
+	}
+	sw.models[id] = model
+	return nil
+}
+
+// Changed gets a token when SetVoice changes the provider or the model
+// before Start succeeded, so a daemon waiting to retry a failed start
+// can retry at once with the new choice.
+func (sw *Switcher) Changed() <-chan struct{} { return sw.changed }
 
 // Provider is the current provider's id.
 func (sw *Switcher) Provider() string {
@@ -143,13 +275,9 @@ func (sw *Switcher) Provider() string {
 
 // Model is the current provider's model.
 func (sw *Switcher) Model() string {
-	cur := sw.Provider()
-	for _, p := range sw.providers {
-		if p.ID == cur {
-			return p.Model
-		}
-	}
-	return ""
+	sw.mu.RLock()
+	defer sw.mu.RUnlock()
+	return sw.models[sw.current]
 }
 
 // Start implements Session: it starts the current provider's session.
@@ -174,12 +302,13 @@ func (sw *Switcher) Start(ctx context.Context) error {
 		return err
 	}
 	sw.starting = true
+	model := sw.models[sw.current]
 	sw.mu.Unlock()
 
 	// Built and started outside the lock: a Gemini Start dials, and a
 	// dial that hangs (no network) must not block Provider, Status and
 	// the pages that read them while the daemon retries.
-	inner, err := p.New()
+	inner, err := p.New(model)
 	if err == nil {
 		err = inner.Start(ctx)
 	}
@@ -206,13 +335,22 @@ func (sw *Switcher) Start(ctx context.Context) error {
 	return nil
 }
 
-// SetProvider switches to provider id. Before Start it only changes the
-// provider Start begins with (the state file's session.voice_provider).
-// After Start the new session is started before the old one is closed
-// (in the background, so a graceful close does not hold the caller), the
-// client state is replayed onto it, and the old session's final
-// "closed" status is not forwarded. Logs voice.provider_changed.
-func (sw *Switcher) SetProvider(id, via string) error {
+// SetProvider switches to provider id on its remembered model
+// (SetVoice with no model).
+func (sw *Switcher) SetProvider(id, via string) error { return sw.SetVoice(id, "", via) }
+
+// SetVoice switches to provider id running model ("": the provider's
+// remembered model). Nothing happens when both are already current.
+// Before Start it only changes what Start begins with (the state file's
+// session.voice_provider and voice_models) and signals Changed. After
+// Start the new session is started before the old one is closed (in the
+// background, so a graceful close does not hold the caller), the client
+// state is replayed onto it, and the old session's final "closed" status
+// is not forwarded; a model change on the same provider takes this same
+// path. If the new session fails to start, the old one keeps running and
+// nothing changes. The model is not checked against the provider's list
+// (CheckVoice does). Logs voice.provider_changed.
+func (sw *Switcher) SetVoice(id, model, via string) error {
 	sw.mu.Lock()
 	if sw.closed {
 		sw.mu.Unlock()
@@ -227,17 +365,26 @@ func (sw *Switcher) SetProvider(id, via string) error {
 	}
 	if sw.switching || sw.starting {
 		sw.mu.Unlock()
-		return errors.New("voice: a provider switch is already in progress")
+		return ErrBusy
 	}
-	from := sw.current
-	if id == from {
+	if model == "" {
+		model = sw.models[id]
+	}
+	from, fromModel := sw.current, sw.models[sw.current]
+	if id == from && model == fromModel {
 		sw.mu.Unlock()
 		return nil
 	}
+	changed := map[string]any{"from": from, "to": id, "from_model": fromModel, "model": model, "via": via}
 	if !sw.started {
 		sw.current = id
+		sw.models[id] = model
 		sw.mu.Unlock()
-		sw.log.Log("voice", "voice.provider_changed", "", map[string]any{"from": from, "to": id, "via": via})
+		select {
+		case sw.changed <- struct{}{}:
+		default:
+		}
+		sw.log.Log("voice", "voice.provider_changed", "", changed)
 		return nil
 	}
 	sw.switching = true
@@ -245,7 +392,7 @@ func (sw *Switcher) SetProvider(id, via string) error {
 	sw.mu.Unlock()
 
 	// Built and started outside the lock: a Gemini Start dials.
-	inner, err := p.New()
+	inner, err := p.New(model)
 	if err == nil {
 		err = inner.Start(ctx)
 	}
@@ -267,6 +414,7 @@ func (sw *Switcher) SetProvider(id, via string) error {
 	}
 	fence := NextAudioEpoch()
 	sw.current, sw.inner = id, inner
+	sw.models[id] = model
 	muted, client, check := sw.muted, sw.client, sw.openCheck
 	ready := make(chan struct{})
 	sw.forwardLocked(inner, fence, ready)
@@ -291,10 +439,14 @@ func (sw *Switcher) SetProvider(id, via string) error {
 		}
 	}
 	setOpenCheck(inner, check)
-	sw.log.Log("voice", "voice.provider_changed", "", map[string]any{"from": from, "to": id, "via": via})
+	sw.log.Log("voice", "voice.provider_changed", "", changed)
 	sw.carryRecap(old, inner, from, id)
 	sw.carryPushes(old, inner, from, id)
-	sw.ctxlog.Marker("provider switch", fmt.Sprintf("Voice provider switched from %s to %s (via %s): the new provider holds none of the old one's context.", from, id, via), false)
+	if id == from {
+		sw.ctxlog.Marker("model switch", fmt.Sprintf("Voice model switched from %s to %s (via %s): the new session holds none of the old one's context.", fromModel, model, via), false)
+	} else {
+		sw.ctxlog.Marker("provider switch", fmt.Sprintf("Voice provider switched from %s to %s (via %s): the new provider holds none of the old one's context.", from, id, via), false)
+	}
 	sw.emit(EventInterrupted{Epoch: fence}) // drop the old voice's audio (its queued pushes were carried)
 	close(ready)
 	go func() {

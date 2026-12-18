@@ -83,8 +83,8 @@ func TestSwitcher(t *testing.T) {
 	g, o := newFake("gemini"), newFake("openai")
 	o.billed = 12
 	sw, err := NewSwitcher([]Provider{
-		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func() (Session, error) { return g, nil }},
-		{ProviderInfo: ProviderInfo{ID: "openai", Available: true, Billing: BillingPerMinute}, New: func() (Session, error) { return o, nil }},
+		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func(string) (Session, error) { return g, nil }},
+		{ProviderInfo: ProviderInfo{ID: "openai", Available: true, Billing: BillingPerMinute}, New: func(string) (Session, error) { return o, nil }},
 		{ProviderInfo: ProviderInfo{ID: "other", Available: false, Reason: "no key"}},
 	}, "gemini", nil)
 	if err != nil {
@@ -156,8 +156,8 @@ func TestSwitcherStartFailureKeepsOld(t *testing.T) {
 	g, o := newFake("gemini"), newFake("openai")
 	o.startErr = errors.New("boom")
 	sw, _ := NewSwitcher([]Provider{
-		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func() (Session, error) { return g, nil }},
-		{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func() (Session, error) { return o, nil }},
+		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func(string) (Session, error) { return g, nil }},
+		{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func(string) (Session, error) { return o, nil }},
 	}, "gemini", nil)
 	_ = sw.Start(context.Background())
 	if err := sw.SetProvider("openai", "test"); err == nil {
@@ -172,8 +172,8 @@ func TestSwitcherStartFailureKeepsOld(t *testing.T) {
 func TestSwitcherSetBeforeStart(t *testing.T) {
 	g, o := newFake("gemini"), newFake("openai")
 	sw, _ := NewSwitcher([]Provider{
-		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func() (Session, error) { return g, nil }},
-		{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func() (Session, error) { return o, nil }},
+		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func(string) (Session, error) { return g, nil }},
+		{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func(string) (Session, error) { return o, nil }},
 	}, "gemini", nil)
 	if err := sw.SetProvider("openai", "state"); err != nil {
 		t.Fatal(err)
@@ -192,7 +192,7 @@ func TestSwitcherSetBeforeStart(t *testing.T) {
 func TestSwitcherForwardsClientPlayback(t *testing.T) {
 	g := newFake("gemini")
 	sw, err := NewSwitcher([]Provider{
-		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func() (Session, error) { return g, nil }},
+		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func(string) (Session, error) { return g, nil }},
 	}, "gemini", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -280,8 +280,8 @@ func TestProviderSwitchCarriesQueuedPushes(t *testing.T) {
 		o := &pushFake{fakeSess: newFake("openai"), refuse: refuse}
 		log := &lineLog{}
 		sw, err := NewSwitcher([]Provider{
-			{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func() (Session, error) { return g, nil }},
-			{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func() (Session, error) { return o, nil }},
+			{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func(string) (Session, error) { return g, nil }},
+			{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func(string) (Session, error) { return o, nil }},
 		}, "gemini", log)
 		if err != nil {
 			t.Fatal(err)
@@ -358,8 +358,8 @@ func TestProviderSwitchCarriesTheRecap(t *testing.T) {
 	log := &lineLog{}
 	gs := []Session{g, g2}
 	sw, err := NewSwitcher([]Provider{
-		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func() (Session, error) { s := gs[0]; gs = gs[1:]; return s, nil }},
-		{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func() (Session, error) { return o, nil }},
+		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func(string) (Session, error) { s := gs[0]; gs = gs[1:]; return s, nil }},
+		{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func(string) (Session, error) { return o, nil }},
 	}, "gemini", log)
 	if err != nil {
 		t.Fatal(err)
@@ -398,8 +398,8 @@ func TestProviderSwitchCarriesTheFocus(t *testing.T) {
 	g := &recapFake{pushFake: &pushFake{fakeSess: newFake("gemini")}, entries: []RecapEntry{{Role: RecapUser, Text: "how is auth?"}}, order: &order, focus: "Agent in focus: auth."}
 	o := &recapFake{pushFake: &pushFake{fakeSess: newFake("openai")}, order: &order}
 	sw, err := NewSwitcher([]Provider{
-		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func() (Session, error) { return g, nil }},
-		{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func() (Session, error) { return o, nil }},
+		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func(string) (Session, error) { return g, nil }},
+		{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func(string) (Session, error) { return o, nil }},
 	}, "gemini", &lineLog{})
 	if err != nil {
 		t.Fatal(err)
@@ -460,8 +460,8 @@ func (f *chunkFakeSess) Close() error {
 func TestSwitcherRetireAbortsInFlightAudioAndFencesEpoch(t *testing.T) {
 	g, o := newChunkFake("gemini"), newChunkFake("openai")
 	sw, err := NewSwitcher([]Provider{
-		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func() (Session, error) { return g, nil }},
-		{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func() (Session, error) { return o, nil }},
+		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func(string) (Session, error) { return g, nil }},
+		{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func(string) (Session, error) { return o, nil }},
 	}, "gemini", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -512,8 +512,8 @@ func TestSwitcherRetireAbortsInFlightAudioAndFencesEpoch(t *testing.T) {
 func TestSwitcherSetProviderOrdersFlushBeforeNewProvider(t *testing.T) {
 	g, o := newChunkFake("gemini"), newChunkFake("openai")
 	sw, err := NewSwitcher([]Provider{
-		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func() (Session, error) { return g, nil }},
-		{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func() (Session, error) {
+		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func(string) (Session, error) { return g, nil }},
+		{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func(string) (Session, error) {
 			ep := o.currentEpoch()
 			go func() {
 				// Offer an audio chunk stamped during Start before SetProvider bumps the epoch.
@@ -608,8 +608,8 @@ func TestSwitcherSetProviderExpectsFlushAckWhenClientAttached(t *testing.T) {
 	g := &flushAckSess{chunkFakeSess: newChunkFake("gemini")}
 	o := &flushAckSess{chunkFakeSess: newChunkFake("openai")}
 	sw, err := NewSwitcher([]Provider{
-		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func() (Session, error) { return g, nil }},
-		{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func() (Session, error) { return o, nil }},
+		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func(string) (Session, error) { return g, nil }},
+		{ProviderInfo: ProviderInfo{ID: "openai", Available: true}, New: func(string) (Session, error) { return o, nil }},
 	}, "gemini", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -649,7 +649,7 @@ func TestSwitcherSetProviderRejectsBadIDWhileStarting(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	g := newFake("gemini")
 	sw, err := NewSwitcher([]Provider{
-		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func() (Session, error) {
+		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func(string) (Session, error) {
 			close(entered)
 			<-release
 			return g, nil
