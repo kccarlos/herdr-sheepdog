@@ -357,13 +357,16 @@ extension XCTestCase {
         return element
     }
 
-    /// Closes an open menu by tapping the very top of the screen.
+    /// Closes an open menu by tapping outside it: at `point`, else at the
+    /// left edge halfway down. The tap also reaches what is under it (on
+    /// iPadOS a tap outside a menu is not swallowed), so a screen with a
+    /// control there passes a `point` where nothing opens.
     /// Taps until `item` (an item of the open menu) is gone, so a tap
     /// that lands while the menu still animates in is not lost.
-    func closeMenu(_ app: XCUIApplication, item: String? = nil) {
+    func closeMenu(_ app: XCUIApplication, item: String? = nil, at point: XCUICoordinate? = nil) {
         for _ in 0 ..< 4 {
             sleep(1)
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.45)).tap()
+            (point ?? app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.45))).tap()
             guard let item else { sleep(1); return }
             let gone = NSPredicate(format: "exists == false")
             let wait = XCTNSPredicateExpectation(predicate: gone, object: app.buttons[item])
