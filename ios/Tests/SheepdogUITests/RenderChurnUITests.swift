@@ -196,7 +196,7 @@ extension XCTestCase {
     /// the iPhone's agent window menu). What the user sees is checked here;
     /// the value-only equality is `StableMenuTests`.
     func assertMenuStaysOpen(_ app: XCUIApplication, menu: XCUIElementQuery, item: XCUIElement, probe: String,
-                             countsDraws: Bool = true,
+                             countsDraws: Bool = true, closeAt: XCUICoordinate? = nil,
                              file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(menu.firstMatch.waitForExistence(timeout: 10), "\(probe): the menu button", file: file, line: line)
         var opened = false
@@ -234,6 +234,6 @@ extension XCTestCase {
         }
         XCTAssertTrue(item.exists, "\(probe): the menu is still open", file: file, line: line)
         XCTAssertEqual(item.label, label, "\(probe): the item did not change", file: file, line: line)
-        closeMenu(app, item: item.identifier.isEmpty ? nil : item.identifier)
+        closeMenu(app, item: item.identifier.isEmpty ? nil : item.identifier, at: closeAt)
     }
 }
