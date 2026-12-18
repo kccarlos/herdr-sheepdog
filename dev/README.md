@@ -56,6 +56,7 @@ Vendor notes, each recorded against one version of someone else's API:
 | Page | Reader | Kind | Status |
 |---|---|---|---|
 | [development.md](guides/development.md) | contributor, agent | developer commands, daemon flags, how it behaves | current |
+| [platform-check.md](guides/platform-check.md) | contributor, agent | the platforms to check on every change, and how | current |
 | [testing.md](guides/testing.md) | contributor, agent | running the Go, web, panel and app tests | current |
 | [ci.md](guides/ci.md) | contributor, maintainer | the CI workflows and their rules | current |
 | [release.md](guides/release.md) | maintainer | what a `v*` or `ios-v*` tag does, step by step | current |
