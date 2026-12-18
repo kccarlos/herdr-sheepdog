@@ -6,7 +6,7 @@
 #   pushes to main; the other jobs run only for app changes (the full
 #   suite). dev/guides/ci.md has the tiers.
 # - Smoke is the unit tests (with the protocol goldens) and the fixture-
-#   daemon UI tests closest to the API (pairing, history, settings,
+#   daemon UI tests closest to the API (pairing, history,
 #   reconnect, questions), kept under about 10 minutes of tests; the
 #   offline-demo UI tests go in the shards.
 # - Every class in Tests/SheepdogUITests must be listed as a whole class in

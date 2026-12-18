@@ -49,8 +49,11 @@ final class IPadPortraitKeyboardUITests: XCTestCase {
         XCTAssertTrue(element(app, "agentScreen.typingHint").waitForExistence(timeout: 5))
         shot("ipad-portrait-keyboard")
 
-        // A shell window's typing mode brings the keyboard up too (typing into
-        // it is ShellDemoUITests').
+        // A shell window opens in typing mode and brings the keyboard up too
+        // (typing into it is ShellDemoUITests'). Put the agent's keyboard away
+        // first, so the keyboard waited for below is the shell's.
+        tapWhenTappable(app.buttons.matching(identifier: "agentScreen.key.typing").firstMatch, "the keyboard key, off")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the agent's keyboard goes away")
         tapWhenTappable(app.buttons.matching(identifier: "agentScreen.menu").firstMatch, "the window menu")
         tapWhenTappable(app.buttons.matching(identifier: "agentScreen.menu.shell").firstMatch, "Open shell here")
         XCTAssertTrue(element(app, "shell.typingHint").waitForExistence(timeout: 10))

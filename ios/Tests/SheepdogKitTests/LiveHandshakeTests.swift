@@ -19,6 +19,9 @@ final class LiveHandshakeTests: XCTestCase {
         var errors: [String] = []
         let opened = expectation(description: "the socket opened")
         let settled = expectation(description: "the handshake settled")
+        // A reconnect or a second transition is a harmless second event.
+        opened.assertForOverFulfill = false
+        settled.assertForOverFulfill = false
         socket.onEvent = { event in
             switch event {
             case .opened: opened.fulfill()

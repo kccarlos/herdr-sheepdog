@@ -12,8 +12,9 @@ import XCTest
 final class TypedSendDedupTests: XCTestCase {
     func testTwoSendsOfOneLineReachTheDaemonOnce() async throws {
         let model = SessionViewModel.makeDemo()
+        model.silentDemo = true // no speech or audio engine in a unit test
         model.start()
-        defer { model.fleet.set([]) }
+        defer { model.leaveDemo() }
         XCTAssertNotNil(model.fleet.current, "the demo computer is there")
 
         async let first = model.sendTyped("status please")
