@@ -386,7 +386,9 @@ struct FactorySettingsView: View {
         let seq = loadSeq
         do {
             let (rows, openAsks) = try await computer.request(as: DaemonClient.self) { [id = head.id] client in
-                (try await client.factorySettings(projectID: id), try? await client.factoryAsks())
+                async let rows = client.factorySettings(projectID: id)
+                async let asks = try? client.factoryAsks()
+                return (try await rows, await asks)
             }
             guard !Task.isCancelled, seq == loadSeq else { return }
             loaded = .success(rows)

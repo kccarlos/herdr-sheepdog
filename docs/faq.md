@@ -14,7 +14,10 @@ not there yet: renaming or closing a space, worktrees and renaming an agent. To
 try Sheepdog with no agents, run `sheepdog demo` or open the iPhone app's demo.
 
 **Which coding agents does it work with?** Claude Code, Codex and agy
-(Antigravity CLI). On herdr-core it also recognises `gemini`, `opencode` and
+(Antigravity CLI). It also answers omp (oh-my-pi) questions, but only a
+single-choice question with one answer to pick, Yes or No included; omp forms with
+checkboxes, a typed answer or several questions wait for you in the terminal.
+On herdr-core it also recognises `gemini`, `opencode` and
 `pi`. The [factory](factory.md) runs Claude Code, Codex and agy.
 
 **Do I need an iPhone?** No. On a Mac, the herdr-app panel and Sheepdog.app give

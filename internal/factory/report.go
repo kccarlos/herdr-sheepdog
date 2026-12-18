@@ -883,7 +883,7 @@ func (e *Engine) runByTokenLocked(token string) (id string, state flow.State, ro
 	same := func(t string) bool {
 		return token != "" && t != "" && subtle.ConstantTimeCompare([]byte(t), []byte(h)) == 1
 	}
-	e.eachStateLocked(func(pid string, s flow.State) bool {
+	e.eachState(func(pid string, s flow.State) bool {
 		if same(s.Project.RunTokenHash) {
 			id, state, role, runID = pid, s, flow.RoleCoordinator, s.Project.RunID
 			return false

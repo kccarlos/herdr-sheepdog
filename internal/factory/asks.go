@@ -86,11 +86,13 @@ func SortAskViews(out []flow.Ask) []flow.Ask {
 }
 
 // Asks returns asks across projects (open only when open is true) in creation order.
+// It takes no e.mu: a pass holds that for a whole project pass, and every state
+// write is a temp file and a rename, so a read sees the old or the new file and
+// a writer has saved before it returns. A reader may see a save made partway
+// through a pass; each save is a whole state.
 func (e *Engine) Asks(open bool) []flow.Ask {
-	e.mu.Lock()
-	defer e.mu.Unlock()
 	var out []flow.Ask
-	e.eachStateLocked(func(id string, s flow.State) bool {
+	e.eachState(func(id string, s flow.State) bool {
 		out = AppendAskViews(out, s.Asks, id, s.Project.Folder, open)
 		return true
 	})
@@ -103,7 +105,7 @@ func (e *Engine) Answer(askID, option string, proof AnswerProof) error {
 	defer e.mu.Unlock()
 	askID = strings.TrimSpace(askID)
 	err := e.refuse("", "not_found", fmt.Sprintf("No ask %q exists.", askID))
-	e.eachStateLocked(func(id string, s flow.State) bool {
+	e.eachState(func(id string, s flow.State) bool {
 		if ai := slices.IndexFunc(s.Asks, func(a flow.Ask) bool { return a.ID == askID }); ai >= 0 {
 			if err = e.freshLocked(id, s); err == nil {
 				err = e.answerAskLocked(id, &s, ai, option, "", owner, proof)

@@ -29,15 +29,15 @@ var setupAgentNames = []SetupAgent{
 }
 
 // SetupAgents reads the launches' cache (e.cliProbes) and probes the CLIs with
-// no fresh answer, outside e.mu and past a cancelled request; only answers are
+// no fresh answer, outside e.mu (the cache has its own lock) and past a cancelled request; only answers are
 // cached, so a failed probe is asked again next time.
 func (e *Engine) SetupAgents(ctx context.Context) []SetupAgent {
 	ctx = context.WithoutCancel(ctx)
 	e.setupMu.Lock()
 	defer e.setupMu.Unlock()
 	fresh := func() (out []SetupAgent, stale []string) {
-		e.mu.Lock()
-		defer e.mu.Unlock()
+		e.probeMu.Lock()
+		defer e.probeMu.Unlock()
 		now := e.now()
 		out = slices.Clone(setupAgentNames)
 		for i, a := range out {
@@ -67,7 +67,7 @@ func (e *Engine) probeSetup(ctx context.Context, stale []string) {
 	case e.HC != nil && e.HC.Socket != "":
 		probed = probeResolveFacts(ctx, stale, hcExecRunner(e.HC.Socket))
 	}
-	e.mu.Lock()
+	e.probeMu.Lock()
 	for _, cli := range stale {
 		if f, ok := probed.CLIs[cli]; ok {
 			if e.cliProbes == nil {
@@ -76,5 +76,5 @@ func (e *Engine) probeSetup(ctx context.Context, stale []string) {
 			e.cliProbes[cli] = cachedCLIProbe{at: e.now(), facts: f, known: true}
 		}
 	}
-	e.mu.Unlock()
+	e.probeMu.Unlock()
 }
