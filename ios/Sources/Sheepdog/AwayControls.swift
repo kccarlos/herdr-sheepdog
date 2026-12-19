@@ -115,6 +115,9 @@ final class VoiceLiveActivity {
 
     private func start(_ next: Content, voiceName: String) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        #if DEBUG
+        if DebugLaunch.noLiveActivity { return }
+        #endif
         do {
             let started = try Activity.request(
                 attributes: VoiceSessionAttributes(voiceName: voiceName),
