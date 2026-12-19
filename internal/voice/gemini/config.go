@@ -155,12 +155,16 @@ const DefaultModel = "gemini-live-1"
 // PreviousModel and drop DefaultModel from VertexModels.
 const VertexDefaultModel = DefaultModel
 
+// Gemini4Model is the Gemini 4 Live model, offered next to the default
+// (Google AI Studio lists it with bidiGenerateContent, 2026-12-18).
+const Gemini4Model = "gemini-4-live"
+
 // PreviousModel is the Live model before gemini-live-1, still offered.
 const PreviousModel = "gemini-3.8-live"
 
 // AIStudioModels are the Live models offered on Google AI Studio before a
-// live model list is fetched.
-var AIStudioModels = []string{DefaultModel, PreviousModel}
+// live model list is fetched: the default, then newest first.
+var AIStudioModels = []string{DefaultModel, Gemini4Model, PreviousModel}
 
 // DefaultVoice is the prebuilt voice used when Config.Voice is empty.
 const DefaultVoice = "Puck"
@@ -174,9 +178,10 @@ var Voices = []string{DefaultVoice, "Kore", "Charon", "Aoede"}
 
 // VertexModels are the Live models offered on Vertex AI (its model
 // listing refuses an API key): gemini-3.8-live, checked at us-central1 by
-// cmd/livecanary on 2026-10-04, and gemini-live-1, not checked yet
-// (VertexDefaultModel).
-var VertexModels = []string{VertexDefaultModel, PreviousModel}
+// cmd/livecanary on 2026-10-04, and gemini-live-1 and gemini-4-live, not
+// checked yet (VertexDefaultModel; KC 2026-12-18: list them without a
+// Vertex test).
+var VertexModels = []string{VertexDefaultModel, Gemini4Model, PreviousModel}
 
 // ErrNoAPIKeys is returned by New when the key pool is empty.
 var ErrNoAPIKeys = errors.New("gemini: no API keys configured")
