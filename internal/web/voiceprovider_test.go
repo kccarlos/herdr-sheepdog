@@ -1,7 +1,9 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -172,5 +174,34 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 			t.Fatalf("timed out waiting for %s", what)
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// TestVoiceModelPutChecked: a PUT runs the model it would switch to
+// through the speak check first; a model that fails it is a 502 naming a
+// fix, and nothing changes or is kept; a no-op PUT is not checked.
+// Catches the check being skipped, or a failed check still persisting
+// the model.
+func TestVoiceModelPutChecked(t *testing.T) {
+	var checked []string
+	h := newHarness(t, harnessOpts{voice: true, switcher: true, voiceCheck: func(_ context.Context, model string) error {
+		checked = append(checked, model)
+		return errors.New("websocket: close 1008")
+	}})
+	var e map[string]string
+	code, raw := h.sendJSON(http.MethodPut, "/api/voice/provider", map[string]any{"provider": "gemini", "model": "gemini-live-1"}, &e)
+	if code != http.StatusBadGateway || !strings.Contains(e["error"], "did not say a test sentence") || !strings.Contains(e["error"], "pick another model") {
+		t.Fatalf("failing model = %d %s", code, raw)
+	}
+	var got VoiceProvidersResponse
+	h.getJSON("/api/voice/providers", &got)
+	if ss := h.store.Snapshot().Session; got.Model != "gemini-3.8-live" || ss.VoiceProvider != "" || ss.VoiceModels != nil {
+		t.Errorf("a failed check changed something: %s %+v", got.Model, ss)
+	}
+	if code, raw := h.sendJSON(http.MethodPut, "/api/voice/provider", map[string]any{"provider": "gemini", "model": "gemini-3.8-live"}, &got); code != http.StatusOK {
+		t.Errorf("same model = %d %s", code, raw)
+	}
+	if strings.Join(checked, ",") != "gemini-live-1" {
+		t.Errorf("checked = %v", checked)
 	}
 }

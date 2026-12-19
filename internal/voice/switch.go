@@ -39,9 +39,17 @@ type ProviderInfo struct {
 	// model in that PUT: clients show the picker only when it is.
 	Models []ModelChoice `json:"models"`
 	// ModelsSource says where Models came from: "builtin" (the built-in
-	// list; a live list may replace it) or "fixed" (the list cannot be
-	// fetched: Vertex AI, or an unavailable provider).
+	// list; a live list may replace it), "live" (fetched from the
+	// provider within the cache time), "stale" (the last fetched list: the
+	// refresh failed, ModelsError says why) or "fixed" (the list cannot be
+	// fetched: Vertex AI, or an unavailable provider). The switcher itself
+	// reports only "builtin" and "fixed"; the web layer adds the rest.
 	ModelsSource string `json:"models_source,omitempty"`
+	// ModelsError is why the last fetch of the list failed ("": it did
+	// not, or none ran).
+	ModelsError string `json:"models_error,omitempty"`
+	// ModelsFetchedAt is when the live list was fetched (nil: never).
+	ModelsFetchedAt *time.Time `json:"models_fetched_at,omitempty"`
 	// MemoryKey is where the provider's chosen model is kept in the state
 	// file's session.voice_models: "gemini" (AI Studio), "vertex" or
 	// "openai", so a choice made on one backend never applies to another.
@@ -80,6 +88,9 @@ func ModelChoices(def, current string, others ...string) []ModelChoice {
 type Provider struct {
 	ProviderInfo
 	New func(model string) (Session, error)
+	// Check, when set, opens one real session on model, has it say one
+	// sentence and closes it (SpeakCheck). nil: models are not checked.
+	Check func(ctx context.Context, model string) error
 }
 
 // ErrUnknownProvider and ErrUnavailableProvider are SetProvider's
@@ -92,6 +103,8 @@ var (
 	ErrUnknownModel = errors.New("voice: unknown model")
 	// ErrBusy: a start or a switch is in progress.
 	ErrBusy = errors.New("voice: the voice is connecting; try again in a moment")
+	// ErrModelCheck: SpeakCheck's session did not speak.
+	ErrModelCheck = errors.New("voice: the model failed the voice check")
 )
 
 // Switcher is the daemon's one voice.Session: it runs the current
@@ -119,6 +132,8 @@ type Switcher struct {
 	current   string
 	// models is each provider's model (by id): what New is called with.
 	models map[string]string
+	// live is each provider's last fetched model list (SetLiveModels).
+	live map[string][]string
 	// changed gets a token when SetVoice changes the provider or model
 	// before Start (Changed).
 	changed      chan struct{}
@@ -195,13 +210,26 @@ func (sw *Switcher) Providers() []ProviderInfo {
 	for i, p := range sw.providers {
 		info := p.ProviderInfo
 		info.Model = sw.models[p.ID]
-		info.Models = ModelChoices(p.DefaultModel, info.Model, append([]string{p.Model}, p.Builtin...)...)
+		others := append([]string{p.Model}, sw.live[p.ID]...)
+		info.Models = ModelChoices(p.DefaultModel, info.Model, append(others, p.Builtin...)...)
 		if info.ModelsSource == "" || !info.Available {
 			info.ModelsSource = "fixed"
 		}
 		out[i] = info
 	}
 	return out
+}
+
+// SetLiveModels sets provider id's fetched model list: Providers lists
+// it after the default, the running and the configured model and before
+// the built-in ones, and CheckVoice accepts its models. nil forgets it.
+func (sw *Switcher) SetLiveModels(id string, models []string) {
+	sw.mu.Lock()
+	defer sw.mu.Unlock()
+	if sw.live == nil {
+		sw.live = map[string][]string{}
+	}
+	sw.live[id] = append([]string(nil), models...)
 }
 
 // MemoryKey is provider id's ProviderInfo.MemoryKey ("" when unknown).
@@ -238,6 +266,33 @@ func (sw *Switcher) CheckVoice(id, model string) error {
 		}
 	}
 	return fmt.Errorf("%w: %q is not a %s voice model; choose one of: %s", ErrUnknownModel, model, id, strings.Join(ids, ", "))
+}
+
+// SpeakCheck checks the model SetVoice(id, model) would run ("": the
+// provider's remembered model) with the provider's Check: one real
+// session that must say one sentence, so a model that cannot run fails
+// before it is saved instead of at the next voice session. It does
+// nothing when that SetVoice would change nothing or the provider has no
+// Check. A failure wraps ErrModelCheck. It changes nothing; call
+// CheckVoice first.
+func (sw *Switcher) SpeakCheck(ctx context.Context, id, model string) error {
+	sw.mu.RLock()
+	p, err := sw.lookup(id)
+	if model == "" {
+		model = sw.models[id]
+	}
+	noop := id == sw.current && model == sw.models[sw.current]
+	sw.mu.RUnlock()
+	if err != nil {
+		return err
+	}
+	if noop || p.Check == nil {
+		return nil
+	}
+	if err := p.Check(ctx, model); err != nil {
+		return fmt.Errorf("%w: %s did not say a test sentence: %v", ErrModelCheck, model, err)
+	}
+	return nil
 }
 
 // RememberModel sets provider id's model without switching to it: the

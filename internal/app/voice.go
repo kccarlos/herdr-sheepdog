@@ -4,16 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/inject"
+	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/fakevoice"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gptlive"
+	"github.com/kccarlos/herdr-sheepdog/internal/web"
 	"github.com/kccarlos/herdr-sheepdog/prompts"
 )
 
@@ -67,6 +70,9 @@ func (a *App) voiceProviders(gcfg gemini.Config, handler voice.ToolHandler) []vo
 			c.Model = model
 			return gemini.New(c, a.log)
 		}
+		g.Check = func(ctx context.Context, model string) error {
+			return scrubKeys(gemini.SpeakCheck(ctx, gcfg, model), gcfg.APIKeys...)
+		}
 	} else {
 		g.Reason = "no " + missing
 	}
@@ -104,10 +110,81 @@ func (a *App) voiceProviders(gcfg gemini.Config, handler voice.ToolHandler) []vo
 			c.Model = model
 			return gptlive.New(c, a.log)
 		}
+		o.Check = func(ctx context.Context, model string) error {
+			return scrubKeys(gptlive.SpeakCheck(ctx, ocfg, model), ocfg.APIKey)
+		}
 	} else {
 		o.Reason = "no OPENAI_API_KEY"
 	}
 	return []voice.Provider{g, o}
+}
+
+// fetchVoiceModels is web.Deps.VoiceModels: the Live models Google AI
+// Studio (onboard.ListLiveModels) or OpenAI (ListGPTLiveModels) lists for
+// the running config's key. Vertex AI is never fetched (its listing
+// refuses an API key; the web layer asks only "builtin" providers).
+// nil without SetupOptions: only `sheepdog serve` names the endpoints
+// (tests point them at fakes), so a daemon built without them never
+// calls out.
+func (a *App) fetchVoiceModels(opts Options) web.VoiceModelFetcher {
+	if opts.Setup == nil {
+		return nil
+	}
+	ep := opts.Setup.Endpoints
+	cfg := a.cfg
+	return func(ctx context.Context, id string) ([]string, error) {
+		var ids []string
+		var res onboard.Result
+		switch id {
+		case VoiceGemini:
+			key := ""
+			if len(cfg.Gemini.APIKeys) > 0 {
+				key = cfg.Gemini.APIKeys[0]
+			}
+			ids, res = onboard.ListLiveModels(ctx, ep, key)
+		case VoiceOpenAI:
+			ids, res = onboard.ListGPTLiveModels(ctx, ep, cfg.Voice.OpenAI.APIKey)
+		default:
+			return nil, fmt.Errorf("no model list for %s", id)
+		}
+		if res.Status != onboard.OK {
+			return nil, errors.New(res.Detail)
+		}
+		return ids, nil
+	}
+}
+
+// setupVoiceCheck is web.SetupDeps.VoiceCheck: a speak check of model on
+// AI Studio (gcfg's prompt and voice) or GPT-Live with key, the key
+// the setup page is about to save.
+func (a *App) setupVoiceCheck(gcfg gemini.Config) func(ctx context.Context, v, key, model string) error {
+	return func(ctx context.Context, v, key, model string) error {
+		if v == VoiceOpenAI {
+			oc := a.cfg.Voice.OpenAI
+			return scrubKeys(gptlive.SpeakCheck(ctx, gptlive.Config{APIKey: key, Voice: oc.Voice}, model), key)
+		}
+		c := gcfg
+		c.APIKeys, c.Vertex = []string{key}, nil
+		return scrubKeys(gemini.SpeakCheck(ctx, c, model), key)
+	}
+}
+
+// scrubKeys is err with every key in its text replaced, so a check's
+// error can be shown and logged.
+func scrubKeys(err error, keys ...string) error {
+	if err == nil {
+		return nil
+	}
+	msg := err.Error()
+	for _, k := range keys {
+		if k != "" {
+			msg = strings.ReplaceAll(msg, k, "…")
+		}
+	}
+	if msg == err.Error() {
+		return err
+	}
+	return errors.New(msg)
 }
 
 // restoreVoiceProvider applies what was picked at runtime in an earlier

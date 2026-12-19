@@ -124,6 +124,10 @@ type Deps struct {
 	// in Store's session.voice_provider); nil (--voice=off) answers the
 	// GET with provider "off" and the PUT with 503.
 	VoiceSwitch VoiceSwitcher
+	// VoiceModels, when set, fetches a voice provider's live model list
+	// for GET /api/voice/providers (voicemodels.go); nil: built-in lists
+	// only.
+	VoiceModels VoiceModelFetcher
 	// Watcher receives POST /api/herdr/event status events; nil means
 	// --herdr=mock.
 	Watcher EventInjector
@@ -283,10 +287,12 @@ type Deps struct {
 type Server struct {
 	attachmentMu sync.Mutex
 	deps         Deps
-	log          logging.Logger
-	mux          *http.ServeMux
-	hub          *hub
-	term         *termServer
+	// voiceModels caches the live voice model lists (voicemodels.go).
+	voiceModels voiceModelCache
+	log         logging.Logger
+	mux         *http.ServeMux
+	hub         *hub
+	term        *termServer
 	// noAccessLogged are the folders web.spaces.no_access already named
 	// (path -> true), so a phone polling /api/spaces logs each once.
 	noAccessLogged sync.Map

@@ -6,6 +6,17 @@ by hand. Every commit of a release is listed in its
 [GitHub Release](https://github.com/kccarlos/herdr-sheepdog/releases), and the website
 shows the same list at https://kccarlos.github.io/herdr-sheepdog/changelog/.
 
+## Unreleased
+
+- **New: Pick the voice model in the Mac panel.** Settings lists the models of the voice provider in use, and a model that cannot run is refused with the reason. [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/desktop/)
+- **New: You can now answer an omp (oh-my-pi) agent's question by voice or with a tap when it asks a single-choice question, including Yes or No.** Forms with several questions, checkboxes or a typed answer still wait for you in the terminal.
+- **Better: The voice model list now comes from Google and OpenAI.** Sheepdog asks Google AI Studio and OpenAI which Live models your key can use, so a new model shows up without an update. Vertex AI keeps its fixed list. [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/models/)
+- **Better: The daemon now remembers a voice model for each provider: AI Studio, Vertex AI and GPT-Live each keep their own, and the voice switch takes an optional model, which must be on that provider's list.** Gemini Live on Vertex AI now also defaults to gemini-live-1. [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/models/)
+- **Better: A voice model is checked when you save it.** Sheepdog opens one short session and has the model say one sentence, so a model that cannot run is refused right away instead of failing at your next voice session. [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/models/)
+- **Better: The Gemini Live voice now defaults to gemini-live-1.** Set `gemini.model` to keep the old one. The setup page voice picker now also lists gemini-live-1 and other Live models that the model list gives no methods for. [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/models/)
+- **Better: Gemini 4 Live is on the voice model lists.** You can pick gemini-4-live for Gemini Live on Google AI Studio or on Vertex AI, next to gemini-live-1 and gemini-3.8-live. [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/models/)
+- **Fixed: The factory Settings page opens at once while a project is working.** It no longer waits for the factory's current pass to finish. [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/factory/)
+
 ## December 2026
 
 Sheepdog 0.1.33 to 0.1.38 · app 0.2.14 to 0.2.19

@@ -1266,6 +1266,7 @@ export default class Sheepdog extends View {
         onReload: (_e, cx) => overlay.loadSettings(this, cx),
         actions: {
           voice: (id, cx) => overlay.chooseVoiceProvider(this, id, cx),
+          voiceModel: (id, model, cx) => overlay.chooseVoiceModel(this, id, model, cx),
           brainRow: (id, cx) => overlay.toggleBrainRow(this, id, cx),
           brainModel: (provider, model, cx) => overlay.chooseBrainModel(this, provider, model, cx),
           chattiness: (level, cx) => overlay.chooseChattiness(this, level, cx),

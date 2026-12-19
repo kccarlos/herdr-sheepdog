@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -96,17 +97,17 @@ func TestSetupVoiceModelsKeepsLiveModels(t *testing.T) {
 
 	f.sd.Config.Gemini.Model = ""
 	r, raw = voiceModels(t, f, `{"provider":"vertex"}`)
-	if strings.Join(r.Models, ",") != "gemini-live-1,gemini-3.8-live" || r.Listed || r.Note == "" {
+	if strings.Join(r.Models, ",") != "gemini-live-1,gemini-4-live,gemini-3.8-live" || r.Listed || r.Note == "" {
 		t.Errorf("vertex: %s", raw)
 	}
 	// An AI Studio pick is not offered on Vertex; a model the Vertex voice
 	// already runs on is.
 	f.sd.Config.Gemini.Model = "gemini-3.5-flash-live"
-	if r, raw = voiceModels(t, f, `{"provider":"vertex"}`); strings.Join(r.Models, ",") != "gemini-live-1,gemini-3.8-live" {
+	if r, raw = voiceModels(t, f, `{"provider":"vertex"}`); strings.Join(r.Models, ",") != "gemini-live-1,gemini-4-live,gemini-3.8-live" {
 		t.Errorf("vertex after an AI Studio pick: %s", raw)
 	}
 	f.sd.Config.Gemini.Backend = "vertex"
-	if r, raw = voiceModels(t, f, `{"provider":"vertex"}`); strings.Join(r.Models, ",") != "gemini-3.5-flash-live,gemini-live-1,gemini-3.8-live" {
+	if r, raw = voiceModels(t, f, `{"provider":"vertex"}`); strings.Join(r.Models, ",") != "gemini-3.5-flash-live,gemini-live-1,gemini-4-live,gemini-3.8-live" {
 		t.Errorf("vertex with its own model: %s", raw)
 	}
 	if code, _ := f.post(t, "/api/setup/voice-models", `{"provider":"elevenlabs"}`); code != 400 {
@@ -259,5 +260,46 @@ func TestSetupServesTheVoiceModule(t *testing.T) {
 	}
 	if strings.Contains(page, `id="advanced"`) {
 		t.Error("the voice is still under Advanced")
+	}
+}
+
+// TestSetupSaveChecksVoiceModel: a setup save that changes the voice's
+// model or provider first has that model say a test sentence with the
+// key being saved; a model that fails is refused with a fix and not
+// written, and a save that changes neither (a new key alone included)
+// runs no check. Catches a
+// save that writes a model that cannot run (found only at the first voice
+// session), and a check on every save (each one a live session).
+func TestSetupSaveChecksVoiceModel(t *testing.T) {
+	cfg := config.Default()
+	cfg.Gemini.APIKeys = []string{goodKey}
+	f := newSetupFixture(t, cfg)
+	f.sd.Endpoints.OpenAIBase = fakeOpenAIModels(t)
+	var calls []string
+	f.sd.VoiceCheck = func(_ context.Context, voice, key, model string) error {
+		calls = append(calls, voice+"/"+model+"/"+strconv.FormatBool(key == goodKey || key == voiceOpenAIKey))
+		if model == "gemini-bad-live" {
+			return errors.New("websocket: close 1008 (policy violation): " + key + " not allowed")
+		}
+		return nil
+	}
+	if code, body := f.post(t, "/api/setup/keys", `{"voice":"gemini","orchestrator":"gemini","gemini_key":"`+goodKey+`"}`); code != 200 || len(calls) != 0 {
+		t.Fatalf("unchanged voice: %d %s, checks %v", code, body, calls)
+	}
+	code, body := f.post(t, "/api/setup/keys", `{"voice":"gemini","orchestrator":"gemini","voice_model":"gemini-bad-live"}`)
+	if code != 422 || !strings.Contains(body, "pick another voice model") || !strings.Contains(body, "gemini voice model") || strings.Contains(body, goodKey) {
+		t.Errorf("failing model: %d %s", code, body)
+	}
+	if env, _ := onboard.ReadEnvFile(f.env); env["SHEEPDOG_GEMINI_MODEL"] == "gemini-bad-live" {
+		t.Error("a model that failed its check was saved")
+	}
+	if code, body := f.post(t, "/api/setup/keys", `{"voice":"gemini","orchestrator":"gemini","voice_model":"gemini-4-live"}`); code != 200 {
+		t.Errorf("good model: %d %s", code, body)
+	}
+	if code, body := f.post(t, "/api/setup/keys", `{"voice":"openai","orchestrator":"gemini","openai_key":"`+voiceOpenAIKey+`"}`); code != 200 {
+		t.Errorf("openai: %d %s", code, body)
+	}
+	if got := strings.Join(calls, ","); got != "gemini/gemini-bad-live/true,gemini/gemini-4-live/true,openai/gpt-live-1/true" {
+		t.Errorf("checks = %s", got)
 	}
 }

@@ -83,6 +83,15 @@ struct SheepdogApp: App {
                     connector: environment["SHEEPDOG_SCREEN_TEST_PORT"].flatMap(UInt16.init).map(ScreenConnector.port) ?? ScreenConnector()))
             } else {
                 MainSceneRoot { mainView }
+                    .overlay(alignment: .topLeading) {
+                        if DebugLaunch.probeArgs {
+                            Color.clear
+                                .frame(width: 1, height: 1)
+                                .allowsHitTesting(false)
+                                .accessibilityElement()
+                                .accessibilityIdentifier("debug.launchArgs")
+                        }
+                    }
             }
             #else
             MainSceneRoot { mainView }

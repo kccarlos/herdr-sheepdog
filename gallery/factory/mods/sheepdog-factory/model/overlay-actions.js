@@ -31,6 +31,7 @@ import {
   sectionOpen,
   toggleBrainProvider,
   toggleSection,
+  voiceModelMatches,
   voiceUse,
 } from "./settings.js";
 
@@ -112,6 +113,14 @@ function change(host, cx, { name, part, notice, call, done = (form) => form, fai
 export function chooseVoiceProvider(host, id, cx) {
   if (host.settingsForm.busy || id === host.settingsForm.voice?.provider) return;
   return change(host, cx, { name: "voice", part: "voice", notice: "Voice model changed.", call: () => host.http.setVoiceProvider(id) });
+}
+
+// A model of the voice provider in use (GET /api/voice/providers lists
+// them). The daemon has the model say one test sentence before it saves, so
+// a model that cannot run comes back as the error, and the list stays.
+export function chooseVoiceModel(host, id, model, cx) {
+  if (host.settingsForm.busy || voiceModelMatches(host.settingsForm.voice, id, model)) return;
+  return change(host, cx, { name: "voice", part: "voice", notice: "Voice model changed.", call: () => host.http.setVoiceProvider(id, model) });
 }
 
 export function chooseBrainModel(host, provider, model, cx) {

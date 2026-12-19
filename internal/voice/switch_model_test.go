@@ -170,3 +170,57 @@ func TestSwitcherCheckVoice(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// SpeakCheck checks the model a switch would run, and only then: a model
+// change or a provider change (on that provider's remembered model), not
+// a no-op, and a failure says which model. Catches a save that skips the
+// check (a bad model then fails only at the next voice session) and a
+// check on every no-op save (each one a billed session).
+func TestSwitcherSpeakCheck(t *testing.T) {
+	var checked []string
+	fail := map[string]bool{"g-bad": true}
+	check := func(id string) func(context.Context, string) error {
+		return func(_ context.Context, model string) error {
+			checked = append(checked, id+"/"+model)
+			if fail[model] {
+				return errors.New("closed 1008")
+			}
+			return nil
+		}
+	}
+	newS := func(string) (Session, error) { return newFake("s"), nil }
+	sw, err := NewSwitcher([]Provider{
+		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true, Model: "g-conf", DefaultModel: "g-def"}, New: newS, Check: check("gemini")},
+		{ProviderInfo: ProviderInfo{ID: "openai", Available: true, Model: "o-def", DefaultModel: "o-def"}, New: newS, Check: check("openai")},
+		{ProviderInfo: ProviderInfo{ID: "plain", Available: true, Model: "p", DefaultModel: "p"}, New: newS},
+	}, "gemini", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sw.Close() })
+	ctx := context.Background()
+	for _, c := range []struct{ id, model string }{{"gemini", ""}, {"gemini", "g-conf"}, {"plain", "p2"}} {
+		if err := sw.SpeakCheck(ctx, c.id, c.model); err != nil {
+			t.Errorf("%s/%s: %v", c.id, c.model, err)
+		}
+	}
+	if len(checked) != 0 {
+		t.Errorf("no-op or uncheckable switch was checked: %v", checked)
+	}
+	if err := sw.SpeakCheck(ctx, "gemini", "g-def"); err != nil {
+		t.Errorf("new model: %v", err)
+	}
+	if err := sw.SpeakCheck(ctx, "openai", ""); err != nil {
+		t.Errorf("provider switch: %v", err)
+	}
+	err = sw.SpeakCheck(ctx, "gemini", "g-bad")
+	if !errors.Is(err, ErrModelCheck) || !strings.Contains(err.Error(), "g-bad") || !strings.Contains(err.Error(), "closed 1008") {
+		t.Errorf("failing model: %v", err)
+	}
+	if strings.Join(checked, ",") != "gemini/g-def,openai/o-def,gemini/g-bad" {
+		t.Errorf("checked = %v", checked)
+	}
+	if sw.Model() != "g-conf" {
+		t.Errorf("a check changed the model: %s", sw.Model())
+	}
+}
