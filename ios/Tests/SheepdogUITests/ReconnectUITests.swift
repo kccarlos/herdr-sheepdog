@@ -29,14 +29,15 @@ final class ReconnectUITests: XCTestCase {
         // The one-time Voice Isolation tip is a banner too, and it comes the
         // second time the voice listens, which is the reconnect: mark it as
         // shown (an argument-domain default outlives the reset).
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.voiceHost, "-sheepdogFakeVoice", "-hint.micmode.shown", "YES", "-sheepdogProbeArgs", "-sheepdogNoLiveActivity"]
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.voiceHost, "-sheepdogFakeVoice", "-hint.micmode.shown", "YES", "-sheepdogProbeArgs"]
         app.launch()
-        // XCUITest sometimes starts the app without the arguments above (seen
-        // in about 1 run in 4 on the iPhone 18 Pro simulator). Then the reset,
-        // the fixture address, the fake voice and the hint are all missing, and
+        // If the launch joins a background launch of the app, the app runs
+        // without the arguments above (a Live Activity left by an earlier run
+        // did that; see DebugLaunch.noLiveActivity). Then the reset, the
+        // fixture address, the fake voice and the hint are all missing, and
         // the run proves nothing about reconnecting. Say so, rather than let
         // the Voice Isolation tip (or anything else) fail the test later.
-        XCTAssertTrue(app.descendants(matching: .any)["debug.launchArgs"].waitForExistence(timeout: 15), "the launch arguments did not reach the app: XCUITest started it without them, so this run says nothing about reconnecting")
+        XCTAssertTrue(app.descendants(matching: .any)["debug.launchArgs"].waitForExistence(timeout: 15), "the launch arguments did not reach the app (the launch joined a background launch of it), so this run says nothing about reconnecting")
 
         let status = app.staticTexts["controls.statusLine"]
         // The orb is disabled while the app connects, and a tap on it then does

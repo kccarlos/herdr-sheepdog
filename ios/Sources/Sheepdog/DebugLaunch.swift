@@ -16,15 +16,20 @@ enum DebugLaunch {
     /// seconds of it was restored from the last run, which a reset closes.
     static let launchedAt = Date()
     /// `-sheepdogProbeArgs`: puts an invisible element on the main screen, so
-    /// a UI test can tell its launch arguments reached the app (XCUITest
-    /// sometimes starts the app without them; see ReconnectUITests).
+    /// a UI test can tell its launch arguments reached the app (a launch that
+    /// joins a background launch of the app has none; see `noLiveActivity`).
     static var probeArgs: Bool { arguments.contains("-sheepdogProbeArgs") }
-    /// `-sheepdogNoLiveActivity`: no Live Activity for the voice session. A
-    /// test that ends the app mid-session would otherwise leave one behind:
-    /// the system then relaunches the app in the background, with no
-    /// arguments, and a launch that follows can attach to that process (see
-    /// ReconnectUITests).
-    static var noLiveActivity: Bool { arguments.contains("-sheepdogNoLiveActivity") }
+    /// No Live Activity for the voice session in a UI test or screenshot run
+    /// (any `-sheepdog…` argument), unless `-sheepdogDemoLiveActivity` asks for
+    /// one. A test that ends with the app killed mid-session leaves its
+    /// activity behind. When Xcode reinstalls the app for the next
+    /// `xcodebuild` run, the system ends that activity and launches the app in
+    /// the background to tell it; if that launch beats XCUITest's own, the
+    /// test's launch joins the background process, which has no arguments
+    /// (seen in ReconnectUITests, 3 runs in 12, after any earlier voice test).
+    static var noLiveActivity: Bool {
+        demoLiveActivity == nil && arguments.contains { $0.hasPrefix("-sheepdog") }
+    }
     /// `-sheepdogResetHints`: clears the one-time hints (also implied by
     /// `resetState`).
     static var resetHints: Bool { arguments.contains("-sheepdogResetHints") }

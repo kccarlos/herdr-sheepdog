@@ -84,6 +84,14 @@ recording and screenshot tests skip. The tap-flow UI tests launch the app with
 SwiftUI animations off, so a tap never lands on a sheet or menu that is
 still moving; they tap through helpers that wait for an element to be on
 screen and check that the tap landed (`ios/Tests/SheepdogUITests/PaneSwitch.swift`).
+A debug build launched with any `-sheepdog…` argument starts no Live
+Activity (`DebugLaunch.noLiveActivity`; `-sheepdogDemoLiveActivity` still
+shows its sample). A test that ends with the app killed mid-session would
+leave its activity behind; when the next `xcodebuild` step reinstalls the app,
+the system ends that activity and launches the app in the background to tell
+it, and a UI test whose launch joins that background launch runs with no
+launch arguments. `ReconnectUITests` checks that its arguments arrived
+(`-sheepdogProbeArgs`).
 
 Beside the test jobs, a `macos` job builds `SheepdogKitMac` (the Kit for
 the Mac app, [0012-desktop-client.md](../design/0012-desktop-client.md)) and runs
