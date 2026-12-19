@@ -21,6 +21,7 @@ type VoiceSwitcher interface {
 	CheckVoice(id, model string) error
 	SpeakCheck(ctx context.Context, id, model string) error
 	SetVoice(id, model, via string) error
+	SetLiveModels(id string, models []string)
 }
 
 // voiceCheckTimeout bounds the voice check of a PUT /api/voice/provider:
@@ -60,17 +61,22 @@ func (s *Server) voiceModel() string {
 	return s.deps.VoiceSwitch.Model()
 }
 
-func (s *Server) voiceProvidersResponse() VoiceProvidersResponse {
+// voiceProvidersResponse is the GET shape. A provider whose live model
+// list is due gets a background fetch; with wait (GET ?refresh=1) the
+// answer waits for it a little (withLiveModels).
+func (s *Server) voiceProvidersResponse(ctx context.Context, wait bool) VoiceProvidersResponse {
 	resp := VoiceProvidersResponse{Provider: s.voiceProvider(), Model: s.voiceModel(), Providers: []voice.ProviderInfo{}}
 	if s.deps.VoiceSwitch != nil {
-		resp.Providers = s.deps.VoiceSwitch.Providers()
+		resp.Providers = s.withLiveModels(ctx, s.deps.VoiceSwitch.Providers(), wait)
 	}
 	return resp
 }
 
 // handleVoiceProviders answers the voice providers and the current one.
+// It never waits on a provider's API, except with ?refresh=1 (at most
+// voiceModelsRefreshWait).
 func (s *Server) handleVoiceProviders(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.voiceProvidersResponse())
+	writeJSON(w, http.StatusOK, s.voiceProvidersResponse(r.Context(), r.URL.Query().Get("refresh") == "1"))
 }
 
 // handleSetVoiceProvider switches the voice provider and, with a model,
@@ -136,5 +142,5 @@ func (s *Server) handleSetVoiceProvider(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, "persist: "+err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, s.voiceProvidersResponse())
+	writeJSON(w, http.StatusOK, s.voiceProvidersResponse(r.Context(), false))
 }
