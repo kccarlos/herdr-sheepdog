@@ -26,6 +26,7 @@ set -euo pipefail
 REPO=${SHEEPDOG_DAEMON_REPO:?set SHEEPDOG_DAEMON_REPO to the daemon checkout}
 PORT=${SHEEPDOG_FIXTURE_PORT:-7799}
 PAIR_PORT=${SHEEPDOG_FIXTURE_PAIR_PORT:-7798}
+VOICE_PORT=${SHEEPDOG_FIXTURE_VOICE_PORT:-7797}
 DATA=${SHEEPDOG_FIXTURE_DATA:-/tmp/sd-bugs}
 BIN="$REPO/bin/sheepdog"
 # Every per-user default (prompts.dir, herdr.socket, the project roots)
@@ -36,7 +37,7 @@ FIXTURE_HOME="$DATA/home"
 CONFIG="$DATA/config.toml"
 
 [ -x "$BIN" ] || { echo "fixture-daemons: no $BIN; run make build" >&2; exit 2; }
-mkdir -p "$DATA/pair" "$FIXTURE_HOME"
+mkdir -p "$DATA/pair" "$DATA/voice" "$FIXTURE_HOME"
 printf '[update]\ncheck = false\nauto_restart = false\n' > "$CONFIG"
 
 # wait_up <port>: until /api/hello answers (it is public).
@@ -68,6 +69,26 @@ start_main() {
       --voice=off --cli=off --dev --port "$PORT" --env-file /dev/null \
       >>"$DATA/daemon.log" 2>&1 & echo $! > "$DATA/main.pid")
   wait_up "$PORT"
+}
+
+# The voice daemon: --voice=fake, a session with no model and no network, for
+# the tests that launch the app with -sheepdogFakeVoice (the app and this daemon
+# then agree that a voice is on). The main daemon stays --voice=off.
+start_voice() {
+  (cd "$REPO" || exit 1; HOME="$FIXTURE_HOME" SHEEPDOG_DATA_DIR="$DATA/voice" SHEEPDOG_STATE_PATH="$DATA/voice/state.json" \
+    nohup "$BIN" serve --config "$CONFIG" --brain=fake --herdr=mock \
+      --voice=fake --cli=off --dev --port "$VOICE_PORT" --env-file /dev/null \
+      >>"$DATA/voice/daemon.log" 2>&1 & echo $! > "$DATA/voice.pid")
+  wait_up "$VOICE_PORT"
+}
+
+stop_voice() {
+  local pid
+  if [ -f "$DATA/voice.pid" ]; then kill "$(cat "$DATA/voice.pid")" 2>/dev/null || true; rm -f "$DATA/voice.pid"; fi
+  # A voice daemon an earlier start left behind (its pid was overwritten).
+  pid=$(lsof -tiTCP:"$VOICE_PORT" -sTCP:LISTEN 2>/dev/null | head -n 1 || true)
+  if [ -n "$pid" ] && ps -o command= -p "$pid" | grep -q "sheepdog serve .*--voice=fake .*--port $VOICE_PORT"; then kill "$pid" 2>/dev/null || true; fi
+  wait_down "$VOICE_PORT"
 }
 
 start_pair() {
@@ -116,17 +137,21 @@ case "${1:-}" in
     stop_main
     start_main
     start_pair
-    echo "fixture daemons up: 127.0.0.1:$PORT (main), 127.0.0.1:$PAIR_PORT (pair); data in $DATA"
+    start_voice
+    echo "fixture daemons up: 127.0.0.1:$PORT (main), 127.0.0.1:$PAIR_PORT (pair), 127.0.0.1:$VOICE_PORT (voice); data in $DATA"
     ;;
   restart)
     stop_main
+    stop_voice
     sleep "${SHEEPDOG_RESTART_GAP:-0}"
     start_main
-    echo "fixture daemon restarted on 127.0.0.1:$PORT"
+    start_voice
+    echo "fixture daemons restarted on 127.0.0.1:$PORT and 127.0.0.1:$VOICE_PORT"
     ;;
   stop)
     stop_main
     stop_pair
+    stop_voice
     ;;
   *)
     echo "usage: $0 start|restart|stop" >&2

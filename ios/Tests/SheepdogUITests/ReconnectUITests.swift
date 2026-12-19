@@ -4,19 +4,20 @@ import XCTest
 /// banner. (It used to end the session on the first failed retry and then
 /// say "Reconnecting…" forever.)
 ///
-/// Needs the fixture daemon on 127.0.0.1:7799 (`--voice=off`) and
+/// Needs the fake-voice fixture daemon on 127.0.0.1:7797 (`--voice=fake`, the
+/// app launches with `-sheepdogFakeVoice`, so both sides agree a voice is on) and
 /// `scripts/fixture-daemon-restarter.sh` running on the Mac: the test asks
 /// for a restart by creating `/tmp/sd-bugs/control/restart`, and the script
 /// kills the daemon and starts it again 3 s later. Skipped without either.
 /// ios.yml runs it with the restarter in its own step.
 final class ReconnectUITests: XCTestCase {
-    private let daemon = "http://\(Fixture.host)"
+    private let daemon = "http://\(Fixture.voiceHost)"
     private let control = URL(fileURLWithPath: Fixture.controlDir)
 
     override func setUpWithError() throws {
         continueAfterFailure = false
         guard reachable(daemon) else {
-            throw XCTSkip("no sheepdog daemon on \(Fixture.host)")
+            throw XCTSkip("no sheepdog daemon on \(Fixture.voiceHost)")
         }
         guard FileManager.default.fileExists(atPath: control.path) else {
             throw XCTSkip("scripts/fixture-daemon-restarter.sh is not running (no \(control.path))")
@@ -28,8 +29,14 @@ final class ReconnectUITests: XCTestCase {
         // The one-time Voice Isolation tip is a banner too, and it comes the
         // second time the voice listens, which is the reconnect: mark it as
         // shown (an argument-domain default outlives the reset).
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host, "-sheepdogFakeVoice", "-hint.micmode.shown", "YES"]
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.voiceHost, "-sheepdogFakeVoice", "-hint.micmode.shown", "YES", "-sheepdogProbeArgs", "-sheepdogNoLiveActivity"]
         app.launch()
+        // XCUITest sometimes starts the app without the arguments above (seen
+        // in about 1 run in 4 on the iPhone 18 Pro simulator). Then the reset,
+        // the fixture address, the fake voice and the hint are all missing, and
+        // the run proves nothing about reconnecting. Say so, rather than let
+        // the Voice Isolation tip (or anything else) fail the test later.
+        XCTAssertTrue(app.descendants(matching: .any)["debug.launchArgs"].waitForExistence(timeout: 15), "the launch arguments did not reach the app: XCUITest started it without them, so this run says nothing about reconnecting")
 
         let status = app.staticTexts["controls.statusLine"]
         // The orb is disabled while the app connects, and a tap on it then does
@@ -83,7 +90,8 @@ final class ReconnectUITests: XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
             if let banner, banner.exists {
-                XCTFail("a banner appeared: \(banner.debugDescription)", file: file, line: line)
+                let labels = banner.descendants(matching: .any).allElementsBoundByIndex.map { "\($0.elementType.rawValue):\($0.label)" }
+                XCTFail("a banner appeared: \(labels.joined(separator: " | "))", file: file, line: line)
                 return false
             }
             if element.exists, element.label == label { return true }
