@@ -527,6 +527,14 @@ jobs:
             ios/scripts/fixture-daemons.sh start
           echo "fixture daemons up $(date +%s)" >> "$TIMINGS"
 
+      # Diagnostic (draft branch only): memory and processes every 5 s while
+      # the smoke job's UI tests run (scripts/ci-sampler.sh), to find what
+      # starves a UI test's app launch. Uploaded as ios-sampler-smoke-*.
+      - name: Start the sampler (diagnostic)
+        if: ${{ !cancelled() && matrix.name == 'smoke' }}
+        working-directory: ios
+        run: sh scripts/ci-sampler.sh start "$RUNNER_TEMP/sampler"
+
       # scripts/ci-xctest.sh: a test that fails is run once more and the job
       # fails only if it fails twice. The tap-flow UI tests run without animations
       # (-sheepdogNoAnimations), so a tap no longer lands on a moving
@@ -592,6 +600,34 @@ jobs:
             sh scripts/ci-xctest.sh reconnect "${{ steps.sim.outputs.udid }}" -only-testing:SheepdogUITests/ReconnectUITests || status=$?
           kill "$(cat "$RUNNER_TEMP/restarter.pid")" || true
           exit "$status"
+
+      - name: Stop the sampler (diagnostic)
+        if: ${{ always() && matrix.name == 'smoke' }}
+        working-directory: ios
+        run: |
+          sh scripts/ci-sampler.sh stop "$RUNNER_TEMP/sampler" || true
+          {
+            echo "### UI test wall times, slowest first (diagnostic)"
+            echo '```'
+            head -n 40 "$RUNNER_TEMP/sampler/test-times.txt" 2>/dev/null || true
+            echo '```'
+            echo "Launch timeouts:"
+            echo '```'
+            cat "$RUNNER_TEMP/sampler/launch-timeouts.txt" 2>/dev/null || true
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the sampler (diagnostic)
+        if: ${{ always() && matrix.name == 'smoke' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-sampler-smoke-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/sampler
+            ${{ runner.temp }}/results/*.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Stop the fixture daemons
         if: always() && env.SHEEPDOG_FIXTURE_DATA != ''
