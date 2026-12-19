@@ -111,7 +111,7 @@ struct ModelsView: View {
             .pickerStyle(.menu)
             .disabled(model.settingsModel.switchingProvider)
             .accessibilityIdentifier("models.voiceModel")
-            .accessibilityValue(selected)
+            // The menu already reads its label and the chosen model.
             .accessibilityHint("Changing it restarts the live voice session.")
             HStack(spacing: 8) {
                 if dynamicTypeSize.isAccessibilitySize {
