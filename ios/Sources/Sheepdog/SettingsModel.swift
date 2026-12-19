@@ -62,11 +62,15 @@ final class SettingsModel {
         let gen = generation
         do {
             let list = try await session.current { try await $0.voiceProviders() }
-            guard generation == gen else { return }
+            // A switch in flight answers with the new list itself; this
+            // older one must not land after it.
+            guard generation == gen, !switchingProvider else { return }
             #if DEBUG
             // The fixture daemon (`--voice=off`) lists no providers.
             if list?.providers.isEmpty ?? true, DebugLaunch.fakeProviders {
-                voiceProviders = Self.fakeProviders(current: voiceProviders?.provider ?? "gemini")
+                // Keeps a model picked before: the screen loads again when
+                // the voice model list (a pushed page at large text) closes.
+                voiceProviders = Self.fakeProviders(current: voiceProviders?.provider ?? "gemini", model: voiceProviders?.current?.model)
                 return
             }
             #endif

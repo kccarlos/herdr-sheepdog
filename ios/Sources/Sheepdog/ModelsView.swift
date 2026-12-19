@@ -108,20 +108,21 @@ struct ModelsView: View {
                     Text(choice.isDefault == true ? "\(choice.id) (default)" : choice.id).tag(choice.id)
                 }
             }
-            .pickerStyle(.menu)
-            .disabled(model.settingsModel.switchingProvider)
-            .accessibilityIdentifier("models.voiceModel")
-            // The menu already reads its label and the chosen model.
-            .accessibilityHint("Changing it restarts the live voice session.")
             HStack(spacing: 8) {
-                if dynamicTypeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Voice model")
-                        picker.labelsHidden()
+                // At accessibility sizes a menu row does not grow with its
+                // wrapped value, so the label and the model clip: a list
+                // of its own then.
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        picker.pickerStyle(.navigationLink)
+                    } else {
+                        picker.pickerStyle(.menu)
                     }
-                } else {
-                    picker
                 }
+                .disabled(model.settingsModel.switchingProvider)
+                .accessibilityIdentifier("models.voiceModel")
+                // The picker already reads its label and the chosen model.
+                .accessibilityHint("Changing it restarts the live voice session.")
                 if model.settingsModel.refreshingVoiceModels {
                     ProgressView()
                         .accessibilityLabel("Updating the model list")
