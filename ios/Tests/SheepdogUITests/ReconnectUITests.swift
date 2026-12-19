@@ -62,7 +62,7 @@ final class ReconnectUITests: XCTestCase {
             if primerAllow.exists { primerAllow.tap() }
             let allow = springboard.alerts.buttons["Allow"].firstMatch
             if allow.exists { allow.tap() }
-            usleep(300_000)
+            usleep(300_000) // sleep-ok: poll interval while the prompts are answered; the loop ends on the state or the 30 s deadline
         }
         XCTAssertTrue(waitFor(status, label: "Listening — just talk", timeout: 15), "connected first; got \(status.label)")
 
