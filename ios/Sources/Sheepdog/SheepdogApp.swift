@@ -17,6 +17,7 @@ struct SheepdogApp: App {
     init() {
         #if DEBUG
         _ = DebugLaunch.launchedAt
+        if let path = DebugLaunch.stallLog { MainThreadStallRecorder.start(path: path) }
         #endif
         ActionRunner.background = AppActionBackground()
     }

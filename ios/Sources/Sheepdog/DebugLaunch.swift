@@ -200,6 +200,12 @@ enum DebugLaunch {
         ),
         ]
     )
+    /// `-sheepdogStallLog <path>`: record main-thread stalls there
+    /// (MainThreadStallRecorder).
+    static var stallLog: String? {
+        guard let i = arguments.firstIndex(of: "-sheepdogStallLog"), i + 1 < arguments.count else { return nil }
+        return arguments[i + 1]
+    }
     /// `-sheepdogAddress 127.0.0.1:7799`: start configured, for the history
     /// walkthrough and screenshots.
     static var address: String? {
