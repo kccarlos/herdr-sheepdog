@@ -389,6 +389,12 @@ seconds; tap it to open the card. The demo's "Show me the agents" shows one.
 - **Help:** Diagnostics and About. **Try the demo** is at the bottom.
 
 **Models** switches the voice and the orchestrator ([models.md](models.md)).
+Under the voice provider, **Voice model** picks that provider's model from
+the list your computer gets from Google or OpenAI (Vertex AI has a fixed
+list); the default is gemini-live-1. Each provider keeps its own choice. A new
+model first says one test sentence on your computer: if it cannot run, the
+choice stays as it was and the reason shows in red under the list. With an
+older Sheepdog on the computer there is no model list: update it.
 **Languages** sets the languages you speak, most preferred first; the voice and
 the orchestrator answer in the language you use. **herdr** switches the computer
 between herdr-tui (`tui`) and herdr-core (`core`) when the other one is running,
