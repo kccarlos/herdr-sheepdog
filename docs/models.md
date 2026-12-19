@@ -58,6 +58,13 @@ For Vertex AI, the page checks that the location serves the model you pick.
 There is no voice preview: hearing one needs a Live session, which uses
 your quota or is billed.
 
+When you save a different voice model, or switch between Gemini Live and
+GPT-Live, sheepdog first opens one short session with that model and has
+it say one sentence ("Voice check."). If the model does not answer, nothing
+is saved and the page says so: pick another model. The same check runs when
+you change the voice model in the app. On GPT-Live this check is a few
+seconds of a billed session.
+
 Saving writes what changed to the env file (`SHEEPDOG_GEMINI_MODEL`,
 `SHEEPDOG_GEMINI_VOICE`, or `SHEEPDOG_VOICE_OPENAI_MODEL`,
 `SHEEPDOG_VOICE_OPENAI_VOICE`, next to `SHEEPDOG_VOICE_PROVIDER` and

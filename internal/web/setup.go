@@ -61,6 +61,11 @@ type SetupDeps struct {
 	// or "openai": the voice card saved), so the choice saved here is the
 	// one the daemon starts with.
 	ClearOverrides func(voiceBackend string) error
+	// VoiceCheck opens one real voice session for voice ("gemini" for
+	// AI Studio, "openai") on model with key and has it say one sentence
+	// (gemini.SpeakCheck, gptlive.SpeakCheck); nil: not checked. A save
+	// that changes the voice's key, model or provider runs it first.
+	VoiceCheck func(ctx context.Context, voice, key, model string) error
 	// Demo runs the scripted demo daemon; nil: no demo offered.
 	Demo DemoControl
 	// SysAddrs and TailscaleCLI detect the networks (tests replace them).
@@ -735,6 +740,12 @@ func (s *Server) saveKeys(ctx context.Context, req SetupKeysRequest) (SetupKeysR
 		}
 		set[n.env] = v
 	}
+	if !failed {
+		if c, ran := s.checkVoiceModel(ctx, voiceP, ch.VoiceSel.Model, set); ran && c.Status == "fail" {
+			resp.Checks = append(resp.Checks, c)
+			failed = true
+		}
+	}
 	if failed {
 		resp.Error = "nothing was saved: fix the key marked above"
 		return resp, http.StatusUnprocessableEntity
@@ -753,6 +764,51 @@ func (s *Server) saveKeys(ctx context.Context, req SetupKeysRequest) (SetupKeysR
 	resp.OK = true
 	resp.Restarting = s.deps.Restart != nil
 	return resp, http.StatusOK
+}
+
+// checkVoiceModel runs SetupDeps.VoiceCheck for an AI Studio or GPT-Live
+// voice when the save changes its model or the voice provider, with the
+// key being saved (set holds the new keys) or the saved one, so a model
+// that cannot run is refused here, not at the first voice session. A
+// save that changes only the key runs no check: the key check covers
+// it, and a first setup still saves when Live cannot be reached (the
+// daemon then retries in the background). model is the picked model (""
+// keeps the configured one). Vertex AI is checked by its key check (the
+// Live setup at the location). ran is false when nothing was checked.
+func (s *Server) checkVoiceModel(ctx context.Context, voiceP, model string, set map[string]string) (SetupCheck, bool) {
+	sd := s.deps.Setup
+	if sd.VoiceCheck == nil || (voiceP != onboard.VoiceGemini && voiceP != onboard.VoiceOpenAI) {
+		return SetupCheck{}, false
+	}
+	cfg := sd.Config
+	g, o := s.setupVoicePicks()
+	env, configured, key, same := "GEMINI_API_KEY", g.Model, "", cfg.Voice.Provider == onboard.VoiceGemini && cfg.Gemini.Backend != "vertex"
+	if len(cfg.Gemini.APIKeys) > 0 {
+		key = cfg.Gemini.APIKeys[0]
+	}
+	if voiceP == onboard.VoiceOpenAI {
+		env, configured, key, same = "OPENAI_API_KEY", o.Model, cfg.Voice.OpenAI.APIKey, cfg.Voice.Provider == onboard.VoiceOpenAI
+	}
+	if newKey, given := set[env]; given {
+		key = newKey
+	}
+	if model == "" {
+		model = configured
+	}
+	if same && model == configured {
+		return SetupCheck{}, false
+	}
+	if key == "" {
+		return SetupCheck{}, false
+	}
+	cctx, cancel := context.WithTimeout(ctx, voiceCheckTimeout)
+	defer cancel()
+	name := voiceP + " voice model"
+	if err := sd.VoiceCheck(cctx, voiceP, key, model); err != nil {
+		detail := strings.ReplaceAll(err.Error(), key, "…")
+		return SetupCheck{Name: name, Status: "fail", Detail: model + " did not say a test sentence: " + detail, Fix: "pick another voice model"}, true
+	}
+	return SetupCheck{Name: name, Status: "ok", Detail: model + " answered"}, true
 }
 
 // withName is c named name (the env variable the page maps results by).

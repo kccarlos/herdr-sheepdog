@@ -288,6 +288,7 @@ func (a *App) wire() error {
 			ConfigPath: so.ConfigPath, EnvPath: so.EnvPath, Config: cfg, Endpoints: so.Endpoints,
 			Service: so.Service, InstallService: so.InstallService, Demo: so.Demo,
 			ClearOverrides: func(voiceBackend string) error { return clearOverrides(store, voiceBackend) },
+			VoiceCheck:     a.setupVoiceCheck(gcfg),
 			SysAddrs:       pair.SystemAddrs, TailscaleCLI: web.TailscaleInstalled, Boot: time.Now(),
 		}
 	}

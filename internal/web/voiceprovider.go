@@ -1,10 +1,12 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
@@ -17,8 +19,14 @@ type VoiceSwitcher interface {
 	Providers() []voice.ProviderInfo
 	MemoryKey(id string) string
 	CheckVoice(id, model string) error
+	SpeakCheck(ctx context.Context, id, model string) error
 	SetVoice(id, model, via string) error
 }
+
+// voiceCheckTimeout bounds the voice check of a PUT /api/voice/provider:
+// one Live session that must say one sentence. Clients wait longer than
+// this for the PUT.
+const voiceCheckTimeout = 15 * time.Second
 
 // VoiceProvidersResponse is the body of GET /api/voice/providers and PUT
 // /api/voice/provider: the current provider and model, and every
@@ -70,10 +78,14 @@ func (s *Server) handleVoiceProviders(w http.ResponseWriter, r *http.Request) {
 // (GPT-Live: on the next speech or push). The choice is kept in the state
 // file (session.voice_provider, and session.voice_models under the
 // provider's backend key when a model was given) and wins over the
-// configuration on restart. An unknown or unavailable provider, or a
-// model not in the provider's list, is a 400 with the reason; a start or
-// switch in progress a 409; a new session that fails to start a 502 (the
-// old one keeps running and nothing is kept).
+// configuration on restart. Before anything changes, the model the
+// switch would run is checked for real (voice.Switcher.SpeakCheck: one
+// session that must say one sentence), so a model that cannot run fails
+// here instead of at the next voice session. An unknown or unavailable
+// provider, or a model not in the provider's list, is a 400 with the
+// reason; a start or switch in progress a 409; a model that fails the
+// check, or a new session that fails to start, a 502 (the old one keeps
+// running and nothing is kept).
 func (s *Server) handleSetVoiceProvider(w http.ResponseWriter, r *http.Request) {
 	if s.deps.VoiceSwitch == nil {
 		writeError(w, http.StatusServiceUnavailable, "the voice is off (--voice=off)")
@@ -88,6 +100,11 @@ func (s *Server) handleSetVoiceProvider(w http.ResponseWriter, r *http.Request) 
 	model := strings.TrimSpace(req.Model)
 	err := s.deps.VoiceSwitch.CheckVoice(id, model)
 	if err == nil {
+		ctx, cancel := context.WithTimeout(r.Context(), voiceCheckTimeout)
+		err = s.deps.VoiceSwitch.SpeakCheck(ctx, id, model)
+		cancel()
+	}
+	if err == nil {
 		err = s.deps.VoiceSwitch.SetVoice(id, model, "api")
 	}
 	if err != nil {
@@ -98,7 +115,11 @@ func (s *Server) handleSetVoiceProvider(w http.ResponseWriter, r *http.Request) 
 		case errors.Is(err, voice.ErrBusy):
 			status = http.StatusConflict
 		}
-		writeError(w, status, "provider "+strconv.Quote(id)+": "+err.Error())
+		msg := "provider " + strconv.Quote(id) + ": " + err.Error()
+		if errors.Is(err, voice.ErrModelCheck) {
+			msg += "; pick another model"
+		}
+		writeError(w, status, msg)
 		return
 	}
 	provider := s.deps.VoiceSwitch.Provider()
