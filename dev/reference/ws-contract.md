@@ -968,9 +968,19 @@ control messages; the daemon resamples for GPT-Live (which runs at
   Each provider's `model` is the model it runs: its remembered choice,
   else the configured one, else `default_model`. `models` is the list a
   PUT accepts: the default first, then `model`, then the rest; it always
-  holds `model`. `models_source` is `builtin` (the built-in list) or
-  `fixed` (a list that cannot be fetched: Vertex AI, or an unavailable
-  provider). **`models` is the capability signal:** a daemon without it
+  holds `model`. `models_source` is `builtin` (the built-in list: no
+  fetch has worked yet), `live` (Google AI Studio's or OpenAI's own model
+  list, fetched within 10 minutes, merged after the default, running and
+  configured models and before the built-in ones), `stale` (the last
+  fetched list; the refresh failed) or `fixed` (a list that cannot be
+  fetched: Vertex AI, or an unavailable provider). `models_error` says why
+  the last fetch failed (no key text); `models_fetched_at` is when the live
+  list was fetched. The GET never waits on a provider's API: a list older
+  than 10 minutes, or none yet, is fetched in the background (one fetch per
+  provider at a time, at most 10 s) and a later GET shows it.
+  `GET /api/voice/providers?refresh=1` waits for that fetch for at most 5 s,
+  and also retries a failed one at once. The live list counts for the PUT:
+  any model it named is accepted. **`models` is the capability signal:** a daemon without it
   ignores a `model` in the PUT (unknown fields are ignored), so a client
   sends `model` only when the GET carried `models`.
 - `PUT /api/voice/provider {"provider":"openai","model":"gpt-live-1"}`

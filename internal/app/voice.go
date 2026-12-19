@@ -10,11 +10,13 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/inject"
+	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/fakevoice"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gptlive"
+	"github.com/kccarlos/herdr-sheepdog/internal/web"
 	"github.com/kccarlos/herdr-sheepdog/prompts"
 )
 
@@ -115,6 +117,41 @@ func (a *App) voiceProviders(gcfg gemini.Config, handler voice.ToolHandler) []vo
 		o.Reason = "no OPENAI_API_KEY"
 	}
 	return []voice.Provider{g, o}
+}
+
+// fetchVoiceModels is web.Deps.VoiceModels: the Live models Google AI
+// Studio (onboard.ListLiveModels) or OpenAI (ListGPTLiveModels) lists for
+// the running config's key. Vertex AI is never fetched (its listing
+// refuses an API key; the web layer asks only "builtin" providers).
+// nil without SetupOptions: only `sheepdog serve` names the endpoints
+// (tests point them at fakes), so a daemon built without them never
+// calls out.
+func (a *App) fetchVoiceModels(opts Options) web.VoiceModelFetcher {
+	if opts.Setup == nil {
+		return nil
+	}
+	ep := opts.Setup.Endpoints
+	cfg := a.cfg
+	return func(ctx context.Context, id string) ([]string, error) {
+		var ids []string
+		var res onboard.Result
+		switch id {
+		case VoiceGemini:
+			key := ""
+			if len(cfg.Gemini.APIKeys) > 0 {
+				key = cfg.Gemini.APIKeys[0]
+			}
+			ids, res = onboard.ListLiveModels(ctx, ep, key)
+		case VoiceOpenAI:
+			ids, res = onboard.ListGPTLiveModels(ctx, ep, cfg.Voice.OpenAI.APIKey)
+		default:
+			return nil, fmt.Errorf("no model list for %s", id)
+		}
+		if res.Status != onboard.OK {
+			return nil, errors.New(res.Detail)
+		}
+		return ids, nil
+	}
 }
 
 // setupVoiceCheck is web.SetupDeps.VoiceCheck: a speak check of model on

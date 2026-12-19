@@ -275,6 +275,7 @@ func (a *App) wire() error {
 		VoiceContext:   a.voiceCtx,
 		RouterContext:  a.routerCtx,
 		VoiceIssue:     a.VoiceIssue,
+		VoiceModels:    a.fetchVoiceModels(opts),
 		SetupNeeded:    a.SetupNeeded,
 		Restart:        a.RequestRestart,
 		DataDir:        cfg.DataDir,
