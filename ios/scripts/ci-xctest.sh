@@ -31,6 +31,14 @@ run() {
     -resultBundlePath "$RESULTS/$name.xcresult" \
     "$@" > "$log" 2>&1
 }
+# xcodebuild launches the app with OS_ACTIVITY_DT_MODE=YES, which copies every
+# os_log line to a pty that xcodebuild reads. That includes XCTest's own logging
+# inside the app, hundreds of lines for each query. On a busy runner xcodebuild
+# drains it at a few KB/s, the app's main thread waits on the write, and a query
+# times out ("Timed out while evaluating UI query"). NO keeps them out of the pty;
+# they stay in the simulator's log.
+plutil -replace SheepdogUITests.UITargetAppEnvironmentVariables.OS_ACTIVITY_DT_MODE -string NO "$XCTESTRUN" ||
+  { echo "::error::cannot set OS_ACTIVITY_DT_MODE in $XCTESTRUN"; exit 1; }
 status=0
 run "$@" || status=$?
 if [ "$status" -ne 0 ] && grep -q "never finished bootstrapping" "$log" && ! grep -q "^Test Case " "$log"; then

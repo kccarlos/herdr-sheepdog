@@ -62,6 +62,24 @@ type Config struct {
 // Default returns the built-in defaults, resolved against the current user's
 // home directory. If the home directory cannot be determined, relative
 // paths are used so the daemon still starts.
+// DefaultGeminiModel is the Live model of the Google AI Studio backend.
+// DefaultVertexGeminiModel is the one of the Vertex AI backend. UNVERIFIED:
+// gemini-live-1 is assumed to answer on Vertex but was not checked (the
+// Vertex key is disabled); see gemini.VertexDefaultModel.
+const (
+	DefaultGeminiModel       = "gemini-live-1"
+	DefaultVertexGeminiModel = DefaultGeminiModel
+)
+
+// VertexModel is the Live model for the Vertex AI backend: the configured
+// one, except that the AI Studio default becomes the Vertex default.
+func (g Gemini) VertexModel() string {
+	if g.Model == DefaultGeminiModel {
+		return DefaultVertexGeminiModel
+	}
+	return g.Model
+}
+
 func Default() Config {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -80,7 +98,7 @@ func Default() Config {
 		},
 		State:       State{Path: filepath.Join(dataDir, "state.json")},
 		PendingTTLS: 120,
-		Gemini:      Gemini{Model: "gemini-3.8-live", Voice: "Puck", StallAfterS: 10, StartSensitivity: "low", EndSensitivity: "default", BriefingChannel: "function_response", Backend: "aistudio", Vertex: GeminiVertex{Location: "us-central1"}},
+		Gemini:      Gemini{Model: DefaultGeminiModel, Voice: "Puck", StallAfterS: 10, StartSensitivity: "low", EndSensitivity: "default", BriefingChannel: "function_response", Backend: "aistudio", Vertex: GeminiVertex{Location: "us-central1"}},
 		DeepSeek:    DeepSeek{BaseURL: DefaultDeepSeekBaseURL, Thinking: true, ReasoningEffort: DefaultDeepSeekReasoningEffort},
 		Anthropic:   Anthropic{BaseURL: DefaultAnthropicBaseURL, Effort: "medium", EventEffort: "low", Fallbacks: true},
 		Web:         Web{Bind: DefaultWebBind, Port: DefaultWebPort, Shell: true, Files: true},
@@ -168,6 +186,9 @@ func load(path string, lookup func(string) (string, bool)) (Config, error) {
 		// provider starts on its own model unless brain.model says
 		// otherwise.
 		cfg.Brain.Model = o.Model
+	}
+	if cfg.Gemini.Backend == "vertex" {
+		cfg.Gemini.Model = cfg.Gemini.VertexModel()
 	}
 	cfg.Supervisor.ProjectRoots = expandRoots(cfg.Supervisor.ProjectRoots)
 	if err := validate(cfg); err != nil {

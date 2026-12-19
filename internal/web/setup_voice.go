@@ -62,7 +62,7 @@ func (s *Server) handleSetupVoiceModels(w http.ResponseWriter, r *http.Request) 
 		ids, res = onboard.ListLiveModels(r.Context(), ep, key)
 	case onboard.VoiceVertex:
 		out = SetupVoiceModelsResponse{Current: g.Model, Default: g.DefaultModel,
-			Note: "Vertex AI does not list its models for an API key, so these are the Live models we checked on Vertex."}
+			Note: "Vertex AI does not list its models for an API key, so these are the Live models offered on Vertex."}
 		out.Models = setupVertex(s.deps.Setup.Config).LiveModels
 		writeJSON(w, http.StatusOK, out)
 		return

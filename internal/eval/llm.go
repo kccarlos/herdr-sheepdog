@@ -181,7 +181,10 @@ var Prices = map[string]Price{
 	braintestFakeModel:             {},
 	// AI Studio paid tier (2026-12-06): the Live models at the audio
 	// rates as above, and the AI Studio TTS model.
-	"gemini-4-live":        {In: 3.00, Out: 12.00},
+	"gemini-4-live": {In: 3.00, Out: 12.00},
+	// gemini-live-1: price assumed equal to gemini-4-live; check it against
+	// the Google pricing page.
+	"gemini-live-1":        {In: 3.00, Out: 12.00},
 	"gemini-3.8-flash-tts": {In: 0.50, Out: 9.00},
 }
 

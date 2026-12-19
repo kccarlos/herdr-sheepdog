@@ -42,13 +42,13 @@ free key, selected by default), **Gemini Live on Vertex AI** and
 
 Once the card's key checks out (or a key is already saved; for Vertex AI,
 once the Google Cloud block checks out), the page says which model and voice
-you will hear, for example "You'll talk to gemini-3.8-live, voice Puck.",
+you will hear, for example "You'll talk to gemini-live-1, voice Puck.",
 with a picker for each:
 
 | Card | Models offered | Voices offered |
 |---|---|---|
 | Gemini Live | the models your key lists as Live-capable (`bidiGenerateContent` in Google's model list); the configured one if the list fails | Puck (default), Kore, Charon, Aoede |
-| Gemini Live on Vertex AI | the configured model and `gemini-3.8-live`, the one we checked on Vertex (Vertex does not list its models for an API key) | the same as Gemini Live |
+| Gemini Live on Vertex AI | the configured model, `gemini-live-1` and `gemini-4-live` (not yet checked on Vertex) and `gemini-3.8-live`, the one we checked on Vertex (Vertex does not list its models for an API key) | the same as Gemini Live |
 | GPT-Live | the `gpt-live…` models your key lists; `gpt-live-1` if the list fails | marin (default), cedar, alloy, ash, ballad, coral, echo, sage, shimmer, verse, quartz, ripple, vesper, willow, stone, gleam, meridian, bossa, tempo, beacon, delta, cinder |
 
 The two Gemini cards share one model and voice setting. Google has more
@@ -57,6 +57,13 @@ prebuilt voices than the four offered; any of them works in
 For Vertex AI, the page checks that the location serves the model you pick.
 There is no voice preview: hearing one needs a Live session, which uses
 your quota or is billed.
+
+When you save a different voice model, or switch between Gemini Live and
+GPT-Live, sheepdog first opens one short session with that model and has
+it say one sentence ("Voice check."). If the model does not answer, nothing
+is saved and the page says so: pick another model. The same check runs when
+you change the voice model in the app. On GPT-Live this check is a few
+seconds of a billed session.
 
 Saving writes what changed to the env file (`SHEEPDOG_GEMINI_MODEL`,
 `SHEEPDOG_GEMINI_VOICE`, or `SHEEPDOG_VOICE_OPENAI_MODEL`,

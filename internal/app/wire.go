@@ -275,6 +275,7 @@ func (a *App) wire() error {
 		VoiceContext:   a.voiceCtx,
 		RouterContext:  a.routerCtx,
 		VoiceIssue:     a.VoiceIssue,
+		VoiceModels:    a.fetchVoiceModels(opts),
 		SetupNeeded:    a.SetupNeeded,
 		Restart:        a.RequestRestart,
 		DataDir:        cfg.DataDir,
@@ -287,10 +288,9 @@ func (a *App) wire() error {
 		deps.Setup = &web.SetupDeps{
 			ConfigPath: so.ConfigPath, EnvPath: so.EnvPath, Config: cfg, Endpoints: so.Endpoints,
 			Service: so.Service, InstallService: so.InstallService, Demo: so.Demo,
-			ClearOverrides: func() error {
-				return store.UpdateSession(func(s *state.Session) { s.VoiceProvider, s.BrainProvider, s.BrainModel = "", "", "" })
-			},
-			SysAddrs: pair.SystemAddrs, TailscaleCLI: web.TailscaleInstalled, Boot: time.Now(),
+			ClearOverrides: func(voiceBackend string) error { return clearOverrides(store, voiceBackend) },
+			VoiceCheck:     a.setupVoiceCheck(gcfg),
+			SysAddrs:       pair.SystemAddrs, TailscaleCLI: web.TailscaleInstalled, Boot: time.Now(),
 		}
 	}
 	if opts.Dev || a.cfg.Web.Dev {

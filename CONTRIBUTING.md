@@ -42,6 +42,7 @@ Tests clean up after themselves: use `t.TempDir()` (or `b.TempDir()`), which Go 
 
 ## Changes
 
+- **Every change: check the platforms** (iPhone and iPad app, web, herdr mod and layout, Mac app, docs) listed in [dev/guides/platform-check.md](dev/guides/platform-check.md) before you say it is done.
 - **One change per PR**, with a test that fails without it. Prompt and harness changes also need the eval evidence described in [dev/eval/README.md](dev/eval/README.md); several ideas that looked good lost there.
 - **Tests are gated.** A sleep added to a test fails CI, a changed app test that passes only on a retry fails the PR (any other one warns, for now), and each test you add or change runs several more times and must stay within its time budget unless it says why ([test gates](dev/guides/ci.md#test-gates)). What makes a good test, and why: [test rules](dev/guides/testing.md#test-rules).
 - **Docs travel with the code.** A user-visible change updates the matching page in [docs/](docs/README.md), and a change to how the code works updates its page in [dev/reference/](dev/README.md#reference); a new design decision gets the next numbered record in [dev/design/](dev/README.md#design-records); a new config key needs its entry in [docs/config.md](docs/config.md) (`go test` fails otherwise). Every relative link and every `sheepdog …` command in the user docs is checked by `go test ./internal/docscheck`.

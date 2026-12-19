@@ -21,7 +21,7 @@ type Config struct {
 	// Google AI Studio (config gemini.backend = "vertex"). Only the
 	// connection differs; everything above it is backend-agnostic.
 	Vertex *Vertex
-	// Model is the Live model (default "gemini-3.8-live").
+	// Model is the Live model (default "gemini-live-1", "gemini-3.8-live" on Vertex).
 	Model string
 	// Voice is the prebuilt voice name (default "Puck").
 	Voice string
@@ -146,7 +146,25 @@ func (c Config) Backend() string {
 }
 
 // DefaultModel is the Live model used when Config.Model is empty.
-const DefaultModel = "gemini-3.8-live"
+const DefaultModel = "gemini-live-1"
+
+// VertexDefaultModel is the Live model used on Vertex AI when Config.Model is
+// empty. UNVERIFIED: gemini-live-1 is assumed to answer on Vertex (KC
+// 2026-12-18) but was not checked, because the Vertex key is disabled. Run
+// cmd/livecanary on Vertex before a release; if it fails, set this back to
+// PreviousModel and drop DefaultModel from VertexModels.
+const VertexDefaultModel = DefaultModel
+
+// Gemini4Model is the Gemini 4 Live model, offered next to the default
+// (Google AI Studio lists it with bidiGenerateContent, 2026-12-18).
+const Gemini4Model = "gemini-4-live"
+
+// PreviousModel is the Live model before gemini-live-1, still offered.
+const PreviousModel = "gemini-3.8-live"
+
+// AIStudioModels are the Live models offered on Google AI Studio before a
+// live model list is fetched: the default, then newest first.
+var AIStudioModels = []string{DefaultModel, Gemini4Model, PreviousModel}
 
 // DefaultVoice is the prebuilt voice used when Config.Voice is empty.
 const DefaultVoice = "Puck"
@@ -158,10 +176,12 @@ const DefaultVoice = "Puck"
 // in gemini.voice still works.
 var Voices = []string{DefaultVoice, "Kore", "Charon", "Aoede"}
 
-// VertexModels are the Live models known to answer on Vertex AI (its
-// model listing refuses an API key): gemini-3.8-live, checked at
-// us-central1 by cmd/livecanary on 2026-10-04.
-var VertexModels = []string{DefaultModel}
+// VertexModels are the Live models offered on Vertex AI (its model
+// listing refuses an API key): gemini-3.8-live, checked at us-central1 by
+// cmd/livecanary on 2026-10-04, and gemini-live-1 and gemini-4-live, not
+// checked yet (VertexDefaultModel; the owner chose on 2026-12-18 to list
+// them without a Vertex test).
+var VertexModels = []string{VertexDefaultModel, Gemini4Model, PreviousModel}
 
 // ErrNoAPIKeys is returned by New when the key pool is empty.
 var ErrNoAPIKeys = errors.New("gemini: no API keys configured")
@@ -173,6 +193,9 @@ var ErrVertexConfig = errors.New("gemini: vertex needs a project and a location"
 func (c Config) withDefaults() Config {
 	if c.Model == "" {
 		c.Model = DefaultModel
+		if c.Vertex != nil {
+			c.Model = VertexDefaultModel
+		}
 	}
 	if c.Voice == "" {
 		c.Voice = DefaultVoice

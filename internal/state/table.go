@@ -356,6 +356,11 @@ type Session struct {
 	// /api/voice/provider, the /debug picker); empty means "use the
 	// configured voice.provider".
 	VoiceProvider string `json:"voice_provider,omitempty"`
+	// VoiceModels are the voice models chosen at runtime (PUT
+	// /api/voice/provider with a model), by backend: "gemini" (AI
+	// Studio), "vertex" and "openai", so a choice on one backend never
+	// applies to another. An entry wins over the configured model.
+	VoiceModels map[string]string `json:"voice_models,omitempty"`
 	// Promises are the session's promises, oldest first, every status.
 	Promises []Promise `json:"promises,omitempty"`
 	// Investigations are the background jobs, newest last, capped at
@@ -445,6 +450,7 @@ func (t Table) clone() Table {
 	}
 	out.Session.Notes = append([]Note(nil), t.Session.Notes...)
 	out.Session.Languages = append([]string(nil), t.Session.Languages...)
+	out.Session.VoiceModels = maps.Clone(t.Session.VoiceModels)
 	out.Session.Promises = make([]Promise, len(t.Session.Promises))
 	for i, p := range t.Session.Promises {
 		out.Session.Promises[i] = p.clone()

@@ -21,7 +21,7 @@ func (f *fakeSessReset) Reset(reason string) error {
 func TestSwitcherResetForwardsToCurrentSession(t *testing.T) {
 	r := &fakeSessReset{fakeSess: newFake("gemini")}
 	sw, err := NewSwitcher([]Provider{
-		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func() (Session, error) { return r, nil }},
+		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func(string) (Session, error) { return r, nil }},
 	}, "gemini", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +45,7 @@ func TestSwitcherResetForwardsToCurrentSession(t *testing.T) {
 func TestSwitcherResetNoopWithoutSupport(t *testing.T) {
 	g := newFake("gemini")
 	sw, err := NewSwitcher([]Provider{
-		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func() (Session, error) { return g, nil }},
+		{ProviderInfo: ProviderInfo{ID: "gemini", Available: true}, New: func(string) (Session, error) { return g, nil }},
 	}, "gemini", nil)
 	if err != nil {
 		t.Fatal(err)
