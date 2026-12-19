@@ -7,6 +7,7 @@ import SwiftUI
 /// the daemon.
 struct ModelsView: View {
     @EnvironmentObject private var model: SessionViewModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Form {
@@ -56,6 +57,15 @@ struct ModelsView: View {
                     .accessibilityIdentifier("settings.voiceProvider.\(option.id)")
                     .accessibilityAddTraits(option.id == list.provider ? .isSelected : [])
                 }
+                if let current = list.current, current.offersModels, let models = current.models, !models.isEmpty {
+                    voiceModelRow(current, models: models)
+                    if let note = current.modelsNote {
+                        Text(note)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("models.voiceModel.note")
+                    }
+                }
                 if model.settingsModel.switchingProvider {
                     HStack {
                         ProgressView()
@@ -80,6 +90,46 @@ struct ModelsView: View {
         }
     }
 
+    /// The current provider's model: a menu when there is a choice, a
+    /// plain row when there is one model. The ids wrap rather than
+    /// truncate; at accessibility sizes the label sits above the menu.
+    @ViewBuilder
+    private func voiceModelRow(_ current: VoiceProviderOption, models: [VoiceModelChoice]) -> some View {
+        let selected = current.model ?? current.defaultModel ?? models[0].id
+        if models.count == 1 {
+            LabeledContent("Voice model", value: selected)
+                .accessibilityIdentifier("models.voiceModel")
+        } else {
+            let picker = Picker("Voice model", selection: Binding(
+                get: { selected },
+                set: { model.settingsModel.selectVoiceModel($0) }
+            )) {
+                ForEach(models) { choice in
+                    Text(choice.isDefault == true ? "\(choice.id) (default)" : choice.id).tag(choice.id)
+                }
+            }
+            .pickerStyle(.menu)
+            .disabled(model.settingsModel.switchingProvider)
+            .accessibilityIdentifier("models.voiceModel")
+            .accessibilityValue(selected)
+            .accessibilityHint("Changing it restarts the live voice session.")
+            HStack(spacing: 8) {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Voice model")
+                        picker.labelsHidden()
+                    }
+                } else {
+                    picker
+                }
+                if model.settingsModel.refreshingVoiceModels {
+                    ProgressView()
+                        .accessibilityLabel("Updating the model list")
+                }
+            }
+        }
+    }
+
     static func providerDetail(_ option: VoiceProviderOption) -> String? {
         var parts: [String] = []
         if let model = option.model { parts.append(model) }
@@ -96,6 +146,9 @@ struct ModelsView: View {
             return "This daemon offers one voice; there is nothing to switch."
         }
         var text = "Which model \(model.voiceName) talks with. The daemon switches the live session at once; the conversation and your agents carry over."
+        if list.current?.offersModels == true {
+            text += " A new voice model first says one test sentence; one that cannot run is refused. The model is remembered for each provider."
+        }
         if list.providers.contains(where: { $0.billedPerMinute }) {
             text += " GPT-Live is billed per minute of open session, whether anyone is talking or not — End the session when you are done."
         }

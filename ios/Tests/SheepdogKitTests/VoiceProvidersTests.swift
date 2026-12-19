@@ -113,6 +113,84 @@ final class VoiceProvidersTests: XCTestCase {
         XCTAssertEqual(try WSMessage.status(.connected).encodedString(), #"{"muted":false,"type":"status","voice":"connected"}"#, "no provider, no key — same bytes as before")
     }
 
+    // MARK: - Voice model
+
+    static let modelList = #"""
+    {"provider":"gemini","model":"gemini-4-live","providers":[
+      {"id":"gemini","label":"Gemini Live","model":"gemini-4-live","available":true,"default_model":"gemini-live-1",
+       "models":[{"id":"gemini-live-1","default":true},{"id":"gemini-4-live"}],"models_source":"stale","models_error":"gemini: 503","models_fetched_at":"2026-12-18T06:00:00Z"},
+      {"id":"openai","label":"GPT-Live","model":"gpt-live-1","available":true,"billing":"per_minute","models":[{"id":"gpt-live-1","default":true}],"models_source":"live"}
+    ]}
+    """#
+
+    /// A daemon that lists models offers the picker; one that does not
+    /// (today's list) offers none, so the app never sends a model it
+    /// would ignore. Catches a decode failure against either daemon.
+    func testDecodesTheModelListAndAnOlderDaemonOffersNone() throws {
+        let list = try DaemonClient.decoder.decode(VoiceProviders.self, from: Data(Self.modelList.utf8))
+        let gemini = try XCTUnwrap(list.current)
+        XCTAssertTrue(gemini.offersModels)
+        XCTAssertEqual(gemini.models?.map(\.id), ["gemini-live-1", "gemini-4-live"])
+        XCTAssertEqual(gemini.models?.first?.isDefault, true)
+        XCTAssertNil(gemini.models?.last?.isDefault)
+        XCTAssertEqual(gemini.defaultModel, "gemini-live-1")
+        XCTAssertEqual(gemini.modelsSource, "stale")
+        XCTAssertEqual(gemini.modelsError, "gemini: 503")
+        let old = try DaemonClient.decoder.decode(VoiceProviders.self, from: Data(Self.list.utf8))
+        XCTAssertFalse(old.providers.contains(where: \.offersModels))
+        XCTAssertFalse(old.providers.contains(where: \.wantsModelRefresh))
+    }
+
+    /// The PUT carries `model` only when one was chosen (a provider tap
+    /// sends none, so the daemon uses that provider's remembered model),
+    /// and waits longer than the daemon's 15 s test sentence. Catches a
+    /// model sent on a provider tap, and the 8 s session timeout cutting
+    /// off a switch that is still checking the model.
+    func testPutSendsAModelOnlyWhenOneIsChosen() async throws {
+        StubProtocol.handler = { _ in (200, Data(Self.modelList.utf8)) }
+        _ = try await StubProtocol.client().setVoiceProvider("gemini")
+        _ = try await StubProtocol.client().setVoiceProvider("gemini", model: "gemini-4-live")
+        XCTAssertEqual(StubProtocol.seen.count, 2)
+        let bodies = try StubProtocol.seen.map { try XCTUnwrap(JSONSerialization.jsonObject(with: $0.httpBody ?? Data()) as? [String: String]) }
+        XCTAssertEqual(bodies[0], ["provider": "gemini"])
+        XCTAssertEqual(bodies[1], ["provider": "gemini", "model": "gemini-4-live"])
+        XCTAssertEqual(StubProtocol.seen[1].timeoutInterval, DaemonClient.voiceSwitchTimeout, "set on the request, so the session's 8 s does not apply")
+        XCTAssertGreaterThan(DaemonClient.voiceSwitchTimeout, 15)
+    }
+
+    /// `refresh` asks the daemon to wait for a fresh list; the plain GET
+    /// does not. Catches every visit to the screen waiting on Google.
+    func testOnlyARefreshAsksForAFreshList() async throws {
+        StubProtocol.handler = { _ in (200, Data(Self.modelList.utf8)) }
+        _ = try await StubProtocol.client().voiceProviders()
+        _ = try await StubProtocol.client().voiceProviders(refresh: true)
+        XCTAssertEqual(StubProtocol.seen.map { $0.url?.query }, [nil, "refresh=1"])
+    }
+
+    /// A 200 that runs another model means the daemon ignored the field:
+    /// the user is told to update instead of seeing a silent no-op.
+    func testADaemonThatIgnoredTheModelIsCaught() throws {
+        let reply = try DaemonClient.decoder.decode(VoiceProviders.self, from: Data(Self.modelList.utf8))
+        XCTAssertNil(reply.modelChangeProblem(asked: "gemini-4-live", on: "gemini"))
+        XCTAssertEqual(reply.modelChangeProblem(asked: "gemini-live-1", on: "gemini"), "This computer's sheepdog is too old to change the voice model; update it.")
+    }
+
+    /// The caption says why a list may be old, names the right company,
+    /// and says a Vertex list is fixed; a fresh list needs none, and only a
+    /// built-in or stale list is worth a refresh.
+    func testTheModelListCaption() {
+        func option(_ id: String, _ source: String?, _ error: String? = nil, available: Bool = true) -> VoiceProviderOption {
+            VoiceProviderOption(id: id, available: available, models: [VoiceModelChoice(id: "m")], modelsSource: source, modelsError: error)
+        }
+        XCTAssertEqual(option("gemini", "stale", "503").modelsNote, "Couldn't reach Google for the latest models; showing the last known list.")
+        XCTAssertEqual(option("openai", "builtin", "timeout").modelsNote, "Couldn't reach OpenAI for the latest models; showing the built-in list.")
+        XCTAssertNil(option("gemini", "builtin").modelsNote, "no fetch has failed yet")
+        XCTAssertEqual(option("gemini", "fixed").modelsNote, "Vertex AI models are a fixed list.")
+        XCTAssertNil(option("gemini", "fixed", available: false).modelsNote)
+        XCTAssertNil(option("gemini", "live").modelsNote)
+        XCTAssertEqual(["builtin", "stale", "live", "fixed"].map { option("gemini", $0).wantsModelRefresh }, [true, true, false, false])
+    }
+
     // MARK: - Microphone mode
 
     func testMicrophoneModesAreNamedAndVoiceIsolationIsRecommended() {

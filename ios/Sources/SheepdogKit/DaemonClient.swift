@@ -363,8 +363,10 @@ public final class DaemonClient: @unchecked Sendable {
     /// `GET /api/voice/providers` — the live session's provider and the
     /// choices. `nil` when the daemon predates provider switching (404), so
     /// the app hides the picker instead of showing an error.
-    public func voiceProviders() async throws -> VoiceProviders? {
-        let request = try request(path: "/api/voice/providers")
+    /// `GET /api/voice/providers`; with `refresh`, `?refresh=1`: the
+    /// daemon waits (at most 5 s) for a fresh model list from the provider.
+    public func voiceProviders(refresh: Bool = false) async throws -> VoiceProviders? {
+        let request = try request(path: "/api/voice/providers", query: refresh ? [URLQueryItem(name: "refresh", value: "1")] : [])
         let (data, response) = try await perform(request)
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }
         switch http.statusCode {
@@ -380,12 +382,23 @@ public final class DaemonClient: @unchecked Sendable {
         }
     }
 
-    /// `PUT /api/voice/provider {"provider": id}` — switches the live
-    /// session. The daemon answers with the same shape as the list; an
-    /// unknown or unavailable provider is a 400 with its reason.
-    public func setVoiceProvider(_ id: String) async throws -> VoiceProviders {
-        let body = try JSONSerialization.data(withJSONObject: ["provider": id])
-        let request = try request(path: "/api/voice/provider", method: "PUT", body: body)
+    /// The longest a voice switch may take: the daemon first has the new
+    /// model say one test sentence (at most 15 s), then starts it.
+    public static let voiceSwitchTimeout: TimeInterval = 30
+
+    /// `PUT /api/voice/provider {"provider": id, "model": model}` — switches
+    /// the live session; `model` is left out when nil (the provider's
+    /// remembered model). Send a model only to a daemon whose list carried
+    /// `models`: an older one ignores it. The daemon answers with the same
+    /// shape as the list; an unknown or unavailable provider, or a model not
+    /// in its list, is a 400 with the reason, a model that failed the test
+    /// sentence a 502.
+    public func setVoiceProvider(_ id: String, model: String? = nil) async throws -> VoiceProviders {
+        var fields = ["provider": id]
+        if let model { fields["model"] = model }
+        let body = try JSONSerialization.data(withJSONObject: fields)
+        var request = try request(path: "/api/voice/provider", method: "PUT", body: body)
+        request.timeoutInterval = max(DaemonClient.actionTimeout.map { $0 + 5 } ?? 0, DaemonClient.voiceSwitchTimeout)
         let (data, response) = try await perform(request)
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }
         switch http.statusCode {

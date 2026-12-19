@@ -231,7 +231,8 @@ Check each provider's own terms, especially for free-tier keys.
   its voice, then the orchestrator. Saving reloads the daemon in place.
 - **While it runs:** the `/debug` page header (`sheepdog open debug`) and the
   iPhone app's Settings, Models switch voice and orchestrator at the next
-  turn. The choice survives a restart.
+  turn. The app also picks the voice model for each provider (**Voice
+  model**). The choice survives a restart.
 - **Config:** `voice.provider`, `gemini.model`, `gemini.voice`,
   `voice.openai.model`, `voice.openai.voice`, `brain.provider` and `brain.model` in
   [config.md](config.md), keys in `~/.config/sheepdog/.env`.
