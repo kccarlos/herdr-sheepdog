@@ -152,7 +152,7 @@ extension FactorySettingsUITests {
         tapWhenTappable(scrollToVisible(app, incrementButton(app, name: "max_running", label: "max running")), "+ max running again")
         tapWhenTappable(scrollToVisible(app, app.buttons["Change max running"].firstMatch), "Change max running again")
         tapWhenTappable(scrollToVisible(app, app.buttons["Save (Recommended)"].firstMatch), "Save (Recommended)")
-        XCTAssertTrue(stub.answerBodies().contains { $0.contains("fask-ask-rule-2") })
+        XCTAssertTrue(waitUntil(10) { stub.answerBodies().contains { $0.contains("fask-ask-rule-2") } }, "Save sends the answer")
         let savedNotice = app.staticTexts["Saved. The engine uses it from now on."].firstMatch
         XCTAssertTrue(savedNotice.waitForExistence(timeout: 5))
         XCTAssertTrue(scrollToVisible(app, app.buttons["Set max running back to the default, 3"].firstMatch).exists)
@@ -170,7 +170,9 @@ extension FactorySettingsUITests {
         XCTAssertTrue(sizeField.exists, "wide-range task_size_limit (50–2000) must expose an editable TextField")
         replaceText(sizeField, with: "800")
         tapWhenTappable(scrollToVisible(app, app.buttons["Change task size limit"].firstMatch), "Change task size limit")
-        XCTAssertTrue(stub.proposeBodies().contains { $0.project == "proj-1" && $0.body.contains("task_size_limit") && $0.body.contains("\"800\"") })
+        XCTAssertTrue(waitUntil(10) {
+            stub.proposeBodies().contains { $0.project == "proj-1" && $0.body.contains("task_size_limit") && $0.body.contains("\"800\"") }
+        }, "Change sends the proposal")
         tapWhenTappable(scrollToVisible(app, app.buttons["Keep current"].firstMatch), "Keep current on task_size_limit")
 
         // Real cross-setting refusal within review_rounds 1–5 (max_rounds is 3, review_rounds stepped 2 -> 4), then clamp at max 5.
@@ -295,6 +297,6 @@ extension FactorySettingsUITests {
         tapWhenTappable(scrollToVisible(app, app.buttons["Change max running"].firstMatch), "Change max running")
         tapWhenTappable(scrollToVisible(app, app.buttons["Save (Recommended)"].firstMatch), "Save on finished project")
         XCTAssertTrue(stub.proposeBodies().contains { $0.project == "proj-fin" && $0.body.contains("max_running") })
-        XCTAssertTrue(stub.answerBodies().contains { $0.contains("fask-ask-rule-1") })
+        XCTAssertTrue(waitUntil(10) { stub.answerBodies().contains { $0.contains("fask-ask-rule-1") } }, "Save sends the answer")
     }
 }

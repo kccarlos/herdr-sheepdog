@@ -68,7 +68,7 @@ extension FactorySettingsUITests {
 
         XCTAssertTrue(app.staticTexts["This project: worker models agy/gemini-4-neon/high then claude/sonnet/medium (now claude/sonnet/medium). Save?"].waitForExistence(timeout: 10))
         tapWhenTappable(scrollToVisible(app, app.buttons["Save (Recommended)"].firstMatch), "Save worker models")
-        XCTAssertTrue(stub.answerBodies().contains { $0.contains("fask-ask-rule-1") })
+        XCTAssertTrue(waitUntil(10) { stub.answerBodies().contains { $0.contains("fask-ask-rule-1") } }, "Save sends the answer")
 
         // Now worker is "agy/gemini-4-neon/high, claude/sonnet/medium" (2 candidates); Reset + Keep current formats with " then ".
         scrollToTop(app)
