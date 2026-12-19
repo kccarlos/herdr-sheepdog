@@ -17,6 +17,7 @@ import {
   sectionOpen,
   sectionSummary,
   updateNotice,
+  voiceModelChoices,
   voiceProviderDetail,
 } from "../model/settings.js";
 import {
@@ -105,10 +106,26 @@ function voiceBody(t, form, actions) {
           onClick: (_e, cx) => actions.voice(id, cx),
         }),
       );
+      const choices = id === list.provider ? voiceModelChoices(list) : null;
+      if (!choices) continue;
+      for (const model of choices.models) {
+        rows.push(
+          div().pl(21).w_full().child(
+            choice(t, `settings-voice-model-${id}-${model.id}`, {
+              title: model.id,
+              detail: model.isDefault ? "Default" : "",
+              selected: model.selected,
+              disabled: Boolean(form.busy),
+              onClick: (_e, cx) => actions.voiceModel(id, model.id, cx),
+            }),
+          ),
+        );
+      }
+      if (choices.note) rows.push(div().pl(21).child(mutedText(t, choices.note)));
     }
   }
   return body(rows, {
-    footer: "Which model the voice talks with. The conversation and your agents carry over.",
+    footer: "Which model the voice talks with. The conversation and your agents carry over. A new voice model first says one test sentence; one that cannot run is refused.",
     error: form.errors.voice,
   });
 }

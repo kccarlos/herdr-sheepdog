@@ -114,6 +114,16 @@ test("settings routes use their documented GET, PUT and DELETE shapes", async ()
   assert.equal(calls[6].options.body, undefined);
 });
 
+// Catches the picked voice model dropped from the PUT, or an empty model
+// sent when none is picked (the daemon would refuse it).
+test("a voice switch sends the model only when one is picked", async () => {
+  const { fetch, calls } = recordingFetch(200, { ok: true });
+  const http = createHttp({ fetch, base: DEFAULT_URL });
+  await http.setVoiceProvider("gemini", "gemini-4-live");
+  await http.setVoiceProvider("openai");
+  assert.deepEqual(calls.map((call) => JSON.parse(call.options.body)), [{ provider: "gemini", model: "gemini-4-live" }, { provider: "openai" }]);
+});
+
 test("agents, devices, pairing and reset use their API answers", async () => {
   const calls = [];
   const answers = [

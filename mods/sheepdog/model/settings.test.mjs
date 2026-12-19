@@ -25,6 +25,7 @@ import {
   updateNotice,
   deviceLine,
   voiceUse,
+  voiceModelChoices,
   voiceProviderDetail,
 } from "./settings.js";
 
@@ -195,6 +196,22 @@ test("the current provider's row names the chosen model without opening", () => 
 
 test("a new action clears the last alert", () => {
   assert.equal(beginSettingsAction({ ...emptySettingsForm(), alert: "It did not answer." }, "voice").alert, "");
+});
+
+// Catches a picker for an older daemon (no models), for a one-model list, for
+// a provider not in use, and a list whose current or default is lost.
+test("voice models are offered for the provider in use only", () => {
+  const gemini = { id: "gemini", model: "gemini-4-live", models_source: "stale", models: [{ id: "gemini-live-1", default: true }, { id: "gemini-4-live" }] };
+  const openai = { id: "openai", model: "gpt-live-1", models: [{ id: "gpt-live-1", default: true }, { id: "gpt-live-2" }] };
+  assert.deepEqual(voiceModelChoices({ provider: "gemini", providers: [gemini, openai] }), {
+    provider: "gemini",
+    models: [{ id: "gemini-live-1", isDefault: true, selected: false }, { id: "gemini-4-live", isDefault: false, selected: true }],
+    note: "Couldn't reach Google for the latest models; showing the last known list.",
+  });
+  assert.equal(voiceModelChoices({ provider: "openai", providers: [gemini, openai] }).models[1].id, "gpt-live-2");
+  assert.equal(voiceModelChoices({ provider: "gemini", providers: [{ id: "gemini", model: "gemini-live-1" }] }), null, "an older daemon lists no models");
+  assert.equal(voiceModelChoices({ provider: "gemini", providers: [{ ...gemini, models: [{ id: "gemini-live-1" }] }] }), null, "one model is no choice");
+  assert.equal(voiceModelChoices({ provider: "openai", providers: [gemini, { ...openai, available: false }] }), null);
 });
 
 test("provider detail says what the daemon reported", () => {

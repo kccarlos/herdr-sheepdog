@@ -97,6 +97,7 @@ function fakeHost() {
 const handlers = {
   loadSettings: (h, cx) => actions.loadSettings(h, cx),
   chooseVoiceProvider: (h, cx) => actions.chooseVoiceProvider(h, "b", cx),
+  chooseVoiceModel: (h, cx) => actions.chooseVoiceModel(h, "a", "a-2", cx),
   chooseBrainModel: (h, cx) => actions.chooseBrainModel(h, "gemini", "g-1", cx),
   chooseBrainModelOtherProvider: (h, cx) => actions.chooseBrainModel(h, "claude", "c-1", cx),
   toggleBrainRow: (h, cx) => actions.toggleBrainRow(h, "claude", cx),
@@ -157,6 +158,29 @@ test("a failed request shows its words through the spawned context too", async (
   await click(log, (cx) => actions.chooseVoiceProvider(host, "b", cx));
   assert.equal(host.settingsForm.errors.voice, "no key");
   assert.equal(host.settingsForm.busy, "");
+});
+
+// Catches a picked voice model left out of the PUT (the daemon then keeps
+// the old one), the current model sent again (a needless test sentence) and
+// a refused model losing the list.
+test("a voice model goes into the PUT; the current one is not sent again", async () => {
+  const { host, calls } = fakeHost();
+  const voice = { provider: "a", model: "a-1", providers: [{ id: "a", model: "a-1", models: [{ id: "a-1", default: true }, { id: "a-2" }] }, { id: "b" }] };
+  host.settingsForm = { ...host.settingsForm, voice };
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.chooseVoiceModel(host, "a", "a-1", cx));
+  assert.deepEqual(calls.filter((c) => c[0] === "setVoiceProvider"), [], "the model in use is not sent again");
+
+  host.http.setVoiceProvider = async () => { throw new Error("gemini/a-2 did not say a test sentence; pick another model"); };
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.chooseVoiceModel(host, "a", "a-2", cx));
+  assert.match(host.settingsForm.errors.voice, /pick another model/);
+  assert.equal(host.settingsForm.voice, voice, "a refused model leaves the list as it was");
+
+  const sent = [];
+  host.http.setVoiceProvider = async (...args) => { sent.push(args); return { ...voice, model: "a-2" }; };
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.chooseVoiceModel(host, "a", "a-2", cx));
+  assert.deepEqual(sent, [["a", "a-2"]]);
+  assert.equal(host.settingsForm.voice.model, "a-2");
+  assert.equal(host.settingsForm.notice, "Voice model changed.");
 });
 
 test("opening another provider's row fetches its models once", async () => {

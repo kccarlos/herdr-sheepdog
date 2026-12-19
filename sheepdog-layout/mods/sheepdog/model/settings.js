@@ -283,6 +283,35 @@ export function brainSelectionMatches(brain, provider, model) {
     String(brain?.model || "") === String(model || "");
 }
 
+// The voice provider in use, and its model.
+export function voiceModelMatches(voice, id, model) {
+  return String(voice?.provider || "") === String(id || "") && String(voice?.model || "") === String(model || "");
+}
+
+// The models of the voice provider in use, when the daemon offers a choice
+// (GET /api/voice/providers `models`): an older daemon sends none, and one
+// model is no choice.
+export function voiceModelChoices(voice) {
+  const current = (voice?.providers || []).find((p) => p?.id === voice?.provider);
+  const models = Array.isArray(current?.models) ? current.models.filter((m) => m && m.id) : [];
+  if (!current || current.available === false || models.length < 2) return null;
+  return {
+    provider: String(current.id),
+    models: models.map((m) => ({ id: String(m.id), isDefault: Boolean(m.default), selected: m.id === current.model })),
+    note: voiceModelsNote(current),
+  };
+}
+
+// Says when the list is not Google's or OpenAI's own, as the phone does
+// (VoiceProviderOption.modelsNote).
+export function voiceModelsNote(provider) {
+  const company = provider?.id === "openai" ? "OpenAI" : "Google";
+  if (provider?.models_source === "stale") return `Couldn't reach ${company} for the latest models; showing the last known list.`;
+  if (provider?.models_source === "builtin" && provider?.models_error) return `Couldn't reach ${company} for the latest models; showing the built-in list.`;
+  if (provider?.models_source === "fixed") return "Vertex AI models are a fixed list.";
+  return "";
+}
+
 export function voiceProviderDetail(provider) {
   const parts = [];
   if (provider?.model) parts.push(provider.model);
