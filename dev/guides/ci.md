@@ -121,6 +121,10 @@ query inside the app among them, goes to a pseudo-terminal that xcodebuild
 reads, and on a busy runner the app's main thread waits on that write until
 queries time out ("Timed out while evaluating UI query"). The app's log stays
 in the simulator's unified log.
+A Debug app started with `SHEEPDOG_STALL_LOG`, which the script also sets,
+writes a line to `results/<job>.stalls` when its main thread stops answering
+for over 2 s; the job prints those lines with a notice, so a query timeout
+shows whether the app or the test runner was stuck.
 It builds for the simulator only and
 uses no secrets. Archives, signing
 and TestFlight stay on Xcode Cloud, which runs no tests, and no signing

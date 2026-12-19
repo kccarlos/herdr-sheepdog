@@ -17,6 +17,7 @@ struct SheepdogApp: App {
     init() {
         #if DEBUG
         _ = DebugLaunch.launchedAt
+        StallProbe.startIfAsked()
         #endif
         ActionRunner.background = AppActionBackground()
     }
