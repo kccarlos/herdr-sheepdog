@@ -32,7 +32,31 @@ final class ReconnectUITests: XCTestCase {
         app.launch()
 
         let status = app.staticTexts["controls.statusLine"]
-        tapWhenReady(app.buttons["controls.orb"], "the orb")
+        // The orb is disabled while the app connects, and a tap on it then does
+        // nothing (the test would wait for a listening state that never comes).
+        // Wait for it to be enabled before the first tap.
+        let orb = app.buttons["controls.orb"]
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: orb)
+        waitForExpectations(timeout: 20)
+        tapWhenReady(orb, "the orb")
+        // The first real connect asks things this test does not own: the
+        // AI-services consent (ConsentUITests covers it: Agree goes on with the
+        // connect), the microphone primer (its own screen, "Allow the
+        // microphone"), and the system microphone prompt (an earlier test in
+        // the job resets the app's permission, see VoiceRobustnessUITests). The
+        // session never listens until they are answered, so answer them while
+        // we wait.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let promptDeadline = Date().addingTimeInterval(30)
+        while status.label != "Listening — just talk", Date() < promptDeadline {
+            let agree = app.buttons["consent.agree"]
+            if agree.exists { agree.tap() }
+            let primerAllow = app.buttons["primer.allow"]
+            if primerAllow.exists { primerAllow.tap() }
+            let allow = springboard.alerts.buttons["Allow"].firstMatch
+            if allow.exists { allow.tap() }
+            usleep(300_000)
+        }
         XCTAssertTrue(waitFor(status, label: "Listening — just talk", timeout: 15), "connected first; got \(status.label)")
 
         // Kill the daemon; it comes back 3 s later.
