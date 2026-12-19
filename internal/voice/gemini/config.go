@@ -179,8 +179,8 @@ var Voices = []string{DefaultVoice, "Kore", "Charon", "Aoede"}
 // VertexModels are the Live models offered on Vertex AI (its model
 // listing refuses an API key): gemini-3.8-live, checked at us-central1 by
 // cmd/livecanary on 2026-10-04, and gemini-live-1 and gemini-4-live, not
-// checked yet (VertexDefaultModel; KC 2026-12-18: list them without a
-// Vertex test).
+// checked yet (VertexDefaultModel; the owner chose on 2026-12-18 to list
+// them without a Vertex test).
 var VertexModels = []string{VertexDefaultModel, Gemini4Model, PreviousModel}
 
 // ErrNoAPIKeys is returned by New when the key pool is empty.
