@@ -87,18 +87,23 @@ final class TerminalThroughputTests: XCTestCase {
         return Array(s.utf8)
     }
 
-    /// The rows drawn once the frame has reached SwiftTerm's draw snapshot:
-    /// the run loop turns (display-link ticks) until the drawn rows are
-    /// `expected`. The deadline only bounds a failing run; a passing run
-    /// ends at the first tick that shows the frame.
+    /// The rows drawn once the frame has reached SwiftTerm's draw snapshot,
+    /// which it refreshes on display-link ticks: the view is drawn again on
+    /// every tick until it shows `expected`. A passing run ends at the first
+    /// tick that shows the frame; the timeout only bounds a failing run.
     @MainActor
     private func drawnRows(_ surface: SwiftTermSurface, palette: [[UInt8]], until expected: [[UInt8]]) -> [[UInt8]] {
-        let deadline = Date().addingTimeInterval(10)
         var drawn = drawnRowColours(surface, palette: palette)
-        while drawn != expected, Date() < deadline {
-            RunLoop.main.run(mode: .default, before: deadline)
+        guard drawn != expected else { return drawn }
+        let shown = expectation(description: "the frame is drawn")
+        let ticker = FrameTicker { [unowned self] in
             drawn = drawnRowColours(surface, palette: palette)
+            guard drawn == expected else { return true }
+            shown.fulfill()
+            return false
         }
+        wait(for: [shown], timeout: 10)
+        ticker.stop()
         return drawn
     }
 
@@ -161,6 +166,31 @@ final class TerminalThroughputTests: XCTestCase {
         }
         s += "\u{1b}[0m\u{1b}[?2026l"
         return RecordedFrame(seq: 1, cols: cols, rows: rows, full: true, bytes: Array(s.utf8))
+    }
+}
+
+/// Calls `onFrame` on every display refresh until it returns false or
+/// `stop()` is called.
+@MainActor
+private final class FrameTicker: NSObject {
+    private var link: CADisplayLink?
+    private let onFrame: () -> Bool
+
+    init(_ onFrame: @escaping () -> Bool) {
+        self.onFrame = onFrame
+        super.init()
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func tick() {
+        if !onFrame() { stop() }
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
     }
 }
 
