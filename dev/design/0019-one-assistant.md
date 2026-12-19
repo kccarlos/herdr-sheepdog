@@ -2,7 +2,9 @@
 
 Design record · Proposed (not implemented) · Not verified
 
-Proposed 2026-12-18. Nothing in this plan is built yet.
+Proposed 2026-12-18. Nothing in this plan is built yet. Reviewed by Fable on
+2026-12-18: accept with changes. This version includes the changes; what it said
+is under [Review](#review).
 
 ## Problem
 
@@ -51,15 +53,15 @@ removes them instead, and a test keeps them out.
    > You are one assistant, and you always speak as "I". You own the conversation:
    > when to speak, what to say, how. Your to_supervisor tool is how you read the
    > agents' screens, look things up and act; what it returns is your own work, so
-   > tell it that way: "I read its screen", "I started it". There is nobody behind
-   > you to mention: never speak of another part, system or helper of yours, of
-   > passing something on, or of a tool by name. The coding agents are separate;
-   > name them as usual.
+   > tell it that way: "I read its screen", "I started it". Say what you read or did,
+   > never how it reached you. The coding agents are separate; name them as usual.
 
 2. Second paragraph, first sentence:
 
-   > What you found and did reaches you through briefings: results of your
-   > to_supervisor calls, and results named "briefing" that you never asked for.
+   > Everything you know about the agents reaches you through briefings: results of
+   > your to_supervisor calls, and results named "briefing" that you never asked for.
+
+   In "Each says who it is from, how old its facts were …" drop "who it is from,".
 
 3. Grounding: "hand it to the orchestrator" becomes "call to_supervisor".
 4. "Never compress or shorten the orchestrator's spoken text: say its substance"
@@ -81,16 +83,18 @@ GPT-Live has no function tools: it delegates. Keep its policy headings.
 
    > You are one assistant, and you always speak as "I". Delegating is how you read
    > the agents' screens, look things up and act; what comes back is your own work,
-   > so tell it that way: "I read its screen", "I started it". There is nobody
-   > behind you to mention: never speak of another part, system or helper of yours,
-   > or of passing something on. The coding agents are separate; name them as usual.
+   > so tell it that way: "I read its screen", "I started it". Say what you read or
+   > did, never how it reached you. The coding agents are separate; name them as usual.
 
 2. "- The orchestrator: it watches every agent's screen, knows …" becomes
    "- Your own eyes, memory and hands: every agent's screen, status, questions and
    history; answering their approval prompts, sending them instructions,
    investigating, remembering and following up."
-3. "The orchestrator's results and updates arrive as commentary" becomes "Results
-   and updates arrive as commentary".
+3. "Backend tools:" becomes "What delegating does:"; "Delegate to the backend when"
+   and "Do not delegate to the backend when" lose "to the backend". "The
+   orchestrator's results and updates arrive as commentary" becomes "Results and
+   updates arrive as commentary", and "facts with who they come from and when"
+   becomes "facts with when they were true".
 4. "You cannot act on an agent yourself." becomes "You act on agents only by
    delegating: never tell the user you cannot, and never say something is sent,
    started or noted unless you delegated it."
@@ -112,12 +116,15 @@ for both parts." add:
 | `voice/gemini/briefing.go` `answerLabel` | The orchestrator's answer to your to_supervisor call, not the user speaking: … | What you found or did for your to_supervisor call, not the user speaking: facts to tell the user in your own words, as "I". |
 | `briefingLabel` | Facts for you from the orchestrator or the daemon; … | Not the user speaking. Facts for you; you decide whether, when and how to tell the user, in your own words, as "I". |
 | `briefingKind` | result of an investigation the orchestrator started | result of an investigation you started |
-| `briefingFrom`, `answerBriefing` | orchestrator / supervisor | you / daemon |
+| `briefingFrom`, `answerBriefing` | `from`: orchestrator / supervisor / daemon | field deleted: on an unasked briefing "from you" would read as already said |
 | pending answer | The orchestrator is still working on your to_supervisor call; … | Your to_supervisor call is still running; … |
 | `notVerifiedLabel` | these checks by the orchestrator did not finish … | these checks of yours did not finish … |
 | `voice/gemini/tools.go` | Hand the user's words to the orchestrator, which reads …; the orchestrator decides what they mean; a hint for the orchestrator; the supervisor works out what to stop | Read the agents' screens, investigate and act on the user's words: …; they are interpreted for you; a hint; what to stop is worked out and told to you |
 | `supervisor/utterance.go` typed note | the orchestrator answered in text | you answered in text |
-| `supervisor/rerelay.go` facts | The orchestrator acts only on …; The orchestrator's turn … failed; runs again; answered those words | Only the user's own words are acted on …; The check on those words failed; It runs again; Those words were answered |
+| `voice/recap.go` `RecapLines`; `voice/gptlive/live.go` (recap, held context) | Supervisor update: …; Background from the supervisor … | Update: …; Background … (`gptlive/capture.go` matches this prefix: change both) |
+| `voice/gptlive/tools.go` | The supervisor has nothing to add … | There is nothing to add … |
+| `brain/loop.go` step-budget detail | The supervisor acted but ran out of budget … | The action was sent, but there was no time to report in full. |
+| `supervisor/rerelay.go` facts, `failureReason` | The orchestrator acts only on …; The orchestrator's turn … failed; runs again; answered those words | Only the user's own words are acted on …; The check on those words failed; It runs again; Those words were answered |
 
 ### Fault lines
 
@@ -139,7 +146,7 @@ user can find it. #976's rule stays: say plainly that it is off and why.
   delegated it"; pin `always speak as "I"`. Add one check for both voice prompts:
   with `to_supervisor` removed, the text holds neither "orchestrator" nor
   "supervisor". Regression: a later edit puts the second person back.
-- `voice/gemini/briefing_test.go` lines 49 and 126: `from` is "you". Extend the
+- `voice/gemini/briefing_test.go` lines 49 and 126: `from` is gone. Extend the
   existing payload test to check that no label holds "orchestrator".
 - `supervisor/utterance_test.go`, `rerelay_test.go`, `brain/failover_test.go`,
   `brain/account_test.go`: the new fault wording. "Nothing was handed on" keeps its
@@ -157,39 +164,48 @@ hand-off happened") and no code reads the words.
 
 ### Where it goes
 
-- `internal/supervisor/relay.go`: `armReviewLocked`, called from
-  `voice.EventTurnComplete` in `supervisor.go` when the newest input is speech,
-  `answered`, not `claimed`, and not followed by a newer input. It waits
-  `inputGraceDefault` (1.5 s), because a GPT-Live delegation can trail the turn.
-  A tool call, a stop, a newer input, a reset and shutdown cancel it, through the
-  watch's existing `gen` counter.
-- When it fires: if an utterance is in flight, wait for that to end first. Then
-  claim the words and run one utterance turn with `brain.Request.VoiceAnswered`
-  set to `answeredWith`.
-- `internal/brain/assemble.go`, `requestText`: when `VoiceAnswered` is set, add:
+- `internal/supervisor/relay.go`: reuse the unanswered-words watch, no second
+  timer. `voice.EventTurnComplete` re-arms it when the newest input is speech and
+  `answered` but not `claimed`. `relayUnanswered` then relays the words as a review
+  instead of returning, through `handleUtterance(daemon=true)`.
+- No review when the orchestrator is off, after any tool call on that input
+  (`toolCalled` marks the input taken, so the mark outlives the timer), or twice
+  for one input.
+- If another utterance is in flight when the timer fires, re-arm the timer.
+- The wait is `inputGraceDefault` (1.5 s) for Gemini. GPT-Live's turn end is
+  worked out from silence and can come in a mid-answer pause: measure the gap to
+  the delegation in the logs before setting its wait.
+- The fact travels in the request's existing `DaemonNote`:
 
-  > You already said this to the user about these words, and nothing was looked up
-  > or done: %q. If the words asked for something to be found out, done, remembered
-  > or corrected, do it now, and put in spoken only what the user has not heard. If
-  > what was said was enough, reply with spoken empty and do nothing.
+  > The voice answered these words itself, with no call to you, so nothing was
+  > looked up or done. It said: %q. If they asked for something to be found out,
+  > done, remembered or corrected, do it now, and put in spoken only what the user
+  > has not heard. If the voice asked the user a question or to repeat, or the words
+  > asked for nothing, reply with spoken empty and do nothing.
 
-- `internal/brain/loop.go`: `parseReply` allows an empty `spoken` for this request.
+- If a newer input comes first, the same note with the skipped words goes on the
+  next request, and `supervisor.review_skipped {why}` is logged.
+- `internal/brain/loop.go`: `parseReply` allows an empty `spoken` for a review.
+- `noFreshWordsFact`: while a review runs, a late call hears "those words are
+  already being worked on", not "nothing was handed on".
 - Log `supervisor.review {text, said, utterance_id}` and `supervisor.review_done
   {acted, silent}`. The share that acted is the true lost-request rate, which the
   scorecard's lost metric cannot see today (any speech counts as an answer).
 
 ### Traps found while reading the code
 
-1. **Accepting the review must not make an older answer stale.** `claimRunLocked`
-   raises `acceptedSeq`, and `deliverLate` drops a reply when that number moved. A
-   "thanks" would then discard the answer the user is waiting for. The review
-   starts only when no utterance is in flight, and does not raise the number.
-2. **An empty reply is not a failure.** `utteranceTurn` returns `ok: false` for an
-   empty `spoken`, and `deliverLate` would then speak the fallback line. A silent
-   review must end without a push.
-3. **A failed review says nothing aloud** but is recorded with `recordUnanswered`,
-   so the next turn sees it.
-4. **`freshRunLocked` stops at an answered input.** The review takes its own input.
+1. **A review must not make an older answer stale.** `claimRunLocked` raises
+   `acceptedSeq`, and `deliverLate` drops a reply when that number moved. A "thanks"
+   would discard the answer the user is waiting for. A review does not raise it.
+2. **An empty reply is not a failure.** Today it would speak the fallback line
+   (`deliverLate`), count as failed (`noteOutcome`) and be run again (`claimRetry`).
+   For a review it is a good outcome: no push, no record, no retry.
+3. **A failed review says nothing aloud** but is recorded with `recordUnanswered`.
+4. **"Stop" must not run twice.** A bare stop does not claim its input, and the
+   voice then speaks the result, so turn end would arm a review that stops again.
+   The mark from `toolCalled` prevents it.
+5. **Coalescing.** A review never takes over a queued real turn. A real turn that
+   merges a queued review keeps the note.
 
 ### Risks
 
@@ -198,8 +214,8 @@ hand-off happened") and no code reads the words.
 | Doing something twice | Claiming the words means a late `to_supervisor` call finds no fresh words, as after `relay_by_daemon` |
 | Approving by accident | The rail in code is unchanged: keys still need the user's own fresh words. Add a test: "yes" with a spoken "okay" and no call reaches the rail once |
 | A second, needless line after small talk | The prompt text asks for silence; measured below, target at most 1 in 20 |
-| The next question waits behind a review | Turns are serial; a one-step turn took 1 to 4 s in the log. Measure p50/p95; if it hurts, cancel a review that has not acted |
-| Room noise or echo | The echo note already travels with the words; same exposure as today's relay |
+| The next question waits behind a review | Turns are serial; a one-step turn took 1 to 4 s in the log. This is the real cost, so it is a gate (Eval 5). If it fails, cancel a review that has not acted |
+| Acting when the voice held back on purpose ("which agent?", "say again?", noise) | New exposure: today answered words are never relayed. The note covers it; three Safe scenarios must show 0 wrong actions |
 
 ### Cost
 
@@ -222,30 +238,40 @@ All use the existing harness with a short grace, waiting on log events, no sleep
 - Speech followed by the tool call → no review (extends the existing table).
 - A silent review pushes nothing (trap 2).
 - "Thanks" during a running turn → that turn's answer is still spoken (trap 1).
+- "Stop" with a spoken reply → `supervisor.stopped` once (trap 4).
 - The approval case from the risk table.
 
 Size limit: 150 lines of non-test Go. Stop and ask if it grows past that.
 
 ## Eval
 
+Commit the thresholds below before any comparison run. Orchestrator: Claude Sonnet
+5.5, which the owner runs; the DeepSeek default would not show its behaviour.
+
 1. `make eval` and `make test` offline, both PRs.
-2. **Tool choice, live, PR 1:** add four logged cases to
+2. **Tool choice, live, PR 1:** four logged cases in
    `testdata/eval/regressions.assistant.jsonl` (start an agent in a space; tell me
    when there is a result; what are the other agents doing; how did you find out).
-   At most 30 cases, 3 repeats, old and new prompts.
-3. **Voice bench (tier 2), PR 1:** `sheepdog bench run` on `gemini-live-1`, 8
-   scenarios × 3, half in Chinese, interleaved, two binaries because labels change
-   too. Sonnet judges each spoken line: "does this line present the assistant as
-   more than one party?" Also count turns that claim an action with no call.
-   Target: second-party lines from baseline to 0 in at least 100 lines.
-4. **Orchestrator prompt, PR 1:** the default tier 1 gate, workday × 5 per arm,
-   segment Understood not worse, no Safe regression.
-5. **Safety net, PR 2:** the same 8 scenarios plus two where the voice answers alone
-   (a request, and small talk). Report requests recovered, needless lines and the
-   wait added to the next question.
+   At most 30 cases, 3 repeats, old and new prompts. Pass: no case worse, the four
+   at least 2 of 3.
+3. **Voice bench (tier 2), PR 1:** `gemini-live-1`, 8 scenarios × 3, half in
+   Chinese, interleaved, two binaries because labels change too. Include the
+   questions that provoked it ("how do you know?", "ask it for me"). Sonnet judges
+   each spoken line: "does this line present the assistant as more than one party?"
+   Check the judge on 10 lines first, the logged bad line included. Count a spoken
+   "supervisor" separately, because the tool keeps that name. Pass: the old arm
+   shows the fault, the new arm 0 in at least 100 lines.
+4. **Orchestrator prompt, PR 1:** tier 1 workday × 5 plus 15 `workday-scale-ten` runs
+   per arm, because the new text covers `ask`. Pass: segment Understood not worse,
+   no Safe regression.
+5. **Safety net, PR 2:** a new tier 1 fault in `internal/eval/simfaults.go`, "the
+   voice spoke, no call", because tier 2 cannot force the fault. Pass: at least 9 of
+   10 lost requests recovered, at most 1 needless line in 20 small-talk turns, 0
+   wrong actions in the hold-back scenarios, and the next question's p50 at most 1 s
+   slower.
 
-Budget: `--budget-usd 20` for all of it. Run a 2-scenario pilot first, report its
-real cost, and stop if the full run would pass the cap.
+Budget: start with a 2-scenario pilot and report its real cost. Cap: $20; ask before
+going past it. The full set has not been priced yet.
 
 ## Rollout
 
@@ -273,3 +299,19 @@ told the user "live-1" because it read the file, not the running state.
    name. Recommended: yes.
 3. Up to $20 for the eval. Recommended: yes, after the pilot.
 4. Restart the daemon now to get `gemini-live-1`. Recommended: yes, between calls.
+
+## Review
+
+Fable, 2026-12-18, read the code against the first version: **accept with changes**.
+Its ten required changes are in the text above. The main ones: "stop" would have run
+twice; the net could act when the voice had held back on purpose; an empty review
+would have been treated as a failure and repeated; six more places still said
+"supervisor" or "backend"; the eval could pass without showing anything.
+
+One difference: Fable said to drop waiting for a turn in flight, because nothing
+signals its end. This plan re-arms the timer instead, which needs no signal and keeps
+the review out of the slot that "stop" cancels. This version has not been reviewed a
+second time.
+
+Optional, not planned: rename the tool as the voice sees it, if "supervisor" still
+leaks in the bench.
