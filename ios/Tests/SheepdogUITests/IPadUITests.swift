@@ -46,6 +46,7 @@ final class IPadUITests: XCTestCase {
 
     private func shot(_ name: String) {
         guard let directory = environment["SHEEPDOG_IPAD_SHOTS"] else { return }
+        sleep(2) // sleep-ok: lets the screen settle for the picture; only when pictures are asked for
         let suffix = environment["SHEEPDOG_SHOTS_SUFFIX"] ?? "light"
         // Drawn upright: in landscape the raw capture is sideways.
         let image = XCUIScreen.main.screenshot().image
@@ -86,7 +87,6 @@ final class IPadUITests: XCTestCase {
         XCTAssertFalse(element(app, "type.field").exists, "the composer is the capsule's keyboard button, not a field of its own")
         let agent = element(app, "sidebar.agent.claude-auth")
         XCTAssertTrue(agent.waitForExistence(timeout: 10))
-        sleep(2)
         shot("conversation")
 
         agent.tap()
@@ -96,7 +96,6 @@ final class IPadUITests: XCTestCase {
         // terminal owns the keyboard), and rides above the terminal's keyboard.
         let edge = element(app, "sidebar.conversation").frame.maxX
         XCTAssertTrue(waitForCapsule(app) { $0.maxX <= edge + 12 }, "the capsule docks in the sidebar")
-        sleep(2)
         shot("agent")
         XCTAssertFalse(app.buttons.matching(identifier: "controls.type").allElementsBoundByIndex.contains { $0.isHittable }, "no composer while docked")
         tapWhenTappable(element(app, "agentScreen.key.typing"), "the key bar's keyboard key")
@@ -107,7 +106,6 @@ final class IPadUITests: XCTestCase {
         element(app, "sidebar.allAgents").tap()
         XCTAssertTrue(element(app, "flock.agent.claude-auth").waitForExistence(timeout: 10))
         XCTAssertTrue(waitForCapsule(app) { $0.minX >= edge }, "back over the detail")
-        sleep(1)
         shot("all-agents")
     }
 
@@ -122,7 +120,6 @@ final class IPadUITests: XCTestCase {
         XCTAssertTrue(element(app, "flock.agent.claude-auth").exists)
         element(app, "allAgents.expandAll").tap()
         XCTAssertTrue(app.buttons["Collapse all"].waitForExistence(timeout: 5), "every card is open")
-        sleep(1)
         shot("all-agents-expanded")
         element(app, "allAgents.filter.working").tap()
         XCTAssertFalse(element(app, "flock.agent.docs").waitForExistence(timeout: 2), "a finished agent is not working")
@@ -133,7 +130,6 @@ final class IPadUITests: XCTestCase {
         // wait for the state that lasts: only the waiting agent.
         XCTAssertTrue(element(app, "flock.agent.codex-payments").waitForExistence(timeout: 20), "the waiting agent")
         XCTAssertFalse(element(app, "flock.agent.docs").exists, "a finished agent is not waiting")
-        sleep(1)
         shot("all-agents-waiting")
         element(app, "allAgents.filter.all").tap()
         XCTAssertTrue(element(app, "flock.agent.claude-auth").waitForExistence(timeout: 5))
@@ -153,7 +149,6 @@ final class IPadUITests: XCTestCase {
         element(app, "allAgents.filter.waiting").tap()
         XCTAssertTrue(element(app, "allAgents.empty").waitForExistence(timeout: 5), "no agent is waiting")
         XCTAssertFalse(element(app, "flock.agent.codex-payments").exists)
-        sleep(1)
         shot("all-agents-waiting-empty")
         let showAll = element(app, "allAgents.showAll")
         XCTAssertTrue(showAll.exists)
@@ -179,14 +174,12 @@ final class IPadUITests: XCTestCase {
         XCTAssertTrue(capsule.waitForExistence(timeout: 10), "the capsule floats over the detail")
         XCTAssertTrue(element(app, "sidebar.show").exists)
         XCTAssertEqual(capsule.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 2, "centred with the sidebar hidden")
-        sleep(2)
         shot("portrait-conversation")
         element(app, "sidebar.show").tap()
         let agent = element(app, "sidebar.agent.claude-migration")
         XCTAssertTrue(agent.waitForExistence(timeout: 5))
-        sleep(1)
         let sidebarEdge = element(app, "sidebar.conversation").frame.maxX
-        XCTAssertGreaterThanOrEqual(capsule.frame.minX, sidebarEdge, "the capsule moved clear of the sidebar")
+        XCTAssertTrue(waitForCapsule(app) { $0.minX >= sidebarEdge }, "the capsule moved clear of the sidebar")
         let title = app.staticTexts.matching(NSPredicate(format: "label == 'Conversation'")).firstMatch
         XCTAssertEqual(title.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 2, "the sidebar lies over the detail, which keeps the window's width")
         shot("portrait-sidebar")
@@ -197,7 +190,6 @@ final class IPadUITests: XCTestCase {
         let keyboardKey = app.buttons.matching(identifier: "agentScreen.key.typing").firstMatch
         XCTAssertTrue(keyboardKey.waitForExistence(timeout: 10), "the key bar")
         XCTAssertTrue(keyboardKey.isHittable, "a terminal's key bar is never covered")
-        sleep(2)
     }
 
     /// Two agents side by side: the split menu puts one beside the other,
@@ -218,7 +210,6 @@ final class IPadUITests: XCTestCase {
         waitForExpectations(timeout: 10)
         XCTAssertTrue(element(app, "panes.divider").exists)
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "pane.close").count, 2)
-        sleep(2)
         shot("split")
 
         app.descendants(matching: .any).matching(identifier: "pane.close").firstMatch.tap()
@@ -238,7 +229,6 @@ final class IPadUITests: XCTestCase {
         tapWhenTappable(payments, "codex-payments in the picker", timeout: 15)
         expectation(for: two, evaluatedWith: terminals)
         waitForExpectations(timeout: 30)
-        sleep(2)
         shot("split-portrait")
     }
 
@@ -257,7 +247,6 @@ final class IPadUITests: XCTestCase {
         let deadline = Date().addingTimeInterval(15)
         while menus.count < 2, Date() < deadline { usleep(300_000) }
         XCTAssertEqual(menus.count, 2, "the agent has a window of its own")
-        sleep(2)
         shot("new-window")
         // Close it, so the next launch does not restore it.
         tapWhenTappable(element(app, "agentScreen.menu"), "the new window's menu")
@@ -297,7 +286,6 @@ final class IPadUITests: XCTestCase {
 
         app.typeKey("n", modifierFlags: .command)
         XCTAssertTrue(app.navigationBars["New agent"].waitForExistence(timeout: 10), "⌘N opens New agent as a form sheet")
-        sleep(2)
         shot("new-agent-sheet")
     }
 
