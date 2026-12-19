@@ -77,7 +77,9 @@ export function createHttp({ fetch, base }) {
     },
     // The voice provider choices and the live one.
     voiceProviders: () => requestJson("/api/voice/providers"),
-    setVoiceProvider: (provider) => requestJson("/api/voice/provider", { method: "PUT", body: { provider } }),
+    // The model only when one is picked: without it the daemon keeps the
+    // provider's remembered model.
+    setVoiceProvider: (provider, model) => requestJson("/api/voice/provider", { method: "PUT", body: model ? { provider, model } : { provider } }),
     // The orchestrator catalog. A discovery error is in the 200 answer.
     brainModels: (provider) => requestJson("/api/brain/models", { query: { provider } }),
     setBrainModel: (provider, model) => requestJson("/api/brain/model", { method: "PUT", body: { provider, model } }),
