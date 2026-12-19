@@ -308,7 +308,7 @@ export function voiceModelsNote(provider) {
   const company = provider?.id === "openai" ? "OpenAI" : "Google";
   if (provider?.models_source === "stale") return `Couldn't reach ${company} for the latest models; showing the last known list.`;
   if (provider?.models_source === "builtin" && provider?.models_error) return `Couldn't reach ${company} for the latest models; showing the built-in list.`;
-  if (provider?.models_source === "fixed") return "Vertex AI models are a fixed list.";
+  if (provider?.models_source === "fixed" && provider?.available !== false && provider?.id === "gemini") return "Vertex AI models are a fixed list.";
   return "";
 }
 

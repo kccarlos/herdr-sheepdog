@@ -209,6 +209,9 @@ test("voice models are offered for the provider in use only", () => {
     note: "Couldn't reach Google for the latest models; showing the last known list.",
   });
   assert.equal(voiceModelChoices({ provider: "openai", providers: [gemini, openai] }).models[1].id, "gpt-live-2");
+  assert.equal(voiceModelChoices({ provider: "openai", providers: [gemini, { ...openai, models_source: "builtin", models_error: "HTTP 401" }] }).note, "Couldn't reach OpenAI for the latest models; showing the built-in list.");
+  assert.equal(voiceModelChoices({ provider: "gemini", providers: [{ ...gemini, models_source: "fixed" }] }).note, "Vertex AI models are a fixed list.");
+  assert.equal(voiceModelChoices({ provider: "openai", providers: [gemini, { ...openai, models_source: "fixed" }] }).note, "", "only Vertex AI has a fixed list");
   assert.equal(voiceModelChoices({ provider: "gemini", providers: [{ id: "gemini", model: "gemini-live-1" }] }), null, "an older daemon lists no models");
   assert.equal(voiceModelChoices({ provider: "gemini", providers: [{ ...gemini, models: [{ id: "gemini-live-1" }] }] }), null, "one model is no choice");
   assert.equal(voiceModelChoices({ provider: "openai", providers: [gemini, { ...openai, available: false }] }), null);
