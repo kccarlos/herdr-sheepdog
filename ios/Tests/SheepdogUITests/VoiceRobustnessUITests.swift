@@ -111,12 +111,18 @@ final class VoiceRobustnessUITests: XCTestCase {
         let hold = app.switches["settings.holdToTalk"]
         XCTAssertTrue(hold.waitForExistence(timeout: 5))
         let holdSwitch = hold.switches.firstMatch
+        // Where the switch was just before and after the tap, so a missed tap
+        // shows whether it landed on a switch that moved or one that held still.
+        record(holdSwitch, "before")
         taps.append("\(Self.stamp()) tap Hold to talk on")
         holdSwitch.tap()
         taps.append("\(Self.stamp()) tapped")
+        record(holdSwitch, "after")
         // The switch first, then what the app made of it: a tap that never
         // landed fails here, a setting the app did not apply fails below.
-        XCTAssertTrue(waitForValue(holdSwitch, "1"), "the Hold to talk switch turned on (value \(String(describing: holdSwitch.value)), frame \(holdSwitch.frame))")
+        let turnedOn = waitForValue(holdSwitch, "1")
+        if !turnedOn { attachTree(app, "hold-to-talk tap missed") }
+        XCTAssertTrue(turnedOn, "the Hold to talk switch turned on (value \(String(describing: holdSwitch.value)), frame \(holdSwitch.frame))")
         tapWhenReady(app.navigationBars["Voice"].buttons.firstMatch, "Back to Settings")
         tapWhenReady(app.buttons["settings.done"], "Done")
         XCTAssertTrue(app.staticTexts["Hold the orb to talk"].waitForExistence(timeout: 5))
@@ -154,6 +160,24 @@ final class VoiceRobustnessUITests: XCTestCase {
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss.SSS"
         return f.string(from: Date())
+    }
+
+    /// One snapshot of the switch (frame, value) and whether it can be hit,
+    /// stamped, into the "main-thread stalls" attachment.
+    private func record(_ element: XCUIElement, _ when: String) {
+        let snap = try? element.snapshot()
+        taps.append("\(Self.stamp()) \(when): frame \(snap.map { "\($0.frame)" } ?? "none") value \(String(describing: snap?.value)) hittable \(element.isHittable)")
+    }
+
+    private func attachTree(_ app: XCUIApplication, _ name: String) {
+        let tree = XCTAttachment(string: app.debugDescription)
+        tree.name = name + " (tree)"
+        tree.lifetime = .keepAlways
+        add(tree)
+        let screen = XCTAttachment(screenshot: app.screenshot())
+        screen.name = name
+        screen.lifetime = .keepAlways
+        add(screen)
     }
 
     private func waitForValue(_ element: XCUIElement, _ value: String, timeout: TimeInterval = 5) -> Bool {
