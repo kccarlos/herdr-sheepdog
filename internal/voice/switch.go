@@ -80,6 +80,9 @@ func ModelChoices(def, current string, others ...string) []ModelChoice {
 type Provider struct {
 	ProviderInfo
 	New func(model string) (Session, error)
+	// Check, when set, opens one real session on model, has it say one
+	// sentence and closes it (SpeakCheck). nil: models are not checked.
+	Check func(ctx context.Context, model string) error
 }
 
 // ErrUnknownProvider and ErrUnavailableProvider are SetProvider's
@@ -92,6 +95,8 @@ var (
 	ErrUnknownModel = errors.New("voice: unknown model")
 	// ErrBusy: a start or a switch is in progress.
 	ErrBusy = errors.New("voice: the voice is connecting; try again in a moment")
+	// ErrModelCheck: SpeakCheck's session did not speak.
+	ErrModelCheck = errors.New("voice: the model failed the voice check")
 )
 
 // Switcher is the daemon's one voice.Session: it runs the current
@@ -238,6 +243,33 @@ func (sw *Switcher) CheckVoice(id, model string) error {
 		}
 	}
 	return fmt.Errorf("%w: %q is not a %s voice model; choose one of: %s", ErrUnknownModel, model, id, strings.Join(ids, ", "))
+}
+
+// SpeakCheck checks the model SetVoice(id, model) would run ("": the
+// provider's remembered model) with the provider's Check: one real
+// session that must say one sentence, so a model that cannot run fails
+// before it is saved instead of at the next voice session. It does
+// nothing when that SetVoice would change nothing or the provider has no
+// Check. A failure wraps ErrModelCheck. It changes nothing; call
+// CheckVoice first.
+func (sw *Switcher) SpeakCheck(ctx context.Context, id, model string) error {
+	sw.mu.RLock()
+	p, err := sw.lookup(id)
+	if model == "" {
+		model = sw.models[id]
+	}
+	noop := id == sw.current && model == sw.models[sw.current]
+	sw.mu.RUnlock()
+	if err != nil {
+		return err
+	}
+	if noop || p.Check == nil {
+		return nil
+	}
+	if err := p.Check(ctx, model); err != nil {
+		return fmt.Errorf("%w: %s did not say a test sentence: %v", ErrModelCheck, model, err)
+	}
+	return nil
 }
 
 // RememberModel sets provider id's model without switching to it: the

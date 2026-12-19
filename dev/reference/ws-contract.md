@@ -982,12 +982,18 @@ control messages; the daemon resamples for GPT-Live (which runs at
   `openai`; both win over the configuration on restart) and
   `voice.provider_changed {from, to, from_model, model, via}` is logged.
   A model change on the same provider switches the same way; the same
-  provider and model is a no-op. It answers with the GET shape;
+  provider and model is a no-op. **Before anything changes, the model the
+  switch would run is checked for real** (`voice.Switcher.SpeakCheck`):
+  one Live session with the voice's own config is opened, asked to say one
+  sentence and closed at its first audio (at most 15 s, so a client waits
+  longer than that for this PUT; on GPT-Live that is a short billed
+  session). A no-op PUT is not checked. It answers with the GET shape;
   `400 {"error":"provider \"x\": …"}` for an unknown or unavailable
   provider (the reason is in the message) or a model not in that
   provider's `models`; `409` while the voice is connecting or switching;
-  `502` when the new session fails to start (the old one keeps running,
-  nothing is kept); `503` with `--voice=off`.
+  `502` when the model fails that check (`"… did not say a test sentence: …; pick
+  another model"`) or the new session fails to start (the old one keeps
+  running, nothing is kept); `503` with `--voice=off`.
 - `GET /api/state` has top-level `voice_provider` and `voice_model`, and
   `conversation_started_at`: when the current conversation began (the
   last "New conversation" reset, below, or daemon start), and `update`,
