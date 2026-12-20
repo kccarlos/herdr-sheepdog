@@ -116,6 +116,7 @@ type Engine struct {
 	hcUnavail         map[string]bool                 // project fact hc_unavailable (design.md 7.3)
 	planReady         sync.Map                        // project id -> J16's last "a plan reviewer resolves" answer, for the view's words only
 	onInvariant       func([]flow.InvariantViolation) // test hook; nil in production
+	onLoop            func()                          // test hook, called after each round of passes in Run; nil in production
 	changes           ChangeStream                    // Ask/Answer/Say subscribers
 	setupMu           sync.Mutex                      // one SetupAgents probe at a time, apart from mu
 }
@@ -513,6 +514,9 @@ func (e *Engine) Run(ctx context.Context) {
 			if ctx.Err() == nil && ent.IsDir() {
 				e.passProject(ctx, ent.Name())
 			}
+		}
+		if e.onLoop != nil {
+			e.onLoop()
 		}
 		select {
 		case <-ctx.Done():
