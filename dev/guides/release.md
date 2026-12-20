@@ -28,13 +28,19 @@ make changelog TAG=v0.1.40       # a daemon release: a small PR of its own
 make changelog TAG=ios-v0.2.23   # an app release: in the version bump PR
 ```
 
-Then merge the PR and tag its merge commit. A change merged after the prep
-fails the gate, because the tag ships it. While the other kind's prep is
-merged and not tagged yet, name both: `make changelog TAG="v0.1.40 ios-v0.2.23"`. The entries take today's date;
+Then merge the PR and tag its merge commit. A prep of the other kind that
+is merged and not tagged yet stays as it is; a prep for a new version
+replaces an untagged one of its kind. The entries take today's date;
 `TAG_DATE=YYYY-MM-DD` sets another. A date up to 7 days from the tag's own is
-accepted, and the next prep writes the tag's own. If the gate fails, the
-error says what differs: delete the tag (`git push --delete origin <tag>`),
-run the prep again in a PR, merge it and tag the new merge commit.
+accepted, and the next prep writes the tag's own.
+
+A change merged after the prep is shipped by the tag but missing from
+CHANGELOG.md. The PR check lets it through (it leaves releases with no tag
+yet out, like Unreleased), so other PRs are not blocked while a prep waits;
+the gate stops the tag. Before you tag, run `make changelog TAG=<tag>` again
+in a PR if anything was merged after the prep. If the gate fails, the error
+says what differs: delete the tag (`git push --delete origin <tag>`), run
+the prep again in a PR, merge it and tag the new merge commit.
 
 ## A daemon release (`v*`)
 

@@ -23,9 +23,11 @@ git clone -q "$o" "$work/origin2"
 printf -- '---\nkind: new\nweight: minor\nproduct: app\n---\nAnother.\n' > "$work/origin2/changes/b.md"
 git -C "$work/origin2" add -A && git -C "$work/origin2" commit -qm b && git -C "$work/origin2" tag -f ios-v0.1.0 >/dev/null
 git clone -q "$work/origin2" "$work/stale"
-# a PATH with git and dirname but no python3
-mkdir "$work/bin"
-for tool in git dirname; do ln -s "$(command -v "$tool")" "$work/bin/$tool"; done
+# a PATH with git and dirname but no python3, and one whose python3 cannot run
+mkdir "$work/bin" "$work/broken"
+for tool in git dirname; do ln -s "$(command -v "$tool")" "$work/bin/$tool"; ln -s "$(command -v "$tool")" "$work/broken/$tool"; done
+printf '#!/bin/sh\necho "xcode-select: no developer tools were found" >&2\nexit 1\n' > "$work/broken/python3"
+chmod +x "$work/broken/python3"
 
 # expect <exit code> <text in the output> <name> <command...>
 expect() {
@@ -40,6 +42,7 @@ gate() { (cd "$1" && shift && "$@" /bin/sh scripts/changelog/release-gate.sh ios
 expect 0 "is current" "current: passes" gate "$work/good" env
 expect 1 "not current for ios-v0.1.0" "stale: fails the build" gate "$work/stale" env
 expect 0 "skipped.*no python3" "no python3: warns and passes" gate "$work/stale" env PATH="$work/bin"
+expect 0 "skipped.*no python3" "a python3 that cannot run: warns and passes" gate "$work/stale" env PATH="$work/broken"
 git -C "$work/stale" remote set-url origin "$work/nowhere"
 expect 0 "skipped.*fetch" "the fetch fails: warns and passes" gate "$work/stale" env
 

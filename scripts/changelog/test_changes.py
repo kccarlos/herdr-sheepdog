@@ -2,6 +2,7 @@
 import contextlib
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -316,8 +317,10 @@ class ReleaseTest(unittest.TestCase):
             ("tagged two days after the prep", "2026-12-11", None, "2026-12-13", None, True, True),
             ("no prep: make changelog without TAG", None, None, "2026-12-11", None, True, False),
             ("a prep three weeks before the tag", "2026-11-20", None, "2026-12-11", None, True, False),
-            ("a change merged after the prep", "2026-12-11", None, "2026-12-11", late, False, False),
-            ("an edit by hand", "2026-12-11", ("Better b.", "Better b, by hand."), "2026-12-11", None, False, False),
+            # Not on the PR check: an unrelated PR must not fail between a prep and its tag.
+            ("a change merged after the prep", "2026-12-11", None, "2026-12-11", late, True, False),
+            ("an edit by hand to the coming release", "2026-12-11", ("Better b.", "Better b, by hand."), "2026-12-11", None, True, False),
+            ("an edit by hand to an older release", "2026-12-11", ("A thing you can do.", "A thing, by hand."), "2026-12-11", None, False, False),
         ]
         for name, prep_date, hand, date, after, main_ok, passes in cases:
             with self.subTest(name):
@@ -340,6 +343,58 @@ class ReleaseTest(unittest.TestCase):
                     self.assertIn("make changelog TAG=v0.1.1", err)
                     self.assertIn("git push --delete origin v0.1.1", err)
                     self.assertIn("not what make changelog writes", self.main("check-changelog")[1] or "")
+
+    def test_a_prep_keeps_a_waiting_prep_of_the_other_kind(self):
+        self.untag("v0.1.1"), self.untag("ios-v0.2.0")
+        self.git("checkout", "-q", "-B", "two-preps", self.base)
+        self.commit("2026-12-11", {"CHANGELOG.md": self.main("changelog", "--as-tag", "ios-v0.2.0", "--date", "2026-12-11")[0]})
+        app, daemon = "*(app 0.2.0, 2026-12-11)*", "*(Sheepdog 0.1.1, 2026-12-12)*"
+        cases = [  # args, in the output, not in it
+            (["--as-tag", "v0.1.1", "--date", "2026-12-12"], [app, daemon], []),
+            ([], [app], ["Sheepdog 0.1.1"]),
+            (["--as-tag", "ios-v0.2.1", "--date", "2026-12-12"], ["*(app 0.2.1, 2026-12-12)*"], ["app 0.2.0"]),  # a new version replaces it
+        ]
+        for args, present, absent in cases:
+            with self.subTest(args):
+                out, err = self.main("changelog", *args)
+                self.assertIsNone(err)
+                for text in present:
+                    self.assertIn(text, out)
+                for text in absent:
+                    self.assertNotIn(text, out)
+        self.commit("2026-12-12", {"CHANGELOG.md": self.main("changelog", "--as-tag", "v0.1.1", "--date", "2026-12-12")[0]})
+        for tag in ("v0.1.1", "ios-v0.2.0"):
+            self.git("tag", tag)
+            self.assertIsNone(self.main("check-changelog", "--tag", tag)[1])
+
+    def test_the_gate_needs_the_tag_and_the_whole_history(self):
+        self.untag("v0.1.1")
+        self.git("checkout", "-q", "-B", "history", self.base)
+        self.commit("2026-12-11", {"CHANGELOG.md": self.main("changelog")[0]})
+        self.assertIn("no tag v0.1.1 here", self.main("check-changelog", "--tag", "v0.1.1")[1] or "")
+        shallow = os.path.join(self.root, "..", os.path.basename(self.root) + "-shallow")
+        self.addCleanup(shutil.rmtree, shallow, True)
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + self.root, shallow], check=True, capture_output=True)
+        with mock.patch.object(changes, "ROOT", shallow):
+            self.assertIn("this clone is shallow", self.main("check-changelog")[1] or "")
+
+
+class ReleaseWorkflowTest(unittest.TestCase):
+    def test_every_release_job_waits_for_the_changelog_gate(self):
+        with open(os.path.join(changes.ROOT, ".github", "workflows", "release.yml"), encoding="utf-8") as f:
+            jobs_text = f.read().split("\njobs:\n", 1)[1]
+        jobs = dict(re.findall(r"(?m)^  ([\w-]+):\n((?:(?:    .*)?\n)*)", jobs_text))
+        self.assertIn("check-changelog --tag", jobs["changelog"])
+        needs = {name: set(re.findall(r"[\w-]+", (re.search(r"(?m)^    needs:(.*)$", body) or [None, ""])[1]))
+                 for name, body in jobs.items()}
+        for name in jobs:
+            seen, todo = set(), [name]
+            while todo:
+                job = todo.pop()
+                seen.add(job)
+                todo += needs[job] - seen
+            with self.subTest(name):
+                self.assertIn("changelog", seen)
 
 
 if __name__ == "__main__":

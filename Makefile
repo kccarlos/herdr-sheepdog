@@ -36,9 +36,9 @@ release-sign:
 # Regenerates CHANGELOG.md from changes/*.md (scripts/changelog/changes.py;
 # needs the tags: git fetch --tags). The commit list of each release stays in
 # its GitHub Release (scripts/changelog.sh). TAG=v0.1.40 or TAG=ios-v0.2.23
-# writes it as it will be once that tag is cut (the release prep PR; name
-# both, TAG="v0.1.40 ios-v0.2.23", while the other's prep waits for its tag;
-# dev/guides/release.md); TAG_DATE=YYYY-MM-DD sets the tag's date (default today).
+# writes it as it will be once that tag is cut (the release prep PR;
+# dev/guides/release.md); a release CHANGELOG.md names that has no tag yet
+# stays. TAG_DATE=YYYY-MM-DD sets the tag's date (default today).
 changelog:
 	python3 -I scripts/changelog/changes.py changelog $(foreach t,$(TAG),--as-tag $(t)) $(if $(TAG_DATE),--date $(TAG_DATE)) --out CHANGELOG.md
 
