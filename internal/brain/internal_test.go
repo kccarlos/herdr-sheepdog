@@ -57,7 +57,7 @@ func TestTurnLock(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	errc := make(chan error, 1)
 	go func() { errc <- acquire(ctx, true, "") }()
-	time.Sleep(5 * time.Millisecond)
+	waitWaiting(t, &l, 1, 1)
 	cancel()
 	if err := <-errc; !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled waiter got %v", err)
@@ -73,17 +73,14 @@ func TestTurnLock(t *testing.T) {
 			l.release()
 		}
 	}()
-	time.Sleep(5 * time.Millisecond)
+	waitWaiting(t, &l, 0, 1)
 	go func() {
 		if err := acquire(context.Background(), true, ""); err == nil {
 			got <- "ceo"
 			l.release()
 		}
 	}()
-	time.Sleep(5 * time.Millisecond)
-	if l.ceoWaiting() != 1 || l.waiting() != 2 {
-		t.Errorf("ceoWaiting=%d waiting=%d", l.ceoWaiting(), l.waiting())
-	}
+	waitWaiting(t, &l, 1, 2)
 	// A second event about auth replaces the queued first one at once;
 	// one about docs queues behind it.
 	go func() {
@@ -106,10 +103,7 @@ func TestTurnLock(t *testing.T) {
 			l.release()
 		}
 	}()
-	time.Sleep(5 * time.Millisecond)
-	if l.waiting() != 3 {
-		t.Errorf("waiting = %d", l.waiting())
-	}
+	waitWaiting(t, &l, 1, 3)
 	l.release()
 	if a, b, c := <-got, <-got, <-got; a != "ceo" || b != "event2 (replaced one)" || c != "docs" {
 		t.Errorf("order = %s, %s, %s", a, b, c)
@@ -126,7 +120,7 @@ func TestTurnLock(t *testing.T) {
 	ctx2, cancel2 := context.WithCancel(context.Background())
 	errc2 := make(chan error, 1)
 	go func() { errc2 <- acquire(ctx2, false, "auth") }()
-	time.Sleep(5 * time.Millisecond)
+	waitWaiting(t, &l, 0, 1)
 	l.mu.Lock()
 	w := l.event[0]
 	l.mu.Unlock()
@@ -136,6 +130,19 @@ func TestTurnLock(t *testing.T) {
 		t.Error("cancelled waiter still queued")
 	}
 	l.release()
+}
+
+// waitWaiting waits until the lock queues exactly ceo user turns and all
+// turns in all, so the next step starts from a known queue.
+func waitWaiting(t *testing.T, l *turnLock, ceo, all int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for l.ceoWaiting() != ceo || l.waiting() != all {
+		if time.Now().After(deadline) {
+			t.Fatalf("ceoWaiting=%d waiting=%d, want %d and %d", l.ceoWaiting(), l.waiting(), ceo, all)
+		}
+		time.Sleep(time.Millisecond) // sleep-ok: poll interval; the loop ends on the counts or the deadline
+	}
 }
 
 // cutPoint never splits a tool call from its result.
