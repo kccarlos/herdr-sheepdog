@@ -7,11 +7,16 @@
       from: go test -json ./...; prints the package lines and the failed tests' output
   testreport.py lint <dir>...
       sleeps and yield waits in *_test.go and */Tests/*.swift
+  testreport.py timeouts <xcodebuild log> [<rerun log> <rerun exit status>]
+      for ios/scripts/ci-xctest.sh: prints the -only-testing arguments of the tests
+      stopped at their time allowance that may run once more (none: the failure
+      stands); with the rerun's log, exits 0 only if each of them passed. Says what
+      happened in a warning and the job summary.
 
 The Markdown goes to $GITHUB_STEP_SUMMARY (stdout when unset). A test over its
 budget (unit and Go 1 s, UI 60 s) is listed unless the line above its func
 (attributes aside) has "// slow: <reason>"; a lint hit is a warning unless it
-or the line above has "// slow:" or "// sleep-ok: <reason>". Nothing fails here;
+or the line above has "// slow:" or "// sleep-ok: <reason>". Only timeouts can fail;
 scripts/testgate.py fails pull requests on part of it.
 Tests: python3 -I -m unittest discover -s scripts -p 'testreport_test.py'
 """
@@ -24,6 +29,13 @@ WAITS = [
     ("sleep", re.compile(r"\bTask\.sleep\b|\busleep\(|\bThread\.sleep\b|(?<![\w.])(?<!func )sleep\(|\btime\.Sleep\(|\bRunLoop\.(current|main)\.run\b")),
     ("yield", re.compile(r"\bTask\.yield\(|\bruntime\.Gosched\(")),
 ]
+
+
+RERUN_MAX = 2  # more tests than this stopped in one run: a sick runner, not a stray hang
+CASE_END = re.compile(r"^Test Case '-\[(\w+)\.(\w+) (\w+)\]' (passed|failed|skipped) \((\d+\.\d+) seconds\)")
+CASE_START = re.compile(r"^Test Case '-\[\w+\.(\w+) (\w+)\]' started")
+SUITE = re.compile(r"^Test Suite '(?:All|Selected) tests' (started|passed|failed) at ")
+KILLED = re.compile(r"^Test Case '-\[(\w+)\.(\w+) (\w+)\]' exceeded execution time allowance of (\d+) minute")
 
 
 def marked(lines, i, kinds=("slow",)):
@@ -76,9 +88,11 @@ def xcresult_tests(doc):
             # A case's own duration is the mean of its runs; keep each run.
             runs = [r.get("durationInSeconds", 0.0) for r in reps] or [node.get("durationInSeconds", 0.0)]
             outcome = node.get("result", "").lower()
+            notes = [c for n in [node] + reps for c in n.get("children", [])]
             name = bundle + "/" + node.get("nodeIdentifier", node.get("name", "")).removesuffix("()")
             tests[name] = {"kind": kind, "outcome": outcome, "runs": runs, "duration": round(sum(runs), 3),
-                           "retried": outcome == "passed" and any(r.get("result") == "Failed" for r in reps)}
+                           "retried": outcome == "passed" and any(r.get("result") == "Failed" for r in reps),
+                           "timed_out": any(c.get("name", "").startswith("Test exceeded execution time allowance") for c in notes)}
             return
         for c in node.get("children", []):
             walk(c, bundle, kind)
@@ -94,8 +108,139 @@ def merge(tests, more):
         if old and old["outcome"] != "skipped":
             r = dict(r, runs=old["runs"] + r["runs"], duration=round(old["duration"] + r["duration"], 3),
                      outcome="failed" if "failed" in (old["outcome"], r["outcome"]) else r["outcome"],
-                     retried=old["retried"] or r["retried"])
+                     retried=old["retried"] or r["retried"], timed_out=old["timed_out"] or r["timed_out"])
         tests[n] = r
+
+
+def add_rerun(tests, rerun):
+    """Adds the one more run of the timed-out tests to their first run's tests: both runs stay,
+    the second decides. A test the rerun has no pass for stays failed."""
+    for n, r in rerun.items():
+        old = tests.get(n, {"runs": [], "duration": 0.0})
+        passed = r["outcome"] == "passed"
+        tests[n] = dict(r, runs=old["runs"] + r["runs"], duration=round(old["duration"] + r["duration"], 3),
+                        outcome="passed" if passed else "failed", retried=passed, timed_out=True)
+
+
+def load_bundles(paths):
+    """The tests of every <name>.tests.json, with <name>.rerun.tests.json folded into <name>'s first."""
+    bundles, tests = {}, {}
+    for p in paths:
+        if not os.path.exists(p):
+            continue
+        try:
+            with open(p) as f:
+                bundles[p.removesuffix(".tests.json")] = xcresult_tests(json.load(f))
+        except (OSError, ValueError) as e:
+            print("::warning title=Test report::%s: %s" % (p, e))
+    for b in [b for b in bundles if b.endswith(".rerun")]:
+        add_rerun(bundles.setdefault(b.removesuffix(".rerun"), {}), bundles.pop(b))
+    for b in bundles.values():
+        merge(tests, b)
+    return tests
+
+
+def killed_tests(lines):
+    """Bundle/Class/method -> {minutes, activity} of every test stopped at its time allowance;
+    activity is the last lines before it and the error XCTest adds right after it. A test that still
+    reached its end after the stop also has its measured time (seconds)."""
+    kills, recent, last = {}, [], None
+    for line in lines:
+        m = KILLED.match(line)
+        if m:
+            last = "/".join(m.groups()[:3])
+            kills[last] = {"minutes": int(m.group(4)), "activity": recent[-6:]}
+        elif line.startswith("Test Case "):
+            recent, m = [], CASE_END.match(line)
+            if m and "/".join(m.groups()[:3]) == last:
+                kills[last]["seconds"] = float(m.group(5))
+        elif last and " error: -[%s.%s %s]" % tuple(last.split("/")) in line:
+            kills[last]["activity"].append(line.strip()[:200])
+        elif re.match(r"\s+t = +\d", line) or " error: -[" in line:
+            recent.append(line.strip()[:200])
+    return kills
+
+
+def rerun_refusal(lines, kills):
+    """Why the killed tests do not run again, or "". A test that started more than once had its retry
+    (after a runner restart the second try says "Iteration 1" again). The log must show that the run
+    went on to its end after the last stop, or tests that never ran would go unnoticed. xcodebuild's "Failing tests:" lists a test once for each different failure, so one that is there
+    twice also failed by itself before the stop."""
+    failing = []
+    if "Failing tests:" in lines:
+        for line in lines[len(lines) - lines[::-1].index("Failing tests:"):]:
+            if not line.startswith("\t"):
+                break
+            failing.append(line.strip().removesuffix("()"))
+    if not failing:
+        return "xcodebuild lists no failing tests, so the run itself failed"
+    killed = [".".join(n.split("/")[1:]) for n in kills]
+    starts = [".".join(m.groups()) for m in map(CASE_START.match, lines) if m]
+    suites = [m.group(1) for m in map(SUITE.match, lines[max(i for i, l in enumerate(lines) if KILLED.match(l)):]) if m]
+    if not suites or suites[-1] == "started":
+        return "the run did not reach its end after the timeout, so some tests may not have run"
+    others = sorted({f for f in failing if f not in killed or starts.count(f) > 1 or failing.count(f) > 1})
+    if others or len(failing) != len(killed):
+        return "the run has failures besides the timeouts: " + (", ".join(others) or "see its log")
+    if len(killed) > RERUN_MAX:
+        return "%d tests timed out, more than %d, which points at a sick runner" % (len(killed), RERUN_MAX)
+    return ""
+
+
+def second_tries(kills, lines, status):
+    """name -> (passed, what happened) for each killed test in the rerun's log. A skip is no pass
+    (xcodebuild exits 0 for it), and neither is a pass in a run that failed."""
+    again = killed_tests(lines)
+    ends = {"/".join(m.groups()[:3]): m.groups()[3:] for m in map(CASE_END.match, lines) if m}
+    out = {}
+    for n in kills:
+        word, seconds = ends.get(n, ("did not run", None))
+        what = word + (" in %.0f s" % float(seconds) if seconds else "")
+        if n in again:
+            word, what = "killed", "timed out again (%d min)" % again[n]["minutes"]
+        elif word == "passed" and status:
+            word, what = "failed", what + ", but xcodebuild failed (exit %d)" % status
+        out[n] = (word == "passed", what)
+    return out
+
+
+def timeout_report(kills, log, refusal="", tries=None, rerun_log=""):
+    """(warnings, Markdown) on the killed tests of one run."""
+    where = lambda p: "`results/%s` and `%s.xcresult`" % (os.path.basename(p), os.path.basename(p).removesuffix(".log"))
+    artifact = "ios-test-results-" + os.environ.get("JOB_NAME", "<job>")
+    second = lambda n: tries[n][1] if tries else "not run again"
+    warnings = ["%s was stopped at its %d-minute time allowance; second try: %s. First try: results/%s in the artifact %s"
+                % (n, k["minutes"], second(n), os.path.basename(log), artifact) for n, k in kills.items()]
+    if refusal:
+        warnings = ["%s: stopped at the time allowance and not run again: %s" % (", ".join(kills), refusal)]
+    md = ["### Timed-out tests (%s)" % os.path.basename(log).removesuffix(".log"), ""]
+    first = lambda k: "timed out" + (" (ended after %.0f s)" % k["seconds"] if "seconds" in k else "")
+    md += table(["| %s | %d min | %s | %s |" % (n, k["minutes"], first(k), second(n)) for n, k in kills.items()],
+                "| test | allowance | first try | second try |")
+    md += ["", "Not run again: %s." % refusal] if refusal else []
+    md += ["", "First try: %s in the artifact `%s`." % (where(log), artifact) + (" Second try: %s." % where(rerun_log) if tries else "")]
+    for n, k in kills.items():
+        md += ["", "Last activity of `%s` before it was stopped:" % n, "", "```"] + (k["activity"] or ["(none logged)"]) + ["```"]
+    return warnings, md
+
+
+def cmd_timeouts(log, rerun_log=None, status="0"):
+    lines = read_lines(log)
+    kills = killed_tests(lines)
+    if not kills:
+        return 1
+    refusal, tries = rerun_refusal(lines, kills), None
+    if not refusal and not rerun_log:
+        print(" ".join("-only-testing:" + n for n in kills))
+        return 0
+    if not refusal:
+        tries = second_tries(kills, read_lines(rerun_log) if os.path.exists(rerun_log) else [], int(status))
+    warnings, md = timeout_report(kills, log, refusal, tries, rerun_log)
+    for w in warnings:  # stdout is the arguments
+        print("::warning title=Timed-out test::" + w, file=sys.stderr)
+    with open(os.environ.get("GITHUB_STEP_SUMMARY") or "/dev/stderr", "a") as f:
+        f.write("\n".join(md) + "\n\n")
+    return 0 if tries and all(ok for ok, _ in tries.values()) else 1
 
 
 def go_tests(lines, module, emit=print):
@@ -139,8 +284,9 @@ def table(rows, head):
 
 
 def over_budget(tests, slow):
-    """The passed tests whose slowest run is over their budget and that have no // slow: marker, slowest first."""
-    over = [n for n, r in tests.items() if r["outcome"] == "passed" and max(r["runs"]) > BUDGET[r["kind"]] and n not in slow]
+    """The passed tests whose slowest run is over their budget and that have no // slow: marker, slowest
+    first; not a timed-out one, whose time is its allowance."""
+    over = [n for n, r in tests.items() if r["outcome"] == "passed" and not r.get("timed_out") and max(r["runs"]) > BUDGET[r["kind"]] and n not in slow]
     return sorted(over, key=lambda n: -max(tests[n]["runs"]))
 
 
@@ -180,7 +326,7 @@ def report(title, tests, slow, extra=(), retries=True):
                                             "| time (all runs) | outcome | test |")
     retried = sorted(n for n, r in ran.items() if r["retried"])
     if retries:
-        md += ["", "**Passed only on a retry** (%d)" % len(retried), ""] + ["- `%s`" % n for n in retried]
+        md += ["", "**Passed only on a retry** (%d)" % len(retried), ""] + ["- `%s`%s" % (n, " (timed out first)" if ran[n].get("timed_out") else "") for n in retried]
     over = over_budget(ran, slow)
     md += ["", "**Over budget** (%d; unit and Go 1 s, UI 60 s; a `// slow: <reason>` line above the func exempts it)" % len(over), ""]
     md += ["- %.1f s `%s`" % (max(ran[n]["runs"]), n) for n in over]
@@ -244,18 +390,12 @@ def option(args, name, default=None):
 
 def main(argv):
     cmd, args = argv[0], argv[1:]
+    if cmd == "timeouts" and len(args) in (1, 3):
+        sys.exit(cmd_timeouts(*args))
     out, root = option(args, "--out"), option(args, "--root", ".")
     tests_dir, timing_file = option(args, "--tests"), option(args, "--timings")
     if cmd == "xcresult":
-        tests = {}
-        for p in args:
-            if not os.path.exists(p):
-                continue
-            try:
-                with open(p) as f:
-                    merge(tests, xcresult_tests(json.load(f)))
-            except (OSError, ValueError) as e:
-                print("::warning title=Test report::%s: %s" % (p, e))
+        tests = load_bundles(args)
         md = report("Test times", tests, swift_slow(tests_dir, tests), timings(timing_file))
     elif cmd == "go":
         gomod = os.path.join(root, "go.mod")

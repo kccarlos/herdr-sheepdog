@@ -134,7 +134,7 @@ timing-sensitive or UI test several times before you call it done.
 Mechanics are in [ci.md](ci.md#test-gates).
 
 - **No sleep added to a test** without `// sleep-ok:`. A 250 ms `Task.sleep` in UIAndLifecycleAuditTests passed only on a retry 30+ times until #958 awaited the task.
-- **A changed test must not pass only on a retry** (`IOS_RETRY_GATE`). In 39 runs 25 tests passed only on a retry.
+- **A changed test must not pass only on a retry** (`IOS_RETRY_GATE`), the one more run of a timed-out test included. In 39 runs 25 tests passed only on a retry.
 - **A changed Go test runs 10 times with `-race`.** A 200 ms send budget ran out under `-race` on a slow runner (#983).
 - **A changed test stays under its time budget** or says `// slow:`. The first big PR marked six tests instead of speeding them up.
 - **Every UI test class is in exactly one shard.** RemoteCardActionsUITests ran in no job (#962).

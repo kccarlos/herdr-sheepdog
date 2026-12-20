@@ -1,0 +1,21 @@
+Test Case '-[SheepdogUITests.IPadUITests testTwoPanesSideBySide]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2026-12-18 19:33:21.247
+/Users/runner/work/herdr-sheepdog/herdr-sheepdog/ios/Tests/SheepdogUITests/IPadUITests.swift:234: error: -[SheepdogUITests.IPadUITests testTwoPanesSideBySide] : XCTAssertTrue failed - the dropped agent is on screen
+Test Case '-[SheepdogUITests.IPadUITests testTwoPanesSideBySide]' failed (70.645 seconds).
+Test Case '-[SheepdogUITests.IPadUITests testTwoPanesSideBySide]' started (Iteration 2 of 2).
+Test Case '-[SheepdogUITests.IPadUITests testTwoPanesSideBySide]' exceeded execution time allowance of 3 minutes. The test may have hung; check Xcode's test report for additional diagnostics. If the test requires additional time, use -[XCTestCase executionTimeAllowance] or one of xcodebuild's command-line overrides.
+<unknown>:0: error: -[SheepdogUITests.IPadUITests testTwoPanesSideBySide] : Application 'com.github.kccarlos.herdr-sheepdog-ios' does not have a process ID
+Restarting after unexpected exit, crash, or test timeout; summary will include totals from previous launches.
+Test Suite 'Selected tests' started at 2026-12-18 19:38:24.487.
+Test Case '-[SheepdogUITests.IPadUITests testWindowedControlsClearHeaders]' started (Iteration 1 of 2).
+Test Case '-[SheepdogUITests.IPadUITests testWindowedControlsClearHeaders]' passed (79.194 seconds).
+Test Suite 'Selected tests' passed at 2026-12-18 19:39:43.717.
+	 Executed 1 test, with 0 failures (0 unexpected) in 79.194 (79.230) seconds
+
+Failing tests:
+	IPadUITests.testTwoPanesSideBySide()
+	IPadUITests.testTwoPanesSideBySide()
+
+** TEST EXECUTE FAILED **
+
+Testing started
