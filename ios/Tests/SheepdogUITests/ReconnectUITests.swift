@@ -75,7 +75,11 @@ final class ReconnectUITests: XCTestCase {
         XCTAssertTrue(waitFor(status, label: "Reconnecting…", timeout: 10, noBanner: banner), "the drop shows as Reconnecting…; got \(status.label)")
         shot(app, "28-reconnecting-quietly")
         XCTAssertTrue(waitFor(status, label: "Listening — just talk", timeout: 30, noBanner: banner), "reconnects by itself once the daemon is back; got \(status.label)")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: control.appendingPathComponent("restarted").path), "the daemon really was restarted")
+        // The restarter writes this file only after its own check that the
+        // daemon answers, so the app can be back a moment before it.
+        let restarted = control.appendingPathComponent("restarted").path
+        let marked = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in FileManager.default.fileExists(atPath: restarted) }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [marked], timeout: 10), .completed, "the daemon really was restarted")
         XCTAssertFalse(banner.exists, "no banner for a restart shorter than the quiet period")
         // The event stream retries on its own 2 s timer, so the chip may
         // lag the socket by a moment.
