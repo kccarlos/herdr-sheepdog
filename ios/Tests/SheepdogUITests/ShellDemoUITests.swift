@@ -71,18 +71,14 @@ final class ShellDemoUITests: XCTestCase {
         // terminal takes keys, not synthesized text: tap them.
         // The keyboard can still be sliding in when the prompt shows, and a
         // key tapped then is lost (CI run 50225327239 failed at "ls answers").
-        // So see each key echo before the next: a lost key fails here, not as
-        // a missing answer.
-        typeKey(app, "l", echo: "shop % l")
-        typeKey(app, "s", echo: "shop % ls")
+        // So see what each key does before the next: a lost key fails here,
+        // not as a missing answer.
         let isReturn = NSPredicate(format: "label ==[c] 'return'")
-        let returnButton = app.keyboards.buttons.matching(isReturn).firstMatch
-        tapWhenTappable(returnButton.exists ? returnButton : app.keyboards.keys.matching(isReturn).firstMatch, "Return")
-        let listed = app.descendants(matching: .any).matching(identifier: "agentScreen.terminal")
-            .matching(NSPredicate(format: "value CONTAINS 'package.json'")).firstMatch
-        if !listed.waitForExistence(timeout: 10) {
-            shot("shell-ls-failed")
-            XCTFail("ls answers")
+        tapKey(app, "l", shows: "shop % l") { app.keyboards.keys["l"] }
+        tapKey(app, "s", shows: "shop % ls") { app.keyboards.keys["s"] }
+        tapKey(app, "Return", shows: "package.json") {
+            let button = app.keyboards.buttons.matching(isReturn).firstMatch
+            return button.exists ? button : app.keyboards.keys.matching(isReturn).firstMatch
         }
         shot("shell-ls")
 
@@ -99,28 +95,33 @@ final class ShellDemoUITests: XCTestCase {
         waitForExpectations(timeout: 10)
     }
 
-    /// Taps a keyboard key and waits until the terminal shows `echo`. On a
-    /// new simulator iOS's "slide to type" tip can cover the keys a second or
-    /// two after the first keyboard comes up (CI run 50569919962): Continue
-    /// is tapped when it shows, and only then is the key tapped again.
-    private func typeKey(_ app: XCUIApplication, _ name: String, echo: String) {
-        let key = app.keyboards.keys[name]
+    /// Taps a keyboard key once and waits until the terminal shows `text`.
+    /// On a new simulator iOS's "slide to type" tip can cover the keys a
+    /// second or two after the first keyboard comes up (CI run 50569919962).
+    /// Continue is tapped when the tip shows; a key the tip swallowed is the
+    /// only one tapped again.
+    private func tapKey(_ app: XCUIApplication, _ name: String, shows text: String, key: () -> XCUIElement) {
         let tip = app.buttons["Continue"]
-        let echoed = app.descendants(matching: .any).matching(identifier: "agentScreen.terminal")
-            .matching(NSPredicate(format: "value CONTAINS %@", echo)).firstMatch
+        let shown = app.descendants(matching: .any).matching(identifier: "agentScreen.terminal")
+            .matching(NSPredicate(format: "value CONTAINS %@", text)).firstMatch
         let deadline = Date().addingTimeInterval(20)
         var tapped = false
         repeat {
             if tip.exists, tip.isTappable {
                 tip.tap()
-                tapped = echoed.waitForExistence(timeout: 2)
-            } else if !tapped, key.exists, key.isTappable {
-                key.tap()
-                tapped = true
+                // The key may have landed before the tip came: give its echo time.
+                if tapped { tapped = shown.waitForExistence(timeout: 5) }
+            } else if !tapped {
+                let key = key()
+                if key.exists, key.isTappable {
+                    key.tap()
+                    tapped = true
+                }
             }
-            if tapped, echoed.waitForExistence(timeout: 1) { return }
+            if tapped, shown.waitForExistence(timeout: 1) { return }
         } while Date() < deadline
-        XCTFail("the \(name) key never echoed as \"\(echo)\" (tapped: \(tapped))")
+        shot("shell-key-failed")
+        XCTFail("\(name) \(tapped ? "was tapped, but" : "could not be tapped:") the terminal never showed \"\(text)\"")
     }
 
     /// + ▸ New shell asks where; one tap on the default space (the first,
@@ -140,7 +141,7 @@ final class ShellDemoUITests: XCTestCase {
         // Check Settings while the demo is still the active screen. Opening
         // an agent window can route its back gesture to the real app scene.
         // The demo's agents change state meanwhile, and a tap on the open
-        // menu can be lost then: so until the row shows.
+        // menu can be lost then, so tapMenuItem tries again until the row shows.
         let row = app.descendants(matching: .any).matching(identifier: "settings.shell").firstMatch
         tapMenuItem(app, menu: "toolbar.more", item: "toolbar.settings", until: row)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'setup page'")).firstMatch.exists)
