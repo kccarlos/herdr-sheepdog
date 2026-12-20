@@ -276,6 +276,7 @@ extension View {
         Group {
             if DebugLaunch.noAnimations {
                 transaction { transaction in
+                    if MenuMeasure.shared.animates { return } // measurement branch only
                     transaction.disablesAnimations = true
                     transaction.animation = nil
                 }

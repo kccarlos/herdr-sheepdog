@@ -25,6 +25,7 @@ smoke    SheepdogUITests/PairingLinkUITests            # 126
 smoke    SheepdogUITests/HistoryApprovalUITests        # 48
 smoke    SheepdogUITests/ReconnectUITests              # 37
 smoke    SheepdogUITests/QuestionsUITests              # 16
+smoke    SheepdogUITests/MenuFlickerMeasureUITests     # measurement branch only
 
 # iPad: about 367
 shard-1  SheepdogUITests/IPadUITests

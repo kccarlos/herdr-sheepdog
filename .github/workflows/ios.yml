@@ -563,7 +563,8 @@ jobs:
       # time (scripts/testgate.py pick); before the History and Reconnect
       # steps, which restart the daemon.
       - name: Changed tests, 4 more runs
-        if: ${{ success() && needs.plan.outputs.touched != '' }}
+        # MEASUREMENT BRANCH ONLY: off, one run of each case is enough.
+        if: ${{ false && success() && needs.plan.outputs.touched != '' }}
         timeout-minutes: 20
         working-directory: ios
         env:
@@ -649,7 +650,7 @@ jobs:
       # Also from a green job when ci-xctest.sh ran a timed-out test once more:
       # the first try's log and result bundle are the evidence to review later.
       - name: Upload the test results
-        if: failure() || env.TIMEOUT_RERUN == 'true'
+        if: always() # measurement branch only: failure() on main
         uses: actions/upload-artifact@v7
         with:
           name: ios-test-results-${{ matrix.name }}

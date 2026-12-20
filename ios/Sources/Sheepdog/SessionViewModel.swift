@@ -426,11 +426,15 @@ final class SessionViewModel: ObservableObject {
                 UserDefaults.standard.removeObject(forKey: key)
             }
         }
+        MenuMeasure.shared.install() // measurement branch only
         if DebugLaunch.renderChurn {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(DebugLaunch.renderChurnDelay))
                 while self != nil {
-                    self?.objectWillChange.send()
+                    if !DebugLaunch.menuMeasure || MenuMeasure.shared.running {
+                        self?.objectWillChange.send()
+                        if self?.demo != nil { MenuMeasure.shared.step() }
+                    }
                     try? await Task.sleep(nanoseconds: 100_000_000)
                 }
             }

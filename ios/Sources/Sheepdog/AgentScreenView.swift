@@ -233,6 +233,9 @@ private struct AgentWindowContent: View, Equatable {
     private var approval: ApprovalFlow.Card? { inputs.approval }
 
     var body: some View {
+        #if DEBUG
+        let _ = RenderProbe.hit("content.agent")
+        #endif
         if coordinator != nil {
             content
         } else if let pane {
