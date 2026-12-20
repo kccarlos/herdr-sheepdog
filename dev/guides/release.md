@@ -15,8 +15,11 @@ home, linked below.
 
 `CHANGELOG.md` must be current at the tag, or the release stops before
 anything is built: `release.yml`'s `changelog` job for `v*` and
-`ios/ci_scripts/ci_post_clone.sh` for `ios-v*` run
-`changes.py check-changelog --tag <tag>`. So the last PR merged before the
+`ios/ci_scripts/ci_post_clone.sh` for `ios-v*` (through
+`scripts/changelog/release-gate.sh`) run `changes.py check-changelog --tag
+<tag>`. On Xcode Cloud a check that cannot run (no python3, or no history
+and tags) only warns, and the changelog check on every PR is the backstop.
+So the last PR merged before the
 tag writes it as it will be once the tag exists:
 
 ```sh

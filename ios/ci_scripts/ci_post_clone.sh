@@ -23,20 +23,10 @@ if [ -n "$CI_TAG" ]; then
     fi
     echo "Tag $CI_TAG matches MARKETING_VERSION $version"
 
-    # The changelog gate (dev/guides/release.md): CHANGELOG.md at the tag must
-    # be what scripts/changelog/changes.py writes for it. It needs every tag
-    # and the whole history; the repository is public, so fetching needs no
-    # credentials. No python3 or a failed check stops the build.
-    if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
-        git fetch --quiet --unshallow --tags origin || echo "warning: git fetch --unshallow failed" >&2
-    else
-        git fetch --quiet --tags origin || echo "warning: git fetch --tags failed; using the clone's tags" >&2
-    fi
-    if ! command -v python3 >/dev/null 2>&1; then
-        echo "error: no python3 on this Xcode Cloud machine, so the changelog gate cannot run (dev/guides/release.md)" >&2
-        exit 1
-    fi
-    python3 -I ../scripts/changelog/changes.py check-changelog --tag "$CI_TAG"
+    # The changelog gate (dev/guides/release.md): stops the build when
+    # CHANGELOG.md is not current for the tag; warns and goes on when it
+    # cannot run (no python3, or no history and tags).
+    sh ../scripts/changelog/release-gate.sh "$CI_TAG"
 fi
 
 # The build number: Xcode Cloud assigns CI_BUILD_NUMBER to every build and

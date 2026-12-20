@@ -48,9 +48,12 @@ The script:
 1. `cd "$CI_PRIMARY_REPOSITORY_PATH"`.
 2. On a tag build, checks that the tag is `ios-v` + `MARKETING_VERSION` and
    fails otherwise, so a mistyped tag cannot ship a build under the wrong
-   version. Then it fetches the history and tags and fails unless
-   `CHANGELOG.md` is current for the tag (`changes.py check-changelog
-   --tag`, [release.md](release.md#before-the-tag-the-release-prep-pr)).
+   version. Then `scripts/changelog/release-gate.sh` fetches the history and
+   tags and fails unless `CHANGELOG.md` is current for the tag
+   ([release.md](release.md#before-the-tag-the-release-prep-pr)). When it
+   cannot check (no python3, or the fetch fails) it prints a warning in the
+   post-clone log and the build goes on; the changelog check on the next PR
+   catches a stale file.
 3. Gets XcodeGen 2.46.0 from its GitHub release zip (checked against a
    pinned SHA-256; a few seconds), and falls back to `brew install xcodegen`
    if the download fails. Homebrew is on Xcode Cloud's machines, but
