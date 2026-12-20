@@ -59,6 +59,27 @@ func TestNotPolls(t *testing.T) {
 	for time.Now().Before(deadline) && !done() {
 		go func() { time.Sleep(time.Second); close(c) }() // reported
 	}
+	// The only exit on a state is an error return: a pacing loop, not a wait.
+	for k := 0; k < 25; k++ {
+		if err := sendFrame(sess, sil); err != nil {
+			return err
+		}
+		time.Sleep(20 * time.Millisecond) // reported
+	}
+	// A loop over a collection, even with a deadline test in it.
+	for _, d := range delays {
+		if time.Now().After(deadline) {
+			t.Fatal("late")
+		}
+		time.Sleep(d) // reported
+	}
+	// Two clocks joined with ||: no deadline ends it when either is open.
+	for time.Now().Before(a) || time.Now().Before(b) {
+		if done() {
+			break
+		}
+		time.Sleep(time.Millisecond) // reported
+	}
 	// A way out on a state but no deadline: a hang until the test timeout.
 	for {
 		if ready() {

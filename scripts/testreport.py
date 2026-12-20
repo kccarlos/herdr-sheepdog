@@ -51,100 +51,237 @@ def marked(lines, i, kinds=("slow",)):
 
 
 LOOP = re.compile(r"^\s*(?:\w+:\s*)?(for|while|repeat)\b")
-# a func or closure between the wait and a loop: the loop does not poll with that wait
-SCOPE = re.compile(r"\bfunc\b|\bin\s*$|\bTask(\.detached)?\s*[({<]|\bgo\s+func\b|\bDispatchQueue\b")
-DEADLINE = re.compile(
-    r"(?i)deadline|timeout|timedout|expire"
-    r"|\b(?:Date\(\)|time\.Now\(\))\s*[<>]"
-    r"|\btime\.Now\(\)\.(?:Before|After)\(|\btime\.Since\(|\.timeIntervalSince|\bContinuousClock\b")
-STATE = re.compile(r"&&|\|\||!(?!=)|\bwhere\b")  # a condition besides the deadline
+# blocks a wait may sit in between itself and its loop, and blocks an exit may sit in
+CONTROL = re.compile(r"^\s*(?:else\s+if\b|if\b|else\b|switch\b|do\b|select\b)")
+# a comparison of the clock: the word "timeout" or "deadline" alone does not count
+CLOCK = re.compile(
+    r"\.(?:Before|After)\(|\btime\.Since\(|\.timeIntervalSince|\bContinuousClock\b"
+    r"|\bDate\(\)\s*[<>]|[<>]=?\s*Date\(\)|\btime\.Now\(\)\s*[<>]|[<>]=?\s*time\.Now\(\)|\.now\s*[<>]")
+FAKE_STATE = re.compile(r"^\s*(?:!?\s*(?:true|false)|!?[\w.]*\bFailed\(\)|[\w.]*\bctx\.(?:Err|Done)\b.*)\s*$")
 EXIT = re.compile(r"\b(?:break|return)\b")
-FAIL = re.compile(r"Fatal|XCTFail|\bthrow\b|\bFail(?:Now)?\(|\bpanic\(")
-OPEN_LOOP = re.compile(r"\bfor\s*$|\brepeat\b|\bwhile\s+true\b")
+FAIL = re.compile(r"Fatal|XCTFail|\bthrow\b|\bFail(?:Now)?\(|\bpanic\(|\bt\.Error|XCTAssert|\.Error(?:f)?\(")
+ERROR_RETURN = re.compile(r"\berr\b|\w*Err\w*|\w*Error\w*|\bthrow\b|\bnil\s*,")
+RUNE = re.compile(r"'(?:\\[^']*|[^'\\])'")
 
 
 def code_of(line):
     return STRING.sub('""', line).split("//")[0]
 
 
-def top_comma(text):
+def clean(lines):
+    """The lines without comments and with every string, raw string, multi-line string and
+    rune literal emptied, so the braces left are code (cached for the last file)."""
+    if clean.last and clean.last[0] is lines:
+        return clean.last[1]
+    out, mode = [], None
+    for line in lines:
+        res, i = [], 0
+        while i < len(line):
+            if mode:
+                end = {"block": "*/", "raw": "`", "triple": '"""'}[mode]
+                j = line.find(end, i)
+                i, mode = (len(line), mode) if j < 0 else (j + len(end), None)
+            elif line.startswith("//", i):
+                break
+            elif line.startswith("/*", i):
+                mode, i = "block", i + 2
+            elif line.startswith('"""', i):
+                mode, i = "triple", i + 3
+                res.append('""')
+            elif line[i] == "`":
+                mode, i = "raw", i + 1
+                res.append('""')
+            elif line[i] in "\"'":
+                m = (STRING if line[i] == '"' else RUNE).match(line, i)
+                res.append(line[i] * 2 if m else line[i])
+                i = m.end() if m else i + 1
+            else:
+                res.append(line[i])
+                i += 1
+        out.append("".join(res))
+    clean.last = (lines, out)
+    return out
+
+
+clean.last = None
+
+
+def block_end(code, j, p):
+    """Index of the line that closes the "{" at column p of line j."""
     depth = 0
-    for ch in text:
-        depth += (ch in "([") - (ch in ")]")
-        if ch == "," and depth == 0:
+    for k in range(j, len(code)):
+        for ch in code[k][p if k == j else 0:]:
+            depth += (ch == "{") - (ch == "}")
+            if depth == 0:
+                return k
+    return len(code) - 1
+
+
+def enclosing(code, i, col):
+    """The blocks around column col of line i, innermost first: (header, line, end line). The
+    header is the text before the "{" (back to the previous brace unless it starts a loop)."""
+    out, depth = [], 0
+    for j in range(i, -1, -1):
+        text = code[j][:col] if j == i else code[j]
+        for p in range(len(text) - 1, -1, -1):
+            if text[p] == "}":
+                depth += 1
+            elif text[p] == "{":
+                if depth:
+                    depth -= 1
+                else:
+                    head = text[:p]
+                    if head.count("{") != head.count("}"):  # not a literal like []T{...}
+                        head = head[max(head.rfind("{"), head.rfind("}")) + 1:]
+                    out.append((head, j, block_end(code, j, p)))
+    return out
+
+
+def split_top(text, seps):
+    """text cut at the separators that are not inside brackets."""
+    parts, depth, cur, i = [], 0, "", 0
+    while i < len(text):
+        for s in seps:
+            if depth == 0 and text.startswith(s, i):
+                parts.append(cur)
+                cur, i = "", i + len(s)
+                break
+        else:
+            depth += (text[i] in "([{") - (text[i] in ")]}")
+            cur += text[i]
+            i += 1
+    return parts + [cur]
+
+
+def loop_condition(head, tail):
+    """(terms, counted) of a loop: its conditions that all must hold, and whether it counts
+    up; None for a loop over a collection or a range of numbers without a state."""
+    m = re.match(r"\s*(?:\w+:\s*)?(for|while|repeat)\b(.*)", head)
+    word, rest = m.group(1), m.group(2).strip()
+    if word == "repeat":
+        rest = re.sub(r"^\s*\}?\s*while\b", "", tail).strip()
+    elif word == "for":
+        if re.search(r"\brange\b", rest):
+            return None
+        swift = re.match(r"\S+\s+in\s+(.*)$", rest)
+        if swift and ";" not in rest:
+            seq = split_top(swift.group(1), [" where "])
+            if not re.search(r"\.\.[<.]", seq[0]):
+                return None
+            return split_top(seq[1], ["&&", ","]) if len(seq) > 1 else [], True
+        parts = split_top(rest, [";"])
+        if len(parts) == 3:
+            rest = parts[1].strip()
+            if not CLOCK.search(rest) and re.search(r"\+\+|\+=", parts[2]):
+                counts = [t for t in split_top(rest, ["&&"]) if re.match(r"\s*\w+\s*<=?\s*[\w.()]+\s*$", t)]
+                if counts:
+                    return [t for t in split_top(rest, ["&&"]) if t not in counts], True
+    rest = rest.rstrip("{ ").strip()
+    alts = split_top(rest, ["||"])
+    if len(alts) > 1:  # "a || b": no deadline can end it
+        return None if any(CLOCK.search(a) for a in alts) else ([rest], False)
+    return [t for t in split_top(rest, ["&&", ","]) if t.strip()], False
+
+
+def exits(code, a, z):
+    """(frames, text, failed) of every statement in the body of the loop that opens on line
+    a and closes on line z: the headers of the blocks it sits in (below the loop), the
+    statement, and whether a failing call came before it in its block."""
+    stack, failed, out = [], [False], []
+
+    def statement(seg):
+        out.append((tuple(h for h in stack), seg, failed[-1] or bool(FAIL.search(seg.split("return")[0].split("break")[0]))))
+        if FAIL.search(seg):
+            failed[-1] = True
+
+    for k in range(a + 1, z):
+        start = 0
+        for p, ch in enumerate(code[k] + "\n"):
+            if ch in "{}\n":
+                seg = code[k][start:p]
+                if seg.strip() and ch != "{":
+                    statement(seg)
+                if ch == "{":
+                    stack.append(seg)
+                    failed.append(False)
+                elif ch == "}" and stack:
+                    stack.pop()
+                    failed.pop()
+                start = p + 1
+    return out
+
+
+def state_exit(body):
+    """A break or return, at the loop's own level, in an if that tests something other than
+    the clock, with no failing call before it and not an error return."""
+    for frames, text, failed in body:
+        m = EXIT.search(text)
+        if not m or failed or not frames:
+            continue
+        if m.group() == "return" and ERROR_RETURN.search(text[m.end():]):
+            continue
+        ifs = [f for f in frames if re.match(r"\s*(?:else\s+)?if\b", f)]
+        if ifs and all(CONTROL.match(f) for f in frames) and not any(re.match(r"\s*else\b(?!\s+if)", f) for f in frames) \
+                and not any(CLOCK.search(f) for f in frames):
             return True
     return False
 
 
-def block_end(lines, j, p):
-    """Index of the line that closes the "{" at column p of line j."""
-    depth = 0
-    for k in range(j, len(lines)):
-        for ch in code_of(lines[k])[p if k == j else 0:]:
-            depth += (ch == "{") - (ch == "}")
-            if depth == 0:
-                return k
-    return len(lines) - 1
-
-
-def enclosing(lines, i):
-    """Innermost first: (header, first line, last line) of the blocks around line i, where
-    header is the text before the block's "{" (back to the previous brace on that line)."""
-    out, depth = [], 0
-    for j in range(i - 1, -1, -1):
-        code = code_of(lines[j])
-        for p in range(len(code) - 1, -1, -1):
-            if code[p] == "}":
-                depth += 1
-            elif code[p] == "{":
-                if depth:
-                    depth -= 1
-                else:
-                    head = code[:p]
-                    if not LOOP.match(head):  # "} else {", "if x { for y {": the text since the last brace
-                        head = head[max(head.rfind("{"), head.rfind("}")) + 1:]
-                    out.append((head, j, block_end(lines, j, p)))
-    return out
+def deadline_test(body):
+    """An if (or guard) on the clock that leaves or fails."""
+    for frames, text, _ in body:
+        if frames and (EXIT.search(text) or FAIL.search(text)) and any(CLOCK.search(f) for f in frames) \
+                and all(CONTROL.match(f) or re.match(r"\s*guard\b", f) for f in frames):
+            return True
+    return False
 
 
 def bounded_poll(lines, i):
     """Whether the wait on line i is the poll interval of a loop that already ends on a state
     or a deadline, so it needs no "// sleep-ok". Conservative: the wait is the last statement
-    of the innermost loop around it (no func or closure in between), or sits in the loop's
-    own line; and the loop has a deadline or a timeout in its condition (with another
-    condition, or a break or return in the body), or is open-ended ("for {", "repeat") with a
-    deadline test and a break or return in the body, or counts up with a "where" state."""
-    code = code_of(lines[i])
-    first = min((m.start() for _, rx in WAITS for m in [rx.search(code)] if m), default=0)
-    if SCOPE.search(code[:first]) and "{" in code[:first]:
-        return False  # "go func() { time.Sleep(...) }": a closure of its own
-    if LOOP.match(code):  # "while x, Date() < d { usleep }", or a Go for post statement
-        head, body = code.split("{")[0], []
-        if code.count("{") > code.count("}"):  # the body is on the next lines
-            body = [code_of(l) for l in lines[i + 1:block_end(lines, i, code.rindex("{"))]]
+    of the innermost loop around it (only if and else blocks in between, no closure, func or
+    defer) or sits in the loop's own line, and the loop is a poll:
+      - a clock comparison in its condition plus a real state in the condition, or a break or
+        return in an if on a state (see state_exit), or
+      - a state in its condition and, in the body, an if on the clock that leaves or fails, or
+      - no condition, with both of those in the body, or
+      - a count (0..<N, i < N) with a state after "where" or a break or return on a state.
+    Never a loop over a collection, a condition that is true while either of two clocks
+    is, a condition made of only the clock (a pure wait), "t.Failed()" or a context."""
+    code = clean(lines)
+    text = code[i]
+    col = min((m.start() for _, rx in WAITS for m in [rx.search(text)] if m), default=0)
+    inner = enclosing(code, i, col)
+    own = LOOP.match(text) and "{" in text[col:] and not any(j == i for _, j, _ in inner)
+    if own:  # "for ...; time.Sleep() {": the wait is in the loop's own header
+        head, a = text, i
+        z = block_end(code, i, text.rindex("{")) if text.count("{") > text.count("}") else i
     else:
-        for head, a, z in enclosing(lines, i):
+        for head, a, z in inner:
             if LOOP.match(head):
                 break
-            if SCOPE.search(code_of(lines[a])):
-                return False
+            if not CONTROL.match(head):
+                return False  # a closure, func, defer or Task of its own
         else:
             return False
-        if any(code_of(l).strip().strip("})") and not any(rx.search(code_of(l)) for _, rx in WAITS) for l in lines[i + 1:z]):
-            return False  # more statements follow: a pause between steps, not a poll interval
-        body = [code_of(l) for l in lines[a + 1:z]]
-        if head.lstrip().startswith("repeat"):
-            head += " " + code_of(lines[z])  # "} while cond"
-    state = bool(STATE.search(head)) or top_comma(head)
-    exits = any(EXIT.search(l) for l in body)
-    if DEADLINE.search(head):
-        return state or exits
-    if re.search(r"\bin\s+[\w.]+\s*\.\.[<.]|;\s*\w+\s*<=?\s*\w+\s*;", head):  # a count cap
-        return bool(re.search(r"\bwhere\b", head)) or exits
-    deadline_in_body = any(DEADLINE.search(l) for l in body)
-    if OPEN_LOOP.search(head.rstrip() + " "):
-        return exits and deadline_in_body
-    return deadline_in_body and (exits or any(FAIL.search(l) for l in body))  # "for !cond() { if past deadline { fail } ...
+        if a != i and any(code[k].strip().strip("})") and not any(rx.search(code[k]) for _, rx in WAITS)
+                          for k in range(i + 1, z)):
+            return False  # more statements follow: a pause between steps, not an interval
+    tail = code[z] if z > a else ""
+    cond = loop_condition(head, tail)
+    if cond is None:
+        return False
+    terms, counted = cond
+    clock = [t for t in terms if CLOCK.search(t)]
+    states = [t for t in terms if t not in clock and t.strip() and not FAKE_STATE.match(t)]
+    body = exits(code, a, z) if z > a else []
+    if counted:
+        return bool(states) or state_exit(body)
+    if clock:
+        return bool(states) or state_exit(body)
+    if states:
+        return deadline_test(body)
+    return state_exit(body) and deadline_test(body)
 
 
 def exempt(lines, i, kinds=("slow", "sleep-ok")):

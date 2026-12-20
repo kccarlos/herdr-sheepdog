@@ -192,21 +192,25 @@ class PollTests(unittest.TestCase):
     def lines_marked(self, path, word):
         return [n for n, line in enumerate(tr.read_lines(path), 1) if line.rstrip().endswith("// " + word)]
 
-    # Catches a poll interval in a loop that ends on a state or a deadline reported
-    # (a marker per sleep for 174 helpers and loops), and, as important, a wait let
-    # through that is no interval: a sleep outside a loop, in a loop with no way out
-    # but a hang, in a window that only asserts absence, between two steps, first in a
-    # counted retry, in a goroutine or closure, or after a fixed count that never
-    # looks at a state.
+    # Catches a poll interval reported (a marker per sleep for 150 helpers and loops) and,
+    # as important, a wait let through that is no interval: a bare sleep, a loop with no
+    # bound, a window that only asserts absence (t.Errorf then return, XCTAssert), a loop
+    # whose only exit is the deadline or an error return or a break of an inner loop, a
+    # count that never looks at a state, a fake state (t.Failed, ctx, a name with "timeout",
+    # two clocks with ||), a range loop, a sleep in a closure (Task, addTask, async, forEach,
+    # defer) or after a raw string, a rune or a block comment that hides a brace.
     def test_only_bounded_polls_pass(self):
-        for rel in ("poll_test.go", os.path.join("Tests", "PollTests.swift")):
-            path = os.path.join(self.ROOT, rel)
-            reported = [n for _, p, n, _ in tr.lint([self.ROOT]) if p.endswith(rel)]
-            self.assertEqual(reported, self.lines_marked(path, "reported"), rel)
+        files = [os.path.join(d, f) for d, _, fs in os.walk(self.ROOT) for f in fs]
+        self.assertGreater(len(files), 30)
+        reported = {}
+        for _, p, n, _ in tr.lint([self.ROOT]):
+            reported.setdefault(os.path.join(os.getcwd(), p) if not os.path.isabs(p) else p, []).append(n)
+        for path in files:
+            self.assertEqual(reported.get(path, []), self.lines_marked(path, "reported"), path)
             lines = tr.read_lines(path)
             for n in self.lines_marked(path, "accepted"):
-                self.assertTrue(tr.bounded_poll(lines, n - 1), "%s:%d" % (rel, n))
-                self.assertNotIn(n, reported)
+                self.assertTrue(tr.bounded_poll(lines, n - 1), "%s:%d" % (path, n))
+                self.assertNotIn(n, reported.get(path, []))
 
     # Catches a marker that stops counting once the sleep is also a bounded poll, and
     # a poll rule that is checked before the marker (a marked sleep stays exempt).
