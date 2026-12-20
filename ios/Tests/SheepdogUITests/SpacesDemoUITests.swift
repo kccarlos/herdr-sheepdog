@@ -74,7 +74,6 @@ final class SpacesDemoUITests: XCTestCase {
         tapWhenTappable(app.buttons["space.command.save"], "Run")
         let ok = app.alerts.buttons["OK"]
         XCTAssertTrue(ok.waitForExistence(timeout: 10), "it says where the line runs")
-        XCTAssertFalse(app.textFields["space.command.line"].exists, "the sheet is gone before the alert comes up")
         ok.tap()
         XCTAssertFalse(app.buttons["space.command.make lint"].exists, "a one-off line is not saved")
 

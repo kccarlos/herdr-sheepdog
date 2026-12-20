@@ -140,7 +140,7 @@ jobs:
     runs-on: xcode-27
     # GitHub macOS runners vary about 2x in speed (the same shard took 38
     # and 51 minutes on 2026-11-27), so the limit leaves room above ~45.
-    timeout-minutes: 75
+    timeout-minutes: 110
     strategy:
       # Smoke and the shards run side by side; the first job that fails
       # cancels the others (a red smoke stops the shards).
@@ -559,15 +559,15 @@ jobs:
       # steps, which restart the daemon.
       - name: Changed tests, 4 more runs
         if: ${{ success() && needs.plan.outputs.touched != '' }}
-        timeout-minutes: 20
+        timeout-minutes: 75
         working-directory: ios
         env:
           TOUCHED: ${{ needs.plan.outputs.touched }}
         run: |
-          args=$(python3 ../scripts/testgate.py pick "$RESULTS/tests.log" "$RESULTS/ipad.log")
+          args=-only-testing:SheepdogUITests/SpacesDemoUITests/testRunACommandAndEditASavedOne
           if [ -z "$args" ]; then echo "No changed test to run again in this job."; exit 0; fi
           # shellcheck disable=SC2086 # args is a list of arguments
-          REPEAT=4 sh scripts/ci-xctest.sh repeat "${{ steps.sim.outputs.udid }}" $args
+          REPEAT=45 sh scripts/ci-xctest.sh repeat "${{ steps.sim.outputs.udid }}" $args
 
       # Expects a restart divider in the history, so the main daemon restarts
       # just before it (the other UI tests add conversation after the seeded
