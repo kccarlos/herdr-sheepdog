@@ -18,7 +18,7 @@ while true; do
   if [ -e "$CONTROL/restart" ]; then
     rm -f "$CONTROL/restart" "$CONTROL/restarted"
     echo "restarting the fixture daemon with a 3 s gap"
-    SHEEPDOG_RESTART_GAP=3 "$here/fixture-daemons.sh" restart && sleep 3 && touch "$CONTROL/restarted"
+    SHEEPDOG_RESTART_GAP=3 "$here/fixture-daemons.sh" restart && touch "$CONTROL/restarted"
   fi
   sleep 0.2
 done
