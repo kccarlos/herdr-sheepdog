@@ -83,10 +83,15 @@ func GitExec(p hc.ExecParams) (hc.ExecResult, error) {
 			if !filepath.IsAbs(target) {
 				continue
 			}
-			config := exec.CommandContext(ctx, "git", "config", "--get", "url."+target+".insteadOf")
-			config.Dir, config.Env = dir, cmd.Env
-			if raw, err := config.Output(); err == nil && strings.TrimSpace(string(raw)) == "https://github.com/acme/demo.git" {
-				urls[i] = strings.TrimSpace(string(raw))
+			got, ok := localInsteadOf(dir, target)
+			if !ok {
+				config := exec.CommandContext(ctx, "git", "config", "--get", "url."+target+".insteadOf")
+				config.Dir, config.Env = dir, cmd.Env
+				raw, _ := config.Output()
+				got = strings.TrimSpace(string(raw))
+			}
+			if got == "https://github.com/acme/demo.git" {
+				urls[i] = got
 			}
 		}
 		stdout.Reset()
@@ -114,4 +119,66 @@ func GitExec(p hc.ExecParams) (hc.ExecResult, error) {
 		r.Code = &code
 	}
 	return r, nil
+}
+
+// localInsteadOf reads url.<target>.insteadOf from the repository config of
+// dir, as git config --get does with no global or system config, without
+// starting a git process: the engine asks for its remote on every pass, so
+// one more git per answer was a large share of the fixture's git calls. ok is
+// false when the config is not a plain file this reader understands (no
+// .git at dir, includes, per-worktree config); the caller then asks git.
+func localInsteadOf(dir, target string) (value string, ok bool) {
+	gitDir := filepath.Join(dir, ".git")
+	fi, err := os.Stat(gitDir)
+	if err != nil {
+		return "", false
+	}
+	common := gitDir
+	if !fi.IsDir() {
+		raw, err := os.ReadFile(gitDir)
+		line, found := strings.CutPrefix(strings.TrimSpace(string(raw)), "gitdir: ")
+		if err != nil || !found {
+			return "", false
+		}
+		if !filepath.IsAbs(line) {
+			line = filepath.Join(dir, line)
+		}
+		raw, err = os.ReadFile(filepath.Join(line, "commondir"))
+		if err != nil {
+			return "", false
+		}
+		if common = strings.TrimSpace(string(raw)); !filepath.IsAbs(common) {
+			common = filepath.Join(line, common)
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(common, "config"))
+	if err != nil {
+		return "", false
+	}
+	section := ""
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case line == "" || line[0] == '#' || line[0] == ';':
+		case line[0] == '[':
+			name := strings.ToLower(line)
+			if strings.HasPrefix(name, "[include") || strings.Contains(name, "\\") {
+				return "", false
+			}
+			section = ""
+			if sub, found := strings.CutPrefix(line, "[url \""); found && strings.HasSuffix(sub, "\"]") {
+				section = strings.TrimSuffix(sub, "\"]")
+			}
+		default:
+			key, val, found := strings.Cut(line, "=")
+			key = strings.ToLower(strings.TrimSpace(key))
+			if key == "worktreeconfig" {
+				return "", false
+			}
+			if found && section == target && key == "insteadof" {
+				value = strings.TrimSpace(val)
+			}
+		}
+	}
+	return value, true
 }

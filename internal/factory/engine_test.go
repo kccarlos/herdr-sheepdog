@@ -22,6 +22,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc/hctest"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
+	"github.com/kccarlos/herdr-sheepdog/internal/testguard"
 )
 
 func testPaths(t *testing.T) Paths {
@@ -37,6 +38,13 @@ var (
 )
 
 func TestMain(m *testing.M) {
+	// The guard goes on PATH first so the shim below comes before it: a test
+	// that drops the shim from PATH meets the guard, never the real gh.
+	guard, err := testguard.Install()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "test guard: %v\n", err)
+		os.Exit(2)
+	}
 	ghBin, err := os.MkdirTemp("", "sheepdog-gh-shim-")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "test gh shim: mkdir: %v\n", err)
@@ -63,7 +71,8 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "test gh shim: setenv PATH: %v\n", err)
 		os.Exit(2)
 	}
-	code := m.Run()
+	code := guard.Check(m.Run())
+	guard.Close()
 	_ = os.RemoveAll(ghBin)
 	if gitTmplDir != "" {
 		_ = os.RemoveAll(gitTmplDir)

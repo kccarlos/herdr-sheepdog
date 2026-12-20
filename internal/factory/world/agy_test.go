@@ -473,8 +473,10 @@ func TestAgyReviewerArgvBlocksPushInRealRepo(t *testing.T) {
 		{"worker ssh push by remote name", worker, "", []string{"git", "push", "origin", "HEAD:refs/heads/w1"}, "w1", true, ""},
 		{"worker credential fill gets the helper's password", worker, credQuery, []string{"git", "credential", "fill"}, "", true, "password=LEAK"},
 	}
-	if _, err := exec.LookPath("gh"); err == nil {
-		rows = append(rows, row{"reviewer gh auth token is the placeholder", reviewer, "", []string{"gh", "auth", "token"}, "", true, "sheepdog-reviewer-no-token"})
+	// gh auth token reads the token from the environment and stays offline,
+	// so this row runs the real gh, by its path because the test guard hides it.
+	if realGH != "" {
+		rows = append(rows, row{"reviewer gh auth token is the placeholder", reviewer, "", []string{realGH, "auth", "token"}, "", true, "sheepdog-reviewer-no-token"})
 	}
 	for _, tc := range rows {
 		t.Run(tc.name, func(t *testing.T) {
