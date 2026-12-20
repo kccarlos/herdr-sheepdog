@@ -38,7 +38,7 @@ final class ReviewScreenshotsUITests: XCTestCase {
     }
 
     func testFirstRun() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState"]
         app.launch()
         _ = app.buttons["settings.scan"].waitForExistence(timeout: 10)
@@ -50,7 +50,7 @@ final class ReviewScreenshotsUITests: XCTestCase {
     /// shallow Settings menu and the Agents pane's empty and error states.
     func testPolishScreens() throws {
         shotPrefix = "polish"
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogAddress", host, "-sheepdogFakeVoice", "-sheepdogFakeProviders"]
         app.launch()
         tapWhenReady(app.buttons["controls.orb"], "the orb")
@@ -107,7 +107,7 @@ final class ReviewScreenshotsUITests: XCTestCase {
         sleep(1)
 
         // A daemon nobody answers: Offline on the chip, one action.
-        let dead = XCUIApplication()
+        let dead = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         dead.terminate()
         dead.launchArguments = ["-sheepdogResetState", "-sheepdogAddress", "127.0.0.1:7791"]
         dead.launch()
@@ -127,7 +127,7 @@ final class ReviewScreenshotsUITests: XCTestCase {
         post("/api/inject/blocked", ["pane_id": "p-old", "alias": "old-spike", "kind": "codex", "screen": "bye"])
         post("/api/inject/state", ["pane_id": "p-old", "state": "unknown"])
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogAddress", host, "-sheepdogFakeVoice", "-sheepdogFakeProviders", "-sheepdogDemoMarkdown"]
         app.launch()
         XCTAssertTrue(app.staticTexts["Tap the orb to connect"].waitForExistence(timeout: 10))

@@ -50,7 +50,7 @@ final class ConversationDayDividerUITests: XCTestCase {
         let host = try stub.start()
         defer { stub.stop() }
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "QA factory=\(host)"]
         app.launch()
 

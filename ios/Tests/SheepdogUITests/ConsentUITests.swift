@@ -10,7 +10,7 @@ final class ConsentUITests: XCTestCase {
     }
 
     private func launchConfigured(_ extra: [String] = []) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAskConsent", "-sheepdogAddress", "127.0.0.1:9"] + extra
         app.launch()
         return app
@@ -59,7 +59,7 @@ final class ConsentUITests: XCTestCase {
     }
 
     func testDemoNeverAsks() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogAskConsent"]
         app.launch()
         tapWhenTappable(app.buttons["settings.firstRun.tryDemo"], "Try the demo")

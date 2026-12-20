@@ -19,7 +19,7 @@ final class IPadRenderChurnUITests: XCTestCase {
     }
 
     private func launchDemo() -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoPaused",
                                "-sheepdogOpenDemo", "-sheepdogRenderChurn"]
         app.launch()

@@ -15,7 +15,7 @@ final class HealthUITests: XCTestCase {
     }
 
     func testHealthFromTheChipShowsTheDaemonAndChangesChattiness() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host]
         app.launch()
         tapWhenReady(app.buttons["controls.orb"], "the orb")

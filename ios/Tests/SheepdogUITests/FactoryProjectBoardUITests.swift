@@ -6,7 +6,7 @@ final class FactoryProjectBoardUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     private func launch(host: String) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)"]
         app.launch()
         return app
@@ -222,7 +222,7 @@ final class FactoryProjectBoardUITests: XCTestCase {
         let workHost = try workStub.start(); defer { workStub.stop() }
         let homeHost = try homeStub.start(); defer { homeStub.stop() }
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(workHost);Home Mac=\(homeHost)"]
         app.launch()
 

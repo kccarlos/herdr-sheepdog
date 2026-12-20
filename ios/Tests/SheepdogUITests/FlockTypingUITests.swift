@@ -30,7 +30,7 @@ final class FlockTypingUITests: XCTestCase {
     func testFlockPaneAnswersInlineAndTypedInputReachesTheDaemon() throws {
         executionTimeAllowance = 240
         _ = try? postJSON("\(daemon)/api/inject/remove", ["pane_id": "p-flock"])
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host]
         app.launch()
 

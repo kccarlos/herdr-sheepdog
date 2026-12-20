@@ -23,7 +23,7 @@ final class ScreenContextEntryUITests: XCTestCase {
         // iPad: the agent pane beside the sidebar, which landscape shows.
         if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
         defer { if isPad { XCUIDevice.shared.orientation = .portrait } }
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogScreenMacFound", "-sheepdogComputers", "Work Mac=\(host)"]
         // The debug build fills the sign-in page; nothing real.
         app.launchEnvironment["SHEEPDOG_SCREEN_FLOW_ACCOUNT"] = "studio"
@@ -69,7 +69,7 @@ final class ScreenContextEntryUITests: XCTestCase {
         continueAfterFailure = false
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations"]
         app.launchEnvironment["SHEEPDOG_SCREEN_FLOW_ACCOUNT"] = account
         app.launchEnvironment["SHEEPDOG_SCREEN_FLOW_PASSWORD"] = password
@@ -83,7 +83,7 @@ final class ScreenContextEntryUITests: XCTestCase {
         }
         // The device keeps no pairing: a relaunch with a reset unpairs, pass or fail.
         addTeardownBlock {
-            let reset = XCUIApplication()
+            let reset = XCUIApplication(bundleIdentifier: sheepdogBundleID)
             reset.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations"]
             reset.launch()
             reset.terminate()

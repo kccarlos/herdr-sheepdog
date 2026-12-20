@@ -64,7 +64,7 @@ final class RemoteAgentWindowUITests: XCTestCase {
             homeHost = try home.start()
         }
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = [
             "-sheepdogResetState",
             "-sheepdogNoAnimations",

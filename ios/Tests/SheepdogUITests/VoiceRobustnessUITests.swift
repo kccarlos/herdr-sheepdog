@@ -21,7 +21,7 @@ final class VoiceRobustnessUITests: XCTestCase {
     // slow: up to 118 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testVoiceRobustnessScreens() throws {
         executionTimeAllowance = 240
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host, "-sheepdogFakeVoice", "-sheepdogFakeProviders", "-sheepdogResetHints"]
         app.launch()
 

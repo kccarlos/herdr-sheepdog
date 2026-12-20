@@ -12,7 +12,7 @@ import XCTest
 /// state to wait for. The Mac streams frames even in silence, so the counts
 /// prove the stream, not what you hear.
 final class ScreenSoundUITests: XCTestCase {
-    private let app = XCUIApplication()
+    private let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
     private let env = ProcessInfo.processInfo.environment
     private var badge: XCUIElement { app.buttons["screen.badge"] }
     private var handle: XCUIElement { app.buttons["screen.handle"] }

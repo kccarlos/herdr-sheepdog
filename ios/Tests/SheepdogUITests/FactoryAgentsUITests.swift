@@ -10,7 +10,7 @@ final class FactoryAgentsUITests: XCTestCase {
     }
 
     private func launch(host: String) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)"]
         app.launch()
         return app

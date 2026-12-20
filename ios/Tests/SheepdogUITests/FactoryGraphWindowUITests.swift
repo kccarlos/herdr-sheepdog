@@ -62,7 +62,7 @@ class FactoryGraphWindowUITests: XCTestCase {
     /// Starts the stub, launches the app and opens the notes project's board.
     private func openBoard(_ stub: StubDaemon, extra: [String] = []) throws -> XCUIApplication {
         let host = try stub.start()
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)"] + extra
         app.launch()
         if isPad {

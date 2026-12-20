@@ -55,7 +55,7 @@ final class ReadmeRecordingUITests: XCTestCase {
     }
 
     func testRecordDemoForReadme() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState"]
         app.launch()
 

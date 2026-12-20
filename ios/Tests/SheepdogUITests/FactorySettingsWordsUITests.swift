@@ -18,7 +18,7 @@ final class FactorySettingsWordsUITests: XCTestCase {
 
     private func openSettings(_ stub: StubDaemon) throws -> XCUIApplication {
         let host = try stub.start()
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)"]
         app.launch()
         showAgentsPane(app)

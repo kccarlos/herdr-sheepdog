@@ -16,7 +16,7 @@ final class FirstRunUITests: XCTestCase {
     }
 
     func testFirstRunSaysWhatTheAppNeedsAndOffersTheDemo() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations"]
         app.launch()
 
@@ -32,7 +32,7 @@ final class FirstRunUITests: XCTestCase {
     }
 
     func testUnreachableDaemonSaysSameWiFiOrTailscale() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         // A closed loopback port: nothing answers, as with a daemon that is
         // down or a phone on another network.
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", "127.0.0.1:9"]
@@ -58,7 +58,7 @@ final class FirstRunUITests: XCTestCase {
         let host = try stub.start()
         defer { stub.stop() }
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", host]
         app.launch()
 
@@ -75,7 +75,7 @@ final class FirstRunUITests: XCTestCase {
         let host = try stub.start()
         defer { stub.stop() }
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", host]
         app.launch()
         tapMenuItem(app, menu: "toolbar.more", item: "toolbar.settings")
@@ -96,7 +96,7 @@ final class FirstRunUITests: XCTestCase {
             }
             return false
         }
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent"]
         app.launch()
         tapWhenReady(app.buttons["settings.firstRun.tryDemo"], "Try the demo")

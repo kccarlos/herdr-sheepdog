@@ -5,7 +5,7 @@ import XCTest
 /// .password content types, on the iPhone and the simulator).
 final class ScreenSignInUITests: XCTestCase {
     func testConnectOffersNoSavePasswordPrompt() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments += ["-sheepdogScreenSignIn", "-sheepdogNoAnimations"]
         app.launch()
         tapWhenTappable(app.buttons["fixture.signIn"], "Sign in")

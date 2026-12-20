@@ -133,7 +133,7 @@ private let attentionListOrder = [
 private extension XCTestCase {
     /// The attention demo, on its Agents pane.
     func launchAttentionDemo(_ textSize: [String] = []) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoAttention", "-sheepdogOpenDemo"] + textSize
         app.launch()
         let header = app.descendants(matching: .any)["demo.header"]

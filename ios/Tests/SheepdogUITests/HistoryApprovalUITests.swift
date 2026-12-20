@@ -42,7 +42,7 @@ final class HistoryApprovalUITests: XCTestCase {
         _ = post("/api/inject/remove", ["pane_id": "p-billing"])
 
         // A clean phone: nothing cached, then the daemon's address.
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host]
         app.launch()
 
@@ -85,7 +85,7 @@ final class HistoryApprovalUITests: XCTestCase {
         // 5. Kill the app mid-stream and relaunch: the conversation is there
         //    at once, from the cache.
         app.terminate()
-        let again = XCUIApplication()
+        let again = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         again.launchArguments = ["-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host]
         again.launch()
         XCTAssertNotNil(find(again, "bubble.approval", labelContains: "You approved — Yes, proceed", timeout: 3), "the cached conversation shows straight away")

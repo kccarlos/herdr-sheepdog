@@ -22,7 +22,7 @@ final class AgentWindowDemoUITests: XCTestCase {
 
     /// Launches the demo and opens `alias`'s window.
     private func openWindow(_ alias: String, term: String? = nil) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent"]
         if let term { app.launchArguments += ["-sheepdogDemoTerm", term] }
         app.launch()
@@ -120,7 +120,7 @@ final class AgentWindowDemoUITests: XCTestCase {
 
     /// New agent from the Agents tab.
     func testNewAgentSheet() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent"]
         app.launch()
         let tryDemo = app.buttons["settings.firstRun.tryDemo"]
@@ -169,7 +169,7 @@ final class AgentWindowDemoUITests: XCTestCase {
     /// A folder that is not a repository has no worktree switch; a start
     /// that times out says so and offers its pane.
     func testNewAgentFailureStates() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent"]
         app.launch()
         let tryDemo = app.buttons["settings.firstRun.tryDemo"]
@@ -195,7 +195,7 @@ final class AgentWindowDemoUITests: XCTestCase {
     /// (`-sheepdogDemoNoFolders`): a path typed in goes on to Which agent,
     /// with no worktree switch and no claim about git.
     func testNewAgentInAnotherFolder() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo", "-sheepdogDemoNoFolders"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))

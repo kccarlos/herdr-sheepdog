@@ -206,7 +206,7 @@ final class WalkthroughUITests: XCTestCase {
     }
 
     private func launch(address: String? = nil) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogShowStreamErrors"] + (address.map { ["-sheepdogAddress", $0] } ?? [])
         app.launch()
         return app

@@ -12,7 +12,7 @@ final class ScreenRealMacUITests: XCTestCase {
         guard keys.allSatisfy({ environment[$0]?.isEmpty == false }) else {
             throw XCTSkip("Set TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT and _PASSWORD to run against a real Mac.")
         }
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments += ["-sheepdogNoAnimations"]
         for key in keys { app.launchEnvironment[key] = environment[key] }
         app.launch()
@@ -82,7 +82,7 @@ final class ScreenRealMacUITests: XCTestCase {
         }
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone only; the iPad test rotates its window.") }
         XCUIDevice.shared.orientation = .portrait
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments += ["-sheepdogNoAnimations"]
         for key in keys { app.launchEnvironment[key] = environment[key] }
         app.launch()

@@ -11,7 +11,7 @@ final class ConversationPaneSwitchUITests: XCTestCase {
     // slow: up to 188 s on a slow CI runner (census 2026-12-15), so a hang fails after 5 min, not the default 3
     func testNewestMessageStaysVisibleAfterFivePaneSwitches() throws {
         executionTimeAllowance = 300
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = [
             "-sheepdogResetState",
             "-sheepdogNoAnimations",

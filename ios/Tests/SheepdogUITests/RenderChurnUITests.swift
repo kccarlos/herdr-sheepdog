@@ -18,7 +18,7 @@ final class RenderChurnUITests: XCTestCase {
 
     /// The offline demo, paused at its opening (nothing finishes or asks).
     private func launchDemo(_ extra: [String] = ["-sheepdogRenderChurn"]) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoPaused",
                                "-sheepdogOpenDemo", "-sheepdogCountRenders"] + extra
         app.launch()

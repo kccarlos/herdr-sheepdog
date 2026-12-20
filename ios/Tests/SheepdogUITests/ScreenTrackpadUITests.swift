@@ -17,7 +17,7 @@ import XCTest
 /// judged by the screenshots; the screen log says how far the Mac's own
 /// pointer was from ours whenever it reported one.
 final class ScreenTrackpadUITests: XCTestCase {
-    private let app = XCUIApplication()
+    private let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
     private let env = ProcessInfo.processInfo.environment
     private var badge: XCUIElement { app.buttons["screen.badge"] }
     private var handle: XCUIElement { app.buttons["screen.handle"] }

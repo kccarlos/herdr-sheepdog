@@ -36,7 +36,7 @@ final class ShellDemoUITests: XCTestCase {
     }
 
     private func launch(term: String? = nil) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent"]
         if let term { app.launchArguments += ["-sheepdogDemoTerm", term] }
         app.launch()

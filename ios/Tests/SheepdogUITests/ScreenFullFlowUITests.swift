@@ -18,7 +18,7 @@ final class ScreenFullFlowUITests: XCTestCase {
             throw XCTSkip("Set TEST_RUNNER_SHEEPDOG_SCREEN_FLOW_HOST, _ACCOUNT and _PASSWORD to run against a real Mac.")
         }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         // A paired computer at the Mac's address; its daemon need not answer.
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Test Mac=\(host):7777"]
         app.launchEnvironment["SHEEPDOG_SCREEN_FLOW_ACCOUNT"] = account

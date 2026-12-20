@@ -34,7 +34,7 @@ final class QuestionsUITests: XCTestCase {
         XCTAssertEqual(post("/api/inject/blocked", ["pane_id": "p-qa", "alias": "qa", "kind": "codex", "screen": Self.screen("npm test")]), 200)
         XCTAssertEqual(post("/api/inject/blocked", ["pane_id": "p-qb", "alias": "qb", "kind": "codex", "screen": Self.screen("npm run lint")]), 200)
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host]
         app.launch()
 
@@ -88,7 +88,7 @@ final class QuestionsUITests: XCTestCase {
         """
         XCTAssertEqual(post("/api/inject/blocked", ["pane_id": "p-qa", "alias": "qa", "kind": "codex", "screen": screen]), 200)
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host]
         app.launch()
 
@@ -132,7 +132,7 @@ final class QuestionsUITests: XCTestCase {
         """
         XCTAssertEqual(post("/api/inject/blocked", ["pane_id": "p-qa", "alias": "qa", "kind": "claude", "screen": screen]), 200)
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host]
         app.launch()
 

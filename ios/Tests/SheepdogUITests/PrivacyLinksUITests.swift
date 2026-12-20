@@ -22,7 +22,7 @@ final class PrivacyLinksUITests: XCTestCase {
     func testAboutHasThePrivacyPolicyAndLicences() throws {
         addTeardownBlock { XCUIDevice.shared.appearance = .light }
         for style in ["light", "dark"] {
-            let app = XCUIApplication()
+            let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
             app.terminate()
             XCUIDevice.shared.appearance = style == "dark" ? .dark : .light
             app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", "127.0.0.1:7791"]

@@ -16,7 +16,7 @@ final class SpacesDemoUITests: XCTestCase {
     }
 
     func testSpacesListDetailAndWorktreeRemoval() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
@@ -59,7 +59,7 @@ final class SpacesDemoUITests: XCTestCase {
 
     /// Wrap up: run a line once without saving it, and edit a saved one.
     func testRunACommandAndEditASavedOne() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))

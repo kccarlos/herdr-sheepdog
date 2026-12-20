@@ -24,7 +24,7 @@ final class IPadUITests: XCTestCase {
     }
 
     private func launchDemo(_ extra: [String] = []) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"] + extra
         app.launch()
         var header = app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15)
@@ -311,7 +311,7 @@ final class IPadUITests: XCTestCase {
         let homeHost = try homeStub.start()
         defer { workStub.stop(); homeStub.stop() }
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(workHost);Home Mac=\(homeHost)"]
         app.launch()
         XCTAssertTrue(element(app, "computerLabel.sidebar.fixture-1").waitForExistence(timeout: 15), "the current computer's row")
@@ -336,7 +336,7 @@ final class IPadUITests: XCTestCase {
         let host = try stub.start()
         defer { stub.stop() }
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogScreenMacFound", "-sheepdogComputers", "Work Mac=\(host)"]
         app.launch()
         let header = element(app, "computerLabel.sidebar.fixture-1")
@@ -366,7 +366,7 @@ final class IPadUITests: XCTestCase {
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: agents, questions: "[]", factory: "[]"))
         let host = try stub.start()
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let screenW = max(sb.frame.width, sb.frame.height)
         let screenH = min(sb.frame.width, sb.frame.height)

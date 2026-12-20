@@ -19,7 +19,7 @@ final class UpdateNoticeUITests: XCTestCase {
     /// `-sheepdogDemoUpdate`: the offline demo shows the notice, for the
     /// launch video's shot 10b without an older daemon.
     func testDemoUpdateFlagShowsTheNotice() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogDemoSilent", "-sheepdogOpenDemo", "-sheepdogDemoPaused", "-sheepdogDemoUpdate"]
         app.launch()
         let banner = app.descendants(matching: .any)["updateNotice"]
@@ -37,7 +37,7 @@ final class UpdateNoticeUITests: XCTestCase {
         let host = try stub.start()
         defer { stub.stop() }
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", host]
         app.launch()
         tapMenuItem(app, menu: "toolbar.more", item: "toolbar.settings")

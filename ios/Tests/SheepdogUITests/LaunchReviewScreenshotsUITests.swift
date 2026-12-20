@@ -54,7 +54,7 @@ final class LaunchReviewScreenshotsUITests: XCTestCase {
     }
 
     func testFirstRunAndDemo() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState"]
         app.launch()
         dismissKeyboardTip(app)
@@ -104,7 +104,7 @@ final class LaunchReviewScreenshotsUITests: XCTestCase {
         }
         // iPad shots are landscape: the sidebar sits beside the detail.
         if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogDemoSilent", "-sheepdogOpenDemo", "-sheepdogNoAnimations",
                                "-sheepdogDemoClock", "09:38"]
         app.launch()
@@ -170,7 +170,7 @@ final class LaunchReviewScreenshotsUITests: XCTestCase {
     }
 
     func testPairingLink() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState"]
         app.launch()
         dismissKeyboardTip(app)
@@ -186,7 +186,7 @@ final class LaunchReviewScreenshotsUITests: XCTestCase {
     }
 
     func testDaemonUnreachable() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogAddress", "127.0.0.1:9"]
         app.launch()
         tapVisible(app, "controls.orb")
@@ -211,7 +211,7 @@ final class LaunchReviewScreenshotsUITests: XCTestCase {
         let stub = try StubDaemon(.wrongToken)
         let host = try stub.start()
         defer { stub.stop() }
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogAddress", host]
         app.launch()
         tapVisible(app, "controls.orb")

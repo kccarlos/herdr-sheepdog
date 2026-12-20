@@ -31,7 +31,7 @@ final class FolderPickerUITests: XCTestCase {
     }
 
     private func launch() -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
         // SHEEPDOG_LOOK (TEST_RUNNER_SHEEPDOG_LOOK=1 on a device): dark at AX5, by launch argument, not the device's settings.
         if ProcessInfo.processInfo.environment["SHEEPDOG_LOOK"] != nil {

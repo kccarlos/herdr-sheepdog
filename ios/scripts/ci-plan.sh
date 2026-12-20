@@ -5,8 +5,9 @@
 #   scripts/ci-plan.sh tier < changed-paths     # prints full, smoke or none
 #   scripts/ci-plan.sh plan <event>   # in the checkout: tier=..., draft=... (env DRAFT, LABELS, LAST_GREEN)
 #   scripts/ci-plan.sh check [shards] [uitests dir]
-#       fails unless every UI test class is in exactly one job and no job
-#       mixes iPad and iPhone tests
+#       fails unless every UI test class is in exactly one job, no job mixes
+#       iPad and iPhone tests, and no UI test launches the app through
+#       xcodebuild (XCUIApplication())
 #   scripts/ci-plan.sh matrix <full|smoke> [shards]
 #       prints the jobs as a GitHub Actions matrix (JSON)
 #
@@ -85,6 +86,11 @@ check() {
     | sed -E 's/.*class[[:space:]]+([A-Za-z0-9_]+).*/\1/' | sort -u)"
   methods="$(grep -rhoE 'func[[:space:]]+test[A-Za-z0-9_]*[[:space:]]*\(' "$tests" \
     | sed -E 's/func[[:space:]]+([A-Za-z0-9_]+).*/\1/' | sort -u)"
+  # The empty initializer launches through xcodebuild (Fixture.swift says why not).
+  if grep -rnE '^[^/]*XCUIApplication\(\)' "$tests" >&2; then
+    echo "ci-plan: use XCUIApplication(bundleIdentifier: sheepdogBundleID), not XCUIApplication()" >&2
+    return 1
+  fi
   entries "$shards" | CLASSES="$classes" METHODS="$methods" awk -v file="$shards" '
     BEGIN {
       n = split(ENVIRON["CLASSES"], c, "\n"); for (i = 1; i <= n; i++) if (c[i] != "") known[c[i]] = 1

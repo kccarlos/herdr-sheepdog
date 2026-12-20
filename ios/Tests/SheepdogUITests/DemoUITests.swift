@@ -70,7 +70,7 @@ final class DemoUITests: XCTestCase {
             XCUIDevice.shared.orientation = .landscapeLeft
             addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
         }
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoPaused", "-sheepdogOpenDemo"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
@@ -127,7 +127,7 @@ final class DemoUITests: XCTestCase {
     }
 
     func testTryTheDemoFromTheFirstRun() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         // Silent: no speech synthesis or recognition. On Xcode Cloud the
         // simulator's audio server hangs and the app aborts starting it.
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent"]
@@ -177,7 +177,7 @@ final class DemoUITests: XCTestCase {
     // slow: up to 262 s on a slow CI runner (census 2026-12-15), so a hang fails after 7 min, not the default 3
     func testShowTechnicalEventsRevealsAHiddenReconnect() throws {
         executionTimeAllowance = 420
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
@@ -233,7 +233,7 @@ final class DemoUITests: XCTestCase {
     // slow: up to 113 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testOpeningTheDemoShowsNoMicrophonePrompt() throws {
         executionTimeAllowance = 240
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogOpenDemo"]
         // No earlier answer: a prompt would show if the demo asked.
         app.resetAuthorizationStatus(for: .microphone)
@@ -245,7 +245,7 @@ final class DemoUITests: XCTestCase {
     }
 
     func testClosingTypingBoxRepeatedly() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoPaused", "-sheepdogOpenDemo"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))

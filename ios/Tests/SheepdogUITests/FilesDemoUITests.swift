@@ -23,7 +23,7 @@ final class FilesDemoUITests: XCTestCase {
     private static let largestText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
 
     private func launch(extra: [String] = [], largest: Bool = false) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent"] + extra + (largest ? Self.largestText : [])
         app.launch()
         if !extra.contains("-sheepdogOpenDemo") {

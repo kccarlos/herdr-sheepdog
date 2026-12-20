@@ -32,7 +32,7 @@ final class ChangesDemoUITests: XCTestCase {
     }
 
     private func openWindow() -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent"]
         app.launch()
         let tryDemo = app.buttons["settings.firstRun.tryDemo"]

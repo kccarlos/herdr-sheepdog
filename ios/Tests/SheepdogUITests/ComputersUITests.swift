@@ -24,7 +24,7 @@ final class ComputersUITests: XCTestCase {
         let host = try stub.start()
         defer { stub.stop() }
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)"]
         app.launch()
 
@@ -60,7 +60,7 @@ final class ComputersUITests: XCTestCase {
     /// the shipped Show screen flow for that Mac. A closed port: connecting
     /// for the 30 s quiet period, then offline; the test takes either.
     func testTheHeaderAndShowScreenStayBeforeTheComputerAnswers() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogScreenMacFound", "-sheepdogComputers", "Work Mac=127.0.0.1:9"]
         app.launch()
         showAgentsPane(app)
@@ -87,7 +87,7 @@ final class ComputersUITests: XCTestCase {
         let homeHost = try homeStub.start()
         defer { workStub.stop(); homeStub.stop() }
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         // Studio's port is closed: an offline computer.
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(workHost);Home Mac=\(homeHost);Studio=127.0.0.1:9"]
         app.launch()
@@ -180,7 +180,7 @@ final class ComputersUITests: XCTestCase {
         let homeHost = try homeStub.start()
         defer { workStub.stop(); homeStub.stop() }
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(workHost);Home Mac=\(homeHost)",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         app.launch()
@@ -201,7 +201,7 @@ final class ComputersUITests: XCTestCase {
         let homeHost = try homeStub.start()
         defer { workStub.stop(); homeStub.stop() }
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(workHost);Home Mac=\(homeHost)"]
         app.launch()
         showAgentsPane(app)
@@ -249,7 +249,7 @@ final class ComputersUITests: XCTestCase {
         let homeHost = try homeStub.start()
         defer { workStub.stop(); homeStub.stop() }
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(workHost);Home Mac=\(homeHost)"]
         app.launch()
 
@@ -281,7 +281,7 @@ final class ComputersUITests: XCTestCase {
         defer { stub.stop() }
         let churnAfter = 20.0
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogComputers", "Work Mac=\(host)", "-sheepdogNoAnimations", "-sheepdogRenderChurnAfter", "\(churnAfter)"]
         let launched = Date()
         app.launch()

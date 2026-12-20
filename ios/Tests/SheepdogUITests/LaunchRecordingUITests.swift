@@ -59,7 +59,7 @@ final class LaunchRecordingUITests: XCTestCase {
     /// taps Allow wherever the system shows the question (the iOS 27
     /// simulator does not always put it in SpringBoard's alert list).
     func testAllowNotifications() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         app.launchArguments = ["-sheepdogResetState", "-sheepdogAddress", Fixture.host, "-sheepdogFakeVoice", "-sheepdogAskPush"]
         app.launch()
@@ -93,7 +93,7 @@ final class LaunchRecordingUITests: XCTestCase {
     }
 
     func testRecordLaunchVideo() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
 
         // 1. Four agents at work, one window, its changes.
         app.launchArguments = ["-sheepdogResetState", "-sheepdogDemoSilent", "-sheepdogOpenDemo", "-sheepdogDemoPaused"]

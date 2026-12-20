@@ -12,7 +12,7 @@ final class NewWithoutVoiceUITests: XCTestCase {
     }
 
     func testNewAgentIsEnabledWithoutTalking() {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host]
         app.launch()
 

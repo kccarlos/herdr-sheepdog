@@ -6,7 +6,7 @@ import XCTest
 final class ScreenErrorsUITests: XCTestCase {
     /// Port 9 (discard) is closed on the test Mac: a refusal, as when Screen Sharing is off.
     private func launchAgainstAClosedPort(_ arguments: [String] = []) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments += ["-sheepdogNoAnimations"] + arguments
         app.launchEnvironment["SHEEPDOG_SCREEN_TEST_HOST"] = "127.0.0.1"
         app.launchEnvironment["SHEEPDOG_SCREEN_TEST_PORT"] = "9"

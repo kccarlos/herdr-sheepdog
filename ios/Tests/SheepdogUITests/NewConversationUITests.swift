@@ -19,7 +19,7 @@ final class NewConversationUITests: XCTestCase {
     }
 
     func testNewConversationMenuDialogAndDivider() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host]
         // Scrollback to keep and see a divider land under: an utterance
         // logged on the daemon ahead of time, so it is already on the

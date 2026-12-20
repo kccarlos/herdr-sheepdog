@@ -79,7 +79,7 @@ final class HeroRecordingUITests: XCTestCase {
     }
 
     func testRecordHeroVideo() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
 
         // Warm-up 1: notifications, asked after the first connection.
         app.launchArguments = ["-sheepdogResetState", "-sheepdogAddress", Fixture.host, "-sheepdogFakeVoice", "-sheepdogAskPush"]

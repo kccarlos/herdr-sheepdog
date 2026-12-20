@@ -14,7 +14,7 @@ import XCTest
 /// background), so the device's text comes from Copy from Mac. Every wait is for
 /// an element or a log line, never a sleep.
 final class ScreenClipboardUITests: XCTestCase {
-    private let app = XCUIApplication()
+    private let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
     private let env = ProcessInfo.processInfo.environment
     private var badge: XCUIElement { app.buttons["screen.badge"] }
     private var handle: XCUIElement { app.buttons["screen.handle"] }

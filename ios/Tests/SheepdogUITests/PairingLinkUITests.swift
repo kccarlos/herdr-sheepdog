@@ -37,7 +37,7 @@ final class PairingLinkUITests: XCTestCase {
     /// question shows (queued until Settings reported its dismissal, not after
     /// a guessed delay), stays up, and declining brings Settings back.
     func testPairingLinkOverSettingsIsQueuedNotDropped() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogRenderChurn"]
         app.launch()
         XCTAssertTrue(app.buttons["settings.scan"].waitForExistence(timeout: 10), "first run opens Settings")
@@ -55,7 +55,7 @@ final class PairingLinkUITests: XCTestCase {
     }
 
     func testPairReportsAnUnreachableCode() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations"]
         app.launch()
         XCTAssertTrue(app.buttons["settings.scan"].waitForExistence(timeout: 10))
@@ -72,7 +72,7 @@ final class PairingLinkUITests: XCTestCase {
     /// Remove. The code is one-time, so each run asks for a new one.
     func testPairingWalkthrough() throws {
         let link = try freshLink()
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogShowStreamErrors"]
         app.launch()
         XCTAssertTrue(app.buttons["settings.scan"].waitForExistence(timeout: 10))

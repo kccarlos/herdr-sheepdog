@@ -23,7 +23,7 @@ final class RedesignShotsUITests: XCTestCase {
     }
 
     func testSplash() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogAddress", "127.0.0.1:9", "-sheepdogSplashHold"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["splash"].waitForExistence(timeout: 10))
@@ -32,7 +32,7 @@ final class RedesignShotsUITests: XCTestCase {
     }
 
     func testCapsuleModes() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogCapsuleGallery"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["capsule.gallery"].waitForExistence(timeout: 10))
@@ -127,7 +127,7 @@ final class RedesignShotsUITests: XCTestCase {
     /// Phase 2 of the conversation timeline: missed updates, a settled
     /// question, Details, dividers.
     func testTimelineRows() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogCapsuleGallery", "timeline", "-sheepdogNoAnimations"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["capsule.gallery"].waitForExistence(timeout: 10))
@@ -141,7 +141,7 @@ final class RedesignShotsUITests: XCTestCase {
 
     /// A machine-ID computer name gets a suggestion when pairing ends.
     func testPairingNameSuggestion() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogPairingScreen", "pairedMachineID", "-sheepdogNoAnimations"]
         app.launch()
         XCTAssertTrue(app.textFields["pairing.name"].waitForExistence(timeout: 10), "the suggested name")
@@ -151,7 +151,7 @@ final class RedesignShotsUITests: XCTestCase {
     }
 
     func testBanners() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogCapsuleGallery", "banners"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["capsule.gallery"].waitForExistence(timeout: 10))
@@ -176,7 +176,7 @@ final class RedesignShotsUITests: XCTestCase {
     func testEmptyConversation() throws {
         // A saved address with nothing behind it: no history, no banner
         // until the orb is tapped.
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogAddress", "127.0.0.1:9"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["conversation.empty"].waitForExistence(timeout: 10))
@@ -186,7 +186,7 @@ final class RedesignShotsUITests: XCTestCase {
 
     func testPrimers() throws {
         for primer in ["microphone", "notifications"] {
-            let app = XCUIApplication()
+            let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
             app.launchArguments = ["-sheepdogShowPrimer", primer]
             app.launch()
             XCTAssertTrue(app.descendants(matching: .any)["primer.\(primer)"].waitForExistence(timeout: 10))
@@ -197,7 +197,7 @@ final class RedesignShotsUITests: XCTestCase {
     }
 
     func testSettings() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogAddress", Fixture.host]
         app.launch()
         tapMenuItem(app, menu: "toolbar.more", item: "toolbar.settings")
@@ -269,7 +269,7 @@ final class RedesignShotsUITests: XCTestCase {
         }
         let host = try stub.start(); defer { stub.stop() }
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)"]
         app.launch()
 
@@ -362,7 +362,7 @@ final class RedesignShotsUITests: XCTestCase {
 
     /// The demo, opened at launch, silent (no speech, no permission alerts).
     func launchDemo(_ extra: [String] = []) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogDemoSilent", "-sheepdogOpenDemo"] + extra
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15), "the demo opened")

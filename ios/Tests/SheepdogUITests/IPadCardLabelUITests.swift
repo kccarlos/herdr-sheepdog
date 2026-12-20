@@ -26,7 +26,7 @@ final class IPadCardLabelUITests: XCTestCase {
     }
 
     func testALabelAppearsOverTheDetailAndOpensTheCard() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo",
                                "-sheepdogDemoCard", "-sheepdogDemoCardOn", "draft", "-sheepdogDemoCardAfter", "1", "-sheepdogCardLabelSeconds", "120"]
         app.launch()

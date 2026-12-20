@@ -32,7 +32,7 @@ final class IPadPortraitKeyboardUITests: XCTestCase {
 
     /// Portrait demo with an agent's window open in the detail.
     private func openAgent() -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
         app.launch()
         XCTAssertTrue(element(app, "demo.header").waitForExistence(timeout: 20))
@@ -67,7 +67,7 @@ final class IPadPortraitKeyboardUITests: XCTestCase {
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: "[]"))
         stub.helloFeatures = ["agent-actions"]
         let host = try stub.start(); defer { stub.stop() }
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)"]
         app.launch()
         let row = element(app, "sidebar.conversation")
@@ -97,7 +97,7 @@ final class IPadPortraitKeyboardUITests: XCTestCase {
     // slow: up to 137 s on a slow CI runner (census 2026-12-15), so a hang fails after 4 min, not the default 3
     func testClosingTypingBoxRepeatedlyInPortrait() throws {
         executionTimeAllowance = 240
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoPaused", "-sheepdogOpenDemo"]
         app.launch()
         XCTAssertTrue(element(app, "demo.header").waitForExistence(timeout: 20))

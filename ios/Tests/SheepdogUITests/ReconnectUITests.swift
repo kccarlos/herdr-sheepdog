@@ -25,7 +25,7 @@ final class ReconnectUITests: XCTestCase {
     }
 
     func testADaemonRestartReconnectsByItselfWithNoBanner() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         // The one-time Voice Isolation tip is a banner too, and it comes the
         // second time the voice listens, which is the reconnect: mark it as
         // shown (an argument-domain default outlives the reset).

@@ -44,7 +44,7 @@ final class AgentScreenUITests: XCTestCase {
             throw XCTSkip("the daemon on \(host) has no agent window routes")
         }
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogAddress", host, "-sheepdogFakeVoice"]
         app.launch()
         let flock = app.buttons["main.pane.flock"]
@@ -106,7 +106,7 @@ final class AgentScreenUITests: XCTestCase {
         status("POST", "/api/inject/blocked", ["pane_id": pane, "alias": "auth", "kind": "codex", "screen": Self.screen])
         status("POST", "/api/inject/state", ["pane_id": pane, "state": "working", "screen": Self.screen])
 
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogAddress", host, "-sheepdogFakeVoice"]
         app.launch()
         let orb = app.buttons["controls.orb"]

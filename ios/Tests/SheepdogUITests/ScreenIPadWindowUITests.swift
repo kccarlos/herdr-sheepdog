@@ -8,7 +8,7 @@ import XCTest
 /// each and no second connect, touch and the Mac keys reach the Mac, and
 /// Done closes the window.
 final class ScreenIPadWindowUITests: XCTestCase {
-    private let app = XCUIApplication()
+    private let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
     private var badge: XCUIElement { app.buttons["screen.badge"] }
     private var handle: XCUIElement { app.buttons["screen.handle"] }
 

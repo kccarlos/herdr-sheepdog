@@ -38,7 +38,7 @@ final class RemoteCardActionsUITests: XCTestCase {
             if route == "pin" { home.agentsState = pinned }
         }
         stubs = [work, home]
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers",
                                "Work Mac=\(try work.start());Home Mac=\(try home.start())"]
         app.launch()

@@ -32,7 +32,7 @@ final class CardsUITests: XCTestCase {
     // slow: up to 339 s on a slow CI runner (census 2026-12-15), so a hang fails after 8 min, not the default 3
     func testACardOpensOnceAndReopensFromItsRow() throws {
         executionTimeAllowance = 480
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: sheepdogBundleID)
         // -sheepdogDemoCard: the demo asks "Show me the agents" by itself.
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoCard"]
         app.launch()

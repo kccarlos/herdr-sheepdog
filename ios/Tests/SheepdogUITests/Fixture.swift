@@ -1,5 +1,14 @@
 import Foundation
 
+/// The app under test. The UI tests open it as
+/// `XCUIApplication(bundleIdentifier: sheepdogBundleID)`, never
+/// `XCUIApplication()` (ios/scripts/ci-plan.sh check): the empty initializer
+/// launches through xcodebuild, which has to hand the app's process ID back to
+/// the test. On a busy CI Mac that hand-off got lost while the app was up and
+/// idle, and the test waited until its time allowance ("does not have a
+/// process ID", "Timed out while launching application via Xcode").
+let sheepdogBundleID = "com.github.kccarlos.herdr-sheepdog-ios"
+
 /// Where the UI tests find the fixture daemons. Defaults to the documented
 /// ports; override them with `TEST_RUNNER_SHEEPDOG_FIXTURE_PORT`,
 /// `TEST_RUNNER_SHEEPDOG_FIXTURE_PAIR_PORT` and
