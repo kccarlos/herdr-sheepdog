@@ -35,7 +35,7 @@ run() { # run <output name> <arguments...>
     -collect-test-diagnostics never \
     $iterate \
     -test-timeouts-enabled YES \
-    -default-test-execution-time-allowance "${allowance:-180}" \
+    -default-test-execution-time-allowance 180 \
     -maximum-test-execution-time-allowance 600 \
     -resultBundlePath "$RESULTS/$out.xcresult" \
     "$@" > "$RESULTS/$out.log" 2>&1
@@ -49,21 +49,7 @@ run() { # run <output name> <arguments...>
 plutil -replace SheepdogUITests.UITargetAppEnvironmentVariables.OS_ACTIVITY_DT_MODE -string NO "$XCTESTRUN" ||
   { echo "::error::cannot set OS_ACTIVITY_DT_MODE in $XCTESTRUN"; exit 1; }
 status=0
-# TEMP, drop this commit: hang the history test's first try. The app is frozen
-# 5 s after it starts, and this try's allowance is 1 minute (XCTest's smallest).
-app='/Sheepdog\.app/Sheepdog( |$)'
-if [ "$name" = history ]; then
-  pkill -9 -f "$app"
-  allowance=60
-  (until pgrep -f "$app" > /dev/null; do sleep 0.2; done; sleep 5; pkill -STOP -f "$app"; echo "TEMP: froze the app") &
-  freezer=$!
-fi
 run "$name" "$@" || status=$?
-if [ "$name" = history ]; then
-  kill "$freezer" 2> /dev/null
-  pkill -9 -f "$app"
-  allowance=180
-fi
 if [ "$status" -ne 0 ] && grep -q "never finished bootstrapping" "$log" && ! grep -q "^Test Case " "$log"; then
   echo "::warning title=Test runner::the test runner never started ($name); running the tests once more"
   mv "$log" "$RESULTS/$name.first.log"
