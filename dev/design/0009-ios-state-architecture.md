@@ -1043,10 +1043,10 @@ Order and dependencies:
       worth a look once the model is split (phase 8);
     - the shell window's ⋯ menu, opened with the keyboard up during the
       10 Hz churn: SwiftUI replaces the open menu again and again, and each
-      time UIKit reloads the keyboard. In a CI run the app used 3.7 s of CPU
-      in a 5 s sample and never went idle. The menu stayed open and
-      unchanged, so the test for it passed or timed out without naming this,
-      and it was removed.
+      time UIKit reloads the keyboard. In a CI run the app used 1.9 s of CPU
+      in a 2.5 s sample, and three waits for it to go idle ran out. The menu
+      stayed open and unchanged, so the test for it passed or timed out
+      without naming this, and it was removed.
 
 - **Phase 3, the pure part (done).** The machine is in Kit, not yet
   wired. It is named `ComputerLink`, because a public `Link` would clash

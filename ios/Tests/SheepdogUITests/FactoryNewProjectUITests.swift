@@ -58,6 +58,9 @@ final class FactoryNewProjectUITests: XCTestCase {
         let newShell = app.buttons["new.shell"].firstMatch
         XCTAssertTrue(newFactory.waitForExistence(timeout: 5))
         XCTAssertTrue(newAgent.exists && newShell.exists)
+        // No voice session has started: the daemon's features come from /api/hello.
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: newAgent)
+        waitForExpectations(timeout: 5)
         XCTAssertEqual(newFactory.label, "New factory project")
         let sheet = app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch
         tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
