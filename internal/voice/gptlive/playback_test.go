@@ -63,24 +63,37 @@ func openWithReply(t *testing.T, s *Session, d *fakeDialer, words []string, perW
 // generating (its synthesised turn end), but the client is still
 // playing: an INTERRUPT push is deferred until the client drains.
 func TestGPTLiveInterruptPushWaitsForClientDrained(t *testing.T) {
-	s, d, l := startSession(t, testConfig())
+	cfg := testConfig()
+	s, d, l, clk := startClocked(t, cfg)
 	c := openWithReply(t, s, d, []string{"auth", "is", "green"}, 200)
 	s.ClientPlayback(voice.PlaybackStarted, 0)
-	waitFor(t, "generation over", func() bool {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		return !s.speakingNow
-	})
+	clk.Advance(cfg.SpeechHold)
+	s.tick()
+	s.mu.Lock()
+	generating := s.speakingNow
+	s.mu.Unlock()
+	if generating {
+		t.Fatal("generation not over after SpeechHold")
+	}
 	if !s.Speaking() {
 		t.Fatal("Speaking() false while the client plays")
 	}
 	_ = s.Push("auth crashed", voice.UrgencyInterrupt)
-	time.Sleep(100 * time.Millisecond)
+	s.tick()
 	if n := len(c.events(evInstructionsAppend, evCommentaryAppend)); n != 0 {
 		t.Fatal("push went out while the client was playing")
 	}
 	s.ClientPlayback(voice.PlaybackDrained, 600)
-	waitFor(t, "deferred push as commentary", func() bool { return len(c.events(evCommentaryAppend)) == 1 })
+	clk.Advance(cfg.PushGap)
+	s.tick()
+	if n := len(c.events(evInstructionsAppend, evCommentaryAppend)); n != 0 {
+		t.Fatal("push went out inside the playback gap hold")
+	}
+	clk.Advance(voice.PlaybackGapHold)
+	s.tick()
+	if len(c.events(evCommentaryAppend)) != 1 {
+		t.Fatal("the deferred push did not go out after the client drained")
+	}
 	if len(c.events(evInstructionsAppend)) != 0 {
 		t.Error("the deferred push interrupted")
 	}
@@ -115,22 +128,27 @@ func TestGPTLiveCutTranscript(t *testing.T) {
 // TestGPTLivePushWaitsWhileClientSpeaking: the client's speech detector
 // holds a push; closing it releases the push after ClientSpeechRelease.
 func TestGPTLivePushWaitsWhileClientSpeaking(t *testing.T) {
-	s, d, _ := startSession(t, testConfig())
+	s, d, _, clk := startClocked(t, testConfig())
 	s.ClientAttached(true)
 	_ = s.SendAudio(tone(3000, 640))
 	waitFor(t, "open", s.Live)
 	c := d.last()
 	s.ClientSpeaking(true)
 	_ = s.Push("docs finished", voice.UrgencyIdle)
-	time.Sleep(150 * time.Millisecond)
+	s.tick()
 	if len(c.events(evCommentaryAppend)) != 0 {
 		t.Fatal("push went out while the client hears the shepherd")
 	}
-	closed := time.Now()
 	s.ClientSpeaking(false)
-	waitFor(t, "push after close", func() bool { return len(c.events(evCommentaryAppend)) == 1 })
-	if el := time.Since(closed); el < voice.ClientSpeechRelease-10*time.Millisecond {
-		t.Errorf("push %v after close, want >= %v", el, voice.ClientSpeechRelease)
+	clk.Advance(voice.ClientSpeechRelease - time.Millisecond)
+	s.tick()
+	if len(c.events(evCommentaryAppend)) != 0 {
+		t.Fatalf("push went out before ClientSpeechRelease (%v) after the close", voice.ClientSpeechRelease)
+	}
+	clk.Advance(time.Millisecond)
+	s.tick()
+	if len(c.events(evCommentaryAppend)) != 1 {
+		t.Fatal("push not released ClientSpeechRelease after the close")
 	}
 }
 
@@ -157,7 +175,14 @@ func TestGPTLivePlaybackStartTaggedWithReplyUtterance(t *testing.T) {
 func TestGPTLiveCutRecapJoinAroundAndNote(t *testing.T) {
 	cfg := testConfig()
 	cfg.IdleClose = 120 * time.Millisecond
-	s, d, _ := startSession(t, cfg)
+	s, d, l, clk := startClocked(t, cfg)
+	// settle passes SettleWait, which also lets output through again
+	// SpeechHold after a flush.
+	settle := func(c *fakeConn) {
+		readerDone(t, c, l)
+		clk.Advance(max(cfg.SettleWait, cfg.SpeechHold))
+		s.tick()
+	}
 	s.ClientAttached(true)
 	_ = s.SendAudio(tone(3000, 640))
 	waitFor(t, "open 1", s.Live)
@@ -165,7 +190,7 @@ func TestGPTLiveCutRecapJoinAroundAndNote(t *testing.T) {
 
 	// User speaks first half -> settles.
 	c1.server(map[string]any{"type": evInputTranscript, "delta": "check auth", "start_ms": 0, "end_ms": 400})
-	time.Sleep(cfg.SettleWait + 30*time.Millisecond)
+	settle(c1)
 
 	// Assistant starts replying, immediately cut at 0 ms (0-heard).
 	for _, w := range []string{"Let", "me", "check", "auth", "now"} {
@@ -182,7 +207,7 @@ func TestGPTLiveCutRecapJoinAroundAndNote(t *testing.T) {
 
 	// User finishes sentence -> settles and joins around dropped 0-heard reply.
 	c1.server(map[string]any{"type": evInputTranscript, "delta": "and docs", "start_ms": 800, "end_ms": 1200})
-	time.Sleep(cfg.SettleWait + 30*time.Millisecond)
+	settle(c1)
 
 	// Assistant replies, cut 40% in ("Checking auth").
 	for _, w := range []string{"Checking", "auth", "and", "docs", "now"} {
@@ -197,8 +222,12 @@ func TestGPTLiveCutRecapJoinAroundAndNote(t *testing.T) {
 	s.ClientPlayback(voice.PlaybackStarted, 0)
 	s.ClientPlayback(voice.PlaybackFlushed, 400)
 
-	// Wait for idle close, then reopen and inspect session.start input items.
-	waitFor(t, "idle close", func() bool { return !s.Live() })
+	// Idle close, then reopen and inspect session.start input items.
+	clk.Advance(2 * time.Second)
+	s.tick()
+	if s.Live() {
+		t.Fatal("no idle close")
+	}
 	s.SetMuted(true)
 	s.SetMuted(false)
 	_ = s.SendAudio(tone(3000, 640))
@@ -430,7 +459,7 @@ func TestGPTLiveRealWireInterruptDropsStaleSpeech(t *testing.T) {
 	})
 
 	t.Run("local_interrupt_gates_across_append_acks_and_overlapping_input", func(t *testing.T) {
-		s, d, _ := startSession(t, testConfig())
+		s, d, l, clk := startClocked(t, testConfig())
 		s.ClientAttached(true)
 		_ = s.SendAudio(tone(3000, 640))
 		waitFor(t, "open", s.Live)
@@ -442,6 +471,8 @@ func TestGPTLiveRealWireInterruptDropsStaleSpeech(t *testing.T) {
 		s.ClientPlayback(voice.PlaybackStarted, 0)
 		s.interrupt("user")
 		s.ClientPlayback(voice.PlaybackFlushed, 100)
+		hold := testConfig().SpeechHold
+		clk.Advance(hold * 2 / 3)
 
 		// Continuing deltas from the interrupted utterance carry no item_id; even
 		// overlapping user input transcripts or append acknowledgements while old
@@ -452,7 +483,7 @@ func TestGPTLiveRealWireInterruptDropsStaleSpeech(t *testing.T) {
 		c.server(map[string]any{"type": evCommentaryApplied, "client_event_id": "push_1", "start_ms": 1400, "end_ms": 1400})
 		c.server(map[string]any{"type": evOutputAudioDelta, "delta": b64(tone(4000, 4800))})
 		c.server(map[string]any{"type": evOutputTranscript, "delta": "zombie2", "start_ms": 1400, "end_ms": 1600})
-		time.Sleep(20 * time.Millisecond)
+		readerDone(t, c, l)
 		s.mu.Lock()
 		got := s.outText
 		s.mu.Unlock()
@@ -462,10 +493,21 @@ func TestGPTLiveRealWireInterruptDropsStaleSpeech(t *testing.T) {
 		if d.count() != 1 {
 			t.Fatalf("barge-in reconnected (%d sessions), want single open session", d.count())
 		}
+		// SpeechHold after the interrupt, but not after the last old delta:
+		// the gate stays shut.
+		clk.Advance(hold * 2 / 3)
+		c.server(map[string]any{"type": evOutputTranscript, "delta": "zombie3", "start_ms": 1600, "end_ms": 1700})
+		readerDone(t, c, l)
+		s.mu.Lock()
+		got = s.outText
+		s.mu.Unlock()
+		if got != "" {
+			t.Fatalf("old speech accepted SpeechHold after the interrupt while it still streamed: %q", got)
+		}
 
 		// Once the interrupted speech run has gone quiet for SpeechHold, the
 		// model's answer to the user's new turn flows on the same connection.
-		time.Sleep(testConfig().SpeechHold + 20*time.Millisecond)
+		clk.Advance(hold)
 		c.server(map[string]any{"type": evOutputAudioDelta, "delta": b64(tone(4000, 4800))})
 		c.server(map[string]any{"type": evOutputTranscript, "delta": "Docs are green.", "start_ms": 1700, "end_ms": 2000})
 		waitFor(t, "answer after quiet gap", func() bool {
@@ -477,7 +519,7 @@ func TestGPTLiveRealWireInterruptDropsStaleSpeech(t *testing.T) {
 }
 
 func TestGPTLiveStopSequenceEmptyFlushAcksDoNotCutNewReply(t *testing.T) {
-	s, d, _ := startSession(t, testConfig())
+	s, d, l, clk := startClocked(t, testConfig())
 	openWithReply(t, s, d, strings.Fields("Auth is running the long test suite"), 150)
 	s.ClientPlayback(voice.PlaybackStarted, 0)
 
@@ -488,6 +530,7 @@ func TestGPTLiveStopSequenceEmptyFlushAcksDoNotCutNewReply(t *testing.T) {
 	if err := s.PushTagged("Stopped auth.", voice.UrgencyInterrupt, map[string]any{"stop": true, "needs_user": true}); err != nil {
 		t.Fatal(err)
 	}
+	s.tick() // retires the speaking session and opens one for the push
 	waitFor(t, "stop push sent on fresh session", func() bool {
 		return d.count() == 2 && len(d.last().events(evInstructionsAppend)) == 1
 	})
@@ -503,6 +546,9 @@ func TestGPTLiveStopSequenceEmptyFlushAcksDoNotCutNewReply(t *testing.T) {
 		c2.server(map[string]any{"type": evOutputAudioDelta, "delta": b64(tone(4000, 200*24))})
 		c2.server(map[string]any{"type": evOutputTranscript, "delta": w + " "})
 	}
+	readerDone(t, c2, l)
+	clk.Advance(testConfig().SpeechHold)
+	s.tick()
 	waitFor(t, "stop reply settled", func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -520,7 +566,7 @@ func TestGPTLiveStopSequenceEmptyFlushAcksDoNotCutNewReply(t *testing.T) {
 drainedEvents:
 	s.ClientPlayback(voice.PlaybackFlushed, 0)
 	s.ClientPlayback(voice.PlaybackFlushed, 0)
-	time.Sleep(30 * time.Millisecond)
+	s.tick() // the heard check runs on the pass
 
 	for {
 		select {
@@ -597,20 +643,25 @@ func TestGPTLiveCutAfterUnderrunKeepsHeardFirstSentence(t *testing.T) {
 func TestGPTLiveClientFlushDoesNotCreateUntrackedDaemonFlush(t *testing.T) {
 	cfg := testConfig()
 	cfg.IdleClose = 120 * time.Millisecond
+	cfg.Tick = time.Hour // the test runs every tick itself
 	d := &fakeDialer{}
 	l := &recLog{}
 	s, err := newSession(cfg, l, d)
 	if err != nil {
 		t.Fatal(err)
 	}
+	clk := &testClock{t: time.Date(2026, 9, 25, 9, 0, 0, 0, time.UTC)}
+	s.now = clk.Now
 	if err := s.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
 
+	const lastReply = 320 * 24 * 2 // bytes of the last reply's audio, a size no other chunk has
 	var (
 		flushedEpoch  uint64
 		daemonFlushes int
+		sawLast       bool
 		mu            sync.Mutex
 	)
 	noteBarrier := func(ep uint64) {
@@ -626,6 +677,9 @@ func TestGPTLiveClientFlushDoesNotCreateUntrackedDaemonFlush(t *testing.T) {
 			for _, ep := range ch.FlushedEpochs {
 				noteBarrier(ep)
 			}
+			mu.Lock()
+			sawLast = sawLast || len(ch.Data) == lastReply
+			mu.Unlock()
 		}
 	}()
 
@@ -635,7 +689,7 @@ func TestGPTLiveClientFlushDoesNotCreateUntrackedDaemonFlush(t *testing.T) {
 
 	// After the interrupted reply goes quiet, the user asks a follow-up on c1
 	// and gets a new reply without any daemon-initiated flush.
-	time.Sleep(cfg.SpeechHold + 20*time.Millisecond)
+	clk.Advance(cfg.SpeechHold)
 	c1.server(map[string]any{"type": evInputTranscript, "delta": "How is docs?"})
 	c1.server(map[string]any{"type": evOutputAudioDelta, "delta": b64(tone(4000, 300*24))})
 	c1.server(map[string]any{"type": evOutputTranscript, "delta": "Docs is idle."})
@@ -645,20 +699,25 @@ func TestGPTLiveClientFlushDoesNotCreateUntrackedDaemonFlush(t *testing.T) {
 		return s.outText == "Docs is idle."
 	})
 	// Idle close (finishDetach) and reopen must not attach an untracked flush barrier either.
-	waitFor(t, "idle close", func() bool { return !s.Live() })
+	clk.Advance(2 * time.Second)
+	s.tick()
+	if s.Live() {
+		t.Fatal("no idle close")
+	}
 	s.SetMuted(true)
 	s.SetMuted(false)
 	_ = s.SendAudio(tone(3000, 640))
 	waitFor(t, "reopen", func() bool { return d.count() == 2 && s.Live() })
 	c2 := d.last()
-	c2.server(map[string]any{"type": evOutputAudioDelta, "delta": b64(tone(4000, 300*24))})
+	c2.server(map[string]any{"type": evOutputAudioDelta, "delta": b64(tone(4000, lastReply/2))})
 	c2.server(map[string]any{"type": evOutputTranscript, "delta": "All green."})
 	waitFor(t, "reopened reply", func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.outText == "All green."
 	})
-	time.Sleep(20 * time.Millisecond)
+	// A flush barrier rides on every chunk queued after it.
+	waitFor(t, "the last reply's audio", func() bool { mu.Lock(); defer mu.Unlock(); return sawLast })
 
 	mu.Lock()
 	gotFlushes := daemonFlushes
