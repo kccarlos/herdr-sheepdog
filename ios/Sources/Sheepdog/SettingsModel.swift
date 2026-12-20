@@ -25,6 +25,8 @@ final class SettingsModel {
     }
     private(set) var switchingProvider = false
     var providerError: String?
+    /// A `?refresh=1` GET for a fresher model list is running.
+    private(set) var refreshingVoiceModels = false
 
     /// Set by the session: runs requests on the current computer and takes
     /// the two things a switch tells it.
@@ -46,6 +48,7 @@ final class SettingsModel {
         voiceProviders = nil
         switchingProvider = false
         providerError = nil
+        refreshingVoiceModels = false
     }
 
     static func isSuperseded(_ error: Error) -> Bool {
@@ -59,15 +62,22 @@ final class SettingsModel {
         let gen = generation
         do {
             let list = try await session.current { try await $0.voiceProviders() }
-            guard generation == gen else { return }
+            // A switch in flight answers with the new list itself; this
+            // older one must not land after it.
+            guard generation == gen, !switchingProvider else { return }
             #if DEBUG
             // The fixture daemon (`--voice=off`) lists no providers.
             if list?.providers.isEmpty ?? true, DebugLaunch.fakeProviders {
-                voiceProviders = Self.fakeProviders(current: voiceProviders?.provider ?? "gemini")
+                // Keeps a model picked before: the screen loads again when
+                // the voice model list (a pushed page at large text) closes.
+                voiceProviders = Self.fakeProviders(current: voiceProviders?.provider ?? "gemini", model: voiceProviders?.current?.model)
                 return
             }
             #endif
             voiceProviders = list
+            if list?.providers.contains(where: \.wantsModelRefresh) == true {
+                await refreshVoiceModels(gen: gen)
+            }
         } catch where Self.isSuperseded(error) || generation != gen {
             return
         } catch {
@@ -75,6 +85,58 @@ final class SettingsModel {
             // the connection itself reports what is wrong.
             SheepdogLog.session.error("voice providers: \(String(describing: error), privacy: .public)")
             voiceProviders = nil
+        }
+    }
+
+    /// One more GET with `?refresh=1` when a model list came from the
+    /// built-in list or a failed refresh: the picker stays usable on what
+    /// it has, and updates in place. A failure keeps what is shown.
+    private func refreshVoiceModels(gen: Int) async {
+        guard let session, !refreshingVoiceModels else { return }
+        refreshingVoiceModels = true
+        defer { if generation == gen { refreshingVoiceModels = false } }
+        guard let list = try? await session.current({ try await $0.voiceProviders(refresh: true) }),
+              generation == gen, !switchingProvider else { return }
+        voiceProviders = list
+    }
+
+    /// Switches the current provider to `modelID` (the daemon has it say a
+    /// test sentence first). Only for a provider whose list carried
+    /// `models`; a refusal leaves the selection where it was, with the
+    /// daemon's reason in `providerError`.
+    func selectVoiceModel(_ modelID: String) {
+        guard let list = voiceProviders, let id = list.provider, let current = list.current, current.offersModels,
+              modelID != current.model, !switchingProvider else { return }
+        switchingProvider = true
+        providerError = nil
+        let gen = generation
+        Task { [weak self] in
+            guard let self, let session = self.session else { return }
+            defer {
+                if self.generation == gen { self.switchingProvider = false }
+            }
+            do {
+                let reply = try await session.current { try await $0.setVoiceProvider(id, model: modelID) }
+                guard self.generation == gen else { return }
+                self.voiceProviders = reply
+                self.providerError = reply.modelChangeProblem(asked: modelID, on: id)
+                session.voiceProviderSelected(reply.provider)
+                if self.providerError == nil { Haptics.tap() }
+            } catch where Self.isSuperseded(error) || self.generation != gen {
+                return
+            } catch let error as DaemonError {
+                #if DEBUG
+                if DebugLaunch.fakeProviders {
+                    self.voiceProviders = Self.fakeProviders(current: id, model: modelID)
+                    return
+                }
+                #endif
+                self.providerError = error.message
+            } catch {
+                self.providerError = error.localizedDescription
+            }
+            guard self.generation == gen else { return }
+            await session.refreshState(quiet: true)
         }
     }
 
@@ -116,13 +178,17 @@ final class SettingsModel {
     #if DEBUG
     /// The contract's example, for screenshots against a daemon that lists
     /// no voice providers (the `--voice=off` fixture daemon).
-    static func fakeProviders(current: String) -> VoiceProviders {
-        VoiceProviders(
+    static func fakeProviders(current: String, model: String? = nil) -> VoiceProviders {
+        let gemini = current == "gemini" ? model ?? "gemini-live-1" : "gemini-live-1"
+        return VoiceProviders(
             provider: current,
-            model: current == "openai" ? "gpt-live-1" : "gemini-3.8-live",
+            model: current == "openai" ? "gpt-live-1" : gemini,
             providers: [
-                VoiceProviderOption(id: "gemini", label: "Gemini Live", model: "gemini-3.8-live", available: true),
-                VoiceProviderOption(id: "openai", label: "GPT-Live", model: "gpt-live-1", available: true, billing: "per_minute"),
+                VoiceProviderOption(id: "gemini", label: "Gemini Live", model: gemini, available: true,
+                                    models: [VoiceModelChoice(id: "gemini-live-1", isDefault: true), VoiceModelChoice(id: "gemini-4-live"), VoiceModelChoice(id: "gemini-3.8-live")],
+                                    defaultModel: "gemini-live-1", modelsSource: "live"),
+                VoiceProviderOption(id: "openai", label: "GPT-Live", model: "gpt-live-1", available: true, billing: "per_minute",
+                                    models: [VoiceModelChoice(id: "gpt-live-1", isDefault: true)], defaultModel: "gpt-live-1", modelsSource: "live"),
             ]
         )
     }
