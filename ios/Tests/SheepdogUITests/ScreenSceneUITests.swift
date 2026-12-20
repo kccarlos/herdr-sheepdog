@@ -12,8 +12,15 @@ import XCTest
 ///   screenshot: how far one stroke scrolls), `scene` (default), or for
 ///   Sheepdog `unlock` (types the password into the Mac's lock screen and ends).
 /// - SHEEPDOG_SCENE_UNLOCK=1: unlock the Mac first, then play the scene.
-/// - SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT, _PASSWORD: as ScreenRealMacUITests
-///   (Sheepdog only; another app must already have the Mac saved).
+/// - SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT: as ScreenRealMacUITests (Sheepdog only; another app
+///   must already have the Mac saved).
+/// - For Sheepdog, SHEEPDOG_SCREEN_TEST_ATTACH=1 and _NONCE: the run script launches the app
+///   itself (devicectl) with the Mac account's password and, when the Mac is locked, the
+///   _UNLOCK token, and this test attaches. The password is never in the test runner's
+///   environment, because xcodebuild writes that environment into the result bundle's session
+///   log. The app signs in at the lock screen itself.
+/// - SHEEPDOG_SCREEN_TEST_PASSWORD: only for another app, whose sign-in this test types (its
+///   setup and unlock steps); that run still puts the password in the runner's environment.
 /// - SHEEPDOG_SCENE_MAC: the saved Mac's name in another app's list.
 /// - SHEEPDOG_SCENE_DRAG: `x,y,dx`, the window's title bar and how far to
 ///   drag it, as fractions of the screen (default 0.5,0.1,0.25).
@@ -129,13 +136,22 @@ final class ScreenSceneUITests: XCTestCase {
 
     /// Connects and returns the session details (mode, codec, display size).
     private func connectSheepdog(_ app: XCUIApplication) throws -> String {
-        let keys = ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT", "SHEEPDOG_SCREEN_TEST_PASSWORD"]
-        guard keys.allSatisfy({ env[$0]?.isEmpty == false }) else {
-            throw XCTSkip("Set TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT and _PASSWORD for Sheepdog.")
+        let keys = ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT", "SHEEPDOG_SCREEN_TEST_NONCE"]
+        guard keys.allSatisfy({ env[$0]?.isEmpty == false }), env["SHEEPDOG_SCREEN_TEST_ATTACH"] == "1" else {
+            throw XCTSkip("Run through measure-screen.sh: it sets TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST, _ACCOUNT, _ATTACH=1 and _NONCE and launches the app with the password.")
         }
-        app.launchArguments += ["-sheepdogNoAnimations"]
-        for key in keys { app.launchEnvironment[key] = env[key] }
-        app.launch()
+        // This run's app, not one left over: the run script quits the app and launches it with this nonce.
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 180), "the run script launched the app")
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            // iPadOS restores the last run's screen window: close it, bring the app back without a relaunch
+            // (which would lose the script's environment) and open a new one.
+            let leftover = app.buttons["screen.window.close"]
+            if leftover.waitForExistence(timeout: 5) { leftover.tap(); app.activate() }
+            tapWhenTappable(app.buttons["screen.test.openWindow"], "Open the screen window")
+        }
+        let log = app.staticTexts["screen.test.log"]
+        let launched = NSPredicate { _, _ in log.exists && log.label.contains("screen test: launched \(self.env["SHEEPDOG_SCREEN_TEST_NONCE"] ?? "")") }
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: launched, evaluatedWith: nil)], timeout: 30), .completed, "this run's app, not a leftover")
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
         if allow.waitForExistence(timeout: 5) { allow.tap() }
         let badge = app.buttons["screen.badge"], handle = app.buttons["screen.handle"]
@@ -197,20 +213,18 @@ final class ScreenSceneUITests: XCTestCase {
     /// session ends. No screenshot until the field is gone, and the run script
     /// redacts the password in the log and deletes the result bundle.
     private func unlock(_ app: XCUIApplication, bundle: String) {
-        let password = env["SHEEPDOG_SCREEN_TEST_PASSWORD"]! + "\n"
         if bundle == Self.sheepdog {
-            let handle = app.buttons["screen.handle"], keyboard = app.buttons["screen.keyboard"]
-            if handle.exists { handle.tap() }
-            XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
-            keyboard.tap()
-            sleep(2)
-            app.typeText(password)
-            sleep(2)
-            if handle.exists { handle.tap() }
-            if keyboard.waitForExistence(timeout: 5) { keyboard.tap() }   // hides the keyboard
+            // The app signed in itself (the script gave it the password and a lock-check token); a Mac
+            // that was not locked gets no token and needs no sign-in. Nothing is typed here.
+            let handle = app.buttons["screen.handle"]
+            if env["SHEEPDOG_SCREEN_TEST_UNLOCK"]?.isEmpty == false {
+                let log = app.staticTexts["screen.test.log"]
+                let signedIn = NSPredicate { _, _ in log.exists && log.label.contains("screen test: signed in at the lock screen") }
+                XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: signedIn, evaluatedWith: nil)], timeout: 60), .completed, "the app signed in at the lock screen")
+            }
             XCTAssertTrue(handle.waitForExistence(timeout: 15), "the toolbar must hide before the scene")
         } else {
-            app.textViews["remote-display"].typeText(password)
+            app.textViews["remote-display"].typeText(env["SHEEPDOG_SCREEN_TEST_PASSWORD"]! + "\n")
         }
         sleep(5)
     }

@@ -30,9 +30,13 @@ export_tables() {
 # xctrace records. The recording starts first: one started while an XCUITest
 # session runs drops within a second ("Device disconnected"), and so do some
 # others, so it is checked 5 s in and started again (up to 4 tries). The Mac
-# account's password comes from the login keychain and goes only to the test
-# runner's environment; the test types it into the Mac's lock screen, so the
-# log is redacted and the result bundle deleted.
+# account's password comes from the login keychain. For Sheepdog it never goes to
+# the test runner's environment (xcodebuild writes that into the result bundle's
+# session log): the script launches the app itself with devicectl, with the
+# password and, when the Mac is locked, a lock-check token, and the test attaches;
+# the app signs in at the lock screen. For another app (--app other than
+# Sheepdog) the test types the password, so it is in the runner's environment,
+# and the log is redacted and the result bundle deleted.
 scene() {
   local device="" label="" app="" process="" out="" xctestrun="" host="" account="" keychain="" mac=""
   local drag="0.5,0.1,0.25" saved="" click=""
@@ -51,6 +55,12 @@ scene() {
   local trace="$out/$label.trace" log="$out/$label.log" xlog="$out/$label.xctrace.log" rec="" try
   [[ ! -e "$trace" ]] || { echo "$trace exists; pick another --out or --label" >&2; exit 1; }
   local password; password="$(security find-generic-password -s "$keychain" -a "$account" -w)"
+  local sheepdog=com.github.kccarlos.herdr-sheepdog-ios attach=0 apppath="" nonce="" token=""
+  if [[ "$app" == "$sheepdog" ]]; then
+    attach=1; nonce="$(uuidgen)"
+    apppath="$(compgen -G "$(dirname "$xctestrun")/*-iphoneos/Sheepdog.app" | head -1)"
+    [[ -d "$apppath" ]] || { echo "no Sheepdog.app next to $xctestrun; build for testing first" >&2; exit 1; }
+  fi
   local free; free=$(df -g "${TMPDIR:-/tmp}" | awk 'NR==2{print $4}')
   [[ $free -ge 15 ]] || { echo "only ${free} GB free in ${TMPDIR:-/tmp}; a recording needs up to 5 GB there" >&2; exit 1; }
   # xctrace leaves an instruments*.ktrace of up to 5 GB in $TMPDIR per recording.
@@ -66,6 +76,13 @@ scene() {
     done
     sleep 2; open -a "$HOME/screen-scene/Scene Page.app"'
   sleep 4
+  if [[ $attach -eq 1 ]]; then
+    # The app signs in only with a lock check at most 60 s old: its time is the token. A Mac that is not locked gets none.
+    if [[ "$(ssh "$mac" "ioreg -n Root -d1 | grep -oE 'CGSSessionScreenIsLocked\"=(Yes|No)' | sort -u")" == 'CGSSessionScreenIsLocked"=Yes' ]]; then
+      token="$(date +%s)"
+    fi
+    xcrun devicectl device install app --device "$device" "$apppath" >/dev/null 2>&1 || { echo "app install failed" >&2; exit 1; }
+  fi
   local since; since="$(date '+%Y-%m-%d %H:%M:%S')"
   for try in 1 2 3 4; do
     rm -rf "$trace"
@@ -81,13 +98,31 @@ scene() {
   [[ -n "$rec" ]] || { echo "xctrace kept dropping the recording" >&2; exit 1; }
 
   : >"$log"
+  # The password is in the runner's environment only for another app (the test types it).
+  local -a runner_pw=()
+  if [[ $attach -eq 1 ]]; then
+    runner_pw=(TEST_RUNNER_SHEEPDOG_SCREEN_TEST_ATTACH=1 TEST_RUNNER_SHEEPDOG_SCREEN_TEST_NONCE="$nonce" TEST_RUNNER_SHEEPDOG_SCREEN_TEST_UNLOCK="$token")
+  else
+    runner_pw=(TEST_RUNNER_SHEEPDOG_SCREEN_TEST_PASSWORD="$password")
+  fi
   env TEST_RUNNER_SHEEPDOG_SCENE_APP="$app" TEST_RUNNER_SHEEPDOG_SCENE_UNLOCK=1 TEST_RUNNER_SHEEPDOG_SCENE_LEAD=3 \
     TEST_RUNNER_SHEEPDOG_SCENE_DRAG="$drag" TEST_RUNNER_SHEEPDOG_SCENE_MAC="$saved" TEST_RUNNER_SHEEPDOG_SCENE_CLICK="$click" \
     TEST_RUNNER_SHEEPDOG_SCREEN_TEST_HOST="$host" TEST_RUNNER_SHEEPDOG_SCREEN_TEST_ACCOUNT="$account" \
-    TEST_RUNNER_SHEEPDOG_SCREEN_TEST_PASSWORD="$password" \
+    "${runner_pw[@]}" \
     xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$device" \
     -resultBundlePath "$out/$label.xcresult" -only-testing:SheepdogUITests/ScreenSceneUITests >>"$log" 2>&1 &
   local test=$! video=""
+  if [[ $attach -eq 1 ]]; then
+    # The test waits for the app (ATTACH=1); launch it once the test case has started. The environment goes
+    # to devicectl as an argument (seen by ps for a moment, never written to a file). "--" ends devicectl's
+    # own options: without it, -sheepdogNoAnimations is read as devicectl's -t.
+    until grep -q "Test Case .* started" "$log" 2>/dev/null || ! kill -0 "$test" 2>/dev/null; do sleep 1; done
+    local envjson lout
+    envjson="$(HOST="$host" ACCT="$account" PW="$password" TOKEN="$token" NONCE="$nonce" perl -MJSON::PP -e 'print encode_json({SHEEPDOG_SCREEN_TEST_HOST=>$ENV{HOST}, SHEEPDOG_SCREEN_TEST_ACCOUNT=>$ENV{ACCT}, SHEEPDOG_SCREEN_TEST_PASSWORD=>$ENV{PW}, SHEEPDOG_SCREEN_TEST_UNLOCK=>$ENV{TOKEN}, SHEEPDOG_SCREEN_TEST_NONCE=>$ENV{NONCE}})')"
+    lout="$(xcrun devicectl device process launch --device "$device" --terminate-existing --environment-variables "$envjson" \
+      "$app" -- -sheepdogNoAnimations 2>&1)" || echo "app launch failed: $(printf '%s' "$lout" | PW="$password" perl -pe 's/\Q$ENV{PW}\E/[redacted]/g' | tail -2)" >&2
+    unset envjson lout
+  fi
   while kill -0 "$test" 2>/dev/null; do
     if [[ -z "$video" ]] && grep -q "SCENE video" "$log"; then
       video=1
@@ -103,6 +138,8 @@ scene() {
     | grep VCPEncStatsMonitor >"$out/$label-mac-enc.log" || true
 
   # A plain token: the exports are XML, and "<redacted>" would break them.
+  # Counts only: for Sheepdog the log must hold no password at all (the redaction is a second line of defence).
+  echo "password occurrences in the test log: $(PW="$password" perl -ne '$n++ if index($_, $ENV{PW}) >= 0; END { print $n+0 }' "$log")"
   PW="$password" perl -pi -e 's/\Q$ENV{PW}\E/[redacted]/g' "$log"
   sed -i '' "s/$host/<host>/g" "$log"
   xcrun xcresulttool export attachments --path "$out/$label.xcresult" --output-path "$out/$label-att" >/dev/null 2>&1 || true
