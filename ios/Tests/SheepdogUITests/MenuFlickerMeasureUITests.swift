@@ -61,6 +61,16 @@ final class MenuFlickerMeasureUITests: XCTestCase {
         measure("d", app, menu: "agentScreen.menu", keyboard: false)
     }
 
+    /// The demo as it plays (agents work, finish and ask), no churn: the
+    /// nearest to real use. A question arriving shows as a real change.
+    // ui-only: what an open system menu looks like on screen
+    // slow: 5 s open and 12 screenshots on a busy app
+    func testF_ShellMenuLiveDemo() {
+        let app = launch([], paused: false)
+        openShell(app)
+        measure("f", app, menu: "shell.menu", keyboard: true)
+    }
+
     /// The positive control: the menu's first item counts the churn.
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
@@ -72,10 +82,10 @@ final class MenuFlickerMeasureUITests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func launch(_ extra: [String]) -> XCUIApplication {
+    private func launch(_ extra: [String], paused: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoPaused",
-                               "-sheepdogOpenDemo", "-sheepdogCountRenders", "-sheepdogMenuMeasure"] + extra
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent",
+                               "-sheepdogOpenDemo", "-sheepdogCountRenders", "-sheepdogMenuMeasure"] + (paused ? ["-sheepdogDemoPaused"] : []) + extra
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
         return app
@@ -159,7 +169,7 @@ final class MenuFlickerMeasureUITests: XCTestCase {
             "MEASURE \(name) times \(stamps)",
             "MEASURE \(name) shots \(shotTimes)",
             "MEASURE \(name) counts \(counts)",
-            "MEASURE \(name) screen open=\(open) keyboardAfter=\(app.keyboards.keys.firstMatch.exists) firstItem=\(first) lastItem=\(lastFrame) app=\(app.frame) label=\(open ? item.label : "-")",
+            "MEASURE \(name) screen open=\(open) keyboardAfter=\(app.keyboards.keys.firstMatch.exists) tipAfter=\(app.buttons["Continue"].exists) firstItem=\(first) lastItem=\(lastFrame) app=\(app.frame) label=\(open ? item.label : "-")",
         ]
         for line in lines { print("\n" + line) }
         fflush(stdout)
