@@ -11,6 +11,7 @@ final class SpacesDemoUITests: XCTestCase {
     private func shot(_ name: String) {
         let env = ProcessInfo.processInfo.environment
         guard let dir = env["SHEEPDOG_REDESIGN_SHOTS"] else { return }
+        sleep(1) // sleep-ok: lets the screen settle for the picture; only when pictures are asked for
         let suffix = env["SHEEPDOG_SHOTS_SUFFIX"] ?? "light"
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(env["SHEEPDOG_SHOTS_PREFIX"] ?? "ui")-\(name)-\(suffix).png"))
     }
@@ -69,11 +70,11 @@ final class SpacesDemoUITests: XCTestCase {
 
         scrollToVisible(app, app.buttons["space.command.runOnce"]).tap()
         typeWhenFocused(app.textFields["space.command.line"], "make lint")
-        sleep(1)
         shot("run-command")
         tapWhenTappable(app.buttons["space.command.save"], "Run")
         let ok = app.alerts.buttons["OK"]
         XCTAssertTrue(ok.waitForExistence(timeout: 10), "it says where the line runs")
+        XCTAssertFalse(app.textFields["space.command.line"].exists, "the sheet is gone before the alert comes up")
         ok.tap()
         XCTAssertFalse(app.buttons["space.command.make lint"].exists, "a one-off line is not saved")
 
@@ -88,10 +89,9 @@ final class SpacesDemoUITests: XCTestCase {
         XCTAssertEqual(name.value as? String, "Lint")
         tapWhenTappable(name, "the name field")
         typeWhenFocused(name, " all")
-        sleep(1)
         shot("edit-command")
         app.buttons["space.command.save"].tap()
-        sleep(1)
+        XCTAssertTrue(name.waitForNonExistence(timeout: 10), "the sheet closes after the save")
         XCTAssertTrue(scrollToVisible(app, app.buttons["space.command.Lint all"]).exists, "the edit is saved")
     }
 }
