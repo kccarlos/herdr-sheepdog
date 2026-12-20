@@ -67,14 +67,17 @@ func stripCodexNotice(stderr string) string {
 	return strings.TrimSpace(strings.Join(keep, "\n"))
 }
 
-// parseCodexError returns why a codex run failed, in plain words, from
-// its JSONL stdout: the last "turn.failed" event's error, else the last
-// "error" event's message. Codex also sends "error" events for retries it
-// recovers from ("Reconnecting... 1/5"), so a failed turn wins. It is ""
-// when the stream holds neither. Codex often wraps an API error as a JSON
-// string; the inner message is what a person can read.
-func parseCodexError(stdout string) string {
-	var failed, errored string
+// codexRetryNotice marks an "error" event that is a retry codex recovers
+// from ("Reconnecting... 1/5"), not a failure.
+const codexRetryNotice = "Reconnecting"
+
+// codexMessages reads the failure and the last notice from codex's JSONL
+// stdout. failed is the last "turn.failed" event's error, else the last
+// "error" event that is not a retry notice; notice is the last "error"
+// event's text of any kind. Both are plain words, one line, at most 300
+// characters, and "" when the stream holds none.
+func codexMessages(stdout string) (failed, notice string) {
+	var turnFailed, fatal, last string
 	for _, line := range strings.Split(stdout, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -87,19 +90,35 @@ func parseCodexError(stdout string) string {
 		switch ev.Type {
 		case "turn.failed":
 			if m := strings.TrimSpace(ev.Error.Message); m != "" {
-				failed = m
+				turnFailed = m
 			}
 		case "error":
 			if m := strings.TrimSpace(ev.Message); m != "" {
-				errored = m
+				last = m
+				if !strings.HasPrefix(m, codexRetryNotice) {
+					fatal = m
+				}
 			}
 		}
 	}
-	msg := failed
-	if msg == "" {
-		msg = errored
+	failed = turnFailed
+	if failed == "" {
+		failed = fatal
 	}
-	return plainCodexMessage(msg)
+	return oneLine(plainCodexMessage(failed)), oneLine(plainCodexMessage(last))
+}
+
+// parseCodexError is why a codex run failed, "" when the stream shows no
+// failure (a retry notice alone is not one).
+func parseCodexError(stdout string) string {
+	failed, _ := codexMessages(stdout)
+	return failed
+}
+
+// oneLine collapses all whitespace, newlines included, and cuts the text
+// to 300 characters, like the claude path's reason.
+func oneLine(s string) string {
+	return elideRunes(strings.Join(strings.Fields(s), " "), 300)
 }
 
 // plainCodexMessage unwraps {"error":{"message":"…"}} or {"message":"…"}

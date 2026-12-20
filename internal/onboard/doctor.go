@@ -42,7 +42,7 @@ type DoctorOptions struct {
 	// Linger reads whether systemd user lingering is on for the current user
 	// (SystemLinger). It is only called on Linux with the login service
 	// installed; an error means "could not tell" and adds no result.
-	Linger func() (on bool, user string, err error)
+	Linger func(ctx context.Context) (on bool, user string, err error)
 }
 
 // Doctor runs every check on the effective config, in a fixed order.
@@ -68,11 +68,11 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 			out = append(out, Result{Name: "login service", Status: OK, Detail: "installed, PATH includes user tool directories"})
 		}
 		if goos == "linux" && o.Linger != nil {
-			if on, user, err := o.Linger(); err == nil && !on {
+			if on, user, err := o.Linger(ctx); err == nil && !on {
 				out = append(out, Result{
 					Name:   "systemd linger",
 					Status: Warn,
-					Detail: "user lingering is off: the daemon stops when you log out",
+					Detail: "systemd lingering is off: the daemon stops when you log out",
 					Fix:    "run: loginctl enable-linger " + user,
 				})
 			}

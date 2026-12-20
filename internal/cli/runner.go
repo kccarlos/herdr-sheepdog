@@ -328,8 +328,12 @@ func (r *Runner) finish(result *Result, exec execResult, backend Backend, timeou
 		if answer, thread, ok := parseCodexJSONL(exec.Stdout); ok {
 			result.Raw = answer
 			if answer == "" {
-				if why := parseCodexError(exec.Stdout); why != "" {
-					return &ExitError{Backend: backend, Reported: why}
+				failed, notice := codexMessages(exec.Stdout)
+				if failed != "" {
+					return &ExitError{Backend: backend, Reported: failed}
+				}
+				if notice != "" {
+					return &ExitError{Backend: backend, Reported: "codex gave no answer; its last notice was: " + notice}
 				}
 			}
 			if thread == "" && exec.StdoutCapped {

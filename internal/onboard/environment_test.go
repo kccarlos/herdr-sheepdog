@@ -473,6 +473,28 @@ func TestDoctorEnvironmentResults(t *testing.T) {
 	}
 }
 
+// TestSystemLingerTimesOut: a stuck loginctl (dbus not answering) must end at
+// the timeout with an error, not hang doctor.
+func TestSystemLingerTimesOut(t *testing.T) {
+	stuck := func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := systemLinger(context.Background(), 20*time.Millisecond, stuck)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("err = %v, want the deadline", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("systemLinger did not return after its timeout")
+	}
+}
+
 // TestDoctorWarnsWhenLingerIsOff: on Linux with the login service installed,
 // a user whose systemd lingering is off loses the daemon at logout. The
 // reader is injected, so no systemd is needed; macOS and a machine where
@@ -482,7 +504,7 @@ func TestDoctorWarnsWhenLingerIsOff(t *testing.T) {
 	cfg.Herdr = testHerdr()
 	cfg.Push.Mode = config.PushModeOff
 	cfg.Web.Port = -1
-	run := func(goos string, installed bool, linger func() (bool, string, error)) (Result, bool) {
+	run := func(goos string, installed bool, linger func(context.Context) (bool, string, error)) (Result, bool) {
 		env := Environment{OS: goos}
 		for _, r := range Doctor(context.Background(), cfg, DoctorOptions{
 			Environment: &env, Home: "/home/dev", ServiceInstalled: installed,
@@ -494,7 +516,7 @@ func TestDoctorWarnsWhenLingerIsOff(t *testing.T) {
 		}
 		return Result{}, false
 	}
-	off := func() (bool, string, error) { return false, "dev", nil }
+	off := func(context.Context) (bool, string, error) { return false, "dev", nil }
 
 	r, ok := run("linux", true, off)
 	if !ok || r.Status != Warn || r.Fix != "run: loginctl enable-linger dev" || !strings.Contains(r.Detail, "log out") {
@@ -504,10 +526,10 @@ func TestDoctorWarnsWhenLingerIsOff(t *testing.T) {
 		"macOS":              func() (Result, bool) { return run("darwin", true, off) },
 		"service not set up": func() (Result, bool) { return run("linux", false, off) },
 		"linger on": func() (Result, bool) {
-			return run("linux", true, func() (bool, string, error) { return true, "dev", nil })
+			return run("linux", true, func(context.Context) (bool, string, error) { return true, "dev", nil })
 		},
 		"unreadable": func() (Result, bool) {
-			return run("linux", true, func() (bool, string, error) { return false, "", errors.New("no loginctl") })
+			return run("linux", true, func(context.Context) (bool, string, error) { return false, "", errors.New("no loginctl") })
 		},
 		"no reader": func() (Result, bool) { return run("linux", true, nil) },
 	} {

@@ -1,5 +1,5 @@
 {"type":"thread.started","thread_id":"01a0c540-e202-74a3-9439-8ec094855a8a"}
 {"type":"turn.started"}
 {"type":"error","message":"Reconnecting... 1/5 (stream disconnected before completion)"}
-{"type":"error","message":"{\"type\":\"error\",\"status\":401,\"error\":{\"message\":\"Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again.\"}}"}
 {"type":"turn.failed","error":{"message":"{\"type\":\"error\",\"status\":401,\"error\":{\"message\":\"Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again.\"}}"}}
+{"type":"error","message":"codex exited after the failed turn"}

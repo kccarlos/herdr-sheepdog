@@ -156,8 +156,13 @@ func TestCodexFailureReportsTheRealError(t *testing.T) {
 		t.Fatal(err)
 	}
 	const want = "Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again. (HTTP 401)"
+	// The fixture ends with a later "error" event; the failed turn still wins.
 	if got := parseCodexError(string(stream)); got != want {
 		t.Errorf("parseCodexError = %q, want %q", got, want)
+	}
+	long := `{"type":"error","message":"line one\n\n  line two ` + strings.Repeat("x", 400) + `"}`
+	if got := parseCodexError(long); strings.ContainsAny(got, "\n") || len([]rune(got)) > 301 || !strings.HasSuffix(got, "…") || !strings.HasPrefix(got, "line one line two xx") {
+		t.Errorf("long message = %q", got)
 	}
 	if got := parseCodexError(`{"type":"error","message":"stream disconnected"}`); got != "stream disconnected" {
 		t.Errorf("an error event alone = %q", got)
@@ -183,5 +188,14 @@ func TestCodexFailureReportsTheRealError(t *testing.T) {
 	_, err = r.RunBackend(context.Background(), Codex, t.TempDir(), "why")
 	if err == nil || err.Error() != "cli: codex reported an error: "+want {
 		t.Errorf("exit 0: %v", err)
+	}
+
+	// Only a retry notice and no answer: say there was no answer; the
+	// notice is detail, not the reason.
+	t.Setenv("FAKE_STDOUT", `{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 2/5 (stream disconnected)"}`)
+	_, err = r.RunBackend(context.Background(), Codex, t.TempDir(), "why")
+	if err == nil || err.Error() != "cli: codex reported an error: codex gave no answer; its last notice was: Reconnecting... 2/5 (stream disconnected)" {
+		t.Errorf("notice only: %v", err)
 	}
 }
