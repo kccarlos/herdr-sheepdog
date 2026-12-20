@@ -551,8 +551,10 @@ func TestFactoryVoiceSingleToldAskGateAndOverride(t *testing.T) {
 		if slices.Contains(h.store.Snapshot().Session.FactoryAsks, cardID) {
 			t.Fatalf("VA7: %s still in Session.FactoryAsks immediately after voice answer", cardID)
 		}
-		// Give syncFactoryAsks a chance to process the ask_answer Change and verify no duplicate pending.confirmed.
-		time.Sleep(40 * time.Millisecond)
+		// Run the sync the ask_answer Change starts, here and now: it waits
+		// for one already running, and a duplicate pending.confirmed from it
+		// is in the log before the count is read.
+		h.sup.SyncFactoryAsksForTest()
 		confirmed := h.log.ofType("pending.confirmed")
 		if len(confirmed) != 1 {
 			t.Fatalf("VA7/VA8: pending.confirmed count = %d, want 1 (no duplicate from syncFactoryAsks): %+v", len(confirmed), confirmed)
