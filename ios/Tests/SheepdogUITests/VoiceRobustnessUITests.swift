@@ -10,33 +10,19 @@ import XCTest
 /// example when the daemon has no `/api/voice/providers` yet). Not in CI.
 final class VoiceRobustnessUITests: XCTestCase {
     private let daemon = "http://\(Fixture.host)"
-    /// Main-thread stalls of the app (MainThreadStallRecorder) and when this
-    /// test tapped, attached to the result: a missed tap on a CI runner then
-    /// shows whether the app was busy at that moment.
-    private let stallLog = NSTemporaryDirectory() + "voice-robustness-stalls.log"
-    private var taps: [String] = []
 
     override func setUpWithError() throws {
         continueAfterFailure = false
         guard reachable(daemon) else {
             throw XCTSkip("no sheepdog daemon on \(Fixture.host)")
         }
-        try? FileManager.default.removeItem(atPath: stallLog)
-    }
-
-    override func tearDownWithError() throws {
-        let stalls = (try? String(contentsOfFile: stallLog, encoding: .utf8)) ?? "(no stall log)\n"
-        let attachment = XCTAttachment(string: taps.joined(separator: "\n") + "\n" + stalls)
-        attachment.name = "main-thread stalls"
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 
     // slow: up to 118 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testVoiceRobustnessScreens() throws {
         executionTimeAllowance = 240
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host, "-sheepdogFakeVoice", "-sheepdogFakeProviders", "-sheepdogResetHints", "-sheepdogStallLog", stallLog]
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host, "-sheepdogFakeVoice", "-sheepdogFakeProviders", "-sheepdogResetHints"]
         app.launch()
 
         // Connect: the first time the voice listens, the coach mark.
@@ -111,18 +97,10 @@ final class VoiceRobustnessUITests: XCTestCase {
         let hold = app.switches["settings.holdToTalk"]
         XCTAssertTrue(hold.waitForExistence(timeout: 5))
         let holdSwitch = hold.switches.firstMatch
-        // Where the switch was just before and after the tap, so a missed tap
-        // shows whether it landed on a switch that moved or one that held still.
-        record(holdSwitch, "before")
-        taps.append("\(Self.stamp()) tap Hold to talk on")
         holdSwitch.tap()
-        taps.append("\(Self.stamp()) tapped")
-        record(holdSwitch, "after")
         // The switch first, then what the app made of it: a tap that never
         // landed fails here, a setting the app did not apply fails below.
-        let turnedOn = waitForValue(holdSwitch, "1")
-        if !turnedOn { attachTree(app, "hold-to-talk tap missed") }
-        XCTAssertTrue(turnedOn, "the Hold to talk switch turned on (value \(String(describing: holdSwitch.value)), frame \(holdSwitch.frame))")
+        XCTAssertTrue(waitForValue(holdSwitch, "1"), "the Hold to talk switch turned on (value \(String(describing: holdSwitch.value)), frame \(holdSwitch.frame))")
         tapWhenReady(app.navigationBars["Voice"].buttons.firstMatch, "Back to Settings")
         tapWhenReady(app.buttons["settings.done"], "Done")
         XCTAssertTrue(app.staticTexts["Hold the orb to talk"].waitForExistence(timeout: 5))
@@ -139,9 +117,7 @@ final class VoiceRobustnessUITests: XCTestCase {
         let hold2 = app.switches["settings.holdToTalk"]
         XCTAssertTrue(hold2.waitForExistence(timeout: 5))
         let holdSwitch2 = hold2.switches.firstMatch
-        taps.append("\(Self.stamp()) tap Hold to talk off")
         holdSwitch2.tap()
-        taps.append("\(Self.stamp()) tapped")
         XCTAssertTrue(waitForValue(holdSwitch2, "0"), "the Hold to talk switch turned off (value \(String(describing: holdSwitch2.value)))")
         tapWhenReady(app.navigationBars["Voice"].buttons.firstMatch, "Back to Settings")
         tapWhenReady(app.buttons["settings.done"], "Done")
@@ -155,30 +131,6 @@ final class VoiceRobustnessUITests: XCTestCase {
     }
 
     // MARK: - Helpers
-
-    private static func stamp() -> String {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm:ss.SSS"
-        return f.string(from: Date())
-    }
-
-    /// One snapshot of the switch (frame, value) and whether it can be hit,
-    /// stamped, into the "main-thread stalls" attachment.
-    private func record(_ element: XCUIElement, _ when: String) {
-        let snap = try? element.snapshot()
-        taps.append("\(Self.stamp()) \(when): frame \(snap.map { "\($0.frame)" } ?? "none") value \(String(describing: snap?.value)) hittable \(element.isHittable)")
-    }
-
-    private func attachTree(_ app: XCUIApplication, _ name: String) {
-        let tree = XCTAttachment(string: app.debugDescription)
-        tree.name = name + " (tree)"
-        tree.lifetime = .keepAlways
-        add(tree)
-        let screen = XCTAttachment(screenshot: app.screenshot())
-        screen.name = name
-        screen.lifetime = .keepAlways
-        add(screen)
-    }
 
     private func waitForValue(_ element: XCUIElement, _ value: String, timeout: TimeInterval = 5) -> Bool {
         let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
