@@ -6,18 +6,14 @@ by hand. Every commit of a release is listed in its
 [GitHub Release](https://github.com/kccarlos/herdr-sheepdog/releases), and the website
 shows the same list at https://kccarlos.github.io/herdr-sheepdog/changelog/.
 
-## Unreleased
-
-- **New: Pick the voice model in the app.** Settings ▸ Models ▸ Voice model lists the models your computer gets from Google or OpenAI, remembers a choice for each provider, and shows a plain reason when a model cannot run. [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/app-screens/)
-- **Fixed: The factory Settings page opens at once while a project is working.** It no longer waits for the factory's current pass to finish. [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/factory/)
-
 ## December 2026
 
-Sheepdog 0.1.33 to 0.1.39 · app 0.2.14 to 0.2.19
+Sheepdog 0.1.33 to 0.1.39 · app 0.2.14 to 0.2.22
 
 - **New: See and control your Mac from your iPhone or iPad.** Show screen opens your Mac's own Screen Sharing in high quality, with touch or trackpad control, the Mac's sound and copy and paste between the two; Fill screen came in app 0.2.20. *(app 0.2.16, 2026-12-14)* [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/show-screen/)
 - **New: Your coding agent can set Sheepdog up for you.** Paste one line into Claude Code, Codex or another agent: it installs Sheepdog, asks you a few questions and fixes what `sheepdog doctor` finds, while you type your API keys yourself. *(Sheepdog 0.1.36, 2026-12-13)* [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/agent-setup/)
 - **New: Run the factory from your Mac.** The Sheepdog panel in herdr-app shows factory projects, the board, the task graph and each task, and Sheepdog.app answers a factory question. Since 0.1.38 the board is also its own herdr.dev mod, in a tab as wide as the window. *(Sheepdog 0.1.34, 2026-12-12)* [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/mac/)
+- **New: Pick the voice model in the app.** Settings ▸ Models ▸ Voice model lists the models your computer gets from Google or OpenAI, remembers a choice for each provider, and shows a plain reason when a model cannot run. *(app 0.2.22, 2026-12-20)* [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/app-screens/)
 - **New: Pick the voice model in the Mac panel.** Settings lists the models of the voice provider in use, and a model that cannot run is refused with the reason. *(Sheepdog 0.1.39, 2026-12-19)* [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/mac/)
 - **New: You can now answer an omp (oh-my-pi) agent's question by voice or with a tap when it asks a single-choice question, including Yes or No.** Forms with several questions, checkboxes or a typed answer still wait for you in the terminal. *(Sheepdog 0.1.39, 2026-12-19)*
 - **New: A new website.** It has both ways to install, the launch film and the docs of each release. *(Sheepdog 0.1.37, 2026-12-13)*
@@ -31,6 +27,7 @@ Sheepdog 0.1.33 to 0.1.39 · app 0.2.14 to 0.2.19
 - **Better: Pick or create a folder when you start a space, agent or shell from the phone.** Browse your project folders, or make a new one, instead of typing a path. *(Sheepdog 0.1.38 + app 0.2.19, 2026-12-16)* [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/phone/)
 - **Better: The factory is easier to start and to read.** The coordinator greets you and waits for your start, you choose models at the first start, every setting is explained in plain words and the defaults are roomier. An idle worker now gets a nudge, and `sheepdog factory --skill` prints a skill for your own agent. *(Sheepdog 0.1.33, 2026-12-11)* [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/factory/)
 - **Better: A clearer factory on iPhone and iPad.** The task graph folds and opens full screen, a project opens on its coordinator's terminal, the iPad shows the terminal and the board side by side, and settings and the New project sheet are shorter. *(app 0.2.14, 2026-12-11)* [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/phone/)
+- **Fixed: The factory Settings page opens at once while a project is working.** It no longer waits for the factory's current pass to finish. *(Sheepdog 0.1.39 + app 0.2.22, 2026-12-20)* [Docs](https://kccarlos.github.io/herdr-sheepdog/docs/factory/)
 
 ## November 2026
 
