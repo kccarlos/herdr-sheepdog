@@ -70,6 +70,9 @@ jobs:
       - name: The plan script's tests
         run: bash ios/scripts/ci-plan_test.sh
 
+      - name: The test step script's tests
+        run: bash ios/scripts/ci-xctest_test.sh
+
       - name: The vendored-tests script's tests
         run: bash ios/scripts/test-vendored_test.sh
 
@@ -528,7 +531,9 @@ jobs:
           echo "fixture daemons up $(date +%s)" >> "$TIMINGS"
 
       # scripts/ci-xctest.sh: a test that fails is run once more and the job
-      # fails only if it fails twice. The tap-flow UI tests run without animations
+      # fails only if it fails twice; one or two that time out, with no other
+      # failure, are run once more too (a warning and the job summary show both
+      # tries). The tap-flow UI tests run without animations
       # (-sheepdogNoAnimations), so a tap no longer lands on a moving
       # sheet; a test that needed the second run is listed in the job
       # Test report below and as a warning (scripts/ci-test-summary.sh).
@@ -641,8 +646,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+      # Also from a green job when ci-xctest.sh ran a timed-out test once more:
+      # the first try's log and result bundle are the evidence to review later.
       - name: Upload the test results
-        if: failure()
+        if: failure() || env.TIMEOUT_RERUN == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: ios-test-results-${{ matrix.name }}
@@ -650,7 +657,7 @@ jobs:
             ${{ runner.temp }}/results
             ${{ runner.temp }}/fixture/**/*.log
             ${{ runner.temp }}/restarter.log
-          retention-days: 7
+          retention-days: ${{ env.TIMEOUT_RERUN == 'true' && 30 || 7 }}
 
   # SheepdogKit built for macOS (the Mac app's shared code,
   # dev/design/0012-desktop-client.md) and its platform-neutral unit tests,

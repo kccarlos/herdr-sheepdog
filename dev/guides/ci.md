@@ -114,8 +114,18 @@ PR it fails `ios-summary` ([test gates](#test-gates)).
 A test that hangs fails after 3 minutes (`-test-timeouts-enabled`;
 XCTest rounds to whole minutes) instead of running until the job's limit;
 a UI test that needs longer is marked `// slow: <reason>` and sets its own
-`executionTimeAllowance`, at most 10 minutes. A test stopped this way is not
-run again, so one hang fails the job. It is not always the test that hung: when
+`executionTimeAllowance`, at most 10 minutes. xcodebuild does not retry a test
+stopped this way, so `ci-xctest.sh` does: when one or two tests timed out and
+nothing else failed, it runs those once more, with no further retry, and the step
+passes only if they pass. Three or more point at a sick runner and stay red, as
+does a test that also failed by itself, and a timeout in a changed test's 4 more
+runs. Each case gets a "Timed-out test" warning and a section in the job
+summary (except in those 4 runs): the allowance, both tries, the last activity
+before the stop, and the files of the first try. The `ios-test-results-<job>`
+artifact has them (`<step>.log` and `.xcresult`, the second try's as
+`<step>.rerun`); after a rerun it is uploaded from a green job too and kept 30
+days instead of 7. In `ios-test-times` the test has both times and
+`"timed_out": true`. It is not always the test that hung: when
 the app's state takes more than 60 s to reach the test runner after a launch,
 XCTest gives up and takes a spindump, which took 110 s on a loaded runner, and
 the allowance ends before the launch failure is reported. The session log in the
@@ -208,10 +218,10 @@ another file counts as changed (a renamed file does not).
   its first run is over 1 s, so a slow test cannot reach the 15-minute
   timeout); one failure, or a median run over 1 s, fails it. A test that needs
   longer is marked `// slow: <reason>` above its func.
-- **An app test that passed only on a retry**, or that failed in one attempt
-  of the run and passed in a later one (a re-run), fails `ios-summary` when it
-  is one of the PR's changed tests; for any other test it is a warning in the
-  summary. `IOS_RETRY_GATE: all` in `ios.yml` fails every one; the default
+- **An app test that passed only on a retry** (a timed-out test's one more run
+  too), or that failed in one attempt of the run and passed in a later one (a
+  re-run), fails `ios-summary` when it is one of the PR's changed tests; for
+  any other test it is a warning in the summary. `IOS_RETRY_GATE: all` in `ios.yml` fails every one; the default
   `changed` is temporary until the known flaky tests are fixed. The failure
   names the test, its job and the attempt whose step log has both runs. No
   marker exempts it: fix the flake, in its own PR when it is not this PR's.
