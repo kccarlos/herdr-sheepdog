@@ -131,9 +131,6 @@ struct ShellWindowMenu: View, Equatable {
     }
 
     var body: some View {
-        #if DEBUG
-        let _ = RenderProbe.hit("menu.shell")
-        #endif
         Menu {
             Button { perform(.copy) } label: { Label("Copy screen", systemImage: "doc.on.doc") }
                 .accessibilityIdentifier("shell.menu.copy")
