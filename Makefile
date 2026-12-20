@@ -42,7 +42,7 @@ changelog:
 # internal/factory starts about 128,000 git processes; on a Mac that takes over
 # go test's default of 10 minutes (CI's Linux runner: about 4).
 test:
-	go test -race -timeout=20m ./...
+	go test -race -timeout=30m ./...
 
 # The herdr-app panel's tests (net/ and model/ of the mod; no herdr imports,
 # so plain node runs them).
