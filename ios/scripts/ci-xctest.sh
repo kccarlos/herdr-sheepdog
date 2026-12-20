@@ -9,9 +9,10 @@
 # A test that hangs fails after its execution time allowance: 3 minutes
 # (the unmarked UI tests passed in at most about 110 s on a slow runner), or
 # what a test marked "// slow:" sets for itself, at most 10. XCTest rounds an
-# allowance up to whole minutes. A timed-out test is run once more, like any
-# failure, so a hang costs two allowances. With REPEAT=<n> (the changed
-# tests) each test runs n times with no retry, stopping at its first failure.
+# allowance up to whole minutes. A timed-out test is not run again: xcodebuild
+# restarts the test runner and goes on with the next test, and the job fails.
+# With REPEAT=<n> (the changed tests) each test runs n times with no retry,
+# stopping at its first failure.
 name=$1
 udid=$2
 shift 2
