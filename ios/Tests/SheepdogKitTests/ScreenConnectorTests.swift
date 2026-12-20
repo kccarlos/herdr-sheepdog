@@ -49,10 +49,16 @@ final class ScreenConnectorTests: XCTestCase {
         }
     }
 
-    func testTheSessionIsHighPerformanceOnlyAndNamedSheepdog() {
+    /// High Performance where it works (`.automatic`, sized for the pane),
+    /// else Standard on the Mac's own displays; SRP and encryption both times.
+    func testHighPerformanceFirstThenStandardNamedSheepdog() {
         let display = VirtualDisplayRequest(pointSize: PixelSize(width: 780, height: 1526), scale: 1)
-        let options = ScreenConnector.options(displays: [display])
-        XCTAssertEqual(options.mode, .require(.highPerformance))
+        let standard = ScreenConnector.options(start: .standard, displays: [display])
+        XCTAssertEqual(standard.mode, .require(.standard))
+        XCTAssertEqual(standard.displays, .physical(.all))
+        XCTAssertTrue(standard.requiresServerAuthentication && standard.requiresEncryption)
+        let options = ScreenConnector.options(start: .highPerformanceFirst, displays: [display])
+        XCTAssertEqual(options.mode, .automatic)
         XCTAssertEqual(options.displays, .virtual([display]))
         XCTAssertEqual(options.clientName, "Sheepdog")
         XCTAssertFalse(options.wantsAudio)

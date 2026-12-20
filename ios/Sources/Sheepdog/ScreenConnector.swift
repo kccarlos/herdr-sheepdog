@@ -24,12 +24,21 @@ struct ScreenConnector: Sendable {
 
     var backend: any RemoteDesktopBackend = ScreenConnector.appleBackend
     var transport: @Sendable (String) -> any TransportProvider = { host in
-        DirectTransportProvider(peer: Endpoint(host: host, port: AppleScreenSharingBackend().descriptor.defaultPort))
+        direct(host, port: AppleScreenSharingBackend().descriptor.defaultPort)
     }
 
     /// Screen Sharing on another port: the closed-port UI test.
     static func port(_ port: UInt16) -> ScreenConnector {
-        ScreenConnector(transport: { DirectTransportProvider(peer: Endpoint(host: $0, port: port)) })
+        ScreenConnector(transport: { direct($0, port: port) })
+    }
+
+    /// Straight to the Mac, with the device runs' test switches in debug builds.
+    static func direct(_ host: String, port: UInt16) -> any TransportProvider {
+        let base = DirectTransportProvider(peer: Endpoint(host: host, port: port))
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["SHEEPDOG_SCREEN_TEST_NO_UDP"] == "1" { return NoDatagrams(base: base) }
+        #endif
+        return base
     }
 
     static var appleBackend: AppleScreenSharingBackend {
@@ -41,9 +50,13 @@ struct ScreenConnector: Sendable {
     /// Requires Apple's SRP login and encryption on every connection (Q6);
     /// the Mac says when its clipboard changes, and content moves only on a tap
     /// (ScreenClipboard). AppleScreenSharing ignores wantsAudio; sound is ScreenSound's choice.
-    static func options(displays: [VirtualDisplayRequest]) -> SessionOptions {
-        SessionOptions(
-            mode: .require(.highPerformance), displays: displays.isEmpty ? .physical(.all) : .virtual(displays),
+    /// `.automatic` gives High Performance unless the Mac or the path can't,
+    /// then Standard on the same signed-in connection; Standard shows the
+    /// Mac's own displays.
+    static func options(start: ScreenModeStart = .highPerformanceFirst, displays: [VirtualDisplayRequest]) -> SessionOptions {
+        let standard = start == .standard
+        return SessionOptions(
+            mode: standard ? .require(.standard) : .automatic, displays: standard || displays.isEmpty ? .physical(.all) : .virtual(displays),
             wantsAudio: false, wantsClipboard: true, clientName: name,
             requiresServerAuthentication: true, requiresEncryption: true)
     }
@@ -183,6 +196,18 @@ extension ScreenFailurePage {
 }
 
 #if DEBUG
+/// SHEEPDOG_SCREEN_TEST_NO_UDP=1: the direct path, except that it says
+/// datagrams can't follow, so `.automatic` picks Standard on the first
+/// connection. Not tunnelled, so encryption is still required.
+private struct NoDatagrams: TransportProvider {
+    let base: DirectTransportProvider
+    var peer: Endpoint { base.peer }
+    var isTunnelled: Bool { false }
+    var supportsDatagrams: Bool { false }
+    func openStream(port: UInt16) async throws -> any ByteStream { try await base.openStream(port: port) }
+    func openDatagramChannel(_ options: DatagramOptions) async throws -> any DatagramChannel { try await base.openDatagramChannel(options) }
+}
+
 /// The screen log lines so far, for the opt-in real-Mac UI test to read.
 @MainActor @Observable
 final class ScreenLogTail {
