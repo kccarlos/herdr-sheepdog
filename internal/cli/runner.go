@@ -290,6 +290,12 @@ func (r *Runner) finish(result *Result, exec execResult, backend Backend, timeou
 	}
 	if exec.Exit != 0 {
 		xe := &ExitError{Backend: backend, Code: exec.Exit, Stderr: strings.TrimSpace(exec.Stderr)}
+		if backend == Codex {
+			// codex says why in its JSON events; its stderr is often only
+			// the stdin notice.
+			xe.Reported = parseCodexError(exec.Stdout)
+			xe.Stderr = stripCodexNotice(xe.Stderr)
+		}
 		if backend == Claude {
 			if parsed, ok := parseClaudeResult(exec.Stdout); ok {
 				xe.Subtype, xe.Reported = parsed.Subtype, parsed.reported()
@@ -321,6 +327,11 @@ func (r *Runner) finish(result *Result, exec execResult, backend Backend, timeou
 	default:
 		if answer, thread, ok := parseCodexJSONL(exec.Stdout); ok {
 			result.Raw = answer
+			if answer == "" {
+				if why := parseCodexError(exec.Stdout); why != "" {
+					return &ExitError{Backend: backend, Reported: why}
+				}
+			}
 			if thread == "" && exec.StdoutCapped {
 				// A talkative run (codex streams every command's output)
 				// pushed thread.started out of the tail; it is on the
