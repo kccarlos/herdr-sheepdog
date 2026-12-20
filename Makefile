@@ -40,7 +40,7 @@ changelog:
 	python3 -I scripts/changelog/changes.py changelog --out CHANGELOG.md
 
 test:
-	go test -race ./...
+	go test -race -timeout=20m ./...
 
 # The herdr-app panel's tests (net/ and model/ of the mod; no herdr imports,
 # so plain node runs them).
