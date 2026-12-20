@@ -81,13 +81,22 @@ func BenchmarkPersistFullFsync(b *testing.B) {
 // durable fsync pass, not one per call, and that the on-disk table is
 // complete (matches the final Apply) once that pass has run.
 func TestFullFsyncCoalescesBurst(t *testing.T) {
-	// Widen the debounce window well past what a 10-call burst could
-	// plausibly take even under -race/-count=2 load, so this stays
-	// deterministic instead of occasionally splitting into more than one
-	// fullSync pass on a slow/contended machine.
-	origDebounce := fsyncDebounce
-	fsyncDebounce = 500 * time.Millisecond
-	t.Cleanup(func() { fsyncDebounce = origDebounce })
+	// The test holds the debounce timers and fires them itself, so the
+	// result does not depend on how long the burst takes.
+	var timers []func()
+	origAfter := afterFunc
+	afterFunc = func(_ time.Duration, f func()) *time.Timer {
+		timers = append(timers, f)
+		return time.NewTimer(time.Hour) // stopped by Close; never fires
+	}
+	t.Cleanup(func() { afterFunc = origAfter })
+	fireAll := func() {
+		for len(timers) > 0 {
+			f := timers[0]
+			timers = timers[1:]
+			f()
+		}
+	}
 
 	path := filepath.Join(t.TempDir(), "state.json")
 	s, err := Open(path, Options{FullFsync: true})
@@ -106,19 +115,30 @@ func TestFullFsyncCoalescesBurst(t *testing.T) {
 		}
 	}
 	// The write+rename is never debounced, so the file already has every
-	// row right away, well before the durable-fsync debounce fires.
+	// row right away, before the durable-fsync debounce fires.
 	if len(s.List()) != n {
 		t.Fatalf("in-memory table has %d rows, want %d", len(s.List()), n)
 	}
 	assertFileHasRows(t, path, n)
+	if got := atomic.LoadInt32(&count); got != 0 {
+		t.Fatalf("fullSync ran %d times before the debounce window ended, want 0", got)
+	}
 
-	waitForCount(t, &count, 1, 5*time.Second)
-	// Give a moment for any extra (wrongly-uncoalesced) fires to show up.
-	time.Sleep(2 * fsyncDebounce)
+	// The window ends: every timer the burst started fires.
+	fireAll()
 	if got := atomic.LoadInt32(&count); got != 1 {
 		t.Errorf("fullSync ran %d times for a %d-call burst, want exactly 1", got, n)
 	}
 	assertFileHasRows(t, path, n)
+
+	// A change after the pass opens a new window with a pass of its own.
+	if _, _, err := s.Apply(tr("w99:p1", "", herdr.StateIdle, t0)); err != nil {
+		t.Fatal(err)
+	}
+	fireAll()
+	if got := atomic.LoadInt32(&count); got != 2 {
+		t.Errorf("fullSync ran %d times after one more call, want 2", got)
+	}
 }
 
 // TestCloseFlushesPendingFullSync proves Close performs the debounced
@@ -183,16 +203,4 @@ func assertFileHasRows(t *testing.T, path string, want int) {
 	if got := len(tbl.Agents); got != want {
 		t.Fatalf("on-disk table has %d rows, want %d (data=%s)", got, want, data)
 	}
-}
-
-func waitForCount(t *testing.T, count *int32, want int32, timeout time.Duration) {
-	t.Helper()
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		if atomic.LoadInt32(count) >= want {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatalf("fullSync count never reached %d (stuck at %d)", want, atomic.LoadInt32(count))
 }
