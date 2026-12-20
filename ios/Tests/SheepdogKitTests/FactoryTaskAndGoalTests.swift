@@ -286,8 +286,9 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         func bar(_ controller: UIViewController) -> UINavigationController? {
             controller as? UINavigationController ?? controller.children.lazy.compactMap(bar).first
         }
-        let shown = await waitBriefly(timeout: 10) { bar(host)?.topViewController?.navigationItem.title == "T1" }
-        XCTAssertTrue(shown, "the task page shows its task, not an empty page: \(bar(host)?.topViewController?.navigationItem.title ?? "nil")")
+        await pump("the task page shows its task, not an empty page: \(bar(host)?.topViewController?.navigationItem.title ?? "nil")", timeout: 10) {
+            bar(host)?.topViewController?.navigationItem.title == "T1"
+        }
     }
 
     /// The computer's list can drop a project before any request about it is refused.
@@ -302,16 +303,14 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         session.navigation.path.append(FactoryProjectRoute(head: head, computerID: "work-mac"))
         _ = try show(session)
         defer { close(session, workMac) }
-        let loaded = await waitBriefly(timeout: 10) { PR10FixStub.graphRequests >= 1 }
-        XCTAssertTrue(loaded)
+        await pump("the project graph's first request", timeout: 10) { PR10FixStub.graphRequests >= 1 }
 
         let gone = #"""
         {"agents":[],"questions":[],"factory":[],
          "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}
         """#
         workMac.accept(try DaemonClient.decoder.decode(DaemonState.self, from: Data(gone.utf8)))
-        let closed = await waitBriefly(timeout: 10) { session.navigation.path.isEmpty }
-        XCTAssertTrue(closed)
+        await pump("the project page closes", timeout: 10) { session.navigation.path.isEmpty }
         XCTAssertEqual(session.notices.banner?.message, "This project is gone.")
     }
 
@@ -370,8 +369,7 @@ final class FactoryPR10ViewFixTests: XCTestCase {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
 
-        let initialLoaded = await waitBriefly { PR10FixStub.graphRequests >= 1 }
-        XCTAssertTrue(initialLoaded)
+        await pump("the project graph's first request") { PR10FixStub.graphRequests >= 1 }
         XCTAssertEqual(PR10FixStub.graphRequests, 1)
 
         // Simulate `await computer.refresh()` after submitting New goal on an already-running
@@ -381,8 +379,9 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         host.view.setNeedsLayout()
         host.view.layoutIfNeeded()
 
-        let reloaded = await waitBriefly { PR10FixStub.graphRequests >= 2 }
-        XCTAssertTrue(reloaded, "changing head.goal on an already-running project must reload factoryGraph even without a factory.changed SSE event")
+        await pump("changing head.goal on an already-running project must reload factoryGraph even without a factory.changed SSE event") {
+            PR10FixStub.graphRequests >= 2
+        }
     }
 
     func testGoalSheetButtonsScrollInsideScrollViewAtAccessibilityDynamicType() throws {
@@ -424,16 +423,6 @@ final class FactoryPR10ViewFixTests: XCTestCase {
             if let found = findSubview(ofType: type, in: subview) { return found }
         }
         return nil
-    }
-
-    private func waitBriefly(timeout: TimeInterval = 0.8, _ condition: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() {
-            if Date() > deadline { return false }
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-        return true
     }
 }
 

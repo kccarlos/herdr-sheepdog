@@ -374,10 +374,10 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
 
-        try await pumpUntil { (try? transports.last?.messages().contains { $0.type == .hello }) == true }
+        await pump("the coordinator terminal's hello") { (try? transports.last?.messages().contains { $0.type == .hello }) == true }
         let transport = try XCTUnwrap(transports.last)
         transport.text(#"{"type":"term-ready","protocol":1,"limits":{"channels":4},"shell":false}"#)
-        try await pumpUntil { (try? transport.messages().contains { $0.type == .open }) == true }
+        await pump("the coordinator terminal's open") { (try? transport.messages().contains { $0.type == .open }) == true }
 
         let openMsg = try XCTUnwrap(try transport.messages().first { $0.type == .open })
         let ch = try XCTUnwrap(openMsg.ch)
@@ -390,7 +390,7 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
         if drawFrameFirst {
             transport.text(#"{"type":"term-opened","ch":\#(ch),"pane_id":"coord-notes-1","mode":"control","cols":\#(cols),"rows":\#(rows),"kind":"agent"}"#)
             transport.binary(TermFrame(ch: ch, seq: 1, cols: cols, rows: rows, full: true, bytes: Array("● coordinator ready\r\n".utf8)).encode())
-            try await pumpUntil {
+            await pump("the coordinator's first frame on screen") {
                 (self.findView(accessibilityID: "agentScreen.terminal", in: host.view)?.accessibilityValue ?? "").contains("coordinator ready")
             }
         }
@@ -398,16 +398,15 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
         // `/term` closes before any `/events` push or poll refreshes `/api/state`.
         transport.text(#"{"type":"term-closed","ch":\#(ch),"reason":"\#(closeReason)"}"#)
 
-        let requestedRefresh = await waitBriefly { CoordinatorRefreshStub.stateRequests >= 1 }
-        XCTAssertTrue(
-            requestedRefresh,
-            "closing the coordinator /term channel (\(closeReason)) must immediately request a /api/state refresh on the originating computer"
-        )
+        await pump("closing the coordinator /term channel (\(closeReason)) must immediately request a /api/state refresh on the originating computer") {
+            CoordinatorRefreshStub.stateRequests >= 1
+        }
 
         // Complete the triggered `/api/state` refresh (still without any `/events` push).
         CoordinatorRefreshStub.releaseState()
-        let movedToOff = await waitBriefly { workMac.factoryHeads.first?.coordinatorPane == nil }
-        XCTAssertTrue(movedToOff, "refresh triggered by /term close (\(closeReason)) must update the project head on the originating computer")
+        await pump("refresh triggered by /term close (\(closeReason)) must update the project head on the originating computer") {
+            workMac.factoryHeads.first?.coordinatorPane == nil
+        }
 
         host.view.setNeedsLayout()
         host.view.layoutIfNeeded()
@@ -425,25 +424,6 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
             if let found = findView(accessibilityID: accessibilityID, in: subview) { return found }
         }
         return nil
-    }
-
-    private func pumpUntil(timeout: TimeInterval = 2.0, _ condition: () -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() {
-            if Date() > deadline { throw URLError(.timedOut) }
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-    }
-
-    private func waitBriefly(timeout: TimeInterval = 0.8, _ condition: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() {
-            if Date() > deadline { return false }
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-        return true
     }
 }
 
