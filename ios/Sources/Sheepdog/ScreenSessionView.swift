@@ -81,6 +81,10 @@ struct ScreenSessionView: View {
             model.start()
             chrome.voiceOverRunning = voiceOver
             chrome.showDetails()
+            if let standard = model.standardAnnouncement(mac: macName) {
+                AccessibilityNotification.Announcement(standard).post()
+                ScreenSessionLog.write("screen announce standard")
+            }
         }
         .onChange(of: voiceOver) { chrome.voiceOverRunning = voiceOver }
         .onChange(of: model.clipboard?.notice) { model.clipboard?.notice.map { AccessibilityNotification.Announcement($0.rawValue).post() } }
@@ -165,7 +169,7 @@ struct ScreenSessionView: View {
             .onDisappear { chrome.touched() }
         } label: {
             Label {
-                HStack(spacing: 4) { Text(Self.name(model.inputMode)); Image(systemName: "chevron.down").font(.caption.weight(.semibold)) }
+                HStack(spacing: 4) { Text(model.badgeText); Image(systemName: "chevron.down").font(.caption.weight(.semibold)) }
             } icon: { Circle().fill(.green).frame(width: 8, height: 8) }
         }
         .accessibilityLabel("Input: \(Self.name(model.inputMode))").accessibilityValue(model.badgeAccessibilityLabel)
@@ -218,7 +222,7 @@ struct ScreenSessionView: View {
                        isOn: Binding(get: { model.soundOn && !model.voiceHeld }, set: { model.setSound($0) }))
                     .disabled(model.voiceHeld).accessibilityIdentifier("screen.sound")
             } else {
-                Button("Mac sound needs High Performance", systemImage: "speaker.slash") {}.disabled(true)   // the tunnel
+                Button("Mac sound needs High Performance", systemImage: "speaker.slash") {}.disabled(true)   // Standard
             }
             Button("Clipboard, keys and shortcuts", systemImage: "command") { showMoreKeys = true }
             Button("Disconnect", systemImage: "xmark", role: .destructive, action: done)
@@ -243,6 +247,7 @@ struct ScreenSessionView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.details).fontWeight(.semibold)
                 Text(model.security).foregroundStyle(.secondary)
+                if let note = model.standardNote { Text(note) }
                 if let notice { Text(notice) }
             }
         } icon: { Image(systemName: "info.circle") }

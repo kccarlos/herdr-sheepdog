@@ -48,6 +48,9 @@ final class ScreenConnectModelTests: XCTestCase {
         var daemonReachable = true
         var passwords: [String] = []
         var displays: [VirtualDisplayRequest?] = []
+        /// The mode each attempt started with; the next attempts that fall back to Standard.
+        var starts: [ScreenModeStart] = []
+        var fallBack = 0
         var kept: [ScreenSignInAnswer] = []
         var keepResult = ScreenCredentialSave.saved
         /// The steps each attempt reports before its result, and the log lines written.
@@ -63,9 +66,11 @@ final class ScreenConnectModelTests: XCTestCase {
 
     private func model(_ script: Script, password: String = "first", remember: Bool? = nil, display: VirtualDisplayRequest? = nil) -> ScreenConnectModel {
         let connection = ScreenConnection(
-            open: { display, prompts, progress in
+            open: { display, start, prompts, progress, onFallback in
                 script.opens += 1
                 script.displays.append(display)
+                script.starts.append(start)
+                if script.fallBack > 0 { script.fallBack -= 1; onFallback() }
                 script.phases.forEach(progress)
                 script.passwords.append(prompts.password)
                 await script.during?(prompts)
@@ -180,6 +185,54 @@ final class ScreenConnectModelTests: XCTestCase {
         XCTAssertNil(model.session, "the page replaces the picture")
         await until("ended") { script.sessions[1].disconnected == 1 }
         XCTAssertEqual(script.opens, 2, "only one reconnect per session")
+    }
+
+    /// C1: a picture too lossy for High Performance reconnects in Standard,
+    /// and the visit stays there, Try again included; a silent stall tries
+    /// High Performance again; a connect that fell back keeps Standard. The
+    /// connecting page says Standard is being tried. Catches: the ladder not
+    /// reaching the connector, Try again losing the visit's mode.
+    func testALossyStallReconnectsInStandardAndTheVisitStaysThere() async {
+        let script = Script()
+        script.results = [.success(FakeSession()), .success(FakeSession())]
+        script.saved = true
+        script.unlock = .found(ScreenCredential(account: "studio", password: "first"))
+        let model = model(script)
+        await until("connected") { model.state == .connected(screenLocked: false) }
+        model.dropped(.mediaStalled(.lossy))
+        await until("connected again") { script.opens == 2 && model.state == .connected(screenLocked: false) }
+        model.dropped(.mediaStalled(.silent))
+        await until("the page") { model.state == .failed(ScreenFailurePage(.pictureBlocked)) }
+        script.results = [.failure(refused)]
+        model.press(.tryAgain)
+        await until("tried again") { script.opens == 3 && model.state == .failed(ScreenFailurePage(.screenSharingOff)) }
+        XCTAssertEqual(script.starts, [.highPerformanceFirst, .standard, .standard])
+        XCTAssertEqual(script.passwords, ["first", "first", "first"])
+
+        let silent = Script()
+        silent.results = [.success(FakeSession()), .success(FakeSession())]
+        let other = self.model(silent)
+        await until("connected") { other.state == .connected(screenLocked: false) }
+        other.dropped(.mediaStalled(.silent))
+        await until("connected again") { silent.opens == 2 && other.state == .connected(screenLocked: false) }
+        XCTAssertEqual(silent.starts, [.highPerformanceFirst, .highPerformanceFirst])
+
+        let fell = Script()
+        fell.results = [.success(FakeSession()), .success(FakeSession())]
+        fell.fallBack = 1
+        fell.phases = [.authenticating]
+        var shown: ScreenSessionMachine.State?
+        let third = self.model(fell)
+        fell.during = { _ in
+            await self.until("the Standard step") { third.state == .connecting(.standard) }
+            shown = third.state
+        }
+        await until("connected") { third.state == .connected(screenLocked: false) }
+        XCTAssertEqual(shown, .connecting(.standard))
+        fell.during = nil
+        third.dropped(.connectionLost(detail: "x"))
+        await until("connected again") { fell.opens == 2 && third.state == .connected(screenLocked: false) }
+        XCTAssertEqual(fell.starts, [.highPerformanceFirst, .standard])
     }
 
     /// The iPhone turns only with the picture on screen: the sign-in page a

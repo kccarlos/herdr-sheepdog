@@ -7,8 +7,10 @@ import SheepdogKit
 /// How a screen session reaches the Mac and the saved password: the real
 /// connector and Keychain in the app, a script in the tests.
 struct ScreenConnection {
-    /// Connects asking for this display (nil: the Mac's own).
-    var open: @MainActor (VirtualDisplayRequest?, ScreenPrompts, @escaping @Sendable (ConnectionPhase) -> Void) async throws -> any RemoteSession
+    /// Connects asking for this display (nil: the Mac's own), starting in
+    /// this mode; the last closure runs if it falls back to Standard.
+    var open: @MainActor (VirtualDisplayRequest?, ScreenModeStart, ScreenPrompts, @escaping @Sendable (ConnectionPhase) -> Void,
+                          @escaping @Sendable () -> Void) async throws -> any RemoteSession
     var unlock: @MainActor () async -> ScreenCredentialRead
     var passwordSaved: @MainActor () -> Bool
     /// Saves or forgets the typed password, once the Mac has taken it.
@@ -45,6 +47,8 @@ final class ScreenConnectModel {
     @ObservationIgnored private var display: VirtualDisplayRequest?
     /// Back after the window while a reconnect still ran: the rule waits for it.
     @ObservationIgnored private var lateReturn: TimeInterval?
+    /// The mode this visit's next attempt starts with: once in Standard, it stays (ScreenModeRule).
+    @ObservationIgnored private(set) var start = ScreenModeStart.highPerformanceFirst
 
     var state: ScreenSessionMachine.State { machine.state }
     /// The account the sign-in page starts with after a rejection (7 a).
@@ -89,6 +93,7 @@ final class ScreenConnectModel {
     /// The session ended by itself; nil page when the person ended it.
     func dropped(_ reason: DisconnectReason) {
         guard let page = ScreenFailurePage(reason) else { return }
+        start = ScreenModeRule.next(after: reason, current: start)
         send(.dropped(page, recoverable: reason.isRecoverable))
     }
 
@@ -164,11 +169,15 @@ final class ScreenConnectModel {
         }
         let started = ContinuousClock.now
         let steps = OSAllocatedUnfairLock(initialState: [(ConnectionPhase, Duration)]())
+        let fellBack = OSAllocatedUnfairLock(initialState: false)
+        defer { if fellBack.withLock({ $0 }) { start = .standard } }
         do {
-            let opened = try await connection.open(display, prompts) { phase in
+            let opened = try await connection.open(display, start, prompts, { phase in
                 steps.withLock { $0.append((phase, ContinuousClock.now - started)) }
-                Task { @MainActor [weak self] in self?.send(.step(ScreenStep(phase))) }
-            }
+                // After a fallback the page says Standard is being tried; waiting for the Mac stays as it is.
+                let step = fellBack.withLock { $0 } && phase != .waitingForRemoteUser ? ScreenStep.standard : ScreenStep(phase)
+                Task { @MainActor [weak self] in self?.send(.step(step)) }
+            }, { fellBack.withLock { $0 = true } })
             guard await ScreenConnectView.keep(opened) else { return }
             if let typed {
                 let kept = connection.keep(typed)

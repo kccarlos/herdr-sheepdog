@@ -1783,8 +1783,7 @@ voice speaks; questions get answers.
 ## Remote screen
 
 "Show screen" on a computer's page shows a Mac's screen through the Mac's
-Screen Sharing. It is **High Performance only**: no Standard mode and no
-fallback, so every way it cannot start is an error page. It uses the vendored
+Screen Sharing: High Performance where it works, else Standard. It uses the vendored
 Marionette packages in `ios/Vendor/Marionette` (Apache 2.0; read their README
 and NOTICE, and change a vendored file only with a "Modified for Sheepdog" line,
 which the licence test in `internal/docscheck` and the vendored README track).
@@ -1814,8 +1813,18 @@ There is no daemon change: the app finds a Mac itself.
   demo uses an in-memory store and never touches the Keychain.
 - **Session.** `ScreenSessionMachine` (SheepdogKit) is a pure reducer of the
   states and events; `ScreenSessionModel` runs the effects. `ScreenConnector`
-  asks for `.require(.highPerformance)`, requires Apple's SRP login and
-  encryption, and names itself "Sheepdog". `ScreenFailurePage` maps every
+  asks for `.automatic` (Standard on the same signed-in connection when the
+  Mac or the path can't do High Performance), requires Apple's SRP login and
+  encryption, and names itself "Sheepdog". When a High Performance attempt
+  fails where `ScreenModeRule.fallsBack` says so (the vendored
+  `recoveryActions` offer Standard, except after `.notPermitted`), it logs
+  `screen fallback standard after=<case>` and tries `.require(.standard)` once
+  on the same address, answering the sign-in from memory (`ScreenPrompts` keeps
+  a retyped password for it). `ScreenConnectModel` keeps the visit's
+  `ScreenModeStart`: after a fallback or a `mediaStalled(.lossy)` it stays
+  Standard until the person leaves (`ScreenModeRule.next`). Debug builds read
+  `SHEEPDOG_SCREEN_TEST_NO_UDP=1` and `SHEEPDOG_SCREEN_TEST_UDP_LOSS` (with
+  `_UDP_AFTER` seconds) in `ScreenConnector.direct` for device runs. `ScreenFailurePage` maps every
   `ConnectionFailure` and `DisconnectReason` to a page and its buttons; a
   refusal is told from a timeout by the transport's errno text, which a test
   pins. One reconnect per session, without a second Face ID; after 60 s in the

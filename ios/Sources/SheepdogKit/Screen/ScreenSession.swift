@@ -4,6 +4,8 @@ import Foundation
 /// (design board 3 a). The app maps the vendored `ConnectionPhase` to it.
 public enum ScreenStep: Equatable, Sendable {
     case reaching, signingIn, waitingForMac, preparing, starting
+    /// High Performance couldn't be used: Standard is being tried.
+    case standard
 }
 
 /// What a Face ID read of the saved Mac password gave. The app maps the
@@ -22,12 +24,13 @@ public enum ScreenUnlock: Equatable, Sendable {
 }
 
 /// A page shown when the screen does not connect or the session ends, with
-/// its buttons (design "Failure table", boards 7, 8, 13). High Performance
-/// only: no page offers Standard. Its title and fix text come with the pages
-/// themselves (PR 10).
+/// its buttons (design "Failure table", boards 7, 8, 13). A High Performance
+/// failure falls back to Standard before any page (ScreenModeRule), so no
+/// page is about High Performance not starting. Its title and fix text come
+/// with the pages themselves (PR 10).
 public struct ScreenFailurePage: Equatable, Sendable {
     public enum Kind: String, CaseIterable, Sendable {
-        case wrongPassword, screenSharingOff, cantReach, asleep, highPerformanceOff, pictureBlocked, busy, notAMac
+        case wrongPassword, screenSharingOff, cantReach, asleep, pictureBlocked, notAMac
         case turnedAway, noSafeSignIn, notProven, localNetworkOff, stoppedHalfway, endedOnMac
     }
 
@@ -50,8 +53,8 @@ public struct ScreenFailurePage: Equatable, Sendable {
         switch kind {
         case .wrongPassword, .cantReach, .asleep: [.tryAgain]
         case .screenSharingOff, .turnedAway: [.tryAgain, .showMeHow(.screenSharing)]
-        case .highPerformanceOff, .pictureBlocked: [.tryAgain, .showMeHow(.highPerformance)]
-        case .busy, .stoppedHalfway: [.tryAgain, .done]
+        case .pictureBlocked: [.tryAgain, .showMeHow(.highPerformance)]
+        case .stoppedHalfway: [.tryAgain, .done]
         case .notAMac, .noSafeSignIn, .notProven: [.done]
         case .localNetworkOff: [.openSettings]
         case .endedOnMac: [.connectAgain, .done]
@@ -89,7 +92,7 @@ public struct ScreenSessionMachine: Equatable, Sendable {
 
     public enum Effect: Equatable, Sendable {
         /// unlock: read the saved password behind Face ID; connect: with the
-        /// password in memory, High Performance only; disconnect: cancel the
+        /// password in memory, High Performance first; disconnect: cancel the
         /// attempt or end the session; forgetPassword: drop it from memory;
         /// answer: give the new password to the attempt's pending prompt.
         case unlock, connect, answer, suspend, resume, disconnect, forgetPassword

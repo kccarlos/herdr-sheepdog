@@ -239,7 +239,10 @@ and only text: Paste to Mac puts it on the Mac's clipboard, and the text then
 stays on the Mac's clipboard as any copy made on the Mac would. Copy from Mac
 keeps the Mac's text on this device, not on your other devices. It plays the Mac's sound only when you turn it on
 in the session, straight from the Mac and encrypted, never while the voice is on
-and never in the background. When you leave the app, it covers
+and never in the background. When High Performance can't be used, the app shows
+the screen in Standard mode: the Mac's own display, which
+people at the Mac can see, with no sound; still straight between your device
+and your Mac and encrypted, also through a system proxy. When you leave the app, it covers
 the screen first, so the app switcher's picture never shows your Mac. Keys you
 type to the Mac go through your keyboard app. When the app can tell the Mac is
 locked it asks iOS for secure entry, which allows only Apple's own keyboard; in

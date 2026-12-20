@@ -219,8 +219,9 @@ final class ScreenSessionViewTests: XCTestCase {
         var eventsAsked = 0
         var eventsEnded = 0
         private var continuations: [AsyncStream<RemoteDesktopCore.SessionEvent>.Continuation] = []
+        var mode = SessionMode.highPerformance
         var info: RemoteDesktopCore.SessionInfo {
-            RemoteDesktopCore.SessionInfo(backendID: "fake", mode: .highPerformance, remoteName: "Mac", securityDescription: "SRP, AES-128",
+            RemoteDesktopCore.SessionInfo(backendID: "fake", mode: mode, remoteName: "Mac", securityDescription: "SRP, AES-128",
                         isTunnelled: false, isEncrypted: true, isServerAuthenticated: true)
         }
         var state: RemoteDesktopCore.SessionState { .connected }
@@ -639,6 +640,29 @@ final class ScreenSessionViewTests: XCTestCase {
         for _ in 0..<300 where model.screenLocked { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(model.screenLocked)
         await model.stop()
+    }
+
+    /// A session that fell back says so after the card fades: the badge, what
+    /// VoiceOver reads and announces, and the card's note; no Mac sound.
+    /// High Performance shows none of it.
+    func testStandardIsNamedOnTheBadgeAndExplained() throws {
+        let recorder = Recorder()
+        let (session, request) = try connect(recorder)
+        session.mode = .standard
+        let standard = model(session, request, recorder)
+        XCTAssertEqual(standard.badgeText, ScreenSessionView.name(standard.inputMode) + " · Standard")
+        XCTAssertTrue(standard.badgeAccessibilityLabel.hasPrefix("Standard"), standard.badgeAccessibilityLabel)
+        let note = try XCTUnwrap(standard.standardNote)
+        for fact in ["people at the Mac can see", "no Mac sound", "show the screen again"] { XCTAssertTrue(note.contains(fact), fact) }
+        XCTAssertEqual(standard.standardAnnouncement(mac: "Studio Mac"),
+                       "Studio Mac in Standard: people at the Mac can see the screen, and there is no Mac sound.")
+        XCTAssertFalse(standard.soundAvailable)
+
+        let (fast, _) = try connect(recorder)
+        let highPerformance = model(fast, request, recorder)
+        XCTAssertEqual(highPerformance.badgeText, ScreenSessionView.name(highPerformance.inputMode))
+        XCTAssertNil(highPerformance.standardNote)
+        XCTAssertNil(highPerformance.standardAnnouncement(mac: "Studio Mac"))
     }
 
     /// The real-Mac UI tests' sign-in: typed once, at once when the Mac asks
