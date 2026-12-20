@@ -316,6 +316,8 @@ struct SpaceDetailView: View {
     @State private var renaming = false
     @State private var newName = ""
     @State private var notice: String?
+    /// What to say once the command sheet is gone (`say`).
+    @State private var noticeAfterSheet: String?
     @State private var running: String?
     @State private var muting: SpacesView.Space?
     @State private var browser: BrowserTab?
@@ -470,7 +472,11 @@ struct SpaceDetailView: View {
             .presentationSizing(.page)
         }
         .muteDialog(space: $muting) { space, choice in await setMute(space, choice) }
-        .sheet(item: $editor) { mode in
+        .sheet(item: $editor, onDismiss: {
+            guard let text = noticeAfterSheet else { return }
+            noticeAfterSheet = nil
+            notice = text
+        }) { mode in
             CommandSheet(mode: mode, spaceName: space.name) { name, command, save in
                 switch mode {
                 case let .edit(old):
@@ -716,12 +722,20 @@ struct SpaceDetailView: View {
     private func runLine(_ command: String) async {
         do {
             _ = try await model.action({ ActionRunner.Key.space($0, "runLine:\(space.id):\(command)") }, .space) { try await $0.runLine(space: space.id, command: command) }
-            notice = "It is running in a new tab of \(space.name) on your computer."
+            say("It is running in a new tab of \(space.name) on your computer.")
             Haptics.answered()
         } catch {
-            notice = model.requestFailure(error).message
+            say(model.requestFailure(error).message)
             Haptics.answerFailed()
         }
+    }
+
+    /// Shows `text` as an alert. The command sheet reports while it is still
+    /// up and closes right after: an alert asked for then comes up in the
+    /// middle of that, and in UI tests the screen sometimes never settled
+    /// again. So it waits until the sheet is gone.
+    private func say(_ text: String) {
+        if editor == nil { notice = text } else { noticeAfterSheet = text }
     }
 
     private func delete(_ id: String) async {
@@ -746,7 +760,7 @@ struct SpaceDetailView: View {
             try await model.action({ ActionRunner.Key.space($0, what) }, .space, body)
             Haptics.answered()
         } catch {
-            notice = model.requestFailure(error).message
+            say(model.requestFailure(error).message)
             Haptics.answerFailed()
         }
         await reload()
