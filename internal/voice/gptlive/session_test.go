@@ -231,14 +231,24 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 // (s.tick): a test that asserts nothing happened has run the pass that
 // would have done it.
 type testClock struct {
-	mu sync.Mutex
-	t  time.Time
+	mu    sync.Mutex
+	t     time.Time
+	reads int
 }
 
 func (c *testClock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.reads++
 	return c.t
+}
+
+// Reads counts the calls to Now: with the tick loop off, a goroutine
+// that reads the clock shows the test how far it got.
+func (c *testClock) Reads() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.reads
 }
 
 func (c *testClock) Advance(d time.Duration) {

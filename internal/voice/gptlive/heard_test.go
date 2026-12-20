@@ -52,6 +52,14 @@ func speak(c *fakeConn, words ...string) {
 	}
 }
 
+// owedNothing reports whether no line is owed or queued: nothing can be
+// re-queued later.
+func owedNothing(s *Session) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.requeue.Len() == 0 && len(s.pushQ) == 0
+}
+
 func heardConfig() Config {
 	cfg := testConfig()
 	cfg.Names = func() []string { return []string{"bench-codex", "bench-claude"} }
@@ -125,9 +133,8 @@ func TestGPTLiveUnheardNeedsYouPushIsRequeued(t *testing.T) {
 	if p := l.find("voice.push_unheard")[1]; p["requeue"] != false {
 		t.Errorf("a re-queued line was re-queued again: %v", p)
 	}
-	time.Sleep(150 * time.Millisecond)
-	if n := len(c.events(evCommentaryAppend)); n != 2 {
-		t.Errorf("%d commentary appends, want 2", n)
+	if n := len(c.events(evCommentaryAppend)); n != 2 || !owedNothing(s) {
+		t.Errorf("%d commentary appends and a line still owed, want 2 and none", n)
 	}
 }
 
@@ -150,8 +157,9 @@ func TestGPTLiveUnheardNewsGoesToTheSupervisor(t *testing.T) {
 	if ev := u.all()[0]; ev.Requeue || ev.Push.Reason != voice.UnheardUserTurn {
 		t.Fatalf("EventPushUnheard = %+v", ev)
 	}
-	time.Sleep(150 * time.Millisecond)
-	if n := len(c.events(evCommentaryAppend)); n != 1 || len(l.find("voice.push_requeued")) != 0 {
+	// The verdict decided the re-queue (reportUnheard): nothing owed now
+	// means nothing comes back later.
+	if n := len(c.events(evCommentaryAppend)); n != 1 || len(l.find("voice.push_requeued")) != 0 || !owedNothing(s) {
 		t.Errorf("plain news was re-queued (%d appends)", n)
 	}
 }
