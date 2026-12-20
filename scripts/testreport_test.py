@@ -184,5 +184,37 @@ class LintTests(unittest.TestCase):
         self.assertEqual([(k, n) for k, _, n, _ in hits], [("sleep", 3), ("yield", 9), ("sleep", 11)])
 
 
+class PollTests(unittest.TestCase):
+    """Real shapes of the repo's wait helpers (testdata/testreport/polls); a line says in a
+    comment whether the lint must accept or report it."""
+    ROOT = os.path.join(DATA, "polls")
+
+    def lines_marked(self, path, word):
+        return [n for n, line in enumerate(tr.read_lines(path), 1) if line.rstrip().endswith("// " + word)]
+
+    # Catches a poll interval in a loop that ends on a state or a deadline reported
+    # (a marker per sleep for 174 helpers and loops), and, as important, a wait let
+    # through that is no interval: a sleep outside a loop, in a loop with no way out
+    # but a hang, in a window that only asserts absence, between two steps, first in a
+    # counted retry, in a goroutine or closure, or after a fixed count that never
+    # looks at a state.
+    def test_only_bounded_polls_pass(self):
+        for rel in ("poll_test.go", os.path.join("Tests", "PollTests.swift")):
+            path = os.path.join(self.ROOT, rel)
+            reported = [n for _, p, n, _ in tr.lint([self.ROOT]) if p.endswith(rel)]
+            self.assertEqual(reported, self.lines_marked(path, "reported"), rel)
+            lines = tr.read_lines(path)
+            for n in self.lines_marked(path, "accepted"):
+                self.assertTrue(tr.bounded_poll(lines, n - 1), "%s:%d" % (rel, n))
+                self.assertNotIn(n, reported)
+
+    # Catches a marker that stops counting once the sleep is also a bounded poll, and
+    # a poll rule that is checked before the marker (a marked sleep stays exempt).
+    def test_marker_still_exempts(self):
+        lines = ["func TestA(t *testing.T) {", "\ttime.Sleep(time.Second) // sleep-ok: a real delay", "}"]
+        self.assertTrue(tr.exempt(lines, 1))
+        self.assertFalse(tr.bounded_poll(lines, 1))
+
+
 if __name__ == "__main__":
     unittest.main()

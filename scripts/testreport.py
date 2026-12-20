@@ -16,7 +16,8 @@
 The Markdown goes to $GITHUB_STEP_SUMMARY (stdout when unset). A test over its
 budget (unit and Go 1 s, UI 60 s) is listed unless the line above its func
 (attributes aside) has "// slow: <reason>"; a lint hit is a warning unless it
-or the line above has "// slow:" or "// sleep-ok: <reason>". Only timeouts can fail;
+or the line above has "// slow:" or "// sleep-ok: <reason>", or it is the poll interval of a loop that
+already ends on a state or a deadline (bounded_poll). Only timeouts can fail;
 scripts/testgate.py fails pull requests on part of it.
 Tests: python3 -I -m unittest discover -s scripts -p 'testreport_test.py'
 """
@@ -47,6 +48,108 @@ def marked(lines, i, kinds=("slow",)):
     while j >= 0 and lines[j].strip().startswith("@"):
         j -= 1
     return has(lines[i]) or (j >= 0 and lines[j].lstrip().startswith("//") and has(lines[j]))
+
+
+LOOP = re.compile(r"^\s*(?:\w+:\s*)?(for|while|repeat)\b")
+# a func or closure between the wait and a loop: the loop does not poll with that wait
+SCOPE = re.compile(r"\bfunc\b|\bin\s*$|\bTask(\.detached)?\s*[({<]|\bgo\s+func\b|\bDispatchQueue\b")
+DEADLINE = re.compile(
+    r"(?i)deadline|timeout|timedout|expire"
+    r"|\b(?:Date\(\)|time\.Now\(\))\s*[<>]"
+    r"|\btime\.Now\(\)\.(?:Before|After)\(|\btime\.Since\(|\.timeIntervalSince|\bContinuousClock\b")
+STATE = re.compile(r"&&|\|\||!(?!=)|\bwhere\b")  # a condition besides the deadline
+EXIT = re.compile(r"\b(?:break|return)\b")
+FAIL = re.compile(r"Fatal|XCTFail|\bthrow\b|\bFail(?:Now)?\(|\bpanic\(")
+OPEN_LOOP = re.compile(r"\bfor\s*$|\brepeat\b|\bwhile\s+true\b")
+
+
+def code_of(line):
+    return STRING.sub('""', line).split("//")[0]
+
+
+def top_comma(text):
+    depth = 0
+    for ch in text:
+        depth += (ch in "([") - (ch in ")]")
+        if ch == "," and depth == 0:
+            return True
+    return False
+
+
+def block_end(lines, j, p):
+    """Index of the line that closes the "{" at column p of line j."""
+    depth = 0
+    for k in range(j, len(lines)):
+        for ch in code_of(lines[k])[p if k == j else 0:]:
+            depth += (ch == "{") - (ch == "}")
+            if depth == 0:
+                return k
+    return len(lines) - 1
+
+
+def enclosing(lines, i):
+    """Innermost first: (header, first line, last line) of the blocks around line i, where
+    header is the text before the block's "{" (back to the previous brace on that line)."""
+    out, depth = [], 0
+    for j in range(i - 1, -1, -1):
+        code = code_of(lines[j])
+        for p in range(len(code) - 1, -1, -1):
+            if code[p] == "}":
+                depth += 1
+            elif code[p] == "{":
+                if depth:
+                    depth -= 1
+                else:
+                    head = code[:p]
+                    if not LOOP.match(head):  # "} else {", "if x { for y {": the text since the last brace
+                        head = head[max(head.rfind("{"), head.rfind("}")) + 1:]
+                    out.append((head, j, block_end(lines, j, p)))
+    return out
+
+
+def bounded_poll(lines, i):
+    """Whether the wait on line i is the poll interval of a loop that already ends on a state
+    or a deadline, so it needs no "// sleep-ok". Conservative: the wait is the last statement
+    of the innermost loop around it (no func or closure in between), or sits in the loop's
+    own line; and the loop has a deadline or a timeout in its condition (with another
+    condition, or a break or return in the body), or is open-ended ("for {", "repeat") with a
+    deadline test and a break or return in the body, or counts up with a "where" state."""
+    code = code_of(lines[i])
+    first = min((m.start() for _, rx in WAITS for m in [rx.search(code)] if m), default=0)
+    if SCOPE.search(code[:first]) and "{" in code[:first]:
+        return False  # "go func() { time.Sleep(...) }": a closure of its own
+    if LOOP.match(code):  # "while x, Date() < d { usleep }", or a Go for post statement
+        head, body = code.split("{")[0], []
+        if code.count("{") > code.count("}"):  # the body is on the next lines
+            body = [code_of(l) for l in lines[i + 1:block_end(lines, i, code.rindex("{"))]]
+    else:
+        for head, a, z in enclosing(lines, i):
+            if LOOP.match(head):
+                break
+            if SCOPE.search(code_of(lines[a])):
+                return False
+        else:
+            return False
+        if any(code_of(l).strip().strip("})") and not any(rx.search(code_of(l)) for _, rx in WAITS) for l in lines[i + 1:z]):
+            return False  # more statements follow: a pause between steps, not a poll interval
+        body = [code_of(l) for l in lines[a + 1:z]]
+        if head.lstrip().startswith("repeat"):
+            head += " " + code_of(lines[z])  # "} while cond"
+    state = bool(STATE.search(head)) or top_comma(head)
+    exits = any(EXIT.search(l) for l in body)
+    if DEADLINE.search(head):
+        return state or exits
+    if re.search(r"\bin\s+[\w.]+\s*\.\.[<.]|;\s*\w+\s*<=?\s*\w+\s*;", head):  # a count cap
+        return bool(re.search(r"\bwhere\b", head)) or exits
+    deadline_in_body = any(DEADLINE.search(l) for l in body)
+    if OPEN_LOOP.search(head.rstrip() + " "):
+        return exits and deadline_in_body
+    return deadline_in_body and (exits or any(FAIL.search(l) for l in body))  # "for !cond() { if past deadline { fail } ...
+
+
+def exempt(lines, i, kinds=("slow", "sleep-ok")):
+    """A marker on the line (or above), or a sleep that polls a loop which already ends."""
+    return marked(lines, i, kinds) or bounded_poll(lines, i)
 
 
 def source_files(roots, want):
@@ -358,7 +461,7 @@ def lint(roots):
         for i, line in enumerate(lines):
             code = STRING.sub('""', line).split("//")[0]
             for kind, rx in WAITS:
-                if rx.search(code) and not marked(lines, i, ("slow", "sleep-ok")):
+                if rx.search(code) and not exempt(lines, i):
                     hits.append((kind, p.removeprefix("./"), i + 1, line.strip()))
     return hits
 

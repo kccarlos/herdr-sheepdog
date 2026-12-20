@@ -167,7 +167,7 @@ for `go test -race -json` (the slowest 20 tests and packages, tests over
 `sleep(`, `time.Sleep`, `RunLoop.run`) and yield wait (`Task.yield`,
 `runtime.Gosched`) in test code as a warning. A `// slow: <reason>` line
 directly above a test func exempts it from the budget, and `// slow:` or
-`// sleep-ok: <reason>` on or above a wait exempts the wait. These are
+`// sleep-ok: <reason>` on or above a wait exempts the wait. So does the poll interval of a loop that already ends on a state or a deadline (`bounded_poll` in `scripts/testreport.py`; the rule is in [testing.md](testing.md#checked-by-ci)). These are
 reports; on a PR the [test gates](#test-gates) fail on the part of them that
 the PR adds. A runner without python3 runs plain `go test` and skips the
 reports.
@@ -216,7 +216,7 @@ another file counts as changed (a renamed file does not).
   wait report above, on an added line of a `*_test.go` file or of `ios/Tests`.
   Wait for a lasting state with a timeout, or use a fake clock; a wait that
   must be real is marked `// sleep-ok: <reason>` on its line or the comment
-  line above.
+  line above; the poll interval of a bounded loop needs no marker.
 - **A changed Go test** runs 10 times with `-race` in the `test` job (3 when
   its first run is over 1 s, so a slow test cannot reach the 15-minute
   timeout); one failure, or a median run over 1 s, fails it. A test that needs
