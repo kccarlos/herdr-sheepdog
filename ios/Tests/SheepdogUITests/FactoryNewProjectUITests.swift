@@ -39,6 +39,7 @@ final class FactoryNewProjectUITests: XCTestCase {
     ],"kinds":[{"kind":"claude","name":"Claude"}],"worktrees":true,"needs_access":[]}
     """#
 
+    // slow: shares a launch. The whole New project flow took 56 to 80 s on CI (December 2026).
     func testPlusMenuNewProjectValidationCheckFailureRetryAndBoardNavigation() throws {
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.existingPhotos))
         stub.helloFeatures = ["agent-actions"]
