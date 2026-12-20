@@ -40,6 +40,9 @@ run() {
 # they stay in the simulator's log.
 plutil -replace SheepdogUITests.UITargetAppEnvironmentVariables.OS_ACTIVITY_DT_MODE -string NO "$XCTESTRUN" ||
   { echo "::error::cannot set OS_ACTIVITY_DT_MODE in $XCTESTRUN"; exit 1; }
+# MEASUREMENT BRANCH ONLY: keep the screen recordings of tests that pass.
+plutil -replace SheepdogUITests.SystemAttachmentLifetime -string keepAlways "$XCTESTRUN" ||
+  { echo "::error::cannot set SystemAttachmentLifetime in $XCTESTRUN"; exit 1; }
 status=0
 run "$@" || status=$?
 if [ "$status" -ne 0 ] && grep -q "never finished bootstrapping" "$log" && ! grep -q "^Test Case " "$log"; then
@@ -48,4 +51,5 @@ if [ "$status" -ne 0 ] && grep -q "never finished bootstrapping" "$log" && ! gre
   status=0
   run "$@" || status=$?
 fi
+grep '^MEASURE ' "$log" || true # measurement branch only
 sh "$(dirname "$0")/ci-test-summary.sh" "$log" "$status"

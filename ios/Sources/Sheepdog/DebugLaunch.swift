@@ -96,6 +96,13 @@ enum DebugLaunch {
     /// still moving in and was lost. The recordings and screenshots keep
     /// the motion.
     static var noAnimations: Bool { arguments.contains("-sheepdogNoAnimations") }
+    /// MEASUREMENT BRANCH ONLY. `-sheepdogMenuMeasure`: the churn (if asked
+    /// for) and the animations (held by `-sheepdogNoAnimations`) wait for the
+    /// test's start signal, and the churn ends at its stop signal (`MenuMeasure`).
+    static var menuMeasure: Bool { arguments.contains("-sheepdogMenuMeasure") }
+    /// MEASUREMENT BRANCH ONLY. `-sheepdogMenuTick`: the positive control. The
+    /// shell's ⋯ menu shows a counter that moves with the churn.
+    static var menuTick: Bool { arguments.contains("-sheepdogMenuTick") }
     /// `-sheepdogDark`: dark mode for screenshots on a real device, whose setting stays as it is.
     static var dark: Bool { arguments.contains("-sheepdogDark") }
 

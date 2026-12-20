@@ -57,7 +57,19 @@ private struct ShellWindowContent: View, Equatable {
     private var state: AgentWindowState { window.state }
     private var endedEmpty: Bool { state.phase == .ended && !window.hasScreen }
 
+    /// MEASUREMENT BRANCH ONLY: the positive control (`-sheepdogMenuTick`).
+    private var menuTick: Int? {
+        #if DEBUG
+        return DebugLaunch.menuTick ? MenuMeasure.shared.tick : nil
+        #else
+        return nil
+        #endif
+    }
+
     var body: some View {
+        #if DEBUG
+        let _ = RenderProbe.hit("content.shell")
+        #endif
         VStack(spacing: 0) {
             if let notice = state.notice, !endedEmpty {
                 NoticeBar(notice: notice, text: state.noticeText ?? notice.text, fill: noticeFill) { act(on: notice) }
@@ -125,7 +137,8 @@ private struct ShellWindowContent: View, Equatable {
     private var menu: some View {
         ShellWindowMenu(
             canResetTextSize: window.fontSize != SwiftTermSurface.defaultFontSize,
-            canClose: window.shellPane != nil
+            canClose: window.shellPane != nil,
+            tick: menuTick
         ) { item in
             switch item {
             case .copy:

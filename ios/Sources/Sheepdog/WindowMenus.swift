@@ -124,15 +124,20 @@ struct ShellWindowMenu: View, Equatable {
 
     var canResetTextSize: Bool
     var canClose: Bool
+    /// MEASUREMENT BRANCH ONLY: the positive control's counter.
+    var tick: Int?
     var perform: (Item) -> Void
 
     static func == (a: Self, b: Self) -> Bool {
-        a.canResetTextSize == b.canResetTextSize && a.canClose == b.canClose
+        a.canResetTextSize == b.canResetTextSize && a.canClose == b.canClose && a.tick == b.tick
     }
 
     var body: some View {
+        #if DEBUG
+        let _ = RenderProbe.hit("menu.shell")
+        #endif
         Menu {
-            Button { perform(.copy) } label: { Label("Copy screen", systemImage: "doc.on.doc") }
+            Button { perform(.copy) } label: { Label(tick.map { "Copy screen \($0)" } ?? "Copy screen", systemImage: "doc.on.doc") }
                 .accessibilityIdentifier("shell.menu.copy")
             Button { perform(.resetTextSize) } label: { Label("Reset text size", systemImage: "textformat.size") }
                 .disabled(!canResetTextSize)

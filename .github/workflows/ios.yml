@@ -558,7 +558,8 @@ jobs:
       # time (scripts/testgate.py pick); before the History and Reconnect
       # steps, which restart the daemon.
       - name: Changed tests, 4 more runs
-        if: ${{ success() && needs.plan.outputs.touched != '' }}
+        # MEASUREMENT BRANCH ONLY: off, one run of each case is enough.
+        if: ${{ false && success() && needs.plan.outputs.touched != '' }}
         timeout-minutes: 20
         working-directory: ios
         env:
@@ -642,7 +643,7 @@ jobs:
           retention-days: 30
 
       - name: Upload the test results
-        if: failure()
+        if: always() # measurement branch only: failure() on main
         uses: actions/upload-artifact@v7
         with:
           name: ios-test-results-${{ matrix.name }}
