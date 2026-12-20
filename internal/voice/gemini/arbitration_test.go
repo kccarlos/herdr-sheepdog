@@ -42,7 +42,7 @@ func TestOwedPushOvertakesIdleNews(t *testing.T) {
 	if err := h.s.PushTagged("Auth has two failing tests.", voice.UrgencyIdle, map[string]any{"push_id": "push-answer", "answers_utterance": "utt-1"}); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(40 * time.Millisecond)
+	h.settlePushes()
 	if c.count("content") != 0 {
 		t.Fatalf("idle pushes sent while the model spoke: %s", describe(c.sentMsgs()))
 	}

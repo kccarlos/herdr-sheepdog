@@ -113,7 +113,9 @@ func TestActivityDetectionSensitivity(t *testing.T) {
 
 func TestAudioInAndMute(t *testing.T) {
 	c := newFakeConn("c1")
-	h := newHarness(t, Config{}, &fakeDialer{results: []func() (Conn, error){ok(c)}})
+	// A short tail: the mute's stream end follows it in real time (its
+	// own test is TestMuteAfterSpeechSendsComfortTail).
+	h := newHarness(t, Config{GateTail: 100 * time.Millisecond}, &fakeDialer{results: []func() (Conn, error){ok(c)}})
 
 	if err := h.s.SendAudio([]byte{1, 2, 3, 4}); err != nil {
 		t.Fatal(err)
@@ -130,7 +132,8 @@ func TestAudioInAndMute(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	time.Sleep(20 * time.Millisecond)
+	// SendAudio sends on the caller's goroutine: what it did not send by
+	// now it never sends.
 	for _, m := range c.sentMsgs() {
 		if m.kind == "audio" && bytes.Equal(m.audio, []byte{9, 9}) {
 			t.Fatal("muted audio leaked")
@@ -156,8 +159,7 @@ func TestAudioStreamEnd(t *testing.T) {
 	c.waitSent(t, "audioStreamEnd", func(m sent) bool { return m.kind == "audioEnd" })
 	h.s.SetMuted(true)
 	c.waitSent(t, "audioStreamEnd on mute", func(m sent) bool { return m.kind == "audioEnd" })
-	h.s.AudioStreamEnd()
-	time.Sleep(20 * time.Millisecond)
+	h.s.AudioStreamEnd() // with no tail it sends on this goroutine, or not at all
 	if n := c.count("audioEnd"); n != 2 {
 		t.Fatalf("audioEnd sent %d times, want 2 (gate, mute; not gate-while-muted)", n)
 	}
@@ -214,12 +216,14 @@ func TestAudioStreamEndSendsComfortNoiseFirst(t *testing.T) {
 func TestGateReopenCancelsComfortTail(t *testing.T) {
 	c := newFakeConn("c1")
 	h := newHarness(t, Config{GateTail: 2 * time.Second}, &fakeDialer{results: []func() (Conn, error){ok(c)}})
+	ended := make(chan struct{})
+	h.s.tailEnded = func() { close(ended) }
 	h.s.AudioStreamEnd()
 	c.waitSent(t, "first tail chunk", func(m sent) bool { return m.kind == "audio" })
 	if err := h.s.SendAudio([]byte{9, 9}); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(2500 * time.Millisecond)
+	waitTailEnded(t, ended)
 	if n := c.count("audioEnd"); n != 0 {
 		t.Fatalf("audioStreamEnd sent %d times after the gate reopened", n)
 	}
@@ -271,6 +275,8 @@ func TestMuteAfterSpeechSendsComfortTail(t *testing.T) {
 func TestUnmuteCancelsMuteTail(t *testing.T) {
 	c := newFakeConn("c1")
 	h := newHarness(t, Config{GateTail: 2 * time.Second}, &fakeDialer{results: []func() (Conn, error){ok(c)}})
+	ended := make(chan struct{})
+	h.s.tailEnded = func() { close(ended) }
 	h.s.SetMuted(true)
 	c.waitSent(t, "first tail chunk", func(m sent) bool { return m.kind == "audio" })
 	h.s.SetMuted(false)
@@ -278,12 +284,24 @@ func TestUnmuteCancelsMuteTail(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.waitSent(t, "audio after unmute", func(m sent) bool { return m.kind == "audio" && bytes.Equal(m.audio, []byte{9, 9}) })
-	time.Sleep(2500 * time.Millisecond)
+	waitTailEnded(t, ended)
 	if n := c.count("audioEnd"); n != 0 {
 		t.Fatalf("audioStreamEnd sent %d times after unmute and speech", n)
 	}
 	if n := c.count("audio"); n > 5 {
 		t.Errorf("tail kept streaming: %d audio messages", n)
+	}
+}
+
+// waitTailEnded waits for the comfort-noise tail goroutine to end: it
+// is the only sender of audioStreamEnd here, so once it has ended
+// nothing more can come. A tail left running ends after GateTail.
+func waitTailEnded(t *testing.T, ended chan struct{}) {
+	t.Helper()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the comfort-noise tail never ended")
 	}
 }
 
@@ -652,7 +670,7 @@ func TestPushInterruptDeferredWhileSpeaking(t *testing.T) {
 	if p := h.log.payloads("voice.push_deferred"); len(p) != 1 || p[0]["kind"] != "push" || p[0]["reason"] != "speaking" || p[0]["urgency_requested"] != "interrupt" {
 		t.Errorf("voice.push_deferred = %v", p)
 	}
-	time.Sleep(30 * time.Millisecond)
+	h.settlePushes()
 	if c.count("content") != 0 {
 		t.Fatalf("deferred push sent while the model was still speaking: %s", describe(c.sentMsgs()))
 	}
@@ -712,7 +730,7 @@ func TestPushIdleWaitsForTurnAndGap(t *testing.T) {
 	if err := h.s.Push("second", voice.UrgencyIdle); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(50 * time.Millisecond)
+	h.settlePushes()
 	if c.count("content") != 0 {
 		t.Fatalf("idle push sent while model was speaking: %s", describe(c.sentMsgs()))
 	}
@@ -736,7 +754,9 @@ func TestPushIdleWaitsForTurnAndGap(t *testing.T) {
 
 func TestPushNotWhileUserSpeaking(t *testing.T) {
 	c := newFakeConn("c1")
-	h := newHarness(t, Config{SpeechHold: 200 * time.Millisecond}, &fakeDialer{results: []func() (Conn, error){ok(c)}})
+	// The hold is longer than the 180 ms asserted below, so the barrier
+	// pick runs inside it even on a slow machine.
+	h := newHarness(t, Config{SpeechHold: 400 * time.Millisecond}, &fakeDialer{results: []func() (Conn, error){ok(c)}})
 
 	c.serve(inputTranscriptMsg("tell auth to", false))
 	h.waitEvent("in transcript", func(ev voice.Event) bool { tr, ok := ev.(voice.EventTranscript); return ok && tr.Dir == voice.DirIn })
@@ -747,7 +767,7 @@ func TestPushNotWhileUserSpeaking(t *testing.T) {
 	if err := h.s.Push("auth crashed", voice.UrgencyInterrupt); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(60 * time.Millisecond)
+	h.settlePushes()
 	if c.count("content") != 0 {
 		t.Fatalf("push sent while user speaking: %s", describe(c.sentMsgs()))
 	}
@@ -867,7 +887,7 @@ func TestPushDuringReconnectIsDeliveredOnceReconnected(t *testing.T) {
 	if err := h.s.Push("auth: tests are green.", voice.UrgencySilent); err != nil {
 		t.Fatalf("push during reconnect: %v", err)
 	}
-	time.Sleep(20 * time.Millisecond)
+	h.settlePushes()
 	if n := len(c1.sentMsgs()); n != 0 {
 		t.Errorf("push sent on the dead connection: %d messages", n)
 	}
@@ -875,7 +895,7 @@ func TestPushDuringReconnectIsDeliveredOnceReconnected(t *testing.T) {
 	close(gate)
 	h.waitEvent("resumed", func(ev voice.Event) bool { _, ok := ev.(voice.EventResumed); return ok })
 	c2.waitSent(t, "push delivered after reconnect", isContent("auth: tests are green."))
-	time.Sleep(20 * time.Millisecond)
+	h.settlePushes()
 	n := 0
 	for _, m := range c2.sentMsgs() {
 		if m.kind == "content" {

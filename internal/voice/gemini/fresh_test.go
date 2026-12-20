@@ -349,7 +349,7 @@ func TestFreshSessionIsGivenRecentBriefings(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitResumes(t, h, 3)
-	time.Sleep(30 * time.Millisecond)
+	h.settlePushes() // briefings are re-sent before EventResumed; queued lines after it
 	for _, s := range c4.sentMsgs() {
 		if isBriefing("refactoring the parser")(s) {
 			t.Errorf("a briefing from before the reset was re-sent")

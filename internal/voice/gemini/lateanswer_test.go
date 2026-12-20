@@ -64,7 +64,9 @@ func TestLateAnswerOnDeadConnectionIsPushed(t *testing.T) {
 func TestLateAnswerHeldWhileShepherdSpeaks(t *testing.T) {
 	c := newFakeConn("c1")
 	gate := make(chan struct{})
-	h := newHarness(t, Config{Handler: lateHandler(gate), SpeechHold: 200 * time.Millisecond}, &fakeDialer{results: []func() (Conn, error){ok(c)}})
+	// The hold is longer than the 150 ms asserted below, so the result
+	// lands inside it even on a slow machine.
+	h := newHarness(t, Config{Handler: lateHandler(gate), SpeechHold: 400 * time.Millisecond}, &fakeDialer{results: []func() (Conn, error){ok(c)}})
 
 	c.serve(toolCallMsg("call_1", voice.ToolToSupervisor, map[string]any{"text": "how is auth"}))
 	h.waitEvent("tool call", func(ev voice.Event) bool { _, ok := ev.(voice.EventToolCall); return ok })
@@ -73,7 +75,8 @@ func TestLateAnswerHeldWhileShepherdSpeaks(t *testing.T) {
 	h.waitEvent("in transcript", func(ev voice.Event) bool { tr, ok := ev.(voice.EventTranscript); return ok && tr.Dir == voice.DirIn })
 	start := time.Now()
 	close(gate)
-	time.Sleep(60 * time.Millisecond)
+	// Logged when the result starts waiting for the user (holdForShepherd).
+	h.logged("voice.push_deferred", 1)
 	if c.count("tool") != 0 {
 		t.Fatal("the answer went out while the shepherd was speaking")
 	}

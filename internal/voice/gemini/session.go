@@ -158,6 +158,16 @@ type Session struct {
 	handoverDue    time.Time
 	handoverWhy    string
 
+	// picks counts the push loop's picks; pickDone, when set before
+	// Start (tests only), is called after each pick and the send it
+	// chose with the pick's number, so a test can wait for a pick that
+	// began after a state change (push.go pushLoop).
+	picks    int
+	pickDone func(seq int)
+	// tailEnded, when set (tests only), is called when a comfort-noise
+	// tail goroutine ends, sent or cancelled (endStream).
+	tailEnded func()
+
 	readerExit  chan readerResult
 	refreshReq  chan refreshRequest
 	goAway      chan struct{}
@@ -465,9 +475,13 @@ func (s *Session) endStream(held [][]byte) {
 		s.audioStreamEnd(conn, startedAt)
 		return
 	}
+	ended := s.tailEnded
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
+		if ended != nil {
+			defer ended()
+		}
 		const chunk = 16000 * 2 / 10 // 100 ms
 		tick := time.NewTicker(100 * time.Millisecond)
 		defer tick.Stop()

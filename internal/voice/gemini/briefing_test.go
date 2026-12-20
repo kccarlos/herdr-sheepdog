@@ -68,9 +68,10 @@ func TestBriefingRelations(t *testing.T) {
 			t.Fatal(err)
 		}
 		m := c.waitSent(t, text, isBriefing(text))
+		n := h.countEvents(isTurnComplete)
 		c.serve(turnCompleteMsg())
 		h.s.ClientPlayback(voice.PlaybackDrained, 1000)
-		time.Sleep(150 * time.Millisecond)
+		h.waitEvents("turn complete", n+1, isTurnComplete)
 		return m
 	}
 	push("docs asks to run rm. Approve?", map[string]any{"agent": "docs", "pending_id": "ap-1"})

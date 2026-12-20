@@ -260,6 +260,11 @@ type harness struct {
 	log    *recLogger
 	events []voice.Event
 	evMu   sync.Mutex
+	// evNote and picked are signalled on every collected event and every
+	// finished push pick; lastPick is the number of the latest pick.
+	evNote   chan struct{}
+	picked   chan struct{}
+	lastPick int
 }
 
 func newHarness(t *testing.T, cfg Config, dialer *fakeDialer) *harness {
@@ -292,7 +297,13 @@ func newHarness(t *testing.T, cfg Config, dialer *fakeDialer) *harness {
 	if err != nil {
 		t.Fatalf("newSession: %v", err)
 	}
-	h := &harness{t: t, s: s, dialer: dialer, log: log}
+	h := &harness{t: t, s: s, dialer: dialer, log: log, evNote: make(chan struct{}, 1), picked: make(chan struct{}, 1)}
+	s.pickDone = func(seq int) {
+		h.evMu.Lock()
+		h.lastPick = seq
+		h.evMu.Unlock()
+		signal(h.picked)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	if err := s.Start(ctx); err != nil {
 		cancel()
@@ -305,6 +316,7 @@ func newHarness(t *testing.T, cfg Config, dialer *fakeDialer) *harness {
 			h.evMu.Lock()
 			h.events = append(h.events, ev)
 			h.evMu.Unlock()
+			signal(h.evNote)
 		}
 	}()
 	t.Cleanup(func() {
@@ -359,6 +371,61 @@ func (h *harness) logged(typ string, n int) []map[string]any {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+func signal(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
+// waitFor waits, up to 3 s, until cond holds; note is signalled whenever
+// cond may have changed.
+func (h *harness) waitFor(what string, note chan struct{}, cond func() bool) {
+	h.t.Helper()
+	timeout := time.After(3 * time.Second)
+	for !cond() {
+		select {
+		case <-note:
+		case <-timeout:
+			h.t.Fatalf("%s: not seen in 3 s", what)
+		}
+	}
+}
+
+// waitEvents waits until n events satisfying pred were seen.
+func (h *harness) waitEvents(what string, n int, pred func(voice.Event) bool) {
+	h.t.Helper()
+	h.waitFor(what, h.evNote, func() bool { return h.countEvents(pred) >= n })
+}
+
+// settleEvents returns once every event emitted before the call has been
+// collected: a count of events after it is final.
+func (h *harness) settleEvents() {
+	h.t.Helper()
+	mark := errors.New("test: event barrier")
+	h.s.emit(voice.EventError{Err: mark})
+	h.waitEvents("event barrier", 1, func(ev voice.Event) bool { e, ok := ev.(voice.EventError); return ok && e.Err == mark })
+}
+
+// settlePushes returns once the push loop has finished a pick that began
+// after the call, and the send it chose: what the queue may send in the
+// state the test set up has been sent, so "nothing sent" after it is not
+// a guess about time.
+func (h *harness) settlePushes() {
+	h.t.Helper()
+	h.s.mu.Lock()
+	want := h.s.picks + 1
+	h.s.mu.Unlock()
+	h.s.poke()
+	h.waitFor("push pick", h.picked, func() bool {
+		h.evMu.Lock()
+		defer h.evMu.Unlock()
+		return h.lastPick >= want
+	})
+}
+
+func isTurnComplete(ev voice.Event) bool { _, ok := ev.(voice.EventTurnComplete); return ok }
 
 func (h *harness) countEvents(pred func(voice.Event) bool) int {
 	h.evMu.Lock()
