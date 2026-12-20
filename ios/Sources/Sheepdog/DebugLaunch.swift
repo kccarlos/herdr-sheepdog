@@ -82,6 +82,10 @@ enum DebugLaunch {
         guard let i = arguments.firstIndex(of: "-sheepdogRenderChurnAfter"), i + 1 < arguments.count else { return 0 }
         return Double(arguments[i + 1]) ?? 0
     }
+    /// `-sheepdogRenderChurnOnPairing`: the same churn, starting when a
+    /// pairing sheet first appears, so a UI test reaches it on a still
+    /// screen however long the launch took.
+    static var renderChurnOnPairing: Bool { arguments.contains("-sheepdogRenderChurnOnPairing") }
     /// `-sheepdogFrameChurn`: the demo's terminal moves a working agent's
     /// status line twenty times a second instead of once, so a UI test can
     /// count what re-renders per frame.

@@ -359,6 +359,26 @@ final class IPadUITests: XCTestCase {
         let screenW = max(sb.frame.width, sb.frame.height)
         let screenH = min(sb.frame.width, sb.frame.height)
 
+        // The system resizes the window after the finger lifts: wait until
+        // its frame has left `before` and then reads the same twice, 0.3 s
+        // apart. A drag that moved nothing ends at the deadline; the
+        // callers check the frame they wanted.
+        func waitForWindowToSettle(from before: CGRect) {
+            let win = app.windows.firstMatch
+            let deadline = Date().addingTimeInterval(10)
+            var last = win.frame
+            while last == before, Date() < deadline {
+                usleep(100_000) // sleep-ok: poll interval; the loop ends on a changed frame or the deadline
+                last = win.frame
+            }
+            while Date() < deadline {
+                usleep(300_000) // sleep-ok: the gap between two reads that must agree; ends on agreement or the deadline
+                let now = win.frame
+                if now == last { return }
+                last = now
+            }
+        }
+
         func dragCorner(to target: CGPoint) {
             let win = app.windows.firstMatch
             guard win.exists else { return }
@@ -367,7 +387,7 @@ final class IPadUITests: XCTestCase {
             let start = sb.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.maxX - 6, dy: frame.maxY - 6))
             let end = sb.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: target.x, dy: target.y))
             start.press(forDuration: 0.15, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.1)
-            sleep(2)
+            waitForWindowToSettle(from: frame)
         }
 
         func restoreFullScreen() {
