@@ -15,6 +15,7 @@ final class ShellDemoUITests: XCTestCase {
     private func shot(_ name: String) {
         let environment = ProcessInfo.processInfo.environment
         guard let dir = environment["SHEEPDOG_DEMO_SHOTS"] else { return }
+        sleep(1) // sleep-ok: lets the screen settle for the picture; only when pictures are asked for
         let suffix = environment["SHEEPDOG_DEMO_SHOTS_SUFFIX"].map { "-" + $0 } ?? ""
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + suffix + ".png"))
     }
@@ -65,20 +66,26 @@ final class ShellDemoUITests: XCTestCase {
         let terminal = app.descendants(matching: .any).matching(identifier: "agentScreen.terminal")
             .matching(NSPredicate(format: "value CONTAINS 'shop %'")).firstMatch
         XCTAssertTrue(terminal.waitForExistence(timeout: 10), "the shell's prompt")
-        sleep(1)
         shot("shell")
         // A few scripted commands answer, about the sample project. The
         // terminal takes keys, not synthesized text: tap them.
-        for key in ["l", "s"] { app.keyboards.keys[key].tap() }
-        let ret = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'return'")).firstMatch
-        if ret.exists { ret.tap() } else { app.keyboards.keys.matching(NSPredicate(format: "label ==[c] 'return'")).firstMatch.tap() }
+        // The keyboard can still be sliding in when the prompt shows, and a
+        // key tapped then is lost (CI run 50225327239 failed at "ls answers").
+        // So tap each key once it can be tapped, and see the line echo before
+        // Return: a lost key fails here, not as a missing answer.
+        for key in ["l", "s"] { tapWhenTappable(app.keyboards.keys[key], "the \(key) key") }
+        let echoed = app.descendants(matching: .any).matching(identifier: "agentScreen.terminal")
+            .matching(NSPredicate(format: "value CONTAINS 'shop % ls'")).firstMatch
+        XCTAssertTrue(echoed.waitForExistence(timeout: 10), "the typed ls echoes at the prompt")
+        let isReturn = NSPredicate(format: "label ==[c] 'return'")
+        let returnButton = app.keyboards.buttons.matching(isReturn).firstMatch
+        tapWhenTappable(returnButton.exists ? returnButton : app.keyboards.keys.matching(isReturn).firstMatch, "Return")
         let listed = app.descendants(matching: .any).matching(identifier: "agentScreen.terminal")
             .matching(NSPredicate(format: "value CONTAINS 'package.json'")).firstMatch
         if !listed.waitForExistence(timeout: 10) {
             shot("shell-ls-failed")
             XCTFail("ls answers")
         }
-        sleep(1)
         shot("shell-ls")
 
         // Close shell asks first.
@@ -86,7 +93,6 @@ final class ShellDemoUITests: XCTestCase {
         tapVisible(app.buttons, "shell.menu.close")
         let confirm = app.buttons.matching(identifier: "shell.close.confirm").firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        sleep(1)
         shot("shell-close")
         confirm.tap()
         // Back at the agent window: the shell window is gone.
@@ -122,7 +128,6 @@ final class ShellDemoUITests: XCTestCase {
         tapVisible(app.buttons, "agentScreen.menu")
         XCTAssertTrue(app.buttons["agentScreen.menu.changes"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["agentScreen.menu.shell"].exists, "no button that fails")
-        sleep(1)
         shot("settings-shell-off")
     }
 }
