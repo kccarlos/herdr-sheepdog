@@ -1,8 +1,13 @@
 """Unit tests for changes.py. Run: python3 -m unittest discover -s scripts/changelog"""
+import contextlib
+import io
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import changes  # noqa: E402
@@ -230,6 +235,111 @@ class CommittedChangelogTest(unittest.TestCase):
             text = f.read()
         self.assertIn("generated from", text)
         self.assertIn("## October 15, 2026: the first release", text)
+
+
+def change(kind="new", product="computer", docs=None, text="A thing you can do."):
+    return "---\nkind: %s\nweight: minor\nproduct: %s\n%s---\n%s\n" % (kind, product, "docs: %s\n" % docs if docs else "", text)
+
+
+class ReleaseTest(unittest.TestCase):
+    """A real git history in a temporary folder: v0.1.0 ships a.md; b.md (with a docs anchor
+    only HEAD has) and the app's c.md are not released yet. The release prep writes
+    CHANGELOG.md with --as-tag, then the tag is cut and the gate checks it."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+        for p in (mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+                                               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+                                               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}),
+                  mock.patch.object(changes, "ROOT", self.root)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.git("init", "-q")
+        self.commit("2026-12-01", {"changes/a.md": change(), "docs/README.md": "[X](x.md)\n", "docs/x.md": "# X\n"})
+        self.git("tag", "v0.1.0")
+        self.base = self.commit("2026-12-10", {"changes/b.md": change("better", docs="x#new", text="Better b."),
+                                               "changes/c.md": change(product="app", text="App c."),
+                                               "docs/x.md": "# X\n\n## New\n"})
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", self.root] + list(args), check=True, capture_output=True, text=True).stdout
+
+    def commit(self, date, files):
+        for name, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(self.root, name)), exist_ok=True)
+            with open(os.path.join(self.root, name), "w") as f:
+                f.write(text)
+        self.git("add", "-A")
+        when = date + "T12:00:00+00:00"
+        with mock.patch.dict(os.environ, {"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}):
+            self.git("commit", "-q", "--allow-empty", "-m", "c " + date)
+        return self.git("rev-parse", "HEAD").strip()
+
+    def untag(self, tag):
+        """Each row starts with no tag left by the row before, even a failed one."""
+        subprocess.run(["git", "-C", self.root, "tag", "-d", tag], capture_output=True)
+
+    def main(self, *argv):
+        """(stdout, the error it exits with or None)."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            try:
+                changes.main(list(argv))
+            except SystemExit as e:
+                return out.getvalue(), str(e.code)
+        return out.getvalue(), None
+
+    def test_as_tag_writes_what_the_tag_will_have(self):
+        cases = [  # tag, released lines, still unreleased
+            ("v0.1.1", ["- **Better: Better b.** *(Sheepdog 0.1.1, 2026-12-11)* [Docs](%sdocs/x/#new)" % changes.SITE],
+             "App c."),
+            ("ios-v0.2.0", ["- **New: App c.** *(app 0.2.0, 2026-12-11)*"], "Better b."),
+        ]
+        for tag, lines, unreleased in cases:
+            with self.subTest(tag):
+                self.untag("v0.1.1"), self.untag("ios-v0.2.0")
+                self.git("checkout", "-q", "-B", "prep-" + tag, self.base)
+                prep, err = self.main("changelog", "--as-tag", tag, "--date", "2026-12-11")
+                self.assertIsNone(err)
+                for line in lines:
+                    self.assertIn(line, prep)
+                self.assertIn(unreleased, prep.split("## Unreleased")[1].split("\n## ")[0])
+                self.commit("2026-12-11", {"CHANGELOG.md": prep})
+                self.git("tag", tag)
+                self.assertEqual(self.main("changelog"), (prep, None))  # the same once the tag exists
+
+    def test_the_gate(self):
+        late = {"changes/d.md": change(text="Merged after the prep.")}
+        cases = [  # name, prep date, CHANGELOG.md edit, commit date, merged after the prep, main before the tag, gate
+            ("tagged the day of the prep", "2026-12-11", None, "2026-12-11", None, True, True),
+            ("tagged two days after the prep", "2026-12-11", None, "2026-12-13", None, True, True),
+            ("no prep: make changelog without TAG", None, None, "2026-12-11", None, True, False),
+            ("a prep three weeks before the tag", "2026-11-20", None, "2026-12-11", None, True, False),
+            ("a change merged after the prep", "2026-12-11", None, "2026-12-11", late, False, False),
+            ("an edit by hand", "2026-12-11", ("Better b.", "Better b, by hand."), "2026-12-11", None, False, False),
+        ]
+        for name, prep_date, hand, date, after, main_ok, passes in cases:
+            with self.subTest(name):
+                self.untag("v0.1.1")
+                self.git("checkout", "-q", "-B", "row", self.base)
+                prep = self.main("changelog", *(["--as-tag", "v0.1.1", "--date", prep_date] if prep_date else []))[0]
+                if hand:
+                    prep = prep.replace(*hand)
+                self.commit(date, {"CHANGELOG.md": prep})
+                if after:
+                    self.commit(date, after)
+                self.assertEqual(self.main("check-changelog")[1] is None, main_ok)  # the prep, merged, before the tag
+                self.git("tag", "v0.1.1")
+                out, err = self.main("check-changelog", "--tag", "v0.1.1")
+                if passes:
+                    self.assertIsNone(err, err)
+                    self.assertIsNone(self.main("check-changelog")[1])  # and on main after the tag
+                else:
+                    self.assertIn("not current for v0.1.1", err or "")
+                    self.assertIn("make changelog TAG=v0.1.1", err)
+                    self.assertIn("git push --delete origin v0.1.1", err)
+                    self.assertIn("not what make changelog writes", self.main("check-changelog")[1] or "")
 
 
 if __name__ == "__main__":

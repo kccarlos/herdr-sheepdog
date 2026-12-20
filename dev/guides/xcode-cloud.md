@@ -48,7 +48,9 @@ The script:
 1. `cd "$CI_PRIMARY_REPOSITORY_PATH"`.
 2. On a tag build, checks that the tag is `ios-v` + `MARKETING_VERSION` and
    fails otherwise, so a mistyped tag cannot ship a build under the wrong
-   version.
+   version. Then it fetches the history and tags and fails unless
+   `CHANGELOG.md` is current for the tag (`changes.py check-changelog
+   --tag`, [release.md](release.md#before-the-tag-the-release-prep-pr)).
 3. Gets XcodeGen 2.46.0 from its GitHub release zip (checked against a
    pinned SHA-256; a few seconds), and falls back to `brew install xcodegen`
    if the download fails. Homebrew is on Xcode Cloud's machines, but
@@ -277,6 +279,7 @@ and download the log artifacts (`~/.claude/skills/asc/SKILL.md`).
 | Symptom | Cause | Fix |
 |---|---|---|
 | Fails in "Run ci_post_clone.sh" with `tag ios-vX does not match MARKETING_VERSION` | the tag and `project.yml` disagree | delete the tag (`git push --delete origin ios-vX`), fix `MARKETING_VERSION` on `main`, tag again |
+| Fails in "Run ci_post_clone.sh" with `CHANGELOG.md is not current for ios-vX` | the version bump PR did not run `make changelog TAG=ios-vX`, or a change was merged after it | follow the steps the error prints: delete the tag, prep again in a PR, tag the new merge commit |
 | Fails in "Run ci_post_clone.sh" with a download or `shasum` error, then a Homebrew error | GitHub or Homebrew unreachable from Xcode Cloud | re-run; if it persists, check `XCODEGEN_VERSION`/`XCODEGEN_SHA256` in the script against the release |
 | `xcodegen` errors in the post-clone log | `project.yml` does not generate | run `xcodegen generate` locally; the same error shows |
 | Post-clone script not run at all ("Could not find Sheepdog.xcodeproj") | the script is not executable or not at `ci_scripts/ci_post_clone.sh` | `git update-index --chmod=+x ios/ci_scripts/ci_post_clone.sh`, keep the directory in `ios/` next to `project.yml` and the generated project |
