@@ -13,6 +13,8 @@ struct MainView: View {
     @Environment(\.sceneID) private var sceneID
     /// The question collapse, the window zoom and the capsule morph.
     @Namespace private var motion
+    /// MEASUREMENT BRANCH ONLY (`-sheepdogMenuExpEnv`).
+    @State private var stable = StableActions()
 
     private var split: Bool { sizeClass == .regular }
 
@@ -31,6 +33,9 @@ struct MainView: View {
     }
 
     var body: some View {
+        #if DEBUG
+        let _ = RenderProbe.hit("root.main")
+        #endif
         Group {
             if split {
                 IPadRootView()
@@ -54,7 +59,7 @@ struct MainView: View {
             // Outside the chrome, so its sheets (New agent, Spaces) see them.
             .environment(ui)
             .environment(\.motionNamespace, motion)
-            .environment(\.openAgentWindow, OpenWindowAction { open($0) })
+            .environment(\.openAgentWindow, DebugLaunch.menuExpEnv ? stable.openWindow { open($0) } : OpenWindowAction { open($0) })
     }
 
     /// ⌘N, ⌘⇧M and ⌘1…9 (SheepdogCommands) in this window.
@@ -133,8 +138,54 @@ struct PhoneRootView: View {
 
     private var menus: SessionMenus { SessionMenus(model: model, ui: ui, scenes: scenes, sceneID: sceneID) }
 
+    /// MEASUREMENT BRANCH ONLY: the content inside `PhoneStackHost`'s stack.
+    var inHost = false
+
     var body: some View {
-        NavigationStack(path: Bindable(model.navigation).path) {
+        #if DEBUG
+        let _ = RenderProbe.hit(inHost ? "root.content" : "root.phone")
+        #endif
+        if inHost {
+            rootStack
+        } else if DebugLaunch.menuExpRoot {
+            PhoneStackHost(model: model)
+        } else {
+            NavigationStack(path: Bindable(model.navigation).path) {
+                rootStack
+                .navigationDestination(for: ShellRoute.self) { route in
+                    #if DEBUG
+                    let _ = RenderProbe.hit("dest.shell")
+                    #endif
+                    if DebugLaunch.menuExpDest {
+                        ShellWindowContent(route: route, model: model).equatable()
+                    } else {
+                        ShellWindowView(route: route)
+                    }
+                }
+                .navigationDestination(for: FactoryProjectRoute.self) {
+                    FactoryProjectView(initialHead: $0.head, computerID: $0.computerID)
+                }
+                .navigationDestination(for: AgentWindowRoute.self) { route in
+                    #if DEBUG
+                    let _ = RenderProbe.hit("dest.agent")
+                    #endif
+                    Group {
+                        if let agent = model.agent(for: route) {
+                            AgentScreenView(agent: agent, computer: route.computer)
+                        } else {
+                            AgentGoneView()
+                        }
+                    }
+                    // The window zooms out of the chip or card it came from (a
+                    // plain push under Reduce Motion, or with no source).
+                    .modifier(WindowZoom(paneID: route.paneID, namespace: motion, reduceMotion: reduceMotion))
+                }
+            }
+        }
+    }
+
+    /// MEASUREMENT BRANCH ONLY: the stack's root, as it was.
+    private var rootStack: some View {
             VStack(spacing: 0) {
                 if model.isDemo {
                     DemoHeader()
@@ -212,13 +263,56 @@ struct PhoneRootView: View {
             .animation(Theme.ease, value: model.navigation.pane)
             .toolbar(.hidden, for: .navigationBar)
             .navigationTitle(model.voiceName)
+    }
+
+    // MARK: - Bottom: the question, the coach mark, the capsule
+
+    private var bottomStack: some View {
+        FloatingDock(menus: menus, questionArea: questionArea, showsQuestions: model.navigation.pane != .flock)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 4)
+    }
+}
+
+/// MEASUREMENT BRANCH ONLY (`-sheepdogMenuExpRoot`): the iPhone's stack in
+/// a view that does not observe the session, so a session change re-renders
+/// the root's content (`PhoneRootView(inHost: true)`) but not the stack.
+private struct PhoneStackHost: View {
+    let model: SessionViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.motionNamespace) private var motionNamespace
+    @Namespace private var fallbackNamespace
+    private var motion: Namespace.ID { motionNamespace ?? fallbackNamespace }
+
+    var body: some View {
+        #if DEBUG
+        let _ = RenderProbe.hit("root.host")
+        #endif
+        NavigationStack(path: Bindable(model.navigation).path) {
+            Group {
+                if DebugLaunch.menuExpBlank, !model.navigation.path.isEmpty {
+                    Color.clear
+                } else {
+                    PhoneRootView(inHost: true)
+                }
+            }
             .navigationDestination(for: ShellRoute.self) { route in
-                ShellWindowView(route: route)
+                #if DEBUG
+                let _ = RenderProbe.hit("dest.shell")
+                #endif
+                if DebugLaunch.menuExpDest {
+                    ShellWindowContent(route: route, model: model).equatable()
+                } else {
+                    ShellWindowView(route: route)
+                }
             }
             .navigationDestination(for: FactoryProjectRoute.self) {
                 FactoryProjectView(initialHead: $0.head, computerID: $0.computerID)
             }
             .navigationDestination(for: AgentWindowRoute.self) { route in
+                #if DEBUG
+                let _ = RenderProbe.hit("dest.agent")
+                #endif
                 Group {
                     if let agent = model.agent(for: route) {
                         AgentScreenView(agent: agent, computer: route.computer)
@@ -231,14 +325,6 @@ struct PhoneRootView: View {
                 .modifier(WindowZoom(paneID: route.paneID, namespace: motion, reduceMotion: reduceMotion))
             }
         }
-    }
-
-    // MARK: - Bottom: the question, the coach mark, the capsule
-
-    private var bottomStack: some View {
-        FloatingDock(menus: menus, questionArea: questionArea, showsQuestions: model.navigation.pane != .flock)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 4)
     }
 }
 
@@ -643,6 +729,8 @@ struct SessionChrome: ViewModifier {
     @Environment(\.sceneID) private var sceneID
     @Environment(\.appPhase) private var appPhase
     @Environment(\.splashShowing) private var splashShowing
+    /// MEASUREMENT BRANCH ONLY (`-sheepdogMenuExpEnv`).
+    @State private var stable = StableActions()
 
     private var presents: Bool { scenes.isPresenter(sceneID) }
     private var owns: Bool { scenes.isOwner(sceneID) }
@@ -789,14 +877,14 @@ struct SessionChrome: ViewModifier {
                 }
             }
             .onChange(of: model.navigation.pane) { _, _ in model.warmUpTerm() }
-            .environment(\.openCard) { card in model.openCard(card) }
+            .environment(\.openCard, DebugLaunch.menuExpEnv ? stable.openCard(model) : { card in model.openCard(card) })
             // Only the window that shows the session's sheets shows it.
             .overlay { if presents { CardLabelOverlay(model: model.cardLabel) { model.openCard($0) } } }
             #if DEBUG
             // Over the layout and any pushed window (the demo's too).
             .overlay(alignment: .topLeading) { RenderProbeReadout() }
             #endif
-            .environment(\.reportScreenCover) { name, covering in model.setScreenCover(name, covering) }
+            .environment(\.reportScreenCover, DebugLaunch.menuExpEnv ? stable.reportCover(model) : { name, covering in model.setScreenCover(name, covering) })
     }
 }
 
@@ -1012,5 +1100,35 @@ private struct WindowZoom: ViewModifier {
         } else {
             content.navigationTransition(.zoom(sourceID: "window." + paneID, in: namespace))
         }
+    }
+}
+
+/// MEASUREMENT BRANCH ONLY (`-sheepdogMenuExpEnv`): the environment's
+/// actions made once per view, so a re-render writes the same values. The
+/// window action calls the latest `open` the view handed over.
+@MainActor
+final class StableActions {
+    private var run: (WindowRequest) -> Void = { _ in }
+    private lazy var window = OpenWindowAction { [unowned self] in self.run($0) }
+    private var card: ((ScreenCard) -> Void)?
+    private var cover: ((String, Bool) -> Void)?
+
+    func openWindow(_ run: @escaping (WindowRequest) -> Void) -> OpenWindowAction {
+        self.run = run
+        return window
+    }
+
+    func openCard(_ model: SessionViewModel) -> (ScreenCard) -> Void {
+        if let card { return card }
+        let made: (ScreenCard) -> Void = { [weak model] in model?.openCard($0) }
+        card = made
+        return made
+    }
+
+    func reportCover(_ model: SessionViewModel) -> (String, Bool) -> Void {
+        if let cover { return cover }
+        let made: (String, Bool) -> Void = { [weak model] in model?.setScreenCover($0, $1) }
+        cover = made
+        return made
     }
 }

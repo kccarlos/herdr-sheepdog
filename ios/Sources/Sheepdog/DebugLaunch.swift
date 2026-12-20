@@ -103,6 +103,22 @@ enum DebugLaunch {
     /// MEASUREMENT BRANCH ONLY. `-sheepdogMenuTick`: the positive control. The
     /// shell's ⋯ menu shows a counter that moves with the churn.
     static var menuTick: Bool { arguments.contains("-sheepdogMenuTick") }
+    /// MEASUREMENT BRANCH ONLY. One suspect each, switched off:
+    /// `-sheepdogMenuExpEnv`: the environment's actions (open a window, open
+    /// a card, report a cover) are the same values on every render;
+    /// `-sheepdogMenuExpDest`: the shell is pushed without its outer view,
+    /// which observes the session;
+    /// `-sheepdogMenuExpRoot`: the iPhone's NavigationStack sits in a view
+    /// that does not observe the session.
+    static var menuExpEnv: Bool { arguments.contains("-sheepdogMenuExpEnv") }
+    static var menuExpDest: Bool { arguments.contains("-sheepdogMenuExpDest") }
+    static var menuExpRoot: Bool { arguments.contains("-sheepdogMenuExpRoot") }
+    /// `-sheepdogMenuExpBlank` (with Root): while a window is pushed, the
+    /// stack's root is a blank view, so the root page re-renders nothing in it.
+    static var menuExpBlank: Bool { arguments.contains("-sheepdogMenuExpBlank") }
+    /// `-sheepdogMenuProbes`: the probes that could change what they measure
+    /// (the toolbar's environment probe, the UIKit setter swizzles).
+    static var menuProbes: Bool { arguments.contains("-sheepdogMenuProbes") }
     /// `-sheepdogDark`: dark mode for screenshots on a real device, whose setting stays as it is.
     static var dark: Bool { arguments.contains("-sheepdogDark") }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// A `Menu` drawn from one value.
 ///
@@ -33,6 +34,22 @@ func stableMenu<Value: Equatable, Content: View, MenuLabel: View>(
     @ViewBuilder label: @escaping (Value) -> MenuLabel
 ) -> some View {
     StableMenu(value: value, probe: probe, content: content, label: label).equatable()
+}
+
+/// MEASUREMENT BRANCH ONLY: in a toolbar item, counts its own body runs. It
+/// reads only `openAgentWindow`, so it counts when that value changes
+/// there, the toolbar's content unchanged.
+struct ToolbarEnvProbe: View {
+    let name: String
+    @Environment(\.openAgentWindow) private var openWindow
+
+    var body: some View {
+        let _ = openWindow
+        #if DEBUG
+        let _ = RenderProbe.hit(name)
+        #endif
+        Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+    }
 }
 
 #if DEBUG
@@ -85,6 +102,7 @@ final class MenuMeasure {
                 Task { @MainActor in MenuMeasure.shared.received(name) }
             }, name as CFString, nil, .deliverImmediately)
         }
+        if DebugLaunch.menuProbes { UIKitMenuProbe.install() }
         // Whether UIKit moves or reloads the keyboard while the menu is open.
         for (name, probe) in [(UIResponder.keyboardWillShowNotification, "kb.willShow"), (UIResponder.keyboardWillHideNotification, "kb.willHide"),
                               (UIResponder.keyboardWillChangeFrameNotification, "kb.willChangeFrame")] {
@@ -95,7 +113,10 @@ final class MenuMeasure {
     }
 
     /// One churn step.
-    func step() { if running, DebugLaunch.menuTick { tick += 1 } }
+    func step() {
+        if running, DebugLaunch.menuTick { tick += 1 }
+        if running { UIKitMenuProbe.sampleBar() }
+    }
 
     private func received(_ name: String) {
         if name == Self.start, !running {
@@ -109,6 +130,97 @@ final class MenuMeasure {
             let seconds = String(format: "%.2f", Date().timeIntervalSince(startedAt))
             report = "seconds=\(seconds) tick=\(tick) before[\(before)] after[\(RenderProbe.summary)]"
         }
+    }
+}
+
+/// MEASUREMENT BRANCH ONLY: what UIKit is told about the open menu's bar
+/// button. Counts the setters SwiftUI's toolbar bridge can call (`ui.set.*`)
+/// and, on each churn step, whether the pushed screen's trailing bar items,
+/// their menus or their views are other objects than at the step before
+/// (`ui.bar.*`; `ui.bar.none` when none were found: inconclusive).
+@MainActor
+enum UIKitMenuProbe {
+    private static var installed = false
+    private static var last: [ObjectIdentifier?]?
+
+    static func install() {
+        guard !installed else { return }
+        installed = true
+        hook(UIBarButtonItem.self, "setMenu:", "ui.set.barItemMenu")
+        hook(UIButton.self, "setMenu:", "ui.set.buttonMenu")
+        hook(UIContextMenuInteraction.self, "updateVisibleMenuWithBlock:", "ui.set.updateVisibleMenu")
+        hook(UINavigationItem.self, "setRightBarButtonItems:", "ui.set.rightItems")
+        hookAnimated(UINavigationItem.self, "setRightBarButtonItems:animated:", "ui.set.rightItems")
+        hook(UINavigationItem.self, "setTrailingItemGroups:", "ui.set.trailingGroups")
+        hook(UINavigationItem.self, "setTitleView:", "ui.set.titleView")
+    }
+
+    nonisolated private static func count(_ probe: String) {
+        guard Thread.isMainThread else { return }
+        MainActor.assumeIsolated { RenderProbe.hit(probe) }
+    }
+
+    private static func hook(_ cls: AnyClass, _ name: String, _ probe: String) {
+        let sel = NSSelectorFromString(name)
+        guard let method = class_getInstanceMethod(cls, sel) else { return RenderProbe.hit("ui.missing." + name) }
+        typealias Setter = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
+        let old = unsafeBitCast(method_getImplementation(method), to: Setter.self)
+        let block: @convention(block) (AnyObject, AnyObject?) -> Void = { object, value in
+            count(probe)
+            old(object, sel, value)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(block))
+    }
+
+    private static func hookAnimated(_ cls: AnyClass, _ name: String, _ probe: String) {
+        let sel = NSSelectorFromString(name)
+        guard let method = class_getInstanceMethod(cls, sel) else { return RenderProbe.hit("ui.missing." + name) }
+        typealias Setter = @convention(c) (AnyObject, Selector, AnyObject?, Bool) -> Void
+        let old = unsafeBitCast(method_getImplementation(method), to: Setter.self)
+        let block: @convention(block) (AnyObject, AnyObject?, Bool) -> Void = { object, value, animated in
+            count(probe)
+            old(object, sel, value, animated)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(block))
+    }
+
+    /// The pushed screen's trailing bar items: each item, its menu, its view
+    /// and the menu of the first button in that view.
+    static func sampleBar() {
+        var navigations: [UINavigationController] = []
+        func walk(_ controller: UIViewController) {
+            if let navigation = controller as? UINavigationController { navigations.append(navigation) }
+            controller.children.forEach(walk)
+            if let presented = controller.presentedViewController { walk(presented) }
+        }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows { if let root = window.rootViewController { walk(root) } }
+        }
+        guard let item = navigations.last(where: { $0.viewControllers.count > 1 })?.topViewController?.navigationItem else {
+            return RenderProbe.hit("ui.bar.none")
+        }
+        var items: [UIBarButtonItem] = []
+        for bar in (item.rightBarButtonItems ?? []) + item.trailingItemGroups.flatMap(\.barButtonItems) where !items.contains(where: { $0 === bar }) {
+            items.append(bar)
+        }
+        if items.isEmpty { return RenderProbe.hit("ui.bar.none") }
+        func button(in view: UIView?) -> UIButton? {
+            guard let view else { return nil }
+            if let button = view as? UIButton { return button }
+            for sub in view.subviews { if let found = button(in: sub) { return found } }
+            return nil
+        }
+        let id: (AnyObject?) -> ObjectIdentifier? = { $0.map(ObjectIdentifier.init) }
+        let now = items.flatMap { [id($0), id($0.menu), id($0.customView), id(button(in: $0.customView)?.menu)] }
+        let previous = last
+        last = now
+        guard let previous else { return }
+        if previous.count != now.count { return RenderProbe.hit("ui.bar.items") }
+        for (i, kind) in ["items", "menu", "view", "buttonMenu"].enumerated() {
+            let changed = stride(from: i, to: now.count, by: 4).contains { previous[$0] != now[$0] }
+            if changed { RenderProbe.hit("ui.bar." + kind) }
+        }
+        RenderProbe.hit("ui.bar.sampled")
     }
 }
 

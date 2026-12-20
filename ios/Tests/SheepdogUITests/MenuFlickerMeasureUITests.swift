@@ -1,8 +1,8 @@
 import XCTest
 
 /// MEASUREMENT BRANCH ONLY, never merged: does the open ⋯ menu visibly
-/// flicker? Each test opens a menu and leaves it open for 5 s with no UI
-/// query, then takes 12 screenshots, still open. The screen recording is kept
+/// flicker, and which suspect makes it (`-sheepdogMenuExp*`, DebugLaunch)?
+/// Each test opens a menu and leaves it open for 5 s with no UI query, then takes 12 screenshots, still open. The screen recording is kept
 /// too (ci-xctest.sh). The app copies its render counts at the start and stop
 /// signals (`MenuMeasure`), and the churn runs only between them, so the
 /// setup and the reading afterwards meet a quiet app. Animations are off for
@@ -17,70 +17,116 @@ final class MenuFlickerMeasureUITests: XCTestCase {
         executionTimeAllowance = 420
     }
 
+    /// The shell as it opens, typing, keyboard up.
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
-    func testA_ShellMenuNoChurn() {
-        let app = launch([])
-        openShell(app)
-        measure("a", app, menu: "shell.menu", keyboard: true)
-    }
+    func testB_ShellMenuChurn() { shell("b", [], keyboard: true) }
+
+    /// b with every suspect switched off.
+    // ui-only: what an open system menu looks like on screen
+    // slow: 5 s open and 12 screenshots on a busy app
+    func testBAll_ShellMenuChurnAllOff() { shell("bAll", Self.all, keyboard: true) }
 
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
-    func testB_ShellMenuChurn() {
-        let app = launch(Self.churn)
-        openShell(app)
-        measure("b", app, menu: "shell.menu", keyboard: true)
-    }
+    func testC_ShellMenuChurnKeyboardDown() { shell("c", [], keyboard: false) }
 
-    /// As in the CI sample: the menu opens while the churn already runs.
+    /// c with the environment's actions the same values on every render.
     // ui-only: what an open system menu looks like on screen
-    // slow: XCTest can wait a minute for the busy app to idle around the tap
-    func testB2_ShellMenuOpenedDuringChurn() {
-        let app = launch(Self.churn)
-        openShell(app)
-        measure("b2", app, menu: "shell.menu", keyboard: true, churnFirst: true)
-    }
+    // slow: 5 s open and 12 screenshots on a busy app
+    func testCEnv_StableEnvironment() { shell("cEnv", [Self.env], keyboard: false) }
+
+    /// c with the shell pushed without its session-observing outer view.
+    // ui-only: what an open system menu looks like on screen
+    // slow: 5 s open and 12 screenshots on a busy app
+    func testCDest_NoOuterShellView() { shell("cDest", [Self.dest], keyboard: false) }
 
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
-    func testC_ShellMenuChurnKeyboardDown() {
-        let app = launch(Self.churn)
-        openShell(app)
-        tapWhenTappable(app.buttons.matching(identifier: "agentScreen.key.typing").firstMatch, "Stop typing")
-        XCTAssertTrue(app.keyboards.keys.firstMatch.waitForNonExistence(timeout: 10), "the keyboard went down")
-        measure("c", app, menu: "shell.menu", keyboard: false)
-    }
+    func testCEnvDest_Both() { shell("cEnvDest", [Self.env, Self.dest], keyboard: false) }
+
+    /// c with the NavigationStack in a view that does not observe the session.
+    // ui-only: what an open system menu looks like on screen
+    // slow: 5 s open and 12 screenshots on a busy app
+    func testCRoot_StackOutsideTheSession() { shell("cRoot", [Self.root], keyboard: false) }
+
+    /// cRoot, and the root page blank while the shell is pushed.
+    // ui-only: what an open system menu looks like on screen
+    // slow: 5 s open and 12 screenshots on a busy app
+    func testCRootBlank_NoRootPageUnderneath() { shell("cRootBlank", [Self.root, Self.blank], keyboard: false) }
 
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
-    func testD_AgentMenuChurn() {
-        let app = launch(Self.churn)
-        showAgentsPane(app)
-        openAgentWindow(app, alias: "claude-auth")
-        measure("d", app, menu: "agentScreen.menu", keyboard: false)
-    }
+    func testCEnvDestRoot_AllButBlank() { shell("cEnvDestRoot", [Self.env, Self.dest, Self.root], keyboard: false) }
 
-    /// The demo as it plays (agents work, finish and ask), no churn: the
-    /// nearest to real use. A question arriving shows as a real change.
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
-    func testF_ShellMenuLiveDemo() {
-        let app = launch([], paused: false)
-        openShell(app)
-        measure("f", app, menu: "shell.menu", keyboard: true)
-    }
+    func testCAll_AllOff() { shell("cAll", Self.all, keyboard: false) }
+
+    /// c with the probes that could disturb it: the toolbar's environment probe and the UIKit setter counts.
+    // ui-only: what an open system menu looks like on screen
+    // slow: 5 s open and 12 screenshots on a busy app
+    func testCProbe_ProbesOn() { shell("cProbe", [Self.probes], keyboard: false) }
+
+    // ui-only: what an open system menu looks like on screen
+    // slow: 5 s open and 12 screenshots on a busy app
+    func testCEnvProbe_ProbesOn() { shell("cEnvProbe", [Self.env, Self.probes], keyboard: false) }
+
+    // ui-only: what an open system menu looks like on screen
+    // slow: 5 s open and 12 screenshots on a busy app
+    func testD_AgentMenuChurn() { agent("d", []) }
+
+    // ui-only: what an open system menu looks like on screen
+    // slow: 5 s open and 12 screenshots on a busy app
+    func testDEnv_StableEnvironment() { agent("dEnv", [Self.env]) }
+
+    // ui-only: what an open system menu looks like on screen
+    // slow: 5 s open and 12 screenshots on a busy app
+    func testDRoot_StackOutsideTheSession() { agent("dRoot", [Self.root]) }
+
+    // ui-only: what an open system menu looks like on screen
+    // slow: 5 s open and 12 screenshots on a busy app
+    func testDAll_AllOff() { agent("dAll", Self.all) }
+
+    // ui-only: what an open system menu looks like on screen
+    // slow: 5 s open and 12 screenshots on a busy app
+    func testDProbe_ProbesOn() { agent("dProbe", [Self.probes]) }
 
     /// The positive control: the menu's first item counts the churn.
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
-    func testE_ControlMenuThatRebuilds() {
-        let app = launch(Self.churn + ["-sheepdogMenuTick"])
-        openShell(app)
-        measure("e", app, menu: "shell.menu", keyboard: true)
-    }
+    func testE_ControlMenuThatRebuilds() { shell("e", [], keyboard: true, tick: true) }
+
+    /// e with every suspect off: the menu must still change.
+    // ui-only: what an open system menu looks like on screen
+    // slow: 5 s open and 12 screenshots on a busy app
+    func testEAll_ControlAllOff() { shell("eAll", Self.all, keyboard: true, tick: true) }
 
     // MARK: - Helpers
+
+    private static let env = "-sheepdogMenuExpEnv"
+    private static let dest = "-sheepdogMenuExpDest"
+    private static let root = "-sheepdogMenuExpRoot"
+    private static let blank = "-sheepdogMenuExpBlank"
+    private static let probes = "-sheepdogMenuProbes"
+    private static let all = [env, dest, root, blank]
+
+    private func shell(_ name: String, _ experiments: [String], keyboard: Bool, tick: Bool = false) {
+        let app = launch(Self.churn + experiments + (tick ? ["-sheepdogMenuTick"] : []))
+        openShell(app)
+        if !keyboard {
+            tapWhenTappable(app.buttons.matching(identifier: "agentScreen.key.typing").firstMatch, "Stop typing")
+            XCTAssertTrue(app.keyboards.keys.firstMatch.waitForNonExistence(timeout: 10), "the keyboard went down")
+        }
+        measure(name, app, menu: "shell.menu", keyboard: keyboard)
+    }
+
+    private func agent(_ name: String, _ experiments: [String]) {
+        let app = launch(Self.churn + experiments)
+        showAgentsPane(app)
+        openAgentWindow(app, alias: "claude-auth")
+        measure(name, app, menu: "agentScreen.menu", keyboard: false)
+    }
 
     private func launch(_ extra: [String], paused: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()

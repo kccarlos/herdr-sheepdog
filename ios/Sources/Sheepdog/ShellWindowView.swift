@@ -20,11 +20,15 @@ struct ShellWindowView: View {
     /// The content observes only its controller: a session change
     /// re-renders nothing in the shell (it shows nothing of the session).
     var body: some View {
+        #if DEBUG
+        let _ = RenderProbe.hit("shell.outer")
+        #endif
         ShellWindowContent(route: route, model: model).equatable()
     }
 }
 
-private struct ShellWindowContent: View, Equatable {
+/// Internal on the measurement branch only (`-sheepdogMenuExpDest`).
+struct ShellWindowContent: View, Equatable {
     let route: ShellRoute
     /// For actions only.
     let model: SessionViewModel
@@ -96,6 +100,7 @@ private struct ShellWindowContent: View, Equatable {
                     .accessibilityLabel(title)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("shell.header")
+                    .background { if DebugLaunch.menuProbes { ToolbarEnvProbe(name: "tb.shell") } }
             }
             ToolbarItem(placement: .topBarTrailing) { menu }
         }

@@ -579,7 +579,8 @@ jobs:
       # just before it (the other UI tests add conversation after the seeded
       # restart).
       - name: UI test - history and approval
-        if: ${{ !cancelled() && steps.wait.outcome == 'success' && steps.fixture.outcome == 'success' && matrix.history }}
+        # MEASUREMENT BRANCH ONLY: off, to keep the run short.
+        if: ${{ false && !cancelled() && steps.wait.outcome == 'success' && steps.fixture.outcome == 'success' && matrix.history }}
         working-directory: ios
         run: |
           ./scripts/fixture-daemons.sh restart
@@ -587,7 +588,8 @@ jobs:
 
       # The restarter kills and restarts the main daemon when the test asks.
       - name: UI test - reconnect after a daemon restart
-        if: ${{ !cancelled() && steps.wait.outcome == 'success' && steps.fixture.outcome == 'success' && matrix.reconnect }}
+        # MEASUREMENT BRANCH ONLY: off, to keep the run short.
+        if: ${{ false && !cancelled() && steps.wait.outcome == 'success' && steps.fixture.outcome == 'success' && matrix.reconnect }}
         working-directory: ios
         run: |
           mkdir -p "$SHEEPDOG_CONTROL_DIR"
