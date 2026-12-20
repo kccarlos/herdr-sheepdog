@@ -118,14 +118,17 @@ a UI test that needs longer is marked `// slow: <reason>` and sets its own
 stopped this way, so `ci-xctest.sh` does: when one or two tests timed out and
 nothing else failed, it runs those once more, with no further retry, and the step
 passes only if they pass. Three or more point at a sick runner and stay red, as
-does a test that also failed by itself, and a timeout in a changed test's 4 more
-runs. Each case gets a "Timed-out test" warning and a section in the job
+does a test that also failed by itself or had a second try already, a run whose
+log does not show its end after the last stop (tests may not have run), and a
+timeout in a changed test's 4 more runs. Each case gets a "Timed-out test" warning and a section in the job
 summary (except in those 4 runs): the allowance, both tries, the last activity
 before the stop, and the files of the first try. The `ios-test-results-<job>`
 artifact has them (`<step>.log` and `.xcresult`, the second try's as
 `<step>.rerun`); after a rerun it is uploaded from a green job too and kept 30
 days instead of 7. In `ios-test-times` the test has both times and
-`"timed_out": true`. It is not always the test that hung: when
+`"timed_out": true`; the first is mostly the allowance, not a measured time: for
+3 minutes the real stops came after 185 to 218 s. The summary gives a time only
+when the log has one. It is not always the test that hung: when
 the app's state takes more than 60 s to reach the test runner after a launch,
 XCTest gives up and takes a spindump, which took 110 s on a loaded runner, and
 the allowance ends before the launch failure is reported. The session log in the

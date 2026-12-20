@@ -68,7 +68,7 @@ expect() {
 # try's log or bundle overwritten, and a green job that uploads nothing.
 new passes
 try 1 65 "$logs/killed.log"; try 2 0 "$FAKE/passed"
-check "killed, then passes" 0 2 "| $hung | 3 min | stopped at 180 s | passed in 57 s |"
+check "killed, then passes" 0 2 "| $hung | 3 min | timed out (ended after 219 s) | passed in 57 s |"
 second="$(sed -n 2p "$FAKE/calls")"
 expect "only the killed test, once" [ "$(grep -oE -- '-only-testing:[^ ]+|-test-iterations|-retry-tests-on-failure' <<< "$second")" = "-only-testing:$hung" ]
 expect "the first try's log stays" cmp -s "$logs/killed.log" "$RESULTS/ipad.log"
@@ -88,9 +88,12 @@ check "killed twice" 65 2 "| timed out again (3 min) |"
 # Catches a rerun of a failure that had its chance or is no timeout.
 new many; try 1 65 "$logs/five-killed.log"
 check "5 killed" 65 1 "Not run again: 5 tests timed out, more than 2"
+expect "no measured time, none claimed" grep -qF "| 6 min | timed out | not run again |" "$FAKE/summary"
 expect "5 killed: nothing more to upload" [ ! -s "$FAKE/env" ]
 new had-its-retry; try 1 65 "$logs/failed-then-killed.log"
 check "failed, then killed" 65 1 "Not run again: the run has failures besides the timeouts"
+new cut-short; grep -v "^Test Suite" "$logs/killed.log" > "$FAKE/cut"; try 1 65 "$FAKE/cut"
+check "killed, the rest never ran" 65 1 "Not run again: the run did not reach its end"
 new plain; try 1 65 "$FAKE/failed"
 check "no timeout" 65 1
 new green; try 1 0 "$FAKE/passed"

@@ -33,7 +33,8 @@ WAITS = [
 
 RERUN_MAX = 2  # more tests than this stopped in one run: a sick runner, not a stray hang
 CASE_END = re.compile(r"^Test Case '-\[(\w+)\.(\w+) (\w+)\]' (passed|failed|skipped) \((\d+\.\d+) seconds\)")
-HAD_RETRY = re.compile(r"^Test Case '-\[\w+\.(\w+) (\w+)\]' started \(Iteration (?!1 )\d")
+CASE_START = re.compile(r"^Test Case '-\[\w+\.(\w+) (\w+)\]' started")
+SUITE = re.compile(r"^Test Suite '(?:All|Selected) tests' (started|passed|failed) at ")
 KILLED = re.compile(r"^Test Case '-\[(\w+)\.(\w+) (\w+)\]' exceeded execution time allowance of (\d+) minute")
 
 
@@ -141,7 +142,8 @@ def load_bundles(paths):
 
 def killed_tests(lines):
     """Bundle/Class/method -> {minutes, activity} of every test stopped at its time allowance;
-    activity is the last lines before it and the error XCTest adds right after it."""
+    activity is the last lines before it and the error XCTest adds right after it. A test that still
+    reached its end after the stop also has its measured time (seconds)."""
     kills, recent, last = {}, [], None
     for line in lines:
         m = KILLED.match(line)
@@ -149,7 +151,9 @@ def killed_tests(lines):
             last = "/".join(m.groups()[:3])
             kills[last] = {"minutes": int(m.group(4)), "activity": recent[-6:]}
         elif line.startswith("Test Case "):
-            recent = []
+            recent, m = [], CASE_END.match(line)
+            if m and "/".join(m.groups()[:3]) == last:
+                kills[last]["seconds"] = float(m.group(5))
         elif last and " error: -[%s.%s %s]" % tuple(last.split("/")) in line:
             kills[last]["activity"].append(line.strip()[:200])
         elif re.match(r"\s+t = +\d", line) or " error: -[" in line:
@@ -158,8 +162,9 @@ def killed_tests(lines):
 
 
 def rerun_refusal(lines, kills):
-    """Why the killed tests do not run again, or "". A test stopped in its second try had its retry.
-    xcodebuild's "Failing tests:" lists a test once for each different failure, so one that is there
+    """Why the killed tests do not run again, or "". A test that started more than once had its retry
+    (after a runner restart the second try says "Iteration 1" again). The log must show that the run
+    went on to its end after the last stop, or tests that never ran would go unnoticed. xcodebuild's "Failing tests:" lists a test once for each different failure, so one that is there
     twice also failed by itself before the stop."""
     failing = []
     if "Failing tests:" in lines:
@@ -170,8 +175,11 @@ def rerun_refusal(lines, kills):
     if not failing:
         return "xcodebuild lists no failing tests, so the run itself failed"
     killed = [".".join(n.split("/")[1:]) for n in kills]
-    tried = {".".join(m.groups()) for m in map(HAD_RETRY.match, lines) if m}
-    others = sorted({f for f in failing if f not in killed or f in tried or failing.count(f) > 1})
+    starts = [".".join(m.groups()) for m in map(CASE_START.match, lines) if m]
+    suites = [m.group(1) for m in map(SUITE.match, lines[max(i for i, l in enumerate(lines) if KILLED.match(l)):]) if m]
+    if not suites or suites[-1] == "started":
+        return "the run did not reach its end after the timeout, so some tests may not have run"
+    others = sorted({f for f in failing if f not in killed or starts.count(f) > 1 or failing.count(f) > 1})
     if others or len(failing) != len(killed):
         return "the run has failures besides the timeouts: " + (", ".join(others) or "see its log")
     if len(killed) > RERUN_MAX:
@@ -206,7 +214,8 @@ def timeout_report(kills, log, refusal="", tries=None, rerun_log=""):
     if refusal:
         warnings = ["%s: stopped at the time allowance and not run again: %s" % (", ".join(kills), refusal)]
     md = ["### Timed-out tests (%s)" % os.path.basename(log).removesuffix(".log"), ""]
-    md += table(["| %s | %d min | stopped at %d s | %s |" % (n, k["minutes"], k["minutes"] * 60, second(n)) for n, k in kills.items()],
+    first = lambda k: "timed out" + (" (ended after %.0f s)" % k["seconds"] if "seconds" in k else "")
+    md += table(["| %s | %d min | %s | %s |" % (n, k["minutes"], first(k), second(n)) for n, k in kills.items()],
                 "| test | allowance | first try | second try |")
     md += ["", "Not run again: %s." % refusal] if refusal else []
     md += ["", "First try: %s in the artifact `%s`." % (where(log), artifact) + (" Second try: %s." % where(rerun_log) if tries else "")]

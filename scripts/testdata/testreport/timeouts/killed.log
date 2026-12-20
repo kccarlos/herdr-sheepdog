@@ -11,8 +11,11 @@ Test Case '-[SheepdogUITests.IPadUITests testAllAgentsFiltersAndExpandAll]' star
 <unknown>:0: error: -[SheepdogUITests.IPadUITests testAllAgentsFiltersAndExpandAll] : Failed to terminate com.github.kccarlos.herdr-sheepdog-ios:9107: Failed to terminate com.github.kccarlos.herdr-sheepdog-ios:0
     t =    64.21s Tear Down
 Restarting after unexpected exit, crash, or test timeout; summary will include totals from previous launches.
+Test Suite 'Selected tests' started at 2026-12-19 20:58:57.170.
 Test Case '-[SheepdogUITests.IPadUITests testAllAgentsFiltersAndExpandAll]' started (Iteration 1 of 2).
 Test Case '-[SheepdogUITests.IPadUITests testAllAgentsFiltersAndExpandAll]' passed (38.913 seconds).
+Test Suite 'Selected tests' passed at 2026-12-19 21:04:32.635.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 335.439 (335.466) seconds
 
 Failing tests:
 	IPadUITests.testAllAgentsEmptyFilterShowsAll()

@@ -66,17 +66,21 @@ class TimeoutTests(unittest.TestCase):
         self.assertEqual([(n, k["minutes"]) for n, k in kills.items()], [(self.KILLED, 3)])
         self.assertEqual((len(kills[self.KILLED]["activity"]), kills[self.KILLED]["activity"][-1]),
                          (6, "t =    31.27s         Wait for com.apple.springboard to idle"))
+        self.assertEqual(kills[self.KILLED]["seconds"], 218.529)
         self.assertEqual(self.refusal(log("killed.log")), "")
 
     # Catches a third try for a test whose second try was killed, one for a test that failed an
     # assertion before the stop, a rerun that hides another test's failure, one after a run that
     # broke (no list of failing tests), and one on a sick runner (2 kills may run again, 3 not).
     def test_every_other_failure_stands(self):
-        for name in ("failed-then-killed.log", "asserted-and-killed.log"):
-            self.assertIn("failures besides the timeouts", self.refusal(log(name)), name)
+        for name, test in (("failed-then-killed.log", "IPadUITests.testTwoPanesSideBySide"),
+                           ("asserted-and-killed.log", "PairingLinkUITests.testPairingWalkthrough")):
+            self.assertEqual(self.refusal(log(name)), "the run has failures besides the timeouts: " + test)
+        # Identical failures are listed once, and after a runner restart the second try is "Iteration 1".
         lines = log("failed-then-killed.log")
-        del lines[lines.index("Failing tests:") + 1]  # known by its tries too, not only by the count
-        self.assertIn("failures besides the timeouts", self.refusal(lines))
+        del lines[lines.index("Failing tests:") + 1]
+        lines = [line.replace("Iteration 2 of 2", "Iteration 1 of 2") for line in lines]
+        self.assertIn("besides the timeouts: IPadUITests.testTwoPanesSideBySide", self.refusal(lines))
         lines = log("killed.log")
         at = lines.index("Failing tests:") + 1
         self.assertIn("BUITests.testOther", self.refusal(lines[:at] + ["\tBUITests.testOther()"] + lines[at:]))
@@ -87,6 +91,17 @@ class TimeoutTests(unittest.TestCase):
         at = five.index("Failing tests:") + 1
         self.assertEqual(tr.rerun_refusal(five[:at + 2], dict(kills[:2])), "")
         self.assertIn("3 tests timed out", tr.rerun_refusal(five[:at + 3], dict(kills[:3])))
+
+    # Catches a rerun that turns a job green although the runner never came back after the stop, or
+    # broke off later: an earlier bundle's end, or a suite that only started, is not the run's end.
+    def test_a_run_cut_short_stands(self):
+        lines = log("killed.log")
+        end = next(i for i, line in enumerate(lines) if tr.SUITE.match(line) and " started " not in line)
+        self.assertEqual(self.refusal(lines), "")
+        for cut in (lines[:end] + lines[end + 1:],                       # started again, no end
+                    [lines[end]] + [x for x in lines if not tr.SUITE.match(x)],  # only an end before the stop
+                    lines[:end + 1] + [lines[end].replace("passed", "started")] + lines[end + 1:]):
+            self.assertIn("did not reach its end", self.refusal(cut))
 
     # Catches a green rerun in which a test was skipped, never ran, timed out again (it can log
     # "passed" after the stop) or passed while xcodebuild failed.
