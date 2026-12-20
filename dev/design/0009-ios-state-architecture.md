@@ -1025,7 +1025,7 @@ Order and dependencies:
     `screen` push used to announce a change on the app-wide model as well;
     it now announces nothing.
   - **Tests:** `RenderChurnUITests` (iPhone: the main menus, the agent and
-    shell windows' ⋯ and Attach, Spaces' menus, and the frame count) and
+    shell windows' ⋯ and Attach, Spaces' `+`, and the frame count) and
     `IPadRenderChurnUITests` (the sidebar's menus, the voice and mini
     capsule menus, a pane's split and ⋯). Each opens a menu under
     `-sheepdogRenderChurn` and checks that it stays open with the same

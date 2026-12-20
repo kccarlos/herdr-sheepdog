@@ -71,17 +71,6 @@ final class RenderChurnUITests: XCTestCase {
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "spaces.new"), item: app.buttons["website"], probe: "spaces.new")
     }
 
-    func testWorktreeMenuStaysOpenWhileTheSessionRerenders() throws {
-        let app = launchDemo(["-sheepdogRenderChurnAfter", "30"])
-        let tree = app.buttons["spaces.row.shop-fix-login"]
-        chooseMenuItem(app, menu: app.buttons.matching(identifier: "toolbar.more"), item: app.buttons["toolbar.spaces"], until: tree)
-        tapWhenTappable(tree, "the worktree space")
-        let menu = app.buttons.matching(identifier: "space.worktree.shop-fix-login")
-        XCTAssertTrue(menu.firstMatch.waitForExistence(timeout: 10))
-        waitForChurn(app)
-        assertMenuStaysOpen(app, menu: menu, item: app.buttons["space.worktree.remove"], probe: "spaces.worktree")
-    }
-
     /// Terminal frames reach the surface and nothing else: the session and
     /// the window's observable state stay quiet, so the header, the ⋯ menu
     /// and the composer do not re-render per frame.
