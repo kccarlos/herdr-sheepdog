@@ -3,7 +3,7 @@ a real xcresulttool tests document cut down to nine cases, and the go test
 -json of a small module (testdata/testreport/gomod).
 Run: python3 -I -m unittest discover -s scripts -p 'testreport_test.py'
 """
-import json, os, unittest
+import json, os, tempfile, unittest
 
 import testreport as tr
 
@@ -46,6 +46,98 @@ class XcresultTests(unittest.TestCase):
         again[name]["retried"] = False
         tr.merge(tests, again)
         self.assertEqual((len(tests[name]["runs"]), tests[name]["retried"]), (4, True))
+
+
+def log(name):
+    return tr.read_lines(os.path.join(DATA, "timeouts", name))
+
+
+class TimeoutTests(unittest.TestCase):
+    """On the test lines of real CI logs of 2026-12-18 and 19 (testdata/testreport/timeouts)."""
+    KILLED = "SheepdogUITests/IPadUITests/testAllAgentsEmptyFilterShowsAll"
+
+    def refusal(self, lines):
+        return tr.rerun_refusal(lines, tr.killed_tests(lines))
+
+    # Catches a kill missed because the test still reached its end ("passed (218.529 seconds)"
+    # after the stop), the next test's error counted as a failure, and the activity lost.
+    def test_a_kill_runs_again(self):
+        kills = tr.killed_tests(log("killed.log"))
+        self.assertEqual([(n, k["minutes"]) for n, k in kills.items()], [(self.KILLED, 3)])
+        self.assertEqual((len(kills[self.KILLED]["activity"]), kills[self.KILLED]["activity"][-1]),
+                         (6, "t =    31.27s         Wait for com.apple.springboard to idle"))
+        self.assertEqual(self.refusal(log("killed.log")), "")
+
+    # Catches a third try for a test whose second try was killed, one for a test that failed an
+    # assertion before the stop, a rerun that hides another test's failure, one after a run that
+    # broke (no list of failing tests), and one on a sick runner (2 kills may run again, 3 not).
+    def test_every_other_failure_stands(self):
+        for name in ("failed-then-killed.log", "asserted-and-killed.log"):
+            self.assertIn("failures besides the timeouts", self.refusal(log(name)), name)
+        lines = log("failed-then-killed.log")
+        del lines[lines.index("Failing tests:") + 1]  # known by its tries too, not only by the count
+        self.assertIn("failures besides the timeouts", self.refusal(lines))
+        lines = log("killed.log")
+        at = lines.index("Failing tests:") + 1
+        self.assertIn("BUITests.testOther", self.refusal(lines[:at] + ["\tBUITests.testOther()"] + lines[at:]))
+        self.assertIn("the run itself failed", self.refusal(lines[:at - 1]))
+        five = log("five-killed.log")
+        self.assertIn("5 tests timed out", self.refusal(five))
+        kills = list(tr.killed_tests(five).items())
+        at = five.index("Failing tests:") + 1
+        self.assertEqual(tr.rerun_refusal(five[:at + 2], dict(kills[:2])), "")
+        self.assertIn("3 tests timed out", tr.rerun_refusal(five[:at + 3], dict(kills[:3])))
+
+    # Catches a green rerun in which a test was skipped, never ran, timed out again (it can log
+    # "passed" after the stop) or passed while xcodebuild failed.
+    def test_only_a_pass_is_a_pass(self):
+        line = "Test Case '-[SheepdogUITests.IPadUITests testAllAgentsEmptyFilterShowsAll]' "
+        for lines, status, want in (([line + "passed (57.204 seconds)."], 0, (True, "passed in 57 s")),
+                                    ([line + "failed (57.204 seconds)."], 65, (False, "failed in 57 s")),
+                                    ([line + "skipped (0.100 seconds)."], 0, (False, "skipped in 0 s")),
+                                    ([], 0, (False, "did not run")),
+                                    (log("killed.log"), 65, (False, "timed out again (3 min)")),
+                                    ([line + "passed (57.204 seconds)."], 65,
+                                     (False, "passed in 57 s, but xcodebuild failed (exit 65)"))):
+            self.assertEqual(tr.second_tries({self.KILLED: {}}, lines, status), {self.KILLED: want})
+
+
+class RerunBundleTests(unittest.TestCase):
+    def times(self, rerun, repeat=None):
+        def bundle(result, seconds, *messages):
+            notes = [{"nodeType": "Failure Message", "name": m} for m in messages]
+            return {"testNodes": [{"nodeType": "UI test bundle", "name": "U", "children": [
+                {"nodeType": "Test Case", "name": "testX()", "nodeIdentifier": "A/testX()", "result": result,
+                 "durationInSeconds": seconds, "children": notes}]}]}
+        docs = {"ipad": bundle("Failed", 180, "Test exceeded execution time allowance of 3 minutes"),
+                "ipad.rerun": rerun and bundle(*rerun), "repeat": repeat and bundle(*repeat)}
+        with tempfile.TemporaryDirectory() as d:
+            for name, doc in docs.items():
+                if doc:
+                    with open(os.path.join(d, name + ".tests.json"), "w") as f:
+                        json.dump(doc, f)
+            r = tr.load_bundles(sorted(os.path.join(d, f) for f in os.listdir(d)))["U/A/testX"]
+        return r["runs"], r["outcome"], r["retried"], r["timed_out"]
+
+    # Catches a stop in one of a changed test's repeats (a Repetition's message) not marked.
+    def test_a_stop_in_a_repetition_is_marked(self):
+        stop = {"nodeType": "Failure Message", "name": "Test exceeded execution time allowance of 3 minutes"}
+        case = {"nodeType": "Test Case", "name": "testX()", "result": "Failed", "children": [
+            {"nodeType": "Repetition", "result": "Passed", "durationInSeconds": 55.1},
+            {"nodeType": "Repetition", "result": "Failed", "durationInSeconds": 185.2, "children": [stop]}]}
+        (r,) = tr.xcresult_tests({"testNodes": [case]}).values()
+        self.assertEqual((r["runs"], r["outcome"], r["timed_out"]), ([55.1, 185.2], "failed", True))
+
+    # Catches the rerun merged before its first try (its file sorts first), a passed rerun reported
+    # as failed, a failed or skipped one as passed, the first try or the timeout lost, and a later
+    # failure in the changed tests' repeat hidden by the rerun's pass.
+    def test_both_tries_are_kept_and_the_second_decides(self):
+        self.assertEqual(self.times(("Passed", 57)), ([180, 57], "passed", True, True))
+        self.assertEqual(self.times(("Failed", 20, "XCTAssertTrue failed")), ([180, 20], "failed", False, True))
+        self.assertEqual(self.times(("Skipped", 1)), ([180, 1], "failed", False, True))
+        self.assertEqual(self.times(None), ([180], "failed", False, True))
+        _, outcome, _, timed_out = self.times(("Passed", 57), repeat=("Failed", 9, "XCTAssertTrue failed"))
+        self.assertEqual((outcome, timed_out), ("failed", True))
 
 
 class GoTests(unittest.TestCase):

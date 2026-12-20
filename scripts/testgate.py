@@ -133,8 +133,9 @@ def new_ui_tests(changes, read, read_base):
 
 
 def over_budget(tests, slow):
-    """The changed tests run more than once whose median run is over budget, unmarked."""
-    return sorted(n for n, r in tests.items() if len(r["runs"]) > 1 and n not in slow
+    """The changed tests run more than once whose median run is over budget, unmarked (a timed-out
+    one's time is its allowance, and the retry gate has it)."""
+    return sorted(n for n, r in tests.items() if len(r["runs"]) > 1 and n not in slow and not r.get("timed_out")
                   and statistics.median(r["runs"]) > tr.BUDGET[r["kind"]])
 
 
@@ -273,7 +274,9 @@ def ios_gate(times, tests_dir, jobs, touched_ids, retry_gate="changed"):
         for a in sorted(attempts):
             for n, r in sorted(attempts[a].items()):
                 where = "tests (%s), attempt %d" % (job, a)
-                if r["retried"]:
+                if r["retried"] and r.get("timed_out"):
+                    retry(n, "%s timed out and passed only when run once more (%s; the job summary has the first try)" % (n, where))
+                elif r["retried"]:
                     retry(n, "%s passed only on a retry (%s; its log has both runs)" % (n, where))
                 elif r["outcome"] == "passed" and n in failed:
                     retry(n, "%s failed in an earlier attempt and passed in %s" % (n, where))

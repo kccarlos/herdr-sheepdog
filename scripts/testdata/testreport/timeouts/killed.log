@@ -1,0 +1,22 @@
+    t =    29.68s Find the "allAgents.filter.all" Any
+    t =    29.83s Tear Down
+    t =    29.83s     Setting device orientation to Portrait
+    t =    29.84s         Device orientation changed to Portrait
+    t =    30.58s         Interface orientation changed to Portrait
+    t =    31.02s         Wait for com.github.kccarlos.herdr-sheepdog-ios to idle
+    t =    31.27s         Wait for com.apple.springboard to idle
+Test Case '-[SheepdogUITests.IPadUITests testAllAgentsEmptyFilterShowsAll]' exceeded execution time allowance of 3 minutes. The test may have hung; check Xcode's test report for additional diagnostics. If the test requires additional time, use -[XCTestCase executionTimeAllowance] or one of xcodebuild's command-line overrides.
+Test Case '-[SheepdogUITests.IPadUITests testAllAgentsEmptyFilterShowsAll]' passed (218.529 seconds).
+Test Case '-[SheepdogUITests.IPadUITests testAllAgentsFiltersAndExpandAll]' started (Iteration 1 of 2).
+<unknown>:0: error: -[SheepdogUITests.IPadUITests testAllAgentsFiltersAndExpandAll] : Failed to terminate com.github.kccarlos.herdr-sheepdog-ios:9107: Failed to terminate com.github.kccarlos.herdr-sheepdog-ios:0
+    t =    64.21s Tear Down
+Restarting after unexpected exit, crash, or test timeout; summary will include totals from previous launches.
+Test Case '-[SheepdogUITests.IPadUITests testAllAgentsFiltersAndExpandAll]' started (Iteration 1 of 2).
+Test Case '-[SheepdogUITests.IPadUITests testAllAgentsFiltersAndExpandAll]' passed (38.913 seconds).
+
+Failing tests:
+	IPadUITests.testAllAgentsEmptyFilterShowsAll()
+
+** TEST EXECUTE FAILED **
+
+Testing started

@@ -162,17 +162,17 @@ class IosGateTests(unittest.TestCase):
     # not failing it (IOS_RETRY_GATE=all), a test job with no times passing
     # silently, a changed test's budget missed, a // slow: marker ignored, and
     # an unchanged or a not-repeated slow test failed.
-    def gate(self, touched, retry_gate="changed"):
+    def gate(self, touched, retry_gate="changed", more=None):
         import json, os, tempfile
         ui = lambda runs, outcome="passed", retried=False: {"kind": "ui", "runs": runs, "outcome": outcome, "retried": retried}
         arts = {
             "ios-test-times-smoke-1": {"U/A/testFlaky": ui([5, 6], retried=True), "U/A/testRerun": ui([200], "failed"),
                                        "U/A/testSlow": ui([61, 70, 65]), "U/A/testMarked": ui([90, 90]),
-                                       "U/A/testOld": ui([300]), "U/A/testOnce": ui([300])},
-            "ios-test-times-smoke-2": {"U/A/testRerun": ui([10]), "U/A/testSlow": ui([61, 70, 65]),
+                                       "U/A/testOld": ui([300]), "U/A/testOnce": ui([300])},            "ios-test-times-smoke-2": {"U/A/testRerun": ui([10]), "U/A/testSlow": ui([61, 70, 65]),
                                        "U/A/testMarked": ui([90, 90]), "U/A/testOnce": ui([300]),
                                        "U/A/testOld": ui([300, 300])},
         }
+        arts.update(more or {})
         with tempfile.TemporaryDirectory() as d:
             for name, tests in arts.items():  # one in a folder, one unpacked straight into d
                 job = name.removeprefix("ios-test-times-")
@@ -199,6 +199,20 @@ class IosGateTests(unittest.TestCase):
         self.assertEqual([w.split(" ")[0] for w in warnings], ["U/A/testRerun"])
         # Only a changed test's flake is kept for the commit.
         self.assertEqual(flaky, ["U/A/testFlaky"])
+
+    # Catches a timed-out test's pass on its one more run let through for a changed test, failing
+    # the PR for another one, or also reported as over budget (the stop is not its speed).
+    def test_timed_out_then_passed(self):
+        hung = {"ios-test-times-shard-2-1": {"U/A/testHung": {"kind": "ui", "runs": [180, 57], "outcome": "passed",
+                                                              "retried": True, "timed_out": True}}}
+        errors, _, flaky, _ = self.gate(["U/A/testHung"], more=hung)
+        self.assertEqual([e for e in errors if "testHung" in e],
+                         ["U/A/testHung timed out and passed only when run once more (tests (shard-2), attempt 1; "
+                          "the job summary has the first try)"])
+        self.assertEqual(flaky, ["U/A/testHung"])
+        errors, _, flaky, warnings = self.gate([], more=hung)
+        self.assertEqual(([e for e in errors if "testHung" in e], flaky), ([], []))
+        self.assertEqual(len([w for w in warnings if "testHung timed out" in w]), 1)
 
     def test_unchanged_retry_pass_warns_only(self):
         errors, _, flaky, warnings = self.gate([])
