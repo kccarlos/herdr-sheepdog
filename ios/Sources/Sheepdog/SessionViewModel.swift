@@ -427,13 +427,7 @@ final class SessionViewModel: ObservableObject {
             }
         }
         if DebugLaunch.renderChurn {
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(DebugLaunch.renderChurnDelay))
-                while self != nil {
-                    self?.objectWillChange.send()
-                    try? await Task.sleep(nanoseconds: 100_000_000)
-                }
-            }
+            startRenderChurn(after: DebugLaunch.renderChurnDelay)
         }
         if DebugLaunch.countRenders {
             renderProbe = objectWillChange.sink { _ in RenderProbe.hit("model") }
@@ -503,6 +497,22 @@ final class SessionViewModel: ObservableObject {
     private var certificateObserver: NSObjectProtocol?
     #if DEBUG
     private var renderProbe: AnyCancellable?
+    private var renderChurning = false
+
+    /// From now on (after `delay` seconds) the model announces a change ten
+    /// times a second, as during a live voice session
+    /// (`-sheepdogRenderChurn`). A second call changes nothing.
+    func startRenderChurn(after delay: Double = 0) {
+        guard !renderChurning else { return }
+        renderChurning = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            while self != nil {
+                self?.objectWillChange.send()
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+        }
+    }
     #endif
 
     /// Called once from the first `onAppear`: an unconfigured app opens

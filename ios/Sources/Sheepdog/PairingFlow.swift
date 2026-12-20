@@ -115,6 +115,9 @@ struct PairingFlowView: View {
             .toolbarBackground(.hidden, for: .navigationBar)
         }
         .interactiveDismissDisabled(isWorking)
+        #if DEBUG
+        .onAppear { if DebugLaunch.renderChurnOnPairing { model.startRenderChurn() } }
+        #endif
         .onDisappear {
             if isWorking {
                 pairingTask?.cancel()
