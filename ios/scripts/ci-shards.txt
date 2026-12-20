@@ -41,7 +41,7 @@ shard-2  SheepdogUITests/AgentAttentionUITests
 shard-2  SheepdogUITests/RemoteCardActionsUITests
 
 # about 501
-shard-3  SheepdogUITests/SpacesDemoUITests             # 213
+smoke    SheepdogUITests/SpacesDemoUITests             # 213
 shard-3  SheepdogUITests/NeedsAccessUITests
 shard-3  SheepdogUITests/ConsentUITests
 shard-3  SheepdogUITests/ShellDemoUITests              # 113
