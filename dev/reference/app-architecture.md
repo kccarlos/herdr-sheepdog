@@ -1643,8 +1643,9 @@ re-renders every view that observes it. The rules that keep that cheap:
   `AgentWindowMenu`): it re-renders only when what it shows changes, so an
   open menu does not flicker or close. `SessionMenus` builds the voice,
   `+` and `⋯` menus from `voiceValue` and `barValue`.
-- **Tests.** `RenderChurnUITests` and `IPadRenderChurnUITests` open each
-  menu under `-sheepdogRenderChurn` (the model announces a change ten
+- **Tests.** `RenderChurnUITests` and `IPadRenderChurnUITests` open the
+  menus of the main screens, the agent window and Spaces under
+  `-sheepdogRenderChurn` (the model announces a change ten
   times a second) and check it stays open with its item unchanged; the
   iPhone ones also check it is not drawn again (SwiftUI's own redraw of
   an open menu varies by launch, most on iPad, so there

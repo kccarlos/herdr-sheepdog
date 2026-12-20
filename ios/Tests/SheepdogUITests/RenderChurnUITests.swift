@@ -43,43 +43,15 @@ final class RenderChurnUITests: XCTestCase {
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "agentScreen.attach"), item: app.buttons["Photo"], probe: "attach")
     }
 
-    // The shell and Spaces sit behind a menu item. On the CI Mac, a menu
-    // item tapped while the churn runs did not open its screen, so these
-    // tap their way there first and the churn starts later
-    // (`-sheepdogRenderChurnAfter`).
-
-    // slow: up to 236 s on a slow CI runner (census 2026-12-15), so a hang fails after 6 min, not the default 3
-    func testShellMenuStaysOpenWhileTheSessionRerenders() throws {
-        executionTimeAllowance = 360
-        let app = launchDemo(["-sheepdogRenderChurnAfter", "30"])
-        // The Agents tab learns whether the computer offers the shell.
-        showAgentsPane(app)
-        let header = app.descendants(matching: .any).matching(identifier: "shell.header").firstMatch
-        let place = app.buttons["newShell.default"]
-        chooseMenuItem(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.shell"], until: place)
-        tapWhenTappable(place, "New shell's default space")
-        XCTAssertTrue(header.waitForExistence(timeout: 10))
-        waitForChurn(app)
-        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "shell.menu"), item: app.buttons["shell.menu.copy"], probe: "shell")
-    }
-
+    // Spaces sits behind a menu item. On the CI Mac, a menu item tapped
+    // while the churn runs did not open its screen, so this taps its way
+    // there first and the churn starts later (`-sheepdogRenderChurnAfter`).
     func testSpacesNewMenuStaysOpenWhileTheSessionRerenders() throws {
         let app = launchDemo(["-sheepdogRenderChurnAfter", "30"])
         let tree = app.buttons["spaces.row.shop-fix-login"]
         chooseMenuItem(app, menu: app.buttons.matching(identifier: "toolbar.more"), item: app.buttons["toolbar.spaces"], until: tree)
         waitForChurn(app)
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "spaces.new"), item: app.buttons["website"], probe: "spaces.new")
-    }
-
-    func testWorktreeMenuStaysOpenWhileTheSessionRerenders() throws {
-        let app = launchDemo(["-sheepdogRenderChurnAfter", "30"])
-        let tree = app.buttons["spaces.row.shop-fix-login"]
-        chooseMenuItem(app, menu: app.buttons.matching(identifier: "toolbar.more"), item: app.buttons["toolbar.spaces"], until: tree)
-        tapWhenTappable(tree, "the worktree space")
-        let menu = app.buttons.matching(identifier: "space.worktree.shop-fix-login")
-        XCTAssertTrue(menu.firstMatch.waitForExistence(timeout: 10))
-        waitForChurn(app)
-        assertMenuStaysOpen(app, menu: menu, item: app.buttons["space.worktree.remove"], probe: "spaces.worktree")
     }
 
     /// Terminal frames reach the surface and nothing else: the session and

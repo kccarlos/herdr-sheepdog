@@ -65,20 +65,31 @@ final class ConsentUITests: XCTestCase {
         tapWhenTappable(app.buttons["settings.firstRun.tryDemo"], "Try the demo")
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
         XCTAssertFalse(consentScreen(app).exists, "the demo needs no consent")
-        // A suggested question is a typed line: it goes through too.
-        let panes = app.buttons.matching(identifier: "main.pane.conversation")
-        for i in 0 ..< panes.count where panes.element(boundBy: i).isTappable {
-            panes.element(boundBy: i).tap()
-            break
-        }
-        let matches = app.buttons.matching(identifier: "demo.question.1")
-        XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 10))
-        for i in 0 ..< matches.count where matches.element(boundBy: i).isTappable {
-            matches.element(boundBy: i).tap()
-            break
-        }
-        sleep(3)
-        XCTAssertFalse(consentScreen(app).exists)
+        // A suggested question is a typed line: it goes through too. The
+        // sent line in the conversation is the state to wait for: a consent
+        // screen stops the line before it is sent. (A fixed 3 s wait here
+        // also passed when neither tap landed.)
+        tapVisible(app, "main.pane.conversation")
+        tapVisible(app, "demo.question.1")
+        let sent = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'bubble.shepherd' AND label CONTAINS %@", "Why did the migration fail?")).firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 15), "the suggested question is sent")
+        XCTAssertFalse(consentScreen(app).exists, "the demo needs no consent to send a line")
+    }
+
+    /// Taps the copy of `id` that can be tapped: the demo's cover keeps a
+    /// second copy of the main view under it.
+    private func tapVisible(_ app: XCUIApplication, _ id: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
+        let matches = app.buttons.matching(identifier: id)
+        XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: timeout), "no \(id)", file: file, line: line)
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            for i in (0 ..< matches.count).reversed() where matches.element(boundBy: i).isTappable {
+                matches.element(boundBy: i).tap()
+                return
+            }
+            usleep(150_000) // sleep-ok: poll interval; the loop ends on a tappable copy or the deadline
+        } while Date() < deadline
+        XCTFail("no visible \(id)", file: file, line: line)
     }
 
     /// Light, dark and the largest text size, for the review of the

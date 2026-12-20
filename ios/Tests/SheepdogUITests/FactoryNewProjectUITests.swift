@@ -39,6 +39,7 @@ final class FactoryNewProjectUITests: XCTestCase {
     ],"kinds":[{"kind":"claude","name":"Claude"}],"worktrees":true,"needs_access":[]}
     """#
 
+    // slow: shares a launch. The whole New project flow took 56 to 80 s on CI (December 2026).
     func testPlusMenuNewProjectValidationCheckFailureRetryAndBoardNavigation() throws {
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.existingPhotos))
         stub.helloFeatures = ["agent-actions"]
@@ -58,6 +59,9 @@ final class FactoryNewProjectUITests: XCTestCase {
         let newShell = app.buttons["new.shell"].firstMatch
         XCTAssertTrue(newFactory.waitForExistence(timeout: 5))
         XCTAssertTrue(newAgent.exists && newShell.exists)
+        // No voice session has started: the daemon's features come from /api/hello.
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: newAgent)
+        waitForExpectations(timeout: 5)
         XCTAssertEqual(newFactory.label, "New factory project")
         let sheet = app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch
         tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)

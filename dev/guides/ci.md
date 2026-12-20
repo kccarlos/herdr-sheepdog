@@ -114,7 +114,13 @@ PR it fails `ios-summary` ([test gates](#test-gates)).
 A test that hangs fails after 3 minutes (`-test-timeouts-enabled`;
 XCTest rounds to whole minutes) instead of running until the job's limit;
 a UI test that needs longer is marked `// slow: <reason>` and sets its own
-`executionTimeAllowance`, at most 10 minutes.
+`executionTimeAllowance`, at most 10 minutes. A test stopped this way is not
+run again, so one hang fails the job. It is not always the test that hung: when
+the app's state takes more than 60 s to reach the test runner after a launch,
+XCTest gives up and takes a spindump, which took 110 s on a loaded runner, and
+the allowance ends before the launch failure is reported. The session log in the
+result bundle (`xcrun xcresulttool export diagnostics`) shows it as "getting
+spindump" before "exceeded execution time allowance".
 It also launches the app with `OS_ACTIVITY_DT_MODE=NO` (set in the
 `.xctestrun`): otherwise every `os_log` line, XCTest's own logging of each
 query inside the app among them, goes to a pseudo-terminal that xcodebuild
