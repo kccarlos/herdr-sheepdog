@@ -1024,8 +1024,8 @@ Order and dependencies:
     Before, each announcement re-rendered the whole window. A `/ws`
     `screen` push used to announce a change on the app-wide model as well;
     it now announces nothing.
-  - **Tests:** `RenderChurnUITests` (iPhone: the main menus, the agent and
-    shell windows' ⋯ and Attach, Spaces' menus, and the frame count) and
+  - **Tests:** `RenderChurnUITests` (iPhone: the main menus, the agent
+    window's ⋯ and Attach, Spaces' `+`, and the frame count) and
     `IPadRenderChurnUITests` (the sidebar's menus, the voice and mini
     capsule menus, a pane's split and ⋯). Each opens a menu under
     `-sheepdogRenderChurn` and checks that it stays open with the same
@@ -1038,7 +1038,7 @@ Order and dependencies:
     - the conversation's and the Agents page's own views;
     - the side effect in `termAvailability`'s getter (phase 4b);
     - on the CI Mac, a menu *item* tapped during the 10 Hz churn did not
-      open its screen (locally it did). The tests that need one tap their
+      open its screen (locally it did). The test that needs one taps its
       way there before the churn starts (`-sheepdogRenderChurnAfter`);
       worth a look once the model is split (phase 8).
 
