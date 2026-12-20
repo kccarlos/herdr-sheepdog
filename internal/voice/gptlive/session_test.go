@@ -48,6 +48,9 @@ func (c *fakeConn) Send(_ context.Context, ev any) error {
 	c.mu.Lock()
 	holdClose := c.holdClose
 	holdAck := c.holdAppendAck
+	// Recorded before the answer: a test that saw the answer's effect may
+	// look for the event at once.
+	c.sent = append(c.sent, m)
 	c.mu.Unlock()
 	switch m["type"] {
 	case evSessionStart:
@@ -69,9 +72,6 @@ func (c *fakeConn) Send(_ context.Context, ev any) error {
 			c.server(map[string]any{"type": evSessionClosed, "reason": "close_requested", "usage": map[string]any{"seconds": c.usage}})
 		}
 	}
-	c.mu.Lock()
-	c.sent = append(c.sent, m)
-	c.mu.Unlock()
 	return nil
 }
 
