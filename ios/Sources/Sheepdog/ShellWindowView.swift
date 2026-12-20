@@ -100,9 +100,10 @@ struct ShellWindowContent: View, Equatable {
                     .accessibilityLabel(title)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("shell.header")
-                    .background { if DebugLaunch.menuProbes { ToolbarEnvProbe(name: "tb.shell") } }
             }
-            ToolbarItem(placement: .topBarTrailing) { menu }
+            ToolbarItem(placement: .topBarTrailing) {
+                if DebugLaunch.menuExpUIKit { uikitMenu } else { menu }
+            }
         }
         .onAppear {
             window.surface.apply(theme: theme)
@@ -154,6 +155,24 @@ struct ShellWindowContent: View, Equatable {
             }
         }
         .equatable()
+    }
+
+    /// MEASUREMENT BRANCH ONLY (`-sheepdogMenuExpUIKit`): the same menu on
+    /// a plain UIKit button.
+    private var uikitMenu: some View {
+        UIKitShellMenu(
+            canResetTextSize: window.fontSize != SwiftTermSurface.defaultFontSize,
+            canClose: window.shellPane != nil,
+            tick: menuTick
+        ) { item in
+            switch item {
+            case .copy:
+                UIPasteboard.general.string = window.surface.snapshotText()
+                Haptics.tap()
+            case .resetTextSize: window.resetFontSize()
+            case .close: confirmClose = true
+            }
+        }
     }
 
     private var terminal: some View {
@@ -228,5 +247,55 @@ struct ShellWindowContent: View, Equatable {
                 Haptics.answerFailed()
             }
         }
+    }
+}
+
+/// MEASUREMENT BRANCH ONLY (`-sheepdogMenuExpUIKit`): the shell's ⋯ menu as
+/// a UIButton whose UIMenu is set only when one of its values changes.
+struct UIKitShellMenu: UIViewRepresentable {
+    var canResetTextSize: Bool
+    var canClose: Bool
+    var tick: Int?
+    var perform: (ShellWindowMenu.Item) -> Void
+
+    final class Coordinator {
+        var key: [Int] = []
+        var perform: (ShellWindowMenu.Item) -> Void = { _ in }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: "ellipsis.circle"), for: .normal)
+        button.showsMenuAsPrimaryAction = true
+        button.accessibilityIdentifier = "shell.menu"
+        button.accessibilityLabel = "More"
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.perform = perform
+        let key = [canResetTextSize ? 1 : 0, canClose ? 1 : 0, tick ?? -1]
+        guard key != coordinator.key else { return }
+        coordinator.key = key
+        func action(_ title: String, _ image: String, _ id: String, _ item: ShellWindowMenu.Item, enabled: Bool = true, destructive: Bool = false) -> UIAction {
+            var attributes: UIMenuElement.Attributes = []
+            if !enabled { attributes.insert(.disabled) }
+            if destructive { attributes.insert(.destructive) }
+            return UIAction(title: title, image: UIImage(systemName: image), identifier: UIAction.Identifier(id), attributes: attributes) { _ in
+                coordinator.perform(item)
+            }
+        }
+        let menu = UIMenu(children: [
+            action(tick.map { "Copy screen \($0)" } ?? "Copy screen", "doc.on.doc", "shell.menu.copy", .copy),
+            action("Reset text size", "textformat.size", "shell.menu.textSize", .resetTextSize, enabled: canResetTextSize),
+            UIMenu(options: .displayInline, children: [
+                action("Close shell", "xmark.circle", "shell.menu.close", .close, enabled: canClose, destructive: true),
+            ]),
+        ])
+        if button.menu != nil { button.contextMenuInteraction?.updateVisibleMenu { _ in menu } }
+        button.menu = menu
     }
 }

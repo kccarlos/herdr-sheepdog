@@ -431,7 +431,8 @@ final class SessionViewModel: ObservableObject {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(DebugLaunch.renderChurnDelay))
                 while self != nil {
-                    if !DebugLaunch.menuMeasure || MenuMeasure.shared.running {
+                    // Measurement: only the model in front (the demo's) churns.
+                    if !DebugLaunch.menuMeasure || (MenuMeasure.shared.running && self?.demo != nil) {
                         self?.objectWillChange.send()
                         if self?.demo != nil { MenuMeasure.shared.step() }
                     }

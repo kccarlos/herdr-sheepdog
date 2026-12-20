@@ -36,22 +36,6 @@ func stableMenu<Value: Equatable, Content: View, MenuLabel: View>(
     StableMenu(value: value, probe: probe, content: content, label: label).equatable()
 }
 
-/// MEASUREMENT BRANCH ONLY: in a toolbar item, counts its own body runs. It
-/// reads only `openAgentWindow`, so it counts when that value changes
-/// there, the toolbar's content unchanged.
-struct ToolbarEnvProbe: View {
-    let name: String
-    @Environment(\.openAgentWindow) private var openWindow
-
-    var body: some View {
-        let _ = openWindow
-        #if DEBUG
-        let _ = RenderProbe.hit(name)
-        #endif
-        Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
-    }
-}
-
 #if DEBUG
 /// Counts what re-renders, for the UI tests that check a stream or a
 /// re-render storm leaves the rest of the app alone
@@ -102,7 +86,7 @@ final class MenuMeasure {
                 Task { @MainActor in MenuMeasure.shared.received(name) }
             }, name as CFString, nil, .deliverImmediately)
         }
-        if DebugLaunch.menuProbes { UIKitMenuProbe.install() }
+        UIKitMenuProbe.install()
         // Whether UIKit moves or reloads the keyboard while the menu is open.
         for (name, probe) in [(UIResponder.keyboardWillShowNotification, "kb.willShow"), (UIResponder.keyboardWillHideNotification, "kb.willHide"),
                               (UIResponder.keyboardWillChangeFrameNotification, "kb.willChangeFrame")] {
@@ -128,7 +112,7 @@ final class MenuMeasure {
         } else if name == Self.stop, running {
             running = false
             let seconds = String(format: "%.2f", Date().timeIntervalSince(startedAt))
-            report = "seconds=\(seconds) tick=\(tick) before[\(before)] after[\(RenderProbe.summary)]"
+            report = "seconds=\(seconds) tick=\(tick) before[\(before)] after[\(RenderProbe.summary)] stacks[\(UIKitMenuProbe.stacksSummary)]"
         }
     }
 }
@@ -148,7 +132,7 @@ enum UIKitMenuProbe {
         installed = true
         hook(UIBarButtonItem.self, "setMenu:", "ui.set.barItemMenu")
         hook(UIButton.self, "setMenu:", "ui.set.buttonMenu")
-        hook(UIContextMenuInteraction.self, "updateVisibleMenuWithBlock:", "ui.set.updateVisibleMenu")
+        hookUpdateVisibleMenu()
         hook(UINavigationItem.self, "setRightBarButtonItems:", "ui.set.rightItems")
         hookAnimated(UINavigationItem.self, "setRightBarButtonItems:animated:", "ui.set.rightItems")
         hook(UINavigationItem.self, "setTrailingItemGroups:", "ui.set.trailingGroups")
@@ -170,6 +154,47 @@ enum UIKitMenuProbe {
             old(object, sel, value)
         }
         method_setImplementation(method, imp_implementationWithBlock(block))
+    }
+
+    /// Distinct callers of updateVisibleMenu during the window, with counts.
+    private(set) static var stacks: [String: Int] = [:]
+
+    static var stacksSummary: String {
+        stacks.sorted { $0.value > $1.value }.map { "\($0.value)x{\($0.key)}" }.joined(separator: " ")
+    }
+
+    private static func hookUpdateVisibleMenu() {
+        let sel = NSSelectorFromString("updateVisibleMenuWithBlock:")
+        guard let method = class_getInstanceMethod(UIContextMenuInteraction.self, sel) else { return RenderProbe.hit("ui.missing.updateVisibleMenu") }
+        typealias Setter = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
+        let old = unsafeBitCast(method_getImplementation(method), to: Setter.self)
+        let block: @convention(block) (AnyObject, AnyObject?) -> Void = { object, value in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { called(object) }
+            }
+            old(object, sel, value)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(block))
+    }
+
+    private static func called(_ object: AnyObject) {
+        RenderProbe.hit("ui.uvm")
+        var view = (object as? UIContextMenuInteraction)?.view
+        var inBar = false
+        while let current = view {
+            if current is UINavigationBar { inBar = true; break }
+            view = current.superview
+        }
+        RenderProbe.hit(inBar ? "ui.uvm.inBar" : "ui.uvm.elsewhere")
+        guard MenuMeasure.shared.running else { return }
+        // Frames below this hook: "module symbol", the symbol cut short.
+        let frames = Thread.callStackSymbols.dropFirst(2).prefix(12).map { line -> String in
+            let parts = line.split(separator: " ", omittingEmptySubsequences: true)
+            guard parts.count >= 4 else { return String(line.prefix(40)) }
+            return String(parts[1]) + ":" + String(parts[3...].joined(separator: " ").prefix(70))
+        }
+        let key = (inBar ? "bar|" : "other|") + frames.joined(separator: "<")
+        if stacks[key] != nil || stacks.count < 4 { stacks[key, default: 0] += 1 } else { stacks["more", default: 0] += 1 }
     }
 
     private static func hookAnimated(_ cls: AnyClass, _ name: String, _ probe: String) {
@@ -210,6 +235,9 @@ enum UIKitMenuProbe {
             for sub in view.subviews { if let found = button(in: sub) { return found } }
             return nil
         }
+        if items.allSatisfy({ $0.menu == nil }) { RenderProbe.hit("ui.bar.menuNil") }
+        if items.allSatisfy({ $0.customView == nil }) { RenderProbe.hit("ui.bar.viewNil") }
+        if items.allSatisfy({ button(in: $0.customView)?.menu == nil }) { RenderProbe.hit("ui.bar.buttonMenuNil") }
         let id: (AnyObject?) -> ObjectIdentifier? = { $0.map(ObjectIdentifier.init) }
         let now = items.flatMap { [id($0), id($0.menu), id($0.customView), id(button(in: $0.customView)?.menu)] }
         let previous = last

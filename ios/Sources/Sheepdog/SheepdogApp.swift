@@ -175,6 +175,9 @@ struct DemoShell: View {
     @StateObject private var demo = SessionViewModel.makeDemo()
 
     var body: some View {
+        #if DEBUG
+        let _ = RenderProbe.hit("demo.shell")
+        #endif
         MainView()
             .environmentObject(demo)
             .onAppear {

@@ -119,6 +119,8 @@ enum DebugLaunch {
     /// `-sheepdogMenuProbes`: the probes that could change what they measure
     /// (the toolbar's environment probe, the UIKit setter swizzles).
     static var menuProbes: Bool { arguments.contains("-sheepdogMenuProbes") }
+    /// `-sheepdogMenuExpUIKit`: the shell's ⋯ menu on a plain UIKit button.
+    static var menuExpUIKit: Bool { arguments.contains("-sheepdogMenuExpUIKit") }
     /// `-sheepdogDark`: dark mode for screenshots on a real device, whose setting stays as it is.
     static var dark: Bool { arguments.contains("-sheepdogDark") }
 

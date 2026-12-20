@@ -258,7 +258,7 @@ private struct AgentWindowContent: View, Equatable {
                 .toolbarBackground(background, for: .navigationBar)
                 .toolbarBackground(.visible, for: .navigationBar)
                 .toolbar {
-                    ToolbarItem(placement: .principal) { header.background { if DebugLaunch.menuProbes { ToolbarEnvProbe(name: "tb.agent") } } }
+                    ToolbarItem(placement: .principal) { header }
                     ToolbarItem(placement: .topBarTrailing) { menu(.toolbar) }
                 }
         }

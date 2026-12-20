@@ -17,60 +17,27 @@ final class MenuFlickerMeasureUITests: XCTestCase {
         executionTimeAllowance = 420
     }
 
-    /// The shell as it opens, typing, keyboard up.
-    // ui-only: what an open system menu looks like on screen
-    // slow: 5 s open and 12 screenshots on a busy app
-    func testB_ShellMenuChurn() { shell("b", [], keyboard: true) }
-
-    /// b with every suspect switched off.
-    // ui-only: what an open system menu looks like on screen
-    // slow: 5 s open and 12 screenshots on a busy app
-    func testBAll_ShellMenuChurnAllOff() { shell("bAll", Self.all, keyboard: true) }
-
+    /// The shell, keyboard down; only the demo's model churns.
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
     func testC_ShellMenuChurnKeyboardDown() { shell("c", [], keyboard: false) }
 
-    /// c with the environment's actions the same values on every render.
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
     func testCEnv_StableEnvironment() { shell("cEnv", [Self.env], keyboard: false) }
 
-    /// c with the shell pushed without its session-observing outer view.
-    // ui-only: what an open system menu looks like on screen
-    // slow: 5 s open and 12 screenshots on a busy app
-    func testCDest_NoOuterShellView() { shell("cDest", [Self.dest], keyboard: false) }
-
-    // ui-only: what an open system menu looks like on screen
-    // slow: 5 s open and 12 screenshots on a busy app
-    func testCEnvDest_Both() { shell("cEnvDest", [Self.env, Self.dest], keyboard: false) }
-
-    /// c with the NavigationStack in a view that does not observe the session.
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
     func testCRoot_StackOutsideTheSession() { shell("cRoot", [Self.root], keyboard: false) }
-
-    /// cRoot, and the root page blank while the shell is pushed.
-    // ui-only: what an open system menu looks like on screen
-    // slow: 5 s open and 12 screenshots on a busy app
-    func testCRootBlank_NoRootPageUnderneath() { shell("cRootBlank", [Self.root, Self.blank], keyboard: false) }
-
-    // ui-only: what an open system menu looks like on screen
-    // slow: 5 s open and 12 screenshots on a busy app
-    func testCEnvDestRoot_AllButBlank() { shell("cEnvDestRoot", [Self.env, Self.dest, Self.root], keyboard: false) }
 
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
     func testCAll_AllOff() { shell("cAll", Self.all, keyboard: false) }
 
-    /// c with the probes that could disturb it: the toolbar's environment probe and the UIKit setter counts.
+    /// c with the menu on a plain UIKit button.
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
-    func testCProbe_ProbesOn() { shell("cProbe", [Self.probes], keyboard: false) }
-
-    // ui-only: what an open system menu looks like on screen
-    // slow: 5 s open and 12 screenshots on a busy app
-    func testCEnvProbe_ProbesOn() { shell("cEnvProbe", [Self.env, Self.probes], keyboard: false) }
+    func testCUIKit_PlainUIKitMenu() { shell("cUIKit", [Self.uikit], keyboard: false) }
 
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
@@ -78,29 +45,17 @@ final class MenuFlickerMeasureUITests: XCTestCase {
 
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
-    func testDEnv_StableEnvironment() { agent("dEnv", [Self.env]) }
-
-    // ui-only: what an open system menu looks like on screen
-    // slow: 5 s open and 12 screenshots on a busy app
-    func testDRoot_StackOutsideTheSession() { agent("dRoot", [Self.root]) }
-
-    // ui-only: what an open system menu looks like on screen
-    // slow: 5 s open and 12 screenshots on a busy app
     func testDAll_AllOff() { agent("dAll", Self.all) }
-
-    // ui-only: what an open system menu looks like on screen
-    // slow: 5 s open and 12 screenshots on a busy app
-    func testDProbe_ProbesOn() { agent("dProbe", [Self.probes]) }
 
     /// The positive control: the menu's first item counts the churn.
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
     func testE_ControlMenuThatRebuilds() { shell("e", [], keyboard: true, tick: true) }
 
-    /// e with every suspect off: the menu must still change.
+    /// e on the UIKit button: the menu must still change.
     // ui-only: what an open system menu looks like on screen
     // slow: 5 s open and 12 screenshots on a busy app
-    func testEAll_ControlAllOff() { shell("eAll", Self.all, keyboard: true, tick: true) }
+    func testEUIKit_ControlOnUIKit() { shell("eUIKit", [Self.uikit], keyboard: true, tick: true) }
 
     // MARK: - Helpers
 
@@ -108,7 +63,7 @@ final class MenuFlickerMeasureUITests: XCTestCase {
     private static let dest = "-sheepdogMenuExpDest"
     private static let root = "-sheepdogMenuExpRoot"
     private static let blank = "-sheepdogMenuExpBlank"
-    private static let probes = "-sheepdogMenuProbes"
+    private static let uikit = "-sheepdogMenuExpUIKit"
     private static let all = [env, dest, root, blank]
 
     private func shell(_ name: String, _ experiments: [String], keyboard: Bool, tick: Bool = false) {
@@ -157,7 +112,8 @@ final class MenuFlickerMeasureUITests: XCTestCase {
 
     private func measure(_ name: String, _ app: XCUIApplication, menu: String, keyboard: Bool, churnFirst: Bool = false) {
         XCTAssertEqual(app.keyboards.keys.firstMatch.exists, keyboard, "\(name): the keyboard before the menu")
-        let item = app.buttons.matching(identifier: menu + ".copy").firstMatch
+        // The UIKit button's items are found by their title.
+        let item = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@", menu + ".copy", "Copy screen")).firstMatch
         let buttons = app.buttons.matching(identifier: menu)
         var center: CGPoint?
         let deadline = Date().addingTimeInterval(20)
@@ -205,7 +161,7 @@ final class MenuFlickerMeasureUITests: XCTestCase {
         }
         let open = item.exists
         let first = (try? item.snapshot().frame) ?? .null
-        let last = app.buttons.matching(identifier: menu + ".close").firstMatch
+        let last = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", menu + ".close", "Close shell")).firstMatch
         let lastFrame = (try? last.snapshot().frame) ?? .null
         let readout = app.descendants(matching: .any).matching(identifier: "debug.measure").firstMatch
         let counts = readout.waitForExistence(timeout: 10) ? readout.label : "no readout"
