@@ -460,6 +460,15 @@ func TestWSPingAECInClientStats(t *testing.T) {
 	c := dialWS(t, h)
 	c.expect(wsproto.TypeStatus)
 
+	statsLines := func() int {
+		n := 0
+		for _, ev := range h.log.Tail(0) {
+			if ev.Type == "web.client.stats" {
+				n++
+			}
+		}
+		return n
+	}
 	aecOf := func(want string) {
 		t.Helper()
 		waitFor(t, 2*time.Second, func() bool {
@@ -480,7 +489,9 @@ func TestWSPingAECInClientStats(t *testing.T) {
 	aecOf("false")
 	c.send(wsproto.Message{Type: wsproto.TypePing, AEC: "maybe"})
 	c.expect(wsproto.TypePong)
-	time.Sleep(120 * time.Millisecond)
+	// Two stats lines after the pong, so the last was taken after the ping.
+	n := statsLines()
+	waitFor(t, 2*time.Second, func() bool { return statsLines() >= n+2 }, "two web.client.stats after the ping")
 	aecOf("false")
 	c.send(wsproto.Message{Type: wsproto.TypePing, AEC: wsproto.AECUnknown})
 	c.expect(wsproto.TypePong)
@@ -724,13 +735,16 @@ func TestWSModelAudioWithNoClientIsLoggedUnheard(t *testing.T) {
 	h.session.audio <- []byte{3, 4}
 	waitFor(t, 2*time.Second, func() bool { return unheard() == 1 }, "web.audio_unheard for the first unheard chunk")
 	h.session.emit(voice.EventTurnComplete{})
-	time.Sleep(50 * time.Millisecond) // events and audio are pumped separately
+	// Events and audio are pumped separately: wait until the turn's end is
+	// handled before the next turn's audio.
+	waitFor(t, 2*time.Second, func() bool {
+		h.srv.hub.mu.Lock()
+		defer h.srv.hub.mu.Unlock()
+		return !h.srv.hub.unheard
+	}, "the turn's end handled")
 	h.session.audio <- []byte{5, 6}
+	h.session.audio <- []byte{6, 7}
 	waitFor(t, 2*time.Second, func() bool { return unheard() == 2 }, "a second web.audio_unheard for the next turn")
-	time.Sleep(50 * time.Millisecond)
-	if unheard() != 2 {
-		t.Fatalf("web.audio_unheard logged %d times, want once per turn (2)", unheard())
-	}
 
 	c := dialWS(t, h)
 	c.expect(wsproto.TypeStatus)
@@ -738,8 +752,10 @@ func TestWSModelAudioWithNoClientIsLoggedUnheard(t *testing.T) {
 	if m, data, err := c.read(2 * time.Second); err != nil || m.Type != "" || len(data) != 2 {
 		t.Fatalf("attached client audio = %+v %v %v", m, data, err)
 	}
-	if unheard() != 2 {
-		t.Fatalf("audio to an attached client logged as unheard")
+	// One pump hands out the audio in order, so every chunk before 7,8 has
+	// been handled: none of them, nor 7,8, logged again.
+	if n := unheard(); n != 2 {
+		t.Fatalf("web.audio_unheard logged %d times, want once per turn (2) and none for an attached client", n)
 	}
 }
 

@@ -1,15 +1,52 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/wsproto"
 )
+
+// screenReads counts the window reads (ScreenANSI) per pane, so a test
+// waits for the reads it is about instead of sleeping through intervals.
+type screenReads struct {
+	Supervisor
+	mu sync.Mutex
+	n  map[string]int
+}
+
+func (s *screenReads) ScreenANSI(ctx context.Context, pane string) (supervisor.Screen, error) {
+	scr, err := s.Supervisor.ScreenANSI(ctx, pane)
+	s.mu.Lock()
+	s.n[pane]++
+	s.mu.Unlock()
+	return scr, err
+}
+
+func (s *screenReads) of(pane string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.n[pane]
+}
+
+// countReads returns harness options' wrap that counts window reads.
+func countReads() (*screenReads, func(*supervisor.Supervisor) Supervisor) {
+	r := &screenReads{n: map[string]int{}}
+	return r, func(sup *supervisor.Supervisor) Supervisor { r.Supervisor = sup; return r }
+}
+
+// waitReads waits until pane has been read n more times than before.
+func (s *screenReads) waitReads(t *testing.T, pane string, before, n int) {
+	t.Helper()
+	waitFor(t, 3*time.Second, func() bool { return s.of(pane) >= before+n }, "window reads of "+pane)
+}
 
 // screenEnds returns the payloads of the web.screen.end events, with the
 // pane under "pane".
@@ -47,12 +84,12 @@ func readyClient(t *testing.T, h *harness) (*wsClient, []string) {
 	return c, c.expect(wsproto.TypeBotReady).Features
 }
 
-// expectNoScreen fails if a screen frame arrives within d: it waits d,
-// then pings and reads up to the pong (a read deadline would close the
-// connection).
-func (c *wsClient) expectNoScreen(d time.Duration) {
+// expectNoScreen fails if a screen frame was queued for c before the
+// ping it sends: it reads up to the pong (a read deadline would close the
+// connection). The caller first waits for what could have queued one (window
+// reads, or the web.screen.end the loop logs as it returns).
+func (c *wsClient) expectNoScreen() {
 	c.t.Helper()
-	time.Sleep(d)
 	c.send(wsproto.Ping())
 	for {
 		m, _, err := c.read(3 * time.Second)
@@ -81,7 +118,8 @@ func injectScreen(t *testing.T, h *harness, screen string) {
 // the coloured window at once with the REST route's fields (?ansi=1),
 // nothing while it does not change, and a frame when it does.
 func TestWSScreenStream(t *testing.T) {
-	h := newHarness(t, harnessOpts{screenInterval: 50 * time.Millisecond, screenMinGap: 10 * time.Millisecond})
+	reads, wrap := countReads()
+	h := newHarness(t, harnessOpts{screenInterval: 50 * time.Millisecond, screenMinGap: 10 * time.Millisecond, wrap: wrap})
 	trackWorking(t, h, "fake:1", "auth", "line one\n\x1b[1;32mgreen\x1b[0m line two")
 	c, features := readyClient(t, h)
 	if !slices.Contains(features, wsproto.FeatureScreen) {
@@ -104,8 +142,10 @@ func TestWSScreenStream(t *testing.T) {
 		t.Fatalf("rest %+v != ws %+v", rest, s)
 	}
 
-	// Unchanged: several reads, no frame.
-	c.expectNoScreen(250 * time.Millisecond)
+	// Unchanged: several reads, no frame. The loop handles a read before it
+	// starts the next, so after 3 more reads the first 2 are handled.
+	reads.waitReads(t, "fake:1", reads.of("fake:1"), 3)
+	c.expectNoScreen()
 
 	injectScreen(t, h, "line three")
 	m = c.expect(wsproto.TypeScreen)
@@ -118,8 +158,10 @@ func TestWSScreenStream(t *testing.T) {
 	if end["reason"] != "unsubscribe" || end["pane"] != "fake:1" || end["frames"] != float64(2) {
 		t.Fatalf("end = %v", end)
 	}
+	// The loop has returned (web.screen.end is its last act): no read sends
+	// the change.
 	injectScreen(t, h, "line four")
-	c.expectNoScreen(200 * time.Millisecond)
+	c.expectNoScreen()
 	if !subsequence(h.types(), []string{"web.screen.subscribe", "web.screen.end"}) {
 		t.Fatalf("events = %v", h.types())
 	}
@@ -129,9 +171,11 @@ func TestWSScreenStream(t *testing.T) {
 // long before the next periodic read; reads stay at least ScreenMinGap
 // apart however many transitions arrive.
 func TestWSScreenTransitionKicksAndRateCap(t *testing.T) {
-	h := newHarness(t, harnessOpts{screenInterval: time.Hour, screenMinGap: 150 * time.Millisecond})
+	reads, wrap := countReads()
+	h := newHarness(t, harnessOpts{screenInterval: time.Hour, screenMinGap: 150 * time.Millisecond, wrap: wrap})
 	trackWorking(t, h, "fake:1", "auth", "busy")
 	c, _ := readyClient(t, h)
+	before := reads.of("fake:1")
 	c.send(wsproto.ScreenSubscribe("fake:1"))
 	if m := c.expect(wsproto.TypeScreen); m.Screen.State != "working" {
 		t.Fatalf("first = %+v", m.Screen)
@@ -156,7 +200,8 @@ func TestWSScreenTransitionKicksAndRateCap(t *testing.T) {
 		}
 		h.postJSON("/api/inject/state", map[string]any{"pane_id": "fake:1", "state": st}, nil)
 	}
-	time.Sleep(400 * time.Millisecond)
+	// The first read, the transition's, and one for the burst.
+	reads.waitReads(t, "fake:1", before, 3)
 	c.send(wsproto.ScreenUnsubscribe())
 	end := waitScreenEnd(t, h, 1)
 	elapsed := time.Since(burst)
@@ -197,7 +242,8 @@ func TestWSScreenGone(t *testing.T) {
 // One subscription per client: a second subscribe replaces the first;
 // the connection ending ends the subscription.
 func TestWSScreenOnePerClientAndDisconnect(t *testing.T) {
-	h := newHarness(t, harnessOpts{screenInterval: 30 * time.Millisecond})
+	reads, wrap := countReads()
+	h := newHarness(t, harnessOpts{screenInterval: 30 * time.Millisecond, wrap: wrap})
 	trackWorking(t, h, "fake:1", "auth", "one")
 	trackWorking(t, h, "fake:2", "db", "two")
 	c, _ := readyClient(t, h)
@@ -210,9 +256,11 @@ func TestWSScreenOnePerClientAndDisconnect(t *testing.T) {
 	if m := c.expect(wsproto.TypeScreen); m.Screen.PaneID != "fake:2" {
 		t.Fatalf("screen = %+v", m.Screen)
 	}
-	// Only fake:2 is read from now on.
+	// Only fake:2 is read from now on: fake:1's loop has returned
+	// (web.screen.end), and two reads of fake:2 pass without a frame.
 	injectScreen(t, h, "one changed")
-	c.expectNoScreen(150 * time.Millisecond)
+	reads.waitReads(t, "fake:2", reads.of("fake:2"), 2)
+	c.expectNoScreen()
 
 	_ = c.conn.CloseNow()
 	if end := waitScreenEnd(t, h, 2); end["reason"] != "disconnect" || end["pane"] != "fake:2" {
@@ -231,8 +279,9 @@ func TestWSScreenNotInheritedByReplacement(t *testing.T) {
 	if end := waitScreenEnd(t, h, 1); end["reason"] != "closed" {
 		t.Fatalf("end = %v", end)
 	}
+	// a's loop has returned (web.screen.end) and b never subscribed.
 	injectScreen(t, h, "changed")
-	b.expectNoScreen(150 * time.Millisecond)
+	b.expectNoScreen()
 }
 
 // Feature screen-ansi: ?ansi=1 keeps the colours, as the screen frames

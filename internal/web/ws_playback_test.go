@@ -261,7 +261,9 @@ func TestWSNewEpochAudioOrdersAfterFlushAndSurvivesLateInterrupted(t *testing.T)
 		// travels through the event loop to srv.OnVoiceEvent.
 		flushedEp := h.session.FlushAudio()
 		h.session.pushAudio([]byte("ep2-first"))
-		time.Sleep(30 * time.Millisecond)
+		// ep2-first has reached hub.sendAudioChunk (the audio log records it
+		// there) before EventInterrupted is sent.
+		waitFor(t, 2*time.Second, func() bool { return len(h.srv.audio.Since(time.Time{})) == 2 }, "ep2-first at the hub")
 		h.session.emit(voice.EventInterrupted{Epoch: flushedEp})
 		h.session.pushAudio([]byte("ep2-second"))
 
@@ -469,8 +471,10 @@ func TestWSStopSwitchAndUnderrunPlaybackEndToEnd(t *testing.T) {
 		c.send(wsproto.Playback(wsproto.PlaybackFlushed, 2000))
 		waitFor(t, time.Second, func() bool { return len(h.session.playbackReports()) == 2 }, "client flush processed")
 
+		arrived := len(h.srv.audio.Since(time.Time{}))
 		h.session.pushTrackedSpeech(make([]byte, bytesPerSec24k), " nine ten")
-		time.Sleep(30 * time.Millisecond)
+		// The chunk reaches the hub before the cancel.
+		waitFor(t, 2*time.Second, func() bool { return len(h.srv.audio.Since(time.Time{})) > arrived }, "the second chunk at the hub")
 
 		c.send(wsproto.Cancel())
 		waitFor(t, 2*time.Second, func() bool { return len(h.session.taggedPushes()) == 1 }, "stop push delivered")
