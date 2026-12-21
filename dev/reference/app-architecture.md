@@ -1647,15 +1647,18 @@ re-renders every view that observes it. The rules that keep that cheap:
   `updateVisibleMenu` on an open `Menu` on every update of the view tree
   around it, even when its body did not run, and each call dims the open
   menu for a moment. So the agent and shell windows' ⋯ menus in the iPhone's
-  navigation bar are a UIKit button (`BarMenuButton`), whose menu is set
-  only when its values change. On iPad, a pane's ⋯ menu is still a SwiftUI
-  `Menu`, and so are the main screen's and Spaces' menus: they get the
-  same refreshes. `MenuRefreshProbe` counts these calls (`menu.refresh`).
+  navigation bar, Spaces' + menu and an iPad pane's split menu are a UIKit
+  button (`BarMenuButton`), whose menu is set only when its values change.
+  On iPad, a pane's ⋯ menu is still a SwiftUI `Menu`, and so are the main
+  screen's menus: they get the same refreshes (about 45 a second under the
+  churn). `MenuRefreshProbe` counts the refreshes UIKit applies to an
+  open menu (`menu.refresh`); a closed menu counts none.
 - **Tests.** `RenderChurnUITests` and `IPadRenderChurnUITests` open the
   menus of the main screens, the agent window and Spaces under
   `-sheepdogRenderChurn` (the model announces a change ten
   times a second) and check it stays open with its item unchanged; the
-  iPhone ones also check it is not drawn again (SwiftUI's own redraw of
+  iPhone ones also check it is not drawn again (or, for the UIKit
+  `BarMenuButton` menus, iPhone and iPad, not refreshed) (SwiftUI's own redraw of
   an open menu varies by launch, most on iPad, so there
   `StableMenuTests` checks the equality that lets it skip; #982 tracks
   the iPhone case);
