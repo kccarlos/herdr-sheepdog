@@ -92,8 +92,8 @@ final class AllAgentsTests: XCTestCase {
         XCTAssertNil(listed.settledAsk(from: flow.card), "still listed: shown once, as the listed card")
 
         // The refresh after the answer no longer has it.
-        flow.present(nil)
         flow.retain(open: [])
+        flow.present(nil)
         let refreshed = FactoryAgentsList(agents: agents, heads: [try head("proj-1")], questions: [])
         let settled = refreshed.settledAsk(from: flow.card)
         XCTAssertEqual(settled?.id, ask.id, "the answered card lingers")
@@ -112,6 +112,18 @@ final class AllAgentsTests: XCTestCase {
         plain.factory = nil
         XCTAssertNil(refreshed.settledAsk(from: ApprovalFlow.Card(pending: plain, phase: .answered(outcome: "Answered", spoken: nil))),
                      "an agent's question lingers on its agent's card, not as a factory ask")
+    }
+
+    /// Factory projects alone fill the page: any project under All, a
+    /// running one under Working; a finished one is not working.
+    func testFactoryProjectsAloneFillAllAndWorking() throws {
+        let running = FactoryAgentsList(agents: [], heads: [try head("proj-1")], questions: [])
+        XCTAssertTrue(running.hasMatches(.all, settled: nil), "All: a factory project is a card")
+        XCTAssertTrue(running.hasMatches(.working, settled: nil), "Working: a running project is a card")
+        XCTAssertFalse(running.hasMatches(.waiting, settled: nil), "nobody waits on a project that is not stuck")
+        let finished = FactoryAgentsList(agents: [], heads: [try head("proj-2", state: "finished")], questions: [])
+        XCTAssertTrue(finished.hasMatches(.all, settled: nil), "All: a finished project is a card")
+        XCTAssertFalse(finished.hasMatches(.working, settled: nil), "a finished project is not working")
     }
 
     /// Expand all opens every shown card without a question, and then says

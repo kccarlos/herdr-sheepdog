@@ -7,6 +7,9 @@ import XCTest
 /// (`SessionViewModel.agents(beside:)`, read by AgentPanes and
 /// AgentScreenView): a factory worker (by its label) and a coordinator (by
 /// its project's `coordinator_pane`, even blocked) are never offered.
+/// Not covered: that both menus call `agents(beside:)`. A view that reads
+/// `model.flock` again passes this test; the review accepted that gap
+/// when the UI test was lowered (#1039).
 @MainActor
 final class AgentsBesideTests: XCTestCase {
     func testSplitAndSwitchLeaveOutFactoryWorkersAndCoordinators() throws {
