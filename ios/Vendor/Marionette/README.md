@@ -95,6 +95,11 @@ Each changed file says so under its SPDX header.
   `TransportTests.swift` (`readReturnsNilAfterAnEndThatCameWithTheLastBytes`, and a
   `GreetingServer` that can close after its greeting); the app's `ScreenSharingProbeTests` test
   it too.
+- `RemoteDesktopCore` and `AppleScreenSharing` (2026-12-21): `ClipboardSync.untilInputFlows()` (a no-op by
+  default) returns once input is no longer held after the login or a display change; `ARDClipboard` polls
+  the hold in steps of at most 50 ms. The app's typed paste waits for it, so its clipboard write cannot
+  overtake a held ⌘V. Changed: `Capabilities.swift`, `AppleScreenSharingBackend.swift`, and
+  `ScriptedMacTests.swift` (its test).
 
 ## Updating
 

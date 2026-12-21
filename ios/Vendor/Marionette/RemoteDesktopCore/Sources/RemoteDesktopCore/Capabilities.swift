@@ -1,5 +1,6 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-21): ClipboardSync.untilInputFlows, with a no-op default.
 
 public import Foundation
 

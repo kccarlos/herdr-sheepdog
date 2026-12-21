@@ -237,7 +237,8 @@ service, and never to the daemon or the push relay. The app does not record or
 store it. Clipboard text moves only when you tap Paste to Mac or Copy from Mac,
 with one exception: text you type beyond plain English letters (an input
 method's characters, emoji) is pasted the same way, and none of it is sent to
-the Mac's lock screen or a password field. Only text moves: Paste to Mac puts it
+the Mac's lock screen or while the Mac has secure typing on (a password field
+or Secure Keyboard Entry). Only text moves: Paste to Mac puts it
 on the Mac's clipboard, and the text then stays on the Mac's clipboard as any
 copy made on the Mac would. Copy from Mac
 keeps the Mac's text on this device, not on your other devices. It plays the Mac's sound only when you turn it on

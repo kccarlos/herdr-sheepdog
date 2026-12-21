@@ -16,7 +16,7 @@ final class ScreenClipboard {
         case copied = "Copied from the Mac.", noText = "The Mac's clipboard has no text.", empty = "The Mac's clipboard is empty."
         case tooLarge = "That's too much text to paste on the Mac.", timedOut = "The Mac didn't send its clipboard. Try again."
         case notConnected = "Not connected to the Mac.", failed = "That didn't work. Try again."
-        case passwordField = "The Mac is asking for a password: type plain letters. Nothing was sent."
+        case secureTyping = "The Mac has secure typing on (a password field or Secure Keyboard Entry): only plain letters go. Nothing was sent."
     }
 
     private var latest: RemoteClipboardOffer?   // the newest offer, never fetched by itself

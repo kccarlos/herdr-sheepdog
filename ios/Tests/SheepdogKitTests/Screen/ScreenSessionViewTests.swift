@@ -937,6 +937,12 @@ final class ScreenSessionViewTests: XCTestCase {
         let before = sink.events.count
         input.deleteBackward()
         XCTAssertEqual(Array(sink.events.dropFirst(before)), keys.eventsForDeleteBackward(modifiers: []))
+        // Typed for the field before and still queued when secure typing turns on: dropped, and said.
+        input.insertText("😀")
+        view.follow(locked: false, secureInput: true)
+        await view.sent()
+        XCTAssertEqual(pasted, ["中文", "👍😀"], "a queued paste went to the secure field")
+        XCTAssertEqual(refused, 1)
         // A password field (secure input) or the lock screen: ASCII goes as keys, nothing else
         // is sent or pasted, and the app says so. A word being spelt is dropped.
         for (locked, secure) in [(false, true), (true, false)] {
@@ -950,7 +956,7 @@ final class ScreenSessionViewTests: XCTestCase {
             XCTAssertEqual(pasted, ["中文", "👍😀"])
             XCTAssertEqual(sink.events.last, .text("x"))
         }
-        XCTAssertEqual(refused, 2)
+        XCTAssertEqual(refused, 3)
     }
 
     // MARK: The Show screen request

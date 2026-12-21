@@ -342,7 +342,7 @@ struct ScreenDisplayHost: UIViewRepresentable {
         view.keys = model.keys
         if let clipboard = model.clipboard {
             view.paste = { [weak clipboard] in _ = await clipboard?.paste($0, announce: false) }
-            view.refuse = { [weak clipboard] in clipboard?.say(.passwordField) }
+            view.refuse = { [weak clipboard] in clipboard?.say(.secureTyping) }
         }
         view.onKeyboard = { keyboardHeight = $0 }
         // An iPad window closing ends the session too.
@@ -385,6 +385,12 @@ final class ScreenDisplayView: UIView, UITextInput {
     /// Latin letters for it. A word being spelt is dropped when either changes.
     func follow(locked: Bool, secureInput: Bool = false) {
         if secureInput != self.secureInput || locked != isSecureTextEntry { dropComposition() }
+        // Pastes still queued were typed for the field before: they do not go to this one.
+        if (secureInput && !self.secureInput) || (locked && !isSecureTextEntry), pending.contains(where: { !$0.isEmpty }) {
+            pending = pending.map { _ in "" }
+            joinable = false
+            refuse?()
+        }
         self.secureInput = secureInput
         guard isSecureTextEntry != locked else { return }
         isSecureTextEntry = locked
@@ -480,7 +486,7 @@ final class ScreenDisplayView: UIView, UITextInput {
         queue { view in
             let text = view.pending.removeFirst()
             if view.pending.isEmpty { view.joinable = false }
-            await paste(text)
+            if !text.isEmpty { await paste(text) }
         }
     }
 

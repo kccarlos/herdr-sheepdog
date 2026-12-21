@@ -1,5 +1,6 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-21): ARDClipboard.untilInputFlows, so a paste waits for held input.
 
 public import ARDProtocol
 import Foundation
@@ -759,7 +760,8 @@ final class ARDClipboard: ClipboardSync {
 
     func untilInputFlows() async {
         while !Task.isCancelled, let opens = core?.shared.withLock({ $0.inputOpensAt > .now || !$0.heldInput.isEmpty ? $0.inputOpensAt : nil }) {
-            try? await ContinuousClock().sleep(until: max(opens, .now + .milliseconds(20)))
+            // In short steps: a display change's hold is cut short when the new layout comes.
+            try? await Task.sleep(for: max(min(opens - .now, .milliseconds(50)), .milliseconds(5)))
         }
     }
 }

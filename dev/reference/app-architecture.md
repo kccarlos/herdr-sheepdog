@@ -1905,8 +1905,8 @@ There is no daemon change: the app finds a Mac itself.
   for held input (`ClipboardSync.untilInputFlows`, the login and display-change
   hold) and leaves `pasteSettle` (250 ms) after ⌘V before the next write, since
   the Mac reads its clipboard when it handles ⌘V. ASCII stays keys; at the lock
-  screen or with the Mac's secure input on, nothing else is sent and the
-  clipboard notice says so. The composition is dropped when the keyboard closes
+  screen or with the Mac's secure input on, nothing else is sent (pastes still
+  queued when it turns on are dropped) and the clipboard notice says so. The composition is dropped when the keyboard closes
   or either changes. The Mac's old clipboard is not put back: that would read it
   without a tap, and could race the ⌘V.
 - **Measuring.** `ScreenFrameMarks` and the signposts are described in
