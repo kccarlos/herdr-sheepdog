@@ -53,7 +53,6 @@ final class VoiceRobustnessUITests: XCTestCase {
         let gotIt = app.buttons["controls.coachMark.dismiss"]
         if gotIt.isTappable { gotIt.tap() }
         XCTAssertTrue(app.descendants(matching: .any)["controls.coachMark"].waitForNonExistence(timeout: 10), "the coach mark goes")
-        sleep(1)
         shot(app, "20-mic-live")
 
         // Muted: red and slashed — the one loud "muted" — and, the first
@@ -63,7 +62,6 @@ final class VoiceRobustnessUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Mic off — Sheepdog can still talk"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Muted — tap to unmute"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["controls.mute"].label, "Unmute microphone")
-        sleep(1)
         shot(app, "21-mic-muted")
         app.buttons["controls.mute"].tap()
         XCTAssertTrue(app.staticTexts["Listening — just talk"].waitForExistence(timeout: 5))
@@ -73,14 +71,12 @@ final class VoiceRobustnessUITests: XCTestCase {
         tapMenuItem(app, menu: "toolbar.more", item: "toolbar.settings")
         tapWhenReady(app.buttons["settings.models"], "Settings ▸ Models")
         XCTAssertTrue(app.buttons["settings.voiceProvider.openai"].waitForExistence(timeout: 10), "the provider section shows")
-        sleep(1)
         shot(app, "34-settings-models")
         tapWhenReady(app.navigationBars["Models"].buttons.firstMatch, "Back to Settings")
         tapWhenReady(app.buttons["settings.voice"], "Settings ▸ Voice")
         // A button while the microphone runs, a note while it is off.
         let micMode = app.descendants(matching: .any)["settings.microphoneMode"].firstMatch
         XCTAssertTrue(micMode.waitForExistence(timeout: 5))
-        sleep(1)
         shot(app, "22-settings-voice-microphone")
         tapWhenReady(app.navigationBars["Voice"].buttons.firstMatch, "Back to Settings")
 
@@ -88,7 +84,6 @@ final class VoiceRobustnessUITests: XCTestCase {
         tapWhenReady(app.buttons["settings.diagnostics"], "Settings ▸ Diagnostics")
         for _ in 0 ..< 4 { app.swipeUp() }
         XCTAssertTrue(app.descendants(matching: .any)["settings.diag.gate"].waitForExistence(timeout: 5))
-        sleep(1)
         shot(app, "23-settings-voice-detection")
         tapWhenReady(app.navigationBars["Diagnostics"].buttons.firstMatch, "Back to Settings")
 
@@ -126,7 +121,6 @@ final class VoiceRobustnessUITests: XCTestCase {
         let provider = app.descendants(matching: .any)["chip.voiceProvider"]
         tapMenuItem(app, menu: "voice.menu", item: "chip.connection", until: provider)
         XCTAssertTrue(provider.waitForExistence(timeout: 10))
-        sleep(1)
         shot(app, "25-chip-voice-provider")
     }
 
