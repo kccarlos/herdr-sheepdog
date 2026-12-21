@@ -115,6 +115,14 @@ struct PairingFlowView: View {
             .toolbarBackground(.hidden, for: .navigationBar)
         }
         .interactiveDismissDisabled(isWorking)
+        #if DEBUG
+        .onAppear {
+            // A sheet presented again on every re-render appears again: the
+            // UI test counts it (it is back at once without animations).
+            RenderProbe.hit("pairing.appear")
+            if DebugLaunch.renderChurnOnPairing { model.startRenderChurn() }
+        }
+        #endif
         .onDisappear {
             if isWorking {
                 pairingTask?.cancel()
