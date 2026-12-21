@@ -58,6 +58,7 @@ final class SpacesDemoUITests: XCTestCase {
     }
 
     /// Wrap up: run a line once without saving it, and edit a saved one.
+    // slow: a whole walkthrough (open a space, run a line, confirm, edit and save a command); CI median 66 s over 5 runs (2026-12-21), ~35 s locally
     func testRunACommandAndEditASavedOne() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
