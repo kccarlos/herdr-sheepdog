@@ -97,7 +97,7 @@ func TestVoiceConnectFailureKeepsTheDaemonUp(t *testing.T) {
 	deadline := time.Now().Add(10 * time.Second)
 	v := stateVoice(t, a.URL())
 	for !failed(v) && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(5 * time.Millisecond) // sleep-ok: poll interval; the loop ends on the state or the deadline
 		v = stateVoice(t, a.URL())
 	}
 	if !failed(v) {
@@ -130,7 +130,7 @@ func TestSetupModeWithoutAKey(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	v := stateVoice(t, a.URL())
 	for v.Problem == "" && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
+		time.Sleep(20 * time.Millisecond) // sleep-ok: poll interval; the loop ends on the state or the deadline
 		v = stateVoice(t, a.URL())
 	}
 	if !v.SetupNeeded || v.Problem != "Setup needed: no Gemini API key yet. Run `sheepdog setup`." {
