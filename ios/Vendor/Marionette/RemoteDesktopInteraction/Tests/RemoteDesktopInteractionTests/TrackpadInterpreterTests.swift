@@ -131,6 +131,38 @@ private func plain() -> GestureConfiguration {
         #expect(!effects.contains(.pointerMoved))
         #expect(rig.context.pointer == PixelPoint(x: 400, y: 300))
         #expect(rig.interpreter.isIdle)
+
+        // Cancelled (a mode switch, the session ending) in the window: the finished tap still clicks.
+        var cancelled = Rig(TrackpadInterpreter())
+        cancelled.down(30, 280, at: 0)
+        cancelled.up(30, 280, at: 0.1)
+        #expect(cancelled.cancel().pointers.map(\.buttons) == [[], .primary, []])
+        #expect(cancelled.interpreter.isIdle)
+
+        // A second finger in the window: the click goes out before what two fingers do.
+        var tapped = Rig(TrackpadInterpreter())
+        tapped.down(0, 30, 280, at: 0)
+        tapped.up(0, 30, 280, at: 0.1)
+        tapped.down(0, 100, 150, at: 0.15)
+        tapped.down(1, 140, 150, at: 0.16)
+        tapped.up(0, 100, 150, at: 0.2)
+        tapped.up(1, 140, 150, at: 0.21)
+        #expect(tapped.log.pointers.map(\.buttons) == [[], .primary, [], [], .secondary, []])
+        var scrolled = Rig(TrackpadInterpreter())
+        scrolled.down(0, 30, 280, at: 0)
+        scrolled.up(0, 30, 280, at: 0.1)
+        scrolled.down(0, 100, 150, at: 0.15)
+        scrolled.down(1, 140, 150, at: 0.16)
+        for (n, y) in [130.0, 110, 90].enumerated() {
+            scrolled.move(0, 100, y, at: 0.2 + Double(n) * 0.02)
+            scrolled.move(1, 140, y, at: 0.2 + Double(n) * 0.02)
+        }
+        let firstScroll = scrolled.log.firstIndex { if case .input(.scroll) = $0 { true } else { false } }
+        let lastPointer = scrolled.log.lastIndex { if case .input(.pointer) = $0 { true } else { false } }
+        #expect(scrolled.log.pointers.map(\.buttons) == [[], .primary, []])
+        #expect(firstScroll != nil && lastPointer != nil && lastPointer! < firstScroll!, "the click before the scroll")
+        scrolled.up(0, 100, 90, at: 0.3)
+        scrolled.up(1, 140, 90, at: 0.3)
     }
 
     /// Nudging the pointer with short, quick strokes: each moves it, none clicks, and the second is
