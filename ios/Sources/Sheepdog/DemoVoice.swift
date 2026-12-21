@@ -28,21 +28,69 @@ final class DemoVoice: NSObject {
         didSet { if muted { resetRecognition() } }
     }
 
-    override init() {
+    /// The English voice for the scripted lines. Looking it up is a
+    /// synchronous call to the speech service, which on a CI simulator never
+    /// answered: on the main thread that froze the whole app (DemoUITests,
+    /// 2026-12-20). So it is looked up off the main thread, once per process
+    /// (`englishVoice`), and the lines said before it is known wait for it,
+    /// in order.
+    private var voice: AVSpeechSynthesisVoice?
+    private var voiceKnown = false
+    private var waiting: [String] = []
+    private let speak: ((AVSpeechUtterance) -> Void)?
+
+    /// Runs `lookUp` on a GCD thread and waits without holding a Swift
+    /// concurrency thread: a lookup that never answers costs that one GCD
+    /// thread, not one of the few the concurrency pool has.
+    nonisolated static func offMain(_ lookUp: @escaping @Sendable () -> AVSpeechSynthesisVoice?) async -> AVSpeechSynthesisVoice? {
+        await withCheckedContinuation { done in
+            DispatchQueue.global(qos: .userInitiated).async { done.resume(returning: lookUp()) }
+        }
+    }
+
+    /// Looked up once per process, however often the demo opens.
+    private static let englishVoice = Task { await offMain { AVSpeechSynthesisVoice(language: "en-US") } }
+
+    /// `voice` and `speak` are for the tests: where the voice comes from,
+    /// and what saying an utterance does (the synthesizer otherwise).
+    init(voice: @escaping () async -> AVSpeechSynthesisVoice? = { await DemoVoice.englishVoice.value },
+         speak: ((AVSpeechUtterance) -> Void)? = nil) {
+        self.speak = speak
         super.init()
         synthesizer.delegate = self
+        Task { [weak self] in
+            let found = await voice()
+            self?.voiceLookedUp(found)
+        }
+    }
+
+    private func voiceLookedUp(_ voice: AVSpeechSynthesisVoice?) {
+        self.voice = voice
+        voiceKnown = true
+        let lines = waiting
+        waiting = []
+        for line in lines { speakNow(line) }
     }
 
     // MARK: - Speaking
 
     func say(_ text: String) {
+        guard voiceKnown else {
+            waiting.append(text)
+            return
+        }
+        speakNow(text)
+    }
+
+    private func speakNow(_ text: String) {
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+        utterance.voice = voice
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
-        synthesizer.speak(utterance)
+        if let speak { speak(utterance) } else { synthesizer.speak(utterance) }
     }
 
     func stopSpeaking() {
+        waiting = []
         synthesizer.stopSpeaking(at: .immediate)
     }
 
