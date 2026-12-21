@@ -105,6 +105,9 @@ final class AllAgentsTests: XCTestCase {
         XCTAssertTrue(onlyTheAsk.hasMatches(.all, settled: settled), "the lingering card is not an empty page")
         XCTAssertFalse(onlyTheAsk.hasMatches(.working, settled: settled))
 
+        XCTAssertNil(refreshed.settledAsk(from: ApprovalFlow.Card(pending: ask)),
+                     "an open card the state dropped was resolved elsewhere: it does not linger")
+
         var plain = ask
         plain.factory = nil
         XCTAssertNil(refreshed.settledAsk(from: ApprovalFlow.Card(pending: plain, phase: .answered(outcome: "Answered", spoken: nil))),
