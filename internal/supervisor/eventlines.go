@@ -134,5 +134,10 @@ func (s *Supervisor) promptState(a announcement) string {
 	case row.State == herdr.StateBlocked:
 		return brain.PromptWaiting
 	}
+	if _, open := s.store.Question(a.pending); open {
+		// Not in the slot, on a pane that reports done or idle at its
+		// prompt (a held question being announced on unmute).
+		return brain.PromptWaiting
+	}
 	return brain.PromptGone
 }

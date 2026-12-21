@@ -84,6 +84,10 @@ type announcement struct {
 	// queued: announced right after another question of the same batch
 	// (announceHeld), so it waits for the one before it to be said.
 	queued bool
+	// unmuted: a question held until its space was unmuted (announceHeld).
+	// The orchestrator may word it but not silence it: only the spoken
+	// line makes it answerable by voice.
+	unmuted bool
 	// eventID is the worker event's id (links.go), set by announce: the
 	// turn's request and every push about the event carry it.
 	eventID string
@@ -248,6 +252,10 @@ func (s *Supervisor) applyResult(a announcement, kept []state.Promise, level Cha
 		// The orchestrator may not silence a promise: the code sentence keeps it.
 		s.logDecision(a, level, decision{via: "template", requested: requested, applied: brain.UrgencySkip, reason: "promise"}, rep, kept, true)
 		s.codePath(a, kept, level, "promise")
+		return
+	}
+	if a.unmuted && (requested == brain.UrgencySkip || requested == brain.UrgencySilent) {
+		s.codePath(a, kept, level, "unmuted")
 		return
 	}
 	duePassed := s.duePassed(kept)
@@ -542,7 +550,7 @@ type decision struct {
 	via       string // orchestrator | template | ceiling (skipped before any turn)
 	requested string // what the orchestrator asked for ("" on the template path)
 	applied   string // what was done: interrupt, idle, silent, skip
-	reason    string // orchestrator, ceiling, promise, promise_due, stale, late, owed, needs_user, wait, timeout, fallback, yielded, coalesced
+	reason    string // orchestrator, ceiling, promise, promise_due, stale, late, owed, needs_user, wait, timeout, fallback, yielded, coalesced, unmuted
 	late      bool   // the template was spoken before the orchestrator answered
 	err       error
 }

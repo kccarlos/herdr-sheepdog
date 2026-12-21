@@ -804,7 +804,7 @@ func (s *Supervisor) announceHeld(path string) {
 				continue
 			}
 			ctx, cancel := context.WithTimeout(s.life, 2*time.Minute)
-			s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: q.SpokenSummary, pending: q.ID, queued: announced > 0})
+			s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: q.SpokenSummary, pending: q.ID, queued: announced > 0, unmuted: true})
 			cancel()
 			announced++
 		}
