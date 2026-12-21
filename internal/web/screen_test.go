@@ -158,8 +158,9 @@ func TestWSScreenStream(t *testing.T) {
 	if end["reason"] != "unsubscribe" || end["pane"] != "fake:1" || end["frames"] != float64(2) {
 		t.Fatalf("end = %v", end)
 	}
-	// The loop has returned (web.screen.end is its last act): no read sends
-	// the change.
+	// The loop that logged web.screen.end has returned (it is its last
+	// act), so it sends nothing more. That is all this covers: a stray
+	// second reader would be caught only within one ping round trip.
 	injectScreen(t, h, "line four")
 	c.expectNoScreen()
 	if !subsequence(h.types(), []string{"web.screen.subscribe", "web.screen.end"}) {
@@ -279,7 +280,9 @@ func TestWSScreenNotInheritedByReplacement(t *testing.T) {
 	if end := waitScreenEnd(t, h, 1); end["reason"] != "closed" {
 		t.Fatalf("end = %v", end)
 	}
-	// a's loop has returned (web.screen.end) and b never subscribed.
+	// a's loop has returned (web.screen.end is its last act). Only that
+	// loop is covered: a stray reader for b would be caught only within
+	// one ping round trip.
 	injectScreen(t, h, "changed")
 	b.expectNoScreen()
 }
