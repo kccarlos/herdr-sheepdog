@@ -235,11 +235,18 @@ your touches and keys back. The screen and your input go only between your phone
 and your Mac, over your Wi-Fi or Tailscale. Screen content never goes to an AI
 service, and never to the daemon or the push relay. The app does not record or
 store it. Clipboard text moves only when you tap Paste to Mac or Copy from Mac,
-and only text: Paste to Mac puts it on the Mac's clipboard, and the text then
-stays on the Mac's clipboard as any copy made on the Mac would. Copy from Mac
+with one exception: text you type beyond plain English letters (an input
+method's characters, emoji) is pasted the same way, and none of it is sent to
+the Mac's lock screen or while the Mac has secure typing on (a password field
+or Secure Keyboard Entry). Only text moves: Paste to Mac puts it
+on the Mac's clipboard, and the text then stays on the Mac's clipboard as any
+copy made on the Mac would. Copy from Mac
 keeps the Mac's text on this device, not on your other devices. It plays the Mac's sound only when you turn it on
 in the session, straight from the Mac and encrypted, never while the voice is on
-and never in the background. When you leave the app, it covers
+and never in the background. When High Performance can't be used, the app shows
+the screen in Standard mode: the Mac's own display, which
+people at the Mac can see, with no sound; still straight between your device
+and your Mac and encrypted, also through a system proxy. When you leave the app, it covers
 the screen first, so the app switcher's picture never shows your Mac. Keys you
 type to the Mac go through your keyboard app. When the app can tell the Mac is
 locked it asks iOS for secure entry, which allows only Apple's own keyboard; in

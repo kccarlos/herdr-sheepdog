@@ -78,7 +78,7 @@ struct AgentPanes: View {
                 // Show sidebar sits in the first pane.
                 leading: index == 0 ? leading : nil,
                 onClose: two ? { withAnimation(Theme.ease(reduceMotion: reduceMotion)) { ui.close(pane: index) } } : nil,
-                splitCandidates: two ? [] : model.agentsModel.factoryList.agents.running.filter { $0.paneID != id },
+                splitCandidates: two ? [] : model.agents(beside: id),
                 onSplit: two ? nil : { other in withAnimation(Theme.ease(reduceMotion: reduceMotion)) { ui.beside(other) } },
                 focused: two && ui.focusedPane == index,
                 onGone: { ui.close(pane: index) },

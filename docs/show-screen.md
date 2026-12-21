@@ -2,10 +2,11 @@
 
 **See and control your Mac's screen from your iPhone or iPad.**
 
-Needs: the Sheepdog app 0.2.16 or later (Fill screen needs 0.2.20); an Apple
-silicon Mac with macOS 14 or later that runs Sheepdog; Screen Sharing turned
-on; and a direct connection from the phone to the Mac, at home on the same
-Wi-Fi or over Tailscale when it connects directly (UDP 5900 to 5902).
+Needs: the Sheepdog app 0.2.16 or later (Fill screen needs 0.2.20, Standard the
+next app release); a Mac that runs Sheepdog with Screen Sharing turned on;
+and a connection from the phone straight to the Mac, at home on the same Wi-Fi
+or over Tailscale. For the sharpest picture (High Performance): an Apple
+silicon Mac with macOS 14 or later, and UDP 5900 to 5902 getting through.
 
 Show screen is for what a terminal cannot show you: a macOS dialog, a browser
 sign-in, an app that wants a click. It uses the Mac's own Screen Sharing, so
@@ -16,13 +17,22 @@ your phone and never to an AI service ([Privacy](#privacy)).
 
 - **Screen Sharing is on:** System Settings, General, Sharing, Screen Sharing.
   Allow the Mac account you will sign in with.
-- **High Performance** is the only mode: a sharp picture and a screen sized to
+- **High Performance** when it can: a sharp picture and a screen sized to
   your phone. It needs an Apple silicon Mac with macOS 14 or later, and a direct
   path from the phone to the Mac that lets UDP 5900 to 5902 through. Home
   Wi-Fi works. Over Tailscale it works when Tailscale connects directly, not
   through a relay ([remote-access.md](remote-access.md#show-screen-away-from-home)).
-- There is no lower-quality fallback. When High Performance cannot start, the
-  app says why and how to fix it ([When it does not connect](#when-it-does-not-connect)).
+- **Standard** otherwise, by itself: when the Mac or the path can't do High
+  Performance, the app shows the Mac's own screen instead, over the same
+  connection as the sign-in, so it needs only TCP 5900. It is slower and softer,
+  with no Mac sound. You see the Mac's own display (its main display only, when
+  it has several) with black bands around it; zoom with two fingers. **In
+  Standard, people at the Mac can see what you do, and you see whatever is on
+  the Mac's display.** Once a visit is in Standard it stays there; leave and
+  show the screen again to try High Performance. Behind a proxy set in iOS
+  Settings, the screen comes in Standard through the proxy, still encrypted.
+  Standard is tried on Apple silicon Macs with macOS 14 or later; on an Intel
+  Mac or an older macOS it is untried.
 
 A Linux computer has no Show screen.
 
@@ -69,25 +79,27 @@ does not ask to share their screen.
 ## In a session
 
 The Mac's screen takes over the phone's screen. A toolbar over it has **Done**,
-a badge that names the input (**Touch** or **Trackpad**), a keyboard button and
+a badge that names the input (**Touch** or **Trackpad**, and **Standard** in
+Standard mode), a keyboard button and
 **More**. It hides after 4 seconds; tap the thin handle or swipe down to bring
 it back. With VoiceOver on, it stays.
 
 Tap the badge to switch between **Touch** and **Trackpad**, to turn **Fill
-screen** on or off, or to show or hide the session details (High Performance,
-the codec, the size and the encryption; they also show for a few seconds when a
+screen** on or off, or to show or hide the session details (High Performance or
+Standard, the codec, the size and the encryption, and in Standard what it means; they also show for a few seconds when a
 session starts). Each Mac starts in Touch with Fill screen off: the Mac's screen
 keeps clear of the camera and the home indicator, with black bands around it.
-With Fill screen on, the Mac's screen is resized to the whole screen, under the
-camera too; the toolbar stays where you can reach it. The app remembers both
+With Fill screen on, the Mac's screen is resized to the whole screen (in High
+Performance; Standard never resizes the Mac), under the camera too; the toolbar stays where you can reach it. The app remembers both
 choices for each Mac, on this device only, and forgets them when you remove the
 computer. After a switch, a short note says what the gestures do (VoiceOver
 reads it instead).
 
-The Mac's screen is resized to the shape of your phone, so text is readable
-without zooming. On iPhone the session turns with the phone (portrait or either
+In High Performance the Mac's screen is resized to the shape of your phone, so
+text is readable without zooming; Standard shows the Mac's display as it is, and
+Fill screen and rotating change only how it fits. On iPhone the session turns with the phone (portrait or either
 landscape, not upside down; the rest of the app stays portrait, and leaving the
-session returns to it). Rotating the phone or changing the window size asks the
+session returns to it). In High Performance, rotating the phone or changing the window size asks the
 Mac for a new size once, after the window has stopped moving. The keyboard never
 resizes the screen: the picture moves up so the text cursor stays visible.
 
@@ -148,7 +160,8 @@ again.
 
 ### Mac sound
 
-To hear the Mac, turn on **Mac sound** in **More**.
+To hear the Mac, turn on **Mac sound** in **More**. Mac sound needs High
+Performance; in Standard the item says so.
 It is off each time you connect, and stays on when the app reconnects by itself after a short drop. It
 plays only while the voice is off: when you tap the orb, Mac sound stops so the
 voice can hear you, and it comes back by itself when you end the voice. It plays
@@ -165,7 +178,13 @@ asks no "Allow Paste" question. **Copy from Mac** copies the text on the Mac's
 clipboard to this device only, not to your other devices: copy on the Mac first.
 It is slow when the Mac's clipboard holds a large picture, and says so when the
 Mac's clipboard has no text. Nothing moves between the two clipboards unless you
-tap one of these rows.
+tap one of these rows, with one exception: the Mac types only plain English
+letters as keys, so text you type beyond them (Chinese or Japanese from an input
+method, accented letters, emoji) is pasted, which replaces the Mac's clipboard.
+The word you are spelling stays on this device until you pick it. At the Mac's
+lock screen, or while the Mac has secure typing on (a password field, or a
+terminal's Secure Keyboard Entry), only plain letters go, and the app says when
+it left something out.
 
 ## When it does not connect
 
@@ -176,14 +195,12 @@ Every failure is a page with the reason and the fix.
 | Wrong password | Use the Mac account's own password, then **Try again**. |
 | Screen Sharing is off | On the Mac: System Settings, General, Sharing, Screen Sharing. **Show me how** has the steps. |
 | Can't reach the Mac | Put the phone and the Mac on the same Wi-Fi, or on Tailscale on both. A Mac that does not answer may be asleep: wake it, and allow Wake for network access in the Mac's settings. An address that does not answer at all can take up to 30 seconds to give up. |
-| High Performance didn't start | The Mac needs Apple silicon and macOS 14 or later; if it has both, allow UDP 5900 to 5902 to the Mac. |
-| The picture can't get through | Check the Mac's firewall for UDP 5900 to 5902. Over Tailscale the path must be direct: a relayed path is slow and can lose the picture. |
-| Busy | Another viewer holds the Mac; try again when they are done. |
+| The picture can't get through | **Try again**: it switches to Standard by itself if it must. For High Performance, check the Mac's firewall for UDP 5900 to 5902; over Tailscale the path must be direct, not relayed. |
 | Not a Mac's Screen Sharing | Show screen works for a Mac only. |
 | The Mac turned the connection away | In the Mac's Screen Sharing options, allow the account you signed in with. |
 | No safe sign-in offered, or the Mac might not be the one you meant | The app will not send your password to a Mac it cannot verify. Check you are on your own network. |
 | Local Network is off | iOS Settings, Sheepdog, Local Network on. |
-| Stopped halfway | Try again; if it repeats, restart Screen Sharing on the Mac. |
+| Stopped halfway | Wake the Mac if its display is asleep, then try again; if it repeats, restart Screen Sharing on the Mac. |
 | Ended on the Mac | The person at the Mac ended the session. **Connect again**. |
 
 If the Show screen button is missing from a Mac, the app has not seen that Mac
@@ -198,6 +215,6 @@ answer yet: turn Screen Sharing on, wake the Mac, and reopen its page.
   passcode, and is never synced. **Forget password**, or removing the
   computer, deletes it.
 - Text moves between the clipboards only when you tap **Paste to Mac** or
-  **Copy from Mac**.
+  **Copy from Mac**, or type text beyond plain English letters, which is pasted.
 
 The full policy is in [privacy.md](privacy.md#the-iphone-app).

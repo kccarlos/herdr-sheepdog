@@ -19,11 +19,12 @@ final class ScreenConnectModelTests: XCTestCase {
         var disconnected = 0
         var suspended = 0
         var resumed = 0
+        var mode = SessionMode.highPerformance
         private var continuations: [AsyncStream<RemoteDesktopCore.SessionEvent>.Continuation] = []
         /// The back end reports the end, as a real session does.
         func end(_ reason: DisconnectReason) { continuations.forEach { $0.yield(.stateChanged(.disconnected(reason))) } }
         var info: RemoteDesktopCore.SessionInfo {
-            RemoteDesktopCore.SessionInfo(backendID: "fake", mode: .highPerformance, remoteName: "Mac", securityDescription: "SRP",
+            RemoteDesktopCore.SessionInfo(backendID: "fake", mode: mode, remoteName: "Mac", securityDescription: "SRP",
                                           isTunnelled: false, isEncrypted: true, isServerAuthenticated: true)
         }
         var state: RemoteDesktopCore.SessionState { .connected }
@@ -48,6 +49,9 @@ final class ScreenConnectModelTests: XCTestCase {
         var daemonReachable = true
         var passwords: [String] = []
         var displays: [VirtualDisplayRequest?] = []
+        /// The mode each attempt started with; the next attempts that fall back to Standard.
+        var starts: [ScreenModeStart] = []
+        var fallBack = 0
         var kept: [ScreenSignInAnswer] = []
         var keepResult = ScreenCredentialSave.saved
         /// The steps each attempt reports before its result, and the log lines written.
@@ -63,9 +67,11 @@ final class ScreenConnectModelTests: XCTestCase {
 
     private func model(_ script: Script, password: String = "first", remember: Bool? = nil, display: VirtualDisplayRequest? = nil) -> ScreenConnectModel {
         let connection = ScreenConnection(
-            open: { display, prompts, progress in
+            open: { display, start, prompts, progress, onFallback in
                 script.opens += 1
                 script.displays.append(display)
+                script.starts.append(start)
+                if script.fallBack > 0 { script.fallBack -= 1; onFallback() }
                 script.phases.forEach(progress)
                 script.passwords.append(prompts.password)
                 await script.during?(prompts)
@@ -108,6 +114,26 @@ final class ScreenConnectModelTests: XCTestCase {
         XCTAssertEqual(script.logs.count, 1)
         let line = script.logs.first ?? ""
         XCTAssertFalse(line.contains("failure=-"), line)
+        XCTAssertTrue(line.contains(" reachingHost=") && line.contains(" authenticating="), line)
+        for secret in ["studio", "first", "192.0.2.20"] { XCTAssertFalse(line.contains(secret), line) }
+    }
+
+    /// A connected session logs its mode and the steps' times once, in
+    /// Standard too, which never sends the codec statistic the session's own
+    /// line waits for. Catches: the mode logged only with a codec (the device
+    /// rows never saw "screen mode=standard").
+    func testAConnectedSessionLogsItsModeAndStepTimesOnce() async {
+        let script = Script()
+        let standard = FakeSession()
+        standard.mode = .standard
+        script.phases = [.reachingHost, .authenticating]
+        script.results = [.success(standard)]
+        let model = model(script)
+        await until("connected") { model.state == .connected(screenLocked: false) }
+        await settle()
+        XCTAssertEqual(script.logs.count, 1, "\(script.logs)")
+        let line = script.logs.first ?? ""
+        XCTAssertTrue(line.hasPrefix("screen mode=standard ") && line.contains("failure=-"), line)
         XCTAssertTrue(line.contains(" reachingHost=") && line.contains(" authenticating="), line)
         for secret in ["studio", "first", "192.0.2.20"] { XCTAssertFalse(line.contains(secret), line) }
     }
@@ -181,6 +207,80 @@ final class ScreenConnectModelTests: XCTestCase {
         XCTAssertNil(model.session, "the page replaces the picture")
         await until("ended") { script.sessions[1].disconnected == 1 }
         XCTAssertEqual(script.opens, 2, "only one reconnect per session")
+    }
+
+    /// C1: a picture too lossy for High Performance reconnects in Standard,
+    /// and the visit stays there, Try again included; a silent stall tries
+    /// High Performance again; a connect that fell back keeps Standard. The
+    /// connecting page says Standard is being tried. Catches: the ladder not
+    /// reaching the connector, Try again losing the visit's mode.
+    func testALossyStallReconnectsInStandardAndTheVisitStaysThere() async {
+        let script = Script()
+        script.results = [.success(FakeSession()), .success(FakeSession())]
+        script.saved = true
+        script.unlock = .found(ScreenCredential(account: "studio", password: "first"))
+        let model = model(script)
+        await until("connected") { model.state == .connected(screenLocked: false) }
+        model.dropped(.mediaStalled(.lossy))
+        await until("connected again") { script.opens == 2 && model.state == .connected(screenLocked: false) }
+        model.dropped(.mediaStalled(.silent))
+        await until("the page") { model.state == .failed(ScreenFailurePage(.pictureBlocked)) }
+        script.results = [.failure(refused)]
+        model.press(.tryAgain)
+        await until("tried again") { script.opens == 3 && model.state == .failed(ScreenFailurePage(.screenSharingOff)) }
+        XCTAssertEqual(script.starts, [.highPerformanceFirst, .standard, .standard])
+        XCTAssertEqual(script.passwords, ["first", "first", "first"])
+
+        let silent = Script()
+        silent.results = [.success(FakeSession()), .success(FakeSession())]
+        let other = self.model(silent)
+        await until("connected") { other.state == .connected(screenLocked: false) }
+        other.dropped(.mediaStalled(.silent))
+        await until("connected again") { silent.opens == 2 && other.state == .connected(screenLocked: false) }
+        XCTAssertEqual(silent.starts, [.highPerformanceFirst, .highPerformanceFirst])
+
+        let fell = Script()
+        fell.results = [.success(FakeSession()), .success(FakeSession())]
+        fell.fallBack = 1
+        fell.phases = [.authenticating]
+        var shown: ScreenSessionMachine.State?
+        let third = self.model(fell)
+        fell.during = { _ in
+            await self.until("the Standard step") { third.state == .connecting(.standard) }
+            shown = third.state
+        }
+        await until("connected") { third.state == .connected(screenLocked: false) }
+        XCTAssertEqual(shown, .connecting(.standard))
+        fell.during = nil
+        third.dropped(.connectionLost(detail: "x"))
+        await until("connected again") { fell.opens == 2 && third.state == .connected(screenLocked: false) }
+        XCTAssertEqual(fell.starts, [.highPerformanceFirst, .standard])
+    }
+
+    /// A fallback whose Standard try fails still leaves the visit in Standard
+    /// (Try again starts there), and someone at the Mac is still "Waiting for
+    /// the Mac", not "Trying Standard". Catches: the mode set only on success,
+    /// every phase mapped to the Standard step.
+    func testAFailedStandardTryKeepsTheVisitInStandardAndWaitingForTheMacStays() async {
+        let script = Script()
+        script.fallBack = 1
+        script.phases = [.waitingForRemoteUser]
+        script.results = [.failure(ScreenConnectFailure(failures: [.busy(detail: "x"), .timedOut(phase: .preparingDisplays)]))]
+        script.saved = true
+        script.unlock = .found(ScreenCredential(account: "studio", password: "first"))
+        var shown: ScreenSessionMachine.State?
+        let model = model(script)
+        script.during = { _ in
+            await self.until("waiting for the Mac") { model.state == .waitingForMac }
+            shown = model.state
+        }
+        await until("the page") { if case .failed = model.state { true } else { false } }
+        XCTAssertEqual(shown, .waitingForMac)
+        script.during = nil
+        script.results = [.success(FakeSession())]
+        model.press(.tryAgain)
+        await until("connected") { model.state == .connected(screenLocked: false) }
+        XCTAssertEqual(script.starts, [.highPerformanceFirst, .standard])
     }
 
     /// The iPhone turns only with the picture on screen: the sign-in page a

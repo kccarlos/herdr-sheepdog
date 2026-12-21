@@ -25,6 +25,19 @@ struct SpacesSheet: View {
     /// The pushed space ids (one at most).
     @State private var path: [String] = []
 
+    /// An item of the + menu.
+    enum NewSpaceItem: Equatable {
+        case folder(path: String)
+        case chooseFolder
+    }
+
+    /// The + menu: the folders to start a space in, then the folder picker.
+    static func newSpaceEntries(_ folders: [SpacesView.Folder], chooser: Bool) -> [MenuEntry<NewSpaceItem>] {
+        var entries: [MenuEntry<NewSpaceItem>] = folders.map { .button(.folder(path: $0.path), title: $0.name, image: nil) }
+        if chooser { entries.append(.button(.chooseFolder, title: "Choose another folder…", image: "folder", id: "spaces.chooseFolder")) }
+        return entries
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             content
@@ -37,23 +50,15 @@ struct SpacesSheet: View {
                     }
                     if case let .loaded(view) = load, !view.folders.isEmpty || model.foldersAvailable {
                         ToolbarItem(placement: .topBarLeading) {
-                            stableMenu(view.folders, probe: "spaces.new") { folders in
-                                Section("New space in") {
-                                    ForEach(folders, id: \.path) { folder in
-                                        Button(folder.name) { Task { await newSpace(folder) } }
-                                    }
-                                    if model.foldersAvailable {
-                                        Button { choosingFolder = true } label: {
-                                            Label("Choose another folder…", systemImage: "folder")
-                                        }
-                                        .accessibilityIdentifier("spaces.chooseFolder")
-                                    }
+                            // A UIKit bar button: SwiftUI refreshes an open toolbar Menu on every
+                            // update of the screen, which dims it (BarMenuButton).
+                            BarMenuButton(entries: Self.newSpaceEntries(view.folders, chooser: model.foldersAvailable),
+                                          identifier: "spaces.new", image: "plus", label: "New space", title: "New space in") { item in
+                                switch item {
+                                case let .folder(path): Task { await newSpace(dir: path) }
+                                case .chooseFolder: choosingFolder = true
                                 }
-                            } label: { _ in
-                                Image(systemName: "plus")
                             }
-                            .accessibilityLabel("New space")
-                            .accessibilityIdentifier("spaces.new")
                         }
                     }
                 }
@@ -240,10 +245,6 @@ struct SpacesSheet: View {
     private var spacePaths: Set<String> {
         if case let .loaded(view) = load { return Set(view.spaces.map(\.path)) }
         return []
-    }
-
-    private func newSpace(_ folder: SpacesView.Folder) async {
-        await newSpace(dir: folder.path)
     }
 
     private func newSpace(dir: String) async {

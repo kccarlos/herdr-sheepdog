@@ -119,6 +119,20 @@ final class SpacesTests: XCTestCase {
         XCTAssertEqual(NewAgentOptions.roots(try folderView()), ["/Users/you/code", "/Volumes/work"])
     }
 
+    /// No worktree switch outside a git repository, or when herdr cannot
+    /// make worktrees (lowered from AgentWindowDemoUITests.testNewAgentFailureStates).
+    func testAWorktreeNeedsAGitFolderAndHerdr() throws {
+        let view = try folderView()
+        let options = NewAgentOptions(spaces: view)
+        let notes = try XCTUnwrap(options.projects.first { $0.name == "notes" })
+        let website = try XCTUnwrap(options.projects.first { $0.name == "website" })
+        XCTAssertFalse(options.worktreePossible(notes), "not a git repository")
+        XCTAssertTrue(options.worktreePossible(website))
+        var noWorktrees = options
+        noWorktrees.worktree = false
+        XCTAssertFalse(noWorktrees.worktreePossible(website), "herdr cannot make worktrees")
+    }
+
     func testATypedFolder() throws {
         let view = try folderView()
         let typed = NewAgentOptions.typedFolder(" /Users/you/code/webapp/packages/api/ ", in: view)

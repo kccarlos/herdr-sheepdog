@@ -241,8 +241,14 @@ func TestAnnounceRecheckLeavesTheJudgementToTheModel(t *testing.T) {
 		h.addAgent("w5:p1", "auth", "codex", herdr.StateWorking)
 		pusher := h.pusher
 		go func() {
-			for len(pusher.all()) < 1 {
+			// Release the held model call when the first push shows, or at the
+			// deadline so h.block cannot hang; the pushes check below then fails.
+			deadline := time.Now().Add(10 * time.Second)
+			for len(pusher.all()) < 1 && time.Now().Before(deadline) {
 				time.Sleep(time.Millisecond)
+			}
+			if len(pusher.all()) < 1 {
+				t.Errorf("no push within 10s of the first model call")
 			}
 			close(release)
 		}()

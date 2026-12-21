@@ -73,7 +73,7 @@ func TestWatchdogIncidents(t *testing.T) {
 		Listener:    func() bool { return listener },
 		HerdrBeat:   func() (time.Time, bool) { return beat, watcherUp },
 		HerdrPing: func(context.Context) error {
-			runtime.Gosched()
+			runtime.Gosched() // sleep-ok: yields on purpose so the tick can run while the ping is in flight (GOMAXPROCS is 1)
 			return pingErr
 		},
 		HerdrStale: 100 * time.Second,

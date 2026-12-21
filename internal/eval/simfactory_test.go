@@ -62,7 +62,8 @@ func TestSimFactoryLoadValidateAndRun(t *testing.T) {
 	}
 	fake := braintest.NewModel()
 	fake.Default, fake.EventDefault = &braintest.Step{Text: braintest.Reply("Offline.", "")}, braintest.NothingToAdd()
-	w, err := newSimWorld(context.Background(), sc, simWorldOptions{brainCfg: brain.Config{MaxSteps: 2, UtteranceTimeout: 2 * time.Second}, model: fake, fixtureDir: "../../testdata/herdr"})
+	created := make(chan struct{}, 8)
+	w, err := newSimWorld(context.Background(), sc, simWorldOptions{brainCfg: brain.Config{MaxSteps: 2, UtteranceTimeout: 2 * time.Second}, model: fake, fixtureDir: "../../testdata/herdr", events: pendingCreated(created), timeScale: 0.02})
 	if err != nil {
 		t.Fatalf("newSimWorld: %v", err)
 	}
@@ -70,8 +71,7 @@ func TestSimFactoryLoadValidateAndRun(t *testing.T) {
 	if w.factory == nil || len(w.factory.ProjectHeads()) != 2 || w.factory.ProjectName("proj-1a2b3c4d") != "notes" {
 		t.Fatalf("world factory = %+v", w.factory)
 	}
-	for end := time.Now().Add(time.Second); len(w.sup.FactoryQuestions()) == 0 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
-	}
+	awaitSignals(t, created, 1)
 	if qs := w.sup.FactoryQuestions(); len(qs) != 1 || qs[0].ID != "fask-ask-1" || qs[0].Factory == nil || qs[0].Factory.ProjectName != "notes" || qs[0].Factory.Task != "T1" {
 		t.Fatalf("FactoryQuestions = %+v", qs)
 	}
@@ -109,14 +109,14 @@ func TestSimFactoryAsksNormalizedInBridge(t *testing.T) {
 	}
 	fake := braintest.NewModel()
 	fake.Default, fake.EventDefault = &braintest.Step{Text: braintest.Reply("Offline.", "")}, braintest.NothingToAdd()
-	w, err := newSimWorld(context.Background(), sc, simWorldOptions{brainCfg: brain.Config{MaxSteps: 2, UtteranceTimeout: 2 * time.Second}, model: fake, fixtureDir: "../../testdata/herdr"})
+	created := make(chan struct{}, 8)
+	w, err := newSimWorld(context.Background(), sc, simWorldOptions{brainCfg: brain.Config{MaxSteps: 2, UtteranceTimeout: 2 * time.Second}, model: fake, fixtureDir: "../../testdata/herdr", events: pendingCreated(created)})
 	if err != nil {
 		t.Fatalf("newSimWorld: %v", err)
 	}
 	defer w.close()
 	w.factory.OpenAsk(flow.Ask{ID: "ask-2", Project: "proj-1a2b3c4d", Task: "T2", Kind: flow.KindRelease, Question: "Tag v1?", Options: []string{"Tag", "Wait"}, Recommend: "Wait", At: t0.Add(time.Second)})
-	for end := time.Now().Add(400 * time.Millisecond); len(w.sup.FactoryQuestions()) < 2 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
-	}
+	awaitSignals(t, created, 2)
 	qs := w.sup.FactoryQuestions()
 	if len(qs) != 2 || qs[0].ID != "fask-ask-1" || qs[1].ID != "fask-ask-2" {
 		t.Fatalf("FactoryQuestions = %+v, want [fask-ask-1, fask-ask-2]", qs)
@@ -164,10 +164,7 @@ func TestSimFactorySayRecordedAsActionAndFailsNoActions(t *testing.T) {
 	if !slices.ContainsFunc(gotEvs, func(e SimLogEvent) bool { return e.Source == "factory" && e.Type == "factory.changed" }) {
 		t.Errorf("Say did not emit factory.changed on world events: %+v", gotEvs)
 	}
-	var acts []SimLine
-	for end := time.Now().Add(100 * time.Millisecond); len(acts) == 0 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
-		acts = w.rec.actions()
-	}
+	acts := w.rec.actions() // Say logs factory.say before it returns
 	if len(acts) != 1 || acts[0].Agent == "" || !strings.Contains(acts[0].Detail, "skip export") {
 		t.Fatalf("world actions after Say = %+v, want 1 action targeting notes with 'skip export'", acts)
 	}
@@ -231,14 +228,19 @@ func TestSimFactoryBlockedCoordinatorSendKeysNoCollision(t *testing.T) {
 		t.Fatalf("newSimWorld: %v", err)
 	}
 	defer w.close()
+	fired := make(chan struct{}, 8)
+	w.mu.Lock()
+	w.afterTimer = func() {
+		select {
+		case fired <- struct{}{}:
+		default:
+		}
+	}
+	w.mu.Unlock()
 	if err := w.herd.SendKeys(context.Background(), "coord-notes-1", "1"); err != nil {
 		t.Fatalf("SendKeys(coord-notes-1): %v", err)
 	}
-	for end := time.Now().Add(400 * time.Millisecond); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
-		if !slices.Contains(w.sup.SpokenNames(), "the notes factory") {
-			break
-		}
-	}
+	awaitSignals(t, fired, 1) // the coordinator's answered transition has been handled
 	if slices.Contains(w.sup.SpokenNames(), "the notes factory") {
 		t.Errorf("blocked coordinator did not leave blocked after SendKeys; SpokenNames=%v", w.sup.SpokenNames())
 	}
@@ -247,5 +249,33 @@ func TestSimFactoryBlockedCoordinatorSendKeysNoCollision(t *testing.T) {
 	w.mu.Unlock()
 	if agentState != herdr.StateBlocked {
 		t.Errorf("ordinary agent 'notes' state = %q after coordinator SendKeys, want blocked (no alias collision)", agentState)
+	}
+}
+
+// pendingCreated signals ch for each factory ask the supervisor has taken
+// into FactoryQuestions (it logs pending.created after storing them). A
+// blocked coordinator logs its own pending.created on its pane, so only
+// the factory: panes count.
+func pendingCreated(ch chan<- struct{}) func(SimLogEvent) {
+	return func(ev SimLogEvent) {
+		if ev.Type != "pending.created" || !strings.HasPrefix(ev.Pane, "factory:") {
+			return
+		}
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// awaitSignals blocks for n signals; the limit only ends a hung run.
+func awaitSignals(t *testing.T, ch <-chan struct{}, n int) {
+	t.Helper()
+	for range n {
+		select {
+		case <-ch:
+		case <-time.After(30 * time.Second):
+			t.Fatal("the awaited event never came")
+		}
 	}
 }

@@ -29,7 +29,7 @@ const (
 func TestMain(m *testing.M) {
 	if ms := os.Getenv(holdPipesEnv); ms != "" {
 		n, _ := strconv.Atoi(ms)
-		time.Sleep(time.Duration(n) * time.Millisecond)
+		time.Sleep(time.Duration(n) * time.Millisecond) // sleep-ok: the helper process holds its pipes for the time the test asks
 		os.Exit(0)
 	}
 	if dir := os.Getenv(fakeHerdrEnv); dir != "" {
@@ -162,7 +162,7 @@ func fakeHerdr(dir string) int {
 		case d["sleep_ms"] != nil:
 			_ = out.Flush()
 			n, _ := strconv.Atoi(string(d["sleep_ms"]))
-			time.Sleep(time.Duration(n) * time.Millisecond)
+			time.Sleep(time.Duration(n) * time.Millisecond) // sleep-ok: fake herdr process delay the test asks for
 		case d["exit"] != nil:
 			_ = out.Flush()
 			n, _ := strconv.Atoi(string(d["exit"]))

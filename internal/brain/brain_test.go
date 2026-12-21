@@ -313,7 +313,7 @@ func TestStepBudgetFallback(t *testing.T) {
 // (7) Wall-clock budget: a slow model call ends in ErrFallback.
 func TestWallClockFallback(t *testing.T) {
 	slow := braintest.Step{Fn: func(braintest.Call) (*genai.GenerateContentResponse, error) {
-		time.Sleep(100 * time.Millisecond) // ignores ctx: the answer arrives past the budget
+		time.Sleep(100 * time.Millisecond) // sleep-ok: fixture delay in a fake model that ignores ctx: the answer arrives past the budget
 		return braintest.Response(braintest.Step{Text: braintest.Reply("late", "")}), nil
 	}}
 	h := newHarness(t, braintest.NewModel(slow), func(c *Config) { c.UtteranceTimeout, c.FinalGrace = 30*time.Millisecond, -1 })
@@ -941,7 +941,7 @@ func TestQueuedEventTurnGetsItsFullBudget(t *testing.T) {
 	waitQueued(t, h.brain, 1)
 	// Queued for 350 ms, longer than its own 300 ms budget but within
 	// the user turn's 2 s; its step then takes 150 ms.
-	time.Sleep(350 * time.Millisecond)
+	time.Sleep(350 * time.Millisecond) // sleep-ok: the queue wait must outlast the 300 ms budget in real time (no clock hook in the brain)
 	close(release)
 	if err := <-ceo; err != nil {
 		t.Fatalf("user turn err = %v", err)

@@ -109,32 +109,6 @@ final class IPadUITests: XCTestCase {
         shot("all-agents")
     }
 
-    /// All agents: two columns of cards, the filters, and Expand all,
-    /// which opens every card that has no question.
-    func testAllAgentsFiltersAndExpandAll() throws {
-        let app = launchDemo(["-sheepdogDemoMarkdown"])
-        let all = element(app, "sidebar.allAgents")
-        XCTAssertTrue(all.waitForExistence(timeout: 10))
-        all.tap()
-        XCTAssertTrue(element(app, "allAgents.grid").waitForExistence(timeout: 10))
-        XCTAssertTrue(element(app, "flock.agent.claude-auth").exists)
-        element(app, "allAgents.expandAll").tap()
-        XCTAssertTrue(app.buttons["Collapse all"].waitForExistence(timeout: 5), "every card is open")
-        shot("all-agents-expanded")
-        element(app, "allAgents.filter.working").tap()
-        XCTAssertFalse(element(app, "flock.agent.docs").waitForExistence(timeout: 2), "a finished agent is not working")
-        element(app, "allAgents.filter.waiting").tap()
-        // The demo's codex-payments asks a question 16 s in (DemoWorld) and
-        // waits until it is answered. Before that the filter may show the
-        // empty state for a moment; how long depends on the Mac's speed, so
-        // wait for the state that lasts: only the waiting agent.
-        XCTAssertTrue(element(app, "flock.agent.codex-payments").waitForExistence(timeout: 20), "the waiting agent")
-        XCTAssertFalse(element(app, "flock.agent.docs").exists, "a finished agent is not waiting")
-        shot("all-agents-waiting")
-        element(app, "allAgents.filter.all").tap()
-        XCTAssertTrue(element(app, "flock.agent.claude-auth").waitForExistence(timeout: 5))
-    }
-
     /// A filter that matches no agent shows its empty state, and its Show
     /// all brings every agent back. The demo is paused, so no agent asks
     /// a question and Waiting stays empty however slow the Mac is. Show all

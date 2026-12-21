@@ -196,7 +196,7 @@ func TestSpawnStartsAgentAndSendsFirstInstructionWhenReady(t *testing.T) {
 	w.srv.SetScreen("w20:p1", fixture(t, "claude-trust-dialog.screen.txt"))
 	w.detect("w20:p1", "", herdr.StateBlocked)
 	waitFor(t, func() bool { return w.log.count("supervisor.spawn_ready") == 1 }, "supervisor.spawn_ready")
-	time.Sleep(30 * time.Millisecond)
+	time.Sleep(30 * time.Millisecond) // sleep-ok: absence window; the spawn loop has no hook to wait on after it saw the blocked state
 	if got := w.promptRequests(); len(got) != 0 {
 		t.Fatalf("an instruction went to a blocked new agent: %v", got)
 	}

@@ -605,7 +605,9 @@ jobs:
       # Both go up with the test results; fixture daemons hold no secret.
       # The log keeps its last 5 MB.
       - name: Collect the app log and the daemons' goroutines
-        if: failure() && steps.sim.outputs.udid != ''
+        # Also when a timed-out test passed on its rerun: the job is green
+        # then, but the uploaded results need the app log to explain the hang.
+        if: (failure() || env.TIMEOUT_RERUN == 'true' || env.RUNNER_RERUN == 'true') && steps.sim.outputs.udid != ''
         continue-on-error: true
         timeout-minutes: 5
         env:
@@ -613,8 +615,12 @@ jobs:
         run: |
           mkdir -p "$RESULTS"
           xcrun simctl spawn "$UDID" log show --style compact --last 60m \
-            --predicate 'process == "Sheepdog" OR process == "SheepdogUITests-Runner"' \
+            --predicate '(process == "Sheepdog" OR process == "SheepdogUITests-Runner") AND NOT subsystem == "com.apple.dt.xctest"' \
             2>&1 | tail -c 5000000 > "$RESULTS/simulator-app.log" || true
+          # When the system told the test runner the app's state (its pid): a late pid is a starved runner.
+          xcrun simctl spawn "$UDID" log show --style compact --last 60m \
+            --predicate '(process == "testmanagerd" OR process == "runningboardd") AND eventMessage CONTAINS[c] "sheepdog"' \
+            2>&1 | tail -c 5000000 > "$RESULTS/simulator-launch.log" || true
           if [ -n "${SHEEPDOG_FIXTURE_DATA:-}" ]; then
             for p in "$SHEEPDOG_FIXTURE_DATA"/main.pid "$SHEEPDOG_FIXTURE_DATA"/pair.pid "$SHEEPDOG_FIXTURE_DATA"/voice.pid; do
               [ -f "$p" ] && kill -QUIT "$(cat "$p")" 2>/dev/null || true
@@ -670,10 +676,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-      # Also from a green job when ci-xctest.sh ran a timed-out test once more:
-      # the first try's log and result bundle are the evidence to review later.
+      # Also from a green job when ci-xctest.sh ran a timed-out test once more,
+      # or started a step again after a runner error (RUNNER_RERUN): the first
+      # try's log and result bundle are the evidence to review later.
       - name: Upload the test results
-        if: failure() || env.TIMEOUT_RERUN == 'true'
+        if: failure() || env.TIMEOUT_RERUN == 'true' || env.RUNNER_RERUN == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: ios-test-results-${{ matrix.name }}
@@ -681,7 +688,7 @@ jobs:
             ${{ runner.temp }}/results
             ${{ runner.temp }}/fixture/**/*.log
             ${{ runner.temp }}/restarter.log
-          retention-days: ${{ env.TIMEOUT_RERUN == 'true' && 30 || 7 }}
+          retention-days: ${{ (env.TIMEOUT_RERUN == 'true' || env.RUNNER_RERUN == 'true') && 30 || 7 }}
 
   # SheepdogKit built for macOS (the Mac app's shared code,
   # dev/design/0012-desktop-client.md) and its platform-neutral unit tests,

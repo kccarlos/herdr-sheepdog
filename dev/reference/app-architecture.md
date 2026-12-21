@@ -1643,11 +1643,22 @@ re-renders every view that observes it. The rules that keep that cheap:
   `AgentWindowMenu`): it re-renders only when what it shows changes, so an
   open menu does not flicker or close. `SessionMenus` builds the voice,
   `+` and `⋯` menus from `voiceValue` and `barValue`.
+- **An open SwiftUI menu is refreshed anyway.** SwiftUI calls
+  `updateVisibleMenu` on an open `Menu` on every update of the view tree
+  around it, even when its body did not run, and each call dims the open
+  menu for a moment. So the agent and shell windows' ⋯ menus in the iPhone's
+  navigation bar, Spaces' + menu and an iPad pane's split menu are a UIKit
+  button (`BarMenuButton`), whose menu is set only when its values change.
+  On iPad, a pane's ⋯ menu is still a SwiftUI `Menu`, and so are the main
+  screen's menus: they get the same refreshes (about 45 a second under the
+  churn). `MenuRefreshProbe` counts the refreshes UIKit applies to an
+  open menu (`menu.refresh`); a closed menu counts none.
 - **Tests.** `RenderChurnUITests` and `IPadRenderChurnUITests` open the
   menus of the main screens, the agent window and Spaces under
   `-sheepdogRenderChurn` (the model announces a change ten
   times a second) and check it stays open with its item unchanged; the
-  iPhone ones also check it is not drawn again (SwiftUI's own redraw of
+  iPhone ones also check it is not drawn again (or, for the UIKit
+  `BarMenuButton` menus, iPhone and iPad, not refreshed) (SwiftUI's own redraw of
   an open menu varies by launch, most on iPad, so there
   `StableMenuTests` checks the equality that lets it skip; #982 tracks
   the iPhone case);
@@ -1783,8 +1794,7 @@ voice speaks; questions get answers.
 ## Remote screen
 
 "Show screen" on a computer's page shows a Mac's screen through the Mac's
-Screen Sharing. It is **High Performance only**: no Standard mode and no
-fallback, so every way it cannot start is an error page. It uses the vendored
+Screen Sharing: High Performance where it works, else Standard. It uses the vendored
 Marionette packages in `ios/Vendor/Marionette` (Apache 2.0; read their README
 and NOTICE, and change a vendored file only with a "Modified for Sheepdog" line,
 which the licence test in `internal/docscheck` and the vendored README track).
@@ -1814,8 +1824,18 @@ There is no daemon change: the app finds a Mac itself.
   demo uses an in-memory store and never touches the Keychain.
 - **Session.** `ScreenSessionMachine` (SheepdogKit) is a pure reducer of the
   states and events; `ScreenSessionModel` runs the effects. `ScreenConnector`
-  asks for `.require(.highPerformance)`, requires Apple's SRP login and
-  encryption, and names itself "Sheepdog". `ScreenFailurePage` maps every
+  asks for `.automatic` (Standard on the same signed-in connection when the
+  Mac or the path can't do High Performance), requires Apple's SRP login and
+  encryption, and names itself "Sheepdog". When a High Performance attempt
+  fails where `ScreenModeRule.fallsBack` says so (the vendored
+  `recoveryActions` offer Standard, except after `.notPermitted`), it logs
+  `screen fallback standard after=<case>` and tries `.require(.standard)` once
+  on the same address, answering the sign-in from memory (`ScreenPrompts` keeps
+  a retyped password for it). `ScreenConnectModel` keeps the visit's
+  `ScreenModeStart`: after a fallback or a `mediaStalled(.lossy)` it stays
+  Standard until the person leaves (`ScreenModeRule.next`). Debug builds read
+  `SHEEPDOG_SCREEN_TEST_NO_UDP=1` and `SHEEPDOG_SCREEN_TEST_UDP_LOSS` (with
+  `_UDP_AFTER` seconds) in `ScreenConnector.direct` for device runs. `ScreenFailurePage` maps every
   `ConnectionFailure` and `DisconnectReason` to a page and its buttons; a
   refusal is told from a timeout by the transport's errno text, which a test
   pins. One reconnect per session, without a second Face ID; after 60 s in the
@@ -1896,6 +1916,19 @@ There is no daemon change: the app finds a Mac itself.
   connected. Text only; copies here are `.localOnly`. The rows are in the Mac
   keys sheet. The log has `screen clipboard offer=<count>` and
   `outcome=<case>`, never content.
+- **Typing beyond ASCII.** `ScreenDisplayView` is a `UITextInput` whose
+  document is only the input method's marked text, kept on the device; the
+  committed string goes out once. The Mac types Unicode keysyms as Latin
+  letters (seen on macOS 27), so non-ASCII text goes through
+  `ScreenClipboard.paste(_:announce: false)` and ⌘V, queued so later keys wait
+  for it, a run queued before its paste starts joined into one. Each paste waits
+  for held input (`ClipboardSync.untilInputFlows`, the login and display-change
+  hold) and leaves `pasteSettle` (250 ms) after ⌘V before the next write, since
+  the Mac reads its clipboard when it handles ⌘V. ASCII stays keys; at the lock
+  screen or with the Mac's secure input on, nothing else is sent (pastes still
+  queued when it turns on are dropped) and the clipboard notice says so. The composition is dropped when the keyboard closes
+  or either changes. The Mac's old clipboard is not put back: that would read it
+  without a tap, and could race the ⌘V.
 - **Measuring.** `ScreenFrameMarks` and the signposts are described in
   `dev/guides/screen-measurement.md` once the measurement kit lands.
 - **Not built yet:** the iPad's own window scene (the session opens as a

@@ -188,7 +188,7 @@ func TestClientCallEndsWhenContextIsCancelled(t *testing.T) {
 func TestClientTimeoutAndDialErrors(t *testing.T) {
 	srv := herdrtest.New(t)
 	srv.Handle("ping", func(json.RawMessage) (any, error) {
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(300 * time.Millisecond) // sleep-ok: the slow handler is the fixture; the client must time out first
 		return map[string]any{"type": "pong"}, nil
 	})
 	c := herdr.NewClient(srv.Path)
@@ -219,7 +219,7 @@ func TestClientTimeoutAndDialErrors(t *testing.T) {
 func TestPromptWrittenButNoReplyIsErrNoReply(t *testing.T) {
 	srv := herdrtest.New(t)
 	srv.Handle("agent.prompt", func(json.RawMessage) (any, error) {
-		time.Sleep(400 * time.Millisecond)
+		time.Sleep(400 * time.Millisecond) // sleep-ok: the slow handler is the fixture; the client must time out first
 		return map[string]any{}, nil
 	})
 	c := herdr.NewClient(srv.Path)

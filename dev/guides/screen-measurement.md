@@ -140,7 +140,7 @@ plays it on the device, for Sheepdog or for any other app given by bundle id
 
 | Phase | What happens | Lasts |
 |---|---|---|
-| unlock | types the Mac account's password into the Mac's lock screen through the session (macOS locks again when the session ends) | — |
+| unlock | Sheepdog signs in at the Mac's lock screen itself (the script launched it with the password); another app has the test type it (macOS locks again when the session ends) | — |
 | scroll | two-finger strokes, 0.8 s each, down and up, 10 of them, between 0.85 and 0.5 of the screen's height on the long page; each is an activity `SCENE stroke` | about 14.7 s (each stroke adds about 0.5 s of event setup) |
 | drag | long-press the scene window's title bar (`--drag x,y,dy`, fractions of the screen), then in one press drag it down, up and down again; it ends moved by `dy` | about 6 s |
 | video | the script opens "Scene Video" on the Mac (a muted 1080p video plays at once in its own window over the page); hands off | 10 s, after 3 s to start |
@@ -201,12 +201,25 @@ What `scene` does, and why:
    that xctrace does not remove (a day of runs filled a disk). `scene`
    deletes the ones made during its run and refuses to start with under
    15 GB free.
-4. It runs the test, opens the video at `SCENE video`, stops the recording
+4. For Sheepdog the password never goes to the test runner. The test
+   starts with only the host, the account, `ATTACH=1` and a nonce, and waits for the app; once the test
+   case has started, the script launches the app with `xcrun devicectl device process launch
+   --environment-variables` (password, nonce and a lock-check token: the time at which it saw the Mac
+   locked over ssh; a Mac that is not locked gets none) and the app signs in at the lock screen itself
+   (`ScreenTestUnlock`). The test finds this run's app by the nonce in its log. This is the flow of
+   `ScreenClipboardUITests`. The script installs the build next to the `.xctestrun` first, because
+   `test-without-building` installs the app only when the test launches it. It prints the number of log
+   lines that hold the password and exits non-zero unless it is 0 for Sheepdog. The password is in
+   `devicectl`'s `--environment-variables` argument, so `ps` shows it for a moment (no file or stdin
+   form is known); it is never written to a file. The token is taken just before the launch, since the app
+   accepts it for 60 s. The test case must start within 300 s. On any exit, `scene` also stops
+   `xcodebuild` and `xctrace` and quits the app on the device, so its environment does not live on.
+5. It runs the test, opens the video at `SCENE video`, stops the recording
    when the test ends, saves the Mac's encoder log lines since the run began
    (`LABEL-mac-enc.log`) and the trace's table of contents (`LABEL-toc.xml`),
    and prints one row per phase. XCTest writes typed text into its activity
-   names, so the test log and the signpost export hold the Mac's password:
-   `scene` replaces it with `[redacted]` (a token that keeps the XML valid),
+   names, so for another app the test log and the signpost export hold the Mac's password
+   (Sheepdog types nothing from the test, so they hold none). `scene` replaces it with `[redacted]` (a token that keeps the XML valid),
    deletes the result bundle and the trace, and keeps the screenshots and the
    exported tables.
 
