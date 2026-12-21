@@ -246,7 +246,7 @@ private struct NewAgentKindStep: View {
     private var options: NewAgentOptions { NewAgentOptions(spaces: spaces) }
     private var kindName: String { options.kindName(kind) }
     private var space: SpacesView.Space? { spaces.spaces.first { $0.id == project.space } }
-    private var worktreePossible: Bool { spaces.worktrees && project.git }
+    private var worktreePossible: Bool { options.worktreePossible(project) }
 
     private var canStart: Bool {
         guard !kind.isEmpty, phase == .editing || isFailure else { return false }

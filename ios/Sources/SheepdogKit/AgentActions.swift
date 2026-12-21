@@ -184,6 +184,12 @@ public struct NewAgentOptions: Codable, Equatable, Sendable {
         } + view.folders.map { Project(name: $0.name, path: $0.path, git: $0.git) }
     }
 
+    /// The sheet offers a new worktree only when herdr can make one and the
+    /// folder is a git checkout.
+    public func worktreePossible(_ project: Project) -> Bool {
+        worktree && project.git
+    }
+
     /// The name the sheet shows for a kind: the daemon's.
     public func kindName(_ kind: String) -> String {
         kindNames[kind] ?? kind
