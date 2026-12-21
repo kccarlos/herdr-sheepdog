@@ -46,6 +46,7 @@ final class RenderChurnUITests: XCTestCase {
     // Spaces sits behind a menu item. On the CI Mac, a menu item tapped
     // while the churn runs did not open its screen, so this taps its way
     // there first and the churn starts later (`-sheepdogRenderChurnAfter`).
+    // slow: waits for the churn, which starts 30 s after launch so the taps reach Spaces first (CI median 61 s, 2026-12-21)
     func testSpacesNewMenuStaysOpenWhileTheSessionRerenders() throws {
         let app = launchDemo(["-sheepdogRenderChurnAfter", "30"])
         let tree = app.buttons["spaces.row.shop-fix-login"]
