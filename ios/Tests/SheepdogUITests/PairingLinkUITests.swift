@@ -52,6 +52,11 @@ final class PairingLinkUITests: XCTestCase {
         }
         app.buttons["pairing.secondary"].tap()
         XCTAssertTrue(app.buttons["settings.scan"].waitForExistence(timeout: 10), "declining returns to the first-run Settings")
+        // The churn re-renders ten times a second for as long as the app
+        // runs (15-30 % of a core, measured), and XCTest leaves the app
+        // running until the next test launches its own: on a three-core CI
+        // runner that load lands on the next test's fixture requests.
+        app.terminate()
     }
 
     func testPairReportsAnUnreachableCode() throws {
@@ -109,15 +114,29 @@ final class PairingLinkUITests: XCTestCase {
 
     /// A new pairing code from the pair fixture's loopback-only route, as
     /// the `sheepdog://pair#…` form the voice page hands to the app.
+    /// Nothing listening skips the test; a daemon that does not answer in
+    /// 10 s fails it, naming the error, so a CI failure says which it was.
     private func freshLink() throws -> URL {
-        let url = URL(string: "http://\(Fixture.pairHost)/api/pair?new=1")!
+        var request = URLRequest(url: URL(string: "http://\(Fixture.pairHost)/api/pair?new=1")!)
+        request.timeoutInterval = 10
         var body: Data?
+        var failure: Error?
         let done = expectation(description: "pair code")
-        URLSession.shared.dataTask(with: url) { data, _, _ in
+        URLSession.shared.dataTask(with: request) { data, _, error in
             body = data
+            failure = error
             done.fulfill()
         }.resume()
-        wait(for: [done], timeout: 10)
+        // The request's own 10 s timeout bounds the wait; the extra seconds
+        // only let its error arrive.
+        wait(for: [done], timeout: 15)
+        if (failure as? URLError)?.code == .cannotConnectToHost {
+            throw XCTSkip("no pair fixture daemon on \(Fixture.pairHost)")
+        }
+        if let failure {
+            XCTFail("the pair fixture on \(Fixture.pairHost) did not hand out a code: \(failure)")
+            throw failure
+        }
         guard let body, let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
               let link = object["link"] as? String, let hash = link.firstIndex(of: "#")
         else { throw XCTSkip("no pair fixture daemon on \(Fixture.pairHost)") }
