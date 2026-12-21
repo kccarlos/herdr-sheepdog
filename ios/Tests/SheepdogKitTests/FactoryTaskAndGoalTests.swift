@@ -241,7 +241,14 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         try await super.tearDown()
     }
 
+    /// Each test's computer talks to its own port, so a request that an earlier
+    /// test's computer still sends cannot count for this one.
+    private static var nextPort = 7900
+    private var port = 0
+
     private func makeSessionAndComputer(initialStateJSON: String) throws -> (SessionViewModel, ComputerModel) {
+        Self.nextPort += 1
+        port = Self.nextPort
         let initialState = try DaemonClient.decoder.decode(DaemonState.self, from: Data(initialStateJSON.utf8))
         let store = ComputerStore(defaults: defaults, secrets: InMemorySecretStore())
         let settings = SettingsStore(defaults: defaults, computers: store)
@@ -249,7 +256,7 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         settings.hasBeenConfigured = true
         let session = SessionViewModel(settings: settings, cache: ConversationCache(directory: cacheDir))
 
-        let endpoint = DaemonEndpoint(host: "127.0.0.1", port: 7777)
+        let endpoint = DaemonEndpoint(host: "127.0.0.1", port: port)
         let connection = ComputerConnection(computerID: "work-mac", address: endpoint.display) { _ in
             let config = URLSessionConfiguration.ephemeral
             config.protocolClasses = [PR10FixStub.self]
@@ -303,7 +310,7 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         session.navigation.path.append(FactoryProjectRoute(head: head, computerID: "work-mac"))
         _ = try show(session)
         defer { close(session, workMac) }
-        await pump("the project graph's first request", timeout: 10) { PR10FixStub.graphRequests >= 1 }
+        await pump("the project graph's first request", timeout: 10) { PR10FixStub.graphRequests(port: self.port) >= 1 }
 
         let gone = #"""
         {"agents":[],"questions":[],"factory":[],
@@ -367,8 +374,8 @@ final class FactoryPR10ViewFixTests: XCTestCase {
             window.rootViewController = nil
         }
 
-        await pump("the project graph's first request") { PR10FixStub.graphRequests >= 1 }
-        XCTAssertEqual(PR10FixStub.graphRequests, 1)
+        await pump("the project graph's first request") { PR10FixStub.graphRequests(port: self.port) >= 1 }
+        XCTAssertEqual(PR10FixStub.graphRequests(port: port), 1)
 
         // Simulate `await computer.refresh()` after submitting New goal on an already-running
         // project when `/events` is closed (Low Data Mode) or delayed (`factoryChanges` stays 0).
@@ -378,7 +385,7 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         host.view.layoutIfNeeded()
 
         await pump("changing head.goal on an already-running project must reload factoryGraph even without a factory.changed SSE event") {
-            PR10FixStub.graphRequests >= 2
+            PR10FixStub.graphRequests(port: self.port) >= 2
         }
     }
 
@@ -431,19 +438,21 @@ final class FactoryPR10ViewFixTests: XCTestCase {
 
 private final class PR10FixStub: URLProtocol {
     private static let lock = NSLock()
-    nonisolated(unsafe) private static var state = (graphJSON: "{}", graphRequests: 0)
+    nonisolated(unsafe) private static var state = (graphJSON: "{}", graphPorts: [Int]())
 
     static var graphJSON: String {
         get { lock.withLock { state.graphJSON } }
         set { lock.withLock { state.graphJSON = newValue } }
     }
 
-    static var graphRequests: Int {
-        lock.withLock { state.graphRequests }
+    /// `/graph` requests to one computer's port: a computer from an earlier
+    /// test, still finishing, asks on its own port and is not counted.
+    static func graphRequests(port: Int) -> Int {
+        lock.withLock { state.graphPorts.filter { $0 == port }.count }
     }
 
     static func reset() {
-        lock.withLock { state = (graphJSON: "{}", graphRequests: 0) }
+        lock.withLock { state = (graphJSON: "{}", graphPorts: []) }
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -453,7 +462,7 @@ private final class PR10FixStub: URLProtocol {
         let url = request.url ?? URL(string: "http://127.0.0.1:7777")!
         if url.path.hasSuffix("/graph") {
             let body = Self.lock.withLock { () -> String in
-                Self.state.graphRequests += 1
+                Self.state.graphPorts.append(url.port ?? 0)
                 return Self.state.graphJSON
             }
             guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]) else { return }

@@ -25,3 +25,22 @@ func pump(
     }
     return true
 }
+
+/// Queues a marker on the main queue and pumps until it has run, so all the
+/// main-queue work queued before it (a late `DispatchQueue.main.async`, a
+/// main-actor task) has run too. `layout` runs before each check. Use it
+/// before an assert that something did not happen, or happened only once.
+@MainActor
+func pumpPastQueuedWork(
+    _ what: @autoclosure () -> String = "the main-queue work queued so far",
+    file: StaticString = #filePath,
+    line: UInt = #line,
+    layout: () -> Void = {}
+) async {
+    var drained = false
+    DispatchQueue.main.async { drained = true }
+    await pump(what(), file: file, line: line) {
+        layout()
+        return drained
+    }
+}

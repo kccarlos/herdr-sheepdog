@@ -370,6 +370,8 @@ final class PairingSafetyTests: XCTestCase {
             window.layoutIfNeeded()
             return onPairedCalls > 0
         }
+        // A second onPaired queued a turn later would be counted before the assert.
+        await pumpPastQueuedWork { window.layoutIfNeeded() }
         window.isHidden = true
 
         XCTAssertEqual(onPairedCalls, 1, "onPaired should run once when the .paired sheet disappears")

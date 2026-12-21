@@ -450,8 +450,8 @@ final class FactoryIPadAppModelTests: XCTestCase {
             while Date() < shotDeadline {
                 shotHost.view.setNeedsLayout()
                 shotHost.view.layoutIfNeeded()
-                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-                try await Task.sleep(nanoseconds: 20_000_000)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01)) // sleep-ok: screenshot loop, only with SHEEPDOG_NARROW_SHOT
+                try await Task.sleep(nanoseconds: 20_000_000) // sleep-ok: screenshot loop, only with SHEEPDOG_NARROW_SHOT
                 if let sv = findScrollViews(in: shotHost.view)
                     .filter({ $0.contentSize.height > $0.bounds.height + 100 })
                     .max(by: { $0.contentSize.height < $1.contentSize.height }) {

@@ -157,6 +157,8 @@ final class NotificationRoutingTests: XCTestCase {
             host.view.layoutIfNeeded()
             return model.hasReportedScreen
         }
+        // A later report queued after the first one would be in place before the assert.
+        await pumpPastQueuedWork { host.view.layoutIfNeeded() }
 
         XCTAssertFalse(model.viewingAgentsScreen, "iPad starts on Conversation detail")
 
@@ -250,14 +252,11 @@ final class NotificationRoutingTests: XCTestCase {
             notificationID: "notif-removed-a"
         )
         // The refusal shows its banner on the path that would have focused the card.
-        // The marker runs after any main-queue work the tap queued, so a late focus
-        // would be in place before the asserts below.
-        var drained = false
-        DispatchQueue.main.async { drained = true }
-        await pump("the removed computer's warning banner and the tap's queued main-queue work") {
+        // After the marker, any main-queue work the tap queued (a late focus) has run.
+        await pump("the removed computer's warning banner") { model.notices.banner != nil }
+        await pumpPastQueuedWork {
             host.view.setNeedsLayout()
             host.view.layoutIfNeeded()
-            return model.notices.banner != nil && drained
         }
 
         XCTAssertEqual(model.notices.banner?.tone, .warning)
