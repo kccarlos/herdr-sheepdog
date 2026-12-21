@@ -102,6 +102,21 @@ final class PairingSafetyTests: XCTestCase {
         XCTAssertEqual(DeviceKey.publicKey(afterKey), originalPub)
     }
 
+    /// A code whose only address is a closed loopback port ends at the
+    /// unreachable failure, naming the address, not at a pin problem.
+    /// Lowered from PairingLinkUITests.testPairReportsAnUnreachableCode.
+    func testACodeNobodyAnswersReportsItsAddresses() async throws {
+        let daemonID = "test-unreachable-\(UUID().uuidString)"
+        defer { DeviceKey.delete(daemonID: daemonID) }
+        let outcome = await makeModel().pair(try makeCode(daemonID: daemonID, address: "127.0.0.1:1"))
+        guard case let .failed(title, detail) = outcome else {
+            return XCTFail("expected .failed, got \(outcome)")
+        }
+        XCTAssertEqual(title, "None of the code's addresses answered")
+        XCTAssertTrue(detail.contains("127.0.0.1:1"), detail)
+        XCTAssertNil(DeviceKey.load(daemonID: daemonID), "no key is made before an address answers")
+    }
+
     func testFailedFirstPairCleansUpNewDeviceKey() async throws {
         let daemonID = "test-cleanup-\(UUID().uuidString)"
         DeviceKey.delete(daemonID: daemonID)
