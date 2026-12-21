@@ -635,7 +635,7 @@ jobs:
       # what a slow daemon was doing; the last 2 MB of each file, beside the
       # app log in the results.
       - name: Collect the daemons' event logs
-        if: failure() && env.SHEEPDOG_FIXTURE_DATA != ''
+        if: (failure() || env.TIMEOUT_RERUN == 'true') && env.SHEEPDOG_FIXTURE_DATA != ''
         continue-on-error: true
         run: |
           for d in main:"$SHEEPDOG_FIXTURE_DATA" pair:"$SHEEPDOG_FIXTURE_DATA/pair" voice:"$SHEEPDOG_FIXTURE_DATA/voice"; do

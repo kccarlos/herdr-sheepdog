@@ -159,7 +159,9 @@ appears anywhere else, including a `release.yml` job without
 After the tests, each job's Test report step (`scripts/testreport.py`,
 from its result bundles through `xcresulttool`) writes to the job summary
 its 20 slowest tests, the tests that passed only on a retry, the passed tests
-over their time budget (unit 1 s, UI 60 s) and its build and test time, and
+over their time budget (unit 1 s, UI 60 s), the tests stopped at their time
+allowance and test-runner crashes (as errors, since neither is an assertion),
+and its build and test time, and
 uploads every test's time, outcome and retry as the
 `ios-test-times-<job>-<attempt>` artifact. CI's `test` job does the same
 for `go test -race -json` (the slowest 20 tests and packages, tests over
