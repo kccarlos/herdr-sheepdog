@@ -65,7 +65,7 @@ enum RenderProbe {
 enum MenuRefreshProbe {
     private static var installed = false
 
-    static func install() {
+    @MainActor static func install() {
         let selector = NSSelectorFromString("updateVisibleMenuWithBlock:")
         guard !installed, let method = class_getInstanceMethod(UIContextMenuInteraction.self, selector) else { return }
         installed = true
@@ -78,6 +78,8 @@ enum MenuRefreshProbe {
             original(interaction, selector, block)
         }
         method_setImplementation(method, imp_implementationWithBlock(counting))
+        // Proof the hook is in: without it every count reads as 0.
+        RenderProbe.hit("menu.refresh.hook")
     }
 
     private static func inNavigationBar(_ view: UIView?) -> Bool {

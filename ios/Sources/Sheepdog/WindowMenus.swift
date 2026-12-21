@@ -56,6 +56,7 @@ struct AgentWindowMenu: View, Equatable {
         #endif
         switch style {
         case .toolbar:
+            // No `extra` here: only a pane has one (`pane?.extraMenu`), and a pane uses `.pane`.
             BarMenuButton(entries: entries, identifier: "agentScreen.menu", perform: perform)
         case .pane:
             Menu {
@@ -117,13 +118,17 @@ struct ShellWindowMenu: View, Equatable {
         a.canResetTextSize == b.canResetTextSize && a.canClose == b.canClose
     }
 
-    var body: some View {
-        BarMenuButton(entries: [
+    var entries: [MenuEntry<Item>] {
+        [
             .button(.copy, title: "Copy screen", image: "doc.on.doc", id: "shell.menu.copy"),
             .button(.resetTextSize, title: "Reset text size", image: "textformat.size", enabled: canResetTextSize),
             .divider,
             .button(.close, title: "Close shell", image: "xmark.circle", id: "shell.menu.close", enabled: canClose, destructive: true),
-        ], identifier: "shell.menu", perform: perform)
+        ]
+    }
+
+    var body: some View {
+        BarMenuButton(entries: entries, identifier: "shell.menu", perform: perform)
     }
 }
 
@@ -170,6 +175,15 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
     final class Coordinator {
         var entries: [MenuEntry<Item>]?
         var perform: (Item) -> Void = { _ in }
+
+        /// Sets the button's menu only when the items changed: setting it
+        /// while the menu is open redraws it (`BarMenuButtonTests`).
+        func update(_ button: UIButton, entries: [MenuEntry<Item>], perform: @escaping (Item) -> Void) {
+            self.perform = perform
+            guard self.entries != entries else { return }
+            self.entries = entries
+            button.menu = UIMenu(children: BarMenuButton.elements(entries) { [weak self] in self?.perform($0) })
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -178,7 +192,6 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
         let button = UIButton(type: .system)
         button.setImage(UIImage(systemName: "ellipsis.circle"), for: .normal)
         button.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(textStyle: .body), forImageIn: .normal)
-        button.adjustsImageSizeForAccessibilityContentSizeCategory = true
         button.showsMenuAsPrimaryAction = true
         button.accessibilityIdentifier = identifier
         button.accessibilityLabel = "More"
@@ -194,15 +207,11 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
     }
 
     func updateUIView(_ button: UIButton, context: Context) {
-        let coordinator = context.coordinator
-        coordinator.perform = perform
-        guard coordinator.entries != entries else { return }
-        coordinator.entries = entries
-        button.menu = UIMenu(children: Self.elements(entries) { coordinator.perform($0) })
+        context.coordinator.update(button, entries: entries, perform: perform)
     }
 
     /// A divider starts a new inline section.
-    private static func elements(_ entries: [MenuEntry<Item>], _ perform: @escaping (Item) -> Void) -> [UIMenuElement] {
+    static func elements(_ entries: [MenuEntry<Item>], _ perform: @escaping (Item) -> Void) -> [UIMenuElement] {
         var sections: [[UIMenuElement]] = [[]]
         for entry in entries {
             switch entry {

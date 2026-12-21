@@ -192,19 +192,23 @@ extension XCTestCase {
             // while the screen settles after launch.
             var drawn = 0
             var refreshed = 0
+            var hooked = 0
             var counts = ""
             for _ in 0 ..< 2 {
                 let before = RenderCounts(app)
                 sleep(2) // sleep-ok: the window the counter measures; nothing is waited for
                 let after = RenderCounts(app)
                 drawn = after["menu.\(probe)"] - before["menu.\(probe)"]
-                refreshed = after["menu.refresh"] - before["menu.refresh"]
+                // Summed over both windows: a second window must not hide a refresh in the first.
+                refreshed += after["menu.refresh"] - before["menu.refresh"]
+                hooked = after["menu.refresh.hook"]
                 counts = after.text
-                if drawn <= 1, !countsRefreshes || refreshed == 0 { break }
+                if drawn <= 1 { break }
             }
             XCTAssertLessThanOrEqual(drawn, 1, "\(probe): the open menu was drawn \(drawn) more times (\(counts))", file: file, line: line)
             // A navigation bar's menu redrawn in place dims each time (MenuRefreshProbe).
             if countsRefreshes {
+                XCTAssertEqual(hooked, 1, "\(probe): MenuRefreshProbe installed its hook (\(counts))", file: file, line: line)
                 XCTAssertEqual(refreshed, 0, "\(probe): the open menu was refreshed \(refreshed) times (\(counts))", file: file, line: line)
             }
         } else {
