@@ -43,7 +43,7 @@ func TestResumeResendsSilentContextAfterTheLastHandle(t *testing.T) {
 	}
 	c2.waitSent(t, "focus again", isContent("Current focus: kvoice Claude."))
 	c2.waitSent(t, "briefing again", isContent("Briefing: kvoice Claude is idle."))
-	time.Sleep(20 * time.Millisecond)
+	h.settlePushes()
 	for _, m := range c2.sentMsgs() {
 		if isContent("The agents are now called: Claude.")(m) {
 			t.Errorf("a line sent before the handle was re-sent: %s", describe(c2.sentMsgs()))

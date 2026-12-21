@@ -65,6 +65,11 @@ func (s *Session) pushLoop(ctx context.Context) {
 			s.logPick(p)
 			if p.ok {
 				s.doPush(ctx, p.item)
+			}
+			if s.pickDone != nil {
+				s.pickDone(p.seq)
+			}
+			if p.ok {
 				continue
 			}
 			if p.wait == waitState {
@@ -82,6 +87,8 @@ func (s *Session) pushLoop(ctx context.Context) {
 
 // pushPick is pickPush's verdict and what it has to log.
 type pushPick struct {
+	// seq numbers the pick (Session.picks).
+	seq  int
 	ok   bool
 	item pushItem
 	// wait is how long until something may be ready (waitState: until
@@ -126,7 +133,8 @@ func (s *Session) pickPush() pushPick {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
-	var p pushPick
+	s.picks++
+	p := pushPick{seq: s.picks}
 	if s.noClient {
 		kept := s.pushQ[:0]
 		for _, it := range s.pushQ {

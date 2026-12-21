@@ -121,7 +121,7 @@ func TestUnvoicedBriefingIsReported(t *testing.T) {
 	c.serve(outputTranscriptMsg("Claude is idle."))
 	c.serve(turnCompleteMsg())
 	h.s.ClientPlayback(voice.PlaybackDrained, 1000)
-	time.Sleep(150 * time.Millisecond)
+	h.waitEvents("third turn complete", 3, isTurnComplete)
 	if err := h.s.PushTagged("codex finished.", voice.UrgencyIdle, map[string]any{"agent": "codex"}); err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,12 @@ func TestUnvoicedBriefingIsReported(t *testing.T) {
 	c.serve(outputTranscriptMsg("Codex is done."))
 	c.serve(turnCompleteMsg())
 	c.serve(inputTranscriptMsg("ok", true))
-	time.Sleep(150 * time.Millisecond)
+	// The reader reports an unvoiced briefing before it emits the
+	// transcript that revealed it.
+	h.waitEvent("ok", func(ev voice.Event) bool {
+		tr, ok := ev.(voice.EventTranscript)
+		return ok && tr.Dir == voice.DirIn && tr.Text == "ok"
+	})
 	if p := h.log.payloads("voice.briefing_unvoiced"); len(p) != 1 {
 		t.Errorf("a voiced briefing was reported unvoiced: %v", p)
 	}
