@@ -1896,6 +1896,14 @@ There is no daemon change: the app finds a Mac itself.
   connected. Text only; copies here are `.localOnly`. The rows are in the Mac
   keys sheet. The log has `screen clipboard offer=<count>` and
   `outcome=<case>`, never content.
+- **Typing beyond ASCII.** `ScreenDisplayView` is a `UITextInput` whose
+  document is only the input method's marked text, kept on the device; the
+  committed string goes out once. The Mac types Unicode keysyms as Latin
+  letters (seen on macOS 27), so non-ASCII text goes through
+  `ScreenClipboard.paste(_:announce: false)` and ⌘V, queued so later keys wait
+  for it; ASCII stays keys, and secure entry always types keys. The Mac's old
+  clipboard is not put back: that would read it without a tap, and could race
+  the ⌘V.
 - **Measuring.** `ScreenFrameMarks` and the signposts are described in
   `dev/guides/screen-measurement.md` once the measurement kit lands.
 - **Not built yet:** the iPad's own window scene (the session opens as a

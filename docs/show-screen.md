@@ -165,7 +165,11 @@ asks no "Allow Paste" question. **Copy from Mac** copies the text on the Mac's
 clipboard to this device only, not to your other devices: copy on the Mac first.
 It is slow when the Mac's clipboard holds a large picture, and says so when the
 Mac's clipboard has no text. Nothing moves between the two clipboards unless you
-tap one of these rows.
+tap one of these rows, with one exception: the Mac types only plain English
+letters as keys, so text you type beyond them (Chinese or Japanese from an input
+method, accented letters, emoji) is pasted, which replaces the Mac's clipboard.
+The word you are spelling stays on this device until you pick it. At the Mac's
+lock screen everything goes as keys.
 
 ## When it does not connect
 
@@ -198,6 +202,6 @@ answer yet: turn Screen Sharing on, wake the Mac, and reopen its page.
   passcode, and is never synced. **Forget password**, or removing the
   computer, deletes it.
 - Text moves between the clipboards only when you tap **Paste to Mac** or
-  **Copy from Mac**.
+  **Copy from Mac**, or type text beyond plain English letters, which is pasted.
 
 The full policy is in [privacy.md](privacy.md#the-iphone-app).

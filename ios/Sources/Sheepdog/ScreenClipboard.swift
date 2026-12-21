@@ -49,14 +49,16 @@ final class ScreenClipboard {
         ScreenSessionLog.write("screen clipboard offer=\(offer.changeCount)")
     }
 
-    /// Replaces the Mac's clipboard with `text`, then presses ⌘V on the Mac.
-    func paste(_ text: String) async -> Outcome? {
+    /// Replaces the Mac's clipboard with `text`, then presses ⌘V on the Mac. Typed text that
+    /// the Mac cannot take as keys comes this way too, with `announce` off: only a failure shows.
+    func paste(_ text: String, announce: Bool = true) async -> Outcome? {
         guard !pasting else { return nil }   // a second tap while the first is on its way
         (pasting, notice) = (true, nil)
         defer { pasting = false }
         do {
             try await clipboard.sendToRemote([ClipboardItem(text: text)])
-            return show(await pressPaste() ? .pasted : .onMacClipboard)
+            let outcome: Outcome = await pressPaste() ? .pasted : .onMacClipboard
+            return announce || outcome != .pasted ? show(outcome) : outcome
         } catch {
             return show(Self.outcome(for: error))
         }
