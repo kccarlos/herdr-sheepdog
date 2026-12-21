@@ -308,7 +308,7 @@ func tone(amp int16, samples int) []byte {
 func b64(pcm []byte) string { return base64.StdEncoding.EncodeToString(pcm) }
 
 func TestStartDoesNotDial(t *testing.T) {
-	s, d, _ := startSession(t, testConfig())
+	s, d, _, _ := startClocked(t, testConfig())
 	s.tick() // a housekeeping pass with nothing to do: it must not open either
 	if d.count() != 0 || openOrOpening(s) {
 		t.Fatalf("dialed %d times at Start", d.count())
@@ -323,7 +323,7 @@ func TestStartDoesNotDial(t *testing.T) {
 }
 
 func TestLoudAudioOpensOnlyForAttachedClient(t *testing.T) {
-	s, d, l := startSession(t, testConfig())
+	s, d, l, _ := startClocked(t, testConfig())
 	loud := tone(3000, 640)
 	_ = s.SendAudio(loud) // no client attached
 	_ = s.SendAudio(tone(50, 640))
@@ -638,7 +638,7 @@ func TestPushOpensSessionOnlyWithListener(t *testing.T) {
 }
 
 func TestSilentPushInStandbyGoesIntoNextHistory(t *testing.T) {
-	s, d, _ := startSession(t, testConfig())
+	s, d, _, _ := startClocked(t, testConfig())
 	_ = s.Push("the build is green", voice.UrgencySilent)
 	s.tick()
 	if d.count() != 0 || openOrOpening(s) {
@@ -665,6 +665,7 @@ func TestInterruptPushDeferredWhileSpeaking(t *testing.T) {
 	waitFor(t, "speaking", s.Speaking)
 	_ = s.Push("promise due", voice.UrgencyInterrupt)
 	s.tick()
+	s.tick() // a second pass while speaking must not defer it again
 	if len(c.events(evInstructionsAppend)) != 0 || len(c.events(evCommentaryAppend)) != 0 {
 		t.Fatal("push went out while the model was speaking")
 	}

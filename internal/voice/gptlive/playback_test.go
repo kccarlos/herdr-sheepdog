@@ -163,7 +163,8 @@ func TestGPTLivePlaybackStartTaggedWithReplyUtterance(t *testing.T) {
 		return !s.speakingNow
 	})
 	_ = s.PushTagged("the tests are green", voice.UrgencyIdle, map[string]any{"utterance_id": "utt-7"})
-	waitFor(t, "push sent", func() bool { return len(c.events(evCommentaryAppend)) == 1 })
+	// voice.push is logged once the session has handed the tag on (after the send).
+	waitFor(t, "push sent", func() bool { return len(c.events(evCommentaryAppend)) == 1 && len(l.find("voice.push")) == 1 })
 	s.ClientPlayback(voice.PlaybackStarted, 0)
 	s.ClientPlayback(voice.PlaybackStarted, 0)
 	p := l.find("voice.playback")

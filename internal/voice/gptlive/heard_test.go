@@ -82,7 +82,7 @@ func TestGPTLiveParaphrasedPushIsHeard(t *testing.T) {
 	if err := s.PushTagged("bench-codex：测试还是失败（结果是3，应该是5），跟之前说的全部通过不一样。", voice.UrgencyIdle, map[string]any{"agent": "bench-codex"}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "commentary", func() bool { return len(c.events(evCommentaryAppend)) == 1 })
+	waitFor(t, "commentary", func() bool { return len(c.events(evCommentaryAppend)) == 1 && len(l.find("voice.push")) == 1 })
 	speak(c, "bench-codex", "那边测试还是没过，", "算出来是三，", "应该是五。")
 	waitFor(t, "speech over", func() bool {
 		s.mu.Lock()
@@ -110,7 +110,7 @@ func TestGPTLiveUnheardNeedsYouPushIsRequeued(t *testing.T) {
 	if err := s.PushTagged(line, voice.UrgencyIdle, map[string]any{"agent": "bench-claude", "needs_user": true}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "commentary", func() bool { return len(c.events(evCommentaryAppend)) == 1 })
+	waitFor(t, "commentary", func() bool { return len(c.events(evCommentaryAppend)) == 1 && len(l.find("voice.push")) == 1 })
 	c.server(map[string]any{"type": evInputTranscript, "delta": " what is the docs agent doing?"})
 	speak(c, "Checking", "on", "the", "docs", "agent", "now.")
 	waitFor(t, "unheard", func() bool { return len(l.find("voice.push_unheard")) == 1 })
@@ -150,7 +150,7 @@ func TestGPTLiveUnheardNewsGoesToTheSupervisor(t *testing.T) {
 	if err := s.PushTagged("bench-codex finished: 3 of 5 tests pass.", voice.UrgencyIdle, map[string]any{"agent": "bench-codex"}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "commentary", func() bool { return len(c.events(evCommentaryAppend)) == 1 })
+	waitFor(t, "commentary", func() bool { return len(c.events(evCommentaryAppend)) == 1 && len(l.find("voice.push")) == 1 })
 	c.server(map[string]any{"type": evInputTranscript, "delta": " hello?"})
 	speak(c, "Hi,", "I'm", "here.")
 	waitFor(t, "event", func() bool { return len(u.all()) == 1 })
