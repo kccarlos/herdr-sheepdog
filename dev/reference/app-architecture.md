@@ -1647,10 +1647,10 @@ re-renders every view that observes it. The rules that keep that cheap:
   `updateVisibleMenu` on an open `Menu` on every update of the view tree
   around it, even when its body did not run, and each call dims the open
   menu for a moment. So the agent and shell windows' ⋯ menus in the iPhone's
-  navigation bar are a UIKit button (`BarMenuButton`), whose menu is set
-  only when its values change. On iPad, a pane's ⋯ menu is still a SwiftUI
-  `Menu`, and so are the main screen's and Spaces' menus: they get the
-  same refreshes. `MenuRefreshProbe` counts these calls (`menu.refresh`).
+  navigation bar and Spaces' + menu are a UIKit button (`BarMenuButton`),
+  whose menu is set only when its values change. On iPad, a pane's ⋯ menu
+  is still a SwiftUI `Menu`, and so are the main screen's menus: they get
+  the same refreshes. `MenuRefreshProbe` counts these calls (`menu.refresh`).
 - **Tests.** `RenderChurnUITests` and `IPadRenderChurnUITests` open the
   menus of the main screens, the agent window and Spaces under
   `-sheepdogRenderChurn` (the model announces a change ten
