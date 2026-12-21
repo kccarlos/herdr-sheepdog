@@ -128,13 +128,18 @@ func TestIdempotencyRepeatWhileRunning(t *testing.T) {
 	clock := &idemClock{t: time.Unix(1_000_000, 0)}
 	var runs atomic.Int64
 	release := make(chan struct{})
+	var releaseOnce sync.Once
+	open := func() { releaseOnce.Do(func() { close(release) }) }
 	started := make(chan struct{}, 4)
-	_, ts := idemServer(t, clock, func(w http.ResponseWriter, r *http.Request) {
+	waiting := make(chan struct{}, 4)
+	s, ts := idemServer(t, clock, func(w http.ResponseWriter, r *http.Request) {
 		n := runs.Add(1)
 		started <- struct{}{}
 		<-release
 		writeJSON(w, http.StatusOK, map[string]any{"n": n})
 	})
+	t.Cleanup(open) // before ts.Close, which waits for the handlers
+	s.idem.waiting = func() { waiting <- struct{}{} }
 	var wg sync.WaitGroup
 	bodies := make([]string, 3)
 	for i := range bodies {
@@ -145,8 +150,15 @@ func TestIdempotencyRepeatWhileRunning(t *testing.T) {
 		}(i)
 	}
 	<-started
-	time.Sleep(50 * time.Millisecond) // let the repeats arrive
-	close(release)
+	// Both repeats wait for the first before it finishes.
+	for range 2 {
+		select {
+		case <-waiting:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("the repeats did not wait for the first request (runs = %d)", runs.Load())
+		}
+	}
+	open()
 	wg.Wait()
 	if runs.Load() != 1 {
 		t.Fatalf("runs = %d, want 1", runs.Load())

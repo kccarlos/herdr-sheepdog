@@ -157,25 +157,25 @@ func TestClientStatsEvent(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		c.sendAudio(make([]byte, 640))
 	}
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
+	var stats json.RawMessage
+	waitFor(t, 3*time.Second, func() bool {
 		for _, ev := range h.log.Tail(0) {
-			if ev.Type != "web.client.stats" {
-				continue
-			}
 			var p map[string]any
-			if err := json.Unmarshal(ev.Payload, &p); err != nil {
-				t.Fatal(err)
-			}
-			if n, _ := p["frames_in"].(float64); n >= 3 {
-				if _, ok := p["muted_drops"]; !ok {
-					t.Errorf("stats payload lacks muted_drops: %s", ev.Payload)
+			if ev.Type == "web.client.stats" && json.Unmarshal(ev.Payload, &p) == nil {
+				if n, _ := p["frames_in"].(float64); n >= 3 {
+					stats = ev.Payload
+					return true
 				}
-				_ = c.conn.Close(websocket.StatusNormalClosure, "done")
-				return
 			}
 		}
-		time.Sleep(20 * time.Millisecond)
+		return false
+	}, "web.client.stats with frames_in >= 3")
+	var p map[string]any
+	if err := json.Unmarshal(stats, &p); err != nil {
+		t.Fatal(err)
 	}
-	t.Fatalf("no web.client.stats with frames_in >= 3; types: %v", h.types())
+	if _, ok := p["muted_drops"]; !ok {
+		t.Errorf("stats payload lacks muted_drops: %s", stats)
+	}
+	_ = c.conn.Close(websocket.StatusNormalClosure, "done")
 }
