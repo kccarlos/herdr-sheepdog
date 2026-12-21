@@ -598,6 +598,28 @@ jobs:
           kill "$(cat "$RUNNER_TEMP/restarter.pid")" || true
           exit "$status"
 
+      # A failed job's evidence the test log lacks (a stalled fixture daemon,
+      # an app probe that timed out): the app's and the UI runner's own
+      # log lines from the simulator, and a goroutine dump from each
+      # fixture daemon (SIGQUIT prints it to its daemon.log and ends it).
+      # Both go up with the test results; fixture daemons hold no secret.
+      - name: Collect the app log and the daemons' goroutines
+        if: failure() && steps.sim.outputs.udid != ''
+        continue-on-error: true
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          mkdir -p "$RESULTS"
+          xcrun simctl spawn "$UDID" log show --style compact --last 60m \
+            --predicate 'process == "Sheepdog" OR process == "SheepdogUITests-Runner"' \
+            > "$RESULTS/simulator-app.log" 2>&1 || true
+          if [ -n "${SHEEPDOG_FIXTURE_DATA:-}" ]; then
+            for p in "$SHEEPDOG_FIXTURE_DATA"/main.pid "$SHEEPDOG_FIXTURE_DATA"/pair.pid "$SHEEPDOG_FIXTURE_DATA"/voice.pid; do
+              [ -f "$p" ] && kill -QUIT "$(cat "$p")" 2>/dev/null || true
+            done
+            sleep 2
+          fi
+
       - name: Stop the fixture daemons
         if: always() && env.SHEEPDOG_FIXTURE_DATA != ''
         run: ios/scripts/fixture-daemons.sh stop || true
