@@ -184,5 +184,41 @@ class LintTests(unittest.TestCase):
         self.assertEqual([(k, n) for k, _, n, _ in hits], [("sleep", 3), ("yield", 9), ("sleep", 11)])
 
 
+class PollTests(unittest.TestCase):
+    """Real shapes of the repo's wait helpers (testdata/testreport/polls); a line says in a
+    comment whether the lint must accept or report it."""
+    ROOT = os.path.join(DATA, "polls")
+
+    def lines_marked(self, path, word):
+        return [n for n, line in enumerate(tr.read_lines(path), 1) if line.rstrip().endswith("// " + word)]
+
+    # Catches a poll interval reported (a marker per sleep for 150 helpers and loops) and,
+    # as important, a wait let through that is no interval: a bare sleep, a loop with no
+    # bound, a window that only asserts absence (t.Errorf then return, XCTAssert), a loop
+    # whose only exit is the deadline or an error return or a break of an inner loop, a
+    # count that never looks at a state, a fake state (t.Failed, ctx, a name with "timeout",
+    # two clocks with ||), a range loop, a sleep in a closure (Task, addTask, async, forEach,
+    # defer) or after a raw string, a rune or a block comment that hides a brace.
+    def test_only_bounded_polls_pass(self):
+        files = [os.path.join(d, f) for d, _, fs in os.walk(self.ROOT) for f in fs]
+        self.assertGreater(len(files), 30)
+        reported = {}
+        for _, p, n, _ in tr.lint([self.ROOT]):
+            reported.setdefault(os.path.join(os.getcwd(), p) if not os.path.isabs(p) else p, []).append(n)
+        for path in files:
+            self.assertEqual(reported.get(path, []), self.lines_marked(path, "reported"), path)
+            lines = tr.read_lines(path)
+            for n in self.lines_marked(path, "accepted"):
+                self.assertTrue(tr.bounded_poll(lines, n - 1), "%s:%d" % (path, n))
+                self.assertNotIn(n, reported.get(path, []))
+
+    # Catches a marker that stops counting once the sleep is also a bounded poll, and
+    # a poll rule that is checked before the marker (a marked sleep stays exempt).
+    def test_marker_still_exempts(self):
+        lines = ["func TestA(t *testing.T) {", "\ttime.Sleep(time.Second) // sleep-ok: a real delay", "}"]
+        self.assertTrue(tr.exempt(lines, 1))
+        self.assertFalse(tr.bounded_poll(lines, 1))
+
+
 if __name__ == "__main__":
     unittest.main()
