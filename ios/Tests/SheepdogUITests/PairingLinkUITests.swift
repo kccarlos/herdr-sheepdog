@@ -39,13 +39,16 @@ final class PairingLinkUITests: XCTestCase {
     func testPairingLinkOverSettingsIsQueuedNotDropped() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogRenderChurn"]
-        app.launch()
         // The churn re-renders ten times a second for as long as the app
         // runs (15-30 % of a core, measured), and XCTest leaves the app
         // running until the next test launches its own: on a three-core CI
         // runner that load lands on the next test's fixture requests. A
-        // teardown block ends it even when an assertion fails first.
-        addTeardownBlock { app.terminate() }
+        // teardown block ends it even when an assertion fails first, and it
+        // is registered before launch() because a launch that fails (no
+        // process ID in time) can still leave the app running; it skips the
+        // terminate when the app never started.
+        addTeardownBlock { if app.state != .notRunning { app.terminate() } }
+        app.launch()
         XCTAssertTrue(app.buttons["settings.scan"].waitForExistence(timeout: 10), "first run opens Settings")
 
         open(deadLink, in: app)

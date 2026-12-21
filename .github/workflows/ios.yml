@@ -613,7 +613,7 @@ jobs:
         run: |
           mkdir -p "$RESULTS"
           xcrun simctl spawn "$UDID" log show --style compact --last 60m \
-            --predicate 'process == "Sheepdog" OR process == "SheepdogUITests-Runner"' \
+            --predicate '((process == "Sheepdog" OR process == "SheepdogUITests-Runner") AND NOT subsystem == "com.apple.dt.xctest") OR process == "testmanagerd" OR process == "runningboardd"' \
             2>&1 | tail -c 5000000 > "$RESULTS/simulator-app.log" || true
           if [ -n "${SHEEPDOG_FIXTURE_DATA:-}" ]; then
             for p in "$SHEEPDOG_FIXTURE_DATA"/main.pid "$SHEEPDOG_FIXTURE_DATA"/pair.pid "$SHEEPDOG_FIXTURE_DATA"/voice.pid; do
