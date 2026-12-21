@@ -235,6 +235,15 @@ final class ScreenConnectModelTests: XCTestCase {
         XCTAssertEqual(fell.starts, [.highPerformanceFirst, .standard])
     }
 
+    /// Preparing displays is reported in both modes, and in Standard (a Mac
+    /// without High Performance, or a visit already in Standard) nothing is
+    /// made for this device: the step promises no display of its own.
+    func testTheConnectingStepPromisesNoDisplayForThisDevice() {
+        let preparing = ScreenConnectView.text(.connecting(.preparing))
+        XCTAssertFalse(preparing.localizedCaseInsensitiveContains("this device"), preparing)
+        XCTAssertFalse(preparing.isEmpty)
+    }
+
     /// The iPhone turns only with the picture on screen: the sign-in page a
     /// quiet reconnect asks for stays portrait, though the last picture is kept.
     func testOnlyThePictureLetsTheIPhoneTurn() async {

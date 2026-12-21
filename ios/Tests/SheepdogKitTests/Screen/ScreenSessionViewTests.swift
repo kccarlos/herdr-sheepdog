@@ -653,7 +653,9 @@ final class ScreenSessionViewTests: XCTestCase {
         XCTAssertEqual(standard.badgeText, ScreenSessionView.name(standard.inputMode) + " · Standard")
         XCTAssertTrue(standard.badgeAccessibilityLabel.hasPrefix("Standard"), standard.badgeAccessibilityLabel)
         let note = try XCTUnwrap(standard.standardNote)
-        for fact in ["people at the Mac can see", "no Mac sound", "show the screen again"] { XCTAssertTrue(note.contains(fact), fact) }
+        // Privacy first: at the largest text the card scrolls, and only its first lines show.
+        XCTAssertTrue(note.hasPrefix("People at the Mac can see this screen"), note)
+        for fact in ["Standard", "no Mac sound", "show the screen again"] { XCTAssertTrue(note.contains(fact), fact) }
         XCTAssertEqual(standard.standardAnnouncement(mac: "Studio Mac"),
                        "Studio Mac in Standard: people at the Mac can see the screen, and there is no Mac sound.")
         XCTAssertFalse(standard.soundAvailable)

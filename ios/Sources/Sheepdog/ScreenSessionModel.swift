@@ -194,7 +194,7 @@ final class ScreenSessionModel {
     var badgeText: String { ScreenSessionView.name(inputMode) + (info.mode == .standard ? " · Standard" : "") }
     /// The details card's line in Standard: one note whatever the cause (that is in the log).
     var standardNote: String? {
-        info.mode == .standard ? "High Performance isn't available here, so this is Standard: the Mac's own screen, which people at the Mac can see; "
+        info.mode == .standard ? "People at the Mac can see this screen: High Performance isn't available here, so this is Standard, the Mac's own screen; "
             + "slower, and no Mac sound. To try High Performance again, leave and show the screen again." : nil
     }
     /// Said by VoiceOver once a session starts in Standard.
