@@ -508,6 +508,7 @@ final class SessionViewModel: ObservableObject {
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             while self != nil {
+                RenderProbe.hit("churn")
                 self?.objectWillChange.send()
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }

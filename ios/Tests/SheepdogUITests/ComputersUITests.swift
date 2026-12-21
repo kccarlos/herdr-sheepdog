@@ -296,10 +296,10 @@ final class ComputersUITests: XCTestCase {
         let sheet = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'pairing.'")).firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the scan sheet opens")
         let id = sheet.identifier
-        // Stays up, the same screen, for 40 re-renders (4 s of churn),
-        // counted by the app (`debug.renders`, model=).
+        // Stays up, the same screen, for 40 churn ticks (4 s of re-renders),
+        // counted by the churn itself (`debug.renders`, churn=), so a churn
+        // that never started fails here rather than passing on a still screen.
         let done = app.buttons["settings.done"]
-        let start = RenderCounts(app)["model"]
         var rerenders = 0
         let deadline = Date().addingTimeInterval(60)
         repeat {
@@ -307,12 +307,12 @@ final class ComputersUITests: XCTestCase {
             XCTAssertTrue(current.exists, "the scan sheet is still up after \(rerenders) re-renders")
             XCTAssertFalse(done.isHittable, "Settings stays covered after \(rerenders) re-renders")
             let counts = RenderCounts(app)
-            rerenders = counts["model"] - start
+            rerenders = counts["churn"]
             // Without animations a sheet dismissed and presented again is
             // back at once, so the count shows it, not `exists`.
             XCTAssertEqual(counts["pairing.appear"], 1, "the scan sheet appeared once, not again on a re-render (after \(rerenders) re-renders)")
         } while rerenders < 40 && Date() < deadline
-        XCTAssertGreaterThanOrEqual(rerenders, 40, "the session re-rendered under the sheet")
+        XCTAssertGreaterThanOrEqual(rerenders, 40, "the churn ran under the sheet (-sheepdogRenderChurnOnPairing)")
         shot(app, "add-computer")
     }
 
