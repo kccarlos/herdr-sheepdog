@@ -63,7 +63,7 @@ func TestSimFactoryLoadValidateAndRun(t *testing.T) {
 	fake := braintest.NewModel()
 	fake.Default, fake.EventDefault = &braintest.Step{Text: braintest.Reply("Offline.", "")}, braintest.NothingToAdd()
 	created := make(chan struct{}, 8)
-	w, err := newSimWorld(context.Background(), sc, simWorldOptions{brainCfg: brain.Config{MaxSteps: 2, UtteranceTimeout: 2 * time.Second}, model: fake, fixtureDir: "../../testdata/herdr", events: pendingCreated(created)})
+	w, err := newSimWorld(context.Background(), sc, simWorldOptions{brainCfg: brain.Config{MaxSteps: 2, UtteranceTimeout: 2 * time.Second}, model: fake, fixtureDir: "../../testdata/herdr", events: pendingCreated(created), timeScale: 0.02})
 	if err != nil {
 		t.Fatalf("newSimWorld: %v", err)
 	}

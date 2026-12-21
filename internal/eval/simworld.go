@@ -765,7 +765,7 @@ func (q *simQuerier) Investigate(ctx context.Context, iq supervisor.Investigatio
 		<-ctx.Done()
 		return supervisor.InvestigationResult{}, ctx.Err()
 	}
-	d := time.Duration(cmp.Or(a.AnswerDelayMS, 3000)) * time.Millisecond
+	d := time.Duration(float64(cmp.Or(a.AnswerDelayMS, 3000)) * float64(time.Millisecond) * q.w.scale)
 	select {
 	case <-time.After(d):
 	case <-ctx.Done():
