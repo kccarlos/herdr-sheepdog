@@ -82,6 +82,11 @@ final class SessionViewModel: ObservableObject {
     /// The agents as the screen groups them: running (blocked, working,
     /// idle and done) and the rest.
     var flock: Flock { agentsModel.flock }
+
+    /// The agents a window can split beside or switch to (the Split
+    /// picker, ⋯ ▸ Switch agent): never a factory worker or coordinator.
+    func agents(beside paneID: String) -> [Agent] { agentsModel.factoryList.others(than: paneID) }
+
     /// The pane, navigation stack, Settings route and window request.
     let navigation = NavigationModel()
     /// A question's answer phase, kept on the current computer's model.
