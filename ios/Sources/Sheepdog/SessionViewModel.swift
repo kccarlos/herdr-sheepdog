@@ -436,6 +436,7 @@ final class SessionViewModel: ObservableObject {
             }
         }
         if DebugLaunch.countRenders {
+            MenuRefreshProbe.install()
             renderProbe = objectWillChange.sink { _ in RenderProbe.hit("model") }
         }
         #endif
