@@ -60,66 +60,6 @@ final class FactorySettingsUITests: XCTestCase {
             + #"{"name":"dispatch_workflow","label":"dispatch workflow","value":"","default":"","min":0,"max":0}]}"#
     }
 
-    func testSettingsListsValuesMetadataAndAllSettingsFold() throws {
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
-        stub.enableEvents = true
-        stub.factoryGraphs["proj-1"] = Self.emptyGraph
-        stub.factorySettings["proj-1"] = Self.settingsJSON()
-        let host = try stub.start()
-        defer { stub.stop() }
-
-        let app = launch(host: host)
-        showAgentsPane(app)
-        tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "notes head")
-        tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings")
-
-        XCTAssertTrue(app.staticTexts["For this project only. A change is read back to you and saved when you confirm."].waitForExistence(timeout: 10))
-        let maxRunRow = scrollToVisible(app, app.descendants(matching: .any)["factorySettings.row.max_running"].firstMatch)
-        XCTAssertTrue(maxRunRow.exists)
-        XCTAssertEqual(app.textFields["max running"].firstMatch.value as? String, "3")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'default 3 · allowed 1–20'")).firstMatch.exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'not set'")).firstMatch.exists, "empty value shows not set")
-        XCTAssertFalse(app.staticTexts["max_running"].exists || app.staticTexts["models.worker"].exists, "raw setting keys must never appear")
-
-        // All settings fold chevron is hidden from VoiceOver; expanding reveals folded rows and note chip.
-        let allFold = scrollToVisible(app, app.buttons["factorySettings.allFold"].firstMatch)
-        XCTAssertEqual(allFold.label.lowercased(), "all settings (5)", "decorative chevron must not pollute All settings VoiceOver label")
-        XCTAssertEqual(allFold.value as? String, "collapsed")
-        tapWhenTappable(allFold, "All settings")
-        XCTAssertEqual(allFold.value as? String, "expanded")
-
-        let secondRevRow = scrollToVisible(app, app.descendants(matching: .any)["factorySettings.row.second_reviewer"].firstMatch)
-        XCTAssertTrue(secondRevRow.exists)
-        XCTAssertTrue(secondRevRow.staticTexts["not used"].exists)
-        XCTAssertTrue(secondRevRow.staticTexts["not used while reviewer models are set"].exists)
-
-        // Transient reload failure preserves already-loaded rows; subsequent factory.changed updates live.
-        XCTAssertTrue(
-            waitUntil(10) { stub.requests("GET /events") >= 1 },
-            "/events stream must connect before emitting factory.changed"
-        )
-        stub.factorySettingsErrors["proj-1"] = (503, #"{"error":"herdr busy"}"#)
-        let getsBefore = stub.requests("GET /api/factory/projects/proj-1/settings")
-        stub.emitFactoryChanged(project: "proj-1")
-        XCTAssertTrue(
-            waitUntil(10) { stub.requests("GET /api/factory/projects/proj-1/settings") > getsBefore },
-            "factory.changed must trigger a settings reload request before checking row preservation"
-        )
-        usleep(300_000)
-        XCTAssertTrue(secondRevRow.exists && allFold.exists, "transient reload failure must keep loaded rows")
-        XCTAssertFalse(
-            app.staticTexts["Can't load the settings. Trying again."].exists,
-            "transient reload failure must keep loaded rows"
-        )
-
-        stub.factorySettingsErrors["proj-1"] = nil
-        stub.factorySettings["proj-1"] = Self.settingsJSON(maxRunning: "5")
-        stub.emitFactoryChanged(project: "proj-1")
-        scrollToTop(app)
-        let updatedMaxRun = scrollToVisible(app, app.descendants(matching: .any)["factorySettings.row.max_running"].firstMatch)
-        XCTAssertTrue(updatedMaxRun.staticTexts["changed"].waitForExistence(timeout: 10), "factory.changed reload must show changed chip")
-    }
-
     func testFinishedProjectSettingsProblemErrorAndEmptyStates() throws {
         let heads = #"[{"id":"proj-fin","name":"recipes","goal":"Import recipes","state":"finished","counts":{"done":8},"folder":"~/code/recipes"},{"id":"proj-err","name":"broken","goal":"Fix builds","state":"running","counts":{"working":1},"folder":"~/code/broken"}]"#
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads))

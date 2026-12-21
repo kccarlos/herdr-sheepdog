@@ -400,8 +400,8 @@ struct FactorySettingsView: View {
             guard !Task.isCancelled, seq == loadSeq else { return }
             if FactoryProjectBoard.isProjectGone(error) {
                 onGone()
-            } else if (try? loaded?.get()) == nil {
-                loaded = .failure(error)
+            } else {
+                loaded = FactoryProjectBoard.afterFailedLoad(loaded, error)
             }
         }
     }
@@ -447,46 +447,29 @@ struct FactorySettingsView: View {
         guard let computer, let task = computer.answer(pending, option: optionIndex) else { return }
         Task {
             await task.value
-            let text: String
-            let done: Bool
-            let expire: Bool
-            switch computer.phase(pending.id) {
-            case .answered:
-                let saved = row.isModels
-                    ? "Saved. The next agent started for this role uses it. Running agents keep their model."
-                    : "Saved. The engine uses it from now on."
-                text = optionIndex == 1 ? saved : row.keptNotice(was: ask.set?.was)
-                done = true
-                expire = optionIndex == 1
-                if optionIndex == 1, let value = ask.set?.value, case var .success(rows)? = loaded,
-                   let index = rows.firstIndex(where: { $0.name == row.name }) {
-                    rows[index].value = value
-                    rows[index].problem = nil
-                    loaded = .success(rows)
-                    loadSeq += 1
-                }
-            case let .gone(msg):
-                let finished = "Not saved: the project finished before you answered,"
-                    + " so this change was cancelled. You can make it again."
-                text = head.state == .finished ? finished : msg
-                done = false
-                expire = false
-            case let .open(err?):
-                let msg = FactorySettingRow.answerError(err, computerName: computer.name)
-                AccessibilityNotification.Announcement(msg).post()
-                return
-            case .open(nil), .sending:
-                return
+            let phase = computer.phase(pending.id)
+            if case let .open(err?) = phase {
+                AccessibilityNotification.Announcement(FactorySettingRow.answerError(err, computerName: computer.name)).post()
+            }
+            var rows = (try? loaded?.get()) ?? []
+            let index = rows.firstIndex { $0.name == row.name }
+            guard let settled = (index.map { rows[$0] } ?? row).settled(
+                phase, option: optionIndex, change: ask.set, projectFinished: head.state == .finished
+            ) else { return }
+            if let saved = settled.saved, let index {
+                rows[index] = saved
+                loaded = .success(rows)
+                loadSeq += 1
             }
             asks.removeAll { $0.id == ask.id }
             drafts[row.name] = nil
-            feedback[row.name] = (text, false, done, nil)
+            feedback[row.name] = (settled.text, false, settled.done, nil)
             focusedRow = row.name
-            AccessibilityNotification.Announcement(text).post()
-            if expire {
+            AccessibilityNotification.Announcement(settled.text).post()
+            if settled.saved != nil {
                 Task {
                     try? await Task.sleep(for: .seconds(5))
-                    if feedback[row.name]?.text == text { feedback[row.name] = nil }
+                    if feedback[row.name]?.text == settled.text { feedback[row.name] = nil }
                 }
             }
             await load()

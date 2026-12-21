@@ -288,6 +288,34 @@ public struct FactorySettingRow: Decodable, Equatable, Identifiable, Sendable {
         return "Kept at \(shown). Nothing changed."
     }
 
+    /// What the row shows once its question is settled.
+    public struct Settled: Equatable, Sendable {
+        public var text: String
+        public var done = true
+        /// After Save, the row with its new value: shown before the reload answers.
+        public var saved: FactorySettingRow?
+    }
+
+    /// Nil while the question is open or the answer is on its way: only an answer the daemon took says "Saved."
+    public func settled(_ phase: ApprovalFlow.Phase, option: Int, change: FactorySettingChange?, projectFinished: Bool) -> Settled? {
+        switch phase {
+        case .answered where option == 1:
+            var saved = self
+            if let change { (saved.value, saved.problem) = (change.value, nil) }
+            let text = isModels
+                ? "Saved. The next agent started for this role uses it. Running agents keep their model."
+                : "Saved. The engine uses it from now on."
+            return Settled(text: text, saved: saved)
+        case .answered:
+            return Settled(text: keptNotice(was: change?.was))
+        case let .gone(message):
+            let finished = "Not saved: the project finished before you answered, so this change was cancelled. You can make it again."
+            return Settled(text: projectFinished ? finished : message, done: false)
+        case .open, .sending:
+            return nil
+        }
+    }
+
     public static func errorMessage(_ error: Error, computerName: String, linkUsable: Bool = true) -> String {
         if let r = error as? FactoryRefusal, r.code != "proof_required", !r.message.isEmpty { return r.message }
         if case let .rejected(status, msg) = error as? DaemonError,

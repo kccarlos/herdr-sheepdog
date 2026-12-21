@@ -407,8 +407,10 @@ final class VoiceConsentTests: XCTestCase {
 
         model.declineAIServices()
         XCTAssertFalse(model.voice.wantsConnection)
+        XCTAssertFalse(model.presentation.isShowing(.consent), "Not now closes the screen")
 
         model.connect()
+        XCTAssertTrue(model.presentation.isShowing(.consent), "the next connect asks again")
         model.agreeToAIServices()
         XCTAssertTrue(model.voice.wantsConnection, "agreeing runs the connect that asked")
         model.withdrawFromAIServices()

@@ -232,7 +232,7 @@ struct FactoryProjectView: View {
         } catch {
             if Task.isCancelled { return }
             if FactoryProjectBoard.isProjectGone(error) { projectGone() }
-            else if (try? loaded?.get()) == nil { loaded = .failure(error) }
+            else { loaded = FactoryProjectBoard.afterFailedLoad(loaded, error) }
         }
     }
 

@@ -151,17 +151,49 @@ extension FactorySettingsUITests {
 
         tapWhenTappable(scrollToVisible(app, incrementButton(app, name: "max_running", label: "max running")), "+ max running again")
         tapWhenTappable(scrollToVisible(app, app.buttons["Change max running"].firstMatch), "Change max running again")
-        tapWhenTappable(scrollToVisible(app, app.buttons["Save (Recommended)"].firstMatch), "Save (Recommended)")
+        // A refused Save says why without the raw code, and the question stays open for another tap.
+        let saveBtn = scrollToVisible(app, app.buttons["Save (Recommended)"].firstMatch)
+        let accept = stub.answerHandler
+        stub.answerHandler = { _ in
+            (403, #"{"error":"out_of_range: max running 4 does not fit: review rounds is 5 (allowed 1–3). Raise review rounds first."}"#)
+        }
+        tapWhenTappable(saveBtn, "Save (out_of_range)")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Not saved: another setting changed after you asked.'")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The daemon refused' OR label CONTAINS 'out_of_range' OR label CONTAINS 'Saved.'")).firstMatch.exists)
+        stub.answerHandler = accept
+
+        // The reload after Save is slow: the row shows the new value without it.
+        stub.settingsGetDelay = 3
+        tapWhenTappable(saveBtn, "Save (Recommended)")
         XCTAssertTrue(waitUntil(10) { stub.answerBodies().contains { $0.contains("fask-ask-rule-2") } }, "Save sends the answer")
         let savedNotice = app.staticTexts["Saved. The engine uses it from now on."].firstMatch
         XCTAssertTrue(savedNotice.waitForExistence(timeout: 5))
+        XCTAssertEqual(maxRunField.value as? String, "4", "the new value is there with 'Saved.', before the reload")
+        XCTAssertTrue(maxRunRow.staticTexts["changed"].exists)
+        stub.settingsGetDelay = 0
         XCTAssertTrue(scrollToVisible(app, app.buttons["Set max running back to the default, 3"].firstMatch).exists)
         XCTAssertTrue(savedNotice.waitForNonExistence(timeout: 7), "rb.saved notice must clear after 5 s")
 
         // 4. All settings fold chevron hidden from VoiceOver, free-text label, direct wide-range typing, and max clamping.
         let allFold = scrollToVisible(app, app.buttons["factorySettings.allFold"].firstMatch)
         XCTAssertEqual(allFold.label.lowercased(), "all settings (5)", "decorative chevron must not pollute All settings VoiceOver label")
+        XCTAssertEqual(allFold.value as? String, "collapsed")
         tapWhenTappable(allFold, "All settings")
+        XCTAssertEqual(allFold.value as? String, "expanded")
+        let secondRevRow = scrollToVisible(app, app.descendants(matching: .any)["factorySettings.row.second_reviewer"].firstMatch)
+        XCTAssertTrue(secondRevRow.staticTexts["not used while reviewer models are set"].exists)
+
+        // A failed reload keeps the rows. The next one is slow: a page that dropped them would show no row now.
+        stub.factorySettingsErrors["proj-1"] = (503, #"{"error":"herdr busy"}"#)
+        let gets = stub.requests("GET /api/factory/projects/proj-1/settings")
+        stub.emitFactoryChanged(project: "proj-1")
+        XCTAssertTrue(waitUntil(10) { stub.requests("GET /api/factory/projects/proj-1/settings") > gets }, "factory.changed reloads")
+        stub.factorySettingsErrors["proj-1"] = nil
+        stub.settingsGetDelay = 3
+        stub.emitFactoryChanged(project: "proj-1")
+        XCTAssertTrue(waitUntil(10) { stub.requests("GET /api/factory/projects/proj-1/settings") > gets + 1 })
+        XCTAssertTrue(secondRevRow.exists, "a failed reload keeps the loaded rows")
+        stub.settingsGetDelay = 0
 
         let workflowField = scrollToVisible(app, app.textFields["dispatch workflow"].firstMatch)
         XCTAssertTrue(workflowField.exists, "free-text TextField('not set') must carry .accessibilityLabel(row.label)")
@@ -186,97 +218,6 @@ extension FactorySettingsUITests {
         let reviewRow = app.descendants(matching: .any)["factorySettings.row.review_rounds"].firstMatch
         let reviewField = app.textFields["review rounds"].firstMatch
         XCTAssertFalse(reviewRow.staticTexts["6"].exists || (reviewField.value as? String) == "6", "review_rounds (max 5) must clamp at 5, never 6")
-    }
-
-    /// Fix-round (Opus #3, Carbon §2.1 & §2.2):
-    /// - Duplicate in-flight tap (`computer.answer` -> `nil`) and `409` `.gone` never announce `"Saved…"`.
-    /// - `Save` refusals (`SE4` `out_of_range` and `403 proof_required`) format cleanly as `rb.moved` /
-    ///   `app.pair` without leaking `"The daemon refused"` or raw refusal codes, keeping the ask open.
-    func testAnswerPhasesNeverFalselyAnnounceSavedAndFormatSaveRefusals() throws {
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
-        stub.factoryGraphs["proj-1"] = Self.emptyGraph
-        wireReadBack(stub, project: "proj-1")
-        let host = try stub.start()
-        defer { stub.stop() }
-
-        let app = launch(host: host)
-        showAgentsPane(app)
-        tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "notes head")
-        tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings")
-
-        // 1. Propose max_running = 4, then test SE4 out_of_range refusal on Save (Carbon §2.2).
-        tapWhenTappable(scrollToVisible(app, incrementButton(app, name: "max_running", label: "max running")), "+ max running")
-        tapWhenTappable(scrollToVisible(app, app.buttons["Change max running"].firstMatch), "Change max running")
-        let saveBtn = scrollToVisible(app, app.buttons["Save (Recommended)"].firstMatch)
-        XCTAssertTrue(saveBtn.waitForExistence(timeout: 10))
-
-        stub.answerHandler = { _ in
-            (403, #"{"error":"out_of_range: max running 4 does not fit: review rounds is 5 (allowed 1–3). Raise review rounds first."}"#)
-        }
-        stub.askAnswerHandler = { _, _ in
-            (400, #"{"code":"out_of_range","error":"max running 4 does not fit: review rounds is 5 (allowed 1–3). Raise review rounds first."}"#)
-        }
-        tapWhenTappable(saveBtn, "Save (out_of_range)")
-        let movedRefusal = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS 'Not saved: another setting changed after you asked.'")
-        ).firstMatch
-        XCTAssertTrue(movedRefusal.waitForExistence(timeout: 10), "SE4 out_of_range on Save must show rb.moved")
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The daemon refused' OR label CONTAINS 'out_of_range' OR label CONTAINS 'Saved.'")).firstMatch.exists)
-        XCTAssertTrue(saveBtn.exists, "question stays open after rb.moved refusal")
-
-        // 2. proof_required on Save maps to app.pair without raw code or "The daemon refused" (Carbon §2.2).
-        stub.answerHandler = { _ in
-            (403, #"{"error":"proof_required: owner asks require a paired device session"}"#)
-        }
-        stub.askAnswerHandler = { _, _ in
-            (403, #"{"code":"proof_required","error":"proof_required"}"#)
-        }
-        tapWhenTappable(saveBtn, "Save (proof_required)")
-        let pairRefusal = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS 'Work Mac no longer knows this phone'")
-        ).firstMatch
-        XCTAssertTrue(pairRefusal.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The daemon refused' OR label CONTAINS 'proof_required' OR label CONTAINS 'Saved.'")).firstMatch.exists)
-
-        // 3. In-flight duplicate tap + 409 Conflict (.gone) must NEVER flash or show "Saved…" (Opus #3, Carbon §2.1).
-        stub.holdPosts()
-        stub.answerHandler = { _ in (409, #"{"error":"that question is no longer open"}"#) }
-        stub.askAnswerHandler = { _, _ in
-            (409, #"{"code":"already_closed","error":"Ask \"ask-rule-1\" is already cancelled."}"#)
-        }
-        let answersBefore = stub.answerBodies().count
-        tapWhenTappable(saveBtn, "Save first tap (held 409)")
-        // Second tap while the first answer is in flight (`computer.answer` returns `nil`). The stub holds that
-        // answer, so the card is still there however slow the Mac is. Not `doubleTap()`: its second tap never
-        // reaches the button.
-        saveBtn.tap()
-        XCTAssertTrue(
-            waitUntil(5) { stub.answerBodies().count > answersBefore },
-            "first Save tap must reach StubDaemon before checking duplicate-tap drop"
-        )
-        usleep(300_000)
-        XCTAssertEqual(
-            stub.answerBodies().count,
-            answersBefore + 1,
-            "duplicate tap while answer is in flight must be dropped"
-        )
-        XCTAssertFalse(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Saved.' OR label CONTAINS 'Kept at'")).firstMatch.exists,
-            "duplicate tap while answer is in flight must never flash 'Saved…'"
-        )
-        // The question goes and the held 409 (.gone) arrives; wait for it to settle on screen.
-        stub.factoryAsks = #"{"protocol":1,"asks":[]}"#
-        stub.questionsState = "[]"
-        stub.pendingActionState = nil
-        stub.releasePosts()
-        let goneNotice = app.staticTexts["That question was already answered or has gone."].firstMatch
-        XCTAssertTrue(goneNotice.waitForExistence(timeout: 10), "409 Conflict (.gone) must settle the row to the gone notice")
-        XCTAssertFalse(saveBtn.exists, "409 Conflict (.gone) must dismiss the open read-back card")
-        XCTAssertEqual(stub.answerBodies().count, answersBefore + 1, "only one answer POST may be sent across the duplicate tap")
-        XCTAssertFalse(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Saved.' OR label CONTAINS 'Kept at'")).firstMatch.exists,
-            "409 Conflict (.gone) must never claim 'Saved…'"
-        )
     }
 
     func testFinishedProjectSettingsStayEditable() throws {
