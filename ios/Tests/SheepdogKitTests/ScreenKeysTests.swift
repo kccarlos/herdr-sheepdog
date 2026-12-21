@@ -222,13 +222,15 @@ final class ScreenKeysTests: XCTestCase {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 390, height: 120)
-        window.rootViewController = UIHostingController(rootView: ScreenKeyBar(sender: sender))
+        var appeared = false
+        window.rootViewController = UIHostingController(rootView: ScreenKeyBar(sender: sender).onAppear { appeared = true })
         window.makeKeyAndVisible()
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(sink.events, [down(.leftCommand)])
+        await pump("the key bar on screen") { window.layoutIfNeeded(); return appeared }
+        await pumpPastQueuedWork()
+        XCTAssertEqual(sink.events, [down(.leftCommand)], "showing the bar sends nothing")
         window.rootViewController = nil
         window.isHidden = true
-        try await Task.sleep(for: .milliseconds(300))
+        await pump("the latched ⌘ let go") { sink.events.count >= 2 }
         XCTAssertEqual(sink.events, [down(.leftCommand), up(.leftCommand)])
         XCTAssertTrue(sender.keys.isEmpty)
     }
