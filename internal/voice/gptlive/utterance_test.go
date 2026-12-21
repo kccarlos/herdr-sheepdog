@@ -9,6 +9,21 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
 
+// settle lets the input utterance settle: once the reader has handled
+// what c sent, SettleWait passes and a housekeeping pass ends it.
+func settle(t *testing.T, s *Session, c *fakeConn, l *recLog, clk *testClock, cfg Config) {
+	t.Helper()
+	readerDone(t, c, l)
+	clk.Advance(cfg.SettleWait)
+	s.tick()
+	s.mu.Lock()
+	open := s.inputOpen
+	s.mu.Unlock()
+	if open {
+		t.Fatal("the utterance did not settle")
+	}
+}
+
 // TestUnclaimedWordsDoNotGlueToTheNextUtterance: an utterance the model
 // answered itself (no delegation) must not be prefixed to the next one —
 // seen live, "Which agent was that about" + "Stop" was no bare stop, so
@@ -28,14 +43,16 @@ func TestUnclaimedWordsDoNotGlueToTheNextUtterance(t *testing.T) {
 	}
 	cfg.SettleWait = 40 * time.Millisecond
 	cfg.IdleClose = 10 * time.Second
-	s, d, _ := startSession(t, cfg)
+	s, d, l, clk := startClocked(t, cfg)
 	s.ClientAttached(true)
 	_ = s.SendAudio(tone(3000, 640))
 	waitFor(t, "open", s.Live)
 	c := d.last()
 	c.server(map[string]any{"type": evInputTranscript, "delta": "Which agent was that about"})
-	time.Sleep(settledKeep + 200*time.Millisecond) // settled, and past settledKeep
+	settle(t, s, c, l, clk, cfg)
+	clk.Advance(settledKeep) // past settledKeep
 	c.server(map[string]any{"type": evInputTranscript, "delta": " Stop"})
+	settle(t, s, c, l, clk, cfg)
 	select {
 	case call := <-calls:
 		if call.Name != voice.ToolStop {
@@ -56,13 +73,13 @@ func TestLateDelegationTakesTheSettledUtterance(t *testing.T) {
 		return voice.ToolResult{Spoken: "ok"}, nil
 	}
 	cfg.SettleWait = 30 * time.Millisecond
-	s, d, _ := startSession(t, cfg)
+	s, d, l, clk := startClocked(t, cfg)
 	s.ClientAttached(true)
 	_ = s.SendAudio(tone(3000, 640))
 	waitFor(t, "open", s.Live)
 	c := d.last()
 	c.server(map[string]any{"type": evInputTranscript, "delta": "How is docs doing"})
-	time.Sleep(200 * time.Millisecond)
+	settle(t, s, c, l, clk, cfg)
 	c.server(map[string]any{"type": evDelegationCreated, "delegation": map[string]any{"id": "item_late", "target": "client"}})
 	select {
 	case call := <-got:
@@ -77,18 +94,23 @@ func TestLateDelegationTakesTheSettledUtterance(t *testing.T) {
 // TestTurnCompleteWaitsForTheShepherdsUtterance: the model's speech
 // ending while the user talks must not emit EventTurnComplete (it
 // closes the supervisor's voice input mid-utterance); it follows when
-// the utterance settles, before the final fragment.
+// the utterance settles, after the user's later words and before the
+// final fragment.
 func TestTurnCompleteWaitsForTheShepherdsUtterance(t *testing.T) {
 	cfg := testConfig()
 	cfg.SettleWait = 150 * time.Millisecond
-	s, d, _ := startSession(t, cfg)
+	s, d, l, clk := startClocked(t, cfg)
 	s.ClientAttached(true)
 	_ = s.SendAudio(tone(3000, 640))
 	waitFor(t, "open", s.Live)
 	c := d.last()
 	c.server(map[string]any{"type": evOutputTranscript, "delta": "Allow it?"})
-	time.Sleep(30 * time.Millisecond)
 	c.server(map[string]any{"type": evInputTranscript, "delta": " Yes"})
+	readerDone(t, c, l)
+	clk.Advance(cfg.SpeechHold) // the model's speech ends while the user talks
+	s.tick()
+	c.server(map[string]any{"type": evInputTranscript, "delta": " please"})
+	settle(t, s, c, l, clk, cfg)
 	var order []string
 	waitFor(t, "final", func() bool {
 		for {
@@ -111,8 +133,8 @@ func TestTurnCompleteWaitsForTheShepherdsUtterance(t *testing.T) {
 			}
 		}
 	})
-	if strings.Join(order, ",") != "in,turn_complete,final" {
-		t.Fatalf("order %v, want in,turn_complete,final", order)
+	if strings.Join(order, ",") != "in,in,turn_complete,final" {
+		t.Fatalf("order %v, want in,in,turn_complete,final", order)
 	}
 }
 
@@ -128,7 +150,7 @@ func TestPausedSentenceIsRelayedWhole(t *testing.T) {
 		return voice.ToolResult{Spoken: "ok"}, nil
 	}
 	cfg.SettleWait = 40 * time.Millisecond
-	s, d, _ := startSession(t, cfg)
+	s, d, l, clk := startClocked(t, cfg)
 	s.ClientAttached(true)
 	_ = s.SendAudio(tone(3000, 640))
 	waitFor(t, "open", s.Live)
@@ -136,11 +158,11 @@ func TestPausedSentenceIsRelayedWhole(t *testing.T) {
 	for _, delta := range []string{"Tell the sheepdog claude", " that the iOS app voice still have lags."} {
 		c.server(map[string]any{"type": evInputTranscript, "delta": delta})
 	}
-	time.Sleep(150 * time.Millisecond) // the pause: the first half settles
+	settle(t, s, c, l, clk, cfg) // the pause: the first half settles
 	for _, delta := range []string{" The status switch", " to mute sometimes"} {
 		c.server(map[string]any{"type": evInputTranscript, "delta": delta})
 	}
-	time.Sleep(150 * time.Millisecond) // the second half settles too
+	settle(t, s, c, l, clk, cfg) // the second half settles too
 	c.server(map[string]any{"type": evDelegationCreated, "delegation": map[string]any{"id": "item_paused", "target": "client"}})
 	select {
 	case call := <-got:

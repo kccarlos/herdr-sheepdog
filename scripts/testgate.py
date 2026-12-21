@@ -110,7 +110,7 @@ def wait_hits(changes, read):
             if m:
                 marks.append((path, n, m.group(0)))
             code = tr.STRING.sub('""', line).split("//")[0]
-            if tr.WAITS[0][1].search(code) and not tr.marked(lines, n - 1, ("slow", "sleep-ok")):
+            if tr.WAITS[0][1].search(code) and not tr.exempt(lines, n - 1):
                 hits.append((path, n, line.strip()))
     return hits, marks
 
