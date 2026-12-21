@@ -79,8 +79,8 @@ struct CapsuleGallery: View {
                         statusText: tile.status, route: tile.route,
                         computerUnreachable: tile.unreachable, audioElsewhere: tile.elsewhere,
                         onConnect: {}, onStop: {}, onMute: {},
-                        menuValue: 0,
-                        menu: { _ in Button("End voice session") {} }
+                        menuEntries: [.button(0, title: "End voice session", image: nil)],
+                        onMenuItem: { _ in }
                     )
                 }
             }

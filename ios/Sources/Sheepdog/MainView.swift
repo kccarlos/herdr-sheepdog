@@ -371,8 +371,8 @@ struct SessionCapsule: View {
                 scenes.claimAudio(for: sceneID)
                 if model.voiceElsewhere { model.connect() }
             },
-            menuValue: menus.voiceValue,
-            menu: { menus.voiceItems($0) }
+            menuEntries: SessionMenus.voiceEntries(menus.voiceValue),
+            onMenuItem: { menus.perform($0) }
         )
     }
 }
@@ -408,7 +408,6 @@ struct SessionMenus {
         }
 
         var connectionWord: String
-        var endpoint: String
         var connectionSymbol: String
         /// Empty with one computer.
         var computers: [Computer]
@@ -430,7 +429,6 @@ struct SessionMenus {
     var voiceValue: VoiceValue {
         VoiceValue(
             connectionWord: model.linkModel.presentation.chip,
-            endpoint: model.endpointDisplay,
             connectionSymbol: connectionSymbol,
             computers: model.showsComputerLabels ? model.computerSnapshots.map { computer in
                 // Not offline yet (the quiet period still reads
@@ -444,97 +442,56 @@ struct SessionMenus {
         )
     }
 
-    /// The capsule's menu items, drawn from `voiceValue` only, so an open
-    /// menu stays still while the session re-renders (`StableMenu`).
-    @ViewBuilder
-    func voiceItems(_ value: VoiceValue) -> some View {
-        Button {
-            here { model.presentation.present(.connection) }
-        } label: {
-            Label {
-                Text(value.connectionWord)
-                Text(value.endpoint)
-            } icon: {
-                Image(systemName: value.connectionSymbol)
-            }
-        }
-        .accessibilityLabel("Connection: \(value.connectionWord)")
-        .accessibilityIdentifier("chip.connection")
+    enum VoiceItem: Equatable {
+        case connection, talkTo(String), manageComputers
+        case control(VoiceValue.Control)
+    }
+
+    /// The capsule's menu items (`BarMenuButton`), from `voiceValue` only.
+    static func voiceEntries(_ value: VoiceValue) -> [MenuEntry<VoiceItem>] {
+        var entries: [MenuEntry<VoiceItem>] = [
+            .button(.connection, title: value.connectionWord, image: value.connectionSymbol, id: "chip.connection",
+                    spoken: "Connection: \(value.connectionWord)"),
+        ]
         if !value.computers.isEmpty {
             // Talk to: every computer, the current one checked; one that
-            // does not answer is disabled with its last-seen time.
-            Divider()
-            Group {
-                ForEach(value.computers) { computer in
-                    Button {
-                        model.talk(to: computer.id)
-                    } label: {
-                        Label {
-                            Text(computer.isCurrent ? computer.name : "Talk to \(computer.name)")
-                            Text(computer.isCurrent ? "Talking here · \(computer.summary)" : computer.summary)
-                        } icon: {
-                            Image(systemName: computer.isCurrent ? "checkmark" : (computer.offline ? "wifi.slash" : "desktopcomputer"))
-                                .foregroundStyle(computer.isCurrent ? Theme.ink : Theme.muted)
-                        }
-                    }
-                    .disabled(computer.offline && !computer.isCurrent)
-                    .tint(Theme.ink)
-                    .accessibilityLabel(computer.isCurrent ? "\(computer.name), talking here, \(computer.summary)" : "Talk to \(computer.name), \(computer.summary)")
-                    .accessibilityIdentifier("voice.talkTo.\(computer.id)")
-                }
+            // does not answer is disabled (VoiceOver adds its last-seen time).
+            entries.append(.divider)
+            entries += value.computers.map { computer in
+                let current = computer.isCurrent
+                return .button(.talkTo(computer.id), title: current ? computer.name : "Talk to \(computer.name)",
+                               image: current ? "checkmark" : (computer.offline ? "wifi.slash" : "desktopcomputer"),
+                               id: "voice.talkTo.\(computer.id)", enabled: current || !computer.offline,
+                               spoken: current ? "\(computer.name), talking here, \(computer.summary)" : "Talk to \(computer.name), \(computer.summary)")
             }
         }
-        Button {
-            here { model.presentation.present(.settings) }
-        } label: {
-            Label("Manage computers…", systemImage: "desktopcomputer")
-        }
-        .accessibilityIdentifier("voice.manageComputers")
-        Divider()
-        ForEach(value.controls, id: \.self) { control in
+        entries += [.button(.manageComputers, title: "Manage computers…", image: "desktopcomputer", id: "voice.manageComputers"), .divider]
+        entries += value.controls.map { control in
             switch control {
             case .newConversation:
-                Button {
-                    ui.confirmNewConversation = true
-                } label: {
-                    Label("New conversation", systemImage: "arrow.counterclockwise")
-                }
-                .accessibilityIdentifier("voice.newConversation")
+                .button(.control(control), title: "New conversation", image: "arrow.counterclockwise", id: "voice.newConversation")
             case .stop:
                 // The orb stops the voice while it talks; this is the same
                 // Stop, reachable whatever the orb is doing.
-                Button {
-                    model.voice.stop()
-                } label: {
-                    Label {
-                        Text("Stop \(value.voiceName)")
-                        Text("Stops it talking or thinking")
-                    } icon: {
-                        Image(systemName: "stop.circle")
-                    }
-                }
-                .accessibilityIdentifier("voice.stop")
+                .button(.control(control), title: "Stop \(value.voiceName)", image: "stop.circle", id: "voice.stop")
             case .end:
-                Button(role: .destructive) {
-                    model.disconnect()
-                } label: {
-                    Label {
-                        Text("End voice session")
-                        Text("Your agents keep working.")
-                    } icon: {
-                        Image(systemName: "phone.down")
-                    }
-                }
-                .accessibilityIdentifier("controls.end")
+                .button(.control(control), title: "End voice session", image: "phone.down", id: "controls.end", destructive: true)
             case .start:
-                Button {
-                    model.connect()
-                } label: {
-                    Label("Start voice session", systemImage: "waveform")
-                }
-                .disabled(!value.isConfigured)
-                .accessibilityIdentifier("voice.start")
+                .button(.control(control), title: "Start voice session", image: "waveform", id: "voice.start", enabled: value.isConfigured)
             }
+        }
+        return entries
+    }
+
+    func perform(_ item: VoiceItem) {
+        switch item {
+        case .connection: here { model.presentation.present(.connection) }
+        case let .talkTo(id): model.talk(to: id)
+        case .manageComputers: here { model.presentation.present(.settings) }
+        case .control(.newConversation): ui.confirmNewConversation = true
+        case .control(.stop): model.voice.stop()
+        case .control(.end): model.disconnect()
+        case .control(.start): model.connect()
         }
     }
 
@@ -568,7 +525,7 @@ struct SessionMenus {
     }
 
     /// `⋯`: places only, Spaces and Settings. The voice session's
-    /// controls are in the capsule's menu (`voiceItems`).
+    /// controls are in the capsule's menu (`voiceEntries`).
     static func moreEntries(_ value: BarValue) -> [MenuEntry<MoreItem>] {
         [
             .button(.spaces, title: "Spaces", image: "square.stack", id: "toolbar.spaces", enabled: value.actionsAvailable),
