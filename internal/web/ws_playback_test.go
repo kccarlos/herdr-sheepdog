@@ -234,6 +234,22 @@ func TestWSInFlightAudioDoesNotCrossFlush(t *testing.T) {
 	})
 }
 
+// audioQueued is how many audio frames cl has queued: those still in its
+// queue plus those writeLoop has taken (it records a send wait for each).
+// It grows in client.enqueue, after the hub's audio log, so a test waits on
+// it to know a chunk is really in the client's queue.
+func audioQueued(cl *client) int {
+	cl.mu.Lock()
+	defer cl.mu.Unlock()
+	n := len(cl.sendWaits)
+	for _, f := range cl.queue {
+		if f.binary {
+			n++
+		}
+	}
+	return n
+}
+
 func TestWSNewEpochAudioOrdersAfterFlushAndSurvivesLateInterrupted(t *testing.T) {
 	t.Run("new_epoch_audio_arriving_before_event_interrupted_waits_behind_flush", func(t *testing.T) {
 		h := newHarness(t, harnessOpts{voice: true})
@@ -259,9 +275,12 @@ func TestWSNewEpochAudioOrdersAfterFlushAndSurvivesLateInterrupted(t *testing.T)
 		// Session flushes Epoch 1 and immediately starts streaming Epoch 2 audio,
 		// which reaches Server.Run -> hub.sendAudioChunk BEFORE EventInterrupted
 		// travels through the event loop to srv.OnVoiceEvent.
+		cl := h.srv.hub.current()
+		queued := audioQueued(cl) // ep1-audio, already written
 		flushedEp := h.session.FlushAudio()
 		h.session.pushAudio([]byte("ep2-first"))
-		time.Sleep(30 * time.Millisecond)
+		// ep2-first is in the client's queue before EventInterrupted is sent.
+		waitFor(t, 2*time.Second, func() bool { return audioQueued(cl) > queued }, "ep2-first queued for the client")
 		h.session.emit(voice.EventInterrupted{Epoch: flushedEp})
 		h.session.pushAudio([]byte("ep2-second"))
 
@@ -469,8 +488,11 @@ func TestWSStopSwitchAndUnderrunPlaybackEndToEnd(t *testing.T) {
 		c.send(wsproto.Playback(wsproto.PlaybackFlushed, 2000))
 		waitFor(t, time.Second, func() bool { return len(h.session.playbackReports()) == 2 }, "client flush processed")
 
+		cl := h.srv.hub.current()
+		queued := audioQueued(cl) // the first reply's audio, already written
 		h.session.pushTrackedSpeech(make([]byte, bytesPerSec24k), " nine ten")
-		time.Sleep(30 * time.Millisecond)
+		// The chunk is in the client's queue before the cancel.
+		waitFor(t, 2*time.Second, func() bool { return audioQueued(cl) > queued }, "the second chunk queued for the client")
 
 		c.send(wsproto.Cancel())
 		waitFor(t, 2*time.Second, func() bool { return len(h.session.taggedPushes()) == 1 }, "stop push delivered")

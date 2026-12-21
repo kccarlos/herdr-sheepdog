@@ -105,6 +105,7 @@ func TestSetupDemoStopsWithoutThePage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 10; i++ {
+		// sleep-ok: the test is about the ping timeout (no fake clock): pings 50 ms apart for 3x the 150 ms timeout
 		time.Sleep(50 * time.Millisecond)
 		m.Ping()
 	}
