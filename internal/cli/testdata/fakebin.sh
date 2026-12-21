@@ -5,6 +5,9 @@
 #
 #   FAKE_EXIT             exit code (default 0)
 #   FAKE_SLEEP             seconds to sleep before responding
+#   FAKE_WAIT_FILE         when set, wait (up to 10 s) until this file
+#                            exists before responding, so a test decides
+#                            when the call ends
 #   FAKE_GRANDCHILD_FILE    when set, spawn `sleep 100 &` and write its pid
 #                            there (used to prove a timeout kills the whole
 #                            process group, not just this process)
@@ -49,6 +52,14 @@ fi
 
 if [ -n "$FAKE_SLEEP" ]; then
   sleep "$FAKE_SLEEP"
+fi
+
+if [ -n "$FAKE_WAIT_FILE" ]; then
+  i=0
+  while [ ! -e "$FAKE_WAIT_FILE" ] && [ $i -lt 1000 ]; do
+    sleep 0.01
+    i=$((i + 1))
+  done
 fi
 
 if [ -n "$FAKE_STDOUT" ]; then

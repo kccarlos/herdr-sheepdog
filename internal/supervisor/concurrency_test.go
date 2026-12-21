@@ -264,8 +264,18 @@ func TestRelayStopRestAfterShutdown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
-	// Wait briefly to catch any untracked/post-shutdown goroutine spawned by relayStopRest.
-	time.Sleep(50 * time.Millisecond)
+	// The words after the stop are not claimed for a turn: a claim is how
+	// relayStopRest starts one, tracked or not.
+	h.sup.mu.Lock()
+	last := h.sup.lastInputLocked()
+	claimed := last != nil && last.claimed
+	h.sup.mu.Unlock()
+	if last == nil || claimed {
+		t.Fatalf("last input = %+v, want the heard words, unclaimed", last)
+	}
+	// Barrier: shutdown again waits for every tracked turn, so one that
+	// relayStopRest started after the first shutdown has logged by now.
+	h.sup.shutdown()
 	if got := h.log.count("supervisor.stop_rest"); got != 0 {
 		t.Fatalf("relayStopRest spawned %d turn(s) after shutdown, want 0", got)
 	}

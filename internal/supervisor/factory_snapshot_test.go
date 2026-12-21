@@ -56,6 +56,18 @@ func (s *scriptedSnapshotSource) Resync() <-chan struct{} {
 	return s.resyncCh
 }
 
+// sawTransition reports whether a handled transition took pane to state.
+func sawTransition(mu *sync.Mutex, transitions *[]herdr.Transition, pane string, to herdr.State) bool {
+	mu.Lock()
+	defer mu.Unlock()
+	for _, tr := range *transitions {
+		if tr.PaneID == pane && tr.To == to {
+			return true
+		}
+	}
+	return false
+}
+
 func TestFactoryQuietSurvivesTransientSnapshotFailure(t *testing.T) {
 	workerLabels := map[string]string{"sheepdog.project": "demo", "sheepdog.role": "worker"}
 
@@ -111,10 +123,10 @@ func TestFactoryQuietSurvivesTransientSnapshotFailure(t *testing.T) {
 		go func() {
 			defer close(consumed)
 			for tr := range w.Transitions() {
+				h.sup.HandleTransition(context.Background(), tr)
 				mu.Lock()
 				transitions = append(transitions, tr)
 				mu.Unlock()
-				h.sup.HandleTransition(context.Background(), tr)
 			}
 		}()
 
@@ -141,7 +153,7 @@ func TestFactoryQuietSurvivesTransientSnapshotFailure(t *testing.T) {
 		failSnap.Store(false)
 		src.resyncCh <- struct{}{}
 		src.paneCh <- herdr.StatusEvent{PaneID: pane, WorkspaceID: "w5", Agent: "codex", State: herdr.StateDone, Source: "socket"}
-		time.Sleep(80 * time.Millisecond)
+		waitFor(t, func() bool { return sawTransition(&mu, &transitions, pane, herdr.StateDone) }, "the done transition")
 
 		cancel()
 		if err := <-runDone; err != nil {
@@ -228,10 +240,10 @@ func TestFactoryQuietSurvivesTransientSnapshotFailure(t *testing.T) {
 		go func() {
 			defer close(consumed)
 			for tr := range w.Transitions() {
+				h.sup.HandleTransition(context.Background(), tr)
 				mu.Lock()
 				transitions = append(transitions, tr)
 				mu.Unlock()
-				h.sup.HandleTransition(context.Background(), tr)
 				if tr.Released {
 					select {
 					case releasedCh <- struct{}{}:
@@ -292,7 +304,7 @@ func TestFactoryQuietSurvivesTransientSnapshotFailure(t *testing.T) {
 		stateMu.Unlock()
 		src.resyncCh <- struct{}{}
 		src.paneCh <- herdr.StatusEvent{PaneID: pane, WorkspaceID: "w5", Agent: "codex", State: herdr.StateDone, Source: "socket"}
-		time.Sleep(80 * time.Millisecond)
+		waitFor(t, func() bool { return sawTransition(&mu, &transitions, pane, herdr.StateDone) }, "the done transition")
 
 		cancel()
 		if err := <-runDone; err != nil {
