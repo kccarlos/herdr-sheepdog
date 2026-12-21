@@ -1,5 +1,7 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-21): a cancelled next() returns nil before taking a pending frame,
+// and its cancellation wakes only its own wait, not a newer consumer's.
 
 public import CoreVideo
 import Synchronization
@@ -52,6 +54,9 @@ public final class FrameMailbox: Sendable, AsyncSequence {
     private struct State {
         var pending: DisplayFrame?
         var waiter: CheckedContinuation<DisplayFrame?, Never>?
+        /// Which call to `next()` `waiter` belongs to, so a cancellation wakes only its own wait.
+        var waiterID: UInt64 = 0
+        var lastID: UInt64 = 0
         var isFinished = false
     }
 
@@ -87,19 +92,31 @@ public final class FrameMailbox: Sendable, AsyncSequence {
     }
 
     /// The next frame, or `nil` once the mailbox is finished or the task is cancelled.
+    ///
+    /// A cancelled task gets `nil` and leaves both a pending frame and another task's wait alone: a
+    /// renderer's old frame task, cancelled mid-frame, may call this once more after a new consumer
+    /// took over the mailbox.
     public func next() async -> DisplayFrame? {
-        await withTaskCancellationHandler {
+        let id = state.withLock { state -> UInt64 in
+            state.lastID &+= 1
+            return state.lastID
+        }
+        return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 let immediate: DisplayFrame?? = state.withLock { state in
+                    if Task.isCancelled {
+                        return .some(nil)
+                    }
                     if let pending = state.pending {
                         state.pending = nil
                         return .some(pending)
                     }
-                    if state.isFinished || Task.isCancelled {
+                    if state.isFinished {
                         return .some(nil)
                     }
                     precondition(state.waiter == nil, "FrameMailbox supports a single consumer")
                     state.waiter = continuation
+                    state.waiterID = id
                     return nil
                 }
                 if let immediate {
@@ -108,12 +125,18 @@ public final class FrameMailbox: Sendable, AsyncSequence {
             }
         } onCancel: {
             let waiter = state.withLock { state -> CheckedContinuation<DisplayFrame?, Never>? in
+                guard state.waiterID == id else { return nil }
                 defer { state.waiter = nil }
                 return state.waiter
             }
             waiter?.resume(returning: nil)
         }
     }
+
+    /// Whether a consumer is waiting in `next()`. For tests.
+    var hasWaiter: Bool { state.withLock { $0.waiter != nil } }
+    /// Whether a frame waits to be taken. For tests.
+    var hasPendingFrame: Bool { state.withLock { $0.pending != nil } }
 
     private static func merge(pending: DisplayFrame?, new: DisplayFrame) -> DisplayFrame {
         guard let pending else { return new }

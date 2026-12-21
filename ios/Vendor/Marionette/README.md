@@ -95,6 +95,11 @@ Each changed file says so under its SPDX header.
   `TransportTests.swift` (`readReturnsNilAfterAnEndThatCameWithTheLastBytes`, and a
   `GreetingServer` that can close after its greeting); the app's `ScreenSharingProbeTests` test
   it too.
+- `RemoteDesktopCore` (2026-12-21): `FrameMailbox.next()` in a cancelled task returns `nil` before it
+  looks at a pending frame, and its cancellation wakes only its own wait. Before, a renderer's old
+  frame task, cancelled while drawing, could take the next frame and drop it, or wake a newer consumer
+  of the same mailbox with `nil`. The single-consumer precondition stays. Changed: `Frame.swift` and
+  `FrameDeliveryTests.swift` (`aCancelledConsumerLeavesTheFrameAndTheWaitingConsumerAlone`).
 
 ## Updating
 
