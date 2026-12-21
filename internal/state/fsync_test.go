@@ -141,6 +141,35 @@ func TestFullFsyncCoalescesBurst(t *testing.T) {
 	}
 }
 
+// The debounce timer is real in production: with a short window, the
+// pass runs by itself, without Close.
+func TestFullFsyncTimerFires(t *testing.T) {
+	origDebounce := fsyncDebounce
+	fsyncDebounce = time.Millisecond
+	t.Cleanup(func() { fsyncDebounce = origDebounce })
+
+	s, err := Open(filepath.Join(t.TempDir(), "state.json"), Options{FullFsync: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	ran := make(chan struct{}, 1)
+	s.onFullSync = func() {
+		select {
+		case ran <- struct{}{}:
+		default:
+		}
+	}
+	if _, _, err := s.Apply(tr("w5:p1", "", herdr.StateIdle, t0)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ran:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the debounce timer never ran fullSync")
+	}
+}
+
 // TestCloseFlushesPendingFullSync proves Close performs the debounced
 // durable fsync immediately (synchronously) rather than waiting out the
 // debounce window, and that a second Close is a safe no-op.
