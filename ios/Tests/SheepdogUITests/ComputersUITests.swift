@@ -279,16 +279,16 @@ final class ComputersUITests: XCTestCase {
         let stub = try StubDaemon(.daemon(update: nil))
         let host = try stub.start()
         defer { stub.stop() }
-        let churnAfter = 20.0
 
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogComputers", "Work Mac=\(host)", "-sheepdogNoAnimations", "-sheepdogRenderChurnAfter", "\(churnAfter)"]
-        let launched = Date()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogComputers", "Work Mac=\(host)", "-sheepdogNoAnimations",
+                               "-sheepdogRenderChurnOnPairing", "-sheepdogCountRenders"]
         app.launch()
 
         // Reach Settings first, with the session still: the churn starts
-        // later (as #407 did for the shell and Spaces), so a tap on the
-        // capsule or its menu is not lost to ten re-renders a second.
+        // when the scan sheet appears, so a tap on the capsule or its menu
+        // is not lost to ten re-renders a second. (It used to start 20 s
+        // after launch, which a slow launch reached before the menu.)
         let add = app.buttons["settings.addComputer"]
         tapMenuItem(app, menu: "voice.menu", item: "voice.manageComputers", until: add)
         tapWhenTappable(add, "Add a computer")
@@ -296,17 +296,23 @@ final class ComputersUITests: XCTestCase {
         let sheet = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'pairing.'")).firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the scan sheet opens")
         let id = sheet.identifier
-        // The churn is on from here on.
-        let wait = churnAfter - Date().timeIntervalSince(launched)
-        if wait > 0 { usleep(UInt32(wait * 1_000_000)) }
-        // Stays up, the same screen, for several seconds of re-renders.
+        // Stays up, the same screen, for 40 churn ticks (4 s of re-renders),
+        // counted by the churn itself (`debug.renders`, churn=), so a churn
+        // that never started fails here rather than passing on a still screen.
         let done = app.buttons["settings.done"]
-        for i in 0 ..< 40 {
-            usleep(200_000)
+        var rerenders = 0
+        let deadline = Date().addingTimeInterval(60)
+        repeat {
             let current = app.descendants(matching: .any).matching(identifier: id).firstMatch
-            XCTAssertTrue(current.exists, "the scan sheet is still up after \(i * 200 + 200) ms")
-            XCTAssertFalse(done.isHittable, "Settings stays covered after \(i * 200 + 200) ms")
-        }
+            XCTAssertTrue(current.exists, "the scan sheet is still up after \(rerenders) re-renders")
+            XCTAssertFalse(done.isHittable, "Settings stays covered after \(rerenders) re-renders")
+            let counts = RenderCounts(app)
+            rerenders = counts["churn"]
+            // Without animations a sheet dismissed and presented again is
+            // back at once, so the count shows it, not `exists`.
+            XCTAssertEqual(counts["pairing.appear"], 1, "the scan sheet appeared once, not again on a re-render (after \(rerenders) re-renders)")
+        } while rerenders < 40 && Date() < deadline
+        XCTAssertGreaterThanOrEqual(rerenders, 40, "the churn ran under the sheet (-sheepdogRenderChurnOnPairing)")
         shot(app, "add-computer")
     }
 

@@ -2,6 +2,7 @@ package onboard
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -469,5 +470,80 @@ func TestDoctorEnvironmentResults(t *testing.T) {
 	}
 	if r, ok := byName["Sheepdog.app"]; ok {
 		t.Errorf("linux produced Sheepdog.app result: %+v", r)
+	}
+}
+
+// TestSystemLingerTimesOut: a stuck loginctl (dbus not answering) must end at
+// the timeout with an error, not hang doctor.
+func TestSystemLingerTimesOut(t *testing.T) {
+	stuck := func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := systemLinger(context.Background(), 20*time.Millisecond, stuck)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("err = %v, want the deadline", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("systemLinger did not return after its timeout")
+	}
+}
+
+// TestDoctorWarnsWhenLingerIsOff: on Linux with the login service installed,
+// a user whose systemd lingering is off loses the daemon at logout. The
+// reader is injected, so no systemd is needed; macOS and a machine where
+// lingering is on or unreadable get no result.
+func TestDoctorWarnsWhenLingerIsOff(t *testing.T) {
+	cfg := config.Default()
+	cfg.Herdr = testHerdr()
+	cfg.Push.Mode = config.PushModeOff
+	cfg.Web.Port = -1
+	run := func(goos string, installed bool, linger func(context.Context) (bool, string, error)) (Result, bool) {
+		env := Environment{OS: goos}
+		for _, r := range Doctor(context.Background(), cfg, DoctorOptions{
+			Environment: &env, Home: "/home/dev", ServiceInstalled: installed,
+			ServicePATH: "/home/dev/.local/bin:/usr/bin", Linger: linger,
+		}) {
+			if r.Name == "systemd linger" {
+				return r, true
+			}
+		}
+		return Result{}, false
+	}
+	off := func(context.Context) (bool, string, error) { return false, "dev", nil }
+
+	r, ok := run("linux", true, off)
+	if !ok || r.Status != Warn || r.Fix != "run: loginctl enable-linger dev" || !strings.Contains(r.Detail, "log out") {
+		t.Errorf("linger off on linux = %+v (present=%v)", r, ok)
+	}
+	for name, got := range map[string]func() (Result, bool){
+		"macOS":              func() (Result, bool) { return run("darwin", true, off) },
+		"service not set up": func() (Result, bool) { return run("linux", false, off) },
+		"linger on": func() (Result, bool) {
+			return run("linux", true, func(context.Context) (bool, string, error) { return true, "dev", nil })
+		},
+		"unreadable": func() (Result, bool) {
+			return run("linux", true, func(context.Context) (bool, string, error) { return false, "", errors.New("no loginctl") })
+		},
+		"no reader": func() (Result, bool) { return run("linux", true, nil) },
+	} {
+		if r, ok := got(); ok {
+			t.Errorf("%s: unexpected linger result %+v", name, r)
+		}
+	}
+
+	for in, want := range map[string]bool{"yes\n": true, "no\n": false} {
+		if got, err := ParseLinger(in); err != nil || got != want {
+			t.Errorf("ParseLinger(%q) = %v, %v", in, got, err)
+		}
+	}
+	if _, err := ParseLinger(""); err == nil {
+		t.Error("ParseLinger of empty output did not fail")
 	}
 }

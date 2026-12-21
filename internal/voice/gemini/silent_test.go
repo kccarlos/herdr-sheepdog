@@ -2,7 +2,6 @@ package gemini
 
 import (
 	"testing"
-	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
@@ -35,13 +34,14 @@ func TestSilentContextWaitsForTheVoiceToBeQuiet(t *testing.T) {
 	if err := h.s.Push(n1Names, voice.UrgencySilent); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(400 * time.Millisecond)
+	h.settlePushes()
 	if n := countSent(c, n1Names); n != 0 {
 		t.Fatalf("names line sent while the voice was speaking")
 	}
 	speakReply(h, c, []string{"test suite with the race", "detector, and it's", "waiting on your yes or no. Approve the test run?"}, 300)
 	c.serve(turnCompleteMsg())
-	time.Sleep(400 * time.Millisecond)
+	h.waitEvents("turn complete", 1, isTurnComplete)
+	h.settlePushes()
 	if n := countSent(c, n1Names); n != 0 {
 		t.Fatalf("names line sent while the client was still playing the push")
 	}

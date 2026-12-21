@@ -206,7 +206,7 @@ final class CacheDateAndSessionSafetyTests: XCTestCase {
             _ = try? await creds.ticket(base: URL(string: "https://127.0.0.1:1/")!)
         }
 
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await pump("`weakTrust` released") { weakTrust == nil }
         XCTAssertNil(weakTrust, "DeviceCredentials.ticket(base:) leaked its temporary URLSession and trust delegate")
     }
 
@@ -228,7 +228,7 @@ final class CacheDateAndSessionSafetyTests: XCTestCase {
             model.fleet.set([])
         }
 
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await pump("`weakCreds` released") { weakCreds == nil }
         XCTAssertNil(weakCreds, "SessionViewModel.testConnection() leaked its one-shot DaemonClient and URLSessions")
     }
 
@@ -250,7 +250,7 @@ final class CacheDateAndSessionSafetyTests: XCTestCase {
             model.fleet.set([])
         }
 
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await pump("`weakCreds` released") { weakCreds == nil }
         XCTAssertNil(weakCreds, "SessionViewModel.addAddress(_:) leaked its one-shot DaemonClient and URLSessions")
     }
 
@@ -275,7 +275,7 @@ final class CacheDateAndSessionSafetyTests: XCTestCase {
             model.fleet.set([])
         }
 
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await pump("`weakTrust` released") { weakTrust == nil }
         XCTAssertNil(weakTrust, "SessionViewModel.removeComputer(_:) leaked its fallback unpair URLSession")
     }
 }

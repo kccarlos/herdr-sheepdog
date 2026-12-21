@@ -551,8 +551,21 @@ func TestFactoryVoiceSingleToldAskGateAndOverride(t *testing.T) {
 		if slices.Contains(h.store.Snapshot().Session.FactoryAsks, cardID) {
 			t.Fatalf("VA7: %s still in Session.FactoryAsks immediately after voice answer", cardID)
 		}
-		// Give syncFactoryAsks a chance to process the ask_answer Change and verify no duplicate pending.confirmed.
-		time.Sleep(40 * time.Millisecond)
+		// Barrier on the async path: the Run loop handles factory changes in
+		// order, so once a later override-result change has been pushed, the
+		// ask_answer change's own sync has run and logged.
+		eng.changes <- factory.Change{Project: "demo", Kind: flow.AskOverrideResult, AskID: "barrier", Text: "barrier"}
+		waitFor(t, func() bool {
+			for i := range h.pusher.all() {
+				if tg := h.pusher.tagsOf(i); tg != nil && tg["factory_override_result"] == "barrier" {
+					return true
+				}
+			}
+			return false
+		}, "the barrier change handled")
+		// And run the sync once more here and now: a duplicate
+		// pending.confirmed from it is in the log before the count is read.
+		h.sup.SyncFactoryAsksForTest()
 		confirmed := h.log.ofType("pending.confirmed")
 		if len(confirmed) != 1 {
 			t.Fatalf("VA7/VA8: pending.confirmed count = %d, want 1 (no duplicate from syncFactoryAsks): %+v", len(confirmed), confirmed)

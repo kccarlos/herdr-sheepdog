@@ -56,7 +56,7 @@ func TestInterruptPushAfterTurnCompleteWaitsForDrained(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.waitEvent("push deferred", func(voice.Event) bool { return h.log.has("voice.push_deferred") })
-	time.Sleep(100 * time.Millisecond)
+	h.settlePushes()
 	if c.count("content") != 0 {
 		t.Fatalf("push sent while the client was playing: %s", describe(c.sentMsgs()))
 	}
@@ -97,10 +97,8 @@ func TestInterruptPushAfterDrainedInterrupts(t *testing.T) {
 	c.serve(turnCompleteMsg())
 	h.waitEvent("turn complete", func(ev voice.Event) bool { _, ok := ev.(voice.EventTurnComplete); return ok })
 	h.s.ClientPlayback(voice.PlaybackDrained, 500)
-	time.Sleep(voice.PlaybackGapHold + 20*time.Millisecond)
-	if h.s.Speaking() {
-		t.Fatal("Speaking() after drained and the gap hold")
-	}
+	// Speaking() holds for voice.PlaybackGapHold after drained, then ends.
+	h.waitEvent("not speaking after drained and the gap hold", func(voice.Event) bool { return !h.s.Speaking() })
 
 	if err := h.s.Push("auth crashed", voice.UrgencyInterrupt); err != nil {
 		t.Fatal(err)
@@ -185,7 +183,7 @@ func TestFullRunIsNotCut(t *testing.T) {
 	c.serve(turnCompleteMsg())
 	h.s.ClientPlayback(voice.PlaybackDrained, 3000)
 	h.s.ClientPlayback(voice.PlaybackFlushed, 0)
-	time.Sleep(50 * time.Millisecond)
+	h.settleEvents()
 	if n := h.countEvents(func(ev voice.Event) bool { tr, ok := ev.(voice.EventTranscript); return ok && tr.Cut != nil }); n != 0 {
 		t.Fatalf("%d cut transcripts for a run heard whole", n)
 	}
@@ -202,7 +200,7 @@ func TestPushWaitsWhileClientSpeaking(t *testing.T) {
 	if err := h.s.Push("auth crashed", voice.UrgencyInterrupt); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(150 * time.Millisecond)
+	h.settlePushes()
 	if c.count("content") != 0 {
 		t.Fatalf("push sent while the client hears the shepherd: %s", describe(c.sentMsgs()))
 	}
@@ -369,7 +367,7 @@ func TestGeminiStopSequenceEmptyFlushAcksDoNotCutNewReply(t *testing.T) {
 	cutsBefore := h.countEvents(isCut)
 	h.s.ClientPlayback(voice.PlaybackFlushed, 0)
 	h.s.ClientPlayback(voice.PlaybackFlushed, 0)
-	time.Sleep(30 * time.Millisecond)
+	h.settleEvents()
 
 	if n := h.countEvents(isCut) - cutsBefore; n != 0 {
 		t.Fatalf("empty flush acks emitted %d spurious cut transcripts on new reply", n)
@@ -437,10 +435,14 @@ func TestGeminiClientFlushDoesNotCreateUntrackedDaemonFlush(t *testing.T) {
 		}
 		mu.Unlock()
 	}
+	sentinel := make(chan struct{})
 	go func() {
 		for ch := range h.s.AudioChunks() {
 			for _, ep := range ch.FlushedEpochs {
 				noteBarrier(ep)
+			}
+			if string(ch.Data) == "test-sentinel" {
+				close(sentinel)
 			}
 		}
 	}()
@@ -457,7 +459,7 @@ func TestGeminiClientFlushDoesNotCreateUntrackedDaemonFlush(t *testing.T) {
 	})
 	c.serve(audioMsg(outAudio(200)))
 	c.serve(outputTranscriptMsg("still "))
-	time.Sleep(40 * time.Millisecond)
+	h.waitEvent("still", func(ev voice.Event) bool { tr, ok := ev.(voice.EventTranscript); return ok && tr.Text == "still " })
 
 	noteBarrier(h.s.FlushAudio())
 	if err := h.s.PushTagged("Stopped auth.", voice.UrgencyInterrupt, map[string]any{"stop": true}); err != nil {
@@ -469,7 +471,15 @@ func TestGeminiClientFlushDoesNotCreateUntrackedDaemonFlush(t *testing.T) {
 	speakReply(h, c, []string{"Stopped", "auth."}, 300)
 	c.serve(turnCompleteMsg())
 	h.waitEvent("stop reply complete", func(ev voice.Event) bool { _, ok := ev.(voice.EventTurnComplete); return ok })
-	time.Sleep(20 * time.Millisecond)
+	// The chunks queued so far reach the reader above before a sentinel
+	// queued after them, and the events before a barrier event.
+	h.s.out.Push([]byte("test-sentinel"))
+	select {
+	case <-sentinel:
+	case <-time.After(3 * time.Second):
+		t.Fatal("queued audio not delivered")
+	}
+	h.settleEvents()
 
 	h.evMu.Lock()
 	evs := append([]voice.Event(nil), h.events...)

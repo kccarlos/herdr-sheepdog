@@ -214,7 +214,7 @@ Then open `http://127.0.0.1:7777/voice` in your own browser
 
 On Linux, the login service (`systemd --user`) may stop when your last session
 ends unless lingering is on (`loginctl enable-linger $USER`). Sheepdog does not
-change this setting.
+change this setting; `sheepdog doctor` warns when it is off.
 
 ## Update
 

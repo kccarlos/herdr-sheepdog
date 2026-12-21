@@ -202,7 +202,7 @@ final class FactoryIPadAppModelTests: XCTestCase {
     /// AllAgentsView focus/scroll helpers must filter factory worker and coordinator panes
     /// on both the current computer and secondary computers instead of inserting nonexistent
     /// card keys into `expandedAgents`, while still expanding ordinary agents.
-    func testAllAgentsFocusIgnoresFilteredFactoryPanesAndExpandsOrdinaryAgents() throws {
+    func testAllAgentsFocusIgnoresFilteredFactoryPanesAndExpandsOrdinaryAgents() async throws {
         let suite = "FactoryIPadAppModelTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let cacheDir = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
@@ -264,25 +264,34 @@ final class FactoryIPadAppModelTests: XCTestCase {
         window.rootViewController = host
         window.makeKeyAndVisible()
         host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         defer {
             window.isHidden = true
             window.rootViewController = nil
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        func layout() {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
         }
 
-        let filteredTargets: [(focus: AgentFocus, forbiddenKey: String)] = [
-            (AgentFocus(paneID: "coord-notes-1"), "coord-notes-1"),
-            (AgentFocus(paneID: "p-w8"), "p-w8"),
-            (AgentFocus(computerID: "home-id", paneID: "p-hw"), "home-id|p-hw"),
-            (AgentFocus(computerID: "home-id", paneID: "coord-home-1"), "home-id|coord-home-1"),
+        // The grid's scrollToFocus opens the target's computer section before it
+        // checks that the card exists, so a collapsed section opening again says
+        // this focus was handled; only then is "not inserted" worth asserting.
+        let filteredTargets: [(focus: AgentFocus, forbiddenKey: String, computer: String)] = [
+            (AgentFocus(paneID: "coord-notes-1"), "coord-notes-1", "work-id"),
+            (AgentFocus(paneID: "p-w8"), "p-w8", "work-id"),
+            (AgentFocus(computerID: "home-id", paneID: "p-hw"), "home-id|p-hw", "home-id"),
+            (AgentFocus(computerID: "home-id", paneID: "coord-home-1"), "home-id|coord-home-1", "home-id"),
         ]
         for entry in filteredTargets {
             model.agentsModel.expandedAgents.removeAll()
+            if model.agentsModel.isComputerExpanded(entry.computer) {
+                model.agentsModel.toggleComputer(entry.computer)
+            }
             model.navigation.focusedAgent = entry.focus
-            host.view.setNeedsLayout()
-            host.view.layoutIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            await pump("All agents handles the focus on \(entry.forbiddenKey)") {
+                layout()
+                return model.agentsModel.isComputerExpanded(entry.computer)
+            }
             XCTAssertFalse(
                 model.agentsModel.expandedAgents.contains(entry.forbiddenKey),
                 "filtered factory pane \(entry.forbiddenKey) must not be inserted into expandedAgents"
@@ -291,16 +300,18 @@ final class FactoryIPadAppModelTests: XCTestCase {
 
         model.agentsModel.expandedAgents.removeAll()
         model.navigation.focusedAgent = AgentFocus(paneID: "p-pay")
-        host.view.setNeedsLayout()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        await pump("All agents handles the focus on p-pay") {
+            layout()
+            return model.navigation.focusedAgent == nil
+        }
         XCTAssertTrue(model.agentsModel.expandedAgents.contains("p-pay"))
         XCTAssertNil(model.navigation.focusedAgent)
 
         model.navigation.focusedAgent = AgentFocus(computerID: "home-id", paneID: "p-ed")
-        host.view.setNeedsLayout()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        await pump("All agents handles the focus on home-id|p-ed") {
+            layout()
+            return model.navigation.focusedAgent == nil
+        }
         XCTAssertTrue(model.agentsModel.expandedAgents.contains("home-id|p-ed"))
         XCTAssertNil(model.navigation.focusedAgent)
     }
@@ -392,18 +403,12 @@ final class FactoryIPadAppModelTests: XCTestCase {
             return found
         }
 
-        let deadline = Date().addingTimeInterval(5)
         var innerScroll: UIScrollView?
-        while Date() < deadline {
+        await pump("the graph's scroll view in the narrow board") {
             host.view.setNeedsLayout()
             host.view.layoutIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-            try await Task.sleep(nanoseconds: 20_000_000)
-            let scrolls = findScrollViews(in: host.view)
-            if scrolls.count >= 2 {
-                innerScroll = scrolls.dropFirst().first
-                break
-            }
+            innerScroll = findScrollViews(in: host.view).dropFirst().first
+            return innerScroll != nil
         }
         let graphScroll = try XCTUnwrap(
             innerScroll,
@@ -445,8 +450,8 @@ final class FactoryIPadAppModelTests: XCTestCase {
             while Date() < shotDeadline {
                 shotHost.view.setNeedsLayout()
                 shotHost.view.layoutIfNeeded()
-                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-                try await Task.sleep(nanoseconds: 20_000_000)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01)) // sleep-ok: screenshot loop, only with SHEEPDOG_NARROW_SHOT
+                try await Task.sleep(nanoseconds: 20_000_000) // sleep-ok: screenshot loop, only with SHEEPDOG_NARROW_SHOT
                 if let sv = findScrollViews(in: shotHost.view)
                     .filter({ $0.contentSize.height > $0.bounds.height + 100 })
                     .max(by: { $0.contentSize.height < $1.contentSize.height }) {
@@ -459,8 +464,8 @@ final class FactoryIPadAppModelTests: XCTestCase {
                 boardSV.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)
                 shotHost.view.setNeedsLayout()
                 shotHost.view.layoutIfNeeded()
-                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-                try await Task.sleep(nanoseconds: 100_000_000)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05)) // sleep-ok: screenshot pacing, only with SHEEPDOG_NARROW_SHOT
+                try await Task.sleep(nanoseconds: 100_000_000) // sleep-ok: screenshot pacing, only with SHEEPDOG_NARROW_SHOT
             }
             let bounds = shotHost.view.bounds
             let origin = CGPoint(
