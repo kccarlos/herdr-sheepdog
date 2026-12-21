@@ -133,7 +133,7 @@ timing-sensitive or UI test several times before you call it done.
 
 Mechanics are in [ci.md](ci.md#test-gates).
 
-- **No sleep added to a test** without `// sleep-ok:`. A 250 ms `Task.sleep` in UIAndLifecycleAuditTests passed only on a retry 30+ times until #958 awaited the task.
+- **No sleep added to a test** without `// sleep-ok:`. A 250 ms `Task.sleep` in UIAndLifecycleAuditTests passed only on a retry 30+ times until #958 awaited the task. The poll interval of a loop that already ends on a state or a deadline needs no marker: the last statement of a `while`, `repeat` or `for` that compares the clock and also waits on a state (or leaves through a `break`/`return` in an `if` on a state, not an error return or a failure). A bare sleep, a loop whose only exit is the deadline, a loop over a collection, a closure, a window that only asserts nothing happens and an inner loop's `break` still need one.
 - **A changed test must not pass only on a retry** (`IOS_RETRY_GATE`), the one more run of a timed-out test included. In 39 runs 25 tests passed only on a retry.
 - **A changed Go test runs 10 times with `-race`.** A 200 ms send budget ran out under `-race` on a slow runner (#983).
 - **A changed test stays under its time budget** or says `// slow:`. The first big PR marked six tests instead of speeding them up.

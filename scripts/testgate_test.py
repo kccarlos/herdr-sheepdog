@@ -79,6 +79,26 @@ class WaitTests(unittest.TestCase):
         self.assertEqual([(n, m) for _, n, m in marks], [(9, "// sleep-ok: measures a real delay")])
 
 
+    # Catches an added sleep that is the poll interval of a deadline loop failed
+    # as an unmarked wait (a marker on every such helper), and an added sleep
+    # that is no interval (a bare statement in the same func) let through.
+    def test_added_poll_interval_passes(self):
+        lines = """func waitFor(t *testing.T, cond func() bool) {
+	deadline := time.Now().Add(3 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(5 * time.Millisecond)
+}
+""".splitlines()
+        changes = tg.parse_diff(diff("internal/a/b_test.go", "7", "9"))
+        hits, _ = tg.wait_hits(changes, {"internal/a/b_test.go": lines}.get)
+        self.assertEqual([n for _, n, _ in hits], [9])
+
+
 UI_OLD = """final class BetaUITests: XCTestCase {
     func testOld() {
         let a = 1

@@ -92,7 +92,7 @@ func TestRetiredDelegationDoesNotClaimTheNewSessionsWords(t *testing.T) {
 	cfg.Classify = func(text string) (voice.ToolCall, bool) {
 		return voice.ToolCall{Name: voice.ToolToSupervisor, Args: map[string]any{"text": text}}, true
 	}
-	s, _, _ := startSession(t, cfg)
+	s, _, _, clk := startClocked(t, cfg)
 	s.ClientAttached(true)
 	_ = s.SendAudio(tone(3000, 640))
 	waitFor(t, "open", s.Live)
@@ -101,8 +101,11 @@ func TestRetiredDelegationDoesNotClaimTheNewSessionsWords(t *testing.T) {
 	s.inputOpen, s.lastInput = true, s.now() // not settled: the wait goes on
 	s.mu.Unlock()
 
+	reads := clk.Reads()
 	s.onDelegation(lc, "item_old", 0)
-	time.Sleep(40 * time.Millisecond)
+	// The wait has checked once and sleeps: onDelegation, the deadline,
+	// the quiet check and the deadline check each read the clock.
+	waitFor(t, "the delegation waiting", func() bool { return clk.Reads() >= reads+4 })
 	if err := s.Reset("new_conversation"); err != nil {
 		t.Fatal(err)
 	}
@@ -111,10 +114,17 @@ func TestRetiredDelegationDoesNotClaimTheNewSessionsWords(t *testing.T) {
 	s.unclaimed = "words for the new session"
 	s.mu.Unlock()
 
+	// The wait ends (lc retired) and the delegation leaves inflight; a
+	// claim would have run the handler first.
+	waitFor(t, "the old delegation to end", func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.inflight["item_old"] == nil
+	})
 	select {
 	case call := <-calls:
 		t.Fatalf("the retired delegation ran %+v on the new session's words", call)
-	case <-time.After(delegationSettle + 600*time.Millisecond):
+	default:
 	}
 	s.mu.Lock()
 	left := s.unclaimed

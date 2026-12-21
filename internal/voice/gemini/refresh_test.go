@@ -197,8 +197,14 @@ func TestAFreshReconnectSatisfiesADueRefresh(t *testing.T) {
 	c1.fail(errors.New("websocket: close 1011 (internal server error): Internal error encountered."))
 	h.waitEvent("fresh connection", isContextLost)
 	h.s.SetOpenCheck(func(map[string]any) bool { return false })
-	for end := time.Now().Add(300 * time.Millisecond); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
-		h.s.maybeRefresh()
+	// maybeRefresh decides on this goroutine: a refresh it asks for is
+	// refreshing (or already dialled) when it returns.
+	h.s.maybeRefresh()
+	h.s.mu.Lock()
+	asked := h.s.refreshing
+	h.s.mu.Unlock()
+	if asked {
+		t.Fatal("a refresh was asked for after the 1011 brought a fresh session")
 	}
 	if n := len(d.records()); n != 2 {
 		t.Fatalf("dials = %+v: a second fresh connect after the 1011", d.records())

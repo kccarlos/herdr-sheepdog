@@ -348,26 +348,42 @@ func TestRunnerNonZeroExit(t *testing.T) {
 // workspace is refused immediately instead of queueing.
 func TestRunnerErrBusy(t *testing.T) {
 	bin := fakeBinPath(t)
-	t.Setenv("FAKE_SLEEP", "1")
+	release := filepath.Join(t.TempDir(), "release")
+	t.Setenv("FAKE_WAIT_FILE", release)
 	cfg := Config{CodexBin: bin, CodexCmd: []string{bin, "{question}"}}
 	r := newTestRunner(t, cfg, Detection{Codex: true})
 	ws := t.TempDir()
 
-	done := make(chan struct{})
+	done := make(chan error, 1)
 	go func() {
-		defer close(done)
-		_, _ = r.RunBackend(context.Background(), Codex, ws, "slow")
+		_, err := r.RunBackend(context.Background(), Codex, ws, "slow")
+		done <- err
 	}()
-	time.Sleep(150 * time.Millisecond) // let the first call start the process
+	// The first call holds the slot until the test releases its child.
+	deadline := time.Now().Add(5 * time.Second)
+	for !r.holds(ws) {
+		if time.Now().After(deadline) {
+			t.Fatal("the first call never took the workspace slot")
+		}
+		time.Sleep(time.Millisecond) // sleep-ok: poll interval; the loop ends on the slot or the deadline
+	}
 
-	_, err := r.RunBackend(context.Background(), Codex, ws, "again")
+	// A deadline only bounds a failure: a second call that queued would
+	// wait for the release below.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, err := r.RunBackend(ctx, Codex, ws, "again")
 	if !errors.Is(err, ErrBusy) {
 		t.Errorf("second call error = %v, want ErrBusy", err)
 	}
-	<-done
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("first call: %v", err)
+	}
 
 	// After the first call finishes, the slot is free again.
-	t.Setenv("FAKE_SLEEP", "")
 	if _, err := r.RunBackend(context.Background(), Codex, ws, "now free"); err != nil {
 		t.Errorf("slot should be free: %v", err)
 	}

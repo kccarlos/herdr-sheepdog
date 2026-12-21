@@ -26,7 +26,7 @@ func TestPushHeldWhileNoClientAndReleasedOnAttach(t *testing.T) {
 	if err := h.s.Push("docs is idle", voice.UrgencySilent); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(150 * time.Millisecond)
+	h.settlePushes()
 	if n := c.count("content"); n != 0 {
 		t.Fatalf("pushes sent with no client attached: %s", describe(c.sentMsgs()))
 	}
@@ -159,7 +159,7 @@ func TestHeldPushesReleaseOwedFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	time.Sleep(150 * time.Millisecond)
+	h.settlePushes()
 	if n := c.count("content"); n != 0 {
 		t.Fatalf("pushes sent with no client attached: %s", describe(c.sentMsgs()))
 	}

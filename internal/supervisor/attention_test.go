@@ -293,18 +293,20 @@ func TestMarkChangesAreLoggedOnce(t *testing.T) {
 	// A change to a pane the daemon does not track as an agent is ignored.
 	fm.changes <- "w99:p1"
 
-	deadline := time.After(5 * time.Second)
-	for h.log.count("agent.attention") < 2 {
-		select {
-		case <-deadline:
-			t.Fatalf("agent.attention events = %d, want 2", h.log.count("agent.attention"))
-		case <-time.After(10 * time.Millisecond):
-		}
-	}
-	time.Sleep(50 * time.Millisecond)
+	waitFor(t, func() bool { return h.log.count("agent.attention") >= 2 }, "two agent.attention events")
+	// Barrier: one more look by the other client. Changes are handled in
+	// order, so once its event is out, an event for the echo or the
+	// untracked pane would already be in the log.
+	fm.mu.Lock()
+	m = fm.marks["w5:p1"]
+	m.Seen = u64(4)
+	fm.marks["w5:p1"] = m
+	fm.mu.Unlock()
+	fm.changes <- "w5:p1"
+	waitFor(t, func() bool { return h.log.count("agent.attention") >= 3 }, "the barrier's agent.attention event")
 	evs := h.log.ofType("agent.attention")
-	if len(evs) != 2 {
-		t.Fatalf("agent.attention events = %d, want 2 (own write, then the other client's seen)", len(evs))
+	if len(evs) != 3 || payload(evs[2])["seen"] != uint64(4) {
+		t.Fatalf("agent.attention events = %d, want 3 ending with the barrier's seen 4 (own write, the other client's seen, the barrier): %+v", len(evs), evs)
 	}
 	if p := payload(evs[0]); p["via"] != ViaPhone || p["pinned"] != true {
 		t.Errorf("own write event = %+v", p)
