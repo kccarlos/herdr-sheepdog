@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// A `Menu` drawn from one value.
 ///
@@ -54,6 +55,37 @@ enum RenderProbe {
     /// "frames=40 model=2 …", sorted by name.
     static var summary: String {
         counts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+    }
+}
+
+/// Counts SwiftUI's and UIKit's refreshes of an open menu (`menu.refresh`,
+/// `UIContextMenuInteraction.updateVisibleMenu`): each one redraws the
+/// open menu, and its text dims for a moment. A menu whose items did not
+/// change must not be refreshed (`BarMenuButton`). UIKit runs the update
+/// block only for a menu on screen, so only that is counted: SwiftUI asks
+/// every `Menu` button on each update, open or not.
+enum MenuRefreshProbe {
+    private static var installed = false
+
+    @MainActor static func install() {
+        let selector = NSSelectorFromString("updateVisibleMenuWithBlock:")
+        guard !installed, let method = class_getInstanceMethod(UIContextMenuInteraction.self, selector) else { return }
+        installed = true
+        typealias Update = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
+        typealias MenuUpdate = @convention(block) (UIMenu) -> UIMenu
+        let original = unsafeBitCast(method_getImplementation(method), to: Update.self)
+        let counting: @convention(block) (AnyObject, AnyObject?) -> Void = { interaction, block in
+            guard let block else { return original(interaction, selector, nil) }
+            let update = unsafeBitCast(block, to: MenuUpdate.self)
+            let counted: MenuUpdate = { menu in
+                if Thread.isMainThread { MainActor.assumeIsolated { RenderProbe.hit("menu.refresh") } }
+                return update(menu)
+            }
+            original(interaction, selector, counted as AnyObject)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(counting))
+        // Proof the hook is in: without it every count reads as 0.
+        RenderProbe.hit("menu.refresh.hook")
     }
 }
 

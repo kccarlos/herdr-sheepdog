@@ -1116,6 +1116,30 @@ private func expected(width: Int, height: Int, generation: (Int, Int) -> Int = {
         await session.disconnect()
     }
 
+    /// A paste waits while input is held around a display change, and only as long as the hold
+    /// lasts: when the hold is cut short (the new layout came), it goes on at once, not at the end
+    /// the hold first had.
+    @Test func aPasteWaitsForHeldInputOnlyWhileItIsHeld() async throws {
+        let transport = ScriptedMacTransport()
+        var backend = AppleScreenSharingBackend()
+        backend.sessionTiming.inputSettlingTime = .zero
+        let session = try await backend.connect(request(transport))
+        let core = try #require(session as? ARDSession).core
+        let clipboard = try #require(session.capabilities.clipboard.value)
+        core.holdInputAfterDisplayChange(until: .now + .seconds(10))
+        let waited = Mutex(false)
+        let waiter = Task { await clipboard.untilInputFlows(); waited.withLock { $0 = true } }
+        // The waiter is inside its wait before the hold is cut: it cannot end while the hold lasts.
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!waited.withLock { $0 }, "it went on while input was held")
+        let cut = ContinuousClock.now
+        core.holdInputAfterDisplayChange(until: .now)
+        await waiter.value
+        // Not a tight bound: the other tests' logins keep every core busy in an unoptimised build.
+        #expect(ContinuousClock.now - cut < .seconds(3), "it waited for the hold's first end")
+        await session.disconnect()
+    }
+
     /// A pasteboard fetch the Mac never answers fails after a while, and one whose caller gives up
     /// ends at once: either way the next one can go ahead.
     @Test func aPasteboardFetchNobodyAnswersEndsOrCanBeCancelled() async throws {

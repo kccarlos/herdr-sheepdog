@@ -31,35 +31,17 @@ struct AllAgentsView: View {
 
     private var factoryList: FactoryAgentsList { model.agentsModel.factoryList }
     private var paneState: FlockPaneState { model.flockPaneState(hasAgents: !factoryList.isEmpty) }
-    private var shown: [Agent] { factoryList.agents.running.filter(filter.matches) }
+    private var shown: [Agent] { factoryList.shown(filter) }
 
     private var settledFactoryAsk: PendingAction? { factoryList.settledAsk(from: model.approval) }
 
-    private var currentHasMatches: Bool {
-        switch filter {
-        case .all:
-            return !shown.isEmpty || factoryList.hasFactoryContent || settledFactoryAsk != nil
-        case .waiting:
-            return !shown.isEmpty || !factoryList.needsYouHeads.isEmpty
-                || !factoryList.factoryAsks.isEmpty || settledFactoryAsk != nil
-        case .working:
-            return !shown.isEmpty || !factoryList.workingHeads.isEmpty
-        }
-    }
+    private var currentHasMatches: Bool { factoryList.hasMatches(filter, settled: settledFactoryAsk) }
 
-    private var allExpanded: Bool {
-        let open = shown.filter { model.questionCard(for: $0.paneID) == nil }
-        return !open.isEmpty && open.allSatisfy { model.agentsModel.expandedAgents.contains($0.paneID) }
-    }
+    private var expandAll: ExpandAll { ExpandAll(shown: shown) { model.questionCard(for: $0) != nil } }
 
-    private var subtitle: String {
-        let lists = [factoryList] + model.otherSnapshots.filter(\.reachability.isOnline).map(\.factoryList)
-        return ComputerSnapshot.summaryLine(
-            agents: lists.reduce(0) { $0 + $1.agents.running.count },
-            projects: lists.reduce(0) { $0 + $1.items.count },
-            waiting: lists.reduce(0) { $0 + $1.waitingCount }
-        )
-    }
+    private var allExpanded: Bool { expandAll.allExpanded(model.agentsModel.expandedAgents) }
+
+    private var subtitle: String { ComputerSnapshot.allAgentsSummary(current: factoryList, others: model.otherSnapshots) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -176,12 +158,7 @@ struct AllAgentsView: View {
     }
 
     private func toggleAll() {
-        let ids = shown.filter { model.questionCard(for: $0.paneID) == nil }.map(\.paneID)
-        if allExpanded {
-            model.agentsModel.expandedAgents.subtract(ids)
-        } else {
-            model.agentsModel.expandedAgents.formUnion(ids)
-        }
+        model.agentsModel.expandedAgents = expandAll.toggled(model.agentsModel.expandedAgents)
     }
 
     // MARK: Grid
@@ -225,13 +202,13 @@ struct AllAgentsView: View {
     /// Agents and factory project heads under Needs you / Working / Stopped / Done.
     @ViewBuilder
     private func sectioned(_ list: FactoryAgentsList, computer: ComputerSnapshot?) -> some View {
-        let agents = list.agents.running.filter(filter.matches)
+        let agents = list.shown(filter)
         if computer != nil, !list.hasFactoryContent {
             columns(agents.map(CardItem.agent), computer: computer, firstAskID: nil)
         } else {
             let id = computer?.id ?? model.currentComputerID
             let settled = computer == nil ? settledFactoryAsk : nil
-            let asks = filter == .working ? [] : list.factoryAsks + (settled.map { [$0] } ?? [])
+            let asks = list.asks(filter, settled: settled)
             let needsHeads = filter == .working ? [] : list.needsYouHeads
             let workHeads = filter == .waiting ? [] : list.workingHeads
             let stopHeads = filter == .all ? list.stoppedHeads : []

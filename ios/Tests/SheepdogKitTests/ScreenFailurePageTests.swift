@@ -8,9 +8,9 @@ import XCTest
 @testable import Sheepdog
 @testable import SheepdogKit
 
-/// High Performance only failure reporting (design "Failure table"): every
-/// `ConnectionFailure`, `UnavailableReason` and `DisconnectReason` gets its
-/// page and buttons, and no page offers Standard.
+/// Failure reporting (design "Failure table"; Standard fallback, section 4):
+/// every `ConnectionFailure`, `UnavailableReason` and `DisconnectReason`
+/// gets its page and buttons.
 final class ScreenFailurePageTests: XCTestCase {
     private let refused = String(describing: POSIXErrorCode.ECONNREFUSED)
 
@@ -23,7 +23,7 @@ final class ScreenFailurePageTests: XCTestCase {
         XCTAssertEqual(kind(.unreachable(host: "192.0.2.20", detail: String(describing: POSIXErrorCode.EHOSTUNREACH))), .cantReach)
         XCTAssertEqual(kind(.unreachable(host: "192.0.2.20", detail: "The Mac closed the connection.")), .cantReach)
         XCTAssertEqual(kind(.timedOut(phase: .reachingHost)), .cantReach)
-        XCTAssertEqual(kind(.busy(detail: "x")), .busy)
+        XCTAssertEqual(kind(.busy(detail: "x")), .stoppedHalfway, "it fell back to Standard first")
         XCTAssertEqual(kind(.otherProtocol(detail: "RFB 003.008")), .notAMac)
         XCTAssertEqual(kind(.permissionDenied(detail: nil)), .turnedAway)
         XCTAssertEqual(kind(.unsupportedServer(detail: "the server offers no login that proves its identity (offered [2])")), .noSafeSignIn)
@@ -42,7 +42,9 @@ final class ScreenFailurePageTests: XCTestCase {
     }
 
     /// Every page says what happened and the fix (boards 7, 8, 13), names
-    /// the Mac where it is about the Mac, and never offers Standard.
+    /// the Mac where it is about the Mac. Only the picture page names
+    /// Standard (Try again switches to it); no page promises a link through
+    /// sheepdog; a stalled set-up says to wake the Mac.
     func testEveryPageSaysWhatHappenedAndTheFix() {
         let aboutTheNetworkOrServer: Set<ScreenFailurePage.Kind> = [.notAMac, .localNetworkOff]
         for kind in ScreenFailurePage.Kind.allCases {
@@ -51,21 +53,19 @@ final class ScreenFailurePageTests: XCTestCase {
             let message = page.message(computer: "Studio Mac")
             XCTAssertFalse(title.isEmpty, "\(kind)")
             XCTAssertGreaterThan(message.count, 30, "\(kind)")
-            XCTAssertFalse((title + message).contains("Standard"), "\(kind)")
+            XCTAssertEqual((title + message).contains("Standard"), kind == .pictureBlocked, "\(kind)")
+            XCTAssertFalse(message.contains("sheepdog's own link"), "\(kind)")
             if !aboutTheNetworkOrServer.contains(kind) {
                 XCTAssertTrue((title + message).contains("Studio Mac"), "\(kind)")
             }
         }
         XCTAssertEqual(ScreenFailurePage(.screenSharingOff).title(computer: "Studio Mac"), "Screen Sharing is off on Studio Mac")
+        XCTAssertTrue(ScreenFailurePage(.stoppedHalfway).message(computer: "Studio Mac").contains("If its display is asleep, wake the Mac"))
         XCTAssertTrue(ScreenFailurePage(.localNetworkOff).message(computer: "x").contains("Settings ▸ Privacy & Security ▸ Local Network"))
     }
 
     /// The fix sentences people act on, word for word (the accepted texts).
     func testTheFixSentencesAreTheAcceptedOnes() {
-        let busy = ScreenFailurePage(.busy)
-        XCTAssertEqual(busy.title(computer: "Studio Mac"), "Studio Mac is busy")
-        XCTAssertEqual(busy.message(computer: "Studio Mac"),
-                       "Someone else is sharing Studio Mac's screen in a way that can't be shared now. Try again when they are done.")
         XCTAssertEqual(ScreenFailurePage(.screenSharingOff).message(computer: "Studio Mac"),
                        "Studio Mac answered, but refused the screen sharing connection. On the Mac, open System Settings ▸ General ▸ Sharing and turn on Screen Sharing.")
         XCTAssertEqual(ScreenFailurePage(.wrongPassword).message(computer: "Studio Mac"),
@@ -86,7 +86,6 @@ final class ScreenFailurePageTests: XCTestCase {
         for reason in reasons {
             let page = ScreenFailurePage(.modeUnavailable(mode: .highPerformance, reason: reason))
             let expected: ScreenFailurePage.Kind = switch reason {
-            case .notSupportedByServer: .highPerformanceOff
             case .mediaBlocked, .unreliableNetwork: .pictureBlocked
             default: .stoppedHalfway
             }
@@ -100,9 +99,7 @@ final class ScreenFailurePageTests: XCTestCase {
         XCTAssertEqual(ScreenFailurePage(.screenSharingOff).buttons, [.tryAgain, .showMeHow(.screenSharing)])
         XCTAssertEqual(ScreenFailurePage(.cantReach).buttons, [.tryAgain])
         XCTAssertEqual(ScreenFailurePage(.asleep).buttons, [.tryAgain])
-        XCTAssertEqual(ScreenFailurePage(.highPerformanceOff).buttons, [.tryAgain, .showMeHow(.highPerformance)])
         XCTAssertEqual(ScreenFailurePage(.pictureBlocked).buttons, [.tryAgain, .showMeHow(.highPerformance)])
-        XCTAssertEqual(ScreenFailurePage(.busy).buttons, [.tryAgain, .done])
         XCTAssertEqual(ScreenFailurePage(.notAMac).buttons, [.done])
         XCTAssertEqual(ScreenFailurePage(.turnedAway).buttons, [.tryAgain, .showMeHow(.screenSharing)])
         XCTAssertEqual(ScreenFailurePage(.noSafeSignIn).buttons, [.done])
@@ -136,7 +133,7 @@ final class ScreenFailurePageTests: XCTestCase {
         XCTAssertNil(ScreenFailurePage(failures: [.cancelled], daemonReachable: true))
         XCTAssertNil(ScreenFailurePage(failures: [slow, .cancelled], daemonReachable: true))
         // A failure past reaching the Mac decides by itself.
-        XCTAssertEqual(ScreenFailurePage(failures: [slow, .busy(detail: "x")], daemonReachable: false)?.kind, .busy)
+        XCTAssertEqual(ScreenFailurePage(failures: [slow, .busy(detail: "x")], daemonReachable: false)?.kind, .stoppedHalfway)
     }
 
     func testEachDisconnectReason() {

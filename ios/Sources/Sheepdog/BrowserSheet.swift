@@ -5,6 +5,13 @@ import SwiftUI
 enum BrowserTab: String, Identifiable, CaseIterable, Hashable {
     case files, changes
     var id: String { rawValue }
+
+    /// What VoiceOver says for the tab: "Changes, 5 files" (or "1 file")
+    /// once the count is known; nil keeps the title.
+    func spoken(changeCount: Int?) -> String? {
+        guard self == .changes, let count = changeCount else { return nil }
+        return "Changes, \(count) \(count == 1 ? "file" : "files")"
+    }
 }
 
 /// What is open beside (or on top of) the list.
@@ -165,10 +172,7 @@ struct BrowserSheet: View {
             options: BrowserTab.allCases, selected: tab,
             title: { $0 == .files ? "Files" : "Changes" },
             detail: { $0 == .changes ? changeCount.map(String.init) : nil },
-            spoken: { option in
-                guard option == .changes, let count = changeCount else { return nil }
-                return "Changes, \(count) \(count == 1 ? "file" : "files")"
-            },
+            spoken: { $0.spoken(changeCount: changeCount) },
             identifier: "browser.tab", accessibilityName: "Files or Changes", fills: true
         ) { files.cancelPendingLink(); tab = $0; selection = nil }
         .padding(.horizontal, 16)

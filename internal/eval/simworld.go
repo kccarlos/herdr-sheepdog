@@ -45,6 +45,10 @@ type simWorld struct {
 	herd   *simHerdr
 	push   *simPusher
 	rec    *simRecorder
+	// afterTimer, when set before a timer is scheduled, runs after each
+	// scheduled change has been carried out (a test's barrier).
+	afterTimer func()
+
 	// factory is the fake factory of sc.Factory (nil: none).
 	factory *inject.Factory
 	// screen is the simulated phone screen (nil: none).
@@ -411,9 +415,13 @@ func (w *simWorld) schedule(d time.Duration, fn func()) *time.Timer {
 			return
 		}
 		w.running.Add(1)
+		after := w.afterTimer
 		w.mu.Unlock()
 		defer w.running.Done()
 		fn()
+		if after != nil {
+			after()
+		}
 	})
 	w.timers = append(w.timers, t)
 	return t
@@ -757,7 +765,7 @@ func (q *simQuerier) Investigate(ctx context.Context, iq supervisor.Investigatio
 		<-ctx.Done()
 		return supervisor.InvestigationResult{}, ctx.Err()
 	}
-	d := time.Duration(cmp.Or(a.AnswerDelayMS, 3000)) * time.Millisecond
+	d := time.Duration(float64(cmp.Or(a.AnswerDelayMS, 3000)) * float64(time.Millisecond) * q.w.scale)
 	select {
 	case <-time.After(d):
 	case <-ctx.Done():

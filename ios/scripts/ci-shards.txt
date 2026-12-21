@@ -97,3 +97,4 @@ shard-7  SheepdogUITests/ScreenTrackpadUITests
 shard-7  SheepdogUITests/ScreenContextEntryUITests
 shard-7  SheepdogUITests/ScreenSoundUITests
 shard-7  SheepdogUITests/ScreenClipboardUITests
+shard-7  SheepdogUITests/ScreenStandardUITests

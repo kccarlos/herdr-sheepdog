@@ -5,26 +5,9 @@ import SwiftUI
 /// phone-terminal.md section 5): Rename, Stop current turn and Close
 /// agent. Stop and Close ask first; Close names the agent. They need a
 /// daemon with `agent-actions`.
-enum AgentWindowAction: Identifiable {
+enum AgentWindowAction: Identifiable, Equatable {
     case rename, stop, close
     var id: Self { self }
-}
-
-/// The menu's items.
-struct AgentActionItems: View {
-    let working: Bool
-    let perform: (AgentWindowAction) -> Void
-
-    var body: some View {
-        Button { perform(.rename) } label: { Label("Rename", systemImage: "pencil") }
-            .accessibilityIdentifier("agentScreen.menu.rename")
-        Divider()
-        Button { perform(.stop) } label: { Label("Stop current turn", systemImage: "stop.circle") }
-            .disabled(!working)
-            .accessibilityIdentifier("agentScreen.menu.stop")
-        Button(role: .destructive) { perform(.close) } label: { Label("Close agent", systemImage: "xmark.circle") }
-            .accessibilityIdentifier("agentScreen.menu.close")
-    }
 }
 
 /// The dialogs behind the items, and the calls.

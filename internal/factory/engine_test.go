@@ -824,6 +824,7 @@ func TestTerminalNamesFitHC(t *testing.T) {
 // engine pass commits never wake the loop early, and a failed NewWorktree or
 // StartRun (coordinator or worker) records a failed act so many passes ask once
 // and write a bounded number of log lines.
+// slow: three engine scenarios in one test, each making a real git repo and running the loop until its log fills; the bounded-log check cannot be split without losing the shared setup.
 func TestEngineFailedExecutorsAskOnceAndDoNotSpin(t *testing.T) {
 	ctx := context.Background()
 	runUntilLogged := func(e *Engine, id string, want int) {
@@ -911,7 +912,7 @@ func TestEngineFailedExecutorsAskOnceAndDoNotSpin(t *testing.T) {
 	srv3.OnRun = func(_ hc.Terminal, p hc.RunParams) { runs3Ch <- p }
 	srv3.OnExec = func(p hc.ExecParams) (hc.ExecResult, error) {
 		if p.Argv[1] == "status" {
-			time.Sleep(120 * time.Millisecond)
+			time.Sleep(120 * time.Millisecond) // sleep-ok: a slow git status in the fake, the delay is the fixture
 		}
 		return hctest.GitExec(p)
 	}

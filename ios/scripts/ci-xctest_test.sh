@@ -52,7 +52,7 @@ check() {
     expect "$1: the summary says: $4" grep -qF -- "$4" "$FAKE/summary"
     expect "$1: one warning" [ "$(grep -c '^::warning title=Timed-out test::' "$FAKE/out")" = 1 ]
   else
-    expect "$1: no timeout summary" [ ! -s "$FAKE/summary" ]
+    expect "$1: no timeout summary" [ -z "$(grep '^|' "$FAKE/summary")" ]
   fi
 }
 
@@ -98,6 +98,49 @@ new plain; try 1 65 "$FAKE/failed"
 check "no timeout" 65 1
 new green; try 1 0 "$FAKE/passed"
 check "green" 0 1
+
+# Catches a runner that ran no UI test (the unit tests passed) failing the
+# step without a second start, and a second start hiding a real failure.
+init="$here/testdata/runner-init-failed.log"
+new runner-init; try 1 65 "$init"; try 2 0 "$FAKE/passed"
+check "the UI test runner ran no test, then passes" 0 2
+expect "the first start's log stays" cmp -s "$init" "$RESULTS/ipad.first.log"
+expect "the first start's bundle stays" [ "$(cat "$RESULTS/ipad.first.xcresult/run")" = 1 ]
+expect "ios.yml is told to upload them" grep -qx RUNNER_RERUN=true "$FAKE/env"
+expect "the job summary names the step and the error" grep -qF "ipad: the UI test runner ran no test (failed to initialize for UI testing)" "$FAKE/summary"
+new runner-init-twice; try 1 65 "$init"; try 2 65 "$init"
+check "the UI test runner ran no test twice" 65 2
+# Catches a whole-step rerun that hides a real unit test failure: a unit
+# test that crashed or ran out of time (no "failed" line for either), and a
+# step with no test output at all (a build or xctestrun error), plain and in
+# the changed tests' REPEAT=4 runs.
+unit() { # unit <crash|timeout|none>: a unit-test-only log
+  echo "Test Suite 'Selected tests' started at 2026-12-21 14:58:56.590."
+  case $1 in
+    crash) echo "Test Case '-[SheepdogKitTests.A b]' started (Iteration 1 of 2)."
+      echo "Restarting after unexpected exit, crash, or test timeout in A.b(); summary will include totals from previous launches."
+      printf 'Failing tests:\n\tA.b()\n' ;;
+    timeout) echo "Test Case '-[SheepdogKitTests.A b]' started (Iteration 1 of 2)."
+      echo "Test Case '-[SheepdogKitTests.A b]' exceeded execution time allowance of 3 minutes."
+      echo "Test Case '-[SheepdogKitTests.A b]' passed (218.000 seconds)." ;;
+    none) echo "xcodebuild: error: Failed to build workspace." ;;
+  esac
+  echo "** TEST EXECUTE FAILED **"
+}
+for kind in crash timeout none; do
+  new "unit-$kind"; unit "$kind" > "$FAKE/unit"; try 1 65 "$FAKE/unit"; try 2 0 "$FAKE/passed"
+  want=""; if [ "$kind" = timeout ]; then want="Not run again"; fi # the timeout report, no rerun
+  check "unit $kind, no UI test: not started again" 65 1 "$want"
+  new "unit-$kind-repeat"; unit "$kind" > "$FAKE/unit"; try 1 65 "$FAKE/unit"; try 2 0 "$FAKE/passed"
+  REPEAT=4 check "unit $kind, REPEAT: not started again" 65 1
+done
+# Catches a runner-start error that hides a unit test outcome in the same log.
+for kind in crash timeout; do
+  new "runner-and-unit-$kind"; { unit "$kind"; grep -F "failed to initialize for UI testing" "$init"; } > "$FAKE/unit"
+  try 1 65 "$FAKE/unit"; try 2 0 "$FAKE/passed"
+  want=""; if [ "$kind" = timeout ]; then want="Not run again"; fi
+  check "a runner error and a unit $kind: not started again" 65 1 "$want"
+done
 
 # Catches a changed test's timeout in its 4 more runs run again.
 new repeat; try 1 65 "$logs/killed.log"

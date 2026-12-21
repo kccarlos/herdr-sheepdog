@@ -35,7 +35,7 @@ struct ScreenOpen: Identifiable {
     }
 }
 
-/// Connects (High Performance only, sized for this pane) and shows the
+/// Connects (High Performance first, sized for this pane) and shows the
 /// session, its steps and its pages (boards 3, 7, 8, 13, 14 c) as the
 /// screen session machine says. Closes when the machine is back to idle.
 struct ScreenConnectView: View {
@@ -117,7 +117,7 @@ struct ScreenConnectView: View {
         ScreenSessionLog.write(ScreenSessionLog.pane("connect", container: container, insets: insets))
         let (open, scale) = (open, displayScale)
         model = ScreenConnectModel(credential: open.credential, remember: open.remember, display: request, connection: ScreenConnection(
-            open: { try await open.connector.connect(hosts: open.hosts, displays: $0.map { [$0] } ?? [], prompts: $1, progress: $2) },
+            open: { try await open.connector.connect(hosts: open.hosts, displays: $0.map { [$0] } ?? [], start: $1, prompts: $2, progress: $3, onFallback: $4) },
             unlock: { if let id = open.computerID { await open.store.credential(for: id, reason: "Sign in to \(open.name)") } else { .none } },
             passwordSaved: { open.computerID.map(open.store.hasCredential) ?? false },
             keep: { answer in open.computerID.map { answer.keep(in: open.store, computerID: $0) } ?? .saved },
@@ -132,8 +132,10 @@ struct ScreenConnectView: View {
     private static func text(_ state: ScreenSessionMachine.State?) -> String {
         switch state {
         case .connecting(.signingIn): "Signing in…"
-        case .connecting(.preparing): "Preparing a screen for this device…"
+        // Reported in Standard too, where nothing is made for this device.
+        case .connecting(.preparing): "Setting up the screen…"
         case .connecting(.starting): "Starting High Performance…"
+        case .connecting(.standard): "High Performance can't be used. Trying Standard…"
         case .choosing, .waitingForMac, .connecting(.waitingForMac): "Waiting for the Mac…"
         case .idle: "Disconnected."
         default: "Reaching the Mac…"
@@ -210,7 +212,7 @@ private struct ScreenPrivacyCover: ViewModifier {
 }
 
 /// A screen that did not connect or ended (boards 7, 8, 13; 9 in dark):
-/// what happened, the fix, and the page's own buttons. No Standard.
+/// what happened, the fix, and the page's own buttons.
 struct ScreenFailureView: View {
     let page: ScreenFailurePage
     let name: String
