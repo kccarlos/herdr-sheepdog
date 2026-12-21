@@ -35,9 +35,12 @@ release-sign:
 
 # Regenerates CHANGELOG.md from changes/*.md (scripts/changelog/changes.py;
 # needs the tags: git fetch --tags). The commit list of each release stays in
-# its GitHub Release (scripts/changelog.sh).
+# its GitHub Release (scripts/changelog.sh). TAG=v0.1.40 or TAG=ios-v0.2.23
+# writes it as it will be once that tag is cut (the release prep PR;
+# dev/guides/release.md); a release CHANGELOG.md names that has no tag yet
+# stays. TAG_DATE=YYYY-MM-DD sets the tag's date (default today).
 changelog:
-	python3 -I scripts/changelog/changes.py changelog --out CHANGELOG.md
+	python3 -I scripts/changelog/changes.py changelog $(foreach t,$(TAG),--as-tag $(t)) $(if $(TAG_DATE),--date $(TAG_DATE)) --out CHANGELOG.md
 
 # internal/factory starts about 128,000 git processes; on a Mac that takes over
 # go test's default of 10 minutes (CI's Linux runner: about 4).

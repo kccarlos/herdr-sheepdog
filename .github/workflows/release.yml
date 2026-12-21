@@ -24,11 +24,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The changelog gate: CHANGELOG.md at the tag must be what
+  # scripts/changelog/changes.py writes for it, or nothing is built or
+  # published (dev/guides/release.md). ubuntu-latest: the Cloud Run image has
+  # no python3.
+  changelog:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # every tag and the history, to date each change
+          persist-credentials: false
+      - name: CHANGELOG.md is current for this tag
+        run: python3 -I scripts/changelog/changes.py check-changelog --tag "${GITHUB_REF_NAME}"
+
   # Builds the binaries and creates the GitHub Release. Self-hosted Cloud
   # Run runner by default; CI_RUNNER=ubuntu-latest switches back
   # (infra/ci-runners). Tag pushes only: a dispatch must not rebuild and
   # overwrite the signed assets.
   release:
+    needs: changelog
     if: github.event_name == 'push'
     runs-on: ${{ vars.CI_RUNNER || 'cloudrun' }}
     steps:

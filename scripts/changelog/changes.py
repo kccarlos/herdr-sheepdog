@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """What's new in Sheepdog, from changes/*.md (standard library only).
 
-  python3 -I scripts/changelog/changes.py changelog [--out CHANGELOG.md]
+  python3 -I scripts/changelog/changes.py changelog [--as-tag TAG [--date YYYY-MM-DD]] [--out CHANGELOG.md]
+  python3 -I scripts/changelog/changes.py check-changelog [--tag TAG]
   python3 -I scripts/changelog/changes.py release-notes vX.Y.Z
   python3 -I scripts/changelog/changes.py testflight ios-vX.Y.Z
   python3 -I scripts/changelog/changes.py check
@@ -12,12 +13,16 @@ commit that added the file. A file may name them itself (version, app_version, d
 as the entries written after the fact do. A change no tag contains yet is unreleased:
 CHANGELOG.md lists it under Unreleased, and the website and release notes leave it out.
 
-  changelog      writes CHANGELOG.md (or prints it with no --out)
+  changelog      writes CHANGELOG.md (or prints it with no --out); with --as-tag, as it will be
+                 once that tag is cut at HEAD (the release prep PR)
+  check-changelog  fails when CHANGELOG.md is not what changelog writes (--tag: the release gate)
   release-notes  prints the What's new part of a daemon release's GitHub Release notes
   testflight     prints the What to Test text of an app build
   check          fails on a change file with a bad front matter or text"""
 import argparse
 import datetime
+import difflib
+import itertools
 import os
 import re
 import subprocess
@@ -186,7 +191,7 @@ class Git:
     """Versions and dates from git. Every call is cached; a missing tag or history gives None."""
 
     def __init__(self, root=ROOT):
-        self.root, self._dates, self._contains = root, None, {}
+        self.root, self._dates, self._contains, self._added_cache = root, None, {}, {}
 
     def run(self, *args):
         r = subprocess.run(["git", "-C", self.root] + list(args), capture_output=True, text=True)
@@ -194,8 +199,10 @@ class Git:
 
     def added(self, path):
         """The commit that added path (the oldest, if it was added twice), or None."""
-        out = self.run("log", "--diff-filter=A", "--format=%H", "--", path).split()
-        return out[-1] if out else None
+        if path not in self._added_cache:
+            out = self.run("log", "--diff-filter=A", "--format=%H", "--", path).split()
+            self._added_cache[path] = out[-1] if out else None
+        return self._added_cache[path]
 
     def first_tags(self, commit):
         if commit not in self._contains:
@@ -211,6 +218,30 @@ class Git:
             out = self.run("for-each-ref", "--format=%(refname:short) %(creatordate:short)", "refs/tags")
             self._dates = dict(line.split(" ", 1) for line in out.splitlines() if " " in line)
         return self._dates.get(tag)
+
+
+class AsTag:
+    """git as it will be once each tag in pending is cut at HEAD: it contains every commit (and
+    every file not committed yet) that no tag of its kind contains. dates ({tag: YYYY-MM-DD})
+    replace those tags' dates."""
+
+    def __init__(self, git, pending=(), dates=None):
+        self.git, self.pending, self.dates = git, sorted(pending, key=version_key), dates or {}
+
+    def __getattr__(self, name):
+        return getattr(self.git, name)
+
+    def added(self, path):
+        return self.git.added(path) or "HEAD"
+
+    def first_tags(self, commit):
+        v, a = self.git.first_tags(commit)
+        v = v or next((t for t in self.pending if TAG.fullmatch(t)), None)
+        a = a or next((t for t in self.pending if APP_TAG.fullmatch(t)), None)
+        return v, a
+
+    def tag_date(self, tag):
+        return self.dates.get(tag) or self.git.tag_date(tag)
 
 
 def resolve(entry, git):
@@ -426,6 +457,93 @@ def testflight(entries, tag):
     return text if len(text) < 4000 else text[:3990].rsplit("\n", 1)[0] + "\n…\n"
 
 
+def expected(git, pending=(), directory=None):
+    """CHANGELOG.md as changelog writes it. Docs links follow the newest v* tag's docs, or
+    HEAD's when that tag is one in pending (not cut yet)."""
+    vtags = [t for t in git.run("tag", "-l", "v*").split() if TAG.fullmatch(t)]
+    newest = max(vtags + [t for t in pending if TAG.fullmatch(t)], key=version_key, default=None)
+    ref = "HEAD" if newest in pending else newest
+    return changelog(load(directory or os.path.join(ROOT, "changes"), git),
+                     pages=(published_pages(git, ref) or None) if ref else None)
+
+
+SHIPPED = re.compile(r"\*\(((?:Sheepdog|app) [^)]*), (\d{4}-\d{2}-\d{2})\)\*")
+DATE_SLACK = 7  # days a release's date in CHANGELOG.md may differ from its tag's
+
+
+def named(text):
+    """{tag: dates} for every release CHANGELOG.md text names, with the dates it gives it."""
+    out = {}
+    for shipped, date in SHIPPED.findall(text):
+        for part in shipped.split(" + "):
+            who, _, version = part.partition(" ")
+            out.setdefault(("v" if who == "Sheepdog" else "ios-v") + version, set()).add(date)
+    return out
+
+
+def released_part(text):
+    return re.sub(r"(?ms)^## Unreleased\n.*?(?=^## |\Z)", "", text)
+
+
+def without(text, drop):
+    """text with no span lines, no entries of the releases in drop and no month left empty."""
+    out = []
+    for line in text.split("\n"):
+        m = SHIPPED.search(line)
+        if not re.match(r"(?:Sheepdog|app) \d", line) and not (m and set(named(m.group(0))) & set(drop)):
+            out.append(line)
+    text = re.sub(r"(?m)^## [^\n]*\n\s*(?=^## |\Z)", "", "\n".join(out))
+    return re.sub(r"\n{3,}", "\n\n", text).strip() + "\n"
+
+
+def pending_tags(text, tags, given=()):
+    """The releases text names that have no tag yet, plus given; a given tag replaces a named
+    one of its kind (a prep for ios-v0.2.24 replaces one for ios-v0.2.23 that was not tagged)."""
+    kinds = [k for k in (TAG, APP_TAG) if any(k.fullmatch(t) for t in given)]
+    kept = [t for t in named(text) if t not in tags and not any(k.fullmatch(t) for k in kinds)]
+    return kept + [t for t in given if t not in kept]
+
+
+def stale(text, git, tag=None, directory=None):
+    """None when the released part of text (a committed CHANGELOG.md) is what changelog writes
+    for the tags that exist, else a diff. A release the text names that has no tag yet is a
+    merged release prep: with tag (the release gate) it counts as cut at HEAD; without (the PR
+    check) its entries are left out like Unreleased ones, so a change merged before that tag does
+    not fail an unrelated PR (the gate still does). The newest release of each kind may keep the
+    date the text gives it when that is within DATE_SLACK days of its tag's, because the prep PR
+    is written before the tag."""
+    if git.run("rev-parse", "--is-shallow-repository").strip() == "true":
+        raise ChangeError("this clone is shallow; fetch the whole history and the tags first")
+    tags = set(git.run("tag", "-l").split())
+    if tag and tag not in tags:
+        raise ChangeError("no tag %s here (git fetch --tags)" % tag)
+    releases = named(text)
+    pending = [t for t in releases if t not in tags]
+    drop, pending = (pending, []) if not tag else ([], pending)
+    # Only the newest release of each kind, and one not tagged yet, can still have its prep's date.
+    newest = {max((t for t in tags if kind.fullmatch(t)), key=version_key, default=None) for kind in (TAG, APP_TAG)}
+    choices = []
+    for t, dates in sorted(releases.items()):
+        if t in drop:
+            continue
+        real = git.tag_date(t)
+        ok = [d for d in sorted(dates) if t in newest and d != real and abs(
+            (datetime.date.fromisoformat(d) - datetime.date.fromisoformat(real)).days) <= DATE_SLACK]
+        choices.append([(t, d) for d in ([real] if real else []) + (ok if real else sorted(dates))])
+    def part(s):
+        return without(released_part(s), drop) if drop else released_part(s)
+    want = None
+    for combo in itertools.product(*choices):
+        out = expected(AsTag(git, pending, dict(combo)), pending, directory)
+        if part(out) == part(text):
+            return None
+        want = want or out
+    want = want or expected(AsTag(git, pending), pending, directory)
+    diff = difflib.unified_diff(part(text).splitlines(), part(want).splitlines(),
+                                "CHANGELOG.md", "expected", lineterm="")
+    return "\n".join(list(diff)[:40])
+
+
 def check(directory=CHANGES):
     errors = []
     pages = user_pages()
@@ -445,6 +563,12 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("changelog", help="write CHANGELOG.md")
     c.add_argument("--out", help="the file to write (default: print it)")
+    c.add_argument("--as-tag", action="append", default=[],
+                   help="as it will be once this v* or ios-v* tag is cut at HEAD; a release that\n"
+                        "CHANGELOG.md names and that has no tag yet stays, unless this replaces it")
+    c.add_argument("--date", type=datetime.date.fromisoformat, help="that tag's date (default: today, or the tag's own if it exists)")
+    g = sub.add_parser("check-changelog", help="fail when CHANGELOG.md is not generated")
+    g.add_argument("--tag", help="the v* or ios-v* tag being released (the release gate)")
     sub.add_parser("release-notes", help="What's new for a daemon release").add_argument("tag")
     sub.add_parser("testflight", help="What to Test for an app build").add_argument("tag")
     sub.add_parser("check", help="lint changes/*.md")
@@ -456,10 +580,40 @@ def main(argv=None):
                 sys.exit("changes: %d problem(s):\n  %s" % (len(errors), "\n  ".join(errors)))
             print("changes: ok")
             return
-        entries, git = load(), Git()
+        git = Git(ROOT)
+        if args.cmd == "check-changelog":
+            tag = args.tag
+            if tag and not (TAG.fullmatch(tag) or APP_TAG.fullmatch(tag)):
+                raise ChangeError("%r is not a tag like v0.1.40 or ios-v0.2.23" % tag)
+            with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
+                diff = stale(f.read(), git, tag)
+            if diff is None:
+                print("changelog: CHANGELOG.md is current")
+                return
+            if tag:
+                sys.exit("changelog: CHANGELOG.md is not current for %s, so the release stops here.\n%s\n\n"
+                         "To fix it:\n  1. Delete the tag: git push --delete origin %s && git tag -d %s\n"
+                         "  2. On main, run make changelog TAG=%s and merge CHANGELOG.md in a PR.\n"
+                         "  3. Tag the merge commit again: git tag %s <commit> && git push origin %s"
+                         % (tag, diff, tag, tag, tag, tag, tag))
+            sys.exit("changelog: CHANGELOG.md is not what make changelog writes; run it (with TAG=<tag> for a release\n"
+                     "being prepared) and commit the result.\n" + diff)
+        entries = load(os.path.join(ROOT, "changes"), git)
         if args.cmd == "changelog":
-            newest = sorted((t for t in git.run("tag", "-l", "v*").split() if TAG.fullmatch(t)), key=version_key)
-            text = changelog(entries, pages=published_pages(git, newest[-1]) if newest else None)
+            tags = args.as_tag
+            for tag in tags:
+                if not (TAG.fullmatch(tag) or APP_TAG.fullmatch(tag)):
+                    raise ChangeError("%r is not a tag like v0.1.40 or ios-v0.2.23" % tag)
+            date = (args.date or datetime.date.today()).isoformat()
+            try:
+                with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
+                    committed = f.read()
+            except OSError:
+                committed = ""
+            pending = pending_tags(committed, set(git.run("tag", "-l").split()), tags)
+            dates = {t: min(named(committed)[t]) for t in pending if t not in tags}
+            dates.update({t: date for t in tags if not git.tag_date(t)})
+            text = expected(AsTag(git, pending, dates), pending)
             if args.out:
                 with open(args.out, "w", encoding="utf-8") as f:
                     f.write(text)
