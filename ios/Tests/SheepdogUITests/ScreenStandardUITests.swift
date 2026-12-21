@@ -35,14 +35,14 @@ final class ScreenStandardUITests: XCTestCase {
         func read() -> [String] { log.exists ? log.label.components(separatedBy: "\n") : [] }
         let launched = "screen test: launched \(env["SHEEPDOG_SCREEN_TEST_NONCE"] ?? "")"
         var at = try XCTUnwrap(waitFor(launched, after: 0, in: &lines, timeout: 30), "this run's app, not a leftover")
+        let started = Date()   // from this run's launch, before the Allow wait
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
         if allow.waitForExistence(timeout: 5) { allow.tap() }
 
-        // A picture (or the asleep note) within the row's limit.
-        let started = Date()
+        // A picture (or the asleep note) within the row's limit, counted from the launch.
         let shown = NSPredicate { [self] _, _ in noteSignIn(); return badge.exists || handle.exists || app.buttons["screen.asleep"].exists }
         let within = env["SHEEPDOG_SCREEN_TEST_WITHIN"].flatMap(Double.init) ?? 120
-        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: shown, evaluatedWith: nil)], timeout: within), .completed,
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: shown, evaluatedWith: nil)], timeout: max(within - Date().timeIntervalSince(started), 1)), .completed,
                        "a picture or the asleep note within \(Int(within)) s")
         print("STANDARD picture after \(Int(Date().timeIntervalSince(started))) s")
         attach("connected")
