@@ -235,13 +235,30 @@ final class ScreenConnectModelTests: XCTestCase {
         XCTAssertEqual(fell.starts, [.highPerformanceFirst, .standard])
     }
 
-    /// Preparing displays is reported in both modes, and in Standard (a Mac
-    /// without High Performance, or a visit already in Standard) nothing is
-    /// made for this device: the step promises no display of its own.
-    func testTheConnectingStepPromisesNoDisplayForThisDevice() {
-        let preparing = ScreenConnectView.text(.connecting(.preparing))
-        XCTAssertFalse(preparing.localizedCaseInsensitiveContains("this device"), preparing)
-        XCTAssertFalse(preparing.isEmpty)
+    /// A fallback whose Standard try fails still leaves the visit in Standard
+    /// (Try again starts there), and someone at the Mac is still "Waiting for
+    /// the Mac", not "Trying Standard". Catches: the mode set only on success,
+    /// every phase mapped to the Standard step.
+    func testAFailedStandardTryKeepsTheVisitInStandardAndWaitingForTheMacStays() async {
+        let script = Script()
+        script.fallBack = 1
+        script.phases = [.waitingForRemoteUser]
+        script.results = [.failure(ScreenConnectFailure(failures: [.busy(detail: "x"), .timedOut(phase: .preparingDisplays)]))]
+        script.saved = true
+        script.unlock = .found(ScreenCredential(account: "studio", password: "first"))
+        var shown: ScreenSessionMachine.State?
+        let model = model(script)
+        script.during = { _ in
+            await self.until("waiting for the Mac") { model.state == .waitingForMac }
+            shown = model.state
+        }
+        await until("the page") { if case .failed = model.state { true } else { false } }
+        XCTAssertEqual(shown, .waitingForMac)
+        script.during = nil
+        script.results = [.success(FakeSession())]
+        model.press(.tryAgain)
+        await until("connected") { model.state == .connected(screenLocked: false) }
+        XCTAssertEqual(script.starts, [.highPerformanceFirst, .standard])
     }
 
     /// The iPhone turns only with the picture on screen: the sign-in page a

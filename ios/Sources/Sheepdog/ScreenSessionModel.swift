@@ -144,7 +144,8 @@ final class ScreenSessionModel {
          makePlayer: @escaping () -> any ScreenAudioPlaying = { AudioPlayer() }) {
         self.session = session
         self.claim = claim ?? .shared
-        sound = ScreenSound(output: session.capabilities.audio.value, makePlayer: makePlayer)
+        // Never in Standard, which has no sound stream (the note and the docs say so).
+        sound = ScreenSound(output: session.info.mode == .standard ? nil : session.capabilities.audio.value, makePlayer: makePlayer)
         self.deviceScale = deviceScale
         self.computerID = computerID
         let modes = ScreenInputModeRecord(defaults: defaults)

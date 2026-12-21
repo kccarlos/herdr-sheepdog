@@ -173,7 +173,7 @@ struct ScreenFirstTimeView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     step(1, "Screen Sharing is on at \(name). Sign in with a Mac account it allows: **System Settings ▸ General ▸ Sharing ▸ Screen Sharing**.")
                     Divider()
-                    step(2, "Sheepdog uses **High Performance** where it can (a Mac with Apple silicon on macOS 14 or later, on Wi-Fi or a direct Tailscale path), and **Standard** otherwise: the Mac's own screen, slower, and no Mac sound.")
+                    step(2, "Sheepdog uses **High Performance** where it can (a Mac with Apple silicon on macOS 14 or later, on Wi-Fi or a direct Tailscale path), and **Standard** otherwise: the Mac's own screen, which people at the Mac can see, slower, and no Mac sound.")
                 }
                 .padding()
                 .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))

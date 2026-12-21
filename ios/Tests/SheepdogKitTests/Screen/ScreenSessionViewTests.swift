@@ -649,6 +649,7 @@ final class ScreenSessionViewTests: XCTestCase {
         let recorder = Recorder()
         let (session, request) = try connect(recorder)
         session.mode = .standard
+        session.audio = FakeSoundOutput()   // even if a back end offered sound, Standard has none
         let standard = model(session, request, recorder)
         XCTAssertEqual(standard.badgeText, ScreenSessionView.name(standard.inputMode) + " · Standard")
         XCTAssertTrue(standard.badgeAccessibilityLabel.hasPrefix("Standard"), standard.badgeAccessibilityLabel)
@@ -661,7 +662,9 @@ final class ScreenSessionViewTests: XCTestCase {
         XCTAssertFalse(standard.soundAvailable)
 
         let (fast, _) = try connect(recorder)
+        fast.audio = FakeSoundOutput()
         let highPerformance = model(fast, request, recorder)
+        XCTAssertTrue(highPerformance.soundAvailable)
         XCTAssertEqual(highPerformance.badgeText, ScreenSessionView.name(highPerformance.inputMode))
         XCTAssertNil(highPerformance.standardNote)
         XCTAssertNil(highPerformance.standardAnnouncement(mac: "Studio Mac"))

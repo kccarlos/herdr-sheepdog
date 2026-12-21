@@ -129,13 +129,13 @@ struct ScreenConnectView: View {
             log: ScreenSessionLog.write))
     }
 
-    static func text(_ state: ScreenSessionMachine.State?) -> String {
+    private static func text(_ state: ScreenSessionMachine.State?) -> String {
         switch state {
         case .connecting(.signingIn): "Signing in…"
         // Reported in Standard too, where nothing is made for this device.
         case .connecting(.preparing): "Setting up the screen…"
         case .connecting(.starting): "Starting High Performance…"
-        case .connecting(.standard): "High Performance can't get through. Trying Standard…"
+        case .connecting(.standard): "High Performance can't be used. Trying Standard…"
         case .choosing, .waitingForMac, .connecting(.waitingForMac): "Waiting for the Mac…"
         case .idle: "Disconnected."
         default: "Reaching the Mac…"

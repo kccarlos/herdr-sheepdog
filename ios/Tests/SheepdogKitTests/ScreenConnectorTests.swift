@@ -16,6 +16,8 @@ final class ScreenConnectorTests: XCTestCase {
         let lock = OSAllocatedUnfairLock(initialState: (requests: [SessionOptions](), hosts: [String](), answers: [PromptResponse](), order: [String]()))
         var failures: [ConnectionFailure?]
         var prompts: [SessionPrompt] = []
+        /// The first attempt's questions instead of `prompts` (a rejected password there).
+        var firstPrompts: [SessionPrompt]?
         /// Cancels the connecting task as the attempt fails (Cancel pressed meanwhile).
         var cancelOnFailure = false
         init(failures: [ConnectionFailure?], prompts: [SessionPrompt] = []) {
@@ -25,7 +27,8 @@ final class ScreenConnectorTests: XCTestCase {
         var descriptor: BackendDescriptor { AppleScreenSharingBackend().descriptor }
         func connect(_ request: ConnectionRequest) async throws(ConnectionFailure) -> any RemoteSession {
             var answers: [PromptResponse] = []
-            for prompt in prompts { answers.append(await request.prompts.resolve(prompt)) }
+            let first = lock.withLock { $0.hosts.isEmpty }
+            for prompt in (first ? firstPrompts : nil) ?? prompts { answers.append(await request.prompts.resolve(prompt)) }
             let index = lock.withLock { state in
                 state.requests.append(request.options)
                 state.hosts.append(request.transport.peer.host)
@@ -152,17 +155,23 @@ final class ScreenConnectorTests: XCTestCase {
         XCTAssertEqual(backend.lock.withLock { $0.order }, ["connect automatic"])
     }
 
-    /// A password typed again (the first was rejected) is the one the next
-    /// connection sends, from every copy of the handler: the Standard try
-    /// after a failed High Performance one. Catches the old password sent.
-    func testARetypedPasswordIsTheOneStandardSends() async {
-        let handler = ScreenPrompts(account: "studio", password: "pw", ask: { _ in .credentials(username: "studio", password: "new") })
-        let copy = handler
-        let rejected = SessionPrompt.credentials(CredentialRequest(context: .remoteDesktop(host: "192.0.2.20"), attempt: 2))
-        _ = await handler.resolve(rejected)
-        let next = await copy.resolve(.credentials(CredentialRequest(context: .remoteDesktop(host: "192.0.2.20"))))
-        XCTAssertEqual(next, .credentials(username: "studio", password: "new"))
-        XCTAssertFalse(String(describing: handler).contains("new"))
+    /// The password typed again during the High Performance attempt (the
+    /// first was rejected) is the one the Standard try sends, through the
+    /// connector. Catches the old password sent, or the person asked twice.
+    func testARetypedPasswordIsTheOneStandardSends() async throws {
+        let host = CredentialRequest(context: .remoteDesktop(host: "192.0.2.20"))
+        let backend = ScriptedBackend(failures: [.modeUnavailable(mode: .highPerformance, reason: .mediaBlocked), nil], prompts: [.credentials(host)])
+        backend.firstPrompts = [.credentials(host), .credentials(CredentialRequest(context: .remoteDesktop(host: "192.0.2.20"), attempt: 2))]
+        let asked = OSAllocatedUnfairLock(initialState: 0)
+        let prompts = ScreenPrompts(account: "studio", password: "pw", ask: { _ in
+            asked.withLock { $0 += 1 }
+            return .credentials(username: "studio", password: "new")
+        })
+        _ = try await ScreenConnector(backend: backend, log: backend.log).connect(hosts: ["192.0.2.20"], displays: [], prompts: prompts)
+        XCTAssertEqual(backend.lock.withLock { $0.answers }, [.credentials(username: "studio", password: "pw"), .credentials(username: "studio", password: "new"),
+                                                              .credentials(username: "studio", password: "new")])
+        XCTAssertEqual(asked.withLock { $0 }, 1, "asked once, during High Performance")
+        XCTAssertFalse(String(describing: prompts).contains("new"))
     }
 
     /// A refusal is the Mac's answer (Screen Sharing off): another address

@@ -2,7 +2,8 @@
 
 **See and control your Mac's screen from your iPhone or iPad.**
 
-Needs: the Sheepdog app 0.2.16 or later (Fill screen needs 0.2.20); a Mac that runs Sheepdog with Screen Sharing turned on;
+Needs: the Sheepdog app 0.2.16 or later (Fill screen needs 0.2.20, Standard the
+next app release); a Mac that runs Sheepdog with Screen Sharing turned on;
 and a connection from the phone straight to the Mac, at home on the same Wi-Fi
 or over Tailscale. For the sharpest picture (High Performance): an Apple
 silicon Mac with macOS 14 or later, and UDP 5900 to 5902 getting through.
@@ -30,6 +31,8 @@ your phone and never to an AI service ([Privacy](#privacy)).
   the Mac's display.** Once a visit is in Standard it stays there; leave and
   show the screen again to try High Performance. Behind a proxy set in iOS
   Settings, the screen comes in Standard through the proxy, still encrypted.
+  Standard is tried on Apple silicon Macs with macOS 14 or later; on an Intel
+  Mac or an older macOS it is untried.
 
 A Linux computer has no Show screen.
 
@@ -86,16 +89,17 @@ screen** on or off, or to show or hide the session details (High Performance or
 Standard, the codec, the size and the encryption, and in Standard what it means; they also show for a few seconds when a
 session starts). Each Mac starts in Touch with Fill screen off: the Mac's screen
 keeps clear of the camera and the home indicator, with black bands around it.
-With Fill screen on, the Mac's screen is resized to the whole screen, under the
-camera too; the toolbar stays where you can reach it. The app remembers both
+With Fill screen on, the Mac's screen is resized to the whole screen (in High
+Performance; Standard never resizes the Mac), under the camera too; the toolbar stays where you can reach it. The app remembers both
 choices for each Mac, on this device only, and forgets them when you remove the
 computer. After a switch, a short note says what the gestures do (VoiceOver
 reads it instead).
 
 In High Performance the Mac's screen is resized to the shape of your phone, so
-text is readable without zooming; Standard shows the Mac's display as it is. On iPhone the session turns with the phone (portrait or either
+text is readable without zooming; Standard shows the Mac's display as it is, and
+Fill screen and rotating change only how it fits. On iPhone the session turns with the phone (portrait or either
 landscape, not upside down; the rest of the app stays portrait, and leaving the
-session returns to it). Rotating the phone or changing the window size asks the
+session returns to it). In High Performance, rotating the phone or changing the window size asks the
 Mac for a new size once, after the window has stopped moving. The keyboard never
 resizes the screen: the picture moves up so the text cursor stays visible.
 

@@ -24,6 +24,7 @@ struct ScreenSessionView: View {
     @State private var paneHeight = 0.0
     @State private var showMoreKeys = false
     @State private var lockedSeen = false
+    @State private var standardAnnounced = false
     @State private var leaving = false
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
@@ -81,10 +82,13 @@ struct ScreenSessionView: View {
             model.start()
             chrome.voiceOverRunning = voiceOver
             chrome.showDetails()
-            if let standard = model.standardAnnouncement(mac: macName) {
-                AccessibilityNotification.Announcement(standard).post()
-                ScreenSessionLog.write("screen announce standard")
-            }
+        }
+        // Once the Mac's display is shown, so the screen change does not cut it off.
+        .onChange(of: model.display != nil) {
+            guard model.display != nil, !standardAnnounced, let standard = model.standardAnnouncement(mac: macName) else { return }
+            standardAnnounced = true
+            AccessibilityNotification.Announcement(standard).post()
+            ScreenSessionLog.write("screen announce standard")
         }
         .onChange(of: voiceOver) { chrome.voiceOverRunning = voiceOver }
         .onChange(of: model.clipboard?.notice) { model.clipboard?.notice.map { AccessibilityNotification.Announcement($0.rawValue).post() } }

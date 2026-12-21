@@ -15,6 +15,9 @@ final class ScreenModeRuleTests: XCTestCase {
         XCTAssertTrue(ScreenModeRule.fallsBack(after: .busy(detail: "another viewer")))
         XCTAssertFalse(ScreenModeRule.fallsBack(after: .modeUnavailable(mode: .highPerformance, reason: .notPermitted)))
         XCTAssertFalse(ScreenModeRule.fallsBack(after: .serverNotAuthenticated(detail: "x")))
+        // A wrong password and Cancel are the person's answer: a vendored change offering Standard there must show here.
+        XCTAssertFalse(ScreenModeRule.fallsBack(after: .authenticationFailed(detail: nil)))
+        XCTAssertFalse(ScreenModeRule.fallsBack(after: .cancelled))
     }
 }
 #endif
