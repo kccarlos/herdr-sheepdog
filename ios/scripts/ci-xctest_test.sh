@@ -99,6 +99,18 @@ check "no timeout" 65 1
 new green; try 1 0 "$FAKE/passed"
 check "green" 0 1
 
+# Catches a runner that ran no UI test (the unit tests passed) failing the
+# step without a second start, and a second start hiding a real failure.
+init="$here/testdata/runner-init-failed.log"
+new runner-init; try 1 65 "$init"; try 2 0 "$FAKE/passed"
+check "the UI test runner ran no test, then passes" 0 2
+expect "the first start's log stays" cmp -s "$init" "$RESULTS/ipad.first.log"
+new runner-init-twice; try 1 65 "$init"; try 2 65 "$init"
+check "the UI test runner ran no test twice" 65 2
+new unit-failed; { grep -v "^Test Suite 'All" "$init"; echo "Test Case '-[SheepdogKitTests.A b]' failed (0.1 seconds)."; } > "$FAKE/unit"
+try 1 65 "$FAKE/unit"
+check "a unit test failed, the UI runner ran nothing" 65 1
+
 # Catches a changed test's timeout in its 4 more runs run again.
 new repeat; try 1 65 "$logs/killed.log"
 REPEAT=4 check "REPEAT" 65 1

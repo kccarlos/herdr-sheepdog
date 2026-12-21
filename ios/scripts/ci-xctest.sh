@@ -3,9 +3,11 @@
 # (scripts/ci-test-summary.sh):
 #   scripts/ci-xctest.sh <name> <udid> <xcodebuild test arguments...>
 # writes $RESULTS/<name>.log and $RESULTS/<name>.xcresult. A failing test is
-# run once more (-test-iterations 2). When the test runner itself never
-# starts ("never finished bootstrapping": a simulator that has just booted
-# can stall it), no test has run, so the whole run is started once more.
+# run once more (-test-iterations 2). When the UI test runner never ran a
+# test and no test failed (it never finished bootstrapping, timed out
+# waiting for the AX loaded notification, or could not be launched while
+# it was still installing: a busy runner Mac), the whole run is started
+# once more; a test that started and failed, even in its launch, is not.
 # A test that hangs fails after its execution time allowance: 3 minutes
 # (the unmarked UI tests passed in at most about 110 s on a slow runner), or
 # what a test marked "// slow:" sets for itself, at most 10. XCTest rounds an
@@ -50,8 +52,8 @@ plutil -replace SheepdogUITests.UITargetAppEnvironmentVariables.OS_ACTIVITY_DT_M
   { echo "::error::cannot set OS_ACTIVITY_DT_MODE in $XCTESTRUN"; exit 1; }
 status=0
 run "$name" "$@" || status=$?
-if [ "$status" -ne 0 ] && grep -q "never finished bootstrapping" "$log" && ! grep -q "^Test Case " "$log"; then
-  echo "::warning title=Test runner::the test runner never started ($name); running the tests once more"
+if [ "$status" -ne 0 ] && ! grep -qE "^Test Case '-\[SheepdogUITests\.|^Test Case '.*' failed" "$log"; then
+  echo "::warning title=Test runner::the UI test runner ran no test ($name); running the tests once more"
   mv "$log" "$RESULTS/$name.first.log"
   status=0
   run "$name" "$@" || status=$?

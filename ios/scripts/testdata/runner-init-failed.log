@@ -1,0 +1,17 @@
+Test Suite 'All tests' started at 2026-12-21 14:58:56.590.
+Test Suite 'SheepdogKitTests.xctest' started at 2026-12-21 14:58:56.605.
+Test Suite 'AIConsentTests' started at 2026-12-21 14:58:56.608.
+Test Case '-[SheepdogKitTests.AIConsentTests testAgreeAllowsAndPersists]' started (Iteration 1 of 2).
+Test Case '-[SheepdogKitTests.AIConsentTests testAgreeAllowsAndPersists]' passed (0.043 seconds).
+Test Suite 'AIConsentTests' passed at 2026-12-21 14:58:56.842.
+Test Suite 'SheepdogKitTests.xctest' passed at 2026-12-21 15:01:21.808.
+	 Executed 1747 tests, with 3 tests skipped and 0 failures (0 unexpected) in 134.603 (145.203) seconds
+Test Suite 'All tests' passed at 2026-12-21 15:01:21.811.
+	 Executed 1747 tests, with 3 tests skipped and 0 failures (0 unexpected) in 134.603 (145.221) seconds
+2026-12-21 15:02:12.431123+0000 SheepdogUITests-Runner[8430:31514] [Default] Running tests...
+2026-12-21 15:03:26.484747+0000 SheepdogUITests-Runner[8430:31514] [Default] Failed to initialize for UI testing: Error Domain=XCTDaemonErrorDomain Code=18 "Timed out waiting for AX loaded notification"
+
+Testing failed:
+	SheepdogUITests-Runner (8430) encountered an error (The test runner failed to initialize for UI testing. (Underlying Error: Timed out waiting for AX loaded notification))
+
+** TEST EXECUTE FAILED **

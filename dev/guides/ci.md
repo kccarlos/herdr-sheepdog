@@ -106,8 +106,11 @@ under `ios/Vendor/Marionette`; opt-in because they add minutes to a job every
 PR waits for).
 Each test step runs `ios/scripts/ci-xctest.sh`: a failing test is run once
 more (`-retry-tests-on-failure -test-iterations 2`) and the job fails only
-if it fails twice, and a test runner that never started (once seen on a
-simulator that had just booted) gets one more start; a test
+if it fails twice, and a UI test runner that ran no test and no test failed
+(it never finished bootstrapping, timed out waiting for the AX loaded
+notification, or was still installing on a busy runner) gets one more
+start, so a runner fault in smoke no longer cancels the shards through
+`fail-fast`; a test
 that passed only on the second run is a flake:
 `ios/scripts/ci-test-summary.sh` puts a warning for it on the run, and on a
 PR it fails `ios-summary` ([test gates](#test-gates)).
