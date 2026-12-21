@@ -117,6 +117,10 @@ struct CommandSheet: View {
                 focus = .command
             }
         }
-        .presentationDetents([.medium, .large])
+        // UI tests (`-sheepdogNoAnimations`, UIKit animations off): a medium
+        // sheet that grows when its field takes the keyboard, or as it goes,
+        // could leave the app never idle, and a test waited minutes for it
+        // (about 1 run in 7; none with only .large or with animations on).
+        .presentationDetents(debugNoAnimations ? [.large] : [.medium, .large])
     }
 }
