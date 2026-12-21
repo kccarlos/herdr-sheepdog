@@ -259,7 +259,9 @@ func TestUnmuteAnnouncesNothingOnceShutdownBegan(t *testing.T) {
 	if _, err := w.sup.SetSpaceMute(ctx, "auth", false, nil, ViaPhone); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(100 * time.Millisecond)
+	// The announce work runs on tracked goroutines (track), so once the
+	// tracked work has ended nothing more can be pushed.
+	w.sup.replies.Wait()
 	if got := w.pushTexts(); len(got) != 0 {
 		t.Fatalf("pushes after shutdown = %v", got)
 	}

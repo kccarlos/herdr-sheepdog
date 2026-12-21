@@ -394,7 +394,7 @@ func TestPollRepromptStopsOnShutdown(t *testing.T) {
 	h.sup.shutdown()
 	shutReturned.Store(true)
 
-	time.Sleep(60 * time.Millisecond)
+	time.Sleep(60 * time.Millisecond) // sleep-ok: absence window, four 15 ms poll intervals; shutdown already waited for all tracked work
 	if got := postShutdownReads.Load(); got != 0 {
 		t.Fatalf("pollReprompt performed %d pane read(s) after shutdown returned, want 0", got)
 	}
