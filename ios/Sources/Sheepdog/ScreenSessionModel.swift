@@ -146,7 +146,8 @@ final class ScreenSessionModel {
          makePlayer: @escaping () -> any ScreenAudioPlaying = { AudioPlayer() }) {
         self.session = session
         self.claim = claim ?? .shared
-        sound = ScreenSound(output: session.capabilities.audio.value, makePlayer: makePlayer)
+        // Never in Standard, which has no sound stream (the note and the docs say so).
+        sound = ScreenSound(output: session.info.mode == .standard ? nil : session.capabilities.audio.value, makePlayer: makePlayer)
         self.deviceScale = deviceScale
         self.computerID = computerID
         let modes = ScreenInputModeRecord(defaults: defaults)
@@ -190,6 +191,18 @@ final class ScreenSessionModel {
     var badgeAccessibilityLabel: String {
         ([modeName, codec, sizeText.isEmpty ? nil : sizeText.replacingOccurrences(of: "×", with: " by ")] as [String?])
             .compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// The badge's words: the input, and Standard when High Performance couldn't be used.
+    var badgeText: String { ScreenSessionView.name(inputMode) + (info.mode == .standard ? " · Standard" : "") }
+    /// The details card's line in Standard: one note whatever the cause (that is in the log).
+    var standardNote: String? {
+        info.mode == .standard ? "People at the Mac can see this screen: High Performance isn't available here, so this is Standard, the Mac's own screen; "
+            + "slower, and no Mac sound. To try High Performance again, leave and show the screen again." : nil
+    }
+    /// Said by VoiceOver once a session starts in Standard.
+    func standardAnnouncement(mac: String) -> String? {
+        info.mode == .standard ? "\(mac) in Standard: people at the Mac can see the screen, and there is no Mac sound." : nil
     }
 
     /// The badge menu's Touch or Trackpad, kept for this Mac.

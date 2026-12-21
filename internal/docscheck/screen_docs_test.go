@@ -10,8 +10,8 @@ import (
 // TestScreenSharingDocs pins the facts about Show screen (Mac), not the
 // wording: the review notes no longer call the app "not a screen mirror", the
 // privacy policy says where screen content and the Mac credentials stay, and
-// the user guide says what High Performance needs and that there is no
-// Standard fallback.
+// the user guide says what High Performance needs and what Standard, the
+// fallback, gives up.
 func TestScreenSharingDocs(t *testing.T) {
 	root := repoRoot(t)
 	read := func(rel string) string {
@@ -60,9 +60,9 @@ func TestScreenSharingDocs(t *testing.T) {
 	guideRel := "docs/show-screen.md"
 	guide := read(guideRel)
 	mentions(guideRel, guide, "Screen Sharing", "High Performance", "Apple silicon", "macOS 14", "UDP", "5900")
-	if strings.Contains(guide, "Standard") {
-		t.Errorf("%s offers a Standard mode, but Show screen is High Performance only", guideRel)
-	}
+	// Standard, when High Performance can't be used: slower, no sound, TCP only.
+	mentions(guideRel, guide, "Standard", "no Mac sound", "TCP 5900", "people at the Mac can see")
+	mentions("docs/privacy.md", section("docs/privacy.md", privacy, "**Show screen"), "Standard", "people at the Mac can see")
 	// What the built app does: the gestures (with the zoomed two-finger
 	// double tap caveat) and a fix for each error page.
 	mentions(guideRel, guide, "two-finger double tap", "right-clicked", "Esc",
@@ -78,6 +78,6 @@ func TestScreenSharingDocs(t *testing.T) {
 
 	arch := read("dev/reference/app-architecture.md")
 	mentions("dev/reference/app-architecture.md", section("dev/reference/app-architecture.md", arch, "## Remote screen"),
-		"ScreenSharingProbe", "ScreenSessionMachine", "ScreenSizerDriver", "ScreenCredentialStore", "High Performance")
+		"ScreenSharingProbe", "ScreenSessionMachine", "ScreenSizerDriver", "ScreenCredentialStore", "High Performance", "ScreenModeRule")
 	mentions("dev/guides/app-store-review.md", review, "5.1.1", "Mac password")
 }
