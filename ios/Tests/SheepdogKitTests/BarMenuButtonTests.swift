@@ -105,8 +105,8 @@ final class BarMenuButtonTests: XCTestCase {
         XCTAssertFalse(action(more, "Settings")?.attributes.contains(.disabled) == true, "Settings is always there")
     }
 
-    /// An iPad pane's ⋯: Open in New Window first, and a pane without it
-    /// differs from one with it (`==`), so the menu is rebuilt.
+    /// An iPad pane's ⋯: Open in New Window first, and another extra item
+    /// differs (`==`), so the menu is rebuilt.
     func testThePaneMenuPutsItsExtraItemFirst() {
         var menu = agentMenu(working: false)
         menu.style = .pane
@@ -114,9 +114,9 @@ final class BarMenuButtonTests: XCTestCase {
         let elements = BarMenuButton<AgentWindowMenu.Item>.elements(menu.entries) { _ in }
         XCTAssertEqual(sections(elements).first?.first, "Open in New Window")
         XCTAssertEqual(action(elements, "Open in New Window")?.accessibilityIdentifier, "agentScreen.menu.newWindow")
-        var plain = agentMenu(working: false)
-        plain.style = .pane
-        XCTAssertFalse(menu == plain, "the extra item is part of what the menu shows")
+        var other = menu
+        other.extra = .init(title: "Close Window", image: "xmark.rectangle", id: "agentWindow.closeWindow") {}
+        XCTAssertFalse(menu == other, "the extra item is part of what the menu shows")
     }
 
     /// Spaces' + menu: the folders, then the folder picker, under its heading.

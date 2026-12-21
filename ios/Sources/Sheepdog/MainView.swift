@@ -604,11 +604,12 @@ struct SessionMenus {
 /// every update around it, which dims it.
 struct NewAndMoreMenus: View {
     let menus: SessionMenus
+    /// From the parent, so a change re-renders this view.
+    let value: SessionMenus.BarValue
     var pointSize: CGFloat = 17
     @Environment(\.openAgentWindow) private var openWindow
 
     var body: some View {
-        let value = menus.barValue
         let ink = UIColor(named: "Ink")
         BarMenuButton(entries: SessionMenus.newEntries(value), identifier: "toolbar.new", image: "plus", label: "New",
                       tint: ink, pointSize: pointSize, weight: .semibold) { [openWindow] in menus.perform($0, openWindow: openWindow) }
@@ -806,7 +807,7 @@ struct TopBar: View {
                 .fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: 0)
             HStack(spacing: 0) {
-                NewAndMoreMenus(menus: menus)
+                NewAndMoreMenus(menus: menus, value: menus.barValue)
             }
             .foregroundStyle(Theme.ink)
             .background(Capsule().fill(Theme.card))

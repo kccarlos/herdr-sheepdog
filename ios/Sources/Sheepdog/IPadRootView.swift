@@ -192,7 +192,7 @@ struct IPadSidebar: View {
                 .fontDesign(.rounded)
                 .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            NewAndMoreMenus(menus: menus, pointSize: 18)
+            NewAndMoreMenus(menus: menus, value: menus.barValue, pointSize: 18)
             Button {
                 withAnimation(Theme.ease) { ui.columns = .detailOnly }
             } label: {
