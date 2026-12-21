@@ -53,8 +53,10 @@ final class ScreenSizerDriverTests: XCTestCase {
         }
     }
 
-    private func untilSleeping(_ clock: Clock) async {
-        while clock.sleeping == 0 { await Task.yield() }
+    private func untilSleeping(_ clock: Clock, file: StaticString = #filePath, line: UInt = #line) async {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while clock.sleeping == 0, ContinuousClock.now < deadline { await Task.yield() }
+        XCTAssertGreaterThan(clock.sleeping, 0, "the driver sleeps", file: file, line: line)
     }
 
     private func make(scale: Double, limits: DisplayConfigurationLimits = macLimits)

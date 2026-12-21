@@ -19,9 +19,16 @@ final class ScreenSessionViewTests: XCTestCase {
         var asked: [Duration] = []
         private var waiting: [CheckedContinuation<Void, Never>] = []
         var sleeping: Int { waiting.count }
+        /// Sleeps that ended (see `makeChrome(_:)`).
+        private(set) var woke = 0
         func sleep(_ duration: Duration) async {
             asked.append(duration)
             await withCheckedContinuation { waiting.append($0) }
+        }
+        @MainActor func sleepOnMain(_ duration: Duration) async {
+            asked.append(duration)
+            await withCheckedContinuation { waiting.append($0) }
+            woke += 1
         }
         func releaseFirst() {
             if !waiting.isEmpty { waiting.removeFirst().resume() }
@@ -35,6 +42,20 @@ final class ScreenSessionViewTests: XCTestCase {
 
     private func untilSleeping(_ gate: Gate, _ count: Int = 1) async {
         for _ in 0..<1000 where gate.sleeping < count { await Task.yield() }
+    }
+
+    /// A chrome whose timer sleeps on the gate and counts each wake on the
+    /// main actor: the timer's task runs there too, so once `woke` counts a
+    /// wake, the code after that sleep has run.
+    private func makeChrome(_ gate: Gate) -> ScreenChrome {
+        ScreenChrome(sleep: { @MainActor in await gate.sleepOnMain($0) })
+    }
+
+    /// Waits until `count` released timers have run to their end.
+    private func untilWoke(_ gate: Gate, _ count: Int, file: StaticString = #filePath, line: UInt = #line) async {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while gate.woke < count, ContinuousClock.now < deadline { await Task.yield() }
+        XCTAssertEqual(gate.woke, count, "the released timer ran", file: file, line: line)
     }
 
     func testTheToolbarHidesFourSecondsAfterTheLastTouch() async {
@@ -52,14 +73,14 @@ final class ScreenSessionViewTests: XCTestCase {
 
     func testATouchStartsTheFourSecondsAgain() async {
         let gate = Gate()
-        let chrome = ScreenChrome(sleep: { await gate.sleep($0) })
+        let chrome = makeChrome(gate)
         chrome.touched()
         await untilSleeping(gate)
         chrome.touched()
         await untilSleeping(gate, 2)
         // The first wait ends, but it was replaced: the toolbar stays.
         gate.releaseFirst()
-        for _ in 0..<100 { await Task.yield() }
+        await untilWoke(gate, 1)
         XCTAssertTrue(chrome.toolbarShown, "an old timer must not hide the toolbar after a newer touch")
         gate.release()
         await chrome.settle()
@@ -68,7 +89,7 @@ final class ScreenSessionViewTests: XCTestCase {
 
     func testVoiceOverKeepsTheToolbarShown() async {
         let gate = Gate()
-        let chrome = ScreenChrome(sleep: { await gate.sleep($0) })
+        let chrome = makeChrome(gate)
         chrome.touched()
         await untilSleeping(gate)
         chrome.voiceOverRunning = true
@@ -77,7 +98,7 @@ final class ScreenSessionViewTests: XCTestCase {
         XCTAssertTrue(chrome.toolbarShown)
         chrome.touched()
         XCTAssertFalse(chrome.isTimerRunning, "no timer runs while VoiceOver is on")
-        for _ in 0..<100 { await Task.yield() }
+        await untilWoke(gate, 1)
         XCTAssertTrue(chrome.toolbarShown)
         XCTAssertEqual(gate.asked.count, 1, "no timer runs while VoiceOver is on")
 
@@ -120,14 +141,14 @@ final class ScreenSessionViewTests: XCTestCase {
 
     func testTheHintGetsTheFullFourSecondsFromWhenItAppearsAndGoesWithTheToolbar() async {
         let gate = Gate()
-        let chrome = ScreenChrome(sleep: { await gate.sleep($0) })
+        let chrome = makeChrome(gate)
         chrome.touched()
         await untilSleeping(gate)
         chrome.showHint()   // late in the toolbar's 4 s
         XCTAssertTrue(chrome.hintShown)
         await untilSleeping(gate, 2)
         gate.releaseFirst()
-        for _ in 0..<100 { await Task.yield() }
+        await untilWoke(gate, 1)
         XCTAssertTrue(chrome.hintShown, "the toolbar's older wait must not take the hint")
         gate.release()
         await chrome.settle()
@@ -153,14 +174,14 @@ final class ScreenSessionViewTests: XCTestCase {
     /// a tap outside it says nothing (seen on a device), so the hold ends by itself.
     func testAnOpenMenuHoldsTheToolbarPastTheFourSecondsAndThenLetsItGo() async {
         let gate = Gate()
-        let chrome = ScreenChrome(sleep: { await gate.sleep($0) })
+        let chrome = makeChrome(gate)
         chrome.touched()
         await untilSleeping(gate)
         chrome.hold()
         await untilSleeping(gate, 2)
         XCTAssertEqual(gate.asked, [.seconds(4), ScreenChrome.menuHold])
         gate.releaseFirst()   // the 4 s that ran when the menu opened
-        for _ in 0..<100 { await Task.yield() }
+        await untilWoke(gate, 1)
         XCTAssertTrue(chrome.toolbarShown, "the menu is open")
         gate.release()
         await chrome.settle()
@@ -263,6 +284,7 @@ final class ScreenSessionViewTests: XCTestCase {
         var input: any InputSink { sink }
         /// Slow, so a resume asked right after must wait for it.
         func suspend() async {
+            // sleep-ok: fixture delay in a fake: a slow suspend is the case the order check is for
             try? await Task.sleep(for: .milliseconds(50))
             calls.append("suspend")
         }
@@ -536,19 +558,18 @@ final class ScreenSessionViewTests: XCTestCase {
             eventsAtCall.append(session.sink.events.count)
             asleepAtCall.append(model.displaysAsleep)
         }
-        // The Mac wakes a little after the Shift comes up, as a real one does.
-        session.sink.onSend = { [weak session, self] in
-            guard isShift($0, .up) else { return }
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(200))
-                session?.send(.notice(.remoteDisplaysAsleep(false)))
-            }
-        }
+        // Only the Mac's answer ends the wait here, never the limit.
+        model.wake.limit = .seconds(30)
         model.start()
         session.send(.notice(.remoteDisplaysAsleep(true)))
         for _ in 0..<200 where !model.displaysAsleep { await Task.yield() }
         XCTAssertTrue(model.displaysAsleep, "the note shows while the displays sleep")
         model.layout(container: landscape, safeAreaInsets: landscapeInsets, keyboardHeight: 0)
+        await pump("the Shift press") { session.sink.events.count == 2 }
+        await pumpPastQueuedWork()
+        XCTAssertEqual(recorder.calls.count, 0, "the change waits while the Mac sleeps")
+        // The Mac wakes a little after the Shift comes up, as a real one does.
+        session.send(.notice(.remoteDisplaysAsleep(false)))
         await model.sizer?.settle()
         XCTAssertEqual(recorder.calls.count, 1)
         XCTAssertEqual(session.sink.events.count, 2, "one Shift press")
@@ -747,9 +768,14 @@ final class ScreenSessionViewTests: XCTestCase {
         window.rootViewController = host
         window.isHidden = false
         defer { window.isHidden = true }
-        for _ in 0..<50 {
+        // Laid out: both views are in, and the touch input has the display
+        // for the surface's whole size.
+        await pump("the session page laid out") {
             window.layoutIfNeeded()
-            try await Task.sleep(for: .milliseconds(10))
+            guard let surface = Self.find(ScreenTouchView.self, in: window), Self.find(ScreenDisplayView.self, in: window) != nil else { return false }
+            let viewport = model.touch.context.viewport
+            return viewport.contentFrame.width > 0
+                && CGSize(width: viewport.viewSize.width, height: viewport.viewSize.height) == surface.bounds.size
         }
         let picture = try XCTUnwrap(Self.find(ScreenDisplayView.self, in: window))
         let surface = try XCTUnwrap(Self.find(ScreenTouchView.self, in: window))
@@ -836,10 +862,28 @@ final class ScreenSessionViewTests: XCTestCase {
         await model.sizer?.settle()
         XCTAssertEqual(recorder.calls, [], "a stopped sizer asks the Mac for nothing")
         session.mailbox.publish(try frame(8))
-        try await Task.sleep(for: .milliseconds(200))
+        // The frame is still in the mailbox: nothing takes frames any more.
+        let left = await Self.next(session.mailbox)
+        XCTAssertEqual(left?.pixelSize, PixelSize(width: 8, height: 8), "a stopped renderer takes no frames")
         XCTAssertEqual(model.renderer.lastFramePixelSize, PixelSize(width: 4, height: 4), "a stopped renderer takes no frames")
         model.setActive(false)
         XCTAssertFalse(model.renderer.isDrawingSuspended, "nothing to suspend once stopped")
+    }
+
+    /// The mailbox's next frame, or nil if none comes in 5 s (a deadline only
+    /// bounds a failure: a frame left in the mailbox comes back at once).
+    private static func next(_ mailbox: FrameMailbox) async -> DisplayFrame? {
+        final class Box: @unchecked Sendable { var frame: DisplayFrame?; var done = false }
+        let box = Box()
+        let reading = Task { @MainActor in
+            box.frame = await mailbox.next()
+            box.done = true
+        }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !box.done, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+        reading.cancel()
+        await reading.value
+        return box.frame
     }
 
     private func frame(_ side: Int) throws -> DisplayFrame {
