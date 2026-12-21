@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// A `Menu` drawn from one value.
 ///
@@ -54,6 +55,40 @@ enum RenderProbe {
     /// "frames=40 model=2 …", sorted by name.
     static var summary: String {
         counts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+    }
+}
+
+/// Counts SwiftUI's and UIKit's refreshes of an open menu in a navigation
+/// bar (`menu.refresh`, `UIContextMenuInteraction.updateVisibleMenu`):
+/// each one redraws the open menu, and its text dims for a moment. A menu
+/// whose items did not change must not be refreshed (`BarMenuButton`).
+enum MenuRefreshProbe {
+    private static var installed = false
+
+    @MainActor static func install() {
+        let selector = NSSelectorFromString("updateVisibleMenuWithBlock:")
+        guard !installed, let method = class_getInstanceMethod(UIContextMenuInteraction.self, selector) else { return }
+        installed = true
+        typealias Update = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
+        let original = unsafeBitCast(method_getImplementation(method), to: Update.self)
+        let counting: @convention(block) (AnyObject, AnyObject?) -> Void = { interaction, block in
+            if Thread.isMainThread, inNavigationBar((interaction as? UIContextMenuInteraction)?.view) {
+                MainActor.assumeIsolated { RenderProbe.hit("menu.refresh") }
+            }
+            original(interaction, selector, block)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(counting))
+        // Proof the hook is in: without it every count reads as 0.
+        RenderProbe.hit("menu.refresh.hook")
+    }
+
+    private static func inNavigationBar(_ view: UIView?) -> Bool {
+        var view = view
+        while let current = view {
+            if current is UINavigationBar { return true }
+            view = current.superview
+        }
+        return false
     }
 }
 

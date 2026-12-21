@@ -38,7 +38,7 @@ final class RenderChurnUITests: XCTestCase {
     func testAgentWindowMenusStayOpenWhileTheSessionRerenders() throws {
         let app = launchDemo()
         openWindow(app, "claude-auth")
-        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "agentScreen.menu"), item: app.buttons["agentScreen.menu.copy"], probe: "agent")
+        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "agentScreen.menu"), item: app.buttons["agentScreen.menu.copy"], probe: "agent", countsRefreshes: true)
         XCTAssertEqual(app.buttons.matching(identifier: "agentScreen.attach").firstMatch.label, "Attach", "the Attach button's VoiceOver label")
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "agentScreen.attach"), item: app.buttons["Photo"], probe: "attach")
     }
@@ -168,7 +168,7 @@ extension XCTestCase {
     /// the iPhone's agent window menu). What the user sees is checked here;
     /// the value-only equality is `StableMenuTests`.
     func assertMenuStaysOpen(_ app: XCUIApplication, menu: XCUIElementQuery, item: XCUIElement, probe: String,
-                             countsDraws: Bool = true, closeAt: XCUICoordinate? = nil,
+                             countsDraws: Bool = true, countsRefreshes: Bool = false, closeAt: XCUICoordinate? = nil,
                              file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(menu.firstMatch.waitForExistence(timeout: 10), "\(probe): the menu button", file: file, line: line)
         var opened = false
@@ -191,16 +191,26 @@ extension XCTestCase {
             // only when the first saw more than one draw, as a freshly booted simulator can
             // while the screen settles after launch.
             var drawn = 0
+            var refreshed = 0
+            var hooked = 0
             var counts = ""
             for _ in 0 ..< 2 {
                 let before = RenderCounts(app)
                 sleep(2) // sleep-ok: the window the counter measures; nothing is waited for
                 let after = RenderCounts(app)
                 drawn = after["menu.\(probe)"] - before["menu.\(probe)"]
+                // Summed over both windows: a second window must not hide a refresh in the first.
+                refreshed += after["menu.refresh"] - before["menu.refresh"]
+                hooked = after["menu.refresh.hook"]
                 counts = after.text
                 if drawn <= 1 { break }
             }
             XCTAssertLessThanOrEqual(drawn, 1, "\(probe): the open menu was drawn \(drawn) more times (\(counts))", file: file, line: line)
+            // A navigation bar's menu redrawn in place dims each time (MenuRefreshProbe).
+            if countsRefreshes {
+                XCTAssertEqual(hooked, 1, "\(probe): MenuRefreshProbe installed its hook (\(counts))", file: file, line: line)
+                XCTAssertEqual(refreshed, 0, "\(probe): the open menu was refreshed \(refreshed) times (\(counts))", file: file, line: line)
+            }
         } else {
             sleep(2) // sleep-ok: the churn window the menu must survive; nothing is waited for
         }
