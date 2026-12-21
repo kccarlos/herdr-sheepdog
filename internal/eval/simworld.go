@@ -45,6 +45,10 @@ type simWorld struct {
 	herd   *simHerdr
 	push   *simPusher
 	rec    *simRecorder
+	// afterTimer, when set before a timer is scheduled, runs after each
+	// scheduled change has been carried out (a test's barrier).
+	afterTimer func()
+
 	// factory is the fake factory of sc.Factory (nil: none).
 	factory *inject.Factory
 	// screen is the simulated phone screen (nil: none).
@@ -414,6 +418,9 @@ func (w *simWorld) schedule(d time.Duration, fn func()) *time.Timer {
 		w.mu.Unlock()
 		defer w.running.Done()
 		fn()
+		if w.afterTimer != nil {
+			w.afterTimer()
+		}
 	})
 	w.timers = append(w.timers, t)
 	return t
