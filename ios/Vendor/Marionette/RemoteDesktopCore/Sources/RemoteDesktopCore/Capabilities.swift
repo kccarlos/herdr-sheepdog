@@ -102,6 +102,13 @@ public protocol ClipboardSync: Sendable {
     func remoteOffers() -> AsyncStream<RemoteClipboardOffer>
     /// Replaces the remote clipboard. An empty array clears it.
     func sendToRemote(_ items: [ClipboardItem]) async throws
+    /// Returns once input goes out as it comes, not held (after the login or a display change). A
+    /// paste waits for it: the clipboard write is never held, so it could overtake a held ⌘V.
+    func untilInputFlows() async
+}
+
+extension ClipboardSync {
+    public func untilInputFlows() async {}
 }
 
 // MARK: - Files

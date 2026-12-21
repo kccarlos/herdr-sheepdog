@@ -169,7 +169,8 @@ tap one of these rows, with one exception: the Mac types only plain English
 letters as keys, so text you type beyond them (Chinese or Japanese from an input
 method, accented letters, emoji) is pasted, which replaces the Mac's clipboard.
 The word you are spelling stays on this device until you pick it. At the Mac's
-lock screen everything goes as keys.
+lock screen or in a password field only plain letters go, and the app says
+when it left something out.
 
 ## When it does not connect
 

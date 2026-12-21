@@ -26,6 +26,7 @@ final class ScreenClipboardTests: XCTestCase {
         var error: (any Error)?
         init(log: Log) { self.log = log }
         func remoteOffers() -> AsyncStream<RemoteClipboardOffer> { AsyncStream { $0.finish() } }
+        func untilInputFlows() async { log.lines.append("input flows") }
         func sendToRemote(_ items: [ClipboardItem]) async throws {
             if let error { throw error }
             if log.holdNext { log.holdNext = false; await withCheckedContinuation { log.held = $0 } }
@@ -46,7 +47,8 @@ final class ScreenClipboardTests: XCTestCase {
         let fake = Fake(log: log)
         fake.error = error
         let keys = ScreenKeySender(sink: Keys(log: log), connected: connected, hold: { _ in })
-        return (ScreenClipboard(clipboard: fake, pressPaste: ScreenClipboard.pressPaste(keys), write: written ?? { _ in }), log)
+        return (ScreenClipboard(clipboard: fake, pressPaste: ScreenClipboard.pressPaste(keys), write: written ?? { _ in },
+                                settle: { log.lines.append("settle \($0)") }), log)
     }
 
     func testPasteSendsTheTextThenCommandV() async {
@@ -55,19 +57,21 @@ final class ScreenClipboardTests: XCTestCase {
         XCTAssertEqual(outcome, .pasted)
         let commandV = Self.downs(ShortcutCatalog.shortcut(withID: "editing.paste")!.pressEvents)
         XCTAssertFalse(commandV.isEmpty)
-        XCTAssertEqual(log.lines, ["clipboard A=1"] + commandV, "the Mac's clipboard first, then ⌘V")
+        // After any held input, the clipboard, then ⌘V, then time for the Mac to read it before the next write.
+        let settled = "settle \(ScreenClipboard.pasteSettle)"
+        XCTAssertEqual(log.lines, ["input flows", "clipboard A=1"] + commandV + [settled], "the Mac's clipboard first, then ⌘V")
 
         // Too large: nothing replaced, so no ⌘V that would paste the old clipboard.
         let (tooLarge, refused) = clipboard(error: PasteboardError.tooLarge)
         let failed = await tooLarge.paste("A=1")
         XCTAssertEqual(failed, .tooLarge)
-        XCTAssertEqual(refused.lines, [])
+        XCTAssertEqual(refused.lines, ["input flows"])
 
         // The keys dropped: the text is on the Mac's clipboard, and it does not say Pasted.
         let (dropped, onClipboard) = clipboard(connected: false)
         let outcomeDropped = await dropped.paste("A=1")
         XCTAssertEqual(outcomeDropped, .onMacClipboard)
-        XCTAssertEqual(onClipboard.lines, ["clipboard A=1"])
+        XCTAssertEqual(onClipboard.lines, ["input flows", "clipboard A=1"])
 
         // A second tap while the first paste is on its way does nothing (no second ⌘V).
         let (twice, both) = clipboard()
@@ -76,10 +80,15 @@ final class ScreenClipboardTests: XCTestCase {
         while both.held == nil { await Task.yield() }
         let second = await twice.paste("A=1")
         XCTAssertNil(second, "the second tap is ignored")
+        // Typed text during that paste waits for it, and is not dropped.
+        let typed = Task { await twice.paste("中", announce: false) }
+        while twice.waitingCount == 0 { await Task.yield() }
         both.held?.resume()
         let firstOutcome = await first.value
         XCTAssertEqual(firstOutcome, .pasted)
-        XCTAssertEqual(both.lines, ["clipboard A=1"] + commandV)
+        let typedOutcome = await typed.value
+        XCTAssertEqual(typedOutcome, .pasted)
+        XCTAssertEqual(both.lines, ["input flows", "clipboard A=1"] + commandV + [settled, "input flows", "clipboard 中"] + commandV + [settled])
     }
 
     func testTheMacClipboardIsFetchedOnlyOnCopy() async {

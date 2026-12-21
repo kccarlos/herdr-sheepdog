@@ -5,9 +5,10 @@ import RemoteDesktopCore
 import RemoteDesktopInteraction
 import UIKit
 
-/// Paste to Mac and Copy from Mac: content moves only on a tap. An offer says only that the
-/// Mac's clipboard changed; `load()` is called only from `copy()`, `sendToRemote` only from
-/// `paste(_:)`. Logs carry change counts and outcomes, never content.
+/// Paste to Mac and Copy from Mac: content moves on a tap, and typed text beyond ASCII goes to the
+/// Mac by `paste(_:announce: false)`. An offer says only that the Mac's clipboard changed;
+/// `load()` is called only from `copy()`, `sendToRemote` only from `paste(_:)`. Logs carry
+/// change counts and outcomes, never content.
 @MainActor @Observable
 final class ScreenClipboard {
     enum Outcome: String {   // the words shown; the log has the case's name
@@ -15,6 +16,7 @@ final class ScreenClipboard {
         case copied = "Copied from the Mac.", noText = "The Mac's clipboard has no text.", empty = "The Mac's clipboard is empty."
         case tooLarge = "That's too much text to paste on the Mac.", timedOut = "The Mac didn't send its clipboard. Try again."
         case notConnected = "Not connected to the Mac.", failed = "That didn't work. Try again."
+        case passwordField = "The Mac is asking for a password: type plain letters. Nothing was sent."
     }
 
     private var latest: RemoteClipboardOffer?   // the newest offer, never fetched by itself
@@ -27,10 +29,15 @@ final class ScreenClipboard {
     @ObservationIgnored private let pressPaste: () async -> Bool
     @ObservationIgnored private let write: (String) -> Void
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private let settle: (Duration) async -> Void
+    @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
+    /// The Mac reads its clipboard when it handles ⌘V: the next write waits this long after it.
+    static let pasteSettle = Duration.milliseconds(250)
 
     init(clipboard: any ClipboardSync, pressPaste: @escaping () async -> Bool,   // write: this device only, no Universal Clipboard
-         write: @escaping (String) -> Void = { UIPasteboard.general.setItems([["public.utf8-plain-text": $0]], options: [.localOnly: true]) }) {
-        (self.clipboard, self.pressPaste, self.write) = (clipboard, pressPaste, write)
+         write: @escaping (String) -> Void = { UIPasteboard.general.setItems([["public.utf8-plain-text": $0]], options: [.localOnly: true]) },
+         settle: @escaping (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+        (self.clipboard, self.pressPaste, self.write, self.settle) = (clipboard, pressPaste, write, settle)
     }
 
     /// ⌘V through the session's keys; false when the keys are not connected, so nothing was pressed.
@@ -52,12 +59,17 @@ final class ScreenClipboard {
     /// Replaces the Mac's clipboard with `text`, then presses ⌘V on the Mac. Typed text that
     /// the Mac cannot take as keys comes this way too, with `announce` off: only a failure shows.
     func paste(_ text: String, announce: Bool = true) async -> Outcome? {
-        guard !pasting else { return nil }   // a second tap while the first is on its way
-        (pasting, notice) = (true, nil)
-        defer { pasting = false }
+        if pasting, announce { return nil }   // a second tap while the first is on its way
+        while pasting { await withCheckedContinuation { waiting.append($0) } }   // typed text waits its turn
+        pasting = true
+        if announce { notice = nil }
+        defer { pasting = false; waiting.forEach { $0.resume() }; waiting.removeAll() }
         do {
+            await clipboard.untilInputFlows()
             try await clipboard.sendToRemote([ClipboardItem(text: text)])
-            let outcome: Outcome = await pressPaste() ? .pasted : .onMacClipboard
+            let pressed = await pressPaste()
+            if pressed { await settle(Self.pasteSettle) }
+            let outcome: Outcome = pressed ? .pasted : .onMacClipboard
             return announce || outcome != .pasted ? show(outcome) : outcome
         } catch {
             return show(Self.outcome(for: error))
@@ -79,6 +91,8 @@ final class ScreenClipboard {
         }
     }
 
+    func say(_ outcome: Outcome) { _ = show(outcome) }
+    var waitingCount: Int { waiting.count }   // typed pastes waiting for one on its way
     func startCopy() { if tasks["copy"] == nil { tasks["copy"] = Task { _ = await copy(); tasks["copy"] = nil } } }   // one fetch at a time
     func cancelCopy() { tasks["copy"]?.cancel() }   // the sheet closed
     func stop() { tasks.values.forEach { $0.cancel() } }

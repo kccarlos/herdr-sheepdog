@@ -1901,9 +1901,14 @@ There is no daemon change: the app finds a Mac itself.
   committed string goes out once. The Mac types Unicode keysyms as Latin
   letters (seen on macOS 27), so non-ASCII text goes through
   `ScreenClipboard.paste(_:announce: false)` and ⌘V, queued so later keys wait
-  for it; ASCII stays keys, and secure entry always types keys. The Mac's old
-  clipboard is not put back: that would read it without a tap, and could race
-  the ⌘V.
+  for it, a run queued before its paste starts joined into one. Each paste waits
+  for held input (`ClipboardSync.untilInputFlows`, the login and display-change
+  hold) and leaves `pasteSettle` (250 ms) after ⌘V before the next write, since
+  the Mac reads its clipboard when it handles ⌘V. ASCII stays keys; at the lock
+  screen or with the Mac's secure input on, nothing else is sent and the
+  clipboard notice says so. The composition is dropped when the keyboard closes
+  or either changes. The Mac's old clipboard is not put back: that would read it
+  without a tap, and could race the ⌘V.
 - **Measuring.** `ScreenFrameMarks` and the signposts are described in
   `dev/guides/screen-measurement.md` once the measurement kit lands.
 - **Not built yet:** the iPad's own window scene (the session opens as a

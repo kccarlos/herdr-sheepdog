@@ -756,6 +756,12 @@ final class ARDClipboard: ClipboardSync {
         guard let core, !core.shared.withLock({ $0.state.isDisconnected }) else { throw ARDError.closedByPeer }
         core.connection.send(try PasteboardArchive.message(items))
     }
+
+    func untilInputFlows() async {
+        while !Task.isCancelled, let opens = core?.shared.withLock({ $0.inputOpensAt > .now || !$0.heldInput.isEmpty ? $0.inputOpensAt : nil }) {
+            try? await ContinuousClock().sleep(until: max(opens, .now + .milliseconds(20)))
+        }
+    }
 }
 
 final class ARDDisplayConfiguration: DisplayConfiguration {

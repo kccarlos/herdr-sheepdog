@@ -340,7 +340,10 @@ struct ScreenDisplayHost: UIViewRepresentable {
         view.layer.addSublayer(model.ring)   // above the picture
         view.metal = model.renderer.layer
         view.keys = model.keys
-        if let clipboard = model.clipboard { view.paste = { [weak clipboard] in _ = await clipboard?.paste($0, announce: false) } }
+        if let clipboard = model.clipboard {
+            view.paste = { [weak clipboard] in _ = await clipboard?.paste($0, announce: false) }
+            view.refuse = { [weak clipboard] in clipboard?.say(.passwordField) }
+        }
         view.onKeyboard = { keyboardHeight = $0 }
         // An iPad window closing ends the session too.
         view.onSceneGone = { [model] in Task { await model.stop() } }
@@ -348,7 +351,7 @@ struct ScreenDisplayHost: UIViewRepresentable {
     }
 
     func updateUIView(_ view: ScreenDisplayView, context: Context) {
-        view.follow(locked: model.screenLocked)
+        view.follow(locked: model.screenLocked, secureInput: model.secureInput)
         if keyboardUp, !view.isFirstResponder {
             view.becomeFirstResponder()
         } else if !keyboardUp, view.isFirstResponder {
@@ -377,11 +380,17 @@ final class ScreenDisplayView: UIView, UITextInput {
     /// While the Mac's lock screen asks for its password, keys are secure
     /// entry: iOS then gives only its own keyboard, with no dictation and
     /// nothing learnt. Otherwise a third-party keyboard can see what is typed.
-    func follow(locked: Bool) {
+    /// Either way, or with a password field's secure input on, nothing beyond ASCII is
+    /// sent: pasting would leave the password on the Mac's clipboard, and keys type
+    /// Latin letters for it. A word being spelt is dropped when either changes.
+    func follow(locked: Bool, secureInput: Bool = false) {
+        if secureInput != self.secureInput || locked != isSecureTextEntry { dropComposition() }
+        self.secureInput = secureInput
         guard isSecureTextEntry != locked else { return }
         isSecureTextEntry = locked
         if isFirstResponder { reloadInputViews() }
     }
+    private(set) var secureInput = false
 
     /// Follows the keyboard's top, so a layout pass runs whenever the keyboard moves.
     private let keyboardEdge = UIView()
@@ -448,17 +457,43 @@ final class ScreenDisplayView: UIView, UITextInput {
     /// the Mac types a key code for every character it is sent, so 中 or an
     /// emoji came out as Latin letters. Plain ASCII still goes as keys.
     var paste: (@MainActor (String) async -> Void)?
+    /// Says that text beyond ASCII was not sent to a password field.
+    var refuse: (() -> Void)?
     /// Keys typed after a paste wait for it, so nothing arrives out of order.
     private var typing: Task<Void, Never>?
     private var queued = 0
+    /// The text of each queued paste, oldest first. While the newest has not started, more
+    /// text joins it: a quick run of emoji is one paste.
+    private var pending: [String] = []
+    private var joinable = false
 
     static func typesAsKeys(_ text: String) -> Bool { text.unicodeScalars.allSatisfy(\.isASCII) }
 
     func insertText(_ text: String) {
-        marked = ""
-        // Never a password on the Mac's clipboard: at its lock screen everything goes as keys.
-        guard let paste, !isSecureTextEntry, !Self.typesAsKeys(text) else { return after { $0.keys?.insert(text) } }
-        queue { _ in await paste(text) }
+        (marked, markedSelection) = ("", 0)
+        guard !Self.typesAsKeys(text) else { return after { $0.keys?.insert(text) } }
+        if isSecureTextEntry || secureInput { refuse?(); return }
+        guard let paste else { return after { $0.keys?.insert(text) } }
+        if joinable, !pending.isEmpty { pending[pending.count - 1] += text; return }
+        pending.append(text)
+        joinable = true
+        queue { view in
+            let text = view.pending.removeFirst()
+            if view.pending.isEmpty { view.joinable = false }
+            await paste(text)
+        }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        dropComposition()
+        return super.resignFirstResponder()
+    }
+
+    private func dropComposition() {
+        guard !marked.isEmpty else { return }
+        inputDelegate?.textWillChange(self)
+        (marked, markedSelection) = ("", 0)
+        inputDelegate?.textDidChange(self)
     }
 
     func deleteBackward() {
@@ -469,7 +504,7 @@ final class ScreenDisplayView: UIView, UITextInput {
 
     /// At once, unless a paste is still on its way.
     private func after(_ keys: @escaping @MainActor (ScreenDisplayView) -> Void) {
-        if typing == nil { keys(self) } else { queue { keys($0) } }
+        if typing == nil { keys(self) } else { joinable = false; queue { keys($0) } }
     }
 
     private func queue(_ step: @escaping @MainActor (ScreenDisplayView) async -> Void) {
@@ -493,7 +528,7 @@ final class ScreenDisplayView: UIView, UITextInput {
 
     func unmarkText() {
         let committed = marked
-        marked = ""
+        (marked, markedSelection) = ("", 0)
         if !committed.isEmpty { insertText(committed) }
     }
 

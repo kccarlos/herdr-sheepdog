@@ -89,6 +89,8 @@ final class ScreenSessionModel {
     private(set) var codec: String?
     private(set) var display: RemoteDisplay?
     private(set) var screenLocked = false
+    /// A password field has the Mac's secure input on: typing beyond ASCII is not pasted.
+    private(set) var secureInput = false
     /// The Mac's displays sleep (about 30 s idle at its lock screen): no
     /// picture comes until something wakes them.
     private(set) var displaysAsleep = false
@@ -357,9 +359,11 @@ final class ScreenSessionModel {
             #if DEBUG
             if locked { unlockForTests() }
             #endif
-        #if DEBUG
-        case .notice(.remoteSecureInput(true)): unlockForTests()   // the lock screen's password field
-        #endif
+        case .notice(.remoteSecureInput(let on)):
+            secureInput = on
+            #if DEBUG
+            if on { unlockForTests() }   // the lock screen's password field
+            #endif
         case .notice(.remoteDisplaysAsleep(let asleep)):
             displaysAsleep = asleep
             wake.changed(asleep: asleep)
