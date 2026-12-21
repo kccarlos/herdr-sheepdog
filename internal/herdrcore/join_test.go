@@ -19,7 +19,8 @@ import (
 // once the agent's command was typed into it the agent reports idle.
 func simulateTerminals(t *testing.T, srv *hctest.Server, client *hc.Client) {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
+	// The simulator stops by itself after a minute, even if cleanup never runs.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	done := make(chan struct{})
 	t.Cleanup(func() { cancel(); <-done })
 	go func() {

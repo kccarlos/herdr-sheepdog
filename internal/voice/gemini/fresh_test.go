@@ -280,7 +280,11 @@ func TestLateHandleFromOldConnectionIsNotKept(t *testing.T) {
 	if err := h.s.Reset("test"); err != nil {
 		t.Fatal(err)
 	}
+	deadline := time.Now().Add(5 * time.Second)
 	for len(d.records()) < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the fresh connection was not dialled within 5s: %d dials", len(d.records()))
+		}
 		time.Sleep(2 * time.Millisecond)
 	}
 	acceptHandle(t, h, c1, "late") // the old connection is still live
