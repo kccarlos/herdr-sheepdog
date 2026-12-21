@@ -146,7 +146,7 @@ func TestFactoryQuietSurvivesTransientSnapshotFailure(t *testing.T) {
 		// While Snapshot is transiently failing, status events arrive for the worker.
 		src.paneCh <- herdr.StatusEvent{PaneID: pane, WorkspaceID: "w5", Agent: "codex", State: herdr.StateWorking, Source: "socket"}
 		src.paneCh <- herdr.StatusEvent{PaneID: pane, WorkspaceID: "w5", Agent: "codex", State: herdr.StateBlocked, Source: "socket"}
-		time.Sleep(60 * time.Millisecond)
+		time.Sleep(60 * time.Millisecond) // sleep-ok: the events must be handled while the snapshot is still failing; nothing shows when the watcher is done with them
 
 		// Snapshot recovers and returns the worker's labels.
 		h.srv.SetScreen(pane, "Done.\n")
@@ -295,7 +295,7 @@ func TestFactoryQuietSurvivesTransientSnapshotFailure(t *testing.T) {
 		}
 		src.paneCh <- herdr.StatusEvent{PaneID: pane, WorkspaceID: "w5", Agent: "codex", State: herdr.StateWorking, Source: "socket"}
 		src.paneCh <- herdr.StatusEvent{PaneID: pane, WorkspaceID: "w5", Agent: "codex", State: herdr.StateBlocked, Source: "socket"}
-		time.Sleep(60 * time.Millisecond)
+		time.Sleep(60 * time.Millisecond) // sleep-ok: the events must be handled while the snapshot is still failing; nothing shows when the watcher is done with them
 
 		// Snapshot recovers.
 		h.srv.SetScreen(pane, "Done.\n")
