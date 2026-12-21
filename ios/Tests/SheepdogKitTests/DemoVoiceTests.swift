@@ -1,3 +1,4 @@
+#if os(iOS)
 import XCTest
 @testable import Sheepdog
 
@@ -46,3 +47,4 @@ private final class Flag: @unchecked Sendable {
     func set() { lock.lock(); on = true; lock.unlock() }
     var value: Bool { lock.lock(); defer { lock.unlock() }; return on }
 }
+#endif
