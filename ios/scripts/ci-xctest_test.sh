@@ -134,6 +134,13 @@ for kind in crash timeout none; do
   new "unit-$kind-repeat"; unit "$kind" > "$FAKE/unit"; try 1 65 "$FAKE/unit"; try 2 0 "$FAKE/passed"
   REPEAT=4 check "unit $kind, REPEAT: not started again" 65 1
 done
+# Catches a runner-start error that hides a unit test outcome in the same log.
+for kind in crash timeout; do
+  new "runner-and-unit-$kind"; { unit "$kind"; grep -F "failed to initialize for UI testing" "$init"; } > "$FAKE/unit"
+  try 1 65 "$FAKE/unit"; try 2 0 "$FAKE/passed"
+  want=""; if [ "$kind" = timeout ]; then want="Not run again"; fi
+  check "a runner error and a unit $kind: not started again" 65 1 "$want"
+done
 
 # Catches a changed test's timeout in its 4 more runs run again.
 new repeat; try 1 65 "$logs/killed.log"
