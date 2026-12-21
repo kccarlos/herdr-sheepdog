@@ -89,9 +89,10 @@ final class ScreenConnectModelTests: XCTestCase {
         XCTAssertTrue(done(), what)
     }
 
-    /// Lets every queued step run, before checking that something did not happen.
-    private func settle() async {
-        for _ in 0..<500 { await Task.yield() }
+    /// Lets every queued step run, before checking that something did not
+    /// happen: the model and its script run on the main actor.
+    private func settle(file: StaticString = #filePath, line: UInt = #line) async {
+        await pumpPastQueuedWork(file: file, line: line)
     }
 
     private let refused = ScreenConnectFailure(failures: [.unreachable(host: "192.0.2.20", detail: ScreenFailurePage.refusedDetail)])
@@ -466,6 +467,12 @@ final class ScreenConnectModelTests: XCTestCase {
         await until("answered") { answer == .cancel }
     }
 
+    private static func find<V: UIView>(_ type: V.Type, in view: UIView) -> V? {
+        if let match = view as? V { return match }
+        for child in view.subviews { if let match = find(type, in: child) { return match } }
+        return nil
+    }
+
     /// The Mac asks for the password again and waits for the answer.
     private final class AskingBackend: RemoteDesktopBackend, @unchecked Sendable {
         let asked = OSAllocatedUnfairLock(initialState: false)
@@ -498,8 +505,10 @@ final class ScreenConnectModelTests: XCTestCase {
             XCTAssertTrue(done(), what)
         }
         try await wait("the Mac asks") { backend.asked.withLock { $0 } }
-        // Moving to the sign-in page is not the page going.
-        for _ in 0..<20 { try await Task.sleep(for: .milliseconds(10)) }
+        // Moving to the sign-in page is not the page going: once it shows,
+        // and the work queued with it has run, the question still waits.
+        await pump("the sign-in page") { window.layoutIfNeeded(); return Self.find(UITextField.self, in: window) != nil }
+        await pumpPastQueuedWork { window.layoutIfNeeded() }
         XCTAssertNil(backend.answer.withLock { $0 })
         XCTAssertEqual(closed, 0)
 

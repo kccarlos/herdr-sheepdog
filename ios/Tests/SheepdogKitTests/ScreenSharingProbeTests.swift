@@ -19,7 +19,8 @@ final class ScreenSharingProbeTests: XCTestCase {
         let server = try await FakeRFBServer(greeting: Data("RFB 003.889\n".utf8))
         let result = await probe.check(host: "127.0.0.1", port: server.port)
         XCTAssertEqual(result, .mac)
-        try await Task.sleep(for: .milliseconds(200))
+        // Once the server has read the probe's end, it has read every byte written before it.
+        await server.untilEnded(1)
         XCTAssertEqual(server.bytesReceived, 0, "the probe must write nothing to the Mac")
         XCTAssertEqual(server.connections, 1)
     }
@@ -61,10 +62,12 @@ final class ScreenSharingProbeTests: XCTestCase {
     func testAClosedPortIsNotFound() async throws {
         let server = try await FakeRFBServer(greeting: nil)
         let port = server.port
-        server.listener.cancel()
-        try await Task.sleep(for: .milliseconds(200))
-        let result = await probe.check(host: "127.0.0.1", port: port)
+        await server.stopListening()
+        // Network.framework waits on a refusal and the probe reports it when
+        // its budget runs out, so a short budget keeps the test short.
+        let result = await ScreenSharingProbe(budget: .milliseconds(500)).check(host: "127.0.0.1", port: port)
         XCTAssertEqual(result, .notFound)
+        XCTAssertEqual(server.connections, 0, "refused, not a silent server that ran out the budget")
     }
 
     /// What each failure means, without a socket: a refusal is "not found",
@@ -82,12 +85,13 @@ final class ScreenSharingProbeTests: XCTestCase {
     /// starts after the server's FIN is already in). The read
     /// after them is the end, not an error: Network.framework answers a
     /// receive after that end with ENODATA, which the probe reported as
-    /// "can't reach" (#952's smoke runs). The wait only raises the chance
-    /// that the bug shows; with the fix either order ends in nil.
+    /// "can't reach" (#952's smoke runs). Waiting until the server has sent
+    /// the bytes and its end makes the read start after them, the order the
+    /// bug needs; with the fix either order ends in nil.
     func testTheEndThatCameWithTheLastBytesIsReadAsTheEnd() async throws {
         let server = try await FakeRFBServer(greeting: Data("RFB 003".utf8), closeAfterGreeting: true)
         let stream = try await TCPByteStream.connect(to: Endpoint(host: "127.0.0.1", port: server.port), timeout: .seconds(5))
-        try await Task.sleep(for: .milliseconds(200))
+        await server.untilGreeted(1)
         let bytes = try await stream.read(upTo: 12)
         XCTAssertEqual(bytes, Data("RFB 003".utf8))
         let end = try await stream.read(upTo: 12)
@@ -155,6 +159,9 @@ private final class FakeRFBServer: @unchecked Sendable {
     private let lock = NSLock()
     private var received = 0
     private var accepted = 0
+    private var ends = 0
+    private var greeted = 0
+    private var cancelled = false
     private var open: [NWConnection] = []
     var bytesReceived: Int { lock.withLock { received } }
     var connections: Int { lock.withLock { accepted } }
@@ -171,12 +178,15 @@ private final class FakeRFBServer: @unchecked Sendable {
             // To close, the greeting goes out with a FIN after it (never a
             // reset), so the client reads every byte before the end.
             connection.send(content: greeting, contentContext: closeAfterGreeting ? .finalMessage : .defaultMessage,
-                            isComplete: closeAfterGreeting, completion: .idempotent)
+                            isComplete: closeAfterGreeting, completion: .contentProcessed { [weak self] _ in
+                                self?.lock.withLock { self?.greeted += 1 }
+                            })
         }
         port = try await withCheckedThrowingContinuation { continuation in
             let once = NSLock()
             var resumed = false
-            listener.stateUpdateHandler = { [listener] state in
+            listener.stateUpdateHandler = { [listener, weak self] state in
+                if case .cancelled = state { self?.lock.withLock { self?.cancelled = true } }
                 let result: Result<UInt16, Error>? = switch state {
                 case .ready: .success(listener.port?.rawValue ?? 0)
                 case .failed(let error): .failure(error)
@@ -194,8 +204,31 @@ private final class FakeRFBServer: @unchecked Sendable {
     private func count(_ connection: NWConnection) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, done, error in
             if let data { self?.lock.withLock { self?.received += data.count } }
-            if !done, error == nil { self?.count(connection) }
+            if !done, error == nil { self?.count(connection) } else { self?.lock.withLock { self?.ends += 1 } }
         }
+    }
+
+    /// Waits until `count` connections have ended on the client's side.
+    func untilEnded(_ count: Int, file: StaticString = #filePath, line: UInt = #line) async {
+        await until("connections the client ended", count, file: file, line: line) { ends }
+    }
+
+    /// Waits until `count` greetings have gone out (with their end, if the server closes).
+    func untilGreeted(_ count: Int, file: StaticString = #filePath, line: UInt = #line) async {
+        await until("greetings sent", count, file: file, line: line) { greeted }
+    }
+
+    /// Stops listening and waits until the port is closed.
+    func stopListening(file: StaticString = #filePath, line: UInt = #line) async {
+        listener.cancel()
+        await until("the listener closed", 1, file: file, line: line) { cancelled ? 1 : 0 }
+    }
+
+    /// A deadline only bounds a failure.
+    private func until(_ what: String, _ count: Int, file: StaticString, line: UInt, _ value: () -> Int) async {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while lock.withLock(value) < count, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(lock.withLock(value), count, what, file: file, line: line)
     }
 
     deinit {
