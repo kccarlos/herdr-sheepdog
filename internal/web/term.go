@@ -453,8 +453,11 @@ func (c *termConn) open(m termproto.Message) {
 			c.refuse(m.Ch, "", termproto.RefusedShellOff)
 			return
 		}
-		// Finding or opening the shell's pane asks herdr: off the reader.
-		go c.openShell(m)
+		// Finding or opening the shell's pane asks herdr: off the reader,
+		// with the channel taken first, so a term-close meanwhile finds it.
+		if tc := c.addChan(m, "", "shell"); tc != nil {
+			go c.openShell(m, tc)
+		}
 		return
 	}
 	kind := "agent"
@@ -469,7 +472,9 @@ func (c *termConn) open(m termproto.Message) {
 		c.refuse(m.Ch, pane, termproto.RefusedNotTracked)
 		return
 	}
-	c.openChan(m, pane, kind)
+	if tc := c.addChan(m, pane, kind); tc != nil {
+		c.startChan(tc, pane)
+	}
 }
 
 func (s *Server) termPaneAvailable(pane string) bool {
@@ -480,23 +485,52 @@ func (s *Server) termPaneAvailable(pane string) bool {
 	return ok
 }
 
-// openChan opens channel m.Ch on pane (an agent's or a phone shell's).
-func (c *termConn) openChan(m termproto.Message, pane, kind string) {
+// addChan takes channel m.Ch for pane (an agent's, or a phone shell's: ""
+// until openShell has it). It returns nil after telling the client why not.
+func (c *termConn) addChan(m termproto.Message, pane, kind string) *termChan {
 	c.mu.Lock()
 	if _, dup := c.chans[m.Ch]; dup {
 		c.mu.Unlock()
 		c.control(termproto.Error(m.Ch, "channel already open"))
-		return
+		return nil
 	}
-	if len(c.chans) >= termproto.MaxChannels || !c.t.reserve(c.device) {
+	if len(c.chans) >= termproto.MaxChannels {
 		c.mu.Unlock()
 		c.refuse(m.Ch, pane, termproto.RefusedTooMany)
-		return
+		return nil
 	}
 	tc := &termChan{ch: m.Ch, pane: pane, kind: kind, mode: m.Mode, cols: m.Cols, rows: m.Rows, takeover: m.Takeover, start: time.Now(), gen: 1}
 	c.chans[m.Ch] = tc
 	c.mu.Unlock()
+	return tc
+}
+
+// startChan starts the bridge of a channel addChan took, unless the client
+// closed it meanwhile.
+func (c *termConn) startChan(tc *termChan, pane string) {
+	c.mu.Lock()
+	tc.pane = pane
+	ok := !tc.closing && c.t.reserve(c.device)
+	c.mu.Unlock()
+	if !ok {
+		c.dropChan(tc, termproto.RefusedTooMany)
+		return
+	}
 	go c.startBridge(tc, 1, true)
+}
+
+// dropChan ends a channel that has no bridge yet: released when the client
+// closed it, else refused with reason.
+func (c *termConn) dropChan(tc *termChan, reason string) {
+	c.mu.Lock()
+	delete(c.chans, tc.ch)
+	closing := tc.closing
+	c.mu.Unlock()
+	if closing {
+		c.finish(tc, termproto.ReasonReleased)
+		return
+	}
+	c.refuse(tc.ch, tc.pane, reason)
 }
 
 // startBridge runs the channel's bridge (first open, or an observer

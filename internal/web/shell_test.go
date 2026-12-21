@@ -260,6 +260,57 @@ func TestShellOpenAndReuse(t *testing.T) {
 	}
 }
 
+// slowShells is a fakeShells whose OpenShell waits until the test lets it go.
+type slowShells struct {
+	*fakeShells
+	asked, proceed chan struct{}
+	err            error
+}
+
+func (s *slowShells) OpenShell(ctx context.Context, workspaceID, cwd string) (herdr.PaneInfo, error) {
+	close(s.asked)
+	<-s.proceed
+	if s.err != nil {
+		return herdr.PaneInfo{}, s.err
+	}
+	return s.fakeShells.OpenShell(ctx, workspaceID, cwd)
+}
+
+// A term-close while herdr is still opening the shell counts: no window
+// opens, and the client hears that its channel was released.
+func TestShellClosedWhileOpening(t *testing.T) {
+	for name, openErr := range map[string]error{"herdr opens it": nil, "herdr fails": errors.New("no")} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			shells := &slowShells{fakeShells: &fakeShells{}, asked: make(chan struct{}), proceed: make(chan struct{}), err: openErr}
+			ft := &fakeTerm{version: "0.9.5"}
+			d := ft.deps()
+			d.Shells, d.ProjectRoots = shells, []string{root}
+			h := newHarness(t, harnessOpts{term: d})
+			h.srv.shellOn.Store(true)
+
+			c, _ := helloReady(t, h)
+			c.send(shellOpen(1, root))
+			<-shells.asked
+			c.send(termproto.Message{Type: termproto.TypeClose, Ch: 1})
+			// The reader answers in order: after this error the close was read.
+			c.send(termproto.Message{Type: "unknown", Ch: 99})
+			if m := c.expect(termproto.TypeError); m.Ch != 99 {
+				t.Fatalf("error = %+v", m)
+			}
+			close(shells.proceed)
+			if m := c.expect(termproto.TypeClosed); m.Ch != 1 || m.Reason != termproto.ReasonReleased {
+				t.Errorf("term-closed = %+v, want channel 1 released", m)
+			}
+			ft.mu.Lock()
+			defer ft.mu.Unlock()
+			if len(ft.bridges) != 0 {
+				t.Errorf("%d bridges started, want none", len(ft.bridges))
+			}
+		})
+	}
+}
+
 // A folder outside the project roots is refused, unless a tracked agent
 // works there; an empty cwd is the first project root.
 func TestShellFolder(t *testing.T) {

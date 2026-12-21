@@ -217,11 +217,11 @@ func (t *termServer) forgetShell(pane string) {
 }
 
 // openShell is term-open {target:{shell}} after the gate: find or open the
-// folder's shell, then open the channel on it like an agent's window.
-func (c *termConn) openShell(m termproto.Message) {
+// folder's shell, then start its channel tc on it like an agent's window.
+func (c *termConn) openShell(m termproto.Message, tc *termChan) {
 	dir, err := c.t.shellDir(m.Target.Shell.Cwd)
 	if err != nil {
-		c.refuse(m.Ch, "", termproto.RefusedOutsideProjects)
+		c.dropChan(tc, termproto.RefusedOutsideProjects)
 		return
 	}
 	ctx, cancel := context.WithTimeout(c.ctx, 10*time.Second)
@@ -229,11 +229,11 @@ func (c *termConn) openShell(m termproto.Message) {
 	pane, reused, err := c.t.shellPane(ctx, dir)
 	if err != nil {
 		c.t.s.log.Log(logSource, "web.shell.error", "", map[string]any{"client_id": c.id, "cwd": dir, "error": err.Error()})
-		c.refuse(m.Ch, "", termproto.ReasonHerdr)
+		c.dropChan(tc, termproto.ReasonHerdr)
 		return
 	}
 	c.t.s.log.Log(logSource, "web.shell.open", pane, map[string]any{"client_id": c.id, "pane_id": pane, "cwd": dir, "remote_kind": c.kind, "reused": reused})
-	c.openChan(m, pane, "shell")
+	c.startChan(tc, pane)
 }
 
 // handleShellClose is POST /api/shells/{pane_id}/close: end a phone
