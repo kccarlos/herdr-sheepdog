@@ -164,7 +164,8 @@ struct MenuEntries<Item: Equatable>: View {
     }
 }
 
-/// The ⋯ button of a window in the iPhone's navigation bar. SwiftUI
+/// A bar button with a menu: the ⋯ of a window in the iPhone's navigation
+/// bar, and the Spaces "+" (iPhone and iPad). SwiftUI
 /// refreshes an open toolbar `Menu` (`updateVisibleMenu`) on every update
 /// of the screen around it, though nothing in it changed, and each refresh
 /// dims the open menu's text; a session announcement is enough. This
@@ -200,6 +201,7 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
         button.setImage(UIImage(systemName: image), for: .normal)
         button.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(textStyle: .body), forImageIn: .normal)
         button.showsMenuAsPrimaryAction = true
+        button.isPointerInteractionEnabled = true  // the iPad pointer's hover, as a SwiftUI Menu had
         button.accessibilityIdentifier = identifier
         button.accessibilityLabel = label
         return button
