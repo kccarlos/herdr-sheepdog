@@ -74,7 +74,10 @@ final class SpacesDemoUITests: XCTestCase {
         tapWhenTappable(app.buttons["space.command.save"], "Run")
         let ok = app.alerts.buttons["OK"]
         XCTAssertTrue(ok.waitForExistence(timeout: 10), "it says where the line runs")
-        ok.tap()
+        // An alert still coming up is in the tree before it can take a tap;
+        // a tap then was followed by a minute-long "wait for app to idle"
+        // on CI that ran the test out of time.
+        tapWhenTappable(ok, "the alert's OK")
         XCTAssertFalse(app.buttons["space.command.make lint"].exists, "a one-off line is not saved")
 
         // Edit "Lint" from its menu.

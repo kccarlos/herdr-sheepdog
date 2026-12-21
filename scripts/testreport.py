@@ -557,6 +557,31 @@ def go_slow(root):
                       lambda p, n: os.path.relpath(os.path.dirname(p), root) + "." + n)
 
 
+def stops(tests, paths):
+    """Errors that name what a failing-tests list and the times table hide: a test stopped at its
+    time allowance and not passed on a second try, and a test runner that crashed (XCTest files
+    it under "System Failures", not under any test, and the tests after it did not run)."""
+    errors = ["::error title=Test timed out::%s was stopped at its time allowance: it hung" % n
+              for n, r in sorted(tests.items()) if r["outcome"] == "failed" and r.get("timed_out")]
+    def walk(node, suite):
+        if node.get("nodeType") == "Test Suite":
+            suite = node.get("name", "")
+        if suite == "System Failures" and node.get("nodeType") == "Test Case":
+            notes = [c.get("name", "") for c in node.get("children", []) if c.get("nodeType") == "Failure Message"]
+            errors.append("::error title=Test runner crashed::%s: %s" % (node.get("name", ""), " ".join(notes)[:300]))
+            return
+        for c in node.get("children", []):
+            walk(c, suite)
+    for p in paths:
+        try:
+            with open(p) as f:
+                for n in json.load(f).get("testNodes", []):
+                    walk(n, "")
+        except (OSError, ValueError):
+            pass  # load_bundles has warned
+    return errors
+
+
 def report(title, tests, slow, extra=(), retries=True):
     ran = {n: r for n, r in tests.items() if r["outcome"] != "skipped"}
     md = ["### " + title, "", "%d tests ran, %.0f s in tests." % (len(ran), sum(r["duration"] for r in ran.values()))]
@@ -636,7 +661,11 @@ def main(argv):
     tests_dir, timing_file = option(args, "--tests"), option(args, "--timings")
     if cmd == "xcresult":
         tests = load_bundles(args)
+        errors = stops(tests, args)
+        for e in errors:
+            print(e)
         md = report("Test times", tests, swift_slow(tests_dir, tests), timings(timing_file))
+        md[1:1] = ["", "**Stopped, not an assertion** (%d)" % len(errors), ""] + ["- " + e.split("::", 2)[2] for e in errors]
     elif cmd == "go":
         gomod = os.path.join(root, "go.mod")
         module = next((l.split()[1] for l in read_lines(gomod) if l.startswith("module ")), "") if os.path.exists(gomod) else ""
