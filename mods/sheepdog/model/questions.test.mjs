@@ -2,12 +2,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DaemonError } from "../net/http.js";
-import { createAnswers, GONE, labelOf, LINGER_MS, openQuestions, summaryOf } from "./questions.js";
+import { answersInApp, APP_DID_NOT_OPEN, coordinatorPane, whereToAnswer, createAnswers, GONE, labelOf, LINGER_MS, openQuestions, summaryOf } from "./questions.js";
 
 const option = (index, label, extra = {}) => ({ index, label, keys: [String(index)], default: index === 1, ...extra });
 const question = (id, extra = {}) => ({ id, kind: "answer_prompt", agent: "Codex", summary: "Allow it?", options: [option(1, "Yes"), option(2, "No")], ...extra });
 
-function harness(outcomes) {
+function harness(outcomes, exec = null) {
   let clock = 1000;
   const calls = [];
   let refreshed = 0;
@@ -20,7 +20,7 @@ function harness(outcomes) {
       return outcome;
     },
   };
-  const answers = createAnswers({ http, newKey: () => `k${++n}`, now: () => clock, refresh: async () => { refreshed++; } });
+  const answers = createAnswers({ http, newKey: () => `k${++n}`, exec, now: () => clock, refresh: async () => { refreshed++; } });
   return { answers, calls, advance: (ms) => { clock += ms; }, refreshed: () => refreshed };
 }
 
@@ -123,4 +123,73 @@ test("a phase for a question that left while open is forgotten", async () => {
   await h.answers.answer(q, q.options[0]);
   h.answers.prune({ questions: [] });
   assert.deepEqual(h.answers.getState().phases, {});
+});
+
+// A factory question needs the owner's proof, which the panel cannot give: the
+// daemon refuses its tap, so the panel must not send one.
+test("a factory question sends nothing and stays open", async () => {
+  const h = harness([{ ok: true }]);
+  const q = question("f", { factory: { project: "p1", kind: "gate" } });
+  await h.answers.answer(q, q.options[0]);
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.answers.cards({ questions: [q] })[0].phase, "open");
+});
+
+// Answer… only where a new enough Sheepdog.app runs; an older one ignores the
+// link, so its card says to update. On Linux, or before the look, the card
+// stays as PR 1 left it. The link names the question and nothing else, and
+// the panel sends no answer itself.
+test("Answer… opens a new enough Sheepdog.app with the question's id only", async () => {
+  const mac = (installed, appVersion) => answersInApp({ platform: "macos", installed, appVersion });
+  // The released app carries the daemon's version (scripts/release-sign-app.sh
+  // line 47-48, 81), a local build carries ios/project.yml's 0.2.x.
+  assert.equal(mac(true, "0.1.34"), "answer");
+  assert.equal(mac(true, "0.1.35"), "answer");
+  assert.equal(mac(true, "0.1.33"), "update");
+  assert.equal(mac(true, "0.2.15"), "answer");
+  assert.equal(mac(true, "0.2.14"), "update");
+  assert.equal(mac(true, "0.10.0"), "answer");
+  assert.equal(mac(true, null), null);
+  assert.equal(mac(null, "0.3.0"), null);
+  assert.equal(answersInApp({ platform: "linux", installed: true, appVersion: "0.3.0" }), null);
+  // No update is promised: the cask may not have one yet (trial 2, finding 4).
+  assert.match(whereToAnswer("update"), /^Get the latest Sheepdog\.app \(brew upgrade --cask sheepdog-app\) to answer here/);
+  assert.doesNotMatch(whereToAnswer("update"), /Update/);
+
+  const runs = [];
+  const h = harness([], async (...args) => { runs.push(args); return { code: 0 }; });
+  const q = question("fask-ask 1/x", { factory: { project: "p1", kind: "gate" } });
+  await h.answers.openApp(q);
+  await h.answers.openApp(question("plain"));
+  assert.deepEqual(runs, [["open", ["sheepdog://answer/fask-ask%201%2Fx"]]]);
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.answers.cards({ questions: [q] })[0].phase, "open");
+});
+
+test("when Sheepdog.app does not open, the card says so", async () => {
+  const h = harness([], async () => ({ code: 1, stderr: "no app" }));
+  const q = question("f", { factory: { project: "p1", kind: "gate" } });
+  await h.answers.openApp(q);
+  assert.equal(h.answers.cards({ questions: [q] })[0].error, APP_DID_NOT_OPEN);
+});
+
+// Trial 2, finding 4: a panel-only user had no route on the start card. Only
+// the start card (a project's gate with no task) offers the coordinator's
+// terminal, since only "start" counts when typed there; a setting card or a
+// task's gate must not. The pane is the running coordinator's, else none, and
+// with none the card does not send the user to a terminal that is not there.
+test("the start card offers the coordinator's terminal, and no other card does", () => {
+  const start = question("s", { factory: { project: "p1", kind: "gate" } });
+  const taskGate = question("g", { factory: { project: "p1", kind: "gate", task: "T2" } });
+  const setting = question("r", { factory: { project: "p1", kind: "rule" } });
+  const stopped = question("s2", { factory: { project: "p2", kind: "gate" } });
+  const app = { factory: [{ id: "p1", state: "running", coordinator_pane: "t9" }, { id: "p2", state: "stopped", coordinator_pane: "t4" }] };
+  for (const mode of [null, "answer", "update"]) {
+    assert.match(whereToAnswer(mode, coordinatorPane(start, app)), /say start in the coordinator's terminal/, String(mode));
+    for (const q of [taskGate, setting, stopped]) assert.doesNotMatch(whereToAnswer(mode, coordinatorPane(q, app)), /coordinator/, `${mode} ${q.id}`);
+  }
+  assert.equal(coordinatorPane(start, app), "t9");
+  assert.equal(coordinatorPane(taskGate, app), "");
+  assert.equal(coordinatorPane(setting, app), "");
+  assert.equal(coordinatorPane(question("s2", { factory: { project: "p2", kind: "gate" } }), app), "", "a stopped project's pane is not shown");
 });

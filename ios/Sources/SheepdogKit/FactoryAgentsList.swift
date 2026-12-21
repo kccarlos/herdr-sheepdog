@@ -18,12 +18,16 @@ public struct FactoryAgentsList: Equatable, Sendable {
         }
         public var countsLine: String {
             let total = head.counts.values.reduce(0, +)
-            let working = head.counts["working", default: 0]
+            let notStarted = head.counts["queued", default: 0] + head.counts["waiting_on_dep", default: 0]
+            func part(_ count: Int, _ label: String) -> String? { count > 0 ? "\(count) \(label)" : nil }
+            let named = ["working", "owner_answer", "owner_gate", "queued", "waiting_on_dep", "done"]
+            let others = head.counts.keys.filter { !named.contains($0) }.map { ($0, FactoryProjectBoard.stageLabel(for: $0)) }
+                .sorted { $0.1 < $1.1 }.map { part(head.counts[$0.0, default: 0], $0.1) }
             return [
-                working > 0 ? "\(working) working" : nil,
-                waitingOnYouCount > 0 ? "\(waitingOnYouCount) waiting on you" : nil,
-                total > 0 ? "\(head.counts["done", default: 0]) of \(total) done" : "no tasks yet"
-            ].compactMap { $0 }.joined(separator: " · ")
+                [part(head.counts["working", default: 0], "working")], others,
+                [part(waitingOnYouCount, "waiting on you"), part(notStarted, "not started")],
+                [total > 0 ? "\(head.counts["done", default: 0]) of \(total) done" : "no tasks yet"]
+            ].joined().compactMap { $0 }.joined(separator: " · ")
         }
 
         public func caption(computerName: String?) -> String? {
@@ -32,12 +36,15 @@ public struct FactoryAgentsList: Equatable, Sendable {
 
         public var alertLine: String? {
             guard let alert = head.alert else { return nil }
-            return alert.kind == "agents_down" ? "The \(head.name) coordinator is not running: \(alert.cause)" : alert.cause
+            // Another coordinator may have taken over: never say "not running" over its terminal.
+            return alert.kind == "agents_down" && head.livePane == nil ? "The \(head.name) coordinator is not running: \(alert.cause)" : alert.cause
         }
         public var alertFixLine: String? { head.alert?.fix.map { "Fix: \($0)" } }
+        /// Out of quota has no fix: the owner can only wait, so it stays gray.
+        public var alertIsAmber: Bool { head.alert?.fix?.trimmed.nonEmpty != nil }
         public var stuckHeading: String { "The \(head.name) coordinator is stuck on a prompt" }
         public var stuckNoHint: String {
-            "To say what to do instead, use the box on the \(head.name) page. The coordinator gets it when it is next free."
+            "To say what to do instead, open \(head.name) and use the keys in its terminal."
         }
         public var accessibilitySummary: String {
             ["\(head.name) \(kindWord)", head.goal, stateWord, countsLine].joined(separator: ", ")

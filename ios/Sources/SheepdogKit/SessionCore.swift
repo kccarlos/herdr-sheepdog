@@ -23,7 +23,7 @@ public struct SessionCore: Equatable, Sendable {
     /// The voice's `/ws` socket. Whether the app can talk to the computer
     /// at all, and when a lost socket opens again, is not here: that is the
     /// computer's `ComputerLink`, which every status surface renders
-    /// (`LinkPresentation`, docs/dev/design/ios-state-architecture.md 3.2).
+    /// (`LinkPresentation`, dev/design/0009-ios-state-architecture.md 3.2).
     /// While the link backs off, the orb says "Reconnecting…" and the chip
     /// says why (Reconnecting…, Offline with Try now, No network); the
     /// voice raises no banner of its own for it.
@@ -131,6 +131,14 @@ public struct SessionCore: Equatable, Sendable {
     /// What the daemon should believe about mute right now.
     public var daemonMute: Bool {
         MuteSync.daemonMute(intent: mic.muted, suspended: suspension.backgroundSuspended)
+    }
+
+    /// The audio engine should be capturing (muted or not: mute only drops
+    /// the samples). iOS fills Control Center's Mic Mode panel only while
+    /// the app's microphone runs; otherwise the panel opens empty.
+    public var microphoneRunning: Bool {
+        !mic.unavailable && !suspension.pausedByIOS && !suspension.engineStopped
+            && AudioLifecycle.engineShouldRun(socketOpen: connection.socket == .open, voice: voice.status, suspended: suspension.backgroundSuspended)
     }
 
     public var stateInputs: SessionState.Inputs {

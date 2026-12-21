@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../assets/brand/logo/sheepdog-face-cream.svg">
-    <img src="../assets/brand/logo/sheepdog-face-ink.svg" alt="sheepdog logo" width="96" height="96">
-  </picture>
+  <img src="../assets/brand/logo/sheepdog-logo-color.svg" alt="sheepdog logo" width="96" height="96">
 </p>
 
 # Sheepdog for iOS
@@ -15,11 +12,12 @@ agents. There is no sheepdog server and no account.
   <img src="../assets/readme/app/conversation.png" alt="The app's conversation" width="140">
   <img src="../assets/readme/app/agents.png" alt="The Agents page: Needs you, Working, Done" width="140">
   <img src="../assets/readme/app/files.png" alt="The Files browser" width="140">
-  <img src="../assets/readme/app/factory-board.png" alt="A factory project board with tasks and the Tell box" width="140">
+  <img src="../assets/readme/app/factory-board.png" alt="A factory project board with its tasks" width="140">
 </p>
 
 **Using the app** (install, the demo, pairing, factory projects, notifications,
-troubleshooting) is in [docs/iphone-app.md](../docs/iphone-app.md). Its
+troubleshooting) is in [docs/phone.md](../docs/phone.md), with the screen-by-screen
+tour in [docs/app-screens.md](../docs/app-screens.md). Its
 privacy policy is the daemon's [privacy page](../docs/privacy.md). This
 page is about building the app.
 
@@ -57,8 +55,8 @@ notifications. Automatic signing creates what they need.
 a key of the team that signed the app, so the shared relay (the daemon's
 default) cannot reach a build signed by your team. Either create an APNs
 auth key (`.p8`) for your team in the Apple developer portal and set it in
-the daemon's `[push.apns]` ([CONFIG.md](../CONFIG.md),
-[iphone-app.md](../docs/iphone-app.md#notifications)), or run your own
+the daemon's `[push.apns]` ([docs/config.md](../docs/config.md),
+[phone.md](../docs/phone.md#notifications)), or run your own
 relay ([relay/README.md](../relay/README.md#self-hosting)). Debug builds
 use the APNs sandbox and Release builds use production; the app tells the
 daemon which one applies.
@@ -73,7 +71,7 @@ xcodebuild -scheme Sheepdog -destination 'platform=iOS Simulator,name=iPhone 17 
 without the "Trust & Enable" prompt Xcode shows the first time; in Xcode
 itself, click Trust & Enable once instead. Most UI tests need a fixture
 daemon and skip themselves when there is none
-([docs/dev/status.md](docs/dev/status.md#running-the-tests));
+([dev/guides/testing.md](../dev/guides/testing.md#the-app-ios));
 The Kit also builds for macOS (`SheepdogKitMac`; it excludes
 `SwiftTermSurface.swift`, and `AudioRoute` is filled in by the iOS app from an
 `AVAudioSession.Port`); `xcodebuild -scheme SheepdogKitMac -destination
@@ -92,16 +90,18 @@ team's certificate, add `CODE_SIGN_IDENTITY=-` to run the tests with ad-hoc
 signing. The app reads the daemon on `127.0.0.1:7777`; to point it at another
 port, `defaults write com.github.kccarlos.herdr-sheepdog-mac sheepdogDaemonPort -int 7801`.
 How it is built is in
-[docs/dev/architecture.md](docs/dev/architecture.md#sheepdogapp-macos).
+[dev/reference/app-architecture.md](../dev/reference/app-architecture.md#sheepdogapp-macos).
 `.github/workflows/ios.yml` runs the whole suite, fixture daemons included,
 on every PR that touches the app, and its smoke tests on every PR that
 touches the daemon's API.
 
 ## Developer docs
 
-- [docs/dev/architecture.md](docs/dev/architecture.md): how the code works.
-- [docs/dev/xcode-cloud.md](docs/dev/xcode-cloud.md): TestFlight releases,
+- [dev/reference/app-architecture.md](../dev/reference/app-architecture.md): how the code works.
+- [dev/guides/xcode-cloud.md](../dev/guides/xcode-cloud.md): TestFlight releases,
   which only Xcode Cloud archives (tags `ios-v*`; it runs no tests).
+- [dev/guides/screen-measurement.md](../dev/guides/screen-measurement.md): how to
+  measure screen-sharing smoothness against Marionette.
 - Contributing, security reports and agent rules are shared with the
   daemon: [CONTRIBUTING.md](../CONTRIBUTING.md#the-iphone-app-ios),
   [SECURITY.md](../SECURITY.md), [AGENTS.md](../AGENTS.md#the-iphone-app-ios).

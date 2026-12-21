@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -239,7 +240,7 @@ func TestSendKeysBlocked(t *testing.T) {
 
 // (5b) A blocked agent with nothing recorded is not refused by the rail
 // itself: the Host may still revive the prompt from the screen
-// (docs/dev/history/issues-2026-09-18.md "an expired approval prompt can never be
+// (dev/archive/history/issues-2026-09-18.md "an expired approval prompt can never be
 // approved"), so the rail defers to it. A plain test Host has no
 // revival logic and still refuses, but with its own reason, not the
 // rail's "has no recorded approval prompt".
@@ -312,7 +313,7 @@ func TestStepBudgetFallback(t *testing.T) {
 // (7) Wall-clock budget: a slow model call ends in ErrFallback.
 func TestWallClockFallback(t *testing.T) {
 	slow := braintest.Step{Fn: func(braintest.Call) (*genai.GenerateContentResponse, error) {
-		time.Sleep(100 * time.Millisecond) // ignores ctx: the answer arrives past the budget
+		time.Sleep(100 * time.Millisecond) // sleep-ok: fixture delay in a fake model that ignores ctx: the answer arrives past the budget
 		return braintest.Response(braintest.Step{Text: braintest.Reply("late", "")}), nil
 	}}
 	h := newHarness(t, braintest.NewModel(slow), func(c *Config) { c.UtteranceTimeout, c.FinalGrace = 30*time.Millisecond, -1 })
@@ -940,7 +941,7 @@ func TestQueuedEventTurnGetsItsFullBudget(t *testing.T) {
 	waitQueued(t, h.brain, 1)
 	// Queued for 350 ms, longer than its own 300 ms budget but within
 	// the user turn's 2 s; its step then takes 150 ms.
-	time.Sleep(350 * time.Millisecond)
+	time.Sleep(350 * time.Millisecond) // sleep-ok: the queue wait must outlast the 300 ms budget in real time (no clock hook in the brain)
 	close(release)
 	if err := <-ceo; err != nil {
 		t.Fatalf("user turn err = %v", err)
@@ -1173,7 +1174,10 @@ func TestReflexModel(t *testing.T) {
 		t.Errorf("unresolvable propose = %+v, %v", rep, err)
 	}
 	h.brain.Quiesce()
-	if got := joinKinds(h.kinds()); !strings.Contains(got, "request brain_tool_call brain_tool_result reply request brain_tool_call brain_tool_result reply") {
+	// The after-turn compaction runs off the turn lock (afterTurn), so its
+	// summary can land inside the next turn: leave it out of the order.
+	turns := slices.DeleteFunc(h.kinds(), func(k string) bool { return k == string(KindCompaction) })
+	if got := joinKinds(turns); !strings.Contains(got, "request brain_tool_call brain_tool_result reply request brain_tool_call brain_tool_result reply") {
 		t.Errorf("transcript = %s", got)
 	}
 	names := map[string]bool{}

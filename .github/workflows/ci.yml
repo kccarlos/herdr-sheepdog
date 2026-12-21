@@ -26,6 +26,7 @@ jobs:
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.CI_RUNNER || 'cloudrun' }}
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      fixtures: ${{ steps.fixtures.outputs.fixtures }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -36,6 +37,13 @@ jobs:
             code:
               - '**'
               - '!ios/**'
+      # The phone's shared test cases (ios/Tests/Fixtures) are read by the panel's node tests too.
+      - uses: dorny/paths-filter@v4
+        id: fixtures
+        with:
+          filters: |
+            fixtures:
+              - 'ios/Tests/Fixtures/**'
       - if: steps.filter.outputs.code != 'true'
         run: echo "::notice::Only ios/ changed; the Go, web and eval jobs pass without running their heavy steps (ios.yml tests the app)."
 
@@ -45,15 +53,54 @@ jobs:
     steps:
       # Checkout, Go and the docs check run for every change, ios/ included
       # (ios/**/*.md links and ios/README.md's sheepdog commands are checked).
+      # Depth 2: on a PR, HEAD^1..HEAD is what the PR changes (test gates).
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
+      # Report only: sleeps and yield waits in test code, as warnings and in
+      # the job summary (scripts/testreport.py lint), and the report script's
+      # own tests. For every change, ios/ included; a runner without python3
+      # (the Cloud Run image) skips them.
+      - name: Waits in tests (report only)
+        run: |
+          if command -v python3 > /dev/null; then
+            python3 -I -m unittest discover -s scripts -p 'testreport_test.py'
+            python3 scripts/testreport.py lint . || echo "::warning title=Test report::scripts/testreport.py lint failed"
+          else
+            echo "::notice::no python3 on this runner, so no report"
+          fi
       - if: needs.changes.outputs.code == 'true'
         run: go vet ./...
+      # go test -json for the report (scripts/testreport.py go), which
+      # prints the usual go test output to the log (package lines, failed
+      # tests' output) and the slowest tests and packages and the tests over
+      # 1 s (unless marked "// slow: <reason>") to the job summary. Without
+      # python3 it is plain go test.
       - if: needs.changes.outputs.code == 'true'
-        run: go test -race ./...
+        name: go test -race ./...
+        run: |
+          if ! command -v python3 > /dev/null; then
+            echo "::notice::no python3 on this runner, so no test report"
+            exec go test -race ./...
+          fi
+          status=0
+          go test -race -json ./... > "$RUNNER_TEMP/go-test.json" || status=$?
+          if ! python3 scripts/testreport.py go "$RUNNER_TEMP/go-test.json" --out "$RUNNER_TEMP/go-test-times.json"; then
+            echo "::warning title=Test report::scripts/testreport.py failed"; cat "$RUNNER_TEMP/go-test.json"
+          fi
+          exit "$status"
+      - if: always() && needs.changes.outputs.code == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: go-test-times-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/go-test-times.json
+          if-no-files-found: ignore
+          retention-days: 30
       # The plugin's install script: download, checksum, go fallback, the
       # ~/.local/bin link (into a temp dir) and the next-step line.
       - if: needs.changes.outputs.code == 'true'
@@ -62,6 +109,9 @@ jobs:
       # release, symlink/Homebrew safety, PATH hint and setup prompt.
       - if: needs.changes.outputs.code == 'true'
         run: sh scripts/install_test.sh
+      # The release build: one tarball per target and checksums.txt.
+      - if: needs.changes.outputs.code == 'true'
+        run: sh scripts/release-build_test.sh
       # The Homebrew formula render and the tap commit (scratch repo, no push).
       - if: needs.changes.outputs.code == 'true'
         run: bash packaging/homebrew/tap-update_test.sh
@@ -70,6 +120,19 @@ jobs:
       # (Also part of go test above; kept as its own step so a docs failure
       # is named in the checks list.)
       - run: go test -run 'TestMarkdownLinks|TestDocCommandsExist|TestCommandExtraction' ./internal/docscheck
+      # Test gates, PRs only (scripts/testgate.py, dev/guides/ci.md):
+      # a sleep added to test code fails, and the Go tests the PR adds or
+      # changes run 10 times (3 when over 1 s) and fail on a failure or a
+      # median over 1 s. Last, so a gate failure skips none of the checks
+      # above. They need python3: without it they fail, not pass silently.
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        name: Test gates - sleeps added to tests
+        run: |
+          python3 -I -m unittest discover -s scripts -p 'testgate_test.py'
+          python3 scripts/testgate.py waits HEAD^1
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.code == 'true' }}
+        name: Test gates - changed Go tests, 10 runs
+        run: python3 scripts/testgate.py go HEAD^1 10
 
   lint:
     needs: changes
@@ -118,13 +181,13 @@ jobs:
     needs: changes
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.CI_RUNNER || 'cloudrun' }}
     steps:
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code == 'true' || needs.changes.outputs.fixtures == 'true'
         uses: actions/checkout@v7
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code == 'true' || needs.changes.outputs.fixtures == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code == 'true' || needs.changes.outputs.fixtures == 'true'
         run: node --test 'web/voice/*.test.mjs' 'web/debug/*.test.mjs' 'web/static/*.test.mjs' 'web/setup/*.test.mjs' 'mods/sheepdog/*/*.test.mjs'
 
   cross:
@@ -137,6 +200,8 @@ jobs:
             goarch: arm64
           - goos: linux
             goarch: amd64
+          - goos: linux
+            goarch: arm64
     steps:
       - if: needs.changes.outputs.code == 'true'
         uses: actions/checkout@v7

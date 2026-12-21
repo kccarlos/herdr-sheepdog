@@ -1,5 +1,5 @@
 // How the one block draws itself: the full panel, or the compact rail
-// (docs/dev/design/desktop-client.md, section 6.1). Docked in the sidebar the
+// (dev/design/0012-desktop-client.md, section 6.1). Docked in the sidebar the
 // block IS the panel; only a sidebar too narrow for it shows the rail, and the
 // window overlay is the same panel (it is also what opens when the mod is not
 // docked). Pure, so node tests it. No herdr imports.
@@ -22,6 +22,16 @@ export const COMPACT_QUESTION_HEIGHT = 44;
 
 // "rail" or "panel" for a block of `width` px. An overlay is always the panel.
 export const layoutMode = ({ width, overlay }) => (!overlay && width < COMPACT_BELOW ? "rail" : "panel");
+
+// Whether the shown layout tree (herdr's `layout()`) has a sheepdog block on
+// screen: none of its parents hidden, and the active child of any stack. A
+// block set narrower than the rail's limit does not count: the window stays.
+export function dockedIn(node, shown = true) {
+  if (!node || typeof node !== "object" || node.hidden || !shown) return false;
+  if (node.content?.mod === "sheepdog") return !(Number(node.size?.px) < COMPACT_BELOW);
+  const kids = Array.isArray(node.children) ? node.children : [];
+  return kids.some((c, i) => dockedIn(c, node.type !== "stack" || (node.active ? c?.id === node.active : i === 0)));
+}
 
 // Whether the panel offers to be docked: it is a window, and not the one the
 // docked rail opened (`docked` is the prop that opening sets).

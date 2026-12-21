@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// The fragment-merging rules of docs/ws-contract.md, checked against the
+/// The fragment-merging rules of dev/ws-contract.md, checked against the
 /// same cases the browser page implements in `addTranscript`.
 final class ConversationReducerTests: XCTestCase {
     private func reducer() -> ConversationReducer {

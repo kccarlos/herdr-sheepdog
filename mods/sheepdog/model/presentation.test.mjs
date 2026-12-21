@@ -60,3 +60,26 @@ test("no cards: what is on screen, inline at first", () => {
   assert.equal(decide({ heights: [], area: AREA }, null), "inline");
   assert.equal(decide({ heights: [], area: AREA }, "compact"), "compact");
 });
+
+// A factory card's options are plain lines; one that wraps must count its
+// lines, or a card that does not fit stays inline.
+test("a factory question counts the wrapped lines of its options", () => {
+  const q = (label) => ({ summary: "Delete the old table?", factory: { project: "p1", kind: "delete" }, options: [{ label }, { label: "No" }] });
+  assert.ok(estimateHeight(q("Keep it and copy every row ".repeat(4)), { width: 340 }) > estimateHeight(q("Keep it"), { width: 340 }));
+});
+
+// Answer… adds a button row; a card that does not count it can push the
+// composer away instead of going compact.
+test("a factory card with Answer… counts its button", () => {
+  const q = { summary: "Publish v2.0?", factory: { project: "p1", kind: "release" }, options: [{ label: "Publish" }, { label: "Hold" }] };
+  assert.ok(estimateHeight(q, { width: 340, appMode: "answer" }) > estimateHeight(q, { width: 340, appMode: "update" }));
+});
+
+// The start card's Show the coordinator and its line come only with a known
+// coordinator terminal; without one the card is as tall as any other gate.
+test("a start card counts Show the coordinator only when its terminal is known", () => {
+  const start = { summary: "Start with this plan?", factory: { project: "p1", kind: "gate" }, options: [{ label: "Start" }] };
+  const gate = { ...start, factory: { ...start.factory, task: "T2" } };
+  assert.ok(estimateHeight(start, { width: 340, coordinator: "t9" }) > estimateHeight(start, { width: 340 }));
+  assert.equal(estimateHeight(start, { width: 340 }), estimateHeight(gate, { width: 340 }));
+});

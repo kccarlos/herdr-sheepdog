@@ -5,13 +5,15 @@ import SwiftUI
 /// A sheet or cover the session shows over the main screen. Its `id`
 /// comes from what it shows, never from `UUID()`: asking again for the
 /// same thing is the same presentation, so a re-render cannot close and
-/// reopen it (docs/dev/design/ios-state-architecture.md, 3.6).
+/// reopen it (dev/design/0009-ios-state-architecture.md, 3.6).
 enum Presentation: Identifiable, Equatable {
     case settings
     /// A pairing code from outside the app, or "Please scan again".
     case pairing(PairingStage)
     case card(ScreenCard)
     case newAgent
+    /// + ▸ New shell: where it opens.
+    case newShell
     case newFactoryProject
     case spaces
     /// The capsule menu's connection row.
@@ -30,6 +32,7 @@ enum Presentation: Identifiable, Equatable {
         case let .pairing(stage): stage.presentationID
         case let .card(card): "card.\(card.cardID)"
         case .newAgent: "newAgent"
+        case .newShell: "newShell"
         case .newFactoryProject: "newFactoryProject"
         case .spaces: "spaces"
         case .connection: "connection"

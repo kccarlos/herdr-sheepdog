@@ -1,6 +1,6 @@
 import Foundation
 
-/// The phone shell's words (docs/dev/design/phone-terminal.md section 5,
+/// The phone shell's words (dev/design/0006-phone-terminal.md section 5,
 /// "Shell"): a plain shell in an agent's folder, over `/term`. The window
 /// is the agent window's (`AgentWindowState` with `isShell`), without the
 /// composer.

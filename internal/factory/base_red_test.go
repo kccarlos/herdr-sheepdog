@@ -197,6 +197,18 @@ func TestBaseRedPastMainRedMinutesOldestTaskOnce(t *testing.T) {
 	if len(sends1) != 1 || !strings.Contains(sends1[0], "merge the base") || !strings.Contains(sends1[0], "report ready") {
 		t.Fatalf("T1 worker sends = %q, want 1 telling it to merge the base and say ready", sends1)
 	}
+	if !strings.Contains(sends1[0], "git fetch origin && git merge --no-edit origin/main") {
+		t.Fatalf("T1 worker send = %q, want the fetch-and-merge command for base main", sends1[0])
+	}
+	// A non-main base names that base, not main (the worker was told once and is working, so the copy is set idle).
+	s := l.state()
+	s.Tasks[0].Attempts[0].Run.State, s.Tasks[0].Attempts[0].Run.Status = flow.PhaseIdle, "idle"
+	if _, _, err := l.eng.execTellBaseRed(ctx, l.id, &s, 0, flow.Facts{PR: flow.PR{Base: "release-9"}}); err != nil {
+		t.Fatalf("execTellBaseRed(release-9): %v", err)
+	}
+	if sends1 = sendsTo(t, l.srv.Requests(), l.worker); len(sends1) != 2 || !strings.Contains(sends1[1], "git fetch origin && git merge --no-edit origin/release-9") {
+		t.Fatalf("T1 worker sends = %q, want a second naming base release-9", sends1)
+	}
 	if sends2 := sendsTo(t, l.srv.Requests(), w2); len(sends2) != 0 {
 		t.Fatalf("younger T2 worker told = %q, want none", sends2)
 	}

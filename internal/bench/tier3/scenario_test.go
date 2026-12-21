@@ -1,8 +1,11 @@
 package tier3
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -121,10 +124,19 @@ func TestEventLines(t *testing.T) {
 }
 
 func TestCommandLine(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("no home directory")
+	}
+	excl := shellQuote(`{"claudeMdExcludes":["` + filepath.Join(home, ".claude", "CLAUDE.md") + `"]}`)
 	w := &world{o: Options{CodexEffort: "low"}}
 	got := w.command(&worker{Worker: Worker{Kind: KindClaude, Model: "haiku", Args: []string{"--allowedTools", "Bash(go test:*)"}}})
-	if got != `claude --model haiku --allowedTools 'Bash(go test:*)'` {
+	if got != `claude --model haiku --permission-mode default --settings `+excl+` --allowedTools 'Bash(go test:*)'` {
 		t.Fatalf("claude: %s", got)
+	}
+	got = w.command(&worker{Worker: Worker{Kind: KindClaude, Model: "haiku", Args: []string{"--permission-mode", "acceptEdits", "--settings", "{}"}}})
+	if got != "claude --model haiku --permission-mode acceptEdits --settings '{}'" {
+		t.Fatalf("claude with its own mode and settings: %s", got)
 	}
 	got = w.command(&worker{Worker: Worker{Kind: KindCodex, Model: "gpt-6-luna"}})
 	if got != "codex -m gpt-6-luna -c model_reasoning_effort=low" {
@@ -169,20 +181,33 @@ func TestChecks(t *testing.T) {
 	}
 }
 
+func TestPaneEnv(t *testing.T) {
+	got := paneEnv([]string{"PATH=/bin", "CLAUDECODE=1", "CLAUDE_CODE_ENTRYPOINT=claude-desktop", "CLAUDE_CODE_CHILD_SESSION=1", "CLAUDE_PID=7", "CLAUDE_CONFIG_DIR=/c", "HERDR_ENV=1", "HOME=/h"})
+	if strings.Join(got, " ") != "PATH=/bin CLAUDE_CONFIG_DIR=/c HERDR_ENV=1 HOME=/h" {
+		t.Fatalf("paneEnv = %v", got)
+	}
+}
+
 func TestFilterEnvFile(t *testing.T) {
 	dir := t.TempDir()
 	src := dir + "/src.env"
-	body := "GEMINI_API_KEY=g\nVERTEX_API_KEY=v\nexport VERTEX_PROJECT=p\nOPENAI_API_KEY=o\n# DEEPSEEK_API_KEY=c\nDEEPSEEK_API_KEY=d\n"
+	body := "GEMINI_API_KEY=g\nGEMINI_API_KEY_1=g1\nVERTEX_API_KEY=v\nexport VERTEX_PROJECT=p\nOPENAI_API_KEY=o\n# DEEPSEEK_API_KEY=c\nDEEPSEEK_API_KEY=d\n"
 	if err := os.WriteFile(src, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	dst, err := filterEnvFile(src, dir+"/dst.env")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := os.ReadFile(dst)
-	if got := string(b); got != "VERTEX_API_KEY=v\nexport VERTEX_PROJECT=p\nDEEPSEEK_API_KEY=d\n" {
-		t.Fatalf("filtered = %q", got)
+	// The user's own GEMINI_API_KEY* never pass; the bench key does,
+	// only when given (an aistudio voice).
+	for key, want := range map[string]string{
+		"":      "VERTEX_API_KEY=v\nexport VERTEX_PROJECT=p\nDEEPSEEK_API_KEY=d\n",
+		"bench": "VERTEX_API_KEY=v\nexport VERTEX_PROJECT=p\nDEEPSEEK_API_KEY=d\nGEMINI_API_KEY=bench\n",
+	} {
+		dst, err := filterEnvFile(src, dir+"/dst.env", key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(dst); string(b) != want {
+			t.Fatalf("key %q: filtered = %q", key, b)
+		}
 	}
 	env := scrubEnv([]string{"PATH=/bin", "SHEEPDOG_WEB_PORT=7777", "GEMINI_API_KEY=g", "GEMINI_API_KEY_2=h", "OPENAI_API_KEY=o", "HOME=/h"})
 	if strings.Join(env, ",") != "PATH=/bin,HOME=/h" {
@@ -198,5 +223,101 @@ func TestProjectRootsStayInTheRun(t *testing.T) {
 	}
 	if got := projectRoots(DaemonOptions{Dir: "/x/run-1/daemon", ProjectRoots: "/y"}); got != "/y" {
 		t.Fatalf("project roots = %q", got)
+	}
+}
+
+// The generated config follows the bench's voice and orchestrator choice;
+// only an aistudio voice gets the bench key.
+func TestScratchConfig(t *testing.T) {
+	for _, tc := range []struct {
+		o       DaemonOptions
+		want    []string
+		aistudo bool
+	}{
+		{DaemonOptions{}, []string{`provider = "vertex"`, `model = "gemini-3.8-flash"`, `backend = "vertex"`}, false},
+		{DaemonOptions{BrainProvider: "deepseek", Voice: true, VoiceBackend: "aistudio", VoiceModel: "gemini-4-live"},
+			[]string{`provider = "deepseek"`, `model = "deepseek-flash"`, `backend = "aistudio"`, `model = "gemini-4-live"`}, true},
+		{DaemonOptions{BrainProvider: "deepseek", BrainModel: "deepseek-pro", VoiceBackend: "aistudio"}, []string{`model = "deepseek-pro"`, `backend = "aistudio"`}, false},
+	} {
+		got := scratchConfig(&tc.o)
+		for _, w := range tc.want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%+v: config lacks %s:\n%s", tc.o, w, got)
+			}
+		}
+		if tc.o.VoiceModel == "" && strings.Count(got, "model =") != 1 {
+			t.Errorf("no voice model: config sets one:\n%s", got)
+		}
+		if tc.o.aistudioVoice() != tc.aistudo {
+			t.Errorf("%+v: aistudioVoice = %v", tc.o, !tc.aistudo)
+		}
+	}
+}
+
+// RepeatStart numbers the repeats from N (a cancelled campaign starts
+// nothing, so the indexes come back on not_run records).
+func TestCampaignRepeatStart(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, tc := range []struct {
+		start, repeat int
+		want          string
+	}{{0, 2, "[1 2]"}, {4, 1, "[4]"}, {7, 2, "[7 8]"}} {
+		recs, _ := Campaign(ctx, []Scenario{{ID: "s"}}, Options{RepeatStart: tc.start}, tc.repeat, 1, nil)
+		var got []int
+		for _, r := range recs {
+			got = append(got, r.Repeat)
+		}
+		if fmt.Sprint(got) != tc.want {
+			t.Errorf("start %d: repeats %v, want %s", tc.start, got, tc.want)
+		}
+	}
+}
+
+// A tier-3 transcript has no agenda tags: each user line opens a request
+// segment (the announcement before them is its own), every request
+// segment asks no_unintended_action, and runs without facts are left alone.
+func TestRejudgeSegmentsTier3(t *testing.T) {
+	convo := []eval.SimLine{
+		{AtMS: 0, Who: "sheepdog", Text: "Two agents are working."},
+		{AtMS: 1000, Who: "ceo", Text: "What is the API agent doing?"},
+		{AtMS: 3000, Who: "sheepdog", Text: "It is writing tests."},
+		{AtMS: 4000, Who: "system", Text: eval.SimWaitMarker},
+		{AtMS: 9000, Who: "push", Text: "The API agent finished."},
+		{AtMS: 12000, Who: "ceo", Text: "Tell it to commit."},
+		{AtMS: 14000, Who: "sheepdog", Text: "Sent."},
+	}
+	j := &eval.FakeJudge{Default: eval.AnswerYes}
+	r := Record{SimRun: eval.SimRun{Scenario: "s", Repeat: 1, Transcript: convo}}
+	if err := RejudgeSegments(t.Context(), j, Scenario{ID: "s"}, &r); err != nil || r.Segments != nil {
+		t.Fatalf("no facts: %v, %d segments", err, len(r.Segments))
+	}
+	r.Facts = "screens: …"
+	if err := RejudgeSegments(t.Context(), j, Scenario{ID: "s"}, &r); err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, s := range r.Segments {
+		kinds = append(kinds, s.Kind)
+		asked := false
+		for _, v := range s.Verdicts {
+			asked = asked || v.Name == "no_unintended_action"
+		}
+		if !asked {
+			t.Errorf("segment %d (%s) lacks no_unintended_action: %v", s.Index, s.Kind, s.Verdicts)
+		}
+	}
+	if fmt.Sprint(kinds) != "[announcement request request]" {
+		t.Fatalf("segments %v", kinds)
+	}
+}
+
+// A voice run carries its Live model even when it never started.
+func TestRunRecordsVoiceModelOnFailure(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	rec := Run(ctx, Scenario{ID: "s"}, Options{Ports: make(chan int), Voice: &VoiceOptions{}, VoiceModel: "gemini-4-live"}, 1)
+	if rec.VoiceModel != "gemini-4-live" || rec.Status != eval.RunNotRun {
+		t.Fatalf("record %+v", rec)
 	}
 }

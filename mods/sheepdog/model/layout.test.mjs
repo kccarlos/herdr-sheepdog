@@ -1,6 +1,6 @@
 // Which of the panel and the compact rail a block draws, when the panel offers
-// to be docked, and the vertical budget it shares (docs/dev/design/
-// desktop-client.md, section 6.1): `make test-panel`.
+// to be docked, and the vertical budget it shares (dev/design/
+// 0012-desktop-client.md, section 6.1): `make test-panel`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -9,6 +9,7 @@ import {
   COMPACT_QUESTION_HEIGHT,
   DOCKED_WIDTH,
   MIN_TIMELINE_SHARE,
+  dockedIn,
   layoutMode,
   needsDock,
   panelBudget,
@@ -157,4 +158,21 @@ test("routine approvals stay inline on desktop panels without double-halving que
     resolvePanelLayout({ height: 640, header: 54, voice: 88, composer: 80, questionHeights: [approvalHeight], held: true }, "inline").presentation,
     "inline",
   );
+});
+
+// The palette's "Sheepdog" opens a window; with a docked panel on screen that
+// window gives way to it (dev/design/0018-herdr-app.md, section 2, rule 4).
+test("dockedIn: only a shown sheepdog block counts", () => {
+  const block = { id: "sheepdog", type: "block", content: { mod: "sheepdog" } };
+  const row = (...children) => ({ id: "root", type: "row", children });
+  assert.equal(dockedIn(row({ id: "main", type: "block" }, block)), true);
+  assert.equal(dockedIn(row({ id: "main", type: "block" })), false);
+  assert.equal(dockedIn(row({ ...block, hidden: true })), false);
+  assert.equal(dockedIn(row({ id: "side", type: "column", hidden: true, children: [block] })), false);
+  const stack = (active) => ({ id: "s", type: "stack", active, children: [{ id: "files", type: "block" }, block] });
+  assert.equal(dockedIn(row(stack("files"))), false);
+  assert.equal(dockedIn(row(stack("sheepdog"))), true);
+  assert.equal(dockedIn(null), false); // herdr-app without layout()
+  assert.equal(dockedIn(row({ ...block, size: { px: 44 } })), false); // the rail: the window stays
+  assert.equal(dockedIn(row({ ...block, size: { px: 340 } })), true);
 });

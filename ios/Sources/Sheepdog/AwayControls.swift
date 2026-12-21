@@ -52,7 +52,7 @@ final class AwayControls {
 /// with immediate dismissal when the session ends. It is requested with a
 /// push token (`onPushToken`), which the app gives the daemon: once the
 /// app has been away for a while, the daemon pushes the updates
-/// (docs/dev/push.md "Live Activity updates").
+/// (dev/reference/push.md "Live Activity updates").
 @MainActor
 final class VoiceLiveActivity {
     private typealias Content = LiveActivityContent
@@ -63,8 +63,8 @@ final class VoiceLiveActivity {
     private var tokenTask: Task<Void, Never>?
     private var content: Content?
     private var refreshTask: Task<Void, Never>?
-    /// The last update sent; the next waits for it.
-    private var updating: Task<Void, Never>?
+    /// The last update sent; the next waits for it (tests await it).
+    private(set) var updating: Task<Void, Never>?
     private var watchTask: Task<Void, Never>?
     /// The user swiped the banner away during this session: leave it
     /// gone until the next one.
@@ -115,6 +115,9 @@ final class VoiceLiveActivity {
 
     private func start(_ next: Content, voiceName: String) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        #if DEBUG
+        if DebugLaunch.noLiveActivity { return }
+        #endif
         do {
             let started = try Activity.request(
                 attributes: VoiceSessionAttributes(voiceName: voiceName),

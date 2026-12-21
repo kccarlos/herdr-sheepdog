@@ -29,7 +29,7 @@ const (
 func TestMain(m *testing.M) {
 	if ms := os.Getenv(holdPipesEnv); ms != "" {
 		n, _ := strconv.Atoi(ms)
-		time.Sleep(time.Duration(n) * time.Millisecond)
+		time.Sleep(time.Duration(n) * time.Millisecond) // sleep-ok: the helper process holds its pipes for the time the test asks
 		os.Exit(0)
 	}
 	if dir := os.Getenv(fakeHerdrEnv); dir != "" {
@@ -162,7 +162,7 @@ func fakeHerdr(dir string) int {
 		case d["sleep_ms"] != nil:
 			_ = out.Flush()
 			n, _ := strconv.Atoi(string(d["sleep_ms"]))
-			time.Sleep(time.Duration(n) * time.Millisecond)
+			time.Sleep(time.Duration(n) * time.Millisecond) // sleep-ok: fake herdr process delay the test asks for
 		case d["exit"] != nil:
 			_ = out.Flush()
 			n, _ := strconv.Atoi(string(d["exit"]))
@@ -696,6 +696,23 @@ func TestBridgeStartTimeoutDoesNotHangOnInheritedPipes(t *testing.T) {
 	}
 }
 
+// waitLeaked waits until the leak_pipes_ms grandchild has started.
+func waitLeaked(t *testing.T, f *fake) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if raw, err := os.ReadFile(filepath.Join(f.dir, "leaked.pid")); err == nil {
+			if pid, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && pid > 0 {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the grandchild never started")
+		}
+		time.Sleep(time.Millisecond) // sleep-ok: poll interval; the loop ends on the pid file or the deadline
+	}
+}
+
 // killLeaked ends the grandchild a leak_pipes_ms script started.
 func killLeaked(t *testing.T, f *fake) {
 	t.Cleanup(func() {
@@ -751,7 +768,7 @@ func TestBridgeReleaseDoesNotHangOnInheritedStdout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(200 * time.Millisecond) // the grandchild is running
+	waitLeaked(t, f) // the grandchild holds the child's stdout
 	start := time.Now()
 	b.Release()
 	if d := time.Since(start); d > 2*time.Second {

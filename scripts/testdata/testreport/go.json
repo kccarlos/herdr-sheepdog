@@ -1,0 +1,43 @@
+go: a non-JSON line, as go prints them
+{"ImportPath":"example.com/m/b [example.com/m/b.test]","Action":"build-output","Output":"# example.com/m/b [example.com/m/b.test]\n"}
+{"ImportPath":"example.com/m/b [example.com/m/b.test]","Action":"build-output","Output":"b/b_test.go:5:33: undefined: undefined\n"}
+{"ImportPath":"example.com/m/b [example.com/m/b.test]","Action":"build-fail"}
+{"Time":"2026-12-15T18:22:56.66066-08:00","Action":"start","Package":"example.com/m/a"}
+{"Time":"2026-12-15T18:22:56.660764-08:00","Action":"start","Package":"example.com/m/b"}
+{"Time":"2026-12-15T18:22:56.660793-08:00","Action":"output","Package":"example.com/m/b","Output":"FAIL\texample.com/m/b [build failed]\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:56.660806-08:00","Action":"start","Package":"example.com/m/c"}
+{"Time":"2026-12-15T18:22:56.660811-08:00","Action":"fail","Package":"example.com/m/b","Elapsed":0,"FailedBuild":"example.com/m/b [example.com/m/b.test]"}
+{"Time":"2026-12-15T18:22:56.746427-08:00","Action":"run","Package":"example.com/m/c","Test":"TestExits"}
+{"Time":"2026-12-15T18:22:56.74648-08:00","Action":"output","Package":"example.com/m/c","Test":"TestExits","Output":"=== RUN   TestExits\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:56.746495-08:00","Action":"output","Package":"example.com/m/c","Test":"TestExits","Output":"the detail before the exit\n"}
+{"Time":"2026-12-15T18:22:56.746823-08:00","Action":"output","Package":"example.com/m/c","Output":"FAIL\texample.com/m/c\t0.086s\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:56.746846-08:00","Action":"fail","Package":"example.com/m/c","Elapsed":0.086}
+{"Time":"2026-12-15T18:22:56.80527-08:00","Action":"run","Package":"example.com/m/a","Test":"TestFast"}
+{"Time":"2026-12-15T18:22:56.805323-08:00","Action":"output","Package":"example.com/m/a","Test":"TestFast","Output":"=== RUN   TestFast\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:56.805353-08:00","Action":"output","Package":"example.com/m/a","Test":"TestFast","Output":"--- PASS: TestFast (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:56.805364-08:00","Action":"pass","Package":"example.com/m/a","Test":"TestFast","Elapsed":0}
+{"Time":"2026-12-15T18:22:56.805372-08:00","Action":"run","Package":"example.com/m/a","Test":"TestMarkedSlow"}
+{"Time":"2026-12-15T18:22:56.805377-08:00","Action":"output","Package":"example.com/m/a","Test":"TestMarkedSlow","Output":"=== RUN   TestMarkedSlow\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:57.907601-08:00","Action":"output","Package":"example.com/m/a","Test":"TestMarkedSlow","Output":"--- PASS: TestMarkedSlow (1.10s)\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:57.907767-08:00","Action":"pass","Package":"example.com/m/a","Test":"TestMarkedSlow","Elapsed":1.1}
+{"Time":"2026-12-15T18:22:57.907814-08:00","Action":"run","Package":"example.com/m/a","Test":"TestUnmarkedSlow"}
+{"Time":"2026-12-15T18:22:57.907848-08:00","Action":"output","Package":"example.com/m/a","Test":"TestUnmarkedSlow","Output":"=== RUN   TestUnmarkedSlow\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:59.009947-08:00","Action":"output","Package":"example.com/m/a","Test":"TestUnmarkedSlow","Output":"--- PASS: TestUnmarkedSlow (1.10s)\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:59.010101-08:00","Action":"pass","Package":"example.com/m/a","Test":"TestUnmarkedSlow","Elapsed":1.1}
+{"Time":"2026-12-15T18:22:59.01014-08:00","Action":"run","Package":"example.com/m/a","Test":"TestFails"}
+{"Time":"2026-12-15T18:22:59.010158-08:00","Action":"output","Package":"example.com/m/a","Test":"TestFails","Output":"=== RUN   TestFails\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:59.010175-08:00","Action":"run","Package":"example.com/m/a","Test":"TestFails/sub"}
+{"Time":"2026-12-15T18:22:59.010183-08:00","Action":"output","Package":"example.com/m/a","Test":"TestFails/sub","Output":"=== RUN   TestFails/sub\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:59.010193-08:00","Action":"output","Package":"example.com/m/a","Test":"TestFails/sub","Output":"    a_test.go:16: the failure detail\n"}
+{"Time":"2026-12-15T18:22:59.010226-08:00","Action":"output","Package":"example.com/m/a","Test":"TestFails/sub","Output":"--- FAIL: TestFails/sub (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:59.010238-08:00","Action":"fail","Package":"example.com/m/a","Test":"TestFails/sub","Elapsed":0}
+{"Time":"2026-12-15T18:22:59.01025-08:00","Action":"output","Package":"example.com/m/a","Test":"TestFails","Output":"--- FAIL: TestFails (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:59.010261-08:00","Action":"fail","Package":"example.com/m/a","Test":"TestFails","Elapsed":0}
+{"Time":"2026-12-15T18:22:59.01027-08:00","Action":"run","Package":"example.com/m/a","Test":"TestPassesWithOutput"}
+{"Time":"2026-12-15T18:22:59.010279-08:00","Action":"output","Package":"example.com/m/a","Test":"TestPassesWithOutput","Output":"=== RUN   TestPassesWithOutput\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:59.010306-08:00","Action":"output","Package":"example.com/m/a","Test":"TestPassesWithOutput","Output":"    a_test.go:19: hidden on pass\n"}
+{"Time":"2026-12-15T18:22:59.01032-08:00","Action":"output","Package":"example.com/m/a","Test":"TestPassesWithOutput","Output":"--- PASS: TestPassesWithOutput (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:59.01033-08:00","Action":"pass","Package":"example.com/m/a","Test":"TestPassesWithOutput","Elapsed":0}
+{"Time":"2026-12-15T18:22:59.010377-08:00","Action":"output","Package":"example.com/m/a","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:59.011657-08:00","Action":"output","Package":"example.com/m/a","Output":"FAIL\texample.com/m/a\t2.351s\n","OutputType":"frame"}
+{"Time":"2026-12-15T18:22:59.011698-08:00","Action":"fail","Package":"example.com/m/a","Elapsed":2.351}

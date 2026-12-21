@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// Device kinds (docs/dev/design/security.md "Device identity").
+// Device kinds (dev/design/0008-security.md "Device identity").
 const (
 	DeviceIOS     = "ios"
 	DeviceIPadOS  = "ipados"
@@ -142,6 +142,23 @@ func (st *deviceStore) enroll(pub, name, kind string, hardware bool, now time.Ti
 	d := &Device{ID: id, Name: name, Kind: kind, PublicKey: pub, Hardware: hardware, Created: now.UTC()}
 	st.devs[id] = d
 	return *d, st.saveLocked()
+}
+
+// removedKey says whether pub belongs only to removed devices: a Mac that
+// enrols without a code must not come back with the key it was removed with.
+func (st *deviceStore) removedKey(pub string) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	removed := false
+	for _, d := range st.devs {
+		if d.PublicKey == pub {
+			if d.Revoked == nil {
+				return false
+			}
+			removed = true
+		}
+	}
+	return removed
 }
 
 // seen notes a device's last contact (saved when persist is set).

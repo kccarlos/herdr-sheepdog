@@ -1,11 +1,14 @@
 package onboard
 
 import (
+	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 )
@@ -13,6 +16,12 @@ import (
 // TestMain clears every key and token the developer's shell exports, so
 // no test can read, send or print a real one.
 func TestMain(m *testing.M) {
+	DialPort = func(network, addr string, d time.Duration) (net.Conn, error) {
+		if strings.HasSuffix(addr, fmt.Sprintf(":%d", config.DefaultWebPort)) {
+			panic("a test dialled " + addr + ", the port a live sheepdog listens on: give its config a closed port")
+		}
+		return net.DialTimeout(network, addr, d)
+	}
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
 		u := strings.ToUpper(k)
@@ -24,7 +33,18 @@ func TestMain(m *testing.M) {
 			_ = os.Unsetenv(k)
 		}
 	}
-	os.Exit(m.Run())
+	// config.Default's data_dir and the doctor checks that read it
+	// (devices.json) must never see the developer's real sheepdog.
+	home, err := os.MkdirTemp("", "onboard-test-home-")
+	if err != nil {
+		panic(err)
+	}
+	for _, k := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"} {
+		_ = os.Setenv(k, home)
+	}
+	code := m.Run()
+	_ = os.RemoveAll(home)
+	os.Exit(code)
 }
 
 func TestPresetTable(t *testing.T) {

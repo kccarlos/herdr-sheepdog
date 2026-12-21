@@ -1,8 +1,8 @@
 import XCTest
 
 /// The one-time AI-services consent: the first real connection asks, Agree
-/// goes on, Settings > Privacy withdraws and then blocks with the way
-/// back, and the demo never asks. Needs no daemon (a closed loopback
+/// goes on, Not now asks again, and the demo never asks (withdrawing is
+/// `AIConsentTests` and `VoiceConsentTests`). Needs no daemon (a closed loopback
 /// port): the screen comes before anything is sent.
 final class ConsentUITests: XCTestCase {
     override func setUpWithError() throws {
@@ -24,12 +24,6 @@ final class ConsentUITests: XCTestCase {
 
     private func consentScreen(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)["consent.screen"]
-    }
-
-    private func openPrivacy(_ app: XCUIApplication) {
-        tapMenuItem(app, menu: "toolbar.more", item: "toolbar.settings")
-        let row = app.buttons["settings.privacy"]
-        tapWhenTappable(row, "Settings > Privacy")
     }
 
     func testFirstRealConnectAsksAndAgreeGoesOn() throws {
@@ -64,33 +58,6 @@ final class ConsentUITests: XCTestCase {
         XCTAssertTrue(consentScreen(app).waitForExistence(timeout: 10), "it asks again")
     }
 
-    func testWithdrawBlocksWithTheExplanationAndAWayBack() throws {
-        let app = launchConfigured()
-        tapWhenTappable(app.buttons["controls.orb"], "the orb")
-        tapWhenTappable(app.buttons["consent.agree"], "Agree")
-        XCTAssertTrue(app.descendants(matching: .any)["banner"].waitForExistence(timeout: 20))
-
-        openPrivacy(app)
-        let toggle = app.switches["privacy.aiSwitch"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-        XCTAssertEqual(toggle.value as? String, "1", "on after Agree")
-        shot("privacy-on")
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-        let off = NSPredicate(format: "value == '0'")
-        expectation(for: off, evaluatedWith: toggle)
-        waitForExpectations(timeout: 8)
-        shot("privacy-off")
-        tapWhenTappable(app.navigationBars.buttons.firstMatch, "Back")
-        tapWhenTappable(app.buttons["settings.done"], "Done")
-
-        tapWhenTappable(app.buttons["controls.orb"], "the orb")
-        XCTAssertTrue(consentScreen(app).waitForExistence(timeout: 10), "blocked: the screen comes up instead")
-        XCTAssertTrue(app.staticTexts["Sending to AI services is off"].exists, "with the explanation")
-        shot("consent-withdrawn")
-        tapWhenTappable(app.buttons["consent.agree"], "Turn it back on")
-        XCTAssertFalse(consentScreen(app).waitForExistence(timeout: 3), "the way back")
-    }
-
     func testDemoNeverAsks() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogAskConsent"]
@@ -98,20 +65,31 @@ final class ConsentUITests: XCTestCase {
         tapWhenTappable(app.buttons["settings.firstRun.tryDemo"], "Try the demo")
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
         XCTAssertFalse(consentScreen(app).exists, "the demo needs no consent")
-        // A suggested question is a typed line: it goes through too.
-        let panes = app.buttons.matching(identifier: "main.pane.conversation")
-        for i in 0 ..< panes.count where panes.element(boundBy: i).isTappable {
-            panes.element(boundBy: i).tap()
-            break
-        }
-        let matches = app.buttons.matching(identifier: "demo.question.1")
-        XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 10))
-        for i in 0 ..< matches.count where matches.element(boundBy: i).isTappable {
-            matches.element(boundBy: i).tap()
-            break
-        }
-        sleep(3)
-        XCTAssertFalse(consentScreen(app).exists)
+        // A suggested question is a typed line: it goes through too. The
+        // sent line in the conversation is the state to wait for: a consent
+        // screen stops the line before it is sent. (A fixed 3 s wait here
+        // also passed when neither tap landed.)
+        tapVisible(app, "main.pane.conversation")
+        tapVisible(app, "demo.question.1")
+        let sent = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'bubble.shepherd' AND label CONTAINS %@", "Why did the migration fail?")).firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 15), "the suggested question is sent")
+        XCTAssertFalse(consentScreen(app).exists, "the demo needs no consent to send a line")
+    }
+
+    /// Taps the copy of `id` that can be tapped: the demo's cover keeps a
+    /// second copy of the main view under it.
+    private func tapVisible(_ app: XCUIApplication, _ id: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
+        let matches = app.buttons.matching(identifier: id)
+        XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: timeout), "no \(id)", file: file, line: line)
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            for i in (0 ..< matches.count).reversed() where matches.element(boundBy: i).isTappable {
+                matches.element(boundBy: i).tap()
+                return
+            }
+            usleep(150_000) // sleep-ok: poll interval; the loop ends on a tappable copy or the deadline
+        } while Date() < deadline
+        XCTFail("no visible \(id)", file: file, line: line)
     }
 
     /// Light, dark and the largest text size, for the review of the

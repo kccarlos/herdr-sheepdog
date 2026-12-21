@@ -1,4 +1,4 @@
-// The voice controls of the panel (docs/dev/design/desktop-client.md, sections
+// The voice controls of the panel (dev/design/0012-desktop-client.md, sections
 // 2, 4 and 6.4): which of Talk, Mute, Stop and hold-to-talk work for a state of
 // /api/state, what each one sends, and the controller that sends it. The
 // daemon relays mute, stop and push-to-talk to whoever holds the voice (this
@@ -9,7 +9,7 @@
 // `exec`, both passed in, and tells subscribers when something changed; it
 // never draws. No herdr imports: node tests it.
 
-import { INSTALL_COMMAND, OPEN_COMMAND, pathExists, RUNNING_COMMAND, runningFrom } from "./host-app.js";
+import { INSTALL_COMMAND, OPEN_COMMAND, pathExists, RUNNING_COMMAND, runningFrom, versionCommand } from "./host-app.js";
 export { INSTALL_COMMAND };
 export const TALK_URL = "sheepdog://talk";
 
@@ -88,16 +88,17 @@ export function commandFor(action) {
 
 // What a failed command tells the user.
 function failure(err, action) {
-  if (action === "open-setup") return { tone: "error", text: err.message || "Could not open the setup page.", code: "setup" };
+  if (action === "open-setup") return { tone: "error", text: err.message || "Could not run sheepdog setup.", code: "setup" };
   if (action === "use-here" || action === "open-app") return { tone: "error", text: "Sheepdog.app did not start. Install it with: " + INSTALL_COMMAND, code: "exec" };
   if (err.status === 409) return { tone: "error", text: NO_VOICE, code: "no-voice" };
   return { tone: "error", text: err.status ? err.message : "Sheepdog did not answer. Try again.", code: "http" };
 }
 
-export function createVoice({ http, exec, exists, home, newKey, openSetup = async () => ({ ok: true }), now = Date.now, refresh = async () => {}, platform = () => null }) {
+export function createVoice({ http, exec, exists, home, newKey, runSetup = async () => ({ ok: true }), now = Date.now, refresh = async () => {}, platform = () => null }) {
   let snapshot = {
     running: null, // a process named Sheepdog exists; null until looked (model/host-app.js)
     installed: null, // Sheepdog.app is in /Applications or ~/Applications; null until looked
+    appVersion: null, // its CFBundleShortVersionString; null until read, or when it cannot be
     busy: null, // the action on its way (mute, stop and Use here go one at a time)
     ptt: false, // the hold-to-talk button is held
     pttAt: 0,
@@ -123,7 +124,7 @@ export function createVoice({ http, exec, exists, home, newKey, openSetup = asyn
     set({ busy: action, notice: null });
     try {
       if (command.setup) {
-        const res = await openSetup();
+        const res = await runSetup();
         if (!res.ok) throw new Error(res.error);
       } else if (command.exec) {
         const res = await exec(...command.exec);
@@ -174,11 +175,17 @@ export function createVoice({ http, exec, exists, home, newKey, openSetup = asyn
     checking = true;
     lastCheck = now();
     try {
-      const found = await Promise.all(appPaths(home()).map((path) => pathExists(path, { exists, exec })));
+      const paths = appPaths(home());
+      const found = await Promise.all(paths.map((path) => pathExists(path, { exists, exec })));
       // One place with the app is enough; with none and a place that could not
       // be told, it stays unknown rather than "not installed".
       const installed = found.includes(true) ? true : found.includes(null) ? null : false;
       if (installed != null && installed !== snapshot.installed) set({ installed });
+      if (installed === true) {
+        const res = await exec(...versionCommand(paths[found.indexOf(true)])).catch(() => null);
+        const appVersion = res?.code === 0 && /^\d+(\.\d+)*$/.test(res.stdout?.trim() ?? "") ? res.stdout.trim() : null;
+        if (appVersion !== snapshot.appVersion) set({ appVersion });
+      }
     } catch {
       // Unknown stays unknown: the buttons are not turned off on a guess.
     } finally {

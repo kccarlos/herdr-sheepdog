@@ -97,12 +97,23 @@ final class SceneUI {
     var typing = false
 
     // iPad (IPadRootView)
-    var detail: IPadDetail = .conversation
-    var columns: NavigationSplitViewVisibility = .all
-    /// A shell pushed over the detail.
+    var detail: IPadDetail = .conversation {
+        didSet { if detail != oldValue { coordinatorDraft = .init() } }
+    }
+    /// A project's unsent words. A rotation makes the detail anew (`SplitStyle`); they stay.
+    @ObservationIgnored var coordinatorDraft = FactoryCoordinatorPage.Draft()
+    var columns: NavigationSplitViewVisibility = .all {
+        didSet {
+            #if DEBUG
+            // Open question (test-quality 2b): is the iPad portrait menu redrawn every frame on CI
+            // because the split view writes the same columns back each layout pass? The churn
+            // tests' failure message prints this count; remove once that is answered.
+            RenderProbe.hit("ui.columns.set")
+            #endif
+        }
+    }
+    /// What is pushed over the detail: a shell, an agent or a project's page.
     var detailPath = NavigationPath()
-    /// Incremented when re-selecting the current detail to pop pushed child views.
-    var detailReset = 0
     /// Of two panes, the one keys and ⌘ shortcuts act on.
     var focusedPane = 0
     /// The first of two panes' share of the room.
@@ -169,6 +180,11 @@ final class SceneUI {
 struct FactoryProjectRoute: Hashable {
     let head: FactoryProjectHead
     let computerID: String
+}
+
+/// A page pushed from a project's board, in the stack's path, so that clearing the path closes it.
+enum FactoryProjectPage: Hashable {
+    case board, settings, task(FactoryTask)
 }
 
 /// Where an agent's or a shell's window opens.
@@ -254,16 +270,20 @@ extension View {
     /// animation runs in this window, so a test's tap never lands on a
     /// sheet, menu or cover that is still moving. UIKit's own (the
     /// presentations) are off from launch (`AppDelegate`).
+    /// `-sheepdogDark` turns the window dark without changing the device's setting.
     @ViewBuilder func debugAnimationsOff() -> some View {
         #if DEBUG
-        if DebugLaunch.noAnimations {
-            transaction { transaction in
-                transaction.disablesAnimations = true
-                transaction.animation = nil
+        Group {
+            if DebugLaunch.noAnimations {
+                transaction { transaction in
+                    transaction.disablesAnimations = true
+                    transaction.animation = nil
+                }
+            } else {
+                self
             }
-        } else {
-            self
         }
+        .preferredColorScheme(DebugLaunch.dark ? .dark : nil)
         #else
         self
         #endif

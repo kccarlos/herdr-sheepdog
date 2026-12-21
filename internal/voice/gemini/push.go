@@ -34,7 +34,7 @@ type pushItem struct {
 // exempt reports whether tags mark this push as one of the exceptions
 // that keep INTERRUPT scheduling even while the model is speaking: a due
 // promise, a decision on a block whose pending action this event
-// created (docs/dev/roles.md "Pushes"), or the stop button's reply (tag
+// created (dev/reference/roles.md "Pushes"), or the stop button's reply (tag
 // stop, as GPT-Live has it): the user asked for silence, so what
 // was playing is cut regardless.
 func exempt(tags map[string]any) bool {
@@ -65,6 +65,11 @@ func (s *Session) pushLoop(ctx context.Context) {
 			s.logPick(p)
 			if p.ok {
 				s.doPush(ctx, p.item)
+			}
+			if s.pickDone != nil {
+				s.pickDone(p.seq)
+			}
+			if p.ok {
 				continue
 			}
 			if p.wait == waitState {
@@ -82,6 +87,8 @@ func (s *Session) pushLoop(ctx context.Context) {
 
 // pushPick is pickPush's verdict and what it has to log.
 type pushPick struct {
+	// seq numbers the pick (Session.picks).
+	seq  int
 	ok   bool
 	item pushItem
 	// wait is how long until something may be ready (waitState: until
@@ -113,7 +120,7 @@ const heldPushTTL = 5 * time.Minute
 //
 // Per item, as before for the head: an INTERRUPT push is downgraded to
 // WHEN_IDLE, in place and once, while the model is speaking and no tag
-// exempts it (docs/dev/roles.md "Pushes": nothing interrupts the model
+// exempts it (dev/reference/roles.md "Pushes": nothing interrupts the model
 // mid-sentence except the user); a spoken push is held while no /ws
 // client is attached, so the model does not speak it to nobody
 // (2026-09-24 18:22:04: a 12 s answer spoken with the page closed) —
@@ -126,7 +133,8 @@ func (s *Session) pickPush() pushPick {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
-	var p pushPick
+	s.picks++
+	p := pushPick{seq: s.picks}
 	if s.noClient {
 		kept := s.pushQ[:0]
 		for _, it := range s.pushQ {
@@ -312,7 +320,7 @@ func (s *Session) pushReadyLocked(item pushItem, now time.Time) (wait time.Durat
 }
 
 // Silent context waits for the voice to be quiet (campaign D N1,
-// docs/dev/eval/campaign-d-2026-10-03.md): it used to go out at once, as a
+// dev/eval/reports/2026-10-03-campaign-d.md): it used to go out at once, as a
 // user-role client turn, even while a spoken push was being generated.
 // 11 of 135 spoken pushes stopped mid-sentence for 3–24 s and their
 // tail came back only at the next turn, glued to the reply to the
@@ -409,7 +417,7 @@ func (s *Session) doPush(ctx context.Context, item pushItem) {
 		s.emit(voice.EventError{Err: err})
 		if !requeue {
 			// Given up on: say so, or the line is lost without a trace
-			// (docs/dev/timelines.md C23, §5 "a spoken push is heard or
+			// (dev/reference/timelines.md C23, §5 "a spoken push is heard or
 			// recorded unheard").
 			p := heldPayload(item, "send_failed", 0)
 			p["retries"] = item.retries

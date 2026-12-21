@@ -39,7 +39,7 @@ type voiceStatser interface{ VoiceStats() map[string]any }
 type audioEnder interface{ AudioStreamEnd() }
 
 // playbackReporter takes the client's playback reports
-// (docs/dev/ws-contract.md "Playback reports"): the session keeps "the
+// (dev/reference/ws-contract.md "Playback reports"): the session keeps "the
 // model is speaking" true until the client has played the reply, and
 // truncates a cut-off reply's transcript to what was heard.
 type playbackReporter interface {
@@ -61,7 +61,7 @@ type tagPusher interface {
 }
 
 // hub owns the single browser client and the daemon's view of the voice
-// state (docs/dev/ws-contract.md).
+// state (dev/reference/ws-contract.md).
 type hub struct {
 	s *Server
 
@@ -261,7 +261,7 @@ func (h *hub) attach(c *client) bool {
 		rest = h.takeUnheardLocked()
 	}
 	h.clientInfo = nil
-	// docs/dev/ws-contract.md: "reconnecting clients start unmuted" — a new
+	// dev/reference/ws-contract.md: "reconnecting clients start unmuted" — a new
 	// client's mic is never silenced by whatever the previous client left
 	// behind (audit B2).
 	h.muted = false
@@ -302,7 +302,7 @@ func (h *hub) current() *client {
 }
 
 // sendAudio forwards a model audio chunk to the client, if any. Audio
-// with no client attached is dropped (docs/dev/ws-contract.md "Reconnect
+// with no client attached is dropped (dev/reference/ws-contract.md "Reconnect
 // behaviour": the conversation is real time), but not silently: the
 // first chunk of each unheard run logs web.audio_unheard, so the log
 // shows the model spoke to nobody (the turn's voice.audio_timing has
@@ -433,7 +433,7 @@ func (h *hub) takeUnheardLocked() string {
 	return rest
 }
 
-// handoff pushes the unheard rest of a model turn (docs/dev/ws-contract.md
+// handoff pushes the unheard rest of a model turn (dev/reference/ws-contract.md
 // "Mid-turn handoff"): the voice moved on (reason replaced or detach)
 // while the model was speaking, so the next client would never hear it.
 // The push goes through the session's push queue like any spoken push: it
@@ -535,7 +535,7 @@ func (h *hub) setMuted(on bool, via string) {
 // setSilence records a silence-gate transition reported by the client and,
 // when the gate closed, tells the session the audio stream paused. From a
 // client that never sent a speaking message the gate is also its speech
-// detector: open means speaking (docs/dev/ws-contract.md "Client speech
+// detector: open means speaking (dev/reference/ws-contract.md "Client speech
 // detector").
 func (h *hub) setSilence(c *client, m wsproto.Message) {
 	on := *m.On
@@ -617,7 +617,7 @@ func (h *hub) setPlayback(c *client, state string, playedMs int) {
 	}
 }
 
-// clientDrain logs a client drain message (docs/dev/ws-contract.md
+// clientDrain logs a client drain message (dev/reference/ws-contract.md
 // "Feedback and drains"). Diagnostic only: "speaking" and the playback
 // run stay with the playback reports. skew_ms is the daemon's receive
 // time minus the client's at: message latency plus clock offset.

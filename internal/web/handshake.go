@@ -9,7 +9,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/wsproto"
 )
 
-// The /ws protocol handshake (docs/dev/ws-contract.md "Protocol version and
+// The /ws protocol handshake (dev/reference/ws-contract.md "Protocol version and
 // handshake"). Every client sends client-ready as its first frame and the
 // daemon answers bot-ready. A client whose first frame is anything else,
 // or that sends nothing for Deps.HandshakeTimeout, predates the handshake:
@@ -65,6 +65,7 @@ func (s *Server) features() []string {
 	if _, ok := s.cardHost(); ok {
 		f = append(f, wsproto.FeatureCards)
 	}
+	f = append(f, wsproto.FeatureFolders, wsproto.FeatureFoldersCreate)
 	if s.term.available() {
 		f = append(f, wsproto.FeatureTerm)
 	}

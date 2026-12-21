@@ -1,6 +1,6 @@
 package main
 
-// The update notice and the restart after an upgrade (docs/dev/update.md):
+// The update notice and the restart after an upgrade (dev/reference/update.md):
 // the daemon's goroutines (the daily check, the executable watcher with
 // its idle gate) and the CLI's notices.
 
@@ -37,6 +37,9 @@ var (
 	// execSelf replaces this process with the new executable (tests
 	// replace it).
 	execSelf = syscall.Exec
+	// updateWatcherStopped is called when the executable watcher stops
+	// (tests wait for it; it does nothing in the daemon).
+	updateWatcherStopped = func() {}
 	// underService reports whether the login service (launchd, systemd)
 	// started this daemon, so that exiting makes it start the new one.
 	underService = func() bool {
@@ -87,7 +90,11 @@ func startUpdateWatchers(ctx context.Context, cfg config.Config, tr *update.Trac
 		Interval:  updateTick,
 		Logf:      logf,
 	}
-	go r.Run(ctx)
+	stopped := updateWatcherStopped // read now: a test may swap it once this daemon is gone
+	go func() {
+		r.Run(ctx)
+		stopped()
+	}()
 }
 
 // installNow is POST /api/update: what `sheepdog update` does, run by the

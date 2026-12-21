@@ -6,7 +6,7 @@ import Foundation
 ///
 /// The voice-processing input on a Mac is not mono: an experiment saw six
 /// channels at 48 kHz with channel 0 digital silence while the others
-/// carried sound (docs/dev/design/desktop-client.md section 5.3). Reading
+/// carried sound (dev/design/0012-desktop-client.md section 5.3). Reading
 /// channel 0, or averaging over every channel, gives silence or a quiet
 /// signal. So the mix is the average of the channels that carry something in
 /// this buffer: one live channel passes at full level, identical channels

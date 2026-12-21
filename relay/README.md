@@ -5,9 +5,9 @@ notifications to Apple's push service (APNs). It holds the Apple key, so
 a sheepdog daemon needs none, and it never sees what a notification says:
 the daemon encrypts the content with a key only the paired phone has, and
 the relay passes the ciphertext through. The architecture and the
-privacy trade-offs are in [`../docs/dev/push.md`](../docs/dev/push.md);
+privacy trade-offs are in [`../dev/reference/push.md`](../dev/reference/push.md);
 the user-facing choice between the shared relay, your own key and your
-own relay is in [`../docs/iphone-app.md`](../docs/iphone-app.md).
+own relay is in [`../docs/phone.md`](../docs/phone.md#notifications).
 
 ## What it sees
 
@@ -65,7 +65,7 @@ placeholder text.
 You need your own relay only if you build the iOS app under your own
 bundle id and want the daemon to stay keyless. (With your own build you
 can also skip the relay entirely: `push.mode = "apns"` with your key in
-the daemon's `[push.apns]`, see [`../CONFIG.md`](../CONFIG.md).) An
+the daemon's `[push.apns]`, see [`docs/config.md`](../docs/config.md).) An
 APNs device token only works with a key from the team that signed the
 app, so a self-hosted relay cannot serve the App Store build.
 

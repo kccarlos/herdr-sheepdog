@@ -188,7 +188,7 @@ func TestClientCallEndsWhenContextIsCancelled(t *testing.T) {
 func TestClientTimeoutAndDialErrors(t *testing.T) {
 	srv := herdrtest.New(t)
 	srv.Handle("ping", func(json.RawMessage) (any, error) {
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(300 * time.Millisecond) // sleep-ok: the slow handler is the fixture; the client must time out first
 		return map[string]any{"type": "pong"}, nil
 	})
 	c := herdr.NewClient(srv.Path)
@@ -219,7 +219,7 @@ func TestClientTimeoutAndDialErrors(t *testing.T) {
 func TestPromptWrittenButNoReplyIsErrNoReply(t *testing.T) {
 	srv := herdrtest.New(t)
 	srv.Handle("agent.prompt", func(json.RawMessage) (any, error) {
-		time.Sleep(400 * time.Millisecond)
+		time.Sleep(400 * time.Millisecond) // sleep-ok: the slow handler is the fixture; the client must time out first
 		return map[string]any{}, nil
 	})
 	c := herdr.NewClient(srv.Path)
@@ -438,7 +438,7 @@ func waitSubs(t *testing.T, srv *herdrtest.Server, n int) {
 	t.Fatalf("subscriptions = %d, want %d", srv.SubscriptionCount(), n)
 }
 
-// The spawn calls (docs/dev/roles.md "Starting an agent"): workspace.create
+// The spawn calls (dev/reference/roles.md "Starting an agent"): workspace.create
 // returns the root pane, pane.split the new pane, and pane.send_input
 // types the command line with its Enter in one write.
 func TestClientSpawnCalls(t *testing.T) {

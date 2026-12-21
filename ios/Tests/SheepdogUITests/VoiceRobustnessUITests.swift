@@ -18,7 +18,9 @@ final class VoiceRobustnessUITests: XCTestCase {
         }
     }
 
+    // slow: up to 118 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testVoiceRobustnessScreens() throws {
+        executionTimeAllowance = 240
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host, "-sheepdogFakeVoice", "-sheepdogFakeProviders", "-sheepdogResetHints"]
         app.launch()
@@ -75,7 +77,8 @@ final class VoiceRobustnessUITests: XCTestCase {
         shot(app, "34-settings-models")
         tapWhenReady(app.navigationBars["Models"].buttons.firstMatch, "Back to Settings")
         tapWhenReady(app.buttons["settings.voice"], "Settings ▸ Voice")
-        let micMode = app.buttons["settings.microphoneMode"]
+        // A button while the microphone runs, a note while it is off.
+        let micMode = app.descendants(matching: .any)["settings.microphoneMode"].firstMatch
         XCTAssertTrue(micMode.waitForExistence(timeout: 5))
         sleep(1)
         shot(app, "22-settings-voice-microphone")
@@ -93,7 +96,11 @@ final class VoiceRobustnessUITests: XCTestCase {
         tapWhenReady(app.buttons["settings.voice"], "Settings ▸ Voice")
         let hold = app.switches["settings.holdToTalk"]
         XCTAssertTrue(hold.waitForExistence(timeout: 5))
-        hold.switches.firstMatch.tap()
+        let holdSwitch = hold.switches.firstMatch
+        holdSwitch.tap()
+        // The switch first, then what the app made of it: a tap that never
+        // landed fails here, a setting the app did not apply fails below.
+        XCTAssertTrue(waitForValue(holdSwitch, "1"), "the Hold to talk switch turned on (value \(String(describing: holdSwitch.value)), frame \(holdSwitch.frame))")
         tapWhenReady(app.navigationBars["Voice"].buttons.firstMatch, "Back to Settings")
         tapWhenReady(app.buttons["settings.done"], "Done")
         XCTAssertTrue(app.staticTexts["Hold the orb to talk"].waitForExistence(timeout: 5))
@@ -109,7 +116,9 @@ final class VoiceRobustnessUITests: XCTestCase {
         tapWhenReady(app.buttons["settings.voice"], "Settings ▸ Voice")
         let hold2 = app.switches["settings.holdToTalk"]
         XCTAssertTrue(hold2.waitForExistence(timeout: 5))
-        hold2.switches.firstMatch.tap()
+        let holdSwitch2 = hold2.switches.firstMatch
+        holdSwitch2.tap()
+        XCTAssertTrue(waitForValue(holdSwitch2, "0"), "the Hold to talk switch turned off (value \(String(describing: holdSwitch2.value)))")
         tapWhenReady(app.navigationBars["Voice"].buttons.firstMatch, "Back to Settings")
         tapWhenReady(app.buttons["settings.done"], "Done")
 
@@ -122,6 +131,11 @@ final class VoiceRobustnessUITests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    private func waitForValue(_ element: XCUIElement, _ value: String, timeout: TimeInterval = 5) -> Bool {
+        let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
+        return XCTWaiter().wait(for: [done], timeout: timeout) == .completed
+    }
 
     private func tapWhenReady(_ element: XCUIElement, _ what: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), "\(what) never appeared", file: file, line: line)

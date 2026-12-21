@@ -98,3 +98,21 @@ func TestResumeContextNotLoggedForAFreshSession(t *testing.T) {
 		t.Errorf("voice.resume_context without a handle: %d", n)
 	}
 }
+
+// voice.usage carries the thinking tokens apart from the response tokens,
+// only when the model reports any.
+func TestUsageLogsThoughts(t *testing.T) {
+	c1 := newFakeConn("c1")
+	h := newHarness(t, Config{}, &fakeDialer{results: []func() (Conn, error){ok(c1)}})
+	c1.serve(usageMsg(1000, 40, 300, 700))
+	m := usageMsg(1000, 40, 300, 700)
+	m.UsageMetadata.ThoughtsTokenCount = 25
+	c1.serve(m)
+	u := waitPayloads(t, h, "voice.usage", 2)
+	if _, ok := u[0]["thoughts"]; ok {
+		t.Errorf("no thinking: voice.usage = %v", u[0])
+	}
+	if u[1]["thoughts"] != int32(25) || u[1]["response"] != int32(40) {
+		t.Errorf("thinking: voice.usage = %v", u[1])
+	}
+}

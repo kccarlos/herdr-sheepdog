@@ -20,7 +20,7 @@ import (
 )
 
 // Cards: the orchestrator's show tool puts something on the user's screen
-// (docs/dev/ws-contract.md "Cards"). Display only: building a card reads
+// (dev/reference/ws-contract.md "Cards"). Display only: building a card reads
 // the roster, the pending action or a pane, and changes none of them;
 // an approval card carries no way to answer (the one rail stays in
 // send_keys and the tap path). The screen's visibility is the client's

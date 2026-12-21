@@ -45,7 +45,7 @@ func (f *fakeShells) add(ws, cwd string) herdr.PaneInfo {
 }
 
 func (f *fakeShells) CreateWorkspace(_ context.Context, cwd, label string) (herdr.PaneInfo, error) {
-	time.Sleep(20 * time.Millisecond) // herdr takes a moment: two taps overlap
+	time.Sleep(20 * time.Millisecond) // sleep-ok: fixture delay of the fake herdr, so two taps overlap (the test passes in either order)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.creates = append(f.creates, "workspace "+cwd)
@@ -123,6 +123,7 @@ func newShellHarness(t *testing.T, shellOn bool) (*harness, *fakeShells, string)
 	d.Shells, d.ProjectRoots = fs, []string{root}
 	h := newHarness(t, harnessOpts{term: d})
 	h.srv.shellOn.Store(shellOn)
+	h.srv.deps.ProjectRoots = d.ProjectRoots
 	return h, fs, root
 }
 

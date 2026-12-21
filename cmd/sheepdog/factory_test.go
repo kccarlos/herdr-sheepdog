@@ -67,6 +67,22 @@ func TestFactoryCommandCLI(t *testing.T) {
 		}
 	})
 
+	t.Run("doctor --json", func(t *testing.T) {
+		// A config that does not load is still one JSON object.
+		for _, args := range [][]string{
+			{"factory", "doctor", "--json", "--config", filepath.Join(home, "missing-dir", "bad.toml")},
+		} {
+			var out, errBuf bytes.Buffer
+			if code := run(context.Background(), args, &out, &errBuf); code != 1 {
+				t.Fatalf("%v: code = %d, stderr = %s", args, code, errBuf.String())
+			}
+			var rep onboard.JSONReport
+			if err := json.Unmarshal(out.Bytes(), &rep); err != nil || rep.OK || len(rep.Checks) == 0 {
+				t.Errorf("%v: report %+v (%v)\n%s", args, rep, err, out.String())
+			}
+		}
+	})
+
 	t.Run("doctor passes options and exits 0 on warn/ok", func(t *testing.T) {
 		stubResults = []onboard.Result{
 			{Name: "herdr-core", Status: onboard.OK, Detail: "hc on PATH"},
@@ -225,7 +241,7 @@ func TestFactoryStartAndStopCLI(t *testing.T) {
 	if lastPath != "/api/factory/start" || lastBody["folder"] != repo || lastBody["goal"] != "ship one task" {
 		t.Fatalf("start sent %s %+v", lastPath, lastBody)
 	}
-	if strings.Count(out.String(), "\n") != 1 || !strings.Contains(out.String(), repo) {
+	if strings.Count(out.String(), "\n") != 1 || !strings.Contains(out.String(), repo) || !strings.Contains(out.String(), "waits for you to say start") {
 		t.Fatalf("start stdout = %q, want one plain line", out.String())
 	}
 
@@ -268,6 +284,19 @@ func TestFactoryStartAndStopCLI(t *testing.T) {
 	}
 	if anyBody["max_running"] != float64(2) {
 		t.Fatalf("max_running sent = %#v, want 2", anyBody["max_running"])
+	}
+	// --set is repeatable, keeps a value with commas, and is start only.
+	if code := run(context.Background(), []string{"factory", "start", repo, "--set", "models.worker=codex/a/medium, claude/b/medium", "--goal", "ship", "--set", "models.coordinator=agy/c/high", "--config", cfgFile2}, &out, &errBuf); code != 0 {
+		t.Fatalf("start --set code=%d stderr=%s", code, errBuf.String())
+	}
+	if set, _ := anyBody["set"].(map[string]any); len(set) != 2 || set["models.worker"] != "codex/a/medium, claude/b/medium" || set["models.coordinator"] != "agy/c/high" {
+		t.Fatalf("set sent = %#v", anyBody["set"])
+	}
+	for _, bad := range [][]string{{"start", repo, "--goal", "ship", "--set", "models.worker"}, {"stop", "--set", "max_running=2"}, {"start", repo, "--goal", "ship", "--max-running", "2", "--set", "max_running=3"}} {
+		anyBody = nil
+		if code := run(context.Background(), append([]string{"factory"}, append(bad, "--config", cfgFile2)...), &out, &errBuf); code != 2 || anyBody != nil {
+			t.Fatalf("factory %q code=%d body=%v, want 2 and no request", bad, code, anyBody)
+		}
 	}
 	if code := run(context.Background(), []string{"factory", "stop", "--max-running", "2", "--config", cfgFile2}, &out, &errBuf); code != 2 {
 		t.Fatalf("stop --max-running 2 code=%d, want 2", code)

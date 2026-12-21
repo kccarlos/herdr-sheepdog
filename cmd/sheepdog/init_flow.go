@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -90,16 +91,31 @@ type initKey struct {
 
 // runInit implements `sheepdog init`.
 func runInit(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	return runInitWith(ctx, args, newPrompter(stdin, stdout), stdout, stderr)
+	p := newPrompter(stdin, stdout)
+	p.ctx = ctx
+	return runInitWith(ctx, args, p, stdout, stderr)
 }
 
 // runInitWith is init with a prompter the caller shares (one reader per
 // stdin: a second one would lose what the first buffered).
 func runInitWith(ctx context.Context, args []string, in *prompter, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("init", flag.ContinueOnError)
+	var o initOptions
+	fs := initFlagSet(&o)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { printInitUsage(stderr) }
-	var o initOptions
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	return runInitOptions(ctx, o, in, stdout, stderr)
+}
+
+// initFlagSet is init's flags, bound to o. setup --non-interactive takes
+// the model flags among them (initModelFlags).
+func initFlagSet(o *initOptions) *flag.FlagSet {
+	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	fs.StringVar(&o.configPath, "config", "", "config file")
 	fs.StringVar(&o.envPath, "env-file", "", "secret file")
 	fs.BoolVar(&o.nonInteractive, "non-interactive", false, "ask nothing")
@@ -118,12 +134,22 @@ func runInitWith(ctx context.Context, args []string, in *prompter, stdout, stder
 	fs.StringVar(&o.compat.Model, "compat-model", "", "compat model")
 	fs.StringVar(&o.compat.APIKeyEnv, "compat-key-env", "", "compat key variable")
 	fs.BoolVar(&o.skipValidate, "skip-validate", false, "do not call the APIs")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
+	return fs
+}
+
+// initModelFlags names init's flags that choose the models: all but the
+// paths and --non-interactive, which setup has of its own.
+func initModelFlags() []string {
+	var names []string
+	initFlagSet(&initOptions{}).VisitAll(func(f *flag.Flag) {
+		if f.Name != "config" && f.Name != "env-file" && f.Name != "non-interactive" {
+			names = append(names, f.Name)
 		}
-		return 2
-	}
+	})
+	return names
+}
+
+func runInitOptions(ctx context.Context, o initOptions, in *prompter, stdout, stderr io.Writer) int {
 	if o.configPath == "" {
 		o.configPath = config.DefaultPath()
 	}
@@ -175,7 +201,7 @@ func offerService(ctx context.Context, o initOptions, in *prompter, stdout, stde
 		return
 	}
 	if code := runService(ctx, append([]string{"install"}, extra...), stdout, stderr); code != 0 {
-		fprintln(stderr, "sheepdog init: the service did not install; run sheepdog service install after fixing the above")
+		fprintln(stderr, "sheepdog init: start at login was not set up (see above)")
 	}
 }
 
@@ -220,7 +246,12 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 		keys: map[string]string{}, have: map[string]string{}}
 	f.ep = onboard.AnthropicEndpoints(f.ep, cur)
 
-	fprintln(out, "sheepdog init: "+onboard.CheckHerdr(cur.Herdr).Line())
+	hr := onboard.CheckHerdr(cur.Herdr)
+	_, tuiErr := exec.LookPath("herdr")
+	if _, hcErr := exec.LookPath("hc"); hr.Status != onboard.OK && o.nonInteractive && (tuiErr == nil || hcErr == nil) { // installed, not running: setup and doctor check it again
+		hr = onboard.Result{Name: "herdr", Status: onboard.Skip, Detail: "not running yet (sheepdog doctor checks it)"}
+	}
+	fprintln(out, "sheepdog init: "+hr.Line())
 
 	card, err := f.startingPoint()
 	if err != nil {

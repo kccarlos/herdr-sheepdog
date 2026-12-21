@@ -22,15 +22,20 @@ public enum TerminalRenderer {
         SwiftTermSurface(fontSize: fontSize)
     }
 
-    /// The cell size the surface uses at `fontSize`, so a caller can
-    /// predict the grid a view holds (SwiftTerm's own arithmetic: the width
-    /// of "W", and ascent + descent + leading rounded up).
-    public static func geometry(fontSize: CGFloat) -> TerminalGeometry {
+    /// The cell size the surface uses at `fontSize` on a screen of `scale`
+    /// pixels per point, so a caller can predict the grid a view holds.
+    /// SwiftTerm's own arithmetic: the width of "W", and ascent + descent +
+    /// leading rounded up, both snapped to the pixel grid of
+    /// `UIScreen.main.scale`. Without the snap, an 11 pt cell of 6.8 pt
+    /// predicted 57 columns where a 2x iPad lays out 7 pt cells and 55.
+    /// SwiftTerm also multiplies the height by its line spacing; that is 1
+    /// here (never set), so it is left out.
+    public static func geometry(fontSize: CGFloat, scale: CGFloat) -> TerminalGeometry {
         let font = SwiftTermSurface.font(ofSize: fontSize)
         let width = "W".size(withAttributes: [.font: font]).width
         let ct = font as CTFont
         let height = ceil(CTFontGetAscent(ct) + CTFontGetDescent(ct) + CTFontGetLeading(ct))
-        return TerminalGeometry(cellWidth: width, cellHeight: height)
+        return TerminalGeometry(cellWidth: max(1, (width * scale).rounded() / scale), cellHeight: max(1, ceil(height * scale) / scale))
     }
 }
 
@@ -258,6 +263,9 @@ public final class SwiftTermSurface: NSObject, TerminalSurface {
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
         pan.maximumNumberOfTouches = 1
+        // An iPad trackpad's two-finger scroll and a mouse wheel: with indirect input events on,
+        // they reach only a pan that allows them.
+        pan.allowedScrollTypesMask = .all
         pan.delegate = self
         terminalView.addGestureRecognizer(pan)
 
@@ -269,7 +277,7 @@ public final class SwiftTermSurface: NSObject, TerminalSurface {
     /// actually laid out allows (its font metrics differ from UIKit's by a
     /// fraction of a point), so a tap lands on the cell drawn under it.
     private var geometry: TerminalGeometry {
-        var g = TerminalRenderer.geometry(fontSize: fontSize)
+        var g = TerminalRenderer.geometry(fontSize: fontSize, scale: UIScreen.main.scale)
         let size = terminalView.bounds.size
         if cols > 0, size.width > 0 {
             let lo = size.width / CGFloat(cols + 1), hi = size.width / CGFloat(cols)

@@ -12,9 +12,8 @@ enum IPadDetail: Hashable {
 
     /// Whether the floating voice capsule is over this detail. An agent's
     /// terminal has its own composer and key bar at the foot, and the
-    /// capsule must never cover them: as on iPhone, where the terminal is a
-    /// screen of its own without one (a terminal's voice controls are a
-    /// later task).
+    /// capsule must never cover them: it waits at the sidebar's foot
+    /// instead, or, with the sidebar hidden, is not there at all.
     var showsCapsule: Bool {
         switch self {
         case .conversation, .allAgents, .factoryProject: return true
@@ -32,7 +31,7 @@ enum IPadDetail: Hashable {
     }
 }
 
-/// The iPad layout at regular width (docs/dev/design/app-redesign.md
+/// The iPad layout at regular width (dev/design/0007-app-redesign.md
 /// section 6): a `NavigationSplitView` with the sidebar (Conversation, All
 /// agents, the agents by space) and the detail (an agent's window, the
 /// Conversation in a 720 pt column, or All agents). The voice capsule
@@ -43,18 +42,27 @@ struct IPadRootView: View {
     @Environment(SceneUI.self) private var ui
     private let scenes = SceneCoordinator.shared
     @Environment(\.sceneID) private var sceneID
+    /// The orientation the split view was made for. A turn sets it together with the columns,
+    /// so the split view made for the new orientation starts with them: set after it was made, a
+    /// sheet's keyboard delayed its first layout and it put back the sidebar (`.all`).
+    @State private var turned: Bool?
 
     var body: some View {
+        #if DEBUG
+        let _ = RenderProbe.hit("ipad.root") // with ui.columns.set (SceneUI.columns): remove together
+        #endif
         GeometryReader { proxy in
-            let portrait = proxy.isPortrait
+            let portrait = turned ?? proxy.isPortrait
+            // One value for both columns, so they never disagree on where the capsule is.
+            let sidebarShown = !(ui.columns == .detailOnly || (ui.columns == .automatic && portrait))
             NavigationSplitView(columnVisibility: Bindable(ui).columns) {
-                IPadSidebar(portrait: portrait)
+                IPadSidebar(portrait: portrait, sidebarShown: sidebarShown)
                     .navigationSplitViewColumnWidth(390)
                     .toolbar(removing: .sidebarToggle)
                     .toolbar(.hidden, for: .navigationBar)
             } detail: {
                 NavigationStack(path: Bindable(ui).detailPath) {
-                    IPadDetailView(sidebarHidden: ui.columns == .detailOnly || (ui.columns == .automatic && portrait), portrait: portrait)
+                    IPadDetailView(sidebarHidden: !sidebarShown, portrait: portrait)
                         .toolbar(.hidden, for: .navigationBar)
                         .navigationDestination(for: ShellRoute.self) { route in
                             ShellWindowView(route: route)
@@ -69,12 +77,16 @@ struct IPadRootView: View {
                 }
             }
             .modifier(SplitStyle(portrait: portrait))
-            .onChange(of: portrait, initial: true) { _, portrait in
-                // Portrait opens on the detail; landscape shows both. (Set
-                // after the first layout: the split view ignores it before.)
-                DispatchQueue.main.async {
-                    ui.columns = portrait ? .detailOnly : .all
+            .onGeometryChange(for: Bool.self, of: \.isPortrait) { portrait in
+                // Portrait opens on the detail; landscape shows both.
+                guard turned != nil else {
+                    // At launch, after the first layout: the split view ignores it before.
+                    turned = portrait
+                    DispatchQueue.main.async { ui.columns = portrait ? .detailOnly : .all }
+                    return
                 }
+                turned = portrait
+                ui.columns = portrait ? .detailOnly : .all
             }
         }
         .background(Theme.surface)
@@ -111,10 +123,12 @@ private struct SplitStyle: ViewModifier {
 
 /// Canvas "IPadSidebar": the title with `+` and `⋯`, Conversation and All
 /// agents, then the agents under their spaces. With one computer there is
-/// no computer row. The voice capsule is not here: it floats over the
-/// detail.
+/// no computer row. The voice capsule floats over the detail, unless the
+/// detail cannot take it (a terminal, a pushed page): then it waits at the
+/// sidebar's foot (`IPadCapsulePlace`).
 struct IPadSidebar: View {
     let portrait: Bool
+    let sidebarShown: Bool
     @EnvironmentObject private var model: SessionViewModel
     @Environment(SceneUI.self) private var ui
     private let scenes = SceneCoordinator.shared
@@ -149,6 +163,17 @@ struct IPadSidebar: View {
                 .padding(.vertical, 4)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // Outside the scroll view (hold to talk); it rides above the
+            // terminal's keyboard and the list scrolls above it.
+            if IPadCapsulePlace.sidebarDocks(rootTakesCapsule: IPadDetailView.rootTakesCapsule(ui.detail, model: model),
+                                             pagePushed: !ui.detailPath.isEmpty, sidebarShown: sidebarShown) {
+                FloatingDock(menus: menus, questionArea: 0, showsQuestions: false, docked: true)
+                    // Its own morph: one id live in two columns leaves a ghost.
+                    .environment(\.motionNamespace, nil)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+                    .transition(.opacity)
+            }
         }
         // Clear iPadOS 26/27 floating window controls in windowed scenes
         // without cramping the sidebar title and action buttons.
@@ -236,16 +261,16 @@ struct IPadSidebar: View {
     @ViewBuilder
     private var agentRows: some View {
         let sections = self.sections
-        if !(sections.computers.first?.hasContent ?? false), !sections.showsComputerHeaders {
-            emptyRow
-                .padding(.top, 16)
-        }
         ForEach(sections.computers) { computer in
             let remote = computer.id != model.currentComputerID
-            if sections.showsComputerHeaders {
-                computerHeader(computer.id, name: computer.name)
+            if model.showsComputerHeader {
+                ComputerHeaderRow(id: computer.id, style: .sidebar)
             }
-            if model.agentsModel.isComputerExpanded(computer.id) {
+            if sections.computers.count == 1, !computer.hasContent {
+                emptyRow
+                    .padding(.top, model.showsComputerHeader ? 8 : 16)
+            }
+            if model.isComputerExpanded(computer.id) {
                 if let detail = computer.factorySectionDetail {
                     HStack(spacing: 4) {
                         Text("Factory projects")
@@ -266,13 +291,7 @@ struct IPadSidebar: View {
                     }
                 }
                 ForEach(computer.spaces) { space in
-                    Text(space.name.isEmpty ? "Other" : space.name)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.muted)
-                        .padding(.horizontal, 10)
-                        .padding(.top, 12)
-                        .padding(.bottom, 2)
-                        .accessibilityAddTraits(.isHeader)
+                    spaceHeading(space, linked: !remote && model.agentActionsAvailable)
                     ForEach(space.agents) { agent in
                         if remote {
                             agentRow(agent, remote: true)
@@ -292,34 +311,36 @@ struct IPadSidebar: View {
                 }
             }
         }
+        if paneState != .loading, paneState != .reconnecting {
+            AddComputerRow(identifier: "sidebar.addComputer").padding(.horizontal, 10).padding(.top, 12)
+        }
     }
 
-    /// A computer's row (several computers only), collapsed or expanded by
-    /// its name and moved or retried by its voice marker.
-    private func computerHeader(_ id: String, name: String) -> some View {
-        let snapshot = model.computerSnapshots.first { $0.id == id }
-        let isCurrent = id == model.currentComputerID
-        let marker = ComputerVoiceMarkerState.resolve(
-            computerID: id,
-            currentComputerID: model.currentComputerID,
-            reachability: snapshot?.reachability ?? .connecting,
-            showsComputers: model.showsComputerLabels
-        )
-        return ComputerSectionHeader(
-            id: id,
-            name: name,
-            detail: isCurrent ? nil : snapshot?.summary(),
-            marker: marker,
-            style: .sidebar,
-            isExpanded: model.agentsModel.isComputerExpanded(id),
-            toggleExpanded: {
-                withAnimation(Theme.ease) {
-                    model.agentsModel.toggleComputer(id)
-                }
-            },
-            moveVoice: { model.talk(to: id) },
-            retry: { model.session(id)?.retry() }
-        )
+    /// A space's heading; on the voice computer a button that opens Spaces
+    /// pushed to it (v1), its row 44 pt so it never overlaps the agent above.
+    @ViewBuilder
+    private func spaceHeading(_ space: SidebarSections.Space, linked: Bool) -> some View {
+        let name = space.name.isEmpty ? "Other" : space.name
+        let title = Text(name).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+        if linked, !space.name.isEmpty, let pane = space.agents.first?.paneID {
+            Button { model.showSpace(holding: pane, from: sceneID) } label: {
+                (title + Text("\u{00A0}") + Text(Image(systemName: "chevron.right")).font(.caption2).foregroundStyle(Theme.muted))
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 2)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .bottomLeading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open space \(name)")
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("sidebar.space.\(name)")
+        } else {
+            title
+                .padding(.horizontal, 10)
+                .padding(.top, 12)
+                .padding(.bottom, 2)
+                .accessibilityAddTraits(.isHeader)
+        }
     }
 
     private func factoryRow(_ item: FactoryAgentsList.Item, computerID: String) -> some View {
@@ -479,7 +500,6 @@ struct IPadSidebar: View {
 
     private func select(_ detail: IPadDetail) {
         withAnimation(Theme.ease) {
-            if ui.detail == detail { ui.detailReset += 1 }
             ui.detail = detail
             ui.detailPath = NavigationPath()
             // The overlay sidebar (portrait) gets out of the way.
@@ -520,8 +540,11 @@ struct IPadDetailView: View {
                 AgentPanes(panes: ui.detail.panes, leading: leading)
             case let .factoryProject(computerID, projectID):
                 if let head = model.fleet.model(computerID)?.factoryHeads.first(where: { $0.id == projectID }) {
-                    FactoryProjectView(initialHead: head, computerID: computerID, leading: leading,
-                                       resetToken: ui.detailReset, onDismiss: { ui.detail = .allAgents })
+                    FactoryProjectView(initialHead: head, computerID: computerID, leading: leading, onDismiss: {
+                        guard ui.detail == .factoryProject(computerID: computerID, projectID: projectID) else { return }
+                        ui.detailPath = NavigationPath()
+                        ui.detail = .allAgents
+                    }, dock: sidebarHidden ? AnyView(dock) : nil, draft: ui.coordinatorDraft)  // else the sidebar has it
                         .id("\(computerID)|\(projectID)")
                 } else {
                     Color.clear.onAppear {
@@ -539,22 +562,38 @@ struct IPadDetailView: View {
         // The question, the coach mark and the capsule float over the
         // detail, which scrolls under them.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if ui.detail.showsCapsule {
-                IPadDock(
-                    menus: menus,
-                    questionArea: questionArea,
-                    showsQuestions: ui.detail == .conversation,
-                    // In portrait the sidebar slides over the detail
-                    // instead of beside it.
-                    sidebarOverlays: portrait && ui.columns != .detailOnly
-                )
+            if Self.rootTakesCapsule(ui.detail, model: model) {
+                dock
             }
         }
+        // The composer gives way for good: coming back by itself it would
+        // take the keyboard, and words for the terminal would go to Sheepdog.
+        .onChange(of: terminalIsInFront) { if terminalIsInFront { ui.typing = false } }
         // The detail above the keyboard, outside the floating stack: what
         // the questions decide inline or compact against.
         .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { questionArea = $0 }
         .animation(Theme.ease(reduceMotion: reduceMotion), value: model.floatingQuestions.map(\.pending.id))
     }
+
+    private var dock: some View {
+        IPadDock(
+            menus: menus,
+            questionArea: questionArea,
+            showsQuestions: ui.detail == .conversation,
+            // In portrait the sidebar slides over the detail
+            // instead of beside it.
+            sidebarOverlays: portrait && ui.columns != .detailOnly
+        )
+    }
+
+    /// Not over a project's terminal either, which has its own keys.
+    static func rootTakesCapsule(_ detail: IPadDetail, model: SessionViewModel) -> Bool {
+        guard case let .factoryProject(computerID, projectID) = detail else { return detail.showsCapsule }
+        return model.fleet.model(computerID)?.snapshot.coordinatorPane(of: projectID) == nil
+    }
+
+    /// A terminal with its own keys is in front, no page over it.
+    private var terminalIsInFront: Bool { !Self.rootTakesCapsule(ui.detail, model: model) && ui.detailPath.isEmpty }
 
     /// Show sidebar, when the sidebar is not beside the detail.
     private var leading: AnyView? {

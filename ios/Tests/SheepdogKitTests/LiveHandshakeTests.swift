@@ -17,16 +17,28 @@ final class LiveHandshakeTests: XCTestCase {
         let hello = try await DaemonClient(endpoint: endpoint).hello()
         let socket = VoiceSocket(endpoint: endpoint)
         var errors: [String] = []
+        let opened = expectation(description: "the socket opened")
+        let settled = expectation(description: "the handshake settled")
+        // A reconnect or a second transition is a harmless second event.
+        opened.assertForOverFulfill = false
+        settled.assertForOverFulfill = false
         socket.onEvent = { event in
-            if case let .control(message) = event, message.type == .error { errors.append(message.message ?? "") }
+            switch event {
+            case .opened: opened.fulfill()
+            case let .handshake(state) where state != .idle && state != .waiting: settled.fulfill()
+            case let .control(message) where message.type == .error: errors.append(message.message ?? "")
+            default: break
+            }
         }
         socket.connect()
         defer { socket.disconnect() }
-        let deadline = Date().addingTimeInterval(ProtocolHandshake.timeout + 3)
-        while socket.handshake.state == .idle || socket.handshake.state == .waiting {
-            if Date() > deadline { break }
-            try await Task.sleep(nanoseconds: 50_000_000)
-        }
+        // Two waits, so a slow start is told apart from a missing bot-ready:
+        // the socket opening (an event; the slow part on a busy runner), then
+        // the handshake, timed from the open. The bound is the app's own
+        // handshake timeout (after which a daemon without it is protocol 1).
+        await fulfillment(of: [opened], timeout: 30)
+        guard socket.life == .open else { return XCTFail("never connected: life \(socket.life)") }
+        await fulfillment(of: [settled], timeout: ProtocolHandshake.timeout + 3)
         if let p = hello.protocol {
             guard case let .ready(negotiated, version, features) = socket.handshake.state else {
                 return XCTFail("a protocol-\(p) daemon must answer bot-ready; state \(socket.handshake.state)")

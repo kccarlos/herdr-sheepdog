@@ -1,7 +1,7 @@
 // How the open questions float above the composer: the cards themselves
 // ("inline"), or one bar, "Codex asked · Answer", that opens them over the
 // timeline ("compact"). It ports QuestionPresentation.decide
-// (ios/Sources/SheepdogKit; docs/dev/design/conversation-timeline.md, "When a
+// (ios/Sources/SheepdogKit; dev/design/0010-conversation-timeline.md, "When a
 // question goes compact"). The phone measures each card with SwiftUI; the mod
 // runtime has no measuring call a render may use (a size is only reported to a
 // handler), so `estimateHeight` guesses a card's height from its words and the
@@ -9,6 +9,8 @@
 // is the phone's rule: a budget share with hysteresis, and a decision held
 // while the user is mid-answer. The phone's largest-text rule has no
 // counterpart: the panel has no text-size setting. Pure. No herdr imports.
+
+import { labelOf, ownerOnly, whereToAnswer } from "./questions.js";
 
 // The share of the window the inline cards may take, and the share of that
 // budget they must fit in to come back from compact (hysteresis: a size near
@@ -34,11 +36,17 @@ const lines = (text, perLine) => Math.max(1, Math.ceil(Array.from(text.trim()).l
 // A card's height at `width`, inline: the header, the question cut to
 // QUESTION_LINES, the command (three lines at most) and every option with its
 // description.
-export function estimateHeight(question, { width }) {
+// `coordinator` is the start card's coordinator terminal (coordinatorPane).
+export function estimateHeight(question, { width, appMode = null, coordinator = "" }) {
   const perLine = Math.max(12, Math.floor((width - 28 - 20) / CHAR));
   const text = question.summary || question.spoken_summary || question.question || "";
   let h = CARD_CHROME + Math.min(QUESTION_LINES, lines(text, perLine)) * LINE;
   if (question.command?.trim()) h += Math.min(3, lines(question.command, perLine)) * 16 + 14 + 10;
+  // A factory question's options are plain lines, then where to answer.
+  if (ownerOnly(question)) {
+    for (const option of question.options ?? []) h += lines(`• ${labelOf(option)} · recommended`, perLine) * LINE;
+    return h + 4 + (appMode === "answer" ? 28 + 8 : 0) + (coordinator ? 28 + 6 : 0) + lines(whereToAnswer(appMode, coordinator), perLine) * SMALL_LINE;
+  }
   for (const option of question.options ?? []) {
     h += OPTION_CHROME;
     if (option.description?.trim()) h += lines(option.description, perLine) * SMALL_LINE;

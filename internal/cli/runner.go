@@ -41,7 +41,7 @@ type Result struct {
 	Forked bool
 
 	// NumTurns, DurationMS and TotalCostUSD come from claude's own JSON
-	// result object (docs/dev/cli-query-tools.md §2) when present; nil for
+	// result object (dev/reference/vendors/cli-query-tools.md §2) when present; nil for
 	// codex or when claude's stdout was not JSON. DurationMS is claude's
 	// self-reported wall time and is distinct from DurMS above, which
 	// Runner measures itself around the whole process.
@@ -66,7 +66,7 @@ type Query struct {
 	Session string
 	// Fork asks Session through the fork templates instead: a copy of
 	// the session answers and the original is not written to
-	// (docs/dev/cli-query-tools.md §2c). It is how a worker's own session is
+	// (dev/reference/vendors/cli-query-tools.md §2c). It is how a worker's own session is
 	// asked; Backend must name the worker's backend and Session is
 	// required.
 	Fork bool
@@ -258,7 +258,7 @@ func checkArguments(q Query) error {
 
 // template returns the argv template and binary for backend; resume
 // picks the follow-up template and fork the fork template (fixed argv,
-// docs/dev/cli-query-tools.md §2c).
+// dev/reference/vendors/cli-query-tools.md §2c).
 func (r *Runner) template(backend Backend, resume, fork bool) ([]string, string, error) {
 	switch {
 	case backend == Codex && fork:
@@ -290,6 +290,12 @@ func (r *Runner) finish(result *Result, exec execResult, backend Backend, timeou
 	}
 	if exec.Exit != 0 {
 		xe := &ExitError{Backend: backend, Code: exec.Exit, Stderr: strings.TrimSpace(exec.Stderr)}
+		if backend == Codex {
+			// codex says why in its JSON events; its stderr is often only
+			// the stdin notice.
+			xe.Reported = parseCodexError(exec.Stdout)
+			xe.Stderr = stripCodexNotice(xe.Stderr)
+		}
 		if backend == Claude {
 			if parsed, ok := parseClaudeResult(exec.Stdout); ok {
 				xe.Subtype, xe.Reported = parsed.Subtype, parsed.reported()
@@ -321,6 +327,15 @@ func (r *Runner) finish(result *Result, exec execResult, backend Backend, timeou
 	default:
 		if answer, thread, ok := parseCodexJSONL(exec.Stdout); ok {
 			result.Raw = answer
+			if answer == "" {
+				failed, notice := codexMessages(exec.Stdout)
+				if failed != "" {
+					return &ExitError{Backend: backend, Reported: failed}
+				}
+				if notice != "" {
+					return &ExitError{Backend: backend, Reported: "codex gave no answer; its last notice was: " + notice}
+				}
+			}
 			if thread == "" && exec.StdoutCapped {
 				// A talkative run (codex streams every command's output)
 				// pushed thread.started out of the tail; it is on the
@@ -374,7 +389,7 @@ func (r *Runner) log(result Result, fullArgv []string, question string, resErr e
 	if resErr != nil {
 		payload["error"] = resErr.Error()
 	}
-	// claude's own accounting (docs/dev/cli-query-tools.md §2), when its JSON
+	// claude's own accounting (dev/reference/vendors/cli-query-tools.md §2), when its JSON
 	// output included it; nil (unset) for codex or non-JSON stdout.
 	if result.NumTurns != nil {
 		payload["num_turns"] = *result.NumTurns

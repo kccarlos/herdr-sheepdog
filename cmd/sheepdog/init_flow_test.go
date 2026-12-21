@@ -248,15 +248,16 @@ func TestFlowCards(t *testing.T) {
 			// Anthropic key and model kept; no tool test.
 			name:    "opus",
 			stdin:   answers("2", flowGemini, "", "", flowAnthropic, "", "n", "n"),
-			summary: "Summary: You talk to gemini-3.8-live (Google AI Studio). Your agents are handled by claude-opus-5-5 (Anthropic). Cost: free with daily limits · $4/$20 per million tokens",
+			summary: "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by claude-opus-5-5 (Anthropic). Cost: free with daily limits · $4/$20 per million tokens",
 			keys:    map[string]string{"GEMINI_API_KEY": flowGemini, "ANTHROPIC_API_KEY": flowAnthropic},
 			input:   onboard.ModelsInput{Voice: "gemini", Orchestrator: "anthropic"},
 			labels:  2,
 		},
 		{
-			// 1 Recommended: DeepSeek, and the second Live model and a voice.
+			// 1 Recommended: DeepSeek, and the third listed Live model (the
+			// default is first) and a voice.
 			name:    "recommended",
-			stdin:   answers("1", flowGemini, "2", "kore", flowDeepSeek, "n"),
+			stdin:   answers("1", flowGemini, "3", "kore", flowDeepSeek, "n"),
 			summary: "Summary: You talk to gemini-3.5-live (Google AI Studio). Your agents are handled by deepseek-flash (DeepSeek). Cost: free with daily limits · pay per use",
 			keys:    map[string]string{"GEMINI_API_KEY": flowGemini, "DEEPSEEK_API_KEY": flowDeepSeek},
 			input:   onboard.ModelsInput{Voice: "gemini", Orchestrator: "deepseek", VoiceModel: "gemini-3.5-live", VoiceName: "Kore"},
@@ -267,7 +268,7 @@ func TestFlowCards(t *testing.T) {
 			// model is the second one listed (the default is first).
 			name:    "free",
 			stdin:   answers("3", flowGemini, "", "", "2", "n"),
-			summary: "Summary: You talk to gemini-3.8-live (Google AI Studio). Your agents are handled by gemini-3.8-flash (Gemini). Cost: free with daily limits · free with daily limits",
+			summary: "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by gemini-3.8-flash (Gemini). Cost: free with daily limits · free with daily limits",
 			keys:    map[string]string{"GEMINI_API_KEY": flowGemini},
 			input:   onboard.ModelsInput{Voice: "gemini", Orchestrator: "gemini", GeminiModel: "gemini-3.8-flash"},
 			labels:  1,
@@ -324,7 +325,7 @@ func TestFlowCustomOllama(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("code %d\n%s", r.code, r.out)
 	}
-	if !strings.Contains(r.out, "Ollama is running (2 models)") || !strings.Contains(r.out, "Summary: You talk to gemini-3.8-live (Google AI Studio). Your agents are handled by llama3.2 (Ollama). Cost: free with daily limits · free on this computer") {
+	if !strings.Contains(r.out, "Ollama is running (2 models)") || !strings.Contains(r.out, "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by llama3.2 (Ollama). Cost: free with daily limits · free on this computer") {
 		t.Errorf("output:\n%s", r.out)
 	}
 	if len(*prompts) != 1 {
@@ -509,6 +510,24 @@ func TestFlowLegacyFlagsStillWork(t *testing.T) {
 	r := runFlow(t, "", "--non-interactive", "--orchestrator", "compat", "--compat-name", "mine", "--compat-base-url", "http://mine.down/v1", "--compat-model", "m1", "--compat-key-env", "MY_API_KEY", "--skip-validate")
 	if r.code != 0 || r.env["MY_API_KEY"] != "sk-flow-mine" || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "mine" || !strings.Contains(r.cfg, `api_key_env = "MY_API_KEY"`) {
 		t.Fatalf("code %d\n%s\n%s", r.code, r.out, r.cfg)
+	}
+	// --skip-validate saved the keys unchecked: the run says so for each
+	// and names doctor, so a wrong key is not first found on the phone.
+	for _, env := range []string{"GEMINI_API_KEY", "MY_API_KEY"} {
+		if !strings.Contains(r.out, env+" will be saved without checking it (--skip-validate): run sheepdog doctor to check it") {
+			t.Errorf("no unchecked notice for %s:\n%s", env, r.out)
+		}
+	}
+}
+
+// Non-interactive with a key missing: the error names the command the
+// person runs to type it, since an agent cannot type a key for them.
+func TestFlowMissingKeyNamesACommand(t *testing.T) {
+	fakeFlowAPI(t)
+	noOnboardKeys(t)
+	r := runFlow(t, "", "--non-interactive", "--orchestrator", "deepseek")
+	if r.code == 0 || !strings.Contains(r.out, "fix: the person runs sheepdog keys set gemini") {
+		t.Errorf("code %d\n%s", r.code, r.out)
 	}
 }
 

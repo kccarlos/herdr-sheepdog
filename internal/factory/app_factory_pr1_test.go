@@ -68,7 +68,7 @@ func TestProjectViewNameCoordinatorPaneAndAlertPrecedence(t *testing.T) {
 }
 
 // Pins app-factory.md §4 & §5.3: TaskView run_role, run_cli, run_started_at
-// (omitted unless live) and last_actor_decision {by, decision, why, at}
+// (omitted unless live and not held), ended_at (done tasks only) and last_actor_decision {by, decision, why, at}
 // (last coordinator/owner log line for the task; last_rule/last_decision kept).
 func TestTaskViewRunMetadataAndLastActorDecision(t *testing.T) {
 	t0 := time.Date(2026, 11, 25, 11, 0, 0, 0, time.UTC)
@@ -80,6 +80,10 @@ func TestTaskViewRunMetadataAndLastActorDecision(t *testing.T) {
 			Review: &flow.ReviewRun{RunID: "rev-1", Round: 1, Kind: flow.RoundFull, Head: "a", Reviewer: flow.Reviewer{CLI: "claude", Model: "sonnet"},
 				Run: &flow.RunRecord{Role: flow.RoleReviewer, CLI: "claude", StartedAt: tR, State: flow.PhaseWorking}}}}},
 		{ID: "T3", Title: "queued"},
+		// Its worker's terminal is open, but it waits for a reviewer.
+		{ID: "T4", Title: "held", HoldWhy: "All reviewers are out of quota", Attempts: []flow.Attempt{{BaseCommit: "0", RunID: "w-4", Ready: []flow.Ready{{Head: "a"}},
+			Run: &flow.RunRecord{Role: flow.RoleWorker, CLI: "codex", StartedAt: tW, State: flow.PhaseIdle}}}},
+		{ID: "T5", Title: "merged", Done: &flow.Merged{MergedCommit: "b"}},
 	}}
 	logs := []LogLine{
 		{Seq: 1, At: t0, Project: "proj-notes", By: "engine", Task: "T1", Rule: "N23", Decision: "started worker", Why: "working"},
@@ -89,6 +93,7 @@ func TestTaskViewRunMetadataAndLastActorDecision(t *testing.T) {
 		{Seq: 5, At: tC.Add(3 * time.Second), Project: "proj-notes", By: "coordinator", Task: "", Rule: "plan amend", Decision: "plan amended", Why: "project-level"},
 		{Seq: 6, At: tC, Project: "proj-notes", By: "coordinator", Task: "T2", Rule: "recap decide", Decision: "continue", Why: "close"},
 		{Seq: 7, At: tO, Project: "proj-notes", By: "owner", Task: "T2", Rule: "A3", Decision: "answered ask-1", Why: "Merge"},
+		{Seq: 8, At: tO, Project: "proj-notes", By: "engine", Task: "T5", Rule: "N2", Decision: "merged", Why: "the PR is merged"},
 	}
 	g := GraphViewOf(st, logs)
 	m1, m2, m3 := toJSONMap(t, g.Tasks[0]), toJSONMap(t, g.Tasks[1]), toJSONMap(t, g.Tasks[2])
@@ -104,10 +109,19 @@ func TestTaskViewRunMetadataAndLastActorDecision(t *testing.T) {
 	if d, _ := m2["last_actor_decision"].(map[string]any); d["by"] != "owner" || d["at"] != tO.Format(time.RFC3339) {
 		t.Errorf("T2 last_actor_decision = %v, want owner", m2["last_actor_decision"])
 	}
-	for _, k := range []string{"run_role", "run_cli", "run_started_at", "last_actor_decision"} {
-		if _, has := m3[k]; has {
-			t.Errorf("T3 leaked %q = %v", k, m3[k])
+	m4, m5 := toJSONMap(t, g.Tasks[3]), toJSONMap(t, g.Tasks[4])
+	for _, k := range []string{"run_role", "run_cli", "run_started_at", "last_actor_decision", "ended_at"} {
+		for _, m := range []map[string]any{m3, m4} {
+			if _, has := m[k]; has {
+				t.Errorf("%v leaked %q = %v", m["ref"], k, m[k])
+			}
 		}
+	}
+	if m4["stage"] != "working" || m4["why_waiting"] != "All reviewers are out of quota" {
+		t.Errorf("T4 = (%v, %v)", m4["stage"], m4["why_waiting"])
+	}
+	if m5["ended_at"] != tO.Format(time.RFC3339) || m1["ended_at"] != nil {
+		t.Errorf("ended_at: T5 %v, want its last rule's time; T1, not done, %v", m5["ended_at"], m1["ended_at"])
 	}
 }
 

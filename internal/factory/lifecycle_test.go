@@ -195,7 +195,7 @@ func TestProjectRepoURLStoredAndViewsNeverCallGit(t *testing.T) {
 // --max-running / set on an existing project while accepting the same value.
 func TestStartSetCheckStartAndMaxRunningRefusal_KB_LCH_23_KB_SET_2(t *testing.T) {
 	t.Parallel()
-	const wantFix = "Change max running in the settings panel on the factory page."
+	const wantFix = "Change Tasks at once in the settings panel on the factory page."
 	repo, paths := initGitRepo(t), testPaths(t)
 	chosen := flow.DefaultSettings()
 	chosen.Models = map[string][]flow.Candidate{flow.RoleWorker: {{CLI: "codex", Model: "gpt-6.2-sol", Effort: "medium"}}}
@@ -231,16 +231,43 @@ func TestStartSetCheckStartAndMaxRunningRefusal_KB_LCH_23_KB_SET_2(t *testing.T)
 		eng.StartCheck = noopStartCheck
 		errBad := ss.StartSet(repo, "goal", map[string]string{"max_running": "0"})
 		lcExpect(t, errBad != nil && strings.Contains(errBad.Error(), "1–20") && len(eng.Projects()) == 0, "StartSet(0) = %v projs=%d", errBad, len(eng.Projects()))
-		if err := ss.StartSet(repo, "goal", map[string]string{"max_running": "5"}); err != nil {
+		if err := ss.StartSet(repo, "goal", map[string]string{"max_running": "4"}); err != nil {
 			t.Fatalf("StartSet(first start): %v", err)
 		}
 		id := eng.projectDirs()[0].Name()
 		e1, e2 := ss.StartSet(repo, "goal", map[string]string{"max_running": "2"}), eng.Start(repo, "goal", 2)
 		st, _ := LoadState(paths.State(id))
-		lcExpect(t, e1 != nil && strings.Contains(e1.Error(), wantFix) && e2 != nil && strings.Contains(e2.Error(), wantFix) && st.Settings.MaxRunning == 5, "existing diff max_running: e1=%v e2=%v stored=%d", e1, e2, st.Settings.MaxRunning)
-		lcExpect(t, ss.StartSet(repo, "goal", map[string]string{"max_running": "5"}) == nil && eng.Start(repo, "goal", 5) == nil, "same max_running refused")
+		lcExpect(t, e1 != nil && strings.Contains(e1.Error(), wantFix) && e2 != nil && strings.Contains(e2.Error(), wantFix) && st.Settings.MaxRunning == 4, "existing diff max_running: e1=%v e2=%v stored=%d", e1, e2, st.Settings.MaxRunning)
+		lcExpect(t, ss.StartSet(repo, "goal", map[string]string{"max_running": "4"}) == nil && eng.Start(repo, "goal", 4) == nil, "same max_running refused")
 	}
 	h2 := newProjectHarness(t, "Existing max_running")
 	errFlag := h2.eng.Start(h2.repo, "Existing max_running", 5)
 	lcExpect(t, errFlag != nil && strings.Contains(errFlag.Error(), wantFix), "Start(existing, --max-running=5 when 2) = %v", errFlag)
+}
+
+// TestStartSetSecondStartLosesRace: two first starts of one folder with other
+// models; the one that commits second must be refused under the lock, and the
+// first one's models stay (the under-lock check in StartSet).
+func TestStartSetSecondStartLosesRace(t *testing.T) {
+	t.Parallel()
+	repo, paths := initGitRepo(t), testPaths(t)
+	eng := newGitTestEngine(t, paths, nil)
+	const a, b = "codex/gpt-6.2-sol/medium", "agy/gemini-4-neon-medium/medium"
+	var errA error
+	nested := false
+	eng.StartCheck = func(context.Context, DoctorOptions) []onboard.Result {
+		if !nested { // B's checks run; A starts and commits meanwhile
+			nested = true
+			errA = eng.StartSet(repo, "goal", map[string]string{"models.worker": a})
+		}
+		return nil
+	}
+	errB := eng.StartSet(repo, "goal", map[string]string{"models.worker": b})
+	if errA != nil || errB == nil || !strings.Contains(errB.Error(), "settings panel") {
+		t.Fatalf("A = %v, B = %v; want A started and B refused", errA, errB)
+	}
+	st, err := LoadState(paths.State(eng.projectDirs()[0].Name()))
+	if err != nil || flow.FormatCandidates(st.Settings.Models[flow.RoleWorker]) != a {
+		t.Fatalf("stored worker = %q (%v), want %q", flow.FormatCandidates(st.Settings.Models[flow.RoleWorker]), err, a)
+	}
 }

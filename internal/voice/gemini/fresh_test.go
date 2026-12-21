@@ -11,7 +11,7 @@ import (
 
 // Never resume a resumed session (handle.go): a handle issued by a
 // connection that was itself opened by a resume restores only that
-// connection's own content (docs/dev/research/live-resume-context-2026-10-04.md),
+// connection's own content (dev/eval/reports/2026-10-04-live-resume-context.md),
 // so the reconnect after it opens a fresh session and re-seeds it. The
 // rule is Vertex's: on AI Studio chained resumes keep the context
 // (chainedResumesKeepContext), so these tests run on a Vertex config.
@@ -280,7 +280,11 @@ func TestLateHandleFromOldConnectionIsNotKept(t *testing.T) {
 	if err := h.s.Reset("test"); err != nil {
 		t.Fatal(err)
 	}
+	deadline := time.Now().Add(5 * time.Second)
 	for len(d.records()) < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the fresh connection was not dialled within 5s: %d dials", len(d.records()))
+		}
 		time.Sleep(2 * time.Millisecond)
 	}
 	acceptHandle(t, h, c1, "late") // the old connection is still live
@@ -349,7 +353,7 @@ func TestFreshSessionIsGivenRecentBriefings(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitResumes(t, h, 3)
-	time.Sleep(30 * time.Millisecond)
+	h.settlePushes() // briefings are re-sent before EventResumed; queued lines after it
 	for _, s := range c4.sentMsgs() {
 		if isBriefing("refactoring the parser")(s) {
 			t.Errorf("a briefing from before the reset was re-sent")

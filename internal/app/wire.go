@@ -79,7 +79,7 @@ func (a *App) wire() error {
 		model, model2 := braintest.Reflex(), braintest.Reflex()
 		model2.Models = braintest.Catalog2()
 		if v := os.Getenv("SHEEPDOG_FAKE_BRAIN_DELAY_MS"); v != "" {
-			// A dev knob for watching turns overlap (CONFIG.md [brain]):
+			// A dev knob for watching turns overlap (docs/config.md [brain]):
 			// every fake model call takes this long.
 			ms, err := strconv.Atoi(v)
 			if err != nil || ms < 0 {
@@ -99,15 +99,17 @@ func (a *App) wire() error {
 	case !cfg.Brain.Enabled:
 		a.brainOff = "brain.enabled=false"
 	case cfg.Brain.Provider == brain.ProviderGemini && len(cfg.Gemini.APIKeys) == 0:
-		a.brainOff = "no Gemini key"
+		a.brainOff, a.brainOffKey = "no Gemini key", "GEMINI_API_KEY"
 	case cfg.Brain.Provider == brain.ProviderDeepSeek && cfg.DeepSeek.APIKey == "":
-		a.brainOff = "no DEEPSEEK_API_KEY"
+		a.brainOff, a.brainOffKey = "no DEEPSEEK_API_KEY", "DEEPSEEK_API_KEY"
 	case cfg.Brain.Provider == brain.ProviderAnthropic && cfg.Anthropic.APIKey == "":
-		a.brainOff = "no ANTHROPIC_API_KEY"
+		a.brainOff, a.brainOffKey = "no ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"
 	case cfg.Brain.Provider == brain.ProviderVertex && VertexBrainMissing(cfg.Gemini.Vertex) != "":
-		a.brainOff = "no " + VertexBrainMissing(cfg.Gemini.Vertex)
+		a.brainOffKey = VertexBrainMissing(cfg.Gemini.Vertex)
+		a.brainOff = "no " + a.brainOffKey
 	case compatMissing(cfg, cfg.Brain.Provider) != "":
-		a.brainOff = "no " + compatMissing(cfg, cfg.Brain.Provider)
+		a.brainOffKey = compatMissing(cfg, cfg.Brain.Provider)
+		a.brainOff = "no " + a.brainOffKey
 	default:
 		b, err := buildBrain(cfg, a.prompts, a.log)
 		if err != nil {
@@ -157,6 +159,7 @@ func (a *App) wire() error {
 		InvestigateMax:        time.Duration(cfg.Brain.InvestigateMaxS) * time.Second,
 		InvestigateSessionTTL: time.Duration(cfg.Brain.InvestigateSessionTTLS) * time.Second,
 		Brain:                 a.brain,
+		BrainOffReason:        a.brainOff,
 		Notifier:              notifier,
 		Marker:                a.marker,
 		Mutes:                 a.mutes,
@@ -186,7 +189,7 @@ func (a *App) wire() error {
 		Voice:   cfg.Gemini.Voice,
 		Aliases: a.aliases(),
 		// The running agents' spoken names, read at every (re)connect
-		// (docs/dev/roles.md "Agent names").
+		// (dev/reference/roles.md "Agent names").
 		Names: sup.SpokenNames,
 		// Every briefing about an agent names it by its spoken name and
 		// says its state as of delivery (information, prompt v5).
@@ -266,14 +269,17 @@ func (a *App) wire() error {
 		ReloadPrompts:  a.ReloadPrompts,
 		Brain:          a.brain,
 		BrainOffReason: a.brainOff,
+		BrainOffKey:    a.brainOffKey,
 		Accounts:       accountsOf(a.brain),
 		BrainProviders: a.brainProviders,
 		VoiceContext:   a.voiceCtx,
 		RouterContext:  a.routerCtx,
 		VoiceIssue:     a.VoiceIssue,
+		VoiceModels:    a.fetchVoiceModels(opts),
 		SetupNeeded:    a.SetupNeeded,
 		Restart:        a.RequestRestart,
 		DataDir:        cfg.DataDir,
+		ProjectRoots:   cfg.Supervisor.ProjectRoots,
 	}
 	if opts.HeardEcho && opts.Voice == VoiceOff {
 		deps.HeardEcho = sup.OnVoiceEvent
@@ -282,10 +288,9 @@ func (a *App) wire() error {
 		deps.Setup = &web.SetupDeps{
 			ConfigPath: so.ConfigPath, EnvPath: so.EnvPath, Config: cfg, Endpoints: so.Endpoints,
 			Service: so.Service, InstallService: so.InstallService, Demo: so.Demo,
-			ClearOverrides: func() error {
-				return store.UpdateSession(func(s *state.Session) { s.VoiceProvider, s.BrainProvider, s.BrainModel = "", "", "" })
-			},
-			SysAddrs: pair.SystemAddrs, TailscaleCLI: web.TailscaleInstalled, Boot: time.Now(),
+			ClearOverrides: func(voiceBackend string) error { return clearOverrides(store, voiceBackend) },
+			VoiceCheck:     a.setupVoiceCheck(gcfg),
+			SysAddrs:       pair.SystemAddrs, TailscaleCLI: web.TailscaleInstalled, Boot: time.Now(),
 		}
 	}
 	if opts.Dev || a.cfg.Web.Dev {

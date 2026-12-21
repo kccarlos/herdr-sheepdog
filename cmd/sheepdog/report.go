@@ -106,13 +106,13 @@ func buildReport(ctx context.Context, o reportOptions) string {
 		h("Doctor")
 		var lines []string
 		probe := onboard.SystemProbe()
-		environment := onboard.Detect(o.cfg, probe, herdrsheepdog.Panel, herdrsheepdog.Layout)
+		environment := onboard.Detect(o.cfg, probe, herdrsheepdog.Panel)
 		svcInstalled, svcPATH := installedServicePATH()
 		results := onboard.Doctor(ctx, o.cfg, onboard.DoctorOptions{
 			Endpoints: onboardEndpoints(), Probe: false, ConfigPath: o.configPath, EnvPath: o.envPath,
 			Environment: &environment, Home: probe.Home, TailscaleFunnel: onboardTailscaleFunnel(),
 			HerdrAppHomeEnv: os.Getenv("HERDR_APP_HOME"), HCSessionEnv: os.Getenv("HC_SESSION"),
-			ServiceInstalled: svcInstalled, ServicePATH: svcPATH,
+			ServiceInstalled: svcInstalled, ServicePATH: svcPATH, Linger: onboard.SystemLinger,
 		})
 		if r, ok := envLocationCheck(o.cfg.DataDir, o.envPath); ok {
 			results = append(results, r)

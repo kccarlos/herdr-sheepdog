@@ -1,6 +1,6 @@
-# troubleshooting
+# Troubleshooting
 
-**Find the fix for what went wrong, and gather what a bug report needs.**
+**Find the fix for what went wrong, by what you see, and gather what a bug report needs.**
 
 Start with `sheepdog doctor`: one line per check, with the fix. Then
 `sheepdog status` and `sheepdog logs`. For a bug report, run
@@ -14,15 +14,14 @@ you changed `web.port`.
 | You see | Cause | Fix |
 |---|---|---|
 | `plugin-fetch: no release found at …` | No published release for your machine yet. | Install Go and run the install again (it builds from source), or build from a checkout: `make install`. |
-| `plugin-fetch: no release to download and go is not on PATH. Install Go (…) and reinstall, or install a release by hand: …` | No release for your machine (Intel Mac, ARM Linux) or none published, and no Go. | Install Go from <https://go.dev/dl/> and run the install again, or download a release by hand ([quick-start.md](quick-start.md#other-ways-to-install)). |
+| `plugin-fetch: no release to download and go is not on PATH. Install Go (…) and reinstall, or install a release by hand: …` | No release for your machine (Intel Mac, 32-bit ARM Linux) or none published, and no Go. | Install Go from <https://go.dev/dl/> and run the install again, or download a release by hand ([install.md](install.md#other-ways)). |
 | `plugin-fetch: warning: … is not on your PATH` | `~/.local/bin` is not on PATH. | Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile, or run the linked path it prints. |
 | `plugin-fetch: … exists and is not a link; left it alone` | You already have a `sheepdog` file there. | Run `<plugin dir>/bin/sheepdog` directly, or remove the file and reinstall. |
 | `port 7777 is in use by another program, so sheepdog cannot listen on http://127.0.0.1:7777.` followed by `Find it with: lsof -nP -iTCP:7777 -sTCP:LISTEN` | Another program has the port. | Stop it, or set `web.port` in `~/.config/sheepdog/config.toml`. `sheepdog setup` then ends with `The setup page needs the daemon. Fix the above, or set up in the terminal: sheepdog setup --terminal`. |
 | After a restart sheepdog asks for setup again (`no Gemini API key`), or `sheepdog status` says `keys came from … last time; that file is gone or unreadable` | The keys were in a `.env` in some working directory (or exported in a shell) and the restart did not find them. `sheepdog restart` and the restart after an upgrade now reuse the env file the last run loaded, but a file that was moved or deleted cannot be found. | Put the keys where every start finds them: `cp /path/to/.env ~/.config/sheepdog/.env && chmod 600 ~/.config/sheepdog/.env` (or `sheepdog setup`), then `sheepdog restart`. Keys only exported in a shell are not remembered: put them in that file. `sheepdog doctor` warns about keys outside it. |
 | `sheepdog is already running (pid N, http://127.0.0.1:7777)` | Not an error: one daemon at a time. | Use it: `sheepdog open`. `sheepdog restart` restarts it. |
 | `sheepdog is already running (http://…; no pid file: started by an older sheepdog or with another --data-dir)` | An older sheepdog holds the port and left no pid file. | `sheepdog status` shows `pid unknown`. `sheepdog stop` will not guess the pid (`a sheepdog is running at … but left no pid file`): Ctrl-C it where it was started, or find it with `lsof -nP -iTCP:7777 -sTCP:LISTEN`, then `sheepdog start`. |
-| `sheepdog pair: the daemon listens on 127.0.0.1 only, so a phone cannot reach it: turn on phone access in step 4 of the setup page …` | Phone access is off (the default). | `sheepdog setup`, step 4 **Turn on phone access**, then `sheepdog pair`. |
-| `No browser here (SSH?): …` from `sheepdog open` | You are on SSH. | Run the printed `ssh -N -L …` on your own computer and open the URL there ([quick-start.md](quick-start.md#over-ssh-with-no-browser)). |
+| `No browser here (SSH?): …` from `sheepdog open` | You are on SSH. | Run the printed `ssh -N -L …` on your own computer and open the URL there ([install.md](install.md#on-a-server-over-ssh)). |
 | `The setup page only opens on the computer sheepdog runs on.` (HTTP 403) | You opened `/setup` from the LAN or Tailscale. | Open `http://127.0.0.1:7777/setup` on the computer. |
 | `sheepdog start: config: ~/.config/sheepdog/config.toml line 6, key brain.enabled: expected value but found "flase" instead` | A typo in the config. | Fix that line. Errors name the file, the line and the key; wrong types and invalid values read like `key web.port: wrong type: want an integer, got a string (in quotes)` and `key supervisor.chattiness: "loud" is not valid (want one of quiet, normal, chatty)`. |
 
@@ -57,12 +56,48 @@ you changed `web.port`.
 | `WARN env file … is readable by other users (0644) — fix: chmod 600 ~/.config/sheepdog/.env` | Run the `chmod`. |
 | The daemon keeps coming back after `kill` | The login service restarts it. Use `sheepdog stop`; it unloads the service. |
 | `sheepdog doctor` says `project folders` needs access, or the phone lists no project folders | macOS has not let sheepdog into a folder such as Documents. Allow sheepdog in System Settings, Privacy & Security, Files and Folders (or Full Disk Access), then retry. Until you answer macOS's prompt the daemon skips that folder instead of waiting. |
-| Browser blocks the microphone | See [faq.md](faq.md) (per origin: `127.0.0.1` and `localhost` are separate). |
-| Quiet microphone on the `/voice` browser page is cut off | The browser page has a room-noise gate (and keyboard shortcuts: `M` to mute or unmute, `Space` or `Esc` to stop, and **New conversation**). Open `/voice?gate=off` to turn the noise gate off, or `/voice?gate_floor=0.008` to lower its floor. |
 
-## Phone
+## Browser voice page
 
-See [remote-access.md](remote-access.md) and [iphone-app.md](iphone-app.md).
+| You see | Fix |
+|---|---|
+| No microphone prompt, or the browser blocks the microphone | On a Mac: System Settings, Privacy & Security, Microphone, then turn on your browser. Browsers ask per address, so `127.0.0.1:7777` and `localhost:7777` are separate. The microphone works only on `localhost`, `127.0.0.1` or an https address. |
+| A quiet microphone is cut off | The page has a room-noise gate. Open `/voice?gate=off` to turn it off, or `/voice?gate_floor=0.008` to lower its floor. |
+| The voice page says "Setup needed" | Run `sheepdog setup` and finish step 1. |
+| "Pair this browser" or "Scan the pairing code again" | Show a new pairing code on the computer and scan it ([browser.md](browser.md#open-it)). |
+
+## iPhone and iPad app
+
+| You see | Fix |
+|---|---|
+| `sheepdog pair: the daemon listens on 127.0.0.1 only, so a phone cannot reach it: …` | Phone access is off (the default). Turn on phone access first: step 4 of `sheepdog setup`, or **Turn on phone access** in the Mac panel ([phone.md](phone.md#pair)). |
+| The camera refuses to scan | Allow Camera for Sheepdog in iOS Settings (the app has an **Open Settings** button). |
+| "This code was already used or has expired" | Each code works once, for 10 minutes. Show a new code on the computer and scan it. |
+| The setup page stays on "Waiting for the phone…" | The phone is on another network. Use the same Wi-Fi, or Tailscale on both ([remote-access.md](remote-access.md)). |
+| **Please scan again** | This phone was removed on the computer. Show a new code and scan it. |
+| **Not verified** | Something on this network answered with a different certificate, so the app sent nothing. That happens on some hotel or office networks, and after Sheepdog was reinstalled or **Reset pairing** was used on the computer. Tap **Try again** on another network. If you reset the computer, scan its new code. If you did neither, do not continue on that network. |
+| The computer "renewed its security certificate while this phone was away" | The phone was not used for the whole month before the yearly renewal. Scan a new code. |
+| Offline, or works at home but not away | [remote-access.md](remote-access.md#troubleshooting). |
+| The Local Network prompt was dismissed | iOS Settings, Sheepdog, Local Network on. |
+| No sound from the voice | Check the computer: `sheepdog status` shows "NOT connected" with the reason ([Keys and models](#keys-and-models)). |
+| The app talks, but the agents are empty | herdr is not running or not reachable: run `sheepdog doctor` ([herdr](#herdr)). |
+| No notifications | Allow notifications for Sheepdog in iOS Settings, and check the `push` line of `sheepdog doctor` ([phone.md](phone.md#notifications)). |
+| An agent's window is a snapshot, not live | The live window needs herdr-tui 0.9.2 or later, or herdr-core, and an up-to-date Sheepdog on the computer. |
+
+## Show screen
+
+Every failure opens a page in the app with the reason and the fix:
+[When it does not connect](show-screen.md#when-it-does-not-connect).
+
+| You see | Fix |
+|---|---|
+| No Show screen button for a Mac | The app has not seen that Mac answer yet: turn on Screen Sharing (System Settings, General, Sharing), wake the Mac, and reopen its page. A Linux computer has no Show screen. |
+| Can't reach the Mac, or the picture can't get through | Show screen needs UDP 5900 to 5902 to the Mac and, over Tailscale, a direct path ([remote-access.md](remote-access.md#show-screen-away-from-home)). |
+
+## Mac panel and Sheepdog.app
+
+See [mac.md](mac.md#troubleshooting) for the panel, the menu-bar app, the
+microphone and notifications on the Mac.
 
 ## Update, uninstall, data
 
@@ -87,6 +122,6 @@ directory shows as `~`. Read it, then attach it to a
 Agent screen text can appear in logs, so look before you post.
 
 In the iPhone app, tap the flag button (**Mark this moment**) at the top right
-right after something goes wrong: it records a 30-second diagnostic snapshot
-(`user.feedback`) in the daemon's event log (`sheepdog dev feedback` lists
-them on your computer).
+right after something goes wrong. It asks what went wrong and records a
+30-second diagnostic snapshot in the event log on your computer. Say in your
+issue when you tapped it.

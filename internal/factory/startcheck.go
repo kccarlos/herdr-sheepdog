@@ -108,7 +108,7 @@ func StartChecks(ctx context.Context, opts DoctorOptions) []onboard.Result {
 	}
 	gh := checkStartGH(ctx, o, &r)
 	r.empty = r.view != nil && r.view.DefaultBranchRef.Name == ""
-	out = append(append(out, checkStartCLIs(ctx, o, r, inHC)...), gh, checkStartRemote(ctx, o, r), checkPRWorkflow(ctx, o, r))
+	out = append(append(out, checkStartCLIs(ctx, o, r, inHC)...), gh, checkChecksRead(ctx, o, r), checkStartRemote(ctx, o, r), checkPRWorkflow(ctx, o, r))
 	if gitFailure != nil {
 		return gitFailure
 	}
@@ -195,7 +195,7 @@ func checkStartCLIs(ctx context.Context, o DoctorOptions, r startRepo, inHC bool
 		}
 		if res.Status == onboard.Fail {
 			if roles := blocked[cli]; len(roles) > 0 {
-				res.Detail = fmt.Sprintf("%s, and no other %s candidate is usable", res.Detail, strings.Join(roles, ", "))
+				res.Detail = fmt.Sprintf("%s, and no other %s candidate is usable; to use other models, choose them when you start the project (the second look and plan check need claude or agy)", res.Detail, strings.Join(roles, ", "))
 			} else {
 				res.Status = onboard.Warn
 			}
@@ -204,6 +204,9 @@ func checkStartCLIs(ctx context.Context, o DoctorOptions, r startRepo, inHC bool
 	}
 	return out
 }
+
+// cliLogin is the command that signs the owner in to each agent CLI.
+var cliLogin = map[string]string{"claude": "claude auth login", world.CodexCLI: "codex login", world.AgyCLI: "agy"}
 
 func cliAuthFix(cli string, installed bool) string {
 	p := map[string][2]string{"claude": {"Claude Code", "run: claude auth login"}, world.CodexCLI: {"Codex CLI", "run: codex login"}, world.AgyCLI: {"Antigravity CLI (agy)", "run agy without arguments and sign in"}}[cli]
@@ -215,11 +218,11 @@ func checkStartAgy(ctx context.Context, o DoctorOptions) onboard.Result {
 	c := o.run(ctx, o.TempDir, world.AgyCLI, "models")
 	switch {
 	case c.Exit == 127 || errors.Is(c.Err, exec.ErrNotFound):
-		return resFail(name, "agy is not installed", cliAuthFix(world.AgyCLI, false))
+		return withCommand(resFail(name, "agy is not installed", cliAuthFix(world.AgyCLI, false)), "", true)
 	case cmdOK(c) && len(parseAgyModels(c.Stdout)) > 0:
 		return resOK(name, "agy is signed in")
 	case agySignedOut(c):
-		return resFail(name, "agy is not signed in", cliAuthFix(world.AgyCLI, true))
+		return withCommand(resFail(name, "agy is not signed in", cliAuthFix(world.AgyCLI, true)), cliLogin[world.AgyCLI], true)
 	default:
 		return resWarn(name, "agy sign-in unknown ("+agyUnreadableReason(c)+")", "run agy models in a terminal and check herdr-core")
 	}
@@ -231,11 +234,11 @@ func checkStartCLI(ctx context.Context, o DoctorOptions, cli string, ok func(Com
 	c := o.RunCommand(cCtx, o.TempDir, env, argv...)
 	cancel()
 	if c.Exit == 127 || errors.Is(c.Err, exec.ErrNotFound) {
-		return resFail(name, cli+" is not installed", cliAuthFix(cli, false))
+		return withCommand(resFail(name, cli+" is not installed", cliAuthFix(cli, false)), "", true)
 	} else if why, unk := authProbeUnknown(c); unk {
 		return resWarn(name, cli+" sign-in "+why, "run: "+strings.Join(argv, " "))
 	} else if !ok(c) {
-		return resFail(name, cli+" is not signed in", cliAuthFix(cli, true))
+		return withCommand(resFail(name, cli+" is not signed in", cliAuthFix(cli, true)), cliLogin[cli], true)
 	}
 	return resOK(name, cli+" is signed in")
 }
@@ -254,13 +257,47 @@ func checkStartGH(ctx context.Context, o DoctorOptions, r *startRepo) onboard.Re
 	}
 	var v ghRepoView
 	if !cmdOK(c) || json.Unmarshal([]byte(c.Stdout), &v) != nil {
-		return resFail(name, "cannot read "+r.slug+" with gh (not signed in or no access): "+cleanReason(firstNonEmpty(c.Stderr, "no answer")), fix)
+		return withCommand(resFail(name, "cannot read "+r.slug+" with gh (not signed in or no access): "+cleanReason(firstNonEmpty(c.Stderr, "no answer")), fix), "gh auth login", true)
 	}
 	if p := v.ViewerPermission; p != "WRITE" && p != "MAINTAIN" && p != "ADMIN" {
 		return resFail(name, fmt.Sprintf("your access to %s is %q, not push", r.slug, p), fix)
 	}
 	r.view = &v
 	return resOK(name, fmt.Sprintf("signed in; push access to %s", r.slug))
+}
+
+// checkChecksRead makes the reads the engine needs to see a PR's CI
+// finish with a token that cannot be given Checks (a fine-grained one):
+// the checks' overall state of the base, and the workflow runs, without
+// which a green state is never trusted. A token refused either never sees
+// CI finish, so nothing merges.
+func checkChecksRead(ctx context.Context, o DoctorOptions, r startRepo) onboard.Result {
+	const name, fix = "gh checks read", "give the token read access to Pull requests, Commit statuses and Actions (a fine-grained token: Repository permissions, Read-only), or sign in with: gh auth login"
+	if r.view == nil || r.view.DefaultBranchRef.Name == "" {
+		return resSkip(name, "needs the gh check above to pass")
+	}
+	owner, repo, _ := strings.Cut(r.slug, "/")
+	for _, read := range []struct {
+		what string
+		argv []string
+	}{
+		{"the checks state", []string{"gh", "api", "graphql", "-f", "owner=" + owner, "-f", "name=" + repo, "-f", "head=" + r.view.DefaultBranchRef.Name, "-f", "query=" + world.RollupStateQuery}},
+		{"the workflow runs", []string{"gh", "api", "repos/" + r.slug + "/actions/runs?per_page=1"}},
+	} {
+		c := o.run(ctx, r.root, read.argv...)
+		reason := cleanReason(firstNonEmpty(c.Stderr, c.Stdout, errText(c.Err), "no answer"))
+		switch why, unknown := authProbeUnknown(c); {
+		case unknown:
+			return resWarn(name, read.what+" of "+r.slug+" "+why, "run: sheepdog factory doctor again")
+		case cmdOK(c):
+			continue
+		case world.GHDenied(c.Stderr + "\n" + c.Stdout):
+			return withCommand(resFail(name, "gh cannot read "+read.what+" of "+r.slug+": "+reason, fix), "gh auth login", true)
+		default:
+			return resWarn(name, "could not read "+read.what+" of "+r.slug+": "+reason, "run: sheepdog factory doctor again")
+		}
+	}
+	return resOK(name, "gh can read the checks state and workflow runs of "+r.slug)
 }
 
 func checkStartRemote(ctx context.Context, o DoctorOptions, r startRepo) onboard.Result {

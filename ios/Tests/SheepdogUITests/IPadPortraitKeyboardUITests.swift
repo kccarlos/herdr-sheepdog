@@ -47,54 +47,61 @@ final class IPadPortraitKeyboardUITests: XCTestCase {
         tapWhenTappable(app.buttons.matching(identifier: "agentScreen.key.typing").firstMatch, "the keyboard key")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard comes up in portrait")
         XCTAssertTrue(element(app, "agentScreen.typingHint").waitForExistence(timeout: 5))
-        sleep(1)
         shot("ipad-portrait-keyboard")
+
+        // A shell window opens in typing mode and brings the keyboard up too
+        // (typing into it is ShellDemoUITests'). Put the agent's keyboard away
+        // first, so the keyboard waited for below is the shell's.
+        tapWhenTappable(app.buttons.matching(identifier: "agentScreen.key.typing").firstMatch, "the keyboard key, off")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the agent's keyboard goes away")
+        tapWhenTappable(app.buttons.matching(identifier: "agentScreen.menu").firstMatch, "the window menu")
+        tapWhenTappable(app.buttons.matching(identifier: "agentScreen.menu.shell").firstMatch, "Open shell here")
+        XCTAssertTrue(element(app, "shell.typingHint").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the shell's keyboard comes up in portrait")
     }
 
-    /// The chat's keyboard on an iPad held upright with the sidebar hidden:
-    /// the capsule's keyboard button turns it into the composer (it used to
-    /// have no keyboard button there, and the toolbar's mini capsule showed
-    /// one circle).
-    func testChatKeyboardWithTheSidebarHiddenInPortrait() throws {
+    /// Turning the iPad upright while a sheet's keyboard is up: portrait shows the page alone. The
+    /// sidebar used to stay out over the page, also after the sheet closed.
+    func testTurningUprightWithASheetsKeyboardUpKeepsTheSidebarAway() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: "[]"))
+        stub.helloFeatures = ["agent-actions"]
+        let host = try stub.start(); defer { stub.stop() }
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)"]
         app.launch()
-        XCTAssertTrue(element(app, "demo.header").waitForExistence(timeout: 20))
-        XCTAssertTrue(element(app, "sidebar.show").waitForExistence(timeout: 10), "the sidebar is hidden in portrait")
-        XCTAssertTrue(element(app, "controls.orb").exists, "the capsule's orb")
-        XCTAssertTrue(element(app, "controls.mute").exists, "and its mic slot")
-        shot("ipad-capsule-portrait")
-        tapWhenTappable(element(app, "controls.type"), "the capsule's keyboard button")
-        let field = app.textFields.matching(identifier: "type.field").firstMatch
-        typeWhenFocused(field, "status please")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard comes up")
-        sleep(1)
-        shot("ipad-capsule-portrait-composer")
-        tapWhenTappable(element(app, "type.close"), "Back to voice")
-        XCTAssertTrue(element(app, "voice.capsule").waitForExistence(timeout: 5), "the capsule comes back")
+        let row = element(app, "sidebar.conversation")
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "the sidebar shows in landscape")
+        let sheet = element(app, "factoryNewProject.sheet")
+        tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
+        typeWhenFocused(element(app, "factoryNewProject.goal"), "A notes page")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard comes up")
+
+        XCUIDevice.shared.orientation = .portrait
+        // The turn has ended once the keyboard is back, as wide as the upright screen.
+        let keyboard = app.keyboards.firstMatch
+        let upright = NSPredicate { _, _ in
+            let screen = app.windows.firstMatch.frame
+            return screen.width < screen.height && keyboard.exists && abs(keyboard.frame.width - screen.width) < 1
+        }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: upright, object: nil)], timeout: 10), .completed,
+                       "the keyboard comes back upright")
+        tapWhenTappable(app.buttons["Cancel"].firstMatch, "Cancel")
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(element(app, "sidebar.show").waitForExistence(timeout: 10), "portrait hides the sidebar")
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !(row.exists && row.isTappable) }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "the sidebar stays out over the page")
+        shot("ipad-upright-after-sheet-keyboard")
     }
 
+    // slow: up to 137 s on a slow CI runner (census 2026-12-15), so a hang fails after 4 min, not the default 3
     func testClosingTypingBoxRepeatedlyInPortrait() throws {
+        executionTimeAllowance = 240
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoPaused", "-sheepdogOpenDemo"]
         app.launch()
         XCTAssertTrue(element(app, "demo.header").waitForExistence(timeout: 20))
         XCTAssertTrue(element(app, "sidebar.show").waitForExistence(timeout: 10), "the sidebar is hidden in portrait")
         stressCloseTypingBox(app)
-    }
-
-    func testShellWindowTypesInPortrait() throws {
-        let app = openAgent()
-        tapWhenTappable(app.buttons.matching(identifier: "agentScreen.menu").firstMatch, "the window menu")
-        tapWhenTappable(app.buttons.matching(identifier: "agentScreen.menu.shell").firstMatch, "Open shell here")
-        XCTAssertTrue(element(app, "shell.typingHint").waitForExistence(timeout: 10))
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the shell's keyboard comes up in portrait")
-        for key in ["l", "s"] { app.keyboards.keys[key].tap() }
-        let ret = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'return'")).firstMatch
-        if ret.exists { ret.tap() } else { app.keyboards.keys.matching(NSPredicate(format: "label ==[c] 'return'")).firstMatch.tap() }
-        let listed = app.descendants(matching: .any).matching(identifier: "agentScreen.terminal")
-            .matching(NSPredicate(format: "value CONTAINS 'package.json'")).firstMatch
-        XCTAssertTrue(listed.waitForExistence(timeout: 10), "what was typed reached the shell")
-        shot("ipad-portrait-shell-keyboard")
     }
 }

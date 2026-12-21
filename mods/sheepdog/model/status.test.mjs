@@ -1,5 +1,5 @@
 // The states the rail and the panel show without sending anything
-// (docs/dev/design/desktop-client.md, section 6.4), and which daemon events
+// (dev/design/0012-desktop-client.md, section 6.4), and which daemon events
 // make the panel ask again: `make test-panel`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -103,7 +103,7 @@ test("events: what changes the conversation, only the state, or nothing", () => 
 });
 
 test("the stream asks only for the kinds those events come from", () => {
-  assert.deepEqual(KINDS, ["agent", "brain", "card", "conversation", "daemon", "herdr", "pending", "space", "voice", "web"]);
+  assert.deepEqual(KINDS, ["agent", "brain", "card", "conversation", "daemon", "factory", "herdr", "pending", "space", "voice", "web"]);
 });
 
 test("the status carries the agents per group and their line, while the badge stays the open questions", () => {

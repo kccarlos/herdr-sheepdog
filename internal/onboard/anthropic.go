@@ -21,7 +21,7 @@ func anthropicModel(ep Endpoints, key string) (*brain.AnthropicModel, error) {
 
 // anthropicNoKey is the Result for a missing key.
 func anthropicNoKey(name string) Result {
-	return Result{Name: name, Status: Fail, Detail: anthropicService.KeyVar + " is not set", Fix: "create a key at " + anthropicService.Console + " and paste it (sheepdog setup writes it)"}
+	return keyFix(Result{Name: name, Status: Fail, Detail: anthropicService.KeyVar + " is not set"}, anthropicService.KeyVar, anthropicService.Console)
 }
 
 // CheckAnthropicKey validates an Anthropic key with GET /v1/models
@@ -47,7 +47,7 @@ func ListAnthropicModels(ctx context.Context, ep Endpoints, key string) ([]Model
 	}
 	m, err := anthropicModel(ep, key)
 	if err != nil {
-		return nil, Result{Name: name, Status: Fail, Detail: err.Error(), Fix: "check anthropic.base_url (CONFIG.md)"}
+		return nil, Result{Name: name, Status: Fail, Detail: err.Error(), Fix: "check anthropic.base_url (docs/config.md)"}
 	}
 	list, err := m.ListModels(ctx)
 	if err != nil {
@@ -81,7 +81,7 @@ func ProbeAnthropic(ctx context.Context, ep Endpoints, key, model string) Result
 	}
 	m, err := anthropicModel(ep, key)
 	if err != nil {
-		return Result{Name: name, Status: Fail, Detail: err.Error(), Fix: "check anthropic.base_url (CONFIG.md)"}
+		return Result{Name: name, Status: Fail, Detail: err.Error(), Fix: "check anthropic.base_url (docs/config.md)"}
 	}
 	return probeToolCall(ctx, m, Compat{Name: brain.ProviderAnthropic, KeyEnv: anthropicService.KeyVar, Model: model}, anthropicService.Console)
 }

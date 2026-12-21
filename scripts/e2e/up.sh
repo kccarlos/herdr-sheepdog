@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-command private end-to-end environment (docs/dev/e2e.md).
+# One-command private end-to-end environment (dev/guides/e2e.md).
 #
 #   scripts/e2e/up.sh [--port N] [--panel-from <dir>] [--no-herdr-app]
 #                     [--herdr mock|socket|hc] [--brain fake|off] [--cli on|off]
@@ -154,6 +154,11 @@ if [ "$WITH_APP" = 1 ]; then
   [ -n "$AV" ] && printf '{"last_run":"%s","presented":["%s"]}\n' "$AV" "$AV" >"$APP_HOME/update-notes.json"
   printf '{"frame.welcomed":"skipped","layout":"sheepdog","sheepdog.url":"%s"}\n' "$E2E_URL" >"$APP_HOME/shared.json"
 
+  # Herdr.app repairs ~/.local/bin/herdr-app to point at itself on launch;
+  # remember the link so e2e_restore_cli_link can put it back.
+  LINK="$HOME/.local/bin/herdr-app"
+  if [ -L "$LINK" ]; then readlink "$LINK" >"$DIR/herdr-app.link"; else : >"$DIR/herdr-app.none"; fi
+
   # open(1), not the herdr-app CLI symlink: a launch through the CLI is
   # hidden from computer-use screenshots.
   open -n -a "$APP" --env "HERDR_APP_HOME=$APP_HOME" --env "HC_SESSION=$HC_SESSION" \
@@ -188,6 +193,7 @@ if [ "$WITH_APP" = 1 ]; then
   e2e_wait 10 e2e_app "do" space.new --name e2e --folder "$DIR/home" || echo "warning: space.new failed" >&2
   e2e_app "do" window.maximize >/dev/null 2>&1 || true
   sleep 1
+  e2e_restore_cli_link "$DIR"
   echo "private Herdr up (pid $APP_PID)"
 fi
 

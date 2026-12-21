@@ -1,0 +1,13 @@
+╭─ Ask ────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Which color for the test marker?                                                                                     │
+│   ○ Red                                                                                                              │
+│   ○ Green                                                                                                            │
+│   ○ Blue                                                                                                             │
+│   ○ Other: type your own                                                                                             │
+│                                                                                                                      │
+│   Submit                                                                                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  ⎋ Asking about test marker color preference                                         🎨 COLOR: Select test marker color
+ ❓ 13s > ◒ Haiku 4.5 > 📁 ~/ompscratch > ⑂ main > $0.07 ▶─────8%─────────────────────────────────────────┃────────200K─
+╰─                                                               ↑ answer the questions above, or type here to skip them

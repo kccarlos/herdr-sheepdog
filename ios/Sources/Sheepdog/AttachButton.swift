@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// The composer's 📎 (docs/dev/design/phone-terminal.md §5 "Attachments"):
+/// The composer's 📎 (dev/design/0006-phone-terminal.md §5 "Attachments"):
 /// one menu with Photo, Camera, File and Paste image. The file uploads to
 /// the daemon, which keeps it on the computer, and `onAttached` gets its
 /// path there for the prompt.

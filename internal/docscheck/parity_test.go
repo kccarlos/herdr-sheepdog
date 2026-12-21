@@ -14,6 +14,7 @@ import (
 	"testing"
 )
 
+// slow: parses the daemon's Go sources to collect every emitted event; that scan is what it checks.
 func TestSurfaceProtocolEnumParity(t *testing.T) {
 	root := repoRoot(t)
 
@@ -27,19 +28,19 @@ func TestSurfaceProtocolEnumParity(t *testing.T) {
 	}
 
 	// Verify ws-contract.md documents every CardKind and AccountProblem value.
-	wsContractBytes, err := os.ReadFile(filepath.Join(root, "docs/dev/ws-contract.md"))
+	wsContractBytes, err := os.ReadFile(filepath.Join(root, "dev/reference/ws-contract.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	wsContract := string(wsContractBytes)
 	for _, k := range cardKinds {
 		if !strings.Contains(wsContract, "`"+k+"`") && !strings.Contains(wsContract, `"`+k+`"`) {
-			t.Errorf("docs/dev/ws-contract.md does not document CardKind %q", k)
+			t.Errorf("dev/reference/ws-contract.md does not document CardKind %q", k)
 		}
 	}
 	for _, p := range problems {
 		if !strings.Contains(wsContract, "`"+p+"`") && !strings.Contains(wsContract, `"`+p+`"`) {
-			t.Errorf("docs/dev/ws-contract.md does not document AccountProblem %q", p)
+			t.Errorf("dev/reference/ws-contract.md does not document AccountProblem %q", p)
 		}
 	}
 

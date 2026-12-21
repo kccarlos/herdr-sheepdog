@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Sheepdog for the Mac: a menu-bar item, no windows and no Dock icon
 /// (`LSUIElement`). The app has no scene of its own; everything is in the
-/// delegate. docs/dev/design/desktop-client.md section 5.
+/// delegate. dev/design/0012-desktop-client.md section 5.
 @main
 struct SheepdogMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -41,6 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             log: log
         )
         let notifications = NotificationService(panel: panel, log: log)
+        let sessions = MacDeviceSessionProvider()
+        let answers = FactoryAnswerFlow(client: FactoryAnswerClient(locator: locator, sessions: sessions), presenter: FactoryAnswerAlertPresenter(), log: log)
         let source = DaemonStatusMonitor(locator: locator)
         source.onEvent = { [weak voice] event in
             notifications.receive(event, voice: voice?.state ?? VoiceMenuState())
@@ -52,14 +54,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hotkey: HotkeyService(),
             loginItem: LoginItem(),
             log: log,
-            browserPairing: BrowserPairingClient(locator: locator, sessionProvider: MacDeviceSessionProvider()),
+            browserPairing: BrowserPairingClient(locator: locator, sessionProvider: sessions),
             browserPairingPresenter: BrowserPairingAlertPresenter()
         )
         controller.install()
         self.voice = voice
         self.notifications = notifications
         self.controller = controller
-        routes = RouteHandler(voice: voice, log: log)
+        routes = RouteHandler(voice: voice, log: log) { id in Task { await answers.open(id: id) } }
     }
 
     /// `sheepdog://…`, from LaunchServices (the panel's `open`, a link).

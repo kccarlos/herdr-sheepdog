@@ -49,7 +49,7 @@ func TestSettingsEveryJSONFieldIsRowOrModels(t *testing.T) {
 	if RuleOptionSave != "Save" || RuleOptionKeep != "Keep current" {
 		t.Errorf("RuleOption = (%q, %q), want (Save, Keep current)", RuleOptionSave, RuleOptionKeep)
 	}
-	if q, want := RuleQuestion(SettingChange{Name: "review_rounds", Value: "3", Was: "2"}), "This project: review rounds 3 (now 2). Save?"; q != want {
+	if q, want := RuleQuestion(SettingChange{Name: "review_rounds", Value: "3", Was: "2"}), "This project: Reviews before a merge 3 (now 2). Save?"; q != want {
 		t.Errorf("RuleQuestion = %q, want %q", q, want)
 	}
 }
@@ -101,7 +101,7 @@ func TestSettingsChangedAndValidateByteIdentical(t *testing.T) {
 	s.HeartbeatMinutes, s.IdleGraceSeconds, s.InterruptSeconds, s.MainRedMinutes, s.MaxRounds = 61, 21, 91, 61, 6
 	s.MaxRunning, s.PoolFloorPercent, s.PoolMinutes, s.QuietMinutes, s.RetroAfterRoundsWithMajors = 4, 6, 6, 21, 3
 	s.RetroFromRound, s.RetrosPerTask, s.ReviewMinutes, s.ReviewRounds, s.ReviewerRetries = 4, 2, 46, 3, 3
-	s.SizeCapFactor, s.StartMinutes, s.SweepMinutes, s.TaskSizeLimit, s.WorkerRestarts = 3, 3, 6, 401, 4
+	s.SizeCapFactor, s.StartMinutes, s.SweepMinutes, s.TaskSizeLimit, s.WorkerRestarts = 4, 3, 6, 401, 4
 	s.SecondReviewer, s.DispatchWorkflow, s.DesignGate = "codex", "ci.yml", "owner"
 	s.Models = map[string][]Candidate{RoleWorker: {{CLI: "claude", Model: "sonnet", Effort: "medium"}}}
 	want := []string{
@@ -111,7 +111,7 @@ func TestSettingsChangedAndValidateByteIdentical(t *testing.T) {
 		"heartbeat_minutes 61", "idle_grace_seconds 21", "interrupt_seconds 91", "main_red_minutes 61", "max_rounds 6",
 		"max_running 4", "pool_floor_percent 6", "pool_minutes 6", "quiet_minutes 21", "retro_after_rounds_with_majors 3",
 		"retro_from_round 4", "retros_per_task 2", "review_minutes 46", "review_rounds 3", "reviewer_retries 3",
-		"size_cap_factor 3", "start_minutes 3", "sweep_minutes 6", "task_size_limit 401", "worker_restarts 4",
+		"size_cap_factor 4", "start_minutes 3", "sweep_minutes 6", "task_size_limit 401", "worker_restarts 4",
 		"second_reviewer codex", "dispatch_workflow ci.yml", "models worker", "design_gate owner",
 	}
 	if got := s.Changed(); !slices.Equal(got, want) {
@@ -140,10 +140,10 @@ func TestSettingsWithRefusalsRepairProblemAndNote(t *testing.T) {
 		key, val string
 		want     []string
 	}{
-		{"review_rounds", "0", []string{"review rounds", "1–5"}},
-		{"review_rounds", "eleven", []string{"review rounds"}},
+		{"review_rounds", "0", []string{"Reviews before a merge", "1–5"}},
+		{"review_rounds", "eleven", []string{"Reviews before a merge"}},
 		{"no_such_setting", "1", []string{"no_such_setting"}},
-		{"second_reviewer", "Codex", []string{"second reviewer", "opus", "codex"}},
+		{"second_reviewer", "Codex", []string{"Old second reviewer", "opus", "codex"}},
 	} {
 		err := error(nil)
 		if _, err = def.With(tc.key, tc.val); err == nil {
@@ -162,7 +162,7 @@ func TestSettingsWithRefusalsRepairProblemAndNote(t *testing.T) {
 	sLowMax := DefaultSettings()
 	sLowMax.MaxRounds = 3
 	if _, err := sLowMax.With("review_rounds", "4"); err == nil ||
-		!strings.Contains(err.Error(), "review rounds") || !strings.Contains(err.Error(), "max rounds") {
+		!strings.Contains(err.Error(), "Reviews before a merge") || !strings.Contains(err.Error(), "Most reviews per try") {
 		t.Fatalf("With(review_rounds=4, max_rounds=3) = %v, want refusal naming review rounds and max rounds", err)
 	}
 	broken := DefaultSettings()
@@ -206,5 +206,15 @@ func TestSettingsMaxRoundsLowerBoundWhenReviewRoundsInvalid(t *testing.T) {
 	sHighRR.ReviewRounds = 12
 	if mr := findRow(t, sHighRR.Rows(), "max_rounds"); mr.Min > mr.Max {
 		t.Errorf("max_rounds row has inverted range Min=%d > Max=%d", mr.Min, mr.Max)
+	}
+}
+
+// TestDefaultSettingsSizeAndSlotValues pins the defaults the owner's 160-task
+// run settled on: a looser size cap, more and larger continues, five slots.
+func TestDefaultSettingsSizeAndSlotValues(t *testing.T) {
+	s := DefaultSettings()
+	if s.SizeCapFactor != 3 || s.ContinuesPerTask != 3 || s.ContinueLines != 400 || s.MaxRunning != 5 {
+		t.Fatalf("defaults size_cap_factor=%d continues_per_task=%d continue_lines=%d max_running=%d, want 3 3 400 5",
+			s.SizeCapFactor, s.ContinuesPerTask, s.ContinueLines, s.MaxRunning)
 	}
 }

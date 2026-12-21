@@ -82,7 +82,7 @@ func TestFactoryRoutesLoopbackOnly(t *testing.T) {
 	}
 
 	// Non-loopback callers are refused before reaching Factory.
-	for _, path := range []string{"/api/factory/start", "/api/factory/stop", "/api/factory/report"} {
+	for _, path := range []string{"/api/factory/start", "/api/factory/stop", "/api/factory/setting", "/api/factory/report"} {
 		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"folder":"/tmp/x","goal":"g"}`))
 		r.RemoteAddr, r.Host = "192.168.1.50:5000", "192.168.1.20:7777"
 		r.TLS = &tls.ConnectionState{}

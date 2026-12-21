@@ -2,7 +2,7 @@ import Foundation
 
 /// The user's mark on a moment of the conversation ("that paused"), for
 /// the daemon's `POST /api/feedback` (feature `feedback`, daemon
-/// docs/ws-contract.md "Feedback and drains"). The daemon keeps a
+/// dev/ws-contract.md "Feedback and drains"). The daemon keeps a
 /// snapshot of the last 30 s with it, and `sheepdog feedback` says
 /// whether the pause was the voice model, the network or this app.
 public enum FeedbackTag: String, CaseIterable, Identifiable, Sendable {

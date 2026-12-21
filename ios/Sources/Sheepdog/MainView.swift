@@ -166,7 +166,13 @@ struct PhoneRootView: View {
                     case .conversation:
                         ConversationPane()
                     case .flock where paneState != .content && model.otherSnapshots.isEmpty:
-                        FlockUnavailableView(state: paneState)
+                        // The header stays above every state (UI reach pass A).
+                        VStack(spacing: 0) {
+                            if model.showsComputerHeader {
+                                ComputerHeaderRow(id: model.currentComputerID).padding(.horizontal, 16).padding(.top, 10)
+                            }
+                            FlockUnavailableView(state: paneState)
+                        }
                     case .flock:
                         let ownerID = model.currentComputerID
                         FlockView(
@@ -180,12 +186,11 @@ struct PhoneRootView: View {
                             onNewAgent: model.agentActionsAvailable ? { model.presentation.present(.newAgent) } : nil,
                             voiceQuestionID: model.approval?.pending.id,
                             computers: model.sectionSnapshots,
-                            currentName: model.currentComputerName,
+                            currentID: model.currentComputerID,
+                            showsHeader: model.showsComputerHeader,
                             remoteCard: { model.remoteCard(computer: $0, paneID: $1) },
-                            talkTo: { model.talk(to: $0) },
                             retry: { model.session($0)?.retry() },
                             collapsedComputers: model.agentsModel.collapsedComputers,
-                            toggleComputer: { model.agentsModel.toggleComputer($0) },
                             expandComputer: { model.agentsModel.expandComputer($0) }
                         )
                     }
@@ -326,6 +331,7 @@ struct SessionBanners: View {
 /// The full voice capsule, wired to the session.
 struct SessionCapsule: View {
     let menus: SessionMenus
+    var showsType = true
     @EnvironmentObject private var model: SessionViewModel
     @Environment(SceneUI.self) private var ui
     @Environment(\.sceneID) private var sceneID
@@ -347,6 +353,7 @@ struct SessionCapsule: View {
             statusText: model.voice.showMuteHint ? model.muteCaption : model.statusLine,
             route: model.voice.audioRoute,
             canType: model.isConfigured,
+            showsType: showsType,
             computerUnreachable: model.linkModel.presentation.computerUnreachable,
             audioElsewhere: !scenes.isOwner(sceneID) || model.voiceElsewhere,
             elsewhereLabel: model.voiceElsewhere ? model.voiceElsewhereStatus : "In another window",
@@ -388,8 +395,9 @@ struct SessionMenus {
     }
 
     /// What the capsule's menu shows. With one computer: this computer's
-    /// connection, Manage computers… and End voice session. Talk to (the
-    /// other computers) arrives with several computers.
+    /// connection, Manage computers…, then the voice session's controls
+    /// (`controls`). Talk to (the other computers) arrives with several
+    /// computers.
     struct VoiceValue: Equatable {
         struct Computer: Equatable, Identifiable {
             var id: String
@@ -406,6 +414,17 @@ struct SessionMenus {
         var computers: [Computer]
         var wantsConnection: Bool
         var isConfigured: Bool
+        var resetSupported: Bool
+        var voiceName: String
+
+        enum Control: Hashable { case newConversation, stop, end, start }
+
+        /// The voice session's controls, after Manage computers…: New
+        /// conversation needs only the daemon; Stop and End only while
+        /// the session runs, Start once it has ended.
+        var controls: [Control] {
+            (resetSupported ? [.newConversation] : []) + (wantsConnection ? [.stop, .end] : [.start])
+        }
     }
 
     var voiceValue: VoiceValue {
@@ -419,7 +438,9 @@ struct SessionMenus {
                 .init(id: computer.id, name: computer.name, isCurrent: computer.isCurrent, offline: !computer.canTalkTo, summary: computer.summary())
             } : [],
             wantsConnection: model.voice.wantsConnection,
-            isConfigured: model.isConfigured
+            isConfigured: model.isConfigured,
+            resetSupported: model.conversationResetSupported,
+            voiceName: model.voiceName
         )
     }
 
@@ -470,26 +491,50 @@ struct SessionMenus {
         }
         .accessibilityIdentifier("voice.manageComputers")
         Divider()
-        if value.wantsConnection {
-            Button {
-                model.disconnect()
-            } label: {
-                Label {
-                    Text("End voice session")
-                    Text("Your agents keep working.")
-                } icon: {
-                    Image(systemName: "phone.down")
+        ForEach(value.controls, id: \.self) { control in
+            switch control {
+            case .newConversation:
+                Button {
+                    ui.confirmNewConversation = true
+                } label: {
+                    Label("New conversation", systemImage: "arrow.counterclockwise")
                 }
+                .accessibilityIdentifier("voice.newConversation")
+            case .stop:
+                // The orb stops the voice while it talks; this is the same
+                // Stop, reachable whatever the orb is doing.
+                Button {
+                    model.voice.stop()
+                } label: {
+                    Label {
+                        Text("Stop \(value.voiceName)")
+                        Text("Stops it talking or thinking")
+                    } icon: {
+                        Image(systemName: "stop.circle")
+                    }
+                }
+                .accessibilityIdentifier("voice.stop")
+            case .end:
+                Button(role: .destructive) {
+                    model.disconnect()
+                } label: {
+                    Label {
+                        Text("End voice session")
+                        Text("Your agents keep working.")
+                    } icon: {
+                        Image(systemName: "phone.down")
+                    }
+                }
+                .accessibilityIdentifier("controls.end")
+            case .start:
+                Button {
+                    model.connect()
+                } label: {
+                    Label("Start voice session", systemImage: "waveform")
+                }
+                .disabled(!value.isConfigured)
+                .accessibilityIdentifier("voice.start")
             }
-            .accessibilityIdentifier("controls.end")
-        } else {
-            Button {
-                model.connect()
-            } label: {
-                Label("Start voice session", systemImage: "waveform")
-            }
-            .disabled(!value.isConfigured)
-            .accessibilityIdentifier("voice.start")
         }
     }
 
@@ -499,18 +544,12 @@ struct SessionMenus {
     struct BarValue: Equatable {
         var actionsAvailable: Bool
         var shellShown: Bool
-        var resetSupported: Bool
-        var voiceName: String
-        var wantsConnection: Bool
     }
 
     var barValue: BarValue {
         BarValue(
             actionsAvailable: model.agentActionsAvailable,
-            shellShown: model.shellEntryShown,
-            resetSupported: model.conversationResetSupported,
-            voiceName: model.voiceName,
-            wantsConnection: model.voice.wantsConnection
+            shellShown: model.shellEntryShown
         )
     }
 
@@ -531,39 +570,19 @@ struct SessionMenus {
         }
         .disabled(!value.actionsAvailable)
         .accessibilityIdentifier("new.factoryProject")
-        NewShellButton(shown: value.shellShown)
+        // With the agent actions (`/api/spaces`) it asks where first.
+        NewShellButton(shown: value.shellShown, askWhere: value.actionsAvailable ? { here { model.presentation.present(.newShell) } } : nil)
     }
 
-    /// `⋯`: the session's rarer actions, then Settings.
+    /// `⋯`: places only, Spaces and Settings. The voice session's
+    /// controls are in the capsule's menu (`voiceItems`).
     @ViewBuilder
     func moreItems(_ value: BarValue) -> some View {
-        if value.resetSupported {
-            Button {
-                ui.confirmNewConversation = true
-            } label: {
-                Label("New conversation", systemImage: "arrow.counterclockwise")
+        Button {
+            here {
+                model.navigation.spacePane = nil // the list, not a space link left over
+                model.presentation.present(.spaces)
             }
-            .accessibilityIdentifier("toolbar.newConversation")
-        }
-        // The orb stops the voice while it talks; this is the same
-        // Stop, reachable whatever the orb is doing.
-        Button {
-            model.voice.stop()
-        } label: {
-            Label("Stop \(value.voiceName)", systemImage: "stop.circle")
-        }
-        .disabled(!value.wantsConnection)
-        .accessibilityIdentifier("toolbar.stop")
-        Button {
-            model.disconnect()
-        } label: {
-            Label("End voice session", systemImage: "phone.down")
-        }
-        .disabled(!value.wantsConnection)
-        .accessibilityIdentifier("toolbar.end")
-        Divider()
-        Button {
-            here { model.presentation.present(.spaces) }
         } label: {
             Label("Spaces", systemImage: "square.stack")
         }
@@ -582,11 +601,13 @@ struct SessionMenus {
 private struct NewShellButton: View {
     /// The daemon offers the shell (`shellEntryShown`).
     let shown: Bool
+    /// Opens New shell ▸ Where; nil opens the first project folder at once.
+    let askWhere: (() -> Void)?
     @Environment(\.openAgentWindow) private var openWindow
 
     var body: some View {
         Button {
-            openWindow(.shell(cwd: nil))
+            if let askWhere { askWhere() } else { openWindow(.shell(cwd: nil)) }
         } label: {
             if shown {
                 Label("New shell", systemImage: "apple.terminal")
@@ -681,6 +702,8 @@ struct SessionChrome: ViewModifier {
                 .environmentObject(model)
         case .newAgent:
             NewAgentSheet().presentationSizing(.form)
+        case .newShell:
+            NewShellSheet().presentationSizing(.form)
         case .newFactoryProject:
             FactoryNewProjectSheet().presentationSizing(.form)
         case .spaces:
@@ -778,7 +801,7 @@ struct SessionChrome: ViewModifier {
 }
 
 /// The top bar (canvas "TopBar"): `Conversation | Agents` with the waiting
-/// badge, and the `+` and `⋯` menus in one pill. No title, no connection
+/// badge, and the `+` and `⋯` (Spaces, Settings) menus in one pill. No title, no connection
 /// chip: the connection lives in the capsule.
 struct TopBar: View {
     @Binding var pane: MainPane

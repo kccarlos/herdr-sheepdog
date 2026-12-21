@@ -1,5 +1,5 @@
-// The panel's Settings form: daemon-owned choices, paired devices and the
-// update notice. The views replace one part at a time, so a route that is
+// The panel's Settings form: daemon-owned choices, devices, the voice's
+// billed time and updates. The views replace one part at a time, so a route that is
 // missing or off does not hide the rest. Pure, so node tests it. No herdr
 // imports.
 
@@ -9,6 +9,9 @@ const EMPTY_ERRORS = {
   brain: "",
   settings: "",
   devices: "",
+  setup: "",
+  use: "",
+  checks: "",
 };
 
 // The form's sections, in order. `part` is the daemon route a section reads
@@ -17,10 +20,13 @@ const EMPTY_ERRORS = {
 // start folded to their title and current choice.
 export const SECTIONS = [
   { id: "voice", title: "Voice", part: "voice", open: true },
-  { id: "devices", title: "Paired devices", part: "devices", open: true },
+  { id: "devices", title: "Devices", part: "devices", open: true },
   { id: "brain", title: "Orchestrator", part: "brain", open: false },
   { id: "languages", title: "Languages", part: "settings", open: false },
   { id: "replies", title: "Replies", part: "settings", open: false },
+  { id: "checks", title: "Keys and checks", part: "checks", open: false },
+  { id: "use", title: "Voice use", part: "use", open: false },
+  { id: "updates", title: "Updates", part: "state", open: null },
 ];
 
 // The shared value (herdr's `shared`) that remembers which sections are open.
@@ -34,10 +40,12 @@ export function openSections(saved) {
   return open;
 }
 
-// A section with an error is shown open, so the error is not hidden.
+// A section with an error is shown open, so the error is not hidden; Updates
+// opens by itself while it has a notice, until it is folded.
 export function sectionOpen(form, id) {
   const section = SECTIONS.find((s) => s.id === id);
-  return Boolean(form.open[id]) || Boolean(section && form.errors[section.part]);
+  const open = form.open[id] ?? (id === "updates" && updateNotice(form.state?.update));
+  return Boolean(open) || Boolean(section && form.errors[section.part]);
 }
 
 export function toggleSection(form, id) {
@@ -67,6 +75,14 @@ export function sectionSummary(form, id) {
       return form.settings ? String(form.settings.chattiness || "") : "";
     case "devices":
       return form.devices.length === 0 ? "None paired" : `${form.devices.length} paired`;
+    case "checks": {
+      const bad = checksToFix(form).length;
+      return form.checks === "loading" ? "Checking…" : !Array.isArray(form.checks) ? "" : bad ? `${bad} ${bad === 1 ? "needs" : "need"} a fix` : "All working";
+    }
+    case "use":
+      return form.use || "Nothing billed per minute";
+    case "updates":
+      return updateSummary(form.state?.update);
     default:
       return "";
   }
@@ -82,6 +98,10 @@ export function emptySettingsForm(saved) {
     brain: null,
     settings: null,
     devices: [],
+    setup: null, // /api/setup/state: phone access
+    use: "", // the voice's billed time, in the phone's words
+    checks: null, // the doctor's results once asked, "loading" while asked
+    renaming: "",
     loading: true,
     busy: "",
     errors: { ...EMPTY_ERRORS },
@@ -129,7 +149,7 @@ export function finishSettingsAction(form, name, { error = "", notice = "" } = {
   };
 }
 
-// Removing a phone is two presses: Unpair asks, then Remove confirms.
+// Removing a device is two presses: Remove asks, then Remove confirms.
 export function askToRemoveDevice(form, id) {
   return { ...form, deviceToRemove: id };
 }
@@ -258,14 +278,38 @@ export function brainCatalogFailed(form, id, message) {
   return { ...form, brainCatalogs: { ...form.brainCatalogs, [id]: { models: [], error: String(message || "It did not answer."), loading: false } } };
 }
 
-// "Open Setup" worked, or did not: a failure says where to go instead.
-export function setupOpened(form, result) {
-  return result.ok ? { ...form, alert: "", notice: "Setup opened in your browser." } : { ...form, notice: "", alert: result.error };
-}
-
 export function brainSelectionMatches(brain, provider, model) {
   return String(brain?.provider || "") === String(provider || "") &&
     String(brain?.model || "") === String(model || "");
+}
+
+// The voice provider in use, and its model.
+export function voiceModelMatches(voice, id, model) {
+  return String(voice?.provider || "") === String(id || "") && String(voice?.model || "") === String(model || "");
+}
+
+// The models of the voice provider in use, when the daemon offers a choice
+// (GET /api/voice/providers `models`): an older daemon sends none, and one
+// model is no choice.
+export function voiceModelChoices(voice) {
+  const current = (voice?.providers || []).find((p) => p?.id === voice?.provider);
+  const models = Array.isArray(current?.models) ? current.models.filter((m) => m && m.id) : [];
+  if (!current || current.available === false || models.length < 2) return null;
+  return {
+    provider: String(current.id),
+    models: models.map((m) => ({ id: String(m.id), isDefault: Boolean(m.default), selected: m.id === current.model })),
+    note: voiceModelsNote(current),
+  };
+}
+
+// Says when the list is not Google's or OpenAI's own, as the phone does
+// (VoiceProviderOption.modelsNote).
+export function voiceModelsNote(provider) {
+  const company = provider?.id === "openai" ? "OpenAI" : "Google";
+  if (provider?.models_source === "stale") return `Couldn't reach ${company} for the latest models; showing the last known list.`;
+  if (provider?.models_source === "builtin" && provider?.models_error) return `Couldn't reach ${company} for the latest models; showing the built-in list.`;
+  if (provider?.models_source === "fixed" && provider?.available !== false && provider?.id === "gemini") return "Vertex AI models are a fixed list.";
+  return "";
 }
 
 export function voiceProviderDetail(provider) {
@@ -276,20 +320,74 @@ export function voiceProviderDetail(provider) {
   return parts.join(" · ");
 }
 
-// The same words the phone's UpdateInfo.notice uses. The desktop cannot
-// update the daemon; it only shows the command to run on this computer.
+// The phone's UpdateInfo.notice, word for word: a sentence, a command to
+// run, a sentence after it, and the button that sends POST /api/update.
 export function updateNotice(update) {
   const trimmed = (value) => (typeof value === "string" && value.trim() ? value.trim() : "");
   if (!update) return null;
-  if (update.restart_pending) {
-    const to = trimmed(update.restart_to) ? `sheepdog ${trimmed(update.restart_to)}` : "A new sheepdog";
-    if (update.auto_restart) return { text: `${to} is installed and restarts itself when no one is using it.`, command: "", after: "" };
-    return { text: `${to} is installed. To finish, run this on your computer:`, command: "sheepdog update", after: "" };
-  }
-  if (!update.available || !trimmed(update.latest)) return null;
+  const version = trimmed(update.restart_to) || trimmed(update.latest);
+  const to = version ? `sheepdog ${version}` : "A new sheepdog";
+  const notice = (text, { command = "", after = "", action = "" } = {}) => ({ text, command, after, action });
+  if (update.state === "installing") return notice(`Installing ${to}… Sheepdog restarts when it is done.`);
+  if (update.state === "failed") return notice(`The update to ${to} did not finish: ${trimmed(update.error) || "no reason given"}.`, { action: "Try again" });
+  if (update.restart_pending) return notice(`${to} is installed.`, { action: "Restart now" });
+  const latest = trimmed(update.latest);
+  if (!update.available || !latest) return null;
+  if (update.can_install) return notice(`sheepdog ${latest} is available.`, { action: "Update" });
   const after = update.auto_restart ? "It then restarts itself when idle." : "";
-  if (trimmed(update.how)) {
-    return { text: `sheepdog ${trimmed(update.latest)} is available. To update, run this on your computer:`, command: trimmed(update.how), after };
-  }
-  return { text: `sheepdog ${trimmed(update.latest)} is available. Update it on your computer.`, command: "", after };
+  if (trimmed(update.how)) return notice(`sheepdog ${latest} is available. To update, run this on your computer:`, { command: trimmed(update.how), after });
+  return notice(`sheepdog ${latest} is available. Update it on your computer.`, { after });
+}
+
+// Beside the Updates title: the running version, and a short word while a
+// notice waits, so a folded section never hides an update.
+function updateSummary(update) {
+  const notice = updateNotice(update);
+  const word = update?.state === "installing" ? "updating" : notice?.action === "Try again" ? "update did not finish" : notice?.action === "Restart now" ? "restart to finish" : "update available";
+  if (!update?.current) return notice ? `Version unknown · ${word}` : "Version unknown";
+  return notice ? `${update.current} · ${word}` : `${update.current}, up to date`;
+}
+
+// The voice's billed time as the phone's Health says it, or "" when the phone
+// shows no row: web.client.stats (the switcher's total) wins over
+// voice.billed_seconds (the order loadHealth folds them), shown when something
+// was billed or the voice is GPT-Live. `events` holds the newest of each.
+export function voiceUse({ stats = [], billed = [] } = {}, provider = "") {
+  const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const seconds = num(stats.at(-1)?.payload?.voice_billed_seconds) ?? num(billed.at(-1)?.payload?.total_s);
+  if (seconds == null || (seconds <= 0 && provider !== "openai")) return "";
+  const s = Math.round(seconds);
+  return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s · ≈ $${((seconds / 60) * 0.05).toFixed(2)}`;
+}
+
+// Keys and checks: the doctor's failing and warning checks (no key in them).
+export const checksToFix = (form) => (Array.isArray(form.checks) ? form.checks.filter((c) => c.status === "fail" || c.status === "warn") : []);
+
+// Whether phones may connect (/api/setup/state), or null when unknown.
+export const phoneAccess = (form) => (typeof form.setup?.phone?.enabled === "boolean" ? form.setup.phone.enabled : null);
+
+// Changing it is asked for like a removal, with this id, and says what follows.
+export const PHONE_ASK = "*phone";
+export function phoneQuestion(form) {
+  if (form.deviceToRemove !== PHONE_ASK) return "";
+  return phoneAccess(form)
+    ? "Turn off phone access? Your phones lose Sheepdog until you turn it on again. Sheepdog restarts."
+    : "Let phones on your network reach Sheepdog? Only paired devices can use it. Sheepdog restarts.";
+}
+
+// One device's row: the setup page's words (web/setup/phone.js). Sheepdog.app
+// on this Mac comes in over loopback; its name is the computer's, so it is
+// named for what it does and is not renamed.
+export function deviceLine(device, now) {
+  if (device?.kind === "macos" && device.last_network === "loopback") return { title: "Sheepdog.app on this Mac", detail: "Takes your answers", renamable: false, removing: "This Mac's Sheepdog.app stops taking your answers until you pair it again." };
+  const kind = { ios: "iPhone", ipados: "iPad", macos: "Mac", browser: "Browser" }[device?.kind] || "Device";
+  return { title: String(device?.name || kind), detail: `${kind} · ${lastSeen(device, now)}`, renamable: true, removing: "It disconnects now and needs a new code to come back." };
+}
+
+function lastSeen(d, now) {
+  if (!d?.last_seen) return "Not seen yet";
+  const net = { tailscale: "Tailscale", lan: "Wi-Fi", loopback: "this computer", proxy: "proxy" }[d.last_network] || "";
+  const s = Math.max(0, Math.floor((Number(now) - Date.parse(d.last_seen)) / 1000));
+  const ago = s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
+  return net ? `${net} · ${ago}` : ago;
 }

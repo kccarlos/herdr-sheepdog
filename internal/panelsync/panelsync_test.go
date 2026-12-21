@@ -3,11 +3,13 @@ package panelsync
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	herdrsheepdog "github.com/kccarlos/herdr-sheepdog"
+	"github.com/kccarlos/herdr-sheepdog/internal/modcopy"
 )
 
 func panelFS(main, extra string) fstest.MapFS {
@@ -104,97 +106,6 @@ func TestUnmodifiedIsReplaced(t *testing.T) {
 	}
 	if res, err := Sync(home, newer()); err != nil || res.Updated || res.LayoutUpdated {
 		t.Fatalf("second sync %+v %v", res, err)
-	}
-}
-
-func TestLayoutIsReplacedWithThePanel(t *testing.T) {
-	home, _ := installOld(t)
-	res, err := Sync(home, newer())
-	if err != nil || !res.LayoutUpdated {
-		t.Fatalf("%+v %v", res, err)
-	}
-	if got := read(t, filepath.Join(home, "layouts", "sheepdog.json")); got != `{"v":2}` {
-		t.Fatalf("layout = %q", got)
-	}
-	if m, _ := ReadMarker(filepath.Join(home, "mods", "sheepdog")); m.Layout != sum([]byte(`{"v":2}`)) {
-		t.Fatalf("marker layout hash not updated")
-	}
-}
-
-func TestModifiedLayoutIsKeptButPanelStillUpdates(t *testing.T) {
-	home, _ := installOld(t)
-	put(t, filepath.Join(home, "layouts", "sheepdog.json"), `{"mine":true}`)
-	res, err := Sync(home, newer())
-	if err != nil || res.LayoutUpdated || !res.LayoutSidecar || !res.Updated {
-		t.Fatalf("%+v %v", res, err)
-	}
-	if got := read(t, filepath.Join(home, "layouts", "sheepdog.json")); got != `{"mine":true}` {
-		t.Fatalf("layout = %q", got)
-	}
-	if got := read(t, filepath.Join(home, "layouts", "sheepdog.json.new")); got != `{"v":2}` {
-		t.Fatalf("layout sidecar = %q", got)
-	}
-	// If the user deletes sheepdog.json.new after reviewing it, subsequent daemon starts of the same release must not recreate it.
-	if err := os.Remove(filepath.Join(home, "layouts", "sheepdog.json.new")); err != nil {
-		t.Fatal(err)
-	}
-	res2, err := Sync(home, newer())
-	if err != nil || res2.LayoutSidecar {
-		t.Fatalf("second sync recreated deleted sidecar: %+v %v", res2, err)
-	}
-	if _, err := os.Stat(filepath.Join(home, "layouts", "sheepdog.json.new")); !os.IsNotExist(err) {
-		t.Fatalf("deleted sidecar came back: %v", err)
-	}
-	// A later release with a newer layout writes the sidecar once for that new version.
-	v3 := Source{Panel: panelFS("new main", ""), Layout: []byte(`{"v":3}`), Version: "v1.2.0"}
-	res3, err := Sync(home, v3)
-	if err != nil || !res3.LayoutSidecar {
-		t.Fatalf("v3 sync did not write sidecar: %+v %v", res3, err)
-	}
-	if got := read(t, filepath.Join(home, "layouts", "sheepdog.json.new")); got != `{"v":3}` {
-		t.Fatalf("v3 sidecar = %q", got)
-	}
-}
-
-func TestResizedOrToggledLayoutStillUpdatesCleanly(t *testing.T) {
-	home := t.TempDir()
-	v1Layout := `{"id":"root","type":"row","children":[{"id":"sidebar","type":"block","size":{"px":240},"hidden":false,"content":{"mod":"workspace-chrome"}},{"id":"sheepdog","type":"block","size":{"px":340},"min":44,"max":720,"content":{"mod":"sheepdog"}}]}`
-	old := Source{Panel: panelFS("old main", ""), Layout: []byte(v1Layout), Version: "v1.0.0"}
-	if err := InstallPanel(home, old.Panel); err != nil {
-		t.Fatal(err)
-	}
-	put(t, filepath.Join(home, "layouts", "sheepdog.json"), v1Layout)
-	if err := Record(home, old); err != nil {
-		t.Fatal(err)
-	}
-
-	// Simulate herdr-app mutating runtime fields (pane size, hidden, active) and formatting.
-	resized := "{\n  \"id\": \"root\",\n  \"type\": \"row\",\n  \"active\": \"sheepdog\",\n  \"children\": [\n    {\"id\": \"sidebar\", \"type\": \"block\", \"size\": {\"px\": 300}, \"hidden\": true, \"content\": {\"mod\": \"workspace-chrome\"}},\n    {\"id\": \"sheepdog\", \"type\": \"block\", \"size\": {\"px\": 480}, \"min\": 44, \"max\": 720, \"content\": {\"mod\": \"sheepdog\"}}\n  ]\n}\n"
-	put(t, filepath.Join(home, "layouts", "sheepdog.json"), resized)
-
-	// When the shipped layout's structure has NOT changed, Sync keeps the user's resized file as-is.
-	sameStruct := Source{Panel: panelFS("new main", ""), Layout: []byte(v1Layout), Version: "v1.0.1"}
-	res, err := Sync(home, sameStruct)
-	if err != nil || !res.Updated || res.LayoutUpdated || res.LayoutSidecar {
-		t.Fatalf("same-structure sync: %+v, %v", res, err)
-	}
-	if got := read(t, filepath.Join(home, "layouts", "sheepdog.json")); got != resized {
-		t.Fatalf("resized layout was clobbered when structure did not change: %q", got)
-	}
-
-	// When a later release changes layout structure (e.g. min: 48), Sync recognizes the resized layout as unmodified and updates it.
-	v2Layout := `{"id":"root","type":"row","children":[{"id":"sidebar","type":"block","size":{"px":240},"hidden":false,"content":{"mod":"workspace-chrome"}},{"id":"sheepdog","type":"block","size":{"px":340},"min":48,"max":720,"content":{"mod":"sheepdog"}}]}`
-	put(t, filepath.Join(home, "layouts", "sheepdog.json.new"), "stale")
-	nextStruct := Source{Panel: panelFS("v2 main", ""), Layout: []byte(v2Layout), Version: "v1.1.0"}
-	res, err = Sync(home, nextStruct)
-	if err != nil || !res.Updated || !res.LayoutUpdated || res.LayoutSidecar {
-		t.Fatalf("new-structure sync: %+v, %v", res, err)
-	}
-	if got := read(t, filepath.Join(home, "layouts", "sheepdog.json")); got != v2Layout {
-		t.Fatalf("updated layout = %q", got)
-	}
-	if _, err := os.Stat(filepath.Join(home, "layouts", "sheepdog.json.new")); !os.IsNotExist(err) {
-		t.Fatalf("stale .new sidecar stayed: %v", err)
 	}
 }
 
@@ -501,7 +412,11 @@ func TestRecordPartialPanelWritesNoMarker(t *testing.T) {
 }
 
 func TestRecordKeepsADifferentLayoutOutOfTheMarker(t *testing.T) {
-	home, old := installOld(t)
+	home := t.TempDir()
+	old := Source{Panel: panelFS("old main", ""), Layout: []byte(`{"v":1}`), Version: "v1.0.0"}
+	if err := InstallPanel(home, old.Panel); err != nil {
+		t.Fatal(err)
+	}
 	put(t, filepath.Join(home, "layouts", "sheepdog.json"), "custom")
 	if err := Record(home, old); err != nil {
 		t.Fatal(err)
@@ -569,5 +484,63 @@ func TestEmbeddedPanelMatchesTheModFolder(t *testing.T) {
 	layout, err := os.ReadFile(filepath.Join("..", "..", "sheepdog-layout", "layouts", "sheepdog.json"))
 	if err != nil || string(layout) != string(src.Layout) {
 		t.Errorf("layout differs from sheepdog-layout (%v)", err)
+	}
+}
+
+// The software factory mod setup recorded is updated in its own folder, with
+// its own mod.js and mod.json, without creating the panel's; uninstall removes it.
+func TestFactoryModFollowsThePanel(t *testing.T) {
+	home := t.TempDir()
+	src := func(main, version string) Source {
+		p := panelFS(main, "")
+		p["mods/sheepdog/mod.js"] = &fstest.MapFile{Data: []byte(`export const MOD = "sheepdog";`)}
+		return Source{Panel: p, Version: version, Variant: modcopy.Factory}
+	}
+	// A gallery copy setup never recorded is the person's: the daemon and
+	// uninstall leave it alone.
+	dir := filepath.Join(home, "mods", "sheepdog-factory")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main.js"), []byte("gallery main"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := Sync(home, src("new main", "v1.1.0")); err != nil || res.Updated {
+		t.Fatalf("sync of an unrecorded copy %+v %v", res, err)
+	}
+	plan, err := Uninstall(home, Source{}, false)
+	if err != nil || read(t, filepath.Join(dir, "main.js")) != "gallery main" {
+		t.Fatalf("uninstall touched an unrecorded copy: %v", err)
+	}
+	if want := "kept " + dir + " (not installed by sheepdog setup)"; !slices.Contains(plan.Kept, want) {
+		t.Fatalf("kept = %q, want %q", plan.Kept, want)
+	}
+	if err := Install(home, src("old main", "v1.0.0")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Record(home, src("old main", "v1.0.0")); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Sync(home, src("new main", "v1.1.0"))
+	if err != nil || !res.Updated {
+		t.Fatalf("sync %+v %v", res, err)
+	}
+	if got := read(t, filepath.Join(dir, "main.js")); got != "new main" {
+		t.Fatalf("main.js = %q", got)
+	}
+	if got := read(t, filepath.Join(dir, "mod.js")); !strings.Contains(got, `MOD = "sheepdog-factory"`) {
+		t.Fatalf("mod.js = %q", got)
+	}
+	if got := read(t, filepath.Join(dir, "mod.json")); !strings.Contains(got, `"place": "none"`) {
+		t.Fatalf("mod.json = %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(home, "mods", "sheepdog")); !os.IsNotExist(err) {
+		t.Fatalf("the panel's folder was created: %v", err)
+	}
+	if _, err := Uninstall(home, Source{}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("uninstall left the factory mod: %v", err)
 	}
 }

@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +13,7 @@ import (
 // follow-up: the session id comes out of each backend's own output
 // (codex's thread.started, claude's session_id), and the resume template
 // is rendered with it — the argv verified against the real CLIs in
-// docs/dev/cli-query-tools.md §3, exercised here against the fake binary.
+// dev/reference/vendors/cli-query-tools.md §3, exercised here against the fake binary.
 func TestSessionCaptureAndResume(t *testing.T) {
 	bin := fakeBinPath(t)
 	cfg := Config{
@@ -140,5 +142,60 @@ func TestRunSlotAndTimeout(t *testing.T) {
 	}
 	if d := time.Since(start); d > 900*time.Millisecond {
 		t.Errorf("the query's timeout did not apply (took %s)", d)
+	}
+}
+
+// TestCodexFailureReportsTheRealError: a failed codex investigation was
+// reported as only codex's stderr notice "Reading additional input from
+// stdin...", because the reason is in the JSON events on stdout. The fixture
+// is a recorded failed stream: a recovered retry notice, then the sign-in
+// failure as "error" and "turn.failed" events.
+func TestCodexFailureReportsTheRealError(t *testing.T) {
+	stream, err := os.ReadFile(filepath.Join("testdata", "codex-failed.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again. (HTTP 401)"
+	// The fixture ends with a later "error" event; the failed turn still wins.
+	if got := parseCodexError(string(stream)); got != want {
+		t.Errorf("parseCodexError = %q, want %q", got, want)
+	}
+	long := `{"type":"error","message":"line one\n\n  line two ` + strings.Repeat("x", 400) + `"}`
+	if got := parseCodexError(long); strings.ContainsAny(got, "\n") || len([]rune(got)) > 301 || !strings.HasSuffix(got, "…") || !strings.HasPrefix(got, "line one line two xx") {
+		t.Errorf("long message = %q", got)
+	}
+	if got := parseCodexError(`{"type":"error","message":"stream disconnected"}`); got != "stream disconnected" {
+		t.Errorf("an error event alone = %q", got)
+	}
+	if got := parseCodexError(`{"type":"turn.completed"}`); got != "" {
+		t.Errorf("no error in the stream = %q", got)
+	}
+
+	bin := fakeBinPath(t)
+	r := newTestRunner(t, Config{CodexBin: bin, CodexCmd: []string{bin, "{question}"}}, Detection{Codex: true})
+	t.Setenv("FAKE_STDERR", "Reading additional input from stdin...")
+	t.Setenv("FAKE_STDOUT", string(stream))
+
+	t.Setenv("FAKE_EXIT", "1")
+	_, err = r.RunBackend(context.Background(), Codex, t.TempDir(), "why")
+	if err == nil || err.Error() != "cli: codex: exit 1: "+want {
+		t.Errorf("exit 1: %v", err)
+	}
+
+	// Exit 0 with no answer and a failed turn is an error with its reason,
+	// not "empty output".
+	t.Setenv("FAKE_EXIT", "0")
+	_, err = r.RunBackend(context.Background(), Codex, t.TempDir(), "why")
+	if err == nil || err.Error() != "cli: codex reported an error: "+want {
+		t.Errorf("exit 0: %v", err)
+	}
+
+	// Only a retry notice and no answer: say there was no answer; the
+	// notice is detail, not the reason.
+	t.Setenv("FAKE_STDOUT", `{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 2/5 (stream disconnected)"}`)
+	_, err = r.RunBackend(context.Background(), Codex, t.TempDir(), "why")
+	if err == nil || err.Error() != "cli: codex reported an error: codex gave no answer; its last notice was: Reconnecting... 2/5 (stream disconnected)" {
+		t.Errorf("notice only: %v", err)
 	}
 }

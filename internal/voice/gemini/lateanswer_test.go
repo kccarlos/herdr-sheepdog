@@ -26,7 +26,7 @@ func lateHandler(gate <-chan struct{}) voice.ToolHandler {
 	}
 }
 
-// docs/dev/timelines.md C23: the connection the call came on dies while the
+// dev/reference/timelines.md C23: the connection the call came on dies while the
 // orchestrator works. The function response cannot go on the new connection,
 // so the answer goes through the push queue instead of being dropped.
 func TestLateAnswerOnDeadConnectionIsPushed(t *testing.T) {
@@ -49,7 +49,7 @@ func TestLateAnswerOnDeadConnectionIsPushed(t *testing.T) {
 	if c2.count("tool") != 0 || c1.count("tool") != 0 {
 		t.Errorf("a function response was sent: c1 %s c2 %s", describe(c1.sentMsgs()), describe(c2.sentMsgs()))
 	}
-	p := h.log.payloads("voice.tool_result_pushed")
+	p := h.logged("voice.tool_result_pushed", 1)
 	if len(p) != 1 || p[0]["reason"] != "send_error" {
 		t.Errorf("voice.tool_result_pushed = %v", p)
 	}
@@ -64,7 +64,9 @@ func TestLateAnswerOnDeadConnectionIsPushed(t *testing.T) {
 func TestLateAnswerHeldWhileShepherdSpeaks(t *testing.T) {
 	c := newFakeConn("c1")
 	gate := make(chan struct{})
-	h := newHarness(t, Config{Handler: lateHandler(gate), SpeechHold: 200 * time.Millisecond}, &fakeDialer{results: []func() (Conn, error){ok(c)}})
+	// The result lands inside the 400 ms hold even on a slow machine,
+	// and the 300 ms floor below fails a hold cut in half.
+	h := newHarness(t, Config{Handler: lateHandler(gate), SpeechHold: 400 * time.Millisecond}, &fakeDialer{results: []func() (Conn, error){ok(c)}})
 
 	c.serve(toolCallMsg("call_1", voice.ToolToSupervisor, map[string]any{"text": "how is auth"}))
 	h.waitEvent("tool call", func(ev voice.Event) bool { _, ok := ev.(voice.EventToolCall); return ok })
@@ -73,13 +75,14 @@ func TestLateAnswerHeldWhileShepherdSpeaks(t *testing.T) {
 	h.waitEvent("in transcript", func(ev voice.Event) bool { tr, ok := ev.(voice.EventTranscript); return ok && tr.Dir == voice.DirIn })
 	start := time.Now()
 	close(gate)
-	time.Sleep(60 * time.Millisecond)
+	// Logged when the result starts waiting for the user (holdForShepherd).
+	h.mustLog("voice.push_deferred", 1)
 	if c.count("tool") != 0 {
 		t.Fatal("the answer went out while the shepherd was speaking")
 	}
 	c.waitSent(t, "answer after the speech hold", func(m sent) bool { return m.kind == "tool" })
-	if el := time.Since(start); el < 150*time.Millisecond {
-		t.Errorf("answer after %v, want the speech hold", el)
+	if el := time.Since(start); el < 300*time.Millisecond {
+		t.Errorf("answer after %v, want the 400 ms speech hold (>= 300 ms after the transcript was seen)", el)
 	}
 	p := h.log.payloads("voice.push_deferred")
 	if len(p) != 1 || p[0]["reason"] != "shepherd_speaking" {

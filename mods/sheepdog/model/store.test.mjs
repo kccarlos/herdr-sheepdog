@@ -206,3 +206,10 @@ test("the rail's store (no conversation) folds the question state too", () => {
     assert.equal(store.getState().history.items.length, 0);
   });
 });
+
+// The refused start reaches the setting-up card (trial row 15).
+test("a refused factory start on the stream is kept with its time", () => {
+  const store = createStore({ http: {} });
+  store.observe({ type: "web.factory.start_refused", ts: "2026-12-12T08:05:00Z", payload: { folder: "/x", error: "not starting" } }, 1);
+  assert.deepEqual(store.getState().refused, { folder: "/x", error: "not starting", at: Date.parse("2026-12-12T08:05:00Z") });
+});

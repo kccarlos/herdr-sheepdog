@@ -65,7 +65,7 @@ const mkTask = (o = {}) => ({
 });
 
 const baseRows = () => [
-  { name: 'max_running', label: 'max running', value: '3', default: '3', min: 1, max: 20, top: true },
+  { name: 'max_running', label: 'max running', value: '5', default: '5', min: 1, max: 20, top: true },
   { name: 'review_rounds', label: 'review rounds', value: '2', default: '2', min: 1, max: 5 },
 ];
 

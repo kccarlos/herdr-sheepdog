@@ -92,7 +92,9 @@ extension FactorySettingsUITests {
         return app.descendants(matching: .any)["factorySettings.row.\(name)"].steppers.buttons["Decrement"].firstMatch
     }
 
+    // slow: up to 119 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testSettingsListsValuesProposesReadBackClampsRangesAndExpiresSavedNotice() throws {
+        executionTimeAllowance = 240
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
         stub.factoryGraphs["proj-1"] = Self.emptyGraph
         wireReadBack(stub, project: "proj-1")
@@ -150,7 +152,7 @@ extension FactorySettingsUITests {
         tapWhenTappable(scrollToVisible(app, incrementButton(app, name: "max_running", label: "max running")), "+ max running again")
         tapWhenTappable(scrollToVisible(app, app.buttons["Change max running"].firstMatch), "Change max running again")
         tapWhenTappable(scrollToVisible(app, app.buttons["Save (Recommended)"].firstMatch), "Save (Recommended)")
-        XCTAssertTrue(stub.answerBodies().contains { $0.contains("fask-ask-rule-2") })
+        XCTAssertTrue(waitUntil(10) { stub.answerBodies().contains { $0.contains("fask-ask-rule-2") } }, "Save sends the answer")
         let savedNotice = app.staticTexts["Saved. The engine uses it from now on."].firstMatch
         XCTAssertTrue(savedNotice.waitForExistence(timeout: 5))
         XCTAssertTrue(scrollToVisible(app, app.buttons["Set max running back to the default, 3"].firstMatch).exists)
@@ -166,9 +168,11 @@ extension FactorySettingsUITests {
 
         let sizeField = scrollToVisible(app, app.textFields["task size limit"].firstMatch)
         XCTAssertTrue(sizeField.exists, "wide-range task_size_limit (50–2000) must expose an editable TextField")
-        typeWhenFocused(sizeField, String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "800\n")
+        replaceText(sizeField, with: "800")
         tapWhenTappable(scrollToVisible(app, app.buttons["Change task size limit"].firstMatch), "Change task size limit")
-        XCTAssertTrue(stub.proposeBodies().contains { $0.project == "proj-1" && $0.body.contains("task_size_limit") && $0.body.contains("\"800\"") })
+        XCTAssertTrue(waitUntil(10) {
+            stub.proposeBodies().contains { $0.project == "proj-1" && $0.body.contains("task_size_limit") && $0.body.contains("\"800\"") }
+        }, "Change sends the proposal")
         tapWhenTappable(scrollToVisible(app, app.buttons["Keep current"].firstMatch), "Keep current on task_size_limit")
 
         // Real cross-setting refusal within review_rounds 1–5 (max_rounds is 3, review_rounds stepped 2 -> 4), then clamp at max 5.
@@ -235,23 +239,17 @@ extension FactorySettingsUITests {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The daemon refused' OR label CONTAINS 'proof_required' OR label CONTAINS 'Saved.'")).firstMatch.exists)
 
         // 3. In-flight duplicate tap + 409 Conflict (.gone) must NEVER flash or show "Saved…" (Opus #3, Carbon §2.1).
-        stub.postDelay = 1.5
-        stub.answerHandler = { [weak stub] _ in
-            stub?.factoryAsks = #"{"protocol":1,"asks":[]}"#
-            stub?.questionsState = "[]"
-            stub?.pendingActionState = nil
-            return (409, #"{"error":"that question is no longer open"}"#)
-        }
-        stub.askAnswerHandler = { [weak stub] _, _ in
-            stub?.factoryAsks = #"{"protocol":1,"asks":[]}"#
-            stub?.questionsState = "[]"
-            stub?.pendingActionState = nil
-            return (409, #"{"code":"already_closed","error":"Ask \"ask-rule-1\" is already cancelled."}"#)
+        stub.holdPosts()
+        stub.answerHandler = { _ in (409, #"{"error":"that question is no longer open"}"#) }
+        stub.askAnswerHandler = { _, _ in
+            (409, #"{"code":"already_closed","error":"Ask \"ask-rule-1\" is already cancelled."}"#)
         }
         let answersBefore = stub.answerBodies().count
-        tapWhenTappable(saveBtn, "Save first tap (delayed 409)")
-        // Rapid second tap while the first answer is still in flight (`computer.answer` returns `nil`).
-        if saveBtn.exists { saveBtn.tap() }
+        tapWhenTappable(saveBtn, "Save first tap (held 409)")
+        // Second tap while the first answer is in flight (`computer.answer` returns `nil`). The stub holds that
+        // answer, so the card is still there however slow the Mac is. Not `doubleTap()`: its second tap never
+        // reaches the button.
+        saveBtn.tap()
         XCTAssertTrue(
             waitUntil(5) { stub.answerBodies().count > answersBefore },
             "first Save tap must reach StubDaemon before checking duplicate-tap drop"
@@ -266,10 +264,13 @@ extension FactorySettingsUITests {
             app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Saved.' OR label CONTAINS 'Kept at'")).firstMatch.exists,
             "duplicate tap while answer is in flight must never flash 'Saved…'"
         )
-        // Wait positively for the delayed 409 (.gone) reply to settle on screen.
+        // The question goes and the held 409 (.gone) arrives; wait for it to settle on screen.
+        stub.factoryAsks = #"{"protocol":1,"asks":[]}"#
+        stub.questionsState = "[]"
+        stub.pendingActionState = nil
+        stub.releasePosts()
         let goneNotice = app.staticTexts["That question was already answered or has gone."].firstMatch
         XCTAssertTrue(goneNotice.waitForExistence(timeout: 10), "409 Conflict (.gone) must settle the row to the gone notice")
-        stub.postDelay = 0
         XCTAssertFalse(saveBtn.exists, "409 Conflict (.gone) must dismiss the open read-back card")
         XCTAssertEqual(stub.answerBodies().count, answersBefore + 1, "only one answer POST may be sent across the duplicate tap")
         XCTAssertFalse(
@@ -296,6 +297,6 @@ extension FactorySettingsUITests {
         tapWhenTappable(scrollToVisible(app, app.buttons["Change max running"].firstMatch), "Change max running")
         tapWhenTappable(scrollToVisible(app, app.buttons["Save (Recommended)"].firstMatch), "Save on finished project")
         XCTAssertTrue(stub.proposeBodies().contains { $0.project == "proj-fin" && $0.body.contains("max_running") })
-        XCTAssertTrue(stub.answerBodies().contains { $0.contains("fask-ask-rule-1") })
+        XCTAssertTrue(waitUntil(10) { stub.answerBodies().contains { $0.contains("fask-ask-rule-1") } }, "Save sends the answer")
     }
 }

@@ -1151,7 +1151,7 @@ func TestMacOSEnrollLoopbackOnlyHappyPath(t *testing.T) {
 	if err := json.Unmarshal(wPair.Body.Bytes(), &pr); err != nil {
 		t.Fatalf("decode /api/pair: %v", err)
 	}
-	if pr.Link != "" || pr.Error == "" {
+	if pr.Link != "" || pr.Error == "" || !pr.PhoneAccessOff {
 		t.Fatalf("loopback-only /api/pair = %+v, want empty link and ErrLoopback error", pr)
 	}
 

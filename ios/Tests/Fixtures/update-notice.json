@@ -1,0 +1,135 @@
+{
+  "about": "Update notice cases shared by the iPhone app (UpdateInfo.notice, UpdateNoticeFixtureTests.swift) and the herdr-app panel (mods/sheepdog/model/settings.js updateNotice, settings.test.mjs). update is /api/state's update; notice is what both show, or null for nothing; an empty string is no command, no after, no button.",
+  "cases": [
+    {
+      "name": "available, command to run",
+      "update": {
+        "current": "1.2.2",
+        "latest": "1.2.3",
+        "available": true,
+        "how": "brew upgrade sheepdog"
+      },
+      "notice": {
+        "text": "sheepdog 1.2.3 is available. To update, run this on your computer:",
+        "command": "brew upgrade sheepdog",
+        "after": "",
+        "action": ""
+      }
+    },
+    {
+      "name": "available, restarts itself",
+      "update": {
+        "latest": "1.2.3",
+        "available": true,
+        "how": "brew upgrade sheepdog",
+        "auto_restart": true
+      },
+      "notice": {
+        "text": "sheepdog 1.2.3 is available. To update, run this on your computer:",
+        "command": "brew upgrade sheepdog",
+        "after": "It then restarts itself when idle.",
+        "action": ""
+      }
+    },
+    {
+      "name": "available, no command",
+      "update": {
+        "latest": "1.2.3",
+        "available": true
+      },
+      "notice": {
+        "text": "sheepdog 1.2.3 is available. Update it on your computer.",
+        "command": "",
+        "after": "",
+        "action": ""
+      }
+    },
+    {
+      "name": "available, the daemon can install it",
+      "update": {
+        "latest": "1.2.3",
+        "available": true,
+        "how": "x",
+        "can_install": true
+      },
+      "notice": {
+        "text": "sheepdog 1.2.3 is available.",
+        "command": "",
+        "after": "",
+        "action": "Update"
+      }
+    },
+    {
+      "name": "installed, restart pending",
+      "update": {
+        "latest": "1.2.3",
+        "restart_pending": true,
+        "restart_to": "1.2.4"
+      },
+      "notice": {
+        "text": "sheepdog 1.2.4 is installed.",
+        "command": "",
+        "after": "",
+        "action": "Restart now"
+      }
+    },
+    {
+      "name": "installing",
+      "update": {
+        "latest": "1.2.3",
+        "available": true,
+        "can_install": true,
+        "state": "installing"
+      },
+      "notice": {
+        "text": "Installing sheepdog 1.2.3… Sheepdog restarts when it is done.",
+        "command": "",
+        "after": "",
+        "action": ""
+      }
+    },
+    {
+      "name": "failed with a reason",
+      "update": {
+        "latest": "1.2.3",
+        "state": "failed",
+        "error": "disk full"
+      },
+      "notice": {
+        "text": "The update to sheepdog 1.2.3 did not finish: disk full.",
+        "command": "",
+        "after": "",
+        "action": "Try again"
+      }
+    },
+    {
+      "name": "failed, no reason, no version",
+      "update": {
+        "state": "failed"
+      },
+      "notice": {
+        "text": "The update to A new sheepdog did not finish: no reason given.",
+        "command": "",
+        "after": "",
+        "action": "Try again"
+      }
+    },
+    {
+      "name": "up to date",
+      "update": {
+        "current": "1.2.3",
+        "latest": "1.2.3",
+        "available": false
+      },
+      "notice": null
+    },
+    {
+      "name": "never checked",
+      "update": {
+        "current": "1.2.3",
+        "available": true
+      },
+      "notice": null
+    }
+  ]
+}

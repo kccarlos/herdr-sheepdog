@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/cli"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/eventlog"
@@ -123,17 +124,20 @@ func TestBuildValidation(t *testing.T) {
 		cfg    config.Config
 		opts   Options
 		reason string
+		key    string // the missing key, for the 503's own field
 	}{
-		"flag":    {gem, Options{Voice: VoiceOff, Herdr: HerdrMock, Brain: BrainOff}, "--brain=off"},
-		"config":  {func() config.Config { c := gem; c.Brain.Enabled = false; return c }(), Options{Voice: VoiceOff, Herdr: HerdrMock}, "brain.enabled=false"},
-		"no-keys": {cfg, Options{Voice: VoiceOff, Herdr: HerdrMock}, "no Gemini key"},
+		"flag":      {gem, Options{Voice: VoiceOff, Herdr: HerdrMock, Brain: BrainOff}, "--brain=off", ""},
+		"config":    {func() config.Config { c := gem; c.Brain.Enabled = false; return c }(), Options{Voice: VoiceOff, Herdr: HerdrMock}, "brain.enabled=false", ""},
+		"no-keys":   {cfg, Options{Voice: VoiceOff, Herdr: HerdrMock}, "no Gemini key", "GEMINI_API_KEY"},
+		"anthropic": {func() config.Config { c := gem; c.Brain.Provider = brain.ProviderAnthropic; return c }(), Options{Voice: VoiceOff, Herdr: HerdrMock}, "no ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"},
+		"deepseek":  {func() config.Config { c := gem; c.Brain.Provider = brain.ProviderDeepSeek; return c }(), Options{Voice: VoiceOff, Herdr: HerdrMock}, "no DEEPSEEK_API_KEY", "DEEPSEEK_API_KEY"},
 	} {
 		a, err := Build(tc.cfg, tc.opts)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if a.Brain() != nil || a.BrainMode() != BrainOff || a.BrainOffReason() != tc.reason {
-			t.Errorf("%s: brain = %v, mode %s, reason %q", name, a.Brain(), a.BrainMode(), a.BrainOffReason())
+		if a.Brain() != nil || a.BrainMode() != BrainOff || a.BrainOffReason() != tc.reason || a.BrainOffKey() != tc.key {
+			t.Errorf("%s: brain = %v, mode %s, reason %q, key %q", name, a.Brain(), a.BrainMode(), a.BrainOffReason(), a.BrainOffKey())
 		}
 		_ = a.elog.Close()
 	}
@@ -760,7 +764,7 @@ func TestWebDeviceAuth(t *testing.T) {
 // TestAppURLsNonLoopbackBind proves App.URLs() falls back to URL() alone
 // when web.bind is loopback (unchanged from before web.bind existed)
 // and returns at least one well-formed http:// URL for a non-loopback
-// bind (CONFIG.md "web.bind": the LAN URL a phone reads off the log).
+// bind (docs/config.md "web.bind": the LAN URL a phone reads off the log).
 func TestAppURLsNonLoopbackBind(t *testing.T) {
 	cfg := testConfig(t)
 	a, err := Build(cfg, Options{Voice: VoiceOff, Herdr: HerdrMock})

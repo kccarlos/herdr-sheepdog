@@ -1,4 +1,4 @@
-// The voice controls (docs/dev/design/desktop-client.md, sections 2 and 6.4):
+// The voice controls (dev/design/0012-desktop-client.md, sections 2 and 6.4):
 // which buttons work in which state, what each sends, and the controller:
 // `make test-panel`.
 import { test } from "node:test";
@@ -230,6 +230,18 @@ test("the app is looked for read-only in both Applications folders, at most ever
   const user = setup({ installed: ["/Users/test/Applications/Sheepdog.app"] });
   await user.voice.check();
   assert.equal(user.voice.getState().installed, true);
+});
+
+// The card's Answer… needs the version that opens sheepdog://answer; it is
+// read from the app that was found, and output that is not a version is none.
+test("the found app's version is read from its Info.plist", async () => {
+  const user = setup({ installed: ["/Users/test/Applications/Sheepdog.app"], execResult: { code: 0, stdout: "0.2.15\n", stderr: "" } });
+  await user.voice.check();
+  assert.deepEqual(user.log.at(-1), ["exec", "plutil", ["-extract", "CFBundleShortVersionString", "raw", "-o", "-", "/Users/test/Applications/Sheepdog.app/Contents/Info.plist"]]);
+  assert.equal(user.voice.getState().appVersion, "0.2.15");
+  const odd = setup({ installed: ["/Applications/Sheepdog.app"], execResult: { code: 0, stdout: "not a version", stderr: "" } });
+  await odd.voice.check();
+  assert.equal(odd.voice.getState().appVersion, null);
 });
 
 test("a look that cannot be made leaves the answer unknown", async () => {

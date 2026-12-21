@@ -3,6 +3,8 @@
 // What a key means is decided here and only here; main.js does what it says.
 // Pure. No herdr imports.
 
+import { ownerOnly } from "./questions.js";
+
 // `key` is the key event's `key` ("enter", "escape", "?", "1"…). `onPanel` is
 // whether the panel itself holds the keys; in the composer the digits and `?`
 // are text. `question` is the first open question card ({ pending, phase }) or
@@ -20,6 +22,7 @@
 //   { type: "composer" }                 Enter: write a message
 //   { type: "questions" }                a: open a compact question's Answer bar
 //   { type: "answer", question, option } 1-9: tap that option of the question
+//                                        (none while a factory question is first)
 //   { type: "send", text }               1-9: send that suggested reply
 //   { type: "panel" }                    Esc in the composer: back to the panel
 //   { type: "sheet" }                    Esc with a sheet open: close it
@@ -52,7 +55,7 @@ export function keyAction(
   if (key === "?" && onPanel) return { type: "shortcuts" };
   if (!onPanel || !active) return null;
   if (sheetType) {
-    if (sheetType === "questions" && !busy && /^[1-9]$/.test(key) && question?.phase === "open") {
+    if (sheetType === "questions" && !busy && /^[1-9]$/.test(key) && question?.phase === "open" && !ownerOnly(question.pending)) {
       const option = question.pending?.options?.[Number(key) - 1];
       return option ? { type: "answer", question: question.pending, option } : null;
     }
@@ -65,7 +68,7 @@ export function keyAction(
   if (!/^[1-9]$/.test(key)) return null;
   const at = Number(key) - 1;
   if (question?.phase === "open") {
-    if (!questionVisible || busy) return null;
+    if (!questionVisible || busy || ownerOnly(question.pending)) return null;
     const option = question.pending?.options?.[at];
     return option ? { type: "answer", question: question.pending, option } : null;
   }

@@ -1,4 +1,4 @@
-# models
+# Models
 
 **The two models sheepdog needs, and the keys that run them.**
 
@@ -42,13 +42,13 @@ free key, selected by default), **Gemini Live on Vertex AI** and
 
 Once the card's key checks out (or a key is already saved; for Vertex AI,
 once the Google Cloud block checks out), the page says which model and voice
-you will hear, for example "You'll talk to gemini-3.8-live, voice Puck.",
+you will hear, for example "You'll talk to gemini-live-1, voice Puck.",
 with a picker for each:
 
 | Card | Models offered | Voices offered |
 |---|---|---|
 | Gemini Live | the models your key lists as Live-capable (`bidiGenerateContent` in Google's model list); the configured one if the list fails | Puck (default), Kore, Charon, Aoede |
-| Gemini Live on Vertex AI | the configured model and `gemini-3.8-live`, the one we checked on Vertex (Vertex does not list its models for an API key) | the same as Gemini Live |
+| Gemini Live on Vertex AI | the configured model, `gemini-live-1` and `gemini-4-live` (not yet checked on Vertex) and `gemini-3.8-live`, the one we checked on Vertex (Vertex does not list its models for an API key) | the same as Gemini Live |
 | GPT-Live | the `gpt-live…` models your key lists; `gpt-live-1` if the list fails | marin (default), cedar, alloy, ash, ballad, coral, echo, sage, shimmer, verse, quartz, ripple, vesper, willow, stone, gleam, meridian, bossa, tempo, beacon, delta, cinder |
 
 The two Gemini cards share one model and voice setting. Google has more
@@ -58,21 +58,28 @@ For Vertex AI, the page checks that the location serves the model you pick.
 There is no voice preview: hearing one needs a Live session, which uses
 your quota or is billed.
 
+When you save a different voice model, or switch between Gemini Live and
+GPT-Live, sheepdog first opens one short session with that model and has
+it say one sentence ("Voice check."). If the model does not answer, nothing
+is saved and the page says so: pick another model. The same check runs when
+you change the voice model in the app. On GPT-Live this check is a few
+seconds of a billed session.
+
 Saving writes what changed to the env file (`SHEEPDOG_GEMINI_MODEL`,
 `SHEEPDOG_GEMINI_VOICE`, or `SHEEPDOG_VOICE_OPENAI_MODEL`,
 `SHEEPDOG_VOICE_OPENAI_VOICE`, next to `SHEEPDOG_VOICE_PROVIDER` and
 `SHEEPDOG_GEMINI_BACKEND`) and reloads the daemon in place. To change the
 model or the voice later, run `sheepdog setup` again, or set `gemini.model`,
 `gemini.voice`, `voice.openai.model` or `voice.openai.voice`
-([CONFIG.md](../CONFIG.md)).
+([config.md](config.md)).
 
 ## Orchestrator
 
-| Orchestrator | Key | Cost | Measured |
+| Orchestrator | Key | Cost | In our tests |
 |---|---|---|---|
-| **Gemini** (default, `gemini-3.5-flash`) | the same `GEMINI_API_KEY` | Free tier; the daily cap is per model | Segment Understood 290/359 = 81 % (CI 77–85), 30 simulated-workday runs |
-| **DeepSeek** (`deepseek-flash`) | `DEEPSEEK_API_KEY` | Paid per token | Segment Understood 365/402 = 91 % (CI 87–94), 34 runs; 198/216 = 92 % in the 2026-10-19 batch next to Claude Opus 5.5. |
-| **Anthropic** (`claude-opus-5-5`) | `ANTHROPIC_API_KEY` | Paid per token ([below](#anthropic)) | Segment Understood 199/216 = 92 % (CI 87–96), 18 runs, the same as DeepSeek in the same batch (198/216 = 92 %). Fewer unsupported statements (94 % vs 89 % of segments without one). Slower: a reply takes 7.4 s at the median (DeepSeek 3.0 s). About $1.25 per simulated session (estimate; DeepSeek about $0.02, from the account balance). |
+| **Gemini** (default, `gemini-3.5-flash`) | the same `GEMINI_API_KEY` | Free tier; the daily cap is per model | 81 % understood |
+| **DeepSeek** (`deepseek-flash`) | `DEEPSEEK_API_KEY` | Paid per token | 91 % understood |
+| **Anthropic** (`claude-opus-5-5`) | `ANTHROPIC_API_KEY` | Paid per token ([below](#anthropic)) | 92 % understood, the same as DeepSeek side by side, with fewer unsupported statements. Slower: a reply takes about 7 s (DeepSeek about 3 s). Costs much more per session than DeepSeek. |
 | **Vertex AI** (Gemini on Google Cloud) | the same `VERTEX_API_KEY` and project ([Vertex AI](#vertex-ai)) | Paid per token on the Google Cloud project | The same Gemini models as above; the Gemini numbers were measured on Vertex. |
 | **Any OpenAI-compatible endpoint** | its own key (none for a local server) | Whatever the provider charges | Not evaluated. The model **must support tool calling**. |
 
@@ -107,17 +114,11 @@ known provider. The base URL stays visible, read-only, under **Details**.
 - Saving writes a `[[brain.openai_compat]]` entry named after the preset
   (`openrouter`, `openai`, `ollama`, `lmstudio`) to `config.toml`, or updates
   it, and starts the orchestrator on it. Details:
-  [CONFIG.md](../CONFIG.md#brainopenai_compat).
+  [config.md](config.md#brainopenai_compat).
 
-The Gemini and DeepSeek Understood numbers come from different runs on the
-same tier-1 simulated-workday suite; DeepSeek minus Gemini is +10 points (CI +5
-to +15). The Gemini runs went through Vertex AI. The report is
-[dev/eval/vertex-2026-10-11.md](dev/eval/vertex-2026-10-11.md). Claude Opus 5.5
-and DeepSeek ran side by side in one batch: Opus minus DeepSeek is +0 points (CI
-−5 to +6) on Understood, +5 points (CI +1 to +10) on segments without an
-unsupported statement (one of about 20 comparisons, so possibly chance); report:
-[dev/eval/anthropic-opus-2026-10-19.md](dev/eval/anthropic-opus-2026-10-19.md).
-How every number is produced is in [dev/eval/README.md](dev/eval/README.md).
+"Understood" is the share of simulated workday conversations the orchestrator
+handled correctly in our tests; how it is measured, with the full results, is in
+[the evaluation notes on GitHub](../dev/eval/README.md).
 
 OpenAI-compatible examples (each is one `[[brain.openai_compat]]` table in
 `~/.config/sheepdog/config.toml`; the setup page's presets and its Other URL
@@ -185,7 +186,7 @@ declined request is answered, in the same call, by the model Anthropic
 recommends for that case, which may be an older Claude model. A request that
 is still declined fails that turn, and sheepdog answers in its own words.
 Turn the fallbacks off with `anthropic.fallbacks = false`
-([CONFIG.md](../CONFIG.md#anthropic)).
+([config.md](config.md#anthropic)).
 
 ## Vertex AI
 
@@ -216,7 +217,7 @@ The key is saved in the env file (`VERTEX_API_KEY`), the project and
 location in `config.toml` (`[gemini.vertex]`). A saved key is only reused
 for the project it was saved for. The orchestrator always calls Vertex at
 `global`; Vertex does not list its models for an API key, so the page
-offers the models we checked there. Details: [CONFIG.md](../CONFIG.md).
+offers the models we checked there. Details: [config.md](config.md).
 
 ## What goes to whom
 
@@ -224,7 +225,7 @@ offers the models we checked there. Details: [CONFIG.md](../CONFIG.md).
 |---|---|---|
 | Voice (Google or OpenAI) | Your microphone audio, and the briefings the daemon writes for the voice | While a voice session is open |
 | Orchestrator (Google, DeepSeek, Anthropic or your endpoint) | What you said as text, the agents' screens, session records and command output the orchestrator reads | On each of your questions and each agent event |
-| sheepdog's push relay, then Apple | Phone notifications, end-to-end encrypted: the relay sees the phone's push token, the timing and the kind, never the content | When an agent needs you and a phone is registered (`push.mode`, [iphone-app.md](iphone-app.md)) |
+| sheepdog's push relay, then Apple | Phone notifications, end-to-end encrypted: the relay sees the phone's push token, the timing and the kind, never the content | When an agent needs you and a phone is registered (`push.mode`, [phone.md](phone.md#notifications)) |
 | Nobody else | | No telemetry |
 
 A local Ollama orchestrator keeps agent screens on your machine; the voice
@@ -237,8 +238,9 @@ Check each provider's own terms, especially for free-tier keys.
   its voice, then the orchestrator. Saving reloads the daemon in place.
 - **While it runs:** the `/debug` page header (`sheepdog open debug`) and the
   iPhone app's Settings, Models switch voice and orchestrator at the next
-  turn. The choice survives a restart.
+  turn. The app also picks the voice model for each provider (**Voice
+  model**). The choice survives a restart.
 - **Config:** `voice.provider`, `gemini.model`, `gemini.voice`,
   `voice.openai.model`, `voice.openai.voice`, `brain.provider` and `brain.model` in
-  [CONFIG.md](../CONFIG.md), keys in `~/.config/sheepdog/.env`.
+  [config.md](config.md), keys in `~/.config/sheepdog/.env`.
   `sheepdog config show` prints the effective config with keys redacted.

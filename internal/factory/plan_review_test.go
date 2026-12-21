@@ -280,3 +280,37 @@ func TestPlanReviewViewLines(t *testing.T) {
 		t.Errorf("ProjectsView JSON after accept = %s (err=%v), must not show \"Plan review\"", rawDone, err)
 	}
 }
+
+// TestPlanReviewWaitWords keeps the status line in step with J16: it names the coordinator only
+// when J16 really holds the next plan review on it.
+func TestPlanReviewWaitWords(t *testing.T) {
+	t0 := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	task := flow.Task{ID: "T1", Title: "feat: held", Unreviewed: true}
+	const old, turn = "Waiting on the plan review", "Waiting for the coordinator to finish its turn; the plan review starts then"
+	running := flow.PlanReview{N: 1, Tasks: []string{"T1"}, Started: t0, Run: &flow.ReviewRun{Kind: flow.RoundPlan, Round: 1, RunID: "plan-1"}}
+	accepted := flow.PlanReview{N: 1, Tasks: []string{"T0"}, Started: t0, Verdict: "ok", Accepted: t0}
+	for _, c := range []struct {
+		name   string
+		coord  string
+		ready  bool
+		rounds int
+		prs    []flow.PlanReview
+		want   string
+	}{
+		{"long turn", flow.PhaseWorking, true, 1, nil, turn},
+		{"long turn after an accepted review", flow.PhaseWorking, true, 1, []flow.PlanReview{accepted}, turn},
+		{"coordinator idle", flow.PhaseIdle, true, 1, nil, old},
+		{"plan reviewer running", flow.PhaseWorking, true, 1, []flow.PlanReview{running}, old},
+		{"reviewer not ready", flow.PhaseWorking, false, 1, nil, old},
+		{"rounds 0", flow.PhaseWorking, true, 0, nil, old},
+		{"coordinator starting", flow.PhaseStarting, true, 1, nil, "Waiting for the coordinator to be ready; the plan review starts then"},
+		{"coordinator ended", flow.PhaseEnded, true, 1, nil, "Waiting for the coordinator to start; the plan review starts then"},
+	} {
+		st := flow.State{Settings: flow.DefaultSettings(), Tasks: []flow.Task{task},
+			Project: flow.Project{ID: "p", Started: true, PlanReviewerReady: c.ready, Run: &flow.RunRecord{State: c.coord}, PlanReviews: c.prs}}
+		st.Settings.PlanReviewRounds = c.rounds
+		if _, why, _ := taskStageWhy(task, st.Tasks, nil, st.Settings, st.Project); why != c.want {
+			t.Errorf("%s: why = %q, want %q", c.name, why, c.want)
+		}
+	}
+}

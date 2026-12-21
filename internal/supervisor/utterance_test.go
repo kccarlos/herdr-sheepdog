@@ -277,7 +277,7 @@ func TestFastPathRejectsPhrasesWithExtraContent(t *testing.T) {
 }
 
 // (3b) The voice relaying a push back through to_supervisor never
-// reaches the orchestrator as the user's words (docs/dev/history/issues-2026-09-18.md Bug 2):
+// reaches the orchestrator as the user's words (dev/archive/history/issues-2026-09-18.md Bug 2):
 // with nothing said since the push it is the model's own initiative, and
 // with something said, the orchestrator gets what was said, not the push.
 func TestPushRelayedBackNeverReachesTheBrain(t *testing.T) {
@@ -376,7 +376,7 @@ func TestBareStopWordsAgreeWithTheRouter(t *testing.T) {
 	}
 }
 
-// "Never mind" is ordinary speech, not a stop word (docs/dev/iteration-2.md
+// "Never mind" is ordinary speech, not a stop word (dev/reference/scorecard.md
 // J6, eval case never-mind-is-not-stop): on 2026-09-24 00:13:18 it sent
 // Ctrl-C to a worker 16 s after the orchestrator gave it a task. It goes to the
 // orchestrator like any utterance; the stop procedure does not run and nothing
@@ -617,22 +617,31 @@ func TestStopSentenceWithoutBrain(t *testing.T) {
 
 // (9) With the orchestrator off the daemon answers from the roster and sends
 // nothing: judging what the words mean is the orchestrator's work, and there
-// is no second model to guess with.
+// is no second model to guess with. The voice is told first that the
+// orchestrator is off, and in the detail why and that nothing was done
+// (2026-12-17: with the reason only as a trailer, the voice told the user
+// "the back end is offline" and "I can't start a new agent").
 func TestUtteranceWithoutABrainReportsStatus(t *testing.T) {
-	h := newHarness(t)
+	h := newHarness(t, func(c *Config) { c.BrainOffReason = "no ANTHROPIC_API_KEY" })
 	h.addAgent("w5:p1", "auth", "codex", herdr.StateWorking)
 	h.srv.SetScreen("w5:p1", fixture(t, "codex-working.screen.txt"))
 
-	want := "One agent: auth is working on something. " + noBrainTrailer
-	if res := h.say("tell auth to run the tests"); res.Spoken != want || res.Clarify {
+	roster := "One agent: auth is working on something."
+	res := h.say("tell auth to run the tests")
+	if res.Spoken != noBrainLine+" "+roster || res.Clarify {
 		t.Fatalf("instruction = %+v", res)
+	}
+	for _, fact := range []string{"has no ANTHROPIC_API_KEY", "not acted on", "add that key on the setup page", "Still hand every request to to_supervisor"} {
+		if !strings.Contains(res.Detail, fact) {
+			t.Errorf("detail %q lacks %q", res.Detail, fact)
+		}
 	}
 	if got := h.promptRequests(); len(got) != 0 {
 		t.Fatalf("something was sent with no brain: %v", got)
 	}
 	// Within supervisor.repeat_window_s the second identical roster is
 	// flagged unchanged.
-	want2 := "No change since I last checked: " + want
+	want2 := noBrainLine + " No change since I last checked: " + roster
 	if res := h.say("what is it doing"); res.Spoken != want2 {
 		t.Fatalf("question = %+v", res)
 	}

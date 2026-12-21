@@ -2,14 +2,16 @@ import XCTest
 @testable import SheepdogKit
 
 /// Fast computer switching with requests in flight
-/// (docs/dev/design/ios-state-architecture.md 3.5, decision 6): seeded
+/// (dev/design/0009-ios-state-architecture.md 3.5, decision 6): seeded
 /// interleavings of switches, requests on the current computer, answers,
 /// re-pairing and replies in any order. A reply is applied only to the
 /// computer it was asked of, and only while that computer is still
 /// current; an answer always finishes on its own computer.
 @MainActor
 final class ComputerSwitchPropertyTests: XCTestCase {
-    static let seeds: UInt64 = 40
+    /// No seed is on record as having found a bug here; 1...10 is the
+    /// fixed set (PropertyRuns.full: 1...40).
+    static var seeds: UInt64 { PropertyRuns.full ? 40 : 10 }
     static let steps = 50
 
     func testNoReplyIsAppliedToTheWrongComputer() async {

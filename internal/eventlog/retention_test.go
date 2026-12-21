@@ -44,6 +44,9 @@ func TestPruneKeepsRetentionDaysAndNothingElse(t *testing.T) {
 
 func TestPruneNeverTouchesRepoBenchData(t *testing.T) {
 	for _, sub := range [][]string{
+		{"bench-results", "2026-12-17-120000-tier2", "runs", "run1"},
+		{"dev", "bench", "results", "run1"},
+		{"dev", "eval", "runs", "run1"},
 		{"docs", "dev", "bench", "results", "run1"},
 		{"docs", "dev", "eval", "runs", "run1"},
 		{"docs", "bench", "results", "run1"},

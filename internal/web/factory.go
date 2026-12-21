@@ -37,12 +37,26 @@ type factoryAsker interface {
 type factorySettings interface {
 	SettingRows(project string) ([]flow.SettingRow, error)
 	ProposeSetting(project, name, value, deviceID string) (flow.Ask, error)
+	ProposeSettingFromTerminal(project string, args json.RawMessage) error
 }
 
 // factoryOwner is the optional half of Factory backing ticketed page check/start/stop routes.
 type factoryOwner interface {
 	CheckStart(folder string, set map[string]string) ([]onboard.Result, error)
 	StartSet(folder, goal string, set map[string]string) error
+}
+
+// handleFactoryAgents is GET /api/factory/agents: the agent programs the
+// factory can launch and found installed, for the panel's Set up with an agent.
+func (s *Server) handleFactoryAgents(w http.ResponseWriter, r *http.Request) {
+	fa, ok := s.deps.Factory.(interface {
+		SetupAgents(context.Context) []factory.SetupAgent
+	})
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "factory is not available")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"agents": append([]factory.SetupAgent{}, fa.SetupAgents(r.Context())...)})
 }
 
 func (s *Server) handleFactorySay(w http.ResponseWriter, r *http.Request) {
@@ -73,15 +87,17 @@ func (s *Server) handleFactorySay(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleFactory serves POST /api/factory/{start,stop,report}. A start or stop
-// carrying a run's token goes to the engine's acceptance step, which refuses
-// it (design.md 7.2).
+// handleFactory serves POST /api/factory/{start,stop,setting,report}. Any of
+// them carrying a run's token goes to the engine's acceptance step, which
+// refuses a start or stop, and a setting from any run but the coordinator
+// (design.md 7.2).
 func (s *Server) handleFactory(cmd string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Folder, Goal, Project, Token, Verb string
 			MaxRunning                         int `json:"max_running"`
 			Args                               json.RawMessage
+			Set                                map[string]string
 		}
 		if s.deps.Factory == nil {
 			writeError(w, http.StatusServiceUnavailable, "factory is not available")
@@ -96,13 +112,42 @@ func (s *Server) handleFactory(cmd string) http.HandlerFunc {
 				status = http.StatusInternalServerError // a daemon fault, not a refusal
 			}
 		case req.Token != "":
-			err = s.deps.Factory.Report(req.Token, cmd, nil)
+			err = s.deps.Factory.Report(req.Token, cmd, req.Args)
+		case cmd == "setting":
+			if f, ok := s.deps.Factory.(factorySettings); ok {
+				err = f.ProposeSettingFromTerminal(req.Project, req.Args)
+			} else {
+				err = errors.New("factory is not available")
+			}
+		case cmd == "start" && len(req.Set) > 0:
+			// The engine allows a chosen setting at a first start only (SE10).
+			if fo, ok := s.deps.Factory.(factoryOwner); !ok {
+				err = errors.New("factory is not available")
+			} else {
+				mr, had := req.Set["max_running"]
+				if req.MaxRunning != 0 && had && strings.TrimSpace(mr) != strconv.Itoa(req.MaxRunning) {
+					err = errors.New("max_running and set.max_running differ: send one")
+				} else {
+					if req.MaxRunning != 0 {
+						req.Set["max_running"] = strconv.Itoa(req.MaxRunning)
+					}
+					err = fo.StartSet(req.Folder, req.Goal, req.Set)
+				}
+			}
 		case cmd == "start":
 			err = s.deps.Factory.Start(req.Folder, req.Goal, req.MaxRunning)
 		default:
 			err = s.deps.Factory.Stop(req.Project)
 		}
+		if err != nil && cmd == "setting" && req.Token == "" && errors.As(err, &ref) {
+			writeFactoryRefusal(w, err) // its code and fix words, as the other settings routes send them
+			return
+		}
 		if err != nil {
+			if cmd == "start" && req.Token == "" {
+				// For the panel's setting-up card: why no project appeared (mods/sheepdog).
+				s.log.Log(logSource, "web.factory.start_refused", "", map[string]string{"folder": strings.TrimSpace(req.Folder), "error": err.Error()})
+			}
 			writeError(w, status, err.Error())
 			return
 		}

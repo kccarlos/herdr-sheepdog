@@ -1,5 +1,5 @@
 // The panel: the one block, docked in the sidebar or opened as a window over
-// the layout (docs/dev/design/desktop-client.md, sections 6.1 and 6.4). Top to
+// the layout (dev/design/0012-desktop-client.md, sections 6.1 and 6.4). Top to
 // bottom: the status header (the voice and who holds it, how many agents need
 // you), a banner for the states that qualify it (daemon down, setup needed,
 // live updates paused, "put me in the sidebar"), the voice controls, the
@@ -17,7 +17,10 @@ import { notice, rowView } from "./rows.js";
 import { paused } from "./rail.js";
 import { shortcutsSheet } from "./shortcuts.js";
 import { voiceBar } from "./voice.js";
+import { welcomeView } from "./welcome.js";
 import { button, command, dot, logo, toneColor } from "./widgets.js";
+import { tabs } from "./factory.js";
+import { showsNotice } from "../model/panel-update.js";
 
 // What a window opens at.
 export const WINDOW = { width: 420, height: 640 };
@@ -25,7 +28,7 @@ export const WINDOW = { width: 420, height: 640 };
 // The header: the logo, the needs-you count, the menu and the window's close
 // control on the first line; the voice (and who holds it) and Technical on the
 // second. A press the mod does not stop drags a window, so the controls stop it.
-function header(t, status, { technical, onToggleTechnical, onShortcuts, onMenu, onClose }) {
+function header(t, status, { title = "Sheepdog", voiceLine = true, technical, onToggleTechnical, onShortcuts, onMenu, onClose }) {
   const stop = (_e, cx) => cx.stop_propagation();
   const control = (id, label, onClick) =>
     div().id(id).px(8).h(24).flex().items_center().rounded(6).cursor_pointer().text_size(11.5).text_color(t.muted).hover((s) => s.bg(t.hover)).on_mouse_down("left", stop).on_click(onClick).child(label);
@@ -43,7 +46,7 @@ function header(t, status, { technical, onToggleTechnical, onShortcuts, onMenu, 
         .gap(8)
         .items_center()
         .child(logo(20))
-        .child(div().flex_1().min_w(0).text_size(13).font_semibold().text_color(t.foreground).child("Sheepdog"))
+        .child(div().flex_1().min_w(0).text_size(13).font_semibold().text_color(t.foreground).child(title))
         .when((ok || status.phase === "setup") && status.needsYou > 0, (el) =>
           el.child(div().flex_none().px(8).h(20).flex().items_center().rounded(10).bg(t.blocked).text_size(11).font_semibold().text_color(t.solid_foreground).child(`${status.needsYou} need${status.needsYou === 1 ? "s" : ""} you`)),
         )
@@ -56,7 +59,7 @@ function header(t, status, { technical, onToggleTechnical, onShortcuts, onMenu, 
         .w_full()
         .gap(6)
         .items_center()
-        .when(ok, (el) =>
+        .when(ok && voiceLine, (el) =>
           el.child(
             h_flex()
               .flex_1()
@@ -67,8 +70,8 @@ function header(t, status, { technical, onToggleTechnical, onShortcuts, onMenu, 
               .child(div().truncate().text_size(11.5).text_color(t.muted).child(status.voice.label)),
           ),
         )
-        .when(!ok, (el) => el.child(div().flex_1()))
-        .child(control("technical", technical ? "Hide technical" : "Technical", onToggleTechnical)),
+        .when(!ok || !voiceLine, (el) => el.child(div().flex_1()))
+        .when(Boolean(onToggleTechnical), (el) => el.child(control("technical", technical ? "Hide technical" : "Technical", onToggleTechnical))),
     )
     // The agents per group, one quiet line; the badge above stays needs-you only.
     .when(ok && status.agentLine !== "", (el) =>
@@ -120,6 +123,8 @@ function down(t, status, retryMs, { onStart, onSetup, note }) {
     .child(div().text_size(11.5).text_color(t.dim).child(`Looking again every ${retryMs / 1000} seconds.`));
 }
 
+// The daemon's words, less the heading and the command Add a key runs.
+const keyWords = (d) => String(d ?? "").replace(/^Setup needed:\s*/, "").replace(/\s*Run `sheepdog setup`\.?$/, "");
 // Setup needed: the daemon's own words.
 function setup(t, status, onSetup, compact) {
   if (compact) {
@@ -131,8 +136,8 @@ function setup(t, status, onSetup, compact) {
       .items_center()
       .border_b(1)
       .border_color(t.border)
-      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(`Setup needed: ${status.detail}`))
-      .child(button(t, "run-setup", "Setup", onSetup, true));
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(`Setup needed: ${keyWords(status.detail)}`))
+      .child(button(t, "run-setup", "Add a key", onSetup, true));
   }
   return v_flex()
     .w_full()
@@ -141,13 +146,19 @@ function setup(t, status, onSetup, compact) {
     .border_b(1)
     .border_color(t.border)
     .child(div().text_size(13).font_semibold().text_color(t.blocked).child("Setup needed"))
-    .child(div().text_size(12.5).text_color(t.muted).child(status.detail))
-    .child(h_flex().child(button(t, "run-setup", "Run sheepdog setup", onSetup, true)));
+    .child(div().text_size(12.5).text_color(t.muted).child(keyWords(status.detail)))
+    .child(h_flex().child(button(t, "run-setup", "Add a key", onSetup, true)));
 }
 
-// The panel on this computer is older than the daemon's and was not replaced
-// (model/panel-update.js): say so, and offer the setup that updates it.
-function panelUpdate(t, notice, onSetup, compact) {
+// The panel on this computer is older than the daemon's and was not replaced,
+// or the layout was not built again (model/panel-update.js): say so, and
+// offer the setup that fixes it; a layout notice can be put away.
+function panelUpdate(t, notice, onNotice, compact) {
+  const label = notice.action ?? (compact ? "Setup" : "Run sheepdog setup");
+  const buttons = h_flex()
+    .gap(6)
+    .when(Boolean(notice.action || notice.command), (el) => el.child(button(t, "run-setup-panel", label, onNotice(true), true)))
+    .when(Boolean(notice.seen), (el) => el.child(button(t, "notice-later", notice.action ? "Not now" : "OK", onNotice(false))));
   if (compact) {
     return h_flex()
       .w_full()
@@ -157,8 +168,8 @@ function panelUpdate(t, notice, onSetup, compact) {
       .items_center()
       .border_b(1)
       .border_color(t.border)
-      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(`${notice.title}: run ${notice.command}`))
-      .child(button(t, "run-setup-panel", "Setup", onSetup, true));
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(notice.command ? `${notice.title}: run ${notice.command}` : notice.title))
+      .child(buttons);
   }
   return v_flex()
     .w_full()
@@ -168,7 +179,7 @@ function panelUpdate(t, notice, onSetup, compact) {
     .border_color(t.border)
     .child(div().text_size(13).font_semibold().text_color(t.foreground).child(notice.title))
     .child(div().text_size(12).text_color(t.muted).child(notice.text))
-    .child(h_flex().child(button(t, "run-setup-panel", "Run sheepdog setup", onSetup, true)));
+    .child(buttons);
 }
 
 // The list, newest first (model/timeline.js says why): the rows, then a last
@@ -213,30 +224,41 @@ function empty(t, text, minHeight = 0) {
 // block's, { note, onCopyLayout }, else null. `sheet`: what is open over the
 // list, or null: { type: "card", card, note, onFocus, onClose } or { type:
 // "questions", onClose } or { type: "shortcuts", platform, onClose }.
-export function panelView(t, { status, entries, paging, technical, retryMs, compose, questions, voice, layout, dock, panelNotice, sheet, onSetup, onStart, downNote, onToggleTechnical, onShortcuts, onMenu, onClose, onEndShown, onOpenRow }) {
+// `tab`: "conversation" or "factory"; `factory`: the Factory tab's body (ui/factory.js), drawn in place of the composer and the list.
+// `factoryOnly`: the software factory mod, the board alone: no tabs and no voice bar.
+export function panelView(t, { factoryOnly = false, factoryJumps = false, status, entries, paging, technical, retryMs, compose, questions, voice, layout, dock, panelNotice, sheet, onSetup, onNotice, onStart, downNote, onToggleTechnical, onShortcuts, onMenu, onClose, onEndShown, onOpenRow, tab, onTab, factory, welcome, onAddKey }) {
   const up = status.phase === "ok" || status.phase === "setup";
+  const head = header(t, status, { title: factoryOnly ? "Software factory" : "Sheepdog", voiceLine: !factoryOnly, technical, onToggleTechnical: factoryOnly ? null : onToggleTechnical, onShortcuts, onMenu, onClose }).flex_none();
+  // Welcome (ui/welcome.js) is the whole panel until it goes.
+  if (welcome && up && !sheet) {
+    return v_flex().id("sheepdog-panel").size_full().min_h(0).bg(t.chrome).child(head).when(Boolean(dock), (el) => el.child(dockHint(t, dock, layout.compactBanners)))
+      .when(Boolean(panelNotice), (el) => el.child(panelUpdate(t, panelNotice, onNotice, false)))
+      .child(welcomeView(t, welcome));
+  }
   let body;
   if (sheet?.type === "shortcuts") body = shortcutsSheet(t, sheet);
   else if (status.phase === "loading") body = empty(t, "Looking for Sheepdog…");
   else if (status.phase === "down") body = down(t, status, retryMs, { onStart, onSetup, note: downNote });
   else if (sheet?.type === "card") body = cardSheet(t, sheet.card, sheet);
-  else if (sheet?.type === "questions") body = questionSheet(t, questions.cards, { busy: questions.busy, onAnswer: questions.onAnswer, onClose: sheet.onClose });
+  else if (factory && !sheet) body = factory;
+  else if (sheet?.type === "questions") body = questionSheet(t, questions.cards, { ...questions, onClose: sheet.onClose });
   else if (!paging.synced) body = empty(t, "Loading the conversation…");
   else if (entries.length === 0) body = empty(t, "Nothing has been said yet.", layout.timelineMinHeight);
   else body = timeline(t, { entries, ...paging, minHeight: layout.timelineMinHeight, onEndShown, onOpenRow });
   const floating = up && sheet?.type !== "questions" && questions.cards.length > 0;
-  const showPanelNotice = Boolean(panelNotice) && status.phase === "ok";
-  const topVisible = up && sheet?.type !== "shortcuts" && (dock || showPanelNotice || status.phase === "setup" || status.paused || status.phase === "ok" || floating);
+  const showPanelNotice = Boolean(panelNotice) && showsNotice(status.phase);
+  const topVisible = up && sheet?.type !== "shortcuts" && (dock || showPanelNotice || status.phase === "setup" || status.paused || (status.phase === "ok" && !factoryOnly) || floating);
   const top = v_flex()
     .w_full()
     .min_h(0)
     .max_h(layout.detailsHeight)
-    .when(layout.detailsScroll, (el) => el.overflow_y_scroll())
+    // The heights are estimates: what does not fit scrolls, never overlaps.
+    .overflow_y_scroll()
     .when(Boolean(dock), (el) => el.child(dockHint(t, dock, layout.compactBanners)))
-    .when(showPanelNotice, (el) => el.child(panelUpdate(t, panelNotice, onSetup, layout.compactBanners)))
-    .when(status.phase === "setup", (el) => el.child(setup(t, status, onSetup, layout.compactBanners)))
+    .when(showPanelNotice, (el) => el.child(panelUpdate(t, panelNotice, onNotice, layout.compactBanners)))
+    .when(status.phase === "setup", (el) => el.child(setup(t, status, onAddKey, layout.compactBanners)))
     .when(status.paused && status.phase !== "down", (el) => el.child(div().w_full().px(12).pt(8).child(paused(t))))
-    .when(status.phase === "ok", (el) => el.child(voiceBar(t, voice.controls, voice.state, voice.on)))
+    .when(status.phase === "ok" && !factoryOnly, (el) => el.child(voiceBar(t, voice.controls, voice.state, voice.on)))
     // The question floats at the top, where it cannot be missed.
     .when(floating && questions.presentation === "inline", (el) => el.child(div().w_full().pt(8).child(questionStack(t, questions.cards, questions))))
     .when(floating && questions.presentation === "compact", (el) => el.child(div().w_full().pt(8).child(questionBar(t, questions.cards, questions))));
@@ -245,8 +267,9 @@ export function panelView(t, { status, entries, paging, technical, retryMs, comp
     .size_full()
     .min_h(0)
     .bg(t.chrome)
-    .child(header(t, status, { technical, onToggleTechnical, onShortcuts, onMenu, onClose }).flex_none())
+    .child(head)
+    .when(up && sheet?.type !== "shortcuts" && !factoryOnly, (el) => el.child(tabs(t, tab, onTab, factoryJumps).flex_none()))
     .when(topVisible, (el) => el.child(top.flex_none()))
-    .when(up && sheet?.type !== "shortcuts", (el) => el.child(composerView(t, compose)))
+    .when(up && sheet?.type !== "shortcuts" && !factory, (el) => el.child(composerView(t, compose)))
     .child(body);
 }

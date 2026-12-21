@@ -22,16 +22,55 @@ tier() {
 }
 
 tier none "docs only" docs/iphone-app.md README.md
-tier none "app docs only" ios/README.md ios/docs/dev/status.md
+tier none "app docs only" ios/README.md dev/archive/ios-status-2026-11-23.md
 tier none "Go outside the API" internal/brain/brain.go
 tier none "no paths"
 tier smoke "the daemon's web API" internal/web/server.go
 tier smoke "a wire golden" testdata/protocol/ws/hello.json
-tier smoke "go.mod" go.mod docs/dev/development.md
+tier smoke "go.mod" go.mod dev/guides/development.md
 tier full "app source" ios/Sources/Sheepdog/App.swift
 tier full "the shard list" ios/scripts/ci-shards.txt
 tier full "ios.yml" .github/workflows/ios.yml
+tier full "the test report script" scripts/testreport.py
+tier full "the test gate script" scripts/testgate.py
 tier full "app and API" internal/web/server.go ios/project.yml
+
+# plan <want> <name> <event> [VAR=value...]: in a fixture repo whose commits
+# are green (G), an app change (A) and a docs change (B, HEAD); a PR's merge
+# commit is HEAD, so HEAD^1..HEAD is B's docs change alone.
+repo="$work/repo"
+git init -q "$repo"
+gitc() { git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+mkdir -p "$repo/ios" && echo 1 > "$repo/ios/App.swift" && gitc add -A && gitc commit -qm G
+green="$(gitc rev-parse HEAD)"
+echo 2 > "$repo/ios/App.swift" && gitc commit -qam A
+app="$(gitc rev-parse HEAD)"
+echo d > "$repo/README.md" && gitc add -A && gitc commit -qm B
+plan() {
+  local want="$1" name="$2" event="$3" got
+  shift 3
+  got="$(cd "$repo" && env DRAFT= LABELS= LAST_GREEN= "$@" bash "$plan" plan "$event" | paste -sd' ' -)"
+  if [[ "$got" == "$want" ]]; then ok "plan $name"; else bad "plan $name (want $want, got $got)"; fi
+}
+plan "tier=smoke draft=false" "docs push after a cancelled app push" push LAST_GREEN="$green"
+plan "tier=none draft=false" "docs push after a green app push" push LAST_GREEN="$app"
+plan "tier=smoke draft=false" "push with no green commit known" push
+plan "tier=smoke draft=false" "push whose green commit is not in the clone" push LAST_GREEN=0123456789abcdef0123456789abcdef01234567
+plan "tier=full draft=false" "manual run" workflow_dispatch
+plan "tier=none draft=false" "docs PR" pull_request DRAFT=true
+gitc reset -q --hard "$app"
+plan "tier=full draft=false" "app PR" pull_request DRAFT=false
+plan "tier=smoke draft=true" "draft app PR" pull_request DRAFT=true LABELS=bug
+plan "tier=full draft=false" "draft app PR labelled ios-full" pull_request DRAFT=true LABELS=bug,ios-full
+mkdir -p "$repo/internal/web" && echo w > "$repo/internal/web/x.go" && gitc add -A && gitc commit -qm API
+plan "tier=smoke draft=false" "draft API-only PR" pull_request DRAFT=true
+# A huge diff (the docs overhaul moved ~7000 files) whose first path already
+# decides the tier: tier must read it all, or git diff dies of SIGPIPE and
+# pipefail fails the plan with 141.
+blob="$(echo x | gitc hash-object -w --stdin)"
+seq 1 20000 | sed "s|.*|100644 $blob\t&|;s|\t\([0-9]*\)$|\tios/gen/dir-with-a-long-name-to-fill-the-pipe/file-\1.swift|" | gitc update-index --add --index-info
+gitc commit -qm BIG
+plan "tier=full draft=false" "20000-file diff" pull_request DRAFT=false
 
 # A fixture UI test tree: three classes, one with two methods.
 tests="$work/uitests"

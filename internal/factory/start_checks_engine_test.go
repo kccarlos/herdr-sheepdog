@@ -37,6 +37,8 @@ func makeStartCheckFake(repo string, over startFake) startFake {
 		"gh repo view o/r --json defaultBranchRef,viewerPermission": out(repoView),
 		"gh api repos/o/r/branches/main/protection":                 {Exit: 1, Stderr: "HTTP 404: Branch not protected"},
 		"gh api repos/o/r/rules/branches/main":                      out("[]"),
+		rollupKey:                                                   out(`{"data":{"repository":{"object":{"statusCheckRollup":null}}}}`),
+		"/actions/runs?per_page=1":                                  out(`{"total_count":0,"workflow_runs":[]}`),
 		"fetch --prune origin":                                      out(""),
 	}
 	for k, v := range over {
@@ -149,6 +151,9 @@ func TestStartChecksO31Roles_KB_STA_18(t *testing.T) {
 		})
 		rs := StartChecks(context.Background(), DoctorOptions{Folder: repo, DataDir: paths.DataDir, RunCommand: fake.run})
 		r := findResult(t, rs, "start claude")
+		if !strings.HasSuffix(r.Detail, "; to use other models, choose them when you start the project (the second look and plan check need claude or agy)") {
+			t.Errorf("J1a detail = %q, want the way on for a user of another CLI", r.Detail)
+		}
 		if r.Status != onboard.Fail || !strings.Contains(strings.ToLower(r.Detail), "coordinator") || !strings.Contains(r.Fix, "claude auth login") {
 			t.Fatalf("J1a start claude = %+v, want Fail naming coordinator and claude auth login", r)
 		}

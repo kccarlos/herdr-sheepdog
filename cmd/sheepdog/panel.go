@@ -1,6 +1,6 @@
 package main
 
-// The herdr-app panel the daemon ships and keeps current (docs/dev/update.md,
+// The herdr-app panel the daemon ships and keeps current (dev/reference/update.md,
 // "The panel after an upgrade"): setup records what it installed, the daemon
 // replaces an unchanged panel at startup, and /api/state reports the rest.
 
@@ -12,6 +12,7 @@ import (
 	herdrsheepdog "github.com/kccarlos/herdr-sheepdog"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
+	"github.com/kccarlos/herdr-sheepdog/internal/modcopy"
 	"github.com/kccarlos/herdr-sheepdog/internal/panelsync"
 )
 
@@ -32,6 +33,8 @@ type panelTracker struct {
 	home string
 	src  panelsync.Source
 	auto bool
+
+	log logging.Logger // set by Sync; refresh rebuilds the layout only after it
 
 	mu   sync.Mutex
 	at   time.Time
@@ -55,6 +58,12 @@ func (t *panelTracker) State() panelsync.State {
 }
 
 func (t *panelTracker) refresh() {
+	if t.auto && t.log != nil {
+		// herdr-app may have updated its window since the start: follow it.
+		if rebuilt, err := panelsync.SyncLayout(t.home, t.src); err == nil && rebuilt {
+			t.log.Log("daemon", "panel.updated", "", map[string]any{"layout": true})
+		}
+	}
 	t.last = panelsync.Evaluate(t.home, t.src)
 	t.last.AutoUpdate = t.auto
 	t.at = time.Now()
@@ -66,28 +75,35 @@ func (t *panelTracker) refresh() {
 func (t *panelTracker) Sync(log logging.Logger) string {
 	defer func() {
 		t.mu.Lock()
+		t.log = log
 		t.refresh()
 		t.mu.Unlock()
 	}()
 	if !t.auto {
 		return ""
 	}
+	// The software factory mod setup recorded follows the panel; one it did
+	// not (a gallery copy) is never touched, and /api/state reports the panel only.
+	fsrc := t.src
+	fsrc.Layout, fsrc.Variant = nil, modcopy.Factory
+	if res, err := panelsync.Sync(t.home, fsrc); err != nil {
+		log.Log("daemon", "panel.update_failed", "", map[string]any{"mod": fsrc.Variant.Name(), "error": err.Error()})
+	} else if res.Updated {
+		log.Log("daemon", "panel.updated", "", map[string]any{"mod": fsrc.Variant.Name(), "from": res.From, "to": res.To, "files": res.Files})
+	}
 	res, err := panelsync.Sync(t.home, t.src)
 	if err != nil {
 		log.Log("daemon", "panel.update_failed", "", map[string]any{"error": err.Error()})
 		return "could not update the herdr-app panel: " + err.Error()
 	}
-	if !res.Updated && !res.LayoutUpdated && !res.LayoutSidecar {
+	if !res.Updated && !res.LayoutUpdated {
 		return ""
 	}
 	log.Log("daemon", "panel.updated", "", map[string]any{
-		"from": res.From, "to": res.To, "files": res.Files, "layout": res.LayoutUpdated, "layout_sidecar": res.LayoutSidecar,
+		"from": res.From, "to": res.To, "files": res.Files, "layout": res.LayoutUpdated,
 	})
-	line := "updated the herdr-app panel to " + t.src.Version
-	if !res.Updated && res.LayoutSidecar {
-		line = "wrote updated layout beside your edited layouts/sheepdog.json as layouts/sheepdog.json.new"
-	} else if res.LayoutSidecar {
-		line += " (kept edited layouts/sheepdog.json; wrote layouts/sheepdog.json.new)"
+	if !res.Updated {
+		return "built the Sheepdog layout again from herdr-app's window"
 	}
-	return line
+	return "updated the herdr-app panel to " + t.src.Version
 }

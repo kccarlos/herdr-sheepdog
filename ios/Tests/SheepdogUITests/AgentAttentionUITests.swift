@@ -7,13 +7,13 @@ import XCTest
 ///
 /// `TEST_RUNNER_SHEEPDOG_REDESIGN_SHOTS=<dir>` saves screenshots there.
 ///
-/// `AgentAttentionLargestTextUITests` runs the same tests at the largest
-/// accessibility text size, where only a few rows fit and the voice capsule
-/// is a row of its own: they scroll to a row before they use it.
-class AgentAttentionUITests: XCTestCase {
-    /// Extra launch arguments; the largest-text subclass sets the size.
-    var textSizeArguments: [String] { [] }
-
+/// Here: opening an agent's window marks its turn seen, and a muted space
+/// shows on its agents. The section order and pinning from a card are
+/// `AgentAttentionLargestTextUITests`' (at the largest text size, where
+/// only a few rows fit); the order rule and the pinned row moving up are
+/// the unit tests' (AttentionFixtureTests, AttentionOverlayTests,
+/// MultiComputerIsolationTests).
+final class AgentAttentionUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -21,26 +21,12 @@ class AgentAttentionUITests: XCTestCase {
     private func shot(_ name: String) {
         let env = ProcessInfo.processInfo.environment
         guard let dir = env["SHEEPDOG_REDESIGN_SHOTS"] else { return }
-        let suffix = (env["SHEEPDOG_SHOTS_SUFFIX"] ?? "light") + (textSizeArguments.isEmpty ? "" : "-xxxl")
+        let suffix = env["SHEEPDOG_SHOTS_SUFFIX"] ?? "light"
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("attention-\(name)-\(suffix).png"))
     }
 
     private func launch() -> XCUIApplication {
-        let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoAttention", "-sheepdogOpenDemo"] + textSizeArguments
-        app.launch()
-        let header = app.descendants(matching: .any)["demo.header"]
-        var opened = header.waitForExistence(timeout: 20)
-        if !opened {
-            // A cold or overloaded simulator can leave the first process
-            // unresponsive on initial launch: start it afresh once.
-            app.terminate()
-            app.launch()
-            opened = header.waitForExistence(timeout: 30)
-        }
-        XCTAssertTrue(opened, "the demo opened")
-        showAgentsPane(app)
-        return app
+        launchAttentionDemo()
     }
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
@@ -57,19 +43,9 @@ class AgentAttentionUITests: XCTestCase {
         return scrollToVisible(app, toggle(app, alias))
     }
 
-    func testSectionsAreInOrderAndAgentsSitUnderTheirs() throws {
-        let app = launch()
-        // Top to bottom, as the list is read: at large text only the rows
-        // on screen are in the tree, so each is found by scrolling down.
-        assertListOrder(app, [
-            "flock.section.needs_you", "flock.agent.codex-docs",
-            "flock.section.working", "flock.agent.codex-payments",
-            "flock.section.done", "flock.agent.claude-auth", "flock.agent.claude-migration",
-        ])
-        shot("list")
-    }
-
+    // slow: up to 132 s on a slow CI runner (census 2026-12-15), so a hang fails after 4 min, not the default 3
     func testOnlyTheUnreadAgentIsUnreadAndOpeningItMarksItSeen() throws {
+        executionTimeAllowance = 240
         let app = launch()
         let auth = showToggle(app, "claude-auth")
         XCTAssertTrue(auth.value as? String == "Unread", "got \(String(describing: auth.value))")
@@ -80,8 +56,7 @@ class AgentAttentionUITests: XCTestCase {
         // Open its window and come back: the daemon marked the turn seen.
         _ = showToggle(app, "claude-auth")
         openAgentWindow(app, alias: "claude-auth")
-        sleep(1)
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tapWhenTappable(app.navigationBars.buttons.element(boundBy: 0), "Back from claude-auth's window")
         showAgentsPane(app)
         let read = NSPredicate(format: "value != 'Unread'")
         expectation(for: read, evaluatedWith: showToggle(app, "claude-auth"))
@@ -89,31 +64,9 @@ class AgentAttentionUITests: XCTestCase {
         XCTAssertFalse(element(app, "flock.agent.claude-auth.unread").exists)
     }
 
-    func testPinningMovesAnAgentToTheTopOfItsSection() throws {
-        let app = launch()
-        let pinButton = app.buttons["flock.agent.claude-migration.pinButton"].firstMatch
-        assertListOrder(app, ["flock.agent.claude-auth", "flock.agent.claude-migration"])
-
-        // Expand the read agent and pin it from its card.
-        tapWhenTappable(showToggle(app, "claude-migration"), "claude-migration's card")
-        tapWhenTappable(revealAboveCapsule(app, scrollToVisible(app, pinButton)), "Pin to top")
-        // The card moved up the list: find it again from the top.
-        let pinned = element(app, "flock.agent.claude-migration.pinned")
-        XCTAssertEqual(showToggle(app, "claude-migration").value as? String, "Pinned")
-        XCTAssertTrue(pinned.waitForExistence(timeout: 10), "the pin glyph")
-        assertListOrder(app, ["flock.agent.claude-migration", "flock.agent.claude-auth"])
-        shot("pinned")
-
-        // And back.
-        _ = showToggle(app, "claude-migration")
-        tapWhenTappable(revealAboveCapsule(app, scrollToVisible(app, pinButton)), "Unpin")
-        let gone = NSPredicate(format: "exists == false")
-        expectation(for: gone, evaluatedWith: pinned)
-        waitForExpectations(timeout: 10)
-        assertListOrder(app, ["flock.agent.claude-auth", "flock.agent.claude-migration"])
-    }
-
+    // slow: up to 145 s on a slow CI runner (census 2026-12-15), so a hang fails after 4 min, not the default 3
     func testMuteASpaceShowsItOnItsAgentsAndInSpaces() throws {
+        executionTimeAllowance = 240
         let app = launch()
         XCTAssertFalse(element(app, "flock.agent.codex-docs.muted").exists)
         let shop = app.buttons["spaces.row.shop"]
@@ -137,9 +90,63 @@ class AgentAttentionUITests: XCTestCase {
     }
 }
 
-/// The same tests at the largest accessibility text size.
-final class AgentAttentionLargestTextUITests: AgentAttentionUITests {
-    override var textSizeArguments: [String] {
-        ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+/// The list at the largest accessibility text size: the sections and their
+/// agents stay in order, each row can be scrolled to past the capsule, and
+/// an open card's actions (one per line at these sizes, their own layout
+/// branch) still offer Pin.
+final class AgentAttentionLargestTextUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    // slow: one launch at the largest text, a scroll per row, then a pin (the pin alone took up to 291 s at the default size on a slow CI runner)
+    func testSectionsAreInOrderAndAnOpenCardCanBePinned() throws {
+        executionTimeAllowance = 420
+        let app = launchAttentionDemo(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        assertListOrder(app, attentionListOrder)
+
+        scrollToTop(app)
+        tapWhenTappable(scrollToVisible(app, app.buttons["flock.agent.claude-migration.toggle"].firstMatch), "claude-migration's card")
+        tapWhenTappable(revealAboveCapsule(app, scrollToVisible(app, app.buttons["flock.agent.claude-migration.pinButton"].firstMatch)), "Pin to top")
+        // The card moved up the list: find it again from the top.
+        scrollToTop(app)
+        let toggle = scrollToVisible(app, app.buttons["flock.agent.claude-migration.toggle"].firstMatch)
+        XCTAssertEqual(toggle.value as? String, "Pinned")
+        let pinned = app.descendants(matching: .any)["flock.agent.claude-migration.pinned"].firstMatch
+        XCTAssertTrue(pinned.waitForExistence(timeout: 10), "the pin glyph")
+
+        // And back: the same button unpins.
+        tapWhenTappable(revealAboveCapsule(app, scrollToVisible(app, app.buttons["flock.agent.claude-migration.pinButton"].firstMatch)), "Unpin")
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: pinned)
+        waitForExpectations(timeout: 10)
+    }
+}
+
+/// Top to bottom, as the list is read: at large text only the rows on
+/// screen are in the tree, so `assertListOrder` finds each by scrolling down.
+private let attentionListOrder = [
+    "flock.section.needs_you", "flock.agent.codex-docs",
+    "flock.section.working", "flock.agent.codex-payments",
+    "flock.section.done", "flock.agent.claude-auth", "flock.agent.claude-migration",
+]
+
+private extension XCTestCase {
+    /// The attention demo, on its Agents pane.
+    func launchAttentionDemo(_ textSize: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoAttention", "-sheepdogOpenDemo"] + textSize
+        app.launch()
+        let header = app.descendants(matching: .any)["demo.header"]
+        var opened = header.waitForExistence(timeout: 20)
+        if !opened {
+            // A cold or overloaded simulator can leave the first process
+            // unresponsive on initial launch: start it afresh once.
+            app.terminate()
+            app.launch()
+            opened = header.waitForExistence(timeout: 30)
+        }
+        XCTAssertTrue(opened, "the demo opened")
+        showAgentsPane(app)
+        return app
     }
 }

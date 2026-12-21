@@ -102,6 +102,21 @@ final class PairingSafetyTests: XCTestCase {
         XCTAssertEqual(DeviceKey.publicKey(afterKey), originalPub)
     }
 
+    /// A code whose only address is a closed loopback port ends at the
+    /// unreachable failure, naming the address, not at a pin problem.
+    /// Lowered from PairingLinkUITests.testPairReportsAnUnreachableCode.
+    func testACodeNobodyAnswersReportsItsAddresses() async throws {
+        let daemonID = "test-unreachable-\(UUID().uuidString)"
+        defer { DeviceKey.delete(daemonID: daemonID) }
+        let outcome = await makeModel().pair(try makeCode(daemonID: daemonID, address: "127.0.0.1:1"))
+        guard case let .failed(title, detail) = outcome else {
+            return XCTFail("expected .failed, got \(outcome)")
+        }
+        XCTAssertEqual(title, "None of the code's addresses answered")
+        XCTAssertTrue(detail.contains("127.0.0.1:1"), detail)
+        XCTAssertNil(DeviceKey.load(daemonID: daemonID), "no key is made before an address answers")
+    }
+
     func testFailedFirstPairCleansUpNewDeviceKey() async throws {
         let daemonID = "test-cleanup-\(UUID().uuidString)"
         DeviceKey.delete(daemonID: daemonID)
@@ -345,6 +360,7 @@ final class PairingSafetyTests: XCTestCase {
         model.computersChanged()
 
         var onPairedCalls = 0
+        var appeared = false
         let view = PairingFlowView(
             stage: .paired("M944QD4VY"),
             onPaired: { onPairedCalls += 1 },
@@ -352,20 +368,25 @@ final class PairingSafetyTests: XCTestCase {
             typedName: "Office Mac"
         )
         .environmentObject(model)
+        .onAppear { appeared = true }
 
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         let host = UIHostingController(rootView: view)
         window.rootViewController = host
         window.makeKeyAndVisible()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        await settle(2)
+        await pump("the .paired sheet on screen") {
+            host.view.layoutIfNeeded()
+            return appeared
+        }
 
         // Simulate interactive swipe-down dismissal without tapping "Done".
         window.rootViewController = UIViewController()
-        window.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        await settle(2)
+        await pump("onPaired after the .paired sheet disappears") {
+            window.layoutIfNeeded()
+            return onPairedCalls > 0
+        }
+        // A second onPaired queued a turn later would be counted before the assert.
+        await pumpPastQueuedWork { window.layoutIfNeeded() }
         window.isHidden = true
 
         XCTAssertEqual(onPairedCalls, 1, "onPaired should run once when the .paired sheet disappears")

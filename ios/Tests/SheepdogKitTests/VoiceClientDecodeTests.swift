@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// `/api/state`'s `voice.speaking` and `voice.client` (docs/dev/design/desktop-client.md
+/// `/api/state`'s `voice.speaking` and `voice.client` (dev/design/0012-desktop-client.md
 /// section 4): additive, so an older daemon's state still decodes.
 final class VoiceClientDecodeTests: XCTestCase {
     private func state(voice: String) throws -> DaemonState {

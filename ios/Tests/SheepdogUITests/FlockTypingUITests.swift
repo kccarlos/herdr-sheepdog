@@ -11,7 +11,7 @@ final class FlockTypingUITests: XCTestCase {
         continueAfterFailure = false
         addUIInterruptionMonitor(withDescription: "system dialog") { element in
             for title in ["Allow", "OK", "Not Now", "Cancel"] where element.buttons[title].exists {
-                element.buttons[title].tap()
+                element.buttons[title].firstMatch.tap()
                 return true
             }
             return false
@@ -26,7 +26,9 @@ final class FlockTypingUITests: XCTestCase {
         try super.tearDownWithError()
     }
 
+    // slow: up to 111 s on a slow CI runner (census 2026-12-15), twice that for the variance between runners
     func testFlockPaneAnswersInlineAndTypedInputReachesTheDaemon() throws {
+        executionTimeAllowance = 240
         _ = try? postJSON("\(daemon)/api/inject/remove", ["pane_id": "p-flock"])
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host]

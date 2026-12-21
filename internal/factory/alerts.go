@@ -162,7 +162,9 @@ func (e *Engine) observeCoordSignInLocked(ctx context.Context, id string, s *flo
 		heldCLI = strings.TrimPrefix(s.Project.Alerts[flow.AlertAgentsDown].Scope, "signed_out:")
 	case runSignedOut:
 		heldCLI = cmp.Or(run.CLI, "claude")
+		e.probeMu.Lock()
 		delete(e.cliProbes, heldCLI)
+		e.probeMu.Unlock()
 	case flow.ProjectFinished(s.Project, s.Tasks):
 		return false
 	}

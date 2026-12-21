@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 
-/// Failing unit tests for app-factory PR 10 (`docs/dev/design/app-factory.md`
+/// Failing unit tests for app-factory PR 10 (`dev/design/0015-app-factory.md`
 /// §4, §5.3, §8, D8, D10–D11, §10 row 10; `FactoryTask`, `FactoryProject`,
 /// `FactoryProjectActions`; `slice14-wording.md`; `internal/web/factory.go`).
 final class FactoryTaskAndGoalTests: XCTestCase {
@@ -223,6 +223,7 @@ final class FactoryPR10ViewFixTests: XCTestCase {
     private var suiteName: String!
     private var defaults: UserDefaults!
     private var cacheDir: URL!
+    private var shownWindow: UIWindow?
 
     override func setUp() async throws {
         try await super.setUp()
@@ -240,7 +241,14 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         try await super.tearDown()
     }
 
+    /// Each test's computer talks to its own port, so a request that an earlier
+    /// test's computer still sends cannot count for this one.
+    private static var nextPort = 7900
+    private var port = 0
+
     private func makeSessionAndComputer(initialStateJSON: String) throws -> (SessionViewModel, ComputerModel) {
+        Self.nextPort += 1
+        port = Self.nextPort
         let initialState = try DaemonClient.decoder.decode(DaemonState.self, from: Data(initialStateJSON.utf8))
         let store = ComputerStore(defaults: defaults, secrets: InMemorySecretStore())
         let settings = SettingsStore(defaults: defaults, computers: store)
@@ -248,7 +256,7 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         settings.hasBeenConfigured = true
         let session = SessionViewModel(settings: settings, cache: ConversationCache(directory: cacheDir))
 
-        let endpoint = DaemonEndpoint(host: "127.0.0.1", port: 7777)
+        let endpoint = DaemonEndpoint(host: "127.0.0.1", port: port)
         let connection = ComputerConnection(computerID: "work-mac", address: endpoint.display) { _ in
             let config = URLSessionConfiguration.ephemeral
             config.protocolClasses = [PR10FixStub.self]
@@ -268,13 +276,82 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         return (session, workMac)
     }
 
+    /// A resize between the iPad and iPhone layouts rebuilds the stack from its path, over a board that has loaded nothing.
+    func testTaskPageRestoredFromThePathIsNotBlank() async throws {
+        let state = #"""
+        {"agents":[],"questions":[],"factory":[{"id":"proj-1","name":"notes","goal":"Search","state":"running","counts":{},"folder":"~/code/notes"}],
+         "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}
+        """#
+        PR10FixStub.graphJSON = #"{"protocol":1,"project":"proj-1","folder":"~/code/notes","tasks":[]}"#
+        let task = try DaemonClient.decoder.decode(FactoryTask.self, from: Data(#"{"ref":"T1","title":"feat: search","stage":"working","layer":0,"rounds":0}"#.utf8))
+        let (session, workMac) = try makeSessionAndComputer(initialStateJSON: state)
+        let head = try XCTUnwrap(workMac.factoryHeads.first)
+        session.navigation.path.append(FactoryProjectRoute(head: head, computerID: "work-mac"))
+        session.navigation.path.append(FactoryProjectPage.task(task))
+        let host = try show(session)
+        defer { close(session, workMac) }
+        func bar(_ controller: UIViewController) -> UINavigationController? {
+            controller as? UINavigationController ?? controller.children.lazy.compactMap(bar).first
+        }
+        await pump("the task page shows its task, not an empty page: \(bar(host)?.topViewController?.navigationItem.title ?? "nil")", timeout: 10) {
+            bar(host)?.topViewController?.navigationItem.title == "T1"
+        }
+    }
+
+    /// The computer's list can drop a project before any request about it is refused.
+    func testProjectPageClosesWithNoticeWhenProjectLeavesTheList() async throws {
+        let state = #"""
+        {"agents":[],"questions":[],"factory":[{"id":"proj-1","name":"notes","goal":"Search","state":"running","counts":{},"folder":"~/code/notes"}],
+         "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}
+        """#
+        PR10FixStub.graphJSON = #"{"protocol":1,"project":"proj-1","folder":"~/code/notes","tasks":[]}"#
+        let (session, workMac) = try makeSessionAndComputer(initialStateJSON: state)
+        let head = try XCTUnwrap(workMac.factoryHeads.first)
+        session.navigation.path.append(FactoryProjectRoute(head: head, computerID: "work-mac"))
+        _ = try show(session)
+        defer { close(session, workMac) }
+        await pump("the project graph's first request", timeout: 10) { PR10FixStub.graphRequests(port: self.port) >= 1 }
+
+        let gone = #"""
+        {"agents":[],"questions":[],"factory":[],
+         "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}
+        """#
+        workMac.accept(try DaemonClient.decoder.decode(DaemonState.self, from: Data(gone.utf8)))
+        await pump("the project page closes", timeout: 10) { session.navigation.path.isEmpty }
+        XCTAssertEqual(session.notices.banner?.message, "This project is gone.")
+    }
+
+    /// Shows the pages in the session's path, as the iPhone layout does.
+    private func show(_ session: SessionViewModel) throws -> UIViewController {
+        // A stack makes its navigation controller only in a window with a scene.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let host = UIHostingController(rootView: NavigationStack(path: Bindable(session.navigation).path) {
+            Color.clear.navigationDestination(for: FactoryProjectRoute.self) {
+                FactoryProjectView(initialHead: $0.head, computerID: $0.computerID)
+            }
+        }.environmentObject(session))
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        shownWindow = window
+        return host
+    }
+
+    private func close(_ session: SessionViewModel, _ workMac: ComputerModel) {
+        workMac.stop()
+        session.fleet.set([])
+        shownWindow?.isHidden = true
+        shownWindow?.rootViewController = nil
+        shownWindow = nil
+    }
+
     func testRunningProjectGoalChangeReloadsGraphWithoutFactoryChangedEvent() async throws {
         let stateV1 = #"""
-        {"agents":[],"questions":[],"factory":[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":1},"folder":"~/code/notes","coordinator_pane":"coord-1"}],
+        {"agents":[],"questions":[],"factory":[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":1},"folder":"~/code/notes"}],
          "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}
         """#
         let stateV2 = #"""
-        {"agents":[],"questions":[],"factory":[{"id":"proj-1","name":"notes","goal":"Add keyboard shortcuts","state":"running","counts":{"working":1},"folder":"~/code/notes","coordinator_pane":"coord-1"}],
+        {"agents":[],"questions":[],"factory":[{"id":"proj-1","name":"notes","goal":"Add keyboard shortcuts","state":"running","counts":{"working":1},"folder":"~/code/notes"}],
          "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}
         """#
         PR10FixStub.graphJSON = #"{"protocol":1,"project":"proj-1","folder":"~/code/notes","tasks":[{"ref":"T1","title":"feat: search","stage":"working","after":[],"dependents":[],"layer":0,"rounds":0,"steps":[{"name":"implementing","state":"now"}]}]}"#
@@ -295,12 +372,10 @@ final class FactoryPR10ViewFixTests: XCTestCase {
             session.fleet.set([])
             window.isHidden = true
             window.rootViewController = nil
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
 
-        let initialLoaded = await waitBriefly { PR10FixStub.graphRequests >= 1 }
-        XCTAssertTrue(initialLoaded)
-        XCTAssertEqual(PR10FixStub.graphRequests, 1)
+        await pump("the project graph's first request") { PR10FixStub.graphRequests(port: self.port) >= 1 }
+        XCTAssertEqual(PR10FixStub.graphRequests(port: port), 1)
 
         // Simulate `await computer.refresh()` after submitting New goal on an already-running
         // project when `/events` is closed (Low Data Mode) or delayed (`factoryChanges` stays 0).
@@ -309,11 +384,12 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         host.view.setNeedsLayout()
         host.view.layoutIfNeeded()
 
-        let reloaded = await waitBriefly { PR10FixStub.graphRequests >= 2 }
-        XCTAssertTrue(reloaded, "changing head.goal on an already-running project must reload factoryGraph even without a factory.changed SSE event")
+        await pump("changing head.goal on an already-running project must reload factoryGraph even without a factory.changed SSE event") {
+            PR10FixStub.graphRequests(port: self.port) >= 2
+        }
     }
 
-    func testGoalSheetButtonsScrollInsideScrollViewAtAccessibilityDynamicType() throws {
+    func testGoalSheetButtonsScrollInsideScrollViewAtAccessibilityDynamicType() async throws {
         let finishedState = #"""
         {"agents":[],"questions":[],"factory":[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"finished","counts":{"done":2},"folder":"~/code/notes"}],
          "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}
@@ -331,14 +407,19 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
         window.rootViewController = axHost
         window.makeKeyAndVisible()
-        axHost.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         defer {
             window.isHidden = true
             window.rootViewController = nil
         }
 
-        let axScroll = try XCTUnwrap(findSubview(ofType: UIScrollView.self, in: axHost.view))
+        // The inset is read once the sheet's scroll view has laid its content out.
+        var laidOut: UIScrollView?
+        await pump("the goal sheet's scroll view lays out its content") {
+            axHost.view.layoutIfNeeded()
+            laidOut = findSubview(ofType: UIScrollView.self, in: axHost.view)
+            return (laidOut?.contentSize.height ?? 0) > 0
+        }
+        let axScroll = try XCTUnwrap(laidOut)
         XCTAssertLessThan(
             axScroll.adjustedContentInset.bottom,
             60,
@@ -353,33 +434,25 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         }
         return nil
     }
-
-    private func waitBriefly(timeout: TimeInterval = 0.8, _ condition: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() {
-            if Date() > deadline { return false }
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-        return true
-    }
 }
 
 private final class PR10FixStub: URLProtocol {
     private static let lock = NSLock()
-    nonisolated(unsafe) private static var state = (graphJSON: "{}", graphRequests: 0)
+    nonisolated(unsafe) private static var state = (graphJSON: "{}", graphPorts: [Int]())
 
     static var graphJSON: String {
         get { lock.withLock { state.graphJSON } }
         set { lock.withLock { state.graphJSON = newValue } }
     }
 
-    static var graphRequests: Int {
-        lock.withLock { state.graphRequests }
+    /// `/graph` requests to one computer's port: a computer from an earlier
+    /// test, still finishing, asks on its own port and is not counted.
+    static func graphRequests(port: Int) -> Int {
+        lock.withLock { state.graphPorts.filter { $0 == port }.count }
     }
 
     static func reset() {
-        lock.withLock { state = (graphJSON: "{}", graphRequests: 0) }
+        lock.withLock { state = (graphJSON: "{}", graphPorts: []) }
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -389,7 +462,7 @@ private final class PR10FixStub: URLProtocol {
         let url = request.url ?? URL(string: "http://127.0.0.1:7777")!
         if url.path.hasSuffix("/graph") {
             let body = Self.lock.withLock { () -> String in
-                Self.state.graphRequests += 1
+                Self.state.graphPorts.append(url.port ?? 0)
                 return Self.state.graphJSON
             }
             guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]) else { return }

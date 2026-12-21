@@ -4,7 +4,7 @@
 // voice's /api/voice/mute, /stop and /ptt. `fetch` is the mod runtime's
 // (buffered, so only for these small JSON answers; the event stream is
 // net/sse.js), passed in so node tests it. Every POST carries an
-// Idempotency-Key (docs/dev/ws-contract.md).
+// Idempotency-Key (dev/reference/ws-contract.md).
 
 // What went wrong, for the store. `kind`: "down" (nothing answered), "http"
 // (an error status, `status`; for a POST the message is the daemon's own
@@ -41,7 +41,7 @@ export function createHttp({ fetch, base }) {
     } catch {
       // No JSON body: an error status still has a useful status to show.
     }
-    if (!res.ok) throw new DaemonError("http", answer?.error || `Sheepdog answered ${path} with HTTP ${res.status}`, res.status);
+    if (!res.ok) throw Object.assign(new DaemonError("http", answer?.error || `Sheepdog answered ${path} with HTTP ${res.status}`, res.status), { code: answer?.code, fix: answer?.fix, key: answer?.key });
     if (!answer || typeof answer !== "object") throw new DaemonError("invalid", `${path} did not answer JSON: is this sheepdog?`);
     return answer;
   }
@@ -51,6 +51,9 @@ export function createHttp({ fetch, base }) {
   async function postJson(path, body, key) {
     return requestJson(path, { method: "POST", body, key });
   }
+
+  // Phone access on or off (the setup page's step): { ok, restarting }.
+  const setPhone = (enable) => postJson("/api/setup/phone", { enable });
 
   return {
     // The daemon's state. Anything without a `voice` is not sheepdog.
@@ -74,13 +77,17 @@ export function createHttp({ fetch, base }) {
     },
     // The voice provider choices and the live one.
     voiceProviders: () => requestJson("/api/voice/providers"),
-    setVoiceProvider: (provider) => requestJson("/api/voice/provider", { method: "PUT", body: { provider } }),
+    // The model only when one is picked: without it the daemon keeps the
+    // provider's remembered model.
+    setVoiceProvider: (provider, model) => requestJson("/api/voice/provider", { method: "PUT", body: model ? { provider, model } : { provider } }),
     // The orchestrator catalog. A discovery error is in the 200 answer.
     brainModels: (provider) => requestJson("/api/brain/models", { query: { provider } }),
     setBrainModel: (provider, model) => requestJson("/api/brain/model", { method: "PUT", body: { provider, model } }),
     // Chattiness and languages.
     settings: () => requestJson("/api/settings"),
     setSettings: (patch) => requestJson("/api/settings", { method: "PUT", body: patch }),
+    // The agents the factory can launch, for Welcome's Set up with an agent.
+    factoryAgents: () => requestJson("/api/factory/agents"),
     // The setup page's paired devices. A remove is final once confirmed.
     async devices() {
       const answer = await requestJson("/api/devices");
@@ -88,11 +95,32 @@ export function createHttp({ fetch, base }) {
       return answer.devices;
     },
     removeDevice: (id) => requestJson(`/api/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    renameDevice: (id, name) => requestJson(`/api/devices/${encodeURIComponent(id)}`, { method: "PATCH", body: { name } }),
+    // The setup page's state, for whether phones may connect (no key in it).
+    setupState: () => requestJson("/api/setup/state"),
+    // The newest event whose type starts with `type` (a list of at most one).
+    recentEvents: (type) => requestJson("/api/events", { query: { type, n: 1 } }),
+    // Install the newest release, or restart into an installed one.
+    installUpdate: () => postJson("/api/update", {}),
     // The plain pairing link (the fallback under the QR) and its matrix.
     // Only the link request makes a new code: asking both with new=1 would
     // invalidate the code the other had just drawn.
     pair: (fresh = false) => requestJson("/api/pair", { query: fresh ? { new: 1 } : {} }),
     pairQR: () => requestJson("/api/pair/qr.json"),
+    // Phone access on (the setup page's step): { ok, restarting }.
+    setupPhone: () => setPhone(true),
+    setPhone,
+    // A project's settings and the open cards; a change is proposed as the
+    // CLI's `settings propose` does (loopback only): the engine opens its card.
+    projectSettings: (id) => requestJson(`/api/factory/projects/${encodeURIComponent(id)}/settings`),
+    factoryAsks: () => requestJson("/api/factory/asks"),
+    proposeSetting: (project, name, value, why) => postJson("/api/factory/setting", { project, args: { name, value, why } }),
+    // The doctor's results (no key in them), for Keys and checks.
+    setupChecks: () => requestJson("/api/setup/checks"),
+    // A factory project's tasks, as the phone's board reads them.
+    graph: (id) => requestJson(`/api/factory/projects/${encodeURIComponent(id)}/graph`),
+    // Its log, oldest first (the newest 100 lines; one task's, routine checks too).
+    log: (id, { task, observations } = {}) => requestJson(`/api/factory/projects/${encodeURIComponent(id)}/log`, { query: { n: 100, task, observations: observations ? 1 : "" } }),
     // A typed line for the orchestrator: { reply, turn_id, acted }. It lasts
     // as long as the orchestrator's turn; a retry with the same `key` replays
     // the reply instead of running the turn again.

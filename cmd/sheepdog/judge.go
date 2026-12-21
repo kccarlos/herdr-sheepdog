@@ -46,7 +46,7 @@ func judgeModelID(kind, model string) string {
 		return eval.DefaultClaudeModel
 	case kind == eval.BackendOllama:
 		return eval.DefaultOllamaModel
-	case kind == eval.BackendVertex:
+	case kind == eval.BackendVertex, kind == eval.BackendAIStudio:
 		return eval.DefaultVertexModel
 	}
 	return kind
@@ -64,7 +64,7 @@ type judgeVertex struct{ key, project, ollamaURL string }
 // sem for vertex and ollama, on claudeJudgeSem for the Claude judge. A
 // fake backend returns a nil model.
 func newJudgeModel(kind, model string, v judgeVertex, sem chan struct{}, log logging.Logger) (brain.Model, string, error) {
-	m, id, err := eval.NewBackend(eval.BackendOptions{Kind: kind, Model: model, VertexAPIKey: v.key, VertexProject: v.project, OllamaURL: v.ollamaURL, DeepSeekAPIKey: os.Getenv("DEEPSEEK_API_KEY")}, log)
+	m, id, err := eval.NewBackend(eval.BackendOptions{Kind: kind, Model: model, VertexAPIKey: v.key, VertexProject: v.project, OllamaURL: v.ollamaURL, DeepSeekAPIKey: os.Getenv("DEEPSEEK_API_KEY"), GeminiAPIKey: os.Getenv(benchKeyEnv)}, log)
 	if err != nil || m == nil {
 		return m, id, err
 	}

@@ -481,7 +481,7 @@ final class TimeStretchReplayTests: XCTestCase {
         XCTAssertLessThan(r.after.audibleGapSeconds, r.before.audibleGapSeconds / 2)
     }
 
-    /// After the input-pacing fix (`docs/audio-e2e-results.md`,
+    /// After the input-pacing fix (`dev/history/audio-e2e-results.md`,
     /// daemon-side, 2026-09-25) GPT-Live delivers at ≈1.0x real time: the
     /// recorded 25 s reply plays through GPT-Live's 400 ms start buffer
     /// with no more underruns than the old 1 200 ms buffer — one, at the

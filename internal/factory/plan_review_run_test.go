@@ -80,6 +80,25 @@ func TestPlanReviewLaunchChoiceQuotaAndWorkingCoord(t *testing.T) {
 			t.Fatalf("fallback: runs=%d reviews=%+v, want active claude/opus", len(*runs), st.Project.PlanReviews)
 		}
 	})
+	t.Run("unset plan_reviewer: Opus on the default models, the step past the coordinator once reviewers are set", func(t *testing.T) {
+		for _, c := range []struct {
+			name   string
+			models map[string][]flow.Candidate
+			want   string
+		}{
+			{"defaults", nil, "opus"},
+			{"project reviewers", map[string][]flow.Candidate{flow.RoleReviewer: {opus, sonnet}}, "sonnet"},
+		} {
+			w, tok := seedPlanCoord(t, "Build greeting helper", 1, c.models)
+			if err := w.eng.Report(tok, "plan apply", json.RawMessage(`{"tasks":[{"id":"T1","title":"feat: greet","estimate_lines":40,`+testPlanJSON+`}]}`)); err != nil {
+				t.Fatalf("%s: plan apply: %v", c.name, err)
+			}
+			w.pass()
+			if st := w.state(); len(st.Project.PlanReviews) != 1 || st.Project.PlanReviews[0].Run == nil || st.Project.PlanReviews[0].Reviewer.Model != c.want {
+				t.Errorf("%s: reviews=%+v, want an active claude/%s plan reviewer", c.name, st.Project.PlanReviews, c.want)
+			}
+		}
+	})
 	t.Run("out of quota is unavailable at once with no wait", func(t *testing.T) {
 		w, runs := seedPlanReviewRunWorld(t, sonnet)
 		baseExec := w.srv.OnExec
@@ -240,4 +259,19 @@ func TestPlanReviewStartFailedSaveTokenRestartSweepAndStop(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestPlanReviewWaitWordsFromPasses runs real passes: a long coordinator turn holds the plan
+// review, and the engine's graph view must say so (on main it says "Waiting on the plan review").
+func TestPlanReviewWaitWordsFromPasses(t *testing.T) {
+	w, runs := seedPlanReviewRunWorld(t, flow.Candidate{CLI: "claude", Model: "opus", Effort: "medium"})
+	w.srv.SetStatus("coord1", &hc.Status{App: "claude-code", State: "working"})
+	w.edit(func(s *flow.State) { s.Project.Run.State, s.Project.Run.Status = flow.PhaseWorking, "working" })
+	w.pass()
+	w.pass()
+	g, err := w.eng.Graph(w.id)
+	const want = "Waiting for the coordinator to finish its turn; the plan review starts then"
+	if err != nil || len(*runs) != 0 || len(g.Tasks) != 1 || g.Tasks[0].WhyWaiting != want {
+		t.Fatalf("graph = %+v (err %v, runs %d), want WhyWaiting %q", g.Tasks, err, len(*runs), want)
+	}
 }

@@ -31,35 +31,17 @@ struct AllAgentsView: View {
 
     private var factoryList: FactoryAgentsList { model.agentsModel.factoryList }
     private var paneState: FlockPaneState { model.flockPaneState(hasAgents: !factoryList.isEmpty) }
-    private var shown: [Agent] { factoryList.agents.running.filter(filter.matches) }
+    private var shown: [Agent] { factoryList.shown(filter) }
 
     private var settledFactoryAsk: PendingAction? { factoryList.settledAsk(from: model.approval) }
 
-    private var currentHasMatches: Bool {
-        switch filter {
-        case .all:
-            return !shown.isEmpty || factoryList.hasFactoryContent || settledFactoryAsk != nil
-        case .waiting:
-            return !shown.isEmpty || !factoryList.needsYouHeads.isEmpty
-                || !factoryList.factoryAsks.isEmpty || settledFactoryAsk != nil
-        case .working:
-            return !shown.isEmpty || !factoryList.workingHeads.isEmpty
-        }
-    }
+    private var currentHasMatches: Bool { factoryList.hasMatches(filter, settled: settledFactoryAsk) }
 
-    private var allExpanded: Bool {
-        let open = shown.filter { model.questionCard(for: $0.paneID) == nil }
-        return !open.isEmpty && open.allSatisfy { model.agentsModel.expandedAgents.contains($0.paneID) }
-    }
+    private var expandAll: ExpandAll { ExpandAll(shown: shown) { model.questionCard(for: $0) != nil } }
 
-    private var subtitle: String {
-        let lists = [factoryList] + model.otherSnapshots.filter(\.reachability.isOnline).map(\.factoryList)
-        return ComputerSnapshot.summaryLine(
-            agents: lists.reduce(0) { $0 + $1.agents.running.count },
-            projects: lists.reduce(0) { $0 + $1.items.count },
-            waiting: lists.reduce(0) { $0 + $1.waitingCount }
-        )
-    }
+    private var allExpanded: Bool { expandAll.allExpanded(model.agentsModel.expandedAgents) }
+
+    private var subtitle: String { ComputerSnapshot.allAgentsSummary(current: factoryList, others: model.otherSnapshots) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -69,7 +51,10 @@ struct AllAgentsView: View {
                     .padding(.top, 8)
             }
             if paneState != .content, model.otherSnapshots.isEmpty {
-                FlockUnavailableView(state: paneState)
+                if model.showsComputerHeader {
+                    ComputerHeaderRow(id: model.currentComputerID).padding(.horizontal, 24).padding(.top, 14)
+                }
+                FlockUnavailableView(state: paneState, addsComputer: false)
             } else if !currentHasMatches, model.otherSnapshots.isEmpty {
                 ContentUnavailableView {
                     Label(filter.emptyText, systemImage: filter == .waiting ? "hand.raised" : "square.grid.2x2")
@@ -80,6 +65,9 @@ struct AllAgentsView: View {
                     }
                 }
                 .frame(maxHeight: .infinity)
+                // Centred in the whole detail, not above the dock: when the
+                // dock's coach mark goes, Show all stays under the finger.
+                .ignoresSafeArea(.container, edges: .bottom)
                 // A container, so Show all keeps its own identifier.
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("allAgents.empty")
@@ -170,12 +158,7 @@ struct AllAgentsView: View {
     }
 
     private func toggleAll() {
-        let ids = shown.filter { model.questionCard(for: $0.paneID) == nil }.map(\.paneID)
-        if allExpanded {
-            model.agentsModel.expandedAgents.subtract(ids)
-        } else {
-            model.agentsModel.expandedAgents.formUnion(ids)
-        }
+        model.agentsModel.expandedAgents = expandAll.toggled(model.agentsModel.expandedAgents)
     }
 
     // MARK: Grid
@@ -187,27 +170,14 @@ struct AllAgentsView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     let sections = model.sectionSnapshots
                     if sections.isEmpty {
+                        ComputerHeaderRow(id: model.currentComputerID)
                         sectioned(factoryList, computer: nil)
                     } else {
                         ForEach(sections) { computer in
                             let offline: Bool = { if case .offline = computer.reachability { return true }; return false }()
-                            let marker = marker(for: computer)
-                            ComputerSectionHeader(
-                                id: computer.id,
-                                name: computer.name,
-                                detail: offline ? nil : computer.summary(),
-                                marker: marker,
-                                isExpanded: model.agentsModel.isComputerExpanded(computer.id),
-                                toggleExpanded: {
-                                    withAnimation(Theme.ease(reduceMotion: reduceMotion)) {
-                                        model.agentsModel.toggleComputer(computer.id)
-                                    }
-                                },
-                                moveVoice: { model.talk(to: computer.id) },
-                                retry: { model.session(computer.id)?.retry() }
-                            )
-                            .padding(.top, computer.id == sections.first?.id ? 0 : 10)
-                            if model.agentsModel.isComputerExpanded(computer.id) {
+                            ComputerHeaderRow(id: computer.id)
+                                .padding(.top, computer.id == sections.first?.id ? 0 : 10)
+                            if model.isComputerExpanded(computer.id) {
                                 if computer.isCurrent {
                                     sectioned(factoryList, computer: nil)
                                 } else if offline {
@@ -229,25 +199,16 @@ struct AllAgentsView: View {
         }
     }
 
-    private func marker(for computer: ComputerSnapshot) -> ComputerVoiceMarkerState {
-        ComputerVoiceMarkerState.resolve(
-            computerID: computer.id,
-            currentComputerID: model.currentComputerID,
-            reachability: computer.reachability,
-            showsComputers: model.showsComputerLabels
-        )
-    }
-
     /// Agents and factory project heads under Needs you / Working / Stopped / Done.
     @ViewBuilder
     private func sectioned(_ list: FactoryAgentsList, computer: ComputerSnapshot?) -> some View {
-        let agents = list.agents.running.filter(filter.matches)
+        let agents = list.shown(filter)
         if computer != nil, !list.hasFactoryContent {
             columns(agents.map(CardItem.agent), computer: computer, firstAskID: nil)
         } else {
             let id = computer?.id ?? model.currentComputerID
             let settled = computer == nil ? settledFactoryAsk : nil
-            let asks = filter == .working ? [] : list.factoryAsks + (settled.map { [$0] } ?? [])
+            let asks = list.asks(filter, settled: settled)
             let needsHeads = filter == .working ? [] : list.needsYouHeads
             let workHeads = filter == .waiting ? [] : list.workingHeads
             let stopHeads = filter == .all ? list.stoppedHeads : []
@@ -283,13 +244,13 @@ struct AllAgentsView: View {
     /// accessibility sizes.
     @ViewBuilder
     private func columns(_ items: [CardItem], computer: ComputerSnapshot?, firstAskID: String?) -> some View {
-        if dynamicTypeSize.isAccessibilitySize {
+        let split = AgentFilter.columns(items, accessibilitySize: dynamicTypeSize.isAccessibilitySize)
+        if split.count == 1 {
             column(items, computer: computer, firstAskID: firstAskID)
         } else {
-            let (left, right) = AgentFilter.columns(items)
             HStack(alignment: .top, spacing: 14) {
-                column(left, computer: computer, firstAskID: firstAskID)
-                column(right, computer: computer, firstAskID: firstAskID)
+                column(split[0], computer: computer, firstAskID: firstAskID)
+                column(split[1], computer: computer, firstAskID: firstAskID)
             }
         }
     }

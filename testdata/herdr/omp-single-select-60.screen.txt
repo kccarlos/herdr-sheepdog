@@ -1,0 +1,13 @@
+╭─ Ask ────────────────────────────────────────────────────╮
+│ Which color for the test marker?                         │
+│ ❯ ◉ Red                                                  │
+│   ○ Green                                                │
+│   ○ Blue                                                 │
+│   ○ Other: type your own                                 │
+│                                                          │
+│   Submit                                                 │
+╰──────────────────────────────────────────────────────────╯
+
+  ⎋ Asking for test marker color preference
+ ❓ 4s > ◒ Haiku 4.5 > 📁 …atch > ⑂ main > $0.00 ▶─7%─┃200K─
+╰─

@@ -67,7 +67,7 @@ final class HeroRecordingUITests: XCTestCase {
             let alert = springboard.alerts.firstMatch
             guard alert.waitForExistence(timeout: timeout) else { return }
             for title in ["Allow", "OK"] where alert.buttons[title].exists {
-                alert.buttons[title].tap()
+                alert.buttons[title].firstMatch.tap()
                 break
             }
         }

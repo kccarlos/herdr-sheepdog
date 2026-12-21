@@ -84,6 +84,7 @@ func TestSetupEnvironmentInteractive(t *testing.T) {
 	panel := setupTestPanel()
 	var out bytes.Buffer
 	prompt := newPrompter(strings.NewReader("2\n\ny\n"), &out)
+	writeTestMain(t, appHome)
 	var checked string
 	var restartedBackend string
 	changed, err := setupEnvironment(context.Background(), setupTestConfig(), envPath, setupEnvironmentOptions{
@@ -149,6 +150,55 @@ func TestSetupEnvironmentInteractive(t *testing.T) {
 	}
 }
 
+// writeTestMain writes herdr-app's own window, which the Sheepdog layout is built from.
+func writeTestMain(t *testing.T, appHome string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(appHome, "layouts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appHome, "layouts", "main.json"), []byte(`{"id":"root","type":"row","children":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestSetupHidesHerdrAppCheckWarnings: a check that passed prints no engine
+// WARN line (trial 1's "a reload stranded script tasks …" and trial 2's "mod
+// exec'd `test`" read like a failure), only one line with how many it hid and
+// the command that shows them; a failed check still prints its last line.
+func TestSetupHidesHerdrAppCheckWarnings(t *testing.T) {
+	// As herdr-app 0.1.21 prints it, at the start of the line.
+	const warn = "WARN  herdr_shell::engine::quickjs::scheduler: a reload stranded script tasks that will never settle"
+	for _, tc := range []struct {
+		err        error
+		extra      string
+		want, hide string
+	}{
+		{nil, "", "herdr-app check passed (1 warning hidden; herdr-app check %s shows them)", "stranded"},
+		{errors.New("exit status 1"), "", "stranded", "hidden"},
+		// Any other WARN of a passed check is hidden too (trial 2, row 4).
+		{nil, "WARN  herdr_app::mods: check: mod exec'd `test`; the child runs for real\n", "(2 warnings hidden;", "exec'd"},
+	} {
+		dir := t.TempDir()
+		appHome := filepath.Join(dir, "herdr-app")
+		writeTestMain(t, appHome)
+		tc.want = strings.ReplaceAll(tc.want, "%s", filepath.Join(appHome, "mods", "sheepdog"))
+		var out bytes.Buffer
+		_, err := setupEnvironment(context.Background(), setupTestConfig(), filepath.Join(dir, ".env"), setupEnvironmentOptions{
+			Probe: setupTestProbe(appHome, true, true), Panel: setupTestPanel(), Layout: []byte("layout"),
+			Prompt: newPrompter(strings.NewReader(""), &out), Out: &out,
+			HerdrAppCheck: func(context.Context, string) (string, error) {
+				return "loaded sheepdog\n" + warn + "\n" + tc.extra, tc.err
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.String(), tc.hide) || !strings.Contains(out.String(), tc.want) {
+			t.Errorf("check err %v: output\n%s", tc.err, out.String())
+		}
+	}
+}
+
 func TestSetupEnvironmentNonInteractive(t *testing.T) {
 	dir := t.TempDir()
 	appHome, envPath := filepath.Join(dir, "herdr-app"), filepath.Join(dir, ".env")
@@ -156,6 +206,7 @@ func TestSetupEnvironmentNonInteractive(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
+	writeTestMain(t, appHome)
 	checks := 0
 	changed, err := setupEnvironment(context.Background(), setupTestConfig(), envPath, setupEnvironmentOptions{
 		Probe:  setupTestProbe(appHome, true, true),
@@ -188,7 +239,7 @@ func TestSetupEnvironmentNonInteractive(t *testing.T) {
 		t.Errorf("panel was not installed: %v", err)
 	}
 	// Setup says what it installed, so the daemon can update it later.
-	if m, err := panelsync.ReadMarker(filepath.Join(appHome, "mods", "sheepdog")); err != nil || m.Version != version || m.Layout == "" || len(m.Files) == 0 {
+	if m, err := panelsync.ReadMarker(filepath.Join(appHome, "mods", "sheepdog")); err != nil || m.Version != version || m.Layout == "" || m.LayoutBase == "" || len(m.Files) == 0 {
 		t.Errorf("install marker = %+v, %v", m, err)
 	}
 	text := out.String()
@@ -246,14 +297,29 @@ func TestSetupSheepdogLayout(t *testing.T) {
 		switchErr   error
 		answer2     string // herdr-app's answer; "" is {"ok": true}
 		noSwitch    bool   // herdr-app answers but does not show the layout
+		clone       string // what herdr-app's layout.clone writes; "-" for nothing
+		wantClone   bool   // the written layout is that clone with our block
 		wantWritten bool
 		wantSwitch  int
 		wantText    []string
+		notText     []string
+		wantShown   string // where setup ends: "panel" or "" (the browser)
+		appClosed   bool   // herdr-app is not running
 	}{
 		{
 			name: "yes writes and switches", answer: "y\n", interactive: true,
-			wantWritten: true, wantSwitch: 1,
+			wantWritten: true, wantSwitch: 1, wantShown: "panel",
 			wantText: []string{"Installed the Sheepdog layout for herdr-app.", "Switched herdr-app to the Sheepdog layout."},
+		},
+		{
+			name: "yes on main: herdr-app's copy of main gets our block", answer: "y\n", interactive: true,
+			clone: `{"id":"root","type":"row","cloned_from":{"name":"main"},"children":[]}`, wantClone: true, wantWritten: true, wantSwitch: 1, wantShown: "panel",
+			wantText: []string{"Installed the Sheepdog layout for herdr-app."},
+		},
+		{
+			name: "a copy that never appears: built from main.json", answer: "y\n", interactive: true,
+			clone: "-", wantWritten: true, wantSwitch: 1, wantShown: "panel",
+			wantText: []string{"Installed the Sheepdog layout for herdr-app."},
 		},
 		{
 			name: "no writes nothing and says how to dock later", answer: "n\n", interactive: true,
@@ -266,16 +332,36 @@ func TestSetupSheepdogLayout(t *testing.T) {
 		},
 		{
 			name: "different file is kept", answer: "y\n", interactive: true,
-			existing: "mine", wantSwitch: 1,
-			wantText: []string{"differs from this version, so setup kept it.", "Switched herdr-app to the Sheepdog layout."},
+			existing: `{"id":"root","type":"row","children":[{"id":"mine","type":"block","content":{"mod":"sheepdog"}}]}`, wantSwitch: 1, wantShown: "panel",
+			wantText: []string{"was changed, so setup kept it.", "Switched herdr-app to the Sheepdog layout."},
 		},
 		{
-			name: "already docked does nothing", existing: "mine", shownDocked: true,
+			name: "a layout we did not write and without the panel is kept, not switched to", answer: "y\n", interactive: true,
+			existing: `{"id":"root","type":"row","children":[{"id":"mine","type":"block"}]}`,
+			wantText: []string{"has no Sheepdog panel", "did not switch to it", "sheepdog setup --layout"},
+			notText:  []string{"Done. The rest is in the panel.", "Switched herdr-app"},
+		},
+		{
+			name: "our old frozen copy with no marker hash is built again", answer: "y\n", interactive: true,
+			existing: "layout", wantWritten: true, wantSwitch: 1, wantShown: "panel",
+			wantText: []string{"Installed the Sheepdog layout for herdr-app."},
+		},
+		{
+			name: "a copy herdr-app has written only halfway: built from main.json", answer: "y\n", interactive: true,
+			clone: `{"id":"root","type":"row","cloned_from":{"na`, wantWritten: true, wantSwitch: 1, wantShown: "panel",
+			wantText: []string{"Installed the Sheepdog layout for herdr-app."},
+		},
+		{
+			name: "already docked does nothing", existing: "mine", shownDocked: true, wantShown: "panel",
 			wantText: []string{"docked in herdr-app's main layout"},
 		},
 		{
+			name: "docked while herdr-app is closed ends on the page", existing: "mine", shownDocked: true, appClosed: true,
+			wantText: []string{"herdr-app is not running: open it to see the panel."},
+		},
+		{
 			name: "switch failure is a warning", answer: "y\n", interactive: true,
-			switchErr: errors.New("exit status 1"), wantWritten: true, wantSwitch: 1,
+			switchErr: errors.New("exit status 1"), wantWritten: true, wantSwitch: 1, wantShown: "",
 			wantText: []string{
 				"Warning: could not switch herdr-app to the Sheepdog layout: exit status 1",
 				`herdr-app do layout.switch '{"name":"sheepdog"}'`,
@@ -284,12 +370,12 @@ func TestSetupSheepdogLayout(t *testing.T) {
 		},
 		{
 			name: "an ok answer without the switch is a warning", answer: "y\n", interactive: true,
-			noSwitch: true, wantWritten: true, wantSwitch: 1,
+			noSwitch: true, wantWritten: true, wantSwitch: 1, wantShown: "",
 			wantText: []string{"Warning: could not switch herdr-app to the Sheepdog layout: herdr-app did not show it"},
 		},
 		{
 			name: "herdr-app's error is said", answer: "y\n", interactive: true,
-			answer2: "{\n  \"error\": \"no layout \\\"sheepdog\\\"\"\n}\n", noSwitch: true, wantWritten: true, wantSwitch: 1,
+			answer2: "{\n  \"error\": \"no layout \\\"sheepdog\\\"\"\n}\n", noSwitch: true, wantWritten: true, wantSwitch: 1, wantShown: "",
 			wantText: []string{`Warning: could not switch herdr-app to the Sheepdog layout: no layout "sheepdog"`},
 		},
 	} {
@@ -317,13 +403,25 @@ func TestSetupSheepdogLayout(t *testing.T) {
 
 			var out bytes.Buffer
 			prompt := newPrompter(strings.NewReader(tc.answer), &out)
-			switches := 0
+			switches, shown := 0, ""
+			var clone setupLayoutSwitchFunc
+			if tc.clone != "" {
+				clone = func(context.Context) (string, error) {
+					if tc.clone != "-" {
+						if err := os.WriteFile(filepath.Join(appHome, "layouts", "sheepdog.json"), []byte(tc.clone), 0o644); err != nil {
+							t.Fatal(err)
+						}
+					}
+					return `{"ok":true}`, nil
+				}
+			}
 			_, err := setupEnvironment(context.Background(), baseConfig, envPath, setupEnvironmentOptions{
 				Probe:       setupTestProbe(appHome, false, false),
 				Panel:       panel,
 				Layout:      []byte("layout"),
 				Prompt:      prompt,
 				Interactive: tc.interactive,
+				LayoutClone: clone,
 				// Like herdr-app: a JSON answer, and the shown layout in
 				// shared.json changes when the switch really happened.
 				LayoutSwitch: func(context.Context) (string, error) {
@@ -338,17 +436,22 @@ func TestSetupSheepdogLayout(t *testing.T) {
 					}
 					return "{\n  \"ok\": true\n}\n", tc.switchErr
 				},
-				Out: &out,
+				Out:        &out,
+				Shown:      &shown,
+				AppRunning: func(context.Context) bool { return !tc.appClosed },
 			})
 			if err != nil {
 				t.Fatal(err)
+			}
+			if shown != tc.wantShown {
+				t.Errorf("shown = %q, want %q", shown, tc.wantShown)
 			}
 			if switches != tc.wantSwitch {
 				t.Errorf("layout switches = %d, want %d\n%s", switches, tc.wantSwitch, out.String())
 			}
 			got, readErr := os.ReadFile(filepath.Join(appHome, "layouts", "sheepdog.json"))
 			if tc.wantWritten {
-				if readErr != nil || string(got) != "layout" {
+				if readErr != nil || strings.Count(string(got), `"mod": "sheepdog"`) != 1 || tc.wantClone != strings.Contains(string(got), "cloned_from") {
 					t.Errorf("written layout = %q, %v", got, readErr)
 				}
 				if st, err := os.Stat(filepath.Join(appHome, "layouts", "sheepdog.json")); err != nil || st.Mode().Perm() != 0o644 {
@@ -364,6 +467,11 @@ func TestSetupSheepdogLayout(t *testing.T) {
 			for _, want := range tc.wantText {
 				if !strings.Contains(out.String(), want) {
 					t.Errorf("output missing %q:\n%s", want, out.String())
+				}
+			}
+			for _, not := range tc.notText {
+				if strings.Contains(out.String(), not) {
+					t.Errorf("output says %q:\n%s", not, out.String())
 				}
 			}
 		})
@@ -390,6 +498,7 @@ func TestSetupEnvironmentKeybindingOptInAndConflict(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(appHome, "keys.json"), []byte(`{"global":{"cmd-shift-s":"app.palette"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	writeTestMain(t, appHome)
 	var out bytes.Buffer
 	// Answers: install panel (y), switch layout (y), add shortcut (y), overwrite existing binding (n)
 	prompt := newPrompter(strings.NewReader("y\ny\ny\nn\n"), &out)
@@ -1091,5 +1200,27 @@ func TestDevNullIsNotATerminal(t *testing.T) {
 	defer func() { _ = f.Close() }()
 	if newPrompter(f, io.Discard).tty != nil {
 		t.Fatal("/dev/null counted as a terminal, so setup would prompt with no one to answer")
+	}
+}
+
+// TestFinishSetupPanelOpensNoBrowser: with the panel shown, or a switch to it
+// that failed, setup ends there and opens no browser; otherwise the setup page.
+func TestFinishSetupPanelOpensNoBrowser(t *testing.T) {
+	var opened []string
+	orig := openBrowser
+	openBrowser = func(u string) error { opened = append(opened, u); return nil }
+	t.Cleanup(func() { openBrowser = orig })
+	for _, tc := range []struct{ shown, want string }{
+		{"panel", "The rest is in the panel."},
+		{"", "Set up sheepdog in your browser:"},
+	} {
+		opened = nil
+		var out, errb bytes.Buffer
+		if code := finishSetup(tc.shown, "http://127.0.0.1:7777/setup", false, &out, &errb); code != 0 || !strings.Contains(out.String(), tc.want) || !strings.Contains(out.String(), "127.0.0.1:7777/setup") {
+			t.Errorf("%q: exit %d\n%s", tc.shown, code, out.String())
+		}
+		if browser := len(opened) == 1; browser != (tc.shown == "") {
+			t.Errorf("%q: opened %v", tc.shown, opened)
+		}
 	}
 }

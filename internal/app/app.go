@@ -47,7 +47,7 @@ const (
 	// VoiceFake runs a voice session with no model and no network
 	// (internal/voice/fakevoice): open at once, holds a /ws client, answers
 	// a text message with a canned transcript. Dev only (needs --dev), for
-	// the private end-to-end environment (docs/dev/e2e.md).
+	// the private end-to-end environment (dev/guides/e2e.md).
 	VoiceFake   = "fake"
 	HerdrSocket = "socket"
 	HerdrMock   = "mock"
@@ -191,10 +191,11 @@ type App struct {
 	mutes    *attention.Mutes
 	mutedLog *mutedLogger
 	// term backs /term (the live terminal); nil in mock mode.
-	term     *web.TermDeps
-	sup      *supervisor.Supervisor
-	brain    *brain.Brain // nil when off
-	brainOff string       // why the orchestrator is off (web.Deps.BrainOffReason)
+	term        *web.TermDeps
+	sup         *supervisor.Supervisor
+	brain       *brain.Brain // nil when off
+	brainOff    string       // why the orchestrator is off (web.Deps.BrainOffReason)
+	brainOffKey string       // the key it is off for, "" for another reason (web.Deps.BrainOffKey)
 	// brainProviders lists the orchestrator's providers for the picker,
 	// unavailable ones with the reason (web.Deps.BrainProviders).
 	brainProviders []web.ProviderInfo
@@ -399,7 +400,7 @@ func (a *App) URL() string {
 }
 
 // URLs returns every URL the daemon can be reached on: just URL() for a
-// loopback bind (unchanged); for a non-loopback bind (CONFIG.md
+// loopback bind (unchanged); for a non-loopback bind (docs/config.md
 // "web.bind"), "https://<ip>:<port>" for every non-loopback IPv4 address
 // of the host, so the operator can read the LAN or Tailscale URL off the
 // log instead of guessing which interface it is — falling back to

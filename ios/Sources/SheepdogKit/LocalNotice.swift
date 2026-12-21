@@ -7,7 +7,7 @@ import Foundation
 /// recognises them with `init(text:)` until they are tagged (design doc,
 /// phase 3). Where each one is shown is `placement`: the timeline keeps
 /// only the context ones, the rest go to the voice bar's route glyph or a
-/// banner (docs/dev/design/conversation-timeline.md, section 5.5).
+/// banner (dev/design/0010-conversation-timeline.md, section 5.5).
 public enum LocalNotice: Equatable, Sendable {
     /// You switched computers.
     case talkingTo(String)

@@ -30,6 +30,9 @@ import (
 //go:embed coordinator.md
 var coordinatorTemplate string
 
+//go:embed greeting.md
+var greetingTemplate string
+
 //go:embed worker.md
 var workerTemplate string
 
@@ -46,6 +49,10 @@ var retroTemplate string
 var planReviewerTemplate string
 
 var lockGitTimeout = world.GitStageTimeout
+
+// workerSendTimeout bounds telling the worker after recap decide continue. It
+// is its own budget, so a git read that ran out of time never shortens it.
+const workerSendTimeout = world.GitStageTimeout
 
 // ghTimeout bounds one GitHub executor or snapshot (a push plus gh calls).
 var ghTimeout = time.Minute
@@ -80,7 +87,8 @@ type Engine struct {
 	writeState        func(string, flow.State) error                    // store write hook; nil uses SaveState
 	writeLog          func(string, LogLine) error                       // log append hook; nil uses AppendLog
 	volumeTimeout     time.Duration                                     // protected-folder probe timeout; 0 uses defaultVolumeTimeout
-	cliProbes         map[string]cachedCLIProbe                         // shared across launches and projects under mu
+	probeMu           sync.Mutex                                        // guards cliProbes so reads need not wait for a pass
+	cliProbes         map[string]cachedCLIProbe                         // shared across launches and projects; guarded by probeMu
 	pools             map[string]cachedPool                             // shared per-provider quota readings under mu
 	passPools         map[string]poolReading                            // current pass's immutable pool readings under mu
 	passPoolCheck     func(flow.Candidate) flow.ResolveReason           // current pass's immutable pool check under mu
@@ -106,8 +114,11 @@ type Engine struct {
 	waits             map[string]string               // last wait/finished reason per project or task, logged once per change
 	ghUnavail         map[string]bool                 // project fact github_unavailable (design.md 7.3)
 	hcUnavail         map[string]bool                 // project fact hc_unavailable (design.md 7.3)
+	planReady         sync.Map                        // project id -> J16's last "a plan reviewer resolves" answer, for the view's words only
 	onInvariant       func([]flow.InvariantViolation) // test hook; nil in production
+	onLoop            func()                          // test hook, called after each round of passes in Run; nil in production
 	changes           ChangeStream                    // Ask/Answer/Say subscribers
+	setupMu           sync.Mutex                      // one SetupAgents probe at a time, apart from mu
 }
 
 func (e *Engine) now() time.Time {
@@ -209,12 +220,33 @@ func applyStartSet(s flow.Settings, set map[string]string, existing bool) (flow.
 	return s, nil
 }
 
+// startLaunchable refuses, for a new project, a chosen model list holding a CLI
+// its role cannot launch. A stored list is not checked again.
+func startLaunchable(s flow.Settings, set map[string]string) error {
+	for _, r := range s.Rows() {
+		role, ok := strings.CutPrefix(r.Name, "models.")
+		if _, chosen := set[r.Name]; !ok || !chosen {
+			continue
+		}
+		cands, _ := flow.ParseCandidates(r.Value)
+		for _, c := range cands {
+			if launchCapability(role)(c).Why != "" {
+				return &SettingError{Name: r.Name, Message: fmt.Sprintf("%s: cannot use %s yet", r.Label, c.CLI)}
+			}
+		}
+	}
+	return nil
+}
+
 // CheckStart runs StartChecks for folder against set (Top keys) without writing state (plan.md 14.4).
 func (e *Engine) CheckStart(folder string, set map[string]string) ([]onboard.Result, error) {
 	if folder = strings.TrimSpace(folder); folder == "" {
 		return nil, errors.New("folder is required")
 	}
 	chosen, err := applyStartSet(flow.DefaultSettings(), set, false)
+	if err == nil {
+		err = startLaunchable(chosen, set)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -252,6 +284,8 @@ func (e *Engine) StartSet(folder, goal string, set map[string]string) error {
 			if _, err = applyStartSet(prev.Settings, set, true); err != nil {
 				return err
 			}
+		} else if err = startLaunchable(chosen, set); err != nil {
+			return err
 		} else {
 			checkSettings = &chosen
 		}
@@ -277,6 +311,9 @@ func (e *Engine) StartSet(folder, goal string, set map[string]string) error {
 	defer e.mu.Unlock()
 	s, err := LoadState(e.Paths.State(id))
 	if os.IsNotExist(err) {
+		if err = startLaunchable(chosen, set); err != nil {
+			return err
+		}
 		s = flow.State{Project: flow.Project{ID: id}, Settings: chosen}
 	} else if err != nil {
 		return err
@@ -298,7 +335,7 @@ func (e *Engine) StartSet(folder, goal string, set map[string]string) error {
 	if goal != s.Project.Goal {
 		s.Project.GoalGen++
 	}
-	requeueNewGoal := s.Project.Goal != "" && goal != s.Project.Goal && len(s.Tasks) > 0
+	requeueNewGoal := s.Project.Goal != "" && goal != s.Project.Goal && (len(s.Tasks) > 0 || s.Project.RunID != "" || flow.HasNewGoalWake(s.Project.Wakes))
 	if requeueNewGoal {
 		s.Project.NewGoal, s.Project.NewGoalTasks = true, len(s.Tasks)
 	}
@@ -478,6 +515,9 @@ func (e *Engine) Run(ctx context.Context) {
 				e.passProject(ctx, ent.Name())
 			}
 		}
+		if e.onLoop != nil {
+			e.onLoop()
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -519,7 +559,9 @@ func (e *Engine) readProjectDirs() ([]os.DirEntry, error) {
 	return os.ReadDir(dir)
 }
 
-func (e *Engine) eachStateLocked(fn func(id string, s flow.State) bool) {
+// eachState reads every project's state.json from disk. It needs no lock: a
+// state is saved as a temp file and a rename, so a read sees a whole state.
+func (e *Engine) eachState(fn func(id string, s flow.State) bool) {
 	for _, ent := range e.projectDirs() {
 		if s, err := LoadState(e.Paths.State(ent.Name())); err == nil && !fn(ent.Name(), s) {
 			return
@@ -836,6 +878,11 @@ func (e *Engine) passProjectRulesLocked(ctx context.Context, id string, s *flow.
 	if n := len(s.Project.PlanReviews); (n == 0 || !s.Project.PlanReviews[n-1].Accepted.IsZero()) && slices.ContainsFunc(s.Tasks, func(t flow.Task) bool { return !flow.Ended(t) && t.Unreviewed }) {
 		prReady, prWhy = e.planReviewerReady(ctx, *s)
 	}
+	if prReady {
+		e.planReady.Store(id, true)
+	} else {
+		e.planReady.Delete(id)
+	}
 	match := func(rows []flow.Row[flow.ProjectIn]) (flow.Row[flow.ProjectIn], flow.Decision) {
 		return flow.FirstMatch(rows, flow.ProjectIn{Project: s.Project, Tasks: s.Tasks, Settings: s.Settings, Now: now, CoordFallbackReady: e.passCoordFallback, PlanReviewerReady: prReady, PlanRun: append(planRun, flow.Run{})[0]})
 	}
@@ -957,7 +1004,7 @@ func (e *Engine) passProjectRulesLocked(ctx context.Context, id string, s *flow.
 			case flow.AskCoordGoOn:
 				s.Project.CoordErrorAt, s.Project.CoordErrorTurn = now, s.Project.Run.Turn
 			case flow.AskHeartbeat:
-				s.Project.CoordLastWakeAt = now
+				s.Project.CoordLastWakeAt, s.Project.CoordTold = now, coordTold(*s)
 			}
 			commit(map[string]string{flow.AskFinalJournal: "asked coordinator for final journal line", flow.AskCoordGoOn: "told coordinator to go on", flow.AskHeartbeat: "sent heartbeat wake to coordinator"}[ask])
 		}
@@ -1050,8 +1097,13 @@ func (e *Engine) observePlanReviewLocked(ctx context.Context, id string, s *flow
 }
 
 func (e *Engine) startPlanReviewLocked(ctx context.Context, id string, s *flow.State, asked []string, now time.Time) {
+	// Unset plan_reviewer and reviewer models mean Claude Opus, the head of the
+	// default reviewer list, in a fresh session even beside an Opus coordinator
+	// (owner, 2026-12-11). A project that names its models still steps past the
+	// coordinator's model while another candidate resolves.
 	var avoid []string
-	if s.Project.Run != nil && s.Project.Run.Model != "" {
+	named := len(s.Settings.Models[flow.RolePlanReviewer]) > 0 || len(s.Settings.Models[flow.RoleReviewer]) > 0
+	if named && s.Project.Run != nil && s.Project.Run.Model != "" {
 		avoid = []string{cmp.Or(s.Project.Run.CLI, "claude") + "/" + s.Project.Run.Model}
 	}
 	in, env, reason := e.resolveLaunch(ctx, id, flow.RolePlanReviewer, flow.Task{}, *s, launchCapability(flow.RolePlanReviewer), func(f flow.ResolveFacts) (flow.Intent, flow.ResolveReason) {
@@ -1144,7 +1196,7 @@ type cachedCLIProbe struct {
 	known bool
 }
 
-// probeLaunchFacts is called under e.mu by launch executors.
+// probeLaunchFacts is called under e.mu by launch executors; cliProbes has its own lock.
 func (e *Engine) probeLaunchFacts(ctx context.Context, role string, task flow.Task, settings flow.Settings) flow.ResolveFacts {
 	now, ttl := e.now(), cliProbeTTL
 	if p := time.Duration(settings.PoolMinutes) * time.Minute; p > 0 && p < ttl {
@@ -1156,7 +1208,10 @@ func (e *Engine) probeLaunchFacts(ctx context.Context, role string, task flow.Ta
 			continue
 		}
 		clis = append(clis, c.CLI)
-		if probe, ok := e.cliProbes[c.CLI]; !ok || now.Before(probe.at) || now.Sub(probe.at) >= ttl {
+		e.probeMu.Lock()
+		probe, ok := e.cliProbes[c.CLI]
+		e.probeMu.Unlock()
+		if !ok || now.Before(probe.at) || now.Sub(probe.at) >= ttl {
 			stale = append(stale, c.CLI)
 		}
 	}
@@ -1168,6 +1223,7 @@ func (e *Engine) probeLaunchFacts(ctx context.Context, role string, task flow.Ta
 		case e.HC != nil && e.HC.Socket != "":
 			probed = probeResolveFacts(ctx, stale, hcExecRunner(e.HC.Socket))
 		}
+		e.probeMu.Lock()
 		if e.cliProbes == nil {
 			e.cliProbes = make(map[string]cachedCLIProbe)
 		}
@@ -1176,13 +1232,16 @@ func (e *Engine) probeLaunchFacts(ctx context.Context, role string, task flow.Ta
 			facts, known := probed.CLIs[cli]
 			e.cliProbes[cli] = cachedCLIProbe{at: probedAt, facts: facts, known: known}
 		}
+		e.probeMu.Unlock()
 	}
 	facts := flow.ResolveFacts{CLIs: make(map[string]flow.CLIFacts, len(clis)), Pool: e.passPoolCheck}
+	e.probeMu.Lock()
 	for _, cli := range clis {
 		if probe := e.cliProbes[cli]; probe.known {
 			facts.CLIs[cli] = probe.facts
 		}
 	}
+	e.probeMu.Unlock()
 	return facts
 }
 
@@ -1241,7 +1300,7 @@ func launchArgv(role string, c flow.Candidate, cwd, session string, resume bool)
 	case world.AgyCLI:
 		switch role {
 		case flow.RoleReviewer, flow.RoleRetro, flow.RolePlanReviewer:
-			return world.AgyArgv(c.Model, "", "")
+			return world.AgyReviewerArgv(c.Model)
 		case flow.RoleWorker, flow.RoleCoordinator:
 			if !resume {
 				session = ""
@@ -1319,10 +1378,10 @@ func (e *Engine) startCoordLocked(ctx context.Context, id string, s *flow.State,
 		why = d.Why
 	}
 	s.Project.WaitKey = ""
-	termID, _, abort, err := e.launchRunLocked(ctx, id, s, &s.Project.RunTokenHash, &s.Project.Run, adopt, flow.RunRecord{Role: flow.RoleCoordinator, CLI: in.CLI}, world.RunSpec{
+	termID, delivered, abort, err := e.launchRunLocked(ctx, id, s, &s.Project.RunTokenHash, &s.Project.Run, adopt, flow.RunRecord{Role: flow.RoleCoordinator, CLI: in.CLI}, world.RunSpec{
 		Name: coordName(id), Cwd: s.Project.Folder, ClaudeConfig: e.Paths.ClaudeConfig, Env: env,
 		Argv:   launchArgv(flow.RoleCoordinator, intentCandidate(in), s.Project.Folder, "", false),
-		Prompt: map[bool]string{true: coordinatorPrompt(coordinatorTemplate, s.Project, bin), false: coordSummary(*s, bin, false)}[len(s.Tasks) == 0],
+		Prompt: map[bool]string{true: firstPrompt(s.Project, bin), false: coordSummary(*s, bin, false)}[len(s.Tasks) == 0],
 		Labels: map[string]string{"sheepdog.project": id, "sheepdog.role": flow.RoleCoordinator, "sheepdog.model": in.Model, "sheepdog.effort": in.Effort},
 	}, hc.Terminal{})
 	if abort {
@@ -1335,6 +1394,9 @@ func (e *Engine) startCoordLocked(ctx context.Context, id string, s *flow.State,
 	} else {
 		s.Project.RunID, s.Project.Acts = termID, append(s.Project.Acts, flow.Act{Key: flow.AskStartCoordinator, Result: "done", At: now})
 		clearCoordTrack(&s.Project, false, true)
+		if delivered && len(s.Tasks) > 0 { // a handoff, which lists the settings, not the start prompt
+			s.Project.CoordTold = coordTold(*s)
+		}
 		line.Asked, line.Decision, line.Why = []string{"coordinator:" + termID}, "started coordinator "+in.CLI+"/"+in.Model, why
 	}
 	e.commitLogLocked(id, s, line)
@@ -1688,6 +1750,7 @@ var taskExecutors = map[string]taskExec{
 	flow.AskPushPR:        (*Engine).execPushPR,
 	flow.AskStartReview:   (*Engine).execStartReviewer,
 	flow.AskNudgeReview:   (*Engine).execNudgeReviewer,
+	flow.AskNudgeWorker:   (*Engine).execNudgeWorker,
 	flow.AskStopReview:    (*Engine).execStopReviewer,
 	flow.AskStartRetro:    (*Engine).execStartReviewer,
 	flow.AskNudgeRetro:    (*Engine).execNudgeReviewer,
@@ -1737,7 +1800,7 @@ func actOutage(verb string, f flow.Facts, err error) bool {
 	switch verb {
 	case flow.AskNewAttempt, flow.AskPushPR, flow.AskRerunCI, flow.AskDispatchCI, flow.AskUpdateBranch, flow.AskMerge:
 		return f.GitHubUnavailable
-	case flow.AskStartWorker, flow.AskStartReview, flow.AskNudgeReview, flow.AskStopReview, flow.AskStartRetro, flow.AskNudgeRetro, flow.AskStopRetro, flow.AskTellFindings, flow.AskTellStop, flow.AskTellDiverged, flow.AskTellConflict, flow.AskTellCI, flow.AskTellBaseRed, flow.AskStopRuns, flow.AskStopCoordinator, flow.AskOpenRecap, flow.AskOwnerNoRecap, flow.AskSizeRecap, flow.AskCIRecap, flow.AskTimeRecap:
+	case flow.AskStartWorker, flow.AskStartReview, flow.AskNudgeReview, flow.AskStopReview, flow.AskStartRetro, flow.AskNudgeRetro, flow.AskStopRetro, flow.AskTellFindings, flow.AskNudgeWorker, flow.AskTellStop, flow.AskTellDiverged, flow.AskTellConflict, flow.AskTellCI, flow.AskTellBaseRed, flow.AskStopRuns, flow.AskStopCoordinator, flow.AskOpenRecap, flow.AskOwnerNoRecap, flow.AskSizeRecap, flow.AskCIRecap, flow.AskTimeRecap:
 		return f.HCUnavailable
 	case flow.AskCleanup:
 		return f.GitHubUnavailable || f.HCUnavailable
@@ -2177,6 +2240,11 @@ func fill(tmpl string, pairs ...string) string {
 
 func coordinatorPrompt(tmpl string, p flow.Project, bin string) string {
 	return fill(tmpl, "{folder}", p.Folder, "{goal}", p.Goal, "{sheepdog}", bin)
+}
+
+// firstPrompt is the coordinator's prompt until a plan is applied: it greets the owner and waits for start.
+func firstPrompt(p flow.Project, bin string) string {
+	return coordinatorPrompt(coordinatorTemplate+greetingTemplate, p, bin)
 }
 
 func workerPrompt(tmpl string, t flow.Task, a flow.Attempt, bin string) string {
@@ -2895,11 +2963,38 @@ func (e *Engine) execTellDiverged(ctx context.Context, id string, s *flow.State,
 	return dec, false, err
 }
 
+// execNudgeWorker is the worker watch's nudge (design.md 4.4, W4): what the
+// row waits on in one line, the report command and report ask. A run that
+// ended since the pass observed it is dropped, not held: the next run is a new episode.
+func (e *Engine) execNudgeWorker(ctx context.Context, id string, s *flow.State, ti int, f flow.Facts) (string, bool, error) {
+	t, a := s.Tasks[ti], flow.OpenAttempt(s.Tasks[ti])
+	if a == nil || a.RunID == "" || a.Run == nil || a.Run.State == flow.PhaseEnded {
+		return "worker run ended: nudge dropped", false, nil
+	}
+	bin, what := cmp.Or(e.Bin, "sheepdog"), "the brief "+e.Paths.Brief(id, t.ID)
+	switch r := flow.NewestCovering(*a, flow.H(*a)); {
+	case t.LastRow == "N16" || t.LastRow == "N32":
+		what = fmt.Sprintf("PR #%d conflicts with the base: run `git fetch origin && git merge --no-edit origin/%s` (never rebase), resolve and commit", f.PR.Number, f.PR.Base)
+	case t.LastRow == "N33":
+		what = fmt.Sprintf("CI failed on PR #%d at %s; fix it and commit", f.PR.Number, flow.H(*a))
+	case t.LastRow == "N22" && r != nil && r.Kind == flow.RoundRetro:
+		what = fmt.Sprintf("the bounded fix from retro round %d (%d major(s) in %s; size cap %d lines); make only this bounded fix and commit", r.N, r.Majors, r.ReportPath, a.SizeCap)
+	case t.LastRow == "N22" && r != nil && r.Kind == flow.RoundSendBack:
+		what = "the coordinator's send-back: " + r.Why
+	case t.LastRow == "N22" && r != nil:
+		what = fmt.Sprintf("review round %d findings in %s; fix them and commit, or reject them with --reject", r.N, r.ReportPath)
+	}
+	msg := fmt.Sprintf("%sYou went idle while the task waits on you: %s. Then run %s. If you need a decision, run `%s factory report ask`; a question written only in your reply reaches nobody.",
+		pullPrefix(a, f), what, readyCmd(bin, t.Outcomes), bin)
+	dec, err := e.deliverWorkerLocked(ctx, id, t.ID, s, a, msg, false, "a nudge (idle at "+t.LastRow+")")
+	return dec, false, err
+}
+
 // execTellConflict is N32: tell the worker once per H to merge the base (never rebase).
 func (e *Engine) execTellConflict(ctx context.Context, id string, s *flow.State, ti int, f flow.Facts) (string, bool, error) {
 	t, a := s.Tasks[ti], flow.OpenAttempt(s.Tasks[ti])
-	msg := fmt.Sprintf("%sPR #%d conflicts with the base at %s — merge the base into your branch (never rebase), resolve, commit, and run %s again.",
-		pullPrefix(a, f), f.PR.Number, flow.H(*a), readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes))
+	msg := fmt.Sprintf("%sPR #%d conflicts with the base at %s — merge the base into your branch (never rebase): `git fetch origin && git merge --no-edit origin/%s`, resolve, commit, and run %s again.",
+		pullPrefix(a, f), f.PR.Number, flow.H(*a), f.PR.Base, readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes))
 	dec, err := e.deliverWorkerLocked(ctx, id, t.ID, s, a, msg, false, "PR conflicts with the base")
 	return dec, false, err
 }
@@ -2960,17 +3055,26 @@ func (e *Engine) execTellCI(ctx context.Context, id string, s *flow.State, ti in
 			names = append(names, c.Name)
 		}
 	}
-	msg := fmt.Sprintf("%sCI failed on PR #%d at %s (run %s: %s) — fix it, commit, and run %s again.", pullPrefix(a, f), f.PR.Number, flow.H(*a), run, strings.Join(names, ", "), readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes))
+	msg := fmt.Sprintf("%sCI failed on PR #%d at %s (%s) — fix it, commit, and run %s again.", pullPrefix(a, f), f.PR.Number, flow.H(*a), ciFailedWhat(flow.H(*a), run, names), readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes))
 	dec, err := e.deliverWorkerLocked(ctx, id, t.ID, s, a, msg, false, "CI failed (run "+run+")")
 	return dec, false, err
+}
+
+// ciFailedWhat names the failing run and checks, or, when the token reads
+// only the checks' overall state, how the worker finds them.
+func ciFailedWhat(h, run string, names []string) string {
+	if slices.Equal(names, []string{flow.RollupOnlyCheck}) {
+		return "this token cannot read the check names: find the failed run with gh run list --commit " + h + ", then read it with gh run view <id> --log-failed"
+	}
+	return "run " + run + ": " + strings.Join(names, ", ")
 }
 
 // execTellBaseRed is N38 past main_red_minutes: tell the oldest held task's
 // worker once per red spell to merge the base into its branch and say ready.
 func (e *Engine) execTellBaseRed(ctx context.Context, id string, s *flow.State, ti int, f flow.Facts) (string, bool, error) {
 	t, a := s.Tasks[ti], flow.OpenAttempt(s.Tasks[ti])
-	msg := fmt.Sprintf("%sThe base branch has been red for %d+ minutes — merge the base into your branch (never rebase), fix if needed, commit, and run %s.",
-		pullPrefix(a, f), s.Settings.MainRedMinutes, readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes))
+	msg := fmt.Sprintf("%sThe base branch has been red for %d+ minutes — merge the base into your branch (never rebase): `git fetch origin && git merge --no-edit origin/%s`, fix if needed, commit, and run %s.",
+		pullPrefix(a, f), s.Settings.MainRedMinutes, f.PR.Base, readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes))
 	dec, err := e.deliverWorkerLocked(ctx, id, t.ID, s, a, msg, false, "base is red: merge base and say ready")
 	return dec, false, err
 }
@@ -2992,7 +3096,7 @@ func (e *Engine) observeBaseLocked(ctx context.Context, id string, s *flow.State
 		e.passBaseHCErr = ge.RPC
 	}
 	wasRed, now := s.Project.Base != nil && s.Project.Base.Red, e.now()
-	e.observeGitHubLocked(id, s, err)
+	e.observeGitHubLocked(id, s, "base", err)
 	if e.logOnce("factory.base_error", id, id, err); err != nil || !res.Known || res.Red == wasRed {
 		b := s.Project.Base
 		mainRed := b != nil && b.Red && now.Sub(b.Since) >= time.Duration(s.Settings.MainRedMinutes)*time.Minute
@@ -3077,7 +3181,7 @@ func (e *Engine) readPRLocked(ctx context.Context, id string, s *flow.State, ti 
 	last := e.prs[a.Worktree]
 	p, warn, err := e.git.PRSnapshot(gctx, s.Project.Folder, a.Branch, a.PR)
 	e.logOnce("factory.gh_partial", id, a.Worktree, warn)
-	e.observeGitHubLocked(id, s, err)
+	e.observeGitHubLocked(id, s, "pr:"+a.Worktree, err)
 	if e.logOnce("factory.gh_error", id, a.Worktree, err); err != nil {
 		if p.State == flow.PRNone {
 			p = last
@@ -3182,11 +3286,34 @@ func (e *Engine) logError(typ, id string, err error) {
 	e.logEvent(typ, map[string]string{"project": id, "error": err.Error()})
 }
 
-func (e *Engine) observeGitHubLocked(id string, s *flow.State, err error) {
-	if err == nil || world.GitHubUnavailable(err) || errors.Is(err, world.ErrChecksDenied) {
-		setFlag(&e.ghUnavail, id, err != nil)
-		e.reconcileAlertLocked(id, s, flow.AlertGitHubUnavailable, err != nil, flow.Alert{Kind: flow.AlertGitHubUnavailable, Cause: cmp.Or(flow.CleanErr(errText(err)), "GitHub is unreachable"), At: e.now()}, "alert", "")
+// observeGitHubLocked raises github_unavailable on a failed GitHub read
+// and clears it only when the read that raised it (src: "base", or "pr:"
+// and the attempt's worktree) works again, so a token that can read the
+// base, or a merged PR, but not an open PR's checks raises it once instead
+// of every pass. An alert raised by a PR read also clears on any good read
+// once no open attempt reads that PR; one saved without a source clears on
+// any good read.
+func (e *Engine) observeGitHubLocked(id string, s *flow.State, src string, err error) {
+	if err != nil && !world.GitHubUnavailable(err) && !errors.Is(err, world.ErrChecksDenied) {
+		return
 	}
+	cur, active := s.Project.Alerts[flow.AlertGitHubUnavailable]
+	if err != nil {
+		setFlag(&e.ghUnavail, id, true)
+		if !active {
+			e.reconcileAlertLocked(id, s, flow.AlertGitHubUnavailable, true, flow.Alert{Kind: flow.AlertGitHubUnavailable, Cause: cmp.Or(flow.CleanErr(errText(err)), "GitHub is unreachable"), At: e.now(), Scope: src}, "alert", "")
+		}
+		return
+	}
+	wt, isPR := strings.CutPrefix(cur.Scope, "pr:")
+	if active && cur.Scope != "" && cur.Scope != src && (!isPR || slices.ContainsFunc(s.Tasks, func(t flow.Task) bool {
+		a := flow.OpenAttempt(t)
+		return a != nil && len(a.Ready) > 0 && a.Worktree == wt
+	})) {
+		return
+	}
+	setFlag(&e.ghUnavail, id, false)
+	e.reconcileAlertLocked(id, s, flow.AlertGitHubUnavailable, false, flow.Alert{}, "", "")
 }
 
 // logOnce logs err unless it repeats the last error of typ for key; a nil

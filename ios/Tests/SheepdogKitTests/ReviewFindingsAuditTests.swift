@@ -414,6 +414,7 @@ final class ReviewFindingsAuditTests: XCTestCase {
         // Now release Work Mac's hanging 500 errors.
         ReviewAuditStub.releaseAll()
         await staleLoads.value
+        // sleep-ok: absence window: the provider and brain switch tasks are not exposed, so nothing can be awaited for them; checked to catch a removed generation or superseded guard
         try await Task.sleep(nanoseconds: 50_000_000)
 
         XCTAssertNotNil(model.settingsModel.voiceProviders, "Work Mac's late error must not wipe Home Mac's voiceProviders")
@@ -617,17 +618,27 @@ final class ReviewFindingsAuditTests: XCTestCase {
             probeDone.signal()
         }
 
-        let finishedWhileStalled = probeDone.wait(timeout: .now() + 0.15) == .success
+        // The probe only touches memory, so it is done long before this
+        // bound; a pass does not wait for it.
+        let finishedWhileStalled = probeDone.wait(timeout: .now() + 2.0) == .success
         released = true
         releaseIO.signal()
-        _ = probeDone.wait(timeout: .now() + 1.0)
+        if !finishedWhileStalled {
+            // Blocked behind the stall: let it finish before its results are read.
+            XCTAssertEqual(probeDone.wait(timeout: .now() + 2.0), .success, "the probe finished once disk I/O resumed")
+        }
 
         XCTAssertTrue(finishedWhileStalled, "ConversationCache.load and clear must not block behind queued disk I/O")
         XCTAssertEqual(loadedBeforeClear?.lastEventID, 99)
         XCTAssertNil(loadedAfterClear, "clear(for:) must immediately hide an enqueued snapshot")
 
-        // Give ioQueue a moment to drain and ensure the superseded enqueueSave did NOT recreate the cleared file.
-        try await Task.sleep(nanoseconds: 50_000_000)
+        // The I/O queue is serial and shared: a save queued now runs after
+        // the fast cache's save and clear, so once it reports, those ran.
+        let drained = DispatchSemaphore(value: 0)
+        blockingCache.enqueueSave(snap, for: epBlock) { _ in drained.signal() }
+        XCTAssertEqual(drained.wait(timeout: .now() + 2.0), .success, "the I/O queue drained")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fastCache.fileURL(for: epFast).path),
+                       "Draining enqueueSave after clear(for:) must not resurrect cleared file")
         XCTAssertNil(fastCache.load(for: epFast), "Draining enqueueSave after clear(for:) must not resurrect cleared file")
     }
 
@@ -651,9 +662,7 @@ final class ReviewFindingsAuditTests: XCTestCase {
         // Simulate current computer online with /events open, voice off.
         workRuntime.setDemand(LinkDemand(isCurrent: true, phase: .active))
         workRuntime.start()
-        for _ in 0..<20 where !workRuntime.link.isUsable {
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
+        await pump("Work Mac's link is usable") { workRuntime.link.isUsable }
         XCTAssertTrue(workRuntime.link.isUsable)
         model.linkModel.setLiveUpdates(.open)
 
@@ -687,7 +696,7 @@ final class ReviewFindingsAuditTests: XCTestCase {
 
     // MARK: - Finding 9 (Medium): Multi-computer focusedAgent waits until target agent card loads
 
-    func testMultiComputerFocusedAgentRemainsUntilTargetAgentLoads() throws {
+    func testMultiComputerFocusedAgentRemainsUntilTargetAgentLoads() async throws {
         let model = makeModel()
         let work = PairedComputer(daemonID: "work-id", name: "Work Mac", addresses: ["192.0.2.10:7777"], pin: "pw", deviceID: "dw", pairedAt: Date())
         let home = PairedComputer(daemonID: "home-id", name: "Home Mac", addresses: ["198.51.100.20:7777"], pin: "ph", deviceID: "dh", pairedAt: Date())
@@ -717,13 +726,14 @@ final class ReviewFindingsAuditTests: XCTestCase {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.rootViewController = host
         window.makeKeyAndVisible()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         defer {
             window.isHidden = true
             window.rootViewController = nil
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
+        addTeardownBlock { await pumpPastQueuedWork("the closed window's teardown") }
+        // The focus handler (and the main-queue scroll it would queue) has run.
+        host.view.layoutIfNeeded()
+        await pumpPastQueuedWork("the Flock's first layout and focus handling") { host.view.layoutIfNeeded() }
 
         XCTAssertEqual(model.navigation.focusedAgent, target, "focusedAgent must stay non-nil until Home Mac's %9 card exists to scroll to")
 
@@ -734,16 +744,18 @@ final class ReviewFindingsAuditTests: XCTestCase {
         )
         homeRuntime.accept(DaemonState(agents: [homeAgent], pendingAction: nil, questions: [], voice: .init(mode: "gemini", status: "ready")))
         box.computers = model.computerSnapshots
-        host.view.setNeedsLayout()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        await pump("the Flock scrolls to %9 and clears the focus") {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            return model.navigation.focusedAgent == nil
+        }
 
         XCTAssertNil(model.navigation.focusedAgent, "focusedAgent should clear once %9 has rendered and scrolled")
     }
 
     // MARK: - Finding 10 (Medium): Reopening window when model.appPhase == .background restores .active
 
-    func testReopeningWindowWhileModelBackgroundedRestoresActiveAppPhase() {
+    func testReopeningWindowWhileModelBackgroundedRestoresActiveAppPhase() async {
         SceneCoordinator.shared.scenes = []
         SceneCoordinator.shared.agentScenes = []
         SceneCoordinator.shared.requester = nil
@@ -772,13 +784,16 @@ final class ReviewFindingsAuditTests: XCTestCase {
         let window1 = UIWindow(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         window1.rootViewController = mainHost
         window1.makeKeyAndVisible()
-        mainHost.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        await pump("the main window makes the model active") {
+            mainHost.view.layoutIfNeeded()
+            return model.appPhase == .active
+        }
         XCTAssertEqual(model.appPhase, .active, "Mounting SessionChrome while appPhase is .active must transition model out of .background")
 
         window1.isHidden = true
         window1.rootViewController = nil
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        // The closed window's teardown has run before the model goes to the background.
+        await pumpPastQueuedWork("the main window's teardown")
 
         // 2. Same for reopening an AgentWindowScene with no main window open.
         SceneCoordinator.shared.scenes = []
@@ -793,18 +808,20 @@ final class ReviewFindingsAuditTests: XCTestCase {
         let window2 = UIWindow(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         window2.rootViewController = agentHost
         window2.makeKeyAndVisible()
-        agentHost.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         defer {
             window2.isHidden = true
             window2.rootViewController = nil
+        }
+        await pump("the agent window makes the model active") {
+            agentHost.view.layoutIfNeeded()
+            return model.appPhase == .active
         }
         XCTAssertEqual(model.appPhase, .active, "Mounting AgentWindowScene while appPhase is .active must transition model out of .background")
     }
 
     // MARK: - Finding 11 (Low): PairingFlowView buttons scroll inside ScrollView at Accessibility Dynamic Type
 
-    func testPairingFlowButtonsScrollInsideScrollViewAtAccessibilityDynamicType() throws {
+    func testPairingFlowButtonsScrollInsideScrollViewAtAccessibilityDynamicType() async throws {
         let model = makeModel()
         defer { model.fleet.set([]) }
 
@@ -815,8 +832,11 @@ final class ReviewFindingsAuditTests: XCTestCase {
         let window1 = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 568))
         window1.rootViewController = standardHost
         window1.makeKeyAndVisible()
-        standardHost.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        // The bottom inset is read once the pinned buttons are laid out.
+        await pump("the standard pairing flow pins its buttons") {
+            standardHost.view.layoutIfNeeded()
+            return (findSubview(ofType: UIScrollView.self, in: standardHost.view)?.adjustedContentInset.bottom ?? 0) > 60
+        }
         let standardScroll = try XCTUnwrap(findSubview(ofType: UIScrollView.self, in: standardHost.view))
         let standardBottomInset = standardScroll.adjustedContentInset.bottom
         window1.isHidden = true
@@ -829,11 +849,13 @@ final class ReviewFindingsAuditTests: XCTestCase {
         let window2 = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 568))
         window2.rootViewController = axHost
         window2.makeKeyAndVisible()
-        axHost.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         defer {
             window2.isHidden = true
             window2.rootViewController = nil
+        }
+        await pump("the accessibility pairing flow lays out its content") {
+            axHost.view.layoutIfNeeded()
+            return (findSubview(ofType: UIScrollView.self, in: axHost.view)?.contentSize.height ?? 0) > 0
         }
 
         let axScroll = try XCTUnwrap(findSubview(ofType: UIScrollView.self, in: axHost.view))
@@ -848,7 +870,7 @@ final class ReviewFindingsAuditTests: XCTestCase {
 
     // MARK: - Finding 12 (Low): Stale Live Activity lock screen orb & stale buttons
 
-    func testStaleLiveActivityLockScreenUsesStaleOrbAndHidesLiveMicToggle() {
+    func testStaleLiveActivityLockScreenUsesStaleOrbAndHidesLiveMicToggle() async {
         let staleView = VoiceSessionLockScreenView(state: LiveActivitySamples.one, voiceName: "Sheepdog", isStale: true)
         XCTAssertEqual(staleView.orbLook.symbol, "questionmark.circle", "Lock screen orb must use stale PhaseLook when isStale is true")
         XCTAssertFalse(SessionButtons(state: LiveActivitySamples.one, isStale: true).showsLiveControl)
@@ -858,12 +880,11 @@ final class ReviewFindingsAuditTests: XCTestCase {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 200))
         window.rootViewController = host
         window.makeKeyAndVisible()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         defer {
             window.isHidden = true
             window.rootViewController = nil
         }
+        await pumpPastQueuedWork("the lock screen's first layout") { host.view.layoutIfNeeded() }
 
         let labels = collectAccessibilityLabels(in: host.view)
         XCTAssertFalse(labels.contains("Mute") || labels.contains("Unmute") || labels.contains("Talk"), "Stale Live Activity must not offer an active Mute/Talk toggle")
@@ -1145,12 +1166,14 @@ private struct ReviewFlockHarness: View {
             expanded: Bindable(model.agentsModel).expandedAgents,
             focusedAgent: Bindable(model.navigation).focusedAgent,
             computers: box.computers,
-            currentName: model.currentComputerName,
+            currentID: model.currentComputerID,
+            showsHeader: true,
             remoteCard: { model.remoteCard(computer: $0, paneID: $1) },
             collapsedComputers: model.agentsModel.collapsedComputers,
-            toggleComputer: { model.agentsModel.toggleComputer($0) },
             expandComputer: { model.agentsModel.expandComputer($0) }
         )
+        // The headers read the session, as in the app.
+        .environmentObject(model)
     }
 }
 #endif

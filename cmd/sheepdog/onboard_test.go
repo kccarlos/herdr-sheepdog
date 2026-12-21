@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -12,9 +14,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
+	"github.com/kccarlos/herdr-sheepdog/internal/pair"
+	"github.com/kccarlos/herdr-sheepdog/internal/web"
 )
 
 const (
@@ -24,7 +29,7 @@ const (
 
 // fakeKeyAPI accepts initGeminiKey on the Gemini model list and
 // initCompatKey on an OpenAI-compatible /models; everything else is 401.
-func fakeKeyAPI(t *testing.T) {
+func fakeKeyAPI(t *testing.T) (url string) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -47,6 +52,7 @@ func fakeKeyAPI(t *testing.T) {
 		return onboard.Endpoints{GeminiBase: srv.URL, OpenAIBase: srv.URL + "/v1"}
 	}
 	t.Cleanup(func() { onboardEndpoints = old })
+	return srv.URL
 }
 
 // noOnboardKeys clears every key variable the developer's shell may
@@ -165,13 +171,13 @@ func TestInitInvalidKeyWritesNothing(t *testing.T) {
 // answer the questions, retry a wrong key; the written config loads with
 // the entry as the provider and its model.
 func TestInitInteractiveCompat(t *testing.T) {
-	fakeKeyAPI(t)
+	api := fakeKeyAPI(t) + "/v1" // the base URL typed, so no key reaches openrouter.ai
 	noOnboardKeys(t)
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.toml")
 	// card Custom, voice Gemini, wrong key then the key, model and voice
 	// kept, orchestrator Other URL, name, base URL, key, model, no tool test.
-	stdin := strings.Join([]string{"4", "1", "AIza-wrong", initGeminiKey, "", "", "9", "openrouter", "", initCompatKey, "vendor/model-a", "n"}, "\n") + "\n"
+	stdin := strings.Join([]string{"4", "1", "AIza-wrong", initGeminiKey, "", "", "9", "openrouter", api, initCompatKey, "vendor/model-a", "n"}, "\n") + "\n"
 	code, out := runInitTest(t, stdin, "--config", cfgPath)
 	if code != 0 {
 		t.Fatalf("code %d: %s", code, out)
@@ -187,7 +193,7 @@ func TestInitInteractiveCompat(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, ok := cfg.Brain.CompatProvider("openrouter")
-	if !ok || c.BaseURL != "https://openrouter.ai/api/v1" || c.APIKey != initCompatKey {
+	if !ok || c.BaseURL != api || c.APIKey != initCompatKey {
 		t.Errorf("entry %+v", c.BaseURL)
 	}
 }
@@ -197,6 +203,8 @@ func TestInitInteractiveCompat(t *testing.T) {
 func TestDoctorCommand(t *testing.T) {
 	fakeKeyAPI(t)
 	noOnboardKeys(t)
+	// No herdr and no hc on PATH: the machine's own decide nothing.
+	t.Setenv("PATH", t.TempDir())
 	dir := t.TempDir()
 	envPath := filepath.Join(dir, ".env")
 	if err := os.WriteFile(envPath, []byte("GEMINI_API_KEY="+initGeminiKey+"\n"), 0o600); err != nil {
@@ -208,8 +216,18 @@ func TestDoctorCommand(t *testing.T) {
 	port := l.Addr().(*net.TCPAddr).Port
 	_ = l.Close()
 	cfgPath := filepath.Join(dir, "config.toml")
-	body := "[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = " + strconv.Itoa(port) + "\n"
+	dataDir := filepath.Join(dir, "data")
+	body := "data_dir = " + strconv.Quote(dataDir) + "\n[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = " + strconv.Itoa(port) + "\n"
 	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A phone paired over Tailscale and a daemon on this machine only:
+	// the bind line warns (doctor counts the devices itself).
+	devs, _ := json.Marshal([]web.Device{{ID: "p", Kind: web.DeviceIOS, LastNetwork: pair.KindTailscale}})
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "devices.json"), devs, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -218,12 +236,151 @@ func TestDoctorCommand(t *testing.T) {
 		t.Errorf("code = %d", code)
 	}
 	s := out.String()
-	for _, want := range []string{"ok    config", "FAIL  herdr-tui", "ok    gemini key", "ok    web port", "ok    env file"} {
+	for _, want := range []string{"ok    config", "FAIL  herdr-tui", "ok    gemini key", "ok    web port", "ok    env file", "WARN  bind"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q in\n%s", want, s)
 		}
 	}
 	if strings.Contains(s, initGeminiKey) {
 		t.Error("the key was printed")
+	}
+}
+
+// A key that is set but rejected: its fix names a command, not a hand edit
+// of the env file, the voice line names the key as its cause, and the key
+// is never printed.
+func TestDoctorNamesTheCause(t *testing.T) {
+	fakeKeyAPI(t)
+	noOnboardKeys(t)
+	unsetEnv(t, "GEMINI_API_KEY")
+	t.Setenv("PATH", t.TempDir())
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	if err := os.WriteFile(envPath, []byte("GEMINI_API_KEY=AIza-wrong\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(dir, "config.toml")
+	body := "[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = 1\n" // closed: no daemon is asked
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if code := runDoctor(context.Background(), []string{"--config", cfgPath, "--env-file", envPath, "--no-probe"}, &out, &out); code != 1 {
+		t.Errorf("code = %d", code)
+	}
+	s := out.String()
+	if !strings.Contains(s, "rejected the key") || !strings.Contains(s, "then run sheepdog keys set gemini") || strings.Contains(s, "put a valid key in") || strings.Contains(s, "AIza-wrong") {
+		t.Errorf("gemini key line:\n%s", s)
+	}
+	// Doctor links the voice line to the key (the cases: TestLinkCauses).
+	if !strings.Contains(s, "fix gemini key first") {
+		t.Errorf("voice line not linked to the key:\n%s", s)
+	}
+}
+
+// doctor --json gives an agent the checks as fields, always one JSON
+// object with every field: a rejected or missing key names the command
+// that saves one and is for the person, and the voice line names the key
+// as its cause; a config or env file that does not load is still one
+// object. The machine's own PATH, data and daemon play no part.
+func TestDoctorJSON(t *testing.T) {
+	fakeKeyAPI(t)
+	noOnboardKeys(t)
+	unsetEnv(t, "GEMINI_API_KEY")
+	t.Setenv("PATH", t.TempDir())
+	dir := t.TempDir()
+	wrongEnv, noKeyEnv := filepath.Join(dir, "wrong.env"), filepath.Join(dir, "none.env")
+	for p, body := range map[string]string{wrongEnv: "GEMINI_API_KEY=AIza-wrong\n", noKeyEnv: "SHEEPDOG_COMPUTER_NAME=test\n"} {
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := l.Addr().(*net.TCPAddr).Port
+	_ = l.Close()
+	good, bad := filepath.Join(dir, "config.toml"), filepath.Join(dir, "bad.toml")
+	body := "data_dir = " + strconv.Quote(filepath.Join(dir, "data")) + "\n[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = " + strconv.Itoa(port) + "\n"
+	for p, b := range map[string]string{good: body, bad: "[web\n"} {
+		if err := os.WriteFile(p, []byte(b), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type want struct {
+		status, command, cause string
+		person                 bool
+	}
+	keyFail := want{"fail", "sheepdog keys set gemini", "", true}
+	causedByKey := want{"fail", "sheepdog keys set gemini", "gemini key", true}
+	for _, tc := range []struct {
+		name, cfg, env string
+		want           map[string]want
+		checks         int // 0: any number
+	}{
+		{"rejected key", good, wrongEnv, map[string]want{"config": {status: "ok"}, "gemini key": keyFail, "voice": causedByKey}, 0},
+		{"missing key", good, noKeyEnv, map[string]want{"gemini key": keyFail, "voice": causedByKey, "orchestrator": causedByKey}, 0},
+		{"config does not load", bad, wrongEnv, map[string]want{"config": {status: "fail"}}, 1},
+		{"env file does not load", good, filepath.Join(dir, "missing.env"), map[string]want{"env file": {status: "fail"}}, 1},
+	} {
+		_ = os.Unsetenv("GEMINI_API_KEY") // the env file loads into the process: no row sees the last one's key
+		var out, errOut bytes.Buffer
+		if code := runDoctor(context.Background(), []string{"--json", "--no-probe", "--config", tc.cfg, "--env-file", tc.env}, &out, &errOut); code != 1 {
+			t.Errorf("%s: code = %d", tc.name, code)
+		}
+		var rep struct {
+			OK     bool             `json:"ok"`
+			Checks []map[string]any `json:"checks"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
+			t.Fatalf("%s: not one JSON object: %v\n%s", tc.name, err, out.String())
+		}
+		if rep.OK || (tc.checks > 0 && len(rep.Checks) != tc.checks) {
+			t.Errorf("%s: ok %v with %d checks", tc.name, rep.OK, len(rep.Checks))
+		}
+		got := map[string]want{}
+		for _, c := range rep.Checks {
+			if len(c) != 7 { // every field, always: an agent never guesses
+				t.Errorf("%s: %v has %d fields", tc.name, c["name"], len(c))
+			}
+			person, _ := c["person"].(bool)
+			got[fmt.Sprint(c["name"])] = want{fmt.Sprint(c["status"]), fmt.Sprint(c["command"]), fmt.Sprint(c["caused_by"]), person}
+		}
+		for name, w := range tc.want {
+			if got[name] != w {
+				t.Errorf("%s: %s = %+v, want %+v", tc.name, name, got[name], w)
+			}
+		}
+		if strings.Contains(out.String(), "AIza-wrong") {
+			t.Errorf("%s: the key was printed", tc.name)
+		}
+	}
+	// --json goes with the checks, not with the report bundle.
+	var out bytes.Buffer
+	if code := runDoctor(context.Background(), []string{"--json", "--report", "--config", good, "--env-file", wrongEnv}, &out, &out); code != 2 {
+		t.Errorf("--json --report: code %d", code)
+	}
+}
+
+// TestPrompterStopsOnInterrupt: Ctrl+C (the command's context ending) ends a
+// prompt that waits for a line; before, `sheepdog setup --terminal` ignored
+// it at every prompt (new-user trial row 19).
+func TestPrompterStopsOnInterrupt(t *testing.T) {
+	r, w := io.Pipe() // input that never comes
+	defer func() { _ = w.Close() }()
+	ctx, cancel := context.WithCancel(context.Background())
+	p := newPrompter(r, io.Discard)
+	p.ctx = ctx
+	cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := p.chooseDef("Starting point", []string{"a", "b"}, []string{"A", "B"}, "a")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("an interrupted prompt returned a choice")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the prompt still waits for a line after the interrupt")
 	}
 }

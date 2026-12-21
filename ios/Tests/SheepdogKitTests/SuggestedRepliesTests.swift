@@ -3,7 +3,7 @@ import XCTest
 
 /// The orchestrator's suggested replies: which are live, which option the
 /// user chose, how each option is drawn, and the one action that sends
-/// (docs/dev/design/conversation-timeline.md, section 14).
+/// (dev/design/0010-conversation-timeline.md, section 14).
 final class SuggestedRepliesTests: XCTestCase {
     private let base = Date(timeIntervalSince1970: 1_790_000_000)
     private let options = ["Yes, start the logging", "Not yet"]
@@ -165,7 +165,15 @@ final class SuggestedRepliesTests: XCTestCase {
         })
         let replies = SuggestedReplies(replyID: 2, options: options, status: .live)
         let first = Task { await sender.send("Yes, start the logging", of: replies, to: "home") }
-        while release == nil { await Task.yield() }
+        let deadline = Date().addingTimeInterval(10)
+        while release == nil {
+            if Date() > deadline {
+                XCTFail("the first send never reached sendTyped within 10 s")
+                first.cancel()
+                return
+            }
+            await Task.yield()
+        }
         XCTAssertEqual(sender.tap?.phase, .sending)
         let second = await sender.send("Not yet", of: replies, to: "home")
         XCTAssertFalse(second)

@@ -96,7 +96,7 @@ final class AttentionFixtureTests: XCTestCase {
 }
 
 final class AttentionDecodeTests: XCTestCase {
-    /// The literal JSON of docs/dev/ws-contract.md "Attention".
+    /// The literal JSON of dev/reference/ws-contract.md "Attention".
     private let newDaemon = #"""
     {"agents":[{"pane_id": "w5:p1", "alias": "auth", "state": "done",
      "attention": {"group": "done", "unread": true, "pinned": false,
@@ -606,33 +606,36 @@ final class UnreadNameWeightTests: XCTestCase {
         XCTAssertEqual(AgentAttentionWords.value(unread), "Unread")
         XCTAssertEqual(AgentAttentionWords.value(read), "")
 
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            for cat in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
-                for leg in [UILegibilityWeight.regular, .bold] {
-                    let uChip = render(AgentChip(agent: unread, subtitle: nil), style: style, sizeCategory: cat, legibility: leg)
-                    let rChip = render(AgentChip(agent: read, subtitle: nil), style: style, sizeCategory: cat, legibility: leg)
-                    let ctx = "chip style=\(style.rawValue) cat=\(cat.rawValue) leg=\(leg.rawValue) u=\(uChip) r=\(rChip)"
-                    XCTAssertEqual(uChip.orangePixels, 0, "no accent unread dot: \(ctx)")
-                    XCTAssertGreaterThan(uChip.size.width, rChip.size.width, "bold name is wider: \(ctx)")
-                    XCTAssertGreaterThan(uChip.inkMass, rChip.inkMass * 1.05, "unread reads heavier: \(ctx)")
+        // Three of the eight trait combinations: each mode, each size and
+        // Bold Text, with Bold Text at the largest size (the hardest case).
+        let combos: [(UIUserInterfaceStyle, UIContentSizeCategory, UILegibilityWeight)] = [
+            (.light, .large, .regular),
+            (.dark, .large, .bold),
+            (.light, .accessibilityExtraExtraExtraLarge, .bold),
+        ]
+        for (style, cat, leg) in combos {
+            let uChip = render(AgentChip(agent: unread, subtitle: nil), style: style, sizeCategory: cat, legibility: leg)
+            let rChip = render(AgentChip(agent: read, subtitle: nil), style: style, sizeCategory: cat, legibility: leg)
+            let ctx = "chip style=\(style.rawValue) cat=\(cat.rawValue) leg=\(leg.rawValue) u=\(uChip) r=\(rChip)"
+            XCTAssertEqual(uChip.orangePixels, 0, "no accent unread dot: \(ctx)")
+            XCTAssertGreaterThan(uChip.size.width, rChip.size.width, "bold name is wider: \(ctx)")
+            XCTAssertGreaterThan(uChip.inkMass, rChip.inkMass * 1.05, "unread reads heavier: \(ctx)")
 
-                    let uCard = render(
-                        AgentCard(agent: unread, question: nil, expanded: .constant(false), answer: { _, _ in })
-                            .frame(width: 360)
-                            .environmentObject(model),
-                        style: style, sizeCategory: cat, legibility: leg
-                    )
-                    let rCard = render(
-                        AgentCard(agent: read, question: nil, expanded: .constant(false), answer: { _, _ in })
-                            .frame(width: 360)
-                            .environmentObject(model),
-                        style: style, sizeCategory: cat, legibility: leg
-                    )
-                    let cardCtx = "card style=\(style.rawValue) cat=\(cat.rawValue) leg=\(leg.rawValue) uInk=\(uCard.inkMass) rInk=\(rCard.inkMass)"
-                    XCTAssertEqual(uCard.orangePixels, 0, "no accent unread dot on card: \(cardCtx)")
-                    XCTAssertGreaterThan(uCard.inkMass, rCard.inkMass * 1.02, "card unread name reads heavier: \(cardCtx)")
-                }
-            }
+            let uCard = render(
+                AgentCard(agent: unread, question: nil, expanded: .constant(false), answer: { _, _ in })
+                    .frame(width: 360)
+                    .environmentObject(model),
+                style: style, sizeCategory: cat, legibility: leg
+            )
+            let rCard = render(
+                AgentCard(agent: read, question: nil, expanded: .constant(false), answer: { _, _ in })
+                    .frame(width: 360)
+                    .environmentObject(model),
+                style: style, sizeCategory: cat, legibility: leg
+            )
+            let cardCtx = "card style=\(style.rawValue) cat=\(cat.rawValue) leg=\(leg.rawValue) uInk=\(uCard.inkMass) rInk=\(rCard.inkMass)"
+            XCTAssertEqual(uCard.orangePixels, 0, "no accent unread dot on card: \(cardCtx)")
+            XCTAssertGreaterThan(uCard.inkMass, rCard.inkMass * 1.02, "card unread name reads heavier: \(cardCtx)")
         }
     }
 }

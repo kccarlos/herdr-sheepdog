@@ -69,7 +69,7 @@ public struct DaemonEndpoint: Equatable, Sendable {
 
     /// The same computer (its credentials, so the same pin) at another of
     /// its addresses: the one its link is using
-    /// (docs/dev/design/ios-state-architecture.md 3.3). Itself when
+    /// (dev/design/0009-ios-state-architecture.md 3.3). Itself when
     /// `address` is nil or not an address.
     public func at(_ address: String?) -> DaemonEndpoint {
         guard let address, let moved = DaemonEndpoint(text: address, secure: secure, credentials: credentials) else { return self }
@@ -151,7 +151,7 @@ public enum DaemonError: Error, Equatable, Sendable {
     case timedOut(endpoint: String)
     /// Something answered over TLS with a key that matches none of the
     /// computer's pins: nothing was sent. On its own this is not "scan
-    /// again" (decision 1 of docs/dev/design/ios-state-architecture.md):
+    /// again" (decision 1 of dev/design/0009-ios-state-architecture.md):
     /// the connection's `ComputerLink` decides, across the computer's
     /// addresses, between the untrusted-answer warning and a rescan.
     case untrusted(endpoint: String)
@@ -223,7 +223,7 @@ public enum DaemonError: Error, Equatable, Sendable {
 ///
 /// Auth is the session ticket (`Authorization: Bearer sds_…`) on everything
 /// sent to the paired computer, including the WebSocket upgrades
-/// (docs/dev/ws-contract.md "Auth"); `perform` signs in when there is no
+/// (dev/reference/ws-contract.md "Auth"); `perform` signs in when there is no
 /// ticket and once more on a `401 session_expired`.
 public final class DaemonClient: @unchecked Sendable {
     public private(set) var endpoint: DaemonEndpoint
@@ -363,8 +363,10 @@ public final class DaemonClient: @unchecked Sendable {
     /// `GET /api/voice/providers` — the live session's provider and the
     /// choices. `nil` when the daemon predates provider switching (404), so
     /// the app hides the picker instead of showing an error.
-    public func voiceProviders() async throws -> VoiceProviders? {
-        let request = try request(path: "/api/voice/providers")
+    /// `GET /api/voice/providers`; with `refresh`, `?refresh=1`: the
+    /// daemon waits (at most 5 s) for a fresh model list from the provider.
+    public func voiceProviders(refresh: Bool = false) async throws -> VoiceProviders? {
+        let request = try request(path: "/api/voice/providers", query: refresh ? [URLQueryItem(name: "refresh", value: "1")] : [])
         let (data, response) = try await perform(request)
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }
         switch http.statusCode {
@@ -380,12 +382,23 @@ public final class DaemonClient: @unchecked Sendable {
         }
     }
 
-    /// `PUT /api/voice/provider {"provider": id}` — switches the live
-    /// session. The daemon answers with the same shape as the list; an
-    /// unknown or unavailable provider is a 400 with its reason.
-    public func setVoiceProvider(_ id: String) async throws -> VoiceProviders {
-        let body = try JSONSerialization.data(withJSONObject: ["provider": id])
-        let request = try request(path: "/api/voice/provider", method: "PUT", body: body)
+    /// The longest a voice switch may take: the daemon first has the new
+    /// model say one test sentence (at most 15 s), then starts it.
+    public static let voiceSwitchTimeout: TimeInterval = 30
+
+    /// `PUT /api/voice/provider {"provider": id, "model": model}` — switches
+    /// the live session; `model` is left out when nil (the provider's
+    /// remembered model). Send a model only to a daemon whose list carried
+    /// `models`: an older one ignores it. The daemon answers with the same
+    /// shape as the list; an unknown or unavailable provider, or a model not
+    /// in its list, is a 400 with the reason, a model that failed the test
+    /// sentence a 502.
+    public func setVoiceProvider(_ id: String, model: String? = nil) async throws -> VoiceProviders {
+        var fields = ["provider": id]
+        if let model { fields["model"] = model }
+        let body = try JSONSerialization.data(withJSONObject: fields)
+        var request = try request(path: "/api/voice/provider", method: "PUT", body: body)
+        request.timeoutInterval = max(DaemonClient.actionTimeout.map { $0 + 5 } ?? 0, DaemonClient.voiceSwitchTimeout)
         let (data, response) = try await perform(request)
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }
         switch http.statusCode {

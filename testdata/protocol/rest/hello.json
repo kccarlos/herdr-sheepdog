@@ -22,6 +22,8 @@
     "screen-ansi",
     "agent-actions",
     "cards",
+    "folders",
+    "folders.create",
     "feedback"
   ],
   "protocol": 1,

@@ -236,21 +236,25 @@ func startFactorySupervisor(t *testing.T, h *harness) {
 	})
 }
 
+// waitFactoryPush waits for the push that announces pendingID. The
+// supervisor's Run loop pushes it when it reads the factory change, so
+// how soon is up to the scheduler: the deadline is waitFor's, which only
+// bounds a failure (a fixed 300 ms here failed under -race on CI with
+// the push already there by the time the failure was printed).
 func waitFactoryPush(t *testing.T, h *harness, pendingID string) (voice.EventPush, map[string]any) {
 	t.Helper()
-	deadline := time.Now().Add(300 * time.Millisecond)
-	for time.Now().Before(deadline) {
-		pushes := h.pusher.all()
-		for i, p := range pushes {
-			tags := h.pusher.tagsOf(i)
-			if tags != nil && tags[tagPendingID] == pendingID {
-				return p, tags
+	var push voice.EventPush
+	var tags map[string]any
+	waitFor(t, func() bool {
+		for i, p := range h.pusher.all() {
+			if tg := h.pusher.tagsOf(i); tg != nil && tg[tagPendingID] == pendingID {
+				push, tags = p, tg
+				return true
 			}
 		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("VA1: expected spoken push tagged %s=%q; got %d pushes: %+v", tagPendingID, pendingID, len(h.pusher.all()), h.pusher.all())
-	return voice.EventPush{}, nil
+		return false
+	}, fmt.Sprintf("VA1: spoken push tagged %s=%q", tagPendingID, pendingID))
+	return push, tags
 }
 
 func deliverFactoryPush(h *harness, pendingID, text string) {
@@ -547,8 +551,21 @@ func TestFactoryVoiceSingleToldAskGateAndOverride(t *testing.T) {
 		if slices.Contains(h.store.Snapshot().Session.FactoryAsks, cardID) {
 			t.Fatalf("VA7: %s still in Session.FactoryAsks immediately after voice answer", cardID)
 		}
-		// Give syncFactoryAsks a chance to process the ask_answer Change and verify no duplicate pending.confirmed.
-		time.Sleep(40 * time.Millisecond)
+		// Barrier on the async path: the Run loop handles factory changes in
+		// order, so once a later override-result change has been pushed, the
+		// ask_answer change's own sync has run and logged.
+		eng.changes <- factory.Change{Project: "demo", Kind: flow.AskOverrideResult, AskID: "barrier", Text: "barrier"}
+		waitFor(t, func() bool {
+			for i := range h.pusher.all() {
+				if tg := h.pusher.tagsOf(i); tg != nil && tg["factory_override_result"] == "barrier" {
+					return true
+				}
+			}
+			return false
+		}, "the barrier change handled")
+		// And run the sync once more here and now: a duplicate
+		// pending.confirmed from it is in the log before the count is read.
+		h.sup.SyncFactoryAsksForTest()
 		confirmed := h.log.ofType("pending.confirmed")
 		if len(confirmed) != 1 {
 			t.Fatalf("VA7/VA8: pending.confirmed count = %d, want 1 (no duplicate from syncFactoryAsks): %+v", len(confirmed), confirmed)

@@ -19,7 +19,7 @@ const (
 )
 
 // GPTLivePrice is the GPT-Live price line the setup page and the docs
-// show (CONFIG.md voice.provider).
+// show (docs/config.md voice.provider).
 const GPTLivePrice = "$0.05 per minute of open session"
 
 // modelName is what a model id may look like before it is written to the
@@ -65,9 +65,30 @@ func containsFold(list []string, s string) bool {
 	return false
 }
 
-// ListLiveModels lists the Gemini Live models an AI Studio key can use:
-// the models whose supportedGenerationMethods include
-// bidiGenerateContent (the Live API), newest first. Free (a model-list
+// isLiveVoiceModel reports whether a model-list entry can be the Live
+// voice: it lists bidiGenerateContent, or it lists no methods at all
+// (Google serves gemini-live-1 through the Interactions API) and its id
+// contains "-live" without duplex, translate or transcribe. The name
+// rule is a heuristic; the Live connection test is the real check.
+func isLiveVoiceModel(id string, methods []string) bool {
+	for _, x := range methods {
+		if x == "bidiGenerateContent" {
+			return true
+		}
+	}
+	if len(methods) > 0 || !strings.Contains(id, "-live") {
+		return false
+	}
+	for _, bad := range []string{"duplex", "translate", "transcribe"} {
+		if strings.Contains(id, bad) {
+			return false
+		}
+	}
+	return true
+}
+
+// ListLiveModels lists the Gemini Live models an AI Studio key can use
+// (see isLiveVoiceModel), newest first. Free (a model-list
 // call); the key goes in a header.
 func ListLiveModels(ctx context.Context, ep Endpoints, key string) ([]string, Result) {
 	const name, console = "gemini key", "https://aistudio.google.com/apikey"
@@ -88,11 +109,7 @@ func ListLiveModels(ctx context.Context, ep Endpoints, key string) ([]string, Re
 	seen := map[string]bool{}
 	for _, m := range out.Models {
 		id := strings.TrimPrefix(m.Name, "models/")
-		live := false
-		for _, x := range m.Methods {
-			live = live || x == "bidiGenerateContent"
-		}
-		if live && !seen[id] {
+		if isLiveVoiceModel(id, m.Methods) && !seen[id] {
 			seen[id] = true
 			ids = append(ids, id)
 		}

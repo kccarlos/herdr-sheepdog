@@ -1,6 +1,6 @@
 import Foundation
 
-// The user's own agent actions (the daemon's docs/dev/ws-contract.md
+// The user's own agent actions (the daemon's dev/reference/ws-contract.md
 // "Agent actions", feature `agent-actions`): New agent, Rename, Stop and
 // Close from the app.
 
@@ -182,6 +182,12 @@ public struct NewAgentOptions: Codable, Equatable, Sendable {
         self.projects = view.spaces.filter { !$0.path.isEmpty }.map {
             Project(name: $0.name, path: $0.path, open: true, git: $0.git, space: $0.id)
         } + view.folders.map { Project(name: $0.name, path: $0.path, git: $0.git) }
+    }
+
+    /// The sheet offers a new worktree only when herdr can make one and the
+    /// folder is a git checkout.
+    public func worktreePossible(_ project: Project) -> Bool {
+        worktree && project.git
     }
 
     /// The name the sheet shows for a kind: the daemon's.

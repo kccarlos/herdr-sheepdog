@@ -39,6 +39,16 @@ final class AppRouteTests: XCTestCase {
         XCTAssertEqual(AppRoute.talk.url.absoluteString, "sheepdog://talk")
     }
 
+    // The panel's Answer… link (mods/sheepdog/model/questions.js answerLink):
+    // it names the question only; anything else in it is not read.
+    func testAnswerLinkNamesOnlyTheQuestion() {
+        XCTAssertEqual(route("sheepdog://answer/fask-ask-1"), .answer("fask-ask-1"))
+        XCTAssertEqual(route("sheepdog://answer/fask-ask-1?option=1&text=Yes"), .answer("fask-ask-1"))
+        XCTAssertEqual(route("sheepdog://answer/fask%20a%2Fb"), nil, "an encoded slash is not an id")
+        XCTAssertNil(route("sheepdog://answer/"))
+        XCTAssertEqual(AppRoute.answer("fask-ask-1").url.absoluteString, "sheepdog://answer/fask-ask-1")
+    }
+
     func testTheIntentsURLsAreRoutes() {
         // What SheepdogIntents.swift sends (it cannot import SheepdogKit).
         XCTAssertEqual(route("sheepdog://talk"), .talk)

@@ -1,10 +1,10 @@
 import XCTest
 
-/// The floating question, inline or compact (docs/dev/design/conversation-timeline.md,
+/// The floating question, inline or compact (dev/design/0010-conversation-timeline.md,
 /// "When a question goes compact"), in the offline demo: no daemon. The
-/// demo's command approval fits inline; `-sheepdogDemoLongQuestion` asks a
-/// three-option question with descriptions instead, which goes to the
-/// bar, and the sheet answers it through the same path as a card.
+/// decision itself is `QuestionPresentationTests`. `-sheepdogDemoLongQuestion`
+/// asks a three-option question with descriptions, which goes to the bar,
+/// and the sheet answers it through the same path as a card.
 ///
 /// With `TEST_RUNNER_SHEEPDOG_QUESTION_SHOTS=<directory>` (and
 /// `TEST_RUNNER_SHEEPDOG_SHOTS_SUFFIX`, e.g. `iphone-light`) each test also
@@ -20,19 +20,6 @@ final class QuestionPresentationUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-    }
-
-    func testShortQuestionFloatsInline() throws {
-        let app = launchDemo([])
-        // codex-payments asks after about 16 s.
-        if largestText {
-            XCTAssertTrue(app.buttons["questions.answer"].waitForExistence(timeout: 40), "the largest sizes always use the bar")
-        } else {
-            XCTAssertTrue(app.buttons["approval.option.1"].waitForExistence(timeout: 40), "the approval floats inline")
-            XCTAssertFalse(app.buttons["questions.answer"].exists, "no compact bar for a short question")
-        }
-        sleep(1)
-        shot("short")
     }
 
     /// The largest text sizes: even the short approval goes to the bar

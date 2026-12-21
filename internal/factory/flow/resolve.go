@@ -102,6 +102,8 @@ func checkCandidate(c Candidate) error {
 		return fmt.Errorf("unknown cli %q (allowed %s)", c.CLI, strings.Join(knownCLIs, ", "))
 	case c.Model == "" || strings.Contains(c.Model, ","):
 		return errors.New(map[bool]string{true: "a model name cannot hold a comma", false: "model is required"}[strings.Contains(c.Model, ",")])
+	case strings.Contains(c.Model, " ") || CleanText(c.Model) != c.Model: // it would read as something else on the owner's card
+		return errors.New("a model name cannot hold spaces or invisible characters")
 	case !isEffort(c.Effort):
 		return fmt.Errorf("unknown effort %q (allowed low, medium, high)", c.Effort)
 	}

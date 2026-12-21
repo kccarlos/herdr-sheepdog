@@ -22,7 +22,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 )
 
-// The Anthropic orchestrator (docs/dev/anthropic-adapter.md): a
+// The Anthropic orchestrator (dev/reference/vendors/anthropic-adapter.md): a
 // MessageModel over the official Go SDK's Messages API.
 const (
 	// ProviderAnthropic is the native Anthropic provider.

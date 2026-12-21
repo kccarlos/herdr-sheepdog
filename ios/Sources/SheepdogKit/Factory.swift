@@ -4,7 +4,7 @@ import Foundation
 /// `/api/state`'s `factory`, the `factory` object on a `fask-` question,
 /// and the read-only views the project page reads. Go's `internal/factory`
 /// (`ProjectHead`, `ProjectView`, `GraphView`) and `internal/web/factory.go`
-/// are the source of truth (docs/dev/ws-contract.md "Factory").
+/// are the source of truth (dev/reference/ws-contract.md "Factory").
 /// At the state boundary, malformed factory heads and card metadata are dropped.
 
 /// A project's state word. Anything else reads as `.unknown`, as `Agent.State`.
@@ -109,14 +109,14 @@ public struct FactoryProject: Decodable, Equatable, Identifiable, Sendable {
 }
 
 /// One step of a task (`done`, `now`, `todo`, `skipped`, `ended`).
-public struct FactoryStep: Decodable, Equatable, Sendable {
+public struct FactoryStep: Decodable, Hashable, Sendable {
     public var name: String
     public var state: String
     public var text: String?
 }
 
 /// A log line (Go `LogEntry`): `last_actor_decision` on a task.
-public struct FactoryLogEntry: Decodable, Equatable, Sendable {
+public struct FactoryLogEntry: Decodable, Hashable, Sendable {
     public var at: Date?
     public var by: String
     public var task: String?
@@ -126,7 +126,7 @@ public struct FactoryLogEntry: Decodable, Equatable, Sendable {
 }
 
 /// A task of the graph (Go `TaskView`).
-public struct FactoryTask: Decodable, Equatable, Identifiable, Sendable {
+public struct FactoryTask: Decodable, Hashable, Identifiable, Sendable {
     public var ref: String
     public var title: String
     public var brief: String?
@@ -145,6 +145,8 @@ public struct FactoryTask: Decodable, Equatable, Identifiable, Sendable {
     public var runRole: String?
     public var runCLI: String?
     public var runStartedAt: Date?
+    /// When a done task ended; nil from an older daemon.
+    public var endedAt: Date?
     /// The newest decision by the coordinator or the owner on this task.
     public var lastActorDecision: FactoryLogEntry?
 
@@ -158,6 +160,7 @@ public struct FactoryTask: Decodable, Equatable, Identifiable, Sendable {
         case runRole = "run_role"
         case runCLI = "run_cli"
         case runStartedAt = "run_started_at"
+        case endedAt = "ended_at"
         case lastActorDecision = "last_actor_decision"
     }
 }
@@ -221,6 +224,10 @@ public struct FactorySettingRow: Decodable, Equatable, Identifiable, Sendable {
     @FactoryDefaultEmpty public var models: [String: [String]]
     public var problem: String?
     public var note: String?
+    /// What the setting does, where it belongs and what it counts; an older daemon sends none of them.
+    public var help: String?
+    public var group: String?
+    public var unit: String?
     @FactoryDefaultEmpty public var top: Bool
 
     public var id: String { name }
@@ -228,8 +235,16 @@ public struct FactorySettingRow: Decodable, Equatable, Identifiable, Sendable {
     public var isChoice: Bool { !isModels && !allowed.isEmpty }
     public var isNumber: Bool { !isModels && !isChoice && max >= min && (min != 0 || max != 0) }
     public var isChanged: Bool { value != defaultValue && problem == nil }
-    public var displayDefault: String { defaultValue.nonEmpty ?? "not set" }
-    public var displayValue: String {
+    public var displayDefault: String { display(defaultValue) }
+    public var changedLine: String? { isChanged ? "Changed. Default \(withUnit(displayDefault))." : nil }
+    public var rangeLine: String? { isNumber ? "From \(min) to \(withUnit(String(max)))" : nil }
+    /// "1 minute", "5 minutes", "10 percent", as the daemon's read-back says it.
+    public func withUnit(_ number: String) -> String {
+        guard isNumber, let unit = unit?.nonEmpty else { return number }
+        return "\(number) \(number == "1" && unit.hasSuffix("s") ? String(unit.dropLast()) : unit)"
+    }
+    public var displayValue: String { display(value) }
+    private func display(_ value: String) -> String {
         guard isModels else { return value.nonEmpty ?? "not set" }
         let formatted = FactoryModelCandidate.parse(value)
             .map { "\($0.cli) · \($0.model) · \($0.effort)" }
@@ -319,8 +334,57 @@ public struct FactorySettingRow: Decodable, Equatable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, label, value, min, max, allowed, clis, models, problem, note, top
+        case name, label, value, min, max, allowed, clis, models, problem, note, help, group, unit, top
         case defaultValue = "default"
+    }
+}
+
+/// Where each setting is shown. A daemon that explains its settings (`help`) also groups them;
+/// an older one only marks the `top` rows, and the rest stay in one fold.
+public struct FactorySettingsLayout: Sendable {
+    public struct Section: Sendable {
+        public let title: String?
+        public var rows: [FactorySettingRow]
+    }
+
+    public let usesWords: Bool
+    /// The main page, in the daemon's order.
+    public private(set) var main: [FactorySettingRow] = []
+    public private(set) var more: [Section] = []
+    public private(set) var engine: [Section] = []
+
+    public init(rows: [FactorySettingRow]) {
+        usesWords = rows.contains { $0.help?.trimmed.nonEmpty != nil }
+        for row in rows {
+            let group = row.group ?? ""
+            if usesWords ? group == "main" : row.top {
+                main.append(row)
+            } else if !usesWords {
+                Self.add(row, under: nil, to: &more)
+            } else if group.isEmpty || group == "Engine" {
+                Self.add(row, under: nil, to: &engine)
+            } else if group.hasPrefix("Engine: ") {
+                Self.add(row, under: String(group.dropFirst("Engine: ".count)), to: &engine)
+            } else {
+                Self.add(row, under: group, to: &more)
+            }
+        }
+    }
+
+    public var numbers: [FactorySettingRow] { main.filter { !$0.isModels } }
+    public var models: [FactorySettingRow] { main.filter(\.isModels) }
+    public var engineCount: Int { engine.reduce(0) { $0 + $1.rows.count } }
+    public var engineTitle: String { "Engine (\(engineCount))" }
+    public var moreTitle: String {
+        usesWords ? "More settings" : "All settings (\(more.reduce(0) { $0 + $1.rows.count }))"
+    }
+
+    private static func add(_ row: FactorySettingRow, under title: String?, to sections: inout [Section]) {
+        if let index = sections.firstIndex(where: { $0.title == title }) {
+            sections[index].rows.append(row)
+        } else {
+            sections.append(Section(title: title, rows: [row]))
+        }
     }
 }
 
@@ -437,7 +501,6 @@ extension DaemonClient {
         return try await factoryReply(Reply.self, request: req, what: "the start checks").results
     }
     public func resumeFactory(folder: String, goal: String) async throws { try await startFactory(folder: folder, goal: goal) }
-    public func sayFactory(projectID: String, text: String) async throws { try await factoryPost("/api/factory/projects/\(factoryPathSegment(projectID))/say", ["text": text]) }
     public func stopFactory(projectID: String) async throws { try await factoryPost("/api/factory/projects/stop", ["project": projectID]) }
 
     private func factoryPathSegment(_ id: String) -> String {

@@ -16,7 +16,7 @@ import (
 )
 
 // The displacement rail after the 2026-11-04 bench
-// (docs/dev/eval/approval-rail-2026-11-04.md, "Refused answers") and the
+// (dev/eval/reports/2026-11-04-approval-rail.md, "Refused answers") and the
 // third review: a question the orchestrator told the user about counts as
 // told, words that name the agent are about it, a repeated answer after a
 // confirmed one is refused without a re-ask, and a muted space's question
@@ -259,7 +259,7 @@ func TestUnmuteAnnouncesNothingOnceShutdownBegan(t *testing.T) {
 	if _, err := w.sup.SetSpaceMute(ctx, "auth", false, nil, ViaPhone); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(100 * time.Millisecond) // sleep-ok: absence window; after shutdown track() refuses new work, so there is nothing to wait on, and an untracked goroutine can only be seen by waiting
 	if got := w.pushTexts(); len(got) != 0 {
 		t.Fatalf("pushes after shutdown = %v", got)
 	}

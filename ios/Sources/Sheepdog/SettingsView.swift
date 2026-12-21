@@ -8,6 +8,8 @@ enum SettingsPage: Hashable {
     case daemon, voice, models, languages, notifications, privacy, diagnostics, about
     /// One computer's page (several computers only).
     case computer(String)
+    /// A computer's screen pages (ScreenEntryViews).
+    case screen(String, ScreenEntryPage)
 }
 
 /// Settings: a short list of sections, each one screen deep.
@@ -27,8 +29,14 @@ struct SettingsView: View {
     @State private var firstRun = false
     /// Add a computer: the pairing sheet for another computer's code.
     @State private var addingComputer: PairingSheet?
+    @State private var screenOpen: ScreenOpen?
     @State private var pendingHerdr: HerdrBackendSwitch.Kind?
     @State private var herdrError: String?
+    @State private var screenTick = 0
+    /// Opened by an agent's ⋯ ▸ Show screen: Settings gives way once that screen opens.
+    @State private var routed = false
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -74,6 +82,7 @@ struct SettingsView: View {
                             )
                         }
                         .accessibilityIdentifier("settings.daemon")
+                        ScreenRows(id: model.currentComputerID, refresh: screenTick)
                         NavigationLink(value: SettingsPage.models) {
                             MenuRow(title: "Models", symbol: "cpu", value: model.modelsSummary)
                         }
@@ -141,7 +150,21 @@ struct SettingsView: View {
                 case .privacy: PrivacyView(consent: model.consent)
                 case .diagnostics: DiagnosticsView(meter: meter)
                 case .about: AboutView()
-                case let .computer(id): ComputerSettingsView(id: id, done: done)
+                case let .computer(id): ComputerSettingsView(id: id, done: done, screenClosed: screenTick)
+                case let .screen(id, page): ScreenEntryDestination(id: id, page: page)
+                }
+            }
+            // The session saves a typed password once the Mac takes it: the rows read it again.
+            .fullScreenCover(item: $screenOpen, onDismiss: { screenTick += 1; if routed { dismiss() } }) { open in
+                ScreenConnectView(open: open) { screenOpen = nil }
+            }
+            .onChange(of: model.screenHandoff.computerID, initial: true) {
+                // It holds the password: take it and clear it at once.
+                let computerID = model.screenHandoff.computerID
+                guard let open = ScreenOpen.take(from: model), let computerID else { return }
+                switch ScreenPlacement(supportsMultipleWindows: supportsMultipleWindows) {
+                case .window: openWindow(id: ScreenWindowScene.id, value: ScreenWindows.shared.hand(open, computerID: computerID)); if routed { dismiss() }
+                case .cover: screenOpen = open
                 }
             }
             .sheet(item: $addingComputer) { sheet in
@@ -164,6 +187,10 @@ struct SettingsView: View {
             }
             .onAppear(perform: load)
             .task {
+                guard !model.showsComputerLabels else { return }
+                if await ScreenEntryShared.probe(model, id: model.currentComputerID) { screenTick += 1 }
+            }
+            .task {
                 // The update line reads /api/state: make it current.
                 if !model.isDemo { await model.refreshState(quiet: true) }
                 await model.settingsModel.loadVoiceProviders()
@@ -173,6 +200,15 @@ struct SettingsView: View {
                 // Back from Control Center's Mic Mode panel.
                 model.voice.refreshMicrophoneMode()
             }
+        }
+        .environment(\.settingsPath, $path)
+        .environment(\.settingsScreenStarted) { routed = false }
+        // Only open Settings takes a Mac account: one offered after it closed
+        // (Face ID answered late) is dropped, never a session unasked.
+        .onAppear { model.screenHandoff.open(); startRoutedScreen() }
+        .onDisappear {
+            model.screenHandoff.close()
+            if case .screen = model.navigation.settingsRoute { model.navigation.settingsRoute = nil } // never left for later
         }
         .interactiveDismissDisabled(firstRun && !model.isConfigured)
     }
@@ -308,6 +344,8 @@ struct SettingsView: View {
             case .models: path = [.models]
             case .languages: path = [.languages]
             case .daemon: path = [.daemon]
+            case .screen: return // startRoutedScreen's, in the outer onAppear
+            case .addComputer: addingComputer = PairingSheet(stage: .start)
             }
             model.navigation.settingsRoute = nil
         } else if firstRun {
@@ -317,6 +355,31 @@ struct SettingsView: View {
 
     private func done() {
         dismiss()
+    }
+
+    /// An agent's ⋯ ▸ Show screen: this computer's own Show screen, once, after
+    /// the handoff opened. If this runs before load(), load() sees a path and
+    /// returns early: harmless, as the demo and first run start nothing here.
+    /// It runs again after the iPhone cover closes; the route is gone by then.
+    private func startRoutedScreen() {
+        guard case let .screen(id) = model.navigation.settingsRoute else { return }
+        model.navigation.settingsRoute = nil
+        guard !model.isDemo, model.isConfigured, model.settings.hasBeenConfigured else { return }
+        let computers = model.settings.computers
+        path = Self.screenPath(id, computers: computers.ids, several: model.showsComputerLabels)
+        guard let computer = computers.computer(id), ScreenEntry.showsRow(computer) else { return }
+        routed = true
+        if ScreenPlacement(supportsMultipleWindows: supportsMultipleWindows) == .window, ScreenWindows.shared.isShowing(id) {
+            openWindow(id: ScreenWindowScene.id, value: ScreenWindowRoute(computerID: id))
+            dismiss()
+            return
+        }
+        Task { if await !ScreenEntryShared.begin(model, id: id, name: computer.displayName, path: $path) { dismiss() } }
+    }
+
+    /// That computer's page with several computers, else the top (one computer, or it is gone).
+    static func screenPath(_ id: String, computers: [String], several: Bool) -> [SettingsPage] {
+        several && computers.contains(id) ? [.computer(id)] : []
     }
 }
 

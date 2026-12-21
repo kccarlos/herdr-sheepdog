@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// A computer this phone is paired with (docs/dev/design/security.md "Key
+/// A computer this phone is paired with (dev/design/0008-security.md "Key
 /// storage"): what the pairing code said, plus the device id the computer
 /// gave this phone. Kept in the keychain as one record per computer
 /// (`ComputerStore`); the key itself is `DeviceKey` (tagged with the daemon
@@ -25,6 +25,9 @@ public struct PairedComputer: Codable, Equatable, Sendable {
     /// The name the user gave it on this phone (Settings ▸ Computers), nil
     /// for the daemon's own. Never sent to the computer.
     public var localName: String?
+    /// Whether it offers Screen Sharing, as the app last found it
+    /// (`recordScreenSharing`); nil until the first probe.
+    public var screenSharing: ScreenSharingCheck?
 
     public init(daemonID: String, name: String, addresses: [String], pin: String, nextPin: String? = nil, deviceID: String,
                 pairedAt: Date, certExpires: Date? = nil, localName: String? = nil) {

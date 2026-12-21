@@ -4,9 +4,9 @@
 #
 # - `smoke` runs on every PR that changes the app or the daemon's API and on
 #   pushes to main; the other jobs run only for app changes (the full
-#   suite). docs/dev/development.md (CI/CD) has the tiers.
+#   suite). dev/guides/ci.md has the tiers.
 # - Smoke is the unit tests (with the protocol goldens) and the fixture-
-#   daemon UI tests closest to the API (pairing, history, settings,
+#   daemon UI tests closest to the API (pairing, history,
 #   reconnect, questions), kept under about 10 minutes of tests; the
 #   offline-demo UI tests go in the shards.
 # - Every class in Tests/SheepdogUITests must be listed as a whole class in
@@ -22,7 +22,6 @@
 
 smoke    SheepdogKitTests                              # 136
 smoke    SheepdogUITests/PairingLinkUITests            # 126
-smoke    SheepdogUITests/SettingsMenuUITests           # 63
 smoke    SheepdogUITests/HistoryApprovalUITests        # 48
 smoke    SheepdogUITests/ReconnectUITests              # 37
 smoke    SheepdogUITests/QuestionsUITests              # 16
@@ -32,26 +31,23 @@ shard-1  SheepdogUITests/IPadUITests
 shard-1  SheepdogUITests/IPadRenderChurnUITests
 shard-1  SheepdogUITests/IPadCardLabelUITests
 
-# about 495
+# about 457
 shard-2  SheepdogUITests/AgentWindowDemoUITests        # 371
 shard-2  SheepdogUITests/HealthUITests                 # 57
-shard-2  SheepdogUITests/FeedbackUITests               # 38
 shard-2  SheepdogUITests/UpdateNoticeUITests           # 29
-shard-2  SheepdogUITests/PrivacyLinksUITests            # 44
+shard-2  SheepdogUITests/PrivacyLinksUITests            # 35
 shard-2  SheepdogUITests/RenderChurnUITests
-shard-2  SheepdogUITests/ActionDedupUITests
 shard-2  SheepdogUITests/AgentAttentionUITests
+shard-2  SheepdogUITests/RemoteCardActionsUITests
 
 # about 501
 shard-3  SheepdogUITests/SpacesDemoUITests             # 213
 shard-3  SheepdogUITests/NeedsAccessUITests
-shard-3  SheepdogUITests/AddressesUITests
 shard-3  SheepdogUITests/ConsentUITests
 shard-3  SheepdogUITests/ShellDemoUITests              # 113
 shard-3  SheepdogUITests/CardsUITests                  # 86
 shard-3  SheepdogUITests/FlockTypingUITests            # 48
 shard-3  SheepdogUITests/NewConversationUITests        # 41
-shard-3  SheepdogUITests/NewWithoutVoiceUITests        # 15
 shard-3  SheepdogUITests/VoiceRobustnessUITests        # 146
 shard-3  SheepdogUITests/FirstRunUITests               # 104
 shard-3  SheepdogUITests/WalkthroughUITests            # 101
@@ -59,24 +55,24 @@ shard-3  SheepdogUITests/WalkthroughUITests            # 101
 # about 474; the recording and screenshot classes skip themselves in CI
 shard-4  SheepdogUITests/ChangesDemoUITests            # 77
 shard-4  SheepdogUITests/DemoUITests                   # 46
+shard-4  SheepdogUITests/FolderPickerUITests
 shard-4  SheepdogUITests/CardLabelUITests
 shard-4  SheepdogUITests/ComputersUITests
 shard-4  SheepdogUITests/FactoryAgentsUITests
 shard-4  SheepdogUITests/FactoryProjectBoardUITests
 shard-4  SheepdogUITests/FactoryNewProjectUITests
 shard-4  SheepdogUITests/RemoteAgentWindowUITests
-shard-4  SheepdogUITests/LinkStatusUITests
 shard-4  SheepdogUITests/ConversationPaneSwitchUITests
 shard-4  SheepdogUITests/ConversationDayDividerUITests
 shard-4  SheepdogUITests/AgentScreenUITests            # 2
 shard-4  SheepdogUITests/QuestionPresentationUITests
 shard-4  SheepdogUITests/RedesignShotsUITests          # 1
-shard-4  SheepdogUITests/SuggestedRepliesUITests
 shard-4  SheepdogUITests/LaunchReviewScreenshotsUITests
 shard-4  SheepdogUITests/ReviewScreenshotsUITests
 shard-4  SheepdogUITests/LaunchRecordingUITests
 shard-4  SheepdogUITests/HeroRecordingUITests
 shard-4  SheepdogUITests/ReadmeRecordingUITests
+shard-4  SheepdogUITests/SpaceLinkUITests
 
 # The two classes that run at the largest text: slow on the cloud Mac, so
 # they have a job of their own (shards 2 and 4 hit the 50-minute limit).
@@ -84,6 +80,21 @@ shard-5  SheepdogUITests/FilesDemoUITests
 shard-5  SheepdogUITests/AgentAttentionLargestTextUITests
 shard-6  SheepdogUITests/IPadFactoryUITests
 shard-6  SheepdogUITests/IPadPortraitKeyboardUITests
-shard-7  SheepdogUITests/FactorySayKeyboardUITests
+shard-6  SheepdogUITests/IPadFactoryGraphWindowUITests
+shard-7  SheepdogUITests/FactoryGraphWindowUITests
 shard-7  SheepdogUITests/FactoryTaskAndGoalUITests
 shard-7  SheepdogUITests/FactorySettingsUITests
+shard-7  SheepdogUITests/FactorySettingsWordsUITests
+# Show screen (Mac): the sign-in page and a closed port. The real-Mac,
+# full-flow and scene classes skip themselves without their env.
+shard-7  SheepdogUITests/ScreenSignInUITests
+shard-7  SheepdogUITests/ScreenErrorsUITests
+shard-7  SheepdogUITests/ScreenRealMacUITests
+shard-7  SheepdogUITests/ScreenFullFlowUITests
+shard-7  SheepdogUITests/ScreenSceneUITests
+shard-7  SheepdogUITests/ScreenIPadWindowUITests
+shard-7  SheepdogUITests/ScreenTrackpadUITests
+shard-7  SheepdogUITests/ScreenContextEntryUITests
+shard-7  SheepdogUITests/ScreenSoundUITests
+shard-7  SheepdogUITests/ScreenClipboardUITests
+shard-7  SheepdogUITests/ScreenStandardUITests

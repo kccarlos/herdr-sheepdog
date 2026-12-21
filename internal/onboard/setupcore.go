@@ -26,7 +26,7 @@ const GeminiKeyURL = "https://aistudio.google.com/apikey"
 
 // DefaultVertexLocation is the location offered for the Vertex voice:
 // gemini-3.8-live is served from us-central1 and the us multi-region, not
-// from global (CONFIG.md, [gemini.vertex]).
+// from global (docs/config.md, [gemini.vertex]).
 const DefaultVertexLocation = "us-central1"
 
 // LocalTimeout bounds the check of a local server (Ollama, LM Studio): it
@@ -280,7 +280,7 @@ func ValidateKey(ctx context.Context, ep Endpoints, cfg config.Config, presets [
 		}
 		live := ""
 		if req.Voice {
-			live = OrDefault(req.LiveModel, cfg.Gemini.Model)
+			live = OrDefault(req.LiveModel, cfg.Gemini.VertexModel())
 			if !ValidModelName(live) {
 				return Check{Name: "vertex", Status: "fail", Detail: "the voice model name may only hold letters, digits and . _ / -", Fix: "pick a model from the list"}
 			}

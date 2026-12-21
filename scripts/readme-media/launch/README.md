@@ -26,7 +26,7 @@ What is real:
   test's steps; `compose.py` cuts the scenes by them.
 - **Voices**: Gemini TTS on Vertex AI (`lines.tsv`, the demo world's exact
   lines as the take shows them; Puck is you, Kore is sheepdog) through
-  `hero/tts.go`, with `VERTEX_API_KEY` and `VERTEX_PROJECT` from the
+  `tts.go`, with `VERTEX_API_KEY` and `VERTEX_PROJECT` from the
   environment. A rendered line is cached and never requested again; with
   `-strict` a failed line stops the run instead of falling back to `say`.
   Two lines are not in the demo: the spoken approval, "Yes, go ahead." and
@@ -57,7 +57,7 @@ What is real:
   earlier the farther it is from the centre (so it scrolls outward). Between
   turns the bars rest as dots. Nothing else is animated to the sound.
 - **Everything else** is drawn by `compose.py` in the brand
-  ([docs/dev/brand.md](../../../docs/dev/brand.md)): the title, captions,
+  ([dev/reference/brand.md](../../../dev/reference/brand.md)): the title, captions,
   speaker labels, the devices scene and the end card (one orange command,
   `herdr plugin install kccarlos/herdr-sheepdog`), in Outfit and Inter from
   `web/static/fonts`. A footnote says the voices are text-to-speech.

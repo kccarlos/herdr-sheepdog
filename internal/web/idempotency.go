@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Idempotency keys (docs/dev/ws-contract.md "Idempotency keys"). A paired
+// Idempotency keys (dev/reference/ws-contract.md "Idempotency keys"). A paired
 // device may send `Idempotency-Key: <key>` with any POST. The daemon
 // remembers the reply for idemTTL per device, route and key; a repeat
 // gets the same reply without the action running again, and a repeat
@@ -32,6 +32,10 @@ type idemStore struct {
 
 	mu      sync.Mutex
 	entries map[idemKey]*idemEntry
+
+	// waiting, when set (tests only; nil in the daemon), is called when a
+	// repeat starts to wait for the first request of its key.
+	waiting func()
 }
 
 type idemKey struct {
@@ -226,6 +230,9 @@ func (s *Server) idempotent(h http.HandlerFunc) http.HandlerFunc {
 			}
 			complete = true
 			return
+		}
+		if s.idem.waiting != nil {
+			s.idem.waiting()
 		}
 		select {
 		case <-e.done:

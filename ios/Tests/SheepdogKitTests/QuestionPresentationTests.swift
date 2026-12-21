@@ -1,7 +1,7 @@
 @testable import SheepdogKit
 import XCTest
 
-/// When the floating questions go compact (docs/dev/design/conversation-timeline.md,
+/// When the floating questions go compact (dev/design/0010-conversation-timeline.md,
 /// "When a question goes compact"). Heights are what SwiftUI measures;
 /// the areas are an iPhone in portrait (720), the same with the keyboard
 /// up (400), in landscape (330), and an iPad in portrait (1100).

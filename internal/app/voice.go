@@ -4,15 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/inject"
+	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
+	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/fakevoice"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gptlive"
+	"github.com/kccarlos/herdr-sheepdog/internal/web"
 	"github.com/kccarlos/herdr-sheepdog/prompts"
 )
 
@@ -46,22 +50,35 @@ func (a *App) voiceProviders(gcfg gemini.Config, handler voice.ToolHandler) []vo
 	if a.opts.Voice == VoiceFake {
 		return []voice.Provider{{
 			ProviderInfo: voice.ProviderInfo{ID: VoiceFake, Label: "Fake voice", Model: "none", Available: true},
-			New:          func() (voice.Session, error) { return fakevoice.New(), nil },
+			New:          func(string) (voice.Session, error) { return fakevoice.New(), nil },
 		}}
 	}
 	cfg := a.cfg
 	_, _, missing := GeminiLive(cfg.Gemini)
-	g := voice.Provider{ProviderInfo: voice.ProviderInfo{ID: VoiceGemini, Label: geminiLabel(gcfg.Vertex), Model: gcfg.Model, Available: missing == ""}}
-	if gcfg.Model == "" {
-		g.Model = gemini.DefaultModel
+	g := voice.Provider{ProviderInfo: voice.ProviderInfo{ID: VoiceGemini, Label: geminiLabel(gcfg.Vertex), Model: gcfg.Model, Available: missing == "",
+		DefaultModel: gemini.DefaultModel, Builtin: gemini.AIStudioModels, ModelsSource: "builtin", MemoryKey: "gemini"}}
+	if gcfg.Vertex != nil {
+		// Vertex refuses model listing with an API key: a fixed list.
+		g.DefaultModel, g.Builtin, g.ModelsSource, g.MemoryKey = gemini.VertexDefaultModel, gemini.VertexModels, "fixed", "vertex"
+	}
+	if g.Model == "" {
+		g.Model = g.DefaultModel
 	}
 	if g.Available {
-		g.New = func() (voice.Session, error) { return gemini.New(gcfg, a.log) }
+		g.New = func(model string) (voice.Session, error) {
+			c := gcfg
+			c.Model = model
+			return gemini.New(c, a.log)
+		}
+		g.Check = func(ctx context.Context, model string) error {
+			return scrubKeys(gemini.SpeakCheck(ctx, gcfg, model), gcfg.APIKeys...)
+		}
 	} else {
 		g.Reason = "no " + missing
 	}
 	oc := cfg.Voice.OpenAI
-	o := voice.Provider{ProviderInfo: voice.ProviderInfo{ID: VoiceOpenAI, Label: "GPT-Live", Model: oc.Model, Available: oc.APIKey != "", Billing: voice.BillingPerMinute}}
+	o := voice.Provider{ProviderInfo: voice.ProviderInfo{ID: VoiceOpenAI, Label: "GPT-Live", Model: oc.Model, Available: oc.APIKey != "", Billing: voice.BillingPerMinute,
+		DefaultModel: gptlive.DefaultModel, Builtin: []string{gptlive.DefaultModel}, ModelsSource: "builtin", MemoryKey: "openai"}}
 	if o.Available {
 		router := &inject.Router{}
 		name, aliases, names, pl := cfg.Voice.Name, gcfg.Aliases, gcfg.Names, a.prompts
@@ -88,30 +105,127 @@ func (a *App) voiceProviders(gcfg gemini.Config, handler voice.ToolHandler) []vo
 				return prompts.WithLanguage(text, language()), nil
 			},
 		}
-		o.New = func() (voice.Session, error) { return gptlive.New(ocfg, a.log) }
+		o.New = func(model string) (voice.Session, error) {
+			c := ocfg
+			c.Model = model
+			return gptlive.New(c, a.log)
+		}
+		o.Check = func(ctx context.Context, model string) error {
+			return scrubKeys(gptlive.SpeakCheck(ctx, ocfg, model), ocfg.APIKey)
+		}
 	} else {
 		o.Reason = "no OPENAI_API_KEY"
 	}
 	return []voice.Provider{g, o}
 }
 
-// restoreVoiceProvider applies the provider picked at runtime in an
-// earlier run (the state file's session.voice_provider, kept by PUT
-// /api/voice/provider) over the configured one, unless --voice named a
-// provider for this run. One that is unavailable now (its key is gone)
-// is logged as daemon.voice_provider_error and the configured one kept.
-// Called from Run before the voice starts.
+// fetchVoiceModels is web.Deps.VoiceModels: the Live models Google AI
+// Studio (onboard.ListLiveModels) or OpenAI (ListGPTLiveModels) lists for
+// the running config's key. Vertex AI is never fetched (its listing
+// refuses an API key; the web layer asks only "builtin" providers).
+// nil without SetupOptions: only `sheepdog serve` names the endpoints
+// (tests point them at fakes), so a daemon built without them never
+// calls out.
+func (a *App) fetchVoiceModels(opts Options) web.VoiceModelFetcher {
+	if opts.Setup == nil {
+		return nil
+	}
+	ep := opts.Setup.Endpoints
+	cfg := a.cfg
+	return func(ctx context.Context, id string) ([]string, error) {
+		var ids []string
+		var res onboard.Result
+		switch id {
+		case VoiceGemini:
+			key := ""
+			if len(cfg.Gemini.APIKeys) > 0 {
+				key = cfg.Gemini.APIKeys[0]
+			}
+			ids, res = onboard.ListLiveModels(ctx, ep, key)
+		case VoiceOpenAI:
+			ids, res = onboard.ListGPTLiveModels(ctx, ep, cfg.Voice.OpenAI.APIKey)
+		default:
+			return nil, fmt.Errorf("no model list for %s", id)
+		}
+		if res.Status != onboard.OK {
+			return nil, errors.New(res.Detail)
+		}
+		return ids, nil
+	}
+}
+
+// setupVoiceCheck is web.SetupDeps.VoiceCheck: a speak check of model on
+// AI Studio (gcfg's prompt and voice) or GPT-Live with key, the key
+// the setup page is about to save.
+func (a *App) setupVoiceCheck(gcfg gemini.Config) func(ctx context.Context, v, key, model string) error {
+	return func(ctx context.Context, v, key, model string) error {
+		if v == VoiceOpenAI {
+			oc := a.cfg.Voice.OpenAI
+			return scrubKeys(gptlive.SpeakCheck(ctx, gptlive.Config{APIKey: key, Voice: oc.Voice}, model), key)
+		}
+		c := gcfg
+		c.APIKeys, c.Vertex = []string{key}, nil
+		return scrubKeys(gemini.SpeakCheck(ctx, c, model), key)
+	}
+}
+
+// scrubKeys is err with every key in its text replaced, so a check's
+// error can be shown and logged.
+func scrubKeys(err error, keys ...string) error {
+	if err == nil {
+		return nil
+	}
+	msg := err.Error()
+	for _, k := range keys {
+		if k != "" {
+			msg = strings.ReplaceAll(msg, k, "…")
+		}
+	}
+	if msg == err.Error() {
+		return err
+	}
+	return errors.New(msg)
+}
+
+// restoreVoiceProvider applies what was picked at runtime in an earlier
+// run (PUT /api/voice/provider) over the configuration: each provider's
+// model from the state file's session.voice_models, by its backend key
+// (so a Vertex pick never applies on AI Studio), then the provider from
+// session.voice_provider, unless --voice named a provider for this run
+// (the models still apply). Stored models are not checked: one that no
+// longer works fails the connect, and the user picks another. A provider
+// that is unavailable now (its key is gone) is logged as
+// daemon.voice_provider_error and the configured one kept. Called from
+// Run before the voice starts.
 func (a *App) restoreVoiceProvider() {
-	if a.voiceSwitch == nil || a.opts.Voice != VoiceOn {
+	if a.voiceSwitch == nil {
 		return
 	}
-	id := a.store.Snapshot().Session.VoiceProvider
-	if id == "" {
+	ss := a.store.Snapshot().Session
+	for _, p := range a.voiceSwitch.Providers() {
+		if m := ss.VoiceModels[p.MemoryKey]; p.MemoryKey != "" && m != "" {
+			if err := a.voiceSwitch.RememberModel(p.ID, m); err != nil {
+				a.log.Log("daemon", "daemon.voice_provider_error", "", map[string]any{"provider": p.ID, "model": m, "error": err.Error()})
+			}
+		}
+	}
+	id := ss.VoiceProvider
+	if id == "" || a.opts.Voice != VoiceOn {
 		return
 	}
 	if err := a.voiceSwitch.SetProvider(id, "state"); err != nil {
 		a.log.Log("daemon", "daemon.voice_provider_error", "", map[string]any{"provider": id, "error": err.Error()})
 	}
+}
+
+// clearOverrides forgets the runtime picks a setup save replaces: the
+// voice provider, the orchestrator, and the voice model of voiceBackend
+// (the other backends keep theirs).
+func clearOverrides(store *state.Store, voiceBackend string) error {
+	return store.UpdateSession(func(s *state.Session) {
+		s.VoiceProvider, s.BrainProvider, s.BrainModel = "", "", ""
+		delete(s.VoiceModels, voiceBackend)
+	})
 }
 
 // RecycleVoice forces the voice session to reconnect with its resumption
@@ -148,7 +262,16 @@ var (
 // used-up quota) as the voice's account alert.
 func (a *App) startVoice(ctx context.Context) {
 	wait := voiceRetryMin
+	var changed <-chan struct{}
+	if a.voiceSwitch != nil {
+		changed = a.voiceSwitch.Changed()
+	}
 	for attempt := 1; ; attempt++ {
+		// A change made before this attempt is covered by it.
+		select {
+		case <-changed:
+		default:
+		}
 		err := a.voice.Start(ctx)
 		if err == nil {
 			a.setVoiceIssue("")
@@ -177,6 +300,11 @@ func (a *App) startVoice(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-time.After(wait):
+		case <-changed:
+			// A new provider or model was picked (PUT
+			// /api/voice/provider): try it now, not after the backoff.
+			wait = voiceRetryMin
+			continue
 		}
 		wait *= 2
 		if wait > voiceRetryMax {

@@ -1,6 +1,7 @@
 // Settings' form state and choices: `make test-panel`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   addLanguage,
   askToRemoveDevice,
@@ -13,7 +14,6 @@ import {
   brainCatalogLoading,
   brainNeedsCatalog,
   emptySettingsForm,
-  setupOpened,
   toggleBrainProvider,
   finishSettingsAction,
   languageChoices,
@@ -23,6 +23,9 @@ import {
   settingsFailed,
   settingsLoaded,
   updateNotice,
+  deviceLine,
+  voiceUse,
+  voiceModelChoices,
   voiceProviderDetail,
 } from "./settings.js";
 
@@ -191,21 +194,62 @@ test("the current provider's row names the chosen model without opening", () => 
   assert.equal(openai.available, false);
 });
 
-test("Open Setup leaves a notice when it worked and an alert with the address when it did not", () => {
-  const form = emptySettingsForm();
-  assert.equal(setupOpened(form, { ok: true }).notice, "Setup opened in your browser.");
-  const failed = setupOpened(form, { ok: false, error: "Open http://x/setup yourself" });
-  assert.equal(failed.alert, "Open http://x/setup yourself");
-  assert.equal(beginSettingsAction(failed, "voice").alert, "");
+test("a new action clears the last alert", () => {
+  assert.equal(beginSettingsAction({ ...emptySettingsForm(), alert: "It did not answer." }, "voice").alert, "");
 });
 
-test("provider detail and update notices say what the daemon reported", () => {
+// Catches a picker for an older daemon (no models), for a one-model list, for
+// a provider not in use, and a list whose current or default is lost.
+test("voice models are offered for the provider in use only", () => {
+  const gemini = { id: "gemini", model: "gemini-4-live", models_source: "stale", models: [{ id: "gemini-live-1", default: true }, { id: "gemini-4-live" }] };
+  const openai = { id: "openai", model: "gpt-live-1", models: [{ id: "gpt-live-1", default: true }, { id: "gpt-live-2" }] };
+  assert.deepEqual(voiceModelChoices({ provider: "gemini", providers: [gemini, openai] }), {
+    provider: "gemini",
+    models: [{ id: "gemini-live-1", isDefault: true, selected: false }, { id: "gemini-4-live", isDefault: false, selected: true }],
+    note: "Couldn't reach Google for the latest models; showing the last known list.",
+  });
+  assert.equal(voiceModelChoices({ provider: "openai", providers: [gemini, openai] }).models[1].id, "gpt-live-2");
+  assert.equal(voiceModelChoices({ provider: "openai", providers: [gemini, { ...openai, models_source: "builtin", models_error: "HTTP 401" }] }).note, "Couldn't reach OpenAI for the latest models; showing the built-in list.");
+  assert.equal(voiceModelChoices({ provider: "gemini", providers: [{ ...gemini, models_source: "fixed" }] }).note, "Vertex AI models are a fixed list.");
+  assert.equal(voiceModelChoices({ provider: "openai", providers: [gemini, { ...openai, models_source: "fixed" }] }).note, "", "only Vertex AI has a fixed list");
+  assert.equal(voiceModelChoices({ provider: "gemini", providers: [{ id: "gemini", model: "gemini-live-1" }] }), null, "an older daemon lists no models");
+  assert.equal(voiceModelChoices({ provider: "gemini", providers: [{ ...gemini, models: [{ id: "gemini-live-1" }] }] }), null, "one model is no choice");
+  assert.equal(voiceModelChoices({ provider: "openai", providers: [gemini, { ...openai, available: false }] }), null);
+});
+
+test("provider detail says what the daemon reported", () => {
   assert.equal(voiceProviderDetail({ model: "gpt-live-1", billing: "per_minute" }), "gpt-live-1 · Billed per minute");
   assert.equal(voiceProviderDetail({ available: false, reason: "no key" }), "Unavailable — no key");
-  assert.deepEqual(updateNotice({ available: true, latest: "1.2.3", how: "brew upgrade sheepdog" }), {
-    text: "sheepdog 1.2.3 is available. To update, run this on your computer:",
-    command: "brew upgrade sheepdog",
-    after: "",
+});
+
+// The update words, shared with the phone (UpdateNoticeFixtureTests.swift):
+// catches the panel and the phone saying different things for one update.
+const updateCases = JSON.parse(readFileSync(new URL("../../../ios/Tests/Fixtures/update-notice.json", import.meta.url), "utf8")).cases;
+test("update notices say what the phone says (shared cases)", () => {
+  for (const c of updateCases) assert.deepEqual(updateNotice(c.update), c.notice, c.name);
+});
+
+// The phone's Health rule (loadHealth folds voice.billed_seconds, then
+// web.client.stats, so the stats total wins), and the row shows only when
+// something was billed or the voice is GPT-Live.
+test("voice use follows the phone's rule and words", () => {
+  const stats = [{ type: "web.client.stats", payload: { voice_billed_seconds: 725 } }];
+  const billed = [{ type: "voice.billed_seconds", payload: { total_s: 30 } }];
+  assert.equal(voiceUse({ stats, billed }, "gemini"), "12 min 05 s · ≈ $0.60");
+  assert.equal(voiceUse({ stats: [], billed }, "gemini"), "0 min 30 s · ≈ $0.03");
+  assert.equal(voiceUse({ stats: [{ payload: { voice_billed_seconds: 0 } }], billed: [] }, "gemini"), "");
+  assert.equal(voiceUse({ stats: [{ payload: { voice_billed_seconds: 0 } }], billed: [] }, "openai"), "0 min 00 s · ≈ $0.00");
+  assert.equal(voiceUse({ stats: [], billed: [] }, "openai"), "");
+});
+
+test("a device says what it is and when it was last seen; this Mac's app is named and cannot be renamed", () => {
+  const now = Date.parse("2026-12-12T10:00:00Z");
+  assert.deepEqual(deviceLine({ name: "iPhone", kind: "ios", last_seen: "2026-12-12T09:55:00Z", last_network: "lan" }, now), {
+    title: "iPhone", detail: "iPhone · Wi-Fi · 5 min ago", renamable: true, removing: "It disconnects now and needs a new code to come back.",
   });
-  assert.equal(updateNotice({ available: false }), null);
+  assert.deepEqual(deviceLine({ name: "Mac mini", kind: "macos", last_seen: "2026-12-12T09:59:30Z", last_network: "loopback" }, now), {
+    title: "Sheepdog.app on this Mac", detail: "Takes your answers", renamable: false,
+    removing: "This Mac's Sheepdog.app stops taking your answers until you pair it again.",
+  });
+  assert.equal(deviceLine({ name: "x", kind: "browser" }, now).detail, "Browser · Not seen yet");
 });

@@ -436,6 +436,8 @@ type harnessOpts struct {
 	// deepseek and an unavailable "openai" through Deps.BrainProviders.
 	brain     bool
 	providers bool
+	// brainOffKey is Deps.BrainOffKey (the orchestrator is off for it).
+	brainOffKey string
 	// shellOff turns the computer's shell switch off (web.shell).
 	shellOff bool
 	filesOff bool
@@ -443,6 +445,12 @@ type harnessOpts struct {
 	// second fake provider "openai" (h.session2) and an unavailable
 	// "other", as Deps.Voice and Deps.VoiceSwitch.
 	switcher bool
+	// voiceCheck, when set, is the "gemini" provider's speak check.
+	voiceCheck func(ctx context.Context, model string) error
+	// voiceModels is Deps.VoiceModels (the live model lists).
+	voiceModels VoiceModelFetcher
+	// wrapVoice, when set, wraps the switcher as Deps.VoiceSwitch.
+	wrapVoice func(VoiceSwitcher) VoiceSwitcher
 	// voiceCtx attaches a voice context log (the Context tab) with the
 	// text router's session recording into it, as the daemon does with
 	// --voice=off.
@@ -552,9 +560,9 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 	sup.SetVoiceConnected(true)
 	injector := inject.NewInjector(store, h, sup, log, nil)
 	deps := Deps{Log: log, Store: store, Supervisor: serverSup, Injector: injector, Router: &inject.Router{}, Version: "test", Computer: identity.Computer{ID: "AAAAAAAAAAAAAAAAAAAAAA", Name: "Test Mac"}, Heartbeat: 200 * time.Millisecond, OutQueue: 8, DevTestdataDir: o.devTestdata, DevBrainDir: o.devBrain, StatsInterval: o.statsInterval,
-		SystemPrompt: func() string { return "You are the voice. Aliases: auth." }, Aliases: []string{"auth"}, ReloadPrompts: o.reloadPrompts, Brain: b, BrainOffReason: "--brain=off", BrainProviders: providers, Shell: !o.shellOff, Files: !o.filesOff, VoiceContext: vctx, RouterContext: routerCtx, Push: o.push,
+		SystemPrompt: func() string { return "You are the voice. Aliases: auth." }, Aliases: []string{"auth"}, ReloadPrompts: o.reloadPrompts, Brain: b, BrainOffReason: "--brain=off", BrainOffKey: o.brainOffKey, BrainProviders: providers, Shell: !o.shellOff, Files: !o.filesOff, VoiceContext: vctx, RouterContext: routerCtx, Push: o.push,
 		HandshakeTimeout: o.handshakeTimeout, MinProtocol: o.minProtocol, ScreenInterval: o.screenInterval, ScreenMinGap: o.screenMinGap,
-		Setup: o.setup, Restart: o.restart, Term: o.term, DataDir: o.dataDir, Now: o.now}
+		Setup: o.setup, Restart: o.restart, Term: o.term, DataDir: o.dataDir, Now: o.now, VoiceModels: o.voiceModels}
 	var sw *voice.Switcher
 	var session2 *fakeSession
 	if session != nil {
@@ -563,8 +571,8 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 			session2 = newFakeSession()
 			session2.trackPlayback = o.trackPlayback
 			sw, err = voice.NewSwitcher([]voice.Provider{
-				{ProviderInfo: voice.ProviderInfo{ID: "gemini", Label: "Gemini Live", Model: "gemini-3.8-live", Available: true}, New: func() (voice.Session, error) { return session, nil }},
-				{ProviderInfo: voice.ProviderInfo{ID: "openai", Label: "GPT-Live", Model: "gpt-live-1", Available: true, Billing: voice.BillingPerMinute}, New: func() (voice.Session, error) { return session2, nil }},
+				{ProviderInfo: voice.ProviderInfo{ID: "gemini", Label: "Gemini Live", Model: "gemini-3.8-live", Available: true, DefaultModel: "gemini-live-1", Builtin: []string{"gemini-live-1", "gemini-3.8-live"}, ModelsSource: "builtin", MemoryKey: "gemini"}, New: func(string) (voice.Session, error) { return session, nil }, Check: o.voiceCheck},
+				{ProviderInfo: voice.ProviderInfo{ID: "openai", Label: "GPT-Live", Model: "gpt-live-1", Available: true, Billing: voice.BillingPerMinute, DefaultModel: "gpt-live-1", Builtin: []string{"gpt-live-1"}, ModelsSource: "builtin", MemoryKey: "openai"}, New: func(string) (voice.Session, error) { return session2, nil }},
 				{ProviderInfo: voice.ProviderInfo{ID: "other", Label: "Other", Model: "x", Available: false, Reason: "no OTHER_KEY"}},
 			}, "gemini", log)
 			if err != nil {
@@ -574,6 +582,9 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 				t.Fatal(err)
 			}
 			deps.Voice, deps.VoiceSwitch = sw, sw
+			if o.wrapVoice != nil {
+				deps.VoiceSwitch = o.wrapVoice(sw)
+			}
 		}
 	}
 	var watcher *fakeWatcher

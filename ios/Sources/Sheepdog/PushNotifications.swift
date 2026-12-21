@@ -17,6 +17,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
+    /// The iPhone turns only for a screen session (`ScreenRotation`).
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        MainActor.assumeIsolated { ScreenRotation.orientations }
+    }
+
     /// Brand type: navigation titles (large and inline) in SF Rounded; body
     /// text everywhere stays the default SF. `.fontDesign` on a view does
     /// not reach the bar's title, so it goes through the bar's attributes.

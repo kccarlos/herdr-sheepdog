@@ -97,6 +97,7 @@ func (h *Herdr) Start(ctx context.Context, log io.Writer) error {
 		return fmt.Errorf("tier3: herdr session %q already exists; stop and delete it first", h.Session)
 	}
 	cmd := exec.Command(h.bin(), "--session", h.Session, "server")
+	cmd.Env = paneEnv(os.Environ())
 	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("tier3: start herdr server: %w", err)
@@ -116,6 +117,25 @@ func (h *Herdr) Start(ctx context.Context, log io.Writer) error {
 		}
 	}
 	return fmt.Errorf("tier3: herdr session %q did not come up", h.Session)
+}
+
+// paneEnv is the environment the session's server, and so every pane
+// and worker in it, starts with: the bench's own, without what a
+// running Claude Code sets for the programs it starts (CLAUDECODE and
+// the CLAUDE_* variables). Run from inside a Claude Code session, the
+// workers otherwise took themselves for that session's children (no
+// session titles, the host's entrypoint). CLAUDE_CONFIG_DIR is the
+// user's own choice and stays.
+func paneEnv(env []string) []string {
+	out := env[:0:0]
+	for _, e := range env {
+		k, _, _ := strings.Cut(e, "=")
+		if (k == "CLAUDECODE" || strings.HasPrefix(k, "CLAUDE_")) && k != "CLAUDE_CONFIG_DIR" {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 var sessionLine = regexp.MustCompile(`^(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*$`)

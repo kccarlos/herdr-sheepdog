@@ -1,8 +1,8 @@
 import Foundation
 import SheepdogKit
 
-/// Several computers (docs/dev/design/app-redesign.md sections 3 and 4,
-/// option A, and docs/dev/design/ios-state-architecture.md 3.1): every
+/// Several computers (dev/design/0007-app-redesign.md sections 3 and 4,
+/// option A, and dev/design/0009-ios-state-architecture.md 3.1): every
 /// paired computer is a `ComputerModel` in `fleet`, the current one
 /// included. The session attaches to the current one (its conversation,
 /// its `/events`, the voice); each other one shows its agents and
@@ -73,7 +73,7 @@ extension SessionViewModel {
 
     /// The addresses a computer's link races: the preferred one first (the
     /// store's address, set by Prefer), then the rest in the pairing's order
-    /// (docs/dev/design/ios-state-architecture.md 3.3).
+    /// (dev/design/0009-ios-state-architecture.md 3.3).
     static func raceAddresses(preferred: String, _ addresses: [String]) -> [String] {
         var order = preferred.isEmpty ? [] : [preferred]
         for address in addresses where !order.contains(address) { order.append(address) }
@@ -178,9 +178,39 @@ extension SessionViewModel {
                                         agents: agentsModel.agents, questions: agentsModel.questions,
                                         factoryHeads: fleet.model(computer.daemonID)?.factoryHeads ?? [])
             }
-            return session(computer.daemonID)?.snapshot
-                ?? ComputerSnapshot(id: computer.daemonID, name: computer.displayName, isCurrent: false, reachability: .connecting)
+            // Another computer's agents with the user's own marks over them.
+            return session(computer.daemonID).map { other in
+                var snapshot = other.snapshot
+                snapshot.agents = agentsModel.agents(on: other.id, snapshot.agents)
+                return snapshot
+            } ?? ComputerSnapshot(id: computer.daemonID, name: computer.displayName, isCurrent: false, reachability: .connecting)
         }
+    }
+
+    /// A computer's header shows once one is paired, and in the demo.
+    var showsComputerHeader: Bool { isConfigured || isDemo }
+
+    /// A computer's header (`ComputerHeader`); the current computer's from
+    /// the session when the store has no record of it (a bare address).
+    func computerHeader(_ id: String) -> ComputerHeader {
+        _ = linkModel.presentation  // the link itself is not published
+        let snapshot = computerSnapshots.first { $0.id == id }
+            ?? ComputerSnapshot(id: id, name: currentComputerName, isCurrent: true, reachability: Reachability(link), agents: agentsModel.agents)
+        return ComputerHeader(snapshot, voiceRunning: voice.wantsConnection, computerCount: computerCount,
+                              screenSharing: settings.computers.computer(id)?.screenSharing?.result, isDemo: isDemo)
+    }
+
+    /// A computer's agents are shown: the fold is ignored with one computer.
+    func isComputerExpanded(_ id: String) -> Bool {
+        ComputerHeader.isExpanded(id, collapsed: agentsModel.collapsedComputers, computerCount: computerCount)
+    }
+
+    /// Probe Screen Sharing now: the computer answers over a local address
+    /// and no Mac was seen there yet (the probe throttles itself).
+    func screenProbeOnConnect(_ id: String) -> String? {
+        _ = linkModel.presentation  // the link itself is not published
+        let address = id == currentComputerID ? link.onlineAddress : session(id)?.link.onlineAddress
+        return ScreenEntry.probeOnConnect(onlineAddress: address, saved: settings.computers.computer(id)?.screenSharing?.result, isDemo: isDemo)
     }
 
     /// Every computer for the Agents page's sections, in the store's order

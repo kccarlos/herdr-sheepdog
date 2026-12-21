@@ -40,6 +40,9 @@ type Options struct {
 // code never changes it.
 var fsyncDebounce = 100 * time.Millisecond
 
+// afterFunc starts the debounce timer; tests swap it for a timer they fire.
+var afterFunc = time.AfterFunc
+
 // Store is the state table with atomic JSON persistence: every mutation
 // writes a temp file next to path, syncs it and renames it over path —
 // synchronously, so the file on disk is always current. Store is safe
@@ -363,7 +366,7 @@ func (s *Store) Update(paneID string, fn func(*Agent)) (Agent, error) {
 }
 
 // AppendJournal adds e to the agent's work journal, dropping the oldest
-// entries past MaxJournal, and persists (docs/dev/iteration-2.md WP4).
+// entries past MaxJournal, and persists (dev/archive/iteration-2.md WP4).
 func (s *Store) AppendJournal(paneID string, e JournalEntry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -584,7 +587,7 @@ func (s *Store) scheduleFullSync() {
 	}
 	s.fsDirty = true
 	if s.fsTimer == nil {
-		s.fsTimer = time.AfterFunc(fsyncDebounce, s.fireFullSync)
+		s.fsTimer = afterFunc(fsyncDebounce, s.fireFullSync)
 	}
 }
 

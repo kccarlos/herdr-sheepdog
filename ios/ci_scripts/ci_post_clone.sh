@@ -22,6 +22,11 @@ if [ -n "$CI_TAG" ]; then
         exit 1
     fi
     echo "Tag $CI_TAG matches MARKETING_VERSION $version"
+
+    # The changelog gate (dev/guides/release.md): stops the build when
+    # CHANGELOG.md is not current for the tag; warns and goes on when it
+    # cannot run (no python3, or no history and tags).
+    sh ../scripts/changelog/release-gate.sh "$CI_TAG"
 fi
 
 # The build number: Xcode Cloud assigns CI_BUILD_NUMBER to every build and

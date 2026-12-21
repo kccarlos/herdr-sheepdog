@@ -36,16 +36,16 @@ func TestDocFacts(t *testing.T) {
 		}
 	}
 
-	// Finding #2 & #9: CONFIG.md storage table, env vars, and init prose.
-	cfgDoc := read("CONFIG.md")
-	mustContain("CONFIG.md", cfgDoc,
+	// Finding #2 & #9: docs/config.md storage table, env vars, and init prose.
+	cfgDoc := read("docs/config.md")
+	mustContain("docs/config.md", cfgDoc,
 		"cards.jsonl",
 		"wrapups.json",
 		"tsnet.crt",
 		"ANTHROPIC_API_KEY",
 		"OPENAI_API_KEY",
 	)
-	mustNotContain("CONFIG.md", cfgDoc,
+	mustNotContain("docs/config.md", cfgDoc,
 		"A new an existing",
 		"gets a long random web token",
 	)
@@ -99,21 +99,26 @@ func TestDocFacts(t *testing.T) {
 	mustContain("docs/commands.md", cmdDoc, "project folders")
 	mustNotContain("docs/commands.md", cmdDoc, "port, bind, token, push")
 
-	// Finding #3/F1, #10, F2, F3: docs/iphone-app.md.
-	iosDoc := read("docs/iphone-app.md")
-	mustContain("docs/iphone-app.md", iosDoc,
+	// Finding #3/F1, #10, F2, F3: the app's screen tour and the iPad guide
+	// (split out of the old docs/iphone-app.md).
+	screensDoc := read("docs/app-screens.md")
+	mustContain("docs/app-screens.md", screensDoc,
 		"Save a command",
 		"Mark this moment",
 		"start over",
-		"⌘K",
 		"Control Center",
 		"**Files**",
 	)
-	mustNotContain("docs/iphone-app.md", iosDoc, "Add a command…")
+	mustNotContain("docs/app-screens.md", screensDoc, "Add a command…")
+	padDoc := read("docs/ipad.md")
+	mustContain("docs/ipad.md", padDoc, "⌘K")
+	phoneDoc := read("docs/phone.md")
+	mustContain("docs/phone.md", phoneDoc, "Mark this moment")
+	mustNotContain("docs/phone.md", phoneDoc, "Add a command…")
 
-	// Finding F3: docs/desktop.md spoken reset.
-	deskDoc := read("docs/desktop.md")
-	mustContain("docs/desktop.md", deskDoc, "start over")
+	// Finding F3: docs/mac.md spoken reset.
+	deskDoc := read("docs/mac.md")
+	mustContain("docs/mac.md", deskDoc, "start over")
 
 	// Finding F2, F4: docs/troubleshooting.md.
 	trDoc := read("docs/troubleshooting.md")
@@ -122,9 +127,9 @@ func TestDocFacts(t *testing.T) {
 		"gate=off",
 	)
 
-	// Finding #11: docs/dev/ws-contract.md.
-	wsDoc := read("docs/dev/ws-contract.md")
-	mustContain("docs/dev/ws-contract.md", wsDoc,
+	// Finding #11: dev/reference/ws-contract.md.
+	wsDoc := read("dev/reference/ws-contract.md")
+	mustContain("dev/reference/ws-contract.md", wsDoc,
 		"term_unavailable",
 		"/api/brain/models",
 		"/api/brain/model",
@@ -134,7 +139,7 @@ func TestDocFacts(t *testing.T) {
 		"not a tracked agent",
 		"hidden for safety",
 	)
-	mustNotContain("docs/dev/ws-contract.md", wsDoc,
+	mustNotContain("dev/reference/ws-contract.md", wsDoc,
 		"ConstantTimeCompare",
 		"There is no rate limiting",
 	)
@@ -142,16 +147,16 @@ func TestDocFacts(t *testing.T) {
 
 // Pins app-factory.md §4 and §10 PR 1: new /api/state factory list keys,
 // factory.changed, TaskView keys and PendingView.factory are written into
-// docs/dev/ws-contract.md with the code.
+// dev/reference/ws-contract.md with the code.
 func TestDocWSContractFactoryPR1Keys(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join(repoRoot(t), "docs/dev/ws-contract.md"))
+	b, err := os.ReadFile(filepath.Join(repoRoot(t), "dev/reference/ws-contract.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	doc := string(b)
 	for _, key := range []string{"coordinator_pane", "factory.changed", "run_role", "run_cli", "run_started_at", "last_actor_decision"} {
 		if !strings.Contains(doc, key) {
-			t.Errorf("docs/dev/ws-contract.md is missing PR 1 key %q", key)
+			t.Errorf("dev/reference/ws-contract.md is missing PR 1 key %q", key)
 		}
 	}
 }

@@ -100,15 +100,22 @@ extension XCTestCase {
     /// screen closes a small menu it was meant to scroll. At the
     /// accessibility sizes a menu is taller than its platter and clips lower
     /// items even while their unclipped frames sit inside `app.frame`, so
-    /// check hittability (`isTappable`) rather than screen bounds and swipe
+    /// check hittability (`isTappable`) rather than screen bounds and drag
     /// up inside the open menu until the item can be tapped.
     private func scrollMenuToItem(_ app: XCUIApplication, _ items: XCUIElementQuery) {
         let settled = Date().addingTimeInterval(1)
         while !isAnyTappable(items), Date() < settled { usleep(150_000) }
         for _ in 0 ..< 4 {
             if isAnyTappable(items) { break }
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+            dragMenuUp(app)
         }
+    }
+
+    /// One drag up an open menu. It ends above the menu: in a menu that
+    /// fits on screen a drag scrolls nothing and chooses the item it is let
+    /// go on, which opened the wrong screen and left `tapMenuItem` stuck.
+    func dragMenuUp(_ app: XCUIApplication) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)))
     }
 
     /// Whether some match of `query` is hittable on screen. Indexing each
@@ -143,11 +150,16 @@ extension XCTestCase {
         let terminal = until ?? app.descendants(matching: .any)["agentScreen.terminal"]
         let windows = app.buttons.matching(identifier: "flock.agent.\(alias).window")
         let capsule = app.scrollViews.matching(identifier: "voice.capsule").firstMatch
-        XCTAssertTrue(windows.firstMatch.waitForExistence(timeout: 15), "\(alias)'s window button", file: file, line: line)
+        // No wait for the button first: the Agents list is lazy, so a row
+        // below the fold is not in the tree until a swipe brings it near.
+        // At the largest text, once the demo's script has re-sorted the
+        // agents, claude-auth's row is there, and waiting for it failed.
         let deadline = Date().addingTimeInterval(90)
         var swipes = 0
+        var seen = false
         repeat {
             if terminal.exists { return }
+            seen = seen || windows.count > 0
             let capsuleTop = capsule.exists ? (try? capsule.snapshot().frame.minY) : nil
             var tapped = false
             for i in (0 ..< windows.count).reversed() {
@@ -170,23 +182,47 @@ extension XCTestCase {
                 swipes = 0
             }
         } while Date() < deadline
-        XCTAssertTrue(terminal.exists, "\(alias)'s window never reached its expected state", file: file, line: line)
+        XCTAssertTrue(terminal.exists, seen ? "\(alias)'s window never reached its expected state" : "\(alias)'s window button never showed in the Agents list", file: file, line: line)
     }
 
     /// Types into a text field once it has the keyboard focus, tapping it
     /// if the focus has not arrived (a field focused on appear gets it a
-    /// moment after it shows).
-    func typeWhenFocused(_ field: XCUIElement, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
+    /// moment after it shows). `tapAt` taps that point of the field
+    /// instead of its middle.
+    func typeWhenFocused(_ field: XCUIElement, _ text: String, tapAt: CGVector? = nil, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(field.waitForExistence(timeout: 10), "\(field) never appeared", file: file, line: line)
         let focused = NSPredicate(format: "hasKeyboardFocus == true")
         let deadline = Date().addingTimeInterval(10)
         while !focused.evaluate(with: field), Date() < deadline {
             let wait = XCTNSPredicateExpectation(predicate: focused, object: field)
             if XCTWaiter().wait(for: [wait], timeout: 1) == .completed { break }
-            if field.isTappable { field.tap() }
+            if field.isTappable {
+                if let tapAt { field.coordinate(withNormalizedOffset: tapAt).tap() } else { field.tap() }
+            }
         }
         XCTAssertTrue(focused.evaluate(with: field), "\(field) never got the keyboard focus", file: file, line: line)
         field.typeText(text)
+    }
+
+    /// Replaces all the text of `field` with `text`, then Return, and checks
+    /// that the field holds `text`. The tap that focuses a field puts the
+    /// caret at the word boundary nearest the tap, so a tap in the middle of
+    /// a centred "400" lands before it on one screen width and after it on
+    /// another (before it on an iPhone 18 Pro Max, where deleting removed
+    /// nothing and typing "800" made "800400"). So tap near the trailing
+    /// edge, where the end of the text is nearest, and delete as many
+    /// characters as the field holds.
+    func replaceText(_ field: XCUIElement, with text: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "\(field) never appeared", file: file, line: line)
+        let old = (field.value as? String).map { $0 == field.placeholderValue ? "" : $0 } ?? ""
+        // 0.85, not the very edge: the field's frame can include padding that is not the text field.
+        let trailing = CGVector(dx: 0.85, dy: 0.5)
+        // A field that already has the focus keeps its caret where it is: move it to the end too.
+        if field.isTappable { field.coordinate(withNormalizedOffset: trailing).tap() }
+        typeWhenFocused(field, String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + text + "\n", tapAt: trailing, file: file, line: line)
+        let holds = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
+        XCTAssertEqual(XCTWaiter().wait(for: [holds], timeout: 5), .completed,
+                       "\(field) holds \(String(describing: field.value)), not \(text)", file: file, line: line)
     }
 
     /// The label of a menu item: opens the menu, reads it, closes the menu.
@@ -238,6 +274,31 @@ extension XCTestCase {
         return element
     }
 
+    /// Drags the upper part of `form` up until `element` can be tapped, as a person scrolls a form
+    /// with the keyboard up. The drag never starts on `field`: on an iPhone 13 a drag that starts on
+    /// a focused multi-line field (where `swipeUp` starts) does not move the form. Fails as soon as
+    /// a drag leaves `element` where it was, instead of dragging on.
+    @discardableResult
+    func revealInForm(_ form: XCUIElement, _ element: XCUIElement, avoiding field: XCUIElement, maxDrags: Int = 6, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        for _ in 0 ..< maxDrags {
+            if element.exists, element.isTappable { return element }
+            let before = element.exists ? element.frame.minY : nil
+            var from = form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            if field.exists, field.frame.insetBy(dx: 0, dy: -15).contains(from.screenPoint) {
+                from = form.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: form.frame.width / 2, dy: field.frame.maxY + 30 - form.frame.minY))
+            }
+            from.press(forDuration: 0.05, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)),
+                       withVelocity: .slow, thenHoldForDuration: 0.1)
+            if let before, element.exists, abs(element.frame.minY - before) < 1 {
+                XCTFail("the form did not move: \(element) stays at y \(before)", file: file, line: line)
+                return element
+            }
+        }
+        XCTAssertTrue(element.exists && element.isTappable, "\(element) is not on screen", file: file, line: line)
+        return element
+    }
+
     /// Swipes down until the top of the list shows, for a test that scrolled
     /// past what it needs next.
     func scrollToTop(_ app: XCUIApplication, maxSwipes: Int = 6) {
@@ -265,6 +326,20 @@ extension XCTestCase {
         }
     }
 
+    /// Waits until exactly one voice capsule can be touched and `place` holds for its frame. The demo
+    /// keeps a covered capsule under its cover, so `firstMatch` can be the wrong one.
+    func waitForCapsule(_ app: XCUIApplication, timeout: TimeInterval = 10, _ place: (CGRect) -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            // A snapshot per capsule: one fading out between two reads must not fail the test.
+            let touchable = app.scrollViews.matching(identifier: "voice.capsule").allElementsBoundByIndex
+                .filter(\.isHittable).compactMap { try? $0.snapshot().frame }
+            if touchable.count == 1, place(touchable[0]) { return true }
+            usleep(100_000)
+        } while Date() < deadline
+        return false
+    }
+
     /// Swipes the screen up until `element` sits clear of the voice
     /// capsule floating over the bottom of the main view. On a short
     /// phone a card's last row can end under the capsule, where XCTest
@@ -282,13 +357,16 @@ extension XCTestCase {
         return element
     }
 
-    /// Closes an open menu by tapping the very top of the screen.
+    /// Closes an open menu by tapping outside it: at `point`, else at the
+    /// left edge halfway down. The tap also reaches what is under it (on
+    /// iPadOS a tap outside a menu is not swallowed), so a screen with a
+    /// control there passes a `point` where nothing opens.
     /// Taps until `item` (an item of the open menu) is gone, so a tap
     /// that lands while the menu still animates in is not lost.
-    func closeMenu(_ app: XCUIApplication, item: String? = nil) {
+    func closeMenu(_ app: XCUIApplication, item: String? = nil, at point: XCUICoordinate? = nil) {
         for _ in 0 ..< 4 {
             sleep(1)
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.45)).tap()
+            (point ?? app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.45))).tap()
             guard let item else { sleep(1); return }
             let gone = NSPredicate(format: "exists == false")
             let wait = XCTNSPredicateExpectation(predicate: gone, object: app.buttons[item])

@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// Why the app must scan the pairing code again (docs/dev/design/security.md
+/// Why the app must scan the pairing code again (dev/design/0008-security.md
 /// "When the app must scan again"), each with what the app says.
 public enum PairingProblem: Error, Equatable, Sendable {
     /// Every address offered a key that matches no pin.
@@ -48,7 +48,7 @@ public enum PairingProblem: Error, Equatable, Sendable {
 
     /// A key that matches no pin: "renewed while away" once the computer
     /// may have switched to its next key (from 7 days before the served
-    /// certificate expires, docs/dev/design/security.md "Certificate
+    /// certificate expires, dev/design/0008-security.md "Certificate
     /// rotation"), else the interception warning.
     public static func forPinMismatch(certExpires: Date?, now: Date = Date()) -> PairingProblem {
         guard let certExpires, now >= certExpires.addingTimeInterval(-certificateSwitchLead) else { return .pinMismatch }
@@ -118,6 +118,9 @@ public struct DeviceAuth: Sendable {
         let body = try JSONSerialization.data(withJSONObject: ["code": code, "public_key": publicKey, "name": name, "kind": kind, "hardware": hardware])
         let (data, status) = try await send("/api/devices/enroll", method: "POST", body: body)
         if status == 410 { throw PairingProblem.codeUsed }
+        // 403 device_revoked: a Mac removed on the computer cannot enrol again with its old key.
+        if status == 403, let reason = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["reason"] as? String,
+           let problem = PairingProblem(reason: reason) { throw problem }
         guard status == 200 else { throw DaemonError.rejected(status: status, message: Self.errorText(data)) }
         return try JSONDecoder().decode(Enrolled.self, from: data)
     }

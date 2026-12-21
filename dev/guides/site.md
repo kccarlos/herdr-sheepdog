@@ -1,0 +1,46 @@
+# The website
+
+The website at <https://kccarlos.github.io/herdr-sheepdog/> is built from
+`site/` by `scripts/site/build.py`, with the Python standard library only.
+The user docs in `docs/` are its docs pages; nothing in `dev/` is published
+there.
+
+## What a build reads
+
+- `site/templates/` (the page layouts), `site/static/` (CSS, fonts, images)
+  and `site/lang/<lang>/*.json` (every string; `en` is served at the root).
+- The docs come from a release tag, not from the working tree:
+  `docs/README.md` at that tag lists the pages and their order, and each
+  `docs/<name>.md` becomes a page. A link from a doc to anything outside
+  `docs/` (such as a page in `dev/`) becomes a GitHub link at that tag, so
+  it is not checked by the build: link only to paths that exist at the tag.
+- `--tag` names the release (default: the newest `v*` tag). A deploy refuses
+  a tag older than `DEPLOY_FLOOR` in `build.py`.
+
+## Build and check it locally
+
+```sh
+python3 -m unittest discover -s scripts/site
+python3 -I scripts/site/build.py --out /tmp/site --tag v0.1.38 --preview --docs-ref HEAD --offline
+```
+
+`--preview` skips the deploy floor, adds `noindex` and writes a `PREVIEW`
+file so the output is never deployed. `--docs-ref HEAD` takes the docs from
+your commit instead of the tag. `--offline` skips the check that the guide
+URL answers. The build fails on a broken link or anchor, a missing `alt`,
+`lang` or title, a page of 100 KB or more, and a prompt or install line
+pinned to another tag than the docs.
+
+## When it deploys
+
+`.github/workflows/site.yml`:
+
+- on a pull request that touches `site/`, `scripts/site/` or the workflow:
+  unit tests and a `--preview` build of the PR's own docs, never deployed;
+- after the Release workflow succeeds on a `v*` tag, on a release published
+  by hand, or on a manual dispatch naming a tag: a real build, deployed to
+  GitHub Pages.
+
+A push to `main` never deploys. The site code comes from `main`; the prompt
+and docs come from the tag. The release steps around it are in
+[release.md](release.md).

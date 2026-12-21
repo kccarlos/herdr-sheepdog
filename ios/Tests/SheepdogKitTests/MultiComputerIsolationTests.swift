@@ -466,6 +466,84 @@ final class MultiComputerIsolationTests: XCTestCase {
         homeModel.stop()
     }
 
+    // MARK: - Card actions on every computer (reach pass B2)
+
+    /// Work Mac (current) and Home Mac, each with a finished agent nobody
+    /// looked at on pane "%1" (pane ids repeat across computers); Home Mac
+    /// also has a read one, "b-home", on "%2".
+    private func twoComputersWithAttention() throws -> (SessionViewModel, ComputerModel, ComputerModel) {
+        let model = makeSessionModel()
+        let work = PairedComputer(daemonID: "work-id", name: "Work Mac", addresses: ["192.0.2.10:7777"], pin: "pin_w", deviceID: "dw", pairedAt: Date())
+        let home = PairedComputer(daemonID: "home-id", name: "Home Mac", addresses: ["198.51.100.20:7777"], pin: "pin_h", deviceID: "dh", pairedAt: Date())
+        model.settings.computers.save(work, address: "192.0.2.10:7777")
+        model.settings.computers.save(home, address: "198.51.100.20:7777")
+        model.settings.computers.currentID = "work-id"
+        model.settings.hasBeenConfigured = true
+        model.computersChanged()
+        model.endpointChanged()
+        model.settings.computers.credentials(for: "work-id").adopt(SessionTicket(ticket: "tw", expires: Date().addingTimeInterval(3600)))
+        model.settings.computers.credentials(for: "home-id").adopt(SessionTicket(ticket: "th", expires: Date().addingTimeInterval(3600)))
+        let workModel = makeStubbedComputerModel(id: "work-id", name: "Work Mac", endpoint: try XCTUnwrap(model.settings.computers.endpoint(for: "work-id")))
+        let homeModel = makeStubbedComputerModel(id: "home-id", name: "Home Mac", endpoint: try XCTUnwrap(model.settings.computers.endpoint(for: "home-id")))
+        func done(_ pane: String, _ alias: String, turn: Int, seen: Int) -> Agent {
+            Agent(paneID: pane, alias: alias, state: .done,
+                  attention: AgentAttention.classify(state: .done, turn: turn, seen: seen, word: "done", error: false, pinned: false))
+        }
+        workModel.accept(DaemonState(agents: [done("%1", "a-work", turn: 5, seen: 4)], pendingAction: nil, voice: .init(mode: "gemini", status: "ready")))
+        homeModel.accept(DaemonState(agents: [done("%1", "c-home", turn: 2, seen: 1), done("%2", "b-home", turn: 2, seen: 2)], pendingAction: nil, voice: .init(mode: "gemini", status: "ready")))
+        model.fleet.set([workModel, homeModel])
+        model.fleet.makeCurrent("work-id")
+        return (model, workModel, homeModel)
+    }
+
+    /// Catches: Pin on another computer's card writing to the voice
+    /// computer, or the row waiting for that computer's next state to move
+    /// (the optimistic overlay covered only the current computer).
+    func testPinningAnotherComputersAgentWritesThereAndMovesItsRowAtOnce() async throws {
+        let (model, work, home) = try twoComputersWithAttention()
+        defer { work.stop(); home.stop() }
+        func homeRows() -> [String]? {
+            model.computerSnapshots.first { $0.id == "home-id" }?.factoryList.agents.running.map(\.paneID)
+        }
+        XCTAssertEqual(homeRows(), ["%1", "%2"], "unread first before the pin")
+        let agent = try XCTUnwrap(home.agents.first { $0.paneID == "%2" })
+
+        let write = model.setPinned(agent, true, computer: "home-id")
+        XCTAssertEqual(homeRows(), ["%2", "%1"], "the pinned row moves before the daemon answers")
+        await write?.value
+
+        XCTAssertEqual(IsolationStub.recordedHostPaths, ["198.51.100.20:/api/agents/%2/pin"])
+    }
+
+    /// Catches: an expanded card on another computer marking the voice
+    /// computer's agent with the same pane id seen, or the voice computer's
+    /// seen marks hiding another computer's unseen turn.
+    func testAnExpandedCardMarksSeenOnItsOwnComputer() async throws {
+        let (model, work, home) = try twoComputersWithAttention()
+        defer { work.stop(); home.stop() }
+
+        for write in model.markVisible(["%1"], appActive: true) { await write.value }
+        for write in model.markVisible(["%1"], appActive: true, computer: "home-id") { await write.value }
+
+        XCTAssertEqual(IsolationStub.recordedHostPaths, [
+            "192.0.2.10:/api/agents/%1/seen",
+            "198.51.100.20:/api/agents/%1/seen",
+        ])
+    }
+
+    /// Catches: Files on another computer's card following the voice
+    /// computer's `files` feature, or reading the voice computer's disk.
+    func testFilesOnAnotherComputersCardAskThatComputer() async throws {
+        let (model, work, home) = try twoComputersWithAttention()
+        defer { work.stop(); home.stop() }
+
+        let available = await model.filesAvailable(on: "home-id")
+        XCTAssertTrue(available, "Home Mac's hello offers files; the voice computer's handshake does not")
+        _ = try? await model.browserServices(scope: .agent(paneID: "%1"), changesPane: "%1", computer: "home-id").changes?()
+
+        XCTAssertEqual(IsolationStub.recordedHostPaths, ["198.51.100.20:/api/agents/%1/changes"])
+    }
+
     // MARK: - Helpers
 
     private func makeStubbedComputerModel(id: String, name: String, endpoint: DaemonEndpoint) -> ComputerModel {
@@ -618,6 +696,11 @@ private final class IsolationStub: URLProtocol {
             ]
         case "/api/brain/models":
             body = ["provider": "anthropic", "providers": [], "model": "claude-sonnet-4-6", "models": []]
+        case "/api/hello":
+            // Only Home Mac offers the file browser.
+            body = ["name": "sheepdog", "version": "v0.1.4", "auth": "token", "ws": "/ws",
+                    "audio": ["in_hz": 16000, "out_hz": 24000, "format": "pcm16le mono"],
+                    "features": url.host == "198.51.100.20" ? ["files"] : []]
         case "/api/settings":
             body = ["chattiness": "normal", "levels": ["quiet", "normal", "chatty"], "languages": ["en"]]
         default:

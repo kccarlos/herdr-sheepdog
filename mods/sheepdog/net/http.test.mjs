@@ -114,6 +114,16 @@ test("settings routes use their documented GET, PUT and DELETE shapes", async ()
   assert.equal(calls[6].options.body, undefined);
 });
 
+// Catches the picked voice model dropped from the PUT, or an empty model
+// sent when none is picked (the daemon would refuse it).
+test("a voice switch sends the model only when one is picked", async () => {
+  const { fetch, calls } = recordingFetch(200, { ok: true });
+  const http = createHttp({ fetch, base: DEFAULT_URL });
+  await http.setVoiceProvider("gemini", "gemini-4-live");
+  await http.setVoiceProvider("openai");
+  assert.deepEqual(calls.map((call) => JSON.parse(call.options.body)), [{ provider: "gemini", model: "gemini-4-live" }, { provider: "openai" }]);
+});
+
 test("agents, devices, pairing and reset use their API answers", async () => {
   const calls = [];
   const answers = [
@@ -166,13 +176,27 @@ test("the voice's controls are POSTed to /api/voice/*, each with a key; stop has
 
 test("a refused POST carries the daemon's own words and its status", async () => {
   const off = createHttp({ fetch: recordingFetch(503, { error: "the orchestrator is off (no brain key)" }).fetch, base: DEFAULT_URL });
-  await assert.rejects(off.turn("hi", "k"), (e) => e.kind === "http" && e.status === 503 && e.message === "the orchestrator is off (no brain key)");
+  await assert.rejects(off.turn("hi", "k"), (e) => e.kind === "http" && e.status === 503 && e.message === "the orchestrator is off (no brain key)" && e.key === undefined);
+  // A missing key comes in its own field (internal/web/brain.go).
+  const noKey = createHttp({ fetch: recordingFetch(503, { error: "the orchestrator is off (no ANTHROPIC_API_KEY)", key: "ANTHROPIC_API_KEY" }).fetch, base: DEFAULT_URL });
+  await assert.rejects(noKey.turn("hi", "k"), (e) => e.status === 503 && e.key === "ANTHROPIC_API_KEY");
 
   const stale = createHttp({ fetch: recordingFetch(409, { error: "that question is no longer open" }).fetch, base: DEFAULT_URL });
   await assert.rejects(stale.answer("p1", 1, "k"), (e) => e.status === 409);
 
   const bare = createHttp({ fetch: recordingFetch(500, new Error("not json")).fetch, base: DEFAULT_URL });
   await assert.rejects(bare.turn("hi", "k"), (e) => e.status === 500 && /HTTP 500/.test(e.message));
+});
+
+// Project settings propose through the loopback CLI route, never PUT or the
+// paired route; a refusal keeps the engine's code and fix.
+test("a project setting is proposed to /api/factory/setting with project and args", async () => {
+  const { fetch, calls } = recordingFetch(200, { ok: true });
+  await createHttp({ fetch, base: DEFAULT_URL }).proposeSetting("p1", "max_running", "5", "asked from the panel");
+  assert.deepEqual([calls[0].url, calls[0].options.method], [`${DEFAULT_URL}/api/factory/setting`, "POST"]);
+  assert.deepEqual(JSON.parse(calls[0].options.body), { project: "p1", args: { name: "max_running", value: "5", why: "asked from the panel" } });
+  const refused = createHttp({ fetch: recordingFetch(400, { code: "not_launchable", error: "codex is not signed in", fix: "codex login" }).fetch, base: DEFAULT_URL });
+  await assert.rejects(refused.proposeSetting("p1", "models.worker", "codex/x/low", "w"), (e) => e.code === "not_launchable" && e.message === "codex is not signed in" && e.fix === "codex login");
 });
 
 test("a POST nothing answered is 'down'; a 200 that is not JSON is 'invalid'", async () => {

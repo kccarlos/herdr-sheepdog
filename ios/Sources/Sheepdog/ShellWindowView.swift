@@ -9,7 +9,7 @@ struct ShellRoute: Hashable {
     let cwd: String?
 }
 
-/// The phone shell's window (docs/dev/design/phone-terminal.md section 5,
+/// The phone shell's window (dev/design/0006-phone-terminal.md section 5,
 /// "Shell"): the agent window's terminal and key bar, titled "Shell ·
 /// folder", with no composer. It opens straight in typing mode. Leaving
 /// only detaches; Close shell (⋯, confirmed) ends it on the computer.

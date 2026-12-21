@@ -3,6 +3,7 @@ package web
 import (
 	"crypto/rand"
 	"crypto/subtle"
+	"errors"
 	"math/big"
 	"net"
 	"net/http"
@@ -138,6 +139,9 @@ type PairResponse struct {
 	Expires   *time.Time     `json:"expires,omitempty"`
 	Addresses []pair.Address `json:"addresses"`
 	Error     string         `json:"error,omitempty"`
+	// PhoneAccessOff: the daemon listens on loopback only; POST
+	// /api/setup/phone turns phone access on (the herdr-app panel offers it).
+	PhoneAccessOff bool `json:"phone_access_off,omitempty"`
 }
 
 // pairSysAddrs lists the machine's addresses (tests replace it).
@@ -168,7 +172,7 @@ func (s *Server) pairing(fresh bool) PairResponse {
 	resp := PairResponse{Addresses: []pair.Address{}}
 	addrs, err := s.pairAddresses(s.Addr())
 	if err != nil {
-		resp.Error = err.Error()
+		resp.Error, resp.PhoneAccessOff = err.Error(), errors.Is(err, pair.ErrLoopback)
 		return resp
 	}
 	resp.Addresses = addrs
@@ -341,6 +345,13 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		}
 		if strings.TrimSpace(req.Code) != "" {
 			writeError(w, http.StatusBadRequest, "macos enrolment does not take a code")
+			return
+		}
+		// A removed Mac stays removed: Sheepdog.app asks "Pair it again?"
+		// and makes a new key (dev/design/0018-herdr-app.md section 5).
+		if s.devices.removedKey(pub) {
+			s.log.Log(logSource, "web.pair.code_refused", "", map[string]any{"reason": "device_revoked", "remote": r.RemoteAddr})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "This Mac was removed from sheepdog. Update Sheepdog.app and choose Pair it again.", "reason": "device_revoked"})
 			return
 		}
 	} else {

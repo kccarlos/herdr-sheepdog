@@ -1,14 +1,14 @@
 # goreleaser config: DRAFT, not wired into .github/workflows/release.yml.
 #
-# It reproduces what release.yml builds today (darwin/arm64 and
-# linux/amd64 tarballs named sheepdog_<tag>_<os>_<arch>.tar.gz, plus
+# It reproduces what release.yml builds today (darwin/arm64, linux/amd64
+# and linux/arm64 tarballs named sheepdog_<tag>_<os>_<arch>.tar.gz, plus
 # checksums.txt, version stamped through main.version/commit/date) so the
 # release job can switch to `goreleaser release` later without changing the
 # asset names that `make release-sign` and the Homebrew formula expect.
 #
 # Deliberately not here:
 # - a `brews:` section. The darwin binary is signed and notarized on the
-#   maintainer's Mac after the release (`make release-sign`, docs/dev/signing.md),
+#   maintainer's Mac after the release (`make release-sign`, dev/guides/signing.md),
 #   which replaces its tarball and checksums.txt, so a formula goreleaser
 #   wrote at release time would carry the unsigned tarball's sha256. The
 #   formula comes from packaging/homebrew/sheepdog.rb.tmpl, rendered after
@@ -33,18 +33,16 @@ builds:
     goos: [darwin, linux]
     goarch: [arm64, amd64]
     ignore:
-      # Today's targets only: Apple silicon and x86-64 Linux.
+      # Today's targets only: Apple silicon, and Linux on x86-64 and ARM64.
       - goos: darwin
         goarch: amd64
-      - goos: linux
-        goarch: arm64
     ldflags:
       - -X 'main.version={{ .Tag }}' -X 'main.commit={{ .ShortCommit }}' -X 'main.date={{ .Date }}'
 
 archives:
   - id: sheepdog
     formats: [tar.gz]
-    # The names release.yml and scripts/release-sign.sh use: the tag keeps
+    # The names scripts/release-build.sh and scripts/release-sign.sh use: the tag keeps
     # its leading v (sheepdog_v0.1.0_darwin_arm64.tar.gz).
     name_template: "sheepdog_{{ .Tag }}_{{ .Os }}_{{ .Arch }}"
     files:

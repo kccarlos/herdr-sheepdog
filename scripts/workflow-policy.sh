@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The `policy` CI check (ci.yml): where GitHub Actions may use macOS and
-# secrets. See docs/dev/development.md (CI/CD) and docs/dev/signing.md.
+# secrets. See dev/guides/ci.md and dev/guides/signing.md.
 #
 #   scripts/workflow-policy.sh [workflows dir]    # default .github/workflows
 #
@@ -63,7 +63,7 @@ for f in "${files[@]}"; do
       low = tolower($0)
       gated = (base == "release.yml" && job != "" && (job in envjob))
       if (low ~ /macos-|xcode-[0-9]|xcodebuild|runs-on:.*macos/ && base != "ios.yml" && !gated) {
-        printf "::error file=%s,line=%d::macOS runners and Xcode belong in ios.yml, or in a release.yml job with environment: release (docs/dev/development.md, CI/CD)\n", file, FNR
+        printf "::error file=%s,line=%d::macOS runners and Xcode belong in ios.yml, or in a release.yml job with environment: release (dev/guides/ci.md)\n", file, FNR
         printf "%s:%d: %s\n", file, FNR, $0
         bad = 1
       }
@@ -76,7 +76,7 @@ for f in "${files[@]}"; do
         rest = $0
         gsub(/secrets\.GITHUB_TOKEN/, "", rest)
         if (rest ~ /secrets\./) {
-          printf "::error file=%s,line=%d::release.yml reads secrets only in a job with environment: release (docs/dev/signing.md)\n", file, FNR
+          printf "::error file=%s,line=%d::release.yml reads secrets only in a job with environment: release (dev/guides/signing.md)\n", file, FNR
           printf "%s:%d: %s\n", file, FNR, $0
           bad = 1
         }

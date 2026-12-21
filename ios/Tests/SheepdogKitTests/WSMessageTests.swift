@@ -1,7 +1,7 @@
 import XCTest
 @testable import SheepdogKit
 
-/// One test per control message of docs/ws-contract.md. The JSON literals
+/// One test per control message of dev/ws-contract.md. The JSON literals
 /// are the ones the Go side produces (`internal/voice/wsproto`), so a drift
 /// in either direction fails here.
 final class WSMessageTests: XCTestCase {
@@ -155,7 +155,7 @@ final class WSMessageTests: XCTestCase {
         XCTAssertThrowsError(try decode(#"{"type":"bark"}"#))
     }
 
-    /// `voice-command` (docs/dev/ws-contract.md): Sheepdog.app implements it,
+    /// `voice-command` (dev/reference/ws-contract.md): Sheepdog.app implements it,
     /// the iPhone app's `VoiceEngine` only its `mute`.
     func testVoiceCommandStopAndPTT() throws {
         let stop = try decode(#"{"type":"voice-command","action":"stop"}"#)

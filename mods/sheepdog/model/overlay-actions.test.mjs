@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as actions from "./overlay-actions.js";
-import { brainProviderGroups, emptySettingsForm, sectionSummary, settingsLoaded } from "./settings.js";
+import { brainProviderGroups, emptySettingsForm, phoneAccess, phoneQuestion, sectionSummary, settingsLoaded, updateNotice } from "./settings.js";
 
 // A cx for one host call: valid until the call returns. `spawn` hands its
 // body an async context that stays valid across awaits.
@@ -70,6 +70,12 @@ function fakeHost() {
       pairQR: ok("pairQR", { rows: [] }),
       agents: ok("agents", []),
       reset: ok("reset", {}),
+      renameDevice: ok("renameDevice", (id, name) => ({ id, name })),
+      setupState: ok("setupState", { phone: { enabled: true } }),
+      setPhone: ok("setPhone", { ok: true, restarting: true }),
+      installUpdate: ok("installUpdate", { current: "0.1.46", latest: "0.1.47", state: "installing" }),
+      recentEvents: ok("recentEvents", []),
+      setupChecks: ok("setupChecks", { checks: [{ name: "gemini key", status: "fail", detail: "rejected", fix: "run: sheepdog setup --terminal" }, { name: "herdr", status: "ok", detail: "" }] }),
     },
     settingsForm: settingsLoaded(settingsLoaded(emptySettingsForm(), "brain", brain), "devices", [{ id: "d1", name: "Phone" }]),
     pairForm: { loading: true, error: "", link: "", matrix: null },
@@ -91,6 +97,7 @@ function fakeHost() {
 const handlers = {
   loadSettings: (h, cx) => actions.loadSettings(h, cx),
   chooseVoiceProvider: (h, cx) => actions.chooseVoiceProvider(h, "b", cx),
+  chooseVoiceModel: (h, cx) => actions.chooseVoiceModel(h, "a", "a-2", cx),
   chooseBrainModel: (h, cx) => actions.chooseBrainModel(h, "gemini", "g-1", cx),
   chooseBrainModelOtherProvider: (h, cx) => actions.chooseBrainModel(h, "claude", "c-1", cx),
   toggleBrainRow: (h, cx) => actions.toggleBrainRow(h, "claude", cx),
@@ -103,10 +110,17 @@ const handlers = {
   cancelRemoveDevice: (h, cx) => actions.cancelRemoveDevice(h, cx),
   removeDevice: (h, cx) => actions.removeDevice(h, "d1", cx),
   toggleSettingsSection: (h, cx) => actions.toggleSettingsSection(h, "brain", cx),
-  openSetupPage: (h, cx) => actions.openSetupPage(h, cx),
   loadPair: (h, cx) => actions.loadPair(h, cx, true),
+  turnOnPhone: (h, cx) => actions.turnOnPhone(h, cx),
   loadAgent: (h, cx) => actions.loadAgent(h, cx),
   resetConversation: (h, cx) => actions.resetConversation(h, cx),
+  startRename: (h, cx) => actions.startRename(h, "d1", cx),
+  cancelRename: (h, cx) => actions.cancelRename(h, cx),
+  saveRename: (h, cx) => actions.saveRename(h, "d1", "Kitchen", cx),
+  setPhoneAccess: (h, cx) => actions.setPhoneAccess(h, false, cx),
+  askPhoneAccess: (h, cx) => actions.askPhoneAccess(h, cx),
+  installUpdate: (h, cx) => actions.installUpdate(h, cx),
+  loadChecks: (h, cx) => actions.loadChecks(h, cx),
 };
 
 test("every exported handler is covered below", () => {
@@ -146,6 +160,29 @@ test("a failed request shows its words through the spawned context too", async (
   assert.equal(host.settingsForm.busy, "");
 });
 
+// Catches a picked voice model left out of the PUT (the daemon then keeps
+// the old one), the current model sent again (a needless test sentence) and
+// a refused model losing the list.
+test("a voice model goes into the PUT; the current one is not sent again", async () => {
+  const { host, calls } = fakeHost();
+  const voice = { provider: "a", model: "a-1", providers: [{ id: "a", model: "a-1", models: [{ id: "a-1", default: true }, { id: "a-2" }] }, { id: "b" }] };
+  host.settingsForm = { ...host.settingsForm, voice };
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.chooseVoiceModel(host, "a", "a-1", cx));
+  assert.deepEqual(calls.filter((c) => c[0] === "setVoiceProvider"), [], "the model in use is not sent again");
+
+  host.http.setVoiceProvider = async () => { throw new Error("gemini/a-2 did not say a test sentence; pick another model"); };
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.chooseVoiceModel(host, "a", "a-2", cx));
+  assert.match(host.settingsForm.errors.voice, /pick another model/);
+  assert.equal(host.settingsForm.voice, voice, "a refused model leaves the list as it was");
+
+  const sent = [];
+  host.http.setVoiceProvider = async (...args) => { sent.push(args); return { ...voice, model: "a-2" }; };
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.chooseVoiceModel(host, "a", "a-2", cx));
+  assert.deepEqual(sent, [["a", "a-2"]]);
+  assert.equal(host.settingsForm.voice.model, "a-2");
+  assert.equal(host.settingsForm.notice, "Voice model changed.");
+});
+
 test("opening another provider's row fetches its models once", async () => {
   const { host, calls } = fakeHost();
   await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.toggleBrainRow(host, "claude", cx));
@@ -157,18 +194,6 @@ test("opening another provider's row fetches its models once", async () => {
   assert.equal(host.settingsForm.brainOpen, "");
   await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.toggleBrainRow(host, "claude", cx));
   assert.equal(calls.filter((c) => c[0] === "brainModels").length, 1);
-});
-
-test("Open Setup runs the platform's opener on the setup page and says when it fails", async () => {
-  const { host } = fakeHost();
-  const seen = [];
-  host.exec = async (...a) => { seen.push(a); return { code: 0 }; };
-  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.openSetupPage(host, cx));
-  assert.deepEqual(seen, [["open", ["http://127.0.0.1:7777/setup"]]]);
-  assert.equal(host.settingsForm.notice, "Setup opened in your browser.");
-  host.exec = async () => { throw new Error("no such program"); };
-  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.openSetupPage(host, cx));
-  assert.match(host.settingsForm.alert, /http:\/\/127\.0\.0\.1:7777\/setup/);
 });
 
 test("New conversation closes its window when it worked, and a failed key is replaced", async () => {
@@ -220,4 +245,143 @@ test("the catalog refetch is dropped when it fails or the choice has moved on", 
   };
   await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.chooseBrainModel(moved.host, "claude", "c-1", cx));
   assert.equal(moved.host.settingsForm.brain.provider, "gemini", "a late answer for the old choice is not shown");
+});
+
+test("phone access off: no code is asked; Turn on phone access posts once, then shows the code", async () => {
+  const { host, calls } = fakeHost();
+  let on = false;
+  host.http.pair = async () => (calls.push(["pair"]), on ? { link: "sheepdog://y" } : { addresses: [], error: "loopback only", phone_access_off: true });
+  host.http.setupPhone = async () => (calls.push(["setupPhone"]), (on = true), { ok: true, restarting: true });
+  const cx = { notify() {}, sleep: async () => {}, spawn: (body) => body(cx) };
+  await actions.loadPair(host, cx, false);
+  assert.equal(host.pairForm.phoneOff, true);
+  assert.equal(calls.some((c) => c[0] === "pairQR"), false);
+  await actions.turnOnPhone(host, cx);
+  assert.equal(calls.filter((c) => c[0] === "setupPhone").length, 1);
+  assert.equal(host.pairForm.link, "sheepdog://y");
+  assert.deepEqual(host.pairForm.matrix, { rows: [] });
+});
+
+// Row 9 of dev/design/0018-herdr-app.md: a change the daemon refuses keeps what
+// was there and says why, in plain words. Catches a change shown before the daemon
+// took it, a reason that is dropped, and a file path shown to the person.
+test("a refused change shows the reason and the old value", async () => {
+  const refuse = (message, status = 400) => async () => {
+    throw Object.assign(new Error(message), { kind: "http", status });
+  };
+  const cases = [
+    {
+      http: { renameDevice: refuse("the name is too long") },
+      run: (h, cx) => actions.saveRename(h, "d1", "Kitchen", cx),
+      reason: (f) => f.errors.devices,
+      want: "Sheepdog could not save that: the name is too long",
+      old: (f) => [f.devices[0].name, f.renaming],
+      was: ["Phone", "d1"],
+    },
+    {
+      http: { removeDevice: refuse("could not write devices.json", 500) },
+      run: (h, cx) => actions.removeDevice(h, "d1", cx),
+      reason: (f) => f.errors.devices,
+      want: "Sheepdog could not save that: could not write devices.json",
+      old: (f) => f.devices.map((d) => d.name),
+      was: ["Phone"],
+    },
+    {
+      http: { setPhone: refuse("open /Users/someone/.config/sheepdog/.env-1: permission denied", 500) },
+      run: (h, cx) => actions.setPhoneAccess(h, false, cx),
+      reason: (f) => f.errors.devices,
+      want: "Sheepdog could not save that: permission denied",
+      old: (f) => phoneAccess(f),
+      was: true,
+    },
+    {
+      http: { setPhone: refuse("bad body: unexpected EOF") },
+      run: (h, cx) => actions.setPhoneAccess(h, true, cx),
+      before: { setup: { phone: { enabled: false } } },
+      reason: (f) => f.errors.devices,
+      want: "Sheepdog could not save that: bad body: unexpected EOF",
+      old: (f) => phoneAccess(f),
+      was: false,
+    },
+    {
+      http: { installUpdate: refuse("no newer release", 409) },
+      run: (h, cx) => actions.installUpdate(h, cx),
+      reason: (f) => updateNotice(f.state.update).text,
+      want: "The update to sheepdog 0.1.47 did not finish: no newer release.",
+      old: (f) => sectionSummary(f, "updates"),
+      was: "0.1.46 · update did not finish",
+    },
+  ];
+  for (const c of cases) {
+    const { host } = fakeHost();
+    Object.assign(host.http, c.http);
+    host.settingsForm = {
+      ...host.settingsForm,
+      renaming: "d1",
+      setup: { phone: { enabled: true } },
+      state: { update: { current: "0.1.46", latest: "0.1.47", available: true, can_install: true } },
+      ...c.before,
+    };
+    await click({ notifies: 0, async: 0, tasks: [] }, (cx) => c.run(host, cx));
+    assert.equal(c.reason(host.settingsForm), c.want);
+    assert.deepEqual(c.old(host.settingsForm), c.was, c.want);
+    assert.equal(host.settingsForm.busy, "");
+  }
+});
+
+// Let phones connect restarts Sheepdog and opens or closes it to the network, so
+// it asks first, as Remove does. Catches a single press changing it.
+test("Let phones connect asks first, in plain words, both ways", async () => {
+  for (const on of [true, false]) {
+    const { host, calls } = fakeHost();
+    host.settingsForm = { ...host.settingsForm, setup: { phone: { enabled: !on } } };
+    await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.askPhoneAccess(host, cx));
+    assert.equal(calls.length, 0);
+    assert.match(phoneQuestion(host.settingsForm), on ? /network.*paired devices.*restarts/ : /phones.*lose Sheepdog.*restarts/);
+    await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.setPhoneAccess(host, on, cx));
+    assert.deepEqual(calls, [["setPhone", on]]);
+    assert.equal(phoneQuestion(host.settingsForm), "");
+  }
+});
+
+test("an empty name is not sent; a refused device that is gone says so plainly", async () => {
+  const { host, calls } = fakeHost();
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.saveRename(host, "d1", "  ", cx));
+  assert.equal(calls.length, 0);
+  assert.equal(host.settingsForm.errors.devices, "Type a name first.");
+  host.http.renameDevice = async () => { throw Object.assign(new Error("no such device"), { kind: "http", status: 404 }); };
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.saveRename(host, "d1", "Kitchen", cx));
+  assert.equal(host.settingsForm.errors.devices, "That device is no longer paired. Press Refresh.");
+});
+
+// The daemon answers restarting: false when it has no way to restart itself.
+test("Let phones connect says to restart when Sheepdog cannot restart itself", async () => {
+  const { host } = fakeHost();
+  host.http.setPhone = async () => ({ ok: true, restarting: false });
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.setPhoneAccess(host, true, cx));
+  assert.equal(host.settingsForm.notice, "Phones can connect now. Restart Sheepdog to use it: sheepdog restart");
+});
+
+// The notice after removing this Mac's app names it as the row did, not by the
+// computer's name.
+test("removing this Mac's app says so in the notice", async () => {
+  const { host } = fakeHost();
+  host.settingsForm = { ...host.settingsForm, devices: [{ id: "m1", name: "Work Mac", kind: "macos", last_network: "loopback" }] };
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.removeDevice(host, "m1", cx));
+  assert.equal(host.settingsForm.notice, "Sheepdog.app on this Mac was removed.");
+});
+
+// The doctor tries each key live, so it can take seconds: Settings asks it only
+// while Keys and checks is open. Catches a Settings window that waits on it.
+test("Keys and checks asks the doctor only when its section opens", async () => {
+  const { host, calls } = fakeHost();
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.loadSettings(host, cx));
+  assert.equal(calls.filter((c) => c[0] === "setupChecks").length, 0);
+  assert.equal(sectionSummary(host.settingsForm, "checks"), "");
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.toggleSettingsSection(host, "checks", cx));
+  assert.equal(calls.filter((c) => c[0] === "setupChecks").length, 1);
+  assert.equal(sectionSummary(host.settingsForm, "checks"), "1 needs a fix");
+  // Open: Refresh asks again.
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.loadSettings(host, cx));
+  assert.equal(calls.filter((c) => c[0] === "setupChecks").length, 2);
 });

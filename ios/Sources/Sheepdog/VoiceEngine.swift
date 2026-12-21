@@ -5,7 +5,7 @@ import SheepdogKit
 /// What the voice hands back to the app around it (today
 /// `SessionViewModel`): the effects that touch the conversation, banners
 /// and refreshes, the socket's non-voice traffic, and the moments the app
-/// must follow the voice (docs/dev/design/ios-state-architecture.md 3.1).
+/// must follow the voice (dev/design/0009-ios-state-architecture.md 3.1).
 @MainActor
 protocol VoiceEngineHost: AnyObject {
     /// Every effect, before the engine runs it. True: the host ran it
@@ -59,7 +59,7 @@ final class VoiceEngine {
     private(set) var talkMode: TalkMode = .openMic
     /// Hold-to-talk: the orb is being held.
     private(set) var holding = false
-    @ObservationIgnored private var talkLimit: Task<Void, Never>?
+    @ObservationIgnored private(set) var talkLimit: Task<Void, Never>?
     /// The microphone delivers only digital zero while unmuted.
     private(set) var noMicSignal = false
     /// Where the sound goes while audio runs: the voice bar's route glyph.
@@ -73,6 +73,11 @@ final class VoiceEngine {
     /// Control Center ▸ Mic Mode, as iOS reports it.
     private(set) var microphoneMode: MicrophoneModeName = .standard
     private(set) var preferredMicrophoneMode: MicrophoneModeName = .standard
+    /// The microphone runs, so Mic Mode can be shown (`SessionCore.microphoneRunning`).
+    private(set) var microphoneRunning = false
+    /// The offline demo captures with its own engine (`DemoVoice.listening`),
+    /// not this one's: it says whether that runs.
+    @ObservationIgnored var demoCapturing: (() -> Bool)?
     /// The provider the live `/ws` status names.
     private(set) var liveVoiceProvider: String? {
         didSet { providerSourcesChanged() }
@@ -87,9 +92,12 @@ final class VoiceEngine {
     @ObservationIgnored private(set) var core: SessionCore
     @ObservationIgnored private let socket: VoiceSocket
     @ObservationIgnored private let audio = AudioEngine()
+    /// Mac sound stays off while this voice is wanted or its audio runs.
+    @ObservationIgnored private let claim: VoiceAudioClaim
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let readMicrophoneModes: @MainActor () -> (active: MicrophoneModeName, preferred: MicrophoneModeName)
+    @ObservationIgnored private let openMicrophoneModes: @MainActor () -> Void
     /// The voice provider from every source the host knows, freshest first:
     /// the audio engine's jitter-buffer profile follows it.
     @ObservationIgnored var resolveProvider: () -> String? = { nil }
@@ -113,14 +121,19 @@ final class VoiceEngine {
     private var now: Date { Date(timeIntervalSinceReferenceDate: ProcessInfo.processInfo.systemUptime) }
 
     init(endpoint: DaemonEndpoint, talkMode: TalkMode, keepListeningWhenLocked: Bool, defaults: UserDefaults = .standard,
-         microphoneModes: @escaping @MainActor () -> (active: MicrophoneModeName, preferred: MicrophoneModeName) = VoiceEngine.systemMicrophoneModes) {
+         microphoneModes: @escaping @MainActor () -> (active: MicrophoneModeName, preferred: MicrophoneModeName) = VoiceEngine.systemMicrophoneModes,
+         openMicrophoneModes: @escaping @MainActor () -> Void = { AVCaptureDevice.showSystemUserInterface(.microphoneModes) },
+         claim: VoiceAudioClaim? = nil) {
+        self.claim = claim ?? .shared
         socket = VoiceSocket(endpoint: endpoint)
         core = SessionCore(talkMode: talkMode, keepListeningWhenLocked: keepListeningWhenLocked)
         self.defaults = defaults
         readMicrophoneModes = microphoneModes
+        self.openMicrophoneModes = openMicrophoneModes
         self.talkMode = talkMode
         if talkMode == .holdToTalk { audio.setManualGate(false) }
         wire()
+        reportClaim()
     }
 
     /// Control Center's Mic Mode, as iOS reports it now.
@@ -248,10 +261,16 @@ final class VoiceEngine {
         if preferred != preferredMicrophoneMode { preferredMicrophoneMode = preferred }
     }
 
-    /// Control Center's Mic Mode panel, on top of the app.
-    func showMicrophoneModes() {
-        AVCaptureDevice.showSystemUserInterface(.microphoneModes)
+    /// Control Center's Mic Mode panel, on top of the app. Only while the
+    /// microphone runs: iOS shows the panel empty otherwise. False: not opened.
+    @discardableResult
+    func showMicrophoneModes() -> Bool {
+        guard capturing else { return false }
+        openMicrophoneModes()
+        return true
     }
+
+    private var capturing: Bool { core.microphoneRunning && (demoCapturing?() ?? true) }
 
     /// Once per install: what Mute does and does not do.
     private func offerMuteHint() {
@@ -324,6 +343,7 @@ final class VoiceEngine {
         audio.onRoute = { [weak self] route in
             guard let self, self.audioRoute != route else { return }
             self.audioRoute = route
+            self.reportClaim()
         }
     }
 
@@ -500,6 +520,7 @@ final class VoiceEngine {
             if !holding { talkLimit?.cancel(); talkLimit = nil }
         }
         if noMicSignal != core.mic.noSignal { noMicSignal = core.mic.noSignal }
+        if microphoneRunning != capturing { microphoneRunning = capturing }
         if wantsConnection != core.connection.wantsConnection {
             wantsConnection = core.connection.wantsConnection
             host?.voiceEngineWantsConnectionChanged(self)
@@ -508,7 +529,11 @@ final class VoiceEngine {
         let next = core.sessionState
         if next != state { state = next }
         host?.voiceEngineDidPublish(self)
+        reportClaim()
     }
+
+    /// Untracked reads, as in `VoiceAudioClaim.set`: init runs inside the demo's @StateObject.
+    private func reportClaim() { claim.set(_wantsConnection || _audioRoute != nil, by: self) }
 
     // MARK: - The ticker
 

@@ -25,6 +25,9 @@ final class NavigationModel {
     /// Where Settings opens: nil for its top, `.models` from Health's
     /// "Change in Settings ›". Consumed (reset) by SettingsView.
     var settingsRoute: SettingsRoute?
+    /// The pane whose space Spaces opens on (a card's or a sidebar
+    /// heading's space link). Consumed (reset) by SpacesSheet.
+    var spacePane: String?
     /// An agent's window the session asked for (a card's Open window, a
     /// Live Activity row): the presenting window's layout opens it (a push
     /// on iPhone, the detail on iPad), then clears it.

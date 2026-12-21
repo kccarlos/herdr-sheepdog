@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/fsaccess"
+	"github.com/kccarlos/herdr-sheepdog/internal/pair"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
 )
@@ -60,6 +62,20 @@ type Result struct {
 	Status Status
 	Detail string
 	Fix    string
+	// Command, when set, is the one command that applies the fix (run by
+	// the person when Person is set: it asks for a key or a choice).
+	Command string
+	// Person marks a fix only the person can do: type a key, sign in,
+	// start herdr where their agents live.
+	Person bool
+	// CausedBy names the failed check that explains this one: fixing that
+	// one fixes this one too.
+	CausedBy string
+	// keyBad marks a key that is missing or was rejected (keyFix), the
+	// only key failures that explain another check.
+	keyBad bool
+	// rejected marks a key the provider refused (not a missing one).
+	rejected bool
 }
 
 // Line renders the result as one line: status, name, detail, fix.
@@ -69,6 +85,17 @@ func (r Result) Line() string {
 		s += " — fix: " + r.Fix
 	}
 	return s
+}
+
+// keyFix is the fix of a missing or rejected key: where to get one and
+// the command that checks and saves it, never a hand edit of the file.
+func keyFix(r Result, keyVar, consoleURL string) Result {
+	r.Command, r.Person, r.keyBad = KeysSetCommand(keyVar), true, true
+	if r.Command == "" {
+		r.Command = "sheepdog setup"
+	}
+	r.Fix = fmt.Sprintf("get a key at %s, then run %s: it checks the key and saves it as %s", consoleURL, r.Command, keyVar)
+	return r
 }
 
 // Endpoints are the API roots the key checks call; tests point them at
@@ -182,7 +209,9 @@ func keyFailure(name, service, keyVar, consoleURL string, err error) Result {
 	status, msg := statusOf(err)
 	switch brain.AccountProblemOf(status, msg) {
 	case brain.ProblemInvalidKey:
-		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s rejected the key (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("put a valid key in %s (%s)", keyVar, consoleURL)}
+		r := keyFix(Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s rejected the key (HTTP %d: %s)", service, status, msg)}, keyVar, consoleURL)
+		r.rejected = true
+		return r
 	case brain.ProblemQuota:
 		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s says the quota is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("wait for the quota to reset or raise it (%s)", consoleURL)}
 	case brain.ProblemBalance:
@@ -199,7 +228,7 @@ func keyFailure(name, service, keyVar, consoleURL string, err error) Result {
 func CheckGeminiKey(ctx context.Context, ep Endpoints, key string) Result {
 	const name, console = "gemini key", "https://aistudio.google.com/apikey"
 	if key == "" {
-		return Result{Name: name, Status: Fail, Detail: "GEMINI_API_KEY is not set", Fix: "create a free key at " + console + " and run sheepdog setup"}
+		return keyFix(Result{Name: name, Status: Fail, Detail: "GEMINI_API_KEY is not set"}, "GEMINI_API_KEY", console+" (free)")
 	}
 	var out struct {
 		Models []struct {
@@ -254,11 +283,11 @@ const probeTool = "report_ready"
 func CheckCompat(ctx context.Context, ep Endpoints, c Compat, probe bool) []Result {
 	name := c.Name + " key"
 	if c.APIKey == "" && !c.NoKey {
-		return []Result{{Name: name, Status: Fail, Detail: c.KeyEnv + " is not set", Fix: "put the key in " + c.KeyEnv + " (sheepdog setup writes it)"}}
+		return []Result{keyFix(Result{Name: name, Status: Fail, Detail: c.KeyEnv + " is not set"}, c.KeyEnv, consoleOf(c.Name, c.BaseURL))}
 	}
 	m, err := brain.NewOpenAICompatModel(brain.OpenAICompatConfig{Provider: c.Name, BaseURL: c.BaseURL, APIKey: c.APIKey, NoKey: c.NoKey, Thinking: c.Thinking, HTTPClient: ep.client()})
 	if err != nil {
-		return []Result{{Name: name, Status: Fail, Detail: err.Error(), Fix: "fix the provider's config (CONFIG.md [[brain.openai_compat]])"}}
+		return []Result{{Name: name, Status: Fail, Detail: err.Error(), Fix: "fix the provider's config (docs/config.md [[brain.openai_compat]])"}}
 	}
 	console := consoleOf(c.Name, c.BaseURL)
 	models, err := m.ListModels(ctx)
@@ -390,8 +419,24 @@ func CheckHerdr(h config.Herdr) Result {
 		if r := checkHC(h.HCSocketPath()); r.Status == OK && !socketAnswers(h.Socket) {
 			return r
 		}
+		if onlyHCInstalled(h) {
+			return checkHC(h.HCSocketPath())
+		}
 	}
 	return checkOldHerdr(h.Socket)
+}
+
+// onlyHCInstalled reports, for herdr.backend auto with neither herdr
+// answering, whether herdr-core is the one installed: hc on PATH and no
+// herdr-tui. auto then follows herdr-core, and its check must say how to
+// start herdr-core, not how to install herdr-tui.
+func onlyHCInstalled(h config.Herdr) bool {
+	if socketAnswers(h.Socket) {
+		return false
+	}
+	_, hcErr := exec.LookPath("hc")
+	_, tuiErr := exec.LookPath("herdr")
+	return hcErr == nil && tuiErr != nil
 }
 
 // HerdrTarget is the herdr program CheckHerdr checks for h, by its name
@@ -401,7 +446,7 @@ func HerdrTarget(h config.Herdr) (name, socket string) {
 	case config.HerdrBackendHC:
 		return "herdr-core", h.HCSocketPath()
 	case config.HerdrBackendAuto, "":
-		if socketAnswers(h.HCSocketPath()) && !socketAnswers(h.Socket) {
+		if (socketAnswers(h.HCSocketPath()) && !socketAnswers(h.Socket)) || onlyHCInstalled(h) {
 			return "herdr-core", h.HCSocketPath()
 		}
 	}
@@ -424,7 +469,7 @@ func checkHC(socket string) Result {
 	if socketAnswers(socket) {
 		return Result{Name: name, Status: OK, Detail: "socket " + socket + " answers"}
 	}
-	return Result{Name: name, Status: Fail, Detail: "herdr-core's socket " + socket + " does not answer", Fix: "start herdr-core (hc server start), or set herdr.hc_socket / SHEEPDOG_HC_SOCKET to its socket"}
+	return Result{Name: name, Status: Fail, Detail: "herdr-core's socket " + socket + " does not answer", Fix: "run: hc server start (or set herdr.hc_socket / SHEEPDOG_HC_SOCKET)", Command: "hc server start"}
 }
 
 // checkOldHerdr reports whether herdr-tui's socket answers and its binary is
@@ -438,10 +483,14 @@ func checkOldHerdr(socket string) Result {
 		return Result{Name: name, Status: OK, Detail: "socket " + socket + " answers"}
 	}
 	if binErr != nil {
-		return Result{Name: name, Status: Fail, Detail: "no herdr-tui on PATH and no socket at " + socket, Fix: HerdrInstallHint}
+		return Result{Name: name, Status: Fail, Detail: "no herdr-tui on PATH and no socket at " + socket, Fix: HerdrInstallHint, Person: true}
 	}
-	return Result{Name: name, Status: Fail, Detail: "herdr-tui is installed but its socket " + socket + " does not answer", Fix: "start herdr-tui (or set herdr.socket / SHEEPDOG_HERDR_SOCKET to its socket)"}
+	return Result{Name: name, Status: Fail, Detail: "herdr-tui is installed but its socket " + socket + " does not answer", Fix: "start herdr-tui (or set herdr.socket / SHEEPDOG_HERDR_SOCKET to its socket)", Person: true}
 }
+
+// DialPort is how CheckPort tries the web port; tests guard it so none
+// reaches a daemon running on this machine.
+var DialPort = net.DialTimeout
 
 // CheckPort reports whether the web port is free, serves this daemon, or
 // is taken by another program.
@@ -452,7 +501,7 @@ func CheckPort(ctx context.Context, c *http.Client, bind string, port int) Resul
 		host = "127.0.0.1"
 	}
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
-	conn, err := net.DialTimeout("tcp", addr, time.Second)
+	conn, err := DialPort("tcp", addr, time.Second)
 	if err != nil {
 		return Result{Name: name, Status: OK, Detail: addr + " is free (the daemon is not running)"}
 	}
@@ -470,13 +519,86 @@ func CheckPort(ctx context.Context, c *http.Client, bind string, port int) Resul
 	return Result{Name: name, Status: Fail, Detail: addr + " is taken by another program", Fix: "stop that program or set web.port / SHEEPDOG_WEB_PORT to a free port"}
 }
 
-// CheckBind says who can reach the daemon.
-func CheckBind(w config.Web) Result {
+// CheckBind says who can reach the daemon. remoteDevices counts the
+// paired devices that last came in over the network (Tailscale or LAN):
+// with the daemon on this machine only they cannot connect, a warning.
+func CheckBind(w config.Web, remoteDevices int) Result {
 	const name = "bind"
 	if w.IsLoopback() {
+		if remoteDevices > 0 {
+			return Result{Name: name, Status: Warn,
+				Detail: fmt.Sprintf("bind %s: this machine only, so %d device(s) paired over the network cannot reach it (phone access is off)", w.Bind, remoteDevices),
+				Fix:    "turn phone access on: sheepdog setup --non-interactive --phone-access on", Command: "sheepdog setup --non-interactive --phone-access on", Person: true}
+		}
 		return Result{Name: name, Status: OK, Detail: "bind " + w.Bind + ": this machine only (turn on phone access in sheepdog setup for the app)"}
 	}
 	return Result{Name: name, Status: OK, Detail: "bind " + w.Bind + ": TLS and paired devices only (pair with sheepdog pair)"}
+}
+
+// RemoteDevices counts the paired, not revoked devices in
+// <dataDir>/devices.json that last reached the daemon over the network
+// (Tailscale or LAN). A missing or unreadable file counts 0.
+func RemoteDevices(dataDir string) int {
+	if dataDir == "" {
+		return 0
+	}
+	b, err := os.ReadFile(filepath.Join(dataDir, "devices.json"))
+	if err != nil {
+		return 0
+	}
+	var list []struct {
+		LastNetwork string          `json:"last_network"`
+		Revoked     json.RawMessage `json:"revoked"`
+	}
+	if json.Unmarshal(b, &list) != nil {
+		return 0
+	}
+	n := 0
+	for _, d := range list {
+		if (len(d.Revoked) == 0 || string(d.Revoked) == "null") && (d.LastNetwork == pair.KindTailscale || d.LastNetwork == pair.KindLAN) {
+			n++
+		}
+	}
+	return n
+}
+
+// JSONCheck is one check of `sheepdog doctor --json`: the same facts as
+// Line, as fields an agent reads without parsing text. Status is one of
+// ok, warn, fail, skip; Fix, Command and Person are set only for warn and
+// fail. Every field is always present. Check names (and so CausedBy) are
+// a stable API: agents match on them, so do not rename a check.
+type JSONCheck struct {
+	Name     string `json:"name"`
+	Status   string `json:"status"`
+	Detail   string `json:"detail"`
+	Fix      string `json:"fix"`
+	Command  string `json:"command"`
+	Person   bool   `json:"person"`
+	CausedBy string `json:"caused_by"`
+}
+
+// JSONReport is the whole of `sheepdog doctor --json`. OK is false when
+// any check failed, the same as the exit code.
+type JSONReport struct {
+	OK     bool        `json:"ok"`
+	Checks []JSONCheck `json:"checks"`
+}
+
+// jsonStatus is each Status as doctor --json spells it, fixed whatever
+// the text labels become.
+var jsonStatus = map[Status]string{OK: "ok", Warn: "warn", Fail: "fail", Skip: "skip"}
+
+// Report turns results into the JSON report.
+func Report(rs []Result) JSONReport {
+	rep := JSONReport{OK: !Failed(rs), Checks: make([]JSONCheck, 0, len(rs))}
+	for _, r := range rs {
+		c := JSONCheck{Name: r.Name, Status: jsonStatus[r.Status], Detail: r.Detail, CausedBy: r.CausedBy}
+		if r.Status == Warn || r.Status == Fail {
+			c.Fix, c.Command, c.Person = r.Fix, r.Command, r.Person
+		}
+		rep.Checks = append(rep.Checks, c)
+	}
+	return rep
 }
 
 // CheckProjectRoots checks that the project folders can be listed. On
@@ -514,16 +636,16 @@ func CheckPush(ctx context.Context, e Endpoints, p config.Push) Result {
 	}
 	mode := p.EffectiveMode()
 	if set > 0 && set < 4 && mode != config.PushModeOff {
-		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("[push.apns] has %d of its 4 values (push.mode %s)", set, mode), Fix: "set key_path, key_id, team_id and topic, or none (docs/dev/push.md)"}
+		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("[push.apns] has %d of its 4 values (push.mode %s)", set, mode), Fix: "set key_path, key_id, team_id and topic, or none (dev/reference/push.md)"}
 	}
 	switch mode {
 	case config.PushModeOff:
-		return Result{Name: name, Status: Skip, Detail: "push.mode is off: no phone notifications (docs/iphone-app.md)"}
+		return Result{Name: name, Status: Skip, Detail: "push.mode is off: no phone notifications (docs/phone.md#notifications)"}
 	case config.PushModeRelay:
 		v, err := push.Health(ctx, e.client(), p.Relay.URL)
 		switch {
 		case err != nil && strings.Contains(p.Relay.URL, ".REPLACE."):
-			return Result{Name: name, Status: Warn, Detail: "push.mode relay: " + err.Error(), Fix: "set push.relay.url to your own relay, or push.mode = \"apns\" with your own key (docs/iphone-app.md)"}
+			return Result{Name: name, Status: Warn, Detail: "push.mode relay: " + err.Error(), Fix: "set push.relay.url to your own relay, or push.mode = \"apns\" with your own key (docs/phone.md#notifications)"}
 		case err != nil:
 			return Result{Name: name, Status: Fail, Detail: "push relay " + p.Relay.URL + ": " + err.Error(), Fix: "check the network and push.relay.url (relay/README.md)"}
 		}
@@ -531,11 +653,11 @@ func CheckPush(ctx context.Context, e Endpoints, p config.Push) Result {
 	}
 	a := p.APNs
 	if set == 0 {
-		return Result{Name: name, Status: Fail, Detail: "push.mode is apns but [push.apns] is empty", Fix: "set key_path, key_id, team_id and topic, or push.mode = \"relay\" (docs/dev/push.md)"}
+		return Result{Name: name, Status: Fail, Detail: "push.mode is apns but [push.apns] is empty", Fix: "set key_path, key_id, team_id and topic, or push.mode = \"relay\" (dev/reference/push.md)"}
 	}
 	st, err := os.Stat(a.KeyPath)
 	if err != nil {
-		return Result{Name: name, Status: Fail, Detail: "APNs key file: " + err.Error(), Fix: "point push.apns.key_path at the .p8 file (docs/dev/push.md)"}
+		return Result{Name: name, Status: Fail, Detail: "APNs key file: " + err.Error(), Fix: "point push.apns.key_path at the .p8 file (dev/reference/push.md)"}
 	}
 	if st.Mode().Perm()&0o077 != 0 {
 		return Result{Name: name, Status: Warn, Detail: "APNs key file is readable by other users", Fix: "chmod 600 " + a.KeyPath}

@@ -82,7 +82,7 @@ type ContextResponse struct {
 }
 
 // brainOrUnavailable answers 503 with the reason when no orchestrator is
-// attached.
+// attached, and with "key" when a missing key is the reason.
 func (s *Server) brainOrUnavailable(w http.ResponseWriter) (*brain.Brain, bool) {
 	if s.deps.Brain != nil {
 		return s.deps.Brain, true
@@ -91,7 +91,11 @@ func (s *Server) brainOrUnavailable(w http.ResponseWriter) (*brain.Brain, bool) 
 	if reason == "" {
 		reason = "not configured"
 	}
-	writeError(w, http.StatusServiceUnavailable, "the orchestrator is off ("+reason+")")
+	body := map[string]string{"error": "the orchestrator is off (" + reason + ")"}
+	if s.deps.BrainOffKey != "" {
+		body["key"] = s.deps.BrainOffKey
+	}
+	writeJSON(w, http.StatusServiceUnavailable, body)
 	return nil, false
 }
 

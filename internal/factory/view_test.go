@@ -2408,6 +2408,7 @@ func TestEveryFlowAskConstantClassifiedForLogKind(t *testing.T) {
 		flow.AskStartWorker:       true,
 		flow.AskStartReview:       true,
 		flow.AskNudgeReview:       true,
+		flow.AskNudgeWorker:       true,
 		flow.AskStopReview:        true,
 		flow.AskStartRetro:        true,
 		flow.AskNudgeRetro:        true,

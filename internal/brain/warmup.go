@@ -11,7 +11,7 @@ import (
 // once a request has written it at a breakpoint (Anthropic): WarmCache
 // sends one request that writes the prefix of cfg (tools + system) and
 // generates nothing, so the first real turn reads it instead of paying
-// for the write in its latency (docs/dev/anthropic-adapter.md section 4).
+// for the write in its latency (dev/reference/vendors/anthropic-adapter.md section 4).
 // cfg is built exactly as a turn's step builds it.
 type CacheWarmer interface {
 	WarmCache(ctx context.Context, model string, cfg *genai.GenerateContentConfig) (WarmUsage, error)

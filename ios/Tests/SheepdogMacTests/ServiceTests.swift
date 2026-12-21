@@ -78,7 +78,8 @@ final class PanelOpenerTests: XCTestCase {
         for problem in [PanelOpenProblem.herdrAppMissing, .panelMissing, .failed("x")] {
             XCTAssertFalse(problem.title.isEmpty)
             XCTAssertFalse(problem.message.isEmpty)
-            XCTAssertTrue(problem.guide.absoluteString.contains("docs/desktop.md#"))
+            let guide = problem.guide.absoluteString
+            XCTAssertTrue(guide.contains("docs/mac.md#") || guide.contains("docs/install.md#"), guide)
         }
         XCTAssertTrue(PanelOpenProblem.panelMissing.message.contains("cp -R mods/sheepdog ~/.config/herdr-app/mods/"))
     }

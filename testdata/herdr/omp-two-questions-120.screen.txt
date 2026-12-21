@@ -1,0 +1,15 @@
+╭─ Ask · 0 of 2 answered ──────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Proceed with the change?                                                                                             │
+│ ❯ ○ Yes                                                                                                              │
+│   ○ No                                                                                                               │
+│   ○ Other: type your own                                                                                             │
+│                                                                                                                      │
+│ ○ Which shape?                                                                                                       │
+│    Circle   Square                                                                                                   │
+│                                                                                                                      │
+│   Submit                                                                                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  ⎋ Asking about proceeding with change and shape selection                           🎨 COLOR: Select test marker color
+ ❓ 5s > ◒ Haiku 4.5 > 📁 ~/ompscratch > ⑂ main > $0.06 ▶─────8%──────────────────────────────────────────┃────────200K─
+╰─

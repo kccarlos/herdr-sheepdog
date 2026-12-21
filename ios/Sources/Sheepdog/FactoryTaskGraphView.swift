@@ -1,190 +1,339 @@
 import SheepdogKit
 import SwiftUI
 
-private struct GraphNodeBoundsKey: PreferenceKey {
-    static let defaultValue: [String: Anchor<CGRect>] = [:]
-    static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
-    }
+/// The tallest box's own height, which all boxes get.
+private struct TallestBoxKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-/// Interactive layered task graph for the iPad factory board (`FactoryIPadBoard.dc.html`).
+/// The task graph (dev/design/0017-task-graph.md): the filter, the boxes and lines, and the
+/// highlighted task's bar. It is the card of the iPad factory board (`FactoryIPadBoard.dc.html`),
+/// and with `fullScreen` all of `FactoryGraphWindow`.
 struct FactoryTaskGraphView: View {
-    let graph: FactoryTaskGraph
+    static let filterKey = "factoryGraphFilter"
+
+    let tasks: [FactoryTask]
+    /// The open asks of this project.
+    let asks: [PendingAction]
+    var fullScreen = false
+    /// How often Fit was tapped in the window.
+    var fits = 0
+    /// The window says the graph may be out of date while this computer does not answer.
+    var unreachableComputer: String? = nil
     let onSelect: (FactoryTask) -> Void
+    var onFullScreen: () -> Void = {}
 
-    @ScaledMetric(relativeTo: .body) private var scaledNodeWidth: CGFloat = 118
-    @State private var hoveredRef: String?
-    @FocusState private var focusedRef: String?
+    @AppStorage(Self.filterKey) private var storedFilter: String?
+    @ScaledMetric(relativeTo: .caption) private var scaledBoxWidth: CGFloat = 132
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var selection = FactoryGraphSelection()
+    @State private var width: CGFloat = 0
+    @State private var tallestBox: CGFloat = 0
+    @State private var position = ScrollPosition()
 
-    private var nodeWidth: CGFloat { min(scaledNodeWidth, 250) }
-    private var activeRef: String? { hoveredRef ?? focusedRef }
-    private var verticalPadding: CGFloat {
-        let layerOf = Dictionary(graph.nodes.map { ($0.ref, $0.layerIndex) }, uniquingKeysWith: { _, new in new })
-        let skips = graph.edges.filter { (layerOf[$0.to] ?? 0) - (layerOf[$0.from] ?? 0) > 1 }.count
-        return skips > 0 ? 14 + CGFloat(min(skips, 5)) * 8 : 12
+    private var filter: FactoryGraphFilter { .init(stored: storedFilter) }
+    private var largestText: Bool { dynamicTypeSize.isAccessibilitySize }
+    private var id: String { fullScreen ? "factoryGraph" : "factoryProject.graph" }
+    private var content: FactoryGraphWindowContent {
+        .init(tasks: tasks, filter: filter, asks: asks, held: selection.highlighted, unreachableComputer: unreachableComputer)
+    }
+
+    private func layout(_ graph: FactoryGraph) -> FactoryGraphLayout {
+        FactoryGraphLayout(graph: graph, metrics: .init(
+            boxWidth: min(max(scaledBoxWidth, 132), 250), boxHeight: max(tallestBox, 78),
+            availableWidth: max(width - 2 * FactoryGraphBoxes.margin, 0)
+        ))
     }
 
     var body: some View {
-        let focus = graph.highlighted(focusing: activeRef)
-        let cardShape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Graph")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.muted)
-                .padding(.horizontal, 12)
-                .padding(.top, 10)
-                .accessibilityHidden(true)
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: 20) {
-                    ForEach(graph.layers.indices, id: \.self) { index in
-                        VStack(alignment: .leading, spacing: 14) {
-                            ForEach(graph.layers[index]) { node in
-                                nodeButton(node, focus: focus)
-                                    .anchorPreference(key: GraphNodeBoundsKey.self, value: .bounds) {
-                                        [node.ref: $0]
-                                    }
-                            }
-                        }
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("factoryProject.graph.layer.\(index)")
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, verticalPadding)
-                .backgroundPreferenceValue(GraphNodeBoundsKey.self) { anchors in
-                    GeometryReader { proxy in
-                        Canvas { context, _ in
-                            let paths = Self.edgePaths(graph: graph, rects: anchors.mapValues { proxy[$0] })
-                            let ordered = graph.edges.filter { !focus.edges.contains($0) }
-                                + graph.edges.filter { focus.edges.contains($0) }
-                            for edge in ordered {
-                                guard let path = paths[edge] else { continue }
-                                let hot = focus.edges.contains(edge)
-                                let dim = activeRef != nil && !hot
-                                let color: Color = hot ? Theme.ink : Theme.chevron.opacity(dim ? 0.35 : 1)
-                                context.stroke(path, with: .color(color), lineWidth: hot ? 2 : 1.5)
-                            }
-                        }
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                    }
-                }
-            }
-            .scrollBounceBehavior(.basedOnSize)
+        let content = content, graph = content.graph
+        Group {
+            if fullScreen { window(content) } else if let graph { card(graph, notice: content.notice) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: cardShape)
-        .overlay(cardShape.strokeBorder(Theme.line))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(graph.accessibilityLabel)
-        .accessibilityIdentifier("factoryProject.graph")
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onChange(of: graph) { if let graph { selection.refresh(with: graph) } }
+        .onChange(of: filter) { selection.filterChanged() }
     }
 
-    private func nodeButton(_ node: FactoryTaskGraph.Node,
-                            focus: (nodes: Set<String>, edges: Set<FactoryTaskGraph.Edge>)) -> some View {
+    private func card(_ graph: FactoryGraph, notice: String?) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Graph")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.muted)
+                    .accessibilityHidden(true)
+                Spacer()
+                Button("Full screen", systemImage: "arrow.up.left.and.arrow.down.right", action: onFullScreen)
+                    .labelStyle(.iconOnly).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                    .buttonStyle(.plain).hoverEffect(.highlight)
+                    .accessibilityIdentifier("\(id).full")
+            }
+            .padding(.leading, 14)
+            filterControl.padding(.horizontal, 14)
+            notice.map(noticeLine)
+            ScrollView(.horizontal) { boxes(graph, layout(graph)) }
+                .scrollPosition($position)
+                .scrollBounceBehavior(.basedOnSize)
+            bar(graph).padding([.horizontal, .bottom], 14)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card, in: shape)
+        .overlay(shape.strokeBorder(Theme.line))
+        .onChange(of: width > 0) { showOpeningView(graph) }
+        .onChange(of: filter) { showOpeningView(graph) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(graph.accessibilityLabel)
+        .accessibilityIdentifier(id)
+    }
+
+    private func window(_ content: FactoryGraphWindowContent) -> some View {
+        VStack(spacing: 0) {
+            filterControl.padding(.horizontal, 14).padding(.vertical, 8).background(Theme.surface)
+            if let notice = content.notice { noticeLine(notice).padding(.vertical, 8).background(Theme.fill) }
+            if let graph = content.graph {
+                let layout = layout(graph)
+                FactoryGraphScroll(graph: graph, layout: layout, filter: filter, highlighted: selection.highlighted, fits: fits,
+                                   onBackground: { selection.tapBackground() }) {
+                    boxes(graph, layout)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(graph.accessibilityLabel)
+                        .accessibilityIdentifier("\(id).graph")
+                }
+                bar(graph).padding(14)
+            } else {
+                Spacer()
+            }
+        }
+        .background { Theme.card.ignoresSafeArea(edges: .bottom) }
+    }
+
+    private func noticeLine(_ words: String) -> some View {
+        Text(words)
+            .font(.subheadline)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 14)
+            .accessibilityIdentifier("\(id).message")
+    }
+
+    /// Three segments; a menu at the accessibility sizes, where three words do not fit.
+    @ViewBuilder
+    private var filterControl: some View {
+        let picker = Picker("Show tasks", selection: Binding(get: { filter }, set: { storedFilter = $0.rawValue })) {
+            Text("Not done").tag(FactoryGraphFilter.notDone)
+            Text("Working").tag(FactoryGraphFilter.working)
+            Text("All").tag(FactoryGraphFilter.all)
+        }
+        .accessibilityIdentifier("\(id).filter")
+        if largestText {
+            picker.pickerStyle(.menu).tint(Theme.ink)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .background(Theme.fill, in: .rect(cornerRadius: Theme.Radius.small))
+        } else {
+            picker.pickerStyle(.segmented).frame(maxWidth: 366).frame(maxWidth: .infinity)
+        }
+    }
+
+    private func boxes(_ graph: FactoryGraph, _ layout: FactoryGraphLayout) -> some View {
+        FactoryGraphBoxes(graph: graph, layout: layout, tasks: tasks, highlighted: selection.highlighted, id: id,
+                          minWidth: fullScreen ? 0 : width, onTap: tap, onPoint: point,
+                          onBackground: { selection.tapBackground() }, onTallest: { tallestBox = $0 })
+    }
+
+    @ViewBuilder private func bar(_ graph: FactoryGraph) -> some View {
+        if let task = task(selection.highlighted), let box = graph.boxes.first(where: { $0.id == task.ref }) {
+            bar(task, word: box.word)
+        }
+    }
+
+    private func bar(_ task: FactoryTask, word: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        let stack = largestText ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        return stack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(Text(task.ref).monospaced()) \(task.title)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(word).font(.caption).foregroundStyle(Theme.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Open task") { onSelect(task) }
+                .buttonStyle(PillButtonStyle(prominent: true, fullWidth: largestText))
+                .accessibilityIdentifier("\(id).open")
+        }
+        .padding(12)
+        .background(Theme.surface, in: shape)
+        .overlay(shape.strokeBorder(Theme.line))
+        .frame(maxWidth: 480)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(task.ref), \(task.title), \(word)")
+        .accessibilityIdentifier("\(id).bar")
+        .frame(maxWidth: .infinity)
+    }
+
+    /// The task drawn in the box with this id; two tasks with one ref are one box, the last one's.
+    private func task(_ ref: String?) -> FactoryTask? { tasks.last { $0.ref == ref } }
+
+    private func tap(_ box: FactoryGraph.Box, focused: Bool) {
+        // Return on a focused box and VoiceOver open at once; a hovered box is highlighted already.
+        switch selection.tap(box, input: voiceOver || focused ? .direct : .touch) {
+        case .highlighted: break
+        case let .open(ref): task(ref).map(onSelect)
+        case let .setFilter(filter): storedFilter = filter.rawValue
+        }
+    }
+
+    /// The pointer or the keyboard focus comes to a box or leaves it; a fold is never highlighted.
+    /// The window keeps the highlight: its bar takes room from the graph, so a box could move away
+    /// from under the pointer, and back.
+    private func point(_ id: String, on: Bool) {
+        if on {
+            selection.point(at: task(id)?.ref)
+        } else if !fullScreen, selection.highlighted == id {
+            selection.point(at: nil)
+        }
+    }
+
+    private func showOpeningView(_ graph: FactoryGraph) {
+        let layout = layout(graph)
+        let viewport = CGSize(width: width - 2 * FactoryGraphBoxes.margin, height: layout.contentSize.height)
+        position.scrollTo(x: max(0, layout.openingOffset(graph: graph, viewport: viewport).x))
+    }
+}
+
+/// The boxes and lines of the graph at full size, in the card's scroll view or the window's.
+struct FactoryGraphBoxes: View {
+    static let margin: CGFloat = 16
+
+    let graph: FactoryGraph
+    let layout: FactoryGraphLayout
+    let tasks: [FactoryTask]
+    let highlighted: String?
+    /// The prefix of the identifiers.
+    let id: String
+    let minWidth: CGFloat
+    /// The box, and whether it has the keyboard focus.
+    let onTap: (FactoryGraph.Box, Bool) -> Void
+    let onPoint: (String, Bool) -> Void
+    let onBackground: () -> Void
+    let onTallest: (CGFloat) -> Void
+
+    @ScaledMetric(relativeTo: .caption) private var dotSize: CGFloat = 7
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var focused: String?
+
+    var body: some View {
+        let highlight = graph.highlight(of: highlighted)
+        let order = Dictionary(uniqueKeysWithValues: graph.accessibilityOrder.enumerated().map { ($1, -Double($0)) })
+        ZStack(alignment: .topLeading) {
+            // A view for each line: one drawing as large as a long graph at the largest text stays blank.
+            ZStack {
+                ForEach(Array(zip(graph.lines, layout.lines)), id: \.0) { line, route in
+                    let hot = highlight.lines.contains(line), path = Self.path(route.points)
+                    let color = hot ? Theme.ink : Theme.chevron.opacity(highlight.dims(line) ? 0.35 : 1)
+                    ZStack {
+                        path.line.stroke(color, lineWidth: hot ? 2 : 1.5)
+                        path.head.fill(color)
+                    }
+                    .zIndex(hot ? 1 : 0)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            ForEach(graph.boxes) { box in
+                let frame = layout.frames[box.id] ?? .zero
+                boxButton(box, size: frame.size, dim: highlight.dims(box))
+                    .offset(x: frame.minX, y: frame.minY)
+                    .accessibilitySortPriority(order[box.id] ?? 0)
+            }
+        }
+        .frame(width: layout.contentSize.width, height: layout.contentSize.height, alignment: .topLeading)
+        .animation(reduceMotion ? nil : Theme.ease, value: graph)
+        .accessibilityElement(children: .contain)
+        .padding(Self.margin)
+        .frame(minWidth: minWidth)
+        .background {
+            Color.clear.contentShape(Rectangle())
+                .onTapGesture { onBackground() }
+                .accessibilityHidden(true)
+        }
+        .onPreferenceChange(TallestBoxKey.self) { onTallest($0) }
+        .onChange(of: focused) { old, new in
+            if let new { onPoint(new, true) } else if let old { onPoint(old, false) }
+        }
+    }
+
+    private func boxButton(_ box: FactoryGraph.Box, size: CGSize, dim: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        let dim = activeRef != nil && !focus.nodes.contains(node.ref)
-        return Button { onSelect(node.task) } label: {
+        let task = tasks.last { $0.ref == box.id }, isFold = box.kind != .task
+        let dot = box.needsYou ? Theme.blocked : box.kind == .doneFold ? Theme.done
+            : box.isDashed ? Theme.idle : FactoryTaskView.stageColor(task?.stage ?? "")
+        return Button { onTap(box, focused == box.id) } label: {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Circle()
-                        .fill(toneColor(node.tone))
-                        .frame(width: 7, height: 7)
-                        .accessibilityHidden(true)
-                    Text(node.ref)
-                        .font(.caption.weight(.bold).monospaced())
-                        .foregroundStyle(Theme.ink)
+                    Circle().fill(dot).frame(width: dotSize, height: dotSize)
+                    Text(isFold ? "\(box.taskRefs.count) \(box.kind == .doneFold ? "done" : "not started")" : box.id)
+                        .font(.caption.weight(.bold))
                 }
-                Text(node.statusWord)
-                    .font(.caption)
-                    .foregroundStyle(Theme.muted)
+                if let task {
+                    // Two lines, then cut; at the largest text nothing is cut.
+                    Text(task.title).font(.caption).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    Text(box.word).font(.caption).foregroundStyle(Theme.muted)
+                }
             }
+            .foregroundStyle(Theme.ink)
             .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
-            .frame(width: nodeWidth, alignment: .leading)
-            .frame(minHeight: 46, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: size.width, alignment: .leading)
+            .background(GeometryReader { Color.clear.preference(key: TallestBoxKey.self, value: $0.size.height) })
+            .frame(height: size.height)
             .background(Theme.card, in: shape)
-            .overlay(nodeBorder(node, shape: shape))
+            .overlay {
+                if box.needsYou {
+                    shape.strokeBorder(Theme.blocked, lineWidth: 2)
+                } else if box.isDashed {
+                    shape.strokeBorder(Theme.dash, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                } else {
+                    shape.strokeBorder(isFold ? Theme.dash : Theme.line)
+                }
+            }
+            .overlay {
+                if highlighted == box.id {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Theme.working, lineWidth: 3).padding(-3)
+                }
+            }
+            .background {
+                if isFold { shape.fill(Theme.card).overlay(shape.strokeBorder(Theme.dash)).offset(x: 3, y: 3) }
+            }
             .opacity(dim ? 0.45 : 1)
             .contentShape(shape)
             .hoverEffect(.highlight)
         }
         .buttonStyle(.plain)
-        .focused($focusedRef, equals: node.ref)
-        .onHover { over in
-            if over {
-                hoveredRef = node.ref
-            } else if hoveredRef == node.ref {
-                hoveredRef = nil
-            }
-        }
-        .accessibilityLabel(node.accessibilityLabel)
-        .accessibilityIdentifier("factoryProject.graph.node.\(node.ref)")
+        .focused($focused, equals: box.id)
+        .onHover { onPoint(box.id, $0) }
+        .accessibilityLabel(box.accessibilityLabel)
+        .accessibilityHint(!isFold ? "Opens the task" : box.kind == .doneFold ? "Shows all tasks" : "Shows the tasks that are not done")
+        .accessibilityIdentifier("\(id).node.\(box.id)")
     }
 
-    @ViewBuilder
-    private func nodeBorder(_ node: FactoryTaskGraph.Node, shape: RoundedRectangle) -> some View {
-        if activeRef == node.ref {
-            shape.strokeBorder(Theme.working, lineWidth: 2)
-        } else if node.tone == .blocked {
-            shape.strokeBorder(Theme.blocked, lineWidth: 2)
-        } else if node.isDashed {
-            shape.strokeBorder(Theme.dash, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-        } else {
-            shape.strokeBorder(Theme.line, lineWidth: 1)
+    /// A curve in every gap, straight through the columns between, and an arrowhead at the end.
+    private static func path(_ points: [CGPoint]) -> (line: Path, head: Path) {
+        var line = Path(), head = Path()
+        guard let start = points.first, let end = points.last else { return (line, head) }
+        line.move(to: start)
+        for (from, to) in stride(from: 0, to: points.count - 1, by: 2).map({ (points[$0], points[$0 + 1]) }) {
+            line.addLine(to: from)
+            let to = to == end ? CGPoint(x: end.x - 6, y: end.y) : to
+            let midX = (from.x + to.x) / 2
+            line.addCurve(to: to, control1: CGPoint(x: midX, y: from.y), control2: CGPoint(x: midX, y: to.y))
         }
-    }
-
-    private func toneColor(_ tone: FactoryTaskGraph.Tone) -> Color {
-        switch tone {
-        case .done: return Theme.done
-        case .working: return Theme.working
-        case .blocked: return Theme.blocked
-        case .idle: return Theme.idle
-        }
-    }
-
-    static func edgePaths(graph: FactoryTaskGraph, rects: [String: CGRect]) -> [FactoryTaskGraph.Edge: Path] {
-        let nodeByRef = Dictionary(graph.nodes.map { ($0.ref, $0) }, uniquingKeysWith: { _, new in new })
-        var paths: [FactoryTaskGraph.Edge: Path] = [:]
-        var topLanes = 0, bottomLanes = 0
-        for edge in graph.edges {
-            guard let fromNode = nodeByRef[edge.from], let toNode = nodeByRef[edge.to],
-                  let from = rects[edge.from], let to = rects[edge.to] else { continue }
-            let start = CGPoint(x: from.maxX, y: from.midY), end = CGPoint(x: to.minX, y: to.midY)
-            let inter = graph.nodes.compactMap {
-                $0.layerIndex > fromNode.layerIndex && $0.layerIndex < toNode.layerIndex ? rects[$0.ref] : nil
-            }
-            let loY = min(start.y, end.y) - 4, hiY = max(start.y, end.y) + 4
-            var path = Path()
-            path.move(to: start)
-            if inter.contains(where: { $0.minY <= hiY && $0.maxY >= loY }),
-               let minY = inter.map(\.minY).min(), let maxY = inter.map(\.maxY).max() {
-                let avgY = (start.y + end.y) / 2
-                let above = (fromNode.slotIndex == 0 && toNode.slotIndex == 0) || (avgY - minY <= maxY - avgY)
-                let lane = min(above ? topLanes : bottomLanes, 4)
-                if above { topLanes += 1 } else { bottomLanes += 1 }
-                let laneY = above ? minY - 12 - CGFloat(lane) * 8 : maxY + 12 + CGFloat(lane) * 8
-                let xL = from.maxX + 10, xR = to.minX - 10
-                let rL = min(8, abs(laneY - start.y) / 2), rR = min(8, abs(laneY - end.y) / 2)
-                if rL > 0.5 {
-                    path.addArc(tangent1End: CGPoint(x: xL, y: start.y), tangent2End: CGPoint(x: xL, y: laneY), radius: rL)
-                    path.addArc(tangent1End: CGPoint(x: xL, y: laneY), tangent2End: CGPoint(x: xR, y: laneY), radius: rL)
-                } else { path.addLine(to: CGPoint(x: xL, y: laneY)) }
-                if rR > 0.5 {
-                    path.addArc(tangent1End: CGPoint(x: xR, y: laneY), tangent2End: CGPoint(x: xR, y: end.y), radius: rR)
-                    path.addArc(tangent1End: CGPoint(x: xR, y: end.y), tangent2End: end, radius: rR)
-                } else { path.addLine(to: CGPoint(x: xR, y: laneY)) }
-                path.addLine(to: end)
-            } else {
-                let midX = (start.x + end.x) / 2
-                path.addCurve(to: end, control1: CGPoint(x: midX, y: start.y), control2: CGPoint(x: midX, y: end.y))
-            }
-            paths[edge] = path
-        }
-        return paths
+        head.addLines([end, CGPoint(x: end.x - 8, y: end.y - 4.5), CGPoint(x: end.x - 8, y: end.y + 4.5)])
+        return (line, head)
     }
 }

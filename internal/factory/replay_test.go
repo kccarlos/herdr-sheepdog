@@ -26,6 +26,7 @@ var planReviewerTmpl = func() string { b, _ := os.ReadFile("plan_reviewer.md"); 
 
 var templates = map[string]*string{
 	"coordinator":    &coordinatorTemplate,
+	"greeting":       &greetingTemplate,
 	"worker":         &workerTemplate,
 	"reviewer":       &reviewerCmdTemplate,
 	"reviewer-codex": &reviewerTemplate,
@@ -42,7 +43,7 @@ func filled(role, tmpl string) string {
 		Rounds:  []flow.Round{{N: 1, Kind: flow.RoundFull, Head: "c1", Verdict: flow.VerdictChanges, Majors: 1, ReportPath: "/r/1.md"}},
 		Rejects: []flow.Reject{{Head: "c1", Round: 1, Why: "the cache key is right"}}}
 	switch role {
-	case "coordinator":
+	case "coordinator", "greeting":
 		return coordinatorPrompt(tmpl, flow.Project{Folder: "/repo", Goal: "Add a greeting."}, "sheepdog")
 	case "worker":
 		return workerPrompt(tmpl, t, a, "sheepdog")

@@ -13,7 +13,7 @@ public protocol ComputerRequests: AnyObject, Sendable {
 extension DaemonClient: ComputerRequests {}
 
 /// A reply from one computer, tagged with the computer and the epoch it
-/// was asked in (docs/dev/design/ios-state-architecture.md 3.1). The model
+/// was asked in (dev/design/0009-ios-state-architecture.md 3.1). The model
 /// applies it only while that epoch is still its own.
 public struct ComputerReply<Value> {
     public let computerID: String
@@ -41,7 +41,7 @@ public enum ComputerStreamUpdate: Equatable, Sendable {
     case lost(LinkError)
 }
 
-/// One computer's I/O (docs/dev/design/ios-state-architecture.md 3.1,
+/// One computer's I/O (dev/design/0009-ios-state-architecture.md 3.1,
 /// decision 7): one immutable client per address, the REST requests and the
 /// `/events` loop. It is an actor because URLSession's callbacks and the
 /// stream's task touch this state off the main thread; the view-facing

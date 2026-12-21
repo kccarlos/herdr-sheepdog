@@ -32,7 +32,7 @@ public struct MenuItemSpec: Equatable {
 }
 
 /// The menu-bar item: a template icon (with the "needs you" count beside it)
-/// and the menu (docs/dev/design/desktop-client.md section 5.4). No window,
+/// and the menu (dev/design/0012-desktop-client.md section 5.4). No window,
 /// no Dock icon. Talk, Mute, Stop and Use here drive the Mac's voice session
 /// (`VoiceControlling`); the daemon must answer for the ones that connect.
 @MainActor
@@ -258,7 +258,13 @@ public final class StatusItemController: NSObject {
             pairBrowserTask = Task {
                 defer { self.pairBrowserTask = nil }
                 do { browserPairingPresenter.showCode(BrowserPairingPresentation(code: try await browserPairing.requestCode())) }
-                catch {
+                catch BrowserPairingError.removed {
+                    // Cancel ends here; Pair Again forgets the removed Mac and enrols a new key.
+                    guard browserPairingPresenter.confirmPairAgain() else { return }
+                    browserPairing.sessionProvider.pairAgain()
+                    do { browserPairingPresenter.showCode(BrowserPairingPresentation(code: try await browserPairing.requestCode())) }
+                    catch { browserPairingPresenter.showError(BrowserPairingError.map(error)) }
+                } catch {
                     let failure = BrowserPairingError.map(error)
                     log.log("could not get browser pairing code: \(failure.title)")
                     browserPairingPresenter.showError(failure)

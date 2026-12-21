@@ -115,6 +115,8 @@ export function createStore({ http, now = Date.now, pageSize = PAGE_SIZE, conver
     // A daemon event: the suggested replies, which only its payload says, and
     // the words it carries, shown before the daemon's page has them.
     observe(event, id) {
+      // A factory start the daemon refused, for the setting-up card (model/welcome.js).
+      if (event.type === "web.factory.start_refused") set({ refused: { folder: event.payload?.folder ?? "", error: event.payload?.error ?? "", at: Date.parse(event.ts) } });
       const replies = foldReply(snapshot.replies, event, id);
       if (replies !== snapshot.replies) set({ replies });
       // The question card follows the approval at once (the rail has it too).

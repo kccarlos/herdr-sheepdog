@@ -15,6 +15,21 @@ enum DebugLaunch {
     /// When the process started: an agent window that appears within a few
     /// seconds of it was restored from the last run, which a reset closes.
     static let launchedAt = Date()
+    /// `-sheepdogProbeArgs`: puts an invisible element on the main screen, so
+    /// a UI test can tell its launch arguments reached the app (a launch that
+    /// joins a background launch of the app has none; see `noLiveActivity`).
+    static var probeArgs: Bool { arguments.contains("-sheepdogProbeArgs") }
+    /// No Live Activity for the voice session in a UI test or screenshot run
+    /// (any `-sheepdog…` argument), unless `-sheepdogDemoLiveActivity` asks for
+    /// one. A test that ends with the app killed mid-session leaves its
+    /// activity behind. When Xcode reinstalls the app for the next
+    /// `xcodebuild` run, the system ends that activity and launches the app in
+    /// the background to tell it; if that launch beats XCUITest's own, the
+    /// test's launch joins the background process, which has no arguments
+    /// (seen in ReconnectUITests, 3 runs in 12, after any earlier voice test).
+    static var noLiveActivity: Bool {
+        demoLiveActivity == nil && arguments.contains { $0.hasPrefix("-sheepdog") }
+    }
     /// `-sheepdogResetHints`: clears the one-time hints (also implied by
     /// `resetState`).
     static var resetHints: Bool { arguments.contains("-sheepdogResetHints") }
@@ -67,6 +82,10 @@ enum DebugLaunch {
         guard let i = arguments.firstIndex(of: "-sheepdogRenderChurnAfter"), i + 1 < arguments.count else { return 0 }
         return Double(arguments[i + 1]) ?? 0
     }
+    /// `-sheepdogRenderChurnOnPairing`: the same churn, starting when a
+    /// pairing sheet first appears, so a UI test reaches it on a still
+    /// screen however long the launch took.
+    static var renderChurnOnPairing: Bool { arguments.contains("-sheepdogRenderChurnOnPairing") }
     /// `-sheepdogFrameChurn`: the demo's terminal moves a working agent's
     /// status line twenty times a second instead of once, so a UI test can
     /// count what re-renders per frame.
@@ -81,14 +100,17 @@ enum DebugLaunch {
     /// still moving in and was lost. The recordings and screenshots keep
     /// the motion.
     static var noAnimations: Bool { arguments.contains("-sheepdogNoAnimations") }
+    /// `-sheepdogDark`: dark mode for screenshots on a real device, whose setting stays as it is.
+    static var dark: Bool { arguments.contains("-sheepdogDark") }
 
     /// `-sheepdogNoNetwork`: the phone has no network (a fixed path instead
     /// of `NWPathMonitor`), for the "No network" screens and their test.
     static var noNetwork: Bool { arguments.contains("-sheepdogNoNetwork") }
     /// `-sheepdogDemoUpdate`: the demo's daemon reports a newer release,
     /// so the update notice can be filmed without an older daemon
-    /// (docs/dev/launch-video.md, shot 10b).
-    static var demoUpdate: UpdateInfo? {
+    /// (dev/launch-video.md, shot 10b).
+    static var demoUpdate: UpdateInfo? { demoUpdate(arguments: arguments) }
+    static func demoUpdate(arguments: [String]) -> UpdateInfo? {
         guard arguments.contains("-sheepdogDemoUpdate") else { return nil }
         return UpdateInfo(current: "v0.1.16", latest: "v0.1.17", available: true, how: "brew upgrade sheepdog", autoRestart: true)
     }
@@ -119,6 +141,17 @@ enum DebugLaunch {
               let seconds = Int(arguments[i + 1]) else { return 18 }
         return seconds
     }
+    /// `-sheepdogDemoCardOn agents|draft`: with `-sheepdogDemoCard`, the
+    /// delay starts when the Agents pane first appears, or an agent
+    /// window's composer first holds text (so it has the keyboard), not at
+    /// launch: a test sees the card arrive over that screen however long
+    /// the launch took.
+    static var demoCardOn: String? {
+        guard let i = arguments.firstIndex(of: "-sheepdogDemoCardOn"), i + 1 < arguments.count else { return nil }
+        let on = arguments[i + 1]
+        precondition(["agents", "draft"].contains(on), "-sheepdogDemoCardOn agents|draft, not \(on)")
+        return on
+    }
     /// `-sheepdogDemoLiveActivity speaking|muted|listening`: show the voice
     /// session's Live Activity with two agents waiting, without a session,
     /// for the lock-screen and Dynamic Island screenshots.
@@ -133,6 +166,9 @@ enum DebugLaunch {
         guard let i = arguments.firstIndex(of: "-sheepdogDemoTerm"), i + 1 < arguments.count else { return .normal }
         return DemoTermTransport.Behavior(rawValue: arguments[i + 1]) ?? .normal
     }
+    /// `-sheepdogDemoNoFolders`: the demo without the folder picker, like a
+    /// daemon older than `folders` (New agent's typed path).
+    static var demoNoFolders: Bool { arguments.contains("-sheepdogDemoNoFolders") }
     /// `-sheepdogDemoSecondQuestion`: a second agent waits too, so two
     /// questions float at once (screenshots; its answer goes nowhere).
     static var demoSecondQuestion: Bool { arguments.contains("-sheepdogDemoSecondQuestion") }
@@ -183,8 +219,11 @@ enum DebugLaunch {
         return arguments[i + 1].split(separator: ";").enumerated().compactMap { n, entry in
             let parts = entry.split(separator: "=", maxSplits: 1).map(String.init)
             guard parts.count == 2 else { return nil }
-            return PairedComputer(daemonID: "fixture-\(n + 1)", name: parts[0], addresses: [parts[1]], pin: "",
-                                  deviceID: "", pairedAt: Date(timeIntervalSince1970: 1_800_000_000 + Double(n)))
+            var computer = PairedComputer(daemonID: "fixture-\(n + 1)", name: parts[0], addresses: [parts[1]], pin: "",
+                                          deviceID: "", pairedAt: Date(timeIntervalSince1970: 1_800_000_000 + Double(n)))
+            // -sheepdogScreenMacFound: each was seen as a Mac with Screen Sharing (a loopback fixture is never probed).
+            if arguments.contains("-sheepdogScreenMacFound") { computer.screenSharing = ScreenSharingCheck(result: .mac, checkedAt: Date()) }
+            return computer
         }
     }
 }

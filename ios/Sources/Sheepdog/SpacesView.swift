@@ -1,7 +1,7 @@
 import SheepdogKit
 import SwiftUI
 
-/// ⋯ ▸ Spaces (docs/dev/design/app-redesign.md 5.7): herdr's spaces on this
+/// ⋯ ▸ Spaces (dev/design/0007-app-redesign.md 5.7): herdr's spaces on this
 /// computer, each with its state. Swipe to rename or close; a space's page
 /// holds its agents, worktrees and wrap-up commands.
 struct SpacesSheet: View {
@@ -20,9 +20,26 @@ struct SpacesSheet: View {
     @State private var closing: SpacesView.Space?
     @State private var muting: SpacesView.Space?
     @State private var notice: String?
+    /// + ▸ Choose another folder…: the folder picker is pushed.
+    @State private var choosingFolder = false
+    /// The pushed space ids (one at most).
+    @State private var path: [String] = []
+
+    /// An item of the + menu.
+    enum NewSpaceItem: Equatable {
+        case folder(path: String)
+        case chooseFolder
+    }
+
+    /// The + menu: the folders to start a space in, then the folder picker.
+    static func newSpaceEntries(_ folders: [SpacesView.Folder], chooser: Bool) -> [MenuEntry<NewSpaceItem>] {
+        var entries: [MenuEntry<NewSpaceItem>] = folders.map { .button(.folder(path: $0.path), title: $0.name, image: nil) }
+        if chooser { entries.append(.button(.chooseFolder, title: "Choose another folder…", image: "folder", id: "spaces.chooseFolder")) }
+        return entries
+    }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             content
                 .navigationTitle("Spaces")
                 .navigationBarTitleDisplayMode(.inline)
@@ -31,20 +48,24 @@ struct SpacesSheet: View {
                         Button("Done") { dismiss() }
                             .accessibilityIdentifier("spaces.done")
                     }
-                    if case let .loaded(view) = load, !view.folders.isEmpty {
+                    if case let .loaded(view) = load, !view.folders.isEmpty || model.foldersAvailable {
                         ToolbarItem(placement: .topBarLeading) {
-                            stableMenu(view.folders, probe: "spaces.new") { folders in
-                                Section("New space in") {
-                                    ForEach(folders, id: \.path) { folder in
-                                        Button(folder.name) { Task { await newSpace(folder) } }
-                                    }
+                            // A UIKit bar button: SwiftUI refreshes an open toolbar Menu on every
+                            // update of the screen, which dims it (BarMenuButton).
+                            BarMenuButton(entries: Self.newSpaceEntries(view.folders, chooser: model.foldersAvailable),
+                                          identifier: "spaces.new", image: "plus", label: "New space", title: "New space in") { item in
+                                switch item {
+                                case let .folder(path): Task { await newSpace(dir: path) }
+                                case .chooseFolder: choosingFolder = true
                                 }
-                            } label: { _ in
-                                Image(systemName: "plus")
                             }
-                            .accessibilityLabel("New space")
-                            .accessibilityIdentifier("spaces.new")
                         }
+                    }
+                }
+                .navigationDestination(isPresented: $choosingFolder) {
+                    FolderPickerView(purpose: .space, spacePaths: spacePaths) { listing in
+                        choosingFolder = false
+                        Task { await newSpace(dir: listing.path) }
                     }
                 }
                 .navigationDestination(for: String.self) { id in
@@ -55,7 +76,14 @@ struct SpacesSheet: View {
                     }
                 }
         }
-        .task { await fetch() }
+        .task {
+            // A space link: push the space that holds its pane; a stray
+            // pane or a failed load stays on the list.
+            let pane = model.navigation.spacePane
+            model.navigation.spacePane = nil
+            await fetch()
+            if let pane, path.isEmpty, case let .loaded(view) = load, let id = SpaceSummary.spaceID(holding: pane, in: view) { path = [id] }
+        }
         .alert("Rename space", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
                 .accessibilityIdentifier("spaces.rename.field")
@@ -214,8 +242,13 @@ struct SpacesSheet: View {
         await fetch()
     }
 
-    private func newSpace(_ folder: SpacesView.Folder) async {
-        await act("new:\(folder.path)") { try await $0.newSpace(dir: folder.path) }
+    private var spacePaths: Set<String> {
+        if case let .loaded(view) = load { return Set(view.spaces.map(\.path)) }
+        return []
+    }
+
+    private func newSpace(dir: String) async {
+        await act("new:\(dir)") { try await $0.newSpace(dir: dir) }
     }
 
     private func act(_ what: String, _ body: @escaping @Sendable (DaemonClient) async throws -> AgentActionReply) async {

@@ -589,6 +589,7 @@ func TestRetroHistoriesL3AndL5Engine(t *testing.T) {
 		wt := st0.Tasks[0].Attempts[0].Worktree
 		r.edit(func(s *flow.State) {
 			s.Tasks[0].Attempts[0].SizeCap = 200
+			s.Settings.ContinueLines = 60 // the 60-line fix cap these histories count on
 			if edit != nil {
 				edit(s)
 			}
@@ -761,7 +762,7 @@ func TestRetroHistoriesL3AndL5Engine(t *testing.T) {
 
 	t.Run("R2 FIX size overrun opens N12 size recap refusing continue", func(t *testing.T) {
 		r, _, _, coordTok, wt := runInitialFix(t, func(s *flow.State) {
-			s.Settings.ContinuesPerTask = 2
+			s.Settings.ContinuesPerTask, s.Settings.ContinueLines = 2, 60
 		})
 		// Worker writes 80 lines (> tightened SizeCap 62) -> N12 opens size recap with no continue.
 		if err := os.WriteFile(filepath.Join(wt, "big.go"), []byte(strings.Repeat("// overrun\n", 80)), 0o600); err != nil {

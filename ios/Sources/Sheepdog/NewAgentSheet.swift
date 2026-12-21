@@ -1,7 +1,7 @@
 import SheepdogKit
 import SwiftUI
 
-/// New agent, the herdr way (docs/dev/design/app-redesign.md 5.6), on
+/// New agent, the herdr way (dev/design/0007-app-redesign.md 5.6), on
 /// `GET /api/spaces`:
 ///
 /// 1. **Where:** the open spaces with their agents, then New space (the
@@ -27,7 +27,8 @@ struct NewAgentSheet: View {
     @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 26
     @State private var path = NavigationPath()
 
-    /// "Choose another folder…": a path typed in, inside the project roots.
+    /// "Choose another folder…": the folder picker, or a typed path on a
+    /// daemon without it.
     private struct ChooseFolderRoute: Hashable {}
 
     var body: some View {
@@ -55,7 +56,13 @@ struct NewAgentSheet: View {
                 }
                 .navigationDestination(for: ChooseFolderRoute.self) { _ in
                     if case let .loaded(view) = load {
-                        ChooseFolderStep(spaces: view) { path.append($0) }
+                        if model.foldersAvailable {
+                            FolderPickerView(purpose: .agent, spacePaths: Set(view.spaces.map(\.path))) { listing in
+                                path.append(NewAgentOptions.project(for: listing, in: view))
+                            }
+                        } else {
+                            ChooseFolderStep(spaces: view) { path.append($0) }
+                        }
                     }
                 }
         }
@@ -94,6 +101,8 @@ struct NewAgentSheet: View {
                 Label("No projects yet", systemImage: "folder")
             } description: {
                 Text("Open a workspace in herdr, or list your code folders in supervisor.project_roots in sheepdog's config on your computer.")
+            } actions: {
+                if model.foldersAvailable { NavigationLink("Choose a folder…", value: ChooseFolderRoute()).accessibilityIdentifier("newAgent.chooseFolder") }
             }
             .needsAccessAbove(view.needsAccess) { Task { await fetch() } }
             .accessibilityIdentifier("newAgent.empty")
@@ -237,7 +246,7 @@ private struct NewAgentKindStep: View {
     private var options: NewAgentOptions { NewAgentOptions(spaces: spaces) }
     private var kindName: String { options.kindName(kind) }
     private var space: SpacesView.Space? { spaces.spaces.first { $0.id == project.space } }
-    private var worktreePossible: Bool { spaces.worktrees && project.git }
+    private var worktreePossible: Bool { options.worktreePossible(project) }
 
     private var canStart: Bool {
         guard !kind.isEmpty, phase == .editing || isFailure else { return false }

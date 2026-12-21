@@ -4,19 +4,20 @@ import XCTest
 /// banner. (It used to end the session on the first failed retry and then
 /// say "Reconnecting…" forever.)
 ///
-/// Needs the fixture daemon on 127.0.0.1:7799 (`--voice=off`) and
+/// Needs the fake-voice fixture daemon on 127.0.0.1:7797 (`--voice=fake`, the
+/// app launches with `-sheepdogFakeVoice`, so both sides agree a voice is on) and
 /// `scripts/fixture-daemon-restarter.sh` running on the Mac: the test asks
 /// for a restart by creating `/tmp/sd-bugs/control/restart`, and the script
 /// kills the daemon and starts it again 3 s later. Skipped without either.
 /// ios.yml runs it with the restarter in its own step.
 final class ReconnectUITests: XCTestCase {
-    private let daemon = "http://\(Fixture.host)"
+    private let daemon = "http://\(Fixture.voiceHost)"
     private let control = URL(fileURLWithPath: Fixture.controlDir)
 
     override func setUpWithError() throws {
         continueAfterFailure = false
         guard reachable(daemon) else {
-            throw XCTSkip("no sheepdog daemon on \(Fixture.host)")
+            throw XCTSkip("no sheepdog daemon on \(Fixture.voiceHost)")
         }
         guard FileManager.default.fileExists(atPath: control.path) else {
             throw XCTSkip("scripts/fixture-daemon-restarter.sh is not running (no \(control.path))")
@@ -28,11 +29,42 @@ final class ReconnectUITests: XCTestCase {
         // The one-time Voice Isolation tip is a banner too, and it comes the
         // second time the voice listens, which is the reconnect: mark it as
         // shown (an argument-domain default outlives the reset).
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host, "-sheepdogFakeVoice", "-hint.micmode.shown", "YES"]
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.voiceHost, "-sheepdogFakeVoice", "-hint.micmode.shown", "YES", "-sheepdogProbeArgs"]
         app.launch()
+        // If the launch joins a background launch of the app, the app runs
+        // without the arguments above (a Live Activity left by an earlier run
+        // did that; see DebugLaunch.noLiveActivity). Then the reset, the
+        // fixture address, the fake voice and the hint are all missing, and
+        // the run proves nothing about reconnecting. Say so, rather than let
+        // the Voice Isolation tip (or anything else) fail the test later.
+        XCTAssertTrue(app.descendants(matching: .any)["debug.launchArgs"].waitForExistence(timeout: 15), "the launch arguments did not reach the app (the launch joined a background launch of it), so this run says nothing about reconnecting")
 
         let status = app.staticTexts["controls.statusLine"]
-        tapWhenReady(app.buttons["controls.orb"], "the orb")
+        // The orb is disabled while the app connects, and a tap on it then does
+        // nothing (the test would wait for a listening state that never comes).
+        // Wait for it to be enabled before the first tap.
+        let orb = app.buttons["controls.orb"]
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: orb)
+        waitForExpectations(timeout: 20)
+        tapWhenReady(orb, "the orb")
+        // The first real connect asks things this test does not own: the
+        // AI-services consent (ConsentUITests covers it: Agree goes on with the
+        // connect), the microphone primer (its own screen, "Allow the
+        // microphone"), and the system microphone prompt (an earlier test in
+        // the job resets the app's permission, see VoiceRobustnessUITests). The
+        // session never listens until they are answered, so answer them while
+        // we wait.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let promptDeadline = Date().addingTimeInterval(30)
+        while status.label != "Listening — just talk", Date() < promptDeadline {
+            let agree = app.buttons["consent.agree"]
+            if agree.exists { agree.tap() }
+            let primerAllow = app.buttons["primer.allow"]
+            if primerAllow.exists { primerAllow.tap() }
+            let allow = springboard.alerts.buttons["Allow"].firstMatch
+            if allow.exists { allow.tap() }
+            usleep(300_000) // sleep-ok: poll interval while the prompts are answered; the loop ends on the state or the 30 s deadline
+        }
         XCTAssertTrue(waitFor(status, label: "Listening — just talk", timeout: 15), "connected first; got \(status.label)")
 
         // Kill the daemon; it comes back 3 s later.
@@ -43,7 +75,11 @@ final class ReconnectUITests: XCTestCase {
         XCTAssertTrue(waitFor(status, label: "Reconnecting…", timeout: 10, noBanner: banner), "the drop shows as Reconnecting…; got \(status.label)")
         shot(app, "28-reconnecting-quietly")
         XCTAssertTrue(waitFor(status, label: "Listening — just talk", timeout: 30, noBanner: banner), "reconnects by itself once the daemon is back; got \(status.label)")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: control.appendingPathComponent("restarted").path), "the daemon really was restarted")
+        // The restarter writes this file only after its own check that the
+        // daemon answers, so the app can be back a moment before it.
+        let restarted = control.appendingPathComponent("restarted").path
+        let marked = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in FileManager.default.fileExists(atPath: restarted) }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [marked], timeout: 10), .completed, "the daemon really was restarted")
         XCTAssertFalse(banner.exists, "no banner for a restart shorter than the quiet period")
         // The event stream retries on its own 2 s timer, so the chip may
         // lag the socket by a moment.
@@ -59,7 +95,8 @@ final class ReconnectUITests: XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
             if let banner, banner.exists {
-                XCTFail("a banner appeared: \(banner.debugDescription)", file: file, line: line)
+                let labels = banner.descendants(matching: .any).allElementsBoundByIndex.map { "\($0.elementType.rawValue):\($0.label)" }
+                XCTFail("a banner appeared: \(labels.joined(separator: " | "))", file: file, line: line)
                 return false
             }
             if element.exists, element.label == label { return true }

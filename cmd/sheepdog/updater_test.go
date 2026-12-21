@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -206,13 +207,29 @@ func TestServeNoRestartWhenAutoRestartOffOrSameVersion(t *testing.T) {
 			t.Cleanup(func() { execSelf, underService = oldExec, oldSvc })
 			underService = func() bool { return false }
 			execSelf = func(string, []string, []string) error { t.Error("exec"); return nil }
-			base, _, cancel, done, _ := serveForUpdate(t, tc.cfg)
+			stopped := make(chan struct{})
+			var once sync.Once
+			oldStopped := updateWatcherStopped
+			t.Cleanup(func() { updateWatcherStopped = oldStopped })
+			updateWatcherStopped = func() { once.Do(func() { close(stopped) }) }
+			base, dataDir, cancel, done, _ := serveForUpdate(t, tc.cfg)
 			upgrade(tc.line)
 			waitFor(t, func() bool { s, ok := tryStateUpdate(base); return ok && s.RestartPending && s.RestartTo == tc.to })
-			// Time for a wrong exec to show up (execSelf fails the test).
-			time.Sleep(200 * time.Millisecond)
+			// The watcher stops once it knows the version; a restart it
+			// asked for would be logged by then (trigger logs it first).
+			select {
+			case <-stopped:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the executable watcher did not stop")
+			}
 			if s := stateUpdate(t, base); s.AutoRestart || !s.RestartPending || s.RestartTo != tc.to {
 				t.Errorf("%+v", s)
+			}
+			evs, _ := filepath.Glob(filepath.Join(dataDir, "events", "*.jsonl"))
+			for _, f := range evs {
+				if b, _ := os.ReadFile(f); bytes.Contains(b, []byte(`"daemon.restart"`)) {
+					t.Errorf("daemon.restart logged in %s", f)
+				}
 			}
 			cancel()
 			<-done

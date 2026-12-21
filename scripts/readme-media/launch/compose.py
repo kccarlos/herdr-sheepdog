@@ -1,4 +1,4 @@
-"""The launch video (docs/dev/launch-video.md), cut from the iOS demo take.
+"""The launch video (dev/launch-video.md), cut from the iOS demo take.
 
 usage: compose.py WORK OUT_DIR
 
@@ -10,7 +10,7 @@ WORK holds what make.sh made:
 Writes OUT_DIR/launch.mp4 (1920x1080), launch-vertical.mp4 (1080x1920)
 and launch-poster.png.
 
-The brand (docs/dev/brand.md): ink background, cream type, slate for
+The brand (dev/reference/brand.md): ink background, cream type, slate for
 secondary lines, Outfit for titles and Inter for captions (both from
 web/static/fonts), the colour logo, and orange only for the one command on
 the end card. The voices are TTS, so nothing here looks like a live

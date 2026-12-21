@@ -1,4 +1,4 @@
-// Cards on /voice (docs/dev/ws-contract.md "Cards"): the page reports
+// Cards on /voice (dev/reference/ws-contract.md "Cards"): the page reports
 // whether it can be seen (visibility) and shows the orchestrator's cards.
 // Pure helpers, no DOM, so node --test covers them; app.js does the DOM.
 import { esc, inline, renderMarkdown } from '../static/markdown.js';

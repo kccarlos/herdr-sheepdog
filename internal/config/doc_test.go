@@ -8,11 +8,11 @@ import (
 	"testing"
 )
 
-// configType is Config's reflect.Type, shared by the CONFIG.md
+// configType is Config's reflect.Type, shared by the docs/config.md
 // completeness test and the config-init template test.
 var configType = reflect.TypeOf(Config{})
 
-// reBacktick matches a backticked `key.name` token in CONFIG.md.
+// reBacktick matches a backticked `key.name` token in docs/config.md.
 var reBacktick = regexp.MustCompile("`([a-zA-Z0-9_.]+)`")
 
 // tomlKeys walks t's fields depth-first, returning every toml-tagged leaf
@@ -42,14 +42,14 @@ func tomlKeys(t reflect.Type, prefix string) []string {
 }
 
 // TestConfigMDDocumentsEveryKey fails if a Config struct field with a
-// toml tag is missing from CONFIG.md (as a backticked `key.name`), so the
+// toml tag is missing from docs/config.md (as a backticked `key.name`), so the
 // doc cannot silently drift from the code (WP7a acceptance).
 func TestConfigMDDocumentsEveryKey(t *testing.T) {
 	keys := tomlKeys(configType, "")
 	if len(keys) == 0 {
 		t.Fatal("tomlKeys found nothing; the reflection walk itself is broken")
 	}
-	path := filepath.Join("..", "..", "CONFIG.md")
+	path := filepath.Join("..", "..", "docs", "config.md")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)
@@ -61,7 +61,7 @@ func TestConfigMDDocumentsEveryKey(t *testing.T) {
 	}
 	for _, k := range keys {
 		if !backticked[k] {
-			t.Errorf("CONFIG.md is missing key %q (add a `%s` entry to its table)", k, k)
+			t.Errorf("docs/config.md is missing key %q (add a `%s` entry to its table)", k, k)
 		}
 	}
 }

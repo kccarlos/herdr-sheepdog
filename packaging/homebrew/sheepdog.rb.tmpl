@@ -1,8 +1,9 @@
 # Homebrew formula template for kccarlos/homebrew-tap (Formula/sheepdog.rb).
 # Rendered by packaging/homebrew/render.sh from the release's checksums.txt
 # after the darwin tarball has been signed and notarized (the homebrew job
-# in .github/workflows/release.yml). The placeholders are @TAG@ and the two
-# sha256 sums; Homebrew reads the version from the URL (an explicit
+# in .github/workflows/release.yml). The placeholders are @TAG@ and the
+# sha256 sums; render.sh drops the Linux on_arm block for a release without
+# a linux_arm64 tarball; Homebrew reads the version from the URL (an explicit
 # `version` fails `brew audit --strict` as redundant).
 class Sheepdog < Formula
   desc "Manage your coding agents by voice, away from the screen (herdr supervisor)"
@@ -20,6 +21,10 @@ class Sheepdog < Formula
     on_intel do
       url "https://github.com/kccarlos/herdr-sheepdog/releases/download/@TAG@/sheepdog_@TAG@_linux_amd64.tar.gz"
       sha256 "@SHA256_LINUX_AMD64@"
+    end
+    on_arm do
+      url "https://github.com/kccarlos/herdr-sheepdog/releases/download/@TAG@/sheepdog_@TAG@_linux_arm64.tar.gz"
+      sha256 "@SHA256_LINUX_ARM64@"
     end
   end
 

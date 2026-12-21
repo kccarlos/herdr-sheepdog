@@ -36,7 +36,7 @@ func RuleQuestion(c SettingChange) string {
 		if cands, err := ParseCandidates(v); err == nil && strings.HasPrefix(c.Name, "models.") {
 			return strings.ReplaceAll(FormatCandidates(cands), ", ", " then ")
 		}
-		return cmp.Or(v, "empty")
+		return SettingValue(c.Name, cmp.Or(v, "empty"))
 	}
 	return fmt.Sprintf("This project: %s %s (now %s). Save?", settingLabel(c.Name), fmtVal(c.Value), fmtVal(c.Was))
 }

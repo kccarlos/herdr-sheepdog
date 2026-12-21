@@ -19,7 +19,7 @@ import (
 // limits, collapses line breaks, holds on stopped, refuses unknown/finished,
 // and never answers an open gated ask or mints a proof.
 func TestFactoryProjectSayDeviceRoute(t *testing.T) {
-	f, hcSrv, repo := setupWebFactory(t, "https://github.com/o/r.git")
+	f, hcSrv, repo := setupWebFactory(t)
 	if err := f.eng.Start(repo, "Goal 1", 0); err != nil {
 		t.Fatalf("Start: %v", err)
 	}

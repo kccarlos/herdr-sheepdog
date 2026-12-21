@@ -23,7 +23,7 @@ import (
 type VoiceOptions struct {
 	// Synth renders the user's lines.
 	Synth speech.Synth
-	// LiveModel prices the Live session (default gemini-3.8-live).
+	// LiveModel prices the Live session (default gemini-live-1).
 	LiveModel string
 	// Dial connects the phone (default voiceclient.Dial; tests fake it).
 	Dial func(ctx context.Context, o voiceclient.Options) (*voiceclient.Client, error)

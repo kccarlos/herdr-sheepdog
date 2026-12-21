@@ -5,7 +5,9 @@ import XCTest
 /// `not_launchable` refusal with `FactoryFixView` + `Copy`, multi-candidate `" then "` formatting,
 /// and external-ask sheet dismissal). Uses `wireReadBack` from `tests-11b/FactorySettingsUITests.swift`.
 extension FactorySettingsUITests {
+    // slow: up to 178 s on a slow CI runner (census 2026-12-15), so a hang fails after 5 min, not the default 3
     func testPerRoleModelCandidatesAndReviewerMustDifferRefusal() throws {
+        executionTimeAllowance = 300
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
         stub.factoryGraphs["proj-1"] = Self.emptyGraph
         wireReadBack(stub, project: "proj-1", initialPlanReviewer: "claude/sonnet/medium")
@@ -41,7 +43,7 @@ extension FactorySettingsUITests {
         let codexSeg = app.descendants(matching: .any)["factoryModels.cli.0"].buttons["codex"].firstMatch
         XCTAssertGreaterThanOrEqual(codexSeg.frame.height, 43.5, "CLI choice control must meet 44pt minimum height")
         tapWhenTappable(codexSeg, "codex CLI")
-        typeWhenFocused(modelField0, String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10) + "gpt-6.2-sol\n")
+        replaceText(modelField0, with: "gpt-6.2-sol")
         tapWhenTappable(scrollToVisible(app, app.buttons["Change worker models"].firstMatch), "Change worker models (unsigned codex)")
 
         XCTAssertTrue(app.staticTexts["codex is not signed in"].waitForExistence(timeout: 10))
@@ -66,7 +68,7 @@ extension FactorySettingsUITests {
 
         XCTAssertTrue(app.staticTexts["This project: worker models agy/gemini-4-neon/high then claude/sonnet/medium (now claude/sonnet/medium). Save?"].waitForExistence(timeout: 10))
         tapWhenTappable(scrollToVisible(app, app.buttons["Save (Recommended)"].firstMatch), "Save worker models")
-        XCTAssertTrue(stub.answerBodies().contains { $0.contains("fask-ask-rule-1") })
+        XCTAssertTrue(waitUntil(10) { stub.answerBodies().contains { $0.contains("fask-ask-rule-1") } }, "Save sends the answer")
 
         // Now worker is "agy/gemini-4-neon/high, claude/sonnet/medium" (2 candidates); Reset + Keep current formats with " then ".
         scrollToTop(app)

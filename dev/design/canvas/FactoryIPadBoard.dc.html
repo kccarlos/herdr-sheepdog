@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sheepdog — iPad, a project: terminal and board side by side</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Outfit:wght@500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1376px; height: 1032px; display: flex; overflow: hidden; background: {{c.bg}}; color: {{c.ink}}; font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
+  <dc-import name="FactoryIPadSidebar" sel="notes" dark="{{ dark }}" style="display: block; width: 390px; height: 1032px; flex-shrink: 0" hint-size="390px,1032px"></dc-import>
+  <section aria-label="notes, a factory project" style="position: relative; width: 986px; height: 1032px; display: flex; flex-direction: column; padding-top: 24px; box-sizing: border-box">
+    <header style="height: 48px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 17px; font-weight: 600; border-bottom: 1px solid {{c.line}}"><span style="width: 8px; height: 8px; border-radius: 4px; background: {{c.blue}}"></span>notes</header>
+    <div style="display: flex; flex-grow: 1; min-height: 0"><dc-import name="FactoryProject" embed="{{ true }}" state="ask" w="{{ 492 }}" h="{{ 960 }}" dark="{{ dark }}" style="display: block; width: 492px; height: 960px" hint-size="492px,960px"></dc-import><div style="width: 493px; border-left: 1px solid {{c.line}}; overflow: hidden"><dc-import name="FactoryBoard" embed="{{ true }}" w="{{ 493 }}" h="{{ 960 }}" dark="{{ dark }}" style="display: block; width: 493px; height: 960px" hint-size="493px,960px"></dc-import></div></div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark": {"editor": "boolean", "default": false}, "$preview": {"width": 1376, "height": 1032}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const light = {"bg": "#FAF8F3", "surface": "#FFFFFF", "surface2": "#F1EEE7", "ink": "#1F1F22", "ink2": "#6B6E75", "line": "#E4E0D7", "accentText": "#8A5700", "blocked": "#D99417", "blue": "#1F5F9E", "green": "#1D6B46", "idle": "#5C6370", "slate": "#8E929A", "chevron": "#8E929A", "dash": "#8E8A80", "selBg": "#E5DFD2"};
+    const dark = {"bg": "#16181C", "surface": "#1F2126", "surface2": "#26292F", "ink": "#F5F2EA", "ink2": "#A3A7AF", "line": "#2E3138", "accentText": "#F5B83D", "blocked": "#F0A92A", "blue": "#6AA8EB", "green": "#5CC792", "idle": "#9AA1AD", "slate": "#8E929A", "chevron": "#8E929A", "dash": "#6B707A", "selBg": "#2C2F36"};
+    const d = !!this.props.dark;
+    const c = d ? dark : light;
+    const seg = { d: c.green, n: c.blue, t: c.line };
+    const steps = (code) => code.split('').map((k) => ({ col: seg[k] }));
+    const group = (label, count, color, first) => ({ isGroup: true, isTask: false, label, count, color, top: first ? "0" : "1px solid " + c.line });
+    const task = (id, title, code, bar, run, sel) => ({ isGroup: false, isTask: true, id, title, steps: steps(code), bar, run, hasRun: !!run, current: sel ? "page" : "false", bg: sel ? c.selBg : "transparent", sub: sel ? c.ink : c.ink2, aria: id + ", " + title + ". " + bar + (run ? ". " + run : "") });
+    const rows = [
+      group("waiting on you", "1", c.accentText, true),
+      task("T10", "feat: import", "dnttt", "implementing, waiting on your answer", ""),
+      group("working", "2", c.ink2, false),
+      task("T8", "feat: tags", "dnttt", "implementing, sent back from review round 1", "worker · codex · 31 min", true),
+      task("T7", "feat: search", "ddntt", "review round 2; needs 2 passing, at most 5", "reviewer · claude · 6 min"),
+      group("waiting on others", "1", c.ink2, false),
+      task("T11", "feat: sync", "ttttt", "planned, after T8", ""),
+      group("queued", "1", c.ink2, false),
+      task("T14", "feat: search filters", "ttttt", "planned, after T7", "")
+    ];
+    return { c, dark: d, rows };
+  }
+}
+</script>
+</body>
+</html>

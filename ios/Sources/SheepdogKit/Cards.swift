@@ -1,7 +1,7 @@
 import Foundation
 
 /// Something the orchestrator put on the user's screen with its `show`
-/// tool instead of saying it (docs/ws-contract.md "Cards"): a `/ws`
+/// tool instead of saying it (dev/ws-contract.md "Cards"): a `/ws`
 /// `card` message, and the `card` of a `card` item of
 /// `GET /api/conversation`. Display only: an approval card carries the
 /// question read-only, never a way to answer it.

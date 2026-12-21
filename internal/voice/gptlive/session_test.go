@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -48,6 +49,9 @@ func (c *fakeConn) Send(_ context.Context, ev any) error {
 	c.mu.Lock()
 	holdClose := c.holdClose
 	holdAck := c.holdAppendAck
+	// Recorded before the answer: a test that saw the answer's effect may
+	// look for the event at once.
+	c.sent = append(c.sent, m)
 	c.mu.Unlock()
 	switch m["type"] {
 	case evSessionStart:
@@ -69,9 +73,6 @@ func (c *fakeConn) Send(_ context.Context, ev any) error {
 			c.server(map[string]any{"type": evSessionClosed, "reason": "close_requested", "usage": map[string]any{"seconds": c.usage}})
 		}
 	}
-	c.mu.Lock()
-	c.sent = append(c.sent, m)
-	c.mu.Unlock()
 	return nil
 }
 
@@ -223,6 +224,74 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
+// testClock is a clock the test moves (Session.now). startClocked
+// also turns the tick loop off, so the session's windows (settle,
+// speech hold, idle close, push gaps) pass only when the test advances
+// the clock, and act only when the test runs a housekeeping pass
+// (s.tick): a test that asserts nothing happened has run the pass that
+// would have done it.
+type testClock struct {
+	mu    sync.Mutex
+	t     time.Time
+	reads int
+}
+
+func (c *testClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.reads++
+	return c.t
+}
+
+// Reads counts the calls to Now: with the tick loop off, a goroutine
+// that reads the clock shows the test how far it got.
+func (c *testClock) Reads() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.reads
+}
+
+func (c *testClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	c.t = c.t.Add(d)
+	c.mu.Unlock()
+}
+
+func startClocked(t *testing.T, cfg Config) (*Session, *fakeDialer, *recLog, *testClock) {
+	t.Helper()
+	cfg.Tick = time.Hour // the test runs every tick itself
+	clk := &testClock{t: time.Date(2026, 9, 25, 9, 0, 0, 0, time.UTC)}
+	s, d, l := startSessionWithClock(t, cfg, clk.Now)
+	return s, d, l, clk
+}
+
+// openOrOpening reports whether a session is open or being opened: an
+// open decision sets s.opening at once, before the dial counts.
+func openOrOpening(s *Session) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.opening || s.live != nil
+}
+
+var barrierSeq atomic.Int64
+
+// readerDone sends c an append acknowledgement and waits until the
+// session has logged it: c's single reader handles events in order, so
+// every event sent before it has been handled.
+func readerDone(t *testing.T, c *fakeConn, l *recLog) {
+	t.Helper()
+	id := fmt.Sprintf("barrier_%d", barrierSeq.Add(1))
+	c.server(map[string]any{"type": evCommentaryApplied, "client_event_id": id})
+	waitFor(t, "reader barrier", func() bool {
+		for _, p := range l.find("voice.append_ack") {
+			if p["client_event_id"] == id {
+				return true
+			}
+		}
+		return false
+	})
+}
+
 // tone returns a 16 kHz PCM16 frame of the given amplitude.
 func tone(amp int16, samples int) []byte {
 	b := make([]byte, samples*2)
@@ -239,9 +308,9 @@ func tone(amp int16, samples int) []byte {
 func b64(pcm []byte) string { return base64.StdEncoding.EncodeToString(pcm) }
 
 func TestStartDoesNotDial(t *testing.T) {
-	s, d, _ := startSession(t, testConfig())
-	time.Sleep(30 * time.Millisecond)
-	if d.count() != 0 {
+	s, d, _, _ := startClocked(t, testConfig())
+	s.tick() // a housekeeping pass with nothing to do: it must not open either
+	if d.count() != 0 || openOrOpening(s) {
 		t.Fatalf("dialed %d times at Start", d.count())
 	}
 	if s.Status() != voice.StatusConnected || s.Live() {
@@ -254,18 +323,19 @@ func TestStartDoesNotDial(t *testing.T) {
 }
 
 func TestLoudAudioOpensOnlyForAttachedClient(t *testing.T) {
-	s, d, l := startSession(t, testConfig())
+	s, d, l, _ := startClocked(t, testConfig())
 	loud := tone(3000, 640)
 	_ = s.SendAudio(loud) // no client attached
 	_ = s.SendAudio(tone(50, 640))
-	time.Sleep(30 * time.Millisecond)
-	if d.count() != 0 {
+	// SendAudio decides an open itself; a tick could too.
+	s.tick()
+	if d.count() != 0 || openOrOpening(s) {
 		t.Fatal("opened without a client")
 	}
 	s.ClientAttached(true)
 	_ = s.SendAudio(tone(50, 640)) // quiet: no open
-	time.Sleep(20 * time.Millisecond)
-	if d.count() != 0 {
+	s.tick()
+	if d.count() != 0 || openOrOpening(s) {
 		t.Fatal("quiet audio opened a session")
 	}
 	_ = s.SendAudio(loud)
@@ -402,24 +472,24 @@ func TestIdleCloseWaitsForSpeechInProgress(t *testing.T) {
 	cfg := testConfig()
 	cfg.IdleClose = 100 * time.Millisecond
 	cfg.NoiseRun = 10 * time.Second
-	s, _, l := startSession(t, cfg)
+	s, _, _, clk := startClocked(t, cfg)
 	s.ClientAttached(true)
-	stop := make(chan struct{})
-	defer close(stop)
-	go func() {
-		for {
-			select {
-			case <-stop:
-				return
-			case <-time.After(20 * time.Millisecond):
-				_ = s.SendAudio(tone(3000, 320))
-			}
-		}
-	}()
+	_ = s.SendAudio(tone(3000, 320))
 	waitFor(t, "open", s.Live)
-	time.Sleep(500 * time.Millisecond)
-	if len(l.find("voice.session_close")) != 0 || !s.Live() {
-		t.Fatal("idle close fired while the shepherd was talking")
+	// Loud frames every 50 ms for five times IdleClose, no transcript.
+	for i := 1; i <= 10; i++ {
+		clk.Advance(50 * time.Millisecond)
+		_ = s.SendAudio(tone(3000, 320))
+		s.tick()
+		if !s.Live() {
+			t.Fatalf("idle close fired %d ms into the shepherd's speech", i*50)
+		}
+	}
+	// The frames stop: past the loud-frame hold, the same pass closes it.
+	clk.Advance(2 * time.Second)
+	s.tick()
+	if s.Live() {
+		t.Fatal("no idle close after the frames stopped")
 	}
 }
 
@@ -432,19 +502,24 @@ func TestIdleCloseCountsMutedTimeAsIdle(t *testing.T) {
 	cfg := testConfig()
 	cfg.IdleClose = 100 * time.Millisecond
 	cfg.NoiseRun = 10 * time.Second
-	s, d, l := startSession(t, cfg)
+	s, d, l, clk := startClocked(t, cfg)
 	s.ClientAttached(true)
-	for i := 0; i < 10; i++ {
-		_ = s.SendAudio(tone(3000, 320))
-		time.Sleep(20 * time.Millisecond)
-	}
+	_ = s.SendAudio(tone(3000, 320))
 	waitFor(t, "open", s.Live)
-	s.SetMuted(true)
-	muted := time.Now()
-	waitFor(t, "idle close while muted", func() bool { return len(l.find("voice.session_close")) == 1 })
-	if el := time.Since(muted); el > time.Second {
-		t.Errorf("closed %s after the mute; the pre-mute loud frames held it", el)
+	for i := 0; i < 9; i++ {
+		clk.Advance(20 * time.Millisecond)
+		_ = s.SendAudio(tone(3000, 320))
 	}
+	s.SetMuted(true)
+	// IdleClose on, the last loud frame is 100 ms old, well inside the
+	// 1.5 s a sentence in progress holds the session: only the mute
+	// lets this pass close it.
+	clk.Advance(cfg.IdleClose)
+	s.tick()
+	if s.Live() {
+		t.Fatal("the loud frames sent before the mute held the session open")
+	}
+	waitFor(t, "idle close while muted", func() bool { return len(l.find("voice.session_close")) == 1 })
 	if len(d.last().events(evSessionClose)) != 1 || l.find("voice.session_close")[0]["reason"] != "idle" {
 		t.Fatalf("session_close %v", l.find("voice.session_close"))
 	}
@@ -464,18 +539,31 @@ func TestIdleCloseWaitsForADelegationWhileMuted(t *testing.T) {
 		}
 		return voice.ToolResult{Spoken: "done"}, nil
 	}
-	s, d, l := startSession(t, cfg)
-	defer close(release)
+	s, d, l, clk := startClocked(t, cfg)
 	s.ClientAttached(true)
 	_ = s.SendAudio(tone(3000, 640))
 	waitFor(t, "open", s.Live)
 	d.last().server(map[string]any{"type": evInputTranscript, "delta": "what did auth find?"})
 	d.last().server(map[string]any{"type": evDelegationCreated, "offset_ms": 0, "delegation": map[string]any{"id": "del_1", "target": "client"}})
+	readerDone(t, d.last(), l)
+	clk.Advance(delegationSettle) // the utterance settles: the delegation takes it
 	waitFor(t, "tool call", func() bool { return len(l.find("voice.tool_call")) == 1 })
 	s.SetMuted(true)
-	time.Sleep(400 * time.Millisecond)
+	clk.Advance(2 * time.Second) // past IdleClose and the loud-frame hold
+	s.tick()
 	if len(l.find("voice.session_close")) != 0 || !s.Live() {
 		t.Fatal("idle close fired with a delegation in flight")
+	}
+	close(release)
+	waitFor(t, "delegation done", func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return len(s.inflight) == 0
+	})
+	clk.Advance(2 * time.Second)
+	s.tick()
+	if s.Live() {
+		t.Fatal("no idle close once the answer was in")
 	}
 }
 
@@ -486,28 +574,29 @@ func TestNoisyRoomClosesAndDisarms(t *testing.T) {
 	cfg := testConfig()
 	cfg.IdleClose = 100 * time.Millisecond
 	cfg.NoiseRun = 150 * time.Millisecond
-	s, d, l := startSession(t, cfg)
+	s, d, l, clk := startClocked(t, cfg)
 	s.ClientAttached(true)
-	stop := make(chan struct{})
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for {
-			select {
-			case <-stop:
-				return
-			case <-time.After(20 * time.Millisecond):
-				_ = s.SendAudio(tone(3000, 320))
-			}
-		}
-	}()
-	waitFor(t, "idle close", func() bool { return len(l.find("voice.session_close")) == 1 })
-	time.Sleep(200 * time.Millisecond)
-	if d.count() != 1 {
-		t.Fatalf("the noise reopened the session (%d dials)", d.count())
+	noise := func() {
+		clk.Advance(20 * time.Millisecond)
+		_ = s.SendAudio(tone(3000, 320))
+		s.tick()
 	}
-	close(stop)
-	<-done
+	_ = s.SendAudio(tone(3000, 320))
+	waitFor(t, "open", s.Live)
+	for i := 0; s.Live(); i++ {
+		if i == 50 {
+			t.Fatal("a second of noise held the session open")
+		}
+		noise()
+	}
+	waitFor(t, "idle close", func() bool { return len(l.find("voice.session_close")) == 1 })
+	// The same noise goes on; SendAudio decides an open itself.
+	for i := 0; i < 10; i++ {
+		noise()
+		if d.count() != 1 || openOrOpening(s) {
+			t.Fatalf("the noise reopened the session (%d dials)", d.count())
+		}
+	}
 	s.AudioStreamEnd()
 	_ = s.SendAudio(tone(3000, 640))
 	waitFor(t, "reopen after the gate closed", func() bool { return d.count() == 2 })
@@ -528,11 +617,11 @@ func TestPushOpensSessionOnlyWithListener(t *testing.T) {
 	cfg.PushTTL = 100 * time.Millisecond
 	s, d, l := startSession(t, cfg)
 	_ = s.Push("docs finished", voice.UrgencyIdle)
-	time.Sleep(40 * time.Millisecond)
-	if d.count() != 0 {
+	// Every tick until PushTTL dropped the push saw it with nobody listening.
+	waitFor(t, "push dropped", func() bool { return len(l.find("voice.push_dropped")) == 1 })
+	if d.count() != 0 || openOrOpening(s) {
 		t.Fatal("push opened a session with nobody listening")
 	}
-	waitFor(t, "push dropped", func() bool { return len(l.find("voice.push_dropped")) == 1 })
 	s.ClientAttached(true)
 	_ = s.Push("auth needs you", voice.UrgencyIdle)
 	waitFor(t, "commentary", func() bool {
@@ -549,10 +638,10 @@ func TestPushOpensSessionOnlyWithListener(t *testing.T) {
 }
 
 func TestSilentPushInStandbyGoesIntoNextHistory(t *testing.T) {
-	s, d, _ := startSession(t, testConfig())
+	s, d, _, _ := startClocked(t, testConfig())
 	_ = s.Push("the build is green", voice.UrgencySilent)
-	time.Sleep(30 * time.Millisecond)
-	if d.count() != 0 {
+	s.tick()
+	if d.count() != 0 || openOrOpening(s) {
 		t.Fatal("silent push opened a session")
 	}
 	s.ClientAttached(true)
@@ -566,45 +655,47 @@ func TestSilentPushInStandbyGoesIntoNextHistory(t *testing.T) {
 }
 
 func TestInterruptPushDeferredWhileSpeaking(t *testing.T) {
-	s, d, l := startSession(t, testConfig())
+	s, d, l, clk := startClocked(t, testConfig())
 	s.ClientAttached(true)
 	_ = s.SendAudio(tone(3000, 640))
 	waitFor(t, "open", s.Live)
 	c := d.last()
-	// The model is talking: voiced output audio keeps arriving.
-	stop := make(chan struct{})
-	go func() {
-		for {
-			select {
-			case <-stop:
-				return
-			case <-time.After(10 * time.Millisecond):
-				c.server(map[string]any{"type": evOutputAudioDelta, "delta": b64(tone(4000, 480))})
-			}
-		}
-	}()
+	// The model is talking, and the clock stands still.
+	c.server(map[string]any{"type": evOutputAudioDelta, "delta": b64(tone(4000, 480))})
 	waitFor(t, "speaking", s.Speaking)
 	_ = s.Push("promise due", voice.UrgencyInterrupt)
-	time.Sleep(60 * time.Millisecond)
+	s.tick()
+	s.tick() // a second pass while speaking must not defer it again
 	if len(c.events(evInstructionsAppend)) != 0 || len(c.events(evCommentaryAppend)) != 0 {
 		t.Fatal("push went out while the model was speaking")
 	}
-	close(stop)
-	waitFor(t, "deferred push as commentary", func() bool { return len(c.events(evCommentaryAppend)) == 1 })
 	if len(l.find("voice.push_deferred")) != 1 {
 		t.Fatal("no voice.push_deferred")
 	}
+	clk.Advance(time.Second) // the speech is over
+	s.tick()
+	if len(c.events(evCommentaryAppend)) != 1 || len(c.events(evInstructionsAppend)) != 0 {
+		t.Fatal("the deferred push did not go out as commentary")
+	}
 	// An exempt interrupt goes at once as instructions.
 	_ = s.PushTagged("decide now", voice.UrgencyInterrupt, map[string]any{"needs_user": true})
-	waitFor(t, "instructions", func() bool { return len(c.events(evInstructionsAppend)) == 1 })
+	s.tick()
+	if len(c.events(evInstructionsAppend)) != 1 {
+		t.Fatal("the exempt interrupt did not go out as instructions")
+	}
 }
 
 func TestOutputAudioSilenceDroppedAndTurnComplete(t *testing.T) {
 	d := &fakeDialer{}
-	s, err := newSession(testConfig(), nil, d)
+	l := &recLog{}
+	cfg := testConfig()
+	cfg.Tick = time.Hour // the test runs every tick itself
+	s, err := newSession(cfg, l, d)
 	if err != nil {
 		t.Fatal(err)
 	}
+	clk := &testClock{t: time.Date(2026, 9, 25, 9, 0, 0, 0, time.UTC)}
+	s.now = clk.Now
 	if err := s.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -627,6 +718,8 @@ func TestOutputAudioSilenceDroppedAndTurnComplete(t *testing.T) {
 	c.server(map[string]any{"type": evOutputAudioDelta, "delta": b64(tone(4000, 480))})
 	c.server(map[string]any{"type": evOutputAudioDelta, "delta": b64(silent)}) // a pause: kept
 	waitFor(t, "audio", func() bool { mu.Lock(); defer mu.Unlock(); return got == 960+960 })
+	clk.Advance(cfg.SpeechHold)
+	s.tick()
 	sawDone := false
 	waitFor(t, "turn complete", func() bool {
 		for {
@@ -640,26 +733,30 @@ func TestOutputAudioSilenceDroppedAndTurnComplete(t *testing.T) {
 			}
 		}
 	})
-	time.Sleep(150 * time.Millisecond)
-	c.server(map[string]any{"type": evOutputAudioDelta, "delta": b64(silent)}) // long after: dropped
-	time.Sleep(30 * time.Millisecond)
-	mu.Lock()
-	defer mu.Unlock()
-	if got != 1920 {
-		t.Fatalf("forwarded %d bytes, want 1920", got)
+	clk.Advance(cfg.PauseHold)
+	c.server(map[string]any{"type": evOutputAudioDelta, "delta": b64(silent)}) // past PauseHold: dropped
+	readerDone(t, c, l)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.outBytes != 1920 {
+		t.Fatalf("forwarded %d bytes, want 1920", s.outBytes)
 	}
 }
 
 func TestAudioTimingLoggedPerTurn(t *testing.T) {
-	s, d, l := startSession(t, testConfig())
+	s, d, l, clk := startClocked(t, testConfig())
 	s.ClientAttached(true)
 	_ = s.SendAudio(tone(3000, 640))
 	waitFor(t, "open", s.Live)
 	c := d.last()
 	c.server(map[string]any{"type": evOutputAudioDelta, "delta": b64(tone(4000, 960))})
-	time.Sleep(5 * time.Millisecond)
 	c.server(map[string]any{"type": evOutputAudioDelta, "delta": b64(tone(4000, 960))})
-	waitFor(t, "voice.audio_timing logged", func() bool { return len(l.find("voice.audio_timing")) == 1 })
+	readerDone(t, c, l)
+	clk.Advance(testConfig().SpeechHold) // the turn ends on the next pass
+	s.tick()
+	if len(l.find("voice.audio_timing")) != 1 {
+		t.Fatalf("voice.audio_timing %v, want one for the turn", l.find("voice.audio_timing"))
+	}
 	p := l.find("voice.audio_timing")[0]
 	if p["chunks"] != 2 {
 		t.Fatalf("chunks = %v, want 2", p["chunks"])
@@ -734,16 +831,20 @@ func TestSendTextSkipsVoiceModel(t *testing.T) {
 }
 
 func TestOpenFailureBacksOff(t *testing.T) {
-	s, d, l := startSession(t, testConfig())
+	cfg := testConfig()
+	s, d, l, clk := startClocked(t, cfg)
 	d.err = &HTTPError{Status: 401, Err: errors.New("unauthorized")}
 	s.ClientAttached(true)
 	_ = s.SendAudio(tone(3000, 640))
 	waitFor(t, "session_error", func() bool { return len(l.find("voice.session_error")) == 1 })
+	// SendAudio decides an open itself.
 	_ = s.SendAudio(tone(3000, 640))
-	time.Sleep(10 * time.Millisecond)
-	if n := len(l.find("voice.session_error")); n != 1 {
+	if n := len(l.find("voice.session_error")); n != 1 || openOrOpening(s) {
 		t.Fatalf("retried without backoff: %d errors", n)
 	}
+	clk.Advance(cfg.OpenBackoff)
+	_ = s.SendAudio(tone(3000, 640))
+	waitFor(t, "a retry after the backoff", func() bool { return len(l.find("voice.session_error")) == 2 })
 	if !isRateLimited(&HTTPError{Status: 429}) || isRateLimited(&HTTPError{Status: 401}) {
 		t.Fatal("isRateLimited")
 	}

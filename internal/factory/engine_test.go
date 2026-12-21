@@ -165,6 +165,7 @@ func TestEngineLoopStartsOneCoordinatorAndStopsCleanly(t *testing.T) {
 
 	eng := newGitTestEngine(t, paths, client)
 	eng.PassInterval = 15 * time.Millisecond
+	loops := countLoops(eng)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -177,7 +178,7 @@ func TestEngineLoopStartsOneCoordinatorAndStopsCleanly(t *testing.T) {
 	})
 
 	// Before Start: the loop does nothing and touches neither disk nor hc.
-	time.Sleep(40 * time.Millisecond)
+	loops.wait(t)
 	if len(srv.Requests()) != 0 {
 		t.Fatalf("idle engine sent hc requests: %+v", srv.Requests())
 	}
@@ -231,9 +232,9 @@ func TestEngineLoopStartsOneCoordinatorAndStopsCleanly(t *testing.T) {
 		}
 	}
 
-	// Let several PassInterval ticks run; still exactly one coordinator.
+	// Let several rounds of passes run; still exactly one coordinator.
 	srv.SetStatus(coord.Address, &hc.Status{App: "claude-code", State: "idle"})
-	time.Sleep(60 * time.Millisecond)
+	loops.wait(t)
 	if list, err := client.List(ctx, true); err != nil || len(list.Terminals) != 1 {
 		t.Fatalf("after ticks terminals = %+v, err = %v", list.Terminals, err)
 	}
@@ -246,8 +247,8 @@ func TestEngineLoopStartsOneCoordinatorAndStopsCleanly(t *testing.T) {
 		t.Fatalf("after Stop terminals = %+v, err = %v", list.Terminals, err)
 	}
 
-	// Let several ticks pass after Stop; no coordinator is started.
-	time.Sleep(60 * time.Millisecond)
+	// Let several rounds pass after Stop; no coordinator is started.
+	loops.wait(t)
 	if list, err := client.List(ctx, true); err != nil || len(list.Terminals) != 0 {
 		t.Fatalf("after Stop ticks terminals = %+v, err = %v", list.Terminals, err)
 	}
@@ -265,6 +266,51 @@ func TestEngineLoopStartsOneCoordinatorAndStopsCleanly(t *testing.T) {
 	}
 	if lines := strings.Split(strings.TrimSpace(string(logBytes)), "\n"); len(lines) != 4 {
 		t.Fatalf("expected 4 log commits (start, sweep, J7, stop), got %d:\n%s", len(lines), string(logBytes))
+	}
+}
+
+// loopCounter counts the rounds of passes Engine.Run has finished, so a
+// test can wait for rounds instead of a time window.
+type loopCounter struct {
+	mu sync.Mutex
+	n  int
+	ch chan struct{} // closed and replaced at each round
+}
+
+// countLoops hooks c into e; call it before e.Run starts.
+func countLoops(e *Engine) *loopCounter {
+	c := &loopCounter{ch: make(chan struct{})}
+	e.onLoop = func() {
+		c.mu.Lock()
+		c.n++
+		close(c.ch)
+		c.ch = make(chan struct{})
+		c.mu.Unlock()
+	}
+	return c
+}
+
+// wait returns once three more rounds have finished than when it was
+// called: "several ticks" of the old time windows.
+func (c *loopCounter) wait(t *testing.T) {
+	t.Helper()
+	const k = 3
+	c.mu.Lock()
+	want := c.n + k
+	c.mu.Unlock()
+	timeout := time.After(5 * time.Second)
+	for {
+		c.mu.Lock()
+		n, ch := c.n, c.ch
+		c.mu.Unlock()
+		if n >= want {
+			return
+		}
+		select {
+		case <-ch:
+		case <-timeout:
+			t.Fatalf("only %d of %d engine rounds ran", k-(want-n), k)
+		}
 	}
 }
 
@@ -364,8 +410,9 @@ func TestEngineCrashAdoptTrimAndOutage(t *testing.T) {
 	// (a) Second Engine on same Paths and hctest with RunID persisted: trims log and spawns no duplicate.
 	eng2 := newGitTestEngine(t, paths, client)
 	eng2.PassInterval = 15 * time.Millisecond
+	loops2 := countLoops(eng2)
 	stop2 := runEngine(eng2)
-	time.Sleep(60 * time.Millisecond)
+	loops2.wait(t)
 	stop2()
 
 	if list, err := client.List(ctx, true); err != nil || len(list.Terminals) != 1 || list.Terminals[0].Address != coordAddr {
@@ -777,6 +824,7 @@ func TestTerminalNamesFitHC(t *testing.T) {
 // engine pass commits never wake the loop early, and a failed NewWorktree or
 // StartRun (coordinator or worker) records a failed act so many passes ask once
 // and write a bounded number of log lines.
+// slow: three engine scenarios in one test, each making a real git repo and running the loop until its log fills; the bounded-log check cannot be split without losing the shared setup.
 func TestEngineFailedExecutorsAskOnceAndDoNotSpin(t *testing.T) {
 	ctx := context.Background()
 	runUntilLogged := func(e *Engine, id string, want int) {
@@ -864,7 +912,7 @@ func TestEngineFailedExecutorsAskOnceAndDoNotSpin(t *testing.T) {
 	srv3.OnRun = func(_ hc.Terminal, p hc.RunParams) { runs3Ch <- p }
 	srv3.OnExec = func(p hc.ExecParams) (hc.ExecResult, error) {
 		if p.Argv[1] == "status" {
-			time.Sleep(120 * time.Millisecond)
+			time.Sleep(120 * time.Millisecond) // sleep-ok: a slow git status in the fake, the delay is the fixture
 		}
 		return hctest.GitExec(p)
 	}

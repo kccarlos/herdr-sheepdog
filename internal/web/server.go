@@ -40,7 +40,7 @@ const logSource = "web"
 // Supervisor is what the web layer needs from the supervisor: the tool
 // handler (cancel goes through it like every other tool), the runtime
 // settings behind /api/settings, the user's typed inputs the one rail
-// reads (docs/dev/roles.md "The one rail") and the tap behind
+// reads (dev/reference/roles.md "The one rail") and the tap behind
 // POST /api/pending/answer.
 type Supervisor interface {
 	Handler() voice.ToolHandler
@@ -53,12 +53,12 @@ type Supervisor interface {
 	FactoryQuestions() []state.PendingAction
 	// ConversationStartedAt and ResetConversation back GET /api/state's
 	// conversation_started_at and POST /api/conversation/reset ("New
-	// conversation", docs/dev/roles.md).
+	// conversation", dev/reference/roles.md).
 	ConversationStartedAt() time.Time
 	ResetConversation(ctx context.Context, via string) (id string, at time.Time, err error)
 	// Screen, WindowPrompt and WindowKeys back the agent window: GET
 	// /api/agents/{pane_id}/screen and POST /api/agents/{pane_id}/input
-	// (docs/dev/ws-contract.md "Agent window: screen and input").
+	// (dev/reference/ws-contract.md "Agent window: screen and input").
 	Screen(ctx context.Context, paneID string, lines int) (supervisor.Screen, error)
 	// ScreenANSI backs the coloured snapshot (?ansi=1, screen-subscribe):
 	// the visible screen with SGR colours, feature screen-ansi.
@@ -124,6 +124,10 @@ type Deps struct {
 	// in Store's session.voice_provider); nil (--voice=off) answers the
 	// GET with provider "off" and the PUT with 503.
 	VoiceSwitch VoiceSwitcher
+	// VoiceModels, when set, fetches a voice provider's live model list
+	// for GET /api/voice/providers (voicemodels.go); nil: built-in lists
+	// only.
+	VoiceModels VoiceModelFetcher
 	// Watcher receives POST /api/herdr/event status events; nil means
 	// --herdr=mock.
 	Watcher EventInjector
@@ -134,6 +138,10 @@ type Deps struct {
 	// ("--brain=off", "brain.enabled=false", "no Gemini key").
 	Brain          *brain.Brain
 	BrainOffReason string
+	// BrainOffKey names the variable the orchestrator is off for
+	// ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", …; "" for another reason).
+	// The 503 carries it as "key", so a client need not read the reason.
+	BrainOffKey string
 	// Accounts is the daemon's set of account problems (an invalid key,
 	// a used-up quota or balance) shared with the orchestrator; the hub
 	// shows each one to the client once and again to a client that
@@ -157,7 +165,7 @@ type Deps struct {
 	SystemPrompt func() string
 	Aliases      []string
 	// Names, when set, returns the running agents' current spoken names
-	// (docs/dev/roles.md "Agent names"): the list the system prompt is
+	// (dev/reference/roles.md "Agent names"): the list the system prompt is
 	// rendered with at the next (re)connect. GET /api/voice/system_prompt
 	// answers it in place of Aliases (the static start-up list) whenever
 	// it returns any.
@@ -195,7 +203,7 @@ type Deps struct {
 	RouterContext *ctxcap.VoiceSession
 
 	// Push backs POST/DELETE /api/push/register and GET /api/push/status
-	// (the iOS app's device registration, docs/dev/push.md); nil answers 503.
+	// (the iOS app's device registration, dev/reference/push.md); nil answers 503.
 	Push PushService
 
 	// Heartbeat is the SSE keepalive period (default 15 s).
@@ -209,7 +217,7 @@ type Deps struct {
 	ToolTimeout time.Duration
 	// HandshakeTimeout is how long /ws waits for a client-ready before
 	// it refuses the client (default 10 s;
-	// docs/dev/ws-contract.md "Protocol version and handshake").
+	// dev/reference/ws-contract.md "Protocol version and handshake").
 	HandshakeTimeout time.Duration
 	// MinProtocol is the oldest /ws client protocol served (default
 	// wsproto.MinProtocolVersion); a lower one is refused with
@@ -218,7 +226,7 @@ type Deps struct {
 	// ScreenInterval is how often a /ws screen subscription reads the
 	// agent's window (default 1 s); ScreenMinGap is the least time between
 	// two reads, when a transition or an input asks for one sooner
-	// (default 250 ms). docs/dev/ws-contract.md "Agent window over /ws".
+	// (default 250 ms). dev/reference/ws-contract.md "Agent window over /ws".
 	ScreenInterval time.Duration
 	ScreenMinGap   time.Duration
 	// Now overrides the clock (tests).
@@ -240,7 +248,7 @@ type Deps struct {
 	Restart func(reason string)
 
 	// Term backs GET /term, the terminal socket of the app's live agent
-	// windows (docs/dev/term-contract.md), and the `term` feature; nil
+	// windows (dev/reference/term-contract.md), and the `term` feature; nil
 	// (herdr mock mode) serves neither.
 	Term *TermDeps
 	// Shell is config web.shell: paired devices may open the phone shell
@@ -248,6 +256,9 @@ type Deps struct {
 	Shell bool
 	// Files is config web.files: paired devices may browse files.
 	Files bool
+	// ProjectRoots is config supervisor.project_roots: the folder picker
+	// browses and makes folders only inside these (folders.go).
+	ProjectRoots []string
 	// Advertise is config web.advertise: more host:port addresses the
 	// pairing code lists after the daemon's own (a router's port forward).
 	Advertise []string
@@ -263,7 +274,7 @@ type Deps struct {
 	DataDir string
 	// GitBin is the program the changes view runs (default "git").
 	GitBin string
-	// Factory backs POST /api/factory/{start,stop,report}; nil answers 503.
+	// Factory backs POST /api/factory/{start,stop,setting,report}; nil answers 503.
 	Factory Factory
 
 	// TLS is the daemon's key and self-signed certificate (tlsid.go),
@@ -276,10 +287,12 @@ type Deps struct {
 type Server struct {
 	attachmentMu sync.Mutex
 	deps         Deps
-	log          logging.Logger
-	mux          *http.ServeMux
-	hub          *hub
-	term         *termServer
+	// voiceModels caches the live voice model lists (voicemodels.go).
+	voiceModels voiceModelCache
+	log         logging.Logger
+	mux         *http.ServeMux
+	hub         *hub
+	term        *termServer
 	// noAccessLogged are the folders web.spaces.no_access already named
 	// (path -> true), so a phone polling /api/spaces logs each once.
 	noAccessLogged sync.Map
@@ -294,7 +307,7 @@ type Server struct {
 	kindHook func(remote string) string
 
 	// devices, auth, enroll and live are device auth
-	// (docs/dev/design/security.md): the paired devices, open challenges
+	// (dev/design/0008-security.md): the paired devices, open challenges
 	// and tickets, the one-time pairing code, and every long-lived
 	// connection by device.
 	devices       *deviceStore
@@ -406,7 +419,7 @@ func New(deps Deps) (*Server, error) {
 	return s, nil
 }
 
-// access is who may use a route (docs/dev/design/security.md "Loopback-only
+// access is who may use a route (dev/design/0008-security.md "Loopback-only
 // routes"). Every route is registered through routeTable with one, so a
 // new route without a rule cannot exist.
 type access int
@@ -528,6 +541,8 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"GET /api/agents/{pane_id}/screen", accessDevice, s.handleAgentScreen},
 		route{"POST /api/agents/{pane_id}/input", accessDevice, s.handleAgentInput},
 		route{"GET /api/spaces", accessDevice, s.handleSpaces},
+		route{"GET /api/folders", accessDevice, s.handleFolders},
+		route{"POST /api/folders", accessDevice, s.handleFolderCreate},
 		route{"POST /api/spaces", accessDevice, s.handleNewSpace},
 		route{"POST /api/spaces/{id}/rename", accessDevice, s.handleSpaceRename},
 		route{"POST /api/spaces/{id}/close", accessDevice, s.handleSpaceClose},
@@ -575,6 +590,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"GET /api/push/status", accessDevice, s.handlePushStatus},
 		route{"POST /api/feedback", accessDevice, s.handleFeedback},
 		route{"GET /api/factory/projects", accessDevice, s.handleFactoryView("projects")},
+		route{"GET /api/factory/agents", accessDevice, s.handleFactoryAgents},
 		route{"POST /api/factory/projects/check", accessDevice, s.handleFactoryOwner("check")},
 		route{"POST /api/factory/projects/start", accessDevice, s.handleFactoryOwner("start")},
 		route{"POST /api/factory/projects/stop", accessDevice, s.handleFactoryOwner("stop")},
@@ -615,6 +631,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"GET /api/factory/status", accessLoopback, s.handleFactoryView("status")},
 		route{"POST /api/factory/start", accessLoopback, s.handleFactory("start")},
 		route{"POST /api/factory/stop", accessLoopback, s.handleFactory("stop")},
+		route{"POST /api/factory/setting", accessLoopback, s.handleFactory("setting")},
 		route{"POST /api/factory/report", accessLoopback, s.handleFactory("report")},
 	)
 	setup, err := s.setupRoutes()

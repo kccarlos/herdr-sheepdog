@@ -172,16 +172,22 @@ func TestInstallNowInstallsThenRestarts(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-done
-	for i := 0; i < 100 && tr.Status().State != "failed"; i++ {
-		time.Sleep(10 * time.Millisecond)
+	// The goroutine sets the state, then emits update.failed; wait for the
+	// event itself (the last step), then check both.
+	var got string
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		mu.Lock()
+		got = strings.Join(notes, " ")
+		mu.Unlock()
+		if strings.HasSuffix(got, "update.failed") {
+			break
+		}
+	}
+	if got != "update.installing update.installing update.failed" {
+		t.Errorf("events: %v", got)
 	}
 	if st := tr.Status(); st.State != "failed" || st.Error != "no restart today" {
 		t.Errorf("failure: %+v", st)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if strings.Join(notes, " ") != "update.installing update.installing update.failed" {
-		t.Errorf("events: %v", notes)
 	}
 
 	// A source checkout gets the steps, not an install.

@@ -1,8 +1,9 @@
 import XCTest
 
-/// The privacy policy and open-source licences are reachable from the
-/// first-run Welcome screen and from Settings > About. Needs no daemon: a
-/// closed port is enough to open Settings.
+/// The privacy policy and open-source licences are reachable from
+/// Settings > About (the Welcome screen's link is checked in
+/// `FirstRunUITests`). Needs no daemon: a closed port is enough to open
+/// Settings.
 ///
 /// Set `TEST_RUNNER_SHEEPDOG_SHOTS=<dir>` to also save the About screen in
 /// light and dark as `about-privacy-{light,dark}.png`.
@@ -18,15 +19,6 @@ final class PrivacyLinksUITests: XCTestCase {
         element.tap()
     }
 
-    func testWelcomeLinksToThePrivacyPolicy() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations"]
-        app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["settings.firstRun.intro"].waitForExistence(timeout: 15))
-        let link = app.descendants(matching: .any)["legal.privacy"]
-        XCTAssertTrue(link.waitForExistence(timeout: 5), "the Welcome screen links to the privacy policy")
-    }
-
     func testAboutHasThePrivacyPolicyAndLicences() throws {
         addTeardownBlock { XCUIDevice.shared.appearance = .light }
         for style in ["light", "dark"] {
@@ -36,6 +28,12 @@ final class PrivacyLinksUITests: XCTestCase {
             app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", "127.0.0.1:7791"]
             app.launch()
             tapMenuItem(app, menu: "toolbar.more", item: "toolbar.settings")
+            if style == "light" {
+                // Health is under Diagnostics.
+                tapWhenReady(app.buttons["settings.diagnostics"], "Diagnostics")
+                XCTAssertTrue(app.buttons["settings.health"].waitForExistence(timeout: 5), "Health is under Diagnostics")
+                tapWhenReady(app.navigationBars["Diagnostics"].buttons.firstMatch, "Back to Settings")
+            }
             for _ in 0 ..< 4 where !app.buttons["settings.about"].isHittable { app.swipeUp() }
             tapWhenReady(app.buttons["settings.about"], "About")
 

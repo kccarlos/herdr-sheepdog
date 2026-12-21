@@ -10,7 +10,14 @@ enum SettingsRoute: Hashable {
     case languages
     /// Settings ▸ Connection, with `daemonNotice` shown.
     case daemon
+    /// An agent page's ⋯ ▸ Show screen: start that computer's screen (SettingsView.startRoutedScreen).
+    case screen(String)
+    /// The Agents list's "Add a computer" row: the pairing sheet.
+    case addComputer
 }
+
+/// An agent's Show screen: open Settings, close a plain sheet for it, or leave what is up alone.
+enum ScreenRouteStart: Equatable { case openFresh, replaceSheet, ignore }
 
 /// Everything the main screen shows, in one place.
 ///
@@ -66,9 +73,20 @@ final class SessionViewModel: ObservableObject {
     /// The Settings sheet reads this directly so the nested AgentsModel's
     /// term-ready update invalidates the sheet after it has opened.
     @Published private(set) var shellOffered: Bool?
+    /// "Show screen" hands the Mac account to the screen session, once.
+    @Published var screenHandoff = ScreenHandoff()
+    /// A probe changed a saved Screen Sharing answer: the agent pages' ⋯ follow.
+    @Published var screenSharingSeen = 0
+    /// The Mac passwords behind Face ID; removing a computer deletes its own.
+    var screenCredentials: ScreenCredentialStore = ScreenEntryShared.store
     /// The agents as the screen groups them: running (blocked, working,
     /// idle and done) and the rest.
     var flock: Flock { agentsModel.flock }
+
+    /// The agents a window can split beside or switch to (the Split
+    /// picker, ⋯ ▸ Switch agent): never a factory worker or coordinator.
+    func agents(beside paneID: String) -> [Agent] { agentsModel.factoryList.others(than: paneID) }
+
     /// The pane, navigation stack, Settings route and window request.
     let navigation = NavigationModel()
     /// A question's answer phase, kept on the current computer's model.
@@ -86,7 +104,7 @@ final class SessionViewModel: ObservableObject {
     let linkModel = LinkModel()
     /// Can the app talk to the current computer right now, and if not, why
     /// and what it is doing about it: the computer's `ComputerLink`, run by
-    /// `linkRuntime` (docs/dev/design/ios-state-architecture.md 3.2). The
+    /// `linkRuntime` (dev/design/0009-ios-state-architecture.md 3.2). The
     /// one truth for the connection; not published, because `lastSeen`
     /// moves on every request.
     private(set) var link = ComputerLink(addresses: [])
@@ -135,6 +153,33 @@ final class SessionViewModel: ObservableObject {
     @Published private(set) var stateVoiceClient: DaemonState.VoiceInfo.Client?
     /// Settings is the presentation on screen.
     var showSettings: Bool { presentation.isShowing(.settings) }
+
+    /// A route only for a Settings that opens now and takes it at once.
+    static func screenRouteStart(presented: Presentation?) -> ScreenRouteStart {
+        switch presented {
+        case nil: .openFresh
+        case .newAgent, .newShell, .spaces, .connection, .card, .newFactoryProject: .replaceSheet
+        case .settings, .pairing, .consent, .primer, .demo: .ignore
+        }
+    }
+
+    /// An agent page's ⋯ ▸ Show screen: Settings runs its own Show screen for that computer.
+    func showScreen(computerID: String, from sceneID: UUID?) {
+        let start = Self.screenRouteStart(presented: presentation.current)
+        guard start != .ignore else { return }
+        SceneCoordinator.shared.request(from: sceneID)
+        navigation.settingsRoute = .screen(computerID)
+        if start == .openFresh { presentation.present(.settings) } else { presentation.presentInstead(.settings) }
+    }
+
+    /// A card's or a sidebar heading's space link: Spaces, pushed to the
+    /// space that holds `pane` once the sheet has loaded the spaces. With
+    /// Spaces already up (another iPad window) it stays as it is (v1).
+    func showSpace(holding pane: String, from sceneID: UUID?) {
+        SceneCoordinator.shared.request(from: sceneID)
+        navigation.spacePane = pane
+        presentation.present(.spaces)
+    }
 
     /// Health's "Change in Settings ›": Settings, pushed to Models.
     func openModels() {
@@ -230,7 +275,7 @@ final class SessionViewModel: ObservableObject {
 
     /// Set by the active window when the Agents / All agents view is on screen.
     var viewingAgentsScreen = false
-    private var hasReportedScreen = false
+    private(set) var hasReportedScreen = false
 
     func shouldSuppressForegroundPush(_ payload: PushPayload?) -> Bool {
         let currentID = settings.computers.currentID
@@ -287,7 +332,7 @@ final class SessionViewModel: ObservableObject {
 
     let settings: SettingsStore
     /// Every computer's runtime, the current one included
-    /// (docs/dev/design/ios-state-architecture.md 3.1): switching changes
+    /// (dev/design/0009-ios-state-architecture.md 3.1): switching changes
     /// one id, and nothing is rebuilt or repointed.
     let fleet: ComputerFleet
     /// The phone's network path (`NWPathMonitor`), handed to every
@@ -337,6 +382,9 @@ final class SessionViewModel: ObservableObject {
     }
     private let cache: ConversationCache
     private var saveTask: Task<Void, Never>?
+    /// The last debounced save, kept after it is cancelled so a test can wait
+    /// for it to end instead of sleeping past the debounce.
+    private(set) var lastDebouncedSave: Task<Void, Never>?
     private var historySyncTask: Task<Void, Never>?
     private var settleTask: Task<Void, Never>?
     /// How long a bubble may sit without a fragment before it counts as
@@ -384,15 +432,10 @@ final class SessionViewModel: ObservableObject {
             }
         }
         if DebugLaunch.renderChurn {
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(DebugLaunch.renderChurnDelay))
-                while self != nil {
-                    self?.objectWillChange.send()
-                    try? await Task.sleep(nanoseconds: 100_000_000)
-                }
-            }
+            startRenderChurn(after: DebugLaunch.renderChurnDelay)
         }
         if DebugLaunch.countRenders {
+            MenuRefreshProbe.install()
             renderProbe = objectWillChange.sink { _ in RenderProbe.hit("model") }
         }
         #endif
@@ -460,6 +503,23 @@ final class SessionViewModel: ObservableObject {
     private var certificateObserver: NSObjectProtocol?
     #if DEBUG
     private var renderProbe: AnyCancellable?
+    private var renderChurning = false
+
+    /// From now on (after `delay` seconds) the model announces a change ten
+    /// times a second, as during a live voice session
+    /// (`-sheepdogRenderChurn`). A second call changes nothing.
+    func startRenderChurn(after delay: Double = 0) {
+        guard !renderChurning else { return }
+        renderChurning = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            while self != nil {
+                RenderProbe.hit("churn")
+                self?.objectWillChange.send()
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+        }
+    }
     #endif
 
     /// Called once from the first `onAppear`: an unconfigured app opens
@@ -1430,10 +1490,53 @@ final class SessionViewModel: ObservableObject {
                                         remembered: fleet.current?.features)
     }
 
-    /// The browser's reads, on the current computer. `changesPane` names the
-    /// agent whose changes the Changes tab shows; nil leaves the tab out.
-    func browserServices(scope: FileScope, changesPane: String?) -> BrowserServices {
-        let computer = fleet.current
+    /// Whether the daemon has the folder picker (`folders`); without it New
+    /// agent keeps the typed path. The demo has it.
+    var foldersAvailable: Bool {
+        if demo != nil {
+            #if DEBUG
+            return !DebugLaunch.demoNoFolders
+            #else
+            return true
+            #endif
+        }
+        return DaemonFeatureSupport.has(FolderPicker.feature, handshake: linkModel.handshake,
+                                        helloFeatures: linkModel.hello?.features,
+                                        remembered: fleet.current?.features)
+    }
+
+    /// The picker's "New folder here" (`folders.create`).
+    var folderCreateAvailable: Bool {
+        if demo != nil { return foldersAvailable }
+        return DaemonFeatureSupport.has(FolderPicker.createFeature, handshake: linkModel.handshake,
+                                        helloFeatures: linkModel.hello?.features,
+                                        remembered: fleet.current?.features)
+    }
+
+    /// The voice computer's agent window opened last: New shell's default
+    /// space. In memory only.
+    var lastAgentPane: String?
+
+    /// The same for an agent's own computer: another computer's `/api/hello`
+    /// is asked once, when its card first needs to know.
+    func filesAvailable(on computer: String?) async -> Bool {
+        guard let id = computer, id != currentComputerID else { return filesAvailable }
+        guard let other = session(id) else { return false }
+        if other.hello == nil {
+            let fetch = helloFetches[id] ?? Task { try? await other.request(as: DaemonClient.self) { try await $0.hello() } }
+            helloFetches[id] = fetch
+            let hello = await fetch.value
+            helloFetches[id] = nil  // a failure is asked again by the next card
+            if let hello { other.hello = hello }
+        }
+        return (other.hello?.features ?? other.features ?? []).contains(FileBrowser.feature)
+    }
+
+    /// The browser's reads, on the agent's computer (`computer`, nil for the
+    /// current one). `changesPane` names the agent whose changes the Changes
+    /// tab shows; nil leaves the tab out.
+    func browserServices(scope: FileScope, changesPane: String?, computer id: String? = nil) -> BrowserServices {
+        let computer = id.map { fleet.model($0) } ?? fleet.current
         func daemon<T>(_ body: @escaping @Sendable (DaemonClient) async throws -> T) async throws -> T {
             guard settings.endpoint != nil, let computer else { throw DaemonError.malformed("no daemon address set") }
             return try await computer.request(as: DaemonClient.self, body)
@@ -1447,7 +1550,7 @@ final class SessionViewModel: ObservableObject {
                 guard let pane = changesPane else { return nil }
                 return try await daemon { try await $0.agentDiff(paneID: pane, path: path) }
             },
-            describe: { self.requestFailure($0) }
+            describe: { self.requestFailure($0, for: id) }
         )
     }
 
@@ -1469,6 +1572,8 @@ final class SessionViewModel: ObservableObject {
         return hub
     }()
     var remoteHubs: [String: TermHub] = [:]
+    /// Other computers' `/api/hello` in flight, so their cards ask once.
+    var helloFetches: [String: Task<Hello?, Never>] = [:]
 
     private func setShellOffered(_ offered: Bool?) {
         agentsModel.setShellOffered(offered)
@@ -1640,6 +1745,7 @@ final class SessionViewModel: ObservableObject {
                 SheepdogLog.socket.error("cache: \(String(describing: error), privacy: .public)")
             }
         }
+        lastDebouncedSave = saveTask
     }
 
     // MARK: - Approvals
@@ -1706,6 +1812,8 @@ final class SessionViewModel: ObservableObject {
         case let .primer(kind) where primer == kind:
             // Closed without an answer: "not now".
             answerPrimer(false)
+        case .spaces:
+            navigation.spacePane = nil
         default:
             break
         }
@@ -1858,7 +1966,10 @@ final class SessionViewModel: ObservableObject {
             retry()
         case .microphoneModes:
             notices.banner = nil
-            voice.showMicrophoneModes()
+            if !voice.showMicrophoneModes() {
+                show(Banner(tone: .info, message: voice.wantsConnection ? "The microphone is not running." : "Start the voice first.",
+                            hint: "iOS offers Mic Mode only while the microphone runs. Then use Control Center ▸ Mic Mode or Settings ▸ Voice ▸ Microphone mode.", retryTitle: nil))
+            }
         }
     }
 
@@ -1945,9 +2056,28 @@ final class SessionViewModel: ObservableObject {
         Task { _ = await sendTyped(question) }
     }
 
+    #if DEBUG
+    private var demoCardStarted = false
+    private var demoCardObserver: NSObjectProtocol?
+    /// `-sheepdogDemoCardOn`: `screen` ("agents", or "draft" from the
+    /// composer) came; the demo's card comes `-sheepdogDemoCardAfter`
+    /// seconds later.
+    func demoScreenAppeared(_ screen: String) {
+        guard demo != nil, DebugLaunch.demoCard, DebugLaunch.demoCardOn == screen, !demoCardStarted else { return }
+        if let demoCardObserver { NotificationCenter.default.removeObserver(demoCardObserver) }
+        demoCardStarted = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(DebugLaunch.demoCardDelay))
+            self?.askDemo("Show me the agents")
+        }
+    }
+    #endif
+
     /// The demo without its on-device voice (`-sheepdogDemoSilent`, UI
-    /// tests only).
+    /// tests only). Unit tests set `silentDemo` before `start()`.
+    var silentDemo = false
     private var demoSilent: Bool {
+        if silentDemo { return true }
         #if DEBUG
         return DebugLaunch.demoSilent
         #else
@@ -1961,10 +2091,17 @@ final class SessionViewModel: ObservableObject {
             for card in cards { self?.receiveCard(card) }
         }
         #if DEBUG
-        if DebugLaunch.demoCard {
+        if DebugLaunch.demoCard, DebugLaunch.demoCardOn == nil {
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(DebugLaunch.demoCardDelay))
                 self?.askDemo("Show me the agents")
+            }
+        }
+        if DebugLaunch.demoCard, DebugLaunch.demoCardOn == "draft" {
+            // The composer has no model: it posts when it first holds text.
+            demoCardObserver = NotificationCenter.default.addObserver(forName: .demoCardTrigger, object: nil, queue: .main) { [weak self] note in
+                guard let screen = note.object as? String else { return }
+                MainActor.assumeIsolated { self?.demoScreenAppeared(screen) }
             }
         }
         #endif
@@ -1982,6 +2119,7 @@ final class SessionViewModel: ObservableObject {
         voice.onHeard = { [weak self] text in self?.askDemo(text) }
         voice.onListenerFailed = { [weak self] message in self?.send(.audioStartFailed(message)) }
         demoVoice = voice
+        self.voice.demoCapturing = { [weak voice] in voice?.listening ?? false }
         demo.onLines = { [weak self] lines in
             guard let self, self.voice.core.connection.wantsConnection else { return }
             for line in lines { voice.say(line.text) }
@@ -2004,6 +2142,8 @@ final class SessionViewModel: ObservableObject {
         Task {
             guard let granted = await speaker.listenOnFirstUse() else { return }
             if !granted, !voice.core.mic.muted { send(.muteTapped) }
+            // Listening started outside the core: publish it (Settings' Mic Mode row).
+            if granted { send(.audioStarted(gateClosed: true)) }
         }
     }
 
@@ -2075,7 +2215,7 @@ final class SessionViewModel: ObservableObject {
         case failed(title: String, detail: String)
     }
 
-    /// Pairs with the computer a scanned code names (docs/dev/ws-contract.md
+    /// Pairs with the computer a scanned code names (dev/reference/ws-contract.md
     /// "Pairing"): finds the first address whose key matches the code's pin,
     /// reuses or makes this phone's key, enrolls once (codes are one-time),
     /// saves the computer and repoints the app, warming a session ticket on
@@ -2224,6 +2364,9 @@ final class SessionViewModel: ObservableObject {
             saveTask = nil
         }
         if let endpoint = store.endpoint(for: id) { cache.clear(for: endpoint) }
+        screenCredentials.forget(computerID: id)
+        ScreenIntroRecord(defaults: settings.defaults).forget(id)
+        ScreenInputModeRecord(defaults: settings.defaults).forget(id)
         store.remove(id)
         if navigation.focusedAgent?.computerID == id {
             navigation.focusedAgent = nil
@@ -2474,7 +2617,7 @@ extension SessionViewModel: VoiceEngineHost {
         show(Banner(
             tone: .info,
             message: "Noisy room? Turn on Voice Isolation.",
-            hint: "iOS filters out the room before \(voiceName) hears it. It is in Control Center ▸ Mic Mode, or Settings ▸ Microphone mode.",
+            hint: "iOS filters out the room before \(voiceName) hears it. It is in Control Center ▸ Mic Mode, or Settings ▸ Voice ▸ Microphone mode.",
             retryTitle: "Microphone mode",
             action: .microphoneModes
         ))
@@ -2617,3 +2760,10 @@ extension SessionViewModel.Banner {
         }
     }
 }
+
+#if DEBUG
+extension Notification.Name {
+    /// `-sheepdogDemoCardOn draft`: an agent window's composer first holds text.
+    static let demoCardTrigger = Notification.Name("sheepdog.demoCardTrigger")
+}
+#endif

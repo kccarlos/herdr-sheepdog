@@ -51,6 +51,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runInit(ctx, args[1:], os.Stdin, stdout, stderr)
 	case "doctor":
 		return runDoctor(ctx, args[1:], stdout, stderr)
+	case "keys":
+		return runKeys(ctx, args[1:], os.Stdin, stdout, stderr)
+	case "agent-guide":
+		return runAgentGuide(args[1:], stdout, stderr)
 	case "pair":
 		return runPair(ctx, args[1:], stdout, stderr)
 	case "demo":
@@ -117,7 +121,7 @@ var devCommands = map[string]*devCommand{
 	"voice-test": {runVoiceTest, "stream a WAV through a Gemini Live session with echo tools"},
 	"brain-test": {runBrainTest, "run one orchestrator turn against a mock herdr and a fixture"},
 	"eval":       {runEval, "run the conversation eval sets (--set NAME|all [--live]); extract, expand"},
-	"scorecard":  {runScorecard, "print docs/dev/iteration-2.md's scorecard metrics over the event log"},
+	"scorecard":  {runScorecard, "print dev/reference/scorecard.md's scorecard metrics over the event log"},
 	"audio-e2e":  {runAudioE2E, "speak scenarios (macOS say + noise) into a running daemon's /ws"},
 	"bench":      {runBench, "the voice benchmark: synthetic speech into scratch daemons (tier 2)"},
 	"herdr":      {runHerdr, "herdr watch: print debounced agent state transitions, persist the table"},
@@ -174,8 +178,10 @@ func printUsage(w io.Writer) {
 	fprintln(w, "  init        the same setup as terminal questions (also: sheepdog setup --terminal)")
 	fprintln(w, "  doctor      check the setup, with fixes; --report: a redacted bundle for a bug report")
 	fprintln(w, "  pair        show the QR code the iOS app scans")
+	fprintln(w, "  keys        set <provider>: type an API key in this terminal, checked and saved (no echo)")
+	fprintln(w, "  agent-guide  the guide an AI agent follows to set sheepdog up for you")
 	fprintln(w, "  demo        try it without herdr-tui or herdr-core: scripted workers (needs GEMINI_API_KEY)")
-	fprintln(w, "  factory     factory doctor: check agent CLIs, GitHub pin, volume access and herdr-core")
+	fprintln(w, "  factory     unattended plan, build, review and merge on a repo (factory doctor checks it)")
 	fprintln(w, "")
 	fprintln(w, "Run:")
 	fprintln(w, "  start       start the daemon in the background")
@@ -187,7 +193,7 @@ func printUsage(w io.Writer) {
 	fprintln(w, "  serve       run the daemon in this terminal (Ctrl-C stops it)")
 	fprintln(w, "")
 	fprintln(w, "Manage:")
-	fprintln(w, "  update        check for a new release and print how to upgrade")
+	fprintln(w, "  update        install the latest release the way this sheepdog was installed")
 	fprintln(w, "  uninstall     stop, remove the login service, ask before deleting config and data")
 	fprintln(w, "  service       install|uninstall|start|status|logs: run at login (launchd / systemd)")
 	fprintln(w, "  data          clear [--events|--all]: delete the event log (your transcripts) or all data")

@@ -39,6 +39,10 @@ type DoctorOptions struct {
 	// unit when present.
 	ServiceInstalled bool
 	ServicePATH      string
+	// Linger reads whether systemd user lingering is on for the current user
+	// (SystemLinger). It is only called on Linux with the login service
+	// installed; an error means "could not tell" and adds no result.
+	Linger func(ctx context.Context) (on bool, user string, err error)
 }
 
 // Doctor runs every check on the effective config, in a fixed order.
@@ -62,6 +66,16 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 			})
 		} else {
 			out = append(out, Result{Name: "login service", Status: OK, Detail: "installed, PATH includes user tool directories"})
+		}
+		if goos == "linux" && o.Linger != nil {
+			if on, user, err := o.Linger(ctx); err == nil && !on {
+				out = append(out, Result{
+					Name:   "systemd linger",
+					Status: Warn,
+					Detail: "systemd lingering is off: the daemon stops when you log out",
+					Fix:    "run: loginctl enable-linger " + user,
+				})
+			}
 		}
 	}
 	out = append(out, checkGeminiKeys(ctx, o.Endpoints, cfg)...)
@@ -89,7 +103,7 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 			if cfg.Brain.Provider == c.Name {
 				st = Fail
 			}
-			out = append(out, Result{Name: c.Name + " key", Status: st, Detail: c.APIKeyEnv + " is not set", Fix: "put the key in " + c.APIKeyEnv + " (sheepdog setup writes it)"})
+			out = append(out, keyFix(Result{Name: c.Name + " key", Status: st, Detail: c.APIKeyEnv + " is not set"}, c.APIKeyEnv, consoleOf(c.Name, c.BaseURL)))
 			continue
 		}
 		out = append(out, CheckCompat(ctx, o.Endpoints, Compat{Name: c.Name, BaseURL: c.BaseURL, APIKey: c.APIKey, KeyEnv: c.APIKeyEnv, NoKey: c.KeyOptional(), Model: c.Model}, o.Probe)...)
@@ -98,7 +112,7 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	out = append(out, CheckOpenAIVoiceKey(ctx, o.Endpoints, cfg.Voice.OpenAI.APIKey))
 	out = append(out, CheckVoice(cfg))
 	out = append(out, CheckPort(ctx, o.PortClient, cfg.Web.Bind, cfg.Web.Port))
-	out = append(out, CheckBind(cfg.Web))
+	out = append(out, CheckBind(cfg.Web, RemoteDevices(cfg.DataDir)))
 	if o.TailscaleFunnel != nil {
 		if active, err := o.TailscaleFunnel(ctx, cfg.Web.Port); err == nil && active {
 			out = append(out, Result{
@@ -116,6 +130,76 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	}
 	if o.EnvPath != "" {
 		out = append(out, CheckSecretFile("env file", o.EnvPath))
+	}
+	return linkCauses(cfg, out)
+}
+
+// KeyFailures are the failed checks of a key the config uses that is not
+// set: the voice, the orchestrator and the Gemini key they need. No API is
+// called; doctor reports a rejected key.
+func KeyFailures(cfg config.Config) []Result {
+	rs := []Result{checkOrchestrator(cfg), CheckVoice(cfg)}
+	if geminiKeyNeeded(cfg) && len(cfg.Gemini.APIKeys) == 0 {
+		rs = append([]Result{CheckGeminiKey(context.Background(), Endpoints{}, "")}, rs...) // no call without a key
+	}
+	var out []Result
+	for _, r := range rs {
+		if r.Status == Fail {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// linkCauses marks the checks that fail only because a key does, so the
+// cause gets fixed: they say "fix <key> first", with the key's command.
+// The voice check looks only at whether a key is set: with every Gemini
+// key missing or rejected it fails too (a key that could not be checked,
+// offline, explains nothing). The orchestrator is linked only to a
+// missing key: the daemon keeps it on with a rejected one.
+func linkCauses(cfg config.Config, out []Result) []Result {
+	// badKey is the first check named name (or "name i/n") when every one
+	// is missing or rejected; missing reports that none was rejected.
+	badKey := func(name string) (cause Result, missing, ok bool) {
+		missing = true
+		for _, r := range out {
+			if r.Name != name && !strings.HasPrefix(r.Name, name+" ") {
+				continue
+			}
+			if r.Status != Fail || !r.keyBad {
+				return Result{}, false, false
+			}
+			if !ok {
+				cause, ok = r, true
+			}
+			missing = missing && !r.rejected
+		}
+		return cause, missing, ok
+	}
+	link := func(r, cause Result) Result {
+		r.CausedBy, r.Fix, r.Command, r.Person = cause.Name, "fix "+cause.Name+" first", cause.Command, cause.Person
+		return r
+	}
+	for i, r := range out {
+		switch {
+		case r.Name == "voice" && r.Status != Skip && cfg.Voice.Provider == "gemini" && cfg.Gemini.Backend != "vertex":
+			cause, _, ok := badKey("gemini key")
+			if !ok {
+				continue
+			}
+			if r.Status == OK {
+				r.Status, r.Detail = Fail, "starts on gemini, but no Gemini key passed its check"
+				if cfg.Voice.OpenAI.APIKey != "" {
+					r.Status = Warn
+					r.Detail += " (openai is set up and can be picked on the phone)"
+				}
+			}
+			out[i] = link(r, cause)
+		case r.Name == "orchestrator" && r.Status == Fail:
+			if cause, missing, ok := badKey(cfg.Brain.Provider + " key"); ok && missing {
+				out[i] = link(r, cause)
+			}
+		}
 	}
 	return out
 }
@@ -269,7 +353,11 @@ func checkOrchestrator(cfg config.Config) Result {
 		}
 	}
 	if missing != "" {
-		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("brain.provider %s has no %s: the orchestrator would be off", p, missing), Fix: "set " + missing + " (sheepdog setup), or pick another brain.provider"}
+		r := Result{Name: name, Status: Fail, Detail: fmt.Sprintf("brain.provider %s has no %s: the orchestrator would be off", p, missing), Fix: "set " + missing + " (sheepdog setup), or pick another brain.provider", Command: "sheepdog setup", Person: true}
+		if cmd := KeysSetCommand(missing); cmd != "" {
+			r.Command, r.Fix = cmd, "run "+cmd+" (it saves "+missing+"), or pick another brain.provider"
+		}
+		return r
 	}
 	return Result{Name: name, Status: OK, Detail: fmt.Sprintf("starts on %s/%s", p, cfg.Brain.Model)}
 }

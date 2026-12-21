@@ -1,4 +1,4 @@
-// The voice controls under the panel's header (docs/dev/design/desktop-client.md,
+// The voice controls under the panel's header (dev/design/0012-desktop-client.md,
 // section 6.4): Talk, Mute, Stop and hold-to-talk, Use here when another
 // device holds the voice, and what to do when Sheepdog.app is missing. What
 // each button does and when it works is model/voice.js's; this only draws

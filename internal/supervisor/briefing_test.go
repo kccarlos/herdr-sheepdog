@@ -109,7 +109,7 @@ func TestBriefingReflectsResultsAndAges(t *testing.T) {
 }
 
 // TestBriefingRepeatNoteWithBrain covers supervisor.repeat_window_s
-// (docs/dev/history/issues-2026-09-18.md "Smaller items"): an identical roster
+// (dev/archive/history/issues-2026-09-18.md "Smaller items"): an identical roster
 // delivered again within the window gets a context note the orchestrator can
 // act on ("no change since I last checked") and a
 // supervisor.briefing_repeat log with the age; a worker transition, or
@@ -190,12 +190,12 @@ func TestNoBrainRepeatFallback(t *testing.T) {
 
 	h.say("what's going on")
 	res := h.say("still?")
-	if !strings.HasPrefix(res.Spoken, "No change since I last checked: ") {
+	if !strings.HasPrefix(res.Spoken, noBrainLine+" No change since I last checked: ") {
 		t.Fatalf("within the window = %+v", res)
 	}
 	h.block("w5:p1", "codex-approval-prompt.screen.txt")
 	res = h.say("now?")
-	if strings.HasPrefix(res.Spoken, "No change since I last checked: ") {
+	if strings.Contains(res.Spoken, "No change since I last checked: ") {
 		t.Fatalf("after a transition = %+v", res)
 	}
 }

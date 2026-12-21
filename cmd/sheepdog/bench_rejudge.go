@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/bench"
+	"github.com/kccarlos/herdr-sheepdog/internal/bench/tier3"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/eval"
 	"github.com/kccarlos/herdr-sheepdog/internal/northstar"
@@ -25,8 +26,10 @@ func printBenchRejudgeUsage(w io.Writer) {
 	fprintln(w, "changed rubric), without running the conversations again: the criteria come")
 	fprintln(w, "from the scenarios as the code states them now, the transcript and facts from")
 	fprintln(w, "the records. DIR is a tier-2 campaign (runs/*.json, rewritten; then run")
-	fprintln(w, "`bench report --from DIR`) or a tier-1 eval sim result (report.json and")
-	fprintln(w, "report.md, rewritten). Copy the raw results first to keep them. Each rejudged")
+	fprintln(w, "`bench report --from DIR`), a tier-3 output dir (tier3.json, rewritten: segment")
+	fprintln(w, "verdicts only, one segment per user line; the run-level verdicts are kept) or a")
+	fprintln(w, "tier-1 eval sim result (report.json and report.md, rewritten). Copy the raw")
+	fprintln(w, "results first to keep them. Each rejudged")
 	fprintln(w, "run is marked with the judge model and written at once, so an interrupted")
 	fprintln(w, "rejudge (the Claude judge's usage limit) resumes where it stopped.")
 	fprintln(w, "Tier-1 records from before 2026-10-06 carry no facts: they are rebuilt from")
@@ -43,6 +46,7 @@ func printBenchRejudgeUsage(w io.Writer) {
 	fprintln(w, "                        segment verdicts as recorded (a measurement change only)")
 	fprintln(w, "  --scenarios GLOB      tier-2 scenario files (default "+defaultBenchScenarios+")")
 	fprintln(w, "  --sim GLOB            eval sim scenario files (default "+defaultBenchSims+")")
+	fprintln(w, "  --files GLOB          tier-3 scenario files (default "+defaultTier3Files+")")
 	fprintln(w, "  --fixtures PATH       screen fixtures (default testdata/herdr)")
 	fprintln(w, "  --filter TEXT         only runs whose scenario id contains TEXT")
 	fprintln(w, "  --config PATH, --env-file PATH   Vertex credentials for --judge vertex")
@@ -61,6 +65,7 @@ func runBenchRejudge(ctx context.Context, args []string, stdout, stderr io.Write
 	segItems := fs.String("segment-items", "", "tier 1: only these segment item families")
 	scen := fs.String("scenarios", defaultBenchScenarios, "scenario files")
 	sims := fs.String("sim", defaultBenchSims, "eval sim files")
+	t3files := fs.String("files", defaultTier3Files, "tier-3 scenario files")
 	fixtures := fs.String("fixtures", "testdata/herdr", "screen fixtures")
 	filter := fs.String("filter", "", "scenario id filter")
 	configPath := fs.String("config", "", "config file")
@@ -99,7 +104,9 @@ func runBenchRejudge(ctx context.Context, args []string, stdout, stderr io.Write
 	judge := newLLMJudge(m, id, jk, meter)
 	t0 := time.Now()
 	var code int
-	if files, _ := filepath.Glob(filepath.Join(*from, "runs", "*.json")); len(files) > 0 {
+	if _, err := os.Stat(filepath.Join(*from, "tier3.json")); err == nil {
+		code = rejudgeTier3(ctx, *from, judge, id, *t3files, *filter, stderr)
+	} else if files, _ := filepath.Glob(filepath.Join(*from, "runs", "*.json")); len(files) > 0 {
 		code = rejudgeTier2(ctx, *from, judge, id, rejudgeWhat{orch: *orch, segments: *segments, skipRun: *skipRun}, *scen, *sims, *filter, stderr)
 	} else {
 		code = rejudgeTier1(ctx, *from, judge, id, rejudgeWhat{segments: *segments, skipRun: *skipRun, only: splitList(*segItems)}, *sims, *fixtures, *filter, stderr)
@@ -202,6 +209,65 @@ func rejudgeTier2(ctx context.Context, dir string, judge eval.Judge, id string, 
 			return 1
 		}
 		fprintf(stderr, "rejudged %s r%d: %s\n", r.Scenario, r.Repeat, r.Status)
+	}
+	if failed > 0 {
+		fprintf(stderr, "sheepdog bench rejudge: %d runs not rejudged (run again to retry them)\n", failed)
+		return 1
+	}
+	return 0
+}
+
+// defaultTier3Files are the tier-3 scenarios (bench run --tier 3 --files).
+const defaultTier3Files = "testdata/bench/tier3/*.json"
+
+// rejudgeTier3 adds segment verdicts to a tier-3 output dir's records
+// (tier3.json, rewritten after each run). SegmentJudge marks a judged run,
+// so an interrupted rejudge resumes.
+func rejudgeTier3(ctx context.Context, dir string, judge eval.Judge, id, files, filter string, stderr io.Writer) int {
+	path := filepath.Join(dir, "tier3.json")
+	var recs []tier3.Record
+	b, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(b, &recs)
+	}
+	if err != nil {
+		fprintf(stderr, "sheepdog bench rejudge: %v\n", err)
+		return 1
+	}
+	scs, err := tier3.LoadGlob(files, "")
+	if err != nil {
+		fprintf(stderr, "sheepdog bench rejudge: %v\n", err)
+		return 1
+	}
+	byID := map[string]tier3.Scenario{}
+	for _, s := range scs {
+		byID[s.ID] = s
+	}
+	failed := 0
+	for i := range recs {
+		r := &recs[i]
+		sc, ok := byID[r.Scenario]
+		if !ok || !contains(r.Scenario, filter) || r.SegmentJudge == id {
+			continue
+		}
+		if err := tier3.RejudgeSegments(ctx, judge, sc, r); err != nil {
+			fprintf(stderr, "sheepdog bench rejudge: segments: %v\n", err)
+			if errors.Is(err, eval.ErrClaudeUsageLimit) || isUsageLimitText(err) {
+				return 1
+			}
+			failed++
+			continue
+		}
+		if r.Segments == nil {
+			continue // no call or no facts (recorded before tier 3 kept them)
+		}
+		r.SegmentJudge = id
+		out, _ := json.MarshalIndent(recs, "", "  ")
+		if err := os.WriteFile(path, out, 0o644); err != nil {
+			fprintf(stderr, "sheepdog bench rejudge: %v\n", err)
+			return 1
+		}
+		fprintf(stderr, "rejudged %s r%d: %d segments\n", r.Scenario, r.Repeat, len(r.Segments))
 	}
 	if failed > 0 {
 		fprintf(stderr, "sheepdog bench rejudge: %d runs not rejudged (run again to retry them)\n", failed)

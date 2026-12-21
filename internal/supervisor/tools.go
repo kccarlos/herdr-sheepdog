@@ -13,7 +13,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
 
-// The voice's two tools (docs/dev/roles.md "One decision-maker"):
+// The voice's two tools (dev/reference/roles.md "One decision-maker"):
 // to_supervisor carries the user's words verbatim, stop runs the stop
 // procedure. Nothing else is declared to the voice model.
 const (
@@ -55,13 +55,22 @@ func (s *Supervisor) workspaceDir(ctx context.Context, row state.Agent) string {
 	return ""
 }
 
-// noBrain is everything the daemon can say without one: the roster
-// sentence composeBriefing already keeps, and why that is all. Nothing
-// is sent to a worker — instructions are the orchestrator's judgment
-// (docs/dev/roles.md "One decision-maker"). Within supervisor.repeat_window_s
-// of an identical roster, the sentence is prefixed "No change since I
-// last checked: …" — there is no orchestrator here to add a note to instead,
-// and the roster is the whole answer, so it is delivered by saying it.
+// noBrain is everything the daemon can say without one: why that is all,
+// then the roster sentence composeBriefing already keeps. Nothing is sent
+// to a worker — instructions are the orchestrator's judgment
+// (dev/reference/roles.md "One decision-maker"). Within
+// supervisor.repeat_window_s of an identical roster, the roster is
+// prefixed "No change since I last checked: …" — there is no orchestrator
+// here to add a note to instead, and the roster is the whole answer, so
+// it is delivered by saying it.
+//
+// The reason comes first and the facts behind it go in the detail
+// (2026-12-17 00:43–00:46: with the reason as a trailing sentence after
+// the roster, "start a new agent to look into it" and "delegate it to the
+// orchestrator" got "I can't start a new agent" and "the back end is
+// offline" from the voice, nine times, never that the orchestrator was
+// off; and a leading "No change since I last checked" read as the answer
+// to a request to act).
 func (s *Supervisor) noBrain() voice.ToolResult {
 	text, panes := s.briefingText()
 	s.markMentioned(panes)
@@ -71,11 +80,30 @@ func (s *Supervisor) noBrain() voice.ToolResult {
 		text = "No change since I last checked: " + text
 	}
 	s.markBriefingDelivered(roster)
-	return voice.ToolResult{Spoken: text + " " + noBrainTrailer, Scheduling: voice.UrgencyInterrupt}
+	return voice.ToolResult{Spoken: noBrainLine + " " + text, Detail: noBrainDetail(s.cfg.BrainOffReason), Scheduling: voice.UrgencyInterrupt}
 }
 
-// noBrainTrailer says why the roster is the whole answer.
-const noBrainTrailer = "The orchestrator is off, so I can only report status."
+// noBrainLine says, before the roster, why the roster is the whole answer
+// and what cannot be done.
+const noBrainLine = "The orchestrator is off, so I can only report status: I can't start agents, send them instructions or look into their work."
+
+// noBrainDetail is the facts behind noBrainLine for the voice: why the
+// orchestrator is off (Config.BrainOffReason), that the user's words were
+// not acted on, how the user turns it on, and that it is to be said as
+// it is.
+func noBrainDetail(reason string) string {
+	why, fix := "it is not running", "The user can turn it on on the setup page."
+	switch {
+	case reason == "--brain=off":
+		why, fix = "the daemon was started with --brain=off", "It comes back when the daemon is started without that flag."
+	case reason == "brain.enabled=false":
+		why = "it is turned off in the settings"
+	case strings.HasPrefix(reason, "no "):
+		why, fix = "it has no "+strings.TrimPrefix(reason, "no "), "The user can add that key on the setup page."
+	}
+	return "The orchestrator is off: " + why + ". These words were not acted on: nothing was sent to any agent and no agent was started or looked into; only the agents' live status was given. " + fix +
+		" If the user asked for more than status, tell them plainly that the orchestrator is off and why; do not call it offline, busy or unable. Still hand every request to to_supervisor: the status in each answer is live."
+}
 
 // fallback is what an utterance gets when its orchestrator turn produced no
 // answer: noBrain when there is no orchestrator at all, else

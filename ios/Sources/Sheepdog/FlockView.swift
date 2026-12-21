@@ -5,23 +5,23 @@ private struct FlockInputs: Equatable {
     var factory = FactoryAgentsList(agents: [], heads: [], questions: [])
     var approvals: (model: SessionViewModel, current: ApprovalFlow.Card?)?
     var computers: [ComputerSnapshot] = []
-    var currentName = ""
+    var currentID = ""
+    var showsHeader = false
     var voiceQuestionID: String?
     var collapsedComputers: Set<String> = []
     var question: (String) -> ApprovalFlow.Card? = { _ in nil }
     var answer: (String, Int) -> Void = { _, _ in }
     var onNewAgent: (() -> Void)?
     var remoteCard: (String, String) -> ApprovalFlow.Card? = { _, _ in nil }
-    var talkTo: (String) -> Void = { _ in }
     var retry: (String) -> Void = { _ in }
-    var toggleComputer: (String) -> Void = { _ in }
     var expandComputer: (String) -> Void = { _ in }
 
     static func == (lhs: FlockInputs, rhs: FlockInputs) -> Bool {
         lhs.factory == rhs.factory
             && lhs.approvals?.current == rhs.approvals?.current
             && lhs.computers == rhs.computers
-            && lhs.currentName == rhs.currentName
+            && lhs.currentID == rhs.currentID
+            && lhs.showsHeader == rhs.showsHeader
             && lhs.voiceQuestionID == rhs.voiceQuestionID
             && lhs.collapsedComputers == rhs.collapsedComputers
             && (lhs.onNewAgent != nil) == (rhs.onNewAgent != nil)
@@ -65,15 +65,15 @@ struct FlockView: View {
     /// this one's (app-redesign.md 5.2). Empty with one computer, and then
     /// the page is one list as it always was.
     var computers: [ComputerSnapshot] = []
-    /// The current computer's name, for its section header.
-    var currentName = ""
+    /// The current computer's id, for its header.
+    var currentID = ""
+    /// A computer is paired (or the demo runs): its header shows, also alone.
+    var showsHeader = false
     /// Another computer's question on an agent's card: (computer, pane).
     var remoteCard: (String, String) -> ApprovalFlow.Card? = { _, _ in nil }
-    var talkTo: (String) -> Void = { _ in }
     var retry: (String) -> Void = { _ in }
     /// Closed computer sections, owned by `AgentsModel`.
     var collapsedComputers: Set<String> = []
-    var toggleComputer: (String) -> Void = { _ in }
     var expandComputer: (String) -> Void = { _ in }
 
     private var inputs: FlockInputs {
@@ -81,16 +81,15 @@ struct FlockView: View {
             factory: factory ?? FactoryAgentsList(agents: flock.all, heads: [], questions: []),
             approvals: model.map { ($0, $0.approval) },
             computers: computers,
-            currentName: currentName,
+            currentID: currentID,
+            showsHeader: showsHeader,
             voiceQuestionID: voiceQuestionID,
             collapsedComputers: collapsedComputers,
             question: question,
             answer: answer,
             onNewAgent: onNewAgent,
             remoteCard: remoteCard,
-            talkTo: talkTo,
             retry: retry,
-            toggleComputer: toggleComputer,
             expandComputer: expandComputer
         )
     }
@@ -105,6 +104,9 @@ struct FlockView: View {
         }
         .environment(\.flockInputs, inputs)
         .accessibilityIdentifier("flock.list")
+        #if DEBUG
+        .onAppear { model?.demoScreenAppeared("agents") }
+        #endif
     }
 }
 
@@ -118,16 +120,13 @@ private struct FlockScrollContent: View {
 
     private var flock: Flock { inputs.factory.agents }
     private var computers: [ComputerSnapshot] { inputs.computers }
-    private var currentName: String { inputs.currentName }
     private var voiceQuestionID: String? { inputs.voiceQuestionID }
     private var collapsedComputers: Set<String> { inputs.collapsedComputers }
     private var question: (String) -> ApprovalFlow.Card? { inputs.question }
     private var answer: (String, Int) -> Void { inputs.answer }
     private var onNewAgent: (() -> Void)? { inputs.onNewAgent }
     private var remoteCard: (String, String) -> ApprovalFlow.Card? { inputs.remoteCard }
-    private var talkTo: (String) -> Void { inputs.talkTo }
     private var retry: (String) -> Void { inputs.retry }
-    private var toggleComputer: (String) -> Void { inputs.toggleComputer }
     private var expandComputer: (String) -> Void { inputs.expandComputer }
 
     private var sectioned: Bool { computers.count > 1 }
@@ -146,6 +145,7 @@ private struct FlockScrollContent: View {
                     }
                 } else {
                     currentSection
+                    AddComputerRow()
                 }
             }
             .padding(.horizontal, 16)
@@ -157,25 +157,14 @@ private struct FlockScrollContent: View {
         .onChange(of: renderedFocusToken) { _, _ in scrollToFocus(proxy) }
     }
 
-    /// The current computer: its header (several computers only), then its
-    /// running agents and the closed Not running row.
+    /// The current computer: its header, then its running agents and the
+    /// closed Not running row.
     @ViewBuilder
     private var currentSection: some View {
-        let current = computers.first(where: \.isCurrent)
-        let id = current?.id ?? "current"
-        if sectioned {
-            let marker = marker(for: current, id: id)
-            ComputerSectionHeader(
-                id: id,
-                name: currentName,
-                detail: nil,
-                marker: marker,
-                isExpanded: isExpanded(id),
-                toggleExpanded: { withAnimation(Theme.ease) { toggleComputer(id) } },
-                moveVoice: { talkTo(id) },
-                retry: { retry(id) }
-            )
-            .padding(.top, headerTopPadding(id))
+        let id = computers.first(where: \.isCurrent)?.id ?? inputs.currentID
+        if inputs.showsHeader {
+            ComputerHeaderRow(id: id)
+                .padding(.top, headerTopPadding(id))
         }
         if isExpanded(id) {
             if flock.running.isEmpty && !inputs.factory.hasFactoryContent {
@@ -278,18 +267,8 @@ private struct FlockScrollContent: View {
     @ViewBuilder
     private func otherSection(_ computer: ComputerSnapshot) -> some View {
         let offline: Bool = { if case .offline = computer.reachability { return true }; return false }()
-        let marker = marker(for: computer, id: computer.id)
-        ComputerSectionHeader(
-            id: computer.id,
-            name: computer.name,
-            detail: offline ? nil : computer.summary(),
-            marker: marker,
-            isExpanded: isExpanded(computer.id),
-            toggleExpanded: { withAnimation(Theme.ease) { toggleComputer(computer.id) } },
-            moveVoice: { talkTo(computer.id) },
-            retry: { retry(computer.id) }
-        )
-        .padding(.top, headerTopPadding(computer.id))
+        ComputerHeaderRow(id: computer.id)
+            .padding(.top, headerTopPadding(computer.id))
         if isExpanded(computer.id) {
             if offline {
                 OfflineComputerRow(name: computer.name, lastSeen: computer.lastSeen()) { retry(computer.id) }
@@ -297,15 +276,6 @@ private struct FlockScrollContent: View {
                 rows(computer.factoryList, id: computer.id, computer: computer)
             }
         }
-    }
-
-    private func marker(for computer: ComputerSnapshot?, id: String) -> ComputerVoiceMarkerState {
-        ComputerVoiceMarkerState.resolve(
-            computerID: id,
-            currentComputerID: computers.first(where: \.isCurrent)?.id ?? id,
-            reachability: computer?.reachability ?? .online,
-            showsComputers: sectioned
-        )
     }
 
     private func isExpanded(_ id: String) -> Bool {
@@ -485,11 +455,14 @@ struct AgentCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openAgentWindow) private var openWindow
     @EnvironmentObject private var model: SessionViewModel
+    @Environment(\.sceneID) private var sceneID
     @State private var browser: BrowserTab?
 
     private var waiting: Bool { question != nil }
-    /// This computer's own agent: pin and unread are written here only.
-    private var controllable: Bool { computer == nil && agent.hasAttention }
+    /// Another computer's `files` feature, once its card has asked.
+    @State private var filesElsewhere = false
+    /// The agent's own computer has the file browser.
+    private var showsFiles: Bool { computer == nil ? model.filesAvailable : filesElsewhere }
     private var showsDetails: Bool { !waiting && expanded }
     private var tint: Color { Theme.color(for: agent.state) }
 
@@ -536,10 +509,19 @@ struct AgentCard: View {
         // The window zooms out of the whole card.
         .zoomSource(agent.paneID)
         .contextMenu {
-            if controllable { attentionActions }
+            if agent.hasAttention { attentionActions }
+            if showsFiles { filesButton }
+            if let space = linkedSpace {
+                Button { openSpace() } label: { Label("Open space \(space)", systemImage: "square.stack") }
+            }
         }
         // The card looks seen while it is open on a screen that is in front.
-        .modifier(SeenWhileVisible(paneID: agent.paneID, visible: expanded && controllable, attention: agent.attention))
+        .modifier(SeenWhileVisible(paneID: agent.paneID, computer: computer, visible: expanded && agent.hasAttention, attention: agent.attention))
+        .task(id: computer) {
+            // Another computer's hello is asked once for all its cards.
+            guard computer != nil else { return }
+            filesElsewhere = await model.filesAvailable(on: computer)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("flock.agent.\(agent.alias)")
         .sheet(item: $browser) { tab in
@@ -547,33 +529,47 @@ struct AgentCard: View {
                 target: BrowserTarget(
                     title: agent.displayName, subtitle: agent.workspaceLabel?.trimmedOrNil,
                     scope: .agent(paneID: agent.paneID), changesPane: agent.paneID, folder: agent.cwd,
-                    filesAvailable: model.filesAvailable
+                    filesAvailable: showsFiles
                 ),
-                services: model.browserServices(scope: .agent(paneID: agent.paneID), changesPane: agent.paneID),
+                services: model.browserServices(scope: .agent(paneID: agent.paneID), changesPane: agent.paneID, computer: computer),
                 start: tab
             )
             .presentationSizing(.page)
         }
     }
 
-    /// Pin / Unpin and Mark as unread: the card's context menu and the
-    /// expanded card's buttons.
+    /// Pin / Unpin and Mark as unread, on the agent's own computer: the
+    /// card's context menu and the expanded card's row.
     @ViewBuilder
     private var attentionActions: some View {
         Button {
-            model.setPinned(agent, !agent.isPinned)
+            model.setPinned(agent, !agent.isPinned, computer: computer)
         } label: {
             Label(agent.isPinned ? "Unpin" : "Pin to top", systemImage: agent.isPinned ? "pin.slash" : "pin")
         }
         .accessibilityIdentifier("flock.agent.\(agent.alias).pin")
         if agent.group == .done, !agent.isUnread {
             Button {
-                model.markUnread(agent)
+                model.markUnread(agent, computer: computer)
             } label: {
                 Label("Mark as unread", systemImage: "circle.fill")
             }
             .accessibilityIdentifier("flock.agent.\(agent.alias).markUnread")
         }
+    }
+
+    /// The space a link opens: voice computer only in v1 (other computers
+    /// keep the plain label), and only with the agent actions (`/api/spaces`).
+    private var linkedSpace: String? {
+        computer == nil && model.agentActionsAvailable ? agent.workspaceLabel?.trimmedOrNil : nil
+    }
+
+    private func openSpace() { model.showSpace(holding: agent.paneID, from: sceneID) }
+
+    private var filesButton: some View {
+        Button { browser = .files } label: { Label("Files", systemImage: "folder") }
+            .accessibilityHint("Opens this agent's folder and what it changed, to read")
+            .accessibilityIdentifier("flock.agent.\(agent.alias).files")
     }
 
     /// A question from a muted space is not announced: say so, and that
@@ -730,21 +726,67 @@ struct AgentCard: View {
 
     // MARK: - Expanded
 
-    /// This computer's own agent, on a daemon that has the file browser.
-    private var showsBrowse: Bool { computer == nil && model.filesAvailable }
-
-    /// The way into the agent's files and changes (design: EntryCard), from
-    /// the details, where the user is reading what the agent did.
-    private var browseButton: some View {
-        Button { browser = .files } label: {
-            Label("Browse files", systemImage: "folder")
-                .font(.subheadline.weight(.medium))
-                .frame(minHeight: 44)
+    /// Pin to top · Mark as unread · Files, each on the agent's own
+    /// computer: side by side while they fit, else one per line.
+    @ViewBuilder
+    private var actions: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 0) { actionButtons(fixed: false) }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) { actionButtons(fixed: true) }
+                VStack(alignment: .leading, spacing: 0) { actionButtons(fixed: false) }
+            }
         }
-        .buttonStyle(.plain)
+        if !agent.hasAttention && !model.keepsAttention(on: computer) {
+            // An older daemon there: moving the voice would not help.
+            Label("These actions need a newer sheepdog on \(model.computerName(computer)). Update it there.", systemImage: "info.circle")
+                .font(.footnote)
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("flock.agent.\(agent.alias).needsUpdate")
+        } else if let attention = agent.attention, !attention.shared {
+            Text("Seen and pinned on \(computer == nil ? "this computer" : model.computerName(computer)) only")
+                .font(.caption)
+                .foregroundStyle(Theme.muted)
+                .accessibilityIdentifier("flock.agent.\(agent.alias).localOnly")
+        }
+    }
+
+    private func actionButtons(fixed: Bool) -> some View {
+        Group {
+            if agent.hasAttention {
+                Button {
+                    model.setPinned(agent, !agent.isPinned, computer: computer)
+                } label: {
+                    Label(agent.isPinned ? "Unpin" : "Pin to top", systemImage: agent.isPinned ? "pin.slash" : "pin")
+                }
+                .accessibilityIdentifier("flock.agent.\(agent.alias).pinButton")
+                if agent.group == .done, !agent.isUnread {
+                    Button {
+                        model.markUnread(agent, computer: computer)
+                    } label: {
+                        Label("Mark as unread", systemImage: "circle")
+                    }
+                    .accessibilityIdentifier("flock.agent.\(agent.alias).markUnreadButton")
+                }
+            }
+            if showsFiles { filesButton }
+        }
+        .font(.subheadline.weight(.medium))
+        .fixedSize(horizontal: fixed, vertical: !fixed)
+        .buttonStyle(RowLinkStyle())
         .foregroundStyle(Theme.primaryText)
-        .accessibilityHint("Opens this agent's folder and what it changed, to read")
-        .accessibilityIdentifier("flock.agent.\(agent.alias).files")
+    }
+
+    /// A link in the row: the whole 44 pt line is the target, not the text.
+    private struct RowLinkStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+                .opacity(configuration.isPressed ? 0.5 : 1)
+        }
     }
 
     private var details: some View {
@@ -770,42 +812,7 @@ struct AgentCard: View {
             }
             journal
             if showsEarlier { earlier }
-            if controllable {
-                // Side by side; stacked at the accessibility sizes, where two
-                // labels would break inside their words.
-                let rowLayout = dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-                    : AnyLayout(HStackLayout(spacing: 10))
-                rowLayout {
-                    Button {
-                        model.setPinned(agent, !agent.isPinned)
-                    } label: {
-                        Label(agent.isPinned ? "Unpin" : "Pin to top", systemImage: agent.isPinned ? "pin.slash" : "pin")
-                            .font(.subheadline.weight(.medium))
-                            .frame(minHeight: 44)
-                    }
-                    .accessibilityIdentifier("flock.agent.\(agent.alias).pinButton")
-                    if agent.group == .done, !agent.isUnread {
-                        Button {
-                            model.markUnread(agent)
-                        } label: {
-                            Label("Mark as unread", systemImage: "circle")
-                                .font(.subheadline.weight(.medium))
-                                .frame(minHeight: 44)
-                        }
-                        .accessibilityIdentifier("flock.agent.\(agent.alias).markUnreadButton")
-                    }
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Theme.primaryText)
-                if let attention = agent.attention, !attention.shared {
-                    Text("Seen and pinned on this computer only")
-                        .font(.caption)
-                        .foregroundStyle(Theme.muted)
-                        .accessibilityIdentifier("flock.agent.\(agent.alias).localOnly")
-                }
-            }
-            if showsBrowse { browseButton }
+            actions
             if let answered = agent.answeredQuestion {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Last question (answered)")
@@ -818,8 +825,19 @@ struct AgentCard: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            if let place = agent.workspaceLabel?.trimmedOrNil {
-                Label(place, systemImage: "folder")
+            if let space = linkedSpace {
+                Button { openSpace() } label: {
+                    Label {
+                        Text("Space · \(space)\u{00A0}") + Text(Image(systemName: "chevron.right")).font(.caption2)
+                    } icon: { Image(systemName: "folder") }
+                }
+                .font(.footnote.weight(.medium))
+                .buttonStyle(RowLinkStyle())
+                .foregroundStyle(Theme.primaryText)
+                .accessibilityLabel("Open space \(space)")
+                .accessibilityIdentifier("flock.agent.\(agent.alias).space")
+            } else if let place = agent.workspaceLabel?.trimmedOrNil {
+                Label("Space · \(place)", systemImage: "folder")
                     .font(.caption)
                     .foregroundStyle(Theme.muted)
                     .accessibilityLabel("Space: \(place)")
@@ -961,6 +979,8 @@ enum AgentAttentionWords {
 /// turn, so a window left open marks each new turn as it ends.
 struct SeenWhileVisible: ViewModifier {
     let paneID: String
+    /// The agent's computer (nil: the current one), where the mark goes.
+    var computer: String? = nil
     let visible: Bool
     /// Read so a new turn (or a mark that changed) looks again.
     let attention: AgentAttention?
@@ -972,7 +992,7 @@ struct SeenWhileVisible: ViewModifier {
         content
             .task(id: Key(visible: visible, turn: attention?.turn, seen: attention?.seen, phase: scenePhase == .active)) {
                 guard visible else { return }
-                model.markVisible([paneID], appActive: scenePhase == .active)
+                model.markVisible([paneID], appActive: scenePhase == .active, computer: computer)
             }
     }
 
@@ -992,11 +1012,14 @@ struct FactoryHeadCard: View {
     var project: FactoryProjectBoard?
     var onGone: (() -> Void)?
     var onGoal: (() -> Void)?
+    var onSettings: (() -> Void)?
+    var onGraph: (() -> Void)?
     var onOpen: (() -> Void)?
 
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var confirmingStop = false
+    @State private var showsWholeGoal = false
     @State private var actionError: String?
     @State private var actionChecks: [FactoryStartCheck] = []
 
@@ -1025,7 +1048,7 @@ struct FactoryHeadCard: View {
                 .accessibilityLabel(headLabel)
                 .accessibilityIdentifier("flock.factory.\(item.id)")
             } else {
-                NavigationLink(destination: FactoryProjectView(initialHead: item.head, computerID: computer?.id ?? model.currentComputerID)) {
+                NavigationLink(value: FactoryProjectRoute(head: item.head, computerID: computer?.id ?? model.currentComputerID)) {
                     summary.contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1034,6 +1057,7 @@ struct FactoryHeadCard: View {
             }
             item.alertLine.map {
                 Text($0).font(.subheadline.weight(.semibold))
+                    .foregroundStyle(item.alertIsAmber ? Theme.blockedText : Theme.muted)
                     .accessibilityIdentifier("factoryProject.alert.cause")
             }
             item.alertFixLine.map {
@@ -1049,11 +1073,29 @@ struct FactoryHeadCard: View {
                 .font(.footnote.weight(.semibold)).foregroundStyle(Theme.blockedText)
             }
             let canStop = project?.canStop == true, folder = canStop ? nil : item.resumableFolder, canGoal = project?.canChangeGoal == true && onGoal != nil
-            if canStop || folder != nil || canGoal {
+            let reopens = canGoal && item.head.state == .finished
+            if project != nil, let folder { resumeButton(folder).buttonStyle(PillButtonStyle(prominent: true)) }
+            if reopens, let project, let onGoal {
+                Button(project.goalActionLabel, action: onGoal)
+                    .buttonStyle(PillButtonStyle(prominent: true)).accessibilityIdentifier("factoryProject.reopen")
+            }
+            if project != nil || folder != nil {
                 OptionFlow(spacing: 8) {
+                    if let onGraph {
+                        Button("Graph", action: onGraph)
+                            .accessibilityLabel("Open the task graph").accessibilityIdentifier("factoryProject.graphButton")
+                    }
+                    if let onSettings {
+                        Button("Settings", action: onSettings).accessibilityIdentifier("factoryProject.settings")
+                    }
+                    if let project, canGoal, !reopens, let onGoal {
+                        Button(project.goalActionLabel, action: onGoal).accessibilityIdentifier("factoryProject.newGoal")
+                    }
+                    if project == nil, let folder { resumeButton(folder) }
                     if let project, canStop {
                         let confirm = project.stopConfirm
                         Button("Stop") { confirmingStop = true }
+                            .tint(Theme.danger)
                             .disabled(session?.actions.isInFlight("stop:\(item.id)") == true)
                             .accessibilityLabel(project.stopAccessibilityLabel).accessibilityIdentifier("factoryProject.stop")
                             .alert(confirm.title, isPresented: $confirmingStop) {
@@ -1062,17 +1104,6 @@ struct FactoryHeadCard: View {
                                     changeProject("stop") { [id = item.id] in try await $0.stopFactory(projectID: id) }
                                 }
                             } message: { Text(confirm.message) }
-                    } else if let folder {
-                        let resuming = session?.actions.isInFlight("resume:\(item.id)") == true
-                        Button(resuming ? "Resuming…" : "Resume") {
-                            changeProject("resume") { [goal = item.head.goal] in try await $0.resumeFactory(folder: folder, goal: goal) }
-                        }
-                        .disabled(resuming).accessibilityLabel(resuming ? "Resuming \(item.head.name)" : project?.resumeAccessibilityLabel ?? "Resume \(item.head.name)")
-                        .accessibilityIdentifier(project == nil ? "" : "factoryProject.resume")
-                    }
-                    if let project, canGoal, let onGoal {
-                        Button(project.goalActionLabel, action: onGoal)
-                            .accessibilityIdentifier(item.head.state == .finished ? "factoryProject.reopen" : "factoryProject.newGoal")
                     }
                 }.buttonStyle(.bordered).tint(Theme.ink).controlSize(.large)
             }
@@ -1080,6 +1111,7 @@ struct FactoryHeadCard: View {
                 Text($0).font(.footnote).foregroundStyle(Theme.danger)
                     .accessibilityIdentifier("factoryProject.actionError")
             }
+            if detailsLast { details }
             ForEach(actionChecks.indices, id: \.self) { FactoryStartCheckRow(check: actionChecks[$0], computerName: computer?.name) }
             project?.barNote.map { Text($0).font(.footnote).foregroundStyle(Theme.muted) }
             if item.coordinatorBlocked {
@@ -1103,6 +1135,15 @@ struct FactoryHeadCard: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(item.coordinatorBlocked ? Theme.blocked : Theme.line))
         .onChange(of: actionError) { if let actionError { AccessibilityNotification.Announcement(actionError).post() } }
         .onChange(of: item.head.state) { actionError = nil; actionChecks = [] }
+    }
+
+    private func resumeButton(_ folder: String) -> some View {
+        let resuming = session?.actions.isInFlight("resume:\(item.id)") == true
+        return Button(resuming ? "Resuming…" : "Resume") {
+            changeProject("resume") { [goal = item.head.goal] in try await $0.resumeFactory(folder: folder, goal: goal) }
+        }
+        .disabled(resuming).accessibilityLabel(resuming ? "Resuming \(item.head.name)" : project?.resumeAccessibilityLabel ?? "Resume \(item.head.name)")
+        .accessibilityIdentifier(project == nil ? "" : "factoryProject.resume")
     }
 
     private var counts: AttributedString {
@@ -1141,9 +1182,24 @@ struct FactoryHeadCard: View {
                 HStack { layout { name; kind }.fixedSize(); Spacer(minLength: 8); state.fixedSize() }
                 VStack(alignment: .leading, spacing: 4) { layout { name; kind }; state }
             }
-            Text(item.head.goal).font(.subheadline)
-            Text(counts).font(.footnote).foregroundStyle(Theme.muted)
-            item.caption(computerName: computer?.name).map { Text($0).font(.caption.monospaced()).foregroundStyle(Theme.muted) }
+            if !detailsLast { details }
+        }
+    }
+
+    /// At the largest text a long goal would push Stop off the Board's screen.
+    private var detailsLast: Bool { project != nil && dynamicTypeSize.isAccessibilitySize }
+
+    @ViewBuilder private var details: some View {
+        goal
+        Text(counts).font(.footnote).foregroundStyle(Theme.muted)
+        item.caption(computerName: computer?.name).map { Text($0).font(.caption.monospaced()).foregroundStyle(Theme.muted) }
+    }
+
+    /// Two lines on the Board; a tap shows all.
+    @ViewBuilder private var goal: some View {
+        let text = Text(item.head.goal).font(.subheadline)
+        if project == nil { text } else {
+            text.lineLimit(showsWholeGoal || dynamicTypeSize.isAccessibilitySize ? nil : 2).onTapGesture { showsWholeGoal.toggle() }
         }
     }
 

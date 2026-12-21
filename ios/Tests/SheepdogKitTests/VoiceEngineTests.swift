@@ -47,12 +47,14 @@ final class VoiceEngineTests: XCTestCase {
     /// Holding every host until tearDown keeps the effects with the test.
     private var hosts: [Host] = []
     private var modes: (active: MicrophoneModeName, preferred: MicrophoneModeName) = (.standard, .standard)
+    private var micModePanels = 0
 
     override func setUp() {
         super.setUp()
         UserDefaults().removePersistentDomain(forName: suite)
         defaults = UserDefaults(suiteName: suite)
         modes = (.standard, .standard)
+        micModePanels = 0
         hosts = []
     }
 
@@ -62,10 +64,11 @@ final class VoiceEngineTests: XCTestCase {
         super.tearDown()
     }
 
-    private func engine(talkMode: TalkMode = .openMic, host: Host) -> VoiceEngine {
+    private func engine(talkMode: TalkMode = .openMic, host: Host, claim: VoiceAudioClaim? = nil) -> VoiceEngine {
         let engine = VoiceEngine(endpoint: DaemonEndpoint(host: "127.0.0.1", port: 9), talkMode: talkMode,
                                  keepListeningWhenLocked: false, defaults: defaults,
-                                 microphoneModes: { [unowned self] in self.modes })
+                                 microphoneModes: { [unowned self] in self.modes },
+                                 openMicrophoneModes: { [unowned self] in self.micModePanels += 1 }, claim: claim ?? VoiceAudioClaim())
         hosts.append(host)
         engine.host = host
         return engine
@@ -78,6 +81,49 @@ final class VoiceEngineTests: XCTestCase {
         engine.send(.socketOpened)
         engine.send(.status(.status(.connected, muted: muted)))
         engine.send(.audioStarted(gateClosed: engine.talkMode == .holdToTalk))
+    }
+
+    /// iOS shows Control Center's Mic Mode panel empty unless the app's
+    /// microphone runs (Settings ▸ Voice ▸ Microphone mode opened a blank
+    /// screen with the voice off): it opens only while the engine runs,
+    /// muted included, and the row learns it through `microphoneRunning`.
+    func testMicModeOpensOnlyWhileTheMicrophoneRuns() {
+        let engine = engine(host: Host())
+        XCTAssertFalse(engine.showMicrophoneModes(), "voice off: not opened")
+        engine.send(.connectTapped)
+        XCTAssertFalse(engine.showMicrophoneModes(), "connecting: the microphone has not started")
+        XCTAssertEqual(micModePanels, 0)
+
+        connect(engine)
+        XCTAssertTrue(engine.microphoneRunning)
+        XCTAssertTrue(engine.showMicrophoneModes())
+        engine.toggleMute()
+        XCTAssertTrue(engine.showMicrophoneModes(), "muted: the engine still runs, the panel has its modes")
+        XCTAssertEqual(micModePanels, 2)
+        engine.send(.interruption(paused: true))
+        XCTAssertFalse(engine.microphoneRunning, "paused by iOS (a call)")
+        engine.send(.interruption(paused: false))
+        engine.send(.audioStopped("route change"))
+        XCTAssertFalse(engine.microphoneRunning, "the engine stopped by itself")
+        XCTAssertEqual(micModePanels, 2)
+
+        engine.send(.endTapped)
+        XCTAssertFalse(engine.microphoneRunning, "the row says what to do instead")
+        XCTAssertFalse(engine.showMicrophoneModes(), "voice ended: not opened")
+        XCTAssertEqual(micModePanels, 2)
+
+        // The demo before the microphone is allowed: the session runs, nothing captures.
+        var demoListening = false
+        let demo = self.engine(host: Host())
+        demo.demoCapturing = { demoListening }
+        connect(demo)
+        XCTAssertFalse(demo.microphoneRunning)
+        XCTAssertFalse(demo.showMicrophoneModes(), "demo not listening: not opened")
+        demoListening = true
+        demo.send(.audioStarted(gateClosed: true))
+        XCTAssertTrue(demo.microphoneRunning)
+        XCTAssertTrue(demo.showMicrophoneModes())
+        XCTAssertEqual(micModePanels, 3)
     }
 
     func testConnectAndEndPublishTheStateAndTellTheHost() {
@@ -105,6 +151,43 @@ final class VoiceEngineTests: XCTestCase {
         XCTAssertFalse(engine.wantsConnection)
         XCTAssertEqual(host.wantsConnectionChanges, [true, false])
         XCTAssertEqual(Array(host.effects.suffix(3)), [.closeSocket, .stopAudio, .stopTicker])
+    }
+
+    /// Mac sound stays off while any voice is wanted (R6): each engine reports
+    /// for itself, so an idle second engine (the offline demo's) cannot release
+    /// the claim the live one holds, and an engine that is gone no longer counts.
+    func testEachVoiceHoldsMacSoundWhileItIsWanted() {
+        let claim = VoiceAudioClaim()
+        XCTAssertTrue(claim.held, "held until a voice reports")
+        var live: VoiceEngine? = engine(host: Host(), claim: claim)
+        XCTAssertFalse(claim.held, "an idle voice releases it at launch")
+        let idle = engine(host: Host(), claim: claim)
+        connect(live!)
+        idle.send(.tick)
+        XCTAssertTrue(claim.held, "the idle engine's publish does not release the live one's claim")
+        live!.send(.endTapped)
+        XCTAssertFalse(claim.held, "Not talking: Mac sound may play again")
+        connect(live!)
+        connect(idle)
+        live = nil
+        XCTAssertTrue(claim.held, "one that is gone while the other holds: still held")
+        idle.send(.endTapped)
+        XCTAssertFalse(claim.held, "a voice that is gone no longer holds it")
+    }
+
+    /// A voice made inside a SwiftUI update (the offline demo's @StateObject)
+    /// must not subscribe that update to the claim or to itself: the next
+    /// voice's report then invalidated it mid-update and AttributeGraph aborted
+    /// the app (iPad CI, run 49569556266).
+    func testReportingTheClaimSubscribesTheCallerToNothing() {
+        final class Fired: @unchecked Sendable { var value = false }
+        let claim = VoiceAudioClaim(), fired = Fired()
+        let made = withObservationTracking { engine(host: Host(), claim: claim) } onChange: { fired.value = true }
+        _ = engine(host: Host(), claim: claim)
+        XCTAssertFalse(fired.value, "another voice's report")
+        made.send(.connectTapped)
+        XCTAssertTrue(claim.held)
+        XCTAssertFalse(fired.value, "this voice's own report")
     }
 
     func testMuteMirrorsTheCoreAndShowsTheHintOncePerInstall() {
@@ -179,10 +262,10 @@ final class VoiceEngineTests: XCTestCase {
         connect(engine)
         engine.toggleTalk()
         XCTAssertTrue(engine.holding)
-        let deadline = Date().addingTimeInterval(3)
-        while engine.holding, Date() < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        // The limit's own task, not a wall-clock deadline: a slow main actor
+        // delays the release but cannot make the test miss it.
+        let limit = try XCTUnwrap(engine.talkLimit)
+        await limit.value
         XCTAssertFalse(engine.holding, "a forgotten tap does not leave the mic open")
     }
 

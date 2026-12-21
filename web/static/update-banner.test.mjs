@@ -19,7 +19,7 @@ test('a newer release offers the Update button; a source checkout gets the comma
   assert.equal(source.code, 'git -C /src pull && make -C /src build');
   const none = bannerModel({ latest: 'v1.1.0', available: true });
   assert.equal(none.link.href, UPDATE_DOC);
-  assert.match(UPDATE_DOC, /quick-start\.md#update$/);
+  assert.match(UPDATE_DOC, /install\.md#update$/);
 });
 
 test('installing, failed and an installed upgrade', () => {

@@ -196,7 +196,7 @@ function fakeDaemon({ logLines = [], tasks = defaultTasks(), repoURL = 'https://
         return reply(200, { protocol: 1, project: 'proj-demo', tasks });
       }
       if (url.pathname === '/api/factory/projects/proj-demo/settings') {
-        return reply(200, { protocol: 1, rows: [{ name: 'max_running', label: 'max running', value: '3', default: '3', min: 1, max: 20, top: true }] });
+        return reply(200, { protocol: 1, rows: [{ name: 'max_running', label: 'max running', value: '5', default: '5', min: 1, max: 20, top: true }] });
       }
       if (url.pathname === '/api/factory/asks') {
         return reply(200, { protocol: 1, asks: [] });

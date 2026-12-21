@@ -6,6 +6,14 @@ import Foundation
 /// framework: signal generators, a fake `SecretStore`, and wire-format
 /// conveniences nothing but the test target ever called.
 
+// MARK: - Property tests
+
+/// Property tests run a fixed handful of seeds; SHEEPDOG_PROPERTY_FULL=1
+/// (TEST_RUNNER_SHEEPDOG_PROPERTY_FULL for xcodebuild) runs the long sweep.
+enum PropertyRuns {
+    static var full: Bool { ProcessInfo.processInfo.environment["SHEEPDOG_PROPERTY_FULL"] == "1" }
+}
+
 // MARK: - PCMConverter signal generators
 
 extension PCMConverter {

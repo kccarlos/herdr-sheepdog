@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// One paired computer as the views see it (docs/dev/design/ios-state-architecture.md
+/// One paired computer as the views see it (dev/design/0009-ios-state-architecture.md
 /// 3.1): its link, agents and open questions with their answer phases. Its
 /// I/O is a `ComputerConnection` (an actor); the link's machine runs here,
 /// in a `LinkRuntime`, on the main actor.
@@ -69,7 +69,7 @@ public final class ComputerModel {
     // MARK: The current computer
     //
     // The session attaches to the current computer's model through these
-    // (docs/dev/design/ios-state-architecture.md 3.1); another computer
+    // (dev/design/0009-ios-state-architecture.md 3.1); another computer
     // leaves them nil.
 
     /// This computer's conversation, kept with it: switching away and back

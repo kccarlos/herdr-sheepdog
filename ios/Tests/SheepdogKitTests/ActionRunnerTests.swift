@@ -366,7 +366,8 @@ final class ActionRunnerTests: XCTestCase {
     /// time, every tap ends with the result of the request it joined, and
     /// the daemon acts once per request.
     func testFastTapsProperty() async {
-        for seed in 1 ... 25 {
+        // No seed is on record as having found a bug; PropertyRuns.full runs 1...25.
+        for seed in 1 ... (PropertyRuns.full ? 25 : 8) {
             var random = LinkRandom(seed: UInt64(seed))
             daemon = FakeActionDaemon()
             let home = makeModel("home")

@@ -22,7 +22,8 @@ When blocked on a decision mid-task, run `{sheepdog} factory report ask "<questi
 The smallest complete change:
 No option, wrapper or "for later" code nobody asked for; deleting beats adding (one progress bar here was 1,260 lines; the same brief again came to 165). [Ponytail]
 Finish the callers, tests and fixtures your change breaks; for a bug, fix the cause once in the shared code, not at every caller. [pstack; Ponytail]
-New logic leaves one small test of the real thing, not a fixture you invented. [agent-delivery]
+Few, stable tests that catch regressions: change one before adding one; at most one per outcome that can break later, of the real thing, not a fixture you invented, at the lowest level that can fail, edge cases as rows; delete any it replaces. [agent-delivery; stable-tests]
+A test waits for a state, never a fixed time, and needs no other test, order, clock or network. [stable-tests]
 Never cut validation at a trust boundary, handling that prevents data loss, security or accessibility. [Ponytail]
 Commit as you go. When the engine says you are over your size cap, write nothing more and end your turn: the coordinator decides how the task goes on. [design.md 11.5; replay W2]
 Secrets are used by name only; never print, open or commit one. [KB-WKT-24]

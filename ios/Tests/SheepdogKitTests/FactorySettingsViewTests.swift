@@ -15,7 +15,6 @@ final class FactorySettingsViewFixRoundTests: XCTestCase {
     private var suiteName: String!
     private var defaults: UserDefaults!
     private var cacheDir: URL!
-    private weak var activeWindow: UIWindow?
 
     private static let stateJSON = #"""
     {
@@ -109,7 +108,6 @@ final class FactorySettingsViewFixRoundTests: XCTestCase {
         } else {
             window = UIWindow(frame: frame)
         }
-        activeWindow = window
         window.rootViewController = host
         window.makeKeyAndVisible()
         window.frame = frame
@@ -125,12 +123,6 @@ final class FactorySettingsViewFixRoundTests: XCTestCase {
         window.rootViewController = nil
         window.windowScene = nil
         previousKey?.makeKeyAndVisible()
-        if activeWindow === window { activeWindow = nil }
-        pumpRunLoop(0.02)
-    }
-
-    private func pumpRunLoop(_ seconds: TimeInterval = 0.01) {
-        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
     /// Fix-round (Opus Should-fix #3): `FactorySettingsView` must match `ask.project == head.id`
@@ -170,13 +162,13 @@ final class FactorySettingsViewFixRoundTests: XCTestCase {
         let (session, workMac, host, window) = try makeHarness()
         defer { tearDownHarness(session, workMac, window) }
 
-        try await pumpUntil { SettingsViewStubProtocol.settingsRequests >= 1 && SettingsViewStubProtocol.asksRequests >= 1 }
-        try await settleLayout(host)
+        await pumpUntilShown(host, sizeLimit: "400")
         let scroll = try XCTUnwrap(findSubviews(ofType: UIScrollView.self, in: host.view).first)
         XCTAssertGreaterThan(scroll.contentSize.height, baselineHeight + 80, "open rule ask card is rendered before reload")
 
-        let priorSettingsReqs = SettingsViewStubProtocol.settingsRequests
-        let priorAsksReqs = SettingsViewStubProtocol.asksRequests
+        // The reload answers a new size limit (its default too, so the row keeps its
+        // height), so its rows on screen say that it was applied.
+        SettingsViewStubProtocol.settingsResponse = (200, Self.topRowsForLayoutJSON.replacingOccurrences(of: #""value":"400","default":"400""#, with: #""value":"800","default":"800""#))
         SettingsViewStubProtocol.asksResponse = (503, #"{"error":"herdr busy"}"#)
         let refreshedStateJSON = #"""
         {
@@ -188,10 +180,7 @@ final class FactorySettingsViewFixRoundTests: XCTestCase {
         """#
         workMac.accept(try DaemonClient.decoder.decode(DaemonState.self, from: Data(refreshedStateJSON.utf8)))
 
-        try await pumpUntil {
-            SettingsViewStubProtocol.settingsRequests > priorSettingsReqs && SettingsViewStubProtocol.asksRequests > priorAsksReqs
-        }
-        try await settleLayout(host)
+        await pumpUntilShown(host, sizeLimit: "800")
 
         XCTAssertGreaterThan(
             scroll.contentSize.height,
@@ -213,10 +202,7 @@ final class FactorySettingsViewFixRoundTests: XCTestCase {
         let (session, workMac, host, window) = try makeHarness(dynamicType: .accessibility5)
         defer { tearDownHarness(session, workMac, window) }
 
-        try await pumpUntil {
-            SettingsViewStubProtocol.settingsRequests >= 1 && !self.findSubviews(ofType: UITextField.self, in: host.view).isEmpty
-        }
-        try await settleLayout(host)
+        await pumpUntilShown(host, sizeLimit: "400")
 
         let textFields = findSubviews(ofType: UITextField.self, in: host.view)
         let workflowField = try XCTUnwrap(
@@ -249,8 +235,7 @@ final class FactorySettingsViewFixRoundTests: XCTestCase {
         let (session, workMac, host, window) = try makeHarness()
         defer { tearDownHarness(session, workMac, window) }
 
-        try await pumpUntil { SettingsViewStubProtocol.settingsRequests >= 1 && SettingsViewStubProtocol.asksRequests >= 1 }
-        try await settleLayout(host)
+        await pumpUntilShown(host, sizeLimit: "400")
         let scroll = try XCTUnwrap(findSubviews(ofType: UIScrollView.self, in: host.view).first)
         return scroll.contentSize.height
     }
@@ -263,11 +248,18 @@ final class FactorySettingsViewFixRoundTests: XCTestCase {
         }
     }
 
-    private func settleLayout(_ host: UIHostingController<AnyView>) async throws {
-        for _ in 0 ..< 5 {
+    /// Waits until the settings and asks requests were answered and the rows
+    /// they loaded are on screen: `load()` sets the rows and the asks in one
+    /// step, so the task size limit's field showing `sizeLimit` says the asks
+    /// of the same load were applied too.
+    private func pumpUntilShown(
+        _ host: UIHostingController<AnyView>, sizeLimit: String,
+        file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        await pump("the settings rows showing task size limit \(sizeLimit)", file: file, line: line) {
             flushSubtreeLayout(host.view.window ?? host.view)
-            pumpRunLoop(0.02)
-            try await Task.sleep(nanoseconds: 15_000_000)
+            return SettingsViewStubProtocol.settingsRequests >= 1 && SettingsViewStubProtocol.asksRequests >= 1
+                && findSubviews(ofType: UITextField.self, in: host.view).contains { $0.text == sizeLimit }
         }
         flushSubtreeLayout(host.view.window ?? host.view)
     }
@@ -279,17 +271,6 @@ final class FactorySettingsViewFixRoundTests: XCTestCase {
             result.append(contentsOf: findSubviews(ofType: type, in: subview))
         }
         return result
-    }
-
-    private func pumpUntil(timeout: TimeInterval = 3.0, _ condition: () -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(timeout)
-        if let activeWindow { flushSubtreeLayout(activeWindow) }
-        while !condition() {
-            if Date() > deadline { throw URLError(.timedOut) }
-            pumpRunLoop(0.01)
-            try await Task.sleep(nanoseconds: 10_000_000)
-            if let activeWindow { flushSubtreeLayout(activeWindow) }
-        }
     }
 }
 

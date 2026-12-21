@@ -85,7 +85,7 @@ async function poll() {
     if (sp || !again) justStarted = null;
     if (sp) {
       clearTimeout(boardNoticeTimer);
-      boardNotice = { project: sp.id, text: 'Started. The coordinator is planning the tasks.' };
+      boardNotice = { project: sp.id, text: 'Started. The coordinator asks you before it plans.' };
       boardNoticeTimer = setTimeout(() => { boardNotice = null; if (data) render(); }, NOTICE_MS);
       if (location.hash !== '#' + enc(sp.id)) location.hash = '#' + enc(sp.id);
     }
@@ -265,7 +265,7 @@ function boardHTML(tasks, part) {
     const goalHead = many ? `<div class="goal-head"><span class="mono muted small">${esc(projectName(pr))}</span><p class="goal-title">${esc(title)}</p></div>` : `<p class="goal-title">${esc(title)}</p>`;
     top += goalHead + (rawGoal && rawGoal !== title ? `<details class="goal-full"><summary>full project goal</summary><div class="md-body">${renderMarkdown(pr.goal)}</div></details>` : '') + ' ' + renderProjectActionsHTML(pr, paState());
     if (boardNotice?.project === pr.id) body += `<p class="set-ok" role="status">${OK_ICO}<span>${esc(boardNotice.text)}</span></p>`;
-    if (!tasks.length) body += `<section class="card" aria-label="No tasks"><h2>no tasks yet</h2><p class="muted">The coordinator has not planned this project yet.</p></section>`;
+    if (!tasks.length) body += `<section class="card" aria-label="No tasks"><h2>no tasks yet</h2><p class="muted">${projectState(pr) === 'running' ? 'The coordinator plans when you say start.' : 'The coordinator has not planned this project yet.'}</p></section>`;
     else if (showGraph) body += renderGraphSection(tasks, pr.id);
     else {
       const other = [...new Set(tasks.map((x) => x.stage))].filter((s) => s !== 'done' && !ORDER.includes(s));

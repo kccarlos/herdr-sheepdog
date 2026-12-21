@@ -1,0 +1,32 @@
+Marionette
+Copyright © 2026 Turing Software, LLC
+
+This product includes or builds on the following third-party work.
+
+libsrtp — https://github.com/cisco/libsrtp
+  Copyright © 2001–2017 Cisco Systems, Inc. BSD 3-Clause License.
+  Compiled from source in Packages/SwiftSRTP (git submodule, unmodified).
+
+BigInt — https://github.com/attaswift/BigInt
+  Copyright © 2016–2017 Károly Lőrentey. MIT License.
+
+remotex — https://github.com/andrewtheguy/remotex
+  Copyright © 2026 Andrew Chen. MIT License.
+  Protocol description and constants for Apple's Screen Sharing protocol. Message layouts in
+  Packages/AppleScreenSharing follow its documentation and source; files that do say so.
+
+rootshell-vnc — https://github.com/kitknox/rootshell-vnc
+  Copyright © 2026 Rootshell LLC, Kit Knox. MIT License.
+  Behaviour and algorithms adapted from it, each marked in the file that uses it: the receive
+  bandwidth estimator and its test vectors, the SOCKS5 connect path, reorder and audio
+  jitter-buffer timing, decode-stall detection, clipboard type mapping and the SSH tunnel window.
+
+---
+Sheepdog note: this is Marionette's NOTICE, with only the entries for the parts copied into
+ios/Vendor/Marionette. The libssh2, OpenSSL and LibVNCClient entries are left out because
+SwiftSSH2, COpenSSL and SwiftVNCClient are not copied. In this copy libsrtp is a copy of the
+same commit under SwiftSRTP/Sources/CLibSRTP/libsrtp, not a submodule. Its AES and SHA-1 files
+are left out, and two files adapted from its OpenSSL backend call Apple's CommonCrypto in
+their place.
+Some files are modified for Sheepdog; each says so under its SPDX header, and README.md lists
+the changes.

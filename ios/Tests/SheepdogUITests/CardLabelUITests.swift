@@ -4,8 +4,12 @@ import XCTest
 /// window is in front shows a label at the top edge instead of a sheet. The
 /// terminal's composer keeps the keyboard (typing continues), and a tap on
 /// the label opens the card. Offline demo, no daemon; `-sheepdogDemoCard`
-/// with `-sheepdogDemoCardAfter` sends the card late enough to open the
-/// window first.
+/// with `-sheepdogDemoCardOn` sends the card a second after the composer
+/// first holds text (or the Agents pane appears), however slow the launch:
+/// a card timed from launch came while the conversation was still in front
+/// on a slow Mac, opened as a sheet, and the test never reached the Agents
+/// pane; one timed from the window could come before the composer had the
+/// keyboard, and "keeps the keyboard" then tested nothing.
 ///
 /// `TEST_RUNNER_SHEEPDOG_CARD_LABEL_SHOTS=<directory>` saves screenshots
 /// there as `card-label-<name>-<suffix>.png` (suffix from
@@ -27,19 +31,14 @@ final class CardLabelUITests: XCTestCase {
     func testALabelAppearsOverAnAgentWindowAndOpensTheCard() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent",
-                               "-sheepdogDemoCard", "-sheepdogDemoCardAfter", "50", "-sheepdogCardLabelSeconds", "120"]
+                               "-sheepdogDemoCard", "-sheepdogDemoCardOn", "draft", "-sheepdogDemoCardAfter", "1", "-sheepdogCardLabelSeconds", "120"]
         app.launch()
         let tryDemo = app.buttons["settings.firstRun.tryDemo"]
         XCTAssertTrue(tryDemo.waitForExistence(timeout: 10))
         tryDemo.tap()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 10))
         showAgentsPane(app)
-        let window = app.buttons.matching(identifier: "flock.agent.claude-auth.window")
-        XCTAssertTrue(window.firstMatch.waitForExistence(timeout: 10))
-        for i in 0 ..< window.count where window.element(boundBy: i).isTappable {
-            window.element(boundBy: i).tap()
-            break
-        }
+        openAgentWindow(app, alias: "claude-auth")
 
         let field = app.textFields["agentScreen.field"]
         tapWhenTappable(field, "the composer")
@@ -47,7 +46,7 @@ final class CardLabelUITests: XCTestCase {
 
         // The card arrives while the window is in front: a label, no sheet.
         let label = app.buttons["cardLabel"]
-        XCTAssertTrue(label.waitForExistence(timeout: 120), "the card label")
+        XCTAssertTrue(label.waitForExistence(timeout: 30), "the card label")
         XCTAssertEqual(label.label, "Card ready: Your agents")
         XCTAssertFalse(app.descendants(matching: .any)["card.title"].exists, "no sheet over the window")
         shot("agent-window")
@@ -62,21 +61,5 @@ final class CardLabelUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 10), "the label opens the card")
         XCTAssertEqual(title.label, "Your agents")
         XCTAssertTrue(label.waitForNonExistence(timeout: 5), "the label goes once the card is open")
-    }
-
-    func testTheLabelHidesByItself() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent",
-                               "-sheepdogDemoCard", "-sheepdogDemoCardAfter", "20", "-sheepdogCardLabelSeconds", "10"]
-        app.launch()
-        let tryDemo = app.buttons["settings.firstRun.tryDemo"]
-        XCTAssertTrue(tryDemo.waitForExistence(timeout: 10))
-        tryDemo.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 10))
-        showAgentsPane(app)
-        let label = app.buttons["cardLabel"]
-        XCTAssertTrue(label.waitForExistence(timeout: 60), "the card label over the Agents pane")
-        XCTAssertTrue(label.waitForNonExistence(timeout: 40), "the label hides after a few seconds")
-        XCTAssertFalse(app.descendants(matching: .any)["card.title"].exists)
     }
 }

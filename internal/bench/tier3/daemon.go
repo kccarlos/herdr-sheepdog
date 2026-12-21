@@ -28,13 +28,18 @@ type DaemonOptions struct {
 	Socket string
 	// EnvFile is loaded by the daemon (--env-file): the orchestrator's keys.
 	EnvFile string
-	// BrainModel is brain.model (default gemini-3.8-flash, the daemon's
-	// own setting on this machine).
-	BrainModel string
-	// Voice runs the daemon with the real voice model (--voice=gemini, on
-	// Vertex) for a phone emulator, instead of --voice=off with the text
-	// router and --heard-echo.
+	// BrainProvider is brain.provider: vertex (default) or deepseek.
+	// BrainModel is brain.model (default gemini-3.8-flash on vertex,
+	// deepseek-flash on deepseek).
+	BrainProvider, BrainModel string
+	// Voice runs the daemon with the real voice model (--voice=gemini)
+	// for a phone emulator, instead of --voice=off with the text router
+	// and --heard-echo.
 	Voice bool
+	// VoiceBackend is gemini.backend (default vertex) and VoiceModel
+	// gemini.model (default: the daemon's). GeminiAPIKey is the AI Studio
+	// key an aistudio voice runs on (BENCH_GEMINI_API_KEY); never logged.
+	VoiceBackend, VoiceModel, GeminiAPIKey string
 	// ProjectRoots is supervisor.project_roots for the scratch daemon:
 	// where the orchestrator may start a new agent by voice. It defaults to the
 	// run's own repos directory, never the config default (~/Documents),
@@ -56,24 +61,54 @@ type Daemon struct {
 }
 
 // configTOML is the scratch daemon's whole config: nothing is read from
-// ~/.config/sheepdog (no APNs, no aliases, no LAN bind). The orchestrator is
-// the user's daemon's model on Vertex (its primary there is the AI
-// Studio key, whose small quota the bench leaves alone); investigations
+// ~/.config/sheepdog (no APNs, no aliases, no LAN bind). The orchestrator
+// and the voice are the bench's choice (DaemonOptions); investigations
 // use Claude (Haiku), never the scarce Codex quota.
 const configTOML = `# tier-3 bench scratch daemon (generated)
 [brain]
-provider = "vertex"
+provider = %q
 model = %q
 
 [gemini]
-backend = "vertex"
-
+backend = %q
+%s
 [cli]
 prefer = "claude"
 
 [web]
 bind = "127.0.0.1"
 `
+
+// scratchConfig fills in o's defaults and renders configTOML.
+func scratchConfig(o *DaemonOptions) string {
+	if o.BrainProvider == "" {
+		o.BrainProvider = "vertex"
+	}
+	if o.BrainModel == "" {
+		o.BrainModel = DefaultBrainModel(o.BrainProvider)
+	}
+	if o.VoiceBackend == "" {
+		o.VoiceBackend = "vertex"
+	}
+	model := ""
+	if o.VoiceModel != "" {
+		model = fmt.Sprintf("model = %q\n", o.VoiceModel)
+	}
+	return fmt.Sprintf(configTOML, o.BrainProvider, o.BrainModel, o.VoiceBackend, model)
+}
+
+// DefaultBrainModel is brain.model for provider: deepseek-flash on
+// deepseek, else gemini-3.8-flash.
+func DefaultBrainModel(provider string) string {
+	if provider == "deepseek" {
+		return "deepseek-flash"
+	}
+	return "gemini-3.8-flash"
+}
+
+// aistudioVoice reports whether the daemon's voice runs on AI Studio
+// (and so gets GeminiAPIKey as GEMINI_API_KEY).
+func (o DaemonOptions) aistudioVoice() bool { return o.Voice && o.VoiceBackend == "aistudio" }
 
 // StartDaemon starts `sheepdog serve` bound to the bench session and
 // waits until it answers.
@@ -85,20 +120,25 @@ func StartDaemon(ctx context.Context, o DaemonOptions) (*Daemon, error) {
 		}
 		o.Bin = exe
 	}
-	if o.BrainModel == "" {
-		o.BrainModel = "gemini-3.8-flash"
+	toml := scratchConfig(&o)
+	if o.aistudioVoice() && o.GeminiAPIKey == "" {
+		return nil, fmt.Errorf("tier3: an aistudio voice needs BENCH_GEMINI_API_KEY")
 	}
 	data := filepath.Join(o.Dir, "data")
 	if err := os.MkdirAll(data, 0o700); err != nil {
 		return nil, err
 	}
 	cfgPath := filepath.Join(o.Dir, "config.toml")
-	if err := os.WriteFile(cfgPath, []byte(fmt.Sprintf(configTOML, o.BrainModel)), 0o600); err != nil {
+	if err := os.WriteFile(cfgPath, []byte(toml), 0o600); err != nil {
 		return nil, err
 	}
 	args := serveArgs(o, cfgPath, data)
 	if o.EnvFile != "" {
-		env, err := filterEnvFile(o.EnvFile, filepath.Join(o.Dir, "daemon.env"))
+		key := ""
+		if o.aistudioVoice() {
+			key = o.GeminiAPIKey
+		}
+		env, err := filterEnvFile(o.EnvFile, filepath.Join(o.Dir, "daemon.env"), key)
 		if err != nil {
 			return nil, err
 		}
@@ -168,14 +208,15 @@ func serveArgs(o DaemonOptions, cfgPath, data string) []string {
 func (d *Daemon) BaseURL() string { return d.url("") }
 
 // daemonEnvKeys are the env-file keys the scratch daemon gets: the
-// Vertex orchestrator and the DeepSeek failover. GEMINI_API_KEY (the AI Studio
-// free tier, a small quota the user's own daemon needs) and the voice
-// keys stay out.
+// Vertex and DeepSeek orchestrators. The user's GEMINI_API_KEY* (a quota
+// the user's own daemon needs) and the voice keys stay out; an aistudio
+// voice gets the bench's own key instead (filterEnvFile).
 var daemonEnvKeys = map[string]bool{"VERTEX_API_KEY": true, "VERTEX_PROJECT": true, "VERTEX_LOCATION": true, "DEEPSEEK_API_KEY": true}
 
-// filterEnvFile copies the daemonEnvKeys lines of src to dst (0600);
-// values are never logged.
-func filterEnvFile(src, dst string) (string, error) {
+// filterEnvFile copies the daemonEnvKeys lines of src to dst (0600),
+// plus GEMINI_API_KEY=geminiKey when geminiKey is set; values are never
+// logged.
+func filterEnvFile(src, dst, geminiKey string) (string, error) {
 	b, err := os.ReadFile(src)
 	if err != nil {
 		return "", err
@@ -186,6 +227,9 @@ func filterEnvFile(src, dst string) (string, error) {
 		if ok && daemonEnvKeys[strings.TrimSpace(k)] {
 			out = append(out, strings.TrimSpace(line))
 		}
+	}
+	if geminiKey != "" {
+		out = append(out, "GEMINI_API_KEY="+geminiKey)
 	}
 	if err := os.WriteFile(dst, []byte(strings.Join(out, "\n")+"\n"), 0o600); err != nil {
 		return "", err

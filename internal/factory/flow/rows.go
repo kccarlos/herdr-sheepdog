@@ -15,6 +15,7 @@ const (
 	AskStartWorker   = "start_worker"
 	AskStartReview   = "start_reviewer"
 	AskNudgeReview   = "nudge_reviewer"
+	AskNudgeWorker   = "nudge_worker"
 	AskStopReview    = "stop_reviewer"
 	AskStartRetro    = "start_retro"
 	AskNudgeRetro    = "nudge_retro"
@@ -45,6 +46,7 @@ const (
 	AskCleanup       = "cleanup"
 	AskWake          = "wake_coordinator"
 	AskStopRuns      = "stop_runs"
+	ActSaid          = "said" // a coordinator say or plan amend delivered to the worker (4.4)
 
 	countBase        = 1 // 1-based restart, retry and back-off shift index
 	maxBackoffShift  = 10
@@ -64,6 +66,33 @@ func key(verb string, parts ...any) string {
 		s = append(s, fmt.Sprint(p))
 	}
 	return strings.Join(s, "@")
+}
+
+// workerWatch is design.md 4.4's worker watch (W1-W6), run by a watched row
+// on a pass where it asks nothing: one nudge to an idle worker per episode
+// (tip, run, messages given over the whole attempt), then one wake. A run
+// with no turn ended yet has no ignored turn.
+func workerWatch(in In, d Decision) Decision {
+	w, acts := in.Facts.Worker, in.acts()
+	if len(d.Asked) > 0 || w.State != RunIdle || w.LastTurnEnd.IsZero() || in.Now.Sub(w.LastTurnEnd) < time.Duration(in.Settings.QuietMinutes)*time.Minute ||
+		slices.ContainsFunc(in.Asks, func(a Ask) bool { return a.Task == in.Task.ID && a.AskedBy == RoleWorker && a.Status == AskStatusOpen }) {
+		return d
+	}
+	n := 0
+	for _, a := range acts {
+		if a.Result == "done" && (strings.HasPrefix(a.Key, "tell_worker_") || strings.HasPrefix(a.Key, ActSaid+"@")) {
+			n++
+		}
+	}
+	nudge, wake := key(AskNudgeWorker, in.Facts.Tip, w.ID, n), key(AskWake, "worker_ignored", in.Facts.Tip, w.ID, n)
+	if !Done(acts, nudge) {
+		return Decision{Asked: ensure(in, nudge), Why: d.Why + "; the worker is idle: nudge it once"}
+	}
+	if Done(acts, wake) || !w.LastTurnEnd.After(LastAct(acts, nudge).At) {
+		return d
+	}
+	return Decision{Asked: []string{wake}, Why: fmt.Sprintf("the worker has been idle %s after a nudge, with no progress; ways out: say, send-back, plan amend, park or drop",
+		in.Now.Sub(w.LastTurnEnd).Truncate(time.Minute))}
 }
 
 // once asks for k unless acts already hold a done entry for it.
@@ -546,8 +575,8 @@ var TaskRows = []Row[In]{
 		return pushPRDecision(in, unanswered(in) || githubUnavail(in), "override: GitHub does not have H")
 	}},
 	{ID: "N16", WaitsOn: "the worker", Stage: "working", When: all(overrideCovers, prOpen, prHeadIsH, answered, githubAvail, mergeConflict), Then: func(in In) Decision {
-		return say("override: PR conflicts with the base: tell the worker once to merge the base (never rebase)",
-			EnsureRun(in, RoleWorker), ensure(in, key(AskTellConflict, headH(in))))(in)
+		return workerWatch(in, say("override: PR conflicts with the base: tell the worker once to merge the base (never rebase)",
+			EnsureRun(in, RoleWorker), ensure(in, key(AskTellConflict, headH(in))))(in))
 	}},
 	{ID: "N17", WaitsOn: "those tasks", Stage: "waiting_on_dep", When: all(overrideCovers, anyOf(depsNotDone, depsDropped, otherMergeInFlight)), Then: func(in In) Decision {
 		if depsNotDone(in) || depsDropped(in) {
@@ -577,15 +606,15 @@ var TaskRows = []Row[In]{
 		}},
 	{ID: "N22", WaitsOn: "the worker", Stage: "working", When: ladderSays(Fix), Then: func(in In) Decision {
 		r := NewestCovering(*in.attempt(), headH(in))
-		return say("the ladder says fix", EnsureRun(in, RoleWorker),
-			ensure(in, key(AskTellFindings, r.N)))(in)
+		return workerWatch(in, say("the ladder says fix", EnsureRun(in, RoleWorker),
+			ensure(in, key(AskTellFindings, r.N)))(in))
 	}},
 	{ID: "N23", WaitsOn: "the worker", Stage: "working", When: all(hasAttempt, noOverrideCovers, anyOf(noReady, tipAhead)), Then: func(in In) Decision {
 		asked, backoff := ensureRun(in, RoleWorker)
 		if backoff {
 			return Decision{Why: "waiting for worker restart back-off", Hold: true}
 		}
-		return Decision{Why: "the worker is working", Asked: asked}
+		return workerWatch(in, Decision{Why: "the worker is working", Asked: asked})
 	}},
 	{ID: "N24", WaitsOn: "the owner", Stage: "owner_gate", When: all(ladderSays(RecapAnswer), splitRetroUnanswered), Then: func(in In) Decision {
 		if hasOpenOwnerAsk(in) {
@@ -619,8 +648,8 @@ var TaskRows = []Row[In]{
 		return say("waiting on an open owner ask")(in)
 	}},
 	{ID: "N32", WaitsOn: "the worker", Stage: "working", When: ciReady(mergeConflict), Then: func(in In) Decision {
-		return say("PR conflicts with the base: tell the worker once to merge the base (never rebase)",
-			EnsureRun(in, RoleWorker), ensure(in, key(AskTellConflict, headH(in))))(in)
+		return workerWatch(in, say("PR conflicts with the base: tell the worker once to merge the base (never rebase)",
+			EnsureRun(in, RoleWorker), ensure(in, key(AskTellConflict, headH(in))))(in))
 	}},
 	{ID: "N33", WaitsOn: "CI; then the worker", Stage: "ci", When: ciReady(all(checksRed, notBehindOrUpdated)), Then: func(in In) Decision {
 		h := headH(in)
@@ -631,7 +660,7 @@ var TaskRows = []Row[In]{
 		for _, run := range ciRuns(in) {
 			tells = append(tells, ensure(in, key(AskTellCI, run, h))...)
 		}
-		return say("checks red at H: tell the worker once per failing run", EnsureRun(in, RoleWorker), tells)(in)
+		return workerWatch(in, say("checks red at H: tell the worker once per failing run", EnsureRun(in, RoleWorker), tells)(in))
 	}},
 	{ID: "N34", WaitsOn: "CI; then the coordinator", Stage: "ci", When: ciReady(all(anyOf(checksStoppedExt, checksStoppedTimeout, checksStoppedUnknown), notBehindOrUpdated)), Then: func(in In) Decision {
 		h := headH(in)

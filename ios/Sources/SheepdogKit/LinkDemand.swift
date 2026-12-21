@@ -20,7 +20,7 @@ public enum LinkChannel: String, CaseIterable, Hashable, Sendable {
 }
 
 /// The kind of network the phone is on. The address that won the last race
-/// is remembered per kind (docs/dev/design/ios-state-architecture.md 3.3,
+/// is remembered per kind (dev/design/0009-ios-state-architecture.md 3.3,
 /// decision 10): the LAN address at home on Wi-Fi, another address on
 /// cellular.
 public enum NetworkInterface: String, CaseIterable, Hashable, Sendable {
@@ -50,7 +50,7 @@ public struct NetworkPath: Equatable, Sendable {
 
 /// Who needs a computer's link right now, and what may be open on it: the
 /// foreground and background table of
-/// docs/dev/design/ios-state-architecture.md 3.2, as one value.
+/// dev/design/0009-ios-state-architecture.md 3.2, as one value.
 ///
 /// A link works only while something needs it. With no demand it is idle
 /// and opens nothing, so nothing keeps polling or retrying in the

@@ -38,6 +38,7 @@ fetch_release() {
 	case "$(uname -s)_$(uname -m)" in
 	Darwin_arm64) target=darwin_arm64 ;;
 	Linux_x86_64 | Linux_amd64) target=linux_amd64 ;;
+	Linux_aarch64 | Linux_arm64) target=linux_arm64 ;;
 	*)
 		echo "plugin-fetch: no release build for $(uname -s) $(uname -m)" >&2
 		return 1

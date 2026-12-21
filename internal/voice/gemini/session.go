@@ -158,6 +158,19 @@ type Session struct {
 	handoverDue    time.Time
 	handoverWhy    string
 
+	// picks counts the push loop's picks; pickDone, when set before
+	// Start (tests only), is called after each pick and the send it
+	// chose with the pick's number, so a test can wait for a pick that
+	// began after a state change (push.go pushLoop).
+	picks    int
+	pickDone func(seq int)
+	// tailEnded, when set (tests only), is called when a comfort-noise
+	// tail goroutine ends, sent or cancelled (endStream). endStream
+	// reads it without s.mu: that is safe only because the tests that
+	// set it call SetMuted and AudioStreamEnd from the test goroutine
+	// that set it, and nothing else starts a tail there.
+	tailEnded func()
+
 	readerExit  chan readerResult
 	refreshReq  chan refreshRequest
 	goAway      chan struct{}
@@ -465,9 +478,13 @@ func (s *Session) endStream(held [][]byte) {
 		s.audioStreamEnd(conn, startedAt)
 		return
 	}
+	ended := s.tailEnded
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
+		if ended != nil {
+			defer ended()
+		}
 		const chunk = 16000 * 2 / 10 // 100 ms
 		tick := time.NewTicker(100 * time.Millisecond)
 		defer tick.Stop()
@@ -752,7 +769,7 @@ func (s *Session) replaceFocusLocked(text string, u voice.Urgency, tags map[stri
 // Reset implements the optional voice.Session Reset: it drops the
 // resumption handle and reconnects, so the fresh connection starts with
 // no memory of the conversation so far ("New conversation",
-// docs/dev/roles.md). The supervisor re-learns the roster on the resulting
+// dev/reference/roles.md). The supervisor re-learns the roster on the resulting
 // EventResumed{ContextLost:true} the same way it does after any other
 // context-losing reconnect. No-op before Start or after Close.
 func (s *Session) Reset(reason string) error {
@@ -866,7 +883,7 @@ func (s *Session) speakingLocked(now time.Time) bool {
 }
 
 // ClientPlayback applies a /ws client playback report
-// (docs/dev/ws-contract.md "Playback reports"): it logs voice.playback, wakes
+// (dev/reference/ws-contract.md "Playback reports"): it logs voice.playback, wakes
 // the push queue (a drained reply may release a push), and when a flushed run
 // was cut short emits the heard part as a cut transcript for the orchestrator.
 func (s *Session) ClientPlayback(state string, playedMs int) {

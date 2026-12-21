@@ -24,7 +24,7 @@ func TestTemplateIsValidTOML(t *testing.T) {
 }
 
 // TestTemplateMentionsEveryKey proves every documented config key (see
-// CONFIG.md and its own completeness test) also appears in its own
+// docs/config.md and its own completeness test) also appears in its own
 // [section] of the config init template, so a fresh install has every
 // knob visible in one file.
 func TestTemplateMentionsEveryKey(t *testing.T) {

@@ -1,6 +1,6 @@
 import Foundation
 
-// Space management from the app (the daemon's docs/dev/ws-contract.md
+// Space management from the app (the daemon's dev/reference/ws-contract.md
 // "Spaces"): rename and close a space, its worktrees, and its saved
 // wrap-up commands.
 
@@ -50,6 +50,12 @@ public enum SpaceSummary {
         if waiting > 0 { return "\(count) · \(waiting) waiting" }
         if agents.contains(where: { $0.state == "working" }) { return "\(count) · working" }
         return agents.count == 1 ? "\(count) · \(agents[0].state)" : count
+    }
+
+    /// The space that holds `pane` (a card's or a sidebar heading's space
+    /// link); nil when no space has it.
+    public static func spaceID(holding pane: String, in view: SpacesView) -> String? {
+        view.spaces.first { $0.agents.contains { $0.paneID == pane } }?.id
     }
 
     /// The agents that keep the space open: working or waiting. Close is

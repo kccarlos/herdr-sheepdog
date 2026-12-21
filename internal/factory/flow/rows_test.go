@@ -1327,12 +1327,13 @@ func TestCoversMergeOnly(t *testing.T) {
 // continues_per_task continues were decided.
 func TestSizeRecapAllowed(t *testing.T) {
 	s, task := DefaultSettings(), Task{}
+	s.ContinuesPerTask = 1
 	if got := SizeRecapAllowed(task, s); got[0] != ChoiceContinue {
 		t.Fatalf("first size recap allowed %v, want continue first", got)
 	}
 	task.Recaps = []Recap{{Trigger: TriggerSize, Decided: &RecapDecision{Choice: ChoiceContinue}}}
 	if got := SizeRecapAllowed(task, s); slices.Contains(got, ChoiceContinue) {
-		t.Fatalf("after one continue (default 1) allowed %v", got)
+		t.Fatalf("after one continue (continues_per_task 1) allowed %v", got)
 	}
 }
 

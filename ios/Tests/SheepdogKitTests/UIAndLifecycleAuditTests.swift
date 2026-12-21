@@ -59,9 +59,20 @@ final class UIAndLifecycleAuditTests: XCTestCase {
         return nil
     }
 
+    /// Catches the agent menu's hand-written == leaving out Show screen, so the
+    /// Equatable menu never re-renders to show the item.
+    func testTheAgentMenuChangesWhenShowScreenDoes() {
+        func menu(_ showScreen: Bool) -> AgentWindowMenu {
+            AgentWindowMenu(style: .toolbar, observing: false, shellCwd: nil, canResetTextSize: false, actionsAvailable: false,
+                            filesAvailable: false, working: false, showScreen: showScreen, others: [], perform: { _ in })
+        }
+        XCTAssertTrue(menu(true) == menu(true))
+        XCTAssertFalse(menu(true) == menu(false))
+    }
+
     // MARK: - Finding 17: Multi-window ownership & AgentWindowScene appPhase
 
-    func testClaimingAudioInSecondWindowImmediatelyReportsNewOwnersScreen() {
+    func testClaimingAudioInSecondWindowImmediatelyReportsNewOwnersScreen() async {
         let model = makeModel()
         model.settings.address = "127.0.0.1:7777"
         model.settings.hasBeenConfigured = true
@@ -89,24 +100,30 @@ final class UIAndLifecycleAuditTests: XCTestCase {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1024, height: 768))
         window.rootViewController = host
         window.makeKeyAndVisible()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         defer {
             window.isHidden = true
             window.rootViewController = nil
+        }
+        // The owner's chrome has reported its screen, so the false below is
+        // window A's report and not the model's default.
+        await pump("window A reports its screen") {
+            host.view.layoutIfNeeded()
+            return model.hasReportedScreen
         }
 
         XCTAssertFalse(model.viewingAgentsScreen, "initial owner idA is on Conversation")
 
         SceneCoordinator.shared.claimAudio(for: idB)
-        host.view.setNeedsLayout()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        await pump("window B's agents screen is reported") {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            return model.viewingAgentsScreen
+        }
 
         XCTAssertTrue(model.viewingAgentsScreen, "claiming audio in window B should immediately report window B's agentsScreen")
     }
 
-    func testAgentWindowDrivesAppBackgroundAndActiveWhenNoMainWindowIsOpen() {
+    func testAgentWindowDrivesAppBackgroundAndActiveWhenNoMainWindowIsOpen() async {
         struct Harness: View {
             let box: PhaseBox
             let model: SessionViewModel
@@ -125,30 +142,33 @@ final class UIAndLifecycleAuditTests: XCTestCase {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         window.rootViewController = host
         window.makeKeyAndVisible()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         defer {
             window.isHidden = true
             window.rootViewController = nil
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
+        addTeardownBlock { await pumpPastQueuedWork("the closed window's teardown") }
+        await pumpPastQueuedWork("the agent window's first layout") { host.view.layoutIfNeeded() }
 
         XCTAssertEqual(model.appPhase, .active)
 
         box.phase = .background
-        host.view.setNeedsLayout()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        await pump("the agent window drives the background") {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            return model.appPhase == .background
+        }
         XCTAssertEqual(model.appPhase, .background, "AgentWindowScene should drive enteredBackground() when no main window is open")
 
         box.phase = .active
-        host.view.setNeedsLayout()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        await pump("the agent window drives active") {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            return model.appPhase == .active
+        }
         XCTAssertEqual(model.appPhase, .active, "AgentWindowScene should drive becameActive() when no main window is open")
     }
 
-    func testClosingLastMainWindowClearsVoiceAndAgentsScreenVisibility() {
+    func testClosingLastMainWindowClearsVoiceAndAgentsScreenVisibility() async {
         struct Harness: View {
             let box: MainOpenBox
             let model: SessionViewModel
@@ -180,20 +200,24 @@ final class UIAndLifecycleAuditTests: XCTestCase {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1024, height: 768))
         window.rootViewController = host
         window.makeKeyAndVisible()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         defer {
             window.isHidden = true
             window.rootViewController = nil
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        addTeardownBlock { await pumpPastQueuedWork("the closed window's teardown") }
+        await pump("the main window reports the agents screen") {
+            host.view.layoutIfNeeded()
+            return model.viewingAgentsScreen
         }
 
         XCTAssertTrue(model.viewingAgentsScreen)
 
         box.showMain = false
-        host.view.setNeedsLayout()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        await pump("closing the main window clears the agents screen") {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            return !model.viewingAgentsScreen
+        }
 
         XCTAssertFalse(model.viewingAgentsScreen, "closing the last main window should clear agentsScreen visibility")
     }
@@ -222,10 +246,15 @@ final class UIAndLifecycleAuditTests: XCTestCase {
     func testLiveActivityRefreshSerializesBehindInFlightSyncUpdate() async throws {
         let driver = VoiceLiveActivity()
         var events: [String] = []
+        // The sync update stays in flight until the test opens the gate, so
+        // the order does not depend on how fast the main actor runs.
+        let (started, startedSignal) = AsyncStream<Void>.makeStream()
+        let (gate, openGate) = AsyncStream<Void>.makeStream()
 
         driver.enqueueSyncUpdate {
             events.append("sync-start")
-            try? await Task.sleep(nanoseconds: 120_000_000)
+            startedSignal.yield()
+            for await _ in gate { break }
             events.append("sync-end")
         }
         driver.enqueueRefreshUpdate {
@@ -236,24 +265,30 @@ final class UIAndLifecycleAuditTests: XCTestCase {
             events.append("next-sync")
         }
 
-        try await Task.sleep(nanoseconds: 250_000_000)
+        for await _ in started { break }
+        XCTAssertEqual(events, ["sync-start"], "nothing runs while the sync update is in flight")
+        openGate.yield()
+        await driver.updating?.value
         XCTAssertEqual(events, ["sync-start", "sync-end", "refresh-start", "refresh-end", "next-sync"])
     }
 
     // MARK: - Finding 15: PermissionPrimerView ScrollView at Accessibility Dynamic Type
 
-    func testPermissionPrimerScrollsAtAccessibility5AndDoesNotOverflowViewport() throws {
+    func testPermissionPrimerScrollsAtAccessibility5AndDoesNotOverflowViewport() async throws {
         let view = PermissionPrimerView(primer: .notifications, answer: { _ in })
             .environment(\.dynamicTypeSize, .accessibility5)
         let host = UIHostingController(rootView: view)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 568))
         window.rootViewController = host
         window.makeKeyAndVisible()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         defer {
             window.isHidden = true
             window.rootViewController = nil
+        }
+        // The scroll view has its laid-out content before the size is read.
+        await pump("the primer's scroll view has its content") {
+            host.view.layoutIfNeeded()
+            return (findSubview(ofType: UIScrollView.self, in: host.view)?.contentSize.height ?? 0) > 0
         }
 
         let scrollView = try XCTUnwrap(

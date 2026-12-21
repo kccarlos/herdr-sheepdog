@@ -1,0 +1,17 @@
+Test Case '-[SheepdogUITests.PairingLinkUITests testPairingWalkthrough]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2026-12-19 19:09:54.657
+/Users/runner/work/herdr-sheepdog/herdr-sheepdog/ios/Tests/SheepdogUITests/PairingLinkUITests.swift:77: error: -[SheepdogUITests.PairingLinkUITests testPairingWalkthrough] : Application 'com.github.kccarlos.herdr-sheepdog-ios' does not have a process ID
+    t =   174.34s Tear Down
+Test Case '-[SheepdogUITests.PairingLinkUITests testPairingWalkthrough]' exceeded execution time allowance of 3 minutes. The test may have hung; check Xcode's test report for additional diagnostics. If the test requires additional time, use -[XCTestCase executionTimeAllowance] or one of xcodebuild's command-line overrides.
+Restarting after unexpected exit, crash, or test timeout; summary will include totals from previous launches.
+Test Suite 'Selected tests' started at 2026-12-19 19:13:38.686.
+Test Suite 'Selected tests' passed at 2026-12-19 19:15:19.836.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 101.125 (101.150) seconds
+
+Failing tests:
+	PairingLinkUITests.testPairingWalkthrough()
+	PairingLinkUITests.testPairingWalkthrough()
+
+** TEST EXECUTE FAILED **
+
+Testing started

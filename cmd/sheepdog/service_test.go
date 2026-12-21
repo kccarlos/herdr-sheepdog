@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -157,5 +158,48 @@ func TestInitNonInteractiveDoesNotOfferService(t *testing.T) {
 	code, out := runInitTest(t, "", "--non-interactive", "--config", filepath.Join(t.TempDir(), "config.toml"))
 	if code != 0 || strings.Contains(out, "login service") || len(*calls) != 0 {
 		t.Errorf("code %d calls %q: %s", code, *calls, out)
+	}
+}
+
+// A failed install with no systemd user session (a container, an su
+// shell) says start at login is not available here and to run the daemon
+// with sheepdog start, through service install and through init's offer,
+// and nothing contradicts it; another failure gets no such hint.
+func TestServiceInstallWithoutUserSession(t *testing.T) {
+	origOS := runtimeGOOS
+	origExe := osExecutable
+	runtimeGOOS = "linux"
+	osExecutable = func() (string, error) { return "/usr/local/bin/sheepdog", nil }
+	t.Cleanup(func() { runtimeGOOS, osExecutable = origOS, origExe })
+	for _, tc := range []struct {
+		name, reloadOut string
+		hint            bool
+	}{
+		{"no user session", "Failed to connect to bus: No medium found", true},
+		{"another failure", "Unit file is masked", false},
+	} {
+		for _, via := range []string{"service install", "init"} {
+			home, _ := fakeService(t)
+			serviceRunner = func(_ context.Context, name string, args ...string) (string, error) {
+				if strings.Contains(strings.Join(args, " "), "daemon-reload") {
+					return tc.reloadOut, errors.New("exit status 1")
+				}
+				return "", nil
+			}
+			cfg, env := filepath.Join(home, "config.toml"), filepath.Join(home, "x.env")
+			if err := os.WriteFile(cfg, []byte("[web]\nport = 1\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errb strings.Builder
+			if via == "init" {
+				offerService(context.Background(), initOptions{configPath: cfg, envPath: env}, newPrompter(strings.NewReader("y\n"), &out), &out, &errb)
+			} else if code := run(context.Background(), []string{"service", "install", "--binary", "/usr/local/bin/sheepdog", "--config", cfg, "--env-file", env}, &out, &errb); code != 1 {
+				t.Errorf("%s via %s: exit %d", tc.name, via, code)
+			}
+			s := errb.String()
+			if strings.Contains(s, "Run the daemon with: sheepdog start") != tc.hint || strings.Contains(s, "after fixing the above") {
+				t.Errorf("%s via %s:\n%s", tc.name, via, s)
+			}
+		}
 	}
 }

@@ -15,6 +15,7 @@ final class AgentWindowDemoUITests: XCTestCase {
     private func shot(_ name: String) {
         let environment = ProcessInfo.processInfo.environment
         guard let dir = environment["SHEEPDOG_DEMO_SHOTS"] else { return }
+        sleep(1) // sleep-ok: lets the screen settle for the picture; only when pictures are asked for
         let suffix = environment["SHEEPDOG_DEMO_SHOTS_SUFFIX"].map { "-" + $0 } ?? ""
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + suffix + ".png"))
     }
@@ -49,12 +50,11 @@ final class AgentWindowDemoUITests: XCTestCase {
         XCTAssertEqual(app.buttons["agentScreen.key.esc"].label, "Escape")
         XCTAssertTrue(app.buttons["agentScreen.key.enter"].isEnabled, "live: the keys work")
         XCTAssertFalse(app.descendants(matching: .any)["agentScreen.notice"].exists, "no notice while live")
-        sleep(1)
         shot("agent-window")
 
         // A key goes to the pane as raw input: the demo echoes typed text,
         // and Enter clears its prompt line.
-        app.buttons["agentScreen.key.enter"].tap()
+        tapWhenTappable(app.buttons["agentScreen.key.enter"], "Enter")
         XCTAssertTrue(terminal.exists)
     }
 
@@ -65,7 +65,6 @@ final class AgentWindowDemoUITests: XCTestCase {
         expectation(for: NSPredicate(format: "value CONTAINS 'scripted session'"), evaluatedWith: terminal)
         waitForExpectations(timeout: 10)
         XCTAssertTrue(app.buttons["agentScreen.key.more"].isEnabled)
-        sleep(1)
         shot("composer")
 
         let field = app.textFields["agentScreen.field"]
@@ -78,7 +77,6 @@ final class AgentWindowDemoUITests: XCTestCase {
         let done = app.buttons["moreKeys.done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["moreKeys.ctrl"].exists, "live: the modifiers")
-        sleep(1)
         shot("more-keys")
         for _ in 0 ..< 4 where !app.staticTexts["moreKeys.snippets.empty"].isTappable { app.swipeUp() }
         XCTAssertTrue(app.staticTexts["moreKeys.snippets.empty"].waitForExistence(timeout: 5))
@@ -88,7 +86,6 @@ final class AgentWindowDemoUITests: XCTestCase {
         tapWhenTappable(app.buttons["agentScreen.key.typing"], "Typing")
         XCTAssertTrue(app.staticTexts["agentScreen.typingHint"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["agentScreen.key.ctrl"].exists, "⌃C becomes the ⌃ latch")
-        sleep(1)
         shot("typing")
         tapWhenTappable(app.buttons["agentScreen.key.typing"], "Typing off")
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the composer comes back")
@@ -96,16 +93,13 @@ final class AgentWindowDemoUITests: XCTestCase {
         // The ⋯ menu's actions, each asking first.
         tapWhenTappable(app.buttons["agentScreen.menu"], "the window menu")
         XCTAssertTrue(app.buttons["agentScreen.menu.rename"].waitForExistence(timeout: 5))
-        sleep(1)
         shot("actions-menu")
         tapMenuItem(app, menu: "agentScreen.menu", item: "agentScreen.menu.close", until: app.buttons["agentScreen.close.confirm"])
-        sleep(1)
         shot("close-confirm")
         tapWhenTappable(app.buttons["Cancel"].firstMatch, "Cancel")
         tapMenuItem(app, menu: "agentScreen.menu", item: "agentScreen.menu.rename", until: app.alerts.textFields.firstMatch)
-        sleep(1)
         shot("rename")
-        app.buttons["Cancel"].firstMatch.tap()
+        tapWhenTappable(app.alerts.buttons["Cancel"].firstMatch, "Cancel the rename")
     }
 
     /// Paste is offered only where input goes somewhere: the live window,
@@ -117,7 +111,9 @@ final class AgentWindowDemoUITests: XCTestCase {
         XCTAssertTrue(notice.waitForExistence(timeout: 10))
         let terminal = app.descendants(matching: .any)["agentScreen.terminal"]
         terminal.press(forDuration: 1.2)
-        sleep(1)
+        // The terminal's menu always offers Select All: once it is up, the
+        // menu is complete, and Paste is not in it.
+        XCTAssertTrue(app.menuItems["Select All"].waitForExistence(timeout: 10), "the terminal's menu opened")
         XCTAssertFalse(app.menuItems["Paste"].exists, "no Paste on the snapshot")
         shot("paste-snapshot")
     }
@@ -167,7 +163,6 @@ final class AgentWindowDemoUITests: XCTestCase {
         // The demo starts a scripted agent, and its window opens.
         XCTAssertTrue(app.descendants(matching: .any)["agentScreen.terminal"].waitForExistence(timeout: 10), "the new agent's window")
         XCTAssertTrue(app.staticTexts["claude-3"].waitForExistence(timeout: 5), "the new agent's name")
-        sleep(1)
         shot("new-agent-started")
     }
 
@@ -196,11 +191,12 @@ final class AgentWindowDemoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["agentScreen.terminal"].waitForExistence(timeout: 10), "Open the pane opens its window")
     }
 
-    /// Choose another folder…: a path typed in goes on to Which agent,
+    /// Choose another folder… on a daemon without the folder picker
+    /// (`-sheepdogDemoNoFolders`): a path typed in goes on to Which agent,
     /// with no worktree switch and no claim about git.
     func testNewAgentInAnotherFolder() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo", "-sheepdogDemoNoFolders"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
         openNewAgent(app)
@@ -227,11 +223,10 @@ final class AgentWindowDemoUITests: XCTestCase {
         expectation(for: NSPredicate(format: "value CONTAINS 'scripted session'"), evaluatedWith: terminal)
         waitForExpectations(timeout: 10)
         XCTAssertFalse(app.buttons["agentScreen.key.enter"].isEnabled, "observing: no input")
-        sleep(1)
         shot("agent-window-observe")
 
         // Take over asks first, then the window is live.
-        app.buttons["agentScreen.notice.action"].tap()
+        tapWhenTappable(app.buttons["agentScreen.notice.action"], "Take over")
         let confirm = app.buttons["agentScreen.takeoverConfirm"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
@@ -248,9 +243,8 @@ final class AgentWindowDemoUITests: XCTestCase {
         XCTAssertTrue(back.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["This agent closed."].exists)
         XCTAssertFalse(app.buttons["agentScreen.key.enter"].isEnabled)
-        sleep(1)
         shot("agent-window-gone")
-        back.tap()
+        tapWhenTappable(back, "Back to the agents")
         XCTAssertTrue(app.descendants(matching: .any)["flock.agent.claude-migration"].waitForExistence(timeout: 10), "back to the agents")
     }
 
@@ -263,7 +257,6 @@ final class AgentWindowDemoUITests: XCTestCase {
         let terminal = app.descendants(matching: .any)["agentScreen.terminal"]
         expectation(for: NSPredicate(format: "value CONTAINS 'make migrate-staging'"), evaluatedWith: terminal)
         waitForExpectations(timeout: 10)
-        sleep(1)
         shot("agent-window-herdr")
     }
 }

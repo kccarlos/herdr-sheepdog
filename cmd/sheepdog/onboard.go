@@ -2,7 +2,9 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -43,6 +45,7 @@ func printDoctorUsage(w io.Writer) {
 	fprintln(w, "  --config PATH     config file (default ~/.config/sheepdog/config.toml)")
 	fprintln(w, "  --env-file PATH   env file (default ./.env, else ~/.config/sheepdog/.env, as serve)")
 	fprintln(w, "  --no-probe        skip the tool-calling probe (no tokens spent)")
+	fprintln(w, "  --json            the checks as JSON for an agent (fields: docs/commands.md); same exit code")
 	fprintln(w, "  --report          print a diagnostic bundle for a bug report instead: versions,")
 	fprintln(w, "                    OS, config, doctor, status and the last log lines, with every")
 	fprintln(w, "                    secret, key and token redacted")
@@ -61,17 +64,27 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	report := fs.Bool("report", false, "diagnostic bundle")
 	out := fs.String("out", "", "report file")
 	lines := fs.Int("lines", 200, "log lines in the report")
+	asJSON := fs.Bool("json", false, "checks as JSON")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
 	}
+	if *asJSON && *report {
+		fprintln(stderr, "sheepdog doctor: --json prints the checks; --report prints the bundle as text. Pick one.")
+		return 2
+	}
 	envPath := *envFile
 	if envPath == "" {
 		envPath = implicitEnvFile()
 	}
-	if code, ok := loadServeEnvFile(*envFile, stderr); !ok {
+	var envErr bytes.Buffer
+	if code, ok := loadServeEnvFile(*envFile, &envErr); !ok {
+		if *asJSON { // still one JSON object for the agent
+			return printDoctor(stdout, []onboard.Result{{Name: "env file", Status: onboard.Fail, Detail: strings.TrimSpace(envErr.String()), Fix: "pass an env file that exists, or leave out --env-file"}}, true)
+		}
+		_, _ = stderr.Write(envErr.Bytes())
 		return code
 	}
 	cfgPath := *configPath
@@ -96,28 +109,38 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		return 0
 	}
 	if err != nil {
-		fprintf(stdout, "%s\n", onboard.Result{Name: "config", Status: onboard.Fail, Detail: err.Error(), Fix: "fix the file, or move it away and run sheepdog init"}.Line())
-		return 1
+		return printDoctor(stdout, []onboard.Result{{Name: "config", Status: onboard.Fail, Detail: err.Error(), Fix: "fix the file, or move it away and run sheepdog init"}}, *asJSON)
 	}
 	src := cfgPath
 	if _, err := os.Stat(cfgPath); err != nil {
 		src = "defaults (no " + cfgPath + ")"
 	}
-	fprintln(stdout, onboard.Result{Name: "config", Status: onboard.OK, Detail: "loaded " + src}.Line())
+	results := []onboard.Result{{Name: "config", Status: onboard.OK, Detail: "loaded " + src}}
 	probe := onboard.SystemProbe()
-	environment := onboard.Detect(cfg, probe, herdrsheepdog.Panel, herdrsheepdog.Layout)
+	environment := onboard.Detect(cfg, probe, herdrsheepdog.Panel)
 	svcInstalled, svcPATH := installedServicePATH()
-	results := onboard.Doctor(ctx, cfg, onboard.DoctorOptions{
+	results = append(results, onboard.Doctor(ctx, cfg, onboard.DoctorOptions{
 		Endpoints: onboardEndpoints(), Probe: !*noProbe, ConfigPath: cfgPath, EnvPath: envPath,
 		Environment: &environment, Home: probe.Home, TailscaleFunnel: onboardTailscaleFunnel(),
 		HerdrAppHomeEnv: os.Getenv("HERDR_APP_HOME"), HCSessionEnv: os.Getenv("HC_SESSION"),
-		ServiceInstalled: svcInstalled, ServicePATH: svcPATH,
-	})
+		ServiceInstalled: svcInstalled, ServicePATH: svcPATH, Linger: onboard.SystemLinger,
+	})...)
 	if r, ok := envLocationCheck(cfg.DataDir, envPath); ok {
 		results = append(results, r)
 	}
-	for _, r := range results {
-		fprintln(stdout, r.Line())
+	return printDoctor(stdout, results, *asJSON)
+}
+
+// printDoctor prints doctor's results, one line each or as one JSON
+// object, and returns the exit code: 1 when any check failed.
+func printDoctor(stdout io.Writer, results []onboard.Result, asJSON bool) int {
+	if asJSON {
+		b, _ := json.MarshalIndent(onboard.Report(results), "", "  ")
+		fprintln(stdout, string(b))
+	} else {
+		for _, r := range results {
+			fprintln(stdout, r.Line())
+		}
 	}
 	if onboard.Failed(results) {
 		return 1
@@ -170,6 +193,7 @@ type prompter struct {
 	tty            *os.File // stdin when it is a terminal, else nil
 	out            io.Writer
 	nonInteractive bool
+	ctx            context.Context // the command's: Ctrl+C ends a prompt that waits
 }
 
 func newPrompter(stdin io.Reader, out io.Writer) *prompter {
@@ -181,8 +205,34 @@ func newPrompter(stdin io.Reader, out io.Writer) *prompter {
 }
 
 func (p *prompter) line() (string, error) {
+	if p.ctx == nil {
+		return p.readLine()
+	}
+	// Interrupted already: a second reader would race the first, which stays
+	// blocked on stdin until the process ends (every caller returns the error).
+	if p.ctx.Err() != nil {
+		return "", errors.New("interrupted")
+	}
+	type read struct {
+		s   string
+		err error
+	}
+	got := make(chan read, 1)
+	go func() { s, err := p.readLine(); got <- read{s, err} }()
+	select {
+	case r := <-got:
+		return r.s, r.err
+	case <-p.ctx.Done():
+		return "", errors.New("interrupted")
+	}
+}
+
+func (p *prompter) readLine() (string, error) {
 	s, err := p.r.ReadString('\n')
 	if err != nil && (!errors.Is(err, io.EOF) || s == "") {
+		if errors.Is(err, io.EOF) && p.tty == nil {
+			return "", errors.New("no terminal to ask in: run this in your own terminal, or run sheepdog setup --non-interactive (sheepdog agent-guide)")
+		}
 		if errors.Is(err, io.EOF) {
 			return "", errors.New("input ended")
 		}

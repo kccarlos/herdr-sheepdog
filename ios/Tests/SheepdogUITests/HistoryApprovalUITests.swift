@@ -3,7 +3,7 @@ import XCTest
 /// History, approve-by-tap and the cache, against the same fake daemon as
 /// the walkthrough (`--brain=fake --herdr=mock --voice=off --dev --port
 /// 7799`). Expects the daemon to have some conversation and to have been
-/// restarted once (so a restart divider exists); see docs/dev/status.md.
+/// restarted once (so a restart divider exists); see dev/archive/status-2026-11-25.md.
 ///
 /// Screenshots go to the runner's Documents directory, like the
 /// walkthrough's.
@@ -13,8 +13,10 @@ final class HistoryApprovalUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         addUIInterruptionMonitor(withDescription: "system dialog") { element in
+            // The microphone alert on a fresh simulator has two "Allow"
+            // buttons in its tree (one tap target), so tap the first.
             for title in ["Allow", "OK", "Not Now", "Cancel"] where element.buttons[title].exists {
-                element.buttons[title].tap()
+                element.buttons[title].firstMatch.tap()
                 return true
             }
             return false

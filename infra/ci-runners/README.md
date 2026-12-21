@@ -1,10 +1,22 @@
 # CI runners on Cloud Run worker pools
 
-GitHub-hosted Actions minutes for this private repo ran out (billing lock,
-2026-10-05), so every Linux job in `.github/workflows/` runs on self-hosted
-runners in Google Cloud, billed to the same billing account as the Vertex AI
-project (trial credit). The iOS repo is untouched (Xcode Cloud only), and no
-workflow may use macOS runners (the `policy` job enforces it).
+GitHub-hosted Actions minutes ran out (billing lock, 2026-10-05) while the
+repository was still private, so the Linux jobs in `.github/workflows/` moved
+to self-hosted runners in Google Cloud, billed to the same billing account as
+the Vertex AI project (trial credit). The repository is public now, and these
+runners are still the default for `ci.yml`, `relay.yml` and the build job of
+`release.yml` (`runs-on: ${{ vars.CI_RUNNER || 'cloudrun' }}`); setting the
+repository variable `CI_RUNNER=ubuntu-latest` switches them back to
+GitHub-hosted runners, and pull requests from forks always use
+`ubuntu-latest`. `site.yml`, the `homebrew` job and the Linux jobs of
+`ios.yml` run on `ubuntu-latest`.
+
+macOS jobs do not run here. They run on GitHub-hosted Macs, which are free
+for a public repository, in two places only: `ios.yml` (the app's tests) and
+the `sign-macos` job of `release.yml`, in the approval-gated `release`
+environment. The `policy` job (`scripts/workflow-policy.sh`) fails a workflow
+that uses a Mac anywhere else. CI as a whole is described in
+[dev/guides/ci.md](../../dev/guides/ci.md).
 
 Pattern: Google's tutorial [Host GitHub runners with Cloud Run worker
 pools](https://cloud.google.com/run/docs/tutorials/github-runner) and its
@@ -52,9 +64,10 @@ warm floor (`scale 1`) would remove the wait for $0.20/hour.
 - The runners never see the GitHub token: only the autoscaler holds it. A
   job can at most ask the autoscaler for another JIT registration.
 - Runners exist only for this repository (repo-level registration).
-- Fork pull requests: the repo is private and "Run workflows from fork pull
-  requests" is off (`run_workflows_from_fork_pull_requests: false`), so
-  workflows from forks never reach these runners. Keep it off.
+- Fork pull requests never reach these runners: every job that can run on
+  them for a pull request picks `ubuntu-latest` when `github.event.pull_request.head.repo.fork`
+  is true. Keep that condition in every pull-request job whose `runs-on`
+  names `cloudrun`.
 - Anyone who can push a branch here can run code on the runner (as with any
   CI), including reading the runner's metadata-server identity, which can
   write logs and pull the image, nothing more.

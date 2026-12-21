@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Settings ▸ Connection ▸ Addresses: the paired computer's addresses, which
 /// one the app uses now and why, and the preferred one
-/// (docs/dev/design/ios-state-architecture.md 3.3). The app tries the
+/// (dev/design/0009-ios-state-architecture.md 3.3). The app tries the
 /// preferred address first and uses the first that answers with the
 /// computer's key (its pin), so a phone that leaves home moves to another
 /// address by itself. "Add address" is for a router's port forward, whose
@@ -15,7 +15,6 @@ struct AddressesView: View {
     let add: (String) async -> String?
     let prefer: (String) -> Void
     let remove: (String) -> Void
-    var initialError: String?
 
     @State private var busy = false
     @State private var error: String?
@@ -74,9 +73,6 @@ struct AddressesView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The app checks it against this computer's key before keeping it.")
-        }
-        .onAppear {
-            if error == nil { error = initialError }
         }
     }
 
@@ -191,36 +187,3 @@ struct AddressesScreen: View {
             .onAppear { model.presentAddresses() }
     }
 }
-
-#if DEBUG
-/// The Addresses screen with made-up addresses (`-sheepdogAddressesScreen`):
-/// on Wi-Fi the LAN address is in use although the Tailscale address is
-/// preferred, and a third answered with another key. Prefer moves the
-/// preferred label and the race's winner, like the real link.
-struct AddressesFixture: View {
-    var error: Bool
-    @State private var addresses = ["100.101.102.103:7777", "192.168.1.20:7777", "100.101.1.1:7777"]
-    @State private var preferred = "100.101.102.103:7777"
-    @State private var inUse = "192.168.1.20:7777"
-
-    var body: some View {
-        AddressesView(rows: rows, add: { _ in nil },
-                      prefer: { address in
-                          preferred = address
-                          // The fixture's network: the mismatching address never wins.
-                          if address != "100.101.1.1:7777" { inUse = address }
-                      },
-                      remove: { address in addresses.removeAll { $0 == address } },
-                      initialError: error ? "Something answered at 100.101.1.2:7777, but not with this computer's key, so the app did not use it." : nil)
-    }
-
-    private var rows: [AddressRow] {
-        var ordered = addresses.filter { $0 != preferred }
-        ordered.insert(preferred, at: 0)
-        return ordered.map { address in
-            let status: AddressRow.Status? = address == inUse ? .inUse(.wifi) : address == "100.101.1.1:7777" ? .anotherKey : nil
-            return AddressRow(address: address, isPreferred: address == preferred, status: status)
-        }
-    }
-}
-#endif

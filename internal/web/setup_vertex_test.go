@@ -84,8 +84,8 @@ func TestSetupVertexValidate(t *testing.T) {
 	bad := "AQ.RejectedVertexKey0000000000000000000"
 	cases := []struct{ body, want string }{
 		{`{"kind":"vertex","key":"` + vertexKey + `","project":"good-proj"}`, "Vertex AI accepted the key for project good-proj"},
-		{`{"kind":"vertex","key":"` + vertexKey + `","project":"good-proj","location":"us-central1","voice":true}`, "us-central1 serves gemini-3.8-live"},
-		{`{"kind":"vertex","key":"` + vertexKey + `","project":"good-proj","location":"global","voice":true}`, "location global does not serve gemini-3.8-live"},
+		{`{"kind":"vertex","key":"` + vertexKey + `","project":"good-proj","location":"us-central1","voice":true}`, "us-central1 serves gemini-live-1"},
+		{`{"kind":"vertex","key":"` + vertexKey + `","project":"good-proj","location":"global","voice":true}`, "location global does not serve gemini-live-1"},
 		{`{"kind":"vertex","key":"` + bad + `","project":"good-proj"}`, "Vertex AI rejected the key"},
 		{`{"kind":"vertex","key":"` + vertexKey + `","project":"off-proj"}`, "the Vertex AI API is not enabled in project off-proj"},
 		{`{"kind":"vertex","key":"` + vertexKey + `","project":"nope"}`, "project nope was not found, or this key cannot use it"},

@@ -41,7 +41,7 @@ const owner = "owner"
 var verbRoles = map[string]string{
 	"start": owner, "stop": owner, "check": owner,
 	"plan apply": flow.RoleCoordinator, "recap decide": flow.RoleCoordinator,
-	"plan amend": flow.RoleCoordinator, "plan reject": flow.RoleCoordinator, "task": flow.RoleCoordinator,
+	"plan amend": flow.RoleCoordinator, "plan reject": flow.RoleCoordinator, "task": flow.RoleCoordinator, "setting": flow.RoleCoordinator,
 	"ready": flow.RoleWorker, "review": flow.RoleReviewer, "retro": flow.RoleRetro, "plan-review": flow.RolePlanReviewer, "ask": "", "answer": flow.RoleCoordinator,
 }
 
@@ -91,6 +91,10 @@ func (e *Engine) Report(token, verb string, args json.RawMessage) error {
 		return e.acceptTaskLocked(id, &s, role, args)
 	case "plan amend":
 		return e.acceptAmendLocked(id, &s, role, args)
+	case "setting": // locks by itself: it may start CLIs, which never happens under the lock
+		e.mu.Unlock()
+		defer e.mu.Lock()
+		return e.proposeSettingReport(id, role, args)
 	}
 	if len(s.Tasks) > 0 {
 		return e.refuse(id, "plan_exists", "A plan already exists; change it with plan amend.")
@@ -104,13 +108,41 @@ func (e *Engine) Report(token, verb string, args json.RawMessage) error {
 			tasks[i].Unreviewed = true
 		}
 	}
+	var cancelled []flow.Ask
+	s.Asks, cancelled = cancelStartAsks(s.Asks, e.now())
 	s.Tasks, s.Project.GoalCmdGen = tasks, s.Project.GoalGen
 	titles := make([]string, len(tasks))
 	for i, t := range tasks {
 		titles[i] = t.ID + " " + t.Title
 	}
-	return e.commitLocked(id, &s, LogLine{By: role, Input: map[string]any{"verb": verb, "tasks": tasks}, Rule: "plan apply",
-		Decision: "plan applied", Why: fmt.Sprintf("%d task(s): %s", len(tasks), strings.Join(titles, ", "))})
+	why := fmt.Sprintf("%d task(s): %s", len(tasks), strings.Join(titles, ", "))
+	for _, a := range cancelled {
+		why += fmt.Sprintf("; work has started, cancelled %s: %s", a.ID, a.Question)
+	}
+	if err := e.commitLocked(id, &s, LogLine{By: role, Input: map[string]any{"verb": verb, "tasks": tasks}, Rule: "plan apply", Decision: "plan applied", Why: why}); err != nil {
+		return err
+	}
+	for _, a := range cancelled {
+		e.notifyChangeLocked(id, s.Seq, Change{Kind: flow.EvAskCancel, AskID: a.ID})
+	}
+	return nil
+}
+
+// cancelStartAsks returns a copy of asks with every open gate ask without a
+// task cancelled (A4, never an answer), and the ones it cancelled. The first
+// plan saves it, so the Start card closes when work starts (factory-ui.md 4);
+// the engine cannot tell that card from another such ask, so the plan's log
+// line names each with its question. A task's ask stays open.
+func cancelStartAsks(asks []flow.Ask, now time.Time) ([]flow.Ask, []flow.Ask) {
+	asks = slices.Clone(asks)
+	var cancelled []flow.Ask
+	for ai, a := range asks {
+		if a.Task == "" && a.Kind == flow.KindGate && a.Status == flow.AskStatusOpen {
+			asks[ai], _, _ = flow.StepAsk(a, flow.AskEvent{Kind: flow.EvAskCancel}, now)
+			cancelled = append(cancelled, asks[ai])
+		}
+	}
+	return asks, cancelled
 }
 
 func decodeStrict(raw []byte, dst any) error {
@@ -851,7 +883,7 @@ func (e *Engine) runByTokenLocked(token string) (id string, state flow.State, ro
 	same := func(t string) bool {
 		return token != "" && t != "" && subtle.ConstantTimeCompare([]byte(t), []byte(h)) == 1
 	}
-	e.eachStateLocked(func(pid string, s flow.State) bool {
+	e.eachState(func(pid string, s flow.State) bool {
 		if same(s.Project.RunTokenHash) {
 			id, state, role, runID = pid, s, flow.RoleCoordinator, s.Project.RunID
 			return false
@@ -1175,7 +1207,7 @@ func (e *Engine) acceptRecapDecideLocked(id string, s *flow.State, role string, 
 			msg = fmt.Sprintf("The coordinator lets task %s go on: %s. Your size cap is now %d changed lines%s. Continue the task.", t.ID, why, newCap, cur)
 		}
 		if a.RunID != "" || a.Run != nil && a.Run.State == flow.PhaseEnded {
-			sctx, scancel := context.WithTimeout(context.Background(), lockGitTimeout)
+			sctx, scancel := context.WithTimeout(context.Background(), workerSendTimeout)
 			defer scancel()
 			if _, err := e.deliverWorkerLocked(sctx, id, t.ID, s, a, msg, false, ""); err != nil {
 				e.logError("factory.exec_error", id, err)
@@ -1358,6 +1390,9 @@ func (e *Engine) acceptTaskLocked(id string, s *flow.State, role string, args js
 			return e.refuse(id, "no_worker", fmt.Sprintf("Task %q has no worker run to message.", t.ID))
 		} else if err != nil {
 			return err
+		}
+		if strings.HasPrefix(dec, "told worker") {
+			a.Acts = append(a.Acts, flow.Act{Key: fmt.Sprintf("%s@%d", flow.ActSaid, len(a.Acts)), Result: "done", At: e.now()})
 		}
 		line.Decision = dec
 	default:
@@ -1588,8 +1623,10 @@ func (e *Engine) acceptAmendLocked(id string, s *flow.State, role string, args j
 			rc := readyCmd(cmp.Or(e.Bin, "sheepdog"), t.Outcomes)
 			msg := fmt.Sprintf("The plan changed for task %s (%s): %s\nTitle: %s\nBrief:\n%s\nOutcomes:\n%s\nEarlier review rounds no longer count. If your work must change, commit and run %s again; otherwise wait.",
 				t.ID, strings.Join(workerWhat, ", "), why, t.Title, cmp.Or(strings.TrimSpace(t.Brief), "(none)"), bullets(t.Outcomes), rc)
-			if _, err := e.deliverWorkerLocked(ctx, id, t.ID, s, a, msg, false, ""); err != nil { // a restarted worker reads the new plan anyway
+			if dec, err := e.deliverWorkerLocked(ctx, id, t.ID, s, a, msg, false, ""); err != nil { // a restarted worker reads the new plan anyway
 				e.logError("factory.exec_error", id, err)
+			} else if strings.HasPrefix(dec, "told worker") {
+				a.Acts = append(a.Acts, flow.Act{Key: fmt.Sprintf("%s@%d", flow.ActSaid, len(a.Acts)), Result: "done", At: e.now()})
 			}
 		}
 	}

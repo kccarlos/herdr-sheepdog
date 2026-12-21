@@ -33,11 +33,13 @@ var factoryDoctorRunner = func(ctx context.Context, o factory.DoctorOptions) []o
 }
 
 func printFactoryUsage(w io.Writer) {
-	fprintln(w, "usage: sheepdog factory <start|stop|status|log|plan|task|recap|report|ask|answer|doctor> [flags] [folder]")
-	fprintln(w, "  start <folder> --goal \"<sentence>\" [--max-running N]   start the factory coordinator for a repo")
+	fprintln(w, "usage: sheepdog factory <start|stop|status|log|settings|plan|task|recap|report|ask|answer|doctor> [flags] [folder]")
+	fprintln(w, "  start <folder> --goal \"<sentence>\" [--max-running N] [--set NAME=VALUE ...]   start the factory coordinator for a repo; before its first plan it waits for your start (a goal ending in \"Start now.\" skips that); --set chooses models.<role> or max_running at its first start only")
 	fprintln(w, "  stop [<folder>]                      stop a started factory project and its runs")
 	fprintln(w, "  status [<folder>]                    one line per task: id, title, stage, last logged rule, age and why")
 	fprintln(w, "  log [<folder>] [-n N]                each engine step: time, task, rule, asked, decision, why")
+	fprintln(w, "  settings [<project>]                 each setting's name, value, default and what it changes (a project id or folder; default: this folder's project)")
+	fprintln(w, "  settings propose <name> <value> --why \"<why>\"  (coordinator, or the owner in the project's folder) ask the owner to change a setting; \"\" means its default")
 	fprintln(w, "  plan apply <file>                    (coordinator only) apply a JSON plan")
 	fprintln(w, "  plan amend <file>                    (coordinator only) change tasks' title, brief, outcomes, estimate_lines or add tasks, with a why")
 	fprintln(w, "  plan reject <task> --why \"<why>\"     (coordinator only) reject open plan review findings on a task")
@@ -56,9 +58,11 @@ func printFactoryUsage(w io.Writer) {
 	fprintln(w, "           herdr-core (hc), timed project-volume probe inside herdr-core")
 	fprintln(w, "           (macOS consent prompts and external-disk stalls), at least one")
 	fprintln(w, "           logged-in agent CLI (claude, codex or agy) plus a canary start")
-	fprintln(w, "           inside herdr-core, gh login and matching origin fetch and push URLs, and")
+	fprintln(w, "           inside herdr-core, gh login, CI state and run read, matching origin")
+	fprintln(w, "           fetch and push URLs, and")
 	fprintln(w, "           codexbar. Exit 1 on FAIL.")
-	fprintln(w, "flags: --goal TEXT, --max-running N, --proof OUTCOME=CMD, --artifact OUTCOME=PATH, --touched TEXT, --skipped TEXT, --reject WHY, --nothing-to-change, --code CODE, --head SHA, --self-check-misses N, --deletable TEXT, --class TEXT, --not-run TEXT, --cause CAUSE, --worker-change TEXT, --worker-change-kind KIND, --coordinator-change TEXT, --coordinator-change-kind KIND, --findings PATH, --why TEXT, --child JSON, --kind KIND, --task ID, --option TEXT, --recommend TEXT, --folder PATH, --config PATH, --hc-socket PATH, --no-canary")
+	fprintln(w, "Agent? Run: sheepdog factory --skill")
+	fprintln(w, "flags: --goal TEXT, --max-running N, --set NAME=VALUE, --proof OUTCOME=CMD, --artifact OUTCOME=PATH, --touched TEXT, --skipped TEXT, --reject WHY, --nothing-to-change, --code CODE, --head SHA, --self-check-misses N, --deletable TEXT, --class TEXT, --not-run TEXT, --cause CAUSE, --worker-change TEXT, --worker-change-kind KIND, --coordinator-change TEXT, --coordinator-change-kind KIND, --findings PATH, --why TEXT, --child JSON, --kind KIND, --task ID, --option TEXT, --recommend TEXT, --folder PATH, --config PATH, --hc-socket PATH, --no-canary, --json (factory doctor)")
 }
 
 // runFactory dispatches the `sheepdog factory` command group.
@@ -74,6 +78,8 @@ func runFactory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		return runFactoryStatus(ctx, args[1:], stdout, stderr)
 	case "log":
 		return runFactoryLog(ctx, args[1:], stdout, stderr)
+	case "settings":
+		return runFactorySettings(ctx, args[1:], stdout, stderr)
 	case "plan":
 		return runFactoryPlan(ctx, args[1:], stdout, stderr)
 	case "recap":
@@ -88,6 +94,9 @@ func runFactory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		return runFactoryAnswer(ctx, args[1:], stdout, stderr)
 	case "doctor":
 		return runFactoryDoctor(ctx, args[1:], stdout, stderr)
+	case "--skill":
+		printFactorySkill(stdout)
+		return 0
 	case "help", "-h", "--help":
 		printFactoryUsage(stdout)
 		return 0
@@ -108,12 +117,21 @@ func factoryFlags(name string, stderr io.Writer) *flag.FlagSet {
 func runFactoryCmd(ctx context.Context, sub string, args []string, stdout, stderr io.Writer) int {
 	fs := factoryFlags("factory "+sub, stderr)
 	configPath, goal, maxRunning := fs.String("config", "", "config file"), fs.String("goal", "", "project goal"), fs.Int("max-running", 0, "maximum concurrent tasks")
+	set := map[string]string{}
+	fs.Func("set", "NAME=VALUE: a setting chosen at a project's first start", func(v string) error {
+		name, value, ok := strings.Cut(v, "=")
+		if !ok || strings.TrimSpace(name) == "" {
+			return errors.New("want NAME=VALUE")
+		}
+		set[strings.TrimSpace(name)] = value
+		return nil
+	})
 	if err := fs.Parse(reorderFactoryArgs(fs, args)); err != nil {
 		return flagExit(err)
 	}
 	maxSet := false
 	fs.Visit(func(f *flag.Flag) { maxSet = maxSet || f.Name == "max-running" })
-	if (sub == "start" && (fs.NArg() != 1 || strings.TrimSpace(*goal) == "")) || (sub == "stop" && (fs.NArg() > 1 || *goal != "" || maxSet)) {
+	if (sub == "start" && (fs.NArg() != 1 || strings.TrimSpace(*goal) == "")) || (sub == "stop" && (fs.NArg() > 1 || *goal != "" || maxSet || len(set) > 0)) || (maxSet && set["max_running"] != "") {
 		printFactoryUsage(stderr)
 		return 2
 	}
@@ -129,6 +147,9 @@ func runFactoryCmd(ctx context.Context, sub string, args []string, stdout, stder
 	cfg, err := config.Load(*configPath)
 	if err == nil {
 		body := map[string]any{"folder": folder, "project": folder, "goal": strings.TrimSpace(*goal), "token": os.Getenv(runTokenEnv), "max_running": *maxRunning}
+		if len(set) > 0 {
+			body["set"] = set
+		}
 		timeout := 15 * time.Second
 		if sub == "start" {
 			timeout = 2 * time.Minute
@@ -140,7 +161,7 @@ func runFactoryCmd(ctx context.Context, sub string, args []string, stdout, stder
 		return 1
 	}
 	if sub == "start" {
-		fprintf(stdout, "factory started for %s\n", folder)
+		fprintf(stdout, "factory started for %s; before its first plan, the coordinator waits for you to say start\n", folder)
 	} else if folder != "" {
 		fprintf(stdout, "factory stopped for %s\n", folder)
 	} else {
@@ -229,6 +250,100 @@ func runFactoryLog(ctx context.Context, args []string, stdout, stderr io.Writer)
 		fprintln(stdout, summary)
 	}
 	return 0
+}
+
+// runFactorySettings prints a project's settings, one per line, or with
+// `propose <name> <value> --why` opens the card on which the owner decides.
+func runFactorySettings(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "propose" {
+		return runFactorySettingsPropose(ctx, args[1:], stdout, stderr)
+	}
+	fs := factoryFlags("factory settings", stderr)
+	if err := fs.Parse(reorderFactoryArgs(fs, args)); err != nil {
+		return flagExit(err)
+	}
+	if fs.NArg() > 1 {
+		printFactoryUsage(stderr)
+		return 2
+	}
+	var resp struct{ Rows []flow.SettingRow }
+	project, err := factoryProjectID(ctx, fs.Arg(0))
+	if err == nil {
+		var base string
+		if base, err = factoryURL(); err == nil {
+			err = getJSON(ctx, base, "/api/factory/projects/"+url.PathEscape(project)+"/settings", &resp)
+		}
+	}
+	if err != nil {
+		fprintf(stderr, "sheepdog factory settings: %v\n", err)
+		return 1
+	}
+	for _, r := range resp.Rows {
+		about := "default"
+		if r.Value != r.Default {
+			about += " " + cmp.Or(r.Default, "not set")
+		}
+		if r.Max > 0 {
+			about += ", allowed " + strconv.Itoa(r.Min) + "–" + strconv.Itoa(r.Max)
+		} else if len(r.Allowed) > 0 {
+			about += ", allowed " + strings.TrimPrefix(strings.Join(r.Allowed, ", "), ", ") // "" means the default
+		}
+		fprintf(stdout, "%s: %s (%s). %s\n", r.Name, cmp.Or(r.Value, "not set"), about, r.Help)
+	}
+	return 0
+}
+
+func runFactorySettingsPropose(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	name, value, why, exit := parseTwoArgWhy("factory settings propose", args, stderr)
+	if exit >= 0 {
+		return exit
+	}
+	if strings.TrimSpace(why) == "" {
+		fprintln(stderr, `sheepdog factory settings propose: --why "<why>" is missing: say why the setting should change`)
+		return 2
+	}
+	// A run's token names the project; another terminal has none.
+	token, project, err := os.Getenv(runTokenEnv), "", error(nil)
+	if token == "" {
+		project, err = factoryProjectID(ctx, "")
+	}
+	var base string
+	if err == nil {
+		base, err = factoryURL()
+	}
+	if err == nil {
+		body := map[string]any{"project": project, "token": token, "args": map[string]string{"name": name, "value": value, "why": why}}
+		err = postJSONTimeout(ctx, base, "/api/factory/setting", body, 2*time.Minute)
+	}
+	if err != nil {
+		fprintf(stderr, "sheepdog factory settings propose: %v\n", err)
+		return 1
+	}
+	fprintf(stdout, "proposed %s %s: the owner decides on its card\n", name, cmp.Or(value, "(default)"))
+	return 0
+}
+
+// factoryProjectID is target when it is no folder, else the id of the project
+// whose folder, or the current one, it is in.
+func factoryProjectID(ctx context.Context, target string) (string, error) {
+	if st, err := os.Stat(target); target != "" && (err != nil || !st.IsDir()) {
+		return target, nil
+	}
+	gctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	_, id, err := factoryGit().RepoProject(gctx, cmp.Or(target, "."), false)
+	var gitErr *world.GitError
+	if errors.As(err, &gitErr) && gitErr.RPC != nil {
+		err = errors.New("could not find this folder's project, because herdr-core does not answer; start it with: hc server start (or list a project's settings with: sheepdog factory settings <project id>)")
+	} else if err == nil && id == "" {
+		err = errors.New("this folder has no factory project; run it in the project's folder")
+	}
+	return id, err
+}
+
+func factoryGit() *world.Git {
+	socket := cmp.Or(os.Getenv("HC_SOCKET"), os.Getenv("SHEEPDOG_HC_SOCKET"), (config.Herdr{}).HCSocketPath())
+	return world.NewGit(hc.NewClient(socket), nil, nil)
 }
 
 // runTokenEnv names the run's token the engine puts in each run's environment.
@@ -396,8 +511,7 @@ func runFactoryReport(ctx context.Context, args []string, stdout, stderr io.Writ
 			return 1
 		}
 	}
-	socket := cmp.Or(os.Getenv("HC_SOCKET"), os.Getenv("SHEEPDOG_HC_SOCKET"), (config.Herdr{}).HCSocketPath())
-	git := world.NewGit(hc.NewClient(socket), nil, nil)
+	git := factoryGit()
 	head, err := gitRevParse(ctx, git, "--verify", "HEAD^{commit}")
 	if err == nil && len(proofs) > 0 {
 		err = runProofs(ctx, git, head, proofs)
@@ -705,15 +819,23 @@ func runFactoryAnswer(ctx context.Context, args []string, stdout, stderr io.Writ
 	return sendFactoryReport(ctx, "factory answer", "answer", map[string]string{"ask": a0, "option": a1, "why": why}, "answered "+a0, stdout, stderr)
 }
 
-func postFactoryReport(ctx context.Context, verb string, args json.RawMessage) error {
+// factoryURL is the running daemon's address.
+func factoryURL() (string, error) {
 	// In a run's terminal the engine set SHEEPDOG_WEB_PORT: no config file needed.
-	url := ""
 	if port, err := strconv.Atoi(os.Getenv("SHEEPDOG_WEB_PORT")); err == nil && port > 0 {
-		url = daemon.LocalURL("", port)
-	} else if cfg, err := config.Load(""); err != nil {
+		return daemon.LocalURL("", port), nil
+	}
+	cfg, err := config.Load("")
+	if err != nil {
+		return "", err
+	}
+	return daemon.LocalURL(cfg.Web.Bind, cfg.Web.Port), nil
+}
+
+func postFactoryReport(ctx context.Context, verb string, args json.RawMessage) error {
+	url, err := factoryURL()
+	if err != nil {
 		return err
-	} else {
-		url = daemon.LocalURL(cfg.Web.Bind, cfg.Web.Port)
 	}
 	return postJSON(ctx, url, "/api/factory/report", map[string]any{"token": os.Getenv(runTokenEnv), "verb": verb, "args": args})
 }
@@ -724,6 +846,7 @@ func runFactoryDoctor(ctx context.Context, args []string, stdout, stderr io.Writ
 	configPath := fs.String("config", "", "config file")
 	hcSocket := fs.String("hc-socket", "", "herdr-core socket")
 	noCanary := fs.Bool("no-canary", false, "skip agent CLI canary start")
+	asJSON := fs.Bool("json", false, "checks as JSON")
 	if err := fs.Parse(reorderFactoryArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -745,8 +868,7 @@ func runFactoryDoctor(ctx context.Context, args []string, stdout, stderr io.Writ
 
 	socket, dataDir, badCfg := resolveFactoryConfig(*hcSocket, *configPath, home)
 	if badCfg != nil {
-		fprintln(stdout, badCfg.Line())
-		return 1
+		return printDoctor(stdout, []onboard.Result{*badCfg}, *asJSON)
 	}
 
 	results := factoryDoctorRunner(ctx, factory.DoctorOptions{
@@ -756,13 +878,7 @@ func runFactoryDoctor(ctx context.Context, args []string, stdout, stderr io.Writ
 		Home:     home,
 		DataDir:  dataDir,
 	})
-	for _, r := range results {
-		fprintln(stdout, r.Line())
-	}
-	if onboard.Failed(results) {
-		return 1
-	}
-	return 0
+	return printDoctor(stdout, results, *asJSON)
 }
 
 // reorderFactoryArgs allows flags to follow positional arguments (e.g.

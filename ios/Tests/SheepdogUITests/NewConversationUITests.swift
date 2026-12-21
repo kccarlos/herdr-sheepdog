@@ -1,7 +1,9 @@
 import XCTest
 
-/// Screenshots of "New conversation": the ⋯ menu, the confirmation dialog,
-/// and the divider it leaves in the conversation.
+/// Screenshots of "New conversation": the capsule's voice menu, the
+/// confirmation dialog, and the divider it leaves in the conversation. The
+/// fixture daemon has no voice, so this is also the ended session's menu:
+/// New conversation stays there without a voice session.
 ///
 /// Needs the fixture daemon on 127.0.0.1:7799 (`--voice=off`, empty
 /// config), and runs against its real `POST /api/conversation/reset`: the
@@ -33,12 +35,10 @@ final class NewConversationUITests: XCTestCase {
         }
         XCTAssertTrue(said.label.hasSuffix("what's going on"), "got \(said.label)")
 
-        // The ⋯ menu: New conversation.
-        tapWhenReady(app.buttons["toolbar.more"], "the ⋯ menu")
-        tapWhenReady(app.buttons["toolbar.newConversation"], "New conversation")
+        // The capsule's voice menu: New conversation.
+        tapMenuItem(app, menu: "voice.menu", item: "voice.newConversation", until: app.staticTexts["Start a new conversation?"])
 
         // The confirmation dialog.
-        XCTAssertTrue(app.staticTexts["Start a new conversation?"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Start fresh"].waitForExistence(timeout: 5))
         sleep(1)
         shot(app, "26-new-conversation-confirm")

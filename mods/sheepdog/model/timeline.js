@@ -28,9 +28,9 @@ export const itemTime = (item) => {
   return Number.isNaN(t) ? Math.floor(item.id / 1000) : t;
 };
 
-const pad = (n) => String(n).padStart(2, "0");
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export const pad = (n) => String(n).padStart(2, "0");
+export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 // Local time, which is what a person reads; tests pass their own.
 export const localTime = {

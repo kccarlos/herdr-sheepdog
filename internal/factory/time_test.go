@@ -27,7 +27,7 @@ func TestN14BuildHoursRecapResetAndIdleExcluded(t *testing.T) {
 	l.eng.Now = func() time.Time { return now }
 	l.eng.PassInterval = 5 * time.Minute // 10m per-pass cap so 10m steps run in a few passes
 	l.edit(func(s *flow.State) {
-		s.Settings.BuildHours = 1
+		s.Settings.BuildHours, s.Settings.ContinuesPerTask = 1, 1 // the second recap must not offer continue
 		s.Tasks[0].Attempts[0].Ready = nil
 		s.Tasks[0].Attempts[0].Rounds = nil
 		s.Tasks[0].Attempts[0].Run = &flow.RunRecord{Address: l.worker, Role: flow.RoleWorker, CLI: "claude", State: flow.PhaseStarting, StartedAt: now, LastActivity: now}
@@ -82,8 +82,9 @@ func TestN14BuildHoursRecapResetAndIdleExcluded(t *testing.T) {
 	if w := st.Project.Wakes; len(w) != 1 || w[0].Key != "recap@1" || !strings.Contains(w[0].Facts, "recap trigger time") {
 		t.Fatalf("wakes = %+v, want 1 time recap wake", w)
 	}
-	if sends := sendsTo(t, l.srv.Requests(), l.worker); len(sends) != 1 || !strings.Contains(sends[0], "working time limit") {
-		t.Fatalf("worker sends = %q, want 1 stop at working time limit", sends)
+	// The 3h idle pass at N23 nudges the worker once (worker watch, design.md 4.4 W4); then the stop.
+	if sends := sendsTo(t, l.srv.Requests(), l.worker); len(sends) != 2 || !strings.Contains(sends[0], "report ask") || !strings.Contains(sends[1], "working time limit") {
+		t.Fatalf("worker sends = %q, want the idle nudge, then 1 stop at working time limit", sends)
 	}
 
 	// Coordinator decides continue: resets working time count without changing SizeCap.

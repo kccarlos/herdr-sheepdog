@@ -1,5 +1,5 @@
 // Package speech renders the simulated user's words as 16 kHz PCM16 mono,
-// the /ws input format: Gemini TTS on Vertex AI (several voices, English
+// the /ws input format: Gemini TTS on Google AI Studio or Vertex AI (several voices, English
 // and Chinese, a speaking style per utterance), macOS `say` as the
 // offline fallback, and a cache keyed by everything that shapes the
 // clip, so a campaign renders each line once. Disfluent rewrites the
@@ -113,7 +113,8 @@ func ValidStyle(s string) bool {
 }
 
 // Gemini is Gemini TTS over a genai GenerateContent model (the orchestrator's
-// Vertex client: brain.NewVertexModel).
+// Vertex client, brain.NewVertexModel, or the AI Studio one,
+// brain.NewGenaiModel).
 type Gemini struct {
 	Model   brain.Model
 	ModelID string
@@ -137,16 +138,48 @@ func NewGemini(apiKey, project, model string) (*Gemini, error) {
 	if err != nil {
 		return nil, err
 	}
-	if model == "" {
-		model = DefaultModel
+	model = orModel(model, DefaultModel)
+	return &Gemini{Model: m, ModelID: model, Alts: altsFor(model, append([]string{DefaultModel}, DefaultAlts...))}, nil
+}
+
+// AIStudioModel is the Gemini TTS model on Google AI Studio (the Gemini 4
+// Live study's choice; Vertex AI is no longer used).
+const AIStudioModel = "gemini-3.8-flash-tts"
+
+// AIStudioAlts are the TTS models a rate-limited line retries on at AI
+// Studio, in turn (only models served there: a 404 is not retried).
+var AIStudioAlts = []string{"gemini-2.5-flash-preview-tts"}
+
+// NewGeminiAIStudio returns Gemini TTS on Google AI Studio with one API
+// key (BENCH_GEMINI_API_KEY); model "" is AIStudioModel.
+func NewGeminiAIStudio(apiKey, model string) (*Gemini, error) {
+	if apiKey == "" {
+		return nil, errors.New("aistudio tts: no API key (set BENCH_GEMINI_API_KEY)")
 	}
+	m, err := brain.NewGenaiModel([]string{apiKey}, nil)
+	if err != nil {
+		return nil, err
+	}
+	model = orModel(model, AIStudioModel)
+	return &Gemini{Model: m, ModelID: model, Alts: altsFor(model, append([]string{AIStudioModel}, AIStudioAlts...))}, nil
+}
+
+// altsFor is the models of all but model, in order.
+func altsFor(model string, all []string) []string {
 	var alts []string
-	for _, a := range append([]string{DefaultModel}, DefaultAlts...) {
+	for _, a := range all {
 		if a != model {
 			alts = append(alts, a)
 		}
 	}
-	return &Gemini{Model: m, ModelID: model, Alts: alts}, nil
+	return alts
+}
+
+func orModel(model, def string) string {
+	if model == "" {
+		return def
+	}
+	return model
 }
 
 // ID implements Synth.

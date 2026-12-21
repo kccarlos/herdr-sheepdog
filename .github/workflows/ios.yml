@@ -6,31 +6,39 @@ name: iOS
 # simulator only, so it needs no signing certificate, no App Store Connect
 # key and no secret of any kind (scripts/workflow-policy.sh checks that).
 # Xcode Cloud only archives and uploads TestFlight builds on ios-v* tags; it
-# runs no tests (ios/docs/dev/xcode-cloud.md).
+# runs no tests (dev/guides/xcode-cloud.md).
 #
 # plan (Linux) picks the tier and the test jobs; each test job (one Mac and
 # one simulator) runs its share of the tests. One of them ("build" in the
 # matrix) builds the app, its tests and the daemon once and hands them to
 # the others, which boot their simulator meanwhile. The tiers,
-# the job graph and why it looks like this are in docs/dev/development.md
-# (CI/CD); the jobs and their tests come from ios/scripts/ci-shards.txt.
+# the job graph and why it looks like this are in dev/guides/ci.md;
+# the jobs and their tests come from ios/scripts/ci-shards.txt.
 # The workflow starts on every PR, so ios-summary always reports and can be
 # the one required check.
 
 on:
+  # A draft PR runs at most smoke (ci-plan.sh plan); marking it ready or a
+  # label (ios-full: the full suite on a draft) runs it again.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      vendored:
+        description: Also run the vendored Marionette packages' own tests (macos job)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-# A newer push to a PR cancels its older run; every push to main runs to
-# the end (a docs merge right after an app merge must not cancel the app
-# merge's smoke run).
+# A newer run of a PR or of main cancels its older run. On main a push is
+# tiered by all changes since main's last green run (ci-plan.sh plan), so a
+# docs push that cancels an app push still runs the app push's smoke.
 concurrency:
-  group: ios-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ios-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -50,6 +58,8 @@ jobs:
     outputs:
       tier: ${{ steps.plan.outputs.tier }}
       matrix: ${{ steps.plan.outputs.matrix }}
+      draft: ${{ steps.plan.outputs.draft }}
+      touched: ${{ steps.touched.outputs.touched }}
     steps:
       # On a PR the checkout is the merge commit; its first parent is the
       # base branch, so HEAD^1..HEAD is what the PR changes.
@@ -60,39 +70,62 @@ jobs:
       - name: The plan script's tests
         run: bash ios/scripts/ci-plan_test.sh
 
+      - name: The test step script's tests
+        run: bash ios/scripts/ci-xctest_test.sh
+
+      - name: The vendored-tests script's tests
+        run: bash ios/scripts/test-vendored_test.sh
+
+      - name: The screen metrics parser's tests
+        run: python3 -I -m unittest discover -s ios/scripts -p 'screen_metrics_test.py'
+
       # Fails when a UI test class is in no job of ci-shards.txt.
       - name: Every UI test class is in a job
         run: bash ios/scripts/ci-plan.sh check
+
+      # Main's newest green commit, a cache entry ios-summary saves (this
+      # workflow reads no token, so not the runs API). None found: smoke.
+      - name: Find main's last green commit
+        id: green
+        if: github.event_name == 'push'
+        uses: actions/cache/restore@v6
+        with:
+          path: ios-green-sha
+          key: ios-green-main-${{ github.sha }}
+          restore-keys: ios-green-main-
+          lookup-only: true
 
       - name: Pick the tier
         id: plan
         env:
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
+          GREEN_KEY: ${{ steps.green.outputs.cache-matched-key }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: |
-          case "$EVENT" in
-            workflow_dispatch) tier=full ;;
-            pull_request) tier=$(git diff --name-only HEAD^1 HEAD | bash ios/scripts/ci-plan.sh tier) ;;
-            push)
-              if [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ] \
-                || ! git fetch -q --depth=1 origin "$BEFORE"; then
-                tier=smoke
-              else
-                tier=$(git diff --name-only "$BEFORE" HEAD | bash ios/scripts/ci-plan.sh tier)
-              fi
-              # Main gets smoke only: the full suite ran on the PR.
-              if [ "$tier" = full ]; then tier=smoke; fi
-              ;;
-            *) tier=none ;;
-          esac
-          echo "tier=$tier" >> "$GITHUB_OUTPUT"
+          echo "main's last green: ${GREEN_KEY:-none found}"
+          out=$(LAST_GREEN=${GREEN_KEY#ios-green-main-} bash ios/scripts/ci-plan.sh plan "$EVENT")
+          echo "$out" >> "$GITHUB_OUTPUT"
+          tier=$(echo "$out" | sed -n 's/^tier=//p')
+          if echo "$out" | grep -q '^draft=true'; then
+            echo "::notice::draft PR: smoke only; mark it ready (or add the ios-full label) for the full suite"
+          fi
           if [ "$tier" != none ]; then
             echo "matrix=$(bash ios/scripts/ci-plan.sh matrix "$tier")" >> "$GITHUB_OUTPUT"
           fi
           echo "::notice::iOS tier: $tier"
 
-  # Only test jobs use a Mac (smoke and five shards; GitHub runs five macOS
-  # jobs of an account at once, so the last waits for a slot), and a
+      # The app tests this PR adds or changes (scripts/testgate.py): each test
+      # job runs those of its own classes again, and ios-summary checks them.
+      - name: The tests this PR changes
+        id: touched
+        if: github.event_name == 'pull_request' && steps.plan.outputs.tier != 'none'
+        run: |
+          all=$(python3 scripts/testgate.py touched HEAD^1)
+          echo "touched=$(grep -E '^Sheepdog(Kit|UI)Tests/' <<< "$all" | paste -sd' ' -)" | tee -a "$GITHUB_OUTPUT"
+
+  # Only test jobs use a Mac (smoke and seven shards; GitHub runs five macOS
+  # jobs of an account at once, so the last ones wait for a slot), and a
   # separate build job beside them could wait for a slot while the test
   # jobs wait for it. So one test job builds: the
   # first to start (a job named in advance could get its Mac last, with
@@ -132,11 +165,14 @@ jobs:
         if (!scope) throw new Error('the runtime token has no Actions.Results scope')
         const [, run, job] = scope.split(':')
         const url = new URL(results).origin + '/twirp/github.actions.results.api.v1.ArtifactService/ListArtifacts'
-        const response = await fetch(url, {
+        const call = () => fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ workflow_run_backend_id: run, workflow_job_run_backend_id: job }),
-        })
+        }).catch(e => ({ ok: false, status: String(e), text: async () => '' }))
+        // Three tries: one failed listing must not fail the job (and, by fail-fast, the run).
+        let response = await call()
+        for (let i = 1; i < 3 && !response.ok; i++) response = await new Promise(resolve => setTimeout(resolve, 5000)).then(call)
         if (!response.ok) throw new Error(`ListArtifacts: ${response.status} ${await response.text()}`)
         return (await response.json()).artifacts || []
       IPHONE_TESTS: ${{ matrix.iphone }}
@@ -166,9 +202,12 @@ jobs:
           xcodebuild -version
 
       # Who builds: each job that finds no build yet leaves a claim (a tiny
-      # artifact, scoped to this run attempt), and the oldest claim wins; a lone
-      # matrix job skips claiming and builds. Two jobs that claim at the same
-      # moment can both build; the second upload replaces the first.
+      # artifact, scoped to this run attempt), and the oldest claim by its
+      # creation time wins (artifact ids are not in creation order: ordered
+      # by id, two or three jobs built in 8 of 29 runs); a lone matrix job
+      # skips claiming and builds. Two jobs whose claims become visible more
+      # than 10 seconds apart in the wrong order can still both build; the
+      # second upload replaces the first.
       - name: Look for a build
         id: look
         uses: actions/github-script@v9
@@ -196,43 +235,59 @@ jobs:
         uses: actions/github-script@v9
         with:
           script: |
-            if (Number(process.env.JOB_TOTAL) <= 1) { core.info('this job builds'); return core.setOutput('build', 'true') }
+            if (Number(process.env.JOB_TOTAL) <= 1) { core.info('this job builds'); core.exportVariable('BUILD_HERE', 'true'); return core.setOutput('build', 'true') }
             const list = new (Object.getPrototypeOf(async function () {}).constructor)(process.env.LIST_ARTIFACTS)
             const prefix = process.env.CLAIM_PREFIX, mine = `${prefix}${process.env.JOB_NAME}.txt`
+            const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
             let artifacts
             for (const end = Date.now() + 60_000; ;) {
               artifacts = await list()
               if (artifacts.some(a => a.name === process.env.BUILD_ARTIFACT || a.name === mine) || Date.now() > end) break
-              await new Promise(resolve => setTimeout(resolve, 1000))
+              await sleep(1000)
             }
+            // Claims made just before this one may not be listed yet.
+            if (artifacts.some(a => a.name === mine)) { await sleep(10_000); artifacts = await list() }
             const built = artifacts.some(a => a.name === process.env.BUILD_ARTIFACT)
-            const first = artifacts.filter(a => a.name.startsWith(prefix))
-              .sort((a, b) => Number(a.database_id) - Number(b.database_id))[0]
+            const created = a => {
+              const t = Date.parse(a.created_at)
+              if (Number.isNaN(t)) throw new Error(`claim ${a.name} has no created_at: ${JSON.stringify(a)}`)
+              return t
+            }
+            const claims = artifacts.filter(a => a.name.startsWith(prefix))
+              .sort((a, b) => created(a) - created(b) || Number(a.database_id) - Number(b.database_id))
+            core.info(claims.map(a => `${a.name} ${a.created_at} id ${a.database_id}`).join('\n'))
+            const first = claims[0]
             const build = !built && (!artifacts.some(a => a.name === mine) || first.name === mine)
             core.info(build ? 'this job builds' : built ? `${process.env.BUILD_ARTIFACT} already uploaded` : `${first.name} builds`)
             core.setOutput('build', String(build))
+            if (build) core.exportVariable('BUILD_HERE', 'true')
 
       # The building job: the checkout, the daemon, the project and the
-      # build, before its simulator boots.
-      - uses: actions/checkout@v7
-        if: steps.claim.outputs.build == 'true'
+      # build, before its simulator boots, when BUILD_HERE is true (no id: on
+      # these steps, the fallback below repeats them by alias).
+      - &checkout
+        uses: actions/checkout@v7
+        if: env.BUILD_HERE == 'true'
 
       # The fixture daemons (ios/scripts/fixture-daemons.sh) are this
       # checkout's daemon, so an API change that breaks the app fails the
       # tests.
-      - uses: actions/setup-go@v7
-        if: steps.claim.outputs.build == 'true'
+      - &go
+        uses: actions/setup-go@v7
+        if: env.BUILD_HERE == 'true'
         with:
           go-version-file: go.mod
           cache: true
 
-      - name: Build the daemon
-        if: steps.claim.outputs.build == 'true'
+      - &daemon
+        name: Build the daemon
+        if: env.BUILD_HERE == 'true'
         run: make build
 
       # The same pinned XcodeGen as ci_scripts/ci_post_clone.sh (Xcode Cloud).
-      - name: Install XcodeGen
-        if: steps.claim.outputs.build == 'true'
+      - &xcodegen
+        name: Install XcodeGen
+        if: env.BUILD_HERE == 'true'
         run: |
           zip="$RUNNER_TEMP/xcodegen.zip"
           curl -fsSL --retry 3 -o "$zip" \
@@ -241,15 +296,17 @@ jobs:
           unzip -q "$zip" -d "$RUNNER_TEMP/xcodegen"
           echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
 
-      - name: Generate the project
-        if: steps.claim.outputs.build == 'true'
+      - &generate
+        name: Generate the project
+        if: env.BUILD_HERE == 'true'
         working-directory: ios
         run: |
           xcodegen --version
           xcodegen generate --spec project.yml
 
-      - name: Cache Swift packages
-        if: steps.claim.outputs.build == 'true'
+      - &spm
+        name: Cache Swift packages
+        if: env.BUILD_HERE == 'true'
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/spm
@@ -257,8 +314,9 @@ jobs:
 
       # For any simulator; arm64 only (the hosted Macs are Apple silicon),
       # without the index store nobody reads.
-      - name: Build for testing
-        if: steps.claim.outputs.build == 'true'
+      - &build
+        name: Build for testing
+        if: env.BUILD_HERE == 'true'
         working-directory: ios
         run: |
           status=0
@@ -286,20 +344,21 @@ jobs:
       # same workspace path on every runner), so the other jobs need no
       # checkout. An artifact keeps neither execute bits nor symlinks,
       # hence the tar.
-      - name: Pack the build
-        if: steps.claim.outputs.build == 'true'
+      - &pack
+        name: Pack the build
+        if: env.BUILD_HERE == 'true'
         run: |
           start=$(date +%s)
           tar -cf - -C "$DERIVED/Build" Products \
-            -C "$GITHUB_WORKSPACE" bin ios/scripts ios/Tests testdata/protocol \
+            -C "$GITHUB_WORKSPACE" bin ios/scripts ios/Tests testdata/protocol scripts/testreport.py scripts/testgate.py \
             | zstd -T0 -3 -q -o "$RUNNER_TEMP/$BUILD_ARTIFACT"
           echo "XCTESTRUN=$(ls "$DERIVED"/Build/Products/*.xctestrun)" >> "$GITHUB_ENV"
           echo "products $(du -sh "$DERIVED/Build/Products" | cut -f1), packed $(du -h "$RUNNER_TEMP/$BUILD_ARTIFACT" | cut -f1) in $(( $(date +%s) - start )) s" \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload the build
-        id: upload
-        if: steps.claim.outputs.build == 'true'
+      - &upload
+        name: Upload the build
+        if: env.BUILD_HERE == 'true'
         uses: actions/upload-artifact@v7
         with:
           path: ${{ runner.temp }}/${{ env.BUILD_ARTIFACT }}
@@ -308,21 +367,27 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Note the upload
-        if: steps.claim.outputs.build == 'true'
-        run: echo "build uploaded $(date +%s)" >> "$TIMINGS"
+      - &uploaded
+        name: Note the upload
+        if: env.BUILD_HERE == 'true'
+        run: |
+          echo "build uploaded $(date +%s)" >> "$TIMINGS"
+          echo "BUILD_HERE=done" >> "$GITHUB_ENV"
 
       # Tells the other jobs the build is not coming, so they stop at once.
-      - name: Tell the other jobs the build failed
-        if: (failure() || cancelled()) && steps.claim.outputs.build == 'true' && steps.upload.outcome != 'success'
+      - &failed
+        name: Tell the other jobs the build failed
+        if: (failure() || cancelled()) && env.BUILD_HERE == 'true'
         run: echo "the build failed" > "$RUNNER_TEMP/$BUILD_FAILED"
 
-      - name: Upload the build failure
-        if: (failure() || cancelled()) && steps.claim.outputs.build == 'true' && steps.upload.outcome != 'success'
+      - &failedup
+        name: Upload the build failure
+        if: (failure() || cancelled()) && env.BUILD_HERE == 'true'
         uses: actions/upload-artifact@v7
         with:
           path: ${{ runner.temp }}/${{ env.BUILD_FAILED }}
           archive: false
+          overwrite: true
           retention-days: 1
 
       - name: Pick the simulator and boot it
@@ -382,19 +447,43 @@ jobs:
           script: |
             const list = new (Object.getPrototypeOf(async function () {}).constructor)(process.env.LIST_ARTIFACTS)
             const want = process.env.BUILD_ARTIFACT, failed = process.env.BUILD_FAILED
-            const deadline = Date.now() + 25 * 60 * 1000
-            for (;;) {
-              const names = (await list()).map(a => a.name)
+            const late = Date.now() + 10 * 60 * 1000
+            let deadline = Date.now() + 25 * 60 * 1000
+            for (let asked = false; ;) {
+              const artifacts = await list(), names = artifacts.map(a => a.name)
               if (names.includes(want)) break
               if (names.includes(failed)) throw new Error('the building job failed; see its log')
-              if (Date.now() > deadline) throw new Error(`no ${want} after 25 minutes`)
+              if (Date.now() > deadline) throw new Error(`no ${want} after ${asked ? 'the fallback build' : '25 minutes'}`)
+              // No build after 10 minutes (the building job stuck or gone): the second-oldest
+              // claim builds it, the others wait 20 minutes more; the first builder's, if slow, replaces it.
+              if (Date.now() > late && !asked) {
+                asked = true, deadline = Math.max(deadline, Date.now() + 20 * 60 * 1000)
+                const second = artifacts.filter(a => a.name.startsWith(process.env.CLAIM_PREFIX))
+                  .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || Number(a.database_id) - Number(b.database_id))[1]
+                core.warning(`no ${want} after 10 minutes; ${second ? second.name : 'no job'} builds it`)
+                if (second && second.name === `${process.env.CLAIM_PREFIX}${process.env.JOB_NAME}.txt`) return core.exportVariable('BUILD_HERE', 'true')
+              }
               await new Promise(resolve => setTimeout(resolve, 5000))
             }
             require('fs').appendFileSync(process.env.TIMINGS, `build ready ${Math.floor(Date.now() / 1000)}\n`)
             core.info(`${want} is ready`)
 
+      # The fallback build ("Wait for the build"): the building steps above.
+      - *checkout
+      - *go
+      - *daemon
+      - *xcodegen
+      - *generate
+      - *spm
+      - *build
+      - *pack
+      - *upload
+      - *uploaded
+      - *failed
+      - *failedup
+
       - name: Download the build
-        if: steps.claim.outputs.build != 'true'
+        if: env.BUILD_HERE != 'done'
         uses: actions/download-artifact@v8
         with:
           name: ${{ env.BUILD_ARTIFACT }}
@@ -402,7 +491,7 @@ jobs:
 
       # Into the workspace, where the building job's checkout is.
       - name: Unpack the build
-        if: steps.claim.outputs.build != 'true'
+        if: env.BUILD_HERE != 'done'
         run: |
           echo "build downloaded $(date +%s)" >> "$TIMINGS"
           zstd -dc "$RUNNER_TEMP/$BUILD_ARTIFACT" | tar -xf - -C "$GITHUB_WORKSPACE"
@@ -442,10 +531,12 @@ jobs:
           echo "fixture daemons up $(date +%s)" >> "$TIMINGS"
 
       # scripts/ci-xctest.sh: a test that fails is run once more and the job
-      # fails only if it fails twice. The tap-flow UI tests run without animations
+      # fails only if it fails twice; one or two that time out, with no other
+      # failure, are run once more too (a warning and the job summary show both
+      # tries). The tap-flow UI tests run without animations
       # (-sheepdogNoAnimations), so a tap no longer lands on a moving
       # sheet; a test that needed the second run is listed in the job
-      # summary and as a warning (scripts/ci-test-summary.sh).
+      # Test report below and as a warning (scripts/ci-test-summary.sh).
 
       # The job's unit and UI tests on the iPhone, but the two that need a
       # fresh restart or the restarter (below). The recordings and
@@ -457,6 +548,31 @@ jobs:
         run: |
           # shellcheck disable=SC2086 # IPHONE_TESTS is a list of arguments
           sh scripts/ci-xctest.sh tests "${{ steps.sim.outputs.udid }}" $IPHONE_TESTS
+
+      # The iPad layout (IPadUITests, offline demo, no daemon).
+      - name: UI tests - iPad
+        if: ${{ !cancelled() && steps.wait.outcome == 'success' && matrix.ipad != '' }}
+        working-directory: ios
+        run: |
+          # shellcheck disable=SC2086 # IPAD_TESTS is a list of arguments
+          sh scripts/ci-xctest.sh ipad "${{ steps.sim.outputs.udid }}" $IPAD_TESTS
+
+      # The tests this PR changes (plan job) that this job runs, 4 more runs
+      # each with no retry: one failure fails the job, and ios-summary checks
+      # their median time. At most 12 minutes of them by their first run's
+      # time (scripts/testgate.py pick); before the History and Reconnect
+      # steps, which restart the daemon.
+      - name: Changed tests, 4 more runs
+        if: ${{ success() && needs.plan.outputs.touched != '' }}
+        timeout-minutes: 20
+        working-directory: ios
+        env:
+          TOUCHED: ${{ needs.plan.outputs.touched }}
+        run: |
+          args=$(python3 ../scripts/testgate.py pick "$RESULTS/tests.log" "$RESULTS/ipad.log")
+          if [ -z "$args" ]; then echo "No changed test to run again in this job."; exit 0; fi
+          # shellcheck disable=SC2086 # args is a list of arguments
+          REPEAT=4 sh scripts/ci-xctest.sh repeat "${{ steps.sim.outputs.udid }}" $args
 
       # Expects a restart divider in the history, so the main daemon restarts
       # just before it (the other UI tests add conversation after the seeded
@@ -482,13 +598,35 @@ jobs:
           kill "$(cat "$RUNNER_TEMP/restarter.pid")" || true
           exit "$status"
 
-      # The iPad layout (IPadUITests, offline demo, no daemon).
-      - name: UI tests - iPad
-        if: ${{ !cancelled() && steps.wait.outcome == 'success' && matrix.ipad != '' }}
-        working-directory: ios
+      # A failed job's evidence the test log lacks (a stalled fixture daemon,
+      # an app probe that timed out): the app's and the UI runner's own
+      # log lines from the simulator, and a goroutine dump from each
+      # fixture daemon (SIGQUIT prints it to its daemon.log and ends it).
+      # Both go up with the test results; fixture daemons hold no secret.
+      # The log keeps its last 5 MB.
+      - name: Collect the app log and the daemons' goroutines
+        # Also when a timed-out test passed on its rerun: the job is green
+        # then, but the uploaded results need the app log to explain the hang.
+        if: (failure() || env.TIMEOUT_RERUN == 'true' || env.RUNNER_RERUN == 'true') && steps.sim.outputs.udid != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
         run: |
-          # shellcheck disable=SC2086 # IPAD_TESTS is a list of arguments
-          sh scripts/ci-xctest.sh ipad "${{ steps.sim.outputs.udid }}" $IPAD_TESTS
+          mkdir -p "$RESULTS"
+          xcrun simctl spawn "$UDID" log show --style compact --last 60m \
+            --predicate '(process == "Sheepdog" OR process == "SheepdogUITests-Runner") AND NOT subsystem == "com.apple.dt.xctest"' \
+            2>&1 | tail -c 5000000 > "$RESULTS/simulator-app.log" || true
+          # When the system told the test runner the app's state (its pid): a late pid is a starved runner.
+          xcrun simctl spawn "$UDID" log show --style compact --last 60m \
+            --predicate '(process == "testmanagerd" OR process == "runningboardd") AND eventMessage CONTAINS[c] "sheepdog"' \
+            2>&1 | tail -c 5000000 > "$RESULTS/simulator-launch.log" || true
+          if [ -n "${SHEEPDOG_FIXTURE_DATA:-}" ]; then
+            for p in "$SHEEPDOG_FIXTURE_DATA"/main.pid "$SHEEPDOG_FIXTURE_DATA"/pair.pid "$SHEEPDOG_FIXTURE_DATA"/voice.pid; do
+              [ -f "$p" ] && kill -QUIT "$(cat "$p")" 2>/dev/null || true
+            done
+            sleep 2
+          fi
 
       - name: Stop the fixture daemons
         if: always() && env.SHEEPDOG_FIXTURE_DATA != ''
@@ -507,8 +645,42 @@ jobs:
           fi
           awk 'NR == 1 { t0 = $NF } { $NF = sprintf("+%ds", $NF - t0); print }' "$TIMINGS" | sort -t+ -k2 -n | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # Report only (scripts/testreport.py): the job's slowest tests, the
+      # tests that passed only on a retry, the tests over their time budget
+      # (unit 1 s, UI 60 s, unless marked "// slow: <reason>") and its build
+      # and test time, from every result bundle of the job; per-test times
+      # go up as an artifact, to shard by measured time later.
+      - name: Test report
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          for x in "$RESULTS"/*.xcresult; do
+            [ -d "$x" ] || continue
+            xcrun xcresulttool get test-results tests --path "$x" > "${x%.xcresult}.tests.json" || true
+          done
+          # A cancelled job's interrupted test is no verdict for ios-summary.
+          out="$RUNNER_TEMP/test-times-$JOB_NAME-$GITHUB_RUN_ATTEMPT.json"
+          if [ "$JOB_STATUS" = cancelled ]; then out=/dev/null; fi
+          python3 scripts/testreport.py xcresult "$RESULTS"/*.tests.json --tests ios/Tests \
+            --timings "$TIMINGS" --out "$out" \
+            || echo "::warning title=Test report::scripts/testreport.py failed"
+
+      - name: Upload the test times
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-test-times-${{ matrix.name }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/test-times-${{ matrix.name }}-${{ github.run_attempt }}.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      # Also from a green job when ci-xctest.sh ran a timed-out test once more,
+      # or started a step again after a runner error (RUNNER_RERUN): the first
+      # try's log and result bundle are the evidence to review later.
       - name: Upload the test results
-        if: failure()
+        if: failure() || env.TIMEOUT_RERUN == 'true' || env.RUNNER_RERUN == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: ios-test-results-${{ matrix.name }}
@@ -516,10 +688,10 @@ jobs:
             ${{ runner.temp }}/results
             ${{ runner.temp }}/fixture/**/*.log
             ${{ runner.temp }}/restarter.log
-          retention-days: 7
+          retention-days: ${{ (env.TIMEOUT_RERUN == 'true' || env.RUNNER_RERUN == 'true') && 30 || 7 }}
 
   # SheepdogKit built for macOS (the Mac app's shared code,
-  # docs/dev/design/desktop-client.md) and its platform-neutral unit tests,
+  # dev/design/0012-desktop-client.md) and its platform-neutral unit tests,
   # run hostless on the runner itself: no simulator, no fixture daemon and
   # no build shared with the tests jobs. It runs beside them; only
   # ios-summary waits for it.
@@ -528,7 +700,8 @@ jobs:
     if: needs.plan.outputs.tier != 'none'
     name: macos (SheepdogKitMac)
     runs-on: xcode-27
-    timeout-minutes: 30
+    # 30 minutes, and 10 more for the opt-in vendored package tests.
+    timeout-minutes: 40
     env:
       XCODEGEN_VERSION: 2.46.0
       XCODEGEN_SHA256: 4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
@@ -565,6 +738,9 @@ jobs:
             -scheme SheepdogKitMac \
             -configuration Debug \
             -destination 'platform=macOS' \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 180 \
+            -maximum-test-execution-time-allowance 600 \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -skipPackagePluginValidation \
             COMPILER_INDEX_STORE_ENABLE=NO \
@@ -573,11 +749,20 @@ jobs:
           if [ "$status" -ne 0 ]; then tail -n 80 "$RUNNER_TEMP/macos.log"; fi
           exit "$status"
 
+      # Opt-in (Run workflow with "vendored" ticked, full tier only): the
+      # vendored Marionette packages' own tests, swift test on this Mac
+      # (ios/scripts/test-vendored.sh). It runs even when the step above failed.
+      - name: Vendored Marionette package tests
+        if: ${{ !cancelled() && needs.plan.outputs.tier == 'full' && inputs.vendored }}
+        working-directory: ios
+        run: bash scripts/test-vendored.sh
+
   # The one check to require on main: green when the tier's test jobs (the
   # build among them) and the macos job passed, or when the tier is none and
   # no Mac job ran.
+  # A draft's smoke-only run reports under another name: no ios-summary yet.
   summary:
-    name: ios-summary
+    name: ${{ needs.plan.outputs.draft == 'true' && 'ios-summary (draft, smoke only)' || 'ios-summary' }}
     needs: [plan, tests, macos]
     if: always()
     runs-on: ubuntu-latest
@@ -605,3 +790,64 @@ jobs:
             echo "::error::tier $TIER wants the macos job $want, got $MACOS"
             exit 1
           fi
+
+      # Test gates, PRs only (scripts/testgate.py, dev/guides/ci.md):
+      # from every attempt's ios-test-times artifacts, a test that passed only
+      # on a retry or only in a later attempt, a test job with no times, and a
+      # changed test over its budget fail. A flake is kept for the commit
+      # (cache ios-gate-failed-<sha>), so a later run of it (a label, a
+      # reopened PR) fails too; a missing artifact or a budget miss is not.
+      - if: github.event_name == 'pull_request' && needs.plan.outputs.tier != 'none'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2  # HEAD^1 is the base: the new-UI-test check diffs against it
+      - if: github.event_name == 'pull_request' && needs.plan.outputs.tier != 'none'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ios-test-times-*
+          path: ${{ runner.temp }}/times
+      - name: An earlier run of this commit failed the test gates
+        id: earlier
+        if: github.event_name == 'pull_request' && needs.plan.outputs.tier != 'none'
+        uses: actions/cache/restore@v6
+        with:
+          path: ios-gate-failed
+          key: ios-gate-failed-${{ github.event.pull_request.head.sha }}
+          lookup-only: true
+      - name: Test gates
+        id: gate
+        if: github.event_name == 'pull_request' && needs.plan.outputs.tier != 'none'
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+          TOUCHED: ${{ needs.plan.outputs.touched }}
+          EARLIER: ${{ steps.earlier.outputs.cache-hit }}
+          FLAKE_MARK: ios-gate-failed
+          # changed: a retry pass fails the PR only for its own tests (others
+          # warn); all: strict. Switch to all once the known flaky tests are fixed.
+          IOS_RETRY_GATE: changed
+        run: |
+          status=0
+          python3 scripts/testgate.py ios "$RUNNER_TEMP/times" ios/Tests || status=$?
+          python3 scripts/testgate.py uitests HEAD^1 || status=$?
+          if [ "$EARLIER" = true ]; then
+            echo "::error title=Test gate::an earlier run of this commit had a flaky test; push a fix"
+            exit 1
+          fi
+          exit "$status"
+      - if: failure() && steps.gate.outcome == 'failure' && hashFiles('ios-gate-failed') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: ios-gate-failed
+          key: ios-gate-failed-${{ github.event.pull_request.head.sha }}
+
+      # For the next push's tier (the plan job).
+      - name: Remember main's green commit
+        if: github.event_name == 'push'
+        run: echo "$GITHUB_SHA" > ios-green-sha
+
+      - name: Save main's green commit
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v6
+        with:
+          path: ios-green-sha
+          key: ios-green-main-${{ github.sha }}

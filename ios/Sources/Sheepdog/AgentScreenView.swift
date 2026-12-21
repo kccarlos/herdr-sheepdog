@@ -10,7 +10,7 @@ struct AgentWindowRoute: Hashable, Codable {
     var computer: String? = nil
 }
 
-/// An agent's live terminal window (docs/dev/design/phone-terminal.md
+/// An agent's live terminal window (dev/design/0006-phone-terminal.md
 /// section 5). The terminal is the screen, edge to edge; the chrome is a
 /// slim header (name, state, ⋯), at most one notice line, the approval card
 /// when the agent asks, a key bar and the prompt composer.
@@ -22,15 +22,14 @@ struct AgentScreenView: View {
     var computer: String? = nil
     /// On iPad: the window is a pane in the detail, with its own header.
     var pane: PaneChrome?
-    var coordinator: FactoryCoordinatorWindow?
-    var onCoordinatorAsks: (() -> Void)?
+    var coordinator: FactoryCoordinatorPage?
     @EnvironmentObject private var model: SessionViewModel
     @State private var paneID: String?
 
     var body: some View {
         let remote = computer == model.currentComputerID ? nil : computer
         let current = paneID.flatMap { id in model.flock.all.first { $0.paneID == id } } ?? agent
-        AgentWindowView(agent: current, computer: remote, pane: pane, coordinator: coordinator, onCoordinatorAsks: onCoordinatorAsks) { id in
+        AgentWindowView(agent: current, computer: remote, pane: pane, coordinator: coordinator) { id in
             if let switchTo = pane?.onSwitch { switchTo(id) } else { paneID = id }
         }
         .id("\(remote ?? "")|\(current.paneID)")
@@ -77,7 +76,7 @@ struct PaneChrome {
             index: index,
             focused: focused,
             closable: onClose != nil,
-            splitCandidates: onSplit == nil ? [] : splitCandidates.map { .init(paneID: $0.paneID, name: $0.alias, blocked: $0.state == .blocked) },
+            splitCandidates: onSplit == nil ? [] : splitCandidates.inNameOrder.map { .init(paneID: $0.paneID, name: $0.alias, blocked: $0.state == .blocked) },
             hasLeading: leading != nil,
             hasExtraMenu: extraMenu != nil,
             interactive: onInteract != nil
@@ -105,6 +104,8 @@ struct AgentWindowInputs: Equatable {
     var handshake: ProtocolHandshake.State
     var pane: PaneChrome.Key?
     var coordinator: FactoryCoordinatorWindow?
+    /// ⋯ ▸ Show screen: the Mac the agent runs on, nil for no item.
+    var showScreen: String?
 }
 
 /// The session's side of an agent window: it observes the session and
@@ -115,16 +116,16 @@ private struct AgentWindowView: View {
     let agent: Agent
     let computer: String?
     let pane: PaneChrome?
-    let coordinator: FactoryCoordinatorWindow?
-    let onCoordinatorAsks: (() -> Void)?
+    let coordinator: FactoryCoordinatorPage?
     let onSwitch: (String) -> Void
 
     @EnvironmentObject private var model: SessionViewModel
+    @Environment(\.sceneID) private var sceneID
 
     var body: some View {
         let inputs = inputs
         AgentWindowContent(agent: agent, computer: computer, pane: pane, onSwitch: onSwitch, model: model,
-                           inputs: inputs, onCoordinatorAsks: onCoordinatorAsks)
+                           inputs: inputs, coordinatorPage: coordinator)
             .equatable()
             // Opening the window is looking at the agent: what it finished
             // is seen, and so is each turn that ends while it stays open.
@@ -149,12 +150,14 @@ private struct AgentWindowView: View {
             actionsAvailable: computer == nil && model.agentActionsAvailable,
             filesAvailable: computer == nil && model.filesAvailable,
             others: computer == nil
-                ? model.agentsModel.factoryList.agents.running.filter { $0.paneID != agent.paneID }
+                ? model.agents(beside: agent.paneID).inNameOrder
                     .map { .init(paneID: $0.paneID, name: $0.displayName, blocked: $0.state == .blocked) }
                 : [],
             handshake: computer == nil ? model.linkModel.handshake : .idle,
             pane: pane?.key,
-            coordinator: coordinator
+            coordinator: coordinator?.window,
+            showScreen: ScreenEntry.showScreenTarget(agentComputer: computer, currentID: model.currentComputerID, computers: model.settings.computers.computers,
+                                                     paneID: agent.paneID, isDemo: model.isDemo, inMainWindow: sceneID != nil)
         )
     }
 }
@@ -171,11 +174,15 @@ private struct AgentWindowContent: View, Equatable {
     /// For actions only; what the window shows comes from `inputs`.
     let model: SessionViewModel
     let inputs: AgentWindowInputs
-    let onCoordinatorAsks: (() -> Void)?
+    let coordinatorPage: FactoryCoordinatorPage?
 
     static func == (a: Self, b: Self) -> Bool {
         a.agent.paneID == b.agent.paneID && a.computer == b.computer && a.model === b.model && a.inputs == b.inputs
+            && a.boardIsBeside == b.boardIsBeside
     }
+
+    /// Nothing to go back to when the terminal ends.
+    private var boardIsBeside: Bool { coordinatorPage.map { $0.onBoard == nil } ?? false }
 
     @State private var box: LazyWindow
     private var window: AgentWindowController { box.controller }
@@ -184,7 +191,14 @@ private struct AgentWindowContent: View, Equatable {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openAgentWindow) private var openWindow
-    @State private var prompt = ""
+    @Environment(\.sceneID) private var sceneID
+    @State private var ownDraft = FactoryCoordinatorPage.Draft()
+    /// A project's words are its page's, so a reply that comes after this view is gone still clears them.
+    private var draft: FactoryCoordinatorPage.Draft { coordinatorPage?.draft ?? ownDraft }
+    private var prompt: String {
+        get { draft.text }
+        nonmutating set { draft.text = newValue }
+    }
     @State private var showsMoreKeys = false
     @State private var action: AgentWindowAction?
     @State private var confirmTakeover = false
@@ -194,14 +208,14 @@ private struct AgentWindowContent: View, Equatable {
     @FocusState private var promptFocused: Bool
 
     init(agent: Agent, computer: String? = nil, pane: PaneChrome?, onSwitch: @escaping (String) -> Void, model: SessionViewModel,
-         inputs: AgentWindowInputs, onCoordinatorAsks: (() -> Void)?) {
+         inputs: AgentWindowInputs, coordinatorPage: FactoryCoordinatorPage?) {
         self.agent = agent
         self.computer = computer
         self.pane = pane
         self.onSwitch = onSwitch
         self.model = model
         self.inputs = inputs
-        self.onCoordinatorAsks = onCoordinatorAsks
+        self.coordinatorPage = coordinatorPage
         let paneID = agent.paneID
         _box = State(initialValue: LazyWindow { AgentWindowController(paneID: paneID, computer: computer) })
     }
@@ -249,7 +263,7 @@ private struct AgentWindowContent: View, Equatable {
 
     /// Back: the iPhone pops the window; an iPad pane goes away.
     private func leave() {
-        if let pane { pane.onGone() } else { dismiss() }
+        if let pane { pane.onGone() } else if let coordinatorPage { coordinatorPage.onBoard?() } else { dismiss() }
     }
 
     private var content: some View {
@@ -258,10 +272,11 @@ private struct AgentWindowContent: View, Equatable {
                 let endedCoordinator = state.phase == .ended ? coordinator : nil
                 NoticeBar(
                     notice: notice,
-                    text: endedCoordinator?.notRunningState.heading ?? state.noticeText ?? notice.text,
-                    actionTitle: endedCoordinator?.backButtonLabel,
-                    fill: noticeFill
-                ) { act(on: notice) }
+                    text: endedCoordinator?.endedHeading ?? state.noticeText ?? notice.text,
+                    actionTitle: endedCoordinator == nil ? nil : "Board",
+                    fill: noticeFill,
+                    action: endedCoordinator != nil && boardIsBeside ? nil : { act(on: notice) }
+                )
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             terminal
@@ -271,25 +286,6 @@ private struct AgentWindowContent: View, Equatable {
                     .padding(.horizontal, 12)
                     .padding(.top, 8)
                     .id(approval.pending.id)
-            }
-            if let text = coordinator?.askStrip, let onCoordinatorAsks {
-                Button(action: onCoordinatorAsks) {
-                    HStack(spacing: 8) {
-                        Text(text).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 14, weight: .semibold)).accessibilityHidden(true)
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink)
-                    .padding(10).frame(minHeight: 44)
-                    .background(Theme.blocked.opacity(0.12), in: .rect(cornerRadius: 12))
-                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.blocked) }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(text)
-                .accessibilityIdentifier("coordinatorWindow.askStrip")
-                .padding(.horizontal, 12)
-                .layoutPriority(1)
             }
             controls
         }
@@ -307,6 +303,7 @@ private struct AgentWindowContent: View, Equatable {
             }
             window.attach(model: model)
             window.onActivity = pane?.onInteract
+            if computer == nil { model.lastAgentPane = agent.paneID }
         }
         .onDisappear { window.detach() }
         .sheet(item: $browser) { tab in
@@ -378,6 +375,7 @@ private struct AgentWindowContent: View, Equatable {
             filesAvailable: inputs.filesAvailable,
             changesAvailable: computer == nil,
             working: live.state == .working,
+            showScreen: inputs.showScreen != nil,
             others: inputs.others,
             extra: pane?.extraMenu,
             perform: perform
@@ -397,6 +395,7 @@ private struct AgentWindowContent: View, Equatable {
         case .resetTextSize: window.resetFontSize()
         case let .action(action): self.action = action
         case let .switchTo(id): onSwitch(id)
+        case .showScreen: if let id = inputs.showScreen { model.showScreen(computerID: id, from: sceneID) }
         }
     }
 
@@ -435,29 +434,14 @@ private struct AgentWindowContent: View, Equatable {
                     paneButton("xmark", label: "Close this pane", id: "pane.close", weight: .semibold, color: Theme.muted, action: onClose)
                 }
                 if let onSplit = pane.onSplit, !pane.splitCandidates.isEmpty {
-                    // From values only (`StableMenu`): an open menu stays
-                    // still while the session re-renders.
-                    stableMenu(SplitMenuValue(name: name, candidates: pane.key.splitCandidates), probe: "split") { value in
-                        Section("Show beside \(value.name)") {
-                            ForEach(value.candidates, id: \.paneID) { other in
-                                Button {
-                                    onSplit(other.paneID)
-                                } label: {
-                                    Label(other.name, systemImage: other.blocked ? "hand.raised" : "terminal")
-                                }
-                                .accessibilityIdentifier("pane.split.\(other.name)")
-                            }
-                        }
-                    } label: { _ in
-                        Image(systemName: "rectangle.split.2x1")
-                            .font(.system(size: 17))
-                            .foregroundStyle(Theme.ink)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Circle())
-                            .hoverEffect()
-                    }
-                    .accessibilityLabel("Show another agent beside this one")
-                    .accessibilityIdentifier("pane.split")
+                    // A UIKit button: SwiftUI refreshes an open Menu on every update
+                    // of the screen around it, which dims it (BarMenuButton).
+                    BarMenuButton(entries: pane.key.splitCandidates.map {
+                                      .button($0.paneID, title: $0.name, image: $0.blocked ? "hand.raised" : "terminal", id: "pane.split.\($0.name)")
+                                  },
+                                  identifier: "pane.split", image: "rectangle.split.2x1",
+                                  label: "Show another agent beside this one", title: "Show beside \(name)",
+                                  tint: UIColor(named: "Ink"), pointSize: 17, perform: onSplit) // 17 pt, as paneButton's ✕
                 }
                 menu(.pane)
             }
@@ -497,14 +481,15 @@ private struct AgentWindowContent: View, Equatable {
             } else if state.phase == .ended, !window.hasScreen {
                 // Closed before anything was drawn: say so in the middle,
                 // not over an empty terminal.
-                let off = coordinator?.notRunningState
                 ContentUnavailableView {
-                    Label(off?.heading ?? state.noticeText ?? "This agent closed.", systemImage: "terminal")
+                    Label(coordinator?.endedHeading ?? state.noticeText ?? "This agent closed.", systemImage: "terminal")
                 } description: {
-                    Text(off?.body ?? "Its pane closed, or sheepdog no longer tracks it.")
+                    if coordinator == nil { Text("Its pane closed, or sheepdog no longer tracks it.") }
                 } actions: {
-                    Button(coordinator?.backButtonLabel ?? (pane == nil ? "Back to agents" : "Close")) { leave() }
-                        .accessibilityIdentifier("agentScreen.ended.back")
+                    if !boardIsBeside {
+                        Button(coordinator != nil ? "Board" : (pane == nil ? "Back to agents" : "Close")) { leave() }
+                            .accessibilityIdentifier("agentScreen.ended.back")
+                    }
                 }
                 .background(background)
             }
@@ -542,7 +527,7 @@ private struct AgentWindowContent: View, Equatable {
                     .accessibilityIdentifier("agentScreen.typingHint")
             } else {
                 TerminalComposer(
-                    text: $prompt,
+                    text: Bindable(draft).text,
                     placeholder: state.phase == .observing ? "Take over to type" : (coordinator?.promptPlaceholder ?? "Ask \(name)…"),
                     enabled: window.canOperate,
                     sending: window.sending,
@@ -615,12 +600,6 @@ private struct AgentWindowContent: View, Equatable {
 
 // MARK: - Pieces
 
-/// The iPad split menu's contents.
-private struct SplitMenuValue: Equatable {
-    var name: String
-    var candidates: [AgentWindowMenu.Other]
-}
-
 /// The iPhone window's title: the name, the state chip and, with several
 /// computers, the computer line. From values only, so it stays still
 /// while the session or the terminal changes anything else.
@@ -679,7 +658,7 @@ struct NoticeBar: View {
     let text: String
     var actionTitle: String? = nil
     let fill: Color
-    let action: () -> Void
+    let action: (() -> Void)?
 
     private var symbol: String {
         switch notice {
@@ -720,7 +699,7 @@ struct NoticeBar: View {
     }
 
     @ViewBuilder private var button: some View {
-        if let title = actionTitle ?? notice.action {
+        if let action, let title = actionTitle ?? notice.action {
             Button(title, action: action)
                 .font(.footnote.weight(.semibold))
                 .fixedSize()
@@ -930,16 +909,18 @@ final class AgentWindowController {
     func detach() {
         onEnded = nil
         run(mutate { $0.disappeared() })
+        // So that the window attaches again when the page pushed over it goes away; a shell would start anew.
+        if !isShell { model = nil }
         pushes?.end()
         pushes = nil
     }
 
     func enteredBackground() {
-        run(mutate { $0.enteredBackground() })
+        if model != nil { run(mutate { $0.enteredBackground() }) }  // detached: closed already, and stays so
         hub?.disconnectIfIdle()
     }
 
-    func becameActive() { run(mutate { $0.becameActive() }) }
+    func becameActive() { if model != nil { run(mutate { $0.becameActive() }) } }
 
     func availabilityChanged() {
         guard let model else { return }
