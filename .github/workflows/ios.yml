@@ -613,8 +613,12 @@ jobs:
         run: |
           mkdir -p "$RESULTS"
           xcrun simctl spawn "$UDID" log show --style compact --last 60m \
-            --predicate 'process == "Sheepdog" OR process == "SheepdogUITests-Runner"' \
+            --predicate '(process == "Sheepdog" OR process == "SheepdogUITests-Runner") AND NOT subsystem == "com.apple.dt.xctest"' \
             2>&1 | tail -c 5000000 > "$RESULTS/simulator-app.log" || true
+          # When the system told the test runner the app's state (its pid): a late pid is a starved runner.
+          xcrun simctl spawn "$UDID" log show --style compact --last 60m \
+            --predicate '(process == "testmanagerd" OR process == "runningboardd") AND eventMessage CONTAINS[c] "sheepdog"' \
+            2>&1 | tail -c 5000000 > "$RESULTS/simulator-launch.log" || true
           if [ -n "${SHEEPDOG_FIXTURE_DATA:-}" ]; then
             for p in "$SHEEPDOG_FIXTURE_DATA"/main.pid "$SHEEPDOG_FIXTURE_DATA"/pair.pid "$SHEEPDOG_FIXTURE_DATA"/voice.pid; do
               [ -f "$p" ] && kill -QUIT "$(cat "$p")" 2>/dev/null || true
