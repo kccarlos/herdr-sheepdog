@@ -111,7 +111,6 @@ func TestWatcherBlockedDebounce(t *testing.T) {
 
 	// Flap: blocked for less than the debounce, then working again.
 	srv.EmitStatus("w5:p1", herdr.StateBlocked)
-	time.Sleep(debounce / 3) // sleep-ok: the flap must end inside the real debounce window; the watcher has no clock hook
 	srv.EmitStatus("w5:p1", herdr.StateWorking)
 	expectNoTransition(t, ch, 3*debounce)
 	if log.count("herdr.debounce_cancelled") != 1 {
