@@ -209,7 +209,11 @@ What `scene` does, and why:
    (`ScreenTestUnlock`). The test finds this run's app by the nonce in its log. This is the flow of
    `ScreenClipboardUITests`. The script installs the build next to the `.xctestrun` first, because
    `test-without-building` installs the app only when the test launches it. It prints the number of log
-   lines that hold the password, which must be 0 for Sheepdog.
+   lines that hold the password and exits non-zero unless it is 0 for Sheepdog. The password is in
+   `devicectl`'s `--environment-variables` argument, so `ps` shows it for a moment (no file or stdin
+   form is known); it is never written to a file. The token is taken just before the launch, since the app
+   accepts it for 60 s. The test case must start within 300 s. On any exit, `scene` also stops
+   `xcodebuild` and `xctrace` and quits the app on the device, so its environment does not live on.
 5. It runs the test, opens the video at `SCENE video`, stops the recording
    when the test ends, saves the Mac's encoder log lines since the run began
    (`LABEL-mac-enc.log`) and the trace's table of contents (`LABEL-toc.xml`),

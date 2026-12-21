@@ -37,6 +37,22 @@ export_tables() {
 # the app signs in at the lock screen. For another app (--app other than
 # Sheepdog) the test types the password, so it is in the runner's environment,
 # and the log is redacted and the result bundle deleted.
+# yes when the Mac's lock screen is up (over ssh).
+mac_locked() {
+  [[ "$(ssh "$1" "ioreg -n Root -d1 | grep -oE 'CGSSessionScreenIsLocked\"=(Yes|No)' | sort -u")" == 'CGSSessionScreenIsLocked"=Yes' ]] && echo yes || echo no
+}
+
+# Stops what scene started and quits Sheepdog on the device (its launch environment holds the password).
+scene_cleanup() {
+  [[ -z "${SC_TEST:-}" ]] || kill "$SC_TEST" 2>/dev/null || true
+  [[ -z "${SC_REC:-}" ]] || kill -INT "$SC_REC" 2>/dev/null || true
+  [[ -n "${SC_APP:-}" ]] || return 0
+  local j pids p; j=$(mktemp)
+  xcrun devicectl device info processes --device "$SC_DEVICE" --json-output "$j" >/dev/null 2>&1 || true
+  pids=$(perl -MJSON::PP -0777 -ne 'my $d = eval { decode_json($_) } or exit; for (@{$d->{result}{runningProcesses} || []}) { print "$_->{processIdentifier} " if ($_->{executable} // "") =~ m{/Sheepdog\.app/} }' "$j" 2>/dev/null); rm -f "$j"
+  for p in $pids; do xcrun devicectl device process terminate --device "$SC_DEVICE" --pid "$p" >/dev/null 2>&1 || true; done
+}
+
 scene() {
   local device="" label="" app="" process="" out="" xctestrun="" host="" account="" keychain="" mac=""
   local drag="0.5,0.1,0.25" saved="" click=""
@@ -53,11 +69,13 @@ scene() {
      && -n "$host" && -n "$account" && -n "$keychain" && -n "$mac" ]] || usage
   mkdir -p "$out"
   local trace="$out/$label.trace" log="$out/$label.log" xlog="$out/$label.xctrace.log" rec="" try
+  # Globals, not locals: the EXIT trap runs after this function has returned.
+  SC_DEVICE="$device" SC_APP="" SC_TEST="" SC_REC=""
   [[ ! -e "$trace" ]] || { echo "$trace exists; pick another --out or --label" >&2; exit 1; }
   local password; password="$(security find-generic-password -s "$keychain" -a "$account" -w)"
   local sheepdog=com.github.kccarlos.herdr-sheepdog-ios attach=0 apppath="" nonce="" token=""
   if [[ "$app" == "$sheepdog" ]]; then
-    attach=1; nonce="$(uuidgen)"
+    attach=1; nonce="$(uuidgen)"; SC_APP="$app"
     apppath="$(compgen -G "$(dirname "$xctestrun")/*-iphoneos/Sheepdog.app" | head -1)"
     [[ -d "$apppath" ]] || { echo "no Sheepdog.app next to $xctestrun; build for testing first" >&2; exit 1; }
   fi
@@ -65,7 +83,10 @@ scene() {
   [[ $free -ge 15 ]] || { echo "only ${free} GB free in ${TMPDIR:-/tmp}; a recording needs up to 5 GB there" >&2; exit 1; }
   # xctrace leaves an instruments*.ktrace of up to 5 GB in $TMPDIR per recording.
   local mark; mark=$(mktemp)
-  trap 'find "${TMPDIR:-/tmp}" -maxdepth 1 -name "instruments*.ktrace" -newer "'"$mark"'" -exec rm -rf {} +; rm -f "'"$mark"'"' EXIT
+  # On any exit (also an interrupt): stop xcodebuild and xctrace, and quit the app, so a session
+  # does not stay open and the app's environment (the password) does not live on.
+  trap 'scene_cleanup; find "${TMPDIR:-/tmp}" -maxdepth 1 -name "instruments*.ktrace" -newer "'"$mark"'" -exec rm -rf {} +; rm -f "'"$mark"'"' EXIT
+  trap 'exit 130' INT TERM
 
   # The same scene every run: the long page at its top in a window made fresh
   # (scene-viewer.js). Safari restores its last session's windows whatever
@@ -76,11 +97,11 @@ scene() {
     done
     sleep 2; open -a "$HOME/screen-scene/Scene Page.app"'
   sleep 4
+  local unlock_flag=""
   if [[ $attach -eq 1 ]]; then
-    # The app signs in only with a lock check at most 60 s old: its time is the token. A Mac that is not locked gets none.
-    if [[ "$(ssh "$mac" "ioreg -n Root -d1 | grep -oE 'CGSSessionScreenIsLocked\"=(Yes|No)' | sort -u")" == 'CGSSessionScreenIsLocked"=Yes' ]]; then
-      token="$(date +%s)"
-    fi
+    # Only whether the test should wait for the app's sign-in; the token itself is taken just before the
+    # launch (the app accepts it for 60 s).
+    [[ "$(mac_locked "$mac")" == yes ]] && unlock_flag=1
     xcrun devicectl device install app --device "$device" "$apppath" >/dev/null 2>&1 || { echo "app install failed" >&2; exit 1; }
   fi
   local since; since="$(date '+%Y-%m-%d %H:%M:%S')"
@@ -90,7 +111,7 @@ scene() {
     xcrun xctrace record --device "$device" --template "Time Profiler" --instrument Display \
       --instrument Hitches --instrument os_signpost --all-processes --time-limit 180s \
       --notify-tracing-started "sheepdog.measure-screen.$.$try" --no-prompt --output "$trace" >"$xlog" 2>&1 &
-    rec=$!
+    rec=$!; SC_REC=$rec
     wait "$waiter"; sleep 5
     if kill -0 "$rec" 2>/dev/null && ! grep -q disconnected "$xlog"; then break; fi
     kill -INT "$rec" 2>/dev/null || true; wait "$rec" || true; rec=""; sleep 5
@@ -101,7 +122,7 @@ scene() {
   # The password is in the runner's environment only for another app (the test types it).
   local -a runner_pw=()
   if [[ $attach -eq 1 ]]; then
-    runner_pw=(TEST_RUNNER_SHEEPDOG_SCREEN_TEST_ATTACH=1 TEST_RUNNER_SHEEPDOG_SCREEN_TEST_NONCE="$nonce" TEST_RUNNER_SHEEPDOG_SCREEN_TEST_UNLOCK="$token")
+    runner_pw=(TEST_RUNNER_SHEEPDOG_SCREEN_TEST_ATTACH=1 TEST_RUNNER_SHEEPDOG_SCREEN_TEST_NONCE="$nonce" TEST_RUNNER_SHEEPDOG_SCREEN_TEST_UNLOCK="$unlock_flag")
   else
     runner_pw=(TEST_RUNNER_SHEEPDOG_SCREEN_TEST_PASSWORD="$password")
   fi
@@ -111,12 +132,19 @@ scene() {
     "${runner_pw[@]}" \
     xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$device" \
     -resultBundlePath "$out/$label.xcresult" -only-testing:SheepdogUITests/ScreenSceneUITests >>"$log" 2>&1 &
-  local test=$! video=""
+  local test=$! video="" leak=0; SC_TEST=$test
   if [[ $attach -eq 1 ]]; then
     # The test waits for the app (ATTACH=1); launch it once the test case has started. The environment goes
     # to devicectl as an argument (seen by ps for a moment, never written to a file). "--" ends devicectl's
     # own options: without it, -sheepdogNoAnimations is read as devicectl's -t.
-    until grep -q "Test Case .* started" "$log" 2>/dev/null || ! kill -0 "$test" 2>/dev/null; do sleep 1; done
+    local waited=0
+    until grep -q "Test Case .* started" "$log" 2>/dev/null; do
+      kill -0 "$test" 2>/dev/null || { echo "xcodebuild ended before the test case started; see $log" >&2; exit 1; }
+      (( ++waited <= 300 )) || { echo "the test case did not start within 300 s; see $log" >&2; exit 1; }
+      sleep 1
+    done
+    # The lock check and its time, now: the app accepts the token for 60 s.
+    [[ "$(mac_locked "$mac")" == yes ]] && token="$(date +%s)"
     local envjson lout
     envjson="$(HOST="$host" ACCT="$account" PW="$password" TOKEN="$token" NONCE="$nonce" perl -MJSON::PP -e 'print encode_json({SHEEPDOG_SCREEN_TEST_HOST=>$ENV{HOST}, SHEEPDOG_SCREEN_TEST_ACCOUNT=>$ENV{ACCT}, SHEEPDOG_SCREEN_TEST_PASSWORD=>$ENV{PW}, SHEEPDOG_SCREEN_TEST_UNLOCK=>$ENV{TOKEN}, SHEEPDOG_SCREEN_TEST_NONCE=>$ENV{NONCE}})')"
     lout="$(xcrun devicectl device process launch --device "$device" --terminate-existing --environment-variables "$envjson" \
@@ -139,12 +167,14 @@ scene() {
 
   # A plain token: the exports are XML, and "<redacted>" would break them.
   # Counts only: for Sheepdog the log must hold no password at all (the redaction is a second line of defence).
-  echo "password occurrences in the test log: $(PW="$password" perl -ne '$n++ if index($_, $ENV{PW}) >= 0; END { print $n+0 }' "$log")"
+  leak="$(PW="$password" perl -ne '$n++ if index($_, $ENV{PW}) >= 0; END { print $n+0 }' "$log")"
+  echo "password occurrences in the test log: $leak"
   PW="$password" perl -pi -e 's/\Q$ENV{PW}\E/[redacted]/g' "$log"
   sed -i '' "s/$host/<host>/g" "$log"
   xcrun xcresulttool export attachments --path "$out/$label.xcresult" --output-path "$out/$label-att" >/dev/null 2>&1 || true
   find "$out/$label-att" -name '*.txt' -delete 2>/dev/null || true
   rm -rf "$out/$label.xcresult"
+  [[ $attach -eq 0 || "$leak" == 0 ]] || { rm -rf "$trace"; echo "the test log held the password $leak time(s): do not keep or share $out/$label*" >&2; exit 1; }
   grep -E "SCENE details|Test Case" "$log" | sed 's/^ *t = *[0-9.]*s *//'
   [[ $code -eq 0 ]] || { rm -rf "$trace"; echo "the scene test failed ($code); see $log" >&2; exit "$code"; }
   local exports; exports="$(export_tables "$trace" "$out" "$label")"
