@@ -603,16 +603,18 @@ jobs:
       # log lines from the simulator, and a goroutine dump from each
       # fixture daemon (SIGQUIT prints it to its daemon.log and ends it).
       # Both go up with the test results; fixture daemons hold no secret.
+      # The log keeps its last 5 MB.
       - name: Collect the app log and the daemons' goroutines
         if: failure() && steps.sim.outputs.udid != ''
         continue-on-error: true
+        timeout-minutes: 5
         env:
           UDID: ${{ steps.sim.outputs.udid }}
         run: |
           mkdir -p "$RESULTS"
           xcrun simctl spawn "$UDID" log show --style compact --last 60m \
             --predicate 'process == "Sheepdog" OR process == "SheepdogUITests-Runner"' \
-            > "$RESULTS/simulator-app.log" 2>&1 || true
+            2>&1 | tail -c 5000000 > "$RESULTS/simulator-app.log" || true
           if [ -n "${SHEEPDOG_FIXTURE_DATA:-}" ]; then
             for p in "$SHEEPDOG_FIXTURE_DATA"/main.pid "$SHEEPDOG_FIXTURE_DATA"/pair.pid "$SHEEPDOG_FIXTURE_DATA"/voice.pid; do
               [ -f "$p" ] && kill -QUIT "$(cat "$p")" 2>/dev/null || true

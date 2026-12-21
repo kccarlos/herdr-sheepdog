@@ -40,6 +40,12 @@ final class PairingLinkUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogRenderChurn"]
         app.launch()
+        // The churn re-renders ten times a second for as long as the app
+        // runs (15-30 % of a core, measured), and XCTest leaves the app
+        // running until the next test launches its own: on a three-core CI
+        // runner that load lands on the next test's fixture requests. A
+        // teardown block ends it even when an assertion fails first.
+        addTeardownBlock { app.terminate() }
         XCTAssertTrue(app.buttons["settings.scan"].waitForExistence(timeout: 10), "first run opens Settings")
 
         open(deadLink, in: app)
@@ -52,11 +58,6 @@ final class PairingLinkUITests: XCTestCase {
         }
         app.buttons["pairing.secondary"].tap()
         XCTAssertTrue(app.buttons["settings.scan"].waitForExistence(timeout: 10), "declining returns to the first-run Settings")
-        // The churn re-renders ten times a second for as long as the app
-        // runs (15-30 % of a core, measured), and XCTest leaves the app
-        // running until the next test launches its own: on a three-core CI
-        // runner that load lands on the next test's fixture requests.
-        app.terminate()
     }
 
     func testPairReportsAnUnreachableCode() throws {
@@ -114,8 +115,11 @@ final class PairingLinkUITests: XCTestCase {
 
     /// A new pairing code from the pair fixture's loopback-only route, as
     /// the `sheepdog://pair#…` form the voice page hands to the app.
-    /// Nothing listening skips the test; a daemon that does not answer in
-    /// 10 s fails it, naming the error, so a CI failure says which it was.
+    /// With no pair port given, nothing listening (or something that is
+    /// not a sheepdog) skips the test. When the port is given
+    /// (`SHEEPDOG_FIXTURE_PAIR_PORT`, as on CI) the daemon must be there, so
+    /// that fails too. A daemon that does not answer in 10 s always fails,
+    /// naming the error, so a CI failure says which it was.
     private func freshLink() throws -> URL {
         var request = URLRequest(url: URL(string: "http://\(Fixture.pairHost)/api/pair?new=1")!)
         request.timeoutInterval = 10
@@ -129,8 +133,16 @@ final class PairingLinkUITests: XCTestCase {
         }.resume()
         // The request's own 10 s timeout bounds the wait; the extra seconds
         // only let its error arrive.
-        wait(for: [done], timeout: 15)
+        let waited = XCTWaiter().wait(for: [done], timeout: 15)
+        guard waited == .completed else {
+            XCTFail("the pair fixture on \(Fixture.pairHost) answered nothing within 15 s (\(waited))")
+            throw URLError(.timedOut)
+        }
         if (failure as? URLError)?.code == .cannotConnectToHost {
+            if Fixture.pairPortGiven {
+                XCTFail("no pair fixture daemon on \(Fixture.pairHost), though SHEEPDOG_FIXTURE_PAIR_PORT names it")
+                throw URLError(.cannotConnectToHost)
+            }
             throw XCTSkip("no pair fixture daemon on \(Fixture.pairHost)")
         }
         if let failure {
@@ -139,7 +151,13 @@ final class PairingLinkUITests: XCTestCase {
         }
         guard let body, let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
               let link = object["link"] as? String, let hash = link.firstIndex(of: "#")
-        else { throw XCTSkip("no pair fixture daemon on \(Fixture.pairHost)") }
+        else {
+            if Fixture.pairPortGiven {
+                XCTFail("the pair fixture on \(Fixture.pairHost) answered no pairing link: \(String(decoding: body ?? Data(), as: UTF8.self).prefix(200))")
+                throw URLError(.cannotParseResponse)
+            }
+            throw XCTSkip("no pair fixture daemon on \(Fixture.pairHost)")
+        }
         return try XCTUnwrap(URL(string: "sheepdog://pair" + link[hash...]))
     }
 }
