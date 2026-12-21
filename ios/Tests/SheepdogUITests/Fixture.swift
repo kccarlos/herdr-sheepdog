@@ -16,6 +16,9 @@ enum Fixture {
     /// The second daemon, bound to every address and advertising
     /// 127.0.0.1, for pairing by code over TLS.
     static let pairHost = "127.0.0.1:" + (environment["SHEEPDOG_FIXTURE_PAIR_PORT"] ?? "7798")
+    /// Whether the pair port was given (CI gives it): then a missing pair
+    /// daemon is a failure, not a reason to skip.
+    static let pairPortGiven = environment["SHEEPDOG_FIXTURE_PAIR_PORT"] != nil
     /// `scripts/fixture-daemon-restarter.sh`'s control directory.
     static let controlDir = environment["SHEEPDOG_CONTROL_DIR"] ?? "/tmp/sd-bugs/control"
 }
