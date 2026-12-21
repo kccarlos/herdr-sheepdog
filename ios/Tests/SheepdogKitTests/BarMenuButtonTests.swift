@@ -69,6 +69,21 @@ final class BarMenuButtonTests: XCTestCase {
         XCTAssertFalse(action(button.menu?.children ?? [], "Stop current turn")?.attributes.contains(.disabled) == true, "the new menu has Stop on")
     }
 
+    /// The heading alone changing (the split menu's "Show beside <name>" on a
+    /// rename) sets the menu again; the same heading leaves it.
+    func testTheMenuIsSetAgainWhenOnlyItsHeadingChanges() {
+        let coordinator = BarMenuButton<String>.Coordinator()
+        let button = UIButton(type: .system)
+        let entries: [MenuEntry<String>] = [.button("p2", title: "other", image: "terminal", id: "pane.split.other")]
+        coordinator.update(button, entries: entries, title: "Show beside a", perform: { _ in })
+        let first = button.menu
+        coordinator.update(button, entries: entries, title: "Show beside a", perform: { _ in })
+        XCTAssertTrue(button.menu === first, "the same heading leaves the menu as it is")
+        coordinator.update(button, entries: entries, title: "Show beside b", perform: { _ in })
+        XCTAssertFalse(button.menu === first, "a new heading sets a new menu")
+        XCTAssertEqual(button.menu?.title, "Show beside b")
+    }
+
     /// Spaces' + menu: the folders, then the folder picker, under its heading.
     func testTheSpacesMenuListsTheFoldersUnderItsHeading() {
         let folders = [SpacesView.Folder(name: "website", path: "/src/website", git: true)]

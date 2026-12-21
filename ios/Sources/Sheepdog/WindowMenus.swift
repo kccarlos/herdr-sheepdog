@@ -180,6 +180,8 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
     var title = ""
     /// The symbol's colour; the app's tint if nil.
     var tint: UIColor?
+    /// A fixed symbol size, as the SwiftUI buttons beside it; else it follows the body text style.
+    var pointSize: CGFloat?
     let perform: (Item) -> Void
 
     final class Coordinator {
@@ -203,7 +205,8 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .system)
         button.setImage(UIImage(systemName: image), for: .normal)
-        button.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(textStyle: .body), forImageIn: .normal)
+        let symbol = pointSize.map { UIImage.SymbolConfiguration(pointSize: $0) } ?? UIImage.SymbolConfiguration(textStyle: .body)
+        button.setPreferredSymbolConfiguration(symbol, forImageIn: .normal)
         button.showsMenuAsPrimaryAction = true
         button.isPointerInteractionEnabled = true  // the iPad pointer's hover, as a SwiftUI Menu had
         button.accessibilityIdentifier = identifier

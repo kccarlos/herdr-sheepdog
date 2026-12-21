@@ -62,13 +62,15 @@ final class IPadRenderChurnUITests: XCTestCase {
         tapWhenTappable(element(app, "sidebar.agent.claude-auth"), "claude-auth in the sidebar")
         XCTAssertTrue(element(app, "agentScreen.terminal").waitForExistence(timeout: 10))
         assertMenu(app, menu: app.buttons.matching(identifier: "pane.split"), item: app.collectionViews.buttons["claude-migration"].firstMatch, probe: "split", closeAt: sidebarTitle, countsRefreshes: true)
-        assertMenu(app, menu: app.buttons.matching(identifier: "agentScreen.menu"), item: app.buttons["agentScreen.menu.copy"], probe: "agent", closeAt: sidebarTitle)
+        assertMenu(app, menu: app.buttons.matching(identifier: "agentScreen.menu"), item: app.buttons["agentScreen.menu.copy"], probe: "agent", closeAt: sidebarTitle,
+                   countsRefreshes: true, expectsRefreshes: true) // still a SwiftUI Menu: the probe sees its refreshes; goes when part 2 moves it
     }
 
     /// `assertMenuStaysOpen`, and the close tap did not leave the demo.
     private func assertMenu(_ app: XCUIApplication, menu: XCUIElementQuery, item: XCUIElement, probe: String, closeAt: XCUICoordinate,
-                            countsRefreshes: Bool = false, line: UInt = #line) {
-        assertMenuStaysOpen(app, menu: menu, item: item, probe: probe, countsDraws: false, countsRefreshes: countsRefreshes, closeAt: closeAt, line: line)
+                            countsRefreshes: Bool = false, expectsRefreshes: Bool = false, line: UInt = #line) {
+        assertMenuStaysOpen(app, menu: menu, item: item, probe: probe, countsDraws: false, countsRefreshes: countsRefreshes,
+                            expectsRefreshes: expectsRefreshes, closeAt: closeAt, line: line)
         XCTAssertTrue(element(app, "demo.header").exists, "\(probe): closing the menu left the demo", line: line)
     }
 

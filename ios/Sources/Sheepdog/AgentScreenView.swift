@@ -441,7 +441,7 @@ private struct AgentWindowContent: View, Equatable {
                                   },
                                   identifier: "pane.split", image: "rectangle.split.2x1",
                                   label: "Show another agent beside this one", title: "Show beside \(name)",
-                                  tint: UIColor(named: "Ink"), perform: onSplit)
+                                  tint: UIColor(named: "Ink"), pointSize: 17, perform: onSplit) // 17 pt, as paneButton's ✕
                 }
                 menu(.pane)
             }
