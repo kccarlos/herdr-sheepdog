@@ -290,15 +290,11 @@ struct VoiceSettingsView: View {
                         .foregroundStyle(Color(.label))
                     } else {
                         // iOS opens Mic Mode empty while the microphone is
-                        // off: say what to do instead of opening it.
-                        VStack(alignment: .leading, spacing: 4) {
-                            microphoneModeRow(chevron: false)
-                            Text(Self.micOffNote(voiceOn: model.voice.wantsConnection))
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .accessibilityElement(children: .combine)
+                        // off: the footer says what to do instead. The row
+                        // stays one line either way, so the Hold to talk
+                        // switch below it never moves when the microphone
+                        // starts or stops (a tap on it landed elsewhere).
+                        microphoneModeRow(chevron: false)
                     }
                 }
                 .accessibilityIdentifier("settings.microphoneMode")
@@ -312,6 +308,9 @@ struct VoiceSettingsView: View {
                 Text("Microphone")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
+                    if !model.voice.microphoneRunning {
+                        Text(Self.micOffNote(voiceOn: model.voice.wantsConnection))
+                    }
                     Text(model.voice.microphoneMode.advice + (model.voice.preferredMicrophoneMode != model.voice.microphoneMode ? " (Chosen: \(model.voice.preferredMicrophoneMode.label) — it applies while the microphone is running.)" : ""))
                     Text(model.voice.talkMode == .holdToTalk
                         ? "Hold to talk is on: hold the orb while you speak, let go to send. Nothing is sent otherwise."

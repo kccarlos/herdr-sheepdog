@@ -97,7 +97,7 @@ final class VoiceRobustnessUITests: XCTestCase {
         let hold = app.switches["settings.holdToTalk"]
         XCTAssertTrue(hold.waitForExistence(timeout: 5))
         let holdSwitch = hold.switches.firstMatch
-        holdSwitch.tap()
+        tapWhenTappable(holdSwitch, "the Hold to talk switch")
         // The switch first, then what the app made of it: a tap that never
         // landed fails here, a setting the app did not apply fails below.
         XCTAssertTrue(waitForValue(holdSwitch, "1"), "the Hold to talk switch turned on (value \(String(describing: holdSwitch.value)), frame \(holdSwitch.frame))")
@@ -117,7 +117,7 @@ final class VoiceRobustnessUITests: XCTestCase {
         let hold2 = app.switches["settings.holdToTalk"]
         XCTAssertTrue(hold2.waitForExistence(timeout: 5))
         let holdSwitch2 = hold2.switches.firstMatch
-        holdSwitch2.tap()
+        tapWhenTappable(holdSwitch2, "the Hold to talk switch")
         XCTAssertTrue(waitForValue(holdSwitch2, "0"), "the Hold to talk switch turned off (value \(String(describing: holdSwitch2.value)))")
         tapWhenReady(app.navigationBars["Voice"].buttons.firstMatch, "Back to Settings")
         tapWhenReady(app.buttons["settings.done"], "Done")
