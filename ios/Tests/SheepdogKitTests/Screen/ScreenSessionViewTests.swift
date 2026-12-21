@@ -928,6 +928,81 @@ final class ScreenSessionViewTests: XCTestCase {
         XCTAssertFalse(view.isSecureTextEntry)
     }
 
+    /// Pinyin, Japanese kana and other input methods compose with marked
+    /// text: the word being spelt stays on the iPhone and only the chosen
+    /// character goes to the Mac, once. The Mac types a key code for each
+    /// character it is sent (中 and emoji came out as Latin letters), so
+    /// anything beyond ASCII is pasted, a quick run as one paste; ASCII, ⏎ and
+    /// ⌫ stay keys, in order. A password field gets nothing beyond ASCII.
+    func testTypedTextGoesAsKeysOrOnePasteInOrder() async throws {
+        let sink = RecordingInputSink()
+        var pasted: [String] = []
+        var refused = 0
+        let view = ScreenDisplayView()
+        view.keys = ScreenKeySender(sink: sink, hold: { _ in })
+        view.paste = { pasted.append($0); sink.send(.text("<paste>")) }
+        view.refuse = { refused += 1 }
+        let input = try XCTUnwrap(view as UIResponder as? UITextInput, "the view takes marked text")
+        // Picked from the candidate bar: the system ends the composition.
+        input.setMarkedText("zh", selectedRange: NSRange(location: 2, length: 0))
+        input.setMarkedText("zhong", selectedRange: NSRange(location: 5, length: 0))
+        XCTAssertNotNil(input.markedTextRange)
+        await view.sent()
+        XCTAssertEqual(sink.events, [], "nothing goes out while composing")
+        input.setMarkedText("中", selectedRange: NSRange(location: 1, length: 0))
+        input.unmarkText()
+        XCTAssertNil(input.markedTextRange)
+        let caret = try XCTUnwrap(input.selectedTextRange)
+        XCTAssertEqual(input.offset(from: input.endOfDocument, to: caret.start), 0, "the caret is not past the empty document")
+        // Committed by inserting over the composition; ⌫ while composing edits it.
+        input.setMarkedText("wen", selectedRange: NSRange(location: 3, length: 0))
+        input.deleteBackward()
+        XCTAssertEqual(input.text(in: try XCTUnwrap(input.markedTextRange)), "we")
+        input.insertText("文")
+        // A composition deleted to nothing sends nothing; keys typed behind a paste wait for it.
+        input.setMarkedText("a", selectedRange: NSRange(location: 1, length: 0))
+        input.deleteBackward()
+        XCTAssertNil(input.markedTextRange)
+        input.unmarkText()
+        input.insertText("a")
+        input.insertText("👍")
+        input.insertText("😀")
+        input.insertText("\n")
+        input.deleteBackward()
+        await view.sent()
+        XCTAssertEqual(pasted, ["中文", "👍😀"], "a run typed before its paste starts is one paste")
+        let keys = KeyTranslator()
+        XCTAssertEqual(sink.events, [.text("<paste>"), .text("a"), .text("<paste>")]
+                       + keys.events(forInsertedText: "\n", modifiers: []) + keys.eventsForDeleteBackward(modifiers: []))
+        // A word left composing when the keyboard closes is dropped: ⌫ then reaches the Mac.
+        input.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0))
+        _ = view.resignFirstResponder()
+        XCTAssertNil(input.markedTextRange)
+        let before = sink.events.count
+        input.deleteBackward()
+        XCTAssertEqual(Array(sink.events.dropFirst(before)), keys.eventsForDeleteBackward(modifiers: []))
+        // Typed for the field before and still queued when secure typing turns on: dropped, and said.
+        input.insertText("😀")
+        view.follow(locked: false, secureInput: true)
+        await view.sent()
+        XCTAssertEqual(pasted, ["中文", "👍😀"], "a queued paste went to the secure field")
+        XCTAssertEqual(refused, 1)
+        // A password field (secure input) or the lock screen: ASCII goes as keys, nothing else
+        // is sent or pasted, and the app says so. A word being spelt is dropped.
+        for (locked, secure) in [(false, true), (true, false)] {
+            view.follow(locked: false, secureInput: false)
+            input.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0))
+            view.follow(locked: locked, secureInput: secure)
+            XCTAssertNil(input.markedTextRange, "locked \(locked) secure \(secure)")
+            input.insertText("é")
+            input.insertText("x")
+            await view.sent()
+            XCTAssertEqual(pasted, ["中文", "👍😀"])
+            XCTAssertEqual(sink.events.last, .text("x"))
+        }
+        XCTAssertEqual(refused, 3)
+    }
+
     // MARK: The Show screen request
 
     func testRemovingAComputerForgetsItsInputMode() async throws {

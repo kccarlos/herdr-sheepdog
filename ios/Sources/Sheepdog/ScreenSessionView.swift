@@ -340,6 +340,10 @@ struct ScreenDisplayHost: UIViewRepresentable {
         view.layer.addSublayer(model.ring)   // above the picture
         view.metal = model.renderer.layer
         view.keys = model.keys
+        if let clipboard = model.clipboard {
+            view.paste = { [weak clipboard] in _ = await clipboard?.paste($0, announce: false) }
+            view.refuse = { [weak clipboard] in clipboard?.say(.secureTyping) }
+        }
         view.onKeyboard = { keyboardHeight = $0 }
         // An iPad window closing ends the session too.
         view.onSceneGone = { [model] in Task { await model.stop() } }
@@ -347,7 +351,7 @@ struct ScreenDisplayHost: UIViewRepresentable {
     }
 
     func updateUIView(_ view: ScreenDisplayView, context: Context) {
-        view.follow(locked: model.screenLocked)
+        view.follow(locked: model.screenLocked, secureInput: model.secureInput)
         if keyboardUp, !view.isFirstResponder {
             view.becomeFirstResponder()
         } else if !keyboardUp, view.isFirstResponder {
@@ -356,7 +360,7 @@ struct ScreenDisplayHost: UIViewRepresentable {
     }
 }
 
-final class ScreenDisplayView: UIView, UIKeyInput, UITextInputTraits {
+final class ScreenDisplayView: UIView, UITextInput {
     var metal: CALayer?
     var keys: ScreenKeySender?
     var onKeyboard: ((Double) -> Void)?
@@ -376,11 +380,23 @@ final class ScreenDisplayView: UIView, UIKeyInput, UITextInputTraits {
     /// While the Mac's lock screen asks for its password, keys are secure
     /// entry: iOS then gives only its own keyboard, with no dictation and
     /// nothing learnt. Otherwise a third-party keyboard can see what is typed.
-    func follow(locked: Bool) {
+    /// Either way, or with a password field's secure input on, nothing beyond ASCII is
+    /// sent: pasting would leave the password on the Mac's clipboard, and keys type
+    /// Latin letters for it. A word being spelt is dropped when either changes.
+    func follow(locked: Bool, secureInput: Bool = false) {
+        if secureInput != self.secureInput || locked != isSecureTextEntry { dropComposition() }
+        // Pastes still queued were typed for the field before: they do not go to this one.
+        if (secureInput && !self.secureInput) || (locked && !isSecureTextEntry), pending.contains(where: { !$0.isEmpty }) {
+            pending = pending.map { _ in "" }
+            joinable = false
+            refuse?()
+        }
+        self.secureInput = secureInput
         guard isSecureTextEntry != locked else { return }
         isSecureTextEntry = locked
         if isFirstResponder { reloadInputViews() }
     }
+    private(set) var secureInput = false
 
     /// Follows the keyboard's top, so a layout pass runs whenever the keyboard moves.
     private let keyboardEdge = UIView()
@@ -435,8 +451,162 @@ final class ScreenDisplayView: UIView, UIKeyInput, UITextInputTraits {
 
     override var canBecomeFirstResponder: Bool { true }
     var hasText: Bool { true }
-    func insertText(_ text: String) { keys?.insert(text) }
-    func deleteBackward() { keys?.deleteBackward() }
+
+    // MARK: Input methods
+    // Pinyin, kana and other input methods spell a word as marked text before
+    // a candidate is chosen. The composition stays here, on the iPhone; only
+    // the committed text goes to the Mac, once. With nothing marked, typing
+    // goes straight out as before. The document is the composition alone.
+    private var marked = ""
+    private var markedSelection = 0
+    /// Puts text the Mac cannot take as keys on its clipboard and presses ⌘V:
+    /// the Mac types a key code for every character it is sent, so 中 or an
+    /// emoji came out as Latin letters. Plain ASCII still goes as keys.
+    var paste: (@MainActor (String) async -> Void)?
+    /// Says that text beyond ASCII was not sent to a password field.
+    var refuse: (() -> Void)?
+    /// Keys typed after a paste wait for it, so nothing arrives out of order.
+    private var typing: Task<Void, Never>?
+    private var queued = 0
+    /// The text of each queued paste, oldest first. While the newest has not started, more
+    /// text joins it: a quick run of emoji is one paste.
+    private var pending: [String] = []
+    private var joinable = false
+
+    static func typesAsKeys(_ text: String) -> Bool { text.unicodeScalars.allSatisfy(\.isASCII) }
+
+    func insertText(_ text: String) {
+        (marked, markedSelection) = ("", 0)
+        guard !Self.typesAsKeys(text) else { return after { $0.keys?.insert(text) } }
+        if isSecureTextEntry || secureInput { refuse?(); return }
+        guard let paste else { return after { $0.keys?.insert(text) } }
+        if joinable, !pending.isEmpty { pending[pending.count - 1] += text; return }
+        pending.append(text)
+        joinable = true
+        queue { view in
+            let text = view.pending.removeFirst()
+            if view.pending.isEmpty { view.joinable = false }
+            if !text.isEmpty { await paste(text) }
+        }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        dropComposition()
+        return super.resignFirstResponder()
+    }
+
+    private func dropComposition() {
+        guard !marked.isEmpty else { return }
+        inputDelegate?.textWillChange(self)
+        (marked, markedSelection) = ("", 0)
+        inputDelegate?.textDidChange(self)
+    }
+
+    func deleteBackward() {
+        guard !marked.isEmpty else { return after { $0.keys?.deleteBackward() } }
+        marked.removeLast()
+        markedSelection = marked.count
+    }
+
+    /// At once, unless a paste is still on its way.
+    private func after(_ keys: @escaping @MainActor (ScreenDisplayView) -> Void) {
+        if typing == nil { keys(self) } else { joinable = false; queue { keys($0) } }
+    }
+
+    private func queue(_ step: @escaping @MainActor (ScreenDisplayView) async -> Void) {
+        queued += 1
+        let (previous, number) = (typing, queued)
+        typing = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            await step(self)
+            if queued == number { typing = nil }
+        }
+    }
+
+    /// Returns once everything typed so far has gone out.
+    func sent() async { await typing?.value }
+
+    func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+        marked = markedText ?? ""
+        markedSelection = min(selectedRange.location, marked.count)
+    }
+
+    func unmarkText() {
+        let committed = marked
+        (marked, markedSelection) = ("", 0)
+        if !committed.isEmpty { insertText(committed) }
+    }
+
+    var markedTextRange: UITextRange? { marked.isEmpty ? nil : TextRange(0, marked.count) }
+    var markedTextStyle: [NSAttributedString.Key: Any]?
+    var selectedTextRange: UITextRange? {
+        get { TextRange(markedSelection, markedSelection) }
+        set { markedSelection = (newValue?.start as? TextPosition)?.offset ?? marked.count }
+    }
+    weak var inputDelegate: (any UITextInputDelegate)?
+    lazy var tokenizer: any UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
+    var beginningOfDocument: UITextPosition { TextPosition(0) }
+    var endOfDocument: UITextPosition { TextPosition(marked.count) }
+
+    func text(in range: UITextRange) -> String? {
+        guard let range = range as? TextRange else { return nil }
+        return String(Array(marked)[clamp(range.lower)..<clamp(range.upper)])
+    }
+
+    /// The system replaces a range only to correct or predict, both off here.
+    func replace(_ range: UITextRange, withText text: String) { insertText(text) }
+    func textRange(from fromPosition: UITextPosition, to toPosition: UITextPosition) -> UITextRange? {
+        guard let from = fromPosition as? TextPosition, let to = toPosition as? TextPosition else { return nil }
+        return TextRange(from.offset, to.offset)
+    }
+    func position(from position: UITextPosition, offset: Int) -> UITextPosition? {
+        guard let position = position as? TextPosition else { return nil }
+        let moved = position.offset + offset
+        return (0...marked.count).contains(moved) ? TextPosition(moved) : nil
+    }
+    func position(from position: UITextPosition, in direction: UITextLayoutDirection, offset: Int) -> UITextPosition? {
+        self.position(from: position, offset: direction == .left || direction == .up ? -offset : offset)
+    }
+    func compare(_ position: UITextPosition, to other: UITextPosition) -> ComparisonResult {
+        let (a, b) = ((position as? TextPosition)?.offset ?? 0, (other as? TextPosition)?.offset ?? 0)
+        return a < b ? .orderedAscending : a > b ? .orderedDescending : .orderedSame
+    }
+    func offset(from: UITextPosition, to toPosition: UITextPosition) -> Int {
+        ((toPosition as? TextPosition)?.offset ?? 0) - ((from as? TextPosition)?.offset ?? 0)
+    }
+    func position(within range: UITextRange, farthestIn direction: UITextLayoutDirection) -> UITextPosition? {
+        direction == .left || direction == .up ? range.start : range.end
+    }
+    func characterRange(byExtending position: UITextPosition, in direction: UITextLayoutDirection) -> UITextRange? {
+        textRange(from: position, to: self.position(within: TextRange(0, marked.count), farthestIn: direction) ?? position)
+    }
+    func baseWritingDirection(for position: UITextPosition, in direction: UITextStorageDirection) -> NSWritingDirection { .natural }
+    func setBaseWritingDirection(_ writingDirection: NSWritingDirection, for range: UITextRange) {}
+    /// Near the bottom middle, so the candidate bar sits by the keyboard.
+    func firstRect(for range: UITextRange) -> CGRect { caretRect(for: range.start) }
+    func caretRect(for position: UITextPosition) -> CGRect {
+        CGRect(x: bounds.midX, y: keyboardLayoutGuide.layoutFrame.minY - 24, width: 2, height: 20)
+    }
+    func selectionRects(for range: UITextRange) -> [UITextSelectionRect] { [] }
+    func closestPosition(to point: CGPoint) -> UITextPosition? { endOfDocument }
+    func closestPosition(to point: CGPoint, within range: UITextRange) -> UITextPosition? { range.end }
+    func characterRange(at point: CGPoint) -> UITextRange? { nil }
+
+    private func clamp(_ offset: Int) -> Int { max(0, min(offset, marked.count)) }
+
+    final class TextPosition: UITextPosition {
+        let offset: Int
+        init(_ offset: Int) { self.offset = offset }
+    }
+
+    final class TextRange: UITextRange {
+        let lower: Int, upper: Int
+        init(_ a: Int, _ b: Int) { (lower, upper) = (min(a, b), max(a, b)) }
+        override var start: UITextPosition { TextPosition(lower) }
+        override var end: UITextPosition { TextPosition(upper) }
+        override var isEmpty: Bool { lower == upper }
+    }
 }
 
 extension ScreenSizerDriver.PaneInsets {
