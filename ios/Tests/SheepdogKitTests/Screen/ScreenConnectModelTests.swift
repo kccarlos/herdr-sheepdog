@@ -19,11 +19,12 @@ final class ScreenConnectModelTests: XCTestCase {
         var disconnected = 0
         var suspended = 0
         var resumed = 0
+        var mode = SessionMode.highPerformance
         private var continuations: [AsyncStream<RemoteDesktopCore.SessionEvent>.Continuation] = []
         /// The back end reports the end, as a real session does.
         func end(_ reason: DisconnectReason) { continuations.forEach { $0.yield(.stateChanged(.disconnected(reason))) } }
         var info: RemoteDesktopCore.SessionInfo {
-            RemoteDesktopCore.SessionInfo(backendID: "fake", mode: .highPerformance, remoteName: "Mac", securityDescription: "SRP",
+            RemoteDesktopCore.SessionInfo(backendID: "fake", mode: mode, remoteName: "Mac", securityDescription: "SRP",
                                           isTunnelled: false, isEncrypted: true, isServerAuthenticated: true)
         }
         var state: RemoteDesktopCore.SessionState { .connected }
@@ -112,6 +113,26 @@ final class ScreenConnectModelTests: XCTestCase {
         XCTAssertEqual(script.logs.count, 1)
         let line = script.logs.first ?? ""
         XCTAssertFalse(line.contains("failure=-"), line)
+        XCTAssertTrue(line.contains(" reachingHost=") && line.contains(" authenticating="), line)
+        for secret in ["studio", "first", "192.0.2.20"] { XCTAssertFalse(line.contains(secret), line) }
+    }
+
+    /// A connected session logs its mode and the steps' times once, in
+    /// Standard too, which never sends the codec statistic the session's own
+    /// line waits for. Catches: the mode logged only with a codec (the device
+    /// rows never saw "screen mode=standard").
+    func testAConnectedSessionLogsItsModeAndStepTimesOnce() async {
+        let script = Script()
+        let standard = FakeSession()
+        standard.mode = .standard
+        script.phases = [.reachingHost, .authenticating]
+        script.results = [.success(standard)]
+        let model = model(script)
+        await until("connected") { model.state == .connected(screenLocked: false) }
+        await settle()
+        XCTAssertEqual(script.logs.count, 1, "\(script.logs)")
+        let line = script.logs.first ?? ""
+        XCTAssertTrue(line.hasPrefix("screen mode=standard ") && line.contains("failure=-"), line)
         XCTAssertTrue(line.contains(" reachingHost=") && line.contains(" authenticating="), line)
         for secret in ["studio", "first", "192.0.2.20"] { XCTAssertFalse(line.contains(secret), line) }
     }

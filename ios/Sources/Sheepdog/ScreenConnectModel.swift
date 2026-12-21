@@ -179,6 +179,8 @@ final class ScreenConnectModel {
                 Task { @MainActor [weak self] in self?.send(.step(step)) }
             }, { fellBack.withLock { $0 = true } })
             guard await ScreenConnectView.keep(opened) else { return }
+            // One line per session, in both modes: Standard sends no codec statistic for the later line.
+            connection.log(ScreenSessionLog.text(mode: opened.info.mode, codec: nil, display: nil, failure: nil, phases: steps.withLock { $0 }))
             if let typed {
                 let kept = connection.keep(typed)
                 notSaved = kept == .saved ? nil : kept
