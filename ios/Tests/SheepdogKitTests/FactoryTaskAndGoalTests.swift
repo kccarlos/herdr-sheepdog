@@ -241,7 +241,14 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         try await super.tearDown()
     }
 
+    /// Each test's computer talks to its own port, so a request that an earlier
+    /// test's computer still sends cannot count for this one.
+    private static var nextPort = 7900
+    private var port = 0
+
     private func makeSessionAndComputer(initialStateJSON: String) throws -> (SessionViewModel, ComputerModel) {
+        Self.nextPort += 1
+        port = Self.nextPort
         let initialState = try DaemonClient.decoder.decode(DaemonState.self, from: Data(initialStateJSON.utf8))
         let store = ComputerStore(defaults: defaults, secrets: InMemorySecretStore())
         let settings = SettingsStore(defaults: defaults, computers: store)
@@ -249,7 +256,7 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         settings.hasBeenConfigured = true
         let session = SessionViewModel(settings: settings, cache: ConversationCache(directory: cacheDir))
 
-        let endpoint = DaemonEndpoint(host: "127.0.0.1", port: 7777)
+        let endpoint = DaemonEndpoint(host: "127.0.0.1", port: port)
         let connection = ComputerConnection(computerID: "work-mac", address: endpoint.display) { _ in
             let config = URLSessionConfiguration.ephemeral
             config.protocolClasses = [PR10FixStub.self]
@@ -286,8 +293,9 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         func bar(_ controller: UIViewController) -> UINavigationController? {
             controller as? UINavigationController ?? controller.children.lazy.compactMap(bar).first
         }
-        let shown = await waitBriefly(timeout: 10) { bar(host)?.topViewController?.navigationItem.title == "T1" }
-        XCTAssertTrue(shown, "the task page shows its task, not an empty page: \(bar(host)?.topViewController?.navigationItem.title ?? "nil")")
+        await pump("the task page shows its task, not an empty page: \(bar(host)?.topViewController?.navigationItem.title ?? "nil")", timeout: 10) {
+            bar(host)?.topViewController?.navigationItem.title == "T1"
+        }
     }
 
     /// The computer's list can drop a project before any request about it is refused.
@@ -302,16 +310,14 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         session.navigation.path.append(FactoryProjectRoute(head: head, computerID: "work-mac"))
         _ = try show(session)
         defer { close(session, workMac) }
-        let loaded = await waitBriefly(timeout: 10) { PR10FixStub.graphRequests >= 1 }
-        XCTAssertTrue(loaded)
+        await pump("the project graph's first request", timeout: 10) { PR10FixStub.graphRequests(port: self.port) >= 1 }
 
         let gone = #"""
         {"agents":[],"questions":[],"factory":[],
          "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}
         """#
         workMac.accept(try DaemonClient.decoder.decode(DaemonState.self, from: Data(gone.utf8)))
-        let closed = await waitBriefly(timeout: 10) { session.navigation.path.isEmpty }
-        XCTAssertTrue(closed)
+        await pump("the project page closes", timeout: 10) { session.navigation.path.isEmpty }
         XCTAssertEqual(session.notices.banner?.message, "This project is gone.")
     }
 
@@ -337,7 +343,6 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         shownWindow?.isHidden = true
         shownWindow?.rootViewController = nil
         shownWindow = nil
-        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
     }
 
     func testRunningProjectGoalChangeReloadsGraphWithoutFactoryChangedEvent() async throws {
@@ -367,12 +372,10 @@ final class FactoryPR10ViewFixTests: XCTestCase {
             session.fleet.set([])
             window.isHidden = true
             window.rootViewController = nil
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
 
-        let initialLoaded = await waitBriefly { PR10FixStub.graphRequests >= 1 }
-        XCTAssertTrue(initialLoaded)
-        XCTAssertEqual(PR10FixStub.graphRequests, 1)
+        await pump("the project graph's first request") { PR10FixStub.graphRequests(port: self.port) >= 1 }
+        XCTAssertEqual(PR10FixStub.graphRequests(port: port), 1)
 
         // Simulate `await computer.refresh()` after submitting New goal on an already-running
         // project when `/events` is closed (Low Data Mode) or delayed (`factoryChanges` stays 0).
@@ -381,11 +384,12 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         host.view.setNeedsLayout()
         host.view.layoutIfNeeded()
 
-        let reloaded = await waitBriefly { PR10FixStub.graphRequests >= 2 }
-        XCTAssertTrue(reloaded, "changing head.goal on an already-running project must reload factoryGraph even without a factory.changed SSE event")
+        await pump("changing head.goal on an already-running project must reload factoryGraph even without a factory.changed SSE event") {
+            PR10FixStub.graphRequests(port: self.port) >= 2
+        }
     }
 
-    func testGoalSheetButtonsScrollInsideScrollViewAtAccessibilityDynamicType() throws {
+    func testGoalSheetButtonsScrollInsideScrollViewAtAccessibilityDynamicType() async throws {
         let finishedState = #"""
         {"agents":[],"questions":[],"factory":[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"finished","counts":{"done":2},"folder":"~/code/notes"}],
          "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}
@@ -403,14 +407,19 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
         window.rootViewController = axHost
         window.makeKeyAndVisible()
-        axHost.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         defer {
             window.isHidden = true
             window.rootViewController = nil
         }
 
-        let axScroll = try XCTUnwrap(findSubview(ofType: UIScrollView.self, in: axHost.view))
+        // The inset is read once the sheet's scroll view has laid its content out.
+        var laidOut: UIScrollView?
+        await pump("the goal sheet's scroll view lays out its content") {
+            axHost.view.layoutIfNeeded()
+            laidOut = findSubview(ofType: UIScrollView.self, in: axHost.view)
+            return (laidOut?.contentSize.height ?? 0) > 0
+        }
+        let axScroll = try XCTUnwrap(laidOut)
         XCTAssertLessThan(
             axScroll.adjustedContentInset.bottom,
             60,
@@ -425,33 +434,25 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         }
         return nil
     }
-
-    private func waitBriefly(timeout: TimeInterval = 0.8, _ condition: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() {
-            if Date() > deadline { return false }
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-        return true
-    }
 }
 
 private final class PR10FixStub: URLProtocol {
     private static let lock = NSLock()
-    nonisolated(unsafe) private static var state = (graphJSON: "{}", graphRequests: 0)
+    nonisolated(unsafe) private static var state = (graphJSON: "{}", graphPorts: [Int]())
 
     static var graphJSON: String {
         get { lock.withLock { state.graphJSON } }
         set { lock.withLock { state.graphJSON = newValue } }
     }
 
-    static var graphRequests: Int {
-        lock.withLock { state.graphRequests }
+    /// `/graph` requests to one computer's port: a computer from an earlier
+    /// test, still finishing, asks on its own port and is not counted.
+    static func graphRequests(port: Int) -> Int {
+        lock.withLock { state.graphPorts.filter { $0 == port }.count }
     }
 
     static func reset() {
-        lock.withLock { state = (graphJSON: "{}", graphRequests: 0) }
+        lock.withLock { state = (graphJSON: "{}", graphPorts: []) }
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -461,7 +462,7 @@ private final class PR10FixStub: URLProtocol {
         let url = request.url ?? URL(string: "http://127.0.0.1:7777")!
         if url.path.hasSuffix("/graph") {
             let body = Self.lock.withLock { () -> String in
-                Self.state.graphRequests += 1
+                Self.state.graphPorts.append(url.port ?? 0)
                 return Self.state.graphJSON
             }
             guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]) else { return }
