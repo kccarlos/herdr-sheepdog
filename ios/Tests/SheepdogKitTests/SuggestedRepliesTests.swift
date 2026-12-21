@@ -165,7 +165,15 @@ final class SuggestedRepliesTests: XCTestCase {
         })
         let replies = SuggestedReplies(replyID: 2, options: options, status: .live)
         let first = Task { await sender.send("Yes, start the logging", of: replies, to: "home") }
-        while release == nil { await Task.yield() }
+        let deadline = Date().addingTimeInterval(10)
+        while release == nil {
+            if Date() > deadline {
+                XCTFail("the first send never reached sendTyped within 10 s")
+                first.cancel()
+                return
+            }
+            await Task.yield()
+        }
         XCTAssertEqual(sender.tap?.phase, .sending)
         let second = await sender.send("Not yet", of: replies, to: "home")
         XCTAssertFalse(second)

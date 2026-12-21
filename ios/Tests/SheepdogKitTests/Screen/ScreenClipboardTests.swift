@@ -73,7 +73,14 @@ final class ScreenClipboardTests: XCTestCase {
         let (twice, both) = clipboard()
         both.holdNext = true
         let first = Task { await twice.paste("A=1") }
-        while both.held == nil { await Task.yield() }
+        let deadline = Date().addingTimeInterval(10)
+        while both.held == nil {
+            if Date() > deadline {
+                XCTFail("the first paste never reached the held keys within 10 s")
+                return
+            }
+            await Task.yield()
+        }
         let second = await twice.paste("A=1")
         XCTAssertNil(second, "the second tap is ignored")
         both.held?.resume()
