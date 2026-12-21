@@ -94,7 +94,7 @@ func TestWatcherBootstrapAndImmediateStates(t *testing.T) {
 	srv.EmitStatus("w5:p1", herdr.StateDone)
 	expectTransition(t, ch, herdr.StateWorking, herdr.StateDone)
 	// A repeated state beyond the dedup window is not a transition either.
-	time.Sleep(dedupWin + 20*time.Millisecond)
+	time.Sleep(dedupWin + 20*time.Millisecond) // sleep-ok: the test is the real dedup window passing; the watcher has no clock hook
 	srv.EmitStatus("w5:p1", herdr.StateDone)
 	expectNoTransition(t, ch, 2*debounce)
 }
@@ -111,7 +111,7 @@ func TestWatcherBlockedDebounce(t *testing.T) {
 
 	// Flap: blocked for less than the debounce, then working again.
 	srv.EmitStatus("w5:p1", herdr.StateBlocked)
-	time.Sleep(debounce / 3)
+	time.Sleep(debounce / 3) // sleep-ok: the flap must end inside the real debounce window; the watcher has no clock hook
 	srv.EmitStatus("w5:p1", herdr.StateWorking)
 	expectNoTransition(t, ch, 3*debounce)
 	if log.count("herdr.debounce_cancelled") != 1 {
@@ -423,7 +423,7 @@ func TestWatcherLastBeat(t *testing.T) {
 	if before.IsZero() || time.Since(before) > 3*time.Second {
 		t.Fatalf("LastBeat after the initial snapshot = %v", before)
 	}
-	time.Sleep(5 * time.Millisecond)
+	time.Sleep(5 * time.Millisecond) // sleep-ok: LastBeat is compared with After, so the wall clock must have moved
 	srv.EmitStatus("w5:p1", herdr.StateWorking)
 	expectTransition(t, ch, herdr.StateIdle, herdr.StateWorking)
 	if !w.LastBeat().After(before) {

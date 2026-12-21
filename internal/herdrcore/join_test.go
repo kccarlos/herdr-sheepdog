@@ -43,7 +43,7 @@ func simulateTerminals(t *testing.T, srv *hctest.Server, client *hc.Client) {
 					}
 				}
 			}
-			time.Sleep(5 * time.Millisecond)
+			time.Sleep(5 * time.Millisecond) // sleep-ok: poll interval of the fake that plays the terminal; it ends with ctx
 		}
 	}()
 }

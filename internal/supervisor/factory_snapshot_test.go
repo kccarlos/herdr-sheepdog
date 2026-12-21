@@ -146,7 +146,9 @@ func TestFactoryQuietSurvivesTransientSnapshotFailure(t *testing.T) {
 		// While Snapshot is transiently failing, status events arrive for the worker.
 		src.paneCh <- herdr.StatusEvent{PaneID: pane, WorkspaceID: "w5", Agent: "codex", State: herdr.StateWorking, Source: "socket"}
 		src.paneCh <- herdr.StatusEvent{PaneID: pane, WorkspaceID: "w5", Agent: "codex", State: herdr.StateBlocked, Source: "socket"}
-		time.Sleep(60 * time.Millisecond)
+		// The channel is unbuffered: this second send is taken only after the
+		// watcher has finished handling the first.
+		src.paneCh <- herdr.StatusEvent{PaneID: pane, WorkspaceID: "w5", Agent: "codex", State: herdr.StateBlocked, Source: "socket"}
 
 		// Snapshot recovers and returns the worker's labels.
 		h.srv.SetScreen(pane, "Done.\n")
@@ -295,7 +297,9 @@ func TestFactoryQuietSurvivesTransientSnapshotFailure(t *testing.T) {
 		}
 		src.paneCh <- herdr.StatusEvent{PaneID: pane, WorkspaceID: "w5", Agent: "codex", State: herdr.StateWorking, Source: "socket"}
 		src.paneCh <- herdr.StatusEvent{PaneID: pane, WorkspaceID: "w5", Agent: "codex", State: herdr.StateBlocked, Source: "socket"}
-		time.Sleep(60 * time.Millisecond)
+		// The channel is unbuffered: this second send is taken only after the
+		// watcher has finished handling the first.
+		src.paneCh <- herdr.StatusEvent{PaneID: pane, WorkspaceID: "w5", Agent: "codex", State: herdr.StateBlocked, Source: "socket"}
 
 		// Snapshot recovers.
 		h.srv.SetScreen(pane, "Done.\n")
