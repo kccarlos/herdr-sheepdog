@@ -46,12 +46,15 @@ final class RenderChurnUITests: XCTestCase {
     // Spaces sits behind a menu item. On the CI Mac, a menu item tapped
     // while the churn runs did not open its screen, so this taps its way
     // there first and the churn starts later (`-sheepdogRenderChurnAfter`).
+    // slow: waits for the churn, which starts 30 s after launch so the taps reach Spaces first (CI median 61 s, 2026-12-21)
     func testSpacesNewMenuStaysOpenWhileTheSessionRerenders() throws {
         let app = launchDemo(["-sheepdogRenderChurnAfter", "30"])
         let tree = app.buttons["spaces.row.shop-fix-login"]
         chooseMenuItem(app, menu: app.buttons.matching(identifier: "toolbar.more"), item: app.buttons["toolbar.spaces"], until: tree)
         waitForChurn(app)
-        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "spaces.new"), item: app.buttons["website"], probe: "spaces.new")
+        // A UIKit bar button (BarMenuButton): no SwiftUI body to count, so the refreshes decide.
+        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "spaces.new"), item: app.buttons["website"], probe: "spaces.new",
+                            countsDraws: false, countsRefreshes: true)
     }
 
     /// Terminal frames reach the surface and nothing else: the session and
@@ -165,7 +168,10 @@ extension XCTestCase {
     /// an open `StableMenu`'s body every churn tick without asking its `==`
     /// while the menu on screen stays still (seen since before #955: the
     /// iPad tests failed 5 of 5 runs on the commit before it; once in 30 on
-    /// the iPhone's agent window menu). What the user sees is checked here;
+    /// the iPhone's agent window menu). With `countsRefreshes` the probe's
+    /// count of in-place refreshes of an open navigation bar menu
+    /// (`MenuRefreshProbe`) must be 0, with or without `countsDraws`.
+    /// What the user sees is checked here;
     /// the value-only equality is `StableMenuTests`.
     func assertMenuStaysOpen(_ app: XCUIApplication, menu: XCUIElementQuery, item: XCUIElement, probe: String,
                              countsDraws: Bool = true, countsRefreshes: Bool = false, closeAt: XCUICoordinate? = nil,
@@ -184,7 +190,7 @@ extension XCTestCase {
         if !opened { print("menu \(probe) did not open:\n\(app.debugDescription)") }
         XCTAssertTrue(opened, "\(probe): the menu opens under churn", file: file, line: line)
         let label = item.label
-        if countsDraws {
+        if countsDraws || countsRefreshes {
             // The app's own counter decides, not a query every 200 ms (each one
             // is slow while the screen re-renders): a menu redrawn by the churn
             // is drawn about 20 times in a window of two seconds. A second window
@@ -205,7 +211,7 @@ extension XCTestCase {
                 counts = after.text
                 if drawn <= 1 { break }
             }
-            XCTAssertLessThanOrEqual(drawn, 1, "\(probe): the open menu was drawn \(drawn) more times (\(counts))", file: file, line: line)
+            if countsDraws { XCTAssertLessThanOrEqual(drawn, 1, "\(probe): the open menu was drawn \(drawn) more times (\(counts))", file: file, line: line) }
             // A navigation bar's menu redrawn in place dims each time (MenuRefreshProbe).
             if countsRefreshes {
                 XCTAssertEqual(hooked, 1, "\(probe): MenuRefreshProbe installed its hook (\(counts))", file: file, line: line)

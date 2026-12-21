@@ -136,7 +136,7 @@ struct ShellWindowMenu: View, Equatable {
 /// SwiftUI (an iPad pane, `MenuEntries`) and in UIKit (the iPhone's
 /// navigation bar, `BarMenuButton`).
 indirect enum MenuEntry<Item: Equatable>: Equatable {
-    case button(Item, title: String, image: String, id: String? = nil, enabled: Bool = true, destructive: Bool = false)
+    case button(Item, title: String, image: String?, id: String? = nil, enabled: Bool = true, destructive: Bool = false)
     case divider
     case submenu(title: String, image: String, [MenuEntry])
 }
@@ -150,7 +150,9 @@ struct MenuEntries<Item: Equatable>: View {
         ForEach(entries.indices, id: \.self) { index in
             switch entries[index] {
             case let .button(item, title, image, id, enabled, destructive):
-                Button(role: destructive ? .destructive : nil) { perform(item) } label: { Label(title, systemImage: image) }
+                Button(role: destructive ? .destructive : nil) { perform(item) } label: {
+                    if let image { Label(title, systemImage: image) } else { Text(title) }
+                }
                     .disabled(!enabled)
                     .accessibilityIdentifier(id ?? "")
             case .divider:
@@ -162,7 +164,8 @@ struct MenuEntries<Item: Equatable>: View {
     }
 }
 
-/// The ⋯ button of a window in the iPhone's navigation bar. SwiftUI
+/// A bar button with a menu: the ⋯ of a window in the iPhone's navigation
+/// bar, and the Spaces "+" (iPhone and iPad). SwiftUI
 /// refreshes an open toolbar `Menu` (`updateVisibleMenu`) on every update
 /// of the screen around it, though nothing in it changed, and each refresh
 /// dims the open menu's text; a session announcement is enough. This
@@ -170,6 +173,11 @@ struct MenuEntries<Item: Equatable>: View {
 struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
     let entries: [MenuEntry<Item>]
     let identifier: String
+    var image = "ellipsis.circle"
+    /// The button's VoiceOver label.
+    var label = "More"
+    /// The open menu's heading, if any.
+    var title = ""
     let perform: (Item) -> Void
 
     final class Coordinator {
@@ -178,11 +186,11 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
 
         /// Sets the button's menu only when the items changed: setting it
         /// while the menu is open redraws it (`BarMenuButtonTests`).
-        func update(_ button: UIButton, entries: [MenuEntry<Item>], perform: @escaping (Item) -> Void) {
+        func update(_ button: UIButton, entries: [MenuEntry<Item>], title: String = "", perform: @escaping (Item) -> Void) {
             self.perform = perform
             guard self.entries != entries else { return }
             self.entries = entries
-            button.menu = UIMenu(children: BarMenuButton.elements(entries) { [weak self] in self?.perform($0) })
+            button.menu = UIMenu(title: title, children: BarMenuButton.elements(entries) { [weak self] in self?.perform($0) })
         }
     }
 
@@ -190,11 +198,12 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: "ellipsis.circle"), for: .normal)
+        button.setImage(UIImage(systemName: image), for: .normal)
         button.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(textStyle: .body), forImageIn: .normal)
         button.showsMenuAsPrimaryAction = true
+        button.isPointerInteractionEnabled = true  // the iPad pointer's hover, as a SwiftUI Menu had
         button.accessibilityIdentifier = identifier
-        button.accessibilityLabel = "More"
+        button.accessibilityLabel = label
         return button
     }
 
@@ -207,7 +216,7 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
     }
 
     func updateUIView(_ button: UIButton, context: Context) {
-        context.coordinator.update(button, entries: entries, perform: perform)
+        context.coordinator.update(button, entries: entries, title: title, perform: perform)
     }
 
     /// A divider starts a new inline section.
@@ -219,7 +228,7 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
                 var attributes: UIMenuElement.Attributes = []
                 if !enabled { attributes.insert(.disabled) }
                 if destructive { attributes.insert(.destructive) }
-                let action = UIAction(title: title, image: UIImage(systemName: image), attributes: attributes) { _ in perform(item) }
+                let action = UIAction(title: title, image: image.flatMap { UIImage(systemName: $0) }, attributes: attributes) { _ in perform(item) }
                 action.accessibilityIdentifier = id
                 sections[sections.count - 1].append(action)
             case .divider:

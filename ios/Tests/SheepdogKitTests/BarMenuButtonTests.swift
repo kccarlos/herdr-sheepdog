@@ -2,6 +2,7 @@
 import UIKit
 import XCTest
 @testable import Sheepdog
+@testable import SheepdogKit
 
 /// The window menus in the iPhone's navigation bar (`BarMenuButton`): the
 /// UIKit menu keeps the items' states and ids, and is set again only when
@@ -66,6 +67,18 @@ final class BarMenuButtonTests: XCTestCase {
         coordinator.update(button, entries: agentMenu(working: true).entries, perform: { _ in })
         XCTAssertFalse(button.menu === first, "a change sets a new menu")
         XCTAssertFalse(action(button.menu?.children ?? [], "Stop current turn")?.attributes.contains(.disabled) == true, "the new menu has Stop on")
+    }
+
+    /// Spaces' + menu: the folders, then the folder picker, under its heading.
+    func testTheSpacesMenuListsTheFoldersUnderItsHeading() {
+        let folders = [SpacesView.Folder(name: "website", path: "/src/website", git: true)]
+        let coordinator = BarMenuButton<SpacesSheet.NewSpaceItem>.Coordinator()
+        let button = UIButton(type: .system)
+        coordinator.update(button, entries: SpacesSheet.newSpaceEntries(folders, chooser: true), title: "New space in", perform: { _ in })
+        XCTAssertEqual(button.menu?.title, "New space in")
+        XCTAssertEqual(button.menu?.children.map(\.title), ["website", "Choose another folder…"])
+        XCTAssertEqual(action(button.menu?.children ?? [], "Choose another folder…")?.accessibilityIdentifier, "spaces.chooseFolder")
+        XCTAssertEqual(SpacesSheet.newSpaceEntries(folders, chooser: false).count, 1, "no picker without the daemon's folders feature")
     }
 }
 #endif
