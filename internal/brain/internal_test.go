@@ -63,6 +63,18 @@ func TestTurnLock(t *testing.T) {
 		t.Errorf("cancelled waiter got %v", err)
 	}
 	got := make(chan string, 4)
+	// next bounds a wait for the next outcome, so a lock that never hands
+	// over fails in seconds instead of hanging the package.
+	next := func() string {
+		t.Helper()
+		select {
+		case a := <-got:
+			return a
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for a turn's outcome")
+			return ""
+		}
+	}
 	go func() {
 		err := acquire(context.Background(), false, "auth")
 		switch {
@@ -94,7 +106,7 @@ func TestTurnLock(t *testing.T) {
 			l.release()
 		}
 	}()
-	if a := <-got; a != "event1 coalesced" {
+	if a := next(); a != "event1 coalesced" {
 		t.Errorf("first = %s", a)
 	}
 	go func() {
@@ -105,7 +117,7 @@ func TestTurnLock(t *testing.T) {
 	}()
 	waitWaiting(t, &l, 1, 3)
 	l.release()
-	if a, b, c := <-got, <-got, <-got; a != "ceo" || b != "event2 (replaced one)" || c != "docs" {
+	if a, b, c := next(), next(), next(); a != "ceo" || b != "event2 (replaced one)" || c != "docs" {
 		t.Errorf("order = %s, %s, %s", a, b, c)
 	}
 	if err := acquire(context.Background(), false, ""); err != nil {
