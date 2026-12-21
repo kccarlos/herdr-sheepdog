@@ -10,7 +10,6 @@ import XCTest
 /// - SHEEPDOG_SCREEN_TEST_NO_SIGNIN=1: the sign-in page must never show;
 /// - SHEEPDOG_SCREEN_TEST_WITHIN: seconds from this run's launch to a picture or the asleep note.
 /// Every wait is for an element or a log line, never a sleep.
-// ui-only: a real Mac's Screen Sharing on a device; no fixture speaks it.
 final class ScreenStandardUITests: XCTestCase {
     private let app = XCUIApplication()
     private let env = ProcessInfo.processInfo.environment
@@ -20,6 +19,7 @@ final class ScreenStandardUITests: XCTestCase {
     /// The sign-in page was seen at some check while waiting.
     private var sawSignIn = false
 
+    // ui-only: a real Mac's Screen Sharing on a device; no fixture speaks it.
     func testTheRowsLogLinesOnARealMac() throws {
         guard ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT", "SHEEPDOG_SCREEN_TEST_NONCE"].allSatisfy({ env[$0]?.isEmpty == false }),
               env["SHEEPDOG_SCREEN_TEST_ATTACH"] == "1" else {
