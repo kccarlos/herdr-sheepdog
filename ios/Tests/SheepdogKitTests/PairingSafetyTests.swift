@@ -345,6 +345,7 @@ final class PairingSafetyTests: XCTestCase {
         model.computersChanged()
 
         var onPairedCalls = 0
+        var appeared = false
         let view = PairingFlowView(
             stage: .paired("M944QD4VY"),
             onPaired: { onPairedCalls += 1 },
@@ -352,20 +353,23 @@ final class PairingSafetyTests: XCTestCase {
             typedName: "Office Mac"
         )
         .environmentObject(model)
+        .onAppear { appeared = true }
 
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         let host = UIHostingController(rootView: view)
         window.rootViewController = host
         window.makeKeyAndVisible()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        await settle(2)
+        await pump("the .paired sheet on screen") {
+            host.view.layoutIfNeeded()
+            return appeared
+        }
 
         // Simulate interactive swipe-down dismissal without tapping "Done".
         window.rootViewController = UIViewController()
-        window.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        await settle(2)
+        await pump("onPaired after the .paired sheet disappears") {
+            window.layoutIfNeeded()
+            return onPairedCalls > 0
+        }
         window.isHidden = true
 
         XCTAssertEqual(onPairedCalls, 1, "onPaired should run once when the .paired sheet disappears")

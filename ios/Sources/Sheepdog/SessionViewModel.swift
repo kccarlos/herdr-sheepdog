@@ -270,7 +270,7 @@ final class SessionViewModel: ObservableObject {
 
     /// Set by the active window when the Agents / All agents view is on screen.
     var viewingAgentsScreen = false
-    private var hasReportedScreen = false
+    private(set) var hasReportedScreen = false
 
     func shouldSuppressForegroundPush(_ payload: PushPayload?) -> Bool {
         let currentID = settings.computers.currentID

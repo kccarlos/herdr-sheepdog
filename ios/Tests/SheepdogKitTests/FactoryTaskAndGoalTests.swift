@@ -336,7 +336,6 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         shownWindow?.isHidden = true
         shownWindow?.rootViewController = nil
         shownWindow = nil
-        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
     }
 
     func testRunningProjectGoalChangeReloadsGraphWithoutFactoryChangedEvent() async throws {
@@ -366,7 +365,6 @@ final class FactoryPR10ViewFixTests: XCTestCase {
             session.fleet.set([])
             window.isHidden = true
             window.rootViewController = nil
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
 
         await pump("the project graph's first request") { PR10FixStub.graphRequests >= 1 }
@@ -384,7 +382,7 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         }
     }
 
-    func testGoalSheetButtonsScrollInsideScrollViewAtAccessibilityDynamicType() throws {
+    func testGoalSheetButtonsScrollInsideScrollViewAtAccessibilityDynamicType() async throws {
         let finishedState = #"""
         {"agents":[],"questions":[],"factory":[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"finished","counts":{"done":2},"folder":"~/code/notes"}],
          "voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}
@@ -402,14 +400,19 @@ final class FactoryPR10ViewFixTests: XCTestCase {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
         window.rootViewController = axHost
         window.makeKeyAndVisible()
-        axHost.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         defer {
             window.isHidden = true
             window.rootViewController = nil
         }
 
-        let axScroll = try XCTUnwrap(findSubview(ofType: UIScrollView.self, in: axHost.view))
+        // The inset is read once the sheet's scroll view has laid its content out.
+        var laidOut: UIScrollView?
+        await pump("the goal sheet's scroll view lays out its content") {
+            axHost.view.layoutIfNeeded()
+            laidOut = findSubview(ofType: UIScrollView.self, in: axHost.view)
+            return (laidOut?.contentSize.height ?? 0) > 0
+        }
+        let axScroll = try XCTUnwrap(laidOut)
         XCTAssertLessThan(
             axScroll.adjustedContentInset.bottom,
             60,

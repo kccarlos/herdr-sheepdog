@@ -297,7 +297,7 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
     /// A window under a pushed page has let go of its pane. Going to the background and back must not
     /// take the pane again, or the computer keeps the phone's layout.
     func testAWindowUnderAnotherPageStaysClosedThroughTheBackground() throws {
-        let (session, workMac, hub) = makeSession(try DaemonClient.decoder.decode(DaemonState.self, from: Data(Self.runningStateJSON.utf8)))
+        let (session, workMac, hub, _) = makeSession(try DaemonClient.decoder.decode(DaemonState.self, from: Data(Self.runningStateJSON.utf8)))
         defer { hub.disconnect(); workMac.stop(); session.fleet.set([]) }
         let window = AgentWindowController(paneID: "coord-notes-1", computer: "work-mac")
         window.attach(model: session)
@@ -313,14 +313,20 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
         XCTAssertEqual(hub.openChannels.count, 1)
     }
 
-    private func makeSession(_ state: DaemonState) -> (SessionViewModel, ComputerModel, TermHub) {
+    /// Each session talks to its own port, so a request that a stopped session
+    /// still sends cannot count for the next one.
+    private static var nextPort = 7800
+
+    private func makeSession(_ state: DaemonState) -> (SessionViewModel, ComputerModel, TermHub, Int) {
+        Self.nextPort += 1
+        let port = Self.nextPort
         let store = ComputerStore(defaults: defaults, secrets: InMemorySecretStore())
         let settings = SettingsStore(defaults: defaults, computers: store)
         settings.address = "127.0.0.1:7799"
         settings.hasBeenConfigured = true
         let session = SessionViewModel(settings: settings, cache: ConversationCache(directory: cacheDir))
 
-        let endpoint = DaemonEndpoint(host: "127.0.0.1", port: 7777)
+        let endpoint = DaemonEndpoint(host: "127.0.0.1", port: port)
         let connection = ComputerConnection(computerID: "work-mac", address: endpoint.display) { _ in
             let config = URLSessionConfiguration.ephemeral
             config.protocolClasses = [CoordinatorRefreshStub.self]
@@ -346,7 +352,7 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
             return t
         }
         session.remoteHubs["work-mac"] = hub
-        return (session, workMac, hub)
+        return (session, workMac, hub, port)
     }
 
     private func verifyEndedTransition(closeReason: String, drawFrameFirst: Bool) async throws {
@@ -355,7 +361,7 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
         CoordinatorRefreshStub.stateJSON = Self.notRunningStateJSON
         CoordinatorRefreshStub.hangState = true
 
-        let (session, workMac, hub) = makeSession(initialState)
+        let (session, workMac, hub, port) = makeSession(initialState)
         defer { hub.disconnect(); workMac.stop(); session.fleet.set([]) }
 
         let root = NavigationStack {
@@ -371,7 +377,6 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
         defer {
             window.isHidden = true
             window.rootViewController = nil
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
 
         await pump("the coordinator terminal's hello") { (try? transports.last?.messages().contains { $0.type == .hello }) == true }
@@ -385,7 +390,7 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
         let rows = openMsg.rows ?? 30
         XCTAssertEqual(openMsg.target, .pane("coord-notes-1"))
         XCTAssertNotNil(findView(accessibilityID: "agentScreen.terminal", in: host.view))
-        XCTAssertEqual(CoordinatorRefreshStub.stateRequests, 0)
+        XCTAssertEqual(CoordinatorRefreshStub.stateRequests(port: port), 0, "state requests by port: \(CoordinatorRefreshStub.statePorts), this run's port \(port)")
 
         if drawFrameFirst {
             transport.text(#"{"type":"term-opened","ch":\#(ch),"pane_id":"coord-notes-1","mode":"control","cols":\#(cols),"rows":\#(rows),"kind":"agent"}"#)
@@ -399,7 +404,7 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
         transport.text(#"{"type":"term-closed","ch":\#(ch),"reason":"\#(closeReason)"}"#)
 
         await pump("closing the coordinator /term channel (\(closeReason)) must immediately request a /api/state refresh on the originating computer") {
-            CoordinatorRefreshStub.stateRequests >= 1
+            CoordinatorRefreshStub.stateRequests(port: port) >= 1
         }
 
         // Complete the triggered `/api/state` refresh (still without any `/events` push).
@@ -408,14 +413,11 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
             workMac.factoryHeads.first?.coordinatorPane == nil
         }
 
-        host.view.setNeedsLayout()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-
-        XCTAssertNil(
-            findView(accessibilityID: "agentScreen.terminal", in: host.view),
-            "the Board must replace the terminal once /api/state refreshes (\(closeReason))"
-        )
+        await pump("the Board must replace the terminal once /api/state refreshes (\(closeReason))") {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            return self.findView(accessibilityID: "agentScreen.terminal", in: host.view) == nil
+        }
     }
 
     private func findView(accessibilityID: String, in view: UIView) -> UIView? {
@@ -456,7 +458,7 @@ private final class CoordinatorRefreshStub: URLProtocol {
     nonisolated(unsafe) private static var state = (
         stateJSON: "{}",
         hangState: false,
-        stateRequests: 0,
+        statePorts: [Int](),
         waiting: [UUID: () -> Void]()
     )
 
@@ -472,13 +474,19 @@ private final class CoordinatorRefreshStub: URLProtocol {
         set { lock.withLock { state.hangState = newValue } }
     }
 
-    static var stateRequests: Int {
-        lock.withLock { state.stateRequests }
+    /// `/api/state` requests to one computer's port: a computer from an earlier
+    /// run, still finishing, asks on its own port and is not counted.
+    static func stateRequests(port: Int) -> Int {
+        lock.withLock { state.statePorts.filter { $0 == port }.count }
+    }
+
+    static var statePorts: [Int] {
+        lock.withLock { state.statePorts }
     }
 
     static func reset() {
         lock.withLock {
-            state = (stateJSON: "{}", hangState: false, stateRequests: 0, waiting: [:])
+            state = (stateJSON: "{}", hangState: false, statePorts: [], waiting: [:])
         }
     }
 
@@ -499,7 +507,7 @@ private final class CoordinatorRefreshStub: URLProtocol {
         let url = request.url ?? URL(string: "http://127.0.0.1:7777")!
         if url.path == "/api/state" {
             let shouldHang = Self.lock.withLock { () -> Bool in
-                Self.state.stateRequests += 1
+                Self.state.statePorts.append(url.port ?? 0)
                 return Self.state.hangState
             }
             if shouldHang {

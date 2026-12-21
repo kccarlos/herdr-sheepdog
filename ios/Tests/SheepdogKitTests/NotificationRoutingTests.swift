@@ -132,7 +132,7 @@ final class NotificationRoutingTests: XCTestCase {
         XCTAssertFalse(model.agentsModel.expandedAgents.contains("%1"), "current computer's colliding %1 card should not be expanded")
     }
 
-    func testIPadRegularWidthSwitchesDetailToAllAgentsWhenFocusingAgent() {
+    func testIPadRegularWidthSwitchesDetailToAllAgentsWhenFocusingAgent() async {
         let model = makeModel()
         let work = PairedComputer(daemonID: "work-id", name: "Work Mac", addresses: ["192.0.2.10:7777"], pin: "pin_w", deviceID: "dw", pairedAt: Date())
         model.settings.computers.save(work, address: "192.0.2.10:7777")
@@ -149,21 +149,23 @@ final class NotificationRoutingTests: XCTestCase {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1024, height: 768))
         window.rootViewController = host
         window.makeKeyAndVisible()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         defer {
             window.isHidden = true
             window.rootViewController = nil
+        }
+        await pump("MainView reports which screen is in front") {
+            host.view.layoutIfNeeded()
+            return model.hasReportedScreen
         }
 
         XCTAssertFalse(model.viewingAgentsScreen, "iPad starts on Conversation detail")
 
         model.focusAgent(AgentFocus(computerID: "work-id", paneID: "%1"))
-        host.view.setNeedsLayout()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-
-        XCTAssertTrue(model.viewingAgentsScreen, "focusing an agent on regular-width iPad should switch detail to All agents")
+        await pump("focusing an agent on regular-width iPad should switch detail to All agents") {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            return model.viewingAgentsScreen
+        }
     }
 
     func testTappingRemovedComputerNotificationRefusesAndDoesNotRevealRemainingComputerAgent() async throws {
@@ -231,11 +233,13 @@ final class NotificationRoutingTests: XCTestCase {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.rootViewController = host
         window.makeKeyAndVisible()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         defer {
             window.isHidden = true
             window.rootViewController = nil
+        }
+        await pump("MainView reports which screen is in front") {
+            host.view.layoutIfNeeded()
+            return model.hasReportedScreen
         }
 
         // Tap A's notification for %1 after A was removed.
@@ -245,9 +249,16 @@ final class NotificationRoutingTests: XCTestCase {
             payload: payloadFromRemovedA,
             notificationID: "notif-removed-a"
         )
-        host.view.setNeedsLayout()
-        host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        // The refusal shows its banner on the path that would have focused the card.
+        // The marker runs after any main-queue work the tap queued, so a late focus
+        // would be in place before the asserts below.
+        var drained = false
+        DispatchQueue.main.async { drained = true }
+        await pump("the removed computer's warning banner and the tap's queued main-queue work") {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            return model.notices.banner != nil && drained
+        }
 
         XCTAssertEqual(model.notices.banner?.tone, .warning)
         XCTAssertEqual(model.notices.banner?.message, "That computer is no longer paired.")
