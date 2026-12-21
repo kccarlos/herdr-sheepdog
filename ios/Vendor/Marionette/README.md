@@ -95,6 +95,12 @@ Each changed file says so under its SPDX header.
   `TransportTests.swift` (`readReturnsNilAfterAnEndThatCameWithTheLastBytes`, and a
   `GreetingServer` that can close after its greeting); the app's `ScreenSharingProbeTests` test
   it too.
+- `RemoteDesktopInteraction` (2026-12-21): in trackpad style a tap's click waits out the double-tap
+  interval (0.30 s). A touch in that interval that moves begins a drag with one press and the click
+  is dropped; one that lifts sends the held click and its own (a double click). Before, tap then
+  touch and move sent a click and a press about 0.1 s apart, which a Mac counts as a double click,
+  and a title bar does not move its window on one. Changed: `GestureEngine.swift`, and
+  `TrackpadInterpreterTests.swift` and `MacTrackpadTests.swift` (their tests).
 
 ## Updating
 
