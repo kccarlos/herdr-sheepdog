@@ -82,7 +82,11 @@ public final class DeviceCredentials: @unchecked Sendable {
     private var loaded = false
     private var cached: PairedComputer?
     private var ticket: SessionTicket?
-    private var signing: Task<SessionTicket, Error>?
+    /// The sign-ins in flight, one per address: a dead address must not
+    /// hold up one that answers.
+    private var signing: [URL: Task<SessionTicket, Error>] = [:]
+    /// Tests answer the sign-in themselves; nil uses the network.
+    var protocolClasses: [AnyClass]?
 
     public init(daemonID: String, secrets: SecretStore) {
         self.daemonID = daemonID
@@ -112,8 +116,8 @@ public final class DeviceCredentials: @unchecked Sendable {
             loaded = true
             cached = newValue
             ticket = nil
-            signing?.cancel()
-            signing = nil
+            signing.values.forEach { $0.cancel() }
+            signing = [:]
             lock.unlock()
         }
     }
@@ -214,7 +218,9 @@ public final class DeviceCredentials: @unchecked Sendable {
     }
 
     /// A ticket for the computer, signing in at `base` when there is none
-    /// or it is about to expire. Concurrent callers share one sign-in.
+    /// or it is about to expire. Concurrent callers of one address share one
+    /// sign-in. Each address signs in for itself; the first to succeed ends
+    /// the others, whose callers get its ticket.
     public func ticket(base: URL, now: Date = Date()) async throws -> SessionTicket {
         guard let computer else { throw PairingProblem.noKey }
         let task: Task<SessionTicket, Error>
@@ -223,8 +229,8 @@ public final class DeviceCredentials: @unchecked Sendable {
             lock.unlock()
             return ticket
         }
-        if let signing {
-            task = signing
+        if let running = signing[base] {
+            task = running
         } else {
             task = Task {
                 guard let key = DeviceKey.load(daemonID: computer.daemonID) else { throw PairingProblem.noKey }
@@ -236,15 +242,21 @@ public final class DeviceCredentials: @unchecked Sendable {
                 return try await auth.signIn(daemonID: computer.daemonID, pins: { [weak self] in self?.pins ?? [computer.pin] },
                                              deviceID: computer.deviceID, key: key)
             }
-            signing = task
+            signing[base] = task
         }
         lock.unlock()
         do {
             let fresh = try await task.value
             lock.lock()
-            if signing == task { signing = nil }
-            ticket = fresh
+            var beaten: [Task<SessionTicket, Error>] = []
+            if signing[base] == task {
+                ticket = fresh
+                signing[base] = nil
+                beaten = Array(signing.values)
+                signing = [:]
+            }
             lock.unlock()
+            beaten.forEach { $0.cancel() }
             var learned: Date?
             update { c in
                 guard c.daemonID == computer.daemonID else { return }
@@ -258,8 +270,13 @@ public final class DeviceCredentials: @unchecked Sendable {
             return fresh
         } catch {
             lock.lock()
-            if signing == task { signing = nil }
+            // Only a sign-in that another address beat gets that address's
+            // ticket. One that failed by itself reports its own error.
+            let beaten = signing[base] != task && task.isCancelled && cached?.deviceID == computer.deviceID
+            let shared = beaten ? ticket : nil
+            if signing[base] == task { signing[base] = nil }
             lock.unlock()
+            if let shared { return shared }
             throw error
         }
     }
@@ -280,7 +297,9 @@ public final class DeviceCredentials: @unchecked Sendable {
 
     /// A pinned ephemeral session with a request timeout.
     public func session(timeout: TimeInterval) -> URLSession {
-        URLSession(configuration: Self.ephemeral(timeout: timeout), delegate: trust, delegateQueue: nil)
+        let config = Self.ephemeral(timeout: timeout)
+        if let protocolClasses { config.protocolClasses = protocolClasses }
+        return URLSession(configuration: config, delegate: trust, delegateQueue: nil)
     }
 
     /// An ephemeral configuration with a request timeout.
