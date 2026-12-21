@@ -52,8 +52,8 @@ struct PaneChrome {
     var onGone: () -> Void
     /// ⋯ ▸ Switch agent shows it in this pane.
     var onSwitch: ((String) -> Void)?
-    /// Extra ⋯ items (Open in New Window).
-    var extraMenu: AnyView?
+    /// The ⋯ menu's first item (Open in New Window, Close Window).
+    var extraMenu: AgentWindowMenu.Extra?
     /// A tap or a key in this pane focuses it.
     var onInteract: (() -> Void)?
     /// Which of two panes (the closures act on it).
@@ -396,6 +396,7 @@ private struct AgentWindowContent: View, Equatable {
         case let .action(action): self.action = action
         case let .switchTo(id): onSwitch(id)
         case .showScreen: if let id = inputs.showScreen { model.showScreen(computerID: id, from: sceneID) }
+        case .extra: pane?.extraMenu?.perform()
         }
     }
 

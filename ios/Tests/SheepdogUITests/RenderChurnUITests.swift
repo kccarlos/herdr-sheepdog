@@ -31,8 +31,11 @@ final class RenderChurnUITests: XCTestCase {
         executionTimeAllowance = 420
         let app = launchDemo()
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "voice.menu"), item: app.buttons["voice.manageComputers"], probe: "voice")
-        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.agent"], probe: "new")
-        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "toolbar.more"), item: app.buttons["toolbar.settings"], probe: "more")
+        // UIKit buttons (BarMenuButton): no SwiftUI body to count, so the refreshes decide.
+        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.agent"], probe: "new",
+                            countsDraws: false, countsRefreshes: true)
+        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "toolbar.more"), item: app.buttons["toolbar.settings"], probe: "more",
+                            countsDraws: false, countsRefreshes: true)
     }
 
     func testAgentWindowMenusStayOpenWhileTheSessionRerenders() throws {

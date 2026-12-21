@@ -553,75 +553,67 @@ struct SessionMenus {
         )
     }
 
+    enum NewItem: Equatable { case agent, factoryProject, shell }
+    enum MoreItem: Equatable { case spaces, settings }
+
     /// `+`: make something on this computer.
-    @ViewBuilder
-    func newItems(_ value: BarValue) -> some View {
-        Button {
-            here { model.presentation.present(.newAgent) }
-        } label: {
-            Label("New agent", systemImage: "plus.square")
-        }
-        .disabled(!value.actionsAvailable)
-        .accessibilityIdentifier("new.agent")
-        Button {
-            here { model.presentation.present(.newFactoryProject) }
-        } label: {
-            Label("New factory project", systemImage: "point.3.connected.trianglepath.dotted")
-        }
-        .disabled(!value.actionsAvailable)
-        .accessibilityIdentifier("new.factoryProject")
-        // With the agent actions (`/api/spaces`) it asks where first.
-        NewShellButton(shown: value.shellShown, askWhere: value.actionsAvailable ? { here { model.presentation.present(.newShell) } } : nil)
+    static func newEntries(_ value: BarValue) -> [MenuEntry<NewItem>] {
+        [
+            .button(.agent, title: "New agent", image: "plus.square", id: "new.agent", enabled: value.actionsAvailable),
+            .button(.factoryProject, title: "New factory project", image: "point.3.connected.trianglepath.dotted", id: "new.factoryProject",
+                    enabled: value.actionsAvailable),
+            .button(.shell, title: "New shell", image: "apple.terminal", id: "new.shell", enabled: value.shellShown,
+                    subtitle: value.shellShown ? nil : "The shell is off on this computer."),
+        ]
     }
 
     /// `⋯`: places only, Spaces and Settings. The voice session's
     /// controls are in the capsule's menu (`voiceItems`).
-    @ViewBuilder
-    func moreItems(_ value: BarValue) -> some View {
-        Button {
+    static func moreEntries(_ value: BarValue) -> [MenuEntry<MoreItem>] {
+        [
+            .button(.spaces, title: "Spaces", image: "square.stack", id: "toolbar.spaces", enabled: value.actionsAvailable),
+            .button(.settings, title: "Settings", image: "gearshape", id: "toolbar.settings"),
+        ]
+    }
+
+    /// New shell opens in this layout's way (`openAgentWindow`); with the
+    /// agent actions (`/api/spaces`) it asks where first.
+    func perform(_ item: NewItem, openWindow: OpenWindowAction) {
+        switch item {
+        case .agent: here { model.presentation.present(.newAgent) }
+        case .factoryProject: here { model.presentation.present(.newFactoryProject) }
+        case .shell:
+            if model.agentActionsAvailable { here { model.presentation.present(.newShell) } } else { openWindow(.shell(cwd: nil)) }
+        }
+    }
+
+    func perform(_ item: MoreItem) {
+        switch item {
+        case .spaces:
             here {
                 model.navigation.spacePane = nil // the list, not a space link left over
                 model.presentation.present(.spaces)
             }
-        } label: {
-            Label("Spaces", systemImage: "square.stack")
+        case .settings: here { model.presentation.present(.settings) }
         }
-        .disabled(!value.actionsAvailable)
-        .accessibilityIdentifier("toolbar.spaces")
-        Button {
-            here { model.presentation.present(.settings) }
-        } label: {
-            Label("Settings", systemImage: "gearshape")
-        }
-        .accessibilityIdentifier("toolbar.settings")
     }
 }
 
-/// `+` ▸ New shell: opens in this layout's way (`openAgentWindow`).
-private struct NewShellButton: View {
-    /// The daemon offers the shell (`shellEntryShown`).
-    let shown: Bool
-    /// Opens New shell ▸ Where; nil opens the first project folder at once.
-    let askWhere: (() -> Void)?
+/// `+` and `⋯`, in the iPhone's top bar and the iPad's sidebar: UIKit
+/// buttons (`BarMenuButton`), since SwiftUI refreshes an open `Menu` on
+/// every update around it, which dims it.
+struct NewAndMoreMenus: View {
+    let menus: SessionMenus
+    var pointSize: CGFloat = 17
     @Environment(\.openAgentWindow) private var openWindow
 
     var body: some View {
-        Button {
-            if let askWhere { askWhere() } else { openWindow(.shell(cwd: nil)) }
-        } label: {
-            if shown {
-                Label("New shell", systemImage: "apple.terminal")
-            } else {
-                Label {
-                    Text("New shell")
-                    Text("The shell is off on this computer.")
-                } icon: {
-                    Image(systemName: "apple.terminal")
-                }
-            }
-        }
-        .disabled(!shown)
-        .accessibilityIdentifier("new.shell")
+        let value = menus.barValue
+        let ink = UIColor(named: "Ink")
+        BarMenuButton(entries: SessionMenus.newEntries(value), identifier: "toolbar.new", image: "plus", label: "New",
+                      tint: ink, pointSize: pointSize, weight: .semibold) { [openWindow] in menus.perform($0, openWindow: openWindow) }
+        BarMenuButton(entries: SessionMenus.moreEntries(value), identifier: "toolbar.more", image: "ellipsis", label: "More",
+                      tint: ink, pointSize: pointSize, weight: .semibold) { menus.perform($0) }
     }
 }
 
@@ -814,24 +806,7 @@ struct TopBar: View {
                 .fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: 0)
             HStack(spacing: 0) {
-                // From values only (`StableMenu`): an open menu stays
-                // still while the session re-renders.
-                stableMenu(menus.barValue, probe: "new", content: { menus.newItems($0) }) { _ in
-                    Image(systemName: "plus")
-                        .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel("New")
-                .accessibilityIdentifier("toolbar.new")
-                stableMenu(menus.barValue, probe: "more", content: { menus.moreItems($0) }) { _ in
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel("More")
-                .accessibilityIdentifier("toolbar.more")
+                NewAndMoreMenus(menus: menus)
             }
             .foregroundStyle(Theme.ink)
             .background(Capsule().fill(Theme.card))
