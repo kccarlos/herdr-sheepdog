@@ -165,7 +165,7 @@ struct MenuEntries<Item: Equatable>: View {
 }
 
 /// A bar button with a menu: the ⋯ of a window in the iPhone's navigation
-/// bar, and the Spaces "+" (iPhone and iPad). SwiftUI
+/// bar, the Spaces "+" (iPhone and iPad) and an iPad pane's split. SwiftUI
 /// refreshes an open toolbar `Menu` (`updateVisibleMenu`) on every update
 /// of the screen around it, though nothing in it changed, and each refresh
 /// dims the open menu's text; a session announcement is enough. This
@@ -178,18 +178,22 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
     var label = "More"
     /// The open menu's heading, if any.
     var title = ""
+    /// The symbol's colour; the app's tint if nil.
+    var tint: UIColor?
     let perform: (Item) -> Void
 
     final class Coordinator {
         var entries: [MenuEntry<Item>]?
+        var title: String?
         var perform: (Item) -> Void = { _ in }
 
         /// Sets the button's menu only when the items changed: setting it
         /// while the menu is open redraws it (`BarMenuButtonTests`).
         func update(_ button: UIButton, entries: [MenuEntry<Item>], title: String = "", perform: @escaping (Item) -> Void) {
             self.perform = perform
-            guard self.entries != entries else { return }
+            guard self.entries != entries || self.title != title else { return }
             self.entries = entries
+            self.title = title
             button.menu = UIMenu(title: title, children: BarMenuButton.elements(entries) { [weak self] in self?.perform($0) })
         }
     }
@@ -204,6 +208,7 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
         button.isPointerInteractionEnabled = true  // the iPad pointer's hover, as a SwiftUI Menu had
         button.accessibilityIdentifier = identifier
         button.accessibilityLabel = label
+        if let tint { button.tintColor = tint }
         return button
     }
 

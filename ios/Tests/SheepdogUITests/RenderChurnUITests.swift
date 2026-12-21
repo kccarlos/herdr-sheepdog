@@ -169,7 +169,7 @@ extension XCTestCase {
     /// while the menu on screen stays still (seen since before #955: the
     /// iPad tests failed 5 of 5 runs on the commit before it; once in 30 on
     /// the iPhone's agent window menu). With `countsRefreshes` the probe's
-    /// count of in-place refreshes of an open navigation bar menu
+    /// count of in-place refreshes of an open menu
     /// (`MenuRefreshProbe`) must be 0, with or without `countsDraws`.
     /// What the user sees is checked here;
     /// the value-only equality is `StableMenuTests`.
@@ -212,7 +212,7 @@ extension XCTestCase {
                 if drawn <= 1 { break }
             }
             if countsDraws { XCTAssertLessThanOrEqual(drawn, 1, "\(probe): the open menu was drawn \(drawn) more times (\(counts))", file: file, line: line) }
-            // A navigation bar's menu redrawn in place dims each time (MenuRefreshProbe).
+            // An open menu redrawn in place dims each time (MenuRefreshProbe).
             if countsRefreshes {
                 XCTAssertEqual(hooked, 1, "\(probe): MenuRefreshProbe installed its hook (\(counts))", file: file, line: line)
                 XCTAssertEqual(refreshed, 0, "\(probe): the open menu was refreshed \(refreshed) times (\(counts))", file: file, line: line)

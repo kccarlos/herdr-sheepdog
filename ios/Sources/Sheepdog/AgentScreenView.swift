@@ -434,29 +434,14 @@ private struct AgentWindowContent: View, Equatable {
                     paneButton("xmark", label: "Close this pane", id: "pane.close", weight: .semibold, color: Theme.muted, action: onClose)
                 }
                 if let onSplit = pane.onSplit, !pane.splitCandidates.isEmpty {
-                    // From values only (`StableMenu`): an open menu stays
-                    // still while the session re-renders.
-                    stableMenu(SplitMenuValue(name: name, candidates: pane.key.splitCandidates), probe: "split") { value in
-                        Section("Show beside \(value.name)") {
-                            ForEach(value.candidates, id: \.paneID) { other in
-                                Button {
-                                    onSplit(other.paneID)
-                                } label: {
-                                    Label(other.name, systemImage: other.blocked ? "hand.raised" : "terminal")
-                                }
-                                .accessibilityIdentifier("pane.split.\(other.name)")
-                            }
-                        }
-                    } label: { _ in
-                        Image(systemName: "rectangle.split.2x1")
-                            .font(.system(size: 17))
-                            .foregroundStyle(Theme.ink)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Circle())
-                            .hoverEffect()
-                    }
-                    .accessibilityLabel("Show another agent beside this one")
-                    .accessibilityIdentifier("pane.split")
+                    // A UIKit button: SwiftUI refreshes an open Menu on every update
+                    // of the screen around it, which dims it (BarMenuButton).
+                    BarMenuButton(entries: pane.key.splitCandidates.map {
+                                      .button($0.paneID, title: $0.name, image: $0.blocked ? "hand.raised" : "terminal", id: "pane.split.\($0.name)")
+                                  },
+                                  identifier: "pane.split", image: "rectangle.split.2x1",
+                                  label: "Show another agent beside this one", title: "Show beside \(name)",
+                                  tint: UIColor(named: "Ink"), perform: onSplit)
                 }
                 menu(.pane)
             }
@@ -614,12 +599,6 @@ private struct AgentWindowContent: View, Equatable {
 }
 
 // MARK: - Pieces
-
-/// The iPad split menu's contents.
-private struct SplitMenuValue: Equatable {
-    var name: String
-    var candidates: [AgentWindowMenu.Other]
-}
 
 /// The iPhone window's title: the name, the state chip and, with several
 /// computers, the computer line. From values only, so it stays still

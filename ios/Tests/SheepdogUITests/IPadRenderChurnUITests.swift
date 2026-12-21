@@ -21,7 +21,7 @@ final class IPadRenderChurnUITests: XCTestCase {
     private func launchDemo() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoPaused",
-                               "-sheepdogOpenDemo", "-sheepdogRenderChurn"]
+                               "-sheepdogOpenDemo", "-sheepdogRenderChurn", "-sheepdogCountRenders"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
         return app
@@ -43,6 +43,17 @@ final class IPadRenderChurnUITests: XCTestCase {
         // demo's "Pair your computer", which leaves the demo.
         let sidebarTitle = element(app, "toolbar.new").coordinate(withNormalizedOffset: CGVector(dx: -3, dy: 0.5))
         let sidebarEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.92))
+        // With no menu open nothing is refreshed: the count is of open menus only.
+        let idle = RenderCounts(app)
+        sleep(2) // sleep-ok: the churn window measured; nothing is waited for
+        let idleAfter = RenderCounts(app)
+        XCTAssertEqual(idleAfter["menu.refresh.hook"], 1, "MenuRefreshProbe installed its hook (\(idleAfter.text))")
+        XCTAssertGreaterThan(idleAfter["churn"] - idle["churn"], 5, "the churn runs (\(idleAfter.text))")
+        XCTAssertEqual(idleAfter["menu.refresh"] - idle["menu.refresh"], 0, "no menu open, none refreshed (\(idleAfter.text))")
+        // The voice, + and ⋯ menus here and the pane's ⋯ below are SwiftUI
+        // Menus, still refreshed while open (about 45 times a second under
+        // the churn, 2026-12-21): they move to BarMenuButton next (+ and ⋯
+        // as MenuEntry lists, then the voice capsule), and then count refreshes too.
         assertMenu(app, menu: app.buttons.matching(identifier: "voice.menu"), item: app.buttons["voice.manageComputers"], probe: "voice", closeAt: sidebarTitle)
         assertMenu(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.agent"], probe: "new", closeAt: sidebarEnd)
         assertMenu(app, menu: app.buttons.matching(identifier: "toolbar.more"), item: app.buttons["toolbar.settings"], probe: "more", closeAt: sidebarEnd)
@@ -50,13 +61,14 @@ final class IPadRenderChurnUITests: XCTestCase {
         // An agent in the detail: its split and ⋯ menus.
         tapWhenTappable(element(app, "sidebar.agent.claude-auth"), "claude-auth in the sidebar")
         XCTAssertTrue(element(app, "agentScreen.terminal").waitForExistence(timeout: 10))
-        assertMenu(app, menu: app.buttons.matching(identifier: "pane.split"), item: app.collectionViews.buttons["claude-migration"].firstMatch, probe: "split", closeAt: sidebarTitle)
+        assertMenu(app, menu: app.buttons.matching(identifier: "pane.split"), item: app.collectionViews.buttons["claude-migration"].firstMatch, probe: "split", closeAt: sidebarTitle, countsRefreshes: true)
         assertMenu(app, menu: app.buttons.matching(identifier: "agentScreen.menu"), item: app.buttons["agentScreen.menu.copy"], probe: "agent", closeAt: sidebarTitle)
     }
 
     /// `assertMenuStaysOpen`, and the close tap did not leave the demo.
-    private func assertMenu(_ app: XCUIApplication, menu: XCUIElementQuery, item: XCUIElement, probe: String, closeAt: XCUICoordinate, line: UInt = #line) {
-        assertMenuStaysOpen(app, menu: menu, item: item, probe: probe, countsDraws: false, closeAt: closeAt, line: line)
+    private func assertMenu(_ app: XCUIApplication, menu: XCUIElementQuery, item: XCUIElement, probe: String, closeAt: XCUICoordinate,
+                            countsRefreshes: Bool = false, line: UInt = #line) {
+        assertMenuStaysOpen(app, menu: menu, item: item, probe: probe, countsDraws: false, countsRefreshes: countsRefreshes, closeAt: closeAt, line: line)
         XCTAssertTrue(element(app, "demo.header").exists, "\(probe): closing the menu left the demo", line: line)
     }
 
