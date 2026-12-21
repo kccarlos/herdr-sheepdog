@@ -306,7 +306,11 @@ final class ComputersUITests: XCTestCase {
             let current = app.descendants(matching: .any).matching(identifier: id).firstMatch
             XCTAssertTrue(current.exists, "the scan sheet is still up after \(rerenders) re-renders")
             XCTAssertFalse(done.isHittable, "Settings stays covered after \(rerenders) re-renders")
-            rerenders = RenderCounts(app)["model"] - start
+            let counts = RenderCounts(app)
+            rerenders = counts["model"] - start
+            // Without animations a sheet dismissed and presented again is
+            // back at once, so the count shows it, not `exists`.
+            XCTAssertEqual(counts["pairing.appear"], 1, "the scan sheet appeared once, not again on a re-render (after \(rerenders) re-renders)")
         } while rerenders < 40 && Date() < deadline
         XCTAssertGreaterThanOrEqual(rerenders, 40, "the session re-rendered under the sheet")
         shot(app, "add-computer")
