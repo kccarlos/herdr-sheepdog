@@ -415,11 +415,12 @@ func (w *simWorld) schedule(d time.Duration, fn func()) *time.Timer {
 			return
 		}
 		w.running.Add(1)
+		after := w.afterTimer
 		w.mu.Unlock()
 		defer w.running.Done()
 		fn()
-		if w.afterTimer != nil {
-			w.afterTimer()
+		if after != nil {
+			after()
 		}
 	})
 	w.timers = append(w.timers, t)

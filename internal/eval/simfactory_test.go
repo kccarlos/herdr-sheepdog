@@ -253,10 +253,12 @@ func TestSimFactoryBlockedCoordinatorSendKeysNoCollision(t *testing.T) {
 }
 
 // pendingCreated signals ch for each factory ask the supervisor has taken
-// into FactoryQuestions (it logs pending.created after storing them).
+// into FactoryQuestions (it logs pending.created after storing them). A
+// blocked coordinator logs its own pending.created on its pane, so only
+// the factory: panes count.
 func pendingCreated(ch chan<- struct{}) func(SimLogEvent) {
 	return func(ev SimLogEvent) {
-		if ev.Type != "pending.created" {
+		if ev.Type != "pending.created" || !strings.HasPrefix(ev.Pane, "factory:") {
 			return
 		}
 		select {
