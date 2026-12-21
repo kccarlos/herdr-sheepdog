@@ -165,7 +165,10 @@ type Session struct {
 	picks    int
 	pickDone func(seq int)
 	// tailEnded, when set (tests only), is called when a comfort-noise
-	// tail goroutine ends, sent or cancelled (endStream).
+	// tail goroutine ends, sent or cancelled (endStream). endStream
+	// reads it without s.mu: that is safe only because the tests that
+	// set it call SetMuted and AudioStreamEnd from the test goroutine
+	// that set it, and nothing else starts a tail there.
 	tailEnded func()
 
 	readerExit  chan readerResult

@@ -372,6 +372,17 @@ func (h *harness) logged(typ string, n int) []map[string]any {
 	}
 }
 
+// mustLog is logged for a line the test cannot go on without: it
+// fails the test when fewer than n lines of typ came within 3 s.
+func (h *harness) mustLog(typ string, n int) []map[string]any {
+	h.t.Helper()
+	p := h.logged(typ, n)
+	if len(p) < n {
+		h.t.Fatalf("%s logged %d times in 3 s, want %d", typ, len(p), n)
+	}
+	return p
+}
+
 func signal(ch chan struct{}) {
 	select {
 	case ch <- struct{}{}:

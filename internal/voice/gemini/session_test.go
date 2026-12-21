@@ -754,8 +754,8 @@ func TestPushIdleWaitsForTurnAndGap(t *testing.T) {
 
 func TestPushNotWhileUserSpeaking(t *testing.T) {
 	c := newFakeConn("c1")
-	// The hold is longer than the 180 ms asserted below, so the barrier
-	// pick runs inside it even on a slow machine.
+	// The barrier pick runs inside the 400 ms hold even on a slow
+	// machine, and the 300 ms floor below fails a hold cut in half.
 	h := newHarness(t, Config{SpeechHold: 400 * time.Millisecond}, &fakeDialer{results: []func() (Conn, error){ok(c)}})
 
 	c.serve(inputTranscriptMsg("tell auth to", false))
@@ -774,8 +774,8 @@ func TestPushNotWhileUserSpeaking(t *testing.T) {
 	// The interrupt overtakes the idle line queued before it
 	// (dev/reference/timelines.md C29), once the user has stopped.
 	c.waitSent(t, "interrupt push after speech hold", isContent("auth crashed"))
-	if el := time.Since(start); el < 180*time.Millisecond {
-		t.Errorf("push went out after %v, want >= 200ms speech hold", el)
+	if el := time.Since(start); el < 300*time.Millisecond {
+		t.Errorf("push went out after %v, want the 400 ms speech hold (>= 300 ms after the transcript was seen)", el)
 	}
 	if c.count("content") != 1 {
 		t.Fatalf("idle push sent with the interrupt's turn open: %s", describe(c.sentMsgs()))
