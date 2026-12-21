@@ -109,7 +109,6 @@ final class BarMenuButtonTests: XCTestCase {
     /// differs (`==`), so the menu is rebuilt.
     func testThePaneMenuPutsItsExtraItemFirst() {
         var menu = agentMenu(working: false)
-        menu.style = .pane
         menu.extra = .init(title: "Open in New Window", image: "macwindow.badge.plus", id: "agentScreen.menu.newWindow") {}
         let elements = BarMenuButton<AgentWindowMenu.Item>.elements(menu.entries) { _ in }
         XCTAssertEqual(sections(elements).first?.first, "Open in New Window")
