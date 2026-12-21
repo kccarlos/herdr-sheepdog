@@ -142,8 +142,8 @@ indirect enum MenuEntry<Item: Equatable>: Equatable {
     case submenu(title: String, image: String, [MenuEntry])
 }
 
-/// A bar button with a menu: the ⋯ of a window in the iPhone's navigation
-/// bar, the Spaces "+" (iPhone and iPad) and an iPad pane's split. SwiftUI
+/// A bar button with a menu: the main screen's + and ⋯, the ⋯ of a window
+/// (iPhone's navigation bar, iPad pane), the Spaces "+" and an iPad pane's split. SwiftUI
 /// refreshes an open toolbar `Menu` (`updateVisibleMenu`) on every update
 /// of the screen around it, though nothing in it changed, and each refresh
 /// dims the open menu's text; a session announcement is enough. This
