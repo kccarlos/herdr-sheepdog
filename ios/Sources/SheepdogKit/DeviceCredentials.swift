@@ -84,9 +84,16 @@ public final class DeviceCredentials: @unchecked Sendable {
     private var ticket: SessionTicket?
     /// The sign-ins in flight, one per address: a dead address must not
     /// hold up one that answers.
-    private var signing: [URL: Task<SessionTicket, Error>] = [:]
-    /// Tests answer the sign-in themselves; nil uses the network.
-    var protocolClasses: [AnyClass]?
+    private var signing: [URL: SignIn] = [:]
+    /// Tests sign in themselves; nil asks the address.
+    var signInForTests: (@Sendable (URL) async throws -> SessionTicket)?
+
+    private final class SignIn {
+        let task: Task<SessionTicket, Error>
+        /// The ticket of the address that beat this one, under `lock`.
+        var winner: SessionTicket?
+        init(_ task: Task<SessionTicket, Error>) { self.task = task }
+    }
 
     public init(daemonID: String, secrets: SecretStore) {
         self.daemonID = daemonID
@@ -116,7 +123,7 @@ public final class DeviceCredentials: @unchecked Sendable {
             loaded = true
             cached = newValue
             ticket = nil
-            signing.values.forEach { $0.cancel() }
+            signing.values.forEach { $0.task.cancel() }
             signing = [:]
             lock.unlock()
         }
@@ -210,10 +217,18 @@ public final class DeviceCredentials: @unchecked Sendable {
         lock.unlock()
     }
 
-    /// Forgets the ticket (a 401 `no_session` or `session_expired`).
+    /// Forgets the ticket, whichever it is.
     public func dropTicket() {
         lock.lock()
         ticket = nil
+        lock.unlock()
+    }
+
+    /// Forgets the ticket a request was refused with (a 401 `no_session` or
+    /// `session_expired`). One signed for since then stays.
+    func dropTicket(refused request: URLRequest) {
+        lock.lock()
+        if ticket?.header == request.value(forHTTPHeaderField: "Authorization") { ticket = nil }
         lock.unlock()
     }
 
@@ -223,16 +238,17 @@ public final class DeviceCredentials: @unchecked Sendable {
     /// the others, whose callers get its ticket.
     public func ticket(base: URL, now: Date = Date()) async throws -> SessionTicket {
         guard let computer else { throw PairingProblem.noKey }
-        let task: Task<SessionTicket, Error>
+        let signIn: SignIn
         lock.lock()
         if let ticket, ticket.expires.timeIntervalSince(now) > Self.refreshMargin {
             lock.unlock()
             return ticket
         }
         if let running = signing[base] {
-            task = running
+            signIn = running
         } else {
-            task = Task {
+            signIn = SignIn(Task {
+                if let signInForTests { return try await signInForTests(base) }
                 guard let key = DeviceKey.load(daemonID: computer.daemonID) else { throw PairingProblem.noKey }
                 let session = self.session(timeout: 8)
                 defer { session.finishTasksAndInvalidate() }
@@ -241,22 +257,25 @@ public final class DeviceCredentials: @unchecked Sendable {
                 // switched to the next pin.
                 return try await auth.signIn(daemonID: computer.daemonID, pins: { [weak self] in self?.pins ?? [computer.pin] },
                                              deviceID: computer.deviceID, key: key)
-            }
-            signing[base] = task
+            })
+            signing[base] = signIn
         }
         lock.unlock()
         do {
-            let fresh = try await task.value
+            let fresh = try await signIn.task.value
             lock.lock()
-            var beaten: [Task<SessionTicket, Error>] = []
-            if signing[base] == task {
+            // One that was beaten, or whose computer was replaced or
+            // removed, is no longer listed and leaves no ticket behind.
+            if signing[base] === signIn {
                 ticket = fresh
                 signing[base] = nil
-                beaten = Array(signing.values)
+                for beaten in signing.values {
+                    beaten.winner = fresh
+                    beaten.task.cancel()
+                }
                 signing = [:]
             }
             lock.unlock()
-            beaten.forEach { $0.cancel() }
             var learned: Date?
             update { c in
                 guard c.daemonID == computer.daemonID else { return }
@@ -270,13 +289,13 @@ public final class DeviceCredentials: @unchecked Sendable {
             return fresh
         } catch {
             lock.lock()
-            // Only a sign-in that another address beat gets that address's
-            // ticket. One that failed by itself reports its own error.
-            let beaten = signing[base] != task && task.isCancelled && cached?.deviceID == computer.deviceID
-            let shared = beaten ? ticket : nil
-            if signing[base] == task { signing[base] = nil }
+            if signing[base] === signIn { signing[base] = nil }
+            let winner = signIn.winner
             lock.unlock()
-            if let shared { return shared }
+            // Only a sign-in that another address ended gets that address's
+            // ticket. One that failed by itself reports its own error.
+            let ended = error is CancellationError || (error as? URLError)?.code == .cancelled
+            if let winner, ended { return winner }
             throw error
         }
     }
@@ -297,9 +316,7 @@ public final class DeviceCredentials: @unchecked Sendable {
 
     /// A pinned ephemeral session with a request timeout.
     public func session(timeout: TimeInterval) -> URLSession {
-        let config = Self.ephemeral(timeout: timeout)
-        if let protocolClasses { config.protocolClasses = protocolClasses }
-        return URLSession(configuration: config, delegate: trust, delegateQueue: nil)
+        URLSession(configuration: Self.ephemeral(timeout: timeout), delegate: trust, delegateQueue: nil)
     }
 
     /// An ephemeral configuration with a request timeout.

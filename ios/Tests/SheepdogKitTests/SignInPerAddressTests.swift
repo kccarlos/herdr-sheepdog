@@ -12,12 +12,81 @@ final class SignInPerAddressTests: XCTestCase {
 
     override func setUp() async throws {
         let id = "test-sign-in-\(UUID().uuidString)"
-        _ = try DeviceKey.loadOrCreate(daemonID: id)
+        let key = try DeviceKey.loadOrCreate(daemonID: id)
         addTeardownBlock { DeviceKey.delete(daemonID: id) }
         credentials = DeviceCredentials(daemonID: id, secrets: InMemorySecretStore())
         credentials.computer = PairedComputer(daemonID: id, name: "Mac", addresses: ["lan.test", "remote.test"], pin: "pin", deviceID: "dev", pairedAt: Date())
-        credentials.protocolClasses = [SignInStub.self]
+        credentials.signInForTests = { base in
+            let config = URLSessionConfiguration.ephemeral
+            config.protocolClasses = [SignInStub.self]
+            let session = URLSession(configuration: config)
+            defer { session.finishTasksAndInvalidate() }
+            return try await DeviceAuth(base: base, session: session).signIn(daemonID: id, pin: "pin", deviceID: "dev", key: key)
+        }
         SignInStub.reset()
+    }
+
+    /// Starts a LAN sign-in that ends only when the test says how, even
+    /// after it was cancelled: the moments a real one can end late.
+    private func signInAtLAN(endingWith end: AsyncStream<Result<SessionTicket, Error>>) async -> Task<SessionTicket, Error> {
+        let asked = expectation(description: "the LAN address was asked")
+        credentials.signInForTests = { base in
+            guard base.host == "lan.test" else { return Self.ticket("remote") }
+            asked.fulfill()
+            // Detached: a cancelled task would end the stream early.
+            return try await Task.detached { try await end.first { _ in true }!.get() }.value
+        }
+        let task = Task { [credentials, lan] in try await credentials!.ticket(base: lan) }
+        await fulfillment(of: [asked], timeout: 5)
+        return task
+    }
+
+    private static func ticket(_ name: String) -> SessionTicket {
+        SessionTicket(ticket: name, expires: Date().addingTimeInterval(43_200))
+    }
+
+    func testABeatenCallerGetsTheTicketEvenWhenItIsDroppedAtOnce() async throws {
+        let (end, lanEnds) = AsyncStream.makeStream(of: Result<SessionTicket, Error>.self)
+        let beaten = await signInAtLAN(endingWith: end)
+        let won = try await credentials.ticket(base: remote)
+        credentials.dropTicket()
+        lanEnds.yield(.failure(URLError(.cancelled)))
+        let shared = try await beaten.value
+        XCTAssertEqual(shared, won)
+    }
+
+    func testAnAddressRefusedAfterAnotherWonReportsItsOwnError() async throws {
+        let (end, lanEnds) = AsyncStream.makeStream(of: Result<SessionTicket, Error>.self)
+        let refused = await signInAtLAN(endingWith: end)
+        _ = try await credentials.ticket(base: remote)
+        XCTAssertNotNil(credentials.header(), "a ticket is stored when the refusal arrives")
+        lanEnds.yield(.failure(PairingProblem.revoked))
+        do {
+            _ = try await refused.value
+            XCTFail("a refused address must not get another address's ticket")
+        } catch {
+            XCTAssertEqual(error as? PairingProblem, .revoked)
+        }
+    }
+
+    func testASignInForARemovedComputerStoresNoTicket() async throws {
+        let (end, lanEnds) = AsyncStream.makeStream(of: Result<SessionTicket, Error>.self)
+        let late = await signInAtLAN(endingWith: end)
+        credentials.computer = nil
+        lanEnds.yield(.success(Self.ticket("lan")))
+        _ = try await late.value
+        XCTAssertNil(credentials.header(), "the ticket of a removed computer must not be kept")
+    }
+
+    func testARefusalDropsOnlyTheTicketItWasFor() {
+        var request = URLRequest(url: lan)
+        request.setValue(Self.ticket("old").header, forHTTPHeaderField: "Authorization")
+        credentials.adopt(Self.ticket("new"))
+        credentials.dropTicket(refused: request)
+        XCTAssertEqual(credentials.header(), Self.ticket("new").header, "a ticket signed for since then stays")
+        credentials.adopt(Self.ticket("old"))
+        credentials.dropTicket(refused: request)
+        XCTAssertNil(credentials.header())
     }
 
     /// Starts a sign-in at the silent LAN address and returns once it is out.

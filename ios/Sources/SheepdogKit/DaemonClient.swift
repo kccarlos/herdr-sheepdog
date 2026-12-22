@@ -642,7 +642,7 @@ public final class DaemonClient: @unchecked Sendable {
         let first = try await send(request)
         guard let reason = Self.refusal(first) else { return first }
         if let problem = PairingProblem(reason: reason) { throw DaemonError.pairing(problem) }
-        endpoint.credentials?.dropTicket()
+        endpoint.credentials?.dropTicket(refused: request)
         try await authorize(&request)
         let second = try await send(request)
         if let reason = Self.refusal(second), let problem = PairingProblem(reason: reason) { throw DaemonError.pairing(problem) }
@@ -766,7 +766,7 @@ public final class DaemonClient: @unchecked Sendable {
                             throw DaemonError.pairing(problem)
                         }
                         // An expired ticket: the next attempt signs in again.
-                        self.endpoint.credentials?.dropTicket()
+                        self.endpoint.credentials?.dropTicket(refused: request)
                         throw DaemonError.unauthorized(endpoint: self.endpoint.display)
                     }
                     // Only a 200 is a stream: a 404 or a 500 body is not
