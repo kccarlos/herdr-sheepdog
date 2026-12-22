@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
@@ -270,7 +271,7 @@ func (s *Supervisor) startedInstruction(paneID string, from herdr.State) (starte
 		return "", false
 	}
 	justSent = s.cfg.Now().Sub(p.CreatedAt) <= s.cfg.CancelWindow
-	if t := shortTask(withoutSignOff(p.PayloadText)); t != "" {
+	if t := shortTask(factory.GoalLine(withoutSignOff(p.PayloadText))); t != "" {
 		return t, justSent
 	}
 	return "the instruction", justSent

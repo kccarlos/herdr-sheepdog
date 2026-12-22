@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain/braintest"
@@ -180,6 +181,26 @@ func TestUserNewAgentFromAPlanIsNamedByItsTitle(t *testing.T) {
 	row, _ := w.store.Get("w20:p1")
 	if p, _ := w.store.Pending(); row.CurrentTask != "Dark mode" || !strings.HasSuffix(p.SpokenSummary, " to dark mode.") {
 		t.Errorf("task = %q, said %q, want the plan's title", row.CurrentTask, p.SpokenSummary)
+	}
+}
+
+// "started on" and the fact about a queued instruction name a plan by its title too.
+func TestStartedAndQueuedNameAPlanByItsTitle(t *testing.T) {
+	goal := factory.PlanGoal("pln-1", "Dark mode", "Add it.")
+	h := newBrainHarness(t, braintest.NewModel(), func(c *Config) { c.Chattiness = string(Chatty) })
+	h.addAgent("w5:p1", "auth", "claude", herdr.StateIdle)
+	h.send("w5:p1", goal)
+	h.clock.Advance(time.Second)
+	h.transition("w5:p1", herdr.StateIdle, herdr.StateWorking)
+	if got := h.pusher.all(); len(got) == 0 || got[len(got)-1].Text != `auth started on "Dark mode".` {
+		t.Errorf("pushes = %+v", got)
+	}
+	h.clock.Advance(10 * time.Second)
+	h.send("w5:p1", goal) // typed into the running turn
+	h.clock.Advance(5 * time.Second)
+	h.say("stop")
+	if ev := h.log.ofType("supervisor.stopped"); len(ev) != 1 || payload(ev[0])["queued"] != "Dark mode" {
+		t.Errorf("supervisor.stopped = %+v", ev)
 	}
 }
 
