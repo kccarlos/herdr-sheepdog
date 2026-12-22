@@ -51,7 +51,7 @@ func ListAnthropicModels(ctx context.Context, ep Endpoints, key string) ([]Model
 	}
 	list, err := m.ListModels(ctx)
 	if err != nil {
-		return nil, keyFailure(name, anthropicService.Name, anthropicService.KeyVar, anthropicService.Console, err)
+		return nil, keyFailure(name, anthropicService.Name, anthropicService.KeyVar, anthropicService.Console, key, err)
 	}
 	yes := true
 	out := make([]ModelEntry, 0, len(list))
