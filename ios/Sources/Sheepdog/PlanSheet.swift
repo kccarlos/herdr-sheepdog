@@ -52,7 +52,6 @@ struct PlanSheet: View {
 
     private var computer: ComputerModel? { model.fleet.model(computerID) }
     private var host: String { computer?.name ?? "your computer" }
-
     var body: some View {
         NavigationStack {
             Group {
@@ -133,7 +132,7 @@ struct PlanSheet: View {
         VStack(spacing: 0) {
             option("Factory", "Plans tasks, reviews them and merges what passes", .factory, card)
             ForEach(kinds ?? [], id: \.kind) { kind in
-                Divider().overlay(Theme.line)
+                Divider()
                 option("One agent: \(kind.name)", "Works alone in the folder", .agent(kind: kind.kind), card)
             }
         }
@@ -229,7 +228,6 @@ struct PlanSheet: View {
         if let next { model.presentation.dismiss(then: .openWindow(next)) } else { dismiss() }
     }
 
-    /// Where the started work is, on this computer's own windows.
     private func destination(of plan: AssistantPlan) -> WindowRequest? {
         if let head = computer?.factoryHeads.first(where: { $0.id == plan.project }) { return .factoryProject(head, computerID: computerID) }
         guard let pane = plan.paneID?.trimmedOrNil else { return nil }

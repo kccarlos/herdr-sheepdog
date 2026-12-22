@@ -73,7 +73,6 @@ public struct PlanCard: Equatable, Sendable {
 
     public private(set) var plan: AssistantPlan
     public var runner: PlanRunner?
-    /// The words on screen replaced others the person may have read.
     public private(set) var changed = false
     public private(set) var message: String?
     public private(set) var checks: [FactoryStartCheck] = []
@@ -96,7 +95,6 @@ public struct PlanCard: Equatable, Sendable {
     }
 
     public mutating func pressed() { message = nil; checks = [] }
-
     /// Puts a fresh read on screen. Other words need a new look and a new pick.
     public mutating func show(_ fresh: AssistantPlan) {
         defer { plan = fresh; unanswered = false }

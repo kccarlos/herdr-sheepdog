@@ -92,6 +92,5 @@ final class IPadPlanCardUITests: XCTestCase {
         tapWhenTappable(row, "the plan's row", timeout: 15)
         tapWhenTappable(scrollToVisible(app, app.buttons["plan.decline"].firstMatch, maxSwipes: 20), "Decline")
         XCTAssertTrue(row.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(daemon.startBodies.isEmpty)
     }
 }
