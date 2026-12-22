@@ -30,6 +30,9 @@ public final class ComputerModel {
     public private(set) var factoryHeads: [FactoryProjectHead] = []
     public private(set) var factoryChanges: [String: Int] = [:]
     public private(set) var questions: [PendingAction] = []
+    /// The plans assistants proposed (`/api/plans`), newest first, without their text.
+    public private(set) var plans: [AssistantPlan] = []
+    public var openPlans: [AssistantPlan] { plans.filter(\.isOpen) }
     /// The voice's own question (`/api/state` `pending_action`).
     public private(set) var pendingAction: PendingAction?
     /// The herdr backend switch state from `/api/state`.
@@ -116,6 +119,8 @@ public final class ComputerModel {
     @ObservationIgnored public private(set) var actions: ActionRunner!
     @ObservationIgnored private var refreshing = false
     @ObservationIgnored private var refreshAgain = false
+    @ObservationIgnored private var refreshingPlans = false
+    @ObservationIgnored private var refreshPlansAgain = false
     @ObservationIgnored private var eventsWanted = false
     @ObservationIgnored private var stopped = false
     /// The channels the session attached (the voice's `/ws`, the
@@ -399,6 +404,7 @@ public final class ComputerModel {
         set(\.factoryHeads, [])
         set(\.questions, [])
         set(\.pendingAction, nil)
+        set(\.plans, [])
         set(\.herdr, nil)
         endLinger()
         updateFlow { $0.reset() }
@@ -547,6 +553,21 @@ public final class ComputerModel {
         }
         onQuestionsChanged?(nil)
         onState?(state)
+        if offersPlans { Task { await refreshPlans() } }
+    }
+
+    private var offersPlans: Bool { hello?.features?.contains(AssistantPlan.feature) == true }
+
+    /// Reads the plan list, only from a daemon that offers plans. A failed read keeps the last list.
+    public func refreshPlans() async {
+        guard offersPlans else { return set(\.plans, []) }
+        guard !refreshingPlans else { refreshPlansAgain = true; return }
+        refreshingPlans = true
+        defer { refreshingPlans = false }
+        repeat {
+            refreshPlansAgain = false
+            if let next = try? await request(as: DaemonClient.self, { try await $0.plans() }) { set(\.plans, next) }
+        } while refreshPlansAgain && !stopped
     }
 
     // MARK: - The voice's question (the current computer's `/events`)

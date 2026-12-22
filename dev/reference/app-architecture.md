@@ -417,6 +417,13 @@ accessibility text sizes. The voice capsule stays in place.
   `FactoryFixView` (built on `FactoryCommandCopyRow`), and changes confirm
   through the read-back ask via `ComputerModel.answer`
   (`POST /api/pending/answer`).
+- **Assistants' plans** (`Plans.swift`, `PlanSheet.swift`;
+  [0019](../design/0019-connect-assistants.md) section 6). The app asks for
+  `/api/plans` only when `/api/hello` lists the feature `plans`, so any other
+  daemon gives no card and no Start. `ComputerModel.openPlans` are rows above
+  the agents (`PlanRows`: Agents on iPhone, All agents on iPad); a row opens
+  `Presentation.plan`. `PlanCard` holds the rules for Start. The text is
+  `Text(verbatim:)`, never Markdown.
 - **Agent window** (`AgentScreenView`). "Open window" on an Agents card
   (a `NavigationLink` to `AgentWindowRoute` on the main `NavigationStack`),
   or in the sheet behind a strip chip, pushes the agent's live terminal;

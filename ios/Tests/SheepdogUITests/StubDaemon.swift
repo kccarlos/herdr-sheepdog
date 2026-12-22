@@ -100,6 +100,8 @@ final class StubDaemon {
     var proposeSettingHandler: ((String, String) -> (Int, String))?
     var answerHandler: ((String) -> (Int, String))?
     var askAnswerHandler: ((String, String) -> (Int, String))?
+    /// Answers `/api/plans…` (method, path, body); nil is a daemon without plans.
+    var plansHandler: ((String, String, String) -> (Int, String))?
     /// `/api/state`'s agents (a JSON array) instead of the mode's, when set.
     var agentsState: String? {
         get { lock.withLock { _agentsState } }
@@ -288,6 +290,9 @@ final class StubDaemon {
                 let factoryPart = currentFactory.map { #","factory":"# + $0 } ?? ""
                 let pendingPart = currentPending.map { #","pending_action":"# + $0 } ?? ""
                 return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + factoryPart + pendingPart + "," + voice + #","version":"v0.1.4"}"#)
+            }
+            if path.hasPrefix("/api/plans"), let (status, json) = plansHandler?(method, path, body) {
+                return http(status, "application/json", json)
             }
             if path.hasPrefix("/api/factory/") {
                 return factoryResponse(path: path, method: method, body: body, fallback: factory)

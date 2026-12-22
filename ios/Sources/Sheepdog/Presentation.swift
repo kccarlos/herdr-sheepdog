@@ -15,6 +15,8 @@ enum Presentation: Identifiable, Equatable {
     /// + ▸ New shell: where it opens.
     case newShell
     case newFactoryProject
+    /// A plan an assistant proposed.
+    case plan(String, computerID: String)
     case spaces
     /// The capsule menu's connection row.
     case connection
@@ -34,6 +36,7 @@ enum Presentation: Identifiable, Equatable {
         case .newAgent: "newAgent"
         case .newShell: "newShell"
         case .newFactoryProject: "newFactoryProject"
+        case let .plan(id, computerID): "plan.\(computerID).\(id)"
         case .spaces: "spaces"
         case .connection: "connection"
         case let .primer(primer): "primer.\(primer.rawValue)"

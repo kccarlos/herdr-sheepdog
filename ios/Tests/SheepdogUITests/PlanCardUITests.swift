@@ -1,0 +1,97 @@
+import XCTest
+
+/// A daemon with one waiting plan.
+private final class PlanDaemon {
+    let stub: StubDaemon
+    private let lock = NSLock()
+    private var state = "waiting", print = "f1", starts: [String] = []
+    /// The first Start finds other words than the ones on screen.
+    private var changes: Bool
+
+    init(changes: Bool = false) throws {
+        self.changes = changes
+        stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]"))
+        stub.helloFeatures = ["agent-actions", "plans"]
+        stub.spacesJSON = #"{"spaces":[],"folders":[],"kinds":[{"kind":"claude","name":"Claude"}],"worktrees":true,"needs_access":[]}"#
+        stub.plansHandler = { [unowned self] in lock.withLock { self.answer($0, $1, $2) } }
+    }
+
+    var startBodies: [String] { lock.withLock { starts } }
+
+    private func answer(_ method: String, _ path: String, _ body: String) -> (Int, String) {
+        if path == "/api/plans" { return (200, #"{"protocol":1,"plans":[\#(plan(whole: false))]}"#) }
+        if path.hasSuffix("/check") { return (200, #"{"recommend":"factory","reason":"The checks pass and there are 2 results to reach."}"#) }
+        if path.hasSuffix("/decline") { state = "declined" }
+        if path.hasSuffix("/start") {
+            starts.append(body)
+            if changes {
+                (changes, print) = (false, "f2")
+                return (409, #"{"code":"plan_changed","error":"This is not the text on your screen."}"#)
+            }
+            state = "started"
+        }
+        return (200, plan(whole: true))
+    }
+
+    private func plan(whole: Bool) -> String {
+        let steps = (1 ... 30).map { "Step \($0): change one more screen, then look at it in the dark." }.joined(separator: #"\n\n"#)
+        let words = whole ? #","text":"Words \#(print).\n\n\#(steps)\n\nThe last words.","done_when":["it is dark","tests pass"],"fingerprint":"\#(print)""# : ""
+        return #"{"id":"pln-1","source":"claude.ai","folder":"/code/notes-app","folder_name":"notes-app","title":"Dark mode","state":"\#(state)","created_at":"2026-12-21T10:42:00Z","changed_at":"2026-12-21T10:42:00Z"\#(words)}"#
+    }
+
+    func launch() throws -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(try stub.start())"]
+        app.launch()
+        return app
+    }
+}
+
+final class PlanCardUITests: XCTestCase {
+    override func setUpWithError() throws { continueAfterFailure = false }
+
+    // ui-only: the row, the sheet and its scroll to Start below a long plan at a real size, and a real double tap.
+    func testAChangedPlanIsReadAgainAndADoubleTapStartsItOnce() throws {
+        let daemon = try PlanDaemon(changes: true)
+        defer { daemon.stub.stop() }
+        let app = try daemon.launch()
+        showAgentsPane(app)
+        tapWhenTappable(app.buttons["plan.row.pln-1"].firstMatch, "the plan's row", timeout: 15)
+        XCTAssertTrue(app.staticTexts["Words f1."].waitForExistence(timeout: 10))
+
+        let start = app.buttons["plan.start"].firstMatch
+        let factory = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Factory'")).firstMatch
+        tapWhenTappable(scrollToVisible(app, factory, maxSwipes: 20), "Factory")
+        tapWhenTappable(scrollToVisible(app, start), "Start")
+        XCTAssertTrue(app.staticTexts["plan.changed"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Words f2."].isHittable, "the new words are not on screen")
+
+        tapWhenTappable(scrollToVisible(app, factory, maxSwipes: 20), "Factory for the new words")
+        daemon.stub.postDelay = 1
+        scrollToVisible(app, start).doubleTap()
+        XCTAssertTrue(app.buttons["plan.next"].waitForExistence(timeout: 15))
+        XCTAssertEqual(daemon.startBodies.map { $0.contains("f2") }, [false, true], "one start for each words shown")
+    }
+}
+
+final class IPadPlanCardUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad only") }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
+    }
+
+    // ui-only: the iPad's All agents page with a plan and no agent, and the sheet over it.
+    func testAPlanShowsWithoutAgentsAndDeclineTakesItAway() throws {
+        let daemon = try PlanDaemon()
+        defer { daemon.stub.stop() }
+        let app = try daemon.launch()
+        tapWhenTappable(app.descendants(matching: .any)["sidebar.allAgents"].firstMatch, "All agents", timeout: 15)
+        let row = app.buttons["plan.row.pln-1"].firstMatch
+        tapWhenTappable(row, "the plan's row", timeout: 15)
+        tapWhenTappable(scrollToVisible(app, app.buttons["plan.decline"].firstMatch, maxSwipes: 20), "Decline")
+        XCTAssertTrue(row.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(daemon.startBodies.isEmpty)
+    }
+}

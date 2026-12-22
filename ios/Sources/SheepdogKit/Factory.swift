@@ -531,7 +531,7 @@ extension DaemonClient {
     public func resumeFactory(folder: String, goal: String) async throws { try await startFactory(folder: folder, goal: goal) }
     public func stopFactory(projectID: String) async throws { try await factoryPost("/api/factory/projects/stop", ["project": projectID]) }
 
-    private func factoryPathSegment(_ id: String) -> String {
+    func factoryPathSegment(_ id: String) -> String {
         let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/%?#"))
         return id.addingPercentEncoding(withAllowedCharacters: allowed) ?? id
     }
@@ -557,7 +557,7 @@ extension DaemonClient {
         try await factoryReply(type, request: request(encodedPath: encodedPath), what: what)
     }
 
-    private func factoryReply<T: Decodable>(
+    func factoryReply<T: Decodable>(
         _ type: T.Type, request: URLRequest, what: String, structuredRefusal: Bool = false
     ) async throws -> T {
         let (data, response) = try await perform(request)

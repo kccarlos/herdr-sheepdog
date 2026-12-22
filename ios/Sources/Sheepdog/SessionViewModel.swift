@@ -158,7 +158,7 @@ final class SessionViewModel: ObservableObject {
     static func screenRouteStart(presented: Presentation?) -> ScreenRouteStart {
         switch presented {
         case nil: .openFresh
-        case .newAgent, .newShell, .spaces, .connection, .card, .newFactoryProject: .replaceSheet
+        case .newAgent, .newShell, .spaces, .connection, .card, .newFactoryProject, .plan: .replaceSheet
         case .settings, .pairing, .consent, .primer, .demo: .ignore
         }
     }
@@ -1025,6 +1025,7 @@ final class SessionViewModel: ObservableObject {
         agentsModel.setHello(fetched)
         model.hello = fetched
         linkModel.setHello(fetched)
+        Task { await model.refreshPlans() }
     }
 
     /// The link moved: what the screen shows follows, and the transitions
@@ -1052,7 +1053,7 @@ final class SessionViewModel: ObservableObject {
 
     func flockPaneState(hasAgents: Bool) -> FlockPaneState {
         _ = linkModel.presentation
-        return FlockPaneState.resolve(link: link, hasAgents: hasAgents)
+        return FlockPaneState.resolve(link: link, hasAgents: hasAgents || fleet.current?.openPlans.isEmpty == false)
     }
 
     private func presentLink() {
@@ -1525,6 +1526,19 @@ final class SessionViewModel: ObservableObject {
     func filesAvailable(on computer: String?) async -> Bool {
         guard let id = computer, id != currentComputerID else { return filesAvailable }
         guard let other = session(id) else { return false }
+        await learnHello(other)
+        return (other.hello?.features ?? other.features ?? []).contains(FileBrowser.feature)
+    }
+
+    /// Another computer's plans, once its `/api/hello` says that it offers them.
+    func learnPlans(on computer: String) async {
+        guard let other = session(computer), other.link.isUsable else { return }
+        await learnHello(other)
+        await other.refreshPlans()
+    }
+
+    private func learnHello(_ other: ComputerModel) async {
+        let id = other.id
         if other.hello == nil {
             let fetch = helloFetches[id] ?? Task { try? await other.request(as: DaemonClient.self) { try await $0.hello() } }
             helloFetches[id] = fetch
@@ -1532,7 +1546,6 @@ final class SessionViewModel: ObservableObject {
             helloFetches[id] = nil  // a failure is asked again by the next card
             if let hello { other.hello = hello }
         }
-        return (other.hello?.features ?? other.features ?? []).contains(FileBrowser.feature)
     }
 
     /// The browser's reads, on the agent's computer (`computer`, nil for the
