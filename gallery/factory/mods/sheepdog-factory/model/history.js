@@ -24,16 +24,17 @@ function normalise(items) {
 // range the page covers is replaced by the server's, and a local item in that
 // range the server does not have is dropped. Items newer than the page (they
 // arrived while it was in flight) are kept, and so are older ones (earlier
-// pages) unless the server said it has nothing older. `requestedAt` (event-id
-// microseconds) bounds an empty page: with no items to say where the server's
-// record ends, it ends when the request was sent. Unlike the phone's, the
+// pages) unless the server said it has nothing older. The page's range ends at
+// its last item or at `requestedAt` (when the request was sent, in event-id
+// microseconds), whichever is later: the server gives a turn the id of its first
+// fragment, so a copy made of the turn's later fragments has a newer id. Unlike the phone's, the
 // "load older" cursor stays where earlier pages left it when older items are
 // kept, so a refresh never sends the panel back over pages it already holds.
 export function applyNewest(history, page, requestedAt = 0) {
   const items = page.items ?? [];
   const serverIds = new Set(items.map((i) => i.id));
   const lower = page.next_before == null ? -Infinity : (items[0]?.id ?? -Infinity);
-  const upper = items.length ? items[items.length - 1].id : requestedAt;
+  const upper = Math.max(items[items.length - 1]?.id ?? 0, requestedAt);
   const kept = history.items.filter((i) => !serverIds.has(i.id) && !(i.id >= lower && i.id <= upper));
   const holdsOlder = kept.some((i) => i.id < (items[0]?.id ?? requestedAt));
   const nextBefore = holdsOlder && page.next_before != null ? history.nextBefore : (page.next_before ?? null);

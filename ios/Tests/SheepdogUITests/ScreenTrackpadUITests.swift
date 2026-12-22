@@ -116,17 +116,28 @@ final class ScreenTrackpadUITests: XCTestCase {
         sleep(2)
         attach("a Finder window from the Dock")
         choose("screen.mode.trackpad")
+        XCTAssertEqual(modeName(), "Trackpad")
         XCTAssertTrue(handle.waitForExistence(timeout: 10))
         for _ in 0..<3 { try stroke(from: (0.7, 0.7), to: (0.2, 0.2), seconds: 0.25) }
         let start = at(0.3, 0.4)
         try SynthesizedTouches.play([SynthesizedTouches.line(from: start, to: CGPoint(x: start.x + title[0], y: start.y + title[1]), seconds: 3)])
         usleep(400_000)
         attach("pointer on the title bar")
+        // Each drag must begin on our side (the screen log), and the tap before the second must
+        // not click first, or the Mac takes the press for a double click and the window stays.
+        var (began, ended) = (gestureCount("dragBegan"), gestureCount("dragEnded"))
         try SynthesizedTouches.play([SynthesizedTouches.line(from: at(0.5, 0.4), to: at(0.5, 0.55), seconds: 1, hold: 0.8)])
+        XCTAssertTrue(waitForGestures("dragEnded", ended + 1), "touch and hold, then move, drags")
+        XCTAssertEqual(gestureCount("dragBegan"), began + 1, "touch and hold, then move, drags")
         sleep(1)
         attach("touch and hold, move: the window moved down")
+        (began, ended) = (gestureCount("dragBegan"), gestureCount("dragEnded"))
+        let clicks = gestureCount("click")
         try SynthesizedTouches.play([[(0, at(0.5, 0.5)), (0.05, at(0.5, 0.5))],
                                      SynthesizedTouches.line(from: at(0.5, 0.55), to: at(0.5, 0.4), seconds: 1, offset: 0.2)])
+        XCTAssertTrue(waitForGestures("dragEnded", ended + 1), "tap, then touch and move, drags")
+        XCTAssertEqual(gestureCount("dragBegan"), began + 1, "tap, then touch and move, drags")
+        XCTAssertEqual(gestureCount("click"), clicks, "the tap of a tap-drag does not click")
         sleep(1)
         attach("tap, then touch and move: the window moved back up")
 
@@ -196,6 +207,16 @@ final class ScreenTrackpadUITests: XCTestCase {
     }
 
     // MARK: helpers
+
+    /// How many "screen gesture <name>" lines the screen log has.
+    private func gestureCount(_ name: String) -> Int {
+        log.exists ? log.label.components(separatedBy: "\n").filter { $0 == "screen gesture \(name)" }.count : 0
+    }
+
+    private func waitForGestures(_ name: String, _ count: Int) -> Bool {
+        let reached = NSPredicate { [self] _, _ in gestureCount(name) >= count }
+        return XCTWaiter().wait(for: [expectation(for: reached, evaluatedWith: nil)], timeout: 5) == .completed
+    }
 
     private var window: XCUIElement { isPad ? app.windows.element(boundBy: app.windows.count - 1) : app.windows.firstMatch }
 

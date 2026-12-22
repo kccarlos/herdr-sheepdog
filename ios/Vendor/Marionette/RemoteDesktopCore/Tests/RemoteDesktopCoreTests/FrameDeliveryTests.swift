@@ -1,8 +1,9 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-21): aCancelledConsumerLeavesTheFrameAndTheWaitingConsumerAlone.
 
 import CoreVideo
-import RemoteDesktopCore
+@testable import RemoteDesktopCore
 import Testing
 
 private func makeFrame(size: PixelSize = PixelSize(width: 64, height: 32), damage: PixelRect, generation: UInt64 = 1) -> DisplayFrame {
@@ -70,6 +71,33 @@ private func makeFrame(size: PixelSize = PixelSize(width: 64, height: 32), damag
         // The mailbox stays usable for a later consumer.
         mailbox.publish(makeFrame(damage: PixelRect(x: 0, y: 0, width: 1, height: 1)))
         #expect(await mailbox.next() != nil)
+    }
+
+    /// A renderer's old frame task, cancelled while it was drawing, calls next() once more after a
+    /// new consumer took over. It must leave the frame and the new consumer's wait alone: it used to
+    /// take a pending frame and drop it, and to wake the new consumer with nil (the picture froze).
+    @Test func aCancelledConsumerLeavesTheFrameAndTheWaitingConsumerAlone() async {
+        let mailbox = FrameMailbox()
+        let leaving = { Task.detached { () -> DisplayFrame? in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await mailbox.next()
+        } }
+
+        // A frame waiting in the mailbox.
+        mailbox.publish(makeFrame(damage: PixelRect(x: 0, y: 0, width: 1, height: 1)))
+        #expect(await leaving().value == nil)
+        #expect(mailbox.hasPendingFrame, "the cancelled consumer must not take the frame")
+        if mailbox.hasPendingFrame { _ = await mailbox.next() }
+
+        // A consumer waiting for the next frame.
+        let waiting = Task { await mailbox.next() }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !mailbox.hasWaiter, ContinuousClock.now < deadline { await Task.yield() }
+        #expect(mailbox.hasWaiter)
+        #expect(await leaving().value == nil)
+        mailbox.publish(makeFrame(damage: PixelRect(x: 0, y: 0, width: 2, height: 2)))
+        #expect(await waiting.value?.damage.bounds == PixelRect(x: 0, y: 0, width: 2, height: 2),
+                "the waiting consumer gets the frame, not nil")
     }
 }
 

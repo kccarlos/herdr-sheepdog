@@ -384,7 +384,7 @@ final class ScreenTouchInputTests: XCTestCase {
         input.handle([at(0, .ended, x, y, t + 0.05)])
     }
 
-    func testTrackpadMovesThePointerByTheFingersTravelAndClicksAtThePointer() {
+    func testTrackpadMovesThePointerByTheFingersTravelAndClicksAtThePointer() async {
         let input = make()
         input.placePointer(PixelPoint(x: 400, y: 300))
         input.setMode(.trackpad)
@@ -393,6 +393,7 @@ final class ScreenTouchInputTests: XCTestCase {
         stroke(input, from: 300, 200, at: 2)
         XCTAssertEqual(input.context.pointer, PixelPoint(x: 500, y: 300), "the same stroke elsewhere moves it the same")
         tap(input, 50, 250, at: 3)
+        await input.settle()   // a trackpad tap clicks once the double-tap interval has passed
         XCTAssertEqual(sink.pointers.suffix(3), [pointer(500, 300), pointer(500, 300, .primary), pointer(500, 300)], "a tap clicks at the pointer")
         input.setMode(.touch)
         tap(input, 50, 250, at: 4)
@@ -538,22 +539,24 @@ final class ScreenTouchInputTests: XCTestCase {
     /// display. If someone moved the Mac's own mouse before the first touch,
     /// that position places the pointer and nothing jumps it to the middle.
     /// (At a usual start the Mac reports no move, and the middle is used.)
-    func testARememberedTrackpadTakesTheMacsPositionBeforeTheFirstTouch() {
+    func testARememberedTrackpadTakesTheMacsPositionBeforeTheFirstTouch() async {
         let input = make(target: false)
         input.setMode(.trackpad)
         input.show(PointerTarget(display: display, pixelSize: PixelSize(width: 800, height: 600), layoutGeneration: 7))
         XCTAssertTrue(sink.events.isEmpty, "nothing is sent at the start")
         input.placePointer(PixelPoint(x: 200, y: 100))
         tap(input, 300, 250, at: 1)
+        await input.settle()
         XCTAssertEqual(sink.pointers, [pointer(200, 100), pointer(200, 100, .primary), pointer(200, 100)])
     }
 
-    func testARememberedTrackpadWithNoMacPositionStartsInTheMiddleAtTheFirstTouch() {
+    func testARememberedTrackpadWithNoMacPositionStartsInTheMiddleAtTheFirstTouch() async {
         let input = make(target: false)
         input.setMode(.trackpad)
         input.show(PointerTarget(display: display, pixelSize: PixelSize(width: 800, height: 600), layoutGeneration: 7))
         XCTAssertTrue(sink.events.isEmpty)
         tap(input, 300, 250, at: 1)
+        await input.settle()
         XCTAssertEqual(sink.pointers, [pointer(400, 300), pointer(400, 300), pointer(400, 300, .primary), pointer(400, 300)])
     }
 

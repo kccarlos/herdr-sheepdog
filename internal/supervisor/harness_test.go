@@ -3,6 +3,7 @@ package supervisor
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,12 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 )
+
+// namesNever is a Config.namesDebounce whose timer never fires, so the
+// names line cannot land among the pushes a test counts when the machine
+// is slow (shutdown stops the timer). Tests of the line itself use
+// withTitleFixtures, which pushes it at once.
+const namesNever = time.Duration(math.MaxInt64)
 
 var t0 = time.Date(2026, 9, 17, 16, 55, 0, 0, time.UTC)
 
@@ -215,7 +222,7 @@ func newHarness(t *testing.T, opts ...func(*Config)) *harness {
 	// unless a test turns the daemon's relay on (relay_test.go).
 	// bareAnswers on: most tests answer a prompt with a bare "yes" as a
 	// shortcut; the daemon itself never does (dual-brain ablation G4).
-	cfg := Config{PendingTTL: 120 * time.Second, Now: h.clock.Now, DataDir: h.dir, inputGrace: -1, relayAfter: -1, interruptCheck: 40 * time.Millisecond, bareAnswers: true}
+	cfg := Config{PendingTTL: 120 * time.Second, Now: h.clock.Now, DataDir: h.dir, inputGrace: -1, relayAfter: -1, interruptCheck: 40 * time.Millisecond, bareAnswers: true, namesDebounce: namesNever}
 	for _, o := range opts {
 		o(&cfg)
 	}

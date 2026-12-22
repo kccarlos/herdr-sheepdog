@@ -283,6 +283,9 @@ func (h brainHost) AnswerPrompt(ctx context.Context, paneID string, keys []strin
 	// The space mute is read fresh, outside s.mu (it may read herdr): the
 	// folder index a lock-held check reads can be cold or stale.
 	muted := s.paneMuted(ctx, paneID)
+	if p, has := s.store.Pending(); has && p.PaneID == paneID && p.Promoted {
+		s.dropDismissed(ctx, p) // as on the fast path
+	}
 	// So is the screen when the question may have to be revived: a slow
 	// herdr must not stall voice events and transitions on s.mu. The
 	// revival re-checks the pane under s.mu.
