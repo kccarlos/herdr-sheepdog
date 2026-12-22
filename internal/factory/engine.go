@@ -98,6 +98,7 @@ type Engine struct {
 	logClean          map[string]bool                                   // true after TrimLog + state write-back succeeded under mu
 	git               *world.Git
 	mu                sync.Mutex
+	idMu              sync.Mutex // held while a folder's project id is read and made; its git calls stay out of mu
 	projectHeadsOnce  sync.Once
 	projectHeadsMu    sync.RWMutex
 	projectHeads      map[string]ProjectHead
@@ -305,9 +306,11 @@ func (e *Engine) startSet(folder, goal string, set map[string]string, admit func
 	if len(failed) > 0 {
 		return &StartChecksError{Msg: fmt.Sprintf("not starting; fix these first (sheepdog factory doctor %s shows every check):\n%s", folder, strings.Join(failed, "\n")), Results: results}
 	}
+	e.idMu.Lock() // before the timeout starts, so waiting here costs none of it
 	ctx, cancel := context.WithTimeout(context.Background(), lockGitTimeout)
 	defer cancel()
 	root, id, err := e.git.RepoProject(ctx, folder, true)
+	e.idMu.Unlock()
 	if err != nil {
 		return err
 	}

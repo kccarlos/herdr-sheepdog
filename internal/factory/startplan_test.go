@@ -5,10 +5,15 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory/world"
+	"github.com/kccarlos/herdr-sheepdog/internal/hc"
+	"github.com/kccarlos/herdr-sheepdog/internal/hc/hctest"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 )
 
@@ -81,6 +86,46 @@ func TestStartPlanNeedsItsChecks(t *testing.T) {
 	var failed *StartChecksError
 	if _, err := eng.StartPlan(initGitRepo(t), "a plan"); !errors.As(err, &failed) || len(eng.projectDirs()) != 0 {
 		t.Fatalf("StartPlan with a failed check = %v, %d projects", err, len(eng.projectDirs()))
+	}
+}
+
+// Two starts at once in a new folder share one project. The first is held where it has read
+// that the folder has no id and is about to write one; only idMu keeps the second out there.
+func TestStartsAtOnceMakeOneProject(t *testing.T) {
+	t.Parallel()
+	for _, plan := range []bool{true, false} {
+		repo, paths := initGitRepo(t), testPaths(t)
+		eng := newGitTestEngine(t, paths, nil)
+		start := func(goal string) error {
+			if plan {
+				_, err := eng.StartPlan(repo, goal)
+				return err
+			}
+			return eng.Start(repo, goal, 0)
+		}
+		second := make(chan error, 1)
+		var held atomic.Bool
+		srv := hctest.New(t)
+		srv.OnExec = func(p hc.ExecParams) (hc.ExecResult, error) {
+			if slices.Contains(p.Argv, "sheepdog.projectId") && !slices.Contains(p.Argv, "--get") && held.CompareAndSwap(false, true) {
+				if eng.idMu.TryLock() { // nothing keeps the second out: it runs to its end here
+					eng.idMu.Unlock()
+					second <- start("B")
+				} else {
+					go func() { second <- start("B") }()
+				}
+			}
+			return hctest.GitExec(p)
+		}
+		eng.git = world.NewGit(hc.NewClient(srv.Path), nil, nil)
+		errA := start("A")
+		errB := <-second
+		if n := len(eng.projectDirs()); n != 1 {
+			t.Fatalf("plan %v: %d projects in one folder (A %v, B %v)", plan, n, errA, errB)
+		}
+		if ok := (errA == nil) != (errB == nil) && refusalCode(errors.Join(errA, errB)) == "project_running"; ok != plan || !plan && (errA != nil || errB != nil) {
+			t.Fatalf("plan %v: A = %v, B = %v; of two plans one is refused, of two goals none", plan, errA, errB)
+		}
 	}
 }
 
