@@ -67,9 +67,9 @@ export function settingsPage({ data, want = {}, said = {}, app, host, local = fa
     + h2('Keys and other devices') + (local ? '' : `<p class="mu">Open Setup on ${esc(host)}.</p>`);
 }
 
-export function createSettings({ state, authedFetch, tell, refresh }) {
+export function createSettings({ state, authedFetch, tell, refresh, held }) {
   const body = $('settings-body');
-  let on = false, asking = 0;
+  let on = false, asking = 0, due = false; // due: draw it even while a list has the keyboard
   let data = {}, want = {}, said = {};
   const turn = {}, queue = {}, writes = {}; // by what is chosen; writes by part
   const host = () => state.host || 'your computer';
@@ -139,8 +139,11 @@ export function createSettings({ state, authedFetch, tell, refresh }) {
 
   function paint(own = false) {
     if (!on) return;
+    due ||= own;
+    if (held()) return; // ui.js paints when the finger is up
     // An open list closes when it is drawn anew.
-    if (!own && document.activeElement?.tagName === 'SELECT' && body.contains(document.activeElement)) return;
+    if (!due && document.activeElement?.tagName === 'SELECT' && body.contains(document.activeElement)) return;
+    due = false;
     put(body, () => settingsPage({ data, want, said, app: state.appState, host: host(), local: !$('settings-link').hidden, asking: Boolean(asking) }));
   }
 

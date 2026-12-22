@@ -1420,8 +1420,8 @@ function startApp() {
   $('call').addEventListener('click', (e) => { if (e.timeStamp - state.calledAt < DOUBLE_TAP_MS) e.stopPropagation(); }, true);
   $('btn-try').addEventListener('click', () => { refreshAppState(); openEventsStream(); });
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
-  const factory = createFactory({ state, read, authedFetch, authDeps, tell: (text) => ui.tell(text), changed: () => render() });
-  const settings = createSettings({ state, authedFetch, tell: (text) => ui.tell(text), refresh: () => refreshAppState() });
+  const factory = createFactory({ state, read, authedFetch, authDeps, tell: (text) => ui.tell(text), fail: showError, changed: () => render() });
+  const settings = createSettings({ state, authedFetch, tell: (text) => ui.tell(text), refresh: () => refreshAppState(), held: () => ui?.held() });
   ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, factory, settings });
   loadConversation();
   wireHold();

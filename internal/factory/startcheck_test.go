@@ -123,6 +123,17 @@ func runStart(t *testing.T, workflow string, over startFake) map[string]onboard.
 	return res
 }
 
+// A mistyped path is not a git problem: one line says it, and no command runs.
+func TestStartChecksNoFolder(t *testing.T) {
+	rs := StartChecks(context.Background(), DoctorOptions{Folder: filepath.Join(t.TempDir(), "gone"), RunCommand: func(_ context.Context, _ string, _ []string, argv ...string) CommandOutput {
+		t.Errorf("ran %v", argv)
+		return CommandOutput{Exit: 1}
+	}})
+	if len(rs) != 1 || rs[0] != resFail("start folder", "This folder does not exist", "") {
+		t.Errorf("checks = %+v", rs)
+	}
+}
+
 func TestStartChecksStatuses(t *testing.T) {
 	protect := func(n string) CommandOutput {
 		return out(`{"required_pull_request_reviews":{"required_approving_review_count":` + n + `}}`)

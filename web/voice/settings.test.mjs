@@ -54,7 +54,7 @@ async function open(t, more = {}) {
   const page = { on, sent, told, answers, body, doc, refreshed: 0 };
   page.settled = async () => { for (let i = 0; i < 20; i++) { later.splice(0).forEach((f) => f()); await new Promise((go) => { setImmediate(go); }); } };
   page.state = { host: 'home', appState: { version: 'v1' } };
-  page.ui = createSettings({ state: page.state, tell: (text) => told.push(text), refresh: () => { page.refreshed++; }, authedFetch: async (url, init = {}) => {
+  page.ui = createSettings({ state: page.state, tell: (text) => told.push(text), refresh: () => { page.refreshed++; }, held: () => page.held, authedFetch: async (url, init = {}) => {
     const method = init.method || 'GET', a = answers[method + ' ' + url];
     if (method !== 'GET') sent.push([url, init.body && JSON.parse(init.body)]);
     const [status, got] = typeof a === 'function' ? await a() : a;
@@ -128,6 +128,18 @@ test('a list that is open is not drawn anew under the finger', async (t) => {
   page.on.focusout();
   await page.settled();
   assert.match(page.body.innerHTML, /v2/);
+});
+
+test('how a choice ended shows once the finger is up, though its list still has the keyboard', async (t) => {
+  const page = await open(t, { 'PUT /api/settings': [500, { error: 'the disk is full' }] });
+  page.doc.activeElement = { tagName: 'SELECT', dataset: {} };
+  page.choose('level', 'quiet');
+  page.held = true;
+  await page.settled();
+  assert.doesNotMatch(page.body.innerHTML, /the disk is full/);
+  page.held = false;
+  page.ui.paint();
+  assert.match(page.body.innerHTML, /Not changed: the disk is full/);
 });
 
 test('a second tap on Unpair does not confirm it', async (t) => {

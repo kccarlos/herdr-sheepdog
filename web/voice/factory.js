@@ -4,6 +4,7 @@
 
 import { createAskFlow } from '../factory/asks.js';
 import { goalTitle } from '../factory/goal.js';
+import { canStop } from '../factory/project.js';
 import { esc, renderMarkdown } from '../static/markdown.js';
 import { newIdempotencyKey } from './approvals.js';
 import { progress } from './model.js';
@@ -51,7 +52,7 @@ export function projectPage(p, { tasks = null, trouble = '', coordinator } = {})
     + (total ? `<p class="mu sm">${done} of ${total} tasks done</p><div class="bar"><i style="width:${Math.round(done / total * 100)}%"></i></div>` : '')
     + (p.alert?.cause ? `<p class="warn">${esc(p.alert.cause)}${p.alert.fix ? `<br>${esc(p.alert.fix)}` : ''}</p>` : '')
     + (p.goal_undelivered ? '<p class="warn">The coordinator did not get the new goal. Give it the goal again.</p>' : '')
-    + `<p class="acts">${running ? button('say', 'Tell the coordinator') : ''}${button('goal', p.state === 'finished' ? 'Reopen with a new goal' : 'New goal')}${running ? button('stop', 'Stop') : p.state === 'stopped' ? button('resume', 'Resume') : ''}</p>`
+    + `<p class="acts">${running ? button('say', 'Tell the coordinator') : ''}${button('goal', p.state === 'finished' ? 'Reopen with a new goal' : 'New goal')}${canStop(p) ? button('stop', 'Stop') : p.state === 'stopped' ? button('resume', 'Resume') : ''}</p>`
     + (words ? h2('The coordinator said') + `<div class="card-body words">${renderMarkdown(words)}</div>` : '')
     + (trouble ? `<p class="bad">${esc(trouble)}</p>` : tasks ? '' : '<p class="hero mu">Reading the tasks</p>')
     + (tasks && !tasks.length ? `<p class="hero mu">No tasks yet. ${!running ? '' : p.plan ? 'The coordinator plans from your plan.' : 'The coordinator talks it over with you, and plans when you tell it to start.'}</p>` : '')
@@ -66,12 +67,12 @@ const ASKS = {
   goal: { title: (p) => (p.state === 'finished' ? 'Reopen with a new goal' : 'New goal'), text: 'The folder and the settings stay as they are. ' + QUOTA, label: 'New goal', yes: (p) => (p.state === 'running' ? 'Give it this goal' : 'Start with this goal'), done: 'The coordinator has the new goal.', to: (p, words) => ['start', { folder: p.folder, goal: words }] },
   say: { title: () => 'Tell the coordinator', text: 'It reads this in its terminal.', label: 'Your words', yes: () => 'Send', done: 'Sent to the coordinator.', to: (p, words) => [encodeURIComponent(p.id) + '/say', { text: words }] },
   resume: { title: (p) => `Resume ${p.name}?`, text: 'It goes on with the same goal. ' + QUOTA, yes: () => 'Resume', done: 'Resumed.', to: (p) => ['start', { folder: p.folder, goal: p.goal }] },
-  stop: { title: (p) => `Stop ${p.name}?`, text: 'Its running agents end now. Resume goes on with the same goal.', yes: () => 'Stop the project', done: 'Stopped.', to: (p) => ['stop', { project: p.id }] },
+  stop: { title: (p) => `Stop ${p.name}?`, text: (p) => (p.state === 'finished' ? 'Its last running agent ends now. The project stays finished.' : 'Its running agents end now. Resume goes on with the same goal.'), yes: () => 'Stop the project', done: 'Stopped.', to: (p) => ['stop', { project: p.id }] },
 };
 
 const store = { get: (k) => { try { return sessionStorage.getItem('factory.' + k) || ''; } catch (_) { return ''; } }, set: (k, v) => { try { sessionStorage.setItem('factory.' + k, v); } catch (_) { /* for this dialog only */ } } };
 
-export function createFactory({ state, read, authedFetch, authDeps, tell, changed }) {
+export function createFactory({ state, read, authedFetch, authDeps, tell, fail, changed }) {
   let id = null; // null: another screen; '': every project
   let tasks = null, trouble = '', readFor = null, reading = false;
   let notice = '', fresh = false; // how the last request ended; fresh until a page has shown it
@@ -115,13 +116,17 @@ export function createFactory({ state, read, authedFetch, authDeps, tell, change
     if (p) load();
   }
 
+  const failed = (checks) => checks.filter((c) => c.status === 'fail');
   /** What the dialog says under the fields: why it was not done, and the checks that failed. */
   function out(message, checks = []) {
     $('factory-out').innerHTML = (message ? `<p class="bad">${esc(message)}</p>` : '')
-      + checks.filter((c) => c.status === 'fail').map((c) => `<p class="sm"><b>${esc(c.name)}</b> ${esc(c.detail || '')}</p>${c.fix ? `<pre>${esc(c.fix)}</pre>` : ''}`).join('');
+      + failed(checks).map((c) => `<p class="sm"><b>${esc(c.name)}</b> ${esc(c.detail || '')}</p>${c.fix ? `<pre>${esc(c.fix)}</pre>` : ''}`).join('')
+      + (failed(checks).length ? '<p class="sm"><a class="more" href="/factory' + (ask?.p ? '#' + esc(encodeURIComponent(ask.p.id)) : '') + '" target="_blank" rel="noopener">Use other models, on the factory page</a></p>' : '');
   }
   const draft = (a) => a.what + (a.p?.id || '');
   const folder = () => ($('factory-folder').value === '/' ? $('factory-path').value.trim() : $('factory-folder').value);
+  /** The project a new one in this folder would replace the goal of. */
+  const taken = (path) => projects().find((p) => p.folder && (path.replace(/\/+$/, '') + '/').startsWith(p.folder + '/'));
   const typing = () => { $('factory-path').hidden = ask?.what !== 'start' || $('factory-folder').value !== '/'; };
 
   function press(what, at) {
@@ -129,7 +134,7 @@ export function createFactory({ state, read, authedFetch, authDeps, tell, change
     if (!q || (what !== 'start' && !p)) return;
     ask = { what, p, at };
     $('factory-ask-title').textContent = q.title(p);
-    $('factory-ask-text').textContent = q.text;
+    $('factory-ask-text').textContent = typeof q.text === 'function' ? q.text(p) : q.text;
     $('factory-yes').textContent = q.yes(p);
     $('factory-words-label').textContent = q.label || '';
     $('factory-words-row').hidden = !q.label;
@@ -146,8 +151,7 @@ export function createFactory({ state, read, authedFetch, authDeps, tell, change
   async function folders(a) {
     const got = await read('/api/spaces').catch(() => null);
     if (a !== ask) return;
-    const taken = new Set(projects().map((p) => p.folder));
-    const paths = [...new Set([...(got?.spaces || []), ...(got?.folders || [])].filter((f) => f.git && f.path && !taken.has(f.path)).map((f) => f.path))];
+    const paths = [...new Set([...(got?.spaces || []), ...(got?.folders || [])].filter((f) => f.git && f.path && !taken(f.path)).map((f) => f.path))];
     const was = $('factory-folder').value;
     $('factory-folder').innerHTML = '<option value="">Pick a folder</option>' + paths.map((f) => `<option>${esc(f)}</option>`).join('') + '<option value="/">Type its path</option>';
     $('factory-folder').value = was;
@@ -162,6 +166,11 @@ export function createFactory({ state, read, authedFetch, authDeps, tell, change
     const q = ASKS[a.what], words = $('factory-words').value.trim(), yes = q.yes(a.p);
     if (a.what === 'start' && !folder()) return out('Pick a folder first.');
     if (q.label && !words) return out('Write it first.');
+    const there = a.what === 'start' && taken(folder());
+    if (there && a.known !== folder()) {
+      [a.known, a.at] = [folder(), e.timeStamp];
+      return out(`This folder already is the project ${there.name}. Press Start again to replace its goal.`);
+    }
     const [path, body] = q.to(a.p, words, folder());
     const sent = path + JSON.stringify(body);
     if (last.sent !== sent) last = { sent, key: newIdempotencyKey() };
@@ -174,17 +183,20 @@ export function createFactory({ state, read, authedFetch, authDeps, tell, change
     a.busy = false;
     if (!r.lost && last.sent === sent) last = { sent: '', key: '' };
     if (r.ok && q.label && store.get(draft(a)).trim() === words) store.set(draft(a), '');
-    const why = r.ok ? q.done : r.lost ? `${host()} did not answer. Look whether it arrived before you press ${yes} again.` : r.results ? 'Not started: a start check failed. Fix it, then press ' + yes + ' again.' : r.message;
+    if (r.ok && a.what === 'start') $('factory-folder').value = $('factory-path').value = '';
+    const bad = failed(r.results || []), plain = bad.length === 1 && !bad[0].fix && bad[0].detail; // it says it all
+    const why = plain || (r.ok ? q.done : r.lost ? `${host()} did not answer. Look whether it arrived before you press ${yes} again.` : r.results ? 'Not started: a start check failed. Fix it, then press ' + yes + ' again.' : r.message);
     if (r.ok || a !== ask) { // the dialog may have been closed meanwhile
       if (a === ask) $('factory-ask').close();
       notice = (a.p && a.p.id !== id ? a.p.name + ': ' : '') + why;
       fresh = true;
-      tell(why);
+      if (r.ok || id !== null) tell(notice);
+      else fail(notice); // no page of the factory is open to say it
       return changed();
     }
     $('factory-yes').textContent = yes;
     if (paired.ok) $('factory-code-row').hidden = !r.needsPairing;
-    out(why, r.results);
+    out(why, plain ? [] : r.results);
     if (r.needsPairing) $('factory-code').focus();
   }
 

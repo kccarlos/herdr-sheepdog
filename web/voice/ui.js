@@ -9,6 +9,7 @@ import { conversationList, nowList, otherQuestions, put, questionCard } from './
 const $ = (id) => document.getElementById(id);
 const SETTLE_MS = 700; // a tap or key this soon was meant for what was there before
 const LIFT_MS = 100; // the click of a tap comes within this after the finger left
+const HELD_MS = 3000; // a press whose end never came holds the screen no longer
 const REDRAW_TICKS = 300; // of 100 ms: "6 min" becomes "7 min"
 
 const decoded = (s) => { try { return decodeURIComponent(s); } catch (_) { return s; } };
@@ -27,11 +28,15 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, fa
   let loading = false; // older rows
   let down = false; // a finger is on a screen: drawn anew under it, its tap would be lost
   let late = false; // and something changed meanwhile
+  let lifting; // the timer that ends it
 
   function go(to, { focus = false } = {}) {
-    if ((location.hash.slice(1) || 'now') !== to) {
-      if (to === 'now' && history.state?.in) history.back();
-      else history[view === 'now' ? 'pushState' : 'replaceState']({ in: to !== 'now' }, '', location.pathname + location.search + (to === 'now' ? '' : '#' + to));
+    const from = location.hash.slice(1) || 'now', { in: deep = 0, up } = history.state || {};
+    if (from !== to) {
+      const push = from === 'now' || (from === 'factory' && to.startsWith('factory/'));
+      if (up === to) history.back(); // the screen it was opened from
+      else if (to === 'now' && deep) history.go(-deep);
+      else history[push ? 'pushState' : 'replaceState']({ in: push ? deep + 1 : deep, up: push ? from : up }, '', location.pathname + location.search + (to === 'now' ? '' : '#' + to));
     }
     show(to);
     if (focus) $(view + '-title').focus();
@@ -51,7 +56,8 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, fa
     const all = approvals.cards(state.appState);
     if (view === 'settings' && !wide.matches) return { all, at: -1 }; // the back button counts them
     // A project's page has its own question, and no other.
-    if (factory.id()) return { all, at: all.findIndex((c) => c.pending.factory?.project === factory.id()) };
+    const own = (c) => c.pending.factory?.project === factory.id();
+    if (factory.id()) return { all, at: all.findIndex((c) => c.pending.id === (all.find((o) => own(o) && o.pending.id === picked) || all.find(own))?.pending.id) };
     return { all, at: Math.max(all.findIndex((c) => c.pending.id === picked), 0) };
   }
 
@@ -60,6 +66,9 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, fa
 
   /** The question on the screen has just changed under the finger. */
   const tooSoon = (e) => e.timeStamp - seenAt < SETTLE_MS;
+
+  /** Whether a finger is on the screen; what changed is drawn when it is up. */
+  const held = () => down && (late = true);
 
   /** Says something to a screen reader, when it is free. */
   function tell(text) {
@@ -90,6 +99,14 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, fa
     const { all, at } = questions();
     picked = all[(at + by + all.length) % all.length]?.pending.id || '';
     paint();
+  }
+
+  /** Shows the question that was tapped; beside another project's page, that page closes. */
+  function pick(id) {
+    picked = id;
+    const of = approvals.cards(state.appState).find((c) => c.pending.id === id)?.pending.factory?.project;
+    if (factory.id() && of !== factory.id()) go('now');
+    else paint();
   }
 
   function liveLines() {
@@ -127,7 +144,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, fa
 
   /** Draws every screen that changed. */
   function paint() {
-    if (down) return void (late = true);
+    if (held()) return;
     const had = document.activeElement; // hiding it takes the keyboard away at once
     paintCall();
     const app = state.appState;
@@ -223,10 +240,16 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, fa
     else paintCall();
   }
 
-  const lift = () => { down = false; if (late) { late = false; paint(); } };
-  $('app-main').addEventListener('pointerdown', (e) => { down = Boolean(e.target.closest('#approvals, #rest, #msgs, #factory-body')); });
+  function lift(ms) {
+    clearTimeout(lifting);
+    lifting = setTimeout(() => { down = false; if (late) { late = false; paint(); } }, ms);
+  }
+  $('app-main').addEventListener('pointerdown', (e) => {
+    down = Boolean(e.target.closest('#approvals, #rest, #msgs, #factory-body, #settings-body'));
+    lift(down ? HELD_MS : LIFT_MS);
+  });
   window.addEventListener('click', () => { down = false; }, true);
-  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => setTimeout(lift, LIFT_MS));
+  for (const type of ['pointerup', 'pointercancel', 'contextmenu']) window.addEventListener(type, () => lift(LIFT_MS)); // a menu can take the pointerup
   window.addEventListener('popstate', () => show());
   window.addEventListener('hashchange', () => show());
   wide.addEventListener?.('change', () => show());
@@ -245,16 +268,17 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, fa
     const b = e.target.closest('button');
     if (b || !e.target.closest('#menu')) $('menu').removeAttribute('open');
     if (!b) return;
-    if (b.dataset.go) go(b.dataset.go, { focus: true });
+    if (b.id === 'factory-back' && history.state?.up === 'factory') go('factory', { focus: true });
+    else if (b.dataset.go) go(b.dataset.go, { focus: true });
     else if (b.dataset.project) go('factory/' + encodeURIComponent(b.dataset.project), { focus: true });
     else if (b.dataset.factory) factory.press(b.dataset.factory, e.timeStamp);
     else if (b.dataset.q) step(Number(b.dataset.q));
-    else if (b.dataset.pick && !tooSoon(e)) { picked = b.dataset.pick; paint(); }
+    else if (b.dataset.pick && !tooSoon(e)) pick(b.dataset.pick);
     else if (b.dataset.retry) retry(Number(b.dataset.retry));
     else if (b.dataset.say) say(b.dataset.say);
     else if ('older' in b.dataset) earlier(b);
     else if (b.dataset.card) openCard(state.items.find((it) => it.id === Number(b.dataset.card)).card);
   });
   show();
-  return { paint, tick, go, cards, tooSoon, tell };
+  return { paint, tick, go, cards, tooSoon, tell, held };
 }

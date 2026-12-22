@@ -21,4 +21,5 @@ test('a project offers only what its state allows', () => {
   const acts = (state) => [...projectPage({ id: 'n', state, goal: 'g' }, { tasks: [] }).matchAll(/data-factory="(\w+)"/g)].map((m) => m[1]);
   assert.doesNotMatch(projectPage({ id: 'n', state: 'stopped', goal: 'g' }, { tasks: [task('A', 'working')] }), /spin/); // nobody works on it
   assert.deepEqual([acts('running'), acts('stopped'), acts('finished')], [['say', 'goal', 'stop'], ['goal', 'resume'], ['goal']]);
+  assert.match(projectPage({ id: 'n', state: 'finished', live: true, goal: 'g' }), /data-factory="stop"/); // an agent of it still runs
 });
