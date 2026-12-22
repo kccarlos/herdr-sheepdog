@@ -245,30 +245,30 @@ func TestFlowCards(t *testing.T) {
 		labels  int
 	}{
 		{
-			// 2 Claude Sonnet 5.6: Gemini key; voice model and voice kept; the
+			// 3 Claude Sonnet 5.6: Gemini key; voice model and voice kept; the
 			// Anthropic key and model kept; no tool test.
 			name:    "opus",
-			stdin:   answers("2", flowGemini, "", "", flowAnthropic, "", "n", "n"),
+			stdin:   answers("3", flowGemini, "", "", flowAnthropic, "", "n", "n"),
 			summary: "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by claude-sonnet-5-6 (Anthropic). Cost: free with daily limits · $2/$10 per million tokens",
 			keys:    map[string]string{"GEMINI_API_KEY": flowGemini, "ANTHROPIC_API_KEY": flowAnthropic},
 			input:   onboard.ModelsInput{Voice: "gemini", Orchestrator: "anthropic"},
 			labels:  2,
 		},
 		{
-			// 1 Recommended: DeepSeek, and the third listed Live model (the
+			// 2 Recommended: DeepSeek, and the third listed Live model (the
 			// default is first) and a voice.
 			name:    "recommended",
-			stdin:   answers("1", flowGemini, "3", "kore", flowDeepSeek, "n"),
+			stdin:   answers("2", flowGemini, "3", "kore", flowDeepSeek, "n"),
 			summary: "Summary: You talk to gemini-3.5-live (Google AI Studio). Your agents are handled by deepseek-flash (DeepSeek). Cost: free with daily limits · pay per use",
 			keys:    map[string]string{"GEMINI_API_KEY": flowGemini, "DEEPSEEK_API_KEY": flowDeepSeek},
 			input:   onboard.ModelsInput{Voice: "gemini", Orchestrator: "deepseek", VoiceModel: "gemini-3.5-live", VoiceName: "Kore"},
 			labels:  2,
 		},
 		{
-			// 3 Free quick start: one key for both; the orchestrator
+			// 1 Free quick start: one key for both; the orchestrator
 			// model is the second one listed (the default is first).
 			name:    "free",
-			stdin:   answers("3", flowGemini, "", "", "2", "n"),
+			stdin:   answers("1", flowGemini, "", "", "2", "n"),
 			summary: "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by gemini-3.8-flash (Gemini). Cost: free with daily limits · free with daily limits",
 			keys:    map[string]string{"GEMINI_API_KEY": flowGemini},
 			input:   onboard.ModelsInput{Voice: "gemini", Orchestrator: "gemini", GeminiModel: "gemini-3.8-flash"},
@@ -305,13 +305,48 @@ func TestFlowCards(t *testing.T) {
 	}
 }
 
-func TestFlowDefaultCardIsRecommendedOnAFreshInstall(t *testing.T) {
+// On a fresh install, Enter asks for the free Gemini key only: at the
+// starting point, and at Custom's orchestrator question.
+func TestFlowFreshInstallDefaultsAreFree(t *testing.T) {
 	fakeFlowAPI(t)
 	noOnboardKeys(t)
-	// Enter at the first question takes the default card.
-	r := runFlow(t, answers("", flowGemini, "", "", flowDeepSeek, "n"))
-	if r.code != 0 || !strings.Contains(r.out, "choice [1]") || !strings.Contains(r.out, "Starting point: Recommended") || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "deepseek" {
-		t.Fatalf("code %d\n%s", r.code, r.out)
+	prompts := keyPrompts(t)
+	for name, tc := range map[string]struct{ stdin, want string }{
+		"starting point": {answers("", flowGemini, "", "", "", "n"), "Starting point: Free quick start"},
+		"custom":         {answers("4", "1", flowGemini, "", "", "", "", "n"), "Step 3 of 3. Orchestrator"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			*prompts = nil
+			r := runFlow(t, tc.stdin)
+			if r.code != 0 || !strings.Contains(r.out, tc.want) || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "gemini" {
+				t.Fatalf("code %d, orchestrator %q\n%s", r.code, r.env["SHEEPDOG_BRAIN_PROVIDER"], r.out)
+			}
+			if len(*prompts) != 1 || !strings.Contains((*prompts)[0], "Gemini") {
+				t.Errorf("key prompts %v, want the Gemini key only", *prompts)
+			}
+		})
+	}
+}
+
+// Running init again and pressing Enter keeps a saved DeepSeek choice: only
+// a fresh install starts on the Free quick start.
+func TestFlowEnterKeepsASavedDeepSeekChoice(t *testing.T) {
+	fakeFlowAPI(t)
+	noOnboardKeys(t)
+	fakeService(t)
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	saved := "GEMINI_API_KEY=" + flowGemini + "\nDEEPSEEK_API_KEY=" + flowDeepSeek + "\nSHEEPDOG_BRAIN_PROVIDER=deepseek\n"
+	if err := os.WriteFile(envPath, []byte(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runInitTest(t, answers("", "", "", "", "", "n"), "--config", filepath.Join(dir, "config.toml"))
+	env, err := onboard.ReadEnvFile(envPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != 0 || !strings.Contains(out, "Starting point: Recommended") || env["SHEEPDOG_BRAIN_PROVIDER"] != "deepseek" {
+		t.Fatalf("code %d, orchestrator %q\n%s", code, env["SHEEPDOG_BRAIN_PROVIDER"], out)
 	}
 }
 
@@ -321,7 +356,7 @@ func TestFlowEnterKeepsTheSavedModel(t *testing.T) {
 	keys := "GEMINI_API_KEY=" + flowGemini + "\nDEEPSEEK_API_KEY=" + flowDeepSeek + "\nANTHROPIC_API_KEY=" + flowAnthropic + "\nVERTEX_API_KEY=" + flowVertex + "\nOPENROUTER_API_KEY=" + flowRouter + "\n"
 	for provider, model := range map[string]string{
 		"deepseek": "deepseek-v4-pro", "gemini": "gemini-3.8-flash", "anthropic": "claude-sonnet-5-5",
-		"vertex": "gemini-3.8-flash", "openrouter": "vendor/picked", "ollama": "picked:latest",
+		"vertex": "gemini-3.8-flash", "openrouter": "vendor/picked", "ollama": "nomic-embed-text",
 	} {
 		for _, where := range []string{"env", "toml", "nowhere"} {
 			saved, compat := model, config.DefaultModelFor(provider) == ""
@@ -393,6 +428,27 @@ func TestFlowCustomOllama(t *testing.T) {
 	sameSaved(t, r, wantEnv, wantCfg)
 	if !strings.Contains(r.cfg, `name = "ollama"`) || !strings.Contains(r.cfg, `base_url = "http://localhost:11434/v1"`) && !strings.Contains(r.cfg, "ollama.test") {
 		t.Errorf("config:\n%s", r.cfg)
+	}
+}
+
+// A saved local model that is no longer installed would leave the
+// orchestrator without a model: setup says so and offers an installed one.
+func TestFlowSavedLocalModelNoLongerInstalled(t *testing.T) {
+	fakeFlowAPI(t)
+	noOnboardKeys(t)
+	fakeService(t)
+	dir := t.TempDir()
+	cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
+	ollama, _ := onboard.CompatPreset(initPresets(), "ollama")
+	cfg := "[[brain.openai_compat]]\nname = \"ollama\"\nbase_url = \"" + ollama.BaseURL + "\"\nmodel = \"gone:7b\"\n"
+	env := "GEMINI_API_KEY=" + flowGemini + "\nSHEEPDOG_BRAIN_PROVIDER=ollama\nSHEEPDOG_BRAIN_MODEL=gone:7b\n"
+	if err := errors.Join(os.WriteFile(cfgPath, []byte(cfg), 0o600), os.WriteFile(envPath, []byte(env), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runInitTest(t, strings.Repeat("\n", 30), "--config", cfgPath)
+	got, _ := onboard.ReadEnvFile(envPath)
+	if code != 0 || got["SHEEPDOG_BRAIN_MODEL"] != "llama3.2" || !strings.Contains(out, "gone:7b is not installed") {
+		t.Errorf("code %d, model %q\n%s", code, got["SHEEPDOG_BRAIN_MODEL"], out)
 	}
 }
 
@@ -494,7 +550,7 @@ func TestFlowVertexVoiceAndOrchestrator(t *testing.T) {
 func TestFlowWrongKeyIsRetriedAndNeverPrinted(t *testing.T) {
 	fakeFlowAPI(t)
 	noOnboardKeys(t)
-	r := runFlow(t, answers("3", "AIza-flow-wrong-key", flowGemini, "", "", "", "n"))
+	r := runFlow(t, answers("1", "AIza-flow-wrong-key", flowGemini, "", "", "", "n"))
 	if r.code != 0 || !strings.Contains(r.out, "rejected the key") || strings.Contains(r.out, "AIza-flow-wrong-key") {
 		t.Fatalf("code %d\n%s", r.code, r.out)
 	}

@@ -76,8 +76,9 @@ Homebrew, a server over SSH and the other ways are in [install.md](install.md).
 `sheepdog setup` starts Sheepdog, tells you which herdr it found, and opens
 the setup page at `http://127.0.0.1:7777/setup`. The page has five steps:
 
-1. **Models.** Pick a starting point. To start with one free Gemini key, click
-   **Free quick start**, then paste the key. It is checked on the spot ("Valid
+1. **Models.** Pick a starting point. To start with one free Gemini key, keep
+   **Free quick start** (Google may use what you send:
+   [what that means](privacy.md#what-goes-to-which-provider)), then paste the key. It is checked on the spot ("Valid
    key"); nothing is saved until it passes. Then **Save and start the voice**.
 2. **Checks.** The same checks as `sheepdog doctor`, with the fix next to each
    problem.

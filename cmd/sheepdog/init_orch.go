@@ -29,9 +29,6 @@ func (f *initFlow) orchestratorStep(card onboard.StartCard, voice string) (strin
 			ids[i], labels[i] = p.ID, p.Label+": "+p.Note
 		}
 		def := f.savedOrch()
-		if onboard.VoiceSetupNeeded(f.cur, f.existing) && f.hasPreset(brain.ProviderDeepSeek) {
-			def = brain.ProviderDeepSeek
-		}
 		if f.in.nonInteractive {
 			def = brain.ProviderGemini
 		}

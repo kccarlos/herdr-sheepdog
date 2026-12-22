@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
@@ -30,7 +31,7 @@ func printInitUsage(w io.Writer) {
 	fprintln(w, "usage: sheepdog init [flags]")
 	fprintln(w, "")
 	fprintln(w, "Sets sheepdog up in the terminal, with the same choices as the setup page:")
-	fprintln(w, "a starting point (Recommended, Claude Sonnet 5.6, Free quick start or Custom),")
+	fprintln(w, "a starting point (Free quick start, Recommended, Claude Sonnet 5.6 or Custom),")
 	fprintln(w, "the voice (Gemini Live on AI Studio or Vertex AI, or GPT-Live) with its model")
 	fprintln(w, "and voice, and the orchestrator (a preset: Anthropic, Gemini, DeepSeek, Vertex")
 	fprintln(w, "AI, OpenRouter, OpenAI, Ollama, LM Studio or any OpenAI-compatible URL) with")
@@ -45,7 +46,7 @@ func printInitUsage(w io.Writer) {
 	fprintln(w, "                         ANTHROPIC_API_KEY, DEEPSEEK_API_KEY, OPENAI_API_KEY, VERTEX_API_KEY,")
 	fprintln(w, "                         OPENROUTER_API_KEY, OPENAI_ORCH_API_KEY, --compat-key-env) or are kept")
 	fprintln(w, "                         from the env file; without choices below: the Free quick start")
-	fprintln(w, "  --card ID              starting point: recommended | opus | free | custom")
+	fprintln(w, "  --card ID              starting point: free | recommended | opus | custom")
 	fprintln(w, "  --voice ID             gemini (AI Studio) | vertex | openai (GPT-Live)")
 	fprintln(w, "  --voice-model ID       the voice's Live model (default: the configured one)")
 	fprintln(w, "  --voice-name NAME      the voice (default: the configured one)")
@@ -91,25 +92,71 @@ type initKey struct {
 
 // runInit implements `sheepdog init`.
 func runInit(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	o, code, ok := parseInitFlags(args, stderr)
+	if !ok {
+		return code
+	}
+	if !o.nonInteractive && noTerminal(stdin, "init", o.configPath, o.envPath, stderr) {
+		return 1
+	}
 	p := newPrompter(stdin, stdout)
 	p.ctx = ctx
-	return runInitWith(ctx, args, p, stdout, stderr)
+	return runInitOptions(ctx, o, p, stdout, stderr)
+}
+
+// noTerminal reports, before anything is printed or asked, that stdin is
+// /dev/null, a file or a pipe (an agent's shell, a script), so no one can
+// answer. It names setup --non-interactive for init too: init's own resets
+// a saved choice to the Free quick start, setup's keeps it. A reader that is
+// not a file is a test's scripted answers.
+func noTerminal(stdin io.Reader, cmd, configPath, envPath string, stderr io.Writer) bool {
+	f, ok := stdin.(*os.File)
+	if !ok || isTerminal(f) {
+		return false
+	}
+	instead := "sheepdog setup --non-interactive"
+	if configPath != "" {
+		instead += " --config " + shellArg(configPath)
+	}
+	if envPath != "" {
+		instead += " --env-file " + shellArg(envPath)
+	}
+	fprintf(stderr, "sheepdog %s: no terminal to ask in: run this in your own terminal, or run %s (sheepdog agent-guide)\n", cmd, instead)
+	return true
+}
+
+// shellArg is s as one shell word, quoted only when it needs it.
+func shellArg(s string) string {
+	if !strings.ContainsFunc(s, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("/._-", r)
+	}) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // runInitWith is init with a prompter the caller shares (one reader per
 // stdin: a second one would lose what the first buffered).
 func runInitWith(ctx context.Context, args []string, in *prompter, stdout, stderr io.Writer) int {
-	var o initOptions
+	o, code, ok := parseInitFlags(args, stderr)
+	if !ok {
+		return code
+	}
+	return runInitOptions(ctx, o, in, stdout, stderr)
+}
+
+// parseInitFlags reads init's flags; when not ok, init ends with code.
+func parseInitFlags(args []string, stderr io.Writer) (o initOptions, code int, ok bool) {
 	fs := initFlagSet(&o)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { printInitUsage(stderr) }
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return 0
+			return o, 0, false
 		}
-		return 2
+		return o, 2, false
 	}
-	return runInitOptions(ctx, o, in, stdout, stderr)
+	return o, 0, true
 }
 
 // initFlagSet is init's flags, bound to o. setup --non-interactive takes
@@ -344,14 +391,14 @@ func (f *initFlow) hasPreset(id string) bool {
 // startingPoint asks for the card (step 1). With --card it is that card;
 // with --voice or --orchestrator it is Custom; non-interactive with no
 // choice at all it is the Free quick start (what init always did);
-// otherwise the default is the setup page's: Recommended on a fresh
-// install, else the card that matches the saved setup.
+// otherwise the default is the setup page's: the card that matches the
+// saved setup, which on a fresh install is the Free quick start.
 func (f *initFlow) startingPoint() (onboard.StartCard, error) {
 	cards := onboard.StartCards()
 	if f.o.card != "" {
 		c, ok := onboard.CardByID(f.o.card)
 		if !ok {
-			return c, fmt.Errorf("--card %q: want recommended, opus, free or custom", f.o.card)
+			return c, fmt.Errorf("--card %q: want free, recommended, opus or custom", f.o.card)
 		}
 		if c.Orch != "" && !f.hasPreset(c.Orch) {
 			return c, fmt.Errorf("--card %s needs the %s preset", c.ID, c.Orch)
@@ -366,7 +413,7 @@ func (f *initFlow) startingPoint() (onboard.StartCard, error) {
 		c, _ := onboard.CardByID(onboard.CardFree)
 		return f.announce(c), nil
 	}
-	init := onboard.InitialChoice(onboard.VoiceSetupNeeded(f.cur, f.existing), f.hasPreset(brain.ProviderDeepSeek), f.savedVoice(), f.savedOrch())
+	init := onboard.InitialChoice(f.savedVoice(), f.savedOrch())
 	ids, labels := make([]string, len(cards)), make([]string, len(cards))
 	for i, c := range cards {
 		ids[i], labels[i] = c.ID, c.Label+": "+c.Note

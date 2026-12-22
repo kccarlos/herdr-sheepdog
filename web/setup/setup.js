@@ -108,7 +108,7 @@ function render() {
   }
   if (renderedBoot !== s.boot) {
     renderedBoot = s.boot;
-    const init = initialChoice(s, voiceChoice(s.voice), savedPreset(s));
+    const init = initialChoice(s.start, voiceChoice(s.voice), savedPreset(s));
     const voice = init.voice;
     renderVoiceGrid(s, voice);
     for (const k of Object.keys(chosen)) delete chosen[k];

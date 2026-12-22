@@ -10,8 +10,10 @@ sheepdog needs two models. They never share a role:
 
 **The simplest setup is one free Gemini API key** from
 <https://aistudio.google.com/apikey>. On the setup page (`sheepdog setup`),
-click **Free quick start** (a fresh install preselects **Recommended**, which
-also asks for a DeepSeek key): one Gemini key then runs both.
+keep **Free quick start**, which a fresh install preselects: one Gemini key
+then runs both. The catch: on the free quota Google may use what you send,
+including your agents' screens, to improve its products, and people may read
+it, so do not use it for confidential work ([privacy.md](privacy.md#what-goes-to-which-provider)).
 
 ## Voice
 
@@ -25,12 +27,12 @@ also asks for a DeepSeek key): one Gemini key then runs both.
 
 Step 1 opens with four cards that fill in the two parts below; you can
 change anything afterwards, and nothing is saved until you press Save.
-**Recommended** is Gemini Live with DeepSeek (needs a paid DeepSeek key) and
-is selected on a first run: in our tests it understood as much as Claude Opus
+**Free quick start** is Gemini Live with Gemini, one free key for both, and
+is selected on a first run. **Recommended** is Gemini Live with DeepSeek
+(needs a paid DeepSeek key): in our tests it understood as much as Claude Opus
 5.5, replied in about 3 s instead of 7 s and cost far less. **Claude Sonnet 5.6**
 is Gemini Live with the Anthropic orchestrator (needs a paid Anthropic key).
-**Free quick start** is Gemini Live with Gemini, one free
-key for both. **Custom** leaves your choices as they are. A bar above Save
+**Custom** leaves your choices as they are. A bar above Save
 says which models you talk to and what they cost.
 
 ### Choosing the voice on the setup page
@@ -80,7 +82,7 @@ model or the voice later, run `sheepdog setup` again, or set `gemini.model`,
 | **Gemini** (default, `gemini-helium`) | the same `GEMINI_API_KEY` | Free tier; the daily cap is per model | Not measured yet; the older `gemini-3.5-flash` got 81 % understood |
 | **DeepSeek** (`deepseek-flash`) | `DEEPSEEK_API_KEY` | Paid per token | 91 % understood |
 | **Anthropic** (`claude-sonnet-5-6`) | `ANTHROPIC_API_KEY` | Paid per token ([below](#anthropic)) | Not measured yet. Claude Opus 5.5 got 92 % understood, the same as DeepSeek side by side, with fewer unsupported statements, but took about 7 s a reply (DeepSeek about 3 s) and cost much more. |
-| **Vertex AI** (Gemini on Google Cloud) | the same `VERTEX_API_KEY` and project ([Vertex AI](#vertex-ai)) | Paid per token on the Google Cloud project | Starts on `gemini-3.5-flash`: Google serves `gemini-helium` on Vertex to verified enterprise customers only. 81 % understood. |
+| **Vertex AI** (Gemini on Google Cloud) | the same `VERTEX_API_KEY` and project ([Vertex AI](#vertex-ai)) | Paid per token on the Google Cloud project | Starts on `gemini-3.5-flash`: Google offers `gemini-helium` there only to [verified enterprise customers](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/helium). 81 % understood. |
 | **Any OpenAI-compatible endpoint** | its own key (none for a local server) | Whatever the provider charges | Not evaluated. The model **must support tool calling**. |
 
 ### Presets on the setup page
@@ -165,9 +167,9 @@ What it costs (Anthropic's first-party prices per million tokens, December
 | Claude Opus 5.6 (`claude-opus-5-6`) | $4 | $20 | $0.20 |
 | Claude Haiku 5.5 (`claude-haiku-5-5`) | $0.10 | $0.50 | |
 
-The system prompt and tools are cached between calls; in our tests 61 % of
-prompt tokens were cache reads, and a simulated workday session of about three
-minutes cost about $1.25 with Opus 5.5 (an estimate from the token counts;
+The system prompt and tools are cached between calls. In our tests with Opus
+5.5 (Sonnet 5.6 is not measured yet) 61 % of prompt tokens were cache reads, and
+a simulated workday session of about three minutes cost about $1.25 (an estimate from the token counts;
 DeepSeek about $0.02, read from its account balance). Claude
 always thinks, and its thinking is billed as output. Your questions run at
 effort `medium` and agent events at `low` (`anthropic.effort`,
@@ -230,7 +232,8 @@ offers the models we checked there. Details: [config.md](config.md).
 
 A local Ollama orchestrator keeps agent screens on your machine; the voice
 still goes to Google or OpenAI. Details and deletion: [privacy.md](privacy.md).
-Check each provider's own terms, especially for free-tier keys.
+Check each provider's own terms; what a free Gemini key means for your data is in
+[privacy.md](privacy.md#what-goes-to-which-provider).
 
 ## Switch models
 

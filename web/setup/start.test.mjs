@@ -21,9 +21,9 @@ const presets = [
 const byId = (id) => presets.find((p) => p.id === id);
 
 test('four cards in order, Custom last', () => {
-  assert.deepEqual(info.cards.map((c) => c.id), ['recommended', 'opus', 'free', 'custom']);
-  assert.match(info.cards[0].need, /DeepSeek API key \(paid\)/);
-  assert.match(info.cards[1].need, /Anthropic API key \(paid\)/);
+  assert.deepEqual(info.cards.map((c) => c.id), ['free', 'recommended', 'opus', 'custom']);
+  assert.match(info.cards[1].need, /DeepSeek API key \(paid\)/);
+  assert.match(info.cards[2].need, /Anthropic API key \(paid\)/);
 });
 
 test('a card maps to the voice and orchestrator radios; Custom to none', () => {
@@ -43,14 +43,11 @@ test('the matching card for a saved setup, else Custom', () => {
   assert.equal(cardFor(info, 'gemini', 'ollama'), 'custom');
 });
 
-test('nothing saved selects Recommended; a saved setup selects its card', () => {
-  const fresh = { voice: { setup_needed: true }, presets, start: info };
-  assert.deepEqual(initialChoice(fresh, 'gemini', 'gemini'), { card: 'recommended', voice: 'gemini', orch: 'deepseek' });
-  const saved = { voice: { setup_needed: false }, presets, start: info };
-  assert.deepEqual(initialChoice(saved, 'gemini', 'gemini'), { card: 'free', voice: 'gemini', orch: 'gemini' });
-  assert.deepEqual(initialChoice(saved, 'openai', 'ollama'), { card: 'custom', voice: 'openai', orch: 'ollama' });
-  // No DeepSeek preset (old daemon): keep the saved choice.
-  assert.equal(initialChoice({ voice: { setup_needed: true }, presets: [], start: info }, 'gemini', 'gemini').card, 'free');
+test('nothing saved selects the Free quick start; a saved setup selects its card', () => {
+  // A fresh daemon reports its defaults: Gemini for both.
+  assert.deepEqual(initialChoice(info, 'gemini', 'gemini'), { card: 'free', voice: 'gemini', orch: 'gemini' });
+  assert.deepEqual(initialChoice(info, 'gemini', 'deepseek'), { card: 'recommended', voice: 'gemini', orch: 'deepseek' });
+  assert.deepEqual(initialChoice(info, 'openai', 'ollama'), { card: 'custom', voice: 'openai', orch: 'ollama' });
 });
 
 test('arrow keys move between cards and wrap', () => {

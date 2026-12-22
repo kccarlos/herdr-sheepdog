@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -901,22 +902,12 @@ func TestEventTurnsCoalesce(t *testing.T) {
 // user turn, started a ~2 s step with ~1 s left and timed out). The wait
 // itself is bounded by what it can wait behind, one user turn's budget
 // (queue_timeout).
-func TestQueuedEventTurnGetsItsFullBudget(t *testing.T) {
-	release := make(chan struct{})
-	step := func(ctx context.Context, _ braintest.Call) (*genai.GenerateContentResponse, error) {
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(150 * time.Millisecond):
-			return braintest.Response(braintest.Step{Text: braintest.Reply("auth finished the tests", "")}), nil
-		}
-	}
-	m := braintest.NewModel(braintest.Step{Block: release, Text: braintest.Reply("first", "")}, braintest.Step{FnCtx: step})
-	// The user turn's budget, which also bounds the event turn's wait, is
-	// not what is under test, so it is well above the 350 ms the user
-	// turn holds the lock: it runs on the wall clock from before the
-	// event turn queues, and at 400 ms a slow runner spent the last
-	// ~50 ms getting to the release and timed the user turn out.
+func TestQueuedEventTurnGetsItsFullBudget(t *testing.T) { synctest.Test(t, testQueuedBudget) }
+
+func testQueuedBudget(t *testing.T) {
+	// The event turn queues for the user turn's 350 ms, longer than its own
+	// 300 ms budget; its step then takes 150 ms.
+	m := braintest.NewModel(answerAfter(350*time.Millisecond, "first"), answerAfter(150*time.Millisecond, "auth finished the tests"))
 	h := newHarness(t, m, func(c *Config) {
 		c.AnnounceTurnTimeout, c.UtteranceTimeout, c.FinalGrace = 300*time.Millisecond, 2*time.Second, -1
 	})
@@ -925,10 +916,7 @@ func TestQueuedEventTurnGetsItsFullBudget(t *testing.T) {
 		_, err := h.brain.Turn(context.Background(), Request{Kind: KindUtterance, Question: "status?"})
 		ceo <- err
 	}()
-	deadline := time.Now().Add(2 * time.Second)
-	for len(h.model.Calls()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
+	synctest.Wait()
 	type result struct {
 		rep Reply
 		err error
@@ -938,11 +926,6 @@ func TestQueuedEventTurnGetsItsFullBudget(t *testing.T) {
 		rep, err := h.brain.Turn(context.Background(), Request{Kind: KindAnnounce, Agent: "auth", Event: "done", Template: "auth finished."})
 		ev <- result{rep, err}
 	}()
-	waitQueued(t, h.brain, 1)
-	// Queued for 350 ms, longer than its own 300 ms budget but within
-	// the user turn's 2 s; its step then takes 150 ms.
-	time.Sleep(350 * time.Millisecond) // sleep-ok: the queue wait must outlast the 300 ms budget in real time (no clock hook in the brain)
-	close(release)
 	if err := <-ceo; err != nil {
 		t.Fatalf("user turn err = %v", err)
 	}
@@ -957,7 +940,7 @@ func TestQueuedEventTurnGetsItsFullBudget(t *testing.T) {
 			started = p
 		}
 	}
-	if started == nil || started["budget_ms"] != int64(300) || started["queue_ms"].(int64) < 350 {
+	if started == nil || started["budget_ms"] != int64(300) || started["queue_ms"] != int64(350) {
 		t.Errorf("announce brain.turn_started = %v", started)
 	}
 	if h.log.count("brain.fallback") != 0 {
@@ -981,15 +964,13 @@ func TestQueuedEventTurnGetsItsFullBudget(t *testing.T) {
 		c.AnnounceTurnTimeout, c.UtteranceTimeout, c.FinalGrace = 50*time.Millisecond, 80*time.Millisecond, -1
 	})
 	go func() { _, _ = h2.brain.Turn(context.Background(), Request{Kind: KindUtterance, Question: "status?"}) }()
-	for len(h2.model.Calls()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
+	synctest.Wait()
 	start := time.Now()
 	if _, err := h2.brain.Turn(context.Background(), Request{Kind: KindAnnounce, Agent: "auth", Event: "done", Template: "auth finished."}); !errors.Is(err, ErrFallback) {
 		t.Fatalf("queued past its bound: err = %v", err)
 	}
-	if d := time.Since(start); d > time.Second {
-		t.Errorf("queue wait took %s; the bound did not cut it", d)
+	if d := time.Since(start); d != 80*time.Millisecond {
+		t.Errorf("queue wait took %s, want the user turn's 80 ms", d)
 	}
 	if fb := h2.log.ofType("brain.fallback"); len(fb) != 1 || payload(fb[0])["reason"] != "queue_timeout" {
 		t.Errorf("brain.fallback = %v", fb)
