@@ -81,10 +81,12 @@ export function createApprovals({
       // A factory answer needs a paired browser, also on the computer itself:
       // sign in with the saved key before saying it has none.
       if (res.status === 403 && /^proof_required/.test((res.body && res.body.error) || '')) {
-        const say = voiceOn() && option.index <= 3 ? `, or press Connect and say "option ${option.index}"` : '';
+        // "option 4" and up are not matched, and a bare "yes" is refused (internal/factory).
+        const words = option.index <= 3 ? `option ${option.index}` : option.label;
+        const say = voiceOn() ? `With the voice connected, say "${words}". Or answer` : 'Answer';
         res = (await signIn())
           ? await postAnswer(q.id, option.index, newKey())
-          : { status: 403, body: { error: `This browser is not paired. Answer on the factory page, which pairs it${say}.` } };
+          : { status: 403, body: { error: `Not sent: this browser is not paired. ${say} on the factory page, which pairs it.` } };
       }
       if (res.status >= 200 && res.status < 300) {
         phases = {

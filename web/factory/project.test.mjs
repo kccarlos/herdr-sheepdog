@@ -575,7 +575,7 @@ test('start checks show intro, running status, every check status with its fix, 
   checkMode = 'warn';
   btnByText(main, W.checkAgain).click();
   await page.flush();
-  assert.ok(main.querySelectorAll('[role="status"]').some((s) => s.textContent.includes('6 pass, 1 warning. You can start.')), 'pass+warning summary must show ck.sum.warn as role="status"');
+  assert.ok(main.querySelectorAll('[role="status"]').some((s) => s.textContent.includes('6 pass, 1 warning. A warning does not stop you.')), 'pass+warning summary must show ck.sum.warn as role="status"');
 
   checkMode = 'pass';
   btnByText(main, W.checkAgain).click();
@@ -839,7 +839,7 @@ test('form keeps what was typed across 3 s polls and across browser pairing in t
   const pairBox = main.querySelector('[role="region"][aria-label="pair this browser"]');
   assert.ok(pairBox, 'pairing box must appear inside the new-project form');
   assert.equal(page.doc.getElementById('asks').querySelector('form[data-pair-form]'), null, 'pairing box must not appear in #asks');
-  for (const s of [W.pairH, W.pairP, W.pairKept]) assert.ok(pairBox.textContent.includes(s), `pairing box missing "${s}"`);
+  for (const s of [W.pairH, W.pairP, W.pairKept, 'sheepdog factory start']) assert.ok(pairBox.textContent.includes(s), `pairing box missing "${s}"`);
 
   // Poll while pairing box is open keeps both the pairing box and typed fields.
   await page.pollNow();

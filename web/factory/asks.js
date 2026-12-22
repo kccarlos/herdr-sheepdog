@@ -13,7 +13,7 @@ export function pairBoxHTML(state = {}, id = 'pair-code') {
   if (state.pairDone) return `<section class="pair-box" role="region" aria-label="pair this browser"><h3>pair this browser</h3><p class="set-ok" role="status">${OK_ICO}<span>Paired. Sending what you asked for…</span></p></section>`;
   const cid = esc(id), err = state.pairError ? `<p class="ask-err" role="alert">${ERR_ICO}<span>${esc(state.pairError)}</span></p>` : '';
   return `<section class="pair-box" role="region" aria-label="pair this browser"><h3>pair this browser</h3><p>${esc(state.pairMessage || PAIR_HINT)}</p>` +
-    `<p class="muted">What you just asked for is kept. It is sent as soon as this browser is paired.</p>` +
+    `<p class="muted">What you just asked for is kept. It is sent as soon as this browser is paired.</p>${state.pending?.kind === 'start' ? '<p>Or start it in a terminal: <code>sheepdog factory start FOLDER --goal "GOAL"</code></p>' : ''}` +
     `<form class="pair-form" data-pair-form="1"><label class="pair-lbl" for="${cid}">pairing code or link</label><div class="pair-row">` +
     `<input id="${cid}" name="code" type="text"${state.pairError ? ' class="bad"' : ''} autocomplete="one-time-code" placeholder="XXXX-XXXX" value="${esc(state.pairCode || '')}">` +
     `<button type="submit" class="ask-opt rec"${state.pairingBusy ? ' disabled' : ''}>${state.pairingBusy ? 'Pairing…' : 'Pair'}</button></div>${err}</form></section>`;

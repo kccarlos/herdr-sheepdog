@@ -53,7 +53,7 @@ export function renderChecksHTML(results, ui = {}) {
     const nFail = results.filter((r) => r.status === 'fail').length, nWarn = results.filter((r) => r.status === 'warn').length, nOk = results.filter((r) => r.status === 'ok').length;
     if (ui.noSummary) body += '<p class="small muted">Is the failed check for a CLI you do not use? Change the models in settings below.</p>';
     else if (nFail > 0) body += `<p class="ask-err" role="alert">${ERR_ICO}<span>${nFail === 1 ? '1 check failed. Fix it, then check again.' : `${nFail} checks failed. Fix them, then check again.`}</span></p> <p class="small muted">Is a failed check for a CLI you do not use? Change the models above, then check again.</p>`;
-    else if (nWarn > 0) body += `<p class="set-ok" role="status">${OK_ICO}<span>${nOk} pass, ${nWarn} warning${nWarn === 1 ? '' : 's'}. You can start.</span></p>`;
+    else if (nWarn > 0) body += `<p class="set-ok" role="status">${OK_ICO}<span>${nOk} pass, ${nWarn} warning${nWarn === 1 ? '' : 's'}. A warning does not stop you.</span></p>`;
     else body += `<p class="set-ok" role="status">${OK_ICO}<span>All ${results.length} checks pass.</span></p>`;
     body += ` <ul class="ck-list">${results.map((r) => {
       const [word, cls, ico] = (Object.hasOwn(CK_ST, r.status) && CK_ST[r.status]) || [r.status || 'unknown', 'ck-skip', SKIP_ICO];

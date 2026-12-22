@@ -128,20 +128,22 @@ test('approvalDigitOption maps 1-9 to primary open card only outside text fields
 
 test('a factory answer the daemon wants proof for signs in with the saved key, else says how to answer', async () => {
   const q = { ...sampleQuestion('fask-1'), factory: { kind: 'release' } };
-  for (const [saved, voice] of [[true, true], [false, true], [false, false]]) {
+  q.options.push({ index: 4, label: 'Ask me later' });
+  for (const [saved, voice, opt = 1, words = 'option 2'] of [[true, true], [false, true], [false, true, 2, 'Ask me later'], [false, false]]) {
     let session = false, posts = 0;
     const flow = createApprovals({
       postAnswer: async () => (posts++, session ? { status: 200, body: {} } : { status: 403, body: { error: 'proof_required: owner asks require a paired device session' } }),
       signIn: async () => (session = saved),
       voiceOn: () => voice,
     });
-    await flow.answer(q, q.options[1]);
+    await flow.answer(q, q.options[opt]);
     const [card] = flow.cards({ questions: [q] });
     assert.equal(card.phase, saved ? 'answered' : 'open');
     assert.equal(posts, saved ? 2 : 1);
     if (!saved) {
       assert.match(card.error, /not paired.*factory page/);
-      assert.equal(/say "option 2"/.test(card.error), voice);
+      assert.equal(card.error.includes(`say "${words}"`), voice);
+      assert.doesNotMatch(card.error, /proof_required/);
     }
   }
 });
