@@ -804,7 +804,7 @@ export default class Sheepdog extends View {
     const record = shared(INSTALLING_KEY);
     const up = this.store.getState().daemon === "up";
     if (record) {
-      const next = up ? null : trackSetup(record, spaces(), panes(), 0, Date.now());
+      const next = up || this.missing.missing === false ? null : trackSetup(record, spaces(), panes(), 0, Date.now());
       if (next !== record) setShared(INSTALLING_KEY, next);
     }
     if (up && m.missing !== null) {
