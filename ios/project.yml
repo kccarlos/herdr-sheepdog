@@ -263,7 +263,7 @@ targets:
             UTTypeConformsTo:
               - public.data
             UTTypeTagSpecification: {}
-        # Brand launch screen: #1B1D22 with the cream mono logo at 80 pt.
+        # Brand launch screen: #1B1D22 with the colour logo at 80 pt.
         UILaunchScreen:
           UIColorName: LaunchBackground
           UIImageName: LaunchLogo

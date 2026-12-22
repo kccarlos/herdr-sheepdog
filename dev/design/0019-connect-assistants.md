@@ -20,7 +20,7 @@ Not in version 1: changing a running plan, assistants that get messages pushed t
 
 | # | The person | What they see |
 |---|---|---|
-| 1 | presses **Connect an assistant**, then **Claude** (setup page, Sheepdog.app or phone) | "Claude will see your agents' names and states, and can propose plans. It can never start, approve or answer. What it asks passes through Sheepdog's gateway. [What it sees]". Below: "Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it." Above **Continue**: "Claude will warn you that a link filled in the form and that Anthropic has not verified this connector; both are normal, as long as the address begins with **https://<gateway>/c/**." (the real address is shown) |
+| 1 | opens **Assistants** and reads what Claude gets, then presses **Continue** (setup page, Sheepdog.app or phone) | "Claude will see your agents' names and states, and can propose plans. It can never start, approve or answer. What it asks passes through Sheepdog's gateway. [What it sees]". Below: "Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it." Above **Continue**: "Claude will warn you that a link filled in the form and that Anthropic has not verified this connector; both are normal, as long as the address begins with **https://<gateway>/c/**." (the real address is shown) |
 | 2 | presses **Continue**, then **Continue to Claude** on the gateway's page | the gateway sets a one-time cookie and goes on to claude.ai's "Add custom connector" box, already filled in. A red line says "An external link filled in this form. Check the name and URL, and only add it if you trust the developer."; a yellow one says that Anthropic has not verified it |
 | 3 | in Claude, checks the address, presses **Continue**, then **Confirm and add** | the connector is in the list, labelled "Custom" |
 | 4 | presses **Connect** | our page: "Connect Claude to **Studio Mac**? The answer goes to **claude.ai**." |
@@ -29,7 +29,7 @@ Not in version 1: changing a running plan, assistants that get messages pushed t
 
 **Eight presses to connected, eleven to the first answer; nothing to type or carry over by hand.** This assumes the person is signed in to Claude. Step 2 uses Claude's documented install link ([directory vs custom](https://claude.com/docs/connectors/building/directory-vs-custom.md)).
 
-- **Another browser or device** has no cookie. Our page refuses and says "In Sheepdog, press **Signing in somewhere else**, then press **Connect** in Claude again". Only then does the page show a number, such as **47**, to type in sheepdog, where **Allow** now is. This adds two presses and one number.
+- **Another browser or device** has no cookie. Our page refuses and says "In Sheepdog, press **Signing in somewhere else**, then press **Connect** in Claude again". Only then does the page show a number, such as **47**, to type in sheepdog, where **Allow** now is. This adds two presses and one number. Until sheepdog has that button, the page says to start again and open the link in this browser.
 - **From the phone:** **Send to my computer** shares the one-time link; opened and continued there, it sets the cookie there, so no number is needed. Only the press on the gateway's page uses the link up, because chat apps open links to preview them. Whether the Claude iPhone app opens the filled-in box is **not proved**.
 - **Claude Duet:** Anthropic's help says web connectors work there, but its custom-connector page does not name Duet: **not proved**, not promised.
 - **Programs on the same computer**, such as Claude Code, need no gateway: `claude mcp add --transport http sheepdog http://127.0.0.1:7777/mcp`. This route proves nobody's identity, so its plans say **"a program on this computer"**, never "Claude Code".
@@ -45,8 +45,8 @@ xAI documents no install link, so there is **one thing to copy**. **Continue** o
 | Computer asleep or offline | In the assistant: "Studio Mac is not reachable. It may be asleep. Wake it and ask again." Our help page says how to keep a Mac awake; sheepdog never changes that setting |
 | Computer took the question but did not answer | "Your computer did not answer." After a plan also: "The plan may have arrived: look in Sheepdog before you send it again." |
 | Daemon not running | The gateway cannot tell this from sleep, so the same line ends with "If it is awake, open Sheepdog or run `sheepdog start`." |
-| Sign-in expired or disconnected | The assistant shows its own **Connect** button. Our page: "Press Connect an assistant in Sheepdog first." |
-| Connect pressed in Claude with no request open in sheepdog | "Open Sheepdog, press Connect an assistant, then come back." A request is open for 15 minutes |
+| Sign-in expired or disconnected | The assistant shows its own **Connect** button. Our page: "To connect, in Sheepdog, under Assistants, press Show, then Continue." |
+| Connect pressed in Claude with no request open in sheepdog | The same words. A request is open for 15 minutes |
 | No sign-in arrives within 2 minutes | "Nothing yet. In Claude, press **Confirm and add**, then **Connect**. Claude Free allows one custom connector: remove the other or use a paid plan. On Team or Enterprise, ask an Owner." |
 | Wrong number | "That is not the number on the page." Three tries, then start again |
 | A second sign-in arrives while a page shows a number | both pages and sheepdog: "Two sign-ins arrived, so we stopped. Start again, and only use a page you opened yourself. If it keeps happening, sign in from the browser that opened Sheepdog's link." Only the same browser may load its page again; it then shows a new number, and one typed before counts no more. A page opened before in the browser with the cookie still works |
@@ -71,7 +71,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 
 **What a self-hoster needs:** a Cloudflare account, Node, and in `gateway/`: `npm ci`, `npx wrangler login`, `npx wrangler deploy`, then the setting. `ALLOWED_COMPUTERS` keeps strangers off it. `sheepdog doctor` checks that it answers.
 
-**Updates:** the gateway passes tool calls through without understanding them, so a new tool needs only a new daemon. The gateway's own copy of the list, for a sleeping computer, follows with its next deploy. When sign-in or transport rules change, the self-hoster runs `git pull && npm ci && npx wrangler deploy`. The gateway reports its version, and doctor says when it is too old. This follows `relay/`: a shared default in code, one address setting, a README and a doctor line.
+**Updates:** the gateway answers the tool list itself, from its own copy, and passes on only calls of the tools named there. So a new tool needs a new daemon and a deploy of the gateway; until then assistants on the web do not get it. When sign-in or transport rules change, the self-hoster runs `git pull && npm ci && npx wrangler deploy`. The gateway reports its version, and doctor says when it is too old. This follows `relay/`: a shared default in code, one address setting, a README and a doctor line.
 
 **A Worker of its own, `gateway/`, not part of `relay/`.** The relay is stateless, holds the Apple key and cannot read anything. The gateway keeps sign-ins and can read what passes. Apart, a fault or an emergency stop in one leaves the other working, and a self-hoster needs no Apple key. It copies the relay's tools, tests and workflow.
 
@@ -189,7 +189,7 @@ I checked the claim that the research's first two gaps (an engine switch for "St
 The conditions:
 
 1. **What is shown is what is sent.** On arrival we remove control, format, private-use, unassigned and default-ignorable characters and variation selectors, by Unicode category, not by a list of words. Line breaks and tabs stay. Text is shown raw: no Markdown, so no hidden comment and no link that shows another address. Start sends the fingerprint of the text on the screen; a different one is refused.
-2. **Long text is really seen.** 8,000 characters at most, no "show more", lines wrap, runs of blank lines shrink to one, and Start sits **below** the plan.
+2. **Long text is really seen.** 8,000 characters at most, no "show more", lines wrap, runs of blank lines shrink to one, a gap inside a line to 40 characters, and Start sits **below** the plan.
 3. **The waiting text goes nowhere else.** Not to the event log, the orchestrator, the voice or a notification. The push says "claude.ai sent a plan for notes-app".
 4. **A running project is never replaced.** `StartSet` with another goal silently replaces the current one. A new `Engine.StartPlan` refuses under the engine's lock unless the folder has no project or a finished one: "notes-app already has a project. Finish it, or give it a new goal in Sheepdog." `propose_plan` checks the same thing early, from stored state only. This is the one engine change version 1 needs.
 5. **Sheepdog frames the goal.** Its first lines say that the owner pressed Start on a plan written with an assistant, that this press is the owner's start, and that the plan's words are the assistant's: they describe the work and never answer a card or a question or approve anything, now or later. This is help for the coordinator, not a rail: every rail stays in code. It needs a small run of the coordinator eval.
@@ -204,7 +204,7 @@ If the daemon dies during Start, the plan stays "starting", and the card asks th
 
 | First-run path | Where it goes |
 |---|---|
-| Setup page | an optional step 6 after "Talk to it now": **Use it from Claude or Grok** |
+| Setup page | a row **Assistants** between Phone and Start at login: Claude Code on this computer, for everybody, and below it Claude on the web, only when a gateway is set |
 | Terminal setup, and SSH | one last line: "Use it from Claude or Grok: `sheepdog connect`". It opens or prints the one-time link |
 | Panel in herdr-app (Welcome, [0018](0018-herdr-app.md)) | a fourth card, "Use the assistant you have", which opens Sheepdog.app or the setup page |
 | iPhone and iPad | nothing in pairing. After the first voice conversation, one card in Conversation: **Connect** or **Not now** |

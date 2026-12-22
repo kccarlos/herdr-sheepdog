@@ -21,18 +21,20 @@ add it.
 4. Check that the page names your computer, then press **Allow**.
 
 Now ask Claude "What are my agents doing?". To hand over work, plan it with
-Claude and say "Send this plan to Sheepdog". It waits until you press **Start**
-on a paired device ([limits](commands.md#hand-over-a-plan)).
+Claude and say "Send this plan to Sheepdog". The plan waits in the iPhone or
+iPad app until you press **Start** or **Decline**
+([limits](commands.md#hand-over-a-plan)).
 
 Each computer is a connector of its own, with the computer's name.
 
 ## What it sees
 
 - **It gets** the names of this computer, your folders, agents and factory
-  projects, their state, and what kind of thing waits for you. For a plan it
-  sent: how far it is, with the titles and pull request links of its tasks.
-- **It never gets** your screens, commands, files, full paths or an agent's
-  questions.
+  projects, their state and since when, what kind of thing waits for you, and
+  whether a factory project runs in a folder. For a plan it sent, also how far
+  it is: after you start it, the agent's state, or each task's title, step and
+  pull request link.
+- **It never gets** your screens, commands or questions.
 
 What it asks and gets passes through a gateway that can read it but does not
 store it. [Privacy](privacy.md#ai-personal-assistants) says what the gateway keeps.

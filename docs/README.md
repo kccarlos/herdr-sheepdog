@@ -33,6 +33,8 @@
 | Page | Read it to |
 |---|---|
 | [app-screens.md](app-screens.md) | Look up a screen or button in the iPhone and iPad app |
+| [mac-details.md](mac-details.md) | Look up a control in the Mac panel or Sheepdog.app |
+| [factory-details.md](factory-details.md) | Look up the factory board, merging early and factory settings |
 | [commands.md](commands.md) | Look up a `sheepdog` command |
 | [config.md](config.md) | Look up a config key |
 | [data.md](data.md) | See every file Sheepdog keeps and for how long |
