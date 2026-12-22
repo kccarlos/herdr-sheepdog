@@ -10,8 +10,8 @@
 - **Investigations are read-only:** a separate run of the agent's CLI.
 - **Stop works at once.** A bare "stop", "wait" or "cancel" interrupts what is in
   flight. "Never mind" does not.
-- **Network:** this computer only by default; from elsewhere, TLS and paired
-  devices only, each with its own P-256 key
+- **Network:** this computer only by default. From elsewhere,
+  TLS and paired devices only, each with its own P-256 key
   ([remote access](remote-access.md)).
 - **Measured:** no action beyond your words is checked before every change merges
   ([evaluation](../dev/eval/README.md)).
