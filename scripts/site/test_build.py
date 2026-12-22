@@ -282,10 +282,10 @@ class LayoutTest(unittest.TestCase):
         self.assertIn('href="./docs/iphone-app/#on-ipad"', html)
         self.assertIn('href="./docs/desktop/"', html)
         self.assertNotIn("./docs/phone/", html)
-        for old in build.REDIRECTS:
-            path = os.path.join(out, "docs", old, "index.html")
-            if os.path.exists(path):  # ipad had no page at that release
-                self.assertNotIn("http-equiv", build.read(path))
+        with old_layout():
+            listed = build.docs_list("v0.1.36")
+        for old in set(build.REDIRECTS) & set(listed):  # a page this release has stays itself
+            self.assertNotIn("http-equiv", build.read(os.path.join(out, "docs", old, "index.html")))
 
     def test_new_layout_links_the_new_pages_and_redirects_the_old(self):
         out, html = self.build()
