@@ -1,7 +1,7 @@
 // The gateway of dev/design/0019-connect-assistants.md. This file only lets
 // requests in; each computer's Durable Object does the rest.
 import type { Env } from "./computer";
-import { page, REASON, REFUSED } from "./pages";
+import { esc, page, REASON, REFUSED } from "./pages";
 
 export { Computer } from "./computer";
 
@@ -29,15 +29,15 @@ export default {
     let res: Response;
     try {
       // Closed by default: a gateway that is not set up may not half work.
-      if (!env.SIGNIN_LIMITER || !env.PUBLIC_HOST || url.protocol !== "https:") res = text(503, "This gateway is not set up, or was not asked over https.");
+      if (!env.SIGNIN_LIMITER || !env.PUBLIC_HOST || url.protocol !== "https:") res = tell(name, 503, "Not set up yet", "This gateway is not set up, or was not asked over https.");
       else if (url.host !== env.PUBLIC_HOST) res = text(404, "Not found");
       else if (name === "health") res = Response.json({ ok: !env.PAUSED, version: VERSION });
-      else if (env.PAUSED) res = text(503, "The shared gateway is paused. " + env.PAUSED);
+      else if (env.PAUSED) res = tell(name, 503, "Paused for now", "The shared gateway is paused. " + env.PAUSED);
       else if (!path) res = text(404, "Not found");
       else if (!methods!.split(" ").includes(req.method)) res = text(405, "Method not allowed");
       else res = await pass(req, env, name, url.pathname.match(/\/(?:c|start|link)\/([a-z0-9]+)/)![1]);
     } catch {
-      res = text(500, "Something went wrong in the gateway.");
+      res = tell(name, 500, "That did not work", "Something went wrong in the gateway. Start again in Sheepdog.");
     }
     let why = res.headers.get(REASON);
     if (why) (res = new Response(res.body, res)).headers.delete(REASON);
@@ -49,15 +49,22 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 async function pass(req: Request, env: Env, route: string, id: string): Promise<Response> {
-  if (env.BLOCKED?.includes(id)) return text(403, "This computer is blocked.");
+  if (env.BLOCKED?.includes(id)) return tell(route, 403, "This computer is blocked", "This computer was blocked by whoever runs this gateway.");
   if (route === "link" && req.headers.get("Upgrade") !== "websocket") return text(426, "Expected a WebSocket");
   if (route === "start" || route === "authorize" || route === "link") {
-    const key = req.headers.get("CF-Connecting-IP") ?? "unknown";
-    if (!(await env.SIGNIN_LIMITER!.limit({ key: route === "link" ? "link " + key : key })).success) return page(429, "Too many tries", "<p>Wait a minute, then try again.</p>");
+    const key = home(req.headers.get("CF-Connecting-IP") ?? "unknown");
+    if (!(await env.SIGNIN_LIMITER!.limit({ key: route === "link" ? "link " + key : key })).success) return page(429, "Too many tries", '<p class="c">Wait a minute, then try again.</p>');
   }
   const body = req.body && (await read(req.body));
   if (body === "too large") return text(413, "Too large");
   return env.COMPUTER.getByName(id).fetch(new Request(req.url, { method: req.method, headers: req.headers, body, redirect: "manual" }));
+}
+
+/** One home has 2^64 IPv6 addresses, so the first four groups count as one. */
+function home(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.split("::").map((s) => s.split(":"));
+  return (tail ? [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail] : head).slice(0, 4).join(":");
 }
 
 async function read(stream: ReadableStream<Uint8Array>): Promise<Blob | "too large"> {
@@ -71,4 +78,7 @@ async function read(stream: ReadableStream<Uint8Array>): Promise<Blob | "too lar
   return new Blob(chunks);
 }
 
+/** A page on the routes a person opens, plain text for programs. */
+const tell = (route: string, status: number, title: string, s: string) =>
+  route === "start" || route === "authorize" ? page(status, title, `<p class="c">${esc(s)}</p>`) : text(status, s);
 const text = (status: number, s: string) => new Response(s + "\n", { status });

@@ -575,3 +575,19 @@ func TestInstallLinuxWithoutSystemctl(t *testing.T) {
 		t.Errorf("err = %v, want ErrNoUserSession", err)
 	}
 }
+
+func TestInstalledFlag(t *testing.T) {
+	for _, goos := range []string{"linux", "darwin"} {
+		for _, config := range []string{"", "/a.toml", `/my "50%" $dir & co\a.toml`} {
+			s := Spec{OS: goos, Home: t.TempDir(), Binary: "/bin/sheepdog", EnvFile: "/my dir/x.env", ConfigPath: config}
+			unit, err := s.Render()
+			if err := errors.Join(err, os.MkdirAll(filepath.Dir(s.UnitPath()), 0o755), os.WriteFile(s.UnitPath(), unit, 0o644)); err != nil {
+				t.Fatal(err)
+			}
+			m := Manager{Spec: s}
+			if got, env := m.InstalledFlag("--config"), m.InstalledFlag("--env-file"); got != config || env != s.EnvFile {
+				t.Errorf("%s: --config %q, want %q; --env-file %q", goos, got, config, env)
+			}
+		}
+	}
+}

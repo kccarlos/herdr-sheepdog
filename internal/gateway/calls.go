@@ -23,7 +23,11 @@ const (
 )
 
 // sites are the assistants we can connect: the host a plan's card shows, and the name a person reads.
-var sites = map[string]struct{ host, name string }{"claude": {"claude.ai", "Claude"}}
+var sites = map[string]struct{ host, name string }{
+	"claude": {"claude.ai", "Claude"},
+	"grok":   {"grok.com", "Grok"},
+	"muse":   {"muse.ai", "Muse"},
+}
 
 // answer puts one question to the tools. Who asks is on our own list, or gets nothing.
 func (l *Link) answer(ctx context.Context, f frame) (status int, body string) {
@@ -37,7 +41,7 @@ func (l *Link) answer(ctx context.Context, f frame) (status int, body string) {
 	i := slices.IndexFunc(l.book.Connections, func(c Connection) bool { return c.ID == f.Connection })
 	if i < 0 {
 		l.mu.Unlock()
-		return 403, "This assistant is not connected to this computer."
+		return 403, "This AI personal assistant is not connected to this computer."
 	}
 	by := mcp.Caller{Connection: f.Connection, Site: sites[l.book.Connections[i].Assistant].host}
 	l.mu.Unlock()
@@ -58,7 +62,7 @@ func (l *Link) answer(ctx context.Context, f frame) (status int, body string) {
 		}
 	}
 	w := &response{status: 200, header: http.Header{}}
-	mcp.Handler(limited{l}, by, l.c.Version, l.c.Log, "status").ServeHTTP(w, r)
+	mcp.Handler(limited{l}, by, l.c.Version, l.c.Log).ServeHTTP(w, r)
 	if w.body.Len() > maxAnswer {
 		return 413, "The answer was too long to pass on."
 	}
@@ -75,26 +79,32 @@ func (w *response) Header() http.Header         { return w.header }
 func (w *response) WriteHeader(s int)           { w.status = s }
 func (w *response) Write(p []byte) (int, error) { return w.body.Write(p) }
 
-// limited counts tool calls where they arrive, however the question was written. It names
-// each tool, so a new one does not compile until it is counted here.
+// limited counts tool calls where they arrive, however the question was written, all tools
+// together. It names each tool, so a new one does not compile until it is counted here.
 type limited struct{ l *Link }
 
+func (t limited) tooMany(by mcp.Caller) bool { return !t.l.count("tool "+by.Connection, maxCalls) }
+
 func (t limited) Status(ctx context.Context, by mcp.Caller) (mcp.Status, error) {
-	if !t.l.count("tool "+by.Connection, maxCalls) {
+	if t.tooMany(by) {
 		return mcp.Status{}, mcp.ErrTooMany
 	}
 	return t.l.c.Tools.Status(ctx, by)
 }
 
-const noPlans = mcp.Refusal("Plans cannot be proposed or read from the web yet.")
-
-// ProposePlan and ReadPlan are not offered yet, and refuse even so.
-func (limited) ProposePlan(context.Context, mcp.Caller, mcp.Proposal) (mcp.Proposed, error) {
-	return mcp.Proposed{}, noPlans
+// ProposePlan leaves the limits on plans to the store, which keeps them for every caller.
+func (t limited) ProposePlan(ctx context.Context, by mcp.Caller, p mcp.Proposal) (mcp.Proposed, error) {
+	if t.tooMany(by) {
+		return mcp.Proposed{}, mcp.ErrTooMany
+	}
+	return t.l.c.Tools.ProposePlan(ctx, by, p)
 }
 
-func (limited) ReadPlan(context.Context, mcp.Caller, string) (mcp.Progress, error) {
-	return mcp.Progress{}, noPlans
+func (t limited) ReadPlan(ctx context.Context, by mcp.Caller, id string) (mcp.Progress, error) {
+	if t.tooMany(by) {
+		return mcp.Progress{}, mcp.ErrTooMany
+	}
+	return t.l.c.Tools.ReadPlan(ctx, by, id)
 }
 
 // count refuses the one over the limit, and logs that once a minute.
@@ -133,7 +143,7 @@ func (l *Link) compare(ctx context.Context, conn *websocket.Conn, theirs []liste
 	}
 	added := ""
 	for _, t := range theirs {
-		if !in(ours, t.ID) && !slices.Contains(l.book.Cut, t.ID) && !l.told[t.ID] && l.joinsLocked(t.Assistant) { // it replaces the assistant's older one
+		if t.ID != mcp.Local.Connection && !in(ours, t.ID) && !slices.Contains(l.book.Cut, t.ID) && !l.told[t.ID] && l.joinsLocked(t.Assistant) { // it replaces the assistant's older one
 			ours = append(slices.DeleteFunc(ours, func(c Connection) bool { return c.Assistant == t.Assistant }), Connection{t.ID, t.Assistant, l.now().wall})
 			added = t.Assistant // one of sites: it is the one our request names
 		}

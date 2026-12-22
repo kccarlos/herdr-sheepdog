@@ -208,7 +208,7 @@ def doc_page(tag, name, src, images):
 DOC_LINKS = {"d_phone": "phone", "d_ipad": "ipad", "d_mac": "mac", "d_show_screen": "show-screen"}
 # Doc pages that moved. Once the docs have the new page and not the old one, the old
 # address gets a page that sends the reader on (GitHub Pages has no server redirects).
-REDIRECTS = {"iphone-app": "phone", "desktop": "mac"}
+REDIRECTS = {"iphone-app": "phone", "desktop": "mac", "ipad": "phone", "overview": "quick-start", "faq": "troubleshooting"}
 # Where each heading of an old page went, so an old link with an anchor (in a release's notes,
 # a bookmark, CHANGELOG.md) lands on the right page. Anchors not listed go to the page above.
 REDIRECT_ANCHORS = {
@@ -221,7 +221,7 @@ REDIRECT_ANCHORS = {
         "several-computers": "../phone/#several-computers",
         "agents-on-other-machines": "../phone/#agents-on-other-machines",
         "what-it-does": "../app-screens/",
-        "on-ipad": "../ipad/",
+        "on-ipad": "../app-screens/#ipad",
         "show-screen-mac": "../show-screen/",
         "what-the-mac-needs": "../show-screen/#what-the-mac-needs",
         "how-the-row-appears": "../show-screen/#open-it",
@@ -299,7 +299,8 @@ def template_slugs():
 def check_slugs(names):
     """Templates come from main and docs from the tag: a page a template names must be in
     the docs of every tag the site may show, or be linked through DOC_LINKS."""
-    missing = sorted(template_slugs() - set(names))
+    moved = {old for old, new in REDIRECTS.items() if new in names}
+    missing = sorted(template_slugs() - set(names) - moved)
     if missing:
         raise BuildError("the templates link doc pages these docs do not have: %s (use a DOC_LINKS entry with a fallback)"
                          % ", ".join(missing))
