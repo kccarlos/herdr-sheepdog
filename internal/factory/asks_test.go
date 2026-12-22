@@ -631,7 +631,10 @@ func TestWorkerAsksTheOwner(t *testing.T) {
 	}
 	coordTold := func(t *testing.T, r *askRig, id, kind string) {
 		t.Helper()
-		if wakes := r.state().Project.Wakes; !slices.ContainsFunc(wakes, func(w flow.Wake) bool { return w.Key == "ask_answer:"+id && told(w.Facts, kind) }) {
+		todo := map[bool]string{true: "The task has ended: if the owner allowed it, plan a task for it.", false: "The answer waits for the task's worker."}[flow.Ended(r.state().Tasks[0])]
+		if wakes := r.state().Project.Wakes; !slices.ContainsFunc(wakes, func(w flow.Wake) bool {
+			return w.Key == "ask_answer:"+id && told(w.Facts, kind) && strings.HasSuffix(w.Facts, "Do not do it yourself. "+todo)
+		}) {
 			t.Fatalf("no wake tells the coordinator the answer: %+v", wakes)
 		}
 	}
@@ -688,9 +691,21 @@ func TestWorkerAsksTheOwner(t *testing.T) {
 				t.Fatalf("round %d: ask %s, finished %v", i, st.Asks[0].Status, st.Project.Finished)
 			}
 		}
+		before := len(sendsTo(t, r.srv.Requests(), r.coordAddr))
+		for range 72 { // three days with nothing to do but wait
+			r.now = r.now.Add(time.Hour)
+			r.pass()
+		}
+		if got := sendsTo(t, r.srv.Requests(), r.coordAddr)[before:]; len(got) != 0 || r.state().Project.RunID != r.coordAddr {
+			t.Fatalf("the waiting project woke its coordinator %d times (now %s): %q", len(got), r.state().Project.RunID, got)
+		}
 		a := r.state().Asks[0]
 		ownerSays(t, r, a)
 		coordTold(t, r, a.ID, a.Kind)
+		r.waitIdle(r.coordAddr)
+		if got := sendsTo(t, r.srv.Requests(), r.coordAddr)[before:]; len(got) != 1 || !told(got[0], a.Kind) {
+			t.Fatalf("coordinator sends after the answer: %q", got)
+		}
 	})
 
 	for name, gone := range map[string]func(*askRig){

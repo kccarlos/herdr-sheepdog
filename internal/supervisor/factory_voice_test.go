@@ -705,6 +705,12 @@ func TestFactoryVoiceOwnerKinds(t *testing.T) {
 	say("T1 do not allow", "", "") // which one?
 	say("T1 worker allow delete", "Allow: delete", "")
 	say("T1 do not allow", "Allow: delete", "Do not allow")
+	for by, words := range map[string]string{"a": "approve", "b": "T1 approve"} {
+		open(by, "Approve", "Do not allow")
+		if r := h.say(words); eng.askByID("ask-"+by).Answer != "Approve" {
+			t.Fatalf("%q -> %q did not pick the option Approve", words, r.Spoken)
+		}
+	}
 }
 
 // O25 test 2 (VA2, VA3, VA6): untold, EventPushUnheard, onToldCut, pre-told

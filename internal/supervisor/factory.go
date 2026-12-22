@@ -458,8 +458,9 @@ func matchFactoryAsk(p state.PendingAction, name, text string) (int, bool) {
 func matchFactoryOption(p state.PendingAction, rem string) (int, bool) {
 	w := BareWord(rem)
 	// A release, a delete and the like need the act or the option named: a bare
-	// yes may answer something else, whatever the option's label says.
-	if w == "" || bareYesWords[w] && p.Factory != nil && flow.OwnerKind(p.Factory.Kind) {
+	// yes may answer something else, whatever the option's label says. "Approve" is
+	// that option's own word.
+	if w == "" || bareYesWords[w] && !strings.Contains(w, "approve") && p.Factory != nil && flow.OwnerKind(p.Factory.Kind) {
 		return 0, false
 	}
 	for i, o := range p.Options {

@@ -102,6 +102,9 @@ func (in ProjectIn) coordError() bool {
 	return in.idle() && in.Run.Status == "error" && (in.CoordErrorAt.IsZero() || in.Run.Turn > in.CoordErrorTurn)
 }
 func (in ProjectIn) heartbeatDue() bool {
+	if AllTasksEnded(in.Tasks) && !in.NewGoal { // only an owner's answer is awaited, and that wakes by itself
+		return false
+	}
 	return in.past(in.CoordLastWakeAt, in.HeartbeatMinutes) || in.CoordLastWakeAt.IsZero() && in.Run != nil && in.past(in.Run.StartedAt, in.HeartbeatMinutes)
 }
 

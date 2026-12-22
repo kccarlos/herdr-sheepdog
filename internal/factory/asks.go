@@ -446,13 +446,16 @@ func (e *Engine) answerAskLocked(id string, s *flow.State, ai int, option, why, 
 const ownerAnswerPrefix = "The owner's answer"
 
 // deliverOwnerAnswerLocked tells the task's worker the owner's answer. Unless a
-// live worker has it now, the answer is kept for the task's next worker, which
-// may never start, so the coordinator is woken with it too.
+// live worker has it now, the answer is kept for the task's next worker, or, when
+// the task has ended, left to a new task; the coordinator is woken with it, and
+// never does the act itself, or it could be done twice.
 func (e *Engine) deliverOwnerAnswerLocked(ctx context.Context, id string, s *flow.State, a flow.Ask, row, msg string, now time.Time) {
-	if ti := slices.IndexFunc(s.Tasks, func(t flow.Task) bool { return t.ID == a.Task }); ti >= 0 && len(s.Tasks[ti].Attempts) > 0 {
+	todo := "The task has ended: if the owner allowed it, plan a task for it."
+	if ti := slices.IndexFunc(s.Tasks, func(t flow.Task) bool { return t.ID == a.Task }); ti >= 0 && !flow.Ended(s.Tasks[ti]) && len(s.Tasks[ti].Attempts) > 0 {
 		t := s.Tasks[ti]
+		todo = "The answer waits for the task's worker."
 		att := &t.Attempts[len(t.Attempts)-1]
-		if !flow.Ended(t) && !t.Parked && att.Closed == "" && (att.Run == nil || att.Run.State != flow.PhaseEnded) {
+		if !t.Parked && att.Closed == "" && (att.Run == nil || att.Run.State != flow.PhaseEnded) {
 			_, err := e.deliverWorkerLocked(ctx, id, t.ID, s, att, msg, false, "the owner's answer")
 			if err != nil && !errors.Is(err, errNoWorkerRun) {
 				e.logError("factory.exec_error", id, err)
@@ -465,7 +468,7 @@ func (e *Engine) deliverOwnerAnswerLocked(ctx context.Context, id string, s *flo
 			att.Held = appendHeld(att.Held, msg)
 		}
 	}
-	appendWake(s, a.Task, "ask_answer:"+a.ID, fmt.Sprintf("%s: %s answered %s (%s), and no worker has read it yet", row, a.AnsweredBy, a.ID, a.Kind), msg+". A worker that works on the task gets it at its next turn or start; if the task has none, act on it yourself.", now)
+	appendWake(s, a.Task, "ask_answer:"+a.ID, fmt.Sprintf("%s: %s answered %s (%s), and no worker has read it yet", row, a.AnsweredBy, a.ID, a.Kind), msg+". Do not do it yourself. "+todo, now)
 }
 
 func (e *Engine) emitOverrideResultsLocked(id string, s *flow.State, now time.Time) {
