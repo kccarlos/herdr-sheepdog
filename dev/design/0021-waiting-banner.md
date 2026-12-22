@@ -26,7 +26,7 @@ Built as the spec suggests; each is one place to change.
 Every 5 seconds, for each phone with a start token, it sends one start if **all** hold:
 
 - an agent in a space that is not muted **began to wait after the last moment a banner was up** (or after the daemon started);
-- the phone has no banner: none registered, and no start sent in the last 12 hours that the app has not answered;
+- the phone has no banner: none registered, and no start sent in the last 30 minutes that the app has not answered;
 - the phone has had no connection for 30 seconds, the wait banner updates already have.
 
 A start that fails is not repeated for the same question. The notification goes out as today in every case.
@@ -45,11 +45,11 @@ A start that fails is not repeated for the same question. The notification goes 
 | Voice ended | app: ends it, as today | gone; it does not return for the questions it showed |
 | Swiped away | nobody | gone for those questions; a new question may start a new one |
 | Nothing changes for a long time | daemon: sends the same content again after 25 minutes, at priority 5, which is outside Apple's budget | the banner does not dim while it is right |
-| Nearly 8 hours | daemon: ends it 5 minutes before. At 8 hours iOS would take it out of the Dynamic Island only, and could leave it on the Lock Screen for 4 hours more | gone; a new question starts a new one |
+| Nearly 8 hours | daemon: ends it 5 minutes before, counted from its start. At 8 hours iOS would take it out of the Dynamic Island only, and could leave it on the Lock Screen for 4 hours more | gone; a new question starts a new one |
 
 **Why `waiting_only`.** Without it the daemon could not tell this banner from a voice banner whose phone lost its network for 30 seconds, and would end the banner of a running voice session.
 
-**The app must claim, not clean up.** `VoiceLiveActivity.init` ends every activity the last run left, so it would close a pushed banner at once. New rule, at launch and for every activity that `activityUpdates` brings: without a banner of its own, the app keeps the newest one whose content is phase `away` with someone waiting; it ends all others. So if voice started while a start was under way, the pushed banner that comes second goes.
+**The app must claim, not clean up.** `VoiceLiveActivity.init` ends every activity the last run left, so it would close a pushed banner at once. New rule, at launch and for every activity that `activityUpdates` brings: only a voice banner beats a pushed one. Without one, the app keeps the newest banner whose content is phase `away` with someone waiting, and ends all others, also a waiting banner it held before. So a second start clears away an old banner whose token was lost.
 
 **The token must be read, not only observed.** On a cold launch iOS can hand over the banner's token before the app observes it, and does not repeat it ([OneSignal 1784](https://github.com/OneSignal/OneSignal-iOS-SDK/issues/1784), [Home Assistant 6455](https://github.com/home-assistant/iOS/issues/6455)). The app reads `activity.pushToken` when it claims a banner, then observes. It sends the token with a normal request inside a background task, because iOS may hold back a background upload for many minutes.
 
@@ -57,7 +57,7 @@ A start that fails is not repeated for the same question. The notification goes 
 
 | Case | What happens |
 |---|---|
-| **The phone cannot reach the computer** (no Tailscale away from home, or the computer's network changed) | **The remaining risk.** The start arrives through Apple, the banner's token does not come back. The daemon can neither change nor end the banner, so it can go on showing a question that is answered. After 30 minutes iOS marks it out of date. The daemon starts no second one until the app connects, or 12 hours pass |
+| **The phone cannot reach the computer** (no Tailscale away from home, or the computer's network changed) | **The remaining risk.** The start arrives through Apple, the banner's token does not come back. The daemon can neither change nor end the banner, so it can go on showing a question that is answered. After 30 minutes iOS marks it out of date. Then a new question may start another. That wakes the app, which ends the old one, also without a network; if iOS does not wake it, the dimmed old one stays beside the new one, at most 12 hours in all |
 | Start token no longer valid | Apple answers `410`; the daemon drops it; the app sends the current one at each launch |
 | Phone restarted | Whether iOS keeps the banner is not known. If it is gone, that is the same as swiped away. Before the first unlock the key is not readable: counts only |
 | Daemon restarted | The tokens and "a start is under way" are on disk. What waited before the restart starts nothing |
