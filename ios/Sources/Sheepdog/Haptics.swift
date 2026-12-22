@@ -139,6 +139,9 @@ final class NeedsYouCue {
 
     func play() {
         playHaptic()
+        #if DEBUG
+        if DebugLaunch.demoSilent { return }
+        #endif
         chime.play()
     }
 
