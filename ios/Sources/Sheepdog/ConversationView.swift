@@ -230,9 +230,11 @@ struct ConversationView: View {
             .onChange(of: layout.rows.last) { previous, newest in
                 guard atBottom else { return }
                 if let id = newest?.id, id != lastSeenID { lastSeenID = id }
-                // Not for the first rows: an animated scroll that starts
-                // before they are laid out stops short of the end or past it.
-                withAnimation(previous == nil ? nil : Theme.ease) {
+                // Only for a row that joins the ones on screen: an animated
+                // scroll that starts before a whole history is laid out
+                // stops short of the end or past it.
+                let joins = previous != nil && layout.rows.suffix(2).contains { $0.id == previous?.id }
+                withAnimation(joins ? Theme.ease : nil) {
                     scrollPosition.scrollTo(edge: .bottom)
                 }
             }

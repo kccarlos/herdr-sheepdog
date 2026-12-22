@@ -41,7 +41,7 @@ final class ConversationListTests: XCTestCase {
     /// as under `-sheepdogNoAnimations`, where CI saw it.
     func testTheFirstHistoryShowsItsNewestRow() async throws {
         for count in [4, 9, 10] {
-            guard try await showsNewestRow(history(count), animated: false) else { return }
+            guard try await showsNewestRow([], then: history(count), animated: false) else { return }
         }
     }
 
@@ -52,15 +52,26 @@ final class ConversationListTests: XCTestCase {
     // slow: ten screens, one after the other: hosted at once, none went wrong
     func testAHistoryInTheScreensFirstTurnShowsItsNewestRow() async throws {
         for _ in 1 ... 10 {
-            guard try await showsNewestRow(history(40), animated: true) else { return }
+            guard try await showsNewestRow([], then: history(40), animated: true) else { return }
         }
     }
 
-    /// Hosts a 402x700 pt screen and gives it the rows: in its first turn
-    /// when animated, else once the empty state is drawn.
-    private func showsNewestRow(_ rows: [TimelineRow], animated: Bool) async throws -> Bool {
+    /// The same with a few cached rows on screen first: the scroll from
+    /// them to a whole history must not be animated either.
+    // slow: ten screens, one after the other, as above
+    func testAHistoryAfterAShortCacheShowsItsNewestRow() async throws {
+        let rows = history(200)
+        for _ in 1 ... 10 {
+            guard try await showsNewestRow(Array(rows.prefix(5)), then: rows, animated: true) else { return }
+        }
+    }
+
+    /// Hosts a 402x700 pt screen with the cached rows and gives it the
+    /// history: in its first turn when animated, else once it is drawn.
+    private func showsNewestRow(_ cached: [TimelineRow], then rows: [TimelineRow], animated: Bool) async throws -> Bool {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let screen = Screen()
+        screen.rows = cached
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 700)
         window.rootViewController = UIHostingController(rootView: Host(screen: screen, animated: animated))
