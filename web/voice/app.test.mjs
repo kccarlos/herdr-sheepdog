@@ -5,9 +5,11 @@ import { registerHooks } from 'node:module';
 
 registerHooks({ resolve: (s, c, next) => next(s.startsWith('/static/') ? new URL('..' + s, import.meta.url).href : s, c) });
 
+let changed = () => {}; // called when the page writes what until() looks at
 const el = () => {
   const on = {}, classes = new Set();
-  return { on, dataset: {}, style: {}, value: '', textContent: '', innerHTML: '', hidden: true, children: [],
+  let html = '';
+  return { on, dataset: {}, style: {}, value: '', textContent: '', get innerHTML() { return html; }, set innerHTML(v) { html = v; changed(); }, hidden: true, children: [],
     classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) },
     addEventListener: (e, f) => { on[e] = f; }, setAttribute() {}, removeAttribute() {}, append() {}, appendChild() {}, remove() {}, querySelector: () => null, querySelectorAll: () => [] };
 };
@@ -36,12 +38,14 @@ async function boot(t, origin, { saved = true, questions = 1 } = {}) {
     if (url === '/api/pending/answer') return session ? reply(200, { ok: true }) : reply(403, { error: 'proof_required: owner asks require a paired device session' });
     return reply(404, {});
   };
-  const stand = { document: doc, window: el(), location: new URL(origin + '/voice'), indexedDB: idb, fetch, setInterval: () => 0, EventSource: undefined };
+  let handle;
+  const win = Object.defineProperty(el(), 'sheepdogVoice', { get: () => handle, set: (v) => { handle = v; changed(); } });
+  const stand = { document: doc, window: win, location: new URL(origin + '/voice'), indexedDB: idb, fetch, setInterval: () => 0, EventSource: undefined };
   const before = Object.keys(stand).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   t.after(() => before.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k])));
   for (const [k, value] of Object.entries(stand)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
   await import('./app.js?boot=' + ++boots);
-  const until = async (done) => { for (let i = 0; i < 2000 && !done(); i++) await new Promise((r) => setImmediate(r)); assert.ok(done(), 'never happened: ' + done); };
+  const until = (done) => new Promise((resolve) => { changed = () => { if (done()) resolve(); }; changed(); });
   await until(() => window.sheepdogVoice);
   const tap = () => els.approvals.on.click({ target: { closest: () => ({ dataset: { pendingId: 'fask-0', optionIndex: '1' } }) } });
   return { els, calls, tap, until };
@@ -55,15 +59,19 @@ test('the debug link shows only on this computer, and the page never asks for /d
   }
 });
 
-test('a tap on a factory answer signs in with the saved key; with none it says what to say, if that is clear', async (t) => {
+// The answer ends in an outcome or an error; the timeout only ends a page that shows neither.
+test('a tap on a factory answer signs in with the saved key; with none it says what to say, if that is clear', { timeout: 60000 }, async (t) => {
+  const ended = (page) => page.until(() => /approval-(outcome|error)/.test(page.els.approvals.innerHTML));
   let page = await boot(t, 'http://127.0.0.1:7777');
   page.tap();
-  await page.until(() => /You chose Allow release/.test(page.els.approvals.innerHTML));
+  await ended(page);
+  assert.match(page.els.approvals.innerHTML, /You chose Allow release/);
   assert.equal(page.calls.filter((u) => u === '/api/pending/answer').length, 2);
   for (const questions of [1, 2]) {
     page = await boot(t, 'http://127.0.0.1:7777', { saved: false, questions });
     page.tap();
-    await page.until(() => /not paired/.test(page.els.approvals.innerHTML));
+    await ended(page);
+    assert.match(page.els.approvals.innerHTML, /not paired/);
     assert.equal(/say &quot;option 1&quot;/.test(page.els.approvals.innerHTML), questions === 1);
   }
 });

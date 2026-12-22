@@ -9,6 +9,7 @@ comments of the workflow or script that does it. The steps for a release are in
 | `ci.yml` | vet, lint, Go tests with `-race`, web tests, the offline eval, cross-builds, the `policy` guard | every PR and `main`; Linux |
 | `ios.yml` | the app's tests, by the tiers below | every PR and `main`; GitHub-hosted Macs |
 | `changelog.yml` | the `changes/` files, the PR's title, session links and co-author trailers (job `pr-text`, not a required check yet, so a red one does not block a merge) | every PR, again when its text is edited |
+| `gateway-health.yml` | asks the shared gateway's `/v1/health`; off until the repo variable `GATEWAY_URL` is set | twice an hour; GitHub may run it late |
 | `release.yml` | the daemon release, signing and Homebrew ([signing.md](signing.md)) | `v*` tags |
 | Xcode Cloud | archives the TestFlight build and runs no tests ([xcode-cloud.md](xcode-cloud.md)) | `ios-v*` tags |
 

@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"time"
 
@@ -30,6 +31,20 @@ func (s *Server) handleAssistants(action string) http.HandlerFunc {
 		}
 		h(w, r)
 	}
+}
+
+// mcpURL is what a program on this computer asks (POST /mcp), for an address the daemon
+// listens on: over an SSH tunnel the page has another port. Any bind but another
+// loopback address is reached on 127.0.0.1 too (Listen).
+func mcpURL(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return ""
+	}
+	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port) + "/mcp"
 }
 
 func (s *Server) assistants(w http.ResponseWriter, r *http.Request, action string) {

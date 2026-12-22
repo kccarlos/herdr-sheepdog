@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"syscall"
 	"time"
@@ -363,7 +364,7 @@ func parseKeysJSON(raw []byte) (map[string]json.RawMessage, map[string]string, e
 }
 
 func isHerdrGeneratedExtra(rel string) bool {
-	switch rel {
+	switch path.Base(rel) { // herdr-app also writes them into ui/
 	case "gpui-kit.d.ts", "herdr.d.ts", "jsconfig.json":
 		return true
 	default:

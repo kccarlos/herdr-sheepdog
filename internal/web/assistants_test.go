@@ -45,6 +45,32 @@ func (f *fakeLink) Disconnect(_ context.Context, id string) error {
 	return nil
 }
 
+// The command for Claude Code has the address the daemon answers this computer on.
+func TestMCPURL(t *testing.T) {
+	for addr, want := range map[string]string{
+		"127.0.0.1:7801": "http://127.0.0.1:7801/mcp",
+		"[::1]:7801":     "http://[::1]:7801/mcp",
+		"[::]:7801":      "http://127.0.0.1:7801/mcp",
+		"192.0.2.5:7801": "http://127.0.0.1:7801/mcp",
+		"":               "",
+	} {
+		if got := mcpURL(addr); got != want {
+			t.Errorf("listening on %q: %q, want %q", addr, got, want)
+		}
+	}
+	h := newHarness(t, harnessOpts{})
+	h.srv.deps.MCP = http.NotFoundHandler()
+	if err := h.srv.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	var state struct {
+		MCPURL string `json:"mcp_url"`
+	}
+	if h.getJSON("/api/state", &state); state.MCPURL != "http://"+h.srv.Addr()+"/mcp" {
+		t.Errorf("state has %q", state.MCPURL)
+	}
+}
+
 // A paired device and the setup page on this computer may connect an assistant. Another
 // website open on this computer, a plain form post, a proxy and the network may not, and
 // the log holds neither the sign-in link nor the number.
@@ -65,6 +91,12 @@ func TestAssistantsRoutes(t *testing.T) {
 		r.RemoteAddr, r.Host, r.TLS = "192.0.2.50:5000", "192.0.2.20:7777", &tls.ConnectionState{}
 		r.Header.Set("Authorization", "Bearer "+ticketPrefix+ticket)
 	}
+	browser := func(r *http.Request) {
+		paired(r)
+		r.Header.Del("Authorization")
+		r.Header.Set("Origin", "https://"+r.Host)
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: ticket})
+	}
 	if code, body := send("GET", "/api/assistants", "", setup); code != 503 || !strings.Contains(body, `"off"`) {
 		t.Errorf("without a gateway = %d %s, want 503 off", code, body)
 	}
@@ -82,7 +114,7 @@ func TestAssistantsRoutes(t *testing.T) {
 		{"DELETE", "/api/assistants/unsaved", "", "disconnect unsaved", "the disk is full", 500},
 		{"DELETE", "/api/assistants/c1", "", "disconnect c1", "{}", 200},
 	}
-	for who, change := range map[string]func(*http.Request){"setup page": setup, "paired device": paired} {
+	for who, change := range map[string]func(*http.Request){"setup page": setup, "paired device": paired, "paired phone's browser": browser} {
 		if code, body := send("GET", "/api/assistants", "", change); code != 200 || !strings.Contains(body, `"linked": true`) || !strings.Contains(body, `"assistant": "claude"`) {
 			t.Errorf("%s: state = %d %s", who, code, body)
 		}

@@ -1,0 +1,24 @@
+name: Gateway health
+
+# Asks the gateway whether it is up; a failed run mails the owner. Off until the
+# repository variable GATEWAY_URL holds its address (https://<host>). On
+# GitHub's runner, so it does not depend on our own.
+
+on:
+  schedule:
+    - cron: "23,53 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    if: vars.GATEWAY_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: /v1/health says ok
+        env:
+          GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+        shell: bash # pipefail: a failed curl fails the step
+        # ok is false while PAUSED is set: that is down too.
+        run: curl --fail --silent --show-error --max-time 20 "$GATEWAY_URL/v1/health" | jq --exit-status '.ok == true'
