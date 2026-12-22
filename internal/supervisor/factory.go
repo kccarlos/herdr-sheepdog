@@ -237,6 +237,11 @@ func (s *Supervisor) snapshotFactoryAsksLocked(zh bool) ([]state.PendingAction, 
 		names[i] = p.Factory.ProjectName
 		if task := strings.TrimSpace(p.Factory.Task); task != "" {
 			names[i] += pickLang(zh, ", ", "，") + task
+			if slices.ContainsFunc(asks, func(q state.PendingAction) bool {
+				return q.Factory.Project == p.Factory.Project && q.Factory.Task == p.Factory.Task && q.Factory.AskedBy != p.Factory.AskedBy
+			}) {
+				names[i] += " " + factoryAsker(p)
+			}
 		}
 	}
 	return asks, names
@@ -430,16 +435,31 @@ func (s *Supervisor) resolveFactoryVoiceLocked(asks []state.PendingAction, names
 	return target, name, opt, "", false
 }
 
+// factoryAsker is the spoken word for who opened p; an engine rule's id is not one.
+func factoryAsker(p state.PendingAction) string {
+	if by := p.Factory.AskedBy; by == flow.RoleWorker || by == flow.RoleCoordinator {
+		return by
+	}
+	return "factory"
+}
+
 func matchFactoryAsk(p state.PendingAction, name, text string) (int, bool) {
 	if opt, ok := matchFactoryNamed(p, strings.ReplaceAll(name, "，", " "), text); ok {
 		return opt, true
+	}
+	if p.Factory.Task != "" {
+		if opt, ok := matchFactoryNamed(p, p.Factory.Task+" "+factoryAsker(p), text); ok {
+			return opt, true
+		}
 	}
 	return matchFactoryNamed(p, cmp.Or(p.Factory.Task, p.Factory.Project), text)
 }
 
 func matchFactoryOption(p state.PendingAction, rem string) (int, bool) {
 	w := BareWord(rem)
-	if w == "" {
+	// A release, a delete and the like need the act or the option named: a bare
+	// yes may answer something else, whatever the option's label says.
+	if w == "" || bareYesWords[w] && p.Factory != nil && flow.OwnerKind(p.Factory.Kind) {
 		return 0, false
 	}
 	for i, o := range p.Options {
