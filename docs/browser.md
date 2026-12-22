@@ -1,15 +1,13 @@
-# Voice in a browser
+# Sheepdog in a browser
 
-**Talk to your agents from a web page, on any computer or phone with a browser.**
+**See your agents, answer them and talk to them from a web page, on any computer or phone with a browser.**
 
 Needs: Sheepdog running with a voice key saved
 ([quick-start.md](quick-start.md)), a browser with a microphone, and, from
 another device, phone access turned on and the browser paired.
 
-The voice page at `/voice` is the voice client for Linux and Android, where
-there is no Sheepdog app. It works on a Mac and an iPhone too. It does what the
-app's conversation does: you talk, it answers, and agents' questions show up as
-cards you can answer.
+The web app at `/voice` is the way in on Linux and Android, where there is no
+Sheepdog app. It works on a Mac and an iPhone too.
 
 ## Open it
 
@@ -42,20 +40,28 @@ A browser asks for the microphone only on `http://localhost`,
 
 ## Use it
 
-- Press **Connect** and allow the microphone. Then talk: "what's going on?"
-- **Mute** turns the microphone off; **Stop** stops the voice talking and
-  cancels what it was doing.
-- Type in the text box and press Enter or **Send** when you cannot talk.
-- **New conversation** starts over, after you confirm. It clears the conversation
-  so far; your agents and their open questions are kept.
-- An agent's question shows as a card with one button per option. Click one, or
-  say it. A [factory](factory.md#when-it-needs-you) question needs a paired
-  browser, also on this computer.
-- The transcript keeps what you and the voice said.
-- **factory** at the top opens your [factory projects](factory.md), from any
-  paired browser.
+The first screen shows what matters now: questions for you on top, then the
+conversation, the agents at work, your [factory projects](factory.md) and what
+is done. On a wide window the conversation is beside it.
 
-When Sheepdog is updated, the page reloads itself once it is idle, and keeps
+- **Answer a question:** press one of its buttons, or say it. Several questions
+  wait one behind the other. A [factory](factory.md#when-it-needs-you) question
+  needs a paired browser, also on this computer. An agent under **Needs you at
+  the computer** waits for something the page cannot answer: open its terminal.
+- **Talk:** press **Talk** and allow the microphone. Then ask: "what's going
+  on?" The call goes on while you look at other screens. Its strip at the
+  bottom has mute and end; tap the circle to stop the voice talking.
+- **Type:** write in the field at the bottom and press Enter. It works with or
+  without a call.
+- **New conversation**, in the menu of the conversation, starts over after you
+  confirm. Your agents and their open questions are kept.
+
+On a phone, the call pauses when you lock the phone or open another app, because
+the browser stops the microphone. Your agents keep working. Press **Go on** when
+you are back. One device talks at a time: when another one takes the call, press
+**Talk here** to take it back.
+
+When Sheepdog is updated, the page reloads itself once no call is on, and keeps
 anything you were typing.
 
 ### Keyboard shortcuts
@@ -80,6 +86,9 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 |---|---|
 | No microphone prompt, or the microphone is blocked | On a Mac: System Settings, Privacy & Security, Microphone, then turn on your browser. In the browser, allow the microphone for this address. |
 | "Setup needed" | Run `sheepdog setup` and save a voice key. |
+| "The browser blocks the microphone" | Allow it under the icon beside the address, then press **Talk** again. |
+| "Not sent" under your words | Press **Try again** beside them. The reason is there too. |
+| "… does not answer" | Wake the computer. From another network, turn on Tailscale. The page keeps trying. |
 | "Pair this browser" | Show the pairing code on your computer and scan it with this device. |
 | "Scan the pairing code again" | This browser was removed on your computer. Scan a new code. |
 | "This code was already used or has expired" | Show a new code on the computer and scan it. |

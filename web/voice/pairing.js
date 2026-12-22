@@ -70,7 +70,7 @@ export function b64url(bytes) {
 // Messages the page shows.
 export const MSG = {
   used: 'This code was already used or has expired. Open the setup page on your computer and scan the new code.',
-  pair: 'Pair this browser: show the pairing code on your computer (its setup page, or sheepdog pair) and scan it with this device\'s camera.',
+  pair: 'Show the pairing code on your computer (its setup page, or sheepdog pair) and scan it with this device\'s camera.',
   revoked: 'This browser was removed on your computer. Scan the pairing code again to reconnect.',
 };
 

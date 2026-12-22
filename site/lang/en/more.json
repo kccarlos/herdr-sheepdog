@@ -14,7 +14,7 @@
  "app_first": "`sheepdog setup` puts the Sheepdog panel in herdr-app and switches it to the Sheepdog layout. On a Mac, Sheepdog.app is the microphone: hold Option+Space and talk.",
  "web_title": "The voice page, in your browser.",
  "web_chip": "Browser",
- "web_first": "`sheepdog open` opens /voice on this computer. Press **Connect**, allow the microphone and say “what’s going on?”",
+ "web_first": "`sheepdog open` opens /voice on this computer. Press **Talk**, allow the microphone and say “what’s going on?”",
  "web_note": "Over SSH: open it on your own computer through `ssh -L`.",
  "phone_title": "The iPhone app, in your pocket.",
  "phone_chip": "TestFlight",

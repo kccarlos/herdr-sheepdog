@@ -8,7 +8,7 @@ const source = src.slice(src.indexOf('function addTranscript'), src.indexOf('fun
 
 test('a final transcript without text adds nothing to the line', () => {
   const state = { transcript: [] };
-  const add = new Function('state', 'closeTranscript', 'TRANSCRIPT_LINES', `${source}; return addTranscript;`)(state, () => {}, 50);
+  const add = new Function('state', 'closeTranscript', 'trimTranscript', `${source}; return addTranscript;`)(state, () => {}, () => {});
   add('out', 'Done.', false);
   add('out', undefined, true); // the daemon leaves out empty text
   assert.deepEqual(state.transcript, [{ dir: 'out', text: 'Done.', final: true }]);
