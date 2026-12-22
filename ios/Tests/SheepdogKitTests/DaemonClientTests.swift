@@ -276,3 +276,63 @@ final class DaemonModelTests: XCTestCase {
     }
 }
 
+/// `DaemonClient.invalidate`, against requests that start late. A request on
+/// a closed `URLSession` is an Objective-C exception, so without the check
+/// these do not fail: they take the whole test process down.
+final class DaemonClientInvalidateTests: XCTestCase {
+    /// Hands its caller over to the test before the request goes out.
+    private final class HeldClient: ComputerRequests {
+        let client: DaemonClient
+        let asked = AsyncStream<Void>.makeStream()
+        let goOn = AsyncStream<Void>.makeStream()
+
+        init(_ client: DaemonClient) { self.client = client }
+
+        func state() async throws -> DaemonState {
+            asked.continuation.finish()
+            for await _ in goOn.stream {}
+            return try await client.state()
+        }
+
+        func answerPending(id: String, option: Int) async throws -> String { "" }
+        func events(since: UInt64, onOpen: (@Sendable () -> Void)?) -> AsyncThrowingStream<SSEParser.Output, Error> { client.events(since: since, onOpen: onOpen) }
+        func invalidate() { client.invalidate() }
+    }
+
+    private func makeClient(port: UInt16 = 9) -> DaemonClient {
+        DaemonClient(endpoint: DaemonEndpoint(host: "127.0.0.1", port: Int(port)))
+    }
+
+    /// Catches the crash when a computer is removed, or its credentials
+    /// change, between the link's probe and its request.
+    func testAProbeWhoseConnectionStopsBeforeItsRequestIsCancelled() async {
+        let held = HeldClient(makeClient())
+        let connection = ComputerConnection(computerID: "mac", address: "mac") { _ in held }
+        let probe = Task { await connection.probe(address: "mac", epoch: 0).value }
+        for await _ in held.asked.stream {}
+        await connection.stop()
+        held.goOn.continuation.finish()
+        let result = await probe.value
+        guard case .failure(.cancelled) = result else { return XCTFail("\(result)") }
+    }
+
+    func testAnEventStreamOpenedAfterInvalidateEndsQuietly() async throws {
+        let client = makeClient()
+        client.invalidate()
+        for try await output in client.events() { XCTFail("\(output)") }
+    }
+
+    func testInvalidateCancelsARequestInFlight() async throws {
+        let server = try await FakeRFBServer(greeting: nil)
+        let client = makeClient(port: server.port)
+        let request = Task { try await client.state() }
+        await pump("the request at the server") { server.connections == 1 }
+        client.invalidate()
+        do {
+            _ = try await request.value
+            XCTFail("a silent server answered")
+        } catch {
+            XCTAssertEqual(LinkError(error), .cancelled)
+        }
+    }
+}
