@@ -2,7 +2,9 @@
 
 **Every control in the herdr-app panel and Sheepdog.app.**
 
-How to set them up is in [mac.md](mac.md).
+How to set them up is in [mac.md](mac.md). `sheepdog setup` with herdr-app
+installed installs the panel, switches herdr-app to the Sheepdog layout and ends
+in the panel.
 
 ## The panel in herdr-app
 
@@ -103,11 +105,15 @@ state and how many agents need you. From its menu you can:
   straight away. The menu shows the progress or the daemon's error; the app
   reopens itself when its own copy was replaced. When the daemon does not
   answer, the release page opens in your browser.
-- Receive **notifications** when an agent asks a question, finishes or reports
+- Receive **notifications** (posted by the Mac itself, so phone push is not
+  needed) when an agent asks a question, finishes or reports
   a voice problem. Click one to open the Sheepdog panel
   (the voice page with herdr-tui and no herdr-app).
 
 The panel has no separate architecture requirement; use whatever herdr-app supports. You can use the panel without a browser: a browser is still useful for `sheepdog setup`, but it is not needed to talk once Sheepdog.app is installed.
+
+After the Homebrew install, reopen Applications to find Sheepdog.app. If you
+denied the microphone, the menu has **Open Microphone Settings…**.
 
 ## Welcome in the panel
 

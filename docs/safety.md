@@ -8,12 +8,13 @@
 - **Instructions go out without a confirmation step**, right after being echoed
   back. The worker's approval prompts are the safety gate.
 - **Investigations are read-only:** a separate run of the agent's CLI.
-- **Stop works at once.** A bare "stop", "wait" or "cancel" interrupts what is in
-  flight. "Never mind" does not.
+- **Stop works at once.** The daemon acknowledges a bare "stop", "wait" or
+  "cancel" and interrupts what is in flight. "Never mind" is not a stop.
 - **Network:** this computer only by default. From elsewhere,
   TLS and paired devices only, each with its own P-256 key
   ([remote access](remote-access.md)).
-- **Measured:** no action beyond your words is checked before every change merges
+- **Measured:** every change is checked, before it merges, for actions beyond
+  your words
   ([evaluation](../dev/eval/README.md)).
 
 ## Never run workers fully auto-approve

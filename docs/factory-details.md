@@ -10,7 +10,7 @@ What the factory is and how to start one is in [factory.md](factory.md).
 - **A local git repository (Git 2.38 or later) with a GitHub remote and push access.** Install the [GitHub CLI (`gh`)](https://cli.github.com) and sign in with an account that can push to the repo and read its CI. A fine-grained token needs, besides write access to **Contents** and **Pull requests**, read access to **Commit statuses** and **Actions** (it cannot be given Checks, so the factory reads only the checks' overall state and the workflow runs; without them it never sees CI finish and merges nothing). With such a token a red CI cannot name the failed check, so the worker is told to look with `gh run list`, and a flaky job is not re-run for it.
 - **A pull-request CI workflow on the default branch** (under `.github/workflows/`), with **no required approving or code-owner review** on that branch—the factory merges passing PRs itself.
 - **The coding CLIs you want to use, installed and signed in.** A new project defaults to Claude Code (`claude`) for the coordinator, workers, and reviewers; you can choose Codex (`codex`) or Antigravity CLI (`agy`) for coordinator, worker, and reviewer roles—and `claude` or `agy` (not `codex`) for retro and plan reviewer roles—when you start a project or later in settings.
-- **`codexbar` (optional)** if you want the factory to pause before a provider quota window runs dry.
+- **`codexbar` (optional)** if you want the factory to hand off and pause before a provider quota window hits its floor.
 
 To check a folder from the terminal before starting, run:
 

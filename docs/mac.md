@@ -20,11 +20,13 @@ menu bar, gives it the microphone, speaker, notifications and a shortcut.
 
 ## Set it up
 
-1. [Install Sheepdog](install.md#the-herdr-app-panel) and run `sheepdog setup`.
-   It installs the panel and ends in it.
-2. Install the menu-bar app and open it:
-   `brew install --cask kccarlos/tap/sheepdog-app`
-3. Hold Option+Space and talk, or press **Talk** in the panel.
+1. Install [herdr-app](install.md#first-herdr), then Sheepdog
+   ([quick start](quick-start.md#2-install-sheepdog)). Run `sheepdog setup`: it
+   installs the panel and ends in it.
+2. In the panel, press **Add a key** and give it a voice key (skip this if setup
+   already has one).
+3. Run `brew install --cask kccarlos/tap/sheepdog-app` and open the app. Hold
+   Option+Space and talk.
 
 ## Welcome
 
@@ -42,7 +44,7 @@ conversation, say *"new conversation"* or *"start over"* and confirm.
 ## Agents on other machines
 
 Agents on a machine added with `hc machine add` appear too. Files, Changes,
-attachments, Spaces and investigations do not work for them.
+attachments, Spaces, the phone shell and investigations do not work for them.
 
 ## If it does not work
 

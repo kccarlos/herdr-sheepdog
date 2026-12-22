@@ -12,7 +12,9 @@ worktree, reviewers check the diffs, and passing pull requests are squash-merged
 
 ## What you need
 
-- Sheepdog running on `herdr-core` (`hc`), not `herdr-tui`, on a Mac or Linux.
+- [Sheepdog](quick-start.md#2-install-sheepdog) running on
+  [`herdr-core`](install.md#first-herdr) (`hc`), not `herdr-tui`, on a Mac or
+  Linux.
 - A git repository (Git 2.38+) with a GitHub remote you can push to, and
   [`gh`](https://cli.github.com) signed in.
 - A pull-request CI workflow on the default branch, and no required approving or
@@ -30,6 +32,10 @@ folder: `sheepdog factory doctor ~/repo`.
    a phone, [pair its browser](browser.md#open-it) first).
 2. Click **New project**, pick the folder and write the goal.
 3. Fix any failed start check, then click **Start the project and its agents**.
+   The first time, the page asks for a pairing code: choose **Pair browser…** in
+   Sheepdog.app, or run `sheepdog pair` and paste the link it prints.
+
+To stop a project, press **Stop** on its board or run `sheepdog factory stop`.
 
 ### The coordinator asks before it starts
 
@@ -57,7 +63,9 @@ using your model accounts' quota. These rails apply instead:
   web requests cannot.
 - **Settings change only on your Save.** One exception: the first start may set
   models and `max_running` with `--set`. Later starts with other values are
-  refused until `sheepdog data clear --all`.
+  refused. Only deleting Sheepdog's data resets that:
+  `sheepdog data clear --all` deletes **everything** in its data folder, all
+  projects included, not just this setting.
 - **No Lock Screen Approve button.**
 - **Each role has its own token** and does only its job. A worker's question says
   "the worker asks", one per task at a time; a bare "yes" never allows it (say
@@ -89,5 +97,5 @@ A Sheepdog update does not stop the factory
 
 - [The board, merging early, stop and resume, settings](factory-details.md)
 - [Commands](commands.md#factory) and [settings](config.md#factory-settings)
-- [What is stored and sent](privacy.md#what-is-stored-on-your-computer)
+- What is [stored](data.md) and [sent](privacy.md#what-is-stored-on-your-computer)
 - [Safety](safety.md)
