@@ -24,7 +24,8 @@ export function page(status: number, title: string, body: string, headers = new 
 const way = (assistant: string, computer: string) => `<div class="way" aria-hidden="true"><span>${esc(assistant)}</span><i></i>${LOGO}<i></i><span>${esc(computer)}</span></div>`;
 
 /** The short form of what web/static/assistants.js says before a sign-in is opened: change both together. */
-const GIVES = `<dl><div><dt>Gets</dt><dd>The names of this computer, your folders, agents and factory projects, their state and since when, and what kind of thing waits for you.</dd></div>
+const GIVES = `<dl><div><dt>Gets</dt><dd>The names of this computer, your folders, agents and factory projects, their state and since when, what kind of thing waits for you, and whether a factory project runs in a folder. For a plan it sent, also how far it is: after you start it, the agent's state, or each task's title, step and pull request link.</dd></div>
+<div><dt>Can</dt><dd>Send you a plan. It waits in the iPhone or iPad app until you press Start or Decline.</dd></div>
 <div><dt>Never</dt><dd>Your screens, commands or questions.</dd></div>
 <div><dt>Cannot</dt><dd>Start, approve or answer anything.</dd></div>
 <div><dt>On the way</dt><dd>It passes through this gateway. Whoever runs it can read it.</dd></div></dl>`;

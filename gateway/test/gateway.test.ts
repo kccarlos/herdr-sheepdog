@@ -476,7 +476,7 @@ it("closed by default: without a limiter, a host name or https nothing works and
   const link = await computer().open(who, NAME);
   const http = await worker.fetch(new Request(HOST.replace("https", "http") + link, { method: "POST", redirect: "manual" }) as Parameters<typeof worker.fetch>[0], env as Env);
   const refused = [{ status: http.status, body: await http.text() }, await go(link, { SIGNIN_LIMITER: undefined }), await go(link, { PUBLIC_HOST: "" })];
-  for (const r of refused) expect([r.status, r.body]).toEqual([503, "This gateway is not set up, or was not asked over https.\n"]);
+  for (const r of refused) expect([r.status, r.body]).toEqual([503, expect.stringContaining("This gateway is not set up, or was not asked over https.")]);
   expect((await go(link)).status).toBe(303);
 });
 
@@ -492,8 +492,10 @@ it("off switch, host name, size and address limits", async () => {
   const health = "/v1/health";
   expect(JSON.parse((await send(health)).body)).toEqual({ ok: true, version: "0.1.0" });
   const link = await computer().open(who, NAME);
-  const paused = await send(link, {}, { PAUSED: "See the status note." });
-  expect([paused.status, paused.body]).toEqual([503, "The shared gateway is paused. See the status note.\n"]);
+  const PAUSED = "See the <status> note."; // a page for a person, text for a program
+  for (const [path, body] of [[link, /^<!doctype html>[^]*is paused\. See the &#60;status&#62; note\./], [`/c/${id}/mcp`, /^The shared gateway is paused\. See the <status> note\.\n$/]] as const)
+    expect(await send(path, {}, { PAUSED })).toMatchObject({ status: 503, body: expect.stringMatching(body) });
+  expect((await send(link, {}, { BLOCKED: id })).body).toContain("<h1>This computer is blocked</h1>");
   expect((await send(link, {}, { PUBLIC_HOST: "other.test" })).status).toBe(404);
   expect((await go(link, { PUBLIC_HOST: "gateway.test" })).status).toBe(303);
   expect((await call(undefined, id, "x".repeat(64 * 1024 + 1))).status).toBe(413);
