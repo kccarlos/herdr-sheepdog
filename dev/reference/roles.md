@@ -376,7 +376,9 @@ they had heard was still open or had just closed (the displacement rail;
 the daemon then tells them why and asks again, and the exact rule is in
 `internal/supervisor/displaced.go`). A question is told by a line sent for
 it (its announcement, a reminder, a re-ask), or by a reply that reads the
-daemon's own sentence for it out or offers an answer to it in its options.
+daemon's own sentence for it out in the agent's own clauses, or has one
+option that names the agent and holds the whole command (so a prompt
+without a command is never told by options).
 A reply that only has the question's words in the orchestrator's own
 sentence ("Docs needs more tests for git push") *mentions* it: the user's
 next words may be about it, so it still counts against another question,

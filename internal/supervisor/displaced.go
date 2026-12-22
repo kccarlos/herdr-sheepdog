@@ -517,6 +517,16 @@ func (s *Supervisor) promptLineForLocked(text, id, uttID string) {
 	}
 }
 
+// cutTo sets what a cut left of e, and reports a change. A mention left by
+// it was heard: no later event about that line or utterance undoes it.
+func (e *toldEntry) cutTo(how telling) bool {
+	if how == e.telling {
+		return false
+	}
+	e.telling, e.line, e.uttID = how, "", ""
+	return true
+}
+
 // dropLine forgets the spoken line text: it tells no question any more.
 func (t *toldState) dropLine(text string) {
 	delete(t.lines, text)
@@ -712,10 +722,9 @@ func (s *Supervisor) onToldCut(cut *voice.TranscriptCut, heard string) {
 				continue
 			}
 			q, ok := open[k]
-			if ok && (!s.paneMutedCached(q.PaneID) || readsOut(heard, q)) {
+			if ok && (!s.paneMutedCached(q.PaneID) || s.readsOutLocked(heard, q)) {
 				if how, left := s.heardLocked(ent.telling, heard, q); left {
-					changed = changed || how != ent.telling
-					ent.telling = how
+					changed = ent.cutTo(how) || changed
 					continue
 				}
 			}
@@ -758,13 +767,12 @@ func (s *Supervisor) onToldCut(cut *voice.TranscriptCut, heard string) {
 			continue
 		}
 		inCutRun := ent.line == activePush ||
-			(ent.line == s.lastPush && (cut.Full == ent.line || readsOut(cut.Full, q) || s.statesLocked(cut.Full, q)))
+			(ent.line == s.lastPush && (cut.Full == ent.line || s.readsOutLocked(cut.Full, q) || s.statesLocked(cut.Full, q)))
 		if !inCutRun {
 			continue
 		}
 		if how, left := s.heardLocked(ent.telling, heard, q); left {
-			changed = changed || how != ent.telling
-			ent.telling = how
+			changed = ent.cutTo(how) || changed
 			continue
 		}
 		s.takeBackLocked(k, ent)
@@ -803,11 +811,11 @@ func (s *Supervisor) toldInReplyFor(text, options, uttID string) {
 	s.syncToldLocked()
 	for _, q := range s.statedInLocked(text) {
 		if q.Held || s.heldQuestion(q.ID) {
-			if !readsOut(text, q) {
+			if !s.readsOutLocked(text, q) {
 				continue
 			}
 			q = s.promoteHeldLocked(q)
-		} else if readsOut(text, q) && s.paneMutedCached(q.PaneID) {
+		} else if s.readsOutLocked(text, q) && s.paneMutedCached(q.PaneID) {
 			q = s.promoteHeldLocked(q)
 		}
 		s.tellLocked(keyOf(q), "", uttID, s.tellingLocked(text, options, q))
@@ -825,41 +833,104 @@ func (s *Supervisor) toldInReplyFor(text, options, uttID string) {
 }
 
 // tellingLocked is how a reply that states q tells it: text reads q's
-// spoken summary out, or options (part of text, "" for none) offers an
+// spoken summary out, or options (the end of text, "" for none) offers an
 // answer to q; anything else is a mention. Caller holds s.mu.
 func (s *Supervisor) tellingLocked(text, options string, q state.PendingAction) telling {
-	text = strings.ToLower(text)
-	before, _, found := strings.Cut(text, summaryOf(q))
-	if !found || summaryOf(q) == "" {
-		if !s.statesLocked(options, q) {
+	before, found := s.readOutLocked(text, q)
+	if !found {
+		if !s.offersLocked(options, q) {
 			return telling{mention: true}
 		}
-		before = text[:max(0, strings.LastIndex(text, strings.ToLower(options)))]
+		before = text[:max(0, strings.LastIndex(text, options))]
 	}
-	return telling{touched: s.statesLocked(before, q)}
+	return telling{touched: s.namesLocked(before, q.PaneID)}
+}
+
+// offersLocked reports whether one of options ("; " between them) offers an
+// answer to q: it is about q's agent and has q's whole command. Caller
+// holds s.mu.
+func (s *Supervisor) offersLocked(options string, q state.PendingAction) bool {
+	pad := func(v string) string { return " " + strings.Join(strings.Fields(unquote(v)), " ") + " " }
+	return strings.TrimSpace(q.Command) != "" && slices.ContainsFunc(strings.Split(options, "; "), func(o string) bool {
+		return strings.Contains(pad(o), pad(q.Command)) && s.statesLocked(o, q)
+	})
 }
 
 // heardLocked is what is left of the telling how of q when the user heard
 // its line only up to heard; false when nothing is. Caller holds s.mu.
 func (s *Supervisor) heardLocked(how telling, heard string, q state.PendingAction) (telling, bool) {
-	if readsOut(heard, q) {
+	if s.readsOutLocked(heard, q) {
 		return how, true
 	}
 	how.mention = how.mention || how.touched
 	return how, s.statesLocked(heard, q)
 }
 
-// readsOut reports whether text carries q's whole spoken summary: the
-// question read out, not mentioned in passing.
-func readsOut(text string, q state.PendingAction) bool {
-	sum := summaryOf(q)
-	return sum != "" && strings.Contains(strings.ToLower(text), sum)
+// readsOutLocked reports whether text carries q's whole spoken summary: the
+// question read out, not mentioned in passing. Caller holds s.mu.
+func (s *Supervisor) readsOutLocked(text string, q state.PendingAction) bool {
+	_, ok := s.readOutLocked(text, q)
+	return ok
 }
 
-// summaryOf is q's spoken summary as readsOut looks for it.
-func summaryOf(q state.PendingAction) string {
-	return strings.ToLower(strings.TrimRight(strings.TrimSpace(q.SpokenSummary), ".。!?！？ "))
+// readOutLocked finds q's whole spoken summary in the clauses of text about
+// q's agent, whatever the spacing, commas and backticks, and returns what
+// comes before it there (squashed). "api-docs asks …" does not read out the
+// same question of docs. Caller holds s.mu.
+func (s *Supervisor) readOutLocked(text string, q state.PendingAction) (before string, ok bool) {
+	sum := squash(strings.TrimRight(strings.TrimSpace(q.SpokenSummary), ".。!?！？ "))
+	if sum == "" {
+		return "", false
+	}
+	var panes []paneNames
+	if row, ok := s.store.Get(q.PaneID); ok { // not a factory question
+		text, _ = s.agentClausesLocked(text, row)
+		panes = s.buildPaneNamesLocked(row)
+	}
+	text = squash(text)
+	for at := 0; ; at++ {
+		i := strings.Index(text[at:], sum)
+		if i < 0 {
+			return "", false
+		}
+		at += i
+		if !slices.ContainsFunc(panes, func(pn paneNames) bool { return pn.pane != q.PaneID && pn.spans(text[:at], sum) }) {
+			return text[:at], true
+		}
+	}
 }
+
+// spans reports whether one of pn's names begins at the end of before and
+// goes on in after: "api-" and "docs asks".
+func (pn paneNames) spans(before, after string) bool {
+	for _, name := range pn.aliases {
+		name = squash(name)
+		for n := 1; n < len(name); n++ {
+			if strings.HasSuffix(before, name[:n]) && strings.HasPrefix(after, name[n:]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// namesLocked reports whether text has a name of pane's agent in it. Caller
+// holds s.mu.
+func (s *Supervisor) namesLocked(text, pane string) bool {
+	row, ok := s.store.Get(pane)
+	return ok && slices.ContainsFunc(s.buildPaneNamesLocked(row), func(pn paneNames) bool {
+		return pn.pane == pane && slices.ContainsFunc(pn.aliases, func(n string) bool { return strings.Contains(squash(text), squash(n)) })
+	})
+}
+
+// unquote is text in lower case with a space for each comma and backtick,
+// which the voice or the orchestrator may add to or drop from a command.
+func unquote(text string) string {
+	return strings.NewReplacer(",", " ", "，", " ", "`", " ").Replace(strings.ToLower(text))
+}
+
+// squash is unquote without spaces.
+func squash(text string) string { return strings.Join(strings.Fields(unquote(text)), "") }
 
 // replyLineForLocked records text, a late reply about to be pushed for
 // uttID, as a line that tells or mentions the open questions it states;
@@ -1011,7 +1082,7 @@ func (s *Supervisor) statesLocked(text string, q state.PendingAction) bool {
 	if agentText == "" {
 		return false
 	}
-	if readsOut(agentText, q) {
+	if s.readsOutLocked(text, q) {
 		return true
 	}
 	agentWords := wordSet(nameTokens(agentText))
@@ -1753,22 +1824,22 @@ func (s *Supervisor) reaskLocked(p state.PendingAction, in *shepherdInput) strin
 		t.reasked = map[promptKey]uint64{}
 	}
 	t.reasked[k] = in.seq
-	return reaskLine(s.sayOf(p.PaneID), s.sayOf(other.pane), other.pane == p.PaneID, p.SpokenSummary, s.ceoChineseLocked())
+	return reaskLine(s.sayOf(p.PaneID), other.pane == p.PaneID, p.SpokenSummary, s.ceoChineseLocked())
 }
 
 // reaskLine is what the user hears when their words did not answer a
 // question they had not heard: why, and the question.
-func reaskLine(alias, other string, samePane bool, summary string, zh bool) string {
+func reaskLine(alias string, samePane bool, summary string, zh bool) string {
 	summary = prose.Terminate(summary)
 	switch {
 	case zh && samePane:
 		return fmt.Sprintf("刚才的回答我没有发给%s：你说话时它换了一个问题。%s 你要怎么回答？", alias, summary)
 	case zh:
-		return fmt.Sprintf("刚才的回答我没有发给%s：它的问题是在你回答%s时才来的。%s 你要怎么回答？", alias, other, summary)
+		return fmt.Sprintf("刚才的回答我没有发给%s：当时我还没问你它的问题。%s 你要怎么回答？", alias, summary)
 	case samePane:
 		return fmt.Sprintf("I did not send that to %s: its question changed as you answered. %s What is your answer?", alias, summary)
 	}
-	return fmt.Sprintf("I did not send that to %s: its question came in while you were answering %s. %s What is your answer?", alias, other, summary)
+	return fmt.Sprintf("I did not send that to %s: I had not asked you its question yet. %s What is your answer?", alias, summary)
 }
 
 // reaskTags are the tags of a re-ask push: it states p.

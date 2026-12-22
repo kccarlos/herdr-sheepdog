@@ -72,6 +72,10 @@ func TestStatusProseDoesNotTellAnUnheardPrompt(t *testing.T) {
 				t.Fatalf("rail_blocked = %v", h.log.ofType("brain.rail_blocked"))
 			}
 			// The refusal asks docs' question; a yes after that goes through.
+			// It is true whichever question the user meant.
+			if line := h.lastPushText(); !strings.Contains(line, "I had not asked you its question yet. docs asks to run git push") {
+				t.Fatalf("refusal = %q", line)
+			}
 			h.speak(h.lastPushText())
 			h.clock.Advance(time.Second)
 			h.hear("Yes.")
@@ -187,7 +191,8 @@ func (h *harness) lateReply(t *testing.T, res voice.ToolResult) string {
 // What a reply tells, inline or late, and what is left of it when the user
 // cuts it short.
 func TestReplyTellsWhatWasHeardOfIt(t *testing.T) {
-	options := []string{"Approve docs' git push", "Hold docs"}
+	options := []string{"Approve docs' git push origin main", "Hold docs"}
+	const apiDocs = "api-docs asks to run git push origin main."
 	for _, tc := range []struct {
 		name    string
 		spoken  string // SUMMARY is the daemon's own sentence for the question
@@ -198,11 +203,21 @@ func TestReplyTellsWhatWasHeardOfIt(t *testing.T) {
 		{"status prose", gitPushProse, nil, "", "mention"},
 		{"read out", "SUMMARY", nil, "", "told"},
 		{"offered", gitPushProse, options, "", "told"},
+		{"read out, spaced and quoted", "Docs asks to  run `git push`, origin main. Okay?", nil, "", "told"},
+		{"offered without the whole command", gitPushProse, []string{"Approve docs' git push", "Hold docs"}, "", "mention"},
+		{"an option about other work", gitPushProse, []string{"Approve auth", "Ask docs for more tests before git push"}, "", "mention"},
+		{"command and agent in two options", gitPushProse, []string{"Approve git push origin main", "Check docs first"}, "", "mention"},
+		{"another agent's question", gitPushProse + " " + apiDocs, nil, "", "mention"},
+		{"another agent's question in one clause", "Docs waits while " + apiDocs, nil, "", "mention"},
+		{"cut after another agent's question", gitPushProse + " " + apiDocs + " SUMMARY", nil, gitPushProse + " " + apiDocs, "mention"},
+		{"cut inside the question", "Docs is still on the git push guide. SUMMARY", nil, "Docs is still on the git push guide. Docs asks", "mention"},
+		{"cut inside the options", "Docs is still on the git push guide.", options, "Docs is still on the git push guide. Approve", "mention"},
 		{"cut before it was read out", gitPushProse + " SUMMARY", nil, gitPushProse, "mention"},
 		{"cut after it was read out", gitPushProse + " SUMMARY Should it go ahead?", nil, gitPushProse + " SUMMARY", "told"},
 		{"cut before the options", gitPushProse, options, gitPushProse, "mention"},
 		{"cut before all of it", gitPushProse + " SUMMARY", nil, "Docs", ""},
 		// The transcript of the voice's speech need not match to the letter.
+		{"cut after it was read out in other words, after another agent's news", "Auth updated the docstrings. SUMMARY Okay?", nil, "Auth updated the docstrings. Docs wants to run git push, origin main.", "told"},
 		{"cut after it was read out in other words", "SUMMARY Should it go ahead?", nil, "Docs wants to run git push, origin main.", "told"},
 	} {
 		for _, late := range []bool{false, true} {
@@ -212,6 +227,10 @@ func TestReplyTellsWhatWasHeardOfIt(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				h, p := unheardGitPush(t)
+				h.addAgent("w7:p1", "api-docs", "codex", herdr.StateWorking)
+				if err := h.store.SetName("w7:p1", "api-docs"); err != nil {
+					t.Fatal(err)
+				}
 				res := voice.ToolResult{Spoken: strings.ReplaceAll(tc.spoken, "SUMMARY", p.SpokenSummary), Options: tc.options}
 				cut := &voice.TranscriptCut{HeardMs: 900}
 				if late {
@@ -322,5 +341,83 @@ func TestMentionStaysAMentionAfterARestart(t *testing.T) {
 	}
 	if n := h.keysTo(docsPane); n != 0 || !strings.Contains(res.Spoken, "did not send that") {
 		t.Fatalf("after the restart a yes sent docs %d key presses, reply %+v; want a refusal that asks again", n, res)
+	}
+}
+
+// What is left of a question that was mentioned: later events about the
+// mention or the lost line do not change it, and it is what a restart loads.
+func TestMentionOutlivesLateEvents(t *testing.T) {
+	cancel := func(h *harness, uttID string) {
+		h.sup.OnVoiceEvent(voice.EventToolResult{Result: voice.ToolResult{UtteranceID: uttID}, Cancelled: true})
+	}
+	announce := func(h *harness, p state.PendingAction) string {
+		line := h.lastPushText()
+		h.sup.OnVoiceEvent(voice.EventPush{Text: line, Urgency: voice.UrgencyInterrupt, PendingID: p.ID})
+		return line
+	}
+	for _, tc := range []struct {
+		name string
+		do   func(h *harness, p state.PendingAction)
+		want string
+	}{
+		{"announcement unheard twice", func(h *harness, p state.PendingAction) {
+			h.sup.toldInReply(gitPushProse)
+			line := announce(h, p)
+			for range 2 {
+				h.sup.OnVoiceEvent(voice.EventPushUnheard{Push: voice.UnheardPush{Text: line, Reason: voice.UnheardNotVoiced}})
+			}
+		}, "mention"},
+		{"mentioning reply cancelled after the announcement", func(h *harness, p state.PendingAction) {
+			h.sup.toldInReplyFor(gitPushProse, "", "u1")
+			announce(h, p)
+			cancel(h, "u1")
+		}, "told"},
+		{"reply cut to the mention, then cancelled", func(h *harness, p state.PendingAction) {
+			full := gitPushProse + " " + p.SpokenSummary
+			h.sup.toldInReplyFor(full, "", "u1")
+			h.sup.OnVoiceEvent(voice.EventTranscript{Dir: voice.DirOut, Text: gitPushProse, Final: true, Cut: &voice.TranscriptCut{Full: full, HeardMs: 900, UtteranceID: "u1"}})
+			cancel(h, "u1")
+		}, "mention"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, p := unheardGitPush(t)
+			tc.do(h, p)
+			if got := h.tellingOf(p); got != tc.want {
+				t.Fatalf("docs' question = %q, want %q", got, tc.want)
+			}
+			saved := ""
+			for _, tp := range h.store.Snapshot().Session.ToldPrompts {
+				if tp.PaneID == docsPane {
+					saved = "told"
+					if tp.Mention {
+						saved = "mention"
+					}
+				}
+			}
+			if saved != tc.want {
+				t.Fatalf("saved as %q, want %q: a restart changes it", saved, tc.want)
+			}
+		})
+	}
+}
+
+// Another agent's question, whose name ends in this one's, does not bring a
+// muted space's question to the voice.
+func TestOtherAgentsQuestionDoesNotPromoteAHeldOne(t *testing.T) {
+	w := newMuteWorld(t, nil, Quiet)
+	w.addAgent("w7:p1", "api-auth", "codex", herdr.StateWorking)
+	if err := w.store.SetName("w7:p1", "api-auth"); err != nil {
+		t.Fatal(err)
+	}
+	w.mute(t)
+	w.srv.SetScreen("w5:p1", gitPushPromptScreen)
+	w.transition("w5:p1", herdr.StateWorking, herdr.StateBlocked)
+	qs := w.store.Questions()
+	if len(qs) != 1 || !w.sup.heldQuestion(qs[0].ID) {
+		t.Fatalf("setup: question not held: %+v", qs)
+	}
+	w.sup.toldInReply("Auth needs more tests for git push. api-" + qs[0].SpokenSummary)
+	if p, ok := w.pending(); ok || !w.sup.heldQuestion(qs[0].ID) {
+		t.Fatalf("the held question became the voice's: %+v", p)
 	}
 }
