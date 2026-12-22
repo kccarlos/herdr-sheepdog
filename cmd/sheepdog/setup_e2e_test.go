@@ -197,6 +197,9 @@ func TestSetupNoDisplayUsesTheTerminal(t *testing.T) {
 	if strings.Contains(out.String(), initGeminiKey) {
 		t.Error("the key was echoed")
 	}
+	if want := "http://127.0.0.1:" + os.Getenv("SHEEPDOG_WEB_PORT") + "/setup"; !strings.Contains(out.String(), want) {
+		t.Errorf("want the page's real address %s:\n%s", want, out.String())
+	}
 }
 
 // TestSetupServiceHandOver: "Start at login" on the page makes this

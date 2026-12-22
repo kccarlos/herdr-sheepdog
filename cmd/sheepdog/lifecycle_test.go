@@ -275,7 +275,10 @@ func TestOpen(t *testing.T) {
 	if code, _, _ := runCLI("open", "debug", "--config", cfg); code != 0 {
 		t.Errorf("debug: exit %d", code)
 	}
-	if strings.Join(opened, " ") != base+"/voice "+base+"/debug" {
+	if code, _, _ := runCLI("open", "factory", "--config", cfg); code != 0 {
+		t.Errorf("factory: exit %d", code)
+	}
+	if strings.Join(opened, " ") != base+"/voice "+base+"/debug "+base+"/factory" {
 		t.Errorf("opened %q", opened)
 	}
 	// Over SSH it opens nothing and says how to reach the page.

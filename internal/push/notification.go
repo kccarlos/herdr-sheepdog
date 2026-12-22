@@ -7,6 +7,8 @@ const (
 	KindDone         = "done"          // a finish the user asked to hear about
 	KindIdle         = "idle"          // an idle the user asked to hear about
 	KindDevicePaired = "device_paired" // a new device paired with this computer
+	// KindAssistantConnected: an assistant on the web may ask this computer now.
+	KindAssistantConnected = "assistant_connected"
 )
 
 // The aps.category values (the app registers matching

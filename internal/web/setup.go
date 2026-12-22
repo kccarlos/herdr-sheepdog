@@ -407,7 +407,7 @@ func (s *Server) setupState(ctx context.Context) SetupState {
 	if b := s.brainInfo(); b != nil {
 		st.Orchestrator = SetupOrchestrator{On: true, Provider: b.Provider, Model: b.Model}
 	} else {
-		st.Orchestrator = SetupOrchestrator{Provider: cfg.Brain.Provider, OffReason: s.deps.BrainOffReason}
+		st.Orchestrator = SetupOrchestrator{Provider: cfg.Brain.Provider, Model: onboard.SavedModel(cfg, cfg.Brain.Provider), OffReason: s.deps.BrainOffReason}
 	}
 	st.Orchestrator.Preset, st.Orchestrator.BaseURL = s.presetOf(st.Orchestrator.Provider)
 	st.Presets = s.setupPresets()

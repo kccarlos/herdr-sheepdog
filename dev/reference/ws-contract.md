@@ -2138,6 +2138,8 @@ Assistants on the web that may ask this computer (design 0019). All five routes 
 device, or this computer through the setup page's check (`Host`, `Origin`, JSON). `503` has a
 `code`: `off` (no gateway is set), `files_damaged` (its files cannot be read or written: see the log), `gateway_away`,
 `gateway_refused` or `key_refused`. `web.assistants` logs the action, never a link or a number.
+Its action `connected`, with the `assistant`, means a new connection: read the list again. Paired
+phones get a push too ([push.md](push.md)).
 
 - `GET /api/assistants` returns `{"protocol":1,"linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
   `request` is the open sign-in: `assistant`, `opened_at`, `waiting_since` while a page waits
