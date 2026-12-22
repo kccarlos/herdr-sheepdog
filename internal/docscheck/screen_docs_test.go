@@ -56,9 +56,10 @@ func TestScreenSharingDocs(t *testing.T) {
 	mentions("docs/privacy.md", section("docs/privacy.md", privacy, "**Show screen"),
 		"AI service", "daemon", "relay", "Keychain")
 
-	// The Show screen guide is its own page; the whole page is the guide.
+	// The Show screen guide is its own short page plus the details in the
+	// app's look-up page.
 	guideRel := "docs/show-screen.md"
-	guide := read(guideRel)
+	guide := read(guideRel) + section("docs/app-screens.md", read("docs/app-screens.md"), "\n## Show screen\n")
 	mentions(guideRel, guide, "Screen Sharing", "High Performance", "Apple silicon", "macOS 14", "UDP", "5900")
 	// Standard, when High Performance can't be used: slower, no sound, TCP only.
 	mentions(guideRel, guide, "Standard", "no Mac sound", "TCP 5900", "people at the Mac can see")
