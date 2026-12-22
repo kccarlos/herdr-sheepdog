@@ -12,7 +12,7 @@ const W = {
   projNone: 'None yet.',
   projNew: 'New project',
   npH: 'new project',
-  folderHint: 'A folder on this computer that is a git repository with a GitHub remote.',
+  folderHint: 'A git repository with a GitHub remote, on the computer that runs sheepdog.',
   folderPh: '/path/to/your/repo',
   suggLbl: 'folders sheepdog knows',
   suggGit: 'git repository',
@@ -37,9 +37,9 @@ const W = {
   ckModels: 'Is a failed check for a CLI you do not use? Change the models above, then check again.',
   ckCant: "Can't run the start checks: sheepdog did not answer in time. Check that sheepdog is running, then check again.",
   pairH: 'pair this browser',
-  pairP: 'Changes from this page need a paired browser, once. On this Mac, open the Sheepdog menu-bar app (its icon is in the menu bar), choose Pair browser…, and type the code it shows.',
+  pairP: 'Changes from this page need a paired browser, once. Type the code from the Sheepdog menu-bar app on a Mac (Pair browser…), or run sheepdog pair in a terminal and paste the link it prints.',
   pairKept: 'What you just asked for is kept. It is sent as soon as this browser is paired.',
-  pairWrong: 'That code did not work. It was mistyped, already used, or older than 5 minutes. Choose Pair browser… again for a new code.',
+  pairWrong: 'That code did not work. It was mistyped, already used or too old. Get a new one.',
 };
 
 const AGY_MODELS = ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-3.8-flash'];
@@ -575,7 +575,7 @@ test('start checks show intro, running status, every check status with its fix, 
   checkMode = 'warn';
   btnByText(main, W.checkAgain).click();
   await page.flush();
-  assert.ok(main.querySelectorAll('[role="status"]').some((s) => s.textContent.includes('6 pass, 1 warning. You can start.')), 'pass+warning summary must show ck.sum.warn as role="status"');
+  assert.ok(main.querySelectorAll('[role="status"]').some((s) => s.textContent.includes('6 pass, 1 warning. A warning does not stop you.')), 'pass+warning summary must show ck.sum.warn as role="status"');
 
   checkMode = 'pass';
   btnByText(main, W.checkAgain).click();
@@ -839,7 +839,7 @@ test('form keeps what was typed across 3 s polls and across browser pairing in t
   const pairBox = main.querySelector('[role="region"][aria-label="pair this browser"]');
   assert.ok(pairBox, 'pairing box must appear inside the new-project form');
   assert.equal(page.doc.getElementById('asks').querySelector('form[data-pair-form]'), null, 'pairing box must not appear in #asks');
-  for (const s of [W.pairH, W.pairP, W.pairKept]) assert.ok(pairBox.textContent.includes(s), `pairing box missing "${s}"`);
+  for (const s of [W.pairH, W.pairP, W.pairKept, 'sheepdog factory start', 'Download it']) assert.ok(pairBox.textContent.includes(s), `pairing box missing "${s}"`);
 
   // Poll while pairing box is open keeps both the pairing box and typed fields.
   await page.pollNow();

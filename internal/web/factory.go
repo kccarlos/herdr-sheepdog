@@ -225,7 +225,8 @@ func (s *Server) handleFactoryAsks(w http.ResponseWriter, _ *http.Request) {
 			asks = append(asks, v)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"protocol": 1, "asks": asks})
+	v := s.voiceInfo(s.hub.state()) // voice: the page may offer a spoken answer
+	writeJSON(w, http.StatusOK, map[string]any{"protocol": 1, "asks": asks, "voice": v.Mode != "off" && !v.SetupNeeded})
 }
 
 func (s *Server) handleFactoryAskAnswer(w http.ResponseWriter, r *http.Request) {

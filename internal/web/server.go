@@ -518,7 +518,7 @@ func (s *Server) routeTable() ([]route, error) {
 	for _, p := range []struct {
 		name string
 		a    access
-	}{{"voice", accessPublic}, {"static", accessPublic}, {"debug", accessLoopback}, {"factory", accessLoopback}} {
+	}{{"voice", accessPublic}, {"static", accessPublic}, {"factory", accessPublic}, {"debug", accessLoopback}} {
 		pages, err := s.staticRoutes(p.name, p.a)
 		if err != nil {
 			return nil, err
@@ -699,6 +699,11 @@ func (s *Server) staticRoutes(name string, a access) ([]route, error) {
 	}
 	files := http.FileServerFS(sub)
 	serve := func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path // no folder listings (static has no index.html) and no test files
+		if strings.HasSuffix(p, "/") && (p != "/" || name == "static") || strings.Contains(p, "testdata") || strings.HasSuffix(p, ".test.mjs") {
+			http.NotFound(w, r)
+			return
+		}
 		w.Header().Set("Cache-Control", "no-cache")
 		files.ServeHTTP(w, r)
 	}
