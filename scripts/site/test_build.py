@@ -120,6 +120,14 @@ class PagesTest(unittest.TestCase):
         self.assertEqual(re.findall(r'<img src="[^"]*/f-(\w+)\.webp"', fr), ["goal", "plan", "tasks", "prs", "merged"])  # the CSS pairs them by position
         self.assertIn("%sfactory/</loc>" % build.BASE_URL, build.read(os.path.join(self.out, "sitemap.xml")))
 
+    def test_an_untested_assistant_is_marked_soon_and_an_untested_agent_is_left_out(self):
+        rows = [("wk_idea", [("A", True, ""), ("B", False, "")]), ("wk_build", [("C", True, ""), ("D", False, "")])]
+        with mock.patch.object(build, "WORKS", rows):
+            html = build.works({"root": "./", "soon": "soon", "wk_idea": "Idea", "wk_build": "Build"})
+        self.assertIn('<li style="--n:0">A</li><li style="--n:1" class="mut">B <small>soon</small></li>', html)
+        self.assertIn('<li style="--n:0">C</li></ul>', html)
+        self.assertIn('id="wk_build"', self.read(""))
+
     def test_without_the_script_nothing_moves_and_nothing_is_missing(self):
         home = self.read("")
         self.assertNotIn("autoplay", home)

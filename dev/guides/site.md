@@ -20,6 +20,14 @@ there.
   motion, the page shows how each one ends. The plugged-in picture is CSS only
   (`pm-` in `site.css`); its words are the `pm_` strings, and they name only AI
   personal assistants tested with a release.
+- "Brainstorm with", "Build with" and "Bring a key for" come from `WORKS` in `build.py`,
+  one flag per name. Set it to `True` after testing: an assistant loses its
+  "soon", an agent appears.
+- Another company's mark needs that company's leave. `static/img/marks/README.txt`
+  says where OpenCode's and Pi's come from. The others are names only: Anthropic,
+  Meta and Google ask for approval first, OpenAI does not allow logos for plugins,
+  and Grok's logo comes with terms the owner has to accept. An icon set's own
+  licence does not change that.
 - In a template, `{{#linux server}}…{{/}}` stays only on the pages it names.
   A string `s_h1.server` replaces `s_h1` on that page only. A string whose
   key starts with `cmd_` is a command box. Commands live only in the

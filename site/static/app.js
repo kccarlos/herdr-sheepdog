@@ -114,6 +114,7 @@
   if (list) list.classList.add("t0");
   seen(list, .6, function () { setTimeout(function () { list.classList.add("mv"); list.classList.remove("t0"); }, 900); });
   $$("[data-go]").forEach(function (el) { seen(el, .3, function () { el.classList.add("go"); }); });
+  $$("[data-in]").forEach(function (el) { el.classList.add("pm-wait"); seen(el, .3, function () { el.classList.remove("pm-wait"); }); });
   $$(".pm").forEach(function (el) {
     var pause = $(".pm-pz", el), box = $("input", pause), done = false;
     var over = function () { if (done && d.activeElement !== box) pause.hidden = true; };  // never hide it under the keyboard focus

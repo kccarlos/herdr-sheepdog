@@ -41,6 +41,15 @@ DEPLOY_FLOOR = "v0.1.42"
 # The four doors: one page each at /start/<machine>/, all from templates/start.html.
 MACHINES = ["mac-app", "mac-terminal", "linux", "server"]
 VARIANTS = MACHINES + ["lost", "factory"]  # the pages a "key.<page>" string may name
+# "What it works with" on the front page: one row per label (a string), one flag per name, True once
+# it was tested. An untested assistant is marked "soon"; any other untested name is left out.
+# A file name means its owner lets us show its wordmark (site/static/img/marks/README.txt).
+WORKS = [
+    ("wk_idea", [("Claude Duet", True, ""), ("Grok Bot", False, ""), ("Meta Muse", False, ""), ("ChatGPT Dots", False, "")]),
+    ("wk_build", [("Claude Code", True, ""), ("Codex", True, ""), ("Antigravity CLI", True, ""), ("Gemini CLI", True, ""),
+                  ("OpenCode", True, "opencode"), ("Pi", True, "pi"), ("Grok Build", False, "")]),
+    ("wk_key", [("Gemini", True, ""), ("OpenAI", True, ""), ("Claude", True, ""), ("DeepSeek", True, "")]),
+]
 LANGS = ["en"]  # en is served at the root; zh-Hans comes later
 MAX_PAGE_BYTES = 100_000
 WARN_PAGE_BYTES = 60_000  # a warning, not a failure: time to split the page
@@ -173,6 +182,18 @@ def json_ld(tag, description):
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}, indent=1)
 
 
+def works(values):
+    mark = '<picture><source media="(prefers-color-scheme: dark)" srcset="{0}-dark.svg"><img src="{0}-light.svg" alt="{1}"></picture>'
+    rows = []
+    for label, names in WORKS:
+        shown = [(ready, mark.format(values["root"] + "static/img/marks/" + logo, name) if logo else name)
+                 for name, ready, logo in names if ready or label == "wk_idea"]
+        items = "".join('<li style="--n:%d"%s</li>' % (n, ">" + text if ready else ' class="mut">%s <small>%s</small>' % (text, values["soon"]))
+                        for n, (ready, text) in enumerate(shown))
+        rows.append('<p id="%s">%s</p><ul aria-labelledby="%s">%s</ul>' % (label, values[label], label, items))
+    return "".join(rows)
+
+
 def page(lang, name, path, context, preview, extra=None, variant=None):
     root = "./" + "../" * path.count("/")
     values = dict(context, lang=lang, root=root, canonical=BASE_URL + path, head_extra="")
@@ -184,6 +205,7 @@ def page(lang, name, path, context, preview, extra=None, variant=None):
     values["robots"] = '<meta name="robots" content="noindex">' if preview else ""
     if name == "home":
         values["head_extra"] = json_ld(context["tag"], values["description"])
+        values["works"] = works(values)
     values["strip"] = "" if name in ("home", "lost") else sub(read(os.path.join(SITE, "templates", "strip.html")), values, "strip")
     values["body"] = sub(only(read(os.path.join(SITE, "templates", name + ".html")), variant), dict(values, content="\x00"), name)
     return sub(read(os.path.join(SITE, "templates", "layout.html")), values, "layout").replace("\x00", content)
