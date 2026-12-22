@@ -59,6 +59,7 @@ textarea { width: 100%; font-family: var(--font-mono); font-size: 11.5px; white-
 .dot.closed { background: var(--danger); }
 .dot.off { background: var(--idle); }
 .indicator.stalled { color: var(--danger); font-weight: 600; }
+.model-control { flex-wrap: wrap; }
 .model-control select { max-width: 16em; }
 .model-control #model-provider { color: var(--muted); }
 .model-control button.icon { padding: .1rem .4rem; }

@@ -276,10 +276,13 @@ type BrainModelsResponse struct {
 	FetchedAt      *time.Time        `json:"fetched_at,omitempty"`
 	Stale          bool              `json:"stale"`
 	Error          string            `json:"error,omitempty"`
+	// Notice is one line to show with the picker: the free trial
+	// (brain.FreeTrial).
+	Notice string `json:"notice,omitempty"`
 }
 
 func (s *Server) brainModelsResponse(b *brain.Brain, c brain.Catalog) BrainModelsResponse {
-	resp := BrainModelsResponse{Provider: b.Provider(), Providers: s.providers(b), Model: b.Model(), ModelsProvider: c.Provider, Models: c.Models, Stale: c.Stale}
+	resp := BrainModelsResponse{Provider: b.Provider(), Providers: s.providers(b), Model: b.Model(), ModelsProvider: c.Provider, Models: c.Models, Stale: c.Stale, Notice: b.FreeTrial()}
 	if resp.Models == nil {
 		resp.Models = []brain.ModelInfo{}
 	}

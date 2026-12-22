@@ -266,7 +266,7 @@ func TestAccountFixNamesTheEntrysKeyVar(t *testing.T) {
 
 // errDaily is Google's answer once the day's free requests are used up (the
 // wording seen on 2026-12-21; the retry time is made up and is not the reset).
-var errDaily = fmt.Errorf("%w: %v", ErrAllKeysRateLimited, genai.APIError{Code: 429, Status: "RESOURCE_EXHAUSTED", Message: "You exceeded your current quota. Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, model: gemini-helium, description: Generate content requests per day limit exceeded on Free Tier. Please retry in 14s."})
+var errDaily = fmt.Errorf("%w: %v", ErrRateLimited, genai.APIError{Code: 429, Status: "RESOURCE_EXHAUSTED", Message: "You exceeded your current quota. Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, model: gemini-helium, description: Generate content requests per day limit exceeded on Free Tier. Please retry in 14s."})
 
 const quotaAlone = "The orchestrator's Gemini quota is used up until 3:00 AM. To go on now, add a DeepSeek or Anthropic key in the sheepdog setup."
 

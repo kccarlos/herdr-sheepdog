@@ -10,6 +10,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain/braintest"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 )
 
@@ -161,6 +162,24 @@ func TestUserNewAgentStartsAgy(t *testing.T) {
 	w.hear("open an antigravity in bench")
 	if _, err := w.spawn(brain.SpawnRequest{Dir: "bench", Kind: "agy"}); err == nil {
 		t.Error("the orchestrator started agy")
+	}
+}
+
+// An agent started from an assistant's plan gets the framed goal; the orchestrator
+// and the voice know its task by the plan's title.
+func TestUserNewAgentFromAPlanIsNamedByItsTitle(t *testing.T) {
+	w := newSpawnWorld(t)
+	if _, err := w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "claude", Dir: "bench", Text: factory.PlanGoal("pln-1", "Dark mode", "Add it.")}); err != nil {
+		t.Fatal(err)
+	}
+	w.detect("w20:p1", "", herdr.StateIdle)
+	waitFor(t, func() bool { return w.log.count("supervisor.spawn_instruction") == 1 }, "supervisor.spawn_instruction")
+	if got := w.promptRequests(); len(got) != 1 || !strings.Contains(got[0][1], "The owner read this plan") {
+		t.Errorf("first prompt = %v, want the frame", got)
+	}
+	row, _ := w.store.Get("w20:p1")
+	if p, _ := w.store.Pending(); row.CurrentTask != "Dark mode" || !strings.HasSuffix(p.SpokenSummary, " to dark mode.") {
+		t.Errorf("task = %q, said %q, want the plan's title", row.CurrentTask, p.SpokenSummary)
 	}
 }
 

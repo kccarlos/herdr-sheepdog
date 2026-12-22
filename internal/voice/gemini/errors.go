@@ -10,9 +10,8 @@ import (
 
 // Errors surfaced through Start, Send* and EventError.
 var (
-	// ErrAllKeysExhausted wraps the last rate-limit error after every key
-	// in the pool was rejected at connect.
-	ErrAllKeysExhausted = errors.New("gemini: all API keys rate limited")
+	// ErrRateLimited wraps a connect error that keyRefused names.
+	ErrRateLimited = errors.New("gemini: rate limited")
 	// ErrNotStarted is returned by Send* before Start.
 	ErrNotStarted = errors.New("gemini: session not started")
 	// ErrClosed is returned after Close.
@@ -37,11 +36,11 @@ func isRateLimited(err error) bool {
 	return false
 }
 
-// isRotatable reports whether a connect failure should move to the next
-// key: rate limits, and WebSocket handshake rejections, whose HTTP status
+// keyRefused reports whether a connect failure needs the long wait of a
+// rate limit: one, or a WebSocket handshake rejection, whose HTTP status
 // the SDK discards (a 429 or 403 at the handshake both look like
 // "bad handshake").
-func isRotatable(err error) bool {
+func keyRefused(err error) bool {
 	return isRateLimited(err) || (err != nil && strings.Contains(err.Error(), "bad handshake"))
 }
 

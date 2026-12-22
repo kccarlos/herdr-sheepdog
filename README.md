@@ -48,7 +48,7 @@ Or install it yourself on a Mac with Apple silicon or on Linux, then follow the 
 curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh | sh
 ```
 
-You need [herdr](docs/install.md#first-herdr) and one API key; a free Gemini key is enough to start. [Quick start](docs/quick-start.md) has both paths, step by step.
+You need [herdr](docs/install.md#first-herdr) and one API key; a free Gemini key is enough to try it, and for daily use we recommend a DeepSeek or Anthropic key. [Quick start](docs/quick-start.md) has both paths, step by step.
 
 ## What's new
 
@@ -57,6 +57,7 @@ December 2026:
 - **Show screen:** see and control your Mac's screen from your iPhone or iPad. [Show screen](docs/show-screen.md)
 - **Run the factory from your Mac:** the herdr-app panel shows your factory projects, their board and task graph, and Sheepdog.app answers their questions. [Mac](docs/mac.md)
 - **Your coding agent can set Sheepdog up:** paste one line and type your keys yourself. [Quick start](docs/quick-start.md#with-your-coding-agent)
+- **Ask Claude Code about your other agents:** which are working, which are done and what waits for you. It can only look. [Commands](docs/commands.md#ask-from-claude-code)
 
 Every change is in [CHANGELOG.md](CHANGELOG.md).
 

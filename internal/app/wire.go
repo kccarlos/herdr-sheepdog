@@ -21,6 +21,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/inject"
 	"github.com/kccarlos/herdr-sheepdog/internal/mcp"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
+	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
@@ -99,7 +100,7 @@ func (a *App) wire() error {
 		a.brainProviders = []web.ProviderInfo{{ID: FakeBrainProvider, Label: "Fake", Available: true}, {ID: FakeBrainProvider2, Label: "Fake 2", Available: true}}
 	case !cfg.Brain.Enabled:
 		a.brainOff = "brain.enabled=false"
-	case cfg.Brain.Provider == brain.ProviderGemini && len(cfg.Gemini.APIKeys) == 0:
+	case cfg.Brain.Provider == brain.ProviderGemini && cfg.Gemini.APIKey == "":
 		a.brainOff, a.brainOffKey = "no Gemini key", "GEMINI_API_KEY"
 	case cfg.Brain.Provider == brain.ProviderDeepSeek && cfg.DeepSeek.APIKey == "":
 		a.brainOff, a.brainOffKey = "no DEEPSEEK_API_KEY", "DEEPSEEK_API_KEY"
@@ -181,10 +182,10 @@ func (a *App) wire() error {
 	a.voiceCtx = ctxcap.NewVoiceLog(func(t ctxcap.VoiceTurn, updated bool) {
 		a.log.Log("voice", "context.step", "", map[string]any{"pane": "voice", "turn": t.Turn, "kind": t.Kind, "session": t.Session, "updated": updated})
 	})
-	liveKeys, vertex, _ := GeminiLive(cfg.Gemini)
+	liveKey, vertex, _ := GeminiLive(cfg.Gemini)
 	gcfg := gemini.Config{
 		Context: a.voiceCtx,
-		APIKeys: liveKeys,
+		APIKey:  liveKey,
 		Vertex:  vertex,
 		Model:   cfg.Gemini.Model,
 		Voice:   cfg.Gemini.Voice,
@@ -272,6 +273,7 @@ func (a *App) wire() error {
 		BrainOffReason: a.brainOff,
 		BrainOffKey:    a.brainOffKey,
 		Accounts:       accountsOf(a.brain),
+		GeminiKeysNote: cfg.Gemini.OldKeysNote(),
 		BrainProviders: a.brainProviders,
 		VoiceContext:   a.voiceCtx,
 		RouterContext:  a.routerCtx,
@@ -327,6 +329,10 @@ func (a *App) wire() error {
 		deps.Push = a.push
 	}
 	deps.Factory = a.factory
+	if deps.Plans, err = plans.Open(cfg.DataDir, a.factory.PlanBlocked); err != nil {
+		// The file is left as it is; the plan routes answer 503.
+		a.log.Log("daemon", "daemon.plans_error", "", map[string]any{"error": err.Error()})
+	}
 	deps.MCP = mcp.Handler(&assistantView{computer, homeFolders(), redact.ForConfig(cfg).String, store.List, store.Questions, a.herdr.Snapshot, a.factory.ProjectHeads, a.factory.Asks}, mcp.Local, opts.Version, a.log)
 	srv, err := web.New(deps)
 	if err != nil {

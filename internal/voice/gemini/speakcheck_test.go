@@ -75,7 +75,7 @@ func speakServer(t *testing.T, refuse bool, reply []string) (*httptest.Server, <
 func speakCheckOn(ctx context.Context, srv *httptest.Server, model string) error {
 	d := newSDKDialer(nil)
 	d.baseURL = "ws" + strings.TrimPrefix(srv.URL, "http") + "/"
-	return speakCheck(ctx, d, Config{APIKeys: []string{"test-key"}, Model: model, SystemPrompt: "You are the voice."}.withDefaults())
+	return speakCheck(ctx, d, Config{APIKey: "test-key", Model: model, SystemPrompt: "You are the voice."}.withDefaults())
 }
 
 // TestSpeakCheck: the check passes only once the model speaks. A model

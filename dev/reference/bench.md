@@ -36,7 +36,7 @@ robustness problems before the user does.
    key (it can never notify the user's phone), voice on (Gemini Live:
    `gemini.backend` and `gemini.model` from the user's config, or
    `--voice-backend aistudio|vertex` and `--voice-model ID`). The user's
-   own AI Studio key pool never reaches it: a vertex voice drops it, an
+   own AI Studio key never reaches it: a vertex voice drops it, an
    aistudio voice replaces it with `BENCH_GEMINI_API_KEY` (and that key
    also registers the `gemini` orchestrator provider as a failover
    target). The orchestrator is `--brain-provider` / `--brain-model`

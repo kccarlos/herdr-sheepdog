@@ -42,7 +42,7 @@ func TestResultRunStatus(t *testing.T) {
 	}{
 		{Result{Status: StatusPass}, RunPass},
 		{Result{Status: StatusSkipped}, RunNotRun},
-		{Result{Status: StatusFail, Failures: classifySVP(nil, errors.New("brain: all API keys rate limited"))}, RunError},
+		{Result{Status: StatusFail, Failures: classifySVP(nil, errors.New("brain: rate limited"))}, RunError},
 		{Result{Status: StatusFail, Failures: classifySVP([]string{"spoken has 40 words, more than 20"}, nil)}, RunFail},
 	} {
 		if got := tc.r.RunStatus(); got != tc.want {
