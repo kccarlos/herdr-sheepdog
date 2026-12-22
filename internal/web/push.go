@@ -17,7 +17,7 @@ type PushService interface {
 	ForgetDevices(ids []string) error
 	Notify(push.Notification)
 	// Live Activity push tokens and updates (activity.go).
-	RegisterActivity(deviceID, token, environment string) error
+	RegisterActivity(deviceID, token, environment string, waitingOnly bool) error
 	ForgetActivity(deviceID string)
 	Activities() []push.Activity
 	UpdateActivity(ctx context.Context, deviceID string, u push.ActivityUpdate) error
