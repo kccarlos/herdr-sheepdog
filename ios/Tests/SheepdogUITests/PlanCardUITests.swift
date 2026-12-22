@@ -69,8 +69,10 @@ final class PlanCardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Words f2."].isHittable, "the new words are not on screen")
 
         tapWhenTappable(scrollToVisible(app, factory, maxSwipes: 20), "Factory for the new words")
-        daemon.stub.postDelay = 1
-        scrollToVisible(app, start).doubleTap()
+        daemon.stub.postDelay = 5 // the first Start is still out when the second tap lands
+        let point = scrollToVisible(app, start).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        point.tap()
+        point.tap()
         XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 15), "Start opens the project")
         XCTAssertEqual(daemon.startBodies.map { $0.contains("f2") }, [false, true], "one start for each words shown")
     }
