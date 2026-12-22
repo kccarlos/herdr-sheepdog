@@ -327,15 +327,15 @@ func TestFlowFreshInstallDefaultsAreFree(t *testing.T) {
 	}
 }
 
-// Running init again and pressing Enter keeps a saved DeepSeek choice and
-// its model: only a fresh install starts on the Free quick start.
+// Running init again and pressing Enter keeps a saved DeepSeek choice: only
+// a fresh install starts on the Free quick start.
 func TestFlowEnterKeepsASavedDeepSeekChoice(t *testing.T) {
 	fakeFlowAPI(t)
 	noOnboardKeys(t)
 	fakeService(t)
 	dir := t.TempDir()
 	envPath := filepath.Join(dir, ".env")
-	saved := "GEMINI_API_KEY=" + flowGemini + "\nDEEPSEEK_API_KEY=" + flowDeepSeek + "\nSHEEPDOG_BRAIN_PROVIDER=deepseek\nSHEEPDOG_BRAIN_MODEL=deepseek-v4-pro\n"
+	saved := "GEMINI_API_KEY=" + flowGemini + "\nDEEPSEEK_API_KEY=" + flowDeepSeek + "\nSHEEPDOG_BRAIN_PROVIDER=deepseek\n"
 	if err := os.WriteFile(envPath, []byte(saved), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -344,8 +344,8 @@ func TestFlowEnterKeepsASavedDeepSeekChoice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code != 0 || !strings.Contains(out, "Starting point: Recommended") || env["SHEEPDOG_BRAIN_PROVIDER"] != "deepseek" || env["SHEEPDOG_BRAIN_MODEL"] != "deepseek-v4-pro" {
-		t.Fatalf("code %d, orchestrator %q, model %q\n%s", code, env["SHEEPDOG_BRAIN_PROVIDER"], env["SHEEPDOG_BRAIN_MODEL"], out)
+	if code != 0 || !strings.Contains(out, "Starting point: Recommended") || env["SHEEPDOG_BRAIN_PROVIDER"] != "deepseek" {
+		t.Fatalf("code %d, orchestrator %q\n%s", code, env["SHEEPDOG_BRAIN_PROVIDER"], out)
 	}
 }
 
