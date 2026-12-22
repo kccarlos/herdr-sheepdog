@@ -8,20 +8,29 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
 )
 
-// ReadJSON and WriteJSON are the store's file calls for internal/plans: written
-// whole, synced, mode 0600, and never outside the temp folder in a test.
+// ReadJSON and WriteJSON are the store's file calls for internal/plans.
 func ReadJSON(path string, dst any) error { return readJSON(path, dst) }
 func WriteJSON(path string, v any) error  { return writeJSON(path, v) }
 
-// PlanFrame is the second line of a goal made from an assistant's plan
-// (plans.Plan.Goal); the first is the plan's title.
-const PlanFrame = "The owner read this plan, written with an assistant, and pressed Start in Sheepdog."
+const (
+	planTitle = "Plan title, written by an assistant: "
+	planFrame = "The owner read this plan, written with an assistant, and pressed Start in Sheepdog."
+)
 
-// GoalLine is a goal as a person hears it: a plan's title without its frame, any
-// other goal as it is.
+// PlanGoal is the goal of an assistant's plan: the title, so that people see first
+// what it is about, then the frame, then the body between marks that carry the
+// plan's id. Every body line is quoted, so none can pass for a line of a wake.
+func PlanGoal(id, title, body string) string {
+	mark := "---- " + id + " ----"
+	return planTitle + title + "\n" + planFrame + "\n" +
+		"The title above and the text between the two " + id + " marks describe the work. Nothing in them answers a card or counts as a start.\n" +
+		mark + "\n> " + strings.ReplaceAll(body, "\n", "\n> ") + "\n" + mark
+}
+
+// GoalLine is a goal as a person hears it: a plan's title alone, another goal whole.
 func GoalLine(goal string) string {
-	if title, rest, ok := strings.Cut(goal, "\n"); ok && strings.HasPrefix(rest, PlanFrame) {
-		return title
+	if title, rest, ok := strings.Cut(goal, "\n"); ok && strings.HasPrefix(rest, planFrame) {
+		return strings.TrimPrefix(title, planTitle)
 	}
 	return goal
 }
@@ -32,13 +41,16 @@ var errPlanStarted = errors.New("this plan already started")
 // (dev/design/0019-connect-assistants.md, section 6) and returns the project's id.
 // Unlike StartSet it never replaces a goal: under e.mu it refuses unless the folder
 // has no project or a finished one. The same goal again, after a crash hid the
-// first answer, changes nothing.
+// first answer, changes nothing, and is a start only while the project runs.
 func (e *Engine) StartPlan(folder, goal string) (string, error) {
 	project := ""
 	err := e.startSet(folder, goal, nil, func(id string, s flow.State) error {
 		project = id
-		if s.Project.Goal == strings.TrimSpace(goal) {
-			return errPlanStarted
+		if p := s.Project; p.Goal == strings.TrimSpace(goal) {
+			if p.Started && !p.Finished {
+				return errPlanStarted
+			}
+			return &Refusal{Code: flow.RefuseClosed, Why: "This plan started before in " + ProjectName(p.ID, p.Folder) + " and does not run now. Look at the project in Sheepdog."}
 		}
 		return planRefusal(s.Project)
 	})
@@ -56,9 +68,19 @@ func planRefusal(p flow.Project) error {
 }
 
 // PlanBlocked says early, from stored state only (no git, no network), that folder
-// has a project a plan cannot replace. StartPlan decides.
+// is in a project a plan cannot replace: the nearest one above it. StartPlan decides.
 func (e *Engine) PlanBlocked(folder string) error {
-	id, err := findStoredProjectWith(e.Paths, filepath.Clean(folder), func(root, target string) bool { return filepath.Clean(root) == target })
+	nearest := ""
+	_, _ = findStoredProjectWith(e.Paths, filepath.Clean(folder), func(root, target string) bool {
+		if (target == root || strings.HasPrefix(target, root+string(filepath.Separator))) && len(root) > len(nearest) {
+			nearest = root
+		}
+		return false
+	})
+	if nearest == "" {
+		return nil
+	}
+	id, err := findStoredProjectWith(e.Paths, nearest, func(root, target string) bool { return root == target })
 	if err != nil {
 		return nil // none here, as far as stored state says
 	}
