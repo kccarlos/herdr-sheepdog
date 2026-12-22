@@ -41,6 +41,8 @@ type Config struct {
 	Log                             logging.Logger
 	HTTP                            *http.Client     // nil: a plain one
 	Wall                            func() time.Time // nil: time.Now
+	// Connected is told of each new connection, once; nil: nobody. No word of the gateway's is in it.
+	Connected func(assistant, name string)
 }
 
 // Connection is one assistant that may ask.

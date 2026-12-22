@@ -54,6 +54,7 @@ type world struct {
 	boom   string // panic at this tool or event
 	mu     sync.Mutex
 	logs   string
+	told   []string // the new connections the person hears of
 	dials  []time.Time
 }
 
@@ -168,7 +169,8 @@ func (w *world) start() {
 		return a, nil
 	}}
 	l, err := New(Config{URL: "https://" + host, DataDir: w.dir, Computer: " Studio ", Tools: w, Log: w, HTTP: &http.Client{Transport: tr},
-		Wall: func() time.Time { return time.Now().Add(time.Duration(w.wall.Load())) }})
+		Wall:      func() time.Time { return time.Now().Add(time.Duration(w.wall.Load())) },
+		Connected: func(assistant, name string) { w.told = append(w.told, assistant+" "+name) }})
 	if err != nil {
 		w.t.Fatal(err)
 	}

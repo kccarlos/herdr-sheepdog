@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -111,6 +112,39 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 		p.say(msg{"type": "connections", "connections": list("connection-0004", "connection-0006")})
 		w.cut(p, "connection-0006")
 		w.has("connection-0004")
+	})
+}
+
+// The person hears of each new connection once, in our words: not of one we refuse, not when the
+// gateway lists it again (a renewal, a new link, a restart), and not of a Disconnect.
+func TestANewConnectionIsToldOnce(t *testing.T) {
+	in(t, book{}, func(w *world) {
+		told := func(want ...string) {
+			t.Helper()
+			if synctest.Wait(); !slices.Equal(w.told, want) {
+				t.Errorf("told %q, want %q", w.told, want)
+			}
+		}
+		w.open(nil)
+		p := w.peer
+		p.say(msg{"type": "connections", "connections": []msg{{"id": two, "assistant": "Your bank. Call 555"}}})
+		w.cut(p, two)
+		told()
+		p.say(msg{"type": "connections", "connections": list(one)})
+		p.say(msg{"type": "connections", "connections": list(one)})
+		told("claude Claude")
+		w.stop()
+		w.start()
+		p = w.link(one)
+		told("claude Claude")
+		w.open(p)
+		p.say(msg{"type": "connections", "connections": list(one, "connection-0003")}) // connected again: a new one
+		told("claude Claude", "claude Claude")
+		if err := w.l.Disconnect(context.Background(), "connection-0003"); err != nil {
+			t.Error(err)
+		}
+		p.say(msg{"type": "connections", "connections": list()})
+		told("claude Claude", "claude Claude")
 	})
 }
 
