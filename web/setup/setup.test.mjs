@@ -440,12 +440,12 @@ test('no code says why and can be tried again', async () => {
   answers['/api/pair?new=1'] = 'away';
   await press('new-code');
   assert.deepEqual([hidden('code-box'), hidden('code-failed'), els['code-error'].textContent], [true, false, 'No code: Sheepdog did not answer.']);
-  answers['/api/pair?new=1'] = 'never'; // it takes the request and never answers
-  await press('code-again');
-  assert.deepEqual([hidden('code-failed'), els['code-error'].textContent], [false, 'No code: Sheepdog did not answer.']);
   answers['/api/pair?new=1'] = { via: ['lan'], error: 'this computer has no such address' };
   await press('code-again');
   assert.deepEqual([hidden('code-failed'), els['code-error'].textContent], [false, 'No code: this computer has no such address']);
+  answers['/api/pair?new=1'] = 'never'; // it takes the request and never answers
+  await press('code-again');
+  assert.deepEqual([hidden('code-failed'), els['code-error'].textContent], [false, 'No code: Sheepdog did not answer.']);
   answers['/api/pair?new=1'] = answers['/api/pair'];
   await press('code-again');
   assert.deepEqual([hidden('code-box'), hidden('code-failed')], [false, true]);
