@@ -124,6 +124,12 @@ jobs:
           all=$(python3 scripts/testgate.py touched HEAD^1)
           echo "touched=$(grep -E '^Sheepdog(Kit|UI)Tests/' <<< "$all" | paste -sd' ' -)" | tee -a "$GITHUB_OUTPUT"
 
+      # The same check as in ios-summary's gate, which comes after every Mac job.
+      # Last, so a red one starts no Mac.
+      - name: New UI tests have a ui-only reason
+        if: github.event_name == 'pull_request' && steps.plan.outputs.tier != 'none'
+        run: python3 scripts/testgate.py uitests HEAD^1
+
   # Only test jobs use a Mac (smoke and seven shards; GitHub runs five macOS
   # jobs of an account at once, so the last ones wait for a slot), and a
   # separate build job beside them could wait for a slot while the test
@@ -145,9 +151,10 @@ jobs:
     # and 51 minutes on 2026-11-27), so the limit leaves room above ~45.
     timeout-minutes: 75
     strategy:
-      # Smoke and the shards run side by side; the first job that fails
-      # cancels the others (a red smoke stops the shards).
-      fail-fast: true
+      # A red job does not cancel the others: most reds are flakes, and the
+      # cancelled jobs ran again (measured in dev/guides/ci.md). A failed
+      # build still stops them ("Look for a build", "Wait for the build").
+      fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       JOB_NAME: ${{ matrix.name }}
@@ -170,7 +177,7 @@ jobs:
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ workflow_run_backend_id: run, workflow_job_run_backend_id: job }),
         }).catch(e => ({ ok: false, status: String(e), text: async () => '' }))
-        // Three tries: one failed listing must not fail the job (and, by fail-fast, the run).
+        // Three tries: one failed listing must not fail the job.
         let response = await call()
         for (let i = 1; i < 3 && !response.ok; i++) response = await new Promise(resolve => setTimeout(resolve, 5000)).then(call)
         if (!response.ok) throw new Error(`ListArtifacts: ${response.status} ${await response.text()}`)
@@ -215,7 +222,10 @@ jobs:
           script: |
             const list = new (Object.getPrototypeOf(async function () {}).constructor)(process.env.LIST_ARTIFACTS)
             const artifacts = await list()
-            core.setOutput('built', String(artifacts.some(a => a.name === process.env.BUILD_ARTIFACT)))
+            const built = artifacts.some(a => a.name === process.env.BUILD_ARTIFACT)
+            // A job that gets its Mac after a failed build stops before it boots a simulator.
+            if (!built && artifacts.some(a => a.name === process.env.BUILD_FAILED)) throw new Error('the building job failed; see its log')
+            core.setOutput('built', String(built))
 
       - name: Claim the build
         if: steps.look.outputs.built != 'true' && strategy.job-total > 1

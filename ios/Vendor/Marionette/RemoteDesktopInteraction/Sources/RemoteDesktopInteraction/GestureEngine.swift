@@ -1,5 +1,7 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-21): in trackpad style a tap's click waits out the double-tap
+// interval, so tap then touch and move is one press (a drag), not a click and then a press.
 
 import RemoteDesktopCore
 
@@ -121,6 +123,12 @@ struct GestureEngine: Sendable, Hashable {
         var followsTwoFingerTap = false
     }
 
+    /// Trackpad style: a tap's click, held back in case the next touch makes the tap a drag.
+    private struct PendingClick: Sendable, Hashable {
+        var tapTime: Double
+        var position: PixelPoint
+    }
+
     private struct Tap: Sendable, Hashable {
         var time: Double
         var location: ViewPoint
@@ -166,6 +174,7 @@ struct GestureEngine: Sendable, Hashable {
     private var lastTap: Tap?
     private var momentum: Momentum?
     private var pendingSecondaryClick: PendingSecondaryClick?
+    private var pendingClick: PendingClick?
     /// The target the held buttons were pressed on, so they can be released even if it goes away.
     private var pressTarget: PointerTarget?
     /// Two-finger moves of one platform event are applied together; see `flushTwoFinger`.
@@ -188,6 +197,7 @@ struct GestureEngine: Sendable, Hashable {
             let coalesces = sample.phase == .moved && isTwoFingerMember(sample.id)
             if !coalesces { flushTwoFinger(&context, &out) }
             // A late timer must not change the outcome: time is taken from the samples themselves.
+            settlePendingClick(at: sample.timestamp, &context, &out)
             recogniseLongPress(at: sample.timestamp, &context, &out)
             switch sample.phase {
             case .began: began(sample, &context, &out)
@@ -195,6 +205,7 @@ struct GestureEngine: Sendable, Hashable {
             case .ended: ended(sample, &context, &out)
             case .cancelled: cancelled(sample, &context, &out)
             }
+            settlePendingClick(at: sample.timestamp, &context, &out)
         }
         flushTwoFinger(&context, &out)
         if touches.isEmpty {
@@ -210,6 +221,7 @@ struct GestureEngine: Sendable, Hashable {
     mutating func advance(to time: Double, context: inout InteractionContext) -> [InteractionEffect] {
         var out: [InteractionEffect] = []
         recogniseLongPress(at: time, &context, &out)
+        settlePendingClick(at: time, &context, &out)
         autoPan(at: time, &context, &out)
         coast(at: time, &context, &out)
         if let pending = pendingSecondaryClick, time >= pending.tapTime + configuration.doubleTapInterval {
@@ -232,6 +244,9 @@ struct GestureEngine: Sendable, Hashable {
         if let pending = pendingSecondaryClick {
             deadline = min(deadline ?? .infinity, pending.tapTime + configuration.doubleTapInterval)
         }
+        if let pending = pendingClick, state == .idle {
+            deadline = min(deadline ?? .infinity, pending.tapTime + configuration.doubleTapInterval)
+        }
         return deadline
     }
 
@@ -239,6 +254,8 @@ struct GestureEngine: Sendable, Hashable {
         var out: [InteractionEffect] = []
         abandon(&context, &out)
         stopMomentum(&context, &out)
+        // The tap was finished; only its click was waiting.
+        firePendingClick(&context, &out)
         pendingSecondaryClick = nil
         touches.removeAll()
         state = .idle
@@ -246,7 +263,7 @@ struct GestureEngine: Sendable, Hashable {
     }
 
     var isIdle: Bool {
-        state == .idle && momentum == nil && touches.isEmpty && pendingSecondaryClick == nil
+        state == .idle && momentum == nil && touches.isEmpty && pendingSecondaryClick == nil && pendingClick == nil
     }
 
     // MARK: Touch phases
@@ -423,6 +440,7 @@ struct GestureEngine: Sendable, Hashable {
 
         case .longPressed(let finger) where finger.id == sample.id:
             state = .idle
+            firePendingClick(&context, &out)
             let position = style == .touch ? context.viewport.remotePoint(for: finger.start) : context.pointer
             secondaryClick(at: position, &context, &out)
 
@@ -487,6 +505,8 @@ struct GestureEngine: Sendable, Hashable {
             return
         }
         let previous = finger.followsTap ? lastTap : nil
+        // The first half of a double tap clicks now, just before the second.
+        firePendingClick(&context, &out)
         let position: PixelPoint
         switch style {
         case .touch:
@@ -496,10 +516,41 @@ struct GestureEngine: Sendable, Hashable {
         case .trackpad:
             position = context.pointer
         }
+        if style == .trackpad, previous == nil {
+            // Held back: a touch that follows and moves makes this tap the start of a drag.
+            pendingClick = PendingClick(tapTime: time, position: position)
+            lastTap = Tap(time: time, location: finger.last, position: position)
+            return
+        }
         click(.primary, at: position, &context, &out)
         // A trackpad's click is felt; a touch on the picture itself is not.
         if style == .trackpad { out.append(.feedback(.click)) }
         lastTap = Tap(time: time, location: previous?.location ?? finger.last, position: context.pointer)
+    }
+
+    /// Trackpad style: the held click goes out once the touch after the tap can no longer make it a
+    /// drag: when the interval passes with no touch, or that touch turned into anything else.
+    private mutating func settlePendingClick(at time: Double, _ context: inout InteractionContext, _ out: inout [InteractionEffect]) {
+        guard let pending = pendingClick else { return }
+        switch state {
+        case .pending(let finger) where finger.followsTap, .longPressed(let finger) where finger.followsTap:
+            return   // moving drops the click (beginDrag); lifting sends it (tap, secondary click)
+        case .idle where time < pending.tapTime + configuration.doubleTapInterval:
+            return
+        case .idle:
+            lastTap = nil   // a touch landing now is too late to be the second half
+        default:
+            break
+        }
+        firePendingClick(&context, &out)
+    }
+
+    private mutating func firePendingClick(_ context: inout InteractionContext, _ out: inout [InteractionEffect]) {
+        guard let pending = pendingClick else { return }
+        pendingClick = nil
+        guard context.target != nil else { return }
+        click(.primary, at: pending.position, &context, &out)
+        out.append(.feedback(.click))
     }
 
     private mutating func secondaryClick(at position: PixelPoint, _ context: inout InteractionContext, _ out: inout [InteractionEffect]) {
@@ -513,6 +564,8 @@ struct GestureEngine: Sendable, Hashable {
     private mutating func beginDrag(finger: Finger, time: Double, _ context: inout InteractionContext, _ out: inout [InteractionEffect]) {
         firePendingSecondaryClick(&context, &out)
         lastTap = nil
+        // The press replaces the tap's held click, so the Mac sees one press, not a double click.
+        pendingClick = nil
         state = .dragging(Drag(id: finger.id, last: finger.last, lastTime: time, lastTick: time))
         guard context.target != nil else { return }
         point(context.pointer, buttons: .primary, &context, &out)

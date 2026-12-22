@@ -1641,17 +1641,18 @@ re-renders every view that observes it. The rules that keep that cheap:
 - **Menus are drawn from values.** Every menu that stays on screen while
   the session changes is a `StableMenu` (or an `Equatable` view like
   `AgentWindowMenu`): it re-renders only when what it shows changes, so an
-  open menu does not flicker or close. `SessionMenus` builds the voice,
-  `+` and `⋯` menus from `voiceValue` and `barValue`.
+  open menu does not flicker or close. `SessionMenus` builds the voice
+  menu from `voiceValue`, and the `+` and `⋯` entries (`newEntries`,
+  `moreEntries`) from `barValue`.
 - **An open SwiftUI menu is refreshed anyway.** SwiftUI calls
   `updateVisibleMenu` on an open `Menu` on every update of the view tree
   around it, even when its body did not run, and each call dims the open
-  menu for a moment. So the agent and shell windows' ⋯ menus in the iPhone's
-  navigation bar, Spaces' + menu and an iPad pane's split menu are a UIKit
-  button (`BarMenuButton`), whose menu is set only when its values change.
-  On iPad, a pane's ⋯ menu is still a SwiftUI `Menu`, and so are the main
-  screen's menus: they get the same refreshes (about 45 a second under the
-  churn). `MenuRefreshProbe` counts the refreshes UIKit applies to an
+  menu for a moment. So the main screen's `+` and `⋯` (iPhone and iPad),
+  the agent and shell windows' ⋯ menus (an iPad pane's too), Spaces' +
+  menu and an iPad pane's split menu are a UIKit button (`BarMenuButton`)
+  drawn from `MenuEntry` values, whose menu is set only when they change.
+  The voice menu is still a SwiftUI `Menu`: it gets the same refreshes
+  (about 45 a second under the churn). `MenuRefreshProbe` counts the refreshes UIKit applies to an
   open menu (`menu.refresh`); a closed menu counts none.
 - **Tests.** `RenderChurnUITests` and `IPadRenderChurnUITests` open the
   menus of the main screens, the agent window and Spaces under

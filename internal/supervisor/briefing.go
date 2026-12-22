@@ -38,7 +38,15 @@ func (s *Supervisor) briefingText() (string, []string) {
 	now := s.cfg.Now()
 	if s.briefing == "" || now.Sub(s.briefingAt) > briefingCacheMaxAge {
 		pending, _ := s.store.Pending()
-		s.briefing, s.briefingPanes = composeBriefing(s.store.List(), pending, now)
+		rows := s.store.List()
+		for i := range rows {
+			if s.holdsQuestionOf(rows[i].PaneID) {
+				// A held question (muted space) is not told in passing, as
+				// in brainHost.info.
+				rows[i].LastBlock = nil
+			}
+		}
+		s.briefing, s.briefingPanes = composeBriefing(rows, pending, now)
 		if trailer := promiseTrailer(s.spokenPromises(s.openPromises())); trailer != "" {
 			s.briefing += " " + trailer
 		}

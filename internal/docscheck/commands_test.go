@@ -2,6 +2,7 @@ package docscheck
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -163,6 +164,8 @@ var topLevelRe = regexp.MustCompile(`(?m)^  ([a-z][a-z-]*) {2,}\S`)
 // TestDocCommandsExist checks that every `sheepdog …` command in the user
 // docs names a real subcommand and only flags (and action words such as
 // `clear` or `install`) that the subcommand's own --help prints.
+//
+// slow: builds and links the real CLI (over 2 s of its time); each --help then runs once, about 15 ms each.
 func TestDocCommandsExist(t *testing.T) {
 	root := repoRoot(t)
 	bin := sheepdogBinary(t, root)
@@ -177,7 +180,13 @@ func TestDocCommandsExist(t *testing.T) {
 	if strings.Contains(top, "sheepdog dev") {
 		commands["dev"] = true
 	}
-	helps := map[string]string{}
+	helps := map[string]string{"": top}
+	helpOf := func(sub string) string {
+		if _, ok := helps[sub]; !ok {
+			helps[sub] = help(t, bin, sub)
+		}
+		return helps[sub]
+	}
 	checked := 0
 	for _, file := range userDocs(t, root) {
 		raw, err := os.ReadFile(filepath.Join(root, file))
@@ -185,51 +194,72 @@ func TestDocCommandsExist(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, c := range commandsIn(file, string(raw)) {
-			f := strings.Fields(c.text)
-			if len(f) < 2 {
+			if len(strings.Fields(c.text)) < 2 {
 				continue
 			}
 			checked++
-			sub := f[1]
-			// Prose quotes program output in code spans ("sheepdog is not
-			// running"), so a span is judged only when it reads as a command:
-			// its second word is a command or a flag. docs/commands.md, the
-			// reference, is judged in full, as is every fenced block.
-			if c.inline && c.file != "docs/commands.md" && !commands[sub] && !strings.HasPrefix(sub, "-") {
-				continue
-			}
-			text := top
-			if !strings.HasPrefix(sub, "-") {
-				if !commands[sub] {
-					t.Errorf("%s: `%s`: %q is not a sheepdog command (see `sheepdog --help`)", c.file, c.text, sub)
-					continue
-				}
-				if _, ok := helps[sub]; !ok {
-					helps[sub] = help(t, bin, sub)
-				}
-				text = helps[sub] + "\n" + top
-			}
-			for i, tok := range f[2:] {
-				if strings.HasPrefix(tok, "-") {
-					flag, _, _ := strings.Cut(tok, "=")
-					if flag == "--help" || flag == "-h" || flag == "--" {
-						continue
-					}
-					if !regexp.MustCompile(`(^|[\s\[|(,])` + regexp.QuoteMeta(flag) + `($|[\s\]|),=<])`).MatchString(text) {
-						t.Errorf("%s: `%s`: flag %s is not in `sheepdog %s --help`", c.file, c.text, flag, sub)
-					}
-				} else if i == 0 && wordRe.MatchString(tok) && helps[sub] != "" {
-					if !regexp.MustCompile(`\b` + tok + `\b`).MatchString(helps[sub]) {
-						t.Errorf("%s: `%s`: %q is not mentioned in `sheepdog %s --help`", c.file, c.text, tok, sub)
-					}
-				}
+			for _, p := range problemsIn(c, commands, helpOf) {
+				t.Error(p)
 			}
 		}
 	}
 	if checked < 20 {
 		t.Errorf("only %d sheepdog commands found in the user docs; is the extraction broken?", checked)
 	}
-	t.Logf("checked %d commands in the user docs against %d subcommands' --help", checked, len(helps))
+	t.Logf("checked %d commands in the user docs against %d subcommands' --help", checked, len(helps)-1)
+}
+
+// problemsIn says what is wrong with one command of a doc: helpOf gives a
+// subcommand's --help, or the top-level one for "".
+func problemsIn(c docCommand, commands map[string]bool, helpOf func(sub string) string) []string {
+	f := strings.Fields(c.text)
+	sub := f[1]
+	if strings.HasPrefix(sub, "-") {
+		sub = ""
+	}
+	if sub != "" && !commands[sub] {
+		// Prose quotes program output in code spans ("sheepdog is not
+		// running"), so a span is judged only when it reads as a command:
+		// its second word is a command or a flag. docs/commands.md, the
+		// reference, is judged in full, as is every fenced block.
+		if c.inline && c.file != "docs/commands.md" {
+			return nil
+		}
+		return []string{fmt.Sprintf("%s: `%s`: %q is not a sheepdog command (see `sheepdog --help`)", c.file, c.text, sub)}
+	}
+	text := helpOf(sub)
+	var out []string
+	for i, tok := range f[2:] {
+		if strings.HasPrefix(tok, "-") {
+			flag, _, _ := strings.Cut(tok, "=")
+			if flag == "--help" || flag == "-h" || flag == "--" {
+				continue
+			}
+			if !regexp.MustCompile(`(^|[\s\[|(,])` + regexp.QuoteMeta(flag) + `($|[\s\]|),=<])`).MatchString(text) {
+				out = append(out, fmt.Sprintf("%s: `%s`: flag %s is not in `sheepdog %s --help`", c.file, c.text, flag, sub))
+			}
+		} else if i == 0 && wordRe.MatchString(tok) && sub != "" {
+			if !regexp.MustCompile(`\b` + tok + `\b`).MatchString(text) {
+				out = append(out, fmt.Sprintf("%s: `%s`: %q is not mentioned in `sheepdog %s --help`", c.file, c.text, tok, sub))
+			}
+		}
+	}
+	return out
+}
+
+// A flag that only the top-level help mentions, for another subcommand, is
+// not a flag of this one.
+func TestFlagMustBeInItsOwnHelp(t *testing.T) {
+	helps := map[string]string{
+		"":     "  logs   print the log (-f to follow)\n  stop   stop the daemon\n",
+		"stop": "usage: sheepdog stop [--config PATH]\n",
+	}
+	for text, want := range map[string]int{"sheepdog stop --config x": 0, "sheepdog stop -f": 1} {
+		got := problemsIn(docCommand{file: "README.md", text: text}, map[string]bool{"stop": true}, func(sub string) string { return helps[sub] })
+		if len(got) != want {
+			t.Errorf("%s: problems %q, want %d", text, got, want)
+		}
+	}
 }
 
 // TestCommandExtraction pins how commands are pulled out of Markdown.
