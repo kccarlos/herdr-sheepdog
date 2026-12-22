@@ -173,7 +173,7 @@
  "kb_q": "what’s going on?",
  "kb_a": "claude-auth is done. codex-docs is still writing the README.",
  "m_t": "Bring your own models.",
- "m_b": "The voice and the brain are separate. The setup page preselects Recommended and an agent-led setup starts on Free; one free Gemini key is enough to start.",
+ "m_b": "The voice and the brain are separate. Setup starts on Free quick start: one free Gemini key is enough.",
  "m_legend": "Starting point",
  "m_free": "Free quick start",
  "m_rec": "Recommended",

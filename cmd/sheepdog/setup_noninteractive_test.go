@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -191,6 +192,61 @@ func TestPromptWithoutATerminal(t *testing.T) {
 	_, err := p.readLine()
 	if err == nil || !strings.Contains(err.Error(), "no terminal to ask in") || !strings.Contains(err.Error(), "sheepdog setup --non-interactive") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// With no terminal, setup's questions and init stop before they print
+// anything and name the command that asks nothing, which still runs there.
+func TestSetupWithoutATerminalStopsBeforeTheMenu(t *testing.T) {
+	setupNIEnv(t)
+	orig := hasDisplay
+	hasDisplay = func() bool { return false }
+	t.Cleanup(func() { hasDisplay = orig })
+	t.Setenv("GEMINI_API_KEY", initGeminiKey)
+	devNull := func(t *testing.T) *os.File {
+		f, err := os.Open(os.DevNull)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	pipe := func(t *testing.T) *os.File {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = w.Close()
+		return r
+	}
+	for _, tc := range []struct {
+		name  string
+		run   func(context.Context, []string, io.Reader, io.Writer, io.Writer) int
+		args  []string
+		stdin func(*testing.T) *os.File
+		want  string // "": it runs
+	}{
+		{"setup over SSH", runSetup, nil, devNull, "sheepdog setup --non-interactive"},
+		{"setup --terminal, a pipe", runSetup, []string{"--terminal"}, pipe, "sheepdog setup --non-interactive"},
+		{"init", runInit, nil, devNull, "sheepdog init --non-interactive"},
+		{"init --non-interactive", runInit, []string{"--non-interactive", "--skip-validate"}, devNull, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfgPath := filepath.Join(t.TempDir(), "config.toml")
+			in := tc.stdin(t)
+			defer func() { _ = in.Close() }()
+			var out, errb strings.Builder
+			code := tc.run(context.Background(), append([]string{"--config", cfgPath}, tc.args...), in, &out, &errb)
+			_, statErr := os.Stat(cfgPath)
+			if tc.want == "" {
+				if code != 0 || statErr != nil {
+					t.Fatalf("exit %d, config: %v\n%s", code, statErr, errb.String())
+				}
+				return
+			}
+			if code != 1 || out.String() != "" || !strings.Contains(errb.String(), tc.want) || strings.Count(errb.String(), "\n") != 1 || statErr == nil {
+				t.Errorf("exit %d, want one line naming %q and no config\nout: %s\nerr: %s", code, tc.want, out.String(), errb.String())
+			}
+		})
 	}
 }
 
