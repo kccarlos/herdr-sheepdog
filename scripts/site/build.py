@@ -40,6 +40,7 @@ BASE_URL = "https://kccarlos.github.io/herdr-sheepdog/"
 DEPLOY_FLOOR = "v0.1.41"
 # The four doors: one page each at /start/<machine>/, all from templates/start.html.
 MACHINES = ["mac-app", "mac-terminal", "linux", "server"]
+VARIANTS = MACHINES + ["lost"]  # the pages a "key.<page>" string may name
 LANGS = ["en"]  # en is served at the root; zh-Hans comes later
 MAX_PAGE_BYTES = 100_000
 WARN_PAGE_BYTES = 60_000  # a warning, not a failure: time to split the page
@@ -87,13 +88,24 @@ def resolve(strings, context):
 
 def for_variant(texts, variant):
     """The strings of one page: "s_h1.server" stands in for "s_h1" on the server's page only."""
+    unknown = sorted(k for k in texts if "." in k and k.partition(".")[2] not in VARIANTS)
+    if unknown:
+        raise BuildError("no page takes the strings %s; the pages are %s" % (", ".join(unknown), ", ".join(VARIANTS)))
     own = {k.partition(".")[0]: v for k, v in texts.items() if variant and k.endswith("." + variant)}
     return dict({k: v for k, v in texts.items() if "." not in k}, **own)
 
 
 def only(template, variant):
     """Keeps {{#linux server}}...{{/}} on the pages it names and drops it from the others."""
-    return re.sub(r"\{\{#([\w -]+)\}\}(.*?)\{\{/\}\}", lambda m: m.group(2) if variant in m.group(1).split() else "", template, flags=re.S)
+    if variant is not None and variant not in MACHINES:
+        raise BuildError("no machine %r; the machines are %s" % (variant, ", ".join(MACHINES)))
+
+    def block(m):
+        unknown = [n for n in m.group(1).split() if n not in MACHINES]
+        if unknown or variant is None:
+            raise BuildError("{{#%s}}: %s" % (m.group(1), "no machine " + ", ".join(unknown) if unknown else "this page is for no machine"))
+        return m.group(2) if variant in m.group(1).split() else ""
+    return re.sub(r"\{\{#([^{}]*)\}\}(.*?)\{\{/\}\}", block, template, flags=re.S)
 
 
 def version(tag):
@@ -130,6 +142,11 @@ PINS = re.compile(r"raw\.githubusercontent\.com/" + REPO + r"/([^/\s\"<]+)/|SHEE
 
 def guide_url(tag):
     return RAW % tag + "docs/agent-setup.md"
+
+
+def app_url(tag):
+    """Sheepdog.app's own file in the release; check() asks for it, so a new name fails the build."""
+    return "https://github.com/%s/releases/download/%s/Sheepdog-%s-macos.zip" % (REPO, tag, tag.lstrip("v"))
 
 
 STAMP = "This copy is for sheepdog **%s**, the newest release when this website was built."
@@ -429,7 +446,7 @@ def build(out, tag, preview, fetch=None, docs_ref=None):
     except changes.ChangeError as e:
         raise BuildError("changes/: %s" % e)
     released = [e for e in entries if e.released]
-    context = {"tag": tag, "base_url": BASE_URL, "guide_url": guide_url(tag), "raw_url": RAW % tag, "repo_url": "https://github.com/" + REPO,
+    context = {"tag": tag, "base_url": BASE_URL, "guide_url": guide_url(tag), "app_url": app_url(tag), "raw_url": RAW % tag, "repo_url": "https://github.com/" + REPO,
                "tree_url": "https://github.com/%s/blob/%s/" % (REPO, tag)}
     if os.path.isdir(out):
         shutil.rmtree(out)
@@ -492,7 +509,7 @@ class Parse(html.parser.HTMLParser):
 
 def check(out, tag, fetch=None):
     """Fails the build on a broken link or anchor, a missing alt, lang or title, a {{ left over,
-    a page of 100 KB or more, a prompt or install line pinned to another tag than the docs, keyframes that move anything but opacity and transform, raw hex outside the CSS token blocks, or a guide URL that does not answer.
+    a page of 100 KB or more, a prompt or install line pinned to another tag than the docs, keyframes that move anything but opacity and transform, raw hex outside the CSS token blocks, or a guide or Mac app URL that does not answer.
     Returns the warnings: a page of 60 KB or more, which should be split before it fails."""
     errors, warnings, pages = [], [], {}
     for path in glob.glob(os.path.join(out, "**", "*.html"), recursive=True):
@@ -533,9 +550,10 @@ def check(out, tag, fetch=None):
         errors += ["%s: raw hex %s outside the token blocks" % (os.path.basename(path), h)
                    for v in values for h in HEX.findall(v)]
     if fetch:
-        status = fetch(guide_url(tag))
-        if status != 200:
-            errors.append("%s answers %s" % (guide_url(tag), status))
+        for url in (guide_url(tag), app_url(tag)):
+            status = fetch(url)
+            if status != 200:
+                errors.append("%s answers %s" % (url, status))
     if errors:
         raise BuildError("\n  ".join(["%d problem(s):" % len(errors)] + errors))
     return sorted(warnings)
@@ -560,7 +578,7 @@ def main():
     ap.add_argument("--out", default=os.path.join(ROOT, "_site"))
     ap.add_argument("--tag", help="release tag to build (default: the newest v* tag)")
     ap.add_argument("--preview", action="store_true", help="skip the deploy floor; never deploy")
-    ap.add_argument("--offline", action="store_true", help="skip the check that the guide URL answers")
+    ap.add_argument("--offline", action="store_true", help="skip the check that the guide and Mac app URLs answer")
     ap.add_argument("--docs-ref", help="with --preview: take the docs from this git ref (a PR previews its own docs)")
     args = ap.parse_args()
     try:

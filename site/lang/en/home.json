@@ -6,6 +6,7 @@
  "film_close": "Close the film",
  "film_note": "52 seconds, with sound and captions in the picture: the iPhone app’s offline demo with scripted agents. The voices are text-to-speech.",
  "doors_title": "Where do your agents run?",
+ "doors_what": "Sheepdog works with herdr, the program that runs your coding agents side by side.",
  "door_mac": "Mac",
  "door_app_sub": "herdr-app, in a window",
  "door_app_say": "Talk on your Mac",
@@ -14,7 +15,7 @@
  "door_linux_sub": "a computer with a screen",
  "door_server_h": "A server",
  "door_server_sub": "reached over SSH",
- "door_server_say": "Talk on your phone",
+ "door_server_say": "Talk in your browser or phone",
  "no_herdr": "No herdr yet? Install it first",
  "just_looking": "Just looking? Try the iPhone demo",
  "can_title": "What you can do",
@@ -25,5 +26,7 @@
  "fact_1": "Runs on your computer",
  "fact_2": "Uses your own AI key",
  "fact_3": "How it stays safe",
- "fact_4": "No tracking"
+ "fact_4": "No tracking",
+ "fact_5": "Open source",
+ "fact_6": "Questions and answers"
 }

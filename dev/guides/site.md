@@ -17,6 +17,9 @@ there.
   A string `s_h1.server` replaces `s_h1` on that page only. A string whose
   key starts with `cmd_` is a command box. Commands live only in the
   strings, where `TestDocCommandsExist` checks them against `--help`.
+- The voice page is in one picture (`talk-web.webp`) and one string
+  (`s3_say`), the setup page in `key-web.webp`: replace them when those
+  pages change.
 - The start pages describe the newest release. When setup, a prompt or a
   default answer changes, follow each page on a clean home and correct it.
 - The docs come from a release tag, not from the working tree:

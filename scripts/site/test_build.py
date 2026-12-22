@@ -70,13 +70,23 @@ class PagesTest(unittest.TestCase):
             self.assertEqual(self.read("").count('id="%s"' % old), 1, old)
 
     def test_each_start_page_shows_its_own_three_steps(self):
-        own = {"mac-app": "kccarlos/tap/sheepdog-app;", "mac-terminal": "herdr plugin install", "linux": "In herdr-app? Press", "server": "sheepdog pair</pre>"}
+        own = {"mac-app": "kccarlos/tap/sheepdog-app;", "mac-terminal": "herdr plugin install", "linux": "In herdr-app? Press", "server": "ssh -N -L"}
         for m, html in self.start.items():
             with self.subTest(m):
                 self.assertEqual(html.count('<li class="st">'), 3)
                 self.assertEqual([k for k in own if own[k] in html], [m])
                 self.assertIn('start/%s/" aria-current="page"' % m, html)
                 self.assertEqual(html.count("aria-current"), 1)
+
+    def test_a_name_that_is_no_machine_fails_the_build(self):
+        # Each of these would drop its words from every page without a sound.
+        cases = [("block", lambda: build.only("{{#linux sever}}x{{/}}", "linux"), "no machine sever"),
+                 ("string", lambda: build.for_variant({"s_h1.sever": "x"}, "server"), "s_h1.sever"),
+                 ("page", lambda: build.only("{{#server}}x{{/}}", "sever"), "no machine 'sever'"),
+                 ("page for no machine", lambda: build.only("{{#server}}x{{/}}", None), "for no machine")]
+        for name, call, want in cases:
+            with self.subTest(name), self.assertRaisesRegex(build.BuildError, want):
+                call()
 
     def test_the_install_lines_are_pinned_to_the_tag(self):
         for m in ("mac-app", "linux", "server"):
@@ -233,7 +243,8 @@ class CheckTest(unittest.TestCase):
             ("keyframes move layout", {}, "@keyframes grow{from{width:0}to{opacity:1}}", 200, "grow animates width"),
             ("prompt at another tag", {"index.html": GOOD.replace("b</a>", "https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/v0.1.35/docs/agent-setup.md</a>")}, None, 200, "pins v0.1.35"),
             ("installer at another tag", {"index.html": GOOD.replace("b</a>", "SHEEPDOG_VERSION=main sh</a>")}, None, 200, "pins main"),
-            ("guide missing at the tag", {}, None, 404, "answers 404"),
+            ("guide missing at the tag", {}, None, 404, "agent-setup.md answers 404"),
+            ("Mac app missing at the tag", {}, None, 404, "Sheepdog-0.1.36-macos.zip answers 404"),
         ]
         for name, pages, css, status, expected in cases:
             with self.subTest(name):

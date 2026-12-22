@@ -9,6 +9,7 @@
 <!-- The ids everywhere, fits, features, factory, trust, open-source and faq were sections of the long page this replaced: old links still land. -->
 <section class="sec2" id="install" aria-labelledby="doors-h"><div class="wrap" id="everywhere">
 <h2 class="h2 s" id="doors-h">{{doors_title}}</h2>
+<p class="what">{{doors_what}}</p>
 <div class="doors" id="fits">
 <a class="door" href="{{root}}start/mac-app/"><span class="pic"><img src="{{root}}static/media/door-app.webp" width="640" height="400" alt=""></span><span class="in"><b>{{door_mac}}</b> <span class="xs mut">{{door_app_sub}}</span> <span class="say">{{door_app_say}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></span></span></a>
 <a class="door" href="{{root}}start/mac-terminal/"><span class="pic"><img src="{{root}}static/media/door-tui.webp" width="600" height="375" alt=""></span><span class="in"><b>{{door_mac}}</b> <span class="xs mut">{{door_tui_sub}}</span> <span class="say">{{door_web_say}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></span></span></a>
@@ -25,9 +26,8 @@
 <a class="cani" href="{{root}}docs/phone/#watch-an-agent-work"><b>{{can_3}}</b><span class="cut"><img src="{{root}}static/media/conversation.webp" width="540" height="1174" loading="lazy" alt=""></span></a>
 <a class="cani" id="factory" href="{{root}}docs/factory/"><b>{{can_4}}</b><span class="cut"><img src="{{root}}static/media/factory.webp" width="540" height="1174" loading="lazy" alt=""></span></a>
 </div>
-<p class="facts" id="trust"><a id="open-source" href="{{root}}privacy/#what-is-stored-on-your-computer">{{fact_1}}</a><a href="{{root}}docs/models/#starting-points-on-the-setup-page">{{fact_2}}</a><a href="{{root}}docs/safety/">{{fact_3}}</a><a href="{{root}}privacy/">{{fact_4}}</a></p>
+<p class="facts" id="trust"><a href="{{root}}privacy/#what-is-stored-on-your-computer">{{fact_1}}</a><a href="{{root}}docs/models/#starting-points-on-the-setup-page">{{fact_2}}</a><a href="{{root}}docs/safety/">{{fact_3}}</a><a href="{{root}}privacy/">{{fact_4}}</a><a id="open-source" href="{{repo_url}}">{{fact_5}}</a><a id="faq" href="{{root}}docs/faq/">{{fact_6}}</a></p>
 </div></section>
-<span id="faq"></span>
 <dialog class="film" id="film" aria-labelledby="film-h">
 <div class="fin"><div class="fbar"><h2 class="sm" id="film-h">{{film_title}}</h2><button class="x" type="button" data-close aria-label="{{film_close}}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
 <video controls playsinline preload="none" width="1280" height="720" poster="{{root}}static/media/film-poster.webp" data-src="{{root}}static/media/launch-1280.mp4"></video>

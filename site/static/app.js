@@ -18,6 +18,7 @@
     var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
   }
   $$("[data-copy]").forEach(function (b) {
+    var label = $("span", b), name = label.textContent, timer;
     b.hidden = false;
     b.addEventListener("click", function () {
       var el = d.getElementById(b.getAttribute("data-copy"));
@@ -25,8 +26,9 @@
       var text = el.innerText.trim();
       function done(ok) {
         if (!ok) selectText(el);
-        b.classList.add(ok ? "ok" : "no");
-        setTimeout(function () { b.classList.remove("ok", "no"); }, 1600);
+        label.textContent = status.getAttribute(ok ? "data-ok" : "data-fail");
+        clearTimeout(timer);
+        timer = setTimeout(function () { label.textContent = name; }, 2000);
         say(ok);
       }
       if (navigator.clipboard && window.isSecureContext) {
