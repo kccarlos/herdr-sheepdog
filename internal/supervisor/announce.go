@@ -85,8 +85,8 @@ type announcement struct {
 	// (announceHeld), so it waits for the one before it to be said.
 	queued bool
 	// unmuted: a question held until its space was unmuted (announceHeld).
-	// The orchestrator may word it but not silence it: only the spoken
-	// line makes it answerable by voice.
+	// While it is still held the orchestrator may word its line but not
+	// silence it: queueing that line is what makes it answerable by voice.
 	unmuted bool
 	// eventID is the worker event's id (links.go), set by announce: the
 	// turn's request and every push about the event carry it.
@@ -254,7 +254,7 @@ func (s *Supervisor) applyResult(a announcement, kept []state.Promise, level Cha
 		s.codePath(a, kept, level, "promise")
 		return
 	}
-	if a.unmuted && (requested == brain.UrgencySkip || requested == brain.UrgencySilent) {
+	if a.unmuted && s.heldQuestion(a.pending) && (requested == brain.UrgencySkip || requested == brain.UrgencySilent) {
 		s.codePath(a, kept, level, "unmuted")
 		return
 	}
