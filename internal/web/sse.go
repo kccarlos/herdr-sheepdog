@@ -21,8 +21,8 @@ type eventFilter struct {
 }
 
 // eventKinds are the first dotted components of event types the daemon has
-// emitted. Add a new family here; dev/reference/architecture.md "Event types"
-// has the command that lists the types.
+// emitted. Keep this list beside the event type catalog in
+// dev/reference/architecture.md when adding a family.
 var eventKinds = map[string]bool{
 	"agent": true, "space": true, "brain": true, "card": true, "cli": true, "context": true,
 	"conversation": true, "daemon": true, "eventlog": true, "events": true, "factory": true, "files": true,
