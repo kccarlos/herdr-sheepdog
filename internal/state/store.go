@@ -205,12 +205,17 @@ func (s *Store) ApplyWithProjectName(t herdr.Transition, projectName string) (Ag
 		if at.IsZero() {
 			at = s.now()
 		}
+		looked := a.State == herdr.StateDone && t.To == herdr.StateIdle
 		a.State, a.StateSince, changed = t.To, at, true
 		if t.To == herdr.StateBlocked {
 			a.LastBlock = &Block{SeenAt: at}
 		} else {
-			// Off blocked: no question of this pane is open any more.
-			delete(s.table.Questions, t.PaneID)
+			// Off blocked: no question of this pane is open any more. A
+			// finished pane the user looked at (done -> idle) still shows
+			// the prompt it finished at.
+			if !looked {
+				delete(s.table.Questions, t.PaneID)
+			}
 			if a.LastBlock != nil && !a.LastBlock.Answered && t.From == herdr.StateBlocked {
 				// Left the prompt by any route (answered, cancelled, exited).
 				a.LastBlock.Answered = true

@@ -627,12 +627,7 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 		return voice.ToolResult{}, fmt.Errorf("%w: the screen could not be read to check the question", ErrNotSent)
 	}
 	if !asking {
-		if slot {
-			s.clearPending(p, "prompt_gone")
-		} else {
-			s.dropQuestionLocked(p)
-			s.log.Log(logSource, "pending.cancelled", p.PaneID, map[string]any{"id": p.ID, "kind": p.Kind, "reason": "prompt_gone"})
-		}
+		s.promptGoneLocked(p, slot)
 		s.mu.Unlock()
 		return voice.ToolResult{}, ErrPendingGone
 	}
