@@ -63,6 +63,6 @@ its document, new sign-ins are refused, the page says why, and the log says
 `client` (`unreadable` if the document moved or is broken). Read the new
 document, then change the list and its copy in the tests. Connections made
 before renew as long as the document can be read. While the vendor's site is
-down, the library's copy serves for a day; if the document moved or is broken,
-renewals fail at once (`invalid_client` in the log) until it is back or the
+down or answers 404, the library's copy serves for up to a day; if the document
+redirects or is broken, renewals fail at once (`invalid_client` in the log) until it is back or the
 person connects again.

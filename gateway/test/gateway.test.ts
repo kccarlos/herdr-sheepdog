@@ -217,7 +217,7 @@ it("connects: Claude's box, a page that names computer and site, one named conne
   expect(p.html).not.toContain("connected already");
   expect(p.headers.get("X-Frame-Options")).toBe("DENY");
   expect(p.headers.get("Cache-Control")).toBe("no-store");
-  expect(p.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
+  expect(p.headers.get("Content-Security-Policy")).toBe("default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
   const done = await answer(p);
   expect(done.headers.get("Location")).toContain(CALLBACK + "?");
   expect(await computer().connections()).toEqual([]); // nobody came back with the code yet
@@ -288,6 +288,7 @@ for (const { w, client, callback } of ALL)
     [who, CLIENT, CALLBACK] = [w, client, callback];
     const no = await visit(await press());
     expect(no.html).toContain(`<strong>${new URL(callback).host}</strong>`);
+    expect(no.html).toContain(`<h1>Connect ${{ claude: "Claude", grok: "Grok", muse: "Muse" }[w]} to `);
     expect((await answer(no, "no")).headers.get("Location")).toContain(callback + "?error=access_denied");
     const p = await visit(await press());
     const done = await answer(p);
@@ -296,12 +297,30 @@ for (const { w, client, callback } of ALL)
     expect(await computer().connections()).toMatchObject([{ assistant: w }]);
   });
 
-it("grok: Allow does not answer for another of its own addresses than the page showed", async () => {
-  use("grok");
-  const p = await visit(await press());
-  const [, callback] = WAYS.grok[1];
-  expect((await answer({ ...p, path: p.path.replace(/redirect_uri=[^&]+/, String(new URLSearchParams({ redirect_uri: callback }))) })).body).toContain(REFUSED.client);
+it("grok: Allow does not answer for another of its own addresses or clients than the page showed", async () => {
+  // The first two differ in the callback only, the last two in the client only.
+  for (const [shown, sent] of [[0, 1], [2, 3]]) {
+    use("grok", shown);
+    const p = await visit(await press());
+    const [client_id, redirect_uri] = WAYS.grok[sent];
+    const other = new URL(HOST + p.path);
+    other.searchParams.set("client_id", client_id);
+    other.searchParams.set("redirect_uri", redirect_uri);
+    expect((await answer({ ...p, path: other.pathname + other.search })).body).toContain(REFUSED.client);
+  }
   expect(await kept()).not.toContain("oauth:grant:");
+});
+
+it("grok: connecting through one of its documents ends the connection made through the other", async () => {
+  for (const [older, newer] of [[1, 3], [3, 1]]) {
+    use("grok", older);
+    const old = await signIn();
+    use("grok", newer);
+    const t = await signIn();
+    expect([(await call(old.access_token)).status, (await call(t.access_token)).status, (await computer().connections()).length]).toEqual([401, 200, 1]);
+    use("grok", older);
+    expect((await renew(old.refresh_token)).status).toBe(400);
+  }
 });
 
 for (const w of ["grok", "muse"] as const)
@@ -314,8 +333,25 @@ for (const w of ["grok", "muse"] as const)
     expect(r.body).toContain(`<code>${HOST}/c/${id}/mcp</code>`);
     expect(r.headers.get("Set-Cookie")).toMatch(/^__Host-.*; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=900$/);
     expect((await go(link)).body).toContain(REFUSED.link);
-    expect((await visit(cookies(r))).status).toBe(200);
+    const again = { headers: { Cookie: cookies(r)[0] } };
+    for (const method of ["GET", "POST"]) { // a reload in this browser: the same page, and nothing new is given
+      const shown = await send(link, { ...again, method });
+      expect([shown.body, cookies(shown)]).toEqual([r.body, []]);
+    }
+    const p = await visit(cookies(r));
+    expect((await answer(p, "no")).status).toBe(302);
+    expect((await send(link, again)).body).toContain(REFUSED.link); // the request has ended
+    const newer = await computer().open(w, NAME);
+    expect((await send(newer, again)).body).toContain("<button>Continue</button>"); // the old cookie shows nothing of a new request
   });
+
+each("a callback the vendor drops between the page and Allow: refused in words, and nothing is connected", async () => {
+  const p = await visit(await press());
+  serve(() => doc(CLIENT, OTHERS));
+  const r = await answer(p);
+  expect([r.status, r.body.includes(REFUSED.client), JSON.parse(logs.at(-1)!).why]).toEqual([403, true, "client"]);
+  expect(await kept()).not.toContain("oauth:grant:");
+});
 
 each("a vendor that changes its document: a new sign-in is refused in words and logged, an old connection renews", async () => {
   const t = await signIn();

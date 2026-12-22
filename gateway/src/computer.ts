@@ -293,18 +293,21 @@ export class Computer extends DurableObject<Env> {
   /**
    * The one-time link. Opening it only shows a page, because chat apps open
    * links to preview them. The press uses it up, gives this browser the
-   * cookie and goes on to the assistant, or shows the address to copy.
+   * cookie and goes on to the assistant, or shows the address to copy; that
+   * page is the answer to a press, so this browser may load it again.
    */
   private async start(req: Request, url: URL): Promise<Response> {
-    const link = await sha(url.pathname.split("/")[3]);
+    const [link, mine] = [await sha(url.pathname.split("/")[3]), await this.cookie(req)];
     const cookie = secret();
     const hash = await sha(cookie);
     const o = this.opening();
-    if (!o || o.link !== link) return refuse("link");
+    if (!o) return refuse("link");
     const { name, add } = ASSISTANTS[o.assistant];
+    const address = `${url.origin}/c/${this.ctx.id.name}/mcp`;
+    if (typeof add === "string" && mine === o.cookie) return addressPage(name, o.computer, address, add, new Headers());
+    if (o.link !== link) return refuse("link");
     if (req.method !== "POST") return startPage(name, o.computer, typeof add !== "string");
     this.save({ ...o, link: undefined, cookie: hash });
-    const address = `${url.origin}/c/${this.ctx.id.name}/mcp`;
     const headers = new Headers({ "Set-Cookie": this.setCookie(cookie), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
     if (typeof add === "string") return addressPage(name, o.computer, address, add, headers);
     headers.set("Location", add("Sheepdog · " + o.computer, address));
@@ -381,6 +384,8 @@ export class Computer extends DurableObject<Env> {
       const replaces = (await this.connections()).some((c) => c.assistant === o.assistant);
       return allowPage(ASSISTANTS[o.assistant].name, o.computer, new URL(callback).host, handle, new Headers(), replaces, o.waiting!.number, true);
     }
+    // The vendor may have dropped the callback since the page was shown. The library would throw, with the request used up.
+    if (!(await oauth.lookupClient(url.searchParams.get("client_id")!))?.redirectUris.includes(callback)) return refuse("client");
     const ok = await oauth.approveConsent(req, handle, {});
     // Used up before the code is made, so that two presses make one connection.
     if (this.opening()?.id !== o.id) return refuse(this.whyClosed());

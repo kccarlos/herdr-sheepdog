@@ -72,13 +72,13 @@ export const REASON = "Sheepdog-Reason";
 export const refuse = (why: Refusal, status = 403) => page(status, TITLE[why], `<p class="c">${REFUSED[why]}</p>`, new Headers({ [REASON]: why }));
 
 export function startPage(assistant: string, computer: string, goesOn: boolean): Response {
-  const body = `<p class="c">Do this in the browser where you use ${esc(assistant)}.</p><p class="need">Go on only if you opened this from Sheepdog just now. Did someone else send you this link? Close this page.</p><form method="post"><button>Continue${goesOn ? " to " + esc(assistant) : ""}</button></form>`;
+  const body = `<p class="c">Do this in the browser ${goesOn ? "where you use " + esc(assistant) : "that this device opens links in"}.</p><p class="need">Go on only if you opened this from Sheepdog just now. Did someone else send you this link? Close this page.</p><form method="post"><button>Continue${goesOn ? " to " + esc(assistant) : ""}</button></form>`;
   return page(200, `Connect ${esc(assistant)} to ${esc(computer)}`, body, undefined, way(assistant, computer));
 }
 
 /** For an assistant without an install link. One press selects the whole address, because our pages run no scripts. where: one line for each app. */
 export function addressPage(assistant: string, computer: string, address: string, where: string, headers: Headers): Response {
-  const body = `<ol><li>Copy this address. One press selects all of it.<code>${esc(address)}</code></li><li>${esc(where)}</li><li>If it asks for a name, type Sheepdog. Then sign in from there within 15 minutes, in this browser.</li></ol>`;
+  const body = `<ol><li>Copy this address. One press selects all of it.<code>${esc(address)}</code></li><li>${esc(where)}</li><li>If it asks for a name, type Sheepdog. Then sign in from there within 15 minutes. The sign-in page must open in this browser.</li></ol>`;
   return page(200, `Add Sheepdog to ${esc(assistant)}`, body, headers, way(assistant, computer));
 }
 
