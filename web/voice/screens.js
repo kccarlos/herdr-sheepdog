@@ -18,9 +18,9 @@ const PATHS = {
   off: '<path d="M7 12h10"/>',
   moon: '<path d="M19.500 14.500A8 8 0 019.500 4.500a8 8 0 1010 10z"/>',
 };
-const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
-const avatar = (look, name) => `<span class="av ${look}">${name === 'dog' ? '<span class="logo"></span>' : icon(name, name === 'work' ? 'spin' : '')}</span>`;
-const h2 = (text) => `<h2>${text}</h2>`;
+export const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
+export const avatar = (look, name) => `<span class="av ${look}">${name === 'dog' ? '<span class="logo"></span>' : icon(name, name === 'work' ? 'spin' : '')}</span>`;
+export const h2 = (text, cls = '') => `<h2 class="${cls}">${text}</h2>`;
 
 /** The one question card. `at` and `of` give it a pager. */
 export function questionCard(card, { busy = false, at = 0, of = 1, now } = {}) {
@@ -57,10 +57,10 @@ function agentRow(a, group, now) {
   return `<div class="row${unread ? ' new' : ''}">${avatar(...LOOK[group])}<div class="grow"><div class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${ago(a.state_since, now)}</time></div><div class="mu cut">${esc(what || a.workspace_label || '')}</div></div></div>`;
 }
 
-function projectRow(p) {
+export function projectRow(p) {
   const { done, total } = progress(p);
-  const note = p.alert?.cause ? `<div class="cut warn">${esc(p.alert.cause)}</div>` : `<div class="bar"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></div>`;
-  return `<a class="row" href="/factory#${esc(encodeURIComponent(p.id))}" target="_blank" rel="noopener">${avatar('', 'fac')}<div class="grow"><div class="l1"><b class="cut">${esc(p.name || p.id)}</b><time>${p.state === 'stopped' ? 'Stopped, ' : ''}${done} of ${total} done</time></div>${note}</div></a>`;
+  const note = p.alert?.cause ? `<span class="cut warn">${esc(p.alert.cause)}</span>` : `<span class="bar"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></span>`;
+  return `<button class="row" data-project="${esc(p.id)}">${avatar('', 'fac')}<span class="grow"><span class="l1"><b class="cut">${esc(p.name || p.id)}</b><time>${{ stopped: 'Stopped, ', finished: 'Finished, ' }[p.state] || ''}${done} of ${total} done</time></span>${note}</span></button>`;
 }
 
 /** Now, below the questions: the conversation, then the agents by group. */
@@ -74,7 +74,8 @@ export function nowList({ app, asked, last, others = '', now }) {
     + section('Needs you at the computer', 'needs_you')
     + `<button class="row first" data-go="chat">${avatar('s', 'dog')}<span class="grow"><span class="l1"><b>Conversation</b><time>${last ? esc(last.time || 'now') : ''}</time></span><span class="mu cut">${esc(last ? last.text : 'Ask what is going on')}</span></span></button>`
     + section('Working', 'working')
-    + (projects.length ? h2('Factory') + projects.map(projectRow).join('') : '')
+    + h2('Factory') + projects.map(projectRow).join('')
+    + `<button class="row" data-go="factory">${avatar('', 'fac')}<span class="grow"><b class="cut">${app.factory?.length ? 'All projects' : 'Start a project'}</b>${app.factory?.length ? '' : '<span class="mu cut">You give a goal, agents build it</span>'}</span></button>`
     + section('Done', 'done') + section('Not running', 'not_running')
     + (empty ? '<div class="hero"><h1>No agents yet</h1><p class="mu">Say or type what you want done, and in which folder. Sheepdog starts an agent for it.</p></div>' : '');
 }

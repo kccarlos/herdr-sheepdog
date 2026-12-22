@@ -8,9 +8,12 @@ import { conversationList, nowList, otherQuestions, put, questionCard } from './
 
 const $ = (id) => document.getElementById(id);
 const SETTLE_MS = 700; // a tap or key this soon was meant for what was there before
+const LIFT_MS = 100; // the click of a tap comes within this after the finger left
 const REDRAW_TICKS = 300; // of 100 ms: "6 min" becomes "7 min"
 
-export function createUI({ state, approvals, openCard, say, loadOlder, retry }) {
+const decoded = (s) => { try { return decodeURIComponent(s); } catch (_) { return s; } };
+
+export function createUI({ state, approvals, openCard, say, loadOlder, retry, factory }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -22,19 +25,22 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
   let atEnd = true; // the conversation shows its end, and stays there
   let view = 'now';
   let loading = false; // older rows
+  let down = false; // a finger is on a screen: drawn anew under it, its tap would be lost
+  let late = false; // and something changed meanwhile
 
   function go(to, { focus = false } = {}) {
-    if (view !== to) {
+    if ((location.hash.slice(1) || 'now') !== to) {
       if (to === 'now' && history.state?.in) history.back();
-      else history[to === 'now' ? 'replaceState' : 'pushState']({ in: to !== 'now' }, '', location.pathname + location.search + (to === 'now' ? '' : '#' + to));
+      else history[view === 'now' ? 'pushState' : 'replaceState']({ in: to !== 'now' }, '', location.pathname + location.search + (to === 'now' ? '' : '#' + to));
     }
     show(to);
-    if (focus) $(to + '-title').focus();
+    if (focus) $(view + '-title').focus();
   }
-  function show(to = location.hash === '#chat' ? 'chat' : 'now') {
-    view = to;
+  function show(to = location.hash.slice(1) || 'now') {
+    view = /^factory(\/|$)/.test(to) ? 'factory' : to === 'chat' ? to : 'now';
+    factory.open(view === 'factory' ? decoded(to.slice(8)) : null);
     atEnd = true;
-    $('app-main').dataset.v = to;
+    $('app-main').dataset.v = view;
     paint();
   }
 
@@ -42,6 +48,8 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
   function questions() {
     if (shown && !openQuestions(state.appState).some((q) => q.id === shown.id)) approvals.settle(shown);
     const all = approvals.cards(state.appState);
+    // A project's page has its own question, and no other.
+    if (factory.id()) return { all, at: all.findIndex((c) => c.pending.factory?.project === factory.id()) };
     return { all, at: Math.max(all.findIndex((c) => c.pending.id === picked), 0) };
   }
 
@@ -117,13 +125,15 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
 
   /** Draws every screen that changed. */
   function paint() {
+    if (down) return void (late = true);
     const had = document.activeElement; // hiding it takes the keyboard away at once
     paintCall();
     const app = state.appState;
-    const chat = wide.matches || view === 'chat';
+    const here = Boolean(factory.id());
+    const chat = wide.matches || view !== 'now';
     const { all, at } = questions();
-    const list = [...all.slice(at), ...all.slice(0, at)];
-    const card = state.offline && !chat ? null : list[0];
+    const list = [...all.slice(Math.max(at, 0)), ...all.slice(0, Math.max(at, 0))];
+    const card = (state.offline && !chat) || at < 0 ? null : list[0];
     if (card) picked = card.pending.id;
     shown = card?.phase === 'open' ? card.pending : null;
     const place = $(chat ? 'ask-chat' : 'ask-now');
@@ -133,7 +143,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
       if (!card) return '';
       const n = openQuestions(app).length;
       const head = !chat && n ? `<h2 class="you">${n > 1 ? `${n} questions` : '1 question'} for you</h2>` : '';
-      const pager = chat ? { at, of: all.length } : {};
+      const pager = chat && !here ? { at, of: all.length } : {};
       return head + questionCard(card, { busy: approvals.busy(), ...pager }) + (chat ? '' : otherQuestions(list.slice(1)));
     });
     const drawn = card ? [card.pending.id, card.phase, place.id].join() : '';
@@ -146,6 +156,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
       read = read.length ? read : rows();
       return state.offline && !app ? '' : nowList({ app, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '' });
     });
+    factory.paint();
     paintLink();
     keepFocus(had);
     tellNews(card);
@@ -161,8 +172,10 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
     $('offline-seen').textContent = state.seenAt ? `What you saw at ${clock(state.seenAt)}:` : '';
     $('rest').classList.toggle('stale', state.offline);
     const n = openQuestions(state.appState).length;
-    $('back-n').textContent = n || '';
-    $('back').setAttribute('aria-label', n ? `Back, ${n === 1 ? '1 question waits' : n + ' questions wait'}` : 'Back');
+    for (const id of ['back', 'factory-back']) {
+      $(id + '-n').textContent = n || '';
+      $(id).setAttribute('aria-label', n ? `Back, ${n === 1 ? '1 question waits' : n + ' questions wait'}` : 'Back');
+    }
     const typed = $('text-input').value.trim() !== '';
     $('text-input').placeholder = state.offline ? 'Waiting for ' + host : 'Ask Sheepdog';
     $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null;
@@ -207,6 +220,10 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
     else paintCall();
   }
 
+  const lift = () => { down = false; if (late) { late = false; paint(); } };
+  $('app-main').addEventListener('pointerdown', (e) => { down = Boolean(e.target.closest('#approvals, #rest, #msgs, #factory-body')); });
+  window.addEventListener('click', () => { down = false; }, true);
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => setTimeout(lift, LIFT_MS));
   window.addEventListener('popstate', () => show());
   window.addEventListener('hashchange', () => show());
   wide.addEventListener?.('change', () => show());
@@ -220,12 +237,14 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
   $('chat').addEventListener('scroll', () => { const c = $('chat'); atEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 60; });
   if (window.ResizeObserver) new ResizeObserver(toEnd).observe($('chat')); // a question card or the keyboard makes it shorter
   $('text-input').addEventListener('input', paintLink);
-  $('btn-connect').addEventListener('click', () => go('chat'));
+  $('btn-connect').addEventListener('click', () => { if (view !== 'factory') go('chat'); });
   $('app-main').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (b || !e.target.closest('#menu')) $('menu').removeAttribute('open');
     if (!b) return;
     if (b.dataset.go) go(b.dataset.go, { focus: true });
+    else if (b.dataset.project) go('factory/' + encodeURIComponent(b.dataset.project), { focus: true });
+    else if (b.dataset.factory) factory.press(b.dataset.factory, e.timeStamp);
     else if (b.dataset.q) step(Number(b.dataset.q));
     else if (b.dataset.pick && !tooSoon(e)) { picked = b.dataset.pick; paint(); }
     else if (b.dataset.retry) retry(Number(b.dataset.retry));

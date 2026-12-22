@@ -58,7 +58,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
   </main>
   <section class="pane chat" aria-labelledby="chat-title">
     <header class="top">
-      <button id="back" class="ib" data-go="now" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="back-n"></span></button>
+      <button id="back" class="ib back" data-go="now" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="back-n"></span></button>
       <h1 id="chat-title" class="grow" tabindex="-1">Conversation</h1>
       <details id="menu" class="menu">
         <summary class="ib" aria-label="More"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></summary>
@@ -67,12 +67,19 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
           <button id="btn-hold" aria-pressed="false">Hold to talk</button>
           <button id="btn-mark">Mark this moment</button>
           <button id="btn-shortcuts">Keyboard shortcuts</button>
-          <a href="/factory" target="_blank" rel="noopener">Factory</a>
+          <button data-go="factory">Factory</button>
           <a id="debug-link" href="/debug" target="_blank" rel="noopener" hidden>Debug page</a>
         </div>
       </details>
     </header>
     <div id="chat" class="scroll"><div id="msgs"></div></div>
+  </section>
+  <section class="pane factory" aria-labelledby="factory-title">
+    <header class="top">
+      <button id="factory-back" class="ib back" data-go="now" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="factory-back-n"></span></button>
+      <div class="grow"><h1 id="factory-title" class="cut" tabindex="-1"></h1><p id="factory-state" class="mu sm cut"></p></div>
+    </header>
+    <div id="factory-body" class="scroll"></div>
   </section>
   <div class="dock">
     <div id="ask-chat"></div>
@@ -205,6 +212,18 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     <button value="other" class="pill2 quiet">Other</button>
     <input id="mark-note" aria-label="Note" placeholder="Add a note (optional)" autocomplete="off" enterkeyhint="done" maxlength="500">
     <button value="" class="ib">Cancel</button>
+  </form>
+</dialog>
+
+<dialog id="factory-ask" class="card-dialog" aria-labelledby="factory-ask-title">
+  <form method="dialog" class="card-body ask">
+    <h2 id="factory-ask-title"></h2>
+    <p id="factory-ask-text" class="mu sm"></p>
+    <div id="factory-folder-row"><label for="factory-folder">Folder</label><select id="factory-folder"><option value="">Pick a folder</option></select><input id="factory-path" aria-label="Path of the folder" placeholder="/path/to/your/repo" autocomplete="off" autocapitalize="off" spellcheck="false" hidden></div>
+    <div id="factory-words-row"><label id="factory-words-label" for="factory-words"></label><textarea id="factory-words" rows="3"></textarea></div>
+    <div id="factory-out" role="alert"></div>
+    <div id="factory-code-row" hidden><label for="factory-code">Pairing code or link</label><input id="factory-code" placeholder="XXXX-XXXX" autocomplete="one-time-code"></div>
+    <div class="acts"><button id="factory-yes" class="pill2"></button><button id="factory-no" value="" class="pill2 quiet">Cancel</button></div>
   </form>
 </dialog>
 

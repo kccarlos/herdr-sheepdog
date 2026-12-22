@@ -11,7 +11,7 @@ const el = () => {
   let html = '';
   return { on, dataset: {}, style: {}, value: '', textContent: '', get innerHTML() { return html; }, set innerHTML(v) { html = v; changed(); }, hidden: true, children: [],
     classList: { add: (c) => classes.add(c), remove: (c) => { classes.delete(c); changed(); }, toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) },
-    addEventListener: (e, f) => { const before = on[e]; on[e] = before ? (x) => { before(x); f(x); } : f; }, setAttribute() {}, removeAttribute() {}, append() {}, appendChild() {}, remove() {}, querySelector: () => null, querySelectorAll: () => [] };
+    addEventListener: (e, f) => { const before = on[e]; on[e] = before ? (x) => { before(x); f(x); } : f; }, setAttribute() {}, removeAttribute() {}, append() {}, appendChild() {}, remove() {}, focus() {}, showModal() { this.open = true; }, close() { this.open = false; on.close?.({}); }, querySelector: () => null, querySelectorAll: () => [] };
 };
 const key = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
 let boots = 0;
@@ -32,14 +32,15 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   } };
   const fetch = async (url, init) => {
     calls.push(url);
-    if (net.hangs) { if (url === '/api/turn') keys.push(init.headers['Idempotency-Key']); return new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(init.signal.reason)); }); }
+    if (net.hangs) { if (url === '/api/turn') keys.push(init.headers['Idempotency-Key']); if (url.startsWith('/api/factory') && init.method) net.lostKey = init.headers['Idempotency-Key']; return new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(init.signal.reason)); }); }
     if (net.refuses && /^\/api\/(state|auth)/.test(url)) return url === '/api/auth/challenge' ? reply(200, { daemon_id: 'D1', nonce: 'n' }) : reply(401, { reason: 'device_revoked' });
     if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...(net.turn || turn));
     if (url.includes('&before=')) return net.older ? reply(200, net.older) : reply(500, {});
     if (url.startsWith('/api/conversation')) return reply(200, { items: net.items || [], next_before: net.before });
     if (url.startsWith('/api/events')) return reply(200, net.events || []);
     if (url === '/api/feedback') return (net.marks ||= []).push(JSON.parse(init.body)), reply(200, {});
-    if (url === '/api/state') return reply(200, { questions: [...asked], voice: { mode: 'gemini', client: { platform: 'ios' } } });
+    if (url.startsWith('/api/factory/projects/')) return (init.method === 'POST' ? ((net.posts ||= []).push([url.slice(22), JSON.parse(init.body), init.headers['Idempotency-Key']]), session || net.paired ? reply(...(net.factory || [200, { ok: true }])) : reply(403, { code: 'proof_required', error: 'proof_required' })) : reply(200, { tasks: net.tasks || [] }));
+    if (url === '/api/state') return reply(200, { factory: net.projects, questions: [...asked], voice: { mode: 'gemini', client: { platform: 'ios' } } });
     if (url === '/api/hello') return reply(200, { computer: { id: 'D1' } });
     if (url === '/api/auth/challenge') return reply(200, { daemon_id: 'D1', nonce: 'n' });
     if (url === '/api/auth/session') return session = true, reply(200, {});
@@ -57,7 +58,8 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   }); });
   let handle;
   const win = Object.defineProperty(el(), 'sheepdogVoice', { get: () => handle, set: (v) => { handle = v; changed(); } });
-  const stand = { document: doc, window: win, location: new URL(origin + '/voice'), history: { pushState() {} }, indexedDB: idb, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
+  const at = new URL(origin + '/voice'), move = (_, __, url) => { at.href = new URL(url, at).href; };
+  const stand = { document: doc, window: win, location: at, history: { pushState: move, replaceState: move }, indexedDB: idb, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
     navigator: { userAgent: ua, maxTouchPoints: 0, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? 0 : setImmediate(f)), // no test waits for a clock
     AbortSignal: { timeout() { const c = new AbortController(); waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
   win.AudioContext = AudioContext;
@@ -457,4 +459,144 @@ test('a call whose microphone the system took says so', async (t) => {
   const page = await inCall(t);
   page.track.ended();
   assert.deepEqual([page.els['call-title'].textContent, /microphone stopped/.test(page.els['call-cap'].textContent)], ['Call paused', true]);
+});
+
+// A page with the project "notes" open. press opens its dialog, send sends it.
+async function inProject(t, more) {
+  const page = await boot(t, HERE, { questions: 0, ...more });
+  page.net.projects = [{ id: 'notes', name: 'notes', state: 'running', folder: '/r/notes', goal: 'Search' }, { id: 'shop', name: 'shop', state: 'running', folder: '/r/shop', goal: 'Pay' }];
+  page.look();
+  await page.settled();
+  page.click({ project: 'notes' });
+  await page.settled();
+  const at = (timeStamp) => ({ timeStamp, submitter: page.els['factory-yes'], preventDefault() {} });
+  const send = async (words, after = 5000) => {
+    if (words !== undefined) { page.els['factory-words'].value = words; page.els['factory-words'].on.input(); }
+    page.els['factory-ask'].on.submit(at(1000 + after));
+    await page.settled();
+  };
+  const press = (what) => page.els['app-main'].on.click({ timeStamp: 1000, target: { closest: (s) => (s === 'button' ? { dataset: { factory: what }, closest: () => null } : null) } });
+  return { ...page, act: press, submit: send, body: () => page.els['factory-body'].innerHTML, out: () => page.els['factory-out'].innerHTML };
+}
+
+test('a project shows its own question, and a key answers no other', async (t) => {
+  const page = await inProject(t);
+  const ask = (id, project) => page.asked.push({ id, kind: 'answer_prompt', question: id + '?', factory: { project }, options: [{ index: 1, label: 'Yes' }] });
+  ask('of-shop', 'shop');
+  page.look();
+  await page.settled();
+  assert.doesNotMatch(card(page), /of-shop/);
+  page.press('1', { timeStamp: performance.now() + 5000 });
+  await page.settled();
+  assert.deepEqual(page.answers, []);
+  ask('of-notes', 'notes');
+  page.look();
+  await page.settled();
+  assert.match(card(page), /of-notes/);
+  page.press('1', { timeStamp: performance.now() + 5000 });
+  await page.until(() => /approval-outcome/.test(card(page)));
+  assert.deepEqual([...new Set(page.answers)], ['of-notes']);
+});
+
+test('a second tap on Stop does not confirm it', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.act('stop');
+  await page.submit(undefined, 200);
+  assert.equal(page.net.posts, undefined);
+  await page.submit();
+  assert.deepEqual(page.net.posts.map(([path, body]) => [path, body]), [['stop', { project: 'notes' }]]);
+  assert.match(page.body(), /Stopped\./);
+});
+
+test('words that were refused stay, and the same words after no answer are not sent as new ones', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.net.factory = [400, { error: 'the disk is full' }];
+  page.act('goal');
+  await page.submit('Add tags');
+  assert.match(page.out(), /the disk is full/);
+  assert.deepEqual([page.els['factory-words'].value, page.els['factory-ask'].open], ['Add tags', true]);
+  page.net.hangs = true;
+  await page.submit();
+  page.waits.forEach((over) => over());
+  await page.settled();
+  assert.match(page.out(), /did not answer/);
+  page.net.hangs = false;
+  page.net.factory = null;
+  page.look();
+  await page.settled();
+  await page.submit();
+  assert.equal(page.els['factory-ask'].open, false);
+  const [refused, sent] = page.net.posts;
+  assert.deepEqual(sent.slice(0, 2), ['start', { folder: '/r/notes', goal: 'Add tags' }]);
+  assert.notEqual(refused[2], sent[2]);
+  assert.equal(page.net.lostKey, sent[2]);
+});
+
+test('on the computer itself the saved key signs in; with none the page asks for a code and keeps the words', async (t) => {
+  const page = await inProject(t);
+  page.act('say');
+  await page.submit('start');
+  assert.deepEqual(page.net.posts.map(([path]) => path), ['notes/say', 'notes/say']);
+  assert.match(page.body(), /Sent to the coordinator/);
+  const other = await inProject(t, { saved: false });
+  other.act('say');
+  await other.submit('start');
+  assert.deepEqual([other.els['factory-code-row'].hidden, other.els['factory-words'].value, other.els['factory-ask'].open], [false, 'start', true]);
+  assert.match(other.out(), /paired browser/);
+});
+
+test('failed start checks show with their fix, and nothing else of them', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.net.factory = [400, { error: 'x', results: [{ name: 'gh', status: 'fail', detail: 'signed out', fix: 'gh auth login' }, { name: 'git', status: 'ok' }] }];
+  page.act('start');
+  page.els['factory-folder'].value = '/r/new';
+  await page.submit('Build it');
+  assert.match(page.out(), /start check failed.*gh<\/b> signed out.*gh auth login/);
+  assert.doesNotMatch(page.out(), /git<\/b>/);
+});
+
+test('a request whose dialog was closed says on the page how it ended, and its words are there again', async (t) => {
+  const kept = new Map(), was = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  Object.defineProperty(globalThis, 'sessionStorage', { value: { getItem: (k) => kept.get(k), setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }, configurable: true });
+  t.after(() => (was ? Object.defineProperty(globalThis, 'sessionStorage', was) : delete globalThis.sessionStorage));
+  const page = await inProject(t);
+  page.net.hangs = true;
+  page.act('goal');
+  await page.submit('Add tags');
+  page.els['factory-ask'].close();
+  page.click({ go: 'now' });
+  page.waits.forEach((over) => over());
+  await page.settled();
+  page.click({ project: 'notes' });
+  assert.match(page.body(), /did not answer/);
+  page.act('say');
+  assert.equal(page.els['factory-words'].value, '');
+  page.act('goal');
+  assert.equal(page.els['factory-words'].value, 'Add tags');
+});
+
+test('the late close event of one dialog does not disarm the next', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.act('goal');
+  page.els['factory-ask'].open = false; // Cancel; a browser fires close in a later task
+  page.act('stop');
+  page.els['factory-ask'].on.close({});
+  await page.submit();
+  assert.deepEqual(page.net.posts.map(([path]) => path), ['stop']);
+});
+
+test('nothing is drawn anew under a finger: its tap would be lost', async (t) => {
+  const page = await inProject(t);
+  page.els['app-main'].on.pointerdown({ target: { closest: () => ({}) } });
+  page.net.projects = [{ ...page.net.projects[0], goal: 'Tags' }];
+  page.look();
+  await page.settled();
+  assert.match(page.body(), /Search/);
+  window.on.pointerup({});
+  await page.settled();
+  assert.match(page.body(), /Tags/);
 });

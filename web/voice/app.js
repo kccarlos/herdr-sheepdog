@@ -14,6 +14,7 @@ import { createBuildReloader, takeReloadDraft } from './reload.js';
 import { voiceKeyAction } from './shortcuts.js';
 import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity } from './model.js';
 import { createUI } from './ui.js';
+import { createFactory } from './factory.js';
 import { applyUpdateBanner } from '/static/update-banner.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1124,7 +1125,7 @@ function showAuthGate(title, text) {
 function lockOutToAuthGate(gate) {
   disconnect();
   // Nothing of the agents stays in sight.
-  for (const id of ['card-dialog', 'mark-dialog', 'shortcuts-dialog']) $(id).close?.();
+  for (const id of ['card-dialog', 'mark-dialog', 'factory-ask', 'shortcuts-dialog']) $(id).close?.();
   document.title = pageTitle(0, DEV ? undefined : 'Sheepdog');
   clearTimeout(state.eventsRetryTimer);
   state.eventsRetryTimer = 0;
@@ -1257,7 +1258,7 @@ const buildReloader = createBuildReloader({
     // Nor while words are on their way, or wait for Try again.
     approvalsBusy: approvals.busy() || state.asking > 0 || state.transcript.some((l) => l.failed),
     sinceTypedMs: state.lastTypedAt ? Date.now() - state.lastTypedAt : Infinity,
-    dialogOpen: Boolean($('mark-dialog')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
+    dialogOpen: Boolean($('mark-dialog')?.open || $('factory-ask')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
   }),
   getDraft: () => ($('text-input') ? $('text-input').value : ''),
   storage: typeof sessionStorage !== 'undefined' ? sessionStorage : null,
@@ -1418,7 +1419,8 @@ function startApp() {
   $('call').addEventListener('click', (e) => { if (e.timeStamp - state.calledAt < DOUBLE_TAP_MS) e.stopPropagation(); }, true);
   $('btn-try').addEventListener('click', () => { refreshAppState(); openEventsStream(); });
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
-  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped });
+  const factory = createFactory({ state, read, authedFetch, authDeps, tell: (text) => ui.tell(text), changed: () => render() });
+  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, factory });
   loadConversation();
   wireHold();
   wireMark();
@@ -1614,7 +1616,7 @@ async function init() {
     const inField = Boolean(e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT'));
     const action = voiceKeyAction(e, {
       inField,
-      cardOpen: Boolean($('card-dialog')?.open || $('mark-dialog')?.open),
+      cardOpen: Boolean($('card-dialog')?.open || $('mark-dialog')?.open || $('factory-ask')?.open),
       shortcutsOpen: Boolean(shortcutsDialog && shortcutsDialog.open),
       authOpen: Boolean($('auth-gate') && !$('auth-gate').classList.contains('hidden')),
       canStop: state.wsState === 'open',
