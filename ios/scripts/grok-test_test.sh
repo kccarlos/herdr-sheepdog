@@ -27,10 +27,10 @@ expect "a test that never ended failed; a second try is a retry" "2 failed, 1 re
 expect "the rerun's log decides, as a retry" "3 retried, 1 skipped" "$(outcomes "$work/mixed.log" "$work/rerun.log")"
 
 job over
-printf 'one\ntwo\n' > "$HOME/ci/jobs/over/log.txt"
+printf 'one\ntw\\o\n' > "$HOME/ci/jobs/over/log.txt"
 echo 65 > "$HOME/ci/jobs/over/exit"
-expect "a finished job: its log, then the end line" \
-  "$(printf 'one\ntwo\n## end id=over exit=65 lines=2 sha256=%s' "$(printf 'one\ntwo\n' | shasum -a 256 | cut -d' ' -f1)")" \
+expect "a finished job: its log without backslashes, then the end line" \
+  "$(printf 'one\ntw/o\n## end id=over exit=65 lines=2 sha256=%s' "$(printf 'one\ntw/o\n' | shasum -a 256 | cut -d' ' -f1)")" \
   "$(bash "$here/grok-test.sh" wait over)"
 
 job killed

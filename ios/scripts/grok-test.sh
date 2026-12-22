@@ -120,6 +120,7 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
     echo "$(date +%T) load $(load) $(sysctl -n vm.swapusage | grep -oE 'used = [0-9.]+M') $(ps -Aro %cpu,comm | sed -n '2,4p' | sed 's#/.*/##' | tr '\n' ' ')"
   done > "$RESULTS/machine.txt") &
   machine=$!
+  disown $machine # no "Terminated" line in the log
   trap 'kill $machine; "$root/ios/scripts/fixture-daemons.sh" stop > /dev/null 2>&1' EXIT
 
   # The simulator settles for minutes after its boot; the build meanwhile costs less than waiting twice.
@@ -169,6 +170,7 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   if [ -n "$reconnect" ]; then
     ./scripts/fixture-daemon-restarter.sh > "$RESULTS/restarter.txt" 2>&1 &
     restarter=$!
+    disown $restarter
     TEST_RUNNER_SHEEPDOG_CONTROL_DIR=$SHEEPDOG_CONTROL_DIR \
       sh scripts/ci-xctest.sh reconnect "$udid" -only-testing:SheepdogUITests/ReconnectUITests > "$RESULTS/reconnect.out" 2>&1 || status=$?
     kill $restarter
@@ -231,8 +233,10 @@ case "${1:-}" in
       echo "not finished: run the same command again"
       exit 0
     fi
-    cat "$dir/log.txt"
-    echo "## end id=$2 exit=$(cat "$dir/exit") lines=$(wc -l < "$dir/log.txt" | tr -d ' ') sha256=$(shasum -a 256 < "$dir/log.txt" | cut -d' ' -f1)"
+    # No backslashes: an agent that puts wait in a loop of its own prints it with echo, which in zsh turns them into something else.
+    tr '\\' '/' < "$dir/log.txt" > "$dir/printed.txt"
+    cat "$dir/printed.txt"
+    echo "## end id=$2 exit=$(cat "$dir/exit") lines=$(wc -l < "$dir/printed.txt" | tr -d ' ') sha256=$(shasum -a 256 < "$dir/printed.txt" | cut -d' ' -f1)"
     ;;
   count) shift; count "$@" ;;
   *) sed -n '2,24p' "$0"; exit 2 ;;
