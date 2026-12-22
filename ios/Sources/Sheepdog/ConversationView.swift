@@ -99,58 +99,65 @@ struct ConversationView: View {
         let sections = Self.sections(display)
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 0) {
-                    if canLoadOlder {
-                        OlderButton(loading: loadingOlder) {
-                            Task { await loadKeepingPosition(proxy) }
-                        }
-                    }
+                VStack(spacing: 0) {
+                    // Not in the lazy stack: that one guesses the height of
+                    // the rows it has not drawn from the views it has, and
+                    // this one is several rows tall. The first history then
+                    // got a list much taller than its rows, scrolled to an
+                    // end where nothing is drawn.
                     if !hasContent(layout.rows) {
                         EmptyConversation(voiceName: voiceName, ask: ask)
                             .padding(.top, 60)
                     }
-                    // Runs of the agents' updates fold into one "N agent
-                    // updates" row; what was said stays in the open.
-                    ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
-                        if let day = section.day {
-                            DayDivider(date: day)
-                                .id(section.id)
-                        }
-                        ForEach(section.rows) { row in
-                            rowView(row, layout: layout, pointers: pointers)
-                                .environment(\.ledgerPosition, positions[row.id] ?? .single)
-                                .padding(.top, gaps[row.id] ?? 0)
-                                .id(row.id)
-                        }
-                        if index < sections.count - 1 { Color.clear.frame(height: 8) }
-                    }
-                    Color.clear
-                        .frame(height: 1)
-                        .id(Self.bottomAnchor)
-                        // Folded into the sentinel rather than a separate
-                        // `.onChange(of: atBottom)`: a relayout burst (a
-                        // connect, or a sheet dismissing) can make this view
-                        // appear and disappear within one frame, and a Bool
-                        // `onChange` firing twice in that frame is a
-                        // reproducible SwiftUI "action tried to update
-                        // multiple times per frame" fault that hangs the
-                        // main thread on this iOS build. The write is
-                        // pushed to the next run-loop turn, not made
-                        // in-line, because `onAppear`/`onDisappear` firing
-                        // *during* the same relayout that triggered them
-                        // (a taller, more-often-full-height conversation
-                        // makes that common) re-enters SwiftUI's update
-                        // while it is still settling and reproduced as an
-                        // indefinite main-thread hang with a longer history.
-                        .onAppear {
-                            DispatchQueue.main.async {
-                                atBottom = true
-                                lastSeenID = layout.rows.last?.id
+                    LazyVStack(spacing: 0) {
+                        if canLoadOlder {
+                            OlderButton(loading: loadingOlder) {
+                                Task { await loadKeepingPosition(proxy) }
                             }
                         }
-                        .onDisappear {
-                            DispatchQueue.main.async { atBottom = false }
+                        // Runs of the agents' updates fold into one "N agent
+                        // updates" row; what was said stays in the open.
+                        ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                            if let day = section.day {
+                                DayDivider(date: day)
+                                    .id(section.id)
+                            }
+                            ForEach(section.rows) { row in
+                                rowView(row, layout: layout, pointers: pointers)
+                                    .environment(\.ledgerPosition, positions[row.id] ?? .single)
+                                    .padding(.top, gaps[row.id] ?? 0)
+                                    .id(row.id)
+                            }
+                            if index < sections.count - 1 { Color.clear.frame(height: 8) }
                         }
+                        Color.clear
+                            .frame(height: 1)
+                            .id(Self.bottomAnchor)
+                            // Folded into the sentinel rather than a separate
+                            // `.onChange(of: atBottom)`: a relayout burst (a
+                            // connect, or a sheet dismissing) can make this view
+                            // appear and disappear within one frame, and a Bool
+                            // `onChange` firing twice in that frame is a
+                            // reproducible SwiftUI "action tried to update
+                            // multiple times per frame" fault that hangs the
+                            // main thread on this iOS build. The write is
+                            // pushed to the next run-loop turn, not made
+                            // in-line, because `onAppear`/`onDisappear` firing
+                            // *during* the same relayout that triggered them
+                            // (a taller, more-often-full-height conversation
+                            // makes that common) re-enters SwiftUI's update
+                            // while it is still settling and reproduced as an
+                            // indefinite main-thread hang with a longer history.
+                            .onAppear {
+                                DispatchQueue.main.async {
+                                    atBottom = true
+                                    lastSeenID = layout.rows.last?.id
+                                }
+                            }
+                            .onDisappear {
+                                DispatchQueue.main.async { atBottom = false }
+                            }
+                    }
                 }
                 // The iPad reads in a column, not edge to edge.
                 .frame(maxWidth: sizeClass == .regular ? 680 : .infinity)
