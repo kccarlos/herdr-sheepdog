@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -45,7 +46,9 @@ func payload(e logging.Line) map[string]any {
 // The turn lock hands over to user waiters first, survives a cancelled
 // waiter, and keeps at most one event waiter per key: a newer event turn
 // about the same agent replaces the queued one, which gets ErrCoalesced.
-func TestTurnLock(t *testing.T) {
+func TestTurnLock(t *testing.T) { synctest.Test(t, testTurnLock) }
+
+func testTurnLock(t *testing.T) {
 	var l turnLock
 	acquire := func(ctx context.Context, ceo bool, key string) error {
 		_, err := l.acquire(ctx, ceo, key)
@@ -144,16 +147,14 @@ func TestTurnLock(t *testing.T) {
 	l.release()
 }
 
-// waitWaiting waits until the lock queues exactly ceo user turns and all
-// turns in all, so the next step starts from a known queue.
+// waitWaiting lets every goroutine of the bubble run until it waits, then
+// checks that the lock queues ceo user turns and all turns in all, so the
+// next step starts from a known queue.
 func waitWaiting(t *testing.T, l *turnLock, ceo, all int) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for l.ceoWaiting() != ceo || l.waiting() != all {
-		if time.Now().After(deadline) {
-			t.Fatalf("ceoWaiting=%d waiting=%d, want %d and %d", l.ceoWaiting(), l.waiting(), ceo, all)
-		}
-		time.Sleep(time.Millisecond) // sleep-ok: poll interval; the loop ends on the counts or the deadline
+	synctest.Wait()
+	if l.ceoWaiting() != ceo || l.waiting() != all {
+		t.Fatalf("ceoWaiting=%d waiting=%d, want %d and %d", l.ceoWaiting(), l.waiting(), ceo, all)
 	}
 }
 

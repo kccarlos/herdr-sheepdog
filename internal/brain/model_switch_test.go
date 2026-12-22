@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -63,7 +64,9 @@ func TestSetModel(t *testing.T) {
 // A switch during a turn does not land between its steps: every model
 // call of the running turn uses the name it started with (and the
 // brain.step events say so); the next turn uses the new one.
-func TestSetModelMidTurnKeepsSnapshot(t *testing.T) {
+func TestSetModelMidTurnKeepsSnapshot(t *testing.T) { synctest.Test(t, testMidTurnSwitch) }
+
+func testMidTurnSwitch(t *testing.T) {
 	release := make(chan struct{})
 	m := braintest.NewModel(
 		braintest.Step{Block: release, Calls: []*genai.FunctionCall{braintest.FC(ToolReadScreen, map[string]any{"agent": "auth"})}},
@@ -80,10 +83,7 @@ func TestSetModelMidTurnKeepsSnapshot(t *testing.T) {
 		rep, err := h.ask("what is auth doing?", "auth")
 		done <- result{rep, err}
 	}()
-	deadline := time.Now().Add(2 * time.Second)
-	for len(m.Calls()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
+	synctest.Wait()
 	// The setter does not wait for the turn lock.
 	switched := make(chan error, 1)
 	go func() { switched <- h.brain.SetModel("", "gemini-3.8-flash", "debug") }()

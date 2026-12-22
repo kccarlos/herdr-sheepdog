@@ -53,14 +53,26 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 		pathArgs = append(pathArgs, "--env-file", o.envFile)
 	}
 
-	// 1. The models: init --non-interactive when there is no config yet or
-	// a flag chooses them; otherwise the config is kept (its keys are
-	// checked below).
+	// 1. The models: init --non-interactive when nothing is saved yet or a
+	// flag chooses them; otherwise the saved choice is kept (its keys are
+	// checked below). The setup page saves most choices to the env file only.
 	choose := slices.ContainsFunc(o.initArgs, func(a string) bool {
 		return !strings.HasPrefix(a, "--skip-validate=") && !strings.HasPrefix(a, "--test-tools=")
 	})
-	_, statErr := os.Stat(cfgPath)
-	keep := statErr == nil && !choose
+	kept := cfgPath
+	if _, err := os.Stat(cfgPath); err != nil {
+		envPath := setupEnvPath(o.configPath, o.envFile)
+		saved, err := onboard.ReadEnvFile(envPath)
+		if err != nil {
+			fprintf(stderr, "sheepdog setup: read %s: %v\n", envPath, err)
+			return 1
+		}
+		kept = ""
+		if saved["SHEEPDOG_BRAIN_PROVIDER"] != "" || saved["SHEEPDOG_VOICE_PROVIDER"] != "" {
+			kept = envPath
+		}
+	}
+	keep := kept != "" && !choose
 	if keep && slices.Contains(o.initArgs, "--test-tools=true") {
 		fprintln(stderr, "sheepdog setup: --test-tools tests the models it writes: add --card, --voice or --orchestrator")
 		return 2
@@ -71,7 +83,7 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 			return code
 		}
 	} else {
-		fprintf(stdout, "Models: keeping %s (pass --card, --voice or --orchestrator to change them).\n", cfgPath)
+		fprintf(stdout, "Models: keeping %s (pass --card, --voice or --orchestrator to change them).\n", kept)
 	}
 
 	// 2. herdr, the herdr-app panel and its layout.
