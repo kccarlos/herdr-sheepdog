@@ -6,7 +6,9 @@ import (
 	"errors"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain/braintest"
@@ -172,14 +174,101 @@ func TestUserNewAgentFromAPlanIsNamedByItsTitle(t *testing.T) {
 	if _, err := w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "claude", Dir: "bench", Text: factory.PlanGoal("pln-1", "Dark mode", "Add it.")}); err != nil {
 		t.Fatal(err)
 	}
+	// The instruction goes while the move to idle is still being handled:
+	// that move must not finish it.
+	sent := func() bool { return w.log.count("supervisor.spawn_instruction") == 1 }
+	inMove(w.harness, func() {
+		for end := time.Now().Add(processInfoTimeout); !sent() && time.Now().Before(end); {
+			time.Sleep(time.Millisecond)
+		}
+	})
 	w.detect("w20:p1", "", herdr.StateIdle)
-	waitFor(t, func() bool { return w.log.count("supervisor.spawn_instruction") == 1 }, "supervisor.spawn_instruction")
+	waitFor(t, sent, "supervisor.spawn_instruction")
 	if got := w.promptRequests(); len(got) != 1 || !strings.Contains(got[0][1], "The owner read this plan") {
 		t.Errorf("first prompt = %v, want the frame", got)
 	}
 	row, _ := w.store.Get("w20:p1")
 	if p, _ := w.store.Pending(); row.CurrentTask != "Dark mode" || !strings.HasSuffix(p.SpokenSummary, " to dark mode.") {
 		t.Errorf("task = %q, said %q, want the plan's title", row.CurrentTask, p.SpokenSummary)
+	}
+}
+
+// inMove runs fn once inside the next HandleTransition, after the row has its
+// new state and before the finish is announced.
+func inMove(h *harness, fn func()) {
+	var ran atomic.Bool
+	h.srv.Handle("pane.process_info", func(json.RawMessage) (any, error) {
+		if ran.CompareAndSwap(false, true) {
+			fn()
+		}
+		return map[string]any{"type": "pane_process_info", "process_info": shellInfo(nil)}, nil
+	})
+}
+
+// A move to idle finishes the instruction that was there before it, and no other.
+func TestMoveToIdleAndTheNextInstruction(t *testing.T) {
+	const pane = "w5:p1"
+	running := func(t *testing.T) *harness {
+		h := newHarness(t)
+		h.addAgent(pane, "auth", "claude", herdr.StateIdle)
+		h.send(pane, "do A")
+		h.clock.Advance(time.Second)
+		h.transition(pane, herdr.StateIdle, herdr.StateWorking)
+		h.clock.Advance(time.Second)
+		return h
+	}
+	t.Run("a refused send does not bring the finished task back", func(t *testing.T) {
+		h := running(t)
+		asked, refuse, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		h.srv.Handle("agent.prompt", func(json.RawMessage) (any, error) {
+			close(asked)
+			<-refuse
+			return nil, errors.New("refused")
+		})
+		go func() { defer close(done); h.send(pane, "do B") }()
+		<-asked
+		inMove(h, func() { close(refuse); <-done })
+		h.transition(pane, herdr.StateWorking, herdr.StateIdle)
+		if row, _ := h.store.Get(pane); row.CurrentTask != "" {
+			t.Errorf("an idle agent still has the task %q", row.CurrentTask)
+		}
+	})
+	t.Run("the same words sent again are a new instruction", func(t *testing.T) {
+		h := running(t)
+		inMove(h, func() { h.send(pane, "do A") })
+		h.transition(pane, herdr.StateWorking, herdr.StateIdle)
+		if row, _ := h.store.Get(pane); row.CurrentTask != "do A" {
+			t.Errorf("task = %q, want the second one", row.CurrentTask)
+		}
+	})
+	t.Run("looking at a finished agent keeps the next instruction", func(t *testing.T) {
+		h := running(t)
+		h.transition(pane, herdr.StateWorking, herdr.StateDone)
+		h.send(pane, "do B")
+		h.transition(pane, herdr.StateDone, herdr.StateIdle)
+		h.transition(pane, herdr.StateIdle, herdr.StateWorking)
+		h.say("stop")
+		assertStopped(t, h, stopPhaseInterrupt, StopTriggerBareWord)
+	})
+}
+
+// "started on" and the fact about a queued instruction name a plan by its title too.
+func TestStartedAndQueuedNameAPlanByItsTitle(t *testing.T) {
+	goal := factory.PlanGoal("pln-1", "Dark mode", "Add it.")
+	h := newBrainHarness(t, braintest.NewModel(), func(c *Config) { c.Chattiness = string(Chatty) })
+	h.addAgent("w5:p1", "auth", "claude", herdr.StateIdle)
+	h.send("w5:p1", goal)
+	h.clock.Advance(time.Second)
+	h.transition("w5:p1", herdr.StateIdle, herdr.StateWorking)
+	if got := h.pusher.all(); len(got) == 0 || got[len(got)-1].Text != `auth started on "Dark mode".` {
+		t.Errorf("pushes = %+v", got)
+	}
+	h.clock.Advance(10 * time.Second)
+	h.send("w5:p1", goal) // typed into the running turn
+	h.clock.Advance(5 * time.Second)
+	h.say("stop")
+	if ev := h.log.ofType("supervisor.stopped"); len(ev) != 1 || payload(ev[0])["queued"] != "Dark mode" {
+		t.Errorf("supervisor.stopped = %+v", ev)
 	}
 }
 
