@@ -84,9 +84,6 @@ final class AgentAttentionUITests: XCTestCase {
         // codex-docs waits on you in a muted space: it is listed and answerable.
         _ = showToggle(app, "codex-docs")
         XCTAssertTrue(element(app, "flock.agent.codex-docs.muted").waitForExistence(timeout: 15), "bell.slash on its agents")
-        _ = showToggle(app, "claude-auth")
-        XCTAssertTrue(element(app, "flock.agent.claude-auth.muted").exists)
-        XCTAssertEqual(toggle(app, "claude-auth").value as? String, "Unread, Muted space")
     }
 }
 

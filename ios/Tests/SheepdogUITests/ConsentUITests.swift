@@ -41,21 +41,18 @@ final class ConsentUITests: XCTestCase {
         // Nothing is sent before Agree: no connection banner yet.
         XCTAssertFalse(app.descendants(matching: .any)["banner"].exists)
 
+        // Not now sends nothing, and the next tap asks again.
+        tapWhenTappable(app.buttons["consent.notNow"], "Not now")
+        XCTAssertTrue(consentScreen(app).waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["banner"].exists, "nothing was sent")
+        tapWhenTappable(app.buttons["controls.orb"], "the orb")
+        XCTAssertTrue(consentScreen(app).waitForExistence(timeout: 10), "it asks again")
+
         tapWhenTappable(app.buttons["consent.agree"], "Agree")
         // Agree goes on with the connect that asked: a closed port, so the
         // banner with the plain fix.
         XCTAssertTrue(app.descendants(matching: .any)["banner"].waitForExistence(timeout: 20), "Agree continues the connect")
         XCTAssertFalse(consentScreen(app).exists)
-    }
-
-    func testNotNowSendsNothingAndAsksAgain() throws {
-        let app = launchConfigured()
-        tapWhenTappable(app.buttons["controls.orb"], "the orb")
-        tapWhenTappable(app.buttons["consent.notNow"], "Not now")
-        XCTAssertFalse(consentScreen(app).waitForExistence(timeout: 2))
-        XCTAssertFalse(app.descendants(matching: .any)["banner"].exists, "nothing was sent")
-        tapWhenTappable(app.buttons["controls.orb"], "the orb")
-        XCTAssertTrue(consentScreen(app).waitForExistence(timeout: 10), "it asks again")
     }
 
     func testDemoNeverAsks() throws {
