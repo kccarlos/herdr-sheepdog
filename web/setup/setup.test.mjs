@@ -23,18 +23,20 @@ class El {
   focus() { focused = this.id; document.activeElement = this; }
   click() { if (!this.disabled) this.dispatchEvent(new Event('click')); }
   setAttribute(name, v) { this[name] = v; }
+  set innerHTML(html) { build(html, this); }
   replaceChildren() {} getAttribute() {}
 }
-const page = read('./index.html');
 const els = {};
-let at = new El('page');
-for (const [tag, end, name] of page.matchAll(/<(\/?)(\w+)[^>]*>/g)) {
-  const attr = (n) => (new RegExp(' ' + n + '="([^"]*)"').exec(tag) || ['', ''])[1];
-  const el = end ? at.parentElement : new El(name, attr('id'), attr('class'));
-  if (!end) at.append(el);
-  if (el.id) els[el.id] = el;
-  if (!/^(input|img|meta|link)$/.test(name)) at = el;
+function build(html, at) {
+  for (const [tag, end, name] of html.matchAll(/<(\/?)(\w+)[^>]*>/g)) {
+    const attr = (n) => (new RegExp(' ' + n + '="([^"]*)"').exec(tag) || ['', ''])[1];
+    const el = end ? at.parentElement : new El(name, attr('id'), attr('class'));
+    if (!end) at.append(el);
+    if (el.id) els[el.id] = el;
+    if (!/^(input|img|meta|link)$/.test(name)) at = el;
+  }
 }
+build(read('./index.html'), new El('page'));
 const radios = (name) => els['models-form'].all().filter((r) => r.type === 'radio' && r.name === name);
 const start = JSON.parse(read('./start.fixture.json'));
 const presets = [
@@ -368,4 +370,29 @@ test('two presses save once, and a saved key does not stay in the page', async (
   state.boot += '+';
   await settle();
   assert.equal(focused, 'title');
+});
+
+test('Assistants: the command names the daemon\'s port and computer, and Copy says how it went', async () => {
+  const how = async (more) => { Object.assign(answers, more); state.boot += '+'; await refresh(); };
+  await how({ '/api/state': 'away' });
+  assert.equal(hidden('row-assistants'), true, 'a command without an address');
+  answers['/api/state'] = { mcp_url: 'http://127.0.0.1:7801/mcp' };
+  answers['/api/hello'] = { computer: { name: 'Studio' } };
+  await refresh();
+  const loads = asked.filter((p) => p === '/api/state').length;
+  await refresh();
+  assert.equal(asked.filter((p) => p === '/api/state').length, loads, 'asked again in vain');
+  assert.deepEqual([hidden('row-assistants'), hidden('assistants-body'), els['assistants-show'].textContent, els['cc-computer'].textContent], [false, true, 'Show', 'Studio']);
+  await press('assistants-show');
+  assert.equal(hidden('assistants-body'), false);
+
+  const copied = [];
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (t) => { copied.push(t); } } } });
+  const said = () => ['ask', 'add', 'remove'].map((x) => els['cc-said-' + x].textContent);
+  await press('cc-copy-ask');
+  await press('cc-copy-add');
+  assert.deepEqual([copied[1], said()], ['claude mcp add --scope user --transport http sheepdog http://127.0.0.1:7801/mcp', ['', 'Copied.', '']]);
+  navigator.clipboard = undefined; // a page without https
+  await press('cc-copy-remove');
+  assert.deepEqual(said(), ['', '', 'Could not copy.']);
 });

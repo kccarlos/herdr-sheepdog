@@ -45,6 +45,32 @@ func (f *fakeLink) Disconnect(_ context.Context, id string) error {
 	return nil
 }
 
+// The command for Claude Code has the address the daemon answers this computer on.
+func TestMCPURL(t *testing.T) {
+	for addr, want := range map[string]string{
+		"127.0.0.1:7801": "http://127.0.0.1:7801/mcp",
+		"[::1]:7801":     "http://[::1]:7801/mcp",
+		"[::]:7801":      "http://127.0.0.1:7801/mcp",
+		"192.0.2.5:7801": "http://127.0.0.1:7801/mcp",
+		"":               "",
+	} {
+		if got := mcpURL(addr); got != want {
+			t.Errorf("listening on %q: %q, want %q", addr, got, want)
+		}
+	}
+	h := newHarness(t, harnessOpts{})
+	h.srv.deps.MCP = http.NotFoundHandler()
+	if err := h.srv.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	var state struct {
+		MCPURL string `json:"mcp_url"`
+	}
+	if h.getJSON("/api/state", &state); state.MCPURL != "http://"+h.srv.Addr()+"/mcp" {
+		t.Errorf("state has %q", state.MCPURL)
+	}
+}
+
 // A paired device and the setup page on this computer may connect an assistant. Another
 // website open on this computer, a plain form post, a proxy and the network may not, and
 // the log holds neither the sign-in link nor the number.

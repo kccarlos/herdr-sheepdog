@@ -2137,6 +2137,9 @@ that expires, or that is sent again while it waits, sends none.
 
 ## Assistants
 
+`GET /api/state` has `mcp_url`, the address Claude Code on this computer asks (its port is the
+daemon's; a page behind an SSH tunnel has another).
+
 Assistants on the web that may ask this computer (design 0019). All five routes take a paired
 device, or this computer through the setup page's check (`Host`, `Origin`, JSON). `503` has a
 `code`: `off` (no gateway is set), `files_damaged` (its files cannot be read or written: see the log), `gateway_away`,
