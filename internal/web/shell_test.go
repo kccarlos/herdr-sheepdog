@@ -276,19 +276,25 @@ func (s *slowShells) OpenShell(ctx context.Context, workspaceID, cwd string) (he
 	return s.fakeShells.OpenShell(ctx, workspaceID, cwd)
 }
 
+// newSlowShellHarness is a daemon with the shell on whose herdr is slowShells.
+func newSlowShellHarness(t *testing.T, openErr error) (*harness, *TermDeps, *fakeTerm, *slowShells, string) {
+	t.Helper()
+	root := t.TempDir()
+	shells := &slowShells{fakeShells: &fakeShells{}, asked: make(chan struct{}), proceed: make(chan struct{}), err: openErr}
+	ft := &fakeTerm{version: "0.9.5"}
+	d := ft.deps()
+	d.Shells, d.ProjectRoots = shells, []string{root}
+	h := newHarness(t, harnessOpts{term: d})
+	h.srv.shellOn.Store(true)
+	return h, &h.srv.term.deps, ft, shells, root
+}
+
 // A term-close while herdr is still opening the shell counts: no window
 // opens, and the client hears that its channel was released.
 func TestShellClosedWhileOpening(t *testing.T) {
 	for name, openErr := range map[string]error{"herdr opens it": nil, "herdr fails": errors.New("no")} {
 		t.Run(name, func(t *testing.T) {
-			root := t.TempDir()
-			shells := &slowShells{fakeShells: &fakeShells{}, asked: make(chan struct{}), proceed: make(chan struct{}), err: openErr}
-			ft := &fakeTerm{version: "0.9.5"}
-			d := ft.deps()
-			d.Shells, d.ProjectRoots = shells, []string{root}
-			h := newHarness(t, harnessOpts{term: d})
-			h.srv.shellOn.Store(true)
-
+			h, _, ft, shells, root := newSlowShellHarness(t, openErr)
 			c, _ := helloReady(t, h)
 			c.send(shellOpen(1, root))
 			<-shells.asked
@@ -308,6 +314,73 @@ func TestShellClosedWhileOpening(t *testing.T) {
 				t.Errorf("%d bridges started, want none", len(ft.bridges))
 			}
 		})
+	}
+}
+
+// A connection that drops while herdr is still opening the shell starts no
+// bridge when herdr answers, and keeps no slot.
+func TestShellConnectionDropsWhileOpening(t *testing.T) {
+	h, _, ft, shells, root := newSlowShellHarness(t, nil)
+	c, _ := helloReady(t, h)
+	c.send(shellOpen(1, root))
+	<-shells.asked
+	_ = c.conn.CloseNow()
+	waitFor(t, 2*time.Second, func() bool { return len(termEvents(h, "web.term.disconnect")) == 1 }, "disconnect")
+	close(shells.proceed)
+	waitFor(t, 2*time.Second, func() bool { return len(termEvents(h, "web.term.close")) == 1 }, "the channel ended")
+	h.srv.term.mu.Lock()
+	defer h.srv.term.mu.Unlock()
+	ft.mu.Lock()
+	defer ft.mu.Unlock()
+	if h.srv.term.bridges != 0 || len(ft.bridges) != 0 {
+		t.Errorf("%d slots held, %d bridges started, want none", h.srv.term.bridges, len(ft.bridges))
+	}
+}
+
+// heldBridge is a bridge whose Release waits until the test lets it go.
+type heldBridge struct {
+	TermBridge
+	release chan struct{}
+}
+
+func (b *heldBridge) Release() {
+	<-b.release
+	b.TermBridge.Release()
+}
+
+// At the channel limit, closing a window makes room for a shell at once, also
+// while the closed window's bridge is still being released.
+func TestShellTakesAClosingWindowsPlace(t *testing.T) {
+	h, d, _, shells, root := newSlowShellHarness(t, nil)
+	release := make(chan struct{})
+	letGo := sync.OnceFunc(func() { close(release) })
+	defer letGo()
+	start := d.Start
+	d.Start = func(ctx context.Context, o herdr.BridgeOptions) (TermBridge, error) {
+		b, err := start(ctx, o)
+		return &heldBridge{b, release}, err
+	}
+	c, _ := helloReady(t, h)
+	trackWorking(t, h, "w1:p1", "auth", "$ ")
+	for ch := 1; ch <= termproto.MaxChannels; ch++ {
+		c.send(openMsg(ch, "w1:p1", termproto.ModeObserve))
+		c.expect(termproto.TypeOpened)
+		c.expectFrame()
+	}
+	c.send(termproto.Message{Type: termproto.TypeClose, Ch: 1})
+	c.send(shellOpen(9, root))
+	// The reader answers in order: a refusal of the shell would come first.
+	c.send(termproto.Message{Type: "unknown", Ch: 99})
+	if m := c.expect(termproto.TypeError); m.Ch != 99 {
+		t.Fatalf("error = %+v", m)
+	}
+	letGo()
+	if m := c.expect(termproto.TypeClosed); m.Ch != 1 {
+		t.Errorf("term-closed = %+v, want channel 1", m)
+	}
+	close(shells.proceed)
+	if m := c.expect(termproto.TypeOpened); m.Ch != 9 {
+		t.Errorf("term-opened = %+v, want the shell", m)
 	}
 }
 

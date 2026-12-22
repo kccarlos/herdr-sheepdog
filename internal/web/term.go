@@ -494,7 +494,13 @@ func (c *termConn) addChan(m termproto.Message, pane, kind string) *termChan {
 		c.control(termproto.Error(m.Ch, "channel already open"))
 		return nil
 	}
-	if len(c.chans) >= termproto.MaxChannels {
+	open := 0
+	for _, tc := range c.chans {
+		if !tc.closing { // one being released makes room at once
+			open++
+		}
+	}
+	if open >= termproto.MaxChannels {
 		c.mu.Unlock()
 		c.refuse(m.Ch, pane, termproto.RefusedTooMany)
 		return nil
