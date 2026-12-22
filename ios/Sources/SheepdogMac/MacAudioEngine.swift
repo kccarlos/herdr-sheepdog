@@ -211,10 +211,11 @@ final class MacAudioEngine: VoiceAudio {
         converter = nil
     }
 
-    /// `resetCapture` for a rebuilt capture chain. The session goes on, so
-    /// when the reset moves the gate, the session and the daemon must hear
-    /// it: the next frame's push reports no transition.
-    func resetCaptureMidSession() {
+    /// A rebuilt capture chain starts from fresh state on `format`. The
+    /// session goes on, so when the reset moves the gate, the session and
+    /// the daemon must hear it: the next frame's push reports no transition.
+    func resetCaptureForRebuild(format: AVAudioFormat) {
+        metrics.hardwareSampleRate = format.sampleRate
         let wasClosed = gate.isGated
         resetCapture()
         guard gate.isGated != wasClosed else { return }
@@ -518,8 +519,7 @@ final class MacAudioEngine: VoiceAudio {
             stopByItself(LocalNotice.microphoneWentAway)
             return
         }
-        metrics.hardwareSampleRate = format.sampleRate
-        resetCaptureMidSession()
+        resetCaptureForRebuild(format: format)
         input.installTap(onBus: 0, bufferSize: 4_096, format: format) { [weak self] buffer, _ in
             self?.handleCaptured(buffer)
         }
