@@ -33,9 +33,10 @@ test('the saved message says what changed, or why not', () => {
 });
 
 test('the Tailscale certificate switch is off by default and says the name is logged', () => {
-  assert.equal(tsnetSwitch({ enabled: true, tailscale: true }, 'lan').show, false);
-  assert.equal(tsnetSwitch({ enabled: false, tailscale: true }, 'tailscale').show, false);
-  const off = tsnetSwitch({ enabled: true, tailscale: true }, 'tailscale');
+  assert.equal(tsnetSwitch({ enabled: true, tailscale: false }).show, false);
+  assert.equal(tsnetSwitch({ enabled: false, tailscale: true }).show, false);
+  assert.equal(tsnetSwitch({ enabled: true, tailscale: false, tailscale_https: true }).show, true, 'on, it can always be turned off');
+  const off = tsnetSwitch({ enabled: true, tailscale: true });
   assert.equal(off.show, true);
   assert.equal(off.checked, false);
   assert.match(off.note, /names become public/);
@@ -56,6 +57,7 @@ test('the Tailscale switch message says what changed, or why not', () => {
   assert.match(tsnetSaved({ ok: true, tailscale_https: true, name: 'studio.tail1234.ts.net' }), /studio\.tail1234\.ts\.net/);
   assert.match(tsnetSaved({ ok: true, tailscale_https: false }), /own certificate/);
   assert.match(tsnetSaved({ error: 'Tailscale did not give this computer a certificate' }), /^Not turned on: Tailscale/);
+  assert.match(tsnetSaved({ error: 'disk full' }, false), /^Not turned off: disk full/);
 });
 
 test('the code countdown runs to empty', () => {

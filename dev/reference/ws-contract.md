@@ -804,8 +804,8 @@ Only this computer gets one (loopback only):
 
 - `GET /api/pair` answers `{"link":"…","expires":"…","addresses":[{"url":"https://…","kind":"tailscale"|"lan"|"advertised"}]}`,
   with `opens` (the `host:port` a camera opens in the browser), `trusted` (that
-  address has the Tailscale certificate, so no warning) and `via` (what `?via=`
-  can be on this computer),
+  address has the Tailscale certificate, so no warning) `via` (what `?via=`
+  can be on this computer) and `code_id` (names the code without being one),
   or `{"addresses":[],"error":"…"}` when there is no reachable address, with
   `"phone_access_off":true` when the daemon listens on loopback only
   (`POST /api/setup/phone {"enable":true}` turns phone access on and restarts it).
@@ -938,7 +938,9 @@ request forgery). The app sends no `Origin`.
 - `GET /api/devices/self` is the caller's record; `DELETE /api/devices/self`
   unpairs it (the app's Remove), logged as `web.device.revoke {device_id, by: "self"}`.
 - The setup page's list (loopback only; a change only from its own
-  origin as JSON): `GET /api/devices` → `{"devices":[{"id","name","kind","public_key","hardware","created","last_seen","last_network"}]}`;
+  origin as JSON): `GET /api/devices` → `{"devices":[{"id","name","kind","public_key","hardware","created","last_seen","last_network"}],"paired":{"code_id","device_id","name"}}`,
+  where `paired` is the pairing code used last and the device that used it (a
+  device that scans again keeps its id);
   `PATCH /api/devices/{id} {"name"}`; `DELETE /api/devices/{id}`;
   `POST /api/devices/disconnect-all` → `{"ok":true,"count":n}` (the
   certificate stays); `POST /api/devices/reset-pairing` (also a new TLS

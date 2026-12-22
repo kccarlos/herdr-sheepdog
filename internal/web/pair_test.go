@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -160,5 +161,64 @@ func TestPairVia(t *testing.T) {
 	}
 	if code := h.getJSON("/api/pair?via=wifi", nil); code != http.StatusBadRequest {
 		t.Errorf("an unknown way = %d", code)
+	}
+}
+
+// The list of devices says which device used which code: also one that scans
+// again and keeps its id, and never one that came in with another code.
+func TestDevicesSayWhoUsedTheCode(t *testing.T) {
+	old := pairSysAddrs
+	t.Cleanup(func() { pairSysAddrs = old })
+	pairSysAddrs = func() ([]pair.IfaceAddr, error) {
+		return []pair.IfaceAddr{{Iface: "en0", IP: net.ParseIP("192.168.1.20")}}, nil
+	}
+	h := newHarness(t, harnessOpts{})
+	if err := h.srv.Listen("0.0.0.0:0"); err != nil {
+		t.Fatal(err)
+	}
+	codeID := func() string {
+		var p struct {
+			ID string `json:"code_id"`
+		}
+		h.getJSON("/api/pair?new=1", &p)
+		return p.ID
+	}
+	usedBy := func() (string, string) {
+		var r struct {
+			Paired struct {
+				Code   string `json:"code_id"`
+				Device string `json:"device_id"`
+			} `json:"paired"`
+		}
+		h.getJSON("/api/devices", &r)
+		return r.Paired.Code, r.Paired.Device
+	}
+	enroll := func(pub string) string {
+		var p PairResponse
+		h.getJSON("/api/pair", &p)
+		_, frag, _ := strings.Cut(p.Link, "#")
+		q, _ := url.ParseQuery(frag)
+		st, out := h.enrollDevice(q.Get("e"), pub, DeviceBrowser)
+		if st != http.StatusOK {
+			t.Fatalf("enroll = %d %v", st, out)
+		}
+		return out["device_id"]
+	}
+	_, phone := newDeviceKey(t)
+	_, laptop := newDeviceKey(t)
+	last := ""
+	for _, pub := range []string{phone, phone, laptop} {
+		id := codeID()
+		if id == "" || id == last {
+			t.Fatalf("code id %q after %q", id, last)
+		}
+		if used, _ := usedBy(); used == id {
+			t.Fatal("a code nobody used is said to be used")
+		}
+		dev := enroll(pub)
+		if used, by := usedBy(); used != id || by != dev {
+			t.Errorf("code %q used by %q, want %q by %q", used, by, id, dev)
+		}
+		last = id
 	}
 }

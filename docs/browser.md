@@ -22,9 +22,10 @@ cards you can answer.
   2. Choose **Phone's browser**, then **Same Wi-Fi** or **Anywhere, with
      Tailscale**.
   3. Point the phone's camera at the code and open the link.
-  4. The browser warns once, because the certificate is Sheepdog's own. In
+  4. The browser warns you, because the certificate is Sheepdog's own. In
      Chrome: Advanced, then Proceed. In Safari: Show Details, then visit this
-     website.
+     website. In Firefox: Advanced, then Accept the Risk and Continue. On an
+     iPhone or iPad, then tap **Use in this browser**.
   5. The page says **Connected to** and your computer's name. Press **Start**.
 
   Each code works once, for 10 minutes. How the two ways differ, and how to
@@ -82,6 +83,6 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 | "Pair this browser" | Show the pairing code on your computer and scan it with this device. |
 | "Scan the pairing code again" | This browser was removed on your computer. Scan a new code. |
 | "This code was already used or has expired" | Show a new code on the computer and scan it. |
-| The browser warns about the certificate | Expected once per browser. Check you opened the address from the code. |
+| The browser warns about the certificate | Expected: the certificate is Sheepdog's own. Check you opened the address from the code. |
 
 More in [troubleshooting.md](troubleshooting.md).

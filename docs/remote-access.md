@@ -32,9 +32,9 @@ Both ask what you will use on the phone:
 - **A browser stays at the address the code opened.** To use it both ways,
   choose Tailscale. To change later, scan a new code with the other choice; the
   phone is then listed twice.
-- **The browser warns once** about the certificate, because it is sheepdog's
+- **The browser warns you** about the certificate, because it is sheepdog's
   own. In Chrome: Advanced, then Proceed. In Safari: Show Details, then visit
-  this website. [A Tailscale certificate](#a-real-certificate-for-browsers)
+  this website. In Firefox: Advanced, then Accept the Risk and Continue. [A Tailscale certificate](#a-real-certificate-for-browsers)
   removes the warning.
 - **No Tailscale choice?** Tailscale is not running on this computer
   ([set it up](#away-from-home-tailscale)).
@@ -185,7 +185,7 @@ put a public tunnel in front of sheepdog (see above).
 | App says Offline at home | The computer's address changed or the daemon is down. `sheepdog status`; scan a new code. |
 | Works at home, not away | Tailscale is not on both devices, or they use different accounts. Scan a fresh code after fixing. |
 | The pairing code has no Tailscale address | Tailscale was not running when you paired. Start it, then show a new code. |
-| The browser warns about the certificate | Expected once per browser: sheepdog makes its own certificate. Check you opened the address from the code. |
+| The browser warns about the certificate | Expected: sheepdog makes its own certificate. Check you opened the address from the code. |
 | `sheepdog status` shows `0 registered` phones | Normal until a phone has connected and allowed notifications. |
 | `403` opening `/setup` from the phone | By design. Open `http://127.0.0.1:7777/setup` on the computer. |
 | Corporate or guest Wi-Fi blocks it | These networks often isolate devices. Use Tailscale. |

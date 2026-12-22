@@ -2,7 +2,9 @@ package web
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"math/big"
 	"net"
@@ -10,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
@@ -32,6 +35,21 @@ type enrollCodes struct {
 	expires time.Time
 	old     map[string]string // code -> code_used | code_expired
 	order   []string
+	paired  atomic.Pointer[PairedBy]
+}
+
+// PairedBy is the code used last (code_id of GET /api/pair) and the device
+// that used it: new, or one that scanned again.
+type PairedBy struct {
+	Code   string `json:"code_id"`
+	Device string `json:"device_id"`
+	Name   string `json:"name"`
+}
+
+// codeID names a code without being one.
+func codeID(code string) string {
+	sum := sha256.Sum256([]byte(code))
+	return hex.EncodeToString(sum[:8])
 }
 
 // current returns the valid code, making a new one when there is none or
@@ -136,6 +154,7 @@ func (e *enrollCodes) tryBurn(code string, now time.Time) (string, bool) {
 // none.
 type PairResponse struct {
 	Link      string         `json:"link,omitempty"`
+	CodeID    string         `json:"code_id,omitempty"` // see PairedBy
 	Expires   *time.Time     `json:"expires,omitempty"`
 	Addresses []pair.Address `json:"addresses"`
 	// Opens is the host:port a camera opens in the browser, Trusted that it
@@ -215,7 +234,7 @@ func (s *Server) pairing(fresh bool, via string) PairResponse {
 		DaemonID: s.deps.Computer.ID, Name: s.deps.Computer.Name, Pin: s.deps.TLS.Pin(),
 		Code: code, Addresses: addrs, Host: front,
 	})
-	resp.Opens = front
+	resp.Opens, resp.CodeID = front, codeID(code)
 	e := exp.UTC()
 	resp.Expires = &e
 	return resp
@@ -424,6 +443,9 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log.Log(logSource, "web.device.enroll", "", map[string]any{"device_id": d.ID, "kind": d.Kind, "name": d.Name, "hardware": d.Hardware, "remote_kind": s.requestKind(r)})
 	s.devicePaired(d)
+	if req.Code != "" { // a Mac needs none
+		s.enroll.paired.Store(&PairedBy{Code: codeID(req.Code), Device: d.ID, Name: d.Name})
+	}
 	writeJSON(w, http.StatusOK, EnrollResponse{DeviceID: d.ID, DaemonID: s.deps.Computer.ID, Name: d.Name})
 }
 
@@ -459,7 +481,7 @@ func (s *Server) handleDevices(w http.ResponseWriter, _ *http.Request) {
 	if list == nil {
 		list = []Device{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"devices": list})
+	writeJSON(w, http.StatusOK, map[string]any{"devices": list, "paired": s.enroll.paired.Load()})
 }
 
 // handleDeviceRename is PATCH /api/devices/{id} {"name"}.

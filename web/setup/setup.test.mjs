@@ -377,16 +377,16 @@ const pairShown = () => ({ qr: (/via=\w+/.exec(els.qr.src) || [''])[0], opens: e
 
 test('the code opens the address of the choice, and a choice never makes a new code', async () => {
   Object.assign(answers, { '/api/pair': pairing('100.101.102.103'), '/api/pair?via=lan': pairing('192.168.1.20'), '/api/pair?via=tailscale': pairing('100.101.102.103') });
-  await change({ phone: { enabled: true, addresses: [{ kind: 'lan', url: 'https://192.168.1.20:7777' }] } }); // it closes nothing: Phone is open from before
+  await change({ phone: { enabled: true, tailscale: true, addresses: [{ kind: 'lan', url: 'https://192.168.1.20:7777' }] } }); // it closes nothing: Phone is open from before
   if (hidden('phone-body')) await press('phone-show');
   await choose('use', 'use-browser');
   asked.length = 0;
   assert.deepEqual(pairShown(), { qr: 'via=tailscale', opens: 'Opens 100.101.102.103', warned: true, cert: true, ways: true });
   assert.equal(els['step-done'].textContent, 'The phone says “Connected to home-server”');
   await choose('way', 'way-lan');
-  assert.deepEqual(pairShown(), { qr: 'via=lan', opens: 'Opens 192.168.1.20', warned: true, cert: false, ways: true });
+  assert.deepEqual(pairShown(), { qr: 'via=lan', opens: 'Opens 192.168.1.20', warned: true, cert: true, ways: true });
   await choose('use', 'use-app');
-  assert.deepEqual([pairShown().qr, pairShown().ways, pairShown().cert, hidden('steps-app'), hidden('steps-browser')], ['', false, false, false, true]);
+  assert.deepEqual([pairShown().qr, pairShown().ways, pairShown().cert, hidden('steps-app'), hidden('steps-browser')], ['', false, true, false, true]);
   await choose('use', 'use-browser');
   assert.equal(pairShown().qr, 'via=lan', 'the way picked is forgotten');
   answers['/api/pair?via=tailscale'] = pairing('home-server.tail1234.ts.net', { trusted: true });
@@ -399,28 +399,66 @@ test('the code opens the address of the choice, and a choice never makes a new c
 test('without Tailscale only the Wi-Fi is offered, with how to get it', async () => {
   const wifi = pairing('192.168.1.20', { via: ['lan'] });
   Object.assign(answers, { '/api/pair': wifi, '/api/pair?via=lan': wifi });
-  state.phone.addresses = []; // the computer's addresses changed: drawn again without a press
+  Object.assign(state.phone, { addresses: [], tailscale: false }); // the computer's addresses changed: drawn again without a press
   await refresh();
   assert.deepEqual([pairShown().qr, hidden('way-tailscale-box'), hidden('get-tailscale'), pairShown().cert], ['via=lan', true, false, false]);
 });
 
-test('a phone that comes in is named, and Remove it takes it out and shows a new code', async () => {
-  const old = { id: 'a', name: 'Old phone' };
-  answers['/api/devices'] = { devices: [old] };
+const boxes = () => [els['phone-connected'].textContent, hidden('code-box'), hidden('not-yours')];
+const usedBy = (code_id, device_id, ...devices) => ({ devices, paired: { code_id, device_id } });
+
+test('only the phone that used this code is named, also one paired before; Remove it shows a new code', async () => {
+  const [old, laptop] = [{ id: 'a', name: 'Old phone' }, { id: 'b', name: 'Laptop' }];
+  const now = (code_id) => { for (const q of ['', '?via=lan', '?new=1']) answers['/api/pair' + q] = pairing('192.168.1.20', { via: ['lan'], code_id }); };
+  now('c1');
+  answers['/api/devices'] = usedBy('c0', 'a', old);
   await press('phone-show');
   await press('phone-show');
-  assert.deepEqual([els['phone-connected'].textContent, hidden('code-box'), hidden('not-yours')], ['', false, true]);
-  answers['/api/devices'] = { devices: [old, { id: 'b', name: 'Pixel' }] };
+  answers['/api/devices'] = usedBy('c0', 'b', old, laptop); // it came in by another code
   await refresh();
-  assert.deepEqual([els['phone-connected'].textContent, hidden('code-box'), hidden('not-yours')], ['✓ Pixel is connected', true, false]);
+  assert.deepEqual(boxes(), ['', false, true]);
+  answers['/api/devices'] = usedBy('c1', 'a', old, laptop); // paired before: it keeps its id
+  await refresh();
+  assert.deepEqual(boxes(), ['✓ Old phone is connected', true, false]);
+  answers['/api/devices/a'] = 'away';
+  await press('remove-new');
+  assert.deepEqual([...boxes(), els['remove-msg'].textContent], ['✓ Old phone is connected', true, false, 'Not removed: it is still connected. Try again.']);
   asked.length = 0;
-  answers['/api/devices/b'] = {};
-  answers['/api/pair?new=1'] = answers['/api/pair'];
+  answers['/api/devices/a'] = {};
+  now('c2');
   const removed = press('remove-new');
-  answers['/api/devices'] = { devices: [old] };
+  answers['/api/devices'] = usedBy('c1', 'a', laptop);
   await removed;
-  assert.deepEqual([asked.includes('/api/devices/b'), asked.includes('/api/devices/a'), asked.filter((p) => p === '/api/pair?new=1').length], [true, false, 1]);
-  assert.deepEqual([els['phone-connected'].textContent, hidden('code-box'), focused], ['', false, 'new-code']);
+  assert.equal(asked.filter((p) => p === '/api/pair').length, 1, 'the spent code stays');
+  assert.deepEqual([asked.includes('/api/devices/a'), asked.includes('/api/devices/b'), ...boxes(), els['remove-msg'].textContent, focused], [true, false, '', false, true, '', 'new-code']);
+});
+
+test('no code says why and can be tried again', async () => {
+  answers['/api/pair?new=1'] = 'away';
+  await press('new-code');
+  assert.deepEqual([hidden('code-box'), hidden('code-failed'), els['code-error'].textContent], [true, false, 'No code: Sheepdog did not answer.']);
+  answers['/api/pair?new=1'] = { via: ['lan'], error: 'this computer has no such address' };
+  await press('code-again');
+  assert.deepEqual([hidden('code-failed'), els['code-error'].textContent], [false, 'No code: this computer has no such address']);
+  answers['/api/pair?new=1'] = answers['/api/pair'];
+  await press('code-again');
+  assert.deepEqual([hidden('code-box'), hidden('code-failed')], [false, true]);
+});
+
+test('a late answer does not replace the newer choice', async () => {
+  Object.assign(answers, { '/api/pair': pairing('100.101.102.103'), '/api/pair?via=tailscale': pairing('100.101.102.103') });
+  await choose('way', 'way-tailscale');
+  let late;
+  answers['/api/pair'] = new Promise((done) => { late = done; });
+  await choose('way', 'way-lan');
+  answers['/api/pair'] = pairing('100.101.102.103');
+  await choose('way', 'way-tailscale');
+  late(pairing('192.168.1.20', { via: ['lan'] }));
+  await settle();
+  await refresh(); // drawn again from what the page holds
+  els['tsnet-on'].dispatchEvent(new Event('change'));
+  await settle();
+  assert.deepEqual([pairShown().qr, pairShown().opens, hidden('way-tailscale-box')], ['via=tailscale', 'Opens 100.101.102.103', false]);
 });
 
 test('why there is no certificate stays on the page', async () => {

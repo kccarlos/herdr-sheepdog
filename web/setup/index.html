@@ -222,8 +222,8 @@
           <p id="get-tailscale" class="small muted">Away from home too? Put <a href="https://tailscale.com/download" target="_blank" rel="noopener">Tailscale</a> on this computer and the phone.</p>
           <ol id="steps-browser" class="steps">
             <li>Point the phone's camera at the code<span>Then open the link it shows.</span></li>
-            <li id="step-warning">The browser warns you once. That is expected.<span>Sheepdog made its own certificate, so the browser does not know it.<br>Chrome: Advanced, then Proceed.<br>Safari: Show Details, then visit this website.</span></li>
-            <li id="step-done"></li>
+            <li id="step-warning">The browser warns you. That is expected.<span>Sheepdog made its own certificate, so the browser does not know it.<br>Chrome: Advanced, then Proceed.<br>Safari: Show Details, then visit this website.<br>Firefox: Advanced, then Accept the Risk and Continue.</span></li>
+            <li><div id="step-done"></div><span>On an iPhone or iPad, first tap Use in this browser.</span></li>
           </ol>
           <ol id="steps-app" class="steps">
             <li>Install Sheepdog on the iPhone or iPad<span><a id="get-app" href="#" target="_blank" rel="noopener">Get the app</a></span></li>
@@ -236,9 +236,10 @@
             <p class="small muted"><span id="code-expiry"></span> <button id="new-code" class="link">New code</button></p>
             <p id="code-opens" class="small muted"></p>
           </div>
+          <p id="code-failed" class="small hidden" role="alert"><span id="code-error" class="fail"></span> <button id="code-again" class="link">Try again</button></p>
           <div id="phone-connected" aria-live="polite"></div>
           <p id="not-yours" class="small">Not yours? <button id="remove-new" class="link">Remove it</button> · <button id="another" class="link">Pair another</button></p>
-          <p id="no-address" class="small fail">No network address found: is this computer on Wi-Fi?</p>
+          <p id="remove-msg" class="small fail" role="alert"></p>
         </div>
       </div>
       <div class="hidden" id="tsnet-box">

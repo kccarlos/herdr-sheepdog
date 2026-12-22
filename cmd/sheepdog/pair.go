@@ -18,6 +18,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
+	"github.com/kccarlos/herdr-sheepdog/internal/web"
 )
 
 func printPairUsage(w io.Writer) {
@@ -47,6 +48,7 @@ func printPairUsage(w io.Writer) {
 // pairResponse is the daemon's GET /api/pair.
 type pairResponse struct {
 	Link      string         `json:"link"`
+	CodeID    string         `json:"code_id"`
 	Expires   *time.Time     `json:"expires"`
 	Addresses []pair.Address `json:"addresses"`
 	Opens     string         `json:"opens"`
@@ -110,15 +112,17 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 			return 1
 		}
 	}
+	if p.Link != "" && len(p.Via) == 0 && *via != "" { // a daemon from before ?via=
+		fprintln(stderr, "The running sheepdog is older and cannot choose the address: run sheepdog restart, then try again.")
+		*via = ""
+	}
 	// A script, a pipe or the plugin's small window (--compact) is not asked.
-	asked := p.Link != "" && *via == "" && !*compact && in.tty != nil && stdoutIsTerminal(stdout)
-	var known []pairedDevice
+	asked := len(p.Via) > 0 && p.Link != "" && *via == "" && !*compact && in.tty != nil && stdoutIsTerminal(stdout)
 	if asked {
 		if *via, err = askPhoneUse(in, p.Via); err != nil {
 			fprintf(stderr, "sheepdog pair: %v\n", err)
 			return 1
 		}
-		known = pairedDevices(ctx, base)
 	}
 	if p.Link != "" && *via != "" { // the same code, opening the address picked
 		p = pairResponse{}
@@ -160,7 +164,7 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 		printPairApp(stdout, code, expires, p.Addresses, tty)
 	}
 	if asked && p.Expires != nil {
-		waitForPhone(ctx, base, known, *p.Expires, stdout)
+		waitForPhone(ctx, base, p.CodeID, *p.Expires, stdout)
 	}
 	return 0
 }
@@ -188,34 +192,26 @@ func askPhoneUse(in *prompter, ways []string) (string, error) {
 func printPairBrowser(w io.Writer, code, via, expires string, p pairResponse) {
 	fprintln(w, "Point the phone's camera at this code.")
 	if !p.Trusted {
-		fprintln(w, "The browser warns once. That is expected: tap Advanced, then Proceed.")
+		fprintln(w, "The browser warns you. That is expected.\n  Chrome: Advanced, then Proceed.\n  Safari: Show Details, then visit this website.\n  Firefox: Advanced, then Accept the Risk and Continue.")
 	}
+	fprintln(w, "On an iPhone or iPad, then tap Use in this browser.")
 	_, _ = io.WriteString(w, code)
 	where := map[string]string{pair.KindLAN: "only while the phone is on this Wi-Fi", pair.KindTailscale: "at home and away, with Tailscale on the phone too"}
 	fprintf(w, "Opens %s, %s.\nWorks once, until %s.\n", p.Opens, where[via], expires)
 }
 
-// pairedDevice is one device of GET /api/devices.
-type pairedDevice struct{ ID, Name string }
-
-func pairedDevices(ctx context.Context, base string) []pairedDevice {
-	var r struct{ Devices []pairedDevice }
-	_ = getJSON(ctx, base, "/api/devices", &r) // not answering: the next look may
-	return r.Devices
-}
-
 var pairPoll = time.Second // how often waitForPhone looks
 
-// waitForPhone says which device not in known came in, until the code
+// waitForPhone says which device used the code (its code_id), until the code
 // expires or Ctrl+C.
-func waitForPhone(ctx context.Context, base string, known []pairedDevice, until time.Time, w io.Writer) {
+func waitForPhone(ctx context.Context, base, code string, until time.Time, w io.Writer) {
 	fprintln(w, "Waiting for the phone… (Ctrl+C to stop)")
 	for ctx.Err() == nil {
-		for _, d := range pairedDevices(ctx, base) {
-			if !slices.ContainsFunc(known, func(k pairedDevice) bool { return k.ID == d.ID }) {
-				fprintf(w, "%s is connected.\n", d.Name)
-				return
-			}
+		var r struct{ Paired web.PairedBy }
+		_ = getJSON(ctx, base, "/api/devices", &r) // not answering: the next look may
+		if r.Paired.Code == code {
+			fprintf(w, "%s is connected.\n", r.Paired.Name)
+			return
 		}
 		if time.Now().After(until) {
 			fprintln(w, "The code has expired. Run sheepdog pair for a new one.")
