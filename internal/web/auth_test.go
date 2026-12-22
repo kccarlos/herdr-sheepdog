@@ -384,7 +384,7 @@ func TestPairLinkHoldsTheCode(t *testing.T) {
 	defer func() { pairSysAddrs = old }()
 	h := newHarness(t, harnessOpts{})
 	h.srv.deps.Advertise = []string{"100.101.1.1:7777"}
-	resp := h.srv.pairing(false)
+	resp := h.srv.pairing(false, "")
 	if resp.Error != "" {
 		// The harness server is not listening; use an address.
 		t.Logf("pairing: %s", resp.Error)

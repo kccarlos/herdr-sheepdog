@@ -803,14 +803,22 @@ https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<name>&k=<pin>&e=<code
 Only this computer gets one (loopback only):
 
 - `GET /api/pair` answers `{"link":"…","expires":"…","addresses":[{"url":"https://…","kind":"tailscale"|"lan"|"advertised"}]}`,
+  with `opens` (the `host:port` a camera opens in the browser), `trusted` (that
+  address has the Tailscale certificate, so no warning), `via` (what `?via=`
+  can be on this computer) and `code_id` (names the code without being one),
   or `{"addresses":[],"error":"…"}` when there is no reachable address, with
   `"phone_access_off":true` when the daemon listens on loopback only
   (`POST /api/setup/phone {"enable":true}` turns phone access on and restarts it).
   Reading it again returns the same code until it expires or is used;
   `?new=1` makes a new one, which invalidates the old one.
-- `GET /api/pair/qr.svg` is the current code as SVG (`?new=1` as above).
+  `?via=lan` or `?via=tailscale` opens the computer's address of that kind in the
+  browser (the `*.ts.net` name when its certificate is on; else a
+  `web.advertise` one of that kind), because a browser's key belongs to one
+  address. The code and the `u` list stay the same, so the app reads any of
+  them. A kind the computer lacks answers an `error` and no link.
+- `GET /api/pair/qr.svg` is the current code as SVG (`?new=1` and `?via=` as above).
 - `GET /api/pair/qr.json` is the current code as
-  `{"size":n,"modules":["010…","…"]}` (`?new=1` as above). `modules` has
+  `{"size":n,"modules":["010…","…"]}` (`?new=1` and `?via=` as above). `modules` has
   `n` rows, each `n` characters: `1` is a dark module and `0` is light.
   The quiet zone is included, and these are the same modules the SVG
   draws. Rows of strings are smaller than a boolean matrix.
@@ -930,7 +938,9 @@ request forgery). The app sends no `Origin`.
 - `GET /api/devices/self` is the caller's record; `DELETE /api/devices/self`
   unpairs it (the app's Remove), logged as `web.device.revoke {device_id, by: "self"}`.
 - The setup page's list (loopback only; a change only from its own
-  origin as JSON): `GET /api/devices` → `{"devices":[{"id","name","kind","public_key","hardware","created","last_seen","last_network"}]}`;
+  origin as JSON): `GET /api/devices` → `{"devices":[{"id","name","kind","public_key","hardware","created","last_seen","last_network"}],"paired":{"code_id","device_id","name"}}`,
+  where `paired` is the pairing code used last and the device that used it (a
+  device that scans again keeps its id);
   `PATCH /api/devices/{id} {"name"}`; `DELETE /api/devices/{id}`;
   `POST /api/devices/disconnect-all` → `{"ok":true,"count":n}` (the
   certificate stays); `POST /api/devices/reset-pairing` (also a new TLS
@@ -2121,6 +2131,9 @@ that expires, or that is sent again while it waits, sends none.
 - `GET /api/plans` returns `{"protocol":1,"plans":[…]}`, newest first, each with
   `id`, `source`, `folder`, `folder_name`, `title`, `state` (`waiting`,
   `starting`, `started`, `declined`, `expired`), `created_at` and `changed_at`.
+  `source` is the daemon's own word for who sent it, never the sender's: `claude.ai`
+  for an assistant on the web, `a program on this computer` with the `connection`
+  `local`. Every card shows it, as "Plan from claude.ai".
   `GET /api/plans/{id}` adds `text`, `done_when` and `fingerprint`. Show the text
   whole and raw, with Start below it.
 - `POST /api/plans/{id}/check` runs the start checks. Call it only when the person
@@ -2157,7 +2170,8 @@ phones get a push too ([push.md](push.md)).
   show a number. `{"open":false}`: no sign-in is open.
 - `POST /api/assistants/number` takes `{"number"}` and returns `{"result"}`: `allowed`, `wrong`,
   `ended`, `nothing waits` or `empty`.
-- `DELETE /api/assistants/{id}` disconnects, here at once. `500`: not saved yet, the daemon keeps trying.
+- `DELETE /api/assistants/{id}` disconnects, here at once, and declines the plans of that connection that
+  still wait (a `web.plan` for each). `500`: not saved yet, the daemon keeps trying.
 
 ## Non-goals
 

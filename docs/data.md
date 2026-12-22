@@ -19,13 +19,13 @@ Nothing is sent anywhere except to the model providers you configured.
 | `~/.local/share/sheepdog/space_mutes.json` | Which spaces you muted notifications for, by folder path, when, until when and from where (mode 0600). No text from your sessions. | A mute is removed when it ends, when you turn it off, or at start when its folder no longer exists. |
 | `~/.local/share/sheepdog/wrapups.json` | Wrap-up commands you saved per project folder from the iPhone app: label, shell command and folder path (mode 0600). | Until you delete a command in the app or run `sheepdog data clear --all`. |
 | `~/.local/share/sheepdog/attachments/<pane>/` | Photos and files you attached from the iPhone app for an agent (mode 0600). | 7 days. |
-| `~/.local/share/sheepdog/plans.json` | Plans an assistant [handed over](commands.md#hand-over-a-plan): title, text, "done when" lines, folder, who sent it, and what became of it (mode 0600). | 90 days after a plan ended or you started or declined it; one nobody starts ends after 14 days. |
+| `~/.local/share/sheepdog/plans.json` | Plans that Claude Code or an AI personal assistant [handed over](commands.md#hand-over-a-plan): title, text, "done when" lines, folder, who sent it, and what became of it (mode 0600). | 90 days after a plan ended or you started or declined it; one nobody starts ends after 14 days. |
 | `~/.local/share/sheepdog/push_devices.json` | The phones registered for notifications: device tokens, relay tokens and each phone's notification content key. | Until a phone unregisters. |
 | `~/.local/share/sheepdog/logs/sheepdog.log` | The runtime log (`[log]`), secrets redacted. | Rotated at `log.max_size_mb`, `log.max_files` old files. |
 | `~/.local/share/sheepdog/logs/stdio.log` | What a background daemon printed outside its log: an error before the log opened, or a crash. Normally empty. | Until `sheepdog data clear --all`. |
 | `~/.local/share/sheepdog/env-file.json` | The path of the env file the last daemon loaded its keys from, and whether it had them. A path only, no value. | Until you delete it. |
 | `~/.local/share/sheepdog/tls/` | This computer's id for the apps (`daemon_id`, 16 random bytes), its TLS key and self-signed certificate (`key.pem`, `cert.pem`; during a renewal also `next_key.pem`, `next_cert.pem`), and when `web.tailscale_https = true` the cached Tailscale certificate and key (`tsnet.crt`, `tsnet.key`). Directory 0700, files 0600. No personal data. | Until you delete it; Reset pairing replaces the self-signed key and certificate. |
-| `~/.local/share/sheepdog/assistants.json`, `tls/gateway_key` | Only with `assistants.gateway_url`: the assistants you connected (a name, an id and since when) and the open sign-in, and the key that proves this computer to the gateway (both mode 0600). | Until you delete them. |
+| `~/.local/share/sheepdog/assistants.json`, `tls/gateway_key` | Only with `assistants.gateway_url`: the AI personal assistants you connected (a name, an id and since when) and the open sign-in, and the key that proves this computer to the gateway (both mode 0600). | Until you delete them. |
 | `~/.local/share/sheepdog/devices.json` | The paired phones and browsers: a name, a kind, each one's public key, when it paired and was last seen, and whether it was revoked (mode 0600). No secret: the private keys stay on the devices. | Until you delete it. |
 | `~/.local/share/sheepdog/sheepdog.pid` | The running daemon's pid, URL and version (empty when it is stopped). | While it runs. |
 | `~/.local/share/sheepdog/update-check.json`, `update-notice.json`, `update-restart.json` | The last answer of the daily update check, when a command last printed the update notice, and the last automatic restart after an upgrade. No personal data. | Until you delete them. |
@@ -42,3 +42,72 @@ Nothing is sent anywhere except to the model providers you configured.
 `sheepdog data clear --events` deletes the event log, `--all` everything
 under `data_dir`; both ask first. `sheepdog uninstall` removes the
 service and asks before deleting either directory.
+
+## Who can reach Sheepdog
+
+- **Everything off this computer is encrypted.** sheepdog serves TLS on its
+  usual port with its own certificate, made on first start and valid for
+  a year.
+  Plain HTTP answers only this computer itself (`127.0.0.1`): the local
+  setup, voice, debug and factory pages.
+- **Each device has its own key.** The iPhone keeps it in the Secure
+  Enclave, a browser in its own storage; it never leaves the device. There
+  is no shared password: a photo of an old pairing code is worthless.
+- **The setup page lists every paired device** with its last contact.
+  **Revoke** cuts one off at once. **Disconnect all devices** cuts off every
+  device; each scans a new code to come back. **Reset pairing** does that
+  and also replaces the certificate, for when you suspect someone copied
+  this computer's files.
+- **Setup, debug and internal pages answer only this computer:** the setup
+  page, `/debug`, the endpoints behind `sheepdog factory`, pairing codes and
+  the herdr hooks. From a phone they answer `403`.
+- **`/voice` and `/factory` open on any device that reaches the port, but show
+  nothing until its browser is paired.** A paired browser can do there what the
+  iPhone app can: answer asks, start and stop projects. A setting still changes
+  only when you answer its **Save** card.
+- **Never expose the port to the open internet:** no port forwarding to
+  the internet, no public tunnel, no `0.0.0.0` on a machine with a public
+  address.
+- **A browser on a hostile network** cannot check the certificate the way
+  the app does. On public Wi-Fi, pair browsers over Tailscale.
+
+To turn phone access off, press **Turn phone access off** on the setup page, or
+run `sheepdog setup --non-interactive --phone-access off`: the daemon returns to
+loopback. Both ask the running daemon afterwards. If it still listens on your
+network, they say so and why, usually a `SHEEPDOG_WEB_BIND` set where sheepdog is
+started: remove it there and run `sheepdog restart`.
+
+A reverse proxy on the computer itself (such as `tailscale serve` or `caddy`
+forwarding to `127.0.0.1`) still requires a paired device: loopback requests
+carrying `X-Forwarded-*` or `Forwarded` headers do not get automatic local
+access, and `/setup`, `/debug`, the endpoints behind `sheepdog factory`
+and pairing codes stay reachable only directly
+at `http://127.0.0.1:7777` on the computer. Paired devices (`sds_` session
+tickets and paired browsers) keep working through private proxies. Public
+tunnels such as Tailscale Funnel are refused (`tailscale funnel reset`); never
+put a public tunnel in front of sheepdog.
+
+Every code holds the computer's Tailscale address first (when Tailscale is
+running), then its Wi-Fi/LAN address (a private 192.168.x, 10.x or
+172.16-31.x address; VPN, proxy and container addresses are left out), and
+the fingerprint of its certificate. With no Tailscale it holds the Wi-Fi
+address only, so the phone must be on the same Wi-Fi.
+
+The iPhone app tries every address and uses the first that answers with the
+computer's certificate, and it remembers the winner separately for Wi-Fi and
+for cellular. So with Tailscale on both, the phone uses the Wi-Fi address at
+home and the Tailscale address away from home, and switches by itself
+([how the app picks](app-screens.md#connection-and-addresses)).
+
+The app checks the computer by its certificate's fingerprint, never by its
+address, so any path to the computer works. A browser's certificate from
+Tailscale is for the name `<machine>.<tailnet>.ts.net`
+([remote-access.md](remote-access.md#a-real-certificate-for-browsers)).
+
+## How the parts fit
+
+The app, the Mac panel and a browser talk to the same Sheepdog on your computer,
+so the conversation is the same everywhere. Only one device holds the voice at a
+time.
+
+![How Sheepdog fits together: you talk to the iPhone or iPad app, the Mac panel and Sheepdog.app, or the browser voice page; they reach Sheepdog on your computer over your home network or Tailscale; Sheepdog talks to the voice and orchestrator models with your own keys, and to herdr, which runs your coding agents](../site/static/img/overview.svg)

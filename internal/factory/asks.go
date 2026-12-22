@@ -104,9 +104,11 @@ func (e *Engine) Answer(askID, option string, proof AnswerProof) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	askID = strings.TrimSpace(askID)
-	err := e.refuse("", "not_found", fmt.Sprintf("No ask %q exists.", askID))
+	var err error
+	found := false
 	e.eachState(func(id string, s flow.State) bool {
 		if ai := slices.IndexFunc(s.Asks, func(a flow.Ask) bool { return a.ID == askID }); ai >= 0 {
+			found = true
 			if err = e.freshLocked(id, s); err == nil {
 				err = e.answerAskLocked(id, &s, ai, option, "", owner, proof)
 			}
@@ -114,6 +116,9 @@ func (e *Engine) Answer(askID, option string, proof AnswerProof) error {
 		}
 		return true
 	})
+	if !found {
+		return e.refuse("", "not_found", fmt.Sprintf("No ask %q exists.", askID))
+	}
 	return err
 }
 
