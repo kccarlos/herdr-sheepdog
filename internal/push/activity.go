@@ -370,6 +370,9 @@ func (s *Sender) activityRelay(ctx context.Context, set *activities, a Activity,
 	_, err := s.relay.do(ctx, "/v1/activity", body)
 	var re *relayError
 	if errors.As(err, &re) {
+		if re.status == http.StatusUnauthorized { // another relay, or a new relay secret
+			set.update(a.DeviceID, a.Token, func(x *Activity) { x.RelayToken = "" })
+		}
 		return re.status, err
 	}
 	return 0, err

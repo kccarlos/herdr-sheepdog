@@ -69,6 +69,21 @@ func (r *startRig) call(method, path string, body any) {
 	}
 }
 
+// claim is the app sending the banner's own token.
+func (r *startRig) claim(waitingOnly bool) {
+	r.t.Helper()
+	r.call(http.MethodPost, "/api/push/activity", map[string]any{"token": strings.Repeat("0f", 32), "environment": "sandbox", "waiting_only": waitingOnly})
+}
+
+// started is a rig with a banner up for w1:p1, its token registered.
+func started(t *testing.T) *startRig {
+	r := newStartRig(t)
+	r.set("w1:p1", herdr.StateBlocked)
+	r.step(activityTick, 1)
+	r.claim(true)
+	return r
+}
+
 // step lets d pass, looks once and wants that many starts so far.
 func (r *startRig) step(d time.Duration, starts int) {
 	r.t.Helper()
@@ -106,9 +121,13 @@ func TestWaitingAgentStartsOneBanner(t *testing.T) {
 		t.Errorf("state = %+v", st)
 	}
 	r.step(activityTick, 1)
-	r.call(http.MethodPost, "/api/push/activity", map[string]any{"token": strings.Repeat("0f", 32), "environment": "sandbox", "waiting_only": true})
-	r.set("w2:p1", herdr.StateBlocked)
+	r.claim(true)
 	r.step(activityGrace+activityTick, 1)
+	if s := r.rec.sent(); len(s) != 0 {
+		t.Fatalf("pushed what the start showed: %+v", s)
+	}
+	r.set("w2:p1", herdr.StateBlocked)
+	r.step(activityTick, 1)
 	if s := r.rec.sent(); len(s) != 1 || s[0].State.Waiting != 2 || s[0].End {
 		t.Fatalf("updates = %+v", s)
 	}
@@ -121,6 +140,12 @@ func TestWaitingAgentStartsOneBanner(t *testing.T) {
 	r.rec.ForgetActivity(r.dev.id) // what the real sender does after an end
 	r.set("w1:p1", herdr.StateBlocked)
 	r.step(activityTick, 2)
+	r.claim(true)
+	r.set("w1:p1", herdr.StateWorking)
+	r.step(activityTick, 2)
+	if s := r.rec.sent(); len(s) != 3 || !s[2].End {
+		t.Errorf("the second banner did not end: %+v", s)
+	}
 }
 
 // Swiped away: gone for the questions it showed, back for a new one.
@@ -128,7 +153,7 @@ func TestSwipedBannerStaysAwayForTheSameQuestion(t *testing.T) {
 	r := newStartRig(t)
 	r.set("w1:p1", herdr.StateBlocked)
 	r.step(activityTick, 1)
-	r.call(http.MethodPost, "/api/push/activity", map[string]any{"token": strings.Repeat("0f", 32), "environment": "sandbox", "waiting_only": true})
+	r.claim(true)
 	r.set("w2:p1", herdr.StateBlocked)
 	r.step(activityTick, 1)
 	r.call(http.MethodDelete, "/api/push/activity", nil)
@@ -188,4 +213,105 @@ func TestNoStart(t *testing.T) {
 			r.step(time.Hour, 0)
 		})
 	}
+}
+
+// A banner that is still right is sent again before iOS calls it out of
+// date, outside Apple's budget, and ended before iOS would keep a dead one.
+func TestLongWait(t *testing.T) {
+	r := started(t)
+	last := r.now
+	for r.now.Sub(last) < 24*time.Minute {
+		r.step(activityTick, 1)
+	}
+	if s := r.rec.sent(); len(s) != 0 {
+		t.Fatalf("sent too early: %+v", s)
+	}
+	for len(r.rec.sent()) < 14 {
+		r.step(activityTick, 1)
+		if r.now.Sub(last) > activityStale {
+			t.Fatal("the banner went out of date")
+		}
+		if s := r.rec.sent(); len(s) > 0 && s[len(s)-1].Stale.Equal(r.now.Add(activityStale)) {
+			last = r.now
+			if s[len(s)-1].Urgent || s[len(s)-1].End {
+				t.Fatalf("not a quiet update: %+v", s[len(s)-1])
+			}
+		}
+	}
+	r.now = r.srv.deps.Push.Activities()[0].At.Add(push.ActivityLifetime - time.Minute)
+	r.step(0, 1)
+	if s := r.rec.sent(); !s[len(s)-1].End {
+		t.Error("not ended before the limit")
+	}
+}
+
+// The app's updates go stale sooner than the daemon's: once it is gone, the
+// daemon sends the banner again though nothing changed.
+func TestBannerIsSentAgainWhenTheAppLeaves(t *testing.T) {
+	r := started(t)
+	r.connect(true)
+	r.step(activityTick, 1)
+	r.connect(false)
+	r.step(activityGrace, 1)
+	if s := r.rec.sent(); len(s) != 1 || s[0].End || s[0].Urgent {
+		t.Errorf("updates = %+v", s)
+	}
+}
+
+// A failed end is tried again once a minute, not at every look.
+func TestFailedEndIsNotHammered(t *testing.T) {
+	r := started(t)
+	r.rec.fail = errors.New("relay: HTTP 502")
+	r.set("w1:p1", herdr.StateWorking)
+	for range int(time.Hour / activityTick) {
+		r.step(activityTick, 1)
+	}
+	if n := len(r.rec.sent()); n < 55 || n > 60 {
+		t.Errorf("%d pushes in an hour", n)
+	}
+}
+
+// Who keeps a banner up, and who ends it.
+func TestWhenTheBannerEnds(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*startRig)
+		ends   bool
+	}{
+		"voice took it over":     {func(r *startRig) { r.claim(false); r.set("w1:p1", herdr.StateWorking) }, false},
+		"the app is open":        {func(r *startRig) { r.connect(true); r.set("w1:p1", herdr.StateWorking) }, false},
+		"only a muted one waits": {func(r *startRig) { r.srv.deps.Supervisor = &stubAttention{muted: map[string]bool{"w1:p1": true}} }, true},
+		"somebody still waits":   {func(*startRig) {}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := started(t)
+			c.change(r)
+			r.step(activityTick, 1)
+			s := r.rec.sent()
+			if ended := len(s) > 0 && s[len(s)-1].End; ended != c.ends {
+				t.Errorf("ended = %v, updates %+v", ended, s)
+			}
+		})
+	}
+}
+
+// What waited before the daemon started does not start a banner.
+func TestRestartStartsNothingForOldQuestions(t *testing.T) {
+	r := newStartRig(t)
+	r.set("w1:p1", herdr.StateBlocked)
+	r.srv.activityWatch = activityWatch{}
+	r.step(activityTick, 0)
+	r.step(time.Hour, 0)
+}
+
+// iOS can keep a banner nobody ended on the Lock Screen for 12 hours: no
+// second one before that, and one after.
+func TestAStartWithoutATokenHoldsForTwelveHours(t *testing.T) {
+	r := newStartRig(t)
+	r.set("w1:p1", herdr.StateBlocked)
+	r.step(activityTick, 1)
+	r.set("w2:p1", herdr.StateBlocked)
+	r.step(12*time.Hour-time.Minute, 1)
+	r.step(2*time.Minute, 1)
+	r.set("w3:p1", herdr.StateBlocked)
+	r.step(activityTick, 2)
 }

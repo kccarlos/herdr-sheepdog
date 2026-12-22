@@ -195,6 +195,20 @@ func TestActivityGoneAndEnd(t *testing.T) {
 	}
 }
 
+// The relay's secret changed: the next update gets a new relay token.
+func TestActivityRelayTokenRenewedAfter401(t *testing.T) {
+	f := newFakeRelay(t)
+	s, _ := newRelaySender(t, f, "")
+	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, true)
+	f.actStatus = []int{401}
+	for range 2 {
+		_ = s.UpdateActivity(context.Background(), "dev-1", ActivityUpdate{State: activityState(), End: true})
+	}
+	if len(f.registers) != 2 || len(s.Activities()) != 0 {
+		t.Errorf("registers = %d, activities = %+v", len(f.registers), s.Activities())
+	}
+}
+
 // Straight to APNs: the liveactivity push type and topic, and the aps
 // payload iOS reads.
 func TestActivityDirectAPNs(t *testing.T) {

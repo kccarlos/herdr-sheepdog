@@ -13,6 +13,10 @@ import (
 // (dev/design/0021-waiting-banner.md). Off for a device until its app
 // registers a push-to-start token.
 
+// bannerLongest is how long iOS can keep a banner nobody ends on the Lock
+// Screen: push.ActivityLifetime, and four hours after it.
+const bannerLongest = push.ActivityLifetime + 4*time.Hour
+
 // handlePushActivityStart stores the device's push-to-start token.
 func (s *Server) handlePushActivityStart(w http.ResponseWriter, r *http.Request) {
 	s.storeActivity(w, r, func(dev string, req pushActivityRequest) error {
@@ -54,11 +58,9 @@ func (s *Server) activityStartStep(ctx context.Context) {
 			a.StartedAt = time.Time{}
 		}
 		// Started, and the app has not sent the banner's token (yet).
-		up := registered[dev] || now.Sub(a.StartedAt) < push.ActivityLifetime
+		up := registered[dev] || now.Sub(a.StartedAt) < bannerLongest
 		w.mu.Lock()
-		if w.told == nil {
-			w.told, w.left = map[string]time.Time{}, map[string]time.Time{}
-		}
+		w.init()
 		if connected {
 			w.left[dev] = now
 		}
@@ -72,8 +74,14 @@ func (s *Server) activityStartStep(ctx context.Context) {
 		w.mu.Unlock()
 		if start {
 			pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-			_ = s.deps.Push.StartActivity(pctx, a, s.activityState(), now.Add(activityStale))
+			snap, loud := s.activityState(), s.loudWaiting()
+			err := s.deps.Push.StartActivity(pctx, a, snap, now.Add(activityStale))
 			cancel()
+			if err == nil {
+				w.mu.Lock()
+				w.known[dev], w.loud[dev], w.pushed[dev] = snap, loud, now
+				w.mu.Unlock()
+			}
 		}
 	}
 }
