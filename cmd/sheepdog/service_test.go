@@ -210,6 +210,16 @@ func TestServiceInstallWithoutUserSession(t *testing.T) {
 	}
 }
 
+// lockMu orders a test's own use of a lock with its release: children exit on
+// signals, which order nothing for the race detector.
+var lockMu sync.Mutex
+
+func release(lock *daemon.Lock) {
+	lockMu.Lock()
+	defer lockMu.Unlock()
+	lock.Release()
+}
+
 // heldBy holds dataDir's lock for a daemon of info, running as a child of
 // this test; the lock is let go when the child exits.
 func heldBy(t *testing.T, dataDir string, info daemon.Info) (lock *daemon.Lock, pid int, gone <-chan struct{}) {
@@ -229,7 +239,7 @@ func heldBy(t *testing.T, dataDir string, info daemon.Info) (lock *daemon.Lock, 
 	done := make(chan struct{})
 	go func() {
 		_ = child.Wait()
-		lock.Release()
+		release(lock)
 		close(done)
 	}()
 	t.Cleanup(func() { _ = child.Process.Kill(); <-done })
@@ -350,13 +360,10 @@ func TestStopReadsThePidAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 			nextGone := make(chan struct{})
-			var mu sync.Mutex // the lock's write below and its release
 			// Its exit frees the lock, or stop would wait out its kill.
 			go func() {
 				_ = next.Wait()
-				mu.Lock()
-				lock.Release()
-				mu.Unlock()
+				release(lock)
 				close(nextGone)
 			}()
 			t.Cleanup(func() { _ = next.Process.Kill(); <-nextGone })
@@ -367,9 +374,9 @@ func TestStopReadsThePidAgain(t *testing.T) {
 					if tc.zero {
 						info.PID = 0
 					}
-					mu.Lock()
+					lockMu.Lock()
 					err := lock.Write(info)
-					mu.Unlock()
+					lockMu.Unlock()
 					if err != nil {
 						t.Error(err)
 					}
