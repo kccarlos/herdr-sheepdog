@@ -2,12 +2,14 @@ package supervisor
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain/braintest"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
 
 // The voice phrase asks a confirming question and sends nothing yet.
@@ -131,20 +133,167 @@ func TestResetConversationAPIPathNoBrain(t *testing.T) {
 	}
 }
 
-// An utterance heard just before a reset is not relayed by the daemon
-// into the new conversation (relay.go; audit "Reset leftovers").
+// An utterance heard just before a reset is not relayed by the daemon,
+// nor by the voice, into the new conversation: not while the reset is
+// still under way, and not by a watch that had already fired (relay.go;
+// audit "Reset leftovers").
 func TestResetDisarmsTheDaemonRelay(t *testing.T) {
+	for _, fired := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fired=%t", fired), func(t *testing.T) {
+			m := braintest.NewModel()
+			h := newBrainHarness(t, m, relayAfter(time.Hour))
+			h.addAgent("w5:p1", "auth", "codex", herdr.StateWorking)
+			h.hear("what's auth doing")
+			h.sup.mu.Lock()
+			timer, gen := h.sup.relay.timer, h.sup.relay.gen
+			h.sup.mu.Unlock()
+			if fired && !timer.Stop() {
+				t.Fatal("the watch was not armed")
+			}
+			var during voice.ToolResult
+			h.pusher.onReset = func() {
+				if fired {
+					h.sup.relayUnanswered(gen) // it was waiting for s.mu
+				} else {
+					h.fireRelay()
+				}
+				during = h.relay("what's auth doing")
+			}
+
+			if _, _, err := h.sup.ResetConversation(context.Background(), "app"); err != nil {
+				t.Fatal(err)
+			}
+			if n := h.log.count("supervisor.relay_by_daemon"); n != 0 {
+				t.Errorf("relay_by_daemon = %d around a reset, want 0", n)
+			}
+			if !noFreshWords(during) {
+				t.Errorf("the voice's relay during the reset = %+v", during)
+			}
+		})
+	}
+}
+
+// A relay that claimed the words just before the reset, and had not yet
+// started its turn, starts none.
+func TestResetDropsAClaimedRelay(t *testing.T) {
 	m := braintest.NewModel(braintest.Step{Text: braintest.Reply("should not run", "")})
-	h := newBrainHarness(t, m, relayAfter(30*time.Millisecond))
+	h := newBrainHarness(t, m, relayAfter(time.Hour))
 	h.addAgent("w5:p1", "auth", "codex", herdr.StateWorking)
 	h.hear("what's auth doing")
+	h.log.on = func(typ string) {
+		if typ != "supervisor.relay_by_daemon" {
+			return
+		}
+		if _, _, err := h.sup.ResetConversation(context.Background(), "app"); err != nil {
+			t.Error(err)
+		}
+	}
+	h.fireRelay()
 
+	if n := len(m.Calls()); n != 0 {
+		t.Errorf("model calls = %d after the reset, want 0", n)
+	}
+	if pushes, _ := utterancePushes(h); len(pushes) != 0 {
+		t.Errorf("pushed into the new conversation: %v", pushes)
+	}
+}
+
+// Words said after a reset are a new input, even when the one before it
+// was still open: claimed or not, the old words stay behind.
+func TestResetClosesTheOpenInput(t *testing.T) {
+	for _, claimed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("claimed=%t", claimed), func(t *testing.T) {
+			m := braintest.NewModel()
+			h := newBrainHarness(t, m, relayAfter(time.Hour))
+			h.sup.OnVoiceEvent(voice.EventTranscript{Dir: voice.DirIn, Text: "what's auth doing"})
+			if claimed {
+				h.relay("what's auth doing")
+			}
+			if _, _, err := h.sup.ResetConversation(context.Background(), "app"); err != nil {
+				t.Fatal(err)
+			}
+			h.sup.OnVoiceEvent(voice.EventTranscript{Dir: voice.DirIn, Text: "start the tests"})
+			h.fireRelay()
+
+			got := h.log.ofType("supervisor.relay_by_daemon")
+			if len(got) != 1 || payload(got[0])["text"] != "start the tests" {
+				t.Errorf("relay_by_daemon = %v, want only the new words", got)
+			}
+		})
+	}
+}
+
+// A typed turn a reset drops, before it started or while it ran, says
+// nothing to the fresh voice session.
+func TestResetDropsATypedTurnSilently(t *testing.T) {
+	for _, running := range []bool{false, true} {
+		t.Run(fmt.Sprintf("running=%t", running), func(t *testing.T) {
+			release := make(chan struct{})
+			defer close(release)
+			m := braintest.NewModel(braintest.Step{Block: release, Text: braintest.Reply("should not run", "")})
+			h := newBrainHarness(t, m)
+			reset := func() {
+				if _, _, err := h.sup.ResetConversation(context.Background(), "app"); err != nil {
+					t.Error(err)
+				}
+			}
+			if !running {
+				h.log.on = func(typ string) {
+					if typ == "supervisor.relay" {
+						reset()
+					}
+				}
+			}
+			h.sup.ShepherdInput(InputTyped, "what's auth doing")
+			done := make(chan TypedReply)
+			go func() {
+				reply, err := h.sup.TypedTurn(context.Background())
+				if err != nil {
+					t.Error(err)
+				}
+				done <- reply
+			}()
+			if running {
+				waitFor(t, func() bool { return len(m.Calls()) == 1 }, "the turn to start")
+				reset()
+			}
+
+			if reply := <-done; reply.Text != "" {
+				t.Errorf("reply = %q, want none", reply.Text)
+			}
+			if pushes, _ := utterancePushes(h); len(pushes) != 0 {
+				t.Errorf("pushed into the new conversation: %v", pushes)
+			}
+		})
+	}
+}
+
+// The reset is counted before the running turn is cut off, so a claim
+// that begins its turn just then is dropped too.
+func TestResetCountsBeforeItAbandons(t *testing.T) {
+	h := newBrainHarness(t, braintest.NewModel())
+	var late *inflightUtterance
+	h.sup.utterance = &inflightUtterance{cancel: func() {
+		_, late = h.sup.beginUtterance(context.Background(), "old words", "", "", 0)
+	}}
 	if _, _, err := h.sup.ResetConversation(context.Background(), "app"); err != nil {
 		t.Fatal(err)
 	}
-	h.waitRelay()
-	if n := h.log.count("supervisor.relay_by_daemon"); n != 0 {
-		t.Errorf("relay_by_daemon = %d after a reset, want 0", n)
+	if late == nil || !h.sup.utteranceDropped(late) {
+		t.Errorf("a turn begun while the old one was cut off = %+v, want dropped", late)
+	}
+}
+
+// A failed turn from before a reset is not retried after it.
+func TestResetForgetsTheFailedTurn(t *testing.T) {
+	m := braintest.NewModel(braintest.Step{Err: braintest.ErrBoom}, braintest.Step{Text: braintest.Reply("should not run", "")})
+	h := newBrainHarness(t, m)
+	h.say("what's auth doing")
+	if _, _, err := h.sup.ResetConversation(context.Background(), "app"); err != nil {
+		t.Fatal(err)
+	}
+	if res := h.relay("what's auth doing"); !noFreshWords(res) || len(m.Calls()) != 1 {
+		t.Errorf("relay after the reset = %+v, model calls = %d, want no retry", res, len(m.Calls()))
 	}
 }
 

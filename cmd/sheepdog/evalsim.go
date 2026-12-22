@@ -384,6 +384,9 @@ func evalSimOptions(o evalSimOpts, cfg config.Config, log logging.Logger) (eval.
 		return opts, fmt.Errorf("provider %q has no credentials (vertex: VERTEX_API_KEY and VERTEX_PROJECT; deepseek: DEEPSEEK_API_KEY; anthropic: ANTHROPIC_API_KEY)", o.provider)
 	}
 	opts.BrainConfig.Provider = o.provider
+	if m := config.DefaultModelFor(o.provider); m != "" && o.provider != cfg.Brain.Provider {
+		opts.BrainConfig.Model = m
+	}
 	if o.uttTimeout > 0 {
 		opts.BrainConfig.UtteranceTimeout = o.uttTimeout
 	}

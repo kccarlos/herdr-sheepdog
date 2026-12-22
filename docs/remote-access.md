@@ -17,6 +17,10 @@ pairing code on the computer, on the setup page or with:
 sheepdog pair
 ```
 
+While phone access is off, `sheepdog pair` in a terminal asks whether to turn it
+on. Enter means no. On a yes it restarts sheepdog, which ends a voice
+conversation in progress, and shows the code.
+
 - **iPhone or iPad:** scan it in the Sheepdog app (the first screen, or
   Settings, your computer's row, Scan a new code). See [phone.md](phone.md#pair).
 - **Android, a laptop or any browser:** point the camera at it, or open
@@ -129,8 +133,11 @@ that name.
 - **A browser on a hostile network** cannot check the certificate the way
   the app does. On public Wi-Fi, pair browsers over Tailscale.
 
-To turn phone access off, press **Turn phone access off**: the daemon returns
-to loopback.
+To turn phone access off, press **Turn phone access off** on the setup page, or
+run `sheepdog setup --non-interactive --phone-access off`: the daemon returns to
+loopback. Both ask the running daemon afterwards. If it still listens on your
+network, they say so and why, usually a `SHEEPDOG_WEB_BIND` set where sheepdog is
+started: remove it there and run `sheepdog restart`.
 
 ## The phone shell
 

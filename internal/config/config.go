@@ -149,6 +149,13 @@ func Load(path string) (Config, error) {
 	return load(path, os.LookupEnv)
 }
 
+// FileSetsBrainModel says whether the TOML file at path names a brain.model.
+func FileSetsBrainModel(path string) bool {
+	var v struct{}
+	md, err := toml.DecodeFile(path, &v)
+	return err == nil && md.IsDefined("brain", "model")
+}
+
 func load(path string, lookup func(string) (string, bool)) (Config, error) {
 	cfg := Default()
 	if path == "" {
@@ -178,8 +185,8 @@ func load(path string, lookup func(string) (string, bool)) (Config, error) {
 	if _, ok := lookup("SHEEPDOG_BRAIN_MODEL"); ok {
 		modelSet = true
 	}
-	if cfg.Brain.Provider == "anthropic" && !modelSet {
-		cfg.Brain.Model = DefaultAnthropicModel
+	if m := DefaultModelFor(cfg.Brain.Provider); m != "" && !modelSet {
+		cfg.Brain.Model = m
 	}
 	if o, ok := cfg.Brain.CompatProvider(cfg.Brain.Provider); ok && !modelSet {
 		// The built-in default model is Gemini's; an OpenAI-compatible

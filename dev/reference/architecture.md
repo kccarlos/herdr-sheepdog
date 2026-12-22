@@ -118,6 +118,7 @@ A nested package is named in its parent's row.
 | Package | Owns |
 |---|---|
 | `internal/web` | The pages, the JSON API, `/ws`, `/events`, `/term`, TLS, tickets and the loopback rules; a file per route family. |
+| `internal/mcp` | What an assistant may ask over MCP ([0019](../design/0019-connect-assistants.md)): the tool list, the `Sheepdog` interface that is all a tool can reach, and the stateless HTTP handler. Only this package imports the vendor SDK. `internal/web` serves it at `POST /mcp` to this computer; `internal/app/assistant.go` decides what `status` says. |
 | `internal/termproto` | The `/term` wire format. |
 | `internal/push` | The phone registry and the two senders, the relay and direct APNs. |
 | `internal/files` | The read-only file browser and its rails ([0014](../design/0014-file-browser.md)). |

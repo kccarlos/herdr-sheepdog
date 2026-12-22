@@ -49,12 +49,17 @@ func (c *clock) Advance(d time.Duration) {
 type recLog struct {
 	mu     sync.Mutex
 	events []logging.Line
+	on     func(typ string) // called after each event, without the lock
 }
 
 func (l *recLog) Log(source, typ, paneID string, payload any) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	l.events = append(l.events, logging.Line{Source: source, Type: typ, PaneID: paneID, Payload: payload})
+	on := l.on
+	l.mu.Unlock()
+	if on != nil {
+		on(typ)
+	}
 }
 
 func (l *recLog) ofType(typ string) []logging.Line {
@@ -80,6 +85,7 @@ type fakePusher struct {
 	tags     []map[string]any
 	err      error
 	resets   []string
+	onReset  func() // runs while a "New conversation" is still under way
 	// playback is the client's last playback report (LastPlayback);
 	// onset when the client's speech detector last opened.
 	playback voice.PlaybackReport
@@ -111,8 +117,12 @@ func (p *fakePusher) setPlayback(r voice.PlaybackReport) {
 // Reset implements voiceResetter.
 func (p *fakePusher) Reset(reason string) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	p.resets = append(p.resets, reason)
+	on := p.onReset
+	p.mu.Unlock()
+	if on != nil {
+		on()
+	}
 	return nil
 }
 
@@ -363,12 +373,16 @@ func (h *harness) relay(text string) voice.ToolResult {
 	return h.call(ToolToSupervisor, map[string]any{"text": text})
 }
 
-// waitRelay waits for an armed unanswered-utterance watch to disarm or fire
-// and for any resulting daemon relay to finish.
-func (h *harness) waitRelay() {
+// fireRelay runs the unanswered-utterance watch now, if it is still armed,
+// so a test with relayAfter(time.Hour) does not race a short real delay.
+func (h *harness) fireRelay() {
 	h.t.Helper()
-	waitFor(h.t, func() bool { return !h.sup.relayArmed() }, "the relay watch to settle")
-	h.sup.relay.wg.Wait()
+	h.sup.mu.Lock()
+	timer, gen := h.sup.relay.timer, h.sup.relay.gen
+	h.sup.mu.Unlock()
+	if timer != nil && timer.Stop() {
+		h.sup.relayUnanswered(gen)
+	}
 	h.sup.replies.Wait()
 }
 

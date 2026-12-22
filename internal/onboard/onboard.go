@@ -469,7 +469,7 @@ func checkHC(socket string) Result {
 	if socketAnswers(socket) {
 		return Result{Name: name, Status: OK, Detail: "socket " + socket + " answers"}
 	}
-	return Result{Name: name, Status: Fail, Detail: "herdr-core's socket " + socket + " does not answer", Fix: "run: hc server start (or set herdr.hc_socket / SHEEPDOG_HC_SOCKET)", Command: "hc server start"}
+	return Result{Name: name, Status: Fail, Detail: "herdr-core's socket " + socket + " does not answer", Fix: "run: hc server start (or set herdr.hc_socket / SHEEPDOG_HC_SOCKET)", Command: "hc server start", Person: true}
 }
 
 // checkOldHerdr reports whether herdr-tui's socket answers and its binary is

@@ -463,6 +463,18 @@ type ModelsChoice struct {
 	VertexProject, VertexLocation string
 }
 
+// SavedModel is the model cfg runs on provider: the picked one, the saved
+// entry's own, or the provider's default ("" for none).
+func SavedModel(cfg config.Config, provider string) string {
+	if cfg.Brain.Provider == provider && cfg.Brain.Model != "" {
+		return cfg.Brain.Model
+	}
+	if c, ok := cfg.Brain.CompatProvider(provider); ok {
+		return c.Model
+	}
+	return config.DefaultModelFor(provider)
+}
+
 // ResolveModels turns in into a ModelsChoice; msg is a plain reason when
 // the choice is refused (nothing is read or written).
 func ResolveModels(cfg config.Config, presets []Preset, in ModelsInput) (c ModelsChoice, msg string) {
@@ -490,9 +502,9 @@ func ResolveModels(cfg config.Config, presets []Preset, in ModelsInput) (c Model
 	case brain.ProviderGemini:
 		c.Model = strings.TrimSpace(in.GeminiModel)
 	case brain.ProviderVertex:
-		c.Model = OrDefault(in.Vertex.Model, brain.DefaultModel)
+		c.Model = OrDefault(in.Vertex.Model, brain.DefaultVertexModel)
 	case brain.ProviderDeepSeek:
-		c.Model = brain.DefaultDeepSeekModel
+		c.Model = SavedModel(cfg, c.Orch) // no field for it: a hand-set model stays
 	case brain.ProviderAnthropic:
 		c.Model = OrDefault(in.AnthropicModel, brain.DefaultAnthropicModel)
 		if !ValidModelName(c.Model) {
@@ -563,7 +575,11 @@ func SaveModels(configPath, envPath string, saved map[string]string, c ModelsCho
 		set[c.VoiceSel.VoiceEnv] = c.VoiceSel.Voice
 	}
 	set["SHEEPDOG_BRAIN_PROVIDER"] = c.Provider
-	if c.Model != "" {
+	if c.Model != "" && c.Model == config.DefaultModelFor(c.Provider) && !config.FileSetsBrainModel(configPath) {
+		// The default is not a pick: saved, it would hold this person on
+		// today's default after the next one.
+		del = append(del, "SHEEPDOG_BRAIN_MODEL")
+	} else if c.Model != "" {
 		set["SHEEPDOG_BRAIN_MODEL"] = c.Model
 	} else if p := saved["SHEEPDOG_BRAIN_PROVIDER"]; p != "" && p != c.Provider {
 		// Back to Gemini from another provider: that provider's model
