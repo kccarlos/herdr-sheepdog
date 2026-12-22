@@ -11,7 +11,7 @@ interface Seat {
   host: string;
   at: number;
   nonce?: string;
-  /** When it left a call unanswered: away until its next ping or frame. */
+  /** When it left a call unanswered and was not heard of meanwhile: away until its next ping or frame. */
   quiet?: number;
 }
 export interface Answer {
@@ -33,7 +33,7 @@ const b64 = (s: unknown) => Uint8Array.from(atob(String(s).replace(/-/g, "+").re
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 
 export class Link {
-  private calls = new Map<string, { ws: WebSocket; done: (a: Answer | null) => void }>();
+  private calls = new Map<string, { ws: WebSocket; heard: boolean; done: (a: Answer | null) => void }>();
   private unproven = new Map<string, ReturnType<typeof setTimeout>>();
   private frames = new WeakMap<WebSocket, { n: number; until: number }>();
 
@@ -51,7 +51,7 @@ export class Link {
     const nonce = crypto.randomUUID();
     ws.serializeAttachment({ host, at: Date.now(), nonce } satisfies Seat);
     ws.send(JSON.stringify({ type: "challenge", nonce }));
-    this.unproven.set(nonce, setTimeout(() => this.drop(ws, 4401, "no proof"), PROVE_MS));
+    this.unproven.set(nonce, setTimeout(() => this.drop(ws, 4410, "too slow"), PROVE_MS));
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -75,6 +75,7 @@ export class Link {
       ws.send(JSON.stringify({ type: "welcome", ...(await this.proven()) }));
       return;
     }
+    for (const c of this.calls.values()) c.heard = true;
     if (seat.quiet) ws.serializeAttachment({ host: seat.host, at: Date.now() } satisfies Seat);
     if (m.type === "answer") {
       const status = Number(m.status);
@@ -133,11 +134,15 @@ export class Link {
         this.calls.delete(id);
         resolve(a);
       };
+      const sentAt = Date.now();
       const timer = setTimeout(() => {
-        ws.serializeAttachment({ ...(ws.deserializeAttachment() as Seat), quiet: Date.now() } satisfies Seat);
+        // Heard of since: then only this call is slow, and the computer is there.
+        const ping = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
+        if (!call.heard && ping < sentAt) ws.serializeAttachment({ ...(ws.deserializeAttachment() as Seat), quiet: Date.now() } satisfies Seat);
         done(null);
       }, ANSWER_MS);
-      this.calls.set(id, { ws, done });
+      const call = { ws, heard: false, done };
+      this.calls.set(id, call);
       ws.send(JSON.stringify({ type: "call", id, ...m }));
     });
   }

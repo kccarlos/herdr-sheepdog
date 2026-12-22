@@ -521,7 +521,7 @@ it("closes a socket that proves nothing for 3 seconds", async () => {
   const d = await dial();
   await d.next();
   await runInDurableObject(computer(), () => vi.advanceTimersByTime(3_000));
-  expect(await d.next()).toEqual({ closed: 4401 });
+  expect(await d.next()).toEqual({ closed: 4410 }); // not 4401: the daemon may dial again
 });
 
 it("connects over the link: open, sign in, then 'connected', then Disconnect", async () => {
@@ -596,6 +596,22 @@ it("waits 10 seconds once for a computer that does not answer, then not again be
   }
   d.serve(() => "{}");
   expect((await ask(t)).body).toBe("{}");
+});
+
+it("one slow call does not make a computer away that was heard of meanwhile", async () => {
+  const { t, d } = await linked();
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  for (const sign of ["ping", { do: "connections" }]) {
+    const slow = ask(t);
+    await d.next();
+    d.say(sign);
+    await d.next();
+    await giveUp();
+    expect((await slow).body).toContain(SILENT);
+    const next = ask(t);
+    d.say({ type: "answer", id: (await Promise.race([d.next(), next.then(() => ({ id: "none" }))])).id, body: "{}" });
+    expect((await next).body).toBe("{}");
+  }
 });
 
 it("counts a plan only when it went out, and says when it may have arrived", async () => {

@@ -79,7 +79,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 
 1. **Privacy text** (section 8) in the docs, on the connect sheet and in the app's consent screen.
 2. **Limits:** per connection 30 calls a minute and 10 plans an hour; per computer 5 waiting plans; 64 KB in, 32 KB out; sign-in attempts and new computers limited by IP address. The daemon enforces the call, plan and size limits again itself.
-3. **Abuse stop:** block one computer or one connection by id. A blocked connection cannot renew, and its assistant cannot sign in to that computer again. A blocked computer can come back with a new key, that is, as a new computer. A computer unused for 90 days is deleted.
+3. **Abuse stop:** block one computer or one connection by id. A blocked connection cannot renew, and its assistant cannot sign in to that computer again for 90 days. A blocked computer can come back with a new key, that is, as a new computer. A computer unused for 90 days is deleted.
 4. **Logs:** route, status code and time only, and for a failed sign-in one word from a fixed list. No tool arguments, results, names, tokens or IP addresses. Cloudflare's request logging stays off, as in the relay.
 5. **Monitoring:** a health check every 5 minutes that mails the owner, and Cloudflare's own counts.
 6. **Off switch:** one variable. Every call then gets "The shared gateway is paused" and the link to the status note and the own-gateway guide. Voice, phone and factory never depend on it.
@@ -87,7 +87,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 8. **A spending limit for Durable Objects,** with an email alert below it. It covers the whole account and pauses the gateway until it is raised or the month ends. It can overshoot a little. The push relay uses no Durable Objects, so it keeps working.
 9. **The paid plan and a real domain,** in place before the first real person connects (section 12).
 10. **The two-account test again** (section 4): another account's sign-in link must still connect nobody.
-11. **Strangers' links.** Anyone can open a link and prove nothing. It is closed after 3 seconds and stores nothing, but keeps a Durable Object awake for that time. The free plan has [13,000 GB-seconds a day](https://developers.cloudflare.com/durable-objects/platform/pricing/), about 29 hours of one object; one IP address at its limit of 20 links a minute, each to another id, uses 24 of them. So before opening: the paid plan (9), and a check that costs less than an object before the link reaches one.
+11. **Strangers' links.** Anyone can open a link and prove nothing. It is closed after 3 seconds and stores nothing, but keeps a Durable Object awake for that time. The free plan has [13,000 GB-seconds a day](https://developers.cloudflare.com/durable-objects/platform/pricing/), about 29 hours of one object; one IP address at its limit of 20 links a minute, each to another id, uses 24 of them. The cap on frames is per link, so one address that makes computers and dials again can also use up the free 100,000 row writes a day in about 85 minutes. So before opening: the paid plan (9) or a cap per address, and a check that costs less than an object before the link reaches one.
 12. **A security review** by someone who did not write it. Until then only fake data.
 
 **The owner's duty:** keep it patched, answer security mail, and tell people when it stops. We promise no uptime.
