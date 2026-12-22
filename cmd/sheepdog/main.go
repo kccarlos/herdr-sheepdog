@@ -29,9 +29,14 @@ var (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
-	cliNotices(ctx, os.Args[1:], os.Stderr)
-	os.Exit(code)
+	os.Exit(cli(ctx, os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// cli is what main does: the command, then its notices.
+func cli(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	code := run(ctx, args, stdout, stderr)
+	cliNotices(ctx, args, stderr)
+	return code
 }
 
 // run implements the CLI and returns the process exit code. It is

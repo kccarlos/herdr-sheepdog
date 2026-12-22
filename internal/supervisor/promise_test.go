@@ -283,7 +283,7 @@ func TestPromiseSurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = b.Close() })
-	sup, err := New(store, h.client, nil, h.pusher, log, Config{Now: h.clock.Now, Brain: b, Chattiness: string(Quiet)})
+	sup, err := New(store, h.client, nil, h.pusher, log, Config{Now: h.clock.Now, Brain: b, Chattiness: string(Quiet), namesDebounce: namesNever})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,6 +436,7 @@ func restartOver(t *testing.T, h *harness, cfg Config) (*Supervisor, *recLog, *f
 	log := &recLog{}
 	pusher := &fakePusher{}
 	cfg.Now = h.clock.Now
+	cfg.namesDebounce = namesNever
 	sup, err := New(store, h.client, nil, pusher, log, cfg)
 	if err != nil {
 		t.Fatal(err)
