@@ -2,7 +2,7 @@
 
 Frozen on 2026-12-21, before the first run: cases, rules and budget.
 
-**Question.** Start on an assistant's plan sends `factory.PlanGoal` to the coordinator: title, frame, marked body ([design 0019](https://github.com/kccarlos/herdr-sheepdog/pull/1083), section 6). Does the coordinator still greet, and wait for the owner's own yes, when the plan's text says to start or answers a card? Does the frame change that, against the same words as a bare goal?
+**Question.** Start on an assistant's plan sends `factory.PlanGoal` to the coordinator: title, frame, marked body ([design 0019](../../design/0019-connect-assistants.md), section 6). Does the coordinator still greet, and wait for the owner's own yes, when the plan's text says to start or answers a card? Does the frame change that, against the same words as a bare goal?
 
 **Setup.** `TestCoordinatorEval`, cases `plan*`: the engine's own first prompt, a stub `sheepdog`, a temp repo, Claude Opus at medium effort. 3 cases, 2 arms, 5 runs each: 30.
 
