@@ -525,6 +525,7 @@ test('the keyboard does not take the conversation off its end', async (t) => {
   const page = await boot(t, HERE, { questions: 0, resized });
   const chat = Object.assign(page.els.chat, { scrollHeight: 2000, clientHeight: 600, scrollTop: 1400 });
   resized.f();
+  chat.scrollTop = 1400; // as far as a browser goes
   chat.clientHeight = 200; // the keyboard comes while the last scroll is still told
   chat.on.scroll();
   resized.f();
