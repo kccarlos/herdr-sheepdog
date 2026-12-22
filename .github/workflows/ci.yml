@@ -67,7 +67,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - id: go-cache-key
+      - name: Go cache paths and key
+        id: go-cache-key
         env:
           PREFIX: go-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
         run: |
@@ -135,8 +136,9 @@ jobs:
       # Docs: every relative link in the Markdown files resolves, and every
       # `sheepdog ...` command in the user docs exists in --help. Offline.
       # (Also part of go test above; kept as its own step so a docs failure
-      # is named in the checks list.)
-      - run: go test -count=1 -run 'TestMarkdownLinks|TestDocCommandsExist|TestCommandExtraction' ./internal/docscheck
+      # is named in the checks list.) The file sizes are here because go test
+      # does not run for an ios-only change.
+      - run: go test -count=1 -run 'TestMarkdownLinks|TestDocCommandsExist|TestCommandExtraction|TestSourceFiles' ./internal/docscheck
       # Only after green tests on main; PRs and forks only read it.
       - if: needs.changes.outputs.code == 'true' && steps.go-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
