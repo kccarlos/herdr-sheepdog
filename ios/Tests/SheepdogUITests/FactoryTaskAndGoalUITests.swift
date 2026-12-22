@@ -3,7 +3,7 @@ import XCTest
 /// Failing UI tests for app-factory PR 10 against `StubDaemon` (no daemon
 /// checkout): tapping a task opens the read-only task view (steps, run line,
 /// last decision + why, rounds, empty states, no worker window), New goal on
-/// a stopped project, and Reopen on a finished project with real daemon refusals.
+/// a stopped project, then Reopen once it is finished, with real daemon refusals.
 final class FactoryTaskAndGoalUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
@@ -66,9 +66,12 @@ final class FactoryTaskAndGoalUITests: XCTestCase {
     }
 
     /// New goal on a stopped project: Cancel sends nothing; submit posts `/api/factory/projects/start`
-    /// with folder + new goal and updates the board to running.
+    /// with folder + new goal and updates the board to running. Once it is finished, a refused Reopen says why
+    /// and keeps the typed goal, and the next try goes on.
+    // slow: shares a launch (44 s on a Mac mini, more on a CI runner)
     func testNewGoalOnStoppedProjectPostsStartAndUpdatesBoard() throws {
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.stoppedNotes))
+        stub.enableEvents = true
         stub.factoryGraphs["proj-1"] = Self.sampleGraph
         stub.startHandler = { [weak stub] _ in
             stub?.factoryState = #"[{"id":"proj-1","name":"notes","goal":"Add keyboard shortcuts","state":"running","counts":{"working":1,"done":1},"folder":"~/code/notes"}]"#
@@ -117,47 +120,30 @@ final class FactoryTaskAndGoalUITests: XCTestCase {
         XCTAssertTrue(app.buttons["factoryProject.stop"].waitForExistence(timeout: 10))
         XCTAssertFalse(resumeRefusal.exists, "moving to running clears stale Resume start-check refusal")
         XCTAssertTrue(stub.startBodies().contains { $0.contains("~/code/notes") && $0.contains("Add keyboard shortcuts") })
-    }
 
-    /// Reopen on a finished project: 409 same-goal refusal keeps draft in place, 400 start-check
-    /// refusal surfaces checks and fix, and a valid new goal transitions the board to running.
-    func testReopenFinishedProjectHandlesSameGoalAndCheckRefusalsThenUpdatesBoard() throws {
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.finishedNotes))
-        stub.factoryGraphs["proj-1"] = Self.sampleGraph
-        stub.startHandler = { _ in (409, #"{"code":"already_closed","error":"This project is finished. Give it a new goal."}"#) }
-        let host = try stub.start(); defer { stub.stop() }
-
-        let app = launch(host: host)
-        showAgentsPane(app)
-        tapWhenTappable(scrollToVisible(app, app.buttons["flock.section.done"].firstMatch), "Done fold")
-        tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "finished notes head")
-        XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["Finished. To go on, reopen it with a new goal."].exists)
-
-        let reopenBtn = app.buttons["factoryProject.reopen"].firstMatch
-        XCTAssertEqual(reopenBtn.label, "Reopen with a new goal")
-        tapWhenTappable(reopenBtn, "Reopen with a new goal")
-        let submit = app.buttons["factoryProject.goal.submit"].firstMatch
+        let listens = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in stub.requests("GET /events") >= 1 }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [listens], timeout: 10), .completed, "the app listens for changes")
+        stub.factoryState = Self.finishedNotes
+        stub.emitFactoryChanged(project: "proj-1")
+        XCTAssertTrue(app.staticTexts["Finished. To go on, reopen it with a new goal."].waitForExistence(timeout: 10))
+        let reopen = app.buttons["factoryProject.reopen"].firstMatch
+        XCTAssertEqual(reopen.label, "Reopen with a new goal")
+        tapWhenTappable(reopen, "Reopen with a new goal")
         XCTAssertEqual(submit.label, "Reopen with this goal")
 
+        stub.startHandler = { _ in (409, #"{"code":"already_closed","error":"This project is finished. Give it a new goal."}"#) }
         let field = app.descendants(matching: .any)["factoryProject.goal.field"].firstMatch
-        typeWhenFocused(field, "A notes page with search")
-        tapWhenTappable(submit, "Submit same goal")
-        let err = app.descendants(matching: .any)["factoryProject.goal.error"].firstMatch
-        XCTAssertTrue(err.waitForExistence(timeout: 10))
-        XCTAssertEqual(err.label, "This project is finished. Give it a new goal.")
-        XCTAssertEqual(field.value as? String, "A notes page with search", "refusal preserves typed goal")
+        typeWhenFocused(field, "Add dark mode")
+        tapWhenTappable(submit, "Submit, refused")
+        XCTAssertTrue(app.staticTexts["This project is finished. Give it a new goal."].waitForExistence(timeout: 10))
+        XCTAssertEqual(field.value as? String, "Add dark mode", "a refusal keeps the typed goal")
 
-        tapWhenTappable(app.buttons["factoryProject.goal.cancel"].firstMatch, "Cancel after 409")
         stub.startHandler = { _ in (400, #"{"error":"start checks failed","results":[{"name":"start claude","status":"fail","detail":"claude is not signed in","fix":"run: claude auth login"}]}"#) }
-        tapWhenTappable(reopenBtn, "Reopen for new goal")
-        typeWhenFocused(app.descendants(matching: .any)["factoryProject.goal.field"].firstMatch, "Add dark mode")
-        tapWhenTappable(submit, "Submit failing checks")
-        XCTAssertTrue(err.waitForExistence(timeout: 10))
-        XCTAssertEqual(err.label, "Not started: a start check failed. Fix it, then press Reopen again.")
+        tapWhenTappable(submit, "Submit, failing checks")
+        XCTAssertTrue(app.staticTexts["Not started: a start check failed. Fix it, then press Reopen again."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'claude is not signed in'")).firstMatch.exists)
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Fix: run:'")).firstMatch.exists, "goal sheet must not print raw 'Fix: run:'")
-        XCTAssertTrue(app.buttons["Copy the command claude auth login"].exists, "goal sheet command fix must offer Copy")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Fix: run:'")).firstMatch.exists)
+        XCTAssertTrue(app.buttons["Copy the command claude auth login"].exists, "the goal sheet's command fix offers Copy")
 
         stub.startHandler = { [weak stub] _ in
             stub?.factoryState = #"[{"id":"proj-1","name":"notes","goal":"Add dark mode","state":"running","counts":{"working":1,"done":2},"folder":"~/code/notes"}]"#
