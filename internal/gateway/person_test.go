@@ -39,7 +39,7 @@ func TestNoLinkUntilNeededAndNoneAfter(t *testing.T) {
 		if !w.l.State().Linked {
 			t.Fatal("the link ended while a request is open")
 		}
-		time.Sleep(2 * time.Minute)
+		w.quiet(2 * time.Minute)
 		if s := w.l.State(); s.Linked || s.Request != nil {
 			t.Errorf("after the request: %+v", s)
 		}
@@ -50,7 +50,7 @@ func TestNoLinkUntilNeededAndNoneAfter(t *testing.T) {
 func TestOpenDialsAtOnce(t *testing.T) {
 	in(t, connected(one), func(w *world) {
 		w.refuse.Store(503)
-		time.Sleep(time.Hour) // minutes between two tries
+		w.quiet(time.Hour) // minutes between two tries
 		w.refuse.Store(0)
 		start := time.Now()
 		if w.open(nil); time.Since(start) > 0 {
@@ -98,7 +98,7 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 			t.Errorf("how it ended is not told: %+v", r)
 		}
 		w.open(p)
-		time.Sleep(requestFor)
+		w.quiet(requestFor)
 		p.say(msg{"type": "connections", "connections": list("connection-0004", "connection-0006")})
 		w.cut(p, "connection-0006")
 		w.has("connection-0004")
@@ -112,7 +112,7 @@ func TestADisconnectedOneDoesNotComeBack(t *testing.T) {
 		w.open(p)
 		w.refuse.Store(503)
 		_ = p.CloseNow()
-		time.Sleep(time.Second)
+		w.quiet(time.Second)
 		if err := w.l.Disconnect(context.Background(), one); err != nil {
 			t.Fatal(err)
 		}
@@ -149,7 +149,7 @@ func TestWaitingSince(t *testing.T) {
 		if !since.Equal(time.Now()) {
 			t.Fatalf("waiting since %v at %v", since, time.Now())
 		}
-		time.Sleep(time.Minute)
+		w.quiet(time.Minute)
 		w.stop()
 		w.start()
 		p := <-w.links
@@ -172,11 +172,11 @@ func TestWaitingSince(t *testing.T) {
 				t.Errorf("after %s: %+v", answer, w.l.State().Request)
 			}
 		}
-		time.Sleep(requestFor - 90*time.Second)
+		w.quiet(requestFor - 90*time.Second)
 		if w.l.State().Request == nil {
 			t.Error("the restart ended the request")
 		}
-		time.Sleep(time.Minute)
+		w.quiet(time.Minute)
 		if w.l.State().Request != nil {
 			t.Error("the restart gave the request more time")
 		}
@@ -199,11 +199,11 @@ func TestTheRequestEndsOnBothClocks(t *testing.T) {
 	in(t, book{}, func(w *world) { // a small correction ends nothing, and gives no time
 		w.open(nil)
 		w.wall.Store(int64(-30 * time.Second))
-		time.Sleep(requestFor - time.Second)
+		w.quiet(requestFor - time.Second)
 		if w.l.State().Request == nil {
 			t.Error("30 seconds back ended the request")
 		}
-		time.Sleep(time.Second)
+		w.quiet(time.Second)
 		if w.l.State().Request != nil {
 			t.Error("30 seconds back gave the request more time")
 		}
