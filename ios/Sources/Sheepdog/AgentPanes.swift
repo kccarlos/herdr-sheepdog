@@ -83,14 +83,9 @@ struct AgentPanes: View {
                 focused: two && ui.focusedPane == index,
                 onGone: { ui.close(pane: index) },
                 onSwitch: { ui.replace(pane: index, with: $0) },
-                extraMenu: supportsMultipleWindows ? AnyView(
-                    Button {
-                        openWindow(value: AgentWindowRoute(paneID: id))
-                    } label: {
-                        Label("Open in New Window", systemImage: "macwindow.badge.plus")
-                    }
-                    .accessibilityIdentifier("agentScreen.menu.newWindow")
-                ) : nil,
+                extraMenu: supportsMultipleWindows ? .init(title: "Open in New Window", image: "macwindow.badge.plus", id: "agentScreen.menu.newWindow") {
+                    openWindow(value: AgentWindowRoute(paneID: id))
+                } : nil,
                 onInteract: two ? { if ui.focusedPane != index { ui.focusedPane = index } } : nil,
                 index: index
             ))
@@ -218,14 +213,7 @@ private struct AgentWindowContent: View {
             if let route, let agent = model.agent(for: route) {
                 AgentScreenView(agent: agent, computer: route.computer, pane: PaneChrome(
                     onGone: { dismissWindow() },
-                    extraMenu: AnyView(
-                        Button {
-                            dismissWindow()
-                        } label: {
-                            Label("Close Window", systemImage: "xmark.rectangle")
-                        }
-                        .accessibilityIdentifier("agentWindow.closeWindow")
-                    )
+                    extraMenu: .init(title: "Close Window", image: "xmark.rectangle", id: "agentWindow.closeWindow") { dismissWindow() }
                 ))
                 .id(route)
             } else {
