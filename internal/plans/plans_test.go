@@ -50,6 +50,18 @@ func TestHiddenCharactersAreRemoved(t *testing.T) {
 	}
 }
 
+// A gap that fills a screen can make a plan look finished before its last words.
+func TestLongGapsShrink(t *testing.T) {
+	for _, space := range []rune{' ', '\t', 0xa0, 0x3000} {
+		if got := clean("end." + strings.Repeat(string(space), 7000) + "more"); got != "end."+strings.Repeat(" ", maxGap)+"more" {
+			t.Errorf("a gap of %U leaves %d bytes", space, len(got))
+		}
+	}
+	if code := strings.Repeat(" ", maxGap-1) + "x  = 1\ty"; clean(code) != code {
+		t.Errorf("an indented line became %q", clean(code))
+	}
+}
+
 func TestProposeLimits(t *testing.T) {
 	for _, c := range []struct {
 		name, want string
