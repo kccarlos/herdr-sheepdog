@@ -13,7 +13,7 @@ private final class PlanDaemon {
         stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]"))
         stub.helloFeatures = ["agent-actions", "plans"]
         stub.spacesJSON = #"{"spaces":[],"folders":[],"kinds":[{"kind":"claude","name":"Claude"}],"worktrees":true,"needs_access":[]}"#
-        stub.plansHandler = { [unowned self] in lock.withLock { self.answer($0, $1, $2) } }
+        stub.plansHandler = { [unowned self] method, path, body in lock.withLock { answer(method, path, body) } }
     }
 
     var startBodies: [String] { lock.withLock { starts } }
