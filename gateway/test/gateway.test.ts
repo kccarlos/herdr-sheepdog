@@ -511,7 +511,7 @@ it("lets in only the computer whose key the address names, for this gateway and 
   old.say({ do: "open", assistant: "claude", computer: NAME }); // asking without proof
   expect(await old.next()).toEqual({ closed: 4401 });
   expect(await kept()).toBe("[]");
-  expect((await connect(other)).welcome).toEqual({ type: "welcome", connections: [] });
+  expect((await connect(other)).welcome).toEqual({ type: "welcome", connections: [], request: null });
   expect((await send(`/v1/link/${id}`)).status).toBe(426);
 });
 
@@ -531,7 +531,7 @@ it("connects over the link: open, sign in, then 'connected', then Disconnect", a
   const { link } = await d.next();
   const p = await visit(cookies(await go(link.replace(HOST, ""))));
   const done = await answer(p);
-  expect(await d.next()).toEqual({ type: "request", ended: "used" });
+  expect(await d.next()).toEqual({ type: "request", waiting: false, ended: "used" });
   expect(await d.next()).toEqual({ type: "connections", connections: [] }); // what it replaced is gone, and it is not connected yet
   const t = tokens(await exchange(p, done));
   const { type, connections } = await d.next(); // the assistant fetched its token
@@ -737,4 +737,182 @@ it("a blocked connection cannot renew, and its assistant cannot sign in again, a
   await block("");
   expect((await renew(t.refresh_token)).status).toBe(400); // disconnected is disconnected
   expect((await visit(await press())).status).toBe(200);
+});
+
+// Signing in from another browser
+
+const numberOn = (p: Page) => p.html.match(/class="n">(\d\d)</)?.[1];
+/** A request whose daemon waits for frames, and which another browser may answer with a number. */
+async function elsewhere() {
+  const c = await newComputer();
+  const d = await connect(c);
+  const typed = async (number?: string) => {
+    d.say({ do: "number", number });
+    return (await d.next()).result;
+  };
+  d.say({ do: "open", assistant: "claude", computer: NAME });
+  await d.next();
+  d.say({ do: "numbers" });
+  expect(await d.next()).toEqual({ type: "reply", done: true });
+  return { c, d, typed };
+}
+const WAITS = { type: "request", waiting: true };
+const wrongFor = (number: string) => (number === "99" ? "98" : "99");
+
+it("another browser: refused, then a number once the person asked for it, and Continue works after it was typed", async () => {
+  const d = await connect(await newComputer());
+  d.say({ do: "numbers" });
+  expect(await d.next()).toEqual({ type: "reply", done: false }); // no request is open
+  d.say({ do: "open", assistant: "claude", computer: NAME });
+  await d.next();
+  expect((await visit([])).html).toContain(REFUSED.browser);
+  d.say({ do: "numbers" });
+  await d.next();
+  d.say({ do: "number", number: "47" });
+  expect(await d.next()).toEqual({ type: "reply", result: "nothing waits" });
+
+  const p = await visit([]);
+  const number = numberOn(p)!;
+  expect(+number).toBeGreaterThan(9);
+  for (const words of ["Studio &#60;b&#62;Mac&#60;/b&#62;", "<strong>claude.ai</strong>", ">Continue</button>", "Did someone send you this page? Press <strong>Not this one</strong>."]) expect(p.html).toContain(words);
+  expect(await d.next()).toEqual(WAITS); // the number itself is not told: the person reads it from their own page
+  expect(numberOn({ ...p, html: (await answer(p)).body })).toBe(number); // Continue too early: still the number
+  expect(await computer().connections()).toEqual([]);
+  d.say({ do: "number", number });
+  expect(await d.next()).toEqual({ type: "reply", result: "allowed" });
+  expect((await answer({ ...p, jar: [] })).body).toContain(REFUSED.again); // the page's token in a third browser
+  const t = tokens(await exchange(p, await answer(p)));
+  expect((await d.next()).ended).toBe("used");
+  d.serve(() => "{}");
+  expect((await ask(t)).body).toBe("{}");
+  expect(await kept()).not.toContain('"number"');
+  expect((await visit([])).html).toContain(REFUSED.used);
+  for (const l of logs) expect(l).toMatch(LINE);
+});
+
+it("a second sign-in ends the request on both pages and in Sheepdog, also at the same moment, with or without the cookie", async () => {
+  const { d } = await elsewhere();
+  const two = await Promise.all([visit([]), visit([])]);
+  expect(two.map((p) => p.status).sort()).toEqual([200, 403]);
+  const [shown, refused] = two.sort((a, b) => a.status - b.status);
+  expect(refused.html).toContain(REFUSED.two);
+  expect([await d.next(), await d.next()]).toEqual([WAITS, { type: "request", waiting: false, ended: "two" }]);
+  d.say({ do: "number", number: numberOn(shown) });
+  expect((await d.next()).result).toBe("ended");
+  expect((await answer(shown)).body).toContain(REFUSED.two);
+
+  const jar = await press();
+  d.say({ do: "numbers" });
+  await d.next();
+  const stranger = await visit([]);
+  await d.next();
+  expect((await visit(jar)).html).toContain(REFUSED.two);
+  expect((await answer(stranger)).body).toContain(REFUSED.two);
+});
+
+/** Loads an address again, in the browser with these cookies. */
+async function load(p: Page, jar = p.jar): Promise<Page> {
+  const r = await send(p.path, { headers: { Cookie: jar.join("; ") } });
+  const set = cookies(r);
+  return { ...p, status: r.status, html: r.body, jar: [...jar.filter((c) => !set.some((x) => x.split("=")[0] === c.split("=")[0])), ...set] };
+}
+
+it("an attacker's address opened by the owner connects nobody, whoever loads it first", async () => {
+  const { d, typed } = await elsewhere();
+  const attacker = await visit([]);
+  await d.next();
+  expect((await load(attacker, [])).html).toContain(REFUSED.two); // the owner, in another browser
+  expect((await answer(attacker)).body).toContain(REFUSED.two);
+  await d.next();
+
+  await press();
+  d.say({ do: "numbers" });
+  await d.next();
+  const owner = await load(attacker, []); // now the owner is first, and types the number
+  await d.next();
+  expect(await typed(numberOn(owner))).toBe("allowed");
+  const again = await load(attacker);
+  expect(again.html).toContain(REFUSED.two);
+  for (const p of [again, attacker, owner]) expect((await answer(p)).status).toBe(403);
+  expect(await kept()).not.toContain("oauth:grant:");
+});
+
+it("the same page loaded again in the same browser is not a second sign-in, but needs its own new number", async () => {
+  const { c, d, typed } = await elsewhere();
+  const [real, drawn] = [crypto.getRandomValues.bind(crypto), [7, 7, 8]]; // the second page draws the first one's number
+  vi.spyOn(crypto, "getRandomValues").mockImplementation((a) => (a instanceof Uint32Array ? a.fill(drawn.shift()!) : real(a)) as never);
+  const p = await visit([]);
+  await d.next();
+  expect(await typed(numberOn(p))).toBe("allowed");
+  const again = await load(p);
+  expect(await d.next()).toEqual(WAITS);
+  expect(numberOn(again)).not.toBe(numberOn(p));
+  expect((await answer(p)).body).toContain(REFUSED.again); // the older page
+  expect((await answer(again)).body).toContain("has not arrived");
+  expect([await typed(numberOn(p)), await typed(numberOn(again))]).toEqual(["wrong", "allowed"]);
+  expect((await connect(c)).welcome.request).toEqual({ waiting: false }); // nothing more to type
+  expect((await answer(again)).status).toBe(302);
+});
+
+it("number pages and cookie pages are counted apart, and a page opened with the cookie before still works", async () => {
+  const { d } = await elsewhere();
+  let p = await visit([]);
+  for (let i = 1; i < 10; i++) expect((p = await load(p)).status).toBe(200);
+  expect((await load(p)).html).toContain(REFUSED.pages);
+  for (let i = 0; i < 11; i++) await d.next();
+  const mine = await visit(await press());
+  expect(mine.status).toBe(200);
+  later(86_401);
+  const cookie = await visit(await press());
+  d.say({ do: "numbers" });
+  await d.next();
+  expect(numberOn(await visit([]))).toBeDefined();
+  expect((await answer(cookie)).status).toBe(302);
+});
+
+it("a number page older than ten minutes says to start again in Sheepdog", async () => {
+  const { d, typed } = await elsewhere();
+  const p = await visit([]);
+  await d.next();
+  later(11 * 60);
+  await typed(numberOn(p));
+  expect((await answer(p)).body).toContain(REFUSED.again);
+  expect((await visit(p.jar)).html).toContain(REFUSED.two); // Connect once more in the assistant would not help
+});
+
+it("three wrong numbers end the request, also with a page loaded between; pages, spaces and an empty entry are not tries", async () => {
+  const { d, typed } = await elsewhere();
+  const old = await visit([]);
+  await d.next();
+  for (let i = 0; i < 4; i++) await answer(old);
+  expect([await typed(), await typed(" "), await typed(wrongFor(numberOn(old)!))]).toEqual(["empty", "empty", "wrong"]);
+  const p = await load(old);
+  await d.next();
+  const [number, wrong] = [numberOn(p)!, wrongFor(numberOn(p)!)];
+  expect([await typed(wrong), await typed(` ${number[0]} ${number[1]} `)]).toEqual(["wrong", "allowed"]);
+  expect(await typed(wrong)).toBe(undefined); // the request ended: that is told first
+  expect((await d.next()).result).toBe("ended");
+  expect((await answer(p)).body).toContain(REFUSED.number);
+  expect(await kept()).not.toContain('"number":"');
+});
+
+it("Not this one on the number page ends the request, and a daemon that dials again learns how things stand", async () => {
+  const { c, d } = await elsewhere();
+  const p = await visit([]);
+  expect((await connect(c)).welcome.request).toEqual({ waiting: true });
+  expect(await d.next()).toEqual(WAITS);
+  expect((await answer({ ...p, html: p.html.replace(/value="[^"]+"/, 'value="other"') }, "no")).body).toContain(REFUSED.again); // a stranger without the page
+  expect((await answer(p, "no")).status).toBe(302);
+  expect((await connect(c)).welcome.request).toEqual({ waiting: false, ended: "declined" });
+  expect((await visit([])).html).toContain(REFUSED.declined);
+});
+
+it("a new request starts without numbers, and a stranger's other client never counts as waiting", async () => {
+  const { d } = await elsewhere();
+  expect((await visit([], { client_id: "https://claude.example/client" })).html).toContain(REFUSED.client);
+  expect((await visit([], { redirect_uri: "https://claude.ai/other" })).html).toContain(REFUSED.client);
+  expect(numberOn(await visit([]))).toBeDefined();
+  await d.next();
+  await press();
+  expect((await visit([])).html).toContain(REFUSED.browser);
 });

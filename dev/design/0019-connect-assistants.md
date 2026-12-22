@@ -49,7 +49,7 @@ xAI documents no install link, so there is **one thing to copy**. **Continue** o
 | Connect pressed in Claude with no request open in sheepdog | "Open Sheepdog, press Connect an assistant, then come back." A request is open for 15 minutes |
 | No sign-in arrives within 2 minutes | "Nothing yet. In Claude, press **Confirm and add**, then **Connect**. Claude Free allows one custom connector: remove the other or use a paid plan. On Team or Enterprise, ask an Owner." |
 | Wrong number | "That is not the number on the page." Three tries, then start again |
-| A second sign-in arrives | both pages and sheepdog: "Two sign-ins arrived, so we stopped. Start again, and only use a page you opened yourself." |
+| A second sign-in arrives while a page shows a number | both pages and sheepdog: "Two sign-ins arrived, so we stopped. Start again, and only use a page you opened yourself. If it keeps happening, sign in from the browser that opened Sheepdog's link." Only the same browser may load its page again; it then shows a new number, and one typed before counts no more. A page opened before in the browser with the cookie still works |
 | Wrong computer | The page and sheepdog both name the computer. **Not this one** goes back; nothing was connected |
 | Gateway down or switched off | Sheepdog shows "The gateway is not answering. Your agents, voice and phone work as before." The assistant shows its own error |
 
@@ -104,7 +104,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 | Gateway to computer | TLS to the configured address. Each call names a connection; the daemon refuses one that is not on **its own** list |
 | Person to sheepdog | as today: a paired device, or the computer itself for connecting |
 
-**One request, one sign-in.** Pressing Connect opens one request for 15 minutes, for one computer, one assistant and that assistant's **exact callback address**, whose host the page shows. Claude's is `https://claude.ai/api/mcp/auth_callback`. The gateway counts tries: a try is a number typed in sheepdog, 3 per request. Apart from that, it shows at most 10 sign-in pages a day per computer. Only a page that opens counts, never a 401 or a metadata request, because Claude runs discovery when the connector is added and again on **Connect**. The cookie is `HttpOnly`, `Secure`, `SameSite=Lax` and works once. It survived the trip through claude.ai on the web (one browser on a Mac, 2026-12-21). The Allow page cannot be framed and its form carries its own token. It works for 10 minutes, the library's limit; **Not this one** holds after that too.
+**One request, one sign-in.** Pressing Connect opens one request for 15 minutes, for one computer, one assistant and that assistant's **exact callback address**, whose host the page shows. Claude's is `https://claude.ai/api/mcp/auth_callback`. The gateway counts tries: a try is a number typed in sheepdog, 3 per request. Apart from that, it shows at most 10 sign-in pages a day per computer, and 10 more with a number. Only a page that opens counts, never a 401 or a metadata request, because Claude runs discovery when the connector is added and again on **Connect**. The cookie is `HttpOnly`, `Secure`, `SameSite=Lax` and works once. It survived the trip through claude.ai on the web (one browser on a Mac, 2026-12-21). The Allow page cannot be framed and its form carries its own token. It works for 10 minutes, the library's limit; **Not this one** holds after that too.
 
 **One connection per assistant and computer.** Connecting the same assistant again replaces the old connection, and the old tokens end the moment the person presses **Allow**. The Allow page says so: "Claude is connected already. This replaces that connection."
 
@@ -118,11 +118,11 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 
 | Attack | What stops it | What is left |
 |---|---|---|
-| A stranger starts a sign-in with your address | no open request, or no cookie while numbers are off: refused, and it does not count as waiting | with numbers on, they can force you to start again |
-| A stranger sends you **their** sign-in link while your request is open | First, Claude: **tested once** (Claude on the web, 2026-12-21). A second account's link, opened and allowed in the owner's browser, connected nobody; Claude did not come back for a token in 3.5 minutes (normally 1.2 s). Second, sheepdog announces each new connection, with **Disconnect** | our cookie cannot tell the two apart, so this rests on Claude's behaviour, which can change |
+| A stranger starts a sign-in with your address | no open request, or no cookie while numbers are off: refused, and it does not count as waiting | with numbers on, whoever knows the address can end your requests as often as they like, and use up the day's 10 pages with a number. The way out, which our pages name: sign in from the browser that opened the link. It needs no number, and has 10 pages of its own |
+| A stranger sends you **their** sign-in link while your request is open | First, Claude: **tested once** (Claude on the web, 2026-12-21). A second account's link, opened and allowed in the owner's browser, connected nobody; Claude did not come back for a token in 3.5 minutes (normally 1.2 s). Second, sheepdog announces each new connection, with **Disconnect**. With numbers on, a typed number counts only for the page that showed it, in that browser; if the stranger loads the address too, before or after, the request ends | our cookie cannot tell the two apart, so this rests on Claude's behaviour, which can change |
 | A stranger tells you **their** number | off until you press **Signing in somewhere else**; the box says "Only a number from a page you opened yourself. Nobody will ever send you one." | a person who is talked into it can still be fooled |
 | Many waiting sign-ins, so that any number fits | one per request; a second one ends the request | none known |
-| Guessing the number | the gateway's two counters | none known |
+| Guessing the number | only the linked computer can send one, and three wrong ones end the request | none known |
 | A made-up client called "Claude" | the callback must be the chosen assistant's; we show its host, not the client's name | none known |
 
 - **Connections page** (phone, Mac app, setup page): one row per assistant with its name, computer, connected date, last use and **Disconnect**. It **cuts in the daemon first**: the row goes and the next call is refused, even when the gateway is down or still accepts the token. Only then does it revoke the tokens.
@@ -291,8 +291,8 @@ Lines include tests and are estimates.
 | 3 `feat(ios): the plan card` | 450 | **Claude Code to phone to factory, end to end** |
 | 4a `feat(gateway): storage and sign-in` | 900 | storage in the Durable Object, with a renewal right after sign-in; used once; no content in logs, off switch |
 | 4b `feat(gateway): the link to the computer` | 750 | the computer proves its key; forward and forget; limits, offline answer, hibernation |
-| 4c `feat(gateway): sign in from another browser` | 130 | the number, and its rows of the attack table |
-| 5 `feat(mcp): dial out to the gateway` | 450 | only the MCP handler is reachable; the daemon keeps its limits against a hostile gateway; Disconnect cuts in the daemon first and works with the gateway down |
+| 4c `feat(gateway): sign in from another browser` | 210 | the number, and its rows of the attack table |
+| 5 `feat(mcp): dial out to the gateway` | 450 | only the MCP handler is reachable; the daemon keeps its limits against a hostile gateway; Disconnect cuts in the daemon first and works with the gateway down; the owner is told which assistant's sign-in waits for a number, and since when |
 | 6 `feat: connect an assistant` (setup page, phone, connections page) | 550 | **claude.ai connects, asks, hands over; the phone starts it.** Fake data. Then Duet, then Grok |
 | **Stop:** buy the paid plan and the domain. Then one new person connects Claude with no help. Security review. | | |
 | 7 `feat(gateway): ready to open` (review fixes, docs, privacy and consent text, own-gateway page and button, website) | 650 | section 3's list; someone else deploys their own gateway from the page alone. **Only now real data** |

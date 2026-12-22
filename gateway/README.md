@@ -2,12 +2,11 @@
 
 A Cloudflare Worker between an assistant on the web, such as Claude, and a
 person's own computer ([0019](../dev/design/0019-connect-assistants.md)).
-**Not deployed and not usable yet:** signing in from another browser and the
-daemon's end of the link come next.
+**Not deployed and not usable yet:** the daemon's end of the link comes next.
 
 One Durable Object per computer keeps, until it expires: the open request (the
-computer's name, the assistant, hashes of the one-time link and the cookie), a
-count of today's sign-in pages, and the OAuth library's records (tokens and
+computer's name, the assistant, hashes of the one-time link and the cookie, and
+while a sign-in from another browser waits, its number), a count of today's sign-in pages, and the OAuth library's records (tokens and
 codes as hashes, the computer's name, Claude's public client document), counts
 for the limits, and which connection was blocked. Of what a daemon says, only
 the computer's name is kept. Questions and answers pass through memory only. The
@@ -35,10 +34,10 @@ Every frame is JSON text; `key` and `sig` are base64url, and `sig` is the raw
 | Gateway | Daemon |
 |---|---|
 | `{type:"challenge", nonce}` | `{type:"hello", key, sig}` within 3 seconds, one try for each link. `sig` signs `sheepdog-link-1`, host, id and nonce, joined by newlines |
-| `{type:"welcome", connections}` | `ping` every 30 seconds, as plain text; the answer is `pong`. After 75 seconds without one the computer counts as away, and so it does after a call without an answer, `ping` or frame in 10 seconds, until the next one |
+| `{type:"welcome", connections, request}`; `request` is `{waiting, ended}` or null | `ping` every 30 seconds, as plain text; the answer is `pong`. After 75 seconds without one the computer counts as away, and so it does after a call without an answer, `ping` or frame in 10 seconds, until the next one |
 | `{type:"call", id, connection, headers, body}` | `{type:"answer", id, status, body}` within 10 seconds, body up to 32 KB; a status outside 400 to 499 becomes 200 |
-| `{type:"reply", id, …}`: `link`, `done`, `connections` or `error` | `{id, do:"open", assistant, computer}`, `{id, do:"disconnect", connection}`, `{id, do:"connections"}` |
-| `{type:"request", ended}` and `{type:"connections", connections}`, unasked | |
+| `{type:"reply", id, …}`: `link`, `done`, `connections`, `result` (`allowed`, `wrong`, `ended`, `nothing waits` or `empty`) or `error` | `{id, do:"open", assistant, computer}`, `{id, do:"disconnect", connection}`, `{id, do:"connections"}`, and for another browser `{id, do:"numbers"}` and `{id, do:"number", number}` |
+| `{type:"request", waiting, ended}` (`waiting`: a sign-in shows a number, ask the person for it) and `{type:"connections", connections}`, unasked | |
 
 Close codes: 4401 wrong proof, 4410 no proof in time (dial again), 4408 silent,
 4409 replaced by a newer link, 4429 more than 60 frames a minute besides answers, 1007 not JSON or over 128 KB.
