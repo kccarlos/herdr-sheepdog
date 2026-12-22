@@ -69,7 +69,6 @@ label.check input { margin-top: .3rem; }
   .indent { margin-left: .4rem; }
 }
 
-.recommend { padding: .55rem .8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 #probe-note { margin: .1rem 0; }
 
 /* Orchestrator presets: native radios in one group (arrow keys move

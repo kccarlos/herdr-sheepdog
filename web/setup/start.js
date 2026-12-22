@@ -23,7 +23,7 @@ export function cardFor(info, voice, orch) {
 
 // initialChoice is what the page selects on load: the saved voice and
 // orchestrator and the card that matches them. With nothing saved both are
-// Gemini: the Free quick start.
+// Gemini: the free trial.
 export function initialChoice(info, savedVoice, savedOrch) {
   return { card: cardFor(info, savedVoice, savedOrch), voice: savedVoice, orch: savedOrch };
 }
@@ -73,4 +73,10 @@ export function summary(info, f) {
     orch_cost: orchCost(info, p, f.orchModel),
   };
   return info.template.replace(/\{(\w+)\}/g, (_, k) => vals[k]);
+}
+
+// trialLine is the last step's line once a setup on Gemini is saved, else ''.
+// s: /api/setup/state.
+export function trialLine(s) {
+  return s.orchestrator.provider === 'gemini' && !s.voice.setup_needed ? s.start.trial + ' in step 1.' : '';
 }

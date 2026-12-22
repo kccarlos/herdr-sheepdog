@@ -252,6 +252,7 @@ func (b *Brain) markDown(t *turn, provider, model string, p AccountProblem, err 
 	b.log.Log(logSource, "brain.provider_down", "", map[string]any{
 		"provider": provider, "model": model, "problem": string(p), "error": err.Error(), "until": d.Until.UTC().Format(time.RFC3339), "for_s": int(d.Until.Sub(now).Seconds()),
 	})
+	b.noteFreeTier(provider, err)
 	b.noteAccount(t, provider, model, p, reset)
 }
 
@@ -353,13 +354,16 @@ func (b *Brain) AccountAlertFor(err error) (AccountAlert, bool) {
 	return AccountAlert{}, false
 }
 
-// answered ends provider's account problem and the mark on model, if one
-// was in force: it answered, so the account was fixed and a later failure
-// is news.
+// answered ends provider's account problem, the mark on model and the
+// free-limit notice, if one was in force: it answered, so the account was
+// fixed and a later failure is news.
 func (b *Brain) answered(provider, model string) {
 	b.mu.Lock()
 	if b.isDownLocked(provider, model) {
 		delete(b.down, provider)
+	}
+	if provider == ProviderGemini {
+		b.freeTierSeen = time.Time{}
 	}
 	b.mu.Unlock()
 	b.failoverSucceeded(provider)
