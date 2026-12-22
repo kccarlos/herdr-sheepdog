@@ -45,6 +45,10 @@ export function deviceName(ua, touchPoints) {
   return os + ' · ' + browser;
 }
 
+// onThisComputer reports a page opened on the computer sheepdog runs on. Only
+// there does the typed short code work (pair.go) and /debug answer.
+export const onThisComputer = (href) => /^(localhost|127(\.\d+){3}|\[::1\])$/.test(new URL(href).hostname);
+
 // appLink is the link that hands the pairing to the Sheepdog app.
 export function appLink(hash) {
   return 'sheepdog://pair#' + String(hash || '').replace(/^#/, '');

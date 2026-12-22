@@ -79,11 +79,8 @@ func (s *Sender) StartActivity(ctx context.Context, a Activity, st ActivityState
 	if err != nil {
 		p["reason"], p["status"] = err.Error(), status
 		s.log.Log(logSource, "push.activity.failed", "", p)
-		switch status {
-		case http.StatusGone:
+		if status == http.StatusGone {
 			s.starts.forget(a.DeviceID, a.Token)
-		case http.StatusUnauthorized: // another relay, or a new relay secret
-			s.starts.update(a.DeviceID, a.Token, func(x *Activity) { x.RelayToken = "" })
 		}
 		return err
 	}
