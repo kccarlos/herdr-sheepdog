@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 )
 
@@ -77,13 +76,14 @@ func TestCardWords(t *testing.T) {
 	if cards[0].ID != CardFree || cards[0].Label != "Free trial" || !strings.Contains(cards[0].Note, "not for daily use") {
 		t.Errorf("first card = %+v", cards[0])
 	}
+	facts := regexp.MustCompile(`^For daily use\. Small test, \w+ \d{4}: \d+ of \d+ requests understood, replies in about [\d.]+ s, [a-z ]+ \$[\d.]+ per 100 questions\. `)
 	for i, id := range []string{CardRecommended, CardOpus} {
 		c := cards[i+1]
-		if c.ID != id || !strings.HasPrefix(c.Note, "For daily use.") || strings.Contains(c.Label, "Recommended") {
-			t.Errorf("card %d = %+v, want %s, recommended like the other", i+1, c, id)
+		if c.ID != id || !facts.MatchString(c.Note) || strings.Contains(c.Label, "Recommended") {
+			t.Errorf("card %d = %+v, want %s, with the same kind of facts as the other", i+1, c, id)
 		}
 	}
-	measured := map[string]bool{brain.DefaultDeepSeekModel: true}
+	measured := map[string]bool{"deepseek-flash": true, "claude-sonnet-5-6": true}
 	notes := map[string]string{}
 	for _, c := range cards {
 		notes["card "+c.ID] = c.Orch + "|" + c.Note
@@ -91,7 +91,7 @@ func TestCardWords(t *testing.T) {
 	for _, p := range Presets() {
 		notes["preset "+p.ID] = p.ID + "|" + p.Note
 	}
-	claim := regexp.MustCompile(`(?i)\d ?%|understood|\bfast|replies in|better|best|most recommended`)
+	claim := regexp.MustCompile(`(?i)\d ?%|\d of \d|understood|\bfast|replies in|better|best|most recommended`)
 	for name, v := range notes {
 		id, note, _ := strings.Cut(v, "|")
 		p, _ := PresetByID(Presets(), id)

@@ -40,9 +40,13 @@ For daily use we recommend two orchestrators equally, **DeepSeek** and
 | | DeepSeek | Claude Sonnet 5.6 |
 |---|---|---|
 | Key | a paid DeepSeek key, and a Gemini key for the voice | a paid Anthropic key, and a Gemini key for the voice |
-| In our tests | understood as much as Claude Opus 5.5 and replied in about 3 s instead of 7 s (October 2026) | not measured yet |
-| Price per million tokens, December 2026 | [$0.15 in and $0.60 out](https://api-docs.deepseek.com/quick_start/pricing), double at peak hours | [$2 in and $10 out](https://platform.claude.com/docs/en/about-claude/pricing), about ten times DeepSeek's |
+| In our small test | October 2026: 30 of 33 requests understood, replies in about 2.8 s | December 2026: 31 of 32 requests understood, replies in about 2.5 s |
+| Cost of 100 questions in that test | at most $0.17 | about $3.40, about twenty times DeepSeek's |
+| Price per million tokens, December 2026 | [$0.15 in and $0.60 out](https://api-docs.deepseek.com/quick_start/pricing), double at peak hours | [$2 in and $10 out](https://platform.claude.com/docs/en/about-claude/pricing) |
 | The company | in China; its [privacy policy](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) says it stores personal data there | Anthropic, in the United States |
+
+The test is three runs of one simulated workday for each model, two months
+apart: too few to say which one understands better.
 
 A third way keeps one key: **turn on billing for your Gemini key**. In
 [Google AI Studio](https://aistudio.google.com/api-keys), press **Set up
@@ -99,7 +103,7 @@ model or the voice later, run `sheepdog setup` again, or set `gemini.model`,
 |---|---|---|---|
 | **Gemini** (default, `gemini-helium`) | the same `GEMINI_API_KEY` | Free tier; the daily cap is per model | Not measured yet; the older `gemini-3.5-flash` got 81 % understood |
 | **DeepSeek** (`deepseek-flash`) | `DEEPSEEK_API_KEY` | Paid per token | 91 % understood |
-| **Anthropic** (`claude-sonnet-5-6`) | `ANTHROPIC_API_KEY` | Paid per token ([below](#anthropic)) | Not measured yet. Claude Opus 5.5 got 92 % understood, the same as DeepSeek side by side, with fewer unsupported statements, but took about 7 s a reply (DeepSeek about 3 s) and cost much more. |
+| **Anthropic** (`claude-sonnet-5-6`) | `ANTHROPIC_API_KEY` | Paid per token ([below](#anthropic)) | 31 of 32 requests understood in a small test ([above](#starting-points-on-the-setup-page)). Claude Opus 5.5 got 92 % understood, the same as DeepSeek side by side, with fewer unsupported statements, but took about 7 s a reply (DeepSeek about 3 s) and cost much more. |
 | **Vertex AI** (Gemini on Google Cloud) | the same `VERTEX_API_KEY` and project ([Vertex AI](#vertex-ai)) | Paid per token on the Google Cloud project | Starts on `gemini-3.5-flash`: Google offers `gemini-helium` there only to [verified enterprise customers](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/helium). 81 % understood. |
 | **Any OpenAI-compatible endpoint** | its own key (none for a local server) | Whatever the provider charges | Not evaluated. The model **must support tool calling**. |
 
@@ -111,9 +115,9 @@ known provider. The base URL stays visible, read-only, under **Details**.
 
 | Preset | Base URL (filled in) | Key | Model | Note on the page |
 |---|---|---|---|---|
-| **Anthropic** | built in (Messages API) | `ANTHROPIC_API_KEY` | `claude-sonnet-5-6`, or any model from the key's list | for daily use · Claude Sonnet · not measured in our tests yet |
+| **Anthropic** | built in (Messages API) | `ANTHROPIC_API_KEY` | `claude-sonnet-5-6`, or any model from the key's list | for daily use · 31 of 32 requests understood in a small test |
 | **Gemini** | built in (AI Studio) | the Gemini key | `gemini-helium`, or any model from the key's list | free trial, can be slow or busy |
-| **DeepSeek** | built in | `DEEPSEEK_API_KEY` | `deepseek-flash` | for daily use · 92 % understood in our tests · low cost |
+| **DeepSeek** | built in | `DEEPSEEK_API_KEY` | `deepseek-flash` | for daily use · 30 of 33 requests understood in a small test |
 | **Vertex AI** | built in | `VERTEX_API_KEY` and a project | the models we checked on Vertex | Gemini on Google Cloud |
 | **OpenRouter** | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | you pick from the list, tool-capable first | one key, many models |
 | **OpenAI** | `https://api.openai.com/v1` | `OPENAI_ORCH_API_KEY`, or the voice's key if you tick the box | the newest `gpt-…-mini` in your key's list, else you pick | paid per token |
@@ -186,7 +190,7 @@ What it costs (Anthropic's first-party prices per million tokens, December
 | Claude Haiku 5.5 (`claude-haiku-5-5`) | $0.10 | $0.50 | |
 
 The system prompt and tools are cached between calls. In our tests with Opus
-5.5 (Sonnet 5.6 is not measured yet) 61 % of prompt tokens were cache reads, and
+5.5, 61 % of prompt tokens were cache reads, and
 a simulated workday session of about three minutes cost about $1.25 (an estimate from the token counts;
 DeepSeek about $0.02, read from its account balance). Claude
 always thinks, and its thinking is billed as output. Your questions run at

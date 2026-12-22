@@ -39,11 +39,11 @@ type StartCard struct {
 func StartCards() []StartCard {
 	return []StartCard{
 		{ID: CardFree, Label: "Free trial", Voice: VoiceGemini, Orch: brain.ProviderGemini,
-			Note: "One free Gemini key for both: enough to try Sheepdog, not for daily use. Google may use what you send, including your agents' screens, to improve its products, and people may read it. Can be slow or busy."},
+			Note: "One free Gemini key for both: enough to try Sheepdog, not for daily use. Google may use what you send, including your agents' screens, to improve its products, and people may read it, so do not use it for confidential work. Can be slow or busy."},
 		{ID: CardRecommended, Label: "DeepSeek", Voice: VoiceGemini, Orch: brain.ProviderDeepSeek,
-			Note: "For daily use. 92 % understood in our tests, replies in about 3 s. Costs little. A company in China; its privacy policy says it stores personal data there.", Need: "Needs a paid DeepSeek key, and a Gemini key for the voice."},
+			Note: "For daily use. Small test, October 2026: 30 of 33 requests understood, replies in about 2.8 s, at most $0.17 per 100 questions. A company in China; its privacy policy says it stores personal data there.", Need: "Needs a paid DeepSeek key, and a Gemini key for the voice."},
 		{ID: CardOpus, Label: "Claude Sonnet 5.6", Voice: VoiceGemini, Orch: brain.ProviderAnthropic,
-			Note: "For daily use. Not measured in our tests yet. About ten times DeepSeek's price. From Anthropic, a company in the United States.", Need: "Needs a paid Anthropic key, and a Gemini key for the voice."},
+			Note: "For daily use. Small test, December 2026: 31 of 32 requests understood, replies in about 2.5 s, about $3.40 per 100 questions. From Anthropic, a company in the United States.", Need: "Needs a paid Anthropic key, and a Gemini key for the voice."},
 		{ID: CardCustom, Label: "Custom", Note: "Pick each part yourself."},
 	}
 }

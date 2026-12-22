@@ -388,6 +388,7 @@ function showFields() {
   const pn = panel(currentPreset(), $('openai-reuse').checked);
   $('openai-field').classList.toggle('hidden', voice !== 'openai');
   $('gemini-field').classList.toggle('hidden', !f.geminiNeeded);
+  $('gemini-voice-only').classList.toggle('hidden', voice !== 'gemini' || orch === 'gemini');
   $('gemini-orch-only').classList.toggle('hidden', voice === 'gemini' || orch !== 'gemini');
   $('vertex-voice-wait').classList.toggle('hidden', voice !== 'vertex' || vertexOK);
   $('gemini-orch-field').classList.toggle('hidden', pn.field !== 'gemini');

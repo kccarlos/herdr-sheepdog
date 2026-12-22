@@ -119,11 +119,12 @@ first, so suggest it to try Sheepdog; for daily use suggest the next two equally
   Google may use what they send, including their agents' screens, to improve
   its products, and people may read it. Can be slow when busy.
 - **DeepSeek** (card `recommended`): for daily use. Gemini voice plus DeepSeek
-  for the thinking. Costs little; a Gemini key and a paid DeepSeek key. A
-  company in China; its privacy policy says it stores personal data there.
+  for the thinking. At most $0.17 per 100 questions in our small test; a
+  Gemini key and a paid DeepSeek key. A company in China; its privacy policy
+  says it stores personal data there.
 - **Claude Sonnet 5.6** (card `opus`, its older name): for daily use. Gemini
-  voice plus Anthropic, a company in the United States. About ten times
-  DeepSeek's price; a Gemini key and a paid Anthropic key.
+  voice plus Anthropic, a company in the United States. About $3.40
+  per 100 questions in our small test; a Gemini key and a paid Anthropic key.
 - **Something else** (GPT-Live voice, OpenRouter, OpenAI, Ollama, Vertex AI):
   they choose it themselves with `sheepdog setup` (step 5).
 

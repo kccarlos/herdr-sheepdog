@@ -58,7 +58,7 @@ func TestPresetTable(t *testing.T) {
 		if p.Label == "" || p.Note == "" {
 			t.Errorf("%s: no label or note", p.ID)
 		}
-		// Anthropic's says "not measured"; TestCardWords reads both closer.
+		// TestCardWords reads the two measured ones closer.
 		if p.ID != "deepseek" && p.ID != "anthropic" && claims.MatchString(p.Note) {
 			t.Errorf("%s: quality claim in %q (only our measured ones may claim)", p.ID, p.Note)
 		}

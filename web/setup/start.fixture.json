@@ -5,7 +5,7 @@
       "label": "Free trial",
       "voice": "gemini",
       "orch": "gemini",
-      "note": "One free Gemini key for both: enough to try Sheepdog, not for daily use. Google may use what you send, including your agents' screens, to improve its products, and people may read it. Can be slow or busy.",
+      "note": "One free Gemini key for both: enough to try Sheepdog, not for daily use. Google may use what you send, including your agents' screens, to improve its products, and people may read it, so do not use it for confidential work. Can be slow or busy.",
       "need": ""
     },
     {
@@ -13,7 +13,7 @@
       "label": "DeepSeek",
       "voice": "gemini",
       "orch": "deepseek",
-      "note": "For daily use. 92 % understood in our tests, replies in about 3 s. Costs little. A company in China; its privacy policy says it stores personal data there.",
+      "note": "For daily use. Small test, October 2026: 30 of 33 requests understood, replies in about 2.8 s, at most $0.17 per 100 questions. A company in China; its privacy policy says it stores personal data there.",
       "need": "Needs a paid DeepSeek key, and a Gemini key for the voice."
     },
     {
@@ -21,7 +21,7 @@
       "label": "Claude Sonnet 5.6",
       "voice": "gemini",
       "orch": "anthropic",
-      "note": "For daily use. Not measured in our tests yet. About ten times DeepSeek's price. From Anthropic, a company in the United States.",
+      "note": "For daily use. Small test, December 2026: 31 of 32 requests understood, replies in about 2.5 s, about $3.40 per 100 questions. From Anthropic, a company in the United States.",
       "need": "Needs a paid Anthropic key, and a Gemini key for the voice."
     },
     {

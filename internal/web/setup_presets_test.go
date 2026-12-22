@@ -139,9 +139,9 @@ func TestSetupStateListsThePresets(t *testing.T) {
 		"openai":     {"https://api.openai.com/v1", "OPENAI_ORCH_API_KEY", ""},
 		"ollama":     {"http://localhost:11434/v1", "", ""},
 		"lmstudio":   {"http://localhost:1234/v1", "", ""},
-		"deepseek":   {"", "DEEPSEEK_API_KEY", "for daily use · 92 % understood in our tests · low cost"},
+		"deepseek":   {"", "DEEPSEEK_API_KEY", "for daily use · 30 of 33 requests understood in a small test"},
 		"gemini":     {"", "GEMINI_API_KEY", "free trial, can be slow or busy"},
-		"anthropic":  {"", "ANTHROPIC_API_KEY", "for daily use · Claude Sonnet · not measured in our tests yet"},
+		"anthropic":  {"", "ANTHROPIC_API_KEY", "for daily use · 31 of 32 requests understood in a small test"},
 	}
 	for _, p := range st.Presets {
 		w, ok := want[p.ID]
