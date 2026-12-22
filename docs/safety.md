@@ -12,7 +12,7 @@
   "cancel" and interrupts what is in flight. "Never mind" is not a stop.
 - **Network:** this computer only by default. From elsewhere,
   TLS and paired devices only, each with its own P-256 key
-  ([remote access](remote-access.md)).
+  ([remote access](remote-access.md), [what protects it](data.md#who-can-reach-sheepdog)).
 - **Measured:** every change is checked, before it merges, for actions beyond
   your words
   ([evaluation](../dev/eval/README.md)).

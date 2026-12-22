@@ -23,7 +23,11 @@ const (
 )
 
 // sites are the assistants we can connect: the host a plan's card shows, and the name a person reads.
-var sites = map[string]struct{ host, name string }{"claude": {"claude.ai", "Claude"}}
+var sites = map[string]struct{ host, name string }{
+	"claude": {"claude.ai", "Claude"},
+	"grok":   {"grok.com", "Grok"},
+	"muse":   {"muse.ai", "Muse"},
+}
 
 // answer puts one question to the tools. Who asks is on our own list, or gets nothing.
 func (l *Link) answer(ctx context.Context, f frame) (status int, body string) {

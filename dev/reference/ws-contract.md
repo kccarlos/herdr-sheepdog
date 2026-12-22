@@ -2160,11 +2160,12 @@ device, or this computer through the setup page's check (`Host`, `Origin`, JSON)
 Its action `connected`, with the `assistant`, means a new connection: read the list again. Paired
 phones get a push too ([push.md](push.md)).
 
-- `GET /api/assistants` returns `{"protocol":1,"computer","host","linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
+- `GET /api/assistants` returns `{"protocol":1,"computer","host","offers","linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
   `computer` is this computer's name as the sign-in page shows it, `host` the gateway's.
+  `offers` are the assistants a page may show, such as `["claude"]`.
   `request` is the open sign-in: `assistant`, `opened_at`, `waiting_since` while a page waits
   for its number, and `ended`, the gateway's word for how it ended.
-- `POST /api/assistants/open` takes `{"assistant":"claude"}` and returns `{"link"}`, which works
+- `POST /api/assistants/open` takes `{"assistant"}`, one of `offers`, and returns `{"link"}`, which works
   once: open it in the browser where the person uses the assistant.
 - `POST /api/assistants/numbers`, only when the person asks, lets a sign-in from another browser
   show a number. `{"open":false}`: no sign-in is open.

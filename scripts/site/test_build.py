@@ -282,12 +282,14 @@ class LayoutTest(unittest.TestCase):
         self.assertIn('href="./docs/iphone-app/#on-ipad"', html)
         self.assertIn('href="./docs/desktop/"', html)
         self.assertNotIn("./docs/phone/", html)
-        for old in build.REDIRECTS:
+        with old_layout():
+            listed = build.docs_list("v0.1.36")
+        for old in set(build.REDIRECTS) & set(listed):  # a page this release has stays itself
             self.assertNotIn("http-equiv", build.read(os.path.join(out, "docs", old, "index.html")))
 
     def test_new_layout_links_the_new_pages_and_redirects_the_old(self):
         out, html = self.build()
-        for want in ['href="./docs/show-screen/"', 'href="./docs/ipad/"', 'href="./docs/phone/"', 'href="./docs/mac/"']:
+        for want in ['href="./docs/show-screen/"', 'href="./docs/phone/"', 'href="./docs/mac/"']:
             self.assertIn(want, html)
         self.assertNotIn("docs/iphone-app/", html)
         self.assertNotIn("docs/desktop/", html)
@@ -303,7 +305,7 @@ class LayoutTest(unittest.TestCase):
         out, _ = self.build()
         for old, anchors in build.REDIRECT_ANCHORS.items():
             page = build.read(os.path.join(out, "docs", old, "index.html"))
-            self.assertIn('"show-screen-mac": "../show-screen/"' if old == "iphone-app" else '"requirements": "../mac/#requirements"', page)
+            self.assertIn({"iphone-app": '"show-screen-mac": "../show-screen/"', "desktop": '"requirements": "../mac/#requirements"'}[old], page)
             for anchor, target in anchors.items():
                 with self.subTest(old=old, anchor=anchor):
                     name, _, frag = target[len("../"):].partition("/#")

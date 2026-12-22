@@ -189,6 +189,16 @@ func TestSetupNoDisplayUsesTheTerminal(t *testing.T) {
 	t.Setenv("SHEEPDOG_WEB_PORT", strconv.Itoa(freePort(t))) // the new config's port: no daemon on this machine is asked
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.toml")
+	fakeService(t)
+	t.Setenv("SHEEPDOG_DATA_DIR", dir)
+	hello := helloServer(t)
+	origSpawn, origExe := spawnDetached, osExecutable
+	defer func() { spawnDetached, osExecutable = origSpawn, origExe }()
+	osExecutable = func() (string, error) { return "/usr/local/bin/sheepdog", nil }
+	spawnDetached = func(_, _ []string, _, _ string) (<-chan error, error) {
+		heldBy(t, dir, daemon.Info{Background: true, URL: hello})
+		return nil, nil
+	}
 	var out, errb strings.Builder
 	code := runSetup(context.Background(), []string{"--config", cfgPath}, strings.NewReader("1\n"+initGeminiKey+"\n\n\n\nn\n"), &out, &errb)
 	if code != 0 || !strings.Contains(out.String(), "No display here (SSH?): setting up in the terminal") || !strings.Contains(out.String(), "wrote "+cfgPath) {
