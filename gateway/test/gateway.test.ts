@@ -295,6 +295,29 @@ it("connecting again says so and replaces the old connection, also while that on
   expect((await computer().connections()).length).toBe(1);
 });
 
+it("Allow on a page that was answered with Not this one does nothing, also with a newer request open", async () => {
+  const p = await visit(await press());
+  await answer(p, "no");
+  const newer = await press();
+  const late = await answer({ ...p, jar: [...newer, ...p.jar.slice(1)] });
+  expect([late.status, late.body.includes(REFUSED.invalid)]).toEqual([403, true]);
+  expect((await visit(newer)).status).toBe(200); // the newer request is still open
+});
+
+it("of two sign-ins at once the newer stays", async () => {
+  const p = await visit(await press());
+  const held = hold("encrypt");
+  const first = answer(p);
+  await held.reached; // the older one is being written
+  const q = await visit(await press());
+  const second = answer(q);
+  await chance(second);
+  await held.release();
+  expect((await exchange(p, await first)).status).toBe(400);
+  const t = tokens(await exchange(q, await second));
+  expect((await call(t.access_token)).status).toBe(200);
+});
+
 it("whoever names no grant is refused before the line and before any fetch", async () => {
   const t = await signIn();
   const held = hold("unwrapKey"); // the line is busy
