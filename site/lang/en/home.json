@@ -1,6 +1,6 @@
 {
  "tagline": "Manage your Herdr agents by voice.",
- "hero_lead": "Herdr runs your coding agents. Sheepdog tells you which one needs you. You answer out loud.",
+ "hero_lead": "Herdr runs your coding agents. Sheepdog tells you which one needs you. You answer out loud. Or give it a goal, and it runs the whole project.",
  "what_herdr": "What is Herdr?",
  "cta_film": "Watch, 1 minute",
  "film_title": "sheepdog, the 1-minute film",
@@ -99,6 +99,6 @@
  "trust_2": "Phone access off by default.",
  "trust_3": "No account, no tracking.",
  "trust_4": "Open source, MIT.",
- "doors_free": "Sheepdog is free. You pay your AI services; a free Gemini key is enough to try it.",
+ "doors_free": "Sheepdog is free. Bring your own AI services; a free Gemini key is enough to try it.",
  "questions": "All docs"
 }
