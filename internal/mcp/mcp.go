@@ -106,7 +106,7 @@ func decode(args json.RawMessage, into any, want string) error {
 	return nil
 }
 
-// tools are all an assistant may call. gateway/src/tools.json says the same, word for word.
+// tools are all an assistant may call. gateway/src/tools.json has those that are offered on the web, word for word.
 var tools = []struct {
 	name, title, description, input string
 	readOnly                        bool
