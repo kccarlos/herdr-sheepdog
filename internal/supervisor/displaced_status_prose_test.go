@@ -73,7 +73,7 @@ func TestStatusProseDoesNotTellAnUnheardPrompt(t *testing.T) {
 			}
 			// The refusal asks docs' question; a yes after that goes through.
 			// It is true whichever question the user meant.
-			if line := h.lastPushText(); !strings.Contains(line, "I had not asked you its question yet. docs asks to run git push") {
+			if line := h.lastPushText(); !strings.Contains(line, "I could not tell it was for docs. docs asks to run git push") {
 				t.Fatalf("refusal = %q", line)
 			}
 			h.speak(h.lastPushText())
@@ -206,6 +206,8 @@ func TestReplyTellsWhatWasHeardOfIt(t *testing.T) {
 		{"read out, spaced and quoted", "Docs asks to  run `git push`, origin main. Okay?", nil, "", "told"},
 		{"offered without the whole command", gitPushProse, []string{"Approve docs' git push", "Hold docs"}, "", "mention"},
 		{"an option about other work", gitPushProse, []string{"Approve auth", "Ask docs for more tests before git push"}, "", "mention"},
+		{"another agent's option, docs named after it", gitPushProse, []string{"Approve auth's git push origin main before docs", "Hold auth"}, "", "mention"},
+		{"another agent's option, docs asked to wait", gitPushProse, []string{"Approve auth's git push origin main, ask docs to wait with git push", "Hold auth"}, "", "mention"},
 		{"command and agent in two options", gitPushProse, []string{"Approve git push origin main", "Check docs first"}, "", "mention"},
 		{"another agent's question", gitPushProse + " " + apiDocs, nil, "", "mention"},
 		{"another agent's question in one clause", "Docs waits while " + apiDocs, nil, "", "mention"},

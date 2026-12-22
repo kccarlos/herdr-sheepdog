@@ -954,12 +954,18 @@ func (s *Supervisor) tellingLocked(text, options string, q state.PendingAction) 
 }
 
 // offersLocked reports whether one of options ("; " between them) offers an
-// answer to q: it is about q's agent and has q's whole command. Caller
-// holds s.mu.
+// answer to q: it has q's whole command and names q's agent and no other
+// ("Approve auth's git push before docs" is auth's). Caller holds s.mu.
 func (s *Supervisor) offersLocked(options string, q state.PendingAction) bool {
 	pad := func(v string) string { return " " + strings.Join(strings.Fields(unquote(v)), " ") + " " }
 	return strings.TrimSpace(q.Command) != "" && slices.ContainsFunc(strings.Split(options, "; "), func(o string) bool {
-		return strings.Contains(pad(o), pad(q.Command)) && s.statesLocked(o, q)
+		before, after, ok := strings.Cut(pad(o), pad(q.Command))
+		if !ok || !s.statesLocked(o, q) {
+			return false
+		}
+		row, _ := s.store.Get(q.PaneID)
+		named := panesNamedInClause(before+" "+after, s.buildPaneNamesLocked(row))
+		return len(named) == 1 && named[q.PaneID]
 	})
 }
 
@@ -1971,11 +1977,11 @@ func reaskLine(alias string, samePane bool, summary string, zh bool) string {
 	case zh && samePane:
 		return fmt.Sprintf("刚才的回答我没有发给%s：你说话时它换了一个问题。%s 你要怎么回答？", alias, summary)
 	case zh:
-		return fmt.Sprintf("刚才的回答我没有发给%s：当时我还没问你它的问题。%s 你要怎么回答？", alias, summary)
+		return fmt.Sprintf("刚才的回答我没有发出去：我听不出是不是给%s的。%s 你要怎么回答？", alias, summary)
 	case samePane:
 		return fmt.Sprintf("I did not send that to %s: its question changed as you answered. %s What is your answer?", alias, summary)
 	}
-	return fmt.Sprintf("I did not send that to %s: I had not asked you its question yet. %s What is your answer?", alias, summary)
+	return fmt.Sprintf("I did not send that: I could not tell it was for %s. %s What is your answer?", alias, summary)
 }
 
 // askedAfterLine is reaskLine for a question the user had heard before
