@@ -212,6 +212,7 @@ function renderRows() {
   $('row-assistants').classList.toggle('hidden', !claudeBoot && !a);
   $('claude-code').classList.toggle('hidden', !claudeBoot);
   $('claude-web').classList.toggle('hidden', !a || !!a.code); // no gateway, or its list is damaged
+  setText($('assistants-what'), 'Ask Claude Code' + (a && !a.code ? ' or Claude on the web' : '') + ' what your agents are doing.');
   setRow('assistants', a || {});
   for (const name of Object.keys(open)) {
     const b = $(name + '-show');

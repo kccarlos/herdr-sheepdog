@@ -20,7 +20,7 @@ Not in version 1: changing a running plan, assistants that get messages pushed t
 
 | # | The person | What they see |
 |---|---|---|
-| 1 | presses **Connect an assistant**, then **Claude** (setup page, Sheepdog.app or phone) | "Claude will see your agents' names and states, and can propose plans. It can never start, approve or answer. What it asks passes through Sheepdog's gateway. [What it sees]". Below: "Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it." Above **Continue**: "Claude will warn you that a link filled in the form and that Anthropic has not verified this connector; both are normal, as long as the address begins with **https://<gateway>/c/**." (the real address is shown) |
+| 1 | opens **Assistants** and reads what Claude gets, then presses **Continue** (setup page, Sheepdog.app or phone) | "Claude will see your agents' names and states, and can propose plans. It can never start, approve or answer. What it asks passes through Sheepdog's gateway. [What it sees]". Below: "Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it." Above **Continue**: "Claude will warn you that a link filled in the form and that Anthropic has not verified this connector; both are normal, as long as the address begins with **https://<gateway>/c/**." (the real address is shown) |
 | 2 | presses **Continue**, then **Continue to Claude** on the gateway's page | the gateway sets a one-time cookie and goes on to claude.ai's "Add custom connector" box, already filled in. A red line says "An external link filled in this form. Check the name and URL, and only add it if you trust the developer."; a yellow one says that Anthropic has not verified it |
 | 3 | in Claude, checks the address, presses **Continue**, then **Confirm and add** | the connector is in the list, labelled "Custom" |
 | 4 | presses **Connect** | our page: "Connect Claude to **Studio Mac**? The answer goes to **claude.ai**." |
@@ -45,8 +45,8 @@ xAI documents no install link, so there is **one thing to copy**. **Continue** o
 | Computer asleep or offline | In the assistant: "Studio Mac is not reachable. It may be asleep. Wake it and ask again." Our help page says how to keep a Mac awake; sheepdog never changes that setting |
 | Computer took the question but did not answer | "Your computer did not answer." After a plan also: "The plan may have arrived: look in Sheepdog before you send it again." |
 | Daemon not running | The gateway cannot tell this from sleep, so the same line ends with "If it is awake, open Sheepdog or run `sheepdog start`." |
-| Sign-in expired or disconnected | The assistant shows its own **Connect** button. Our page: "Press Connect an assistant in Sheepdog first." |
-| Connect pressed in Claude with no request open in sheepdog | "Open Sheepdog, press Connect an assistant, then come back." A request is open for 15 minutes |
+| Sign-in expired or disconnected | The assistant shows its own **Connect** button. Our page: "To connect, in Sheepdog, under Assistants, press Show, then Continue." |
+| Connect pressed in Claude with no request open in sheepdog | The same words. A request is open for 15 minutes |
 | No sign-in arrives within 2 minutes | "Nothing yet. In Claude, press **Confirm and add**, then **Connect**. Claude Free allows one custom connector: remove the other or use a paid plan. On Team or Enterprise, ask an Owner." |
 | Wrong number | "That is not the number on the page." Three tries, then start again |
 | A second sign-in arrives while a page shows a number | both pages and sheepdog: "Two sign-ins arrived, so we stopped. Start again, and only use a page you opened yourself. If it keeps happening, sign in from the browser that opened Sheepdog's link." Only the same browser may load its page again; it then shows a new number, and one typed before counts no more. A page opened before in the browser with the cookie still works |
@@ -204,7 +204,7 @@ If the daemon dies during Start, the plan stays "starting", and the card asks th
 
 | First-run path | Where it goes |
 |---|---|
-| Setup page | a row **Assistants** between Phone and Start at login, only when a gateway is set |
+| Setup page | a row **Assistants** between Phone and Start at login: Claude Code on this computer, for everybody, and below it Claude on the web, only when a gateway is set |
 | Terminal setup, and SSH | one last line: "Use it from Claude or Grok: `sheepdog connect`". It opens or prints the one-time link |
 | Panel in herdr-app (Welcome, [0018](0018-herdr-app.md)) | a fourth card, "Use the assistant you have", which opens Sheepdog.app or the setup page |
 | iPhone and iPad | nothing in pairing. After the first voice conversation, one card in Conversation: **Connect** or **Not now** |

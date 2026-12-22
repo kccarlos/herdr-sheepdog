@@ -9,7 +9,7 @@ const answer = (request, ...connections) => ({ computer: 'Studio', connections, 
 
 test('the row says what is connected, and what is wrong in the words of the daemon', () => {
   assert.equal(row(answer()).line, '');
-  assert.match(row(answer(undefined, old)).line + row(answer(undefined, old)).note, /^✓ ClaudeConnected .*22/);
+  assert.match(row(answer(undefined, old)).line + row(answer(undefined, old)).note, /^✓ Claude on the webConnected .*22/);
   assert.equal(row({ ...answer(undefined, old), problem: 'The gateway is not answering.' }).bad, 'The gateway is not answering.');
   assert.match(row(answer({ opened_at: old.since })).note, /^A sign-in from .* is still open/);
   assert.doesNotMatch(row(answer({ opened_at: old.since, ended: 'used' })).note, /still open/);
@@ -35,7 +35,7 @@ test('a sign-in ends with its reason, and only a new connection is a success', (
 });
 
 test('Allowed but not finished: it says so after a minute, and whether the old connection is gone', () => {
-  const used = { opened_at: 'now', ended: 'used' };
+  const used = { assistant: 'claude', opened_at: 'now', ended: 'used' };
   for (const [left, want] of [[[old], 'Claude did not finish.'], [[], 'Claude did not finish, and the old connection has ended.']]) {
     const s = { at: 0, before: ['c1'] };
     assert.deepEqual(progress(s, answer(used, ...left), 20 * MIN), { text: 'Allowed. Waiting for Claude…' });

@@ -1,4 +1,4 @@
-// Connect Claude, see it, disconnect it (dev/design/0019-connect-assistants.md): the state, steps and
+// Connect an assistant on the web, see it, disconnect it (dev/design/0019-connect-assistants.md): the state, steps and
 // words, for any page. It asks only /api/assistants, which a paired device may use too, so its words
 // name the computer. The page gives it an element, its style and, if it must sign in again, its fetch.
 const $ = (id) => document.getElementById(id);
@@ -7,6 +7,8 @@ const show = (id, on) => $(id).classList.toggle('hidden', !on);
 const time = (t) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const sentence = (t) => t[0].toUpperCase() + t.slice(1).replace(/\.$/, '') + '.';
 const MIN = 60000;
+const NAMES = { claude: 'Claude' };
+const name = (id) => NAMES[id] || id;
 const QUESTION = 'What are my agents doing?';
 const ENDED = new Map([
   ['declined', 'You pressed “Not this one”. Nothing was connected.'],
@@ -14,7 +16,7 @@ const ENDED = new Map([
 ]);
 
 const STEPS = `
-<h4>Claude on the web and phone</h4>
+<h4>Claude on the web</h4>
 <div id="assistants-ask" class="hidden">
   <p><b>Claude gets</b> the names of this computer, your folders, agents and factory projects, their state and since when, what kind of thing waits for you, and whether a factory project runs in a folder. Never your screens, commands or questions.</p>
   <p><b>It cannot</b> start, approve or answer anything.</p>
@@ -37,8 +39,8 @@ const STEPS = `
   </div>
 </div>
 <div id="assistants-on" class="hidden">
-  <p>Claude is connected to <b id="assistants-name"></b>. Not you? Disconnect it.</p>
-  <p>Ask in Claude: “What are my agents doing?”</p>
+  <p><span id="assistants-who"></span> is connected to <b id="assistants-name"></b>. Not you? Disconnect it.</p>
+  <p>Ask there: “What are my agents doing?”</p>
   <div class="row"><button id="assistants-copy">Copy the question</button><button id="assistants-again">Connect again</button><button id="assistants-off">Disconnect</button></div>
 </div>
 <p id="assistants-msg" class="result" aria-live="polite"></p>
@@ -52,7 +54,7 @@ export function row(a) {
   const [c] = a.connections;
   const other = a.request && !a.request.ended;
   return {
-    line: c ? '✓ Claude' : '',
+    line: c ? '✓ ' + name(c.assistant) + ' on the web' : '',
     bad: a.problem || '',
     note: other ? 'A sign-in from ' + time(a.request.opened_at) + ' is still open. A new one ends it.'
       : c ? 'Connected ' + time(c.since) + '.' : '',
@@ -67,8 +69,8 @@ export function progress(s, a, now) {
   s.opened ||= r.opened_at;
   if (r.ended === 'used' && r.opened_at === s.opened) {
     s.used ??= now;
-    if (now - s.used < MIN) return { text: 'Allowed. Waiting for Claude…' };
-    return { over: true, text: 'Claude did not finish' + (s.before.length && !ids.length ? ', and the old connection has ended.' : '.') };
+    if (now - s.used < MIN) return { text: 'Allowed. Waiting for ' + name(r.assistant) + '…' };
+    return { over: true, text: name(r.assistant) + ' did not finish' + (s.before.length && !ids.length ? ', and the old connection has ended.' : '.') };
   }
   if (r.ended || !r.opened_at || r.opened_at !== s.opened) return { over: true, text: ENDED.get(r.ended) || 'The sign-in ended.' };
   if (now - s.at >= 15 * MIN) return { over: true, text: 'The link is too old.' };
@@ -121,6 +123,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
       say('assistants-host', last.host);
       say('assistants-address', 'https://' + last.host + '/c/');
       for (const id of ['assistants-page', 'assistants-name']) say(id, last.computer);
+      if (last.connections[0]) say('assistants-who', name(last.connections[0].assistant));
       say('assistants-msg', msg);
       if (focus) $(FIRST[step]).focus();
     }
@@ -147,13 +150,14 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   }
 
   async function disconnect() {
-    if (!confirm('Disconnect Claude from ' + last.computer + '? It can no longer ask about your agents. You can then remove the connector in Claude.')) return;
-    const r = await call('DELETE', '/' + encodeURIComponent(last.connections[0].id), {});
+    const c = last.connections[0], who = name(c.assistant);
+    if (!confirm('Disconnect ' + who + ' from ' + last.computer + '? It can no longer ask about your agents. You can then remove the connector in ' + who + '.')) return;
+    const r = await call('DELETE', '/' + encodeURIComponent(c.id), {});
     const a = await call('GET', '');
     presses++;
     msg = r.status === 200 || r.status === 404 ? 'Disconnected.'
       : r.status === 500 ? 'Disconnected, but not saved yet: is the disk full? Sheepdog keeps trying.'
-        : 'Sheepdog did not answer, so Claude may still be connected. Try again.';
+        : 'Sheepdog did not answer, so ' + who + ' may still be connected. Try again.';
     if (a.status === 200) last = a;
     draw(true);
   }
