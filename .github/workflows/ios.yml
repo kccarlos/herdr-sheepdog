@@ -70,8 +70,8 @@ jobs:
       matrix:
         include:
           - { name: ab-1, first: 'on', spotlight: 'on', iphone: x, ipad: '' }
-          - { name: ab-2, first: 'off', spotlight: 'off', iphone: x, ipad: '' }
-          - { name: ab-3, first: 'on', spotlight: 'off', iphone: x, ipad: '' }
+          - { name: ab-2, first: 'on', spotlight: 'off', iphone: x, ipad: '' }
+          - { name: ab-3, first: 'on', spotlight: 'on', iphone: x, ipad: '' }
     env:
       JOB_NAME: ${{ matrix.name }}
       JOB_TOTAL: ${{ strategy.job-total }}
@@ -462,7 +462,7 @@ jobs:
 
       - name: With and without apsd
         working-directory: ios
-        run: bash scripts/ci-ab.sh "${{ steps.sim.outputs.udid }}" 24 ${{ matrix.first }}
+        run: bash scripts/ci-ab.sh "${{ steps.sim.outputs.udid }}" 60 ${{ matrix.first }}
 
       # A failed job's evidence the test log lacks (a stalled fixture daemon,
       # an app probe that timed out): the app's and the UI runner's own
