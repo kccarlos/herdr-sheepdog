@@ -784,6 +784,23 @@ func TestPushModeConfig(t *testing.T) {
 	}
 }
 
+func TestAssistantsGatewayURL(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[assistants]\ngateway_url = \"https://gateway.example\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := load(path, noEnv)
+	if err != nil || cfg.Assistants.GatewayURL != "https://gateway.example" || !strings.Contains(cfg.String(), "assistants.gateway_url=https://gateway.example") || Default().Assistants.GatewayURL != "" {
+		t.Errorf("from file: %+v, %v", cfg.Assistants, err)
+	}
+	for url, ok := range map[string]bool{"": true, "https://mine.example/": true, "http://mine.example": false, "mine.example": false, "https://mine.example/path": false} {
+		cfg, err := load(path, envFrom(map[string]string{"SHEEPDOG_ASSISTANTS_GATEWAY_URL": url}))
+		if (err == nil) != ok || ok && cfg.Assistants.GatewayURL != url || !ok && !strings.Contains(err.Error(), "assistants.gateway_url") {
+			t.Errorf("%q: %+v, %v", url, cfg.Assistants, err)
+		}
+	}
+}
+
 func TestWebFiles(t *testing.T) {
 	if !Default().Web.Files {
 		t.Fatal("files should default on")

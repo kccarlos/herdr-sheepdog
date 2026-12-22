@@ -622,6 +622,35 @@ func CheckProjectRoots(roots []string) []Result {
 		Fix: "Allow sheepdog in System Settings ▸ Privacy & Security ▸ Files and Folders (or Full Disk Access)"}}
 }
 
+// CheckGateway asks the gateway for assistants on the web (GET /v1/health) whether it is
+// there and set up. It sends no id and no key.
+func CheckGateway(ctx context.Context, e Endpoints, base string) Result {
+	r := Result{Name: "assistants", Status: Fail, Fix: "check the network and assistants.gateway_url (gateway/README.md)"}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/v1/health", nil)
+	var res *http.Response
+	if err == nil {
+		res, err = e.client().Do(req)
+	}
+	if err != nil {
+		r.Detail = "the gateway does not answer: " + err.Error()
+		return r
+	}
+	defer func() { _ = res.Body.Close() }()
+	var h struct {
+		OK      bool
+		Version string
+	}
+	switch {
+	case json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&h) != nil || res.StatusCode != http.StatusOK || h.Version == "":
+		r.Detail = fmt.Sprintf("%s answers HTTP %d: not a sheepdog gateway, or one that is not set up", base, res.StatusCode)
+	case !h.OK:
+		r.Status, r.Detail, r.Fix = Warn, "the gateway "+base+" is paused", ""
+	default:
+		return Result{Name: r.Name, Status: OK, Detail: fmt.Sprintf("the gateway %s answers (v%s)", base, h.Version)}
+	}
+	return r
+}
+
 // CheckPush checks phone notifications by push.mode: the relay's
 // GET /v1/health (relay), the [push.apns] key file (apns), or nothing
 // (off). A half-filled [push.apns] is reported in every mode: with the

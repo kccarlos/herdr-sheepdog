@@ -15,6 +15,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/ctxcap"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
+	"github.com/kccarlos/herdr-sheepdog/internal/gateway"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/identity"
@@ -333,7 +334,15 @@ func (a *App) wire() error {
 		// The file is left as it is; the plan routes answer 503.
 		a.log.Log("daemon", "daemon.plans_error", "", map[string]any{"error": err.Error()})
 	}
-	deps.MCP = mcp.Handler(&assistantView{computer, homeFolders(), redact.ForConfig(cfg).String, store.List, store.Questions, a.herdr.Snapshot, a.factory.ProjectHeads, a.factory.Asks}, mcp.Local, opts.Version, a.log)
+	view := &assistantView{computer, homeFolders(), redact.ForConfig(cfg).String, store.List, store.Questions, a.herdr.Snapshot, a.factory.ProjectHeads, a.factory.Asks}
+	deps.MCP = mcp.Handler(view, mcp.Local, opts.Version, a.log)
+	if u := cfg.Assistants.GatewayURL; u != "" {
+		if l, err := gateway.New(gateway.Config{URL: u, DataDir: cfg.DataDir, Computer: computer.Name, Version: opts.Version, Tools: view, Log: a.log}); err != nil {
+			a.log.Log("daemon", "daemon.assistants_error", "", map[string]any{"error": err.Error()})
+		} else {
+			a.assistants, deps.Assistants = l, l
+		}
+	}
 	srv, err := web.New(deps)
 	if err != nil {
 		return err

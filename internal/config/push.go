@@ -28,6 +28,12 @@ var PushModes = []string{PushModeRelay, PushModeAPNs, PushModeOff}
 // DefaultRelayURL is sheepdog's shared push relay (relay/README.md).
 const DefaultRelayURL = "https://sheepdog-relay.kccarlos-an.workers.dev"
 
+// Assistants configures assistants on the web (dev/design/0019-connect-assistants.md).
+type Assistants struct {
+	// GatewayURL is the gateway they come through; empty: off.
+	GatewayURL string `toml:"gateway_url"`
+}
+
 // PushRelay configures the push relay.
 type PushRelay struct {
 	// URL is the relay's base URL (default DefaultRelayURL).

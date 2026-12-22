@@ -630,3 +630,21 @@ func TestRejectedDeepSeekKeyFix(t *testing.T) {
 		t.Errorf("check = %+v", c)
 	}
 }
+
+func TestCheckGateway(t *testing.T) {
+	for body, want := range map[string]Status{`{"ok":true,"version":"0.1.0"}`: OK, `{"ok":false,"version":"0.1.0"}`: Warn, "This gateway is not set up": Fail, "{}": Fail} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v1/health" {
+				w.WriteHeader(http.StatusNotFound)
+			}
+			_, _ = w.Write([]byte(body))
+		}))
+		if r := CheckGateway(context.Background(), Endpoints{HTTP: srv.Client()}, srv.URL+"/"); r.Status != want {
+			t.Errorf("%s: %+v, want %s", body, r, want)
+		}
+		srv.Close()
+		if r := CheckGateway(context.Background(), Endpoints{HTTP: srv.Client()}, srv.URL); r.Status != Fail {
+			t.Errorf("gone: %+v", r)
+		}
+	}
+}

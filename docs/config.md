@@ -516,6 +516,7 @@ Nothing is sent anywhere except to the model providers you configured.
 | `~/.local/share/sheepdog/logs/stdio.log` | What a background daemon printed outside its log: an error before the log opened, or a crash. Normally empty. | Until `sheepdog data clear --all`. |
 | `~/.local/share/sheepdog/env-file.json` | The path of the env file the last daemon loaded its keys from, and whether it had them. A path only, no value. | Until you delete it. |
 | `~/.local/share/sheepdog/tls/` | This computer's id for the apps (`daemon_id`, 16 random bytes), its TLS key and self-signed certificate (`key.pem`, `cert.pem`; during a renewal also `next_key.pem`, `next_cert.pem`), and when `web.tailscale_https = true` the cached Tailscale certificate and key (`tsnet.crt`, `tsnet.key`). Directory 0700, files 0600. No personal data. | Until you delete it; Reset pairing replaces the self-signed key and certificate. |
+| `~/.local/share/sheepdog/assistants.json`, `tls/gateway_key` | Only with `assistants.gateway_url`: the assistants you connected (a name, an id and since when) and the open sign-in, and the key that proves this computer to the gateway (both mode 0600). | Until you delete them. |
 | `~/.local/share/sheepdog/devices.json` | The paired phones and browsers: a name, a kind, each one's public key, when it paired and was last seen, and whether it was revoked (mode 0600). No secret: the private keys stay on the devices. | Until you delete it. |
 | `~/.local/share/sheepdog/sheepdog.pid` | The running daemon's pid, URL and version (empty when it is stopped). | While it runs. |
 | `~/.local/share/sheepdog/update-check.json`, `update-notice.json`, `update-restart.json` | The last answer of the daily update check, when a command last printed the update notice, and the last automatic restart after an upgrade. No personal data. | Until you delete them. |
@@ -542,6 +543,17 @@ them up are in [phone.md](phone.md#notifications).
 |---|---|---|---|
 | `push.mode` | `SHEEPDOG_PUSH_MODE` | unset: `apns` when all four `[push.apns]` keys are set, else `relay` | How notifications reach Apple. `relay`: through sheepdog's shared relay (or your own, `push.relay.url`); the daemon needs no Apple key, and the content is end-to-end encrypted with a key only the phone has, so the relay sees only the device token, the timing, the size and the kind. `apns`: straight to Apple with your own key (`[push.apns]`), for an app you build yourself. `off`: no notifications (phones can still register). |
 | `push.relay.url` | `SHEEPDOG_PUSH_RELAY_URL` | sheepdog's shared relay | The relay's base URL, for `push.mode = "relay"`. Point it at your own deployment of `relay/` (relay/README.md) to self-host. |
+
+## `[assistants]`
+
+Lets an assistant on the web, such as Claude, ask your computer how your agents
+are doing. Off, and not ready for daily use: there is no shared gateway yet and
+no button to connect. For now the assistant can only ask for the status
+([what it sees](privacy.md#what-goes-to-which-provider)).
+
+| Key | Env override | Default | Meaning |
+|---|---|---|---|
+| `assistants.gateway_url` | `SHEEPDOG_ASSISTANTS_GATEWAY_URL` | empty (off) | `https://` and the host name of the gateway your computer dials out to (your own copy of [gateway/](../gateway/README.md)). It dials only while a sign-in is open or an assistant is connected. Another address ends the connections made with the old one. `sheepdog doctor` checks that it answers. Restart the daemon after a change. |
 
 ## `[push.apns]`
 

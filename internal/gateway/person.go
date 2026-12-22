@@ -12,8 +12,11 @@ import (
 // requestFor is 15 minutes for the request, and 10 for the page opened last.
 const requestFor = 25 * time.Minute
 
-// ErrAway says that the gateway cannot be asked now.
-var ErrAway = errors.New("the gateway is not answering")
+// ErrAway says that the gateway cannot be asked now; ErrUnknown, that we have no such thing.
+var (
+	ErrAway    = errors.New("the gateway is not answering")
+	ErrUnknown = errors.New("no such assistant or connection")
+)
 
 var aWord = regexp.MustCompile(`^[a-z ]{1,20}$`)
 
@@ -63,7 +66,7 @@ func (l *Link) noteRequest(w waits) {
 // Open asks for a new sign-in, dialing first if need be, and returns its one-time link.
 func (l *Link) Open(ctx context.Context, assistant string) (string, error) {
 	if sites[assistant] == "" {
-		return "", errors.New("unknown assistant")
+		return "", ErrUnknown
 	}
 	f, err := l.ask(ctx, assistant, msg{"do": "open", "assistant": assistant, "computer": l.c.Computer})
 	return f.Link, err

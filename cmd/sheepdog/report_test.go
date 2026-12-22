@@ -42,7 +42,7 @@ func TestReportNeverContainsSecrets(t *testing.T) {
 	cfgPath := filepath.Join(dir, "config.toml")
 	envPath := filepath.Join(dir, ".env")
 	port := freePort(t)
-	cfgBody := fmt.Sprintf("data_dir = %q\n[web]\nport = %d\n[deepseek]\nbase_url = \"http://127.0.0.1:9\"\n[[brain.openai_compat]]\nname = \"openrouter\"\nbase_url = \"http://127.0.0.1:9/v1\"\napi_key_env = \"OPENROUTER_API_KEY\"\nmodel = \"x/y\"\n", data, port)
+	cfgBody := fmt.Sprintf("data_dir = %q\n[web]\nport = %d\n[deepseek]\nbase_url = \"http://127.0.0.1:9\"\n[[brain.openai_compat]]\nname = \"openrouter\"\nbase_url = \"http://127.0.0.1:9/v1\"\napi_key_env = \"OPENROUTER_API_KEY\"\nmodel = \"x/y\"\n[assistants]\ngateway_url = \"https://gateway.example\"\n", data, port)
 	if err := os.WriteFile(cfgPath, []byte(cfgBody), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -69,6 +69,12 @@ func TestReportNeverContainsSecrets(t *testing.T) {
 	ev := filepath.Join(data, "events", "2026-10-14.jsonl")
 	_ = os.MkdirAll(filepath.Dir(ev), 0o700)
 	_ = os.WriteFile(ev, []byte(`{"ts":"2026-10-14T00:00:00Z","type":"voice.connect_error","payload":{"error":"bad key `+secrets["OPENAI_API_KEY"]+`"}}`+"\n"), 0o600)
+
+	// The gateway key and the list of assistants stay on this computer.
+	_ = os.MkdirAll(filepath.Join(data, "tls"), 0o700)
+	secrets["gateway_key"], secrets["assistants.json"] = "gatewaykeyfake00000000007", "connectionfake0000000008"
+	_ = os.WriteFile(filepath.Join(data, "tls", "gateway_key"), []byte(secrets["gateway_key"]), 0o600)
+	_ = os.WriteFile(filepath.Join(data, "assistants.json"), []byte(secrets["assistants.json"]), 0o600)
 
 	old := onboardEndpoints
 	onboardEndpoints = func() onboard.Endpoints {
@@ -101,7 +107,7 @@ func TestReportNeverContainsSecrets(t *testing.T) {
 				t.Errorf("part of %s leaked into the report", k)
 			}
 		}
-		for _, want := range []string{"## sheepdog diagnostic report", "### Versions", "### Doctor", "### Status", "### Runtime log", "names only): ", "OPENAI_API_KEY", "VERTEX_PROJECT", "[REDACTED]", "voice.connect_error"} {
+		for _, want := range []string{"## sheepdog diagnostic report", "### Versions", "### Doctor", "### Status", "### Runtime log", "names only): ", "OPENAI_API_KEY", "VERTEX_PROJECT", "[REDACTED]", "voice.connect_error", "the gateway does not answer"} {
 			if !strings.Contains(report, want) {
 				t.Errorf("report lacks %q", want)
 			}
