@@ -185,7 +185,9 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   n() { grep -c "^$1 " "$RESULTS/outcomes.txt"; }
   passed=$(($(n passed) + $(n retried)))
   grep -E '^(failed|retried) ' "$RESULTS/outcomes.txt" | head -40
-  grep -hE 'error: -\[|exceeded execution time' "${logs[@]}" | sed -E 's/^.*error: -\[[A-Za-z]+\.//' | cut -c1-220 | sort | uniq -c | sort -rn | head -15
+  # The last two are what a crash leaves: the app's own last words and xcodebuild's note.
+  grep -hE 'error: -\[|exceeded execution time|Fatal error|Aborting now|^Restarting after' "${logs[@]}" |
+    sed -E 's/^.*error: -\[[A-Za-z]+\.//; s/^[0-9-]+ [0-9:.+-]+ [A-Za-z]+\[[0-9:a-f]+\] //' | cut -c1-220 | sort | uniq -c | sort -rn | head -15
   echo "slowest:"
   grep -hE "^Test Case .* (failed|passed) \(" "${logs[@]}" | sed -E "s/^Test Case '-\[[A-Za-z]+\.//; s/\]'//" | sort -t'(' -k2 -rn | head -5
   echo "machine:"
