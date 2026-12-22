@@ -436,6 +436,10 @@ func (s *Sender) activityAPNs(ctx context.Context, a Activity, body activityBody
 		if resp.StatusCode == http.StatusForbidden && r.Reason == "ExpiredProviderToken" && !fresh {
 			continue
 		}
-		return resp.StatusCode, fmt.Errorf("apns: HTTP %d: %s", resp.StatusCode, r.Reason)
+		status := resp.StatusCode
+		if r.Reason == "BadDeviceToken" {
+			status = http.StatusGone // as final
+		}
+		return status, fmt.Errorf("apns: HTTP %d: %s", resp.StatusCode, r.Reason)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -122,6 +123,20 @@ func TestATokenRegisteredMeanwhileIsKept(t *testing.T) {
 	_ = start(t, s)
 	if a := s.ActivityStarts(); len(a) != 1 || a[0].Token != tokStart {
 		t.Errorf("a start's 410 dropped the new token: %+v", a)
+	}
+}
+
+// APNs' BadDeviceToken is as final as a 410, for a banner and for a start.
+func TestABadTokenIsForgotten(t *testing.T) {
+	f := newFakeAPNs(t)
+	s, _, _ := newTestSender(t, f, t.TempDir())
+	f.respond = func(*http.Request) (int, string) { return 400, "BadDeviceToken" }
+	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, true)
+	_ = s.RegisterActivityStart("dev-1", tokStart, EnvProduction)
+	_ = s.UpdateActivity(context.Background(), "dev-1", ActivityUpdate{End: true})
+	_ = start(t, s)
+	if len(s.Activities()) != 0 || len(s.ActivityStarts()) != 0 {
+		t.Errorf("kept %+v %+v", s.Activities(), s.ActivityStarts())
 	}
 }
 
