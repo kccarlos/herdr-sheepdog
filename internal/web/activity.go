@@ -29,6 +29,12 @@ const (
 	activityTick = 5 * time.Second
 	// activityStale is when a pushed banner dims as out of date.
 	activityStale = 30 * time.Minute
+	// activityEarly is how long before a limit of iOS the daemon acts: it
+	// sends an unchanged banner again before it goes stale, and ends one
+	// before ActivityLifetime.
+	activityEarly = 5 * time.Minute
+	// activityEndRetry spaces the tries of an end that fails.
+	activityEndRetry = time.Minute
 	// The cuts the app makes too (LiveActivityContent).
 	activityQuestionLimit = 90
 	activityNameLimit     = 32
@@ -38,10 +44,22 @@ const (
 type pushActivityRequest struct {
 	Token       string `json:"token"`
 	Environment string `json:"environment"`
+	// WaitingOnly: a banner the daemon started and no voice took over.
+	WaitingOnly bool `json:"waiting_only"`
 }
 
 // handlePushActivity stores the device's Live Activity push token.
 func (s *Server) handlePushActivity(w http.ResponseWriter, r *http.Request) {
+	s.storeActivity(w, r, func(dev string, req pushActivityRequest) error {
+		err := s.deps.Push.RegisterActivity(dev, req.Token, req.Environment, req.WaitingOnly)
+		if err == nil && !req.WaitingOnly { // that one shows what the start said
+			s.activityWatch.reset(dev)
+		}
+		return err
+	})
+}
+
+func (s *Server) storeActivity(w http.ResponseWriter, r *http.Request, store func(dev string, req pushActivityRequest) error) {
 	if s.deps.Push == nil {
 		writeError(w, http.StatusServiceUnavailable, "push not available")
 		return
@@ -55,7 +73,7 @@ func (s *Server) handlePushActivity(w http.ResponseWriter, r *http.Request) {
 	if dev == localDevice {
 		dev = ""
 	}
-	if err := s.deps.Push.RegisterActivity(dev, req.Token, req.Environment, false); err != nil {
+	if err := store(dev, req); err != nil {
 		if errors.Is(err, push.ErrNoDevice) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -63,7 +81,6 @@ func (s *Server) handlePushActivity(w http.ResponseWriter, r *http.Request) {
 		writePushError(w, err)
 		return
 	}
-	s.activityWatch.reset(dev)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -86,6 +103,19 @@ type activityWatch struct {
 	// loud is how many waiting agents of unmuted spaces the device's banner
 	// last accounted for: a banner update is urgent only when it grows.
 	loud map[string]int
+	// told and left are activityStartStep's.
+	told, left map[string]time.Time
+	// pushed is when a banner was last sent, endTried when its end was.
+	pushed, endTried map[string]time.Time
+}
+
+// init makes the maps; w.mu is held.
+func (w *activityWatch) init() {
+	if w.seen == nil {
+		w.seen, w.known, w.loud = map[string]time.Time{}, map[string]push.ActivityState{}, map[string]int{}
+		w.told, w.left = map[string]time.Time{}, map[string]time.Time{}
+		w.pushed, w.endTried = map[string]time.Time{}, map[string]time.Time{}
+	}
 }
 
 func (w *activityWatch) reset(dev string) {
@@ -94,6 +124,7 @@ func (w *activityWatch) reset(dev string) {
 	delete(w.seen, dev)
 	delete(w.known, dev)
 	delete(w.loud, dev)
+	delete(w.endTried, dev)
 }
 
 // watchActivities pushes Live Activity updates until ctx ends.
@@ -109,6 +140,7 @@ func (s *Server) watchActivities(ctx context.Context) {
 			return
 		case <-t.C:
 			s.activityStep(ctx)
+			s.activityStartStep(ctx)
 		}
 	}
 }
@@ -131,13 +163,34 @@ func (s *Server) activityStep(ctx context.Context) {
 			continue
 		}
 		w.mu.Lock()
-		if w.seen == nil {
-			w.seen, w.known, w.loud = map[string]time.Time{}, map[string]push.ActivityState{}, map[string]int{}
-		}
+		w.init()
 		if s.deviceConnected(a.DeviceID) {
 			// The app updates the banner itself.
 			w.seen[a.DeviceID], w.known[a.DeviceID], w.loud[a.DeviceID] = now, snap, loud
+			delete(w.pushed, a.DeviceID) // the app's own stale date is shorter
 			w.mu.Unlock()
+			continue
+		}
+		began := a.StartedAt
+		if began.IsZero() {
+			began = a.At
+		}
+		if a.WaitingOnly && (loud == 0 || now.Sub(began) >= push.ActivityLifetime-activityEarly) {
+			// Nobody waits any more, or iOS would soon leave it on the
+			// Lock Screen without updates: the banner goes.
+			due := now.Sub(w.endTried[a.DeviceID]) >= activityEndRetry
+			if due {
+				w.endTried[a.DeviceID] = now
+			}
+			w.mu.Unlock()
+			if due {
+				pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+				err := s.deps.Push.UpdateActivity(pctx, a.DeviceID, push.ActivityUpdate{State: snap, End: true, Dismissal: now, Urgent: true})
+				cancel()
+				if err == nil {
+					w.reset(a.DeviceID)
+				}
+			}
 			continue
 		}
 		seen, ok := w.seen[a.DeviceID]
@@ -145,11 +198,12 @@ func (s *Server) activityStep(ctx context.Context) {
 			seen = a.At
 		}
 		known, had := w.known[a.DeviceID]
-		if now.Sub(seen) < activityGrace || (had && reflect.DeepEqual(known, snap)) {
+		fresh := !a.WaitingOnly || now.Sub(w.pushed[a.DeviceID]) < activityStale-activityEarly
+		if now.Sub(seen) < activityGrace || (had && fresh && reflect.DeepEqual(known, snap)) {
 			w.mu.Unlock()
 			continue
 		}
-		w.known[a.DeviceID] = snap
+		w.known[a.DeviceID], w.pushed[a.DeviceID] = snap, now
 		wasLoud := w.loud[a.DeviceID]
 		w.loud[a.DeviceID] = loud
 		w.mu.Unlock()
