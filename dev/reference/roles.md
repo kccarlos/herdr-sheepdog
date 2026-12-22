@@ -374,7 +374,13 @@ never empty, and a "no" never approves. Nor can words the user began
 before a question was told to them answer it while another question
 they had heard was still open or had just closed (the displacement rail;
 the daemon then tells them why and asks again, and the exact rule is in
-`internal/supervisor/displaced.go`). A `to_supervisor` call with no
+`internal/supervisor/displaced.go`). A question is told by a line sent for
+it (its announcement, a reminder, a re-ask), or by a reply that reads the
+daemon's own sentence for it out or offers an answer to it in its options.
+A reply that only has the question's words in the orchestrator's own
+sentence ("Docs needs more tests for git push") *mentions* it: the user's
+next words may be about it, so it still counts against another question,
+but they do not answer it. A `to_supervisor` call with no
 such input since the previous call and the last push is the voice
 model's own initiative and does nothing
 (`supervisor.voice_initiative_ignored`): that is the one relay guard

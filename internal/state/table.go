@@ -329,6 +329,8 @@ type ToldPrompt struct {
 	PaneID   string    `json:"pane_id"`
 	Sig      string    `json:"sig"`
 	ClosedAt time.Time `json:"closed_at,omitzero"`
+	// Mention: only a reply in the orchestrator's own words told it.
+	Mention bool `json:"mention,omitempty"`
 }
 
 // Session is the voice-session bookkeeping.
