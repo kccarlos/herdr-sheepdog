@@ -30,7 +30,7 @@ you changed `web.port`.
 | You see | Fix |
 |---|---|
 | `Gemini (AI Studio) rejected the key (HTTP 400: API key not valid. Please pass a valid API key.)`; the setup page adds `nothing was saved: fix the key marked above` | Copy the whole key again, or create a new one at <https://aistudio.google.com/apikey>. |
-| `Gemini (AI Studio) says the quota is used up (HTTP 429: …) — wait for the quota to reset or raise it` | Wait, add more keys (`GEMINI_API_KEY_1` … `_9` form a pool), or use another voice ([models.md](models.md)). |
+| `Gemini (AI Studio) says the quota is used up (HTTP 429: …) — wait for the quota to reset or raise it` | Wait, turn on billing for the key's project, or use another voice ([models.md](models.md)). |
 | `Gemini (AI Studio) unreachable: … — check the network` | No route to Google. Check the connection or proxy. |
 | `setup  no voice key yet, so the voice is off: run \`sheepdog setup\`` (from `sheepdog start`) and the voice page says "Setup needed" | Finish step 1 of `sheepdog setup`. |
 | `sheepdog status` shows `NOT connected: The voice cannot connect (…). Retrying in 5s.` | The daemon stays up and retries (5 s, doubling to 5 min). Read the reason in the line; fix the key or network. |

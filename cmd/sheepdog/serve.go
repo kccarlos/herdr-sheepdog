@@ -419,7 +419,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		}
 		if err != nil && !errors.Is(err, app.ErrRestart) {
 			fprintf(stderr, "sheepdog serve: %v\n", err)
-			if errors.Is(err, gemini.ErrAllKeysExhausted) {
+			if errors.Is(err, gemini.ErrRateLimited) {
 				return 3
 			}
 			return 1

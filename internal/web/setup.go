@@ -373,7 +373,7 @@ func (s *Server) setupState(ctx context.Context) SetupState {
 	st := SetupState{
 		Boot: sd.Boot.UTC().Format(time.RFC3339Nano), Version: s.deps.Version, URL: "http://" + s.Addr(),
 		EnvFile: sd.EnvPath, ConfigFile: sd.ConfigPath,
-		Keys:   SetupKeys{Gemini: len(cfg.Gemini.APIKeys) > 0, OpenAI: cfg.Voice.OpenAI.APIKey != "", DeepSeek: cfg.DeepSeek.APIKey != "", Vertex: cfg.Gemini.Vertex.APIKey != "", Anthropic: s.savedKey("ANTHROPIC_API_KEY") != ""},
+		Keys:   SetupKeys{Gemini: cfg.Gemini.APIKey != "", OpenAI: cfg.Voice.OpenAI.APIKey != "", DeepSeek: cfg.DeepSeek.APIKey != "", Vertex: cfg.Gemini.Vertex.APIKey != "", Anthropic: s.savedKey("ANTHROPIC_API_KEY") != ""},
 		Voice:  SetupVoice{Provider: s.voiceProvider(), Backend: cfg.Gemini.Backend, Status: hs.status.String()},
 		Vertex: setupVertex(cfg),
 		Links:  map[string]string{"get_key": GeminiKeyURL, "testflight": TestFlightURL, "ios_repo": IOSRepoURL, "models_doc": ModelsDocURL, "remote_doc": RemoteDocURL},
@@ -459,9 +459,7 @@ func (s *Server) savedKey(env string) string {
 	case "VERTEX_API_KEY":
 		return cfg.Gemini.Vertex.APIKey
 	case "GEMINI_API_KEY":
-		if len(cfg.Gemini.APIKeys) > 0 {
-			return cfg.Gemini.APIKeys[0]
-		}
+		return cfg.Gemini.APIKey
 	}
 	for _, o := range cfg.Brain.OpenAICompat {
 		if o.APIKeyEnv == env && o.APIKey != "" {
@@ -660,7 +658,7 @@ func (s *Server) saveKeys(ctx context.Context, req SetupKeysRequest) (SetupKeysR
 		needs = append(needs, n)
 	}
 	if voiceP == "gemini" || orch == brain.ProviderGemini {
-		needs = append(needs, need{kind: "gemini", env: "GEMINI_API_KEY", given: req.GeminiKey, have: len(cfg.Gemini.APIKeys) > 0})
+		needs = append(needs, need{kind: "gemini", env: "GEMINI_API_KEY", given: req.GeminiKey, have: cfg.Gemini.APIKey != ""})
 	}
 	if voiceP == "openai" {
 		needs = append(needs, need{kind: "openai", env: "OPENAI_API_KEY", given: req.OpenAIKey, have: cfg.Voice.OpenAI.APIKey != ""})
@@ -788,10 +786,7 @@ func (s *Server) checkVoiceModel(ctx context.Context, voiceP, model string, set 
 	}
 	cfg := sd.Config
 	g, o := s.setupVoicePicks()
-	env, configured, key, same := "GEMINI_API_KEY", g.Model, "", cfg.Voice.Provider == onboard.VoiceGemini && cfg.Gemini.Backend != "vertex"
-	if len(cfg.Gemini.APIKeys) > 0 {
-		key = cfg.Gemini.APIKeys[0]
-	}
+	env, configured, key, same := "GEMINI_API_KEY", g.Model, cfg.Gemini.APIKey, cfg.Voice.Provider == onboard.VoiceGemini && cfg.Gemini.Backend != "vertex"
 	if voiceP == onboard.VoiceOpenAI {
 		env, configured, key, same = "OPENAI_API_KEY", o.Model, cfg.Voice.OpenAI.APIKey, cfg.Voice.Provider == onboard.VoiceOpenAI
 	}

@@ -71,7 +71,7 @@ func (a *App) voiceProviders(gcfg gemini.Config, handler voice.ToolHandler) []vo
 			return gemini.New(c, a.log)
 		}
 		g.Check = func(ctx context.Context, model string) error {
-			return scrubKeys(gemini.SpeakCheck(ctx, gcfg, model), gcfg.APIKeys...)
+			return scrubKeys(gemini.SpeakCheck(ctx, gcfg, model), gcfg.APIKey)
 		}
 	} else {
 		g.Reason = "no " + missing
@@ -137,11 +137,7 @@ func (a *App) fetchVoiceModels(opts Options) web.VoiceModelFetcher {
 		var res onboard.Result
 		switch id {
 		case VoiceGemini:
-			key := ""
-			if len(cfg.Gemini.APIKeys) > 0 {
-				key = cfg.Gemini.APIKeys[0]
-			}
-			ids, res = onboard.ListLiveModels(ctx, ep, key)
+			ids, res = onboard.ListLiveModels(ctx, ep, cfg.Gemini.APIKey)
 		case VoiceOpenAI:
 			ids, res = onboard.ListGPTLiveModels(ctx, ep, cfg.Voice.OpenAI.APIKey)
 		default:
@@ -164,7 +160,7 @@ func (a *App) setupVoiceCheck(gcfg gemini.Config) func(ctx context.Context, v, k
 			return scrubKeys(gptlive.SpeakCheck(ctx, gptlive.Config{APIKey: key, Voice: oc.Voice}, model), key)
 		}
 		c := gcfg
-		c.APIKeys, c.Vertex = []string{key}, nil
+		c.APIKey, c.Vertex = key, nil
 		return scrubKeys(gemini.SpeakCheck(ctx, c, model), key)
 	}
 }

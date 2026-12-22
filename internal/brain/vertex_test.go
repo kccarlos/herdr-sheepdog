@@ -128,11 +128,11 @@ func TestVertexTurnReplaysThoughtSignature(t *testing.T) {
 }
 
 // A 429 is one request, brain.rate_limited naming the provider, and
-// ErrAllKeysRateLimited: no retry on the single key.
+// ErrRateLimited: no retry.
 func TestVertexRateLimitedNoRetry(t *testing.T) {
 	fv := &fakeVertex{t: t, answers: []func(http.ResponseWriter){func(w http.ResponseWriter) {
 		w.WriteHeader(429)
-		_, _ = io.WriteString(w, `{"error":{"code":429,"message":"Resource exhausted","status":"RESOURCE_EXHAUSTED"}}`)
+		_, _ = io.WriteString(w, `{"error":{"code":429,"message":"Resource exhausted, retry in 7s","status":"RESOURCE_EXHAUSTED"}}`)
 	}}}
 	srv := httptest.NewServer(fv)
 	defer srv.Close()
@@ -142,11 +142,11 @@ func TestVertexRateLimitedNoRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = m.Generate(context.Background(), "gemini-3.8-flash", []*genai.Content{{Role: genai.RoleUser, Parts: []*genai.Part{{Text: "x"}}}}, &genai.GenerateContentConfig{})
-	if !errors.Is(err, ErrAllKeysRateLimited) || len(fv.bodies) != 1 {
+	if !errors.Is(err, ErrRateLimited) || len(fv.bodies) != 1 {
 		t.Errorf("err = %v requests = %d", err, len(fv.bodies))
 	}
 	rl := log.ofType("brain.rate_limited")
-	if len(rl) != 1 || payload(rl[0])["provider"] != ProviderVertex {
+	if len(rl) != 1 || payload(rl[0])["provider"] != ProviderVertex || payload(rl[0])["retry_after_ms"] != int64(7000) {
 		t.Errorf("brain.rate_limited = %v", rl)
 	}
 }

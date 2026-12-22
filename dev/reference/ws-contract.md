@@ -669,7 +669,7 @@ reliably removes is the *click* — an underrun is a faded pause.
   (bounded, oldest dropped) and replayed on reconnect; nothing is required
   from the client.
 - **Voice closed.** `status: closed` with a `reason` means the voice session
-  is gone for good (daemon shutting down, all API keys exhausted). The client
+  is gone for good (daemon shutting down, the API key rate limited). The client
   should stop capturing and show the reason. It may retry `/ws` after a few
   seconds; a `connecting` status means the daemon is trying again.
 

@@ -119,18 +119,18 @@ func TestVertexBaseURL(t *testing.T) {
 // TestNewVertexNeedsProject: a Vertex session without a project fails at
 // New instead of at the first dial.
 func TestNewVertexNeedsProject(t *testing.T) {
-	if _, err := New(Config{APIKeys: []string{"k"}, Vertex: &Vertex{Location: "us-central1"}}, nil); err != ErrVertexConfig {
+	if _, err := New(Config{APIKey: "k", Vertex: &Vertex{Location: "us-central1"}}, nil); err != ErrVertexConfig {
 		t.Errorf("New = %v, want ErrVertexConfig", err)
 	}
 }
 
-// TestVertexRateLimitBacksOffOnOneKey: Vertex has one key, so a 429
+// TestVertexRateLimitBacksOff: a 429
 // mid-session logs voice.rate_limited, waits, and reconnects on the same
-// key with its resumption handle: no rotation, no hot retry.
-func TestVertexRateLimitBacksOffOnOneKey(t *testing.T) {
+// key with its resumption handle: no hot retry.
+func TestVertexRateLimitBacksOff(t *testing.T) {
 	c1, c2 := newFakeConn("c1"), newFakeConn("c2")
 	d := &fakeDialer{results: []func() (Conn, error){ok(c1), ok(c2)}}
-	h := newHarness(t, Config{APIKeys: []string{"vertex-key"}, Vertex: &Vertex{Project: "p", Location: "us-central1"}}, d)
+	h := newHarness(t, Config{APIKey: "vertex-key", Vertex: &Vertex{Project: "p", Location: "us-central1"}}, d)
 	if p := h.log.payloads("voice.connect"); len(p) != 1 || p[0]["backend"] != "vertex" {
 		t.Fatalf("voice.connect = %v", p)
 	}
@@ -145,9 +145,6 @@ func TestVertexRateLimitBacksOffOnOneKey(t *testing.T) {
 	}
 	if rl := h.log.payloads("voice.rate_limited"); len(rl) != 1 {
 		t.Fatalf("rate_limited = %v", rl)
-	}
-	if h.log.has("voice.key_rotated") {
-		t.Error("voice.key_rotated logged with a single Vertex key")
 	}
 	recs := d.records()
 	if len(recs) != 2 || recs[1].key != "vertex-key" || recs[1].handle != "handle-V" {

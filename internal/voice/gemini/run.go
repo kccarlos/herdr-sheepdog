@@ -9,68 +9,60 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
 
-// connect dials with the current key, rotating to the next key when the
-// failure looks like a rate limit (or a handshake rejection). It returns
-// ErrAllKeysExhausted once every key was tried. resumed reports whether a
+// connect dials once. A rate limit (or a handshake rejection, which looks
+// the same) comes back as ErrRateLimited. resumed reports whether a
 // resumption handle was presented.
 func (s *Session) connect(ctx context.Context) (conn Conn, resumed bool, err error) {
-	tried := 0
-	for {
-		s.mu.Lock()
-		dropped := s.freshInsteadLocked()
-		key, idx, handle := s.cfg.APIKeys[s.keyIdx], s.keyIdx, s.handle
-		s.dialGen = s.handleGen
-		s.mu.Unlock()
-		if dropped != nil {
-			s.log.Log(logSource, "voice.handle_dropped", "", dropped)
-		}
-
-		// Rendered fresh on every connect (not cached at New) so a
-		// prompts.Loader.Reload() between reconnects takes effect without
-		// restarting the daemon (dev/reference/roles.md "Prompt files").
-		prompt, perr := systemPrompt(s.cfg)
-		if perr != nil {
-			return nil, false, perr
-		}
-		started := s.now()
-		lc := liveConfig(s.cfg, prompt, handle)
-		conn, err = s.dial.Dial(ctx, key, s.cfg.Model, lc)
-		if err == nil {
-			conn = s.record(conn, handle != "", prompt, lc)
-			p := map[string]any{
-				"key_index": idx, "resumed": handle != "", "dur_ms": s.now().Sub(started).Milliseconds(), "backend": s.cfg.Backend(),
-			}
-			if handle != "" {
-				p["handle_generation"] = s.dialGenNow()
-			}
-			s.log.Log(logSource, "voice.connect", "", p)
-			// The prompt this connection runs with, so /debug can show it
-			// per session straight from the log (D10).
-			s.log.Log(logSource, "voice.system_prompt", "", map[string]any{"text": prompt, "aliases": s.cfg.names(), "language": s.cfg.language(), "model": s.cfg.Model})
-			return conn, handle != "", nil
-		}
-		if ctx.Err() != nil {
-			return nil, false, ctx.Err()
-		}
-		ev, p := "voice.connect_error", map[string]any{
-			"key_index": idx, "resumed": handle != "", "dur_ms": s.now().Sub(started).Milliseconds(), "backend": s.cfg.Backend(), "error": err.Error(),
-		}
-		if isAlreadyConnected(err) {
-			// Expected on AI Studio while the old connection is still
-			// open (handover.go), not a failure: the caller hands over.
-			ev = "voice.handover"
-			p["step"], p["message"] = "refused", handoverMessage
-		}
-		s.log.Log(logSource, ev, "", p)
-		if !isRotatable(err) {
-			return nil, false, err
-		}
-		tried++
-		if tried >= len(s.cfg.APIKeys) {
-			return nil, false, fmt.Errorf("%w: %v", ErrAllKeysExhausted, err)
-		}
-		s.rotateKey(err.Error())
+	s.mu.Lock()
+	dropped := s.freshInsteadLocked()
+	handle := s.handle
+	s.dialGen = s.handleGen
+	s.mu.Unlock()
+	if dropped != nil {
+		s.log.Log(logSource, "voice.handle_dropped", "", dropped)
 	}
+
+	// Rendered fresh on every connect (not cached at New) so a
+	// prompts.Loader.Reload() between reconnects takes effect without
+	// restarting the daemon (dev/reference/roles.md "Prompt files").
+	prompt, perr := systemPrompt(s.cfg)
+	if perr != nil {
+		return nil, false, perr
+	}
+	started := s.now()
+	lc := liveConfig(s.cfg, prompt, handle)
+	conn, err = s.dial.Dial(ctx, s.cfg.APIKey, s.cfg.Model, lc)
+	if err == nil {
+		conn = s.record(conn, handle != "", prompt, lc)
+		p := map[string]any{
+			"resumed": handle != "", "dur_ms": s.now().Sub(started).Milliseconds(), "backend": s.cfg.Backend(),
+		}
+		if handle != "" {
+			p["handle_generation"] = s.dialGenNow()
+		}
+		s.log.Log(logSource, "voice.connect", "", p)
+		// The prompt this connection runs with, so /debug can show it
+		// per session straight from the log (D10).
+		s.log.Log(logSource, "voice.system_prompt", "", map[string]any{"text": prompt, "aliases": s.cfg.names(), "language": s.cfg.language(), "model": s.cfg.Model})
+		return conn, handle != "", nil
+	}
+	if ctx.Err() != nil {
+		return nil, false, ctx.Err()
+	}
+	ev, p := "voice.connect_error", map[string]any{
+		"resumed": handle != "", "dur_ms": s.now().Sub(started).Milliseconds(), "backend": s.cfg.Backend(), "error": err.Error(),
+	}
+	if isAlreadyConnected(err) {
+		// Expected on AI Studio while the old connection is still
+		// open (handover.go), not a failure: the caller hands over.
+		ev = "voice.handover"
+		p["step"], p["message"] = "refused", handoverMessage
+	}
+	s.log.Log(logSource, ev, "", p)
+	if keyRefused(err) {
+		err = fmt.Errorf("%w: %v", ErrRateLimited, err)
+	}
+	return nil, false, err
 }
 
 // hasHandle reports whether a resumption handle would be presented.
@@ -87,20 +79,6 @@ func (s *Session) dropHandle(reason string) {
 	s.handle = ""
 	s.mu.Unlock()
 	s.log.Log(logSource, "voice.handle_dropped", "", map[string]any{"reason": reason})
-}
-
-// rotateKey moves to the next key. A resumption handle belongs to the
-// project that issued it, so the handle is dropped when the key changes.
-func (s *Session) rotateKey(reason string) {
-	s.mu.Lock()
-	from := s.keyIdx
-	s.keyIdx = (s.keyIdx + 1) % len(s.cfg.APIKeys)
-	if s.keyIdx != from {
-		s.handle = ""
-	}
-	to := s.keyIdx
-	s.mu.Unlock()
-	s.log.Log(logSource, "voice.key_rotated", "", map[string]any{"from": from, "index": to, "reason": reason})
 }
 
 // install makes conn the live connection, starts its reader and replays
@@ -181,7 +159,7 @@ func (s *Session) install(conn Conn, resumed, reconnect bool) {
 }
 
 // run owns the connection lifecycle after Start: it waits for the reader
-// to fail or a GoAway, then reconnects with backoff, rotating keys and
+// to fail or a GoAway, then reconnects with backoff,
 // honouring retry delays on rate limits. It never hot-loops.
 func (s *Session) run(ctx context.Context) {
 	defer func() {
@@ -262,15 +240,12 @@ func (s *Session) run(ctx context.Context) {
 		s.log.Log(logSource, "voice.disconnected", "", dp)
 		s.emit(voice.EventStatus{Status: voice.StatusReconnecting, Reason: "connection lost"})
 		if isRateLimited(readErr) {
-			// A 429 mid-session: cool down, then move to the next key.
+			// A 429 mid-session: cool down first.
 			s.emit(voice.EventError{Err: readErr})
 			select {
 			case <-ctx.Done():
 				return
 			case <-time.After(s.rateLimitWait(readErr)):
-			}
-			if len(s.cfg.APIKeys) > 1 {
-				s.rotateKey(readErr.Error())
 			}
 		} else if isSessionGone(readErr) && s.hasHandle() {
 			// The server ended the session (AI Studio's 60-minute
@@ -322,7 +297,7 @@ func (s *Session) reconnect(ctx context.Context, backoff *time.Duration) bool {
 		// A refusal because the old connection still counts as open
 		// (handover.go) is the server lagging behind the close, not a
 		// dead handle: a few of those are retried first.
-		if s.hasHandle() && !isRateLimited(err) && !errors.Is(err, ErrAllKeysExhausted) {
+		if s.hasHandle() && !isRateLimited(err) && !errors.Is(err, ErrRateLimited) {
 			if isAlreadyConnected(err) && refused < maxRefusedResumes {
 				refused++
 			} else if isSessionGone(err) {
@@ -336,7 +311,7 @@ func (s *Session) reconnect(ctx context.Context, backoff *time.Duration) bool {
 			}
 		}
 		wait := *backoff
-		if errors.Is(err, ErrAllKeysExhausted) || isRateLimited(err) {
+		if errors.Is(err, ErrRateLimited) || isRateLimited(err) {
 			wait = s.rateLimitWait(err)
 		} else {
 			*backoff = min(*backoff*2, 30*time.Second)
@@ -357,10 +332,7 @@ func (s *Session) rateLimitWait(err error) time.Duration {
 	if d, ok := retryDelay(err); ok {
 		wait = d
 	}
-	s.mu.Lock()
-	idx := s.keyIdx
-	s.mu.Unlock()
-	s.log.Log(logSource, "voice.rate_limited", "", map[string]any{"key_index": idx, "wait_ms": wait.Milliseconds(), "error": err.Error()})
+	s.log.Log(logSource, "voice.rate_limited", "", map[string]any{"wait_ms": wait.Milliseconds(), "error": err.Error()})
 	return wait
 }
 

@@ -74,7 +74,7 @@ func voiceModels(t *testing.T, f *setupFixture, body string) (SetupVoiceModelsRe
 // key falls back to the configured model with the reason.
 func TestSetupVoiceModelsKeepsLiveModels(t *testing.T) {
 	cfg := config.Default()
-	cfg.Gemini.APIKeys = []string{goodKey}
+	cfg.Gemini.APIKey = goodKey
 	f := newSetupFixture(t, cfg)
 	f.sd.Endpoints.GeminiBase = fakeLiveModels(t)
 
@@ -150,7 +150,7 @@ func TestSetupStateHasTheVoicePicks(t *testing.T) {
 // its own env entries; an unknown voice or a bad model name saves nothing.
 func TestSetupSaveVoiceChoice(t *testing.T) {
 	cfg := config.Default()
-	cfg.Gemini.APIKeys = []string{goodKey}
+	cfg.Gemini.APIKey = goodKey
 	f := newSetupFixture(t, cfg)
 	f.sd.Endpoints.OpenAIBase = fakeOpenAIModels(t)
 
@@ -272,7 +272,7 @@ func TestSetupServesTheVoiceModule(t *testing.T) {
 // session), and a check on every save (each one a live session).
 func TestSetupSaveChecksVoiceModel(t *testing.T) {
 	cfg := config.Default()
-	cfg.Gemini.APIKeys = []string{goodKey}
+	cfg.Gemini.APIKey = goodKey
 	f := newSetupFixture(t, cfg)
 	f.sd.Endpoints.OpenAIBase = fakeOpenAIModels(t)
 	var calls []string

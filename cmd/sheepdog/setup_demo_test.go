@@ -39,7 +39,7 @@ func demoWithFake(t *testing.T) (*setupDemo, *[]*fakeDemoSession) {
 
 func keyed() config.Config {
 	c := config.Default()
-	c.Gemini.APIKeys = []string{"k"}
+	c.Gemini.APIKey = "k"
 	return c
 }
 

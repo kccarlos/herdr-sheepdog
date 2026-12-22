@@ -111,7 +111,6 @@ func TestSetupNonInteractiveKeptModelsNeedTheirKeys(t *testing.T) {
 		{"recommended, its deepseek key missing", "recommended", "DEEPSEEK_API_KEY", "", "sheepdog keys set deepseek"},
 		{"recommended, its gemini key missing", "recommended", "GEMINI_API_KEY", "", "sheepdog keys set gemini"},
 		{"free, an unused deepseek key rejected", "free", "", "DEEPSEEK_API_KEY", ""},
-		{"free, one of its gemini keys rejected", "free", "", "GEMINI_API_KEY_2", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir, _ := setupNIEnv(t)
