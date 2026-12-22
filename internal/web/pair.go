@@ -190,10 +190,7 @@ func (s *Server) pairing(fresh bool, via string) PairResponse {
 	}
 	front := pair.Front(addrs, via)
 	if via != "" && front == "" {
-		resp.Error = map[string]string{
-			pair.KindLAN:       "this computer has no Wi-Fi address a phone can open",
-			pair.KindTailscale: "this computer has no Tailscale address: start Tailscale on it, then try again",
-		}[via]
+		resp.Error = "this computer has no such address: join the Wi-Fi, or start Tailscale, then try again"
 		return resp
 	}
 	if name := s.tailscaleHost(port(s.Addr())); name != "" && via != pair.KindLAN {

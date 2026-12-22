@@ -28,19 +28,25 @@ export function shellSaved(r) {
   return r.shell ? 'Saved. Your phones can open a shell.' : 'Saved. The phone shell is off.';
 }
 
-// tsnetSwitch is the "Use a Tailscale certificate for browsers" switch
-// (web.tailscale_https): shown once phone access is on and Tailscale is
-// on this computer, off by default. The note says the cost: the machine
-// name goes into the public certificate logs.
-export function tsnetSwitch(phone) {
+// wayOf is the way a phone's browser comes in: the one picked while this
+// computer has it (ways: "via" of GET /api/pair), else Tailscale, which works
+// at home and away, else the Wi-Fi.
+export function wayOf(picked, ways) {
+  return ways.includes(picked) ? picked : ways.includes('tailscale') ? 'tailscale' : ways[0] || '';
+}
+
+// tsnetSwitch is the Tailscale certificate switch (web.tailscale_https):
+// shown where it removes the browser's warning (way), off by default. The
+// note says the cost: the machine name goes into the public certificate logs.
+export function tsnetSwitch(phone, way) {
   const p = phone || {};
-  let note = 'No browser warning, but this computer\'s and your tailnet\'s names become public.';
+  let note = 'Tailscale gives this computer a real certificate. This computer\'s and your tailnet\'s names become public.';
   if (p.tailscale_https) {
     note = p.tailscale_name
       ? 'On: browsers open https://' + p.tailscale_name + ' without a warning. This name is in the public certificate logs.'
       : 'On, but there is no certificate yet' + (p.tailscale_error ? ': ' + p.tailscale_error : '.');
   }
-  return { show: !!p.enabled && !!p.tailscale, checked: !!p.tailscale_https, note };
+  return { show: !!p.enabled && way === 'tailscale', checked: !!p.tailscale_https, title: p.tailscale_name ? 'No warning' : 'Get rid of the warning', note };
 }
 
 // tsnetSaved is the message after the switch was saved (r is the

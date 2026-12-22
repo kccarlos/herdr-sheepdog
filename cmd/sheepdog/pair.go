@@ -32,9 +32,7 @@ func printPairUsage(w io.Writer) {
 	fprintln(w, "While phone access is off, no phone can reach sheepdog: in a terminal, pair asks")
 	fprintln(w, "whether to turn it on (Enter means no), restarts the daemon and shows the code.")
 	fprintln(w, "")
-	fprintln(w, "In a terminal it asks what you use on the phone: the Sheepdog app, or the phone's")
-	fprintln(w, "browser on this Wi-Fi or anywhere with Tailscale. A browser stays at the address")
-	fprintln(w, "the code opens; the app finds the way by itself.")
+	fprintln(w, "In a terminal it asks whether the phone uses the app or its browser.")
 	fprintln(w, "")
 	fprintln(w, "flags:")
 	fprintln(w, "  --browser WAY     for a phone's browser, without the question: lan (the same Wi-Fi)")
@@ -114,24 +112,18 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 	}
 	// A script, a pipe or the plugin's small window (--compact) is not asked.
 	asked := p.Link != "" && *via == "" && !*compact && in.tty != nil && stdoutIsTerminal(stdout)
-	known := map[string]bool{}
+	var known []pairedDevice
 	if asked {
 		if *via, err = askPhoneUse(in, p.Via); err != nil {
 			fprintf(stderr, "sheepdog pair: %v\n", err)
 			return 1
 		}
-		for _, d := range pairedDevices(ctx, base) {
-			known[d.ID] = true
-		}
+		known = pairedDevices(ctx, base)
 	}
 	if p.Link != "" && *via != "" { // the same code, opening the address picked
 		p = pairResponse{}
 		if err := getJSON(ctx, base, "/api/pair?via="+*via, &p); err != nil {
 			fprintf(stderr, "sheepdog pair: %v\n", err)
-			return 1
-		}
-		if p.Link != "" && p.Opens == "" {
-			fprintln(stderr, "sheepdog pair: the running daemon is older than this command: run sheepdog restart, then try again")
 			return 1
 		}
 	}
@@ -173,13 +165,10 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 // askPhoneUse asks what the code is for: "" is the Sheepdog app, else the way
 // (--browser) the phone's browser comes in, of those this computer has.
 func askPhoneUse(in *prompter, ways []string) (string, error) {
+	where := map[string]string{pair.KindLAN: "on the same Wi-Fi", pair.KindTailscale: "anywhere, with Tailscale"}
 	ids, labels := []string{"app"}, []string{"Sheepdog app      iPhone and iPad"}
 	for _, w := range ways {
-		where := "on the same Wi-Fi"
-		if w == pair.KindTailscale {
-			where = "anywhere, with Tailscale"
-		}
-		ids, labels = append(ids, w), append(labels, "Phone's browser   "+where)
+		ids, labels = append(ids, w), append(labels, "Phone's browser   "+where[w])
 	}
 	if !slices.Contains(ways, pair.KindTailscale) {
 		fprintln(in.out, "Away from home too? Put Tailscale on this computer and the phone first: https://tailscale.com/download")
@@ -199,11 +188,8 @@ func printPairBrowser(w io.Writer, code, via, expires string, p pairResponse) {
 		fprintln(w, "The browser warns once. That is expected: tap Advanced, then Proceed.")
 	}
 	_, _ = io.WriteString(w, code)
-	where := "only while the phone is on this Wi-Fi"
-	if via == pair.KindTailscale {
-		where = "at home and away, with Tailscale on the phone too"
-	}
-	fprintf(w, "Opens %s, %s.\nWorks once, until %s.\n", p.Opens, where, expires)
+	where := map[string]string{pair.KindLAN: "only while the phone is on this Wi-Fi", pair.KindTailscale: "at home and away, with Tailscale on the phone too"}
+	fprintf(w, "Opens %s, %s.\nWorks once, until %s.\n", p.Opens, where[via], expires)
 }
 
 // pairedDevice is one device of GET /api/devices.
@@ -215,16 +201,15 @@ func pairedDevices(ctx context.Context, base string) []pairedDevice {
 	return r.Devices
 }
 
-// pairPoll is how often waitForPhone looks.
-var pairPoll = time.Second
+var pairPoll = time.Second // how often waitForPhone looks
 
-// waitForPhone says which new device came in, until the code expires or
-// Ctrl+C.
-func waitForPhone(ctx context.Context, base string, known map[string]bool, until time.Time, w io.Writer) {
+// waitForPhone says which device not in known came in, until the code
+// expires or Ctrl+C.
+func waitForPhone(ctx context.Context, base string, known []pairedDevice, until time.Time, w io.Writer) {
 	fprintln(w, "Waiting for the phone… (Ctrl+C to stop)")
 	for ctx.Err() == nil {
 		for _, d := range pairedDevices(ctx, base) {
-			if !known[d.ID] {
+			if !slices.ContainsFunc(known, func(k pairedDevice) bool { return k.ID == d.ID }) {
 				fprintf(w, "%s is connected.\n", d.Name)
 				return
 			}

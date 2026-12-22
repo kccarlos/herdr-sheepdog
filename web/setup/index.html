@@ -208,15 +208,42 @@
     <button id="phone-enable" aria-describedby="h-phone">Turn on</button>
     <div id="phone-body" class="body">
     <div id="phone-on">
+      <div class="preset-grid two" role="radiogroup" aria-label="What will you use on the phone?">
+        <label class="preset"><input type="radio" name="use" id="use-browser" checked><span class="p-label">Phone's browser</span><span class="p-note">Android, or any phone. Nothing to install.</span></label>
+        <label class="preset"><input type="radio" name="use" id="use-app"><span class="p-label">Sheepdog app</span><span class="p-note">iPhone and iPad</span></label>
+      </div>
       <div class="pair">
-        <img id="qr" alt="Pairing code: scan it with the Sheepdog app or your phone's camera" width="220" height="220">
         <div>
-          <p>Scan with the Sheepdog app or any phone camera.</p>
-          <p class="small"><span id="code-expiry"></span> <button id="new-code" class="link">New code</button></p>
-          <p id="phone-connected" class="result" aria-live="polite">Waiting for the phone…</p>
-          <p class="small"><a id="get-app" href="#" target="_blank" rel="noopener">Get the app</a></p>
+          <div id="ways" role="radiogroup" aria-labelledby="ways-title">
+            <p id="ways-title" class="muted small">Where will you use it?</p>
+            <label class="preset" id="way-lan-box"><input type="radio" name="way" id="way-lan"><span class="p-label">Same Wi-Fi</span><span class="p-note">Only while the phone is on this Wi-Fi.</span></label>
+            <label class="preset" id="way-tailscale-box"><input type="radio" name="way" id="way-tailscale"><span class="p-label">Anywhere, with Tailscale</span><span class="p-note">At home and away. Tailscale runs on the phone too.</span></label>
+          </div>
+          <p id="get-tailscale" class="small muted">Away from home too? Put <a href="https://tailscale.com/download" target="_blank" rel="noopener">Tailscale</a> on this computer and the phone.</p>
+          <ol id="steps-browser" class="steps">
+            <li>Point the phone's camera at the code<span>Then open the link it shows.</span></li>
+            <li id="step-warning">The browser warns you once. That is expected.<span>Sheepdog made its own certificate, so the browser does not know it.<br>Chrome: Advanced, then Proceed.<br>Safari: Show Details, then visit this website.</span></li>
+            <li id="step-done"></li>
+          </ol>
+          <ol id="steps-app" class="steps">
+            <li>Install Sheepdog on the iPhone or iPad<span><a id="get-app" href="#" target="_blank" rel="noopener">Get the app</a></span></li>
+            <li>Scan the code in the app<span>The app finds this computer by itself, on Wi-Fi and with Tailscale.</span></li>
+          </ol>
+        </div>
+        <div class="code">
+          <div id="code-box">
+            <img id="qr" alt="Pairing code" width="220" height="220">
+            <p class="small muted"><span id="code-expiry"></span> <button id="new-code" class="link">New code</button></p>
+            <p id="code-opens" class="small muted"></p>
+          </div>
+          <div id="phone-connected" aria-live="polite"></div>
+          <p id="not-yours" class="small">Not yours? <button id="remove-new" class="link">Remove it</button> · <button id="another" class="link">Pair another</button></p>
           <p id="no-address" class="small fail">No network address found: is this computer on Wi-Fi?</p>
         </div>
+      </div>
+      <div class="hidden" id="tsnet-box">
+        <label class="check"><input type="checkbox" id="tsnet-on" aria-describedby="tsnet-note"> <span id="tsnet-title"></span></label>
+        <p class="small muted" id="tsnet-note" aria-live="polite"></p>
       </div>
     </div>
     <ul id="devices" class="devices" aria-label="Paired devices"></ul>
@@ -227,10 +254,6 @@
       </div>
     <details>
       <summary>More</summary>
-      <div class="hidden" id="tsnet-box">
-        <label class="check"><input type="checkbox" id="tsnet-on"> Tailscale certificate for browsers</label>
-        <p class="small muted" id="tsnet-note" aria-live="polite"></p>
-      </div>
       <p class="small muted" id="addresses"></p>
       <p class="small"><a id="remote-doc" href="#" target="_blank" rel="noopener">Use it away from home</a> · <a href="https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/phone.md#notifications" target="_blank" rel="noopener">How notifications work</a></p>
       <div class="row actions">

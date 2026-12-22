@@ -53,9 +53,14 @@ label.check input { margin-top: .3rem; }
 .checks .warn .icon { color: var(--warn); }
 .checks .skip .icon { color: var(--idle); }
 .checks .fix { grid-column: 2; font-size: .9em; color: var(--muted); }
-.pair { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
-.pair img { background: var(--cream); border-radius: 6px; padding: 6px; border: 1px solid var(--line); }
-.pair > div { flex: 1 1 14rem; }
+.preset-grid.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.pair { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: flex-start; margin-top: .8rem; }
+.pair img { display: block; background: var(--cream); border-radius: 6px; padding: 6px; border: 1px solid var(--line); }
+.pair > div { flex: 1 1 14rem; } .pair > .code { flex: 0 1 220px; }
+#ways .preset { margin: .3rem 0; }
+.steps { padding-left: 1.4rem; margin: .8rem 0; } .steps li { font-weight: 600; margin: .5rem 0; } .steps span { display: block; font-weight: 400; font-size: .9em; color: var(--muted); }
+#phone-connected:not(:empty) { padding: 2rem 1rem; border-radius: var(--radius); background: var(--ok-bg); font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+#tsnet-box { border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem .8rem; margin: 0 0 .8rem; } #tsnet-title { font-weight: 600; }
 .error { color: var(--danger); background: var(--danger-bg); border: 1px solid var(--danger-line); border-radius: 6px; padding: .5rem .7rem; margin: 0; }
 @media (max-width: 480px) {
   .pair img { width: 100%; height: auto; max-width: 260px; }

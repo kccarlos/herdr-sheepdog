@@ -6,7 +6,7 @@ import { voiceChoice, vertexFields, savedNote, validateBody, checkLine } from '.
 import { voiceCards, family, pickOf, talkLine, pickReady, modelsLine, modelOptions, changed, vertexModel } from './voice.js';
 import { cardRadios, initialChoice, dataUse, summary } from './start.js';
 import { presetById, savedPreset, orchValue, panel, keyLabel, keyLine, savedAs, autoFind, localLine, modelToFill, pickGroups, geminiStatus, anthropicModelsLine } from './presets.js';
-import { phoneSaved, shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, lastSeen } from './phone.js';
+import { phoneSaved, shellSwitch, shellSaved, wayOf, tsnetSwitch, tsnetSaved, countdown, deviceKind, lastSeen } from './phone.js';
 import { title, showRows, talkNote, modelsRow, phoneRow, loginRow, checksRow, alertsInUse } from './running.js';
 
 const $ = (id) => document.getElementById(id);
@@ -112,17 +112,13 @@ function render() {
   $('phone-on').classList.toggle('hidden', !p.enabled);
   $('phone-disable').classList.toggle('hidden', !p.enabled);
   $('phone-enable').classList.toggle('hidden', p.enabled);
-  setResult($('phone-connected'), p.connected ? 'ok' : 'wait', p.connected ? 'Connected ✓ (' + p.remote + ')' : 'Waiting for the phone…');
   $('no-address').classList.toggle('hidden', p.addresses.length > 0);
   $('addresses').textContent = p.addresses.map((a) => (a.kind === 'lan' ? 'Same Wi-Fi: ' : a.kind === 'tailscale' ? 'Tailscale: ' : 'Address: ') + a.url.replace('https://', '')).join(' · ');
   const sh = shellSwitch(p);
   $('shell-box').classList.toggle('hidden', !sh.show);
   $('shell-on').checked = sh.checked;
   if (!$('shell-on').disabled) $('shell-note').textContent = sh.note;
-  const ts = tsnetSwitch(p);
-  $('tsnet-box').classList.toggle('hidden', !ts.show);
-  $('tsnet-on').checked = ts.checked;
-  if (!$('tsnet-on').disabled) $('tsnet-note').textContent = ts.note;
+  renderPair();
   loadDevices();
 
   $('save-service').classList.toggle('hidden', !s.service.supported || s.service.installed);
@@ -205,9 +201,11 @@ function renderRows() {
   $('models-show').disabled = saving;
   setText($('save-models'), first ? 'Start' : 'Save');
   $('phone-show').classList.toggle('hidden', !s.phone.enabled && !devices);
-  // A pairing code is made only for an open Phone row, once per boot.
-  if (open.phone && s.phone.enabled && $('qr').dataset.boot !== s.boot) {
-    $('qr').dataset.boot = s.boot;
+  // A pairing code is made only for an open Phone row, and drawn again when
+  // the computer's addresses change.
+  const drawn = JSON.stringify([s.boot, s.phone.addresses, s.phone.tailscale_name]);
+  if (open.phone && s.phone.enabled && codeDrawn !== drawn) {
+    codeDrawn = drawn;
     showCode(false);
   }
 }
@@ -215,6 +213,7 @@ function renderRows() {
 function toggleRow(name) {
   open[name] = !open[name];
   if (name === 'models') autoOpened = false;
+  if (name === 'phone') { codeDrawn = ''; known = came = null; }
   if (name === 'models' && !open.models) buildForm(state); // Cancel: back to what is saved
   render();
 }
@@ -822,13 +821,15 @@ async function setShell(on) {
 
 // setTsnet saves the Tailscale certificate switch (web.tailscale_https);
 // turning it on fetches the certificate first, which can take a while.
+let tsnetFailed = ''; // why the last try failed: it stays until the next one
 async function setTsnet(on) {
   const box = $('tsnet-on');
   box.disabled = true;
+  tsnetFailed = '';
   if (on) $('tsnet-note').textContent = 'Asking Tailscale for a certificate…';
   const r = await api('tailscale_https', { enable: on }).catch((e) => ({ error: String(e) }));
   box.disabled = false;
-  if (r.error) { box.checked = !on; $('tsnet-note').textContent = tsnetSaved(r); return; }
+  if (r.error) { tsnetFailed = tsnetSaved(r); renderPair(); return; }
   await loadState();
 }
 
@@ -848,12 +849,52 @@ async function setPhone(enable) {
 
 // The one-time pairing code: GET /api/pair says when it expires, the QR
 // shows the same code; fresh asks for a new one.
-let codeExpires = '';
+// A phone's browser stays at the address it opens, so the code is asked for
+// with the way picked (via); the code itself stays the same.
+let codeExpires = '', codeDrawn = '', codeSeq = 0;
+let code = {}, picked = ''; // the last answer; the way picked by hand
+let known = null, came = null; // the devices when the code was shown; the one that came in since
+const pairVia = () => ($('use-app').checked ? '' : wayOf(picked, code.via || []));
+
 async function showCode(fresh) {
-  const r = await fetch('/api/pair' + (fresh ? '?new=1' : ''), { cache: 'no-store' }).then((x) => x.json()).catch(() => ({}));
-  codeExpires = r.expires || '';
-  $('qr').src = '/api/pair/qr.svg?t=' + Date.now();
+  const mine = ++codeSeq;
+  const ask = (q) => fetch('/api/pair' + q, { cache: 'no-store' }).then((x) => x.json()).catch(() => ({}));
+  if (fresh) { known = came = null; loadDevices(); }
+  code = await ask(fresh ? '?new=1' : '');
+  const via = pairVia();
+  if (via) code = await ask('?via=' + via);
+  if (mine !== codeSeq) return; // another choice since
+  codeExpires = code.expires || '';
+  $('qr').src = '/api/pair/qr.svg?' + (via ? 'via=' + via + '&' : '') + 't=' + Date.now();
   tickCode();
+  renderPair();
+}
+
+function renderPair() {
+  const app = $('use-app').checked, ways = code.via || [], way = pairVia();
+  const show = (id, on) => $(id).classList.toggle('hidden', !on);
+  show('ways', !app && way);
+  for (const w of ['lan', 'tailscale']) { show('way-' + w + '-box', ways.includes(w)); $('way-' + w).checked = way === w; }
+  show('get-tailscale', ways.length && !ways.includes('tailscale'));
+  show('steps-browser', !app);
+  show('steps-app', app);
+  show('step-warning', !code.trusted);
+  const name = new URLSearchParams((code.link || '').split('#')[1]).get('n');
+  setText($('step-done'), 'The phone says “Connected to ' + (name || 'this computer') + '”');
+  setText($('code-opens'), !app && code.opens ? 'Opens ' + code.opens.replace(/:\d+$/, '') : '');
+  show('code-box', !came && code.link);
+  setText($('phone-connected'), came ? '✓ ' + came.name + ' is connected' : '');
+  show('not-yours', came);
+  const ts = tsnetSwitch(state.phone, way);
+  show('tsnet-box', ts.show);
+  $('tsnet-on').checked = ts.checked;
+  setText($('tsnet-title'), ts.title);
+  if (!$('tsnet-on').disabled) setText($('tsnet-note'), tsnetFailed || ts.note);
+}
+
+async function another() {
+  await showCode(true);
+  $('new-code').focus();
 }
 
 function tickCode() {
@@ -868,6 +909,9 @@ function tickCode() {
 async function loadDevices() {
   const r = await fetch('/api/devices', { cache: 'no-store' }).then((x) => x.json()).catch(() => null);
   if (!r || !Array.isArray(r.devices)) return;
+  known ||= new Set(r.devices.map((d) => d.id));
+  const now = r.devices.find((d) => !known.has(d.id)) || null;
+  if ((now && now.id) !== (came && came.id)) { came = now; renderPair(); }
   if (devices !== r.devices.length) { devices = r.devices.length; renderRows(); }
   const list = $('devices');
   const key = JSON.stringify(r.devices.map((d) => [d.id, d.name, d.kind, d.last_seen]));
@@ -1067,6 +1111,10 @@ function init() {
   $('shell-on').addEventListener('change', (e) => setShell(e.target.checked));
   $('tsnet-on').addEventListener('change', (e) => setTsnet(e.target.checked));
   $('new-code').addEventListener('click', () => showCode(true));
+  for (const id of ['use-browser', 'use-app']) $(id).addEventListener('change', () => showCode(false));
+  for (const w of ['lan', 'tailscale']) $('way-' + w).addEventListener('change', () => { picked = w; showCode(false); });
+  $('remove-new').addEventListener('click', async () => { await deviceCall('DELETE', '/api/devices/' + encodeURIComponent(came.id), {}); await another(); });
+  $('another').addEventListener('click', another);
   $('disconnect-all').addEventListener('click', async () => {
     if (!confirm('Disconnect all devices? Every phone and browser will need to scan the code again.')) return;
     const r = await deviceCall('POST', '/api/devices/disconnect-all', {});
