@@ -8,7 +8,7 @@ with its line, so nothing renders wrong silently."""
 import html
 import re
 
-BLOCK_TAGS = {"p", "picture", "source", "img", "table", "tr", "td", "th", "thead", "tbody", "br", "sub"}
+BLOCK_TAGS = {"p", "picture", "source", "img", "table", "tr", "td", "th", "thead", "tbody", "br", "sub", "details", "summary"}
 INLINE_TAGS = {"br", "sub", "img", "picture", "source"}
 LIST = re.compile(r"( *)([-*]|\d+\.) +")
 FENCE = re.compile(r" *(```+|~~~+)(.*)$")

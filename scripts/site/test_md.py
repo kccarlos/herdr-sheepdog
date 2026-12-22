@@ -27,6 +27,7 @@ class BlockTest(unittest.TestCase):
             ("code inside an item", "1. run:\n   ```sh\n   x\n   ```", "<ol>\n<li><p>run:</p>\n<pre><code class=\"language-sh\">x</code></pre></li>\n</ol>"),
             ("escaped pipe outside code", "| a |\n|---|\n| x \\| y |", "<table>\n<thead><tr><th>a</th></tr></thead>\n<tbody>\n<tr><td>x | y</td></tr>\n</tbody>\n</table>"),
             ("table", "| a | b |\n|---|:-:|\n| `x \\| y` | 2 |", "<table>\n<thead><tr><th>a</th><th>b</th></tr></thead>\n<tbody>\n<tr><td><code>x | y</code></td><td>2</td></tr>\n</tbody>\n</table>"),
+            ("fold around markdown", "<details>\n<summary>S</summary>\n\n**x**\n\n</details>", "<details>\n<summary>S</summary>\n<p><strong>x</strong></p>\n</details>"),
             ("allowed html block", '<p align="center">\n  <img src="a.png" alt="A">\n</p>', '<p align="center">\n  <img src="a.png" alt="A">\n</p>'),
         ]
         for name, src, want in cases:
