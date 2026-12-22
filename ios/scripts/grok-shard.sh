@@ -1,6 +1,8 @@
 #!/bin/bash
-# shard.sh <shard>: build and run one shard of ios/scripts/ci-shards.txt on a Grok macOS machine; compact log on stdout.
-SHARD=$1; cd "$(git rev-parse --show-toplevel)" || exit 1
+# grok-shard.sh <shard> [ref]: build and run one shard of ios/scripts/ci-shards.txt on a Grok macOS machine (trial).
+# With a ref it checks that commit out first. A machine that already ran one keeps its build and its booted simulator.
+SHARD=$1; REF=${2:-}; cd "$(git rev-parse --show-toplevel)" || exit 1
+[ -z "$REF" ] || { git fetch -q origin "$REF" && git checkout -q --detach FETCH_HEAD || { echo "## end failed: cannot check out $REF"; exit 1; }; }
 ROOT=$PWD; T=$HOME/ci; mkdir -p "$T"; export RESULTS=$T/res-$(date +%s); mkdir -p "$RESULTS"
 t0=$(date +%s); mark(){ echo "## $1 +$(( $(date +%s) - t0 ))s load $(sysctl -n vm.loadavg)"; }
 mark "start $SHARD"; git log -1 --oneline; for x in /Applications/Xcode*.app; do case "$(defaults read "$x/Contents/Info" CFBundleShortVersionString)" in 27.1*) export DEVELOPER_DIR="$x/Contents/Developer";; esac; done
@@ -13,8 +15,10 @@ xcodebuild build-for-testing -project Sheepdog.xcodeproj -scheme Sheepdog -confi
 mark app-built
 case $SHARD in shard-1|shard-6) N='iPad Pro 13-inch (M5)';; *) N='iPhone 18 Pro';; esac
 U=$(xcrun simctl list devices available | grep -F "    $N (" | tail -1 | grep -oE '[0-9A-F-]{36}'); echo "$N $U"
-xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b | tail -1
-xcrun simctl launch "$U" com.apple.Preferences > /dev/null; xcrun simctl terminate "$U" com.apple.Preferences
+if xcrun simctl list devices booted | grep -qF "$U"; then echo "already booted"; else
+  xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b | tail -1
+  xcrun simctl launch "$U" com.apple.Preferences > /dev/null; xcrun simctl terminate "$U" com.apple.Preferences
+fi
 xcrun simctl privacy "$U" grant microphone com.github.kccarlos.herdr-sheepdog-ios
 mark booted
 # wait until the machine is quiet: load under 3 twice in a row, at most 12 minutes
