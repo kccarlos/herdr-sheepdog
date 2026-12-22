@@ -101,8 +101,8 @@ public struct FactoryProjectBoard {
     public var emptyTasksHeading: String { "no tasks yet" }
     public var emptyTasksDetail: String {
         guard head.state == .running else { return "The coordinator has not planned this project yet." }
-        // A plan's goal (factory.PlanGoal) already is the owner's start.
-        return head.goal.hasPrefix("Plan title, written by an assistant: ")
+        // Pressing Start on a plan already was the owner's start.
+        return head.plan != nil
             ? "The coordinator plans from your plan. You do not need to say start."
             : "The coordinator plans when you say start."
     }
