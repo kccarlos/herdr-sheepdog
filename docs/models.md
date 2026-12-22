@@ -10,8 +10,10 @@ sheepdog needs two models. They never share a role:
 
 **The simplest setup is one free Gemini API key** from
 <https://aistudio.google.com/apikey>. On the setup page (`sheepdog setup`),
-click **Free quick start** (a fresh install preselects **Recommended**, which
-also asks for a DeepSeek key): one Gemini key then runs both.
+keep **Free quick start**, which a fresh install preselects: one Gemini key
+then runs both. The catch: on the free quota Google may use what you send,
+including your agents' screens, to improve its products, and people may read
+it, so do not use it for confidential work ([privacy.md](privacy.md#what-goes-to-which-provider)).
 
 ## Voice
 
@@ -25,12 +27,12 @@ also asks for a DeepSeek key): one Gemini key then runs both.
 
 Step 1 opens with four cards that fill in the two parts below; you can
 change anything afterwards, and nothing is saved until you press Save.
-**Recommended** is Gemini Live with DeepSeek (needs a paid DeepSeek key) and
-is selected on a first run: in our tests it understood as much as Claude Opus
+**Free quick start** is Gemini Live with Gemini, one free key for both, and
+is selected on a first run. **Recommended** is Gemini Live with DeepSeek
+(needs a paid DeepSeek key): in our tests it understood as much as Claude Opus
 5.5, replied in about 3 s instead of 7 s and cost far less. **Claude Opus 5.5**
 is Gemini Live with the Anthropic orchestrator (needs a paid Anthropic key).
-**Free quick start** is Gemini Live with Gemini, one free
-key for both. **Custom** leaves your choices as they are. A bar above Save
+**Custom** leaves your choices as they are. A bar above Save
 says which models you talk to and what they cost.
 
 ### Choosing the voice on the setup page
@@ -230,7 +232,8 @@ offers the models we checked there. Details: [config.md](config.md).
 
 A local Ollama orchestrator keeps agent screens on your machine; the voice
 still goes to Google or OpenAI. Details and deletion: [privacy.md](privacy.md).
-Check each provider's own terms, especially for free-tier keys.
+Check each provider's own terms; what a free Gemini key means for your data is in
+[privacy.md](privacy.md#what-goes-to-which-provider).
 
 ## Switch models
 

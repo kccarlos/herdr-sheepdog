@@ -13,7 +13,7 @@ import UIKit
 /// (`CapsuleSizing`) and never covers the content it floats over. It is
 /// Liquid Glass, or a solid card under Reduce Transparency. The look comes
 /// from `CapsuleMode`; what the orb does from `VoiceBarModel`.
-struct VoiceCapsule<MenuValue: Equatable, VoiceMenu: View>: View {
+struct VoiceCapsule<MenuItem: Equatable>: View {
     let state: SessionState
     /// Read only by the orb and the mic ring (`MeteredOrb`,
     /// `MeteredMicButton`): the capsule does not re-render per level tick.
@@ -49,11 +49,9 @@ struct VoiceCapsule<MenuValue: Equatable, VoiceMenu: View>: View {
     var onType: () -> Void = {}
     /// "Use here": move the voice session to this window.
     var onUseHere: () -> Void = {}
-    /// What the voice menu shows, and its items drawn from it: the menu
-    /// re-renders only when this (or the name and status) changes
-    /// (`StableMenu`).
-    let menuValue: MenuValue
-    @ViewBuilder let menu: (MenuValue) -> VoiceMenu
+    /// The voice menu's items (`BarMenuButton`), and what one does.
+    let menuEntries: [MenuEntry<MenuItem>]
+    let onMenuItem: (MenuItem) -> Void
 
     @ScaledMetric(relativeTo: .subheadline) private var scaledHeight: CGFloat = 60
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -113,20 +111,16 @@ struct VoiceCapsule<MenuValue: Equatable, VoiceMenu: View>: View {
     }
 
     private var voiceMenu: some View {
-        // The status is drawn over the menu button rather than inside
-        // it, so VoiceOver (and the UI tests) read it as its own text;
-        // touches pass through it to the menu.
-        stableMenu(
-            CapsuleMenuLabel(items: menuValue, name: name, status: shownStatus, mode: mode, noSignal: noSignal, size: dynamicTypeSize),
-            probe: "voice",
-            content: { menu($0.items) },
-            label: { _ in nameAndStatus(showsName: true) }
-        )
-            .menuOrder(.fixed)
+        // The name is drawn under a clear menu button that speaks for it.
+        // The status is drawn over the button, so VoiceOver (and the UI
+        // tests) read it as its own text; touches pass through it to the menu.
+        nameAndStatus(showsName: true)
+            .accessibilityHidden(true)
+            .overlay {
+                BarMenuButton(entries: menuEntries, identifier: "voice.menu", image: nil, label: "Voice: \(name)",
+                              hint: "Shows the connection and the voice session's controls", order: .fixed, perform: onMenuItem)
+            }
             .overlay { nameAndStatus(showsName: false).allowsHitTesting(false) }
-            .accessibilityLabel("Voice: \(name)")
-            .accessibilityHint("Shows the connection and the voice session's controls")
-            .accessibilityIdentifier("voice.menu")
     }
 
     /// The keyboard, or "Use here" in a window that does not hold the audio.
@@ -217,8 +211,8 @@ struct VoiceCapsule<MenuValue: Equatable, VoiceMenu: View>: View {
 
     // MARK: - Name and status
 
-    /// The name row and the status row. Drawn twice: once as the menu's
-    /// label with the status invisible, once over it with only the status.
+    /// The name row and the status row. Drawn twice: once under the menu's
+    /// button with the status invisible, once over it with only the status.
     private func nameAndStatus(showsName: Bool) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 4) {
@@ -317,17 +311,6 @@ extension View {
 
 /// The capsule's orb, 44 pt: colour, glyph and badge per `CapsuleMode`.
 /// The listening orb breathes (1 to 1.04, 2 s) unless Reduce Motion is on.
-/// What the capsule's menu button shows, with the menu's own value: the
-/// label's inputs (`StableMenu`).
-struct CapsuleMenuLabel<Items: Equatable>: Equatable {
-    var items: Items
-    var name: String
-    var status: String
-    var mode: CapsuleMode
-    var noSignal: Bool
-    var size: DynamicTypeSize
-}
-
 /// The orb, reading the voice's output level itself: the one view that
 /// re-renders on each level tick.
 struct MeteredOrb: View {

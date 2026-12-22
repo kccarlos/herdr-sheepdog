@@ -165,11 +165,13 @@ private final class FakeBrowserPairingSessionProvider: BrowserPairingSessionProv
 private final class GatedSessionProvider: BrowserPairingSessionProviding {
     private(set) var calls = 0
     private var continuations: [CheckedContinuation<SessionTicket, Error>] = []
+    let called = XCTestExpectation(description: "a ticket was asked for")
 
     func sessionTicket(base: URL) async throws -> SessionTicket {
         calls += 1
         return try await withCheckedThrowingContinuation { cont in
             continuations.append(cont)
+            called.fulfill()
         }
     }
 
@@ -243,13 +245,6 @@ final class BrowserPairingTests: XCTestCase {
         return (controller, client, presenter)
     }
 
-    private func waitUntil(_ condition: @escaping @MainActor () -> Bool) async {
-        for _ in 0 ..< 25 {
-            if condition() { return }
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-    }
-
     // MARK: - Menu and VoiceOver
 
     func testMenuHasPairBrowserItemAndDisablesItWhenDaemonIsDown() {
@@ -311,7 +306,7 @@ final class BrowserPairingTests: XCTestCase {
         controller.update(listening)
 
         controller.perform(.pairBrowser)
-        await waitUntil { !presenter.shownCodes.isEmpty || !presenter.shownErrors.isEmpty }
+        await controller.pairBrowserTask?.value
 
         XCTAssertTrue(presenter.shownErrors.isEmpty, "Unexpected errors: \(presenter.shownErrors)")
         let shown = try XCTUnwrap(presenter.shownCodes.first)
@@ -564,12 +559,13 @@ final class BrowserPairingTests: XCTestCase {
         controller.update(listening)
 
         controller.perform(.pairBrowser)
-        await waitUntil { gated.calls >= 1 }
+        let first = controller.pairBrowserTask
+        await fulfillment(of: [gated.called], timeout: 10)
         controller.perform(.pairBrowser)
         try? await Task.sleep(nanoseconds: 20_000_000)
 
         gated.releaseAll()
-        await waitUntil { !presenter.shownCodes.isEmpty || !presenter.shownErrors.isEmpty }
+        await first?.value
         try? await Task.sleep(nanoseconds: 20_000_000)
 
         XCTAssertEqual(gated.calls, 1, "Double-click while in flight must not start a second pairing request")
@@ -586,7 +582,7 @@ final class BrowserPairingTests: XCTestCase {
         controller.update(listening)
 
         controller.perform(.pairBrowser)
-        await waitUntil { !presenter.shownErrors.isEmpty }
+        await controller.pairBrowserTask?.value
 
         let error = try XCTUnwrap(presenter.shownErrors.first)
         XCTAssertEqual(error, .daemonDown)
@@ -606,7 +602,7 @@ final class BrowserPairingTests: XCTestCase {
         controller.update(listening)
 
         controller.perform(.pairBrowser)
-        await waitUntil { !presenter.shownErrors.isEmpty }
+        await controller.pairBrowserTask?.value
 
         let error = try XCTUnwrap(presenter.shownErrors.first)
         XCTAssertEqual(error, .notEnrolled)
@@ -625,7 +621,7 @@ final class BrowserPairingTests: XCTestCase {
         controller.update(listening)
 
         controller.perform(.pairBrowser)
-        await waitUntil { !presenter.shownErrors.isEmpty }
+        await controller.pairBrowserTask?.value
 
         let error = try XCTUnwrap(presenter.shownErrors.first)
         XCTAssertEqual(error, .notEnrolled)
@@ -641,7 +637,7 @@ final class BrowserPairingTests: XCTestCase {
         let (controller429, _, presenter429) = makeController()
         controller429.update(listening)
         controller429.perform(.pairBrowser)
-        await waitUntil { !presenter429.shownErrors.isEmpty }
+        await controller429.pairBrowserTask?.value
         let err429 = try XCTUnwrap(presenter429.shownErrors.first)
         XCTAssertEqual(err429, .rateLimited)
         XCTAssertFalse(err429.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -654,7 +650,7 @@ final class BrowserPairingTests: XCTestCase {
         let (controller500, _, presenter500) = makeController()
         controller500.update(listening)
         controller500.perform(.pairBrowser)
-        await waitUntil { !presenter500.shownErrors.isEmpty }
+        await controller500.pairBrowserTask?.value
         let err500 = try XCTUnwrap(presenter500.shownErrors.first)
         XCTAssertEqual(err500, .serverError(status: 500, message: "browser pairing temporarily unavailable"))
         XCTAssertFalse(err500.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -668,7 +664,7 @@ final class BrowserPairingTests: XCTestCase {
         let (controller404, _, presenter404) = makeController()
         controller404.update(listening)
         controller404.perform(.pairBrowser)
-        await waitUntil { !presenter404.shownErrors.isEmpty }
+        await controller404.pairBrowserTask?.value
         let err404 = try XCTUnwrap(presenter404.shownErrors.first)
         XCTAssertEqual(err404, .serverError(status: 404, message: "not found"))
         XCTAssertTrue(err404.message.contains("404"), "Got: \(err404.message)")
@@ -707,9 +703,9 @@ final class BrowserPairingTests: XCTestCase {
         controller.update(listening)
 
         controller.perform(.pairBrowser)
-        await waitUntil { presenter.shownCodes.count >= 1 }
+        await controller.pairBrowserTask?.value
         controller.perform(.pairBrowser)
-        await waitUntil { presenter.shownCodes.count >= 2 }
+        await controller.pairBrowserTask?.value
 
         XCTAssertEqual(StubBrowserPairDaemon.requests.count, 2)
         XCTAssertTrue(StubBrowserPairDaemon.requests.allSatisfy {

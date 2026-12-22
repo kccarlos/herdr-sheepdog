@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
-	"github.com/kccarlos/herdr-sheepdog/internal/config"
 )
 
 // Starting-point card ids.
@@ -37,12 +36,12 @@ type StartCard struct {
 // StartCards are the four starting points, in the order shown.
 func StartCards() []StartCard {
 	return []StartCard{
+		{ID: CardFree, Label: "Free quick start", Voice: VoiceGemini, Orch: brain.ProviderGemini,
+			Note: "One free key for both, with daily limits. Google may use what you send, including your agents' screens, to improve its products, and people may read it. Can be slow or busy."},
 		{ID: CardRecommended, Label: "Recommended", Voice: VoiceGemini, Orch: brain.ProviderDeepSeek,
 			Note: "DeepSeek: 92 % understood in our tests, replies in about 3 s, and costs little.", Need: "Needs a DeepSeek API key (paid)."},
 		{ID: CardOpus, Label: "Claude Opus 5.5", Voice: VoiceGemini, Orch: brain.ProviderAnthropic,
 			Note: "92 % understood in our tests, like DeepSeek, with fewer unsupported statements. Slower (about 7 s) and costs much more.", Need: "Needs an Anthropic API key (paid)."},
-		{ID: CardFree, Label: "Free quick start", Voice: VoiceGemini, Orch: brain.ProviderGemini,
-			Note: "One free key for both. Good for trying; can be slow or busy. Upgrade any time."},
 		{ID: CardCustom, Label: "Custom", Note: "Pick each part yourself."},
 	}
 }
@@ -78,30 +77,12 @@ type StartChoice struct {
 	Orch  string `json:"orch"`
 }
 
-// InitialChoice is what the setup starts on: with nothing saved (the
-// voice has no credentials) the Recommended card, else the saved voice
-// and orchestrator and the card that matches them. hasDeepSeek: the
-// DeepSeek preset exists (an older daemon keeps the saved choice).
-func InitialChoice(setupNeeded, hasDeepSeek bool, savedVoice, savedOrch string) StartChoice {
-	if setupNeeded && hasDeepSeek {
-		return StartChoice{Card: CardRecommended, Voice: VoiceGemini, Orch: brain.ProviderDeepSeek}
-	}
+// InitialChoice is what the setup starts on: the saved voice and
+// orchestrator and the card that matches them. With nothing saved both are
+// Gemini, so a fresh install starts on the Free quick start and Enter never
+// leads to a paid key.
+func InitialChoice(savedVoice, savedOrch string) StartChoice {
 	return StartChoice{Card: CardFor(savedVoice, savedOrch), Voice: savedVoice, Orch: savedOrch}
-}
-
-// VoiceSetupNeeded says whether the saved voice has no credentials yet
-// (the daemon's setup_needed): saved is the env file, cfg the config.
-func VoiceSetupNeeded(cfg config.Config, saved map[string]string) bool {
-	has := func(env string) bool { return strings.TrimSpace(saved[env]) != "" }
-	provider := OrDefault(saved["SHEEPDOG_VOICE_PROVIDER"], OrDefault(cfg.Voice.Provider, VoiceGemini))
-	backend := OrDefault(saved["SHEEPDOG_GEMINI_BACKEND"], cfg.Gemini.Backend)
-	switch {
-	case provider == VoiceOpenAI:
-		return !has("OPENAI_API_KEY") && cfg.Voice.OpenAI.APIKey == ""
-	case backend == VoiceVertex:
-		return !has("VERTEX_API_KEY") && cfg.Gemini.Vertex.APIKey == ""
-	}
-	return !has("GEMINI_API_KEY") && len(cfg.Gemini.APIKeys) == 0
 }
 
 // CostRule says a model id containing Contains costs Cost.

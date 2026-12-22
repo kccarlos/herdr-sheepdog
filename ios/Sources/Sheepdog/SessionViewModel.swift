@@ -804,6 +804,9 @@ final class SessionViewModel: ObservableObject {
     var muteCaption: String { "Mic off — \(voiceName) can still talk" }
 
     func setTalkMode(_ mode: TalkMode) {
+        #if DEBUG
+        SheepdogLog.session.notice("setTalkMode \(mode.rawValue, privacy: .public), was \(self.voice.core.mic.talkMode.rawValue, privacy: .public)")
+        #endif
         guard mode != voice.core.mic.talkMode else { return }
         settings.talkMode = mode
         send(.talkModeChanged(mode))

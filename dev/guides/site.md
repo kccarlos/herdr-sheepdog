@@ -37,9 +37,12 @@ pinned to another tag than the docs.
 
 - on a pull request that touches `site/`, `scripts/site/` or the workflow:
   unit tests and a `--preview` build of the PR's own docs, never deployed;
-- after the Release workflow succeeds on a `v*` tag, on a release published
-  by hand, or on a manual dispatch naming a tag: a real build, deployed to
-  GitHub Pages.
+- after the Release workflow succeeds on a `v*` tag, or on a manual dispatch
+  (which may name a tag): a real build, deployed to GitHub Pages;
+- on an `ios-v*` tag push or a release published by hand: that run is on the
+  tag, and the `github-pages` environment deploys only from `main`, so it only
+  dispatches the workflow on `main` (`actions: write`, no repository setting).
+  The deploy is in that second run.
 
 A push to `main` never deploys. The site code comes from `main`; the prompt
 and docs come from the tag. The release steps around it are in

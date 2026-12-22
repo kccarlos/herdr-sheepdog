@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -148,6 +149,33 @@ func TestSetupNonInteractiveKeptModelsNeedTheirKeys(t *testing.T) {
 	}
 }
 
+// The setup page saves a choice to the env file and may write no config:
+// that choice and its model are kept too.
+func TestSetupNonInteractiveKeepsAChoiceSavedByThePage(t *testing.T) {
+	for _, tc := range []struct{ name, env, provider, model string }{
+		{"orchestrator", "SHEEPDOG_BRAIN_PROVIDER=deepseek\nSHEEPDOG_BRAIN_MODEL=deepseek-v4-pro\n", "deepseek", "deepseek-v4-pro"},
+		{"voice only", "SHEEPDOG_VOICE_PROVIDER=gemini\n", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := setupNIEnv(t)
+			cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
+			saved := "GEMINI_API_KEY=" + initGeminiKey + "\nDEEPSEEK_API_KEY=sk-deepseek-test-0123456789\n" + tc.env
+			if err := os.WriteFile(envPath, []byte(saved), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errb strings.Builder
+			code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfgPath, "--skip-validate", "--start=false"}, strings.NewReader(""), &out, &errb)
+			env, err := onboard.ReadEnvFile(envPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if code != 0 || env["SHEEPDOG_BRAIN_PROVIDER"] != tc.provider || env["SHEEPDOG_BRAIN_MODEL"] != tc.model || !strings.Contains(out.String(), "Models: keeping "+envPath) {
+				t.Errorf("exit %d, orchestrator %q, model %q\n%s\n%s", code, env["SHEEPDOG_BRAIN_PROVIDER"], env["SHEEPDOG_BRAIN_MODEL"], out.String(), errb.String())
+			}
+		})
+	}
+}
+
 // With no key anywhere it stops without asking (an agent cannot type one)
 // and names the command the person runs; it writes no config.
 func TestSetupNonInteractiveMissingKey(t *testing.T) {
@@ -207,6 +235,67 @@ func TestPromptWithoutATerminal(t *testing.T) {
 	_, err := p.readLine()
 	if err == nil || !strings.Contains(err.Error(), "no terminal to ask in") || !strings.Contains(err.Error(), "sheepdog setup --non-interactive") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// With no terminal, setup's questions and init stop before they print
+// anything and name the command that asks nothing and keeps a saved choice
+// (setup's, not init's), with the paths given; that command still runs there.
+func TestSetupWithoutATerminalStopsBeforeTheMenu(t *testing.T) {
+	setupNIEnv(t)
+	orig := hasDisplay
+	hasDisplay = func() bool { return false }
+	t.Cleanup(func() { hasDisplay = orig })
+	t.Setenv("GEMINI_API_KEY", initGeminiKey)
+	devNull := func(t *testing.T) *os.File {
+		f, err := os.Open(os.DevNull)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	pipe := func(t *testing.T) *os.File {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = w.Close()
+		return r
+	}
+	for _, tc := range []struct {
+		name  string
+		run   func(context.Context, []string, io.Reader, io.Writer, io.Writer) int
+		args  []string
+		stdin func(*testing.T) *os.File
+		stops bool
+	}{
+		{"setup over SSH", runSetup, nil, devNull, true},
+		{"setup --terminal, a pipe", runSetup, []string{"--terminal"}, pipe, true},
+		{"init", runInit, nil, devNull, true},
+		{"init --non-interactive", runInit, []string{"--non-interactive", "--skip-validate"}, devNull, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "my dir") // a space: the named command must quote it
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, "keys.env")
+			want := "run sheepdog setup --non-interactive --config '" + cfgPath + "' --env-file '" + envPath + "' ("
+			in := tc.stdin(t)
+			defer func() { _ = in.Close() }()
+			var out, errb strings.Builder
+			code := tc.run(context.Background(), append([]string{"--config", cfgPath, "--env-file", envPath}, tc.args...), in, &out, &errb)
+			_, statErr := os.Stat(cfgPath)
+			if !tc.stops {
+				if code != 0 || statErr != nil {
+					t.Fatalf("exit %d, config: %v\n%s", code, statErr, errb.String())
+				}
+				return
+			}
+			if code != 1 || out.String() != "" || !strings.Contains(errb.String(), want) || strings.Count(errb.String(), "\n") != 1 || statErr == nil {
+				t.Errorf("exit %d, want one line naming %q and no config\nout: %s\nerr: %s", code, want, out.String(), errb.String())
+			}
+		})
 	}
 }
 
