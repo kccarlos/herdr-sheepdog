@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -94,6 +95,9 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 		p.say(msg{"type": "connections", "connections": list("connection-0003", "connection-0004")}) // the same assistant again: it replaces
 		w.cut(p, "connection-0003")
 		w.has("connection-0004")
+		if !slices.Equal(w.l.book.Cut, []string{"connection-0003"}) {
+			t.Errorf("the replaced one may come back: %q", w.l.book.Cut)
+		}
 		w.open(p)
 		p.say(msg{"type": "request", "waiting": false, "ended": "two"})
 		p.say(msg{"type": "connections", "connections": list("connection-0004", "connection-0005")})
