@@ -91,6 +91,51 @@ func TestStartActivityRefused(t *testing.T) {
 	}
 }
 
+// A token the app registers while a request is out is not lost with the old
+// one, whether that request ends the banner or finds the old token gone.
+func TestATokenRegisteredMeanwhileIsKept(t *testing.T) {
+	f := newFakeRelay(t)
+	s, _ := newRelaySender(t, f, "")
+	during := func(fn func()) { f.onActivity = fn }
+	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, true)
+	_ = s.RegisterActivityStart("dev-1", tokStart, EnvProduction)
+	for name, u := range map[string]ActivityUpdate{"an end": {End: true}, "a gone token": {}} {
+		_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, true)
+		if name == "a gone token" {
+			f.actStatus = []int{410}
+		}
+		during(func() { _ = s.RegisterActivity("dev-1", tokB, EnvProduction, true) })
+		_ = s.UpdateActivity(context.Background(), "dev-1", u)
+		if a := s.Activities(); len(a) != 1 || a[0].Token != tokB {
+			t.Errorf("%s: activities = %+v", name, a)
+		}
+	}
+	during(func() { _ = s.RegisterActivityStart("dev-1", tokB, EnvProduction) })
+	if err := start(t, s); err != nil {
+		t.Fatal(err)
+	}
+	if a := s.ActivityStarts(); a[0].Token != tokB || a[0].StartedAt.IsZero() {
+		t.Errorf("the start under way was lost: %+v", a)
+	}
+	f.actStatus = []int{410}
+	during(func() { _ = s.RegisterActivityStart("dev-1", tokStart, EnvProduction) })
+	_ = start(t, s)
+	if a := s.ActivityStarts(); len(a) != 1 || a[0].Token != tokStart {
+		t.Errorf("a start's 410 dropped the new token: %+v", a)
+	}
+}
+
+// A phone paired again has a new device id and the same token: one banner.
+func TestATokenBelongsToOneDevice(t *testing.T) {
+	s, _ := newRelaySender(t, newFakeRelay(t), "")
+	for _, dev := range []string{"dev-1", "dev-2"} {
+		_ = s.RegisterActivityStart(dev, tokStart, EnvProduction)
+	}
+	if a := s.ActivityStarts(); len(a) != 1 || a[0].DeviceID != "dev-2" {
+		t.Errorf("starts = %+v", a)
+	}
+}
+
 func TestStartActivityDirectAPNs(t *testing.T) {
 	f := newFakeAPNs(t)
 	s, _, _ := newTestSender(t, f, "")

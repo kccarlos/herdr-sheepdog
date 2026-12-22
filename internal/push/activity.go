@@ -176,6 +176,11 @@ func (s *Sender) putActivity(set *activities, event string, a Activity) error {
 	a.Token, a.At = tok, s.cfg.Now()
 	set.mu.Lock()
 	defer set.mu.Unlock()
+	for id, x := range set.m {
+		if x.Token == tok && id != a.DeviceID {
+			delete(set.m, id) // the phone was paired again
+		}
+	}
 	old := set.m[a.DeviceID]
 	a.StartedAt = old.StartedAt // a new start token does not take the banner down
 	if old.Token == tok && old.Environment == a.Environment {
@@ -196,13 +201,15 @@ func (s *Sender) ForgetActivity(deviceID string) {
 	if s == nil {
 		return
 	}
-	s.acts.forget(deviceID)
+	s.acts.forget(deviceID, "")
 }
 
-func (a *activities) forget(deviceID string) {
+// forget drops a device's token; with token set, only while it is still
+// that one (the app may have registered another during a request).
+func (a *activities) forget(deviceID, token string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if _, ok := a.m[deviceID]; ok {
+	if cur, ok := a.m[deviceID]; ok && (token == "" || cur.Token == token) {
 		delete(a.m, deviceID)
 		a.saveLocked()
 	}
@@ -283,13 +290,13 @@ func (s *Sender) UpdateActivity(ctx context.Context, deviceID string, u Activity
 		}
 		s.log.Log(logSource, "push.activity.failed", "", p)
 		if status == http.StatusGone {
-			s.ForgetActivity(deviceID)
+			s.acts.forget(deviceID, a.Token)
 		}
 		return err
 	}
 	s.log.Log(logSource, "push.activity.sent", "", p)
 	if u.End {
-		s.ForgetActivity(deviceID)
+		s.acts.forget(deviceID, a.Token)
 	}
 	return nil
 }
@@ -357,7 +364,7 @@ func (s *Sender) activityRelay(ctx context.Context, set *activities, a Activity,
 			return 0, err
 		}
 		a.RelayToken = rt
-		set.update(a, func(x *Activity) { x.RelayToken = rt })
+		set.update(a.DeviceID, a.Token, func(x *Activity) { x.RelayToken = rt })
 	}
 	body.RelayToken = a.RelayToken
 	_, err := s.relay.do(ctx, "/v1/activity", body)
@@ -368,13 +375,13 @@ func (s *Sender) activityRelay(ctx context.Context, set *activities, a Activity,
 	return 0, err
 }
 
-// update applies fn to the stored a, unless its token changed meanwhile.
-func (a *activities) update(was Activity, fn func(*Activity)) {
+// update applies fn to a device's entry; token is as in forget.
+func (a *activities) update(deviceID, token string, fn func(*Activity)) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if cur, ok := a.m[was.DeviceID]; ok && cur.Token == was.Token {
+	if cur, ok := a.m[deviceID]; ok && (token == "" || cur.Token == token) {
 		fn(&cur)
-		a.m[was.DeviceID] = cur
+		a.m[deviceID] = cur
 		a.saveLocked()
 	}
 }
