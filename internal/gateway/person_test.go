@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,8 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 		p := w.peer
 		p.say(msg{"type": "connections", "connections": []msg{{"id": two, "assistant": "grok"}}})
 		w.cut(p, two)
+		p.say(msg{"type": "connections", "connections": list(two)}) // we ended it: it is not the one we wait for
+		w.has("")
 		p.say(msg{"type": "connections", "connections": list(one, two)})
 		w.has(one) // and two, which we ended already, is not told again
 		if f := p.ask(two, status); f.Status != 403 {
@@ -132,7 +135,7 @@ func TestTheLinkToOpenIsThisGateways(t *testing.T) {
 			got := make(chan string, 1)
 			go func() { s, err := w.l.Open(context.Background(), "claude"); got <- fmt.Sprint(s, err) }()
 			p.say(msg{"type": "reply", "id": (p.next()).ID, "link": bad})
-			if s := <-got; s != ErrAway.Error() || w.l.State().Request != nil {
+			if s := <-got; s != ErrRefused.Error() || w.l.State().Request != nil {
 				t.Errorf("%q: %s", bad, s)
 			}
 		}
@@ -208,6 +211,79 @@ func TestTheRequestEndsOnBothClocks(t *testing.T) {
 			t.Error("30 seconds back gave the request more time")
 		}
 	})
+}
+
+func TestOpenSaysWhyNot(t *testing.T) {
+	in(t, book{}, func(w *world) {
+		w.refuse.Store(503)
+		open := func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			_, err := w.l.Open(ctx, "claude")
+			return err
+		}
+		if err := open(); err != ErrAway || w.l.State().Problem != "" {
+			t.Errorf("%v, and nobody dials any more: %+v", err, w.l.State())
+		}
+		w.refuse.Store(0)
+		got, start := make(chan error, 1), time.Now()
+		go func() { got <- open() }()
+		_ = (<-w.links).Close(4401, "")
+		if err := <-got; err != ErrKey || time.Since(start) > time.Second || w.l.State().Problem == "" {
+			t.Errorf("a refused key: %v after %v, %+v", err, time.Since(start), w.l.State())
+		}
+	})
+	in(t, connected(one), func(w *world) {
+		p := w.link(one)
+		p.say(msg{"type": "reply", "id": "7", "link": "https://" + host + "/start/" + w.l.key.id + "/x"}) // nobody asked
+		if r := w.l.State().Request; r != nil {
+			t.Errorf("the gateway opened a request: %+v", r)
+		}
+		got := make(chan error, 1)
+		ask := func() { _, err := w.l.Open(context.Background(), "claude"); got <- err }
+		go ask()
+		p.say(msg{"type": "reply", "id": p.next().ID, "error": "refused"})
+		if err := <-got; err != ErrRefused {
+			t.Errorf("refused: %v", err)
+		}
+		go ask() // into a link that died in sleep
+		p.next()
+		if err := <-got; err != ErrAway {
+			t.Errorf("a dead link: %v", err)
+		}
+		w.open(w.link(one))
+	})
+}
+
+// A sign-in has a handful of changes. More would only make us write.
+func TestTheGatewayMakesFewWrites(t *testing.T) {
+	in(t, book{}, func(w *world) {
+		w.open(nil)
+		saved := func() bool {
+			defer func() { _ = os.Remove(w.l.path) }()
+			_, err := os.Stat(w.l.path)
+			return err == nil
+		}
+		saved()
+		if w.peer.say(msg{"type": "request", "waiting": false}); saved() {
+			t.Error("saved, and nothing changed")
+		}
+		for i := range 100 {
+			w.peer.say(msg{"type": "request", "waiting": i%2 == 0})
+		}
+		saved()
+		if w.peer.say(msg{"type": "request", "waiting": true}); saved() || w.l.State().Request.WaitingSince.IsZero() {
+			t.Errorf("saved again, or not noted: %+v", w.l.State().Request)
+		}
+	})
+}
+
+func TestShortName(t *testing.T) {
+	for name, want := range map[string]string{" ": "Computer", "Studio": "Studio", strings.Repeat("é", 61): strings.Repeat("é", 60), strings.Repeat("🐑", 31): strings.Repeat("🐑", 30)} {
+		if got := shortName(name); got != want {
+			t.Errorf("%q: %q", name, got)
+		}
+	}
 }
 
 func TestNumbers(t *testing.T) {

@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"runtime/debug"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -73,6 +75,9 @@ var tools = []struct {
 	},
 }}
 
+// ErrTooMany refuses one call too many. Whoever counts logs it, once and not for each call.
+var ErrTooMany = errors.New("too many questions in a short time: wait a minute and ask again")
+
 // Handler serves the tools to one caller as stateless Streamable HTTP with JSON answers.
 // Who may reach it is the route's job. Only a tool's name and whether it worked are
 // logged, and an error's text never reaches the assistant.
@@ -83,12 +88,24 @@ func Handler(s Sheepdog, by Caller, version string, log logging.Logger) http.Han
 			Name: t.name, Title: t.title, Description: t.description, InputSchema: json.RawMessage(t.input),
 			Annotations: &sdk.ToolAnnotations{Title: t.title, ReadOnlyHint: t.readOnly, DestructiveHint: new(false)},
 		}, func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
-			out, err := t.call(ctx, s, by, req.Params.Arguments)
+			out, err := func() (_ any, err error) {
+				defer func() {
+					if v := recover(); v != nil { // the SDK's own goroutine: it would end the daemon
+						err = errors.New("panic")
+						log.Log("mcp", "mcp.panic", "", map[string]any{"tool": t.name, "stack": string(debug.Stack())})
+					}
+				}()
+				return t.call(ctx, s, by, req.Params.Arguments)
+			}()
 			text, _ := json.Marshal(out) // plain structs always marshal
-			if err != nil {
+			if err == ErrTooMany {
+				text = []byte(err.Error())
+			} else if err != nil {
 				text = []byte("Sheepdog could not answer. Run `sheepdog doctor` on the computer.")
 			}
-			log.Log("mcp", "mcp.call", "", map[string]any{"tool": t.name, "ok": err == nil})
+			if err != ErrTooMany {
+				log.Log("mcp", "mcp.call", "", map[string]any{"tool": t.name, "ok": err == nil})
+			}
 			return &sdk.CallToolResult{IsError: err != nil, Content: []sdk.Content{&sdk.TextContent{Text: string(text)}}}, nil
 		})
 	}

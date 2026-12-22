@@ -85,9 +85,12 @@ type Link struct {
 	stopped bool
 	problem string
 	last    int
+	noted   int // changes of the open request that were saved
 	asks    map[string]*ask
 	told    map[string]bool // connections we ended on this link
 	calls   map[string][]time.Time
+	scolded map[string]time.Time // when a refusal was last logged
+	unsaved bool
 }
 
 type msg = map[string]any
@@ -116,26 +119,29 @@ func New(c Config) (*Link, error) {
 	if err != nil || u.Scheme != "https" || u.Host == "" || strings.Trim(u.Path, "/") != "" || u.User != nil {
 		return nil, errors.New("gateway: the address must be https:// and a host name")
 	}
-	c.HTTP = cmp.Or(c.HTTP, http.DefaultClient)
+	web := *cmp.Or(c.HTTP, http.DefaultClient) // our own copy: a redirect could lead back to this computer
+	web.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	c.HTTP = &web
 	if c.Wall == nil {
 		c.Wall = time.Now
 	}
-	l := &Link{c: c, host: strings.ToLower(u.Host), path: filepath.Join(c.DataDir, "assistants.json"), kick: make(chan struct{}, 1),
-		busy: make(chan struct{}, maxAtOnce), up: make(chan struct{}), asks: map[string]*ask{}, calls: map[string][]time.Time{}}
+	l := &Link{c: c, host: strings.TrimSuffix(strings.ToLower(u.Host), ":443"), // as the gateway signs it
+		path: filepath.Join(c.DataDir, "assistants.json"), kick: make(chan struct{}, 1), busy: make(chan struct{}, maxAtOnce), up: make(chan struct{}),
+		asks: map[string]*ask{}, calls: map[string][]time.Time{}, scolded: map[string]time.Time{}}
 	if l.key, err = loadKey(filepath.Join(c.DataDir, "tls", "gateway_key")); err != nil {
 		return nil, err
 	}
-	if _, err = readJSON(l.path, &l.book); err != nil {
-		return nil, err
-	}
-	if l.book.Host != l.host {
-		l.book = book{Host: l.host}
+	found, err := readJSON(l.path, &l.book)
+	if err == nil && l.book.Host != l.host {
+		if l.book = (book{Host: l.host}); found { // saved: the old address again must not bring them back
+			err = factory.WriteJSON(l.path, l.book)
+		}
 	}
 	l.opened = l.now()
 	if r := l.book.Request; r != nil {
 		l.opened.wall = r.OpenedAt
 	}
-	return l, nil
+	return l, err
 }
 
 // State is what the person sees. It holds no key and no sign-in link.
@@ -150,7 +156,10 @@ type State struct {
 func (l *Link) State() State {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	s := State{Linked: l.conn != nil, Problem: l.problem, Connections: append([]Connection{}, l.book.Connections...)}
+	s := State{Linked: l.conn != nil, Connections: append([]Connection{}, l.book.Connections...)}
+	if l.stopped || l.wantedLocked() { // else nobody dials, and nothing is wrong
+		s.Problem = l.problem
+	}
 	if r := l.book.Request; r != nil && !l.oldLocked() {
 		s.Request = new(*r)
 	}
@@ -159,7 +168,7 @@ func (l *Link) State() State {
 
 func (l *Link) saveLocked() error {
 	err := factory.WriteJSON(l.path, l.book)
-	if err != nil {
+	if l.unsaved = err != nil; l.unsaved {
 		l.c.Log.Log("mcp", "mcp.save_error", "", msg{"error": err.Error()})
 	}
 	return err
@@ -180,6 +189,10 @@ func (l *Link) since(m moment) time.Duration {
 func (l *Link) wanted() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.wantedLocked()
+}
+
+func (l *Link) wantedLocked() bool {
 	return !l.stopped && (l.openingLocked() || len(l.book.Connections) > 0 || len(l.book.Cut) > 0 || l.liveLocked() != nil)
 }
 
@@ -207,6 +220,7 @@ func (l *Link) Run(ctx context.Context) {
 		l.slept, l.stopped, l.problem = false, code == 4401, "The gateway is not answering."
 		if l.stopped {
 			l.problem = "The gateway did not accept this computer's key. Press Connect an assistant to try again."
+			l.endAsksLocked(false)
 		}
 		l.mu.Unlock()
 		l.c.Log.Log("mcp", "mcp.link_down", "", msg{"code": int(code)})
@@ -286,12 +300,7 @@ func (l *Link) down() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.conn, l.up = nil, make(chan struct{})
-	for id, a := range l.asks {
-		if a.sent {
-			delete(l.asks, id)
-			close(a.done)
-		}
-	}
+	l.endAsksLocked(true)
 }
 
 // keep pings, and ends a link that is silent, as after sleep, or that nothing needs.
