@@ -485,6 +485,8 @@ type harnessOpts struct {
 	trackPlayback bool
 	// factory wires a fake or real factory engine into the supervisor.
 	factory supervisor.Factory
+	// notifier is supervisor.Config.Notifier.
+	notifier supervisor.Notifier
 }
 
 // testFleet is the fleet a test's marks follow: the injector's panes.
@@ -540,7 +542,7 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 		}
 		providers = []ProviderInfo{{ID: "gemini", Label: "Gemini", Available: true}, {ID: "deepseek", Label: "DeepSeek", Available: true}, {ID: "openai", Label: "OpenAI", Available: false, Reason: "no OPENAI_API_KEY"}}
 	}
-	scfg := supervisor.Config{Brain: b, Mutes: o.mutes, Factory: o.factory}
+	scfg := supervisor.Config{Brain: b, Mutes: o.mutes, Factory: o.factory, Notifier: o.notifier}
 	if o.marks {
 		local, err := attention.NewLocal("", testFleet{h}, attention.Options{})
 		if err != nil {

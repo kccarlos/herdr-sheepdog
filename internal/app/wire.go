@@ -20,6 +20,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/identity"
 	"github.com/kccarlos/herdr-sheepdog/internal/inject"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
+	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
@@ -326,6 +327,10 @@ func (a *App) wire() error {
 		deps.Push = a.push
 	}
 	deps.Factory = a.factory
+	if deps.Plans, err = plans.Open(cfg.DataDir, a.factory.PlanBlocked); err != nil {
+		// The file is left as it is; the plan routes answer 503.
+		a.log.Log("daemon", "daemon.plans_error", "", map[string]any{"error": err.Error()})
+	}
 	srv, err := web.New(deps)
 	if err != nil {
 		return err

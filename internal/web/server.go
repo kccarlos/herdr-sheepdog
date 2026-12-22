@@ -25,6 +25,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/inject"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 	"github.com/kccarlos/herdr-sheepdog/internal/panelsync"
+	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
@@ -276,6 +277,8 @@ type Deps struct {
 	GitBin string
 	// Factory backs POST /api/factory/{start,stop,setting,report}; nil answers 503.
 	Factory Factory
+	// Plans backs /api/plans; nil answers 503.
+	Plans *plans.Store
 
 	// TLS is the daemon's key and self-signed certificate (tlsid.go),
 	// served on the same port as plain HTTP; nil makes a fresh one in
@@ -602,6 +605,11 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/factory/projects/{id}/settings", accessDevice, s.handleFactorySettings},
 		route{"GET /api/factory/asks", accessDevice, s.handleFactoryAsks},
 		route{"POST /api/factory/asks/{id}/answer", accessDevice, s.handleFactoryAskAnswer},
+		route{"GET /api/plans", accessDevice, s.handlePlanList},
+		route{"GET /api/plans/{id}", accessDevice, s.handlePlan("read")},
+		route{"POST /api/plans/{id}/check", accessDevice, s.handlePlan("check")},
+		route{"POST /api/plans/{id}/start", accessDevice, s.handlePlan("start")},
+		route{"POST /api/plans/{id}/decline", accessDevice, s.handlePlan("decline")},
 		route{"POST /api/pair/browser-code", accessDevice, s.handleBrowserCode},
 
 		// This computer only: pairing, debug and internal routes.
