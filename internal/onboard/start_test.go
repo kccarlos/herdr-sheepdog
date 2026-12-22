@@ -72,6 +72,19 @@ func TestSummaryCases(t *testing.T) {
 // The free card comes first and is called a trial; DeepSeek and Claude follow
 // as equals, with the same kind of facts; every card stays short; and only a
 // model we measured carries a cost per question (docs/models.md).
+// The page's dataUse (web/setup/start.test.mjs) says the same.
+func TestDataUse(t *testing.T) {
+	cards := StartCards()
+	for _, c := range [][3]string{
+		{VoiceGemini, "gemini", cards[0].Use}, {VoiceOpenAI, "gemini", cards[0].Use}, {VoiceGemini, "deepseek", cards[1].Use}, {VoiceGemini, "ollama", cards[2].Use},
+		{VoiceOpenAI, "deepseek", "DeepSeek may train on what it reads, unless you opt out by email."}, {VoiceOpenAI, "anthropic", ""},
+	} {
+		if got := DataUse(c[0], c[1]); got != c[2] {
+			t.Errorf("voice %s, orchestrator %s: %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}
+
 func TestCardWords(t *testing.T) {
 	cards := StartCards()
 	if cards[0].ID != CardFree || cards[0].Label != "Free trial" || !strings.Contains(cards[0].Note, "not for daily or confidential work") {
@@ -88,6 +101,10 @@ func TestCardWords(t *testing.T) {
 	notes := map[string]string{}
 	for _, c := range cards {
 		notes["card "+c.ID] = c.Orch + "|" + c.Note
+		notes["choice "+c.ID] = c.Orch + "|" + c.Short + " " + c.Price
+		if c.Need != "" && !strings.Contains(strings.ToLower(c.Note), c.Price) {
+			t.Errorf("card %s: the page says %q, the terminal %q", c.ID, c.Price, c.Note)
+		}
 		if n := len(strings.Fields(c.Note)); n > 15 || len(strings.Fields(c.Need)) > 6 {
 			t.Errorf("card %s is too long for a phone (%d words): %s %s", c.ID, n, c.Note, c.Need)
 		}

@@ -53,8 +53,8 @@ session records and command output it read, plus your API key in the
 `x-api-key` header. When Anthropic's safety classifiers decline a request,
 Anthropic's server-side fallback (on by default, `anthropic.fallbacks`) sends
 the same request to another Claude model inside Anthropic. Nothing else goes
-to Anthropic: the voice audio never does. Your API keys are used only to call those providers, and are never
-logged.
+to Anthropic: the voice audio never does. Your API keys are used only to call those providers. They are never
+logged, and the setup page never shows a saved key again.
 
 ## AI services
 

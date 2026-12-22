@@ -35,38 +35,31 @@
 
   <!-- The Models form: here on a first visit, in the Models row after that (placeForm). -->
   <div id="form-first">
-  <section class="card" id="models-form" aria-label="Models">
-    <p class="small"><span id="data-note"></span> <a id="which-doc" href="#" target="_blank" rel="noopener">Compare &rarr;</a></p>
+  <section class="hidden" id="models-form" aria-label="Models">
+    <div class="opts" id="start-grid" role="radiogroup" aria-label="How do you want to use Sheepdog?"></div>
+    <p class="small muted"><span id="data-note"></span> <a id="which-doc" href="#" target="_blank" rel="noopener">Compare the choices</a></p>
 
-    <fieldset id="start-set">
-      <legend>Starting point</legend>
-      <div class="preset-grid start-grid" id="start-grid"></div>
-      <p class="muted small">You can change each part below.</p>
-    </fieldset>
-
+    <!-- setup.js moves the rest of the form into the chosen choice. -->
+    <div id="custom">
     <fieldset id="voice-set">
       <legend>Your voice: hears you and speaks</legend>
       <div class="preset-grid voice-grid" id="voice-grid"></div>
 
-      <div class="field panel" id="gemini-field">
-        <label for="gemini-key">Gemini API key</label>
-        <div class="row">
-          <input id="gemini-key" type="password" autocomplete="off" spellcheck="false" placeholder="paste your key (starts with AIza…)" aria-describedby="gemini-result">
-          <a class="button" id="get-key" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a free key</a>
+      <div id="voice-keys">
+        <div class="key" id="gemini-field">
+          <label for="gemini-key">Gemini key</label><span id="gemini-role" class="muted small role"></span><span id="gemini-saved" class="saved"></span>
+          <a id="gemini-get" class="small" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a free key</a><button type="button" id="gemini-replace" class="link small hidden" aria-label="Replace the Gemini key">Replace</button>
+          <input id="gemini-key" type="password" autocomplete="off" spellcheck="false" placeholder="paste your key" aria-describedby="gemini-result">
+          <p id="gemini-result" class="result" aria-live="polite"></p>
         </div>
-        <p id="gemini-saved" class="muted small hidden">A key is saved. Paste a new one only to replace it.</p>
-        <p id="gemini-voice-only" class="muted small hidden">With a free key, Google may use what the voice hears, and people may read it.</p>
-        <p id="gemini-orch-only" class="muted small hidden">For the Gemini orchestrator below.</p>
-        <p id="gemini-not-needed" class="muted small hidden">Not needed with your choices: neither the voice nor the orchestrator uses it.</p>
-        <p id="gemini-result" class="result" aria-live="polite"></p>
       </div>
-      <div class="field panel hidden" id="openai-field">
-        <label for="openai-key">OpenAI API key</label>
-        <input id="openai-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="openai-saved openai-price openai-result">
-        <p id="openai-saved" class="muted small hidden">A key is saved. Paste a new one only to replace it.</p>
-        <p id="openai-price" class="muted small">GPT-Live is billed per minute while a session is open. sheepdog opens it only for speech or a notice and closes it after 45 s of quiet.</p>
-        <p id="openai-result" class="result" aria-live="polite"></p>
-      </div>
+      <div class="key hidden" id="openai-field">
+          <label for="openai-key">OpenAI key</label><span class="muted small role">for voice</span><span id="openai-saved" class="saved"></span>
+          <a id="openai-get" class="small" href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">Get a paid key</a><button type="button" id="openai-replace" class="link small hidden" aria-label="Replace the OpenAI key">Replace</button>
+          <input id="openai-key" type="password" autocomplete="off" spellcheck="false" placeholder="paste your key" aria-describedby="openai-result">
+          <p id="openai-result" class="result" aria-live="polite"></p>
+          <p class="muted small">GPT-Live is billed per minute while a session is open. sheepdog opens it only for speech or a notice and closes it after 45 s of quiet.</p>
+        </div>
       <p id="vertex-voice-wait" class="muted small hidden">Fill in the Google Cloud block below. Once it checks out, you can pick the model and the voice here.</p>
 
       <div class="panel hidden" id="voice-pick">
@@ -89,14 +82,21 @@
       <legend>Your orchestrator: reads your agents and acts</legend>
       <div class="preset-grid" id="preset-grid"></div>
 
-      <div class="field panel hidden" id="anthropic-field">
-        <label for="anthropic-key">Anthropic API key</label>
-        <div class="row">
-          <input id="anthropic-key" type="password" autocomplete="off" spellcheck="false" placeholder="paste your key (starts with sk-ant-…)" aria-describedby="anthropic-saved anthropic-result">
-          <a class="button" id="anthropic-get-key" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Get a key</a>
+      <div id="orch-keys">
+        <div class="key hidden" id="deepseek-field">
+          <label for="deepseek-key">DeepSeek key</label><span class="muted small role">for agents</span><span id="deepseek-saved" class="saved"></span>
+          <a id="deepseek-get" class="small" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">Get a paid key</a><button type="button" id="deepseek-replace" class="link small hidden" aria-label="Replace the DeepSeek key">Replace</button>
+          <input id="deepseek-key" type="password" autocomplete="off" spellcheck="false" placeholder="paste your key" aria-describedby="deepseek-result">
+          <p id="deepseek-result" class="result" aria-live="polite"></p>
         </div>
-        <p id="anthropic-saved" class="muted small hidden">A key is saved. Paste a new one only to replace it.</p>
-        <p id="anthropic-result" class="result" aria-live="polite"></p>
+        <div class="key hidden" id="anthropic-field">
+          <label for="anthropic-key">Anthropic key</label><span class="muted small role">for agents</span><span id="anthropic-saved" class="saved"></span>
+          <a id="anthropic-get" class="small" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Get a paid key</a><button type="button" id="anthropic-replace" class="link small hidden" aria-label="Replace the Anthropic key">Replace</button>
+          <input id="anthropic-key" type="password" autocomplete="off" spellcheck="false" placeholder="paste your key" aria-describedby="anthropic-result">
+          <p id="anthropic-result" class="result" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="field panel hidden" id="anthropic-model-field">
         <label for="anthropic-model">Model</label>
         <div class="row">
           <input id="anthropic-model" type="text" list="anthropic-models" autocomplete="off" spellcheck="false" aria-describedby="anthropic-models-status">
@@ -118,12 +118,6 @@
         <select id="gemini-model-pick" class="hidden" aria-label="Gemini models this key can use"></select>
         <p id="gemini-models-status" class="result" role="status" aria-live="polite"></p>
         <p id="gemini-model-note" class="muted small">Google's list does not say which models call tools; these are its text models. Typing a name works too.</p>
-      </div>
-      <div class="field panel hidden" id="deepseek-field">
-        <label for="deepseek-key">DeepSeek API key</label>
-        <input id="deepseek-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="deepseek-saved deepseek-result">
-        <p id="deepseek-saved" class="muted small hidden">A key is saved. Paste a new one only to replace it.</p>
-        <p id="deepseek-result" class="result" aria-live="polite"></p>
       </div>
       <div class="field panel hidden" id="vertex-orch-field">
         <label for="vertex-model">Model</label>
@@ -189,11 +183,13 @@
 
     <p class="summary" id="summary"></p>
 
-    <div class="row actions">
-      <button id="save-models" class="primary">Save and start the voice</button>
+    <p class="muted small">Keys are saved only in <code id="env-file">~/.config/sheepdog/.env</code> (readable by you alone) and never shown again.</p>
+    </div>
+    <p id="data-use" class="muted small"></p>
+    <div class="row" id="save-row">
+      <button id="save-models" class="primary">Start</button>
       <span id="models-msg" class="muted small" aria-live="polite"></span>
     </div>
-    <p class="muted small">Keys are saved only in <code id="env-file">~/.config/sheepdog/.env</code> (readable by you alone) and never shown again.</p>
   </section>
 
   </div>
@@ -245,6 +241,7 @@
     <button id="phone-disable">Turn phone access off</button>
     </div>
   </section>
+  <!-- The place for a later "Assistants" row. -->
   <section class="srow" aria-labelledby="h-login">
     <h3 id="h-login" tabindex="-1">Start at login</h3>
     <div class="say"><p id="login-line"></p><p class="small"><span id="login-note" class="muted" aria-live="polite"></span> <code id="login-code"></code></p></div>

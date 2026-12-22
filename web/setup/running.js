@@ -12,7 +12,7 @@ const sentence = (t) => t[0].toUpperCase() + t.slice(1).replace(/\.$/, '') + '.'
 // daemon's reason, or a problem of the voice's account.
 export function title(s) {
   const v = s.voice;
-  if (v.setup_needed) return { line: 'Set up Sheepdog' };
+  if (v.setup_needed) return { line: 'How do you want to use Sheepdog?' };
   const a = alertsInUse(s).find((x) => x.role === 'voice');
   if (v.problem || a) return { line: 'The voice is not connected', bad: v.problem || a.message };
   return { line: /connecting$/.test(v.status) ? 'Connecting…' : 'Sheepdog is running' };

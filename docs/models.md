@@ -28,11 +28,13 @@ it, so do not use it for confidential work ([privacy.md](privacy.md#what-goes-to
 
 ### Starting points on the setup page
 
-The page opens with four cards that fill in the two parts below; you can
-change anything afterwards, and nothing is saved until you press Save.
+The page asks "How do you want to use Sheepdog?" and gives four choices. The
+one you pick opens and asks only for its keys; nothing is saved until you press
+**Start** (or **Save**, when you come back with **Change**).
 **Free trial** is Gemini Live with Gemini, one free key for both, and
-is selected on a first run. **Custom** leaves your choices as they are. A bar
-above Save says which models you talk to and what they cost.
+is selected on a first run. **Custom** lets you pick the voice and the
+orchestrator yourself, and says what they cost. A key you saved shows as
+"saved", with **Replace**; a new key keeps the model you had.
 
 For daily use we recommend two orchestrators equally, **DeepSeek** and
 **Claude Sonnet 5.6**. Both keep Gemini Live as the voice. A third way keeps
@@ -63,7 +65,7 @@ limits apply to it, and Google may use what the voice hears and is told.
 
 ### Choosing the voice on the setup page
 
-The Models form of `sheepdog setup` has two parts: **your voice** and **your
+**Custom** on the setup page has two parts: **your voice** and **your
 orchestrator**. The voice is three cards: **Gemini Live** (Google AI Studio,
 free key, selected by default), **Gemini Live on Vertex AI** and
 **GPT-Live** (OpenAI, $0.05 per minute of open session).
@@ -113,7 +115,7 @@ model or the voice later, run `sheepdog setup` again, or set `gemini.model`,
 
 ### Presets on the setup page
 
-The Models form of `sheepdog setup` shows the orchestrator as a grid of presets. Pick
+**Custom** shows the orchestrator as a grid of presets. Pick
 one and the page asks only for what it needs; you never type a base URL for a
 known provider. The base URL stays visible, read-only, under **Details**.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # setup.gif: the web setup page that `sheepdog setup` opens, on a first run:
-# the voice step with a (fake) key, then the pairing QR.
+# the question with a (fake) key, then the pairing QR.
 #
 #   scripts/readme-media/setup.sh            # writes assets/readme/setup.gif
 #
@@ -35,7 +35,7 @@ mkdir -p "$work"/{home,xdg/config,xdg/data,xdg/state,xdg/cache,data}
 # env -i: no API key of the caller's reaches the daemon, so the page is a first run.
 env -i HOME="$work/home" XDG_CONFIG_HOME="$work/xdg/config" XDG_DATA_HOME="$work/xdg/data" \
 	XDG_STATE_HOME="$work/xdg/state" XDG_CACHE_HOME="$work/xdg/cache" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
-	"$work/sheepdog" serve --herdr=mock --voice=off --cli=off --dev --port "$port" --data-dir "$work/data" \
+	"$work/sheepdog" serve --herdr=mock --cli=off --dev --port "$port" --data-dir "$work/data" \
 	</dev/null >"$work/daemon.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
@@ -48,7 +48,7 @@ done
 
 # Each step is one frame of the same size.
 ffmpeg -loglevel error -y \
-	-loop 1 -t 2.5 -i "$work/shots/1-models.png" -loop 1 -t 3 -i "$work/shots/2-key.png" -loop 1 -t 4 -i "$work/shots/3-pair.png" \
+	-loop 1 -t 2.5 -i "$work/shots/1-first.png" -loop 1 -t 3 -i "$work/shots/2-key.png" -loop 1 -t 4 -i "$work/shots/3-pair.png" \
 	-filter_complex "[0][1][2]concat=n=3:v=1,fps=10[v]" -map "[v]" "$work/setup.mp4"
 w=$(ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$work/setup.mp4")
 to_gif "$work/setup.mp4" "$out/setup.gif" "$w" 10
