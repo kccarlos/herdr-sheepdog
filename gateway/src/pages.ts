@@ -24,6 +24,7 @@ export const REFUSED = {
   declined: "Nothing was connected. To try again, open Sheepdog and press Connect an assistant.",
   link: "This link works once, for 15 minutes. Open Sheepdog and press Connect an assistant for a new one.",
   browser: "This sign-in was not started in this browser. In Sheepdog, press Signing in somewhere else, then press Connect in the assistant again.",
+  again: "This page is too old, or was loaded again. Start again in Sheepdog.",
   two: "Two sign-ins arrived, so we stopped. Start again, and only use a page you opened yourself.",
   number: "The number was wrong three times. Start again in Sheepdog.",
   client: "This sign-in does not go back to the assistant you chose in Sheepdog.",
@@ -44,11 +45,11 @@ export function startPage(assistant: string, computer: string): Response {
 }
 
 /** With a number: the browser has not proven itself, so the person types the number in Sheepdog, and Continue waits for that. */
-export function allowPage(assistant: string, computer: string, host: string, handle: string, headers: Headers, replaces: boolean, number?: string): Response {
+export function allowPage(assistant: string, computer: string, host: string, handle: string, headers: Headers, replaces: boolean, number?: string, early = false): Response {
   return page(
     200,
     `Connect ${esc(assistant)} to ${esc(computer)}?`,
-    `${number ? `<p>Type this number in Sheepdog on ${esc(computer)} and press Allow there:</p><p class="n">${number}</p><p>Then press Continue here.</p>` : ""}<p>The answer goes to <strong>${esc(host)}</strong>.${replaces ? ` ${esc(assistant)} is connected already. This replaces that connection.` : ""}</p>
+    `${early ? "<p><strong>The number has not arrived from Sheepdog yet.</strong></p>" : ""}${number ? `<p>Type this number in Sheepdog on ${esc(computer)} and press Allow there:</p><p class="n">${number}</p><p>Then press Continue here.</p>` : ""}<p>The answer goes to <strong>${esc(host)}</strong>.${replaces ? ` ${esc(assistant)} is connected already. This replaces that connection.` : ""}</p>
 <form method="post"><input type="hidden" name="handle" value="${esc(handle)}">
 <button name="decision" value="allow">${number ? "Continue" : "Allow"}</button><button name="decision" value="no">Not this one</button></form>`,
     headers,

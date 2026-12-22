@@ -39,8 +39,8 @@ interface Opening {
   numbers?: boolean;
   /** Numbers typed in Sheepdog that were wrong. */
   wrong?: number;
-  /** The one sign-in that waits for its number. `challenge` tells a reload from a second sign-in. */
-  waiting?: { handle: string; challenge: string; number: string; allowed: boolean };
+  /** The one page that waits for its number. Only the same browser, with the same address, may load it again. */
+  waiting?: { handle: string; browser: string; challenge: string; number: string; allowed: boolean };
   ended?: Refusal;
 }
 
@@ -98,7 +98,7 @@ export class Computer extends DurableObject<Env> {
     if (m.do === "disconnect") return { done: await this.disconnect(String(m.connection)) };
     if (m.do === "connections") return { connections: await this.connections() };
     if (m.do === "numbers") return { done: this.allowNumbers() };
-    if (m.do === "number") return { result: this.typeNumber(String(m.number)) };
+    if (m.do === "number") return { result: this.typeNumber(String(m.number ?? "").replace(/\s/g, "")) };
     return { error: "unknown" };
   }
 
@@ -115,10 +115,11 @@ export class Computer extends DurableObject<Env> {
   }
 
   /** The number the person typed in Sheepdog. Three wrong ones end the request. */
-  private typeNumber(typed: string): "allowed" | "wrong" | "ended" | "nothing waits" {
+  private typeNumber(typed: string): "allowed" | "wrong" | "ended" | "nothing waits" | "empty" {
     const o = this.opening();
     if (!o) return "ended";
     if (!o.waiting) return "nothing waits";
+    if (!typed) return "empty";
     if (typed === o.waiting.number) {
       this.save({ ...o, waiting: { ...o.waiting, allowed: true } });
       return "allowed";
@@ -194,7 +195,7 @@ export class Computer extends DurableObject<Env> {
       try {
         return await (req.method === "POST" ? this.decide(req, auth) : this.ask(req, auth));
       } catch (e) {
-        if (e instanceof AuthorizationError) return refuse("invalid");
+        if (e instanceof AuthorizationError) return refuse(this.opening()?.waiting ? "again" : "invalid");
         if (e instanceof CimdFetchError) return refuse("unreadable");
         throw e;
       }
@@ -277,7 +278,7 @@ export class Computer extends DurableObject<Env> {
       status: 303,
       headers: {
         Location: ASSISTANTS[o.assistant].add(name, `${url.origin}/c/${this.ctx.id.name}/mcp`),
-        "Set-Cookie": `${this.cookieName()}=${cookie}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${OPEN_SECONDS}`,
+        "Set-Cookie": this.setCookie(cookie),
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
       },
@@ -289,7 +290,7 @@ export class Computer extends DurableObject<Env> {
     const first = this.opening();
     if (!first) return refuse(this.whyClosed());
     const a = ASSISTANTS[first.assistant];
-    const mine = await this.cookie(req);
+    const [mine, before] = [await this.cookie(req), await this.cookie(req, "-number")];
     // Refused before anything is fetched, stored or counted.
     if (!new URL(req.url).searchParams.get("client_id")?.startsWith(a.client)) return refuse("client");
     if (mine !== first.cookie && !first.numbers) return refuse("browser");
@@ -302,18 +303,23 @@ export class Computer extends DurableObject<Env> {
     const consent = await oauth.beginConsent(request);
     const handle = await sha(consent.handle);
     const challenge = request.codeChallenge;
+    const page = secret();
+    const browser = await sha(page);
 
     // No await from here to the end: two pages at once are decided one after the other.
     const o = this.opening();
     if (o?.id !== first.id) return refuse(this.whyClosed());
-    if (o.waiting && o.waiting.challenge !== challenge) return this.end(o, "two");
-    const day = this.store.row("day") ?? { v: 0, exp: seconds() + DAY };
-    const today = (day.v as number) + 1;
-    if (today > PAGES_PER_DAY) return this.end(o, "pages");
-    this.store.put("day", today, day.exp);
+    // The address alone does not make it the same sign-in: an attacker can send his own to the owner.
+    if (o.waiting && (o.waiting.browser !== before || o.waiting.challenge !== challenge)) return this.end(o, "two");
+    // Counted apart, so that a stranger's pages do not use up those of the person's own browser.
+    if (!this.store.within(mine === o.cookie ? "day" : "day:number", PAGES_PER_DAY, DAY)) return this.end(o, "pages");
     if (mine !== o.cookie) {
-      const fresh = { challenge, number: String(10 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90)), allowed: false };
-      o.waiting = { ...(o.waiting ?? fresh), handle };
+      const last = o.waiting?.number;
+      let number;
+      do number = String(10 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90));
+      while (number === last);
+      o.waiting = { handle, browser, challenge, number, allowed: false };
+      consent.headers.append("Set-Cookie", this.setCookie(page, "-number"));
       this.save(o);
       this.link.tell({ type: "request", ...this.request() });
     }
@@ -329,7 +335,7 @@ export class Computer extends DurableObject<Env> {
     const o = this.opening();
     if (!o) return refuse(this.whyClosed());
     const byNumber = mine !== o.cookie;
-    if (byNumber && o.waiting?.handle !== hash) return refuse("browser");
+    if (byNumber && o.waiting?.handle !== hash) return refuse(o.waiting ? "again" : "browser");
     const oauth = auth.getOAuthApi(this.library());
     const { callback, name } = ASSISTANTS[o.assistant];
     if (form.get("decision") !== "allow") {
@@ -343,7 +349,7 @@ export class Computer extends DurableObject<Env> {
     if (await this.blocked(o.assistant)) return refuse("blocked");
     if (byNumber && !o.waiting!.allowed) {
       const replaces = (await this.connections()).some((c) => c.assistant === o.assistant);
-      return allowPage(name, o.computer, new URL(callback).host, handle, new Headers(), replaces, o.waiting!.number);
+      return allowPage(name, o.computer, new URL(callback).host, handle, new Headers(), replaces, o.waiting!.number, true);
     }
     const ok = await oauth.approveConsent(req, handle, {});
     // Used up before the code is made, so that two presses make one connection.
@@ -421,13 +427,17 @@ export class Computer extends DurableObject<Env> {
     return { waitUntil: (p: Promise<unknown>) => this.ctx.waitUntil(p), passThroughOnException() {}, props: {} } as unknown as ExecutionContext<any>;
   }
 
-  private cookieName() {
-    return "__Host-sheepdog-" + this.ctx.id.name;
+  private cookieName(what: string) {
+    return "__Host-sheepdog-" + this.ctx.id.name + what;
+  }
+
+  private setCookie(value: string, what = ""): string {
+    return `${this.cookieName(what)}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${OPEN_SECONDS}`;
   }
 
   /** The hash of this browser's cookie; "none" never equals a stored hash or a missing one. */
-  private async cookie(req: Request): Promise<string> {
-    const start = this.cookieName() + "=";
+  private async cookie(req: Request, what = ""): Promise<string> {
+    const start = this.cookieName(what) + "=";
     const c = (req.headers.get("Cookie") ?? "").split(/;\s*/).find((x) => x.startsWith(start));
     return c ? sha(c.slice(start.length)) : "none";
   }

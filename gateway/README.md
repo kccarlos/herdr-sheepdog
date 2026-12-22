@@ -36,7 +36,7 @@ Every frame is JSON text; `key` and `sig` are base64url, and `sig` is the raw
 | `{type:"challenge", nonce}` | `{type:"hello", key, sig}` within 3 seconds, one try for each link. `sig` signs `sheepdog-link-1`, host, id and nonce, joined by newlines |
 | `{type:"welcome", connections, request}`; `request` is `{waiting, ended}` or null | `ping` every 30 seconds, as plain text; the answer is `pong`. After 75 seconds without one the computer counts as away, and so it does after a call without an answer, `ping` or frame in 10 seconds, until the next one |
 | `{type:"call", id, connection, headers, body}` | `{type:"answer", id, status, body}` within 10 seconds, body up to 32 KB; a status outside 400 to 499 becomes 200 |
-| `{type:"reply", id, …}`: `link`, `done`, `connections`, `result` (`allowed`, `wrong`, `ended` or `nothing waits`) or `error` | `{id, do:"open", assistant, computer}`, `{id, do:"disconnect", connection}`, `{id, do:"connections"}`, and for another browser `{id, do:"numbers"}` and `{id, do:"number", number}` |
+| `{type:"reply", id, …}`: `link`, `done`, `connections`, `result` (`allowed`, `wrong`, `ended`, `nothing waits` or `empty`) or `error` | `{id, do:"open", assistant, computer}`, `{id, do:"disconnect", connection}`, `{id, do:"connections"}`, and for another browser `{id, do:"numbers"}` and `{id, do:"number", number}` |
 | `{type:"request", waiting, ended}` (`waiting`: a sign-in shows a number, ask the person for it) and `{type:"connections", connections}`, unasked | |
 
 Close codes: 4401 wrong proof, 4410 no proof in time (dial again), 4408 silent,
