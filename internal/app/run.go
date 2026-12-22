@@ -109,6 +109,11 @@ func (a *App) Run(ctx context.Context) (err error) {
 		go func() { defer wg.Done(); a.factory.Run(inner) }()
 	}
 
+	if a.assistants != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); a.assistants.Run(inner) }()
+	}
+
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- a.web.Serve(inner, a.opts.Drain) }()
 

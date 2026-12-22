@@ -170,6 +170,10 @@ func Template() string {
 # team_id = ""    # the Apple Developer team id the key belongs to
 # topic = ""      # the iOS app's bundle id
 
+[assistants]
+# The gateway that assistants on the web come through; empty is off.
+# gateway_url = ""
+
 [computer]
 # What this computer is called in the phone app; empty uses the macOS
 # ComputerName (or os.Hostname).

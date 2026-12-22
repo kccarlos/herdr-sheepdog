@@ -506,6 +506,17 @@ them up are in [phone.md](phone.md#notifications).
 | `push.mode` | `SHEEPDOG_PUSH_MODE` | unset: `apns` when all four `[push.apns]` keys are set, else `relay` | How notifications reach Apple. `relay`: through sheepdog's shared relay (or your own, `push.relay.url`); the daemon needs no Apple key, and the content is end-to-end encrypted with a key only the phone has, so the relay sees only the device token, the timing, the size and the kind. `apns`: straight to Apple with your own key (`[push.apns]`), for an app you build yourself. `off`: no notifications (phones can still register). |
 | `push.relay.url` | `SHEEPDOG_PUSH_RELAY_URL` | sheepdog's shared relay | The relay's base URL, for `push.mode = "relay"`. Point it at your own deployment of `relay/` (relay/README.md) to self-host. |
 
+## `[assistants]`
+
+Lets an assistant on the web, such as Claude, ask your computer how your agents
+are doing. Off, and not ready for daily use: there is no shared gateway yet and
+no button to connect. For now the assistant can only ask for the status
+([what it sees](privacy.md#what-goes-to-which-provider)).
+
+| Key | Env override | Default | Meaning |
+|---|---|---|---|
+| `assistants.gateway_url` | `SHEEPDOG_ASSISTANTS_GATEWAY_URL` | empty (off) | `https://` and the host name of the gateway your computer dials out to (your own copy of [gateway/](../gateway/README.md)). It dials only while a sign-in is open or an assistant is connected. With the address emptied nothing dials, but the list of your assistants stays: the same address later brings them back. Another address ends the connections here, but the old gateway is not told: remove Sheepdog in the assistant too. `sheepdog doctor` checks that the gateway answers and that the key and the list can be read. Restart the daemon after a change. |
+
 ## `[push.apns]`
 
 Direct delivery to the Apple Push Notification service with your own key,

@@ -19,6 +19,7 @@ var (
 	ErrAway    = errors.New("the gateway is not answering")
 	ErrRefused = errors.New("the gateway answers, but refused this")
 	ErrKey     = errors.New("the gateway did not accept this computer's key")
+	ErrUnknown = errors.New("no such assistant or connection")
 )
 
 var aWord = regexp.MustCompile(`^[a-z ]{1,20}$`)
@@ -86,7 +87,7 @@ func shortName(name string) string {
 // Open asks for a new sign-in, dialing first if need be, and returns its one-time link.
 func (l *Link) Open(ctx context.Context, assistant string) (string, error) {
 	if sites[assistant] == "" {
-		return "", errors.New("unknown assistant")
+		return "", ErrUnknown
 	}
 	f, err := l.ask(ctx, assistant, msg{"do": "open", "assistant": assistant, "computer": shortName(l.c.Computer)})
 	return f.Link, err

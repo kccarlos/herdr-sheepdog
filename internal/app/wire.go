@@ -15,6 +15,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/ctxcap"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
+	"github.com/kccarlos/herdr-sheepdog/internal/gateway"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/identity"
@@ -341,6 +342,14 @@ func (a *App) wire() error {
 		}
 	}
 	deps.MCP = mcp.Handler(view, mcp.Local, opts.Version, a.log)
+	if u := cfg.Assistants.GatewayURL; u != "" {
+		if l, err := gateway.New(gateway.Config{URL: u, DataDir: cfg.DataDir, Computer: computer.Name, Version: opts.Version, Tools: view, Log: a.log}); err != nil {
+			a.log.Log("daemon", "daemon.assistants_error", "", map[string]any{"error": err.Error()})
+			deps.AssistantsDamaged = true
+		} else {
+			a.assistants, deps.Assistants = l, l
+		}
+	}
 	srv, err := web.New(deps)
 	if err != nil {
 		return err

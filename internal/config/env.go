@@ -59,7 +59,7 @@ func applyCompatEnv(cfg *Config, lookup func(string) (string, bool)) {
 //	SHEEPDOG_PROMPTS_DIR,
 //	SHEEPDOG_PUSH_MODE, SHEEPDOG_PUSH_RELAY_URL,
 //	SHEEPDOG_APNS_KEY_PATH, SHEEPDOG_APNS_KEY_ID, SHEEPDOG_APNS_TEAM_ID,
-//	SHEEPDOG_APNS_TOPIC.
+//	SHEEPDOG_APNS_TOPIC, SHEEPDOG_ASSISTANTS_GATEWAY_URL.
 //	The [cli] argv templates (codex_cmd, claude_cmd) are TOML-only, like
 //	[aliases].
 //
@@ -429,7 +429,7 @@ func applyBrainEnv(cfg *Config, lookup func(string) (string, bool)) error {
 }
 
 // applyPushEnv overrides [push] from SHEEPDOG_PUSH_* and [push.apns]
-// from SHEEPDOG_APNS_*.
+// from SHEEPDOG_APNS_*, and [assistants].
 func applyPushEnv(cfg *Config, lookup func(string) (string, bool)) {
 	for _, e := range []struct {
 		name string
@@ -441,6 +441,7 @@ func applyPushEnv(cfg *Config, lookup func(string) (string, bool)) {
 		{"SHEEPDOG_APNS_KEY_ID", &cfg.Push.APNs.KeyID},
 		{"SHEEPDOG_APNS_TEAM_ID", &cfg.Push.APNs.TeamID},
 		{"SHEEPDOG_APNS_TOPIC", &cfg.Push.APNs.Topic},
+		{"SHEEPDOG_ASSISTANTS_GATEWAY_URL", &cfg.Assistants.GatewayURL},
 	} {
 		if v, ok := lookup(e.name); ok {
 			*e.dst = v

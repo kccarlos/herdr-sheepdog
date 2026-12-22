@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 )
 
 // DefaultBundleID is the App Store build's bundle id: the bundle_id the
@@ -20,6 +22,9 @@ const DefaultBundleID = "com.github.kccarlos.herdr-sheepdog-ios"
 // relayPlaceholder marks the DefaultRelayURL constant before the shared
 // relay's first deploy fills it in.
 const relayPlaceholder = ".REPLACE."
+
+// errAddress names no part of the address: the reason Go gives can quote a password.
+var errAddress = errors.New("push.relay.url is not a valid address")
 
 // relayClient speaks the relay's API (relay/README.md).
 type relayClient struct {
@@ -56,12 +61,12 @@ func (c relayClient) do(ctx context.Context, path string, body any) (relayAnswer
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(b))
 	if err != nil {
-		return a, err
+		return a, errAddress
 	}
 	req.Header.Set("content-type", "application/json")
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return a, fmt.Errorf("relay: %w", err)
+		return a, errors.New("relay: " + config.HideLogin(err.Error()))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	rb, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
@@ -147,11 +152,11 @@ func Health(ctx context.Context, client *http.Client, base string) (string, erro
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/v1/health", nil)
 	if err != nil {
-		return "", err
+		return "", errAddress
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", err
+		return "", errors.New(config.HideLogin(err.Error()))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var h struct {

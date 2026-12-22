@@ -632,6 +632,39 @@ func TestRejectedDeepSeekKeyFix(t *testing.T) {
 	}
 }
 
+func TestAServerWritesNoLineOfItsOwn(t *testing.T) {
+	if s := (Result{Detail: "HTTP 500: a\x1b[2J\nok    brain", Fix: "b\U0000202e"}).Line(); strings.ContainsAny(s, "\x1b\n\U0000202e") {
+		t.Errorf("%q", s)
+	}
+}
+
+func TestCheckGateway(t *testing.T) {
+	const good = `{"ok":true,"version":"0.1.0"}`
+	for body, want := range map[string]Status{good: OK, `{"ok":false,"version":"0.1.0"}`: Warn, "This gateway is not set up": Fail, "{}": Fail, "elsewhere": Fail,
+		`{"ok":true,"version":"1\nok    brain"}`: Fail} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v1/health" {
+				_, _ = w.Write([]byte(good)) // what a redirect leads to
+			} else if body == "elsewhere" {
+				http.Redirect(w, r, "/", http.StatusFound)
+			}
+			_, _ = w.Write([]byte(body))
+		}))
+		e := Endpoints{HTTP: srv.Client()}
+		if r := CheckGateway(context.Background(), e, srv.URL+"/"); r.Status != want {
+			t.Errorf("%s: %+v, want %s", body, r, want)
+		}
+		relay := strings.Replace(srv.URL, "://", "://me:hunter2"+"@", 1)
+		if r := CheckPush(context.Background(), e, config.Push{Relay: config.PushRelay{URL: relay}}); body == "elsewhere" && r.Status != Fail || body == good && r.Status != OK || strings.Contains(r.Detail, "hunter2") {
+			t.Errorf("the relay's redirect was followed, or its password is shown: %+v", r)
+		}
+		srv.Close()
+		if r := CheckGateway(context.Background(), e, srv.URL); r.Status != Fail {
+			t.Errorf("gone: %+v", r)
+		}
+	}
+}
+
 // Why a key failed is a code the setup page words itself. A used-up
 // DeepSeek balance or OpenRouter limit fails the key too (the model list
 // still answers then), and so does an OpenRouter key only /key refuses; a

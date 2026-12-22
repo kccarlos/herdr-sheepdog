@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -444,6 +445,8 @@ func TestSetupUsesBoundPortAfterEphemeralListen(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Web.Port = 0
+	cfg.Assistants.GatewayURL = "https://127.0.0.1:1"
+	_ = os.WriteFile(filepath.Join(cfg.DataDir, "assistants.json"), []byte("[{"), 0o600)
 	f := newSetupFixture(t, cfg)
 	var funnelPort int
 	f.h.srv.deps.TailscaleFunnel = func(_ context.Context, port int) (bool, error) {
@@ -493,8 +496,8 @@ func TestSetupUsesBoundPortAfterEphemeralListen(t *testing.T) {
 			}
 		}
 	}
-	if !found {
-		t.Fatalf("missing web port check: %+v", out.Checks)
+	if !found || !strings.Contains(fmt.Sprint(out.Checks), "assistants.json is damaged") {
+		t.Fatalf("missing web port or assistants check: %+v", out.Checks)
 	}
 	if !slices.ContainsFunc(out.Checks, func(c SetupCheck) bool { return c.Name == "plans" }) {
 		t.Errorf("no check says that plans.json cannot be read: %+v", out.Checks)

@@ -123,6 +123,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 | A stranger tells you **their** number | off until you press **Signing in somewhere else**; the box says "Only a number from a page you opened yourself. Nobody will ever send you one." | a person who is talked into it can still be fooled |
 | Many waiting sign-ins, so that any number fits | one per request; a second one ends the request | none known |
 | Guessing the number | only the linked computer can send one, and three wrong ones end the request | none known |
+| An agent running on this computer opens a sign-in | every connection is listed with its time and can be disconnected; another website open here cannot do it (origin and host are checked) | it gains nothing it cannot already read there, and Start still needs a paired device |
 | A made-up client called "Claude" | the callback must be the chosen assistant's; we show its host, not the client's name | none known |
 
 - **Connections page** (phone, Mac app, setup page): one row per assistant with its name, computer, connected date, last use and **Disconnect**. It **cuts in the daemon first**: the row goes and the next call is refused, even when the gateway is down or still accepts the token. Only then does it revoke the tokens.

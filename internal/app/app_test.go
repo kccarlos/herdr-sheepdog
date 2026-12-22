@@ -797,6 +797,48 @@ func TestUnreadablePlansFileDoesNotStopTheDaemon(t *testing.T) {
 	}
 }
 
+// Assistants on the web are off, without even a key, until an address is set. Then the daemon
+// dials for a connection it has. A list that cannot be read turns them off, never the daemon.
+func TestAssistantsAreOffByDefault(t *testing.T) {
+	const listed = `{"host":"127.0.0.1:1","connections":[{"id":"c1"}]}`
+	for _, c := range []struct {
+		url, list string
+		want      int
+		body      string
+	}{{"", listed, 503, `"off"`}, {"https://127.0.0.1:1", listed, 200, "c1"}, {"https://127.0.0.1:1", "[{", 503, `"files_damaged"`}} {
+		cfg := testConfig(t)
+		cfg.Assistants.GatewayURL = c.url
+		list := filepath.Join(cfg.DataDir, "assistants.json")
+		_ = os.WriteFile(list, []byte(c.list), 0o600)
+		a, err := Build(cfg, Options{Voice: VoiceOff, Herdr: HerdrMock, Drain: time.Second})
+		if err != nil || a.Listen() != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() { done <- a.Run(ctx) }()
+		resp, err := http.Get(a.URL() + "/api/assistants")
+		if err == nil {
+			if b, _ := io.ReadAll(resp.Body); !strings.Contains(string(b), c.body) {
+				t.Errorf("%+v: %s", c, b)
+			}
+		}
+		if err == nil && c.want == 200 {
+			waitFor(t, 5*time.Second, func() bool {
+				return slices.ContainsFunc(a.elog.Tail(0), func(ev eventlog.Event) bool { return ev.Type == "mcp.link_down" })
+			}, "the daemon never dialed")
+		}
+		cancel()
+		if runErr := <-done; err != nil || runErr != nil || resp.Body.Close() != nil || resp.StatusCode != c.want {
+			t.Fatalf("%+v: GET /api/assistants = %+v, %v; Run = %v", c, resp, err, runErr)
+		}
+		_, noKey := os.Stat(filepath.Join(cfg.DataDir, "tls", "gateway_key"))
+		if b, _ := os.ReadFile(list); (noKey == nil) != (c.url != "") || string(b) != c.list {
+			t.Errorf("%+v: key: %v, list: %s", c, noKey, b)
+		}
+	}
+}
+
 // TestAppURLsNonLoopbackBind proves App.URLs() falls back to URL() alone
 // when web.bind is loopback (unchanged from before web.bind existed)
 // and returns at least one well-formed http:// URL for a non-loopback

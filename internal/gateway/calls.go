@@ -176,7 +176,7 @@ func (l *Link) Disconnect(ctx context.Context, id string) error {
 	i := slices.IndexFunc(l.book.Connections, func(c Connection) bool { return c.ID == id })
 	if i < 0 {
 		l.mu.Unlock()
-		return errors.New("no such connection")
+		return ErrUnknown
 	}
 	l.book.Connections, l.book.Cut = slices.Delete(l.book.Connections, i, i+1), append(l.book.Cut, id)
 	err, conn := l.saveLocked(), l.conn

@@ -18,9 +18,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"google.golang.org/genai"
 
@@ -97,7 +99,12 @@ func (r Result) Line() string {
 	if r.Fix != "" && r.Status != OK {
 		s += " — fix: " + r.Fix
 	}
-	return s
+	return strings.Map(func(r rune) rune { // a server's words must not write a line of their own
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return ' '
+	}, s)
 }
 
 // keyFix is the fix of a missing or rejected key: where to get one and
@@ -142,6 +149,13 @@ func (e Endpoints) client() *http.Client {
 		return e.HTTP
 	}
 	return &http.Client{Timeout: 10 * time.Second}
+}
+
+// direct follows no redirect: one could lead to a local route of this computer.
+func (e Endpoints) direct() *http.Client {
+	c := *e.client()
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &c
 }
 
 // httpStatusError is a non-2xx answer: the status and the API's message.
@@ -655,6 +669,37 @@ func CheckProjectRoots(roots []string) []Result {
 		Fix: "Allow sheepdog in System Settings ▸ Privacy & Security ▸ Files and Folders (or Full Disk Access)"}}
 }
 
+var reVersion = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]{0,31}$`)
+
+// CheckGateway asks the gateway for assistants on the web (GET /v1/health) whether it is
+// there and set up. It sends no id and no key.
+func CheckGateway(ctx context.Context, e Endpoints, base string) Result {
+	r := Result{Name: "assistants", Status: Fail, Fix: "check the network and assistants.gateway_url (gateway/README.md)"}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/v1/health", nil)
+	var res *http.Response
+	if err == nil {
+		res, err = e.direct().Do(req)
+	}
+	if err != nil {
+		r.Detail = "the gateway does not answer: " + err.Error()
+		return r
+	}
+	defer func() { _ = res.Body.Close() }()
+	var h struct {
+		OK      bool
+		Version string
+	}
+	switch {
+	case json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&h) != nil || res.StatusCode != http.StatusOK || !reVersion.MatchString(h.Version):
+		r.Detail = fmt.Sprintf("%s answers HTTP %d: not a sheepdog gateway, or one that is not set up", base, res.StatusCode)
+	case !h.OK:
+		r.Status, r.Detail, r.Fix = Warn, "the gateway "+base+" is paused", ""
+	default:
+		return Result{Name: r.Name, Status: OK, Detail: fmt.Sprintf("the gateway %s answers (v%s)", base, h.Version)}
+	}
+	return r
+}
+
 // CheckPush checks phone notifications by push.mode: the relay's
 // GET /v1/health (relay), the [push.apns] key file (apns), or nothing
 // (off). A half-filled [push.apns] is reported in every mode: with the
@@ -675,14 +720,14 @@ func CheckPush(ctx context.Context, e Endpoints, p config.Push) Result {
 	case config.PushModeOff:
 		return Result{Name: name, Status: Skip, Detail: "push.mode is off: no phone notifications (docs/phone.md#notifications)"}
 	case config.PushModeRelay:
-		v, err := push.Health(ctx, e.client(), p.Relay.URL)
+		v, err := push.Health(ctx, e.direct(), p.Relay.URL)
 		switch {
 		case err != nil && strings.Contains(p.Relay.URL, ".REPLACE."):
 			return Result{Name: name, Status: Warn, Detail: "push.mode relay: " + err.Error(), Fix: "set push.relay.url to your own relay, or push.mode = \"apns\" with your own key (docs/phone.md#notifications)"}
 		case err != nil:
-			return Result{Name: name, Status: Fail, Detail: "push relay " + p.Relay.URL + ": " + err.Error(), Fix: "check the network and push.relay.url (relay/README.md)"}
+			return Result{Name: name, Status: Fail, Detail: "push relay " + config.HideLogin(p.Relay.URL+": "+err.Error()), Fix: "check the network and push.relay.url (relay/README.md)"}
 		}
-		return Result{Name: name, Status: OK, Detail: fmt.Sprintf("push.mode relay: %s answers (v%s); notification content is end-to-end encrypted", p.Relay.URL, v)}
+		return Result{Name: name, Status: OK, Detail: fmt.Sprintf("push.mode relay: %s answers (v%s); notification content is end-to-end encrypted", config.HideLogin(p.Relay.URL), v)}
 	}
 	a := p.APNs
 	if set == 0 {

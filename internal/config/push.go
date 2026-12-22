@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/url"
 	"strings"
 )
 
@@ -27,6 +28,29 @@ var PushModes = []string{PushModeRelay, PushModeAPNs, PushModeOff}
 
 // DefaultRelayURL is sheepdog's shared push relay (relay/README.md).
 const DefaultRelayURL = "https://sheepdog-relay.kccarlos-an.workers.dev"
+
+// Assistants is the gateway that assistants on the web come through; empty: off
+// (dev/design/0019-connect-assistants.md).
+type Assistants struct {
+	GatewayURL string `toml:"gateway_url"`
+}
+
+// GatewayHost is the host of a gateway's address: "" unless that is https:// and a host name alone.
+func GatewayHost(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || strings.ContainsAny(address, "?#") {
+		return ""
+	}
+	return strings.ToLower(u.Host)
+}
+
+// HideLogin masks all that stands before an address's host name: it can be a password.
+func HideLogin(text string) string {
+	if i := strings.LastIndexByte(text, '@'); i >= 0 {
+		return "[REDACTED]" + text[i:]
+	}
+	return text
+}
 
 // PushRelay configures the push relay.
 type PushRelay struct {

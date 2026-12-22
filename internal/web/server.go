@@ -283,6 +283,10 @@ type Deps struct {
 	Plans *plans.Store
 	// MCP answers POST /mcp for programs on this computer (internal/mcp); nil answers 503.
 	MCP http.Handler
+	// Assistants backs /api/assistants; nil (off) answers 503.
+	Assistants Assistants
+	// AssistantsDamaged: a gateway is set, but its key or list on this computer cannot be used.
+	AssistantsDamaged bool
 
 	// TLS is the daemon's key and self-signed certificate (tlsid.go),
 	// served on the same port as plain HTTP; nil makes a fresh one in
@@ -614,6 +618,11 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/plans/{id}/check", accessDevice, s.handlePlan("check")},
 		route{"POST /api/plans/{id}/start", accessDevice, s.handlePlan("start")},
 		route{"POST /api/plans/{id}/decline", accessDevice, s.handlePlan("decline")},
+		route{"GET /api/assistants", accessDevice, s.handleAssistants("read")},
+		route{"POST /api/assistants/open", accessDevice, s.handleAssistants("open")},
+		route{"POST /api/assistants/numbers", accessDevice, s.handleAssistants("numbers")},
+		route{"POST /api/assistants/number", accessDevice, s.handleAssistants("number")},
+		route{"DELETE /api/assistants/{id}", accessDevice, s.handleAssistants("disconnect")},
 		route{"POST /api/pair/browser-code", accessDevice, s.handleBrowserCode},
 
 		// This computer only: pairing, debug and internal routes.
