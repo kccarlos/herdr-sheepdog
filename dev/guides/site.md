@@ -9,6 +9,16 @@ there.
 
 - `site/templates/` (the page layouts), `site/static/` (CSS, fonts, images)
   and `site/lang/<lang>/*.json` (every string; `en` is served at the root).
+- The pages: the front page (`home.html`), one page per machine at
+  `/start/<machine>/` (all from `start.html`; `MACHINES` in `build.py`
+  names them), `/lost/`, the docs and the changelog. `strip.html` is the
+  Lost strip under every page but `/lost/`.
+- In a template, `{{#linux server}}…{{/}}` stays only on the pages it names.
+  A string `s_h1.server` replaces `s_h1` on that page only. A string whose
+  key starts with `cmd_` is a command box. Commands live only in the
+  strings, where `TestDocCommandsExist` checks them against `--help`.
+- The start pages describe the newest release. When setup, a prompt or a
+  default answer changes, follow each page on a clean home and correct it.
 - The docs come from a release tag, not from the working tree:
   `docs/README.md` at that tag lists the pages and their order, and each
   `docs/<name>.md` becomes a page. A link from a doc to anything outside

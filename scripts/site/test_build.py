@@ -45,17 +45,58 @@ class InlineTest(unittest.TestCase):
         self.assertEqual(build.inline('run `a <b>` & **c**'), "run <code>a &lt;b&gt;</code> &amp; <b>c</b>")
 
 
-class InstallTest(unittest.TestCase):
-    def test_the_prompt_and_install_lines_are_pinned_to_the_tag(self):
-        out = tempfile.mkdtemp()
-        AT_FLOOR.start()
-        self.addCleanup(AT_FLOOR.stop)
-        build.build(out, "v0.1.36", False)
-        html = build.read(os.path.join(out, "index.html"))
-        self.assertIn("Read https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/v0.1.36/docs/agent-setup.md and follow it.", html)
-        self.assertIn("v0.1.36/scripts/install.sh | SHEEPDOG_VERSION=v0.1.36 SHEEPDOG_NO_SETUP=1 sh &amp;&amp;", html)
-        self.assertNotIn("herdr-sheepdog/main/", html)
-        self.assertNotIn("SHEEPDOG_VERSION=main", html)
+class PagesTest(unittest.TestCase):
+    """The front page's four doors, /start/<machine>/ and /lost/."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.out = tempfile.mkdtemp()
+        with AT_FLOOR:
+            build.build(cls.out, "v0.1.36", False)
+        cls.start = {m: cls.read("start/%s/" % m) for m in build.MACHINES}
+
+    @classmethod
+    def read(cls, path):
+        return build.read(os.path.join(cls.out, path, "index.html"))
+
+    def test_the_front_page_and_lost_open_all_four_doors(self):
+        for page, root in (("", "./"), ("lost/", "./../")):
+            for m in build.MACHINES:
+                self.assertIn('class="door" href="%sstart/%s/"' % (root, m), self.read(page))
+        self.assertIn("%sstart/server/" % build.BASE_URL, build.read(os.path.join(self.out, "sitemap.xml")))
+
+    def test_links_to_the_sections_of_the_old_front_page_still_land(self):
+        for old in ["install", "how", "everywhere", "fits", "factory", "features", "faq", "open-source", "trust"]:
+            self.assertEqual(self.read("").count('id="%s"' % old), 1, old)
+
+    def test_each_start_page_shows_its_own_three_steps(self):
+        own = {"mac-app": "kccarlos/tap/sheepdog-app;", "mac-terminal": "herdr plugin install", "linux": "In herdr-app? Press", "server": "sheepdog pair</pre>"}
+        for m, html in self.start.items():
+            with self.subTest(m):
+                self.assertEqual(html.count('<li class="st">'), 3)
+                self.assertEqual([k for k in own if own[k] in html], [m])
+                self.assertIn('start/%s/" aria-current="page"' % m, html)
+                self.assertEqual(html.count("aria-current"), 1)
+
+    def test_the_install_lines_are_pinned_to_the_tag(self):
+        for m in ("mac-app", "linux", "server"):
+            self.assertIn("v0.1.36/scripts/install.sh | SHEEPDOG_VERSION=v0.1.36 SHEEPDOG_NO_SETUP=1 sh &amp;&amp;", self.start[m])
+        for html in self.start.values():
+            self.assertIn("Set up Sheepdog on this computer for me: %sdocs/agent-setup.md</pre>" % build.BASE_URL, html)
+            self.assertNotIn("herdr-sheepdog/main/", html)
+
+    def test_the_lost_strip_is_under_every_page_but_lost(self):
+        for path in ["", "start/linux/", "docs/", "docs/phone/", "changelog/"]:
+            self.assertIn('class="lost"', self.read(path), path)
+        self.assertNotIn('class="lost"', self.read("lost/"))
+
+    def test_nothing_plays_by_itself_and_no_script_is_needed(self):
+        home = self.read("")
+        self.assertNotIn("autoplay", home)
+        self.assertRegex(home, r'<a [^>]*href="[^"]+launch-1280\.mp4" data-film>')  # a plain link without the script
+        for html in self.start.values():
+            self.assertRegex(html, r'<button [^>]*data-copy="c-install"[^>]* hidden>')  # the script shows what needs it
+            self.assertRegex(html, r"<p [^>]*data-send hidden>")
 
 
 class DocsTest(unittest.TestCase):
@@ -118,7 +159,8 @@ class FloorTest(unittest.TestCase):
     def test_deploy_refuses_a_tag_older_than_the_floor(self):
         cases = [  # tag, preview, refused
             ("v0.1.36", False, True),
-            ("v0.1.37", False, False),
+            ("v0.1.40", False, True),
+            ("v0.1.41", False, False),
             ("v0.2.0", False, False),
             ("v0.1.36", True, False),
         ]
@@ -147,7 +189,7 @@ class BuildTest(unittest.TestCase):
         out, html = self.build(False)
         self.assertIn('<html lang="en">', html)
         self.assertNotIn("{{", html)
-        self.assertIn("/v0.1.36/", html)
+        self.assertIn("/v0.1.36/LICENSE", html)
         self.assertTrue(os.path.exists(os.path.join(out, "static", "site.css")))
         self.assertFalse(os.path.exists(os.path.join(out, "PREVIEW")))
         self.assertNotIn("noindex", html)
@@ -249,48 +291,15 @@ class WarnTest(unittest.TestCase):
         self.assertEqual(self.site({}), [])
 
 
-OLD_LAYOUT_TAG = "v0.1.38"  # the last release with iphone-app.md and desktop.md
-
-
-def old_layout():
-    """The docs as v0.1.38 has them: iphone-app and desktop, no phone, ipad, mac or show-screen."""
-    return mock.patch.object(build, "git_show", lambda tag, path: _git_show(OLD_LAYOUT_TAG, path))
-
-
-def without(*gone):
-    """The docs in this commit, less the pages in gone."""
-    names = build.docs_list
-    return mock.patch.object(build, "docs_list", lambda tag: [n for n in names(tag) if n not in gone])
-
-
-class LayoutTest(unittest.TestCase):
-    """Templates come from main, docs from the tag: the links fit both docs layouts."""
-
-    def build(self, layout=None):
+class RedirectsTest(unittest.TestCase):
+    def build(self):
         out = tempfile.mkdtemp()
         with AT_FLOOR:
-            if layout:
-                with layout:
-                    build.build(out, "v0.1.36", False)
-            else:
-                build.build(out, "v0.1.36", False)
-        return out, build.read(os.path.join(out, "index.html"))
+            build.build(out, "v0.1.36", False)
+        return out
 
-    def test_old_layout_links_the_old_pages_and_emits_no_redirects(self):
-        out, html = self.build(old_layout())
-        self.assertIn('href="./docs/iphone-app/#show-screen-mac"', html)
-        self.assertIn('href="./docs/iphone-app/#on-ipad"', html)
-        self.assertIn('href="./docs/desktop/"', html)
-        self.assertNotIn("./docs/phone/", html)
-        for old in build.REDIRECTS:
-            self.assertNotIn("http-equiv", build.read(os.path.join(out, "docs", old, "index.html")))
-
-    def test_new_layout_links_the_new_pages_and_redirects_the_old(self):
-        out, html = self.build()
-        for want in ['href="./docs/show-screen/"', 'href="./docs/ipad/"', 'href="./docs/phone/"', 'href="./docs/mac/"']:
-            self.assertIn(want, html)
-        self.assertNotIn("docs/iphone-app/", html)
-        self.assertNotIn("docs/desktop/", html)
+    def test_the_old_doc_pages_redirect_to_the_new(self):
+        out = self.build()
         for old, new in build.REDIRECTS.items():
             page = build.read(os.path.join(out, "docs", old, "index.html"))
             self.assertIn('content="0; url=../%s/"' % new, page)
@@ -300,7 +309,7 @@ class LayoutTest(unittest.TestCase):
             self.assertNotIn("docs/%s/" % old, build.read(os.path.join(out, "sitemap.xml")))
 
     def test_old_anchors_redirect_to_headings_that_exist(self):
-        out, _ = self.build()
+        out = self.build()
         for old, anchors in build.REDIRECT_ANCHORS.items():
             page = build.read(os.path.join(out, "docs", old, "index.html"))
             self.assertIn('"show-screen-mac": "../show-screen/"' if old == "iphone-app" else '"requirements": "../mac/#requirements"', page)
@@ -312,22 +321,12 @@ class LayoutTest(unittest.TestCase):
                     if frag:
                         self.assertIn('id="%s"' % frag, build.read(os.path.join(out, "docs", name, "index.html")))
 
-    def test_a_page_with_neither_the_new_name_nor_a_fallback_falls_back_further(self):
-        # No ipad page: the iPad links go to the phone page.
-        _, html = self.build(without("ipad"))
-        self.assertIn('href="./docs/phone/"', html)
-        self.assertNotIn("./docs/ipad/", html)
-
-    def test_a_doc_link_that_fits_nothing_fails(self):
-        with self.assertRaisesRegex(build.BuildError, "no doc page for {{d_mac}}"):
-            build.doc_links({"README": set(), "phone": set(), "show-screen": set(), "ipad": set()})
-
     def test_every_doc_page_a_template_names_is_in_the_docs(self):
         names = build.load_docs("v0.1.36", "HEAD")[0]
         build.check_slugs(names)
-        self.assertIn("quick-start", build.template_slugs())
-        with self.assertRaisesRegex(build.BuildError, "do not have: .*quick-start"):
-            build.check_slugs([n for n in names if n != "quick-start"])
+        self.assertIn("install", build.template_slugs())
+        with self.assertRaisesRegex(build.BuildError, "do not have: .*install"):
+            build.check_slugs([n for n in names if n != "install"])
 
 
 class ChangelogTest(unittest.TestCase):
@@ -359,10 +358,8 @@ class ChangelogTest(unittest.TestCase):
 
     def test_the_home_links_the_changelog_and_the_agent_file(self):
         html = self.read("index.html")
-        self.assertIn('class="pill" href="./changelog/#v0-1-36"', html)
         self.assertIn('<a href="./changelog/">Changelog</a>', html)
         self.assertIn('href="./llms.txt"', html)
-        self.assertIn('class="tile w12 ss"', html)
         self.assertIn('href="./changelog.xml"', html)
         self.assertIn("%schangelog/" % build.BASE_URL, self.read("sitemap.xml"))
 
@@ -374,33 +371,14 @@ class ChangelogTest(unittest.TestCase):
         self.assertNotIn("Unreleased", self.read("changelog.md"))
         self.assertNotIn("](changes/)", self.read("changelog.md"))
 
-    def test_the_hero_link_falls_back_to_the_page_for_a_tag_with_no_entry(self):
+    def test_an_app_release_has_its_own_anchor(self):
         import changes
-        e = changes.Entry("x", {"kind": "new", "weight": "minor", "product": "computer", "version": "v0.1.38",
-                                "date": "2026-12-16"}, "A thing.")
-        self.assertEqual(build.changelog_href([e], "v0.1.38"), "changelog/#v0-1-38")
-        self.assertEqual(build.changelog_href([e], "v0.1.37"), "changelog/")
         a = changes.Entry("y", {"kind": "new", "weight": "minor", "product": "app", "app_version": "0.2.16",
                                 "date": "2026-12-10"}, "A thing.")
         self.assertEqual(build.version_ids(a), ["app-0-2-16"])
 
 
-class StarsTest(unittest.TestCase):
-    def test_the_count_shows_from_100_on(self):
-        for n, want in [(None, ""), (99, ""), (240, "240"), (1234, "1.2k"), (1000, "1k"), (12345, "12k")]:
-            with self.subTest(n=n):
-                got = build.star_html(n)
-                self.assertEqual(got, '<span class="count">%s</span>' % want if want else "")
-
-    def test_the_count_is_fetched_at_build_time_or_left_out(self):
-        import io
-        with mock.patch.object(build.urllib.request, "urlopen", return_value=io.BytesIO(b'{"stargazers_count": 321}')):
-            self.assertEqual(build.star_count(), 321)
-        with mock.patch.object(build.urllib.request, "urlopen", side_effect=build.urllib.error.URLError("down")):
-            self.assertIsNone(build.star_count())
-        with mock.patch.object(build.urllib.request, "urlopen", return_value=io.BytesIO(b"not json")):
-            self.assertIsNone(build.star_count())
-
+class PrivacyTest(unittest.TestCase):
     def test_the_browser_never_calls_the_github_api(self):
         self.assertNotIn("api.github.com", build.read(os.path.join(build.SITE, "static", "app.js")))
 

@@ -23,7 +23,6 @@ import subprocess
 import sys
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -35,11 +34,12 @@ import changes  # noqa: E402
 SITE = os.path.join(ROOT, "site")
 REPO = "kccarlos/herdr-sheepdog"
 BASE_URL = "https://kccarlos.github.io/herdr-sheepdog/"
-# The oldest release a deploy may show: v0.1.37, the first whose guide installs its own
-# tag, never passes --phone-access and has Linux ARM64 builds. (On 2026-12-13 KC first
-# chose v0.1.36; review of the install section showed its guide sets phone access for the
-# person, so the site waits for v0.1.37.) PR builds use --preview from older tags.
-DEPLOY_FLOOR = "v0.1.37"
+# The oldest release a deploy may show: v0.1.41, the one the /start/ pages were tried with
+# step by step. The templates come from main and name its doc pages. PR builds use --preview
+# from older tags.
+DEPLOY_FLOOR = "v0.1.41"
+# The four doors: one page each at /start/<machine>/, all from templates/start.html.
+MACHINES = ["mac-app", "mac-terminal", "linux", "server"]
 LANGS = ["en"]  # en is served at the root; zh-Hans comes later
 MAX_PAGE_BYTES = 100_000
 WARN_PAGE_BYTES = 60_000  # a warning, not a failure: time to split the page
@@ -76,8 +76,24 @@ def inline(text):
     return re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", text)
 
 
+def command(text):
+    """A cmd_ string is shell for a copy box: no markup, and no line break inside a --flag."""
+    return re.sub(r"(--[a-z-]+)", r'<span class="nw">\1</span>', html.escape(text))
+
+
 def resolve(strings, context):
-    return {k: inline(sub(v, context, "string " + k)) for k, v in strings.items()}
+    return {k: (command if k.startswith("cmd_") else inline)(sub(v, context, "string " + k)) for k, v in strings.items()}
+
+
+def for_variant(texts, variant):
+    """The strings of one page: "s_h1.server" stands in for "s_h1" on the server's page only."""
+    own = {k.partition(".")[0]: v for k, v in texts.items() if variant and k.endswith("." + variant)}
+    return dict({k: v for k, v in texts.items() if "." not in k}, **own)
+
+
+def only(template, variant):
+    """Keeps {{#linux server}}...{{/}} on the pages it names and drops it from the others."""
+    return re.sub(r"\{\{#([\w -]+)\}\}(.*?)\{\{/\}\}", lambda m: m.group(2) if variant in m.group(1).split() else "", template, flags=re.S)
 
 
 def version(tag):
@@ -139,17 +155,19 @@ def json_ld(tag, description):
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}, indent=1)
 
 
-def page(lang, name, path, context, preview, extra=None):
+def page(lang, name, path, context, preview, extra=None, variant=None):
     root = "./" + "../" * path.count("/")
     values = dict(context, lang=lang, root=root, canonical=BASE_URL + path, head_extra="")
-    values.update(resolve(strings(lang), values))
+    texts = for_variant(strings(lang), variant or name)
+    values["on"] = texts.pop("on", "")  # "on this Mac", for the strings that say where
+    values.update(resolve(texts, values))
     values.update(extra(root, values) if extra else {})
     content = values.pop("content", "")  # docs HTML goes in last, so its text is never a template
-    values["prompt_mail"] = urllib.parse.quote(html.unescape(values.get("prompt", "")))
     values["robots"] = '<meta name="robots" content="noindex">' if preview else ""
     if name == "home":
         values["head_extra"] = json_ld(context["tag"], values["description"])
-    values["body"] = sub(read(os.path.join(SITE, "templates", name + ".html")), dict(values, content="\x00"), name)
+    values["strip"] = "" if name == "lost" else sub(read(os.path.join(SITE, "templates", "strip.html")), values, "strip")
+    values["body"] = sub(only(read(os.path.join(SITE, "templates", name + ".html")), variant), dict(values, content="\x00"), name)
     return sub(read(os.path.join(SITE, "templates", "layout.html")), values, "layout").replace("\x00", content)
 
 
@@ -202,10 +220,6 @@ def doc_page(tag, name, src, images):
     return extra
 
 
-# The home page and the footer name these doc pages by what they cover, not by file: the
-# docs get regrouped, and the site shows the docs of a release tag, so each resolves to
-# the page that tag has (changes.FALLBACKS), with its section when it has one.
-DOC_LINKS = {"d_phone": "phone", "d_ipad": "ipad", "d_mac": "mac", "d_show_screen": "show-screen"}
 # Doc pages that moved. Once the docs have the new page and not the old one, the old
 # address gets a page that sends the reader on (GitHub Pages has no server redirects).
 REDIRECTS = {"iphone-app": "phone", "desktop": "mac"}
@@ -274,17 +288,6 @@ def load_docs(tag, ref):
     return names, sources, ids
 
 
-def doc_links(ids):
-    """{{d_phone}} and the rest: the path of the page (and section) each names in these docs."""
-    out = {}
-    for key, target in DOC_LINKS.items():
-        found = changes.resolve_docs(target, ids)
-        if not found:
-            raise BuildError("no doc page for {{%s}} (%s): the docs have neither it nor a fallback" % (key, target))
-        out[key] = changes.page_path(found[0]) + ("#" + found[1] if found[1] else "")
-    return out
-
-
 def template_slugs():
     """The doc pages the templates and strings link by name ({{root}}docs/<name>/)."""
     found = set()
@@ -298,10 +301,10 @@ def template_slugs():
 
 def check_slugs(names):
     """Templates come from main and docs from the tag: a page a template names must be in
-    the docs of every tag the site may show, or be linked through DOC_LINKS."""
+    the docs of every tag the site may show (DEPLOY_FLOOR)."""
     missing = sorted(template_slugs() - set(names))
     if missing:
-        raise BuildError("the templates link doc pages these docs do not have: %s (use a DOC_LINKS entry with a fallback)"
+        raise BuildError("the templates link doc pages these docs do not have: %s"
                          % ", ".join(missing))
 
 
@@ -379,12 +382,6 @@ def changelog_page(entries, ids):
     return extra
 
 
-def changelog_href(entries, tag):
-    """The hero's link: the tag's first entry on /changelog/, or the page when the tag has none."""
-    vid = re.sub(r"\W+", "-", tag)
-    return "changelog/#" + vid if any(vid in version_ids(e) for e in entries if e.released) else "changelog/"
-
-
 def atom(entries, title, subtitle):
     """/changelog.xml: the 50 newest released changes as an Atom feed."""
     rel = sorted((e for e in entries if e.released), key=lambda e: (e.date, e.rank()), reverse=True)[:50]
@@ -405,36 +402,6 @@ def atom(entries, title, subtitle):
             % (esc(title), esc(subtitle), BASE_URL, BASE_URL, BASE_URL, updated, "".join(items)))
 
 
-def tag_date(tag):
-    """The tag's date, as Dec 16, 2026, or "" when the tag is not here."""
-    out = subprocess.run(["git", "-C", ROOT, "for-each-ref", "--format=%(creatordate:short)", "refs/tags/" + tag],
-                         capture_output=True, text=True).stdout.strip()
-    return nice_date(out) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", out) else ""
-
-
-def star_count():
-    """The repository's stars from the GitHub API at build time (the visitor's browser never
-    calls it), or None when the API does not answer."""
-    req = urllib.request.Request("https://api.github.com/repos/" + REPO,
-                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "sheepdog-site-build"})
-    if os.environ.get("GITHUB_TOKEN"):
-        req.add_header("Authorization", "Bearer " + os.environ["GITHUB_TOKEN"])
-    try:
-        with urllib.request.urlopen(req, timeout=10) as r:
-            n = json.load(r).get("stargazers_count")
-    except (OSError, ValueError, AttributeError):
-        return None
-    return n if isinstance(n, int) and not isinstance(n, bool) else None
-
-
-def star_html(n):
-    """The count beside Star, from 100 stars on: 240, 1.2k, 12k."""
-    if not isinstance(n, int) or n < 100:
-        return ""
-    text = str(n) if n < 1000 else re.sub(r"\.0$", "", "%.*f" % (0 if n >= 10000 else 1, n / 1000)) + "k"
-    return '<span class="count">%s</span>' % text
-
-
 LLMS = """# sheepdog
 
 > To set up Sheepdog, follow %(base)sdocs/agent-setup.md (the guide for %(tag)s). Sheepdog manages your Herdr agents by voice. These are the docs of %(tag)s, as Markdown.
@@ -448,9 +415,8 @@ LLMS = """# sheepdog
 """
 
 
-def build(out, tag, preview, fetch=None, docs_ref=None, stars=None):
-    """docs_ref: where the docs come from, the tag unless a PR previews its own docs.
-    stars: the star count to show (main fetches it unless --offline)."""
+def build(out, tag, preview, fetch=None, docs_ref=None):
+    """docs_ref: where the docs come from, the tag unless a PR previews its own docs."""
     if docs_ref and not preview:
         raise BuildError("--docs-ref is for previews; a release shows the docs at its tag")
     check_floor(tag, preview)
@@ -463,17 +429,19 @@ def build(out, tag, preview, fetch=None, docs_ref=None, stars=None):
     except changes.ChangeError as e:
         raise BuildError("changes/: %s" % e)
     released = [e for e in entries if e.released]
-    when = tag_date(tag)
     context = {"tag": tag, "base_url": BASE_URL, "guide_url": guide_url(tag), "raw_url": RAW % tag, "repo_url": "https://github.com/" + REPO,
-               "tree_url": "https://github.com/%s/blob/%s/" % (REPO, tag), "tag_when": " · " + when if when else "",
-               "star_count": star_html(stars), "changelog_href": changelog_href(released, tag)}
-    context.update(doc_links(ids))
+               "tree_url": "https://github.com/%s/blob/%s/" % (REPO, tag)}
     if os.path.isdir(out):
         shutil.rmtree(out)
     shutil.copytree(os.path.join(SITE, "static"), os.path.join(out, "static"))
     paths = [""]
     for lang in LANGS:
         write(os.path.join(out, "index.html"), page(lang, "home", "", context, preview))
+        for m in MACHINES:
+            paths.append("start/%s/" % m)
+            write(os.path.join(out, paths[-1], "index.html"), page(lang, "start", paths[-1], context, preview, variant=m))
+        paths.append("lost/")
+        write(os.path.join(out, "lost", "index.html"), page(lang, "lost", "lost/", context, preview))
     doc_paths, titles = build_docs(out, tag, context, preview, ref, docs)
     paths += doc_paths
     write(os.path.join(out, "changelog", "index.html"), page("en", "changelog", "changelog/", context, preview, changelog_page(released, ids)))
@@ -592,13 +560,12 @@ def main():
     ap.add_argument("--out", default=os.path.join(ROOT, "_site"))
     ap.add_argument("--tag", help="release tag to build (default: the newest v* tag)")
     ap.add_argument("--preview", action="store_true", help="skip the deploy floor; never deploy")
-    ap.add_argument("--offline", action="store_true", help="skip the check that the guide URL answers and the star count")
+    ap.add_argument("--offline", action="store_true", help="skip the check that the guide URL answers")
     ap.add_argument("--docs-ref", help="with --preview: take the docs from this git ref (a PR previews its own docs)")
     args = ap.parse_args()
     try:
         tag = args.tag or latest_tag()
-        build(args.out, tag, args.preview, None if args.offline else head_status, args.docs_ref,
-              None if args.offline else star_count())
+        build(args.out, tag, args.preview, None if args.offline else head_status, args.docs_ref)
     except BuildError as e:
         sys.exit("site build failed: %s" % e)
     print("built %s from %s%s" % (args.out, tag, " (preview)" if args.preview else ""))

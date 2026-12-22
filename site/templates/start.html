@@ -1,0 +1,52 @@
+<div class="wrap start">
+<nav class="mach" aria-label="{{s_machine}}"><a href="{{root}}start/mac-app/"{{#mac-app}} aria-current="page"{{/}}>{{door_app}}</a><a href="{{root}}start/mac-terminal/"{{#mac-terminal}} aria-current="page"{{/}}>{{door_tui}}</a><a href="{{root}}start/linux/"{{#linux}} aria-current="page"{{/}}>{{door_linux}}</a><a href="{{root}}start/server/"{{#server}} aria-current="page"{{/}}>{{door_server}}</a></nav>
+<div class="phead">
+<div><h1 class="ph1">{{s_h1}}</h1><p>{{s_lead}} <a href="{{root}}docs/install/#first-herdr">{{s_no_herdr}}</a></p></div>
+<fieldset class="who"><legend>{{s_who}}</legend><div class="seg2"><input class="os" type="radio" name="who" id="who-agent" checked><label for="who-agent">{{s_agent}}</label><input class="os" type="radio" name="who" id="who-hand"><label for="who-hand">{{s_hand}}</label></div></fieldset>
+</div>
+<p class="send" data-send hidden>{{s_phone}} <button class="btn s" type="button" data-sent="{{s_sent}}">{{s_send}}</button></p>
+<ol class="st3">
+<li class="st"><h2><span class="num">1</span>{{s1}}</h2>
+<div class="agent"><p>{{s1_agent}}</p>
+<pre class="box" id="c-prompt">{{prompt}}</pre>
+<button class="btn p" type="button" data-copy="c-prompt" aria-describedby="c-prompt" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg>{{copy}}</button>
+<p class="foot3">{{s1_agent_foot}}</p></div>
+<div class="hand"><p>{{s1_hand}}</p>
+<pre class="box" id="c-install">{{cmd_install}}</pre>
+<button class="btn p" type="button" data-copy="c-install" aria-describedby="c-install" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg>{{copy}}</button>
+{{#mac-terminal}}<p>{{s1_yes}}</p>{{/}}{{#mac-app}}<p>{{s1_enter}}</p>
+<p class="foot3">{{s1_no_brew}} <a href="{{repo_url}}/releases/tag/{{tag}}">{{s1_get_app}}</a></p>{{/}}</div>
+</li>
+<li class="st"><h2><span class="num">2</span>{{s2}}</h2>
+<p>{{s2_lead}}</p>
+<a class="btn" href="https://aistudio.google.com/apikey">{{s2_get}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>
+<div class="agent"><p>{{s2_agent}}</p>
+<pre class="box">{{cmd_key}}</pre>
+<p>{{s2_never}}</p></div>
+<div class="hand">{{#mac-app}}<div class="shot"><img src="{{root}}static/media/key-app.webp" width="346" height="216" loading="lazy" alt=""></div>
+<p>{{s2_panel}}</p>{{/}}{{#mac-terminal linux}}<div class="shot"><img src="{{root}}static/media/key-web.webp" width="608" height="380" loading="lazy" alt=""></div>
+<p>{{s2_web}}</p>{{/}}{{#linux}}
+<p>{{s2_linux_app}}</p>{{/}}{{#server}}<p>{{s2_terminal}}</p>{{/}}</div>
+<p class="foot3">{{s2_foot}} <a href="{{root}}docs/models/#starting-points-on-the-setup-page">{{s2_daily}}</a></p>
+</li>
+<li class="st"><h2><span class="num">3</span>{{s3}}</h2>
+{{#mac-app}}<div class="shot"><img src="{{root}}static/media/talk-app.webp" width="760" height="475" loading="lazy" alt=""></div>
+<p>{{s3_app}}</p>{{/}}{{#mac-terminal linux}}<div class="shot"><img src="{{root}}static/media/talk-web.webp" width="640" height="400" loading="lazy" alt=""></div>
+<p>{{s3_web}}</p>{{/}}{{#server}}<a class="btn" href="https://testflight.apple.com/join/bjCaFYgK">{{s3_get}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>
+<p>{{s3_wifi}} <a href="{{root}}docs/remote-access/#away-from-home-tailscale">{{s3_tailscale}}</a>.</p>
+<p>{{s3_public}} <a href="{{root}}docs/remote-access/#security">{{s3_block}}</a>.</p>
+<p>{{s3_run}}</p>
+<pre class="box">{{cmd_pair}}</pre>
+<p>{{s3_scan}}</p>{{/}}
+<p class="foot3">{{s3_foot}}</p>
+</li>
+</ol>
+<section class="wrong" aria-labelledby="wrong-h"><h2 id="wrong-h">{{w_title}}</h2>
+<div class="tiles">
+<a href="{{root}}docs/troubleshooting/#install-and-setup">{{w_install}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>
+<a href="{{root}}docs/troubleshooting/#keys-and-models">{{w_key}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>
+{{#mac-app}}<a href="{{root}}docs/mac/#troubleshooting">{{w_hear}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>{{/}}{{#mac-terminal linux}}<a href="{{root}}docs/troubleshooting/#browser-voice-page">{{w_hear}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>{{/}}{{#server}}<a href="{{root}}docs/troubleshooting/#iphone-and-ipad-app">{{w_phone}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>{{/}}
+<a href="{{root}}docs/troubleshooting/#herdr">{{w_agents}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>
+</div></section>
+{{#mac-app mac-terminal linux}}<p class="also"><b>{{also}}</b><a class="btn" href="{{root}}docs/phone/#pair">{{also_phone}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a></p>{{/}}
+</div>
