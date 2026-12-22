@@ -539,14 +539,14 @@ test('words that were refused stay, and the same words after no answer are not s
 test('on the computer itself the saved key signs in; with none the page asks for a code and keeps the words', async (t) => {
   const page = await inProject(t);
   page.act('say');
-  await page.submit('start');
+  page.submit('start');
+  await page.until(() => /Sent to the coordinator/.test(page.body())); // signing takes as long as it takes
   assert.deepEqual(page.net.posts.map(([path]) => path), ['notes/say', 'notes/say']);
-  assert.match(page.body(), /Sent to the coordinator/);
   const other = await inProject(t, { saved: false });
   other.act('say');
-  await other.submit('start');
+  other.submit('start');
+  await other.until(() => /paired browser/.test(other.out()));
   assert.deepEqual([other.els['factory-code-row'].hidden, other.els['factory-words'].value, other.els['factory-ask'].open], [false, 'start', true]);
-  assert.match(other.out(), /paired browser/);
 });
 
 test('failed start checks show with their fix, and nothing else of them', async (t) => {
