@@ -99,6 +99,12 @@ func runService(ctx context.Context, args []string, stdout, stderr io.Writer) in
 			fprintf(stdout, "would write %s:\n\n%s", spec.UnitPath(), data)
 			return 0
 		}
+		// The service's daemon could not take the lock from one it does not
+		// run, so nothing is changed.
+		if info, ok := daemon.Running(cfgDataDir(*configPath)); ok && info.Background && !m.Runs(ctx) {
+			fprintln(stderr, "Sheepdog is already running in the background. Run: sheepdog stop && sheepdog service install")
+			return 1
+		}
 		// The safer choice: the unit keeps the default env file (a ./.env
 		// in a repo is not something a login service should depend on);
 		// say so, and how to move the keys.
