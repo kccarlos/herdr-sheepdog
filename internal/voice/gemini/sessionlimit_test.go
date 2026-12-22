@@ -89,7 +89,7 @@ func TestAIStudioRefreshesBeforeTheSessionLimit(t *testing.T) {
 	if got := dialHandles(d); strings.Join(got, ",") != "," {
 		t.Errorf("dials presented %q", got)
 	}
-	if p := h.log.payloads("voice.session_refreshed"); len(p) != 1 || p[0]["reason"] != refreshAge {
+	if p := h.logged("voice.session_refreshed", 1); len(p) != 1 || p[0]["reason"] != refreshAge {
 		t.Errorf("voice.session_refreshed = %v", p)
 	}
 
@@ -128,7 +128,7 @@ func TestGoAwayPastMaxAgeStartsFresh(t *testing.T) {
 	if h.log.has("voice.handover") {
 		t.Errorf("voice.handover logged: %v", h.log.payloads("voice.handover"))
 	}
-	if p := h.log.payloads("voice.session_refreshed"); len(p) != 1 || p[0]["reason"] != refreshAge {
+	if p := h.logged("voice.session_refreshed", 1); len(p) != 1 || p[0]["reason"] != refreshAge {
 		t.Errorf("voice.session_refreshed = %v", p)
 	}
 	c2.waitSent(t, "reseed", isContent("User: what is codex doing?"))
