@@ -231,9 +231,14 @@ export class Computer extends DurableObject<Env> {
     const m = parse(body);
     if (!m) return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } }, { status: 400 });
     if (m.id === undefined) return new Response(null, { status: 202 }); // a notice; nothing waits for it
-    const tool = m.method === "tools/call" ? String(m.params?.name) : "";
+    const tool = m.method === "tools/call" && TOOLS.find((t) => t.name === m.params?.name)?.name;
     const within = (what: string, limit: number, per: number) => this.store.within(`${what}:${who.connection}`, limit, per);
     if (!within("requests", 120, 60) || (tool && !within("calls", 30, 60))) return say(m, "Too many questions in a short time. Wait a minute and ask again.");
+    // Ours, so that every assistant gets the same words, whatever answers at the other end.
+    if (m.method === "initialize") return result(m, { protocolVersion: VERSIONS.find((v) => v === m.params?.protocolVersion) ?? VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "sheepdog", version: "gateway" } });
+    if (m.method === "tools/list") return result(m, { tools: TOOLS });
+    if (m.method === "ping") return result(m, {});
+    if (!tool) return fail(m, m.method === "tools/call" ? -32602 : -32601, "Sheepdog does not have this.");
     const plan = tool === "propose_plan";
     if (plan && this.store.full("plans:" + who.connection, 10)) return say(m, "Too many plans in an hour. Wait before you send another one.");
     const headers = Object.fromEntries([...req.headers].filter(([k]) => k.startsWith("mcp-")));
@@ -243,10 +248,6 @@ export class Computer extends DurableObject<Env> {
     if (a && new TextEncoder().encode(a.body).length > MAX_ANSWER) return say(m, "The answer was too long to pass on.");
     if (a) return new Response(a.body, { status: a.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
-    // No answer. The connector stays whole, and a tool gives a sentence.
-    if (m.method === "tools/list") return result(m, { tools: TOOLS });
-    if (m.method === "ping") return result(m, {});
-    if (m.method === "initialize") return result(m, { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "sheepdog", version: "gateway" } });
     if (sent) return say(m, "Your computer did not answer." + (plan ? " The plan may have arrived: look in Sheepdog before you send it again." : ""));
     return say(m, `${who.computer} is not reachable. It may be asleep. Wake it and ask again. If it is awake, open Sheepdog or run \`sheepdog start\`.`);
   }
@@ -452,8 +453,11 @@ interface Who {
 interface Call {
   id?: unknown;
   method?: unknown;
-  params?: { name?: unknown };
+  params?: { name?: unknown; protocolVersion?: unknown };
 }
+
+/** What initialize may agree on, newest first: those the daemon answers too (its MCP library's list). */
+const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 function parse(body: string): Call | null {
   try {
@@ -465,8 +469,9 @@ function parse(body: string): Call | null {
 }
 
 const result = (m: Call, r: unknown) => Response.json({ jsonrpc: "2.0", id: m.id, result: r });
+const fail = (m: Call, code: number, message: string) => Response.json({ jsonrpc: "2.0", id: m.id, error: { code, message } });
 /** A sentence for the person. As a tool's result the assistant reads it out; as a protocol error it would show its own. */
 const say = (m: Call, text: string) =>
   m.method === "tools/call"
     ? result(m, { content: [{ type: "text", text }], isError: true })
-    : Response.json({ jsonrpc: "2.0", id: m.id, error: { code: m.method === "server/discover" ? -32601 : -32000, message: text } });
+    : fail(m, -32000, text);
