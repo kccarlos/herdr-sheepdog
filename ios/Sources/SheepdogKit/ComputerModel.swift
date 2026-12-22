@@ -556,7 +556,7 @@ public final class ComputerModel {
         if offersPlans { Task { await refreshPlans() } }
     }
 
-    private var offersPlans: Bool { hello?.features?.contains(AssistantPlan.feature) == true }
+    private var offersPlans: Bool { hello != nil }
 
     /// Reads the plan list, only from a daemon that offers plans. A failed read keeps the last list.
     public func refreshPlans() async {

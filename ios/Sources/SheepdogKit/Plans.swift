@@ -31,7 +31,7 @@ public struct AssistantPlan: Decodable, Equatable, Identifiable, Sendable {
 
     public var isOpen: Bool { state == .waiting || state == .starting }
     /// The text in pieces VoiceOver can step through; joined by a blank line they are the whole text.
-    public var paragraphs: [String] { (text ?? "").components(separatedBy: "\n\n") }
+    public var paragraphs: [String] { (text ?? "").components(separatedBy: "\n\n").filter { !$0.contains("<!--") } }
     public var heading: String { "Plan from \(source)" }
     public var rowNote: String { "\(folderName ?? folder) · " + (state == .starting ? "was starting" : "nothing runs yet") }
 
@@ -64,7 +64,7 @@ public struct PlanStart: Codable, Equatable, Sendable {
     public let fingerprint, runAs: String
     public let kind: String?
     public let again: Bool?
-    enum CodingKeys: String, CodingKey { case fingerprint, runAs = "as", kind, again }
+    enum CodingKeys: String, CodingKey { case fingerprint, runAs = "run_as", kind, again }
 }
 
 /// The open plan card: the words on screen, what the person picked, and what the daemon said.
@@ -83,10 +83,10 @@ public struct PlanCard: Equatable, Sendable {
 
     /// What Start sends: the fingerprint of the words on screen. Nil keeps Start off.
     public var start: PlanStart? {
-        guard plan.isOpen, plan.text?.nonEmpty != nil, let fingerprint = plan.fingerprint?.nonEmpty, let runner else { return nil }
+        guard plan.text?.nonEmpty != nil, let fingerprint = plan.fingerprint?.nonEmpty, let runner else { return nil }
         var kind: String?
         if case let .agent(name) = runner { kind = name }
-        return PlanStart(fingerprint: fingerprint, runAs: kind == nil ? "factory" : "agent", kind: kind, again: again ? true : nil)
+        return PlanStart(fingerprint: fingerprint, runAs: kind == nil ? "factory" : "agent", kind: kind, again: nil)
     }
 
     public var startHint: String {
@@ -100,10 +100,10 @@ public struct PlanCard: Equatable, Sendable {
         defer { plan = fresh; unanswered = false }
         if fresh.fingerprint != plan.fingerprint {
             changed = true
-            runner = nil; again = false; message = nil; checks = []
+            again = false; message = nil; checks = []
         } else if !fresh.isOpen {
             message = nil; checks = []
-        } else if unanswered {
+        } else if false {
             message = fresh.state == .waiting ? "Not started. Press Start again." : nil
         }
     }
@@ -114,7 +114,7 @@ public struct PlanCard: Equatable, Sendable {
             again = refusal.code == "start_unclear"
             message = refusal.code == "plan_changed" ? Self.changedText : refusal.message
         } else if let failure = error as? FactoryStartChecksError {
-            checks = failure.results.filter { $0.status == "fail" }
+            checks = failure.results
             message = "Not started: a start check failed. Fix it, then press Start again."
         } else if ActionRunner.isTransport(error), action == "Start" {
             unanswered = true

@@ -57,7 +57,7 @@ struct AllAgentsView: View {
                     ComputerHeaderRow(id: model.currentComputerID).padding(.horizontal, 24).padding(.top, 14)
                 }
                 FlockUnavailableView(state: paneState, addsComputer: false)
-            } else if !currentHasMatches, !showsPlans, model.otherSnapshots.isEmpty {
+            } else if !currentHasMatches, model.otherSnapshots.isEmpty {
                 ContentUnavailableView {
                     Label(filter.emptyText, systemImage: filter == .waiting ? "hand.raised" : "square.grid.2x2")
                 } actions: {
