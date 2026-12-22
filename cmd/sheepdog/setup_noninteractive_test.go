@@ -40,6 +40,8 @@ func setupNIEnv(t *testing.T) (dir string, calls *[]string) {
 	t.Setenv("SHEEPDOG_WEB_PORT", strconv.Itoa(freePort(t)))
 	t.Setenv("SHEEPDOG_DEEPSEEK_BASE_URL", api) // the fake, which rejects any DeepSeek key: none leaves this machine
 	t.Setenv("PATH", t.TempDir())               // no herdr of this machine's
+	// Nor its running herdr-core, which answers on its default socket.
+	t.Setenv("HC_SOCKET", filepath.Join(t.TempDir(), "no-hc.sock"))
 	return t.TempDir(), calls
 }
 

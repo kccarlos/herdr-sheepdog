@@ -118,7 +118,7 @@ A nested package is named in its parent's row.
 | Package | Owns |
 |---|---|
 | `internal/web` | The pages, the JSON API, `/ws`, `/events`, `/term`, TLS, tickets and the loopback rules; a file per route family. |
-| `internal/mcp` | What an assistant may ask over MCP ([0019](../design/0019-connect-assistants.md)): the tool list, the `Sheepdog` interface that is all a tool can reach, and the stateless HTTP handler. Only this package imports the vendor SDK. `internal/web` serves it at `POST /mcp` to this computer; `internal/app/assistant.go` decides what `status` says. |
+| `internal/mcp` | What an assistant may ask or propose over MCP ([0019](../design/0019-connect-assistants.md)): the tool list, the `Sheepdog` interface that is all a tool can reach, and the stateless HTTP handler. Only this package imports the vendor SDK. `internal/web` serves it at `POST /mcp` to this computer; `internal/app/assistant.go` decides what the tools say; a plan goes to `plans.Inbox` and nowhere else. |
 | `internal/gateway` | The computer's end of the link to the gateway for assistants on the web ([0019](../design/0019-connect-assistants.md)): its key, the proof, its own list of connections, without which it does not dial, the redial, also after sleep, the daemon's own limits, and Disconnect. A question reaches the `internal/mcp` tools and nothing else. The daemon does not start it yet. The frames are in [gateway/README.md](../../gateway/README.md). |
 | `internal/termproto` | The `/term` wire format. |
 | `internal/push` | The phone registry and the two senders, the relay and direct APNs. |

@@ -289,6 +289,7 @@ func TestEnvFile(t *testing.T) {
 // Doctor runs every check and never prints a key.
 func TestDoctor(t *testing.T) {
 	f := newFakeAPI(t)
+	t.Setenv("PATH", t.TempDir()) // with hc on PATH the herdr line is herdr-core's
 	cfg := config.Default()
 	cfg.Herdr.Socket = filepath.Join(t.TempDir(), "none.sock")
 	cfg.Herdr.HCSocket = filepath.Join(t.TempDir(), "none-hc.sock")
