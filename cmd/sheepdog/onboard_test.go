@@ -203,7 +203,8 @@ func TestInitInteractiveCompat(t *testing.T) {
 func TestDoctorCommand(t *testing.T) {
 	fakeKeyAPI(t)
 	noOnboardKeys(t)
-	// No herdr and no hc on PATH: the machine's own decide nothing.
+	// No herdr and no hc on PATH, and no socket of either below: the
+	// machine's own decide nothing.
 	t.Setenv("PATH", t.TempDir())
 	dir := t.TempDir()
 	envPath := filepath.Join(dir, ".env")
@@ -217,7 +218,7 @@ func TestDoctorCommand(t *testing.T) {
 	_ = l.Close()
 	cfgPath := filepath.Join(dir, "config.toml")
 	dataDir := filepath.Join(dir, "data")
-	body := "data_dir = " + strconv.Quote(dataDir) + "\n[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = " + strconv.Itoa(port) + "\n"
+	body := "data_dir = " + strconv.Quote(dataDir) + "\n[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\nhc_socket = " + strconv.Quote(filepath.Join(dir, "no-hc.sock")) + "\n[web]\nport = " + strconv.Itoa(port) + "\n"
 	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
