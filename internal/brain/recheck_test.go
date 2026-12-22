@@ -6,9 +6,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
-
-	"google.golang.org/genai"
 
 	. "github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain/braintest"
@@ -66,7 +65,9 @@ func TestOneStepAnnounceIsRecheckedWithTheSpokenLine(t *testing.T) {
 }
 
 // Nothing new was spoken, or the answer was a skip: no second step.
-func TestAnnounceNotRecheckedWithoutANewLine(t *testing.T) {
+func TestAnnounceNotRecheckedWithoutANewLine(t *testing.T) { synctest.Test(t, testNotRechecked) }
+
+func testNotRechecked(t *testing.T) {
 	m := braintest.NewModel(braintest.Step{Text: recheckLine})
 	h := newHarness(t, m, nil)
 	if _, err := h.brain.Turn(context.Background(), announceReq(func() EventFacts { return EventFacts{Prompt: PromptWaiting} })); err != nil {
@@ -99,14 +100,13 @@ func TestFailedRecheck(t *testing.T) {
 		}
 	})
 	t.Run("block: the budget runs out", func(t *testing.T) {
-		m := braintest.NewModel(braintest.Step{Text: recheckLine}, braintest.Step{FnCtx: func(ctx context.Context, _ braintest.Call) (*genai.GenerateContentResponse, error) {
-			<-ctx.Done() // a Vertex step slower than what is left of 6 + 3 s
-			return nil, ctx.Err()
-		}})
-		h := newHarness(t, m, func(c *Config) { c.AnnounceTurnTimeout, c.FinalGrace = 50*time.Millisecond, 50*time.Millisecond })
-		if rep, err := h.brain.Turn(context.Background(), announceReq(spokenDuring())); !errors.Is(err, ErrFallback) {
-			t.Errorf("reply = %+v, err = %v; want a fallback", rep, err)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			// a Vertex step slower than what is left of 6 + 3 s
+			h := newHarness(t, braintest.NewModel(braintest.Step{Text: recheckLine}, answerAfter(time.Minute, "late")), nil)
+			if rep, err := h.brain.Turn(context.Background(), announceReq(spokenDuring())); !errors.Is(err, ErrFallback) {
+				t.Errorf("reply = %+v, err = %v; want a fallback", rep, err)
+			}
+		})
 	})
 	t.Run("owed: the first answer stands", func(t *testing.T) {
 		m := braintest.NewModel(braintest.Step{Text: recheckLine}, braintest.Step{Err: errors.New("503 unavailable")})
