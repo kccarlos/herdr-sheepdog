@@ -165,7 +165,8 @@ Plain finishes, starts, status chatter and silent context are never
 sent. The notification goes out whether or not a voice client is
 attached and regardless of the chattiness level (a block is spoken at
 every level anyway); the app suppresses the banner itself while it is in
-the foreground. When the orchestrator's line about an event is skipped as stale
+the foreground and shows or says the same. Only a push with a `pane_id` can be
+suppressed: no screen shows the others, such as `device_paired`. When the orchestrator's line about an event is skipped as stale
 (the prompt was answered meanwhile) or the orchestrator decides to say nothing,
 nothing is sent either: the phone hears exactly what the voice would.
 

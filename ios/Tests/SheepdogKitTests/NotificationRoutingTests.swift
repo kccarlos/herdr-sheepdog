@@ -412,6 +412,26 @@ final class NotificationRoutingTests: XCTestCase {
         ))
     }
 
+    /// "New device paired to …" is on no screen and the voice does not say it. Hiding its banner
+    /// while the person talks, or looks at Agents, would hide that someone else got in.
+    func testAPushThatNamesNoAgentIsAlwaysShown() {
+        for sender in ["work-id", "home-id", nil] {
+            let push = PushPayload(userInfo: ["sheepdog": ["kind": "a kind from a newer daemon", "pane_id": "", "event_id": "e1", "computer": sender ?? ""]])
+            XCTAssertNotNil(push)
+            for (voice, agents) in [(true, false), (false, true), (true, true)] {
+                XCTAssertFalse(PushPolicy.shouldSuppressForegroundBanner(
+                    payload: push,
+                    currentComputerID: "work-id",
+                    currentLinkUsable: true,
+                    currentEventsOpen: true,
+                    voiceConnected: voice,
+                    viewingAgents: agents,
+                    otherComputerEventsOpen: true
+                ), "from \(sender ?? "an unnamed computer"), voice \(voice), Agents \(agents)")
+            }
+        }
+    }
+
     func testPushRegistrationStateTracksMultipleComputersAcrossFailover() {
         var state = PushRegistrationState()
         state.recordSuccess(computerID: "work-id", endpointDisplay: "192.0.2.10:7777")
