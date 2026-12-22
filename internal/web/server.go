@@ -622,6 +622,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/assistants/open", accessDevice, s.handleAssistants("open")},
 		route{"POST /api/assistants/numbers", accessDevice, s.handleAssistants("numbers")},
 		route{"POST /api/assistants/number", accessDevice, s.handleAssistants("number")},
+		route{"POST /api/assistants/not-now", accessDevice, s.handleAssistants("not-now")},
 		route{"DELETE /api/assistants/{id}", accessDevice, s.handleAssistants("disconnect")},
 		route{"POST /api/pair/browser-code", accessDevice, s.handleBrowserCode},
 

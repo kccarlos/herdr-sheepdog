@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -43,6 +44,50 @@ func (f *fakeLink) Disconnect(_ context.Context, id string) error {
 		return errors.New("the disk is full")
 	}
 	return nil
+}
+
+// The command for Claude Code has the daemon's own port, and the invitation to it
+// ends for every browser, also after a restart. Another website cannot end it.
+func TestClaudeCodeInvite(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	h.srv.deps.DataDir = t.TempDir()
+	h.srv.deps.MCP = http.NotFoundHandler()
+	if err := h.srv.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	state := func() (out struct {
+		MCPURL    string `json:"mcp_url"`
+		MCPInvite bool   `json:"mcp_invite"`
+	}) {
+		h.getJSON("/api/state", &out)
+		return out
+	}
+	if s := state(); s.MCPURL != fmt.Sprintf("http://127.0.0.1:%d/mcp", h.srv.Port()) || !s.MCPInvite {
+		t.Fatalf("state = %+v", s)
+	}
+	for _, c := range []struct {
+		origin string
+		code   int
+		invite bool
+	}{{"https://evil.example", 403, true}, {"", 200, false}, {"", 200, false}} {
+		r, _ := http.NewRequest("POST", h.http.URL+"/api/assistants/not-now", strings.NewReader("{}"))
+		r.Header.Set("Content-Type", "application/json")
+		if c.origin != "" {
+			r.Header.Set("Origin", c.origin)
+		}
+		resp, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if s := state(); resp.StatusCode != c.code || s.MCPInvite != c.invite {
+			t.Errorf("not now from %q = %d, invite %v", c.origin, resp.StatusCode, s.MCPInvite)
+		}
+	}
+	h.srv.deps.MCP = nil
+	if s := state(); s.MCPURL != "" || s.MCPInvite {
+		t.Errorf("without tools: %+v", s)
+	}
 }
 
 // A paired device and the setup page on this computer may connect an assistant. Another

@@ -3,7 +3,11 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/gateway"
@@ -32,7 +36,29 @@ func (s *Server) handleAssistants(action string) http.HandlerFunc {
 	}
 }
 
+// inviteEnded is the file in the data directory that says the invitation to ask from
+// Claude Code was answered. It is about the computer: no browser shows it again.
+const inviteEnded = "claude-code-invite-ended"
+
+// mcpURL is what a program on this computer asks (POST /mcp), and whether to invite the
+// person to it. The port is the daemon's: over an SSH tunnel the page has another.
+func (s *Server) mcpURL() (string, bool) {
+	if s.deps.MCP == nil || s.Port() == 0 {
+		return "", false
+	}
+	_, err := os.Stat(filepath.Join(s.deps.DataDir, inviteEnded))
+	return fmt.Sprintf("http://127.0.0.1:%d/mcp", s.Port()), errors.Is(err, fs.ErrNotExist)
+}
+
 func (s *Server) assistants(w http.ResponseWriter, r *http.Request, action string) {
+	if action == "not-now" {
+		if err := os.WriteFile(filepath.Join(s.deps.DataDir, inviteEnded), nil, 0o600); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{})
+		return
+	}
 	l := s.deps.Assistants
 	if l == nil && s.deps.AssistantsDamaged {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "files_damaged", "error": "the key or the list of your assistants on this computer cannot be read or written: see the log"})
