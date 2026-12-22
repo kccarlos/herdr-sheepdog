@@ -1,0 +1,45 @@
+// The few pages a person sees. Every value that is not ours goes through esc.
+
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+
+export function page(status: number, title: string, body: string, headers = new Headers()): Response {
+  headers.set("Content-Type", "text/html; charset=utf-8");
+  headers.set("Cache-Control", "no-store");
+  headers.set("Referrer-Policy", "no-referrer");
+  headers.set("X-Frame-Options", "DENY");
+  // No form-action: Chrome would apply it to the redirect back to the assistant too.
+  headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
+  return new Response(
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title} · Sheepdog</title>
+<style>:root{color-scheme:light dark}body{font:1.1rem system-ui;max-width:34em;margin:2em auto;padding:0 1em}button{font:inherit;margin:.3em .3em .3em 0;padding:.4em 1em}</style>
+<h1>${title}</h1>${body}</html>`,
+    { status, headers },
+  );
+}
+
+/** Why a sign-in was refused, or how its request ended: what the person reads. */
+export const REFUSED = {
+  none: "Open Sheepdog, press Connect an assistant, then come back.",
+  used: "This request was already used. If you still need it, open Sheepdog and press Connect an assistant.",
+  declined: "Nothing was connected. To try again, open Sheepdog and press Connect an assistant.",
+  link: "This link works once, for 15 minutes. Open Sheepdog and press Connect an assistant for a new one.",
+  browser: "This sign-in was not started in this browser. Open Sheepdog in this browser and press Connect an assistant.",
+  client: "This sign-in does not go back to the assistant you chose in Sheepdog.",
+  invalid: "This page has expired or was already used. Press Connect in the assistant again.",
+  unreadable: "The assistant could not be checked just now. Start again in Sheepdog.",
+  tries: "Too many tries. Start again in Sheepdog; after 10 tries, wait a day.",
+} as const;
+export type Refusal = keyof typeof REFUSED;
+
+export const refuse = (why: Refusal) => page(403, "Not connected", `<p>${REFUSED[why]}</p>`);
+
+export function allowPage(assistant: string, computer: string, host: string, handle: string, headers: Headers): Response {
+  return page(
+    200,
+    `Connect ${esc(assistant)} to ${esc(computer)}?`,
+    `<p>The answer goes to <strong>${esc(host)}</strong>.</p>
+<form method="post"><input type="hidden" name="handle" value="${esc(handle)}">
+<button name="decision" value="allow">Allow</button><button name="decision" value="no">Not this one</button></form>`,
+    headers,
+  );
+}

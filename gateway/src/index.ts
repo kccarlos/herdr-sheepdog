@@ -1,0 +1,63 @@
+// The gateway of dev/design/0019-connect-assistants.md. This file only lets
+// requests in; each computer's Durable Object does the rest.
+import type { Env } from "./computer";
+import { page } from "./pages";
+
+export { Computer } from "./computer";
+
+export const VERSION = "0.1.0";
+export const MAX_BODY = 64 * 1024; // bytes
+
+const ID = "[a-z0-9]{16,64}";
+/** The name is what the log says. */
+const ROUTES: [name: string, methods: string, path: RegExp][] = [
+  ["start", "GET", new RegExp(`^/start/${ID}/[0-9a-f]{64}$`)],
+  ["authorize", "GET POST", new RegExp(`^/c/${ID}/authorize$`)],
+  ["token", "POST OPTIONS", new RegExp(`^/c/${ID}/oauth/token$`)],
+  ["mcp", "GET POST DELETE OPTIONS", new RegExp(`^/c/${ID}/mcp$`)],
+  ["metadata", "GET OPTIONS", new RegExp(`^/\\.well-known/oauth-(?:authorization-server/c/${ID}|protected-resource/c/${ID}/mcp)$`)],
+];
+
+export default {
+  async fetch(req, env): Promise<Response> {
+    const url = new URL(req.url);
+    const [name, methods, path] = ROUTES.find(([, , p]) => p.test(url.pathname)) ?? [url.pathname === "/v1/health" ? "health" : "other"];
+    let res: Response;
+    try {
+      if (env.PUBLIC_HOST && url.host !== env.PUBLIC_HOST) res = text(404, "Not found");
+      else if (name === "health") res = Response.json({ ok: !env.PAUSED, version: VERSION });
+      else if (env.PAUSED) res = text(503, "The shared gateway is paused. " + env.PAUSED);
+      else if (!path) res = text(404, "Not found");
+      else if (!methods!.split(" ").includes(req.method)) res = text(405, "Method not allowed");
+      else res = await pass(req, env, name, url.pathname.match(/\/(?:c|start)\/([a-z0-9]+)/)![1]);
+    } catch {
+      res = text(500, "Something went wrong in the gateway.");
+    }
+    // The whole log: never an id, a name, an address, a token or what was said.
+    console.log(JSON.stringify({ route: name, status: res.status }));
+    return res;
+  },
+} satisfies ExportedHandler<Env>;
+
+async function pass(req: Request, env: Env, route: string, id: string): Promise<Response> {
+  if (route === "start" || route === "authorize") {
+    const key = req.headers.get("CF-Connecting-IP") ?? "unknown";
+    if (env.SIGNIN_LIMITER && !(await env.SIGNIN_LIMITER.limit({ key })).success) return page(429, "Too many tries", "<p>Wait a minute, then try again.</p>");
+  }
+  const body = req.body && (await read(req.body));
+  if (body === "too large") return text(413, "Too large");
+  return env.COMPUTER.getByName(id).fetch(new Request(req.url, { method: req.method, headers: req.headers, body, redirect: "manual" }));
+}
+
+async function read(stream: ReadableStream<Uint8Array>): Promise<Blob | "too large"> {
+  const chunks: Uint8Array[] = [];
+  let n = 0;
+  for await (const c of stream) {
+    n += c.length;
+    if (n > MAX_BODY) return "too large"; // leaving the loop cancels the stream
+    chunks.push(c);
+  }
+  return new Blob(chunks);
+}
+
+const text = (status: number, s: string) => new Response(s + "\n", { status });
