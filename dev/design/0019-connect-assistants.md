@@ -292,13 +292,18 @@ Lines include tests and are estimates.
 | 4a `feat(gateway): storage and sign-in` | 900 | storage in the Durable Object, with a renewal right after sign-in; used once; no content in logs, off switch |
 | 4b `feat(gateway): the link to the computer` | 750 | the computer proves its key; forward and forget; limits, offline answer, hibernation |
 | 4c `feat(gateway): sign in from another browser` | 210 | the number, and its rows of the attack table |
-| 5 `feat(mcp): dial out to the gateway` | 450 | only the MCP handler is reachable; the daemon keeps its limits against a hostile gateway; Disconnect cuts in the daemon first and works with the gateway down; the owner is told which assistant's sign-in waits for a number, and since when |
+| 5a-1 `feat(mcp): dial the gateway and prove the key` | 490 | the proof; dialing again after a loss; a refused key stops |
+| 5a-2 `feat(mcp): keep the link only while a connection needs it` | 250 | the daemon's own list; sleep and a changed clock |
+| 5a-3 `feat(mcp): answer assistants through the gateway` | 350 | only the MCP handler is reachable; the daemon keeps its limits against a hostile gateway; Disconnect cuts in the daemon first and works with the gateway down |
+| 5a-4 `feat(mcp): open a sign-in at the gateway` | 480 | only the person's own request adds a connection; which assistant's sign-in waits for a number, and since when |
+| 5a-5 `fix(mcp): say why a sign-in did not open` | 150 | a refused, a dead and an unwanted link are told apart; the gateway cannot make us write without end |
+| 5b `feat(mcp): turn on the gateway link` | 400 | off by default; settings, routes, doctor; the owner is told which sign-in waits |
 | 6 `feat: connect an assistant` (setup page, phone, connections page) | 550 | **claude.ai connects, asks, hands over; the phone starts it.** Fake data. Then Duet, then Grok |
 | **Stop:** buy the paid plan and the domain. Then one new person connects Claude with no help. Security review. | | |
 | 7 `feat(gateway): ready to open` (review fixes, docs, privacy and consent text, own-gateway page and button, website) | 650 | section 3's list; someone else deploys their own gateway from the page alone. **Only now real data** |
 | 8 `feat: assistants on every platform` (Mac app, panel, `/factory`, onboarding, `sheepdog connect`) | 650 | the platform table; every first-run path; skipping leaves voice untouched |
 
-About 5,600 lines. PRs 1 to 3 can run beside the spike and PR 4. The test gateway is a separate Worker with `sheepdog demo` behind it, never the owner's daemon.
+About 7,100 lines. PRs 1 to 3 can run beside the spike and PR 4. The test gateway is a separate Worker with `sheepdog demo` behind it, never the owner's daemon.
 
 ## 12. Decisions
 

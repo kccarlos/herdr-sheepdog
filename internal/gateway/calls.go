@@ -1,0 +1,194 @@
+package gateway
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"runtime/debug"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/mcp"
+)
+
+const (
+	maxAnswer = 32 << 10
+	maxAtOnce = 8
+	// A minute, for each connection, as in gateway/README.md. A tool call counts as both.
+	maxCalls, maxQuestions = 30, 120
+	maxListed              = 100 // connections in one list, those we ended included
+)
+
+// sites are the assistants we can connect, and what a plan's card calls each.
+var sites = map[string]string{"claude": "claude.ai"}
+
+// answer puts one question to the tools. Who asks is on our own list, or gets nothing.
+func (l *Link) answer(ctx context.Context, f frame) (status int, body string) {
+	defer func() {
+		if v := recover(); v != nil { // must not end the daemon
+			l.c.Log.Log("mcp", "mcp.panic", "", msg{"stack": string(debug.Stack())})
+			status, body = 422, "Sheepdog could not answer."
+		}
+	}()
+	l.mu.Lock()
+	i := slices.IndexFunc(l.book.Connections, func(c Connection) bool { return c.ID == f.Connection })
+	if i < 0 {
+		l.mu.Unlock()
+		return 403, "This assistant is not connected to this computer."
+	}
+	by := mcp.Caller{Connection: f.Connection, Site: sites[l.book.Connections[i].Assistant]}
+	l.mu.Unlock()
+	if !l.count(f.Connection, maxQuestions) {
+		return 429, mcp.ErrTooMany.Error()
+	}
+	ctx, cancel := context.WithTimeout(ctx, answerIn)
+	defer cancel()
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, "/mcp", strings.NewReader(f.Body))
+	if err != nil {
+		return 400, "Not a question."
+	}
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Accept", "application/json, text/event-stream")
+	for k, v := range f.Headers {
+		if k = http.CanonicalHeaderKey(k); k == "Mcp-Protocol-Version" || k == "Mcp-Method" || k == "Mcp-Name" {
+			r.Header.Set(k, v)
+		}
+	}
+	w := &response{status: 200, header: http.Header{}}
+	mcp.Handler(limited{l}, by, l.c.Version, l.c.Log, "status").ServeHTTP(w, r)
+	if w.body.Len() > maxAnswer {
+		return 413, "The answer was too long to pass on."
+	}
+	return w.status, w.body.String()
+}
+
+type response struct {
+	status int
+	header http.Header
+	body   strings.Builder
+}
+
+func (w *response) Header() http.Header         { return w.header }
+func (w *response) WriteHeader(s int)           { w.status = s }
+func (w *response) Write(p []byte) (int, error) { return w.body.Write(p) }
+
+// limited counts tool calls where they arrive, however the question was written. It names
+// each tool, so a new one does not compile until it is counted here.
+type limited struct{ l *Link }
+
+func (t limited) Status(ctx context.Context, by mcp.Caller) (mcp.Status, error) {
+	if !t.l.count("tool "+by.Connection, maxCalls) {
+		return mcp.Status{}, mcp.ErrTooMany
+	}
+	return t.l.c.Tools.Status(ctx, by)
+}
+
+const noPlans = mcp.Refusal("Plans cannot be proposed or read from the web yet.")
+
+// ProposePlan and ReadPlan are not offered yet, and refuse even so.
+func (limited) ProposePlan(context.Context, mcp.Caller, mcp.Proposal) (mcp.Proposed, error) {
+	return mcp.Proposed{}, noPlans
+}
+
+func (limited) ReadPlan(context.Context, mcp.Caller, string) (mcp.Progress, error) {
+	return mcp.Progress{}, noPlans
+}
+
+// count refuses the one over the limit, and logs that once a minute.
+func (l *Link) count(what string, limit int) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	lately := slices.DeleteFunc(l.calls[what], func(t time.Time) bool { return time.Since(t) >= time.Minute })
+	ok := len(lately) < limit
+	if ok {
+		lately = append(lately, time.Now())
+	} else if time.Since(l.scolded[what]) >= time.Minute {
+		l.scolded[what] = time.Now()
+		l.c.Log.Log("mcp", "mcp.limit", "", msg{"a_minute": limit})
+	}
+	l.calls[what] = lately
+	return ok
+}
+
+// compare holds the gateway's list against ours. One that is gone there is gone here. One it
+// adds counts only as the answer to our open request, once; any other is ended there, and only
+// one that was ours is noted, so that the gateway decides nothing we keep.
+func (l *Link) compare(ctx context.Context, conn *websocket.Conn, theirs []listed) error {
+	if theirs == nil {
+		return nil // not in this frame
+	}
+	l.mu.Lock()
+	if len(theirs)+len(l.told) > maxListed || slices.ContainsFunc(theirs, func(t listed) bool { return len(t.ID) > maxListed }) {
+		l.mu.Unlock()
+		return errors.New("not a list of ours")
+	}
+	ours := slices.DeleteFunc(slices.Clone(l.book.Connections), func(c Connection) bool {
+		return !slices.ContainsFunc(theirs, func(t listed) bool { return t.ID == c.ID })
+	})
+	in := func(list []Connection, id string) bool {
+		return slices.ContainsFunc(list, func(c Connection) bool { return c.ID == id })
+	}
+	for _, t := range theirs {
+		if !in(ours, t.ID) && !slices.Contains(l.book.Cut, t.ID) && !l.told[t.ID] && l.joinsLocked(t.Assistant) { // it replaces the assistant's older one
+			ours = append(slices.DeleteFunc(ours, func(c Connection) bool { return c.Assistant == t.Assistant }), Connection{t.ID, t.Assistant, l.now().wall})
+		}
+	}
+	cut := slices.Clone(l.book.Cut)
+	for _, c := range l.book.Connections {
+		if !in(ours, c.ID) {
+			cut = append(cut, c.ID)
+		}
+	}
+	cut = slices.DeleteFunc(cut, func(id string) bool { // our own ids only, in our order
+		return !slices.ContainsFunc(theirs, func(t listed) bool { return t.ID == id })
+	})
+	var tell []string
+	for _, t := range theirs {
+		if in(ours, t.ID) {
+			continue
+		}
+		if !l.told[t.ID] {
+			l.told[t.ID] = true
+			tell = append(tell, t.ID)
+		}
+	}
+	if l.unsaved || !slices.Equal(ours, l.book.Connections) || !slices.Equal(cut, l.book.Cut) {
+		l.book.Connections, l.book.Cut = ours, cut
+		_ = l.saveLocked()
+	}
+	l.mu.Unlock()
+	for _, id := range tell {
+		if err := write(ctx, conn, msg{"id": "cut", "do": "disconnect", "connection": id}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var errUnsaved = errors.New("it is disconnected, but that could not be saved yet: is the disk full? Sheepdog keeps trying")
+
+// Disconnect ends a connection here at once, then there: now, or when the gateway answers again.
+func (l *Link) Disconnect(ctx context.Context, id string) error {
+	l.mu.Lock()
+	i := slices.IndexFunc(l.book.Connections, func(c Connection) bool { return c.ID == id })
+	if i < 0 {
+		l.mu.Unlock()
+		return errors.New("no such connection")
+	}
+	l.book.Connections, l.book.Cut = slices.Delete(l.book.Connections, i, i+1), append(l.book.Cut, id)
+	err, conn := l.saveLocked(), l.conn
+	if conn != nil {
+		l.told[id] = true
+	}
+	l.mu.Unlock()
+	if conn != nil {
+		_ = write(ctx, conn, msg{"id": "cut", "do": "disconnect", "connection": id}) // if it fails, the next welcome shows it
+	}
+	if err != nil {
+		return errUnsaved
+	}
+	return nil
+}
