@@ -75,16 +75,18 @@ func TestWaitingPlanGoesNowhere(t *testing.T) {
 	if code, body := h.postJSON(path+"/check", nil, &advice); code != 200 || advice.Recommend != plans.AsFactory || trap.checks != 1 {
 		t.Errorf("check = %d %s, %d checks", code, body, trap.checks)
 	}
-	if code, body := h.postJSON(path+"/start", plans.Choice{Fingerprint: card.Fingerprint, As: plans.AsFactory}, nil); code != 403 || !strings.Contains(body, "proof_required") {
-		t.Errorf("start from this computer = %d %s, want 403 proof_required", code, body)
+	for _, action := range []string{"/start", "/decline"} {
+		if code, body := h.postJSON(path+action, plans.Choice{Fingerprint: card.Fingerprint, As: plans.AsFactory}, nil); code != 403 || !strings.Contains(body, "proof_required") {
+			t.Errorf("%s from this computer = %d %s, want 403 proof_required", action, code, body)
+		}
 	}
 	h.postJSON("/api/inject/blocked", map[string]any{"pane_id": "fake:1", "alias": "auth", "screen": codexScreen(t)}, nil)
 	h.brain.Quiesce()
 	if code, body := h.postJSON("/api/turn", map[string]any{"text": "what is new"}, nil); code != 200 {
 		t.Fatalf("turn = %d %s", code, body)
 	}
-	if code, body := h.postJSON(path+"/decline", nil, nil); code != 200 {
-		t.Errorf("decline = %d %s", code, body)
+	if _, err := store.Decline(p.ID); err != nil {
+		t.Error(err)
 	}
 	h.brain.Quiesce()
 	notes.mu.Lock()
@@ -156,7 +158,45 @@ func TestPlanStartNeedsAPairedDevice(t *testing.T) {
 	if agents.got.Text != second.Goal() || agents.got.Dir != repo || agents.got.Kind != "claude" {
 		t.Fatalf("agent = %+v", agents.got)
 	}
-	if b, _ := json.Marshal(f.log.Tail(0)); !strings.Contains(string(b), dev) || strings.Contains(string(b), "Do one") {
-		t.Errorf("the log should name the device and not the plan: %s", b)
+	var logged []string
+	for _, ev := range f.log.Tail(0) {
+		if ev.Type == "web.plan" {
+			b, _ := json.Marshal(ev.Payload)
+			logged = append(logged, string(b))
+		}
 	}
+	want := fmt.Sprintf(`{"action":"start","as":"factory","device_id":%q,"plan":%q}`, dev, first.ID)
+	if len(logged) != 4 || logged[1] != want { // exactly these fields: none for the plan's words
+		t.Errorf("web.plan events = %v, want 4 with %s second", logged, want)
+	}
+}
+
+// TestPlanStartAfterACutOffStart: the person is told to look, and only a press that
+// says they did starts the plan; a paired device can also decline.
+func TestPlanStartAfterACutOffStart(t *testing.T) {
+	f := newBrowserEnrolFixture(t, nil)
+	f.srv.deps.Supervisor = &fakeAgents{}
+	free := func(string) error { return nil }
+	store, err := plans.Open(f.dir, free)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := store.Propose(planDraft("/code/a", "one"))
+	other, _ := store.Propose(planDraft("/code/b", "two"))
+	c := plans.Choice{Fingerprint: p.Fingerprint(), As: plans.AsAgent, Kind: "claude"}
+	_, _ = store.Start(p.ID, c, func(plans.Plan) (plans.Result, error) {
+		f.srv.deps.Plans, err = plans.Open(f.dir, free) // what a daemon that died here finds
+		return plans.Result{}, err
+	})
+	_, ticket := f.enrollAndSignInApp("Test Phone", DeviceIOS)
+	post := func(id, action string, want int, has string) {
+		t.Helper()
+		if w := f.doLoopback(http.MethodPost, "/api/plans/"+id+"/"+action, c, ticket); w.Code != want || !strings.Contains(w.Body.String(), has) {
+			t.Fatalf("%s = %d %s, want %d %s", action, w.Code, w.Body.String(), want, has)
+		}
+	}
+	post(p.ID, "start", 409, "start_unclear")
+	c.Again = true
+	post(p.ID, "start", 200, "w1:p1")
+	post(other.ID, "decline", 200, "declined")
 }

@@ -44,7 +44,7 @@ func (s *Server) handlePlanList(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) handlePlan(action string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, dev := r.PathValue("id"), deviceOf(r)
-		if action == "start" && (dev == "" || dev == localDevice) {
+		if (action == "start" || action == "decline") && (dev == "" || dev == localDevice) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"code": "proof_required", "error": "proof_required"})
 			return
 		}
