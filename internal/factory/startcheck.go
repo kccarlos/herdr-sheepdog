@@ -133,8 +133,8 @@ func checkGitVersion(ctx context.Context, o DoctorOptions) onboard.Result {
 	return resOK(name, firstLine(c.Stdout))
 }
 
-// DiskCheck names the start check that a full volume adds.
-const DiskCheck = "disk"
+// DiskCheck names the start check that a full volume adds, and DiskHolds ends its detail.
+const DiskCheck, DiskHolds = "disk", ", so the factory holds its agents"
 
 // checkStartDisk warns of a volume at the limit, where J3 holds every agent. It does not
 // refuse the start: the limit can be changed only once the project exists.
@@ -152,7 +152,7 @@ func checkStartDisk(ctx context.Context, o DoctorOptions, root string, s flow.Se
 	if len(causes) == 0 {
 		return nil
 	}
-	return []onboard.Result{resWarn(DiskCheck, strings.Join(causes, "; ")+", so no agent starts", "free space on "+strings.Join(vols, ", "))}
+	return []onboard.Result{resWarn(DiskCheck, strings.Join(causes, "; ")+DiskHolds, "free space on "+strings.Join(vols, ", "))}
 }
 
 // storedStart is the folder's stored project, with the settings chosen for this start.

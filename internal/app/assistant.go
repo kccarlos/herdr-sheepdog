@@ -40,7 +40,6 @@ type assistantView struct {
 	asks      func(open bool) []flow.Ask
 	inbox     plans.Inbox // nil when plans.json cannot be read
 	progress  func(project, plan string) (string, []factory.PlanTask, error)
-	arrived   func(plan string) // tells the open apps, by id only
 }
 
 var errNoPlans = errors.New("plans are not available")
@@ -59,7 +58,6 @@ func (v *assistantView) ProposePlan(ctx context.Context, by mcp.Caller, p mcp.Pr
 	if err != nil {
 		return mcp.Proposed{}, v.refusal(err, folder)
 	}
-	v.arrived(got.ID)
 	return mcp.Proposed{ID: got.ID, State: "waiting for you in Sheepdog"}, nil
 }
 

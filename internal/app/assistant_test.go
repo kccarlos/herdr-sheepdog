@@ -48,7 +48,7 @@ func (f viewFake) view() *assistantView {
 				return append(f.asks, flow.Ask{Project: "shop"}) // an answered one too
 			}
 			return f.asks
-		}, f.inbox, f.progress, func(string) {}}
+		}, f.inbox, f.progress}
 }
 
 func (f viewFake) status() (mcp.Status, string) {
@@ -267,7 +267,9 @@ func TestAssistantIsWired(t *testing.T) {
 	if len(place) != 2 {
 		t.Fatalf("no place in %s", body)
 	}
-	body = ask("propose_plan", `{"place":"`+place[1]+`","title":"`+canary+`","plan":"Start now.","done_when":["done"]}`)
+	for range 2 { // the same plan sent again is the same card, and no second event
+		body = ask("propose_plan", `{"place":"`+place[1]+`","title":"`+canary+`","plan":"Start now.","done_when":["done"]}`)
+	}
 	id := regexp.MustCompile("pln-[a-z0-9]+").FindString(body)
 	if got := ask("read_plan", `{"id":"`+id+`"}`); id == "" || !strings.Contains(got, `{"state":"waiting"}`) {
 		t.Fatalf("proposed %s, read %s", body, got)
@@ -285,8 +287,8 @@ func TestAssistantIsWired(t *testing.T) {
 		}
 	}
 	log, _ := json.Marshal(a.elog.Tail(0))
-	if !strings.Contains(string(log), `"payload":{"action":"propose","plan":"`+id+`"}`) { // the app reads the list again on web.plan
-		t.Errorf("no event says that a plan arrived: %s", log)
+	if n := strings.Count(string(log), `"payload":{"action":"propose","plan":"`+id+`"}`); n != 1 { // the app reads the list again on web.plan
+		t.Errorf("%d events say that a plan arrived, want 1: %s", n, log)
 	}
 	if n := len(a.factory.ProjectHeads()); n != 0 || strings.Contains(string(log), canary) {
 		t.Errorf("a waiting plan made %d projects, or is in the event log", n)

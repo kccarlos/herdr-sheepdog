@@ -2111,9 +2111,9 @@ Plans an assistant proposed (design 0019, section 6). All five routes are
 `accessDevice` and answer `503` when `plans.json` cannot be read. A refusal is
 `{"code", "error"}`: `404 not_found`, `400 bad_choice` for an unknown `as` or a
 `kind` that does not fit it, `409` for the others below. No event
-carries a plan's words. `web.plan` logs the id, the `action` (`propose` when a plan
-arrives, `start`, `decline`) and the device: read the list again on it. A plan that
-expires sends none.
+carries a plan's words. `web.plan` logs the id and the `action`: `propose` when a new
+plan arrives, `start` and `decline` with the device: read the list again on it. A plan
+that expires, or that is sent again while it waits, sends none.
 
 - `GET /api/plans` returns `{"protocol":1,"plans":[…]}`, newest first, each with
   `id`, `source`, `folder`, `folder_name`, `title`, `state` (`waiting`,

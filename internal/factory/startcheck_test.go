@@ -74,7 +74,7 @@ func TestStartChecksDisk(t *testing.T) {
 	if err := SaveState(paths.State("p-1"), s); err != nil {
 		t.Fatal(err)
 	}
-	want := onboard.Result{Name: "disk", Status: onboard.Warn, Detail: "volume /System/Volumes/Data is 88% full (limit 85%), so no agent starts", Fix: "free space on /System/Volumes/Data"}
+	want := onboard.Result{Name: "disk", Status: onboard.Warn, Detail: "volume /System/Volumes/Data is 88% full (limit 85%), so the factory holds its agents", Fix: "free space on /System/Volumes/Data"}
 	if rs := disk(main, main); len(rs) != 1 || rs[0] != want {
 		t.Errorf("over the project's limit = %+v, want %+v", rs, want)
 	}
