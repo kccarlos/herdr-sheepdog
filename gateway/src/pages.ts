@@ -17,13 +17,16 @@ export function page(status: number, title: string, body: string, headers = new 
   );
 }
 
+// The buttons of web/static/assistants.js.
+const START = "in Sheepdog, under Assistants, press Show, then Continue.";
+
 /** Why a sign-in was refused, or how its request ended: what the person reads. */
 export const REFUSED = {
-  none: "Open Sheepdog, press Connect an assistant, then come back.",
-  used: "This request was already used. If you still need it, open Sheepdog and press Connect an assistant.",
-  declined: "Nothing was connected. To try again, open Sheepdog and press Connect an assistant.",
-  link: "This link works once, for 15 minutes. Open Sheepdog and press Connect an assistant for a new one.",
-  browser: "This sign-in was not started in this browser. In Sheepdog, press Signing in somewhere else, then press Connect in the assistant again.",
+  none: "To connect, " + START,
+  used: "This request was already used. If you still need it, " + START,
+  declined: "Nothing was connected. To try again, " + START,
+  link: "This link works once, for 15 minutes. For a new one, " + START,
+  browser: "This sign-in was not started in this browser. Start again in Sheepdog, and open its link in this browser.",
   again: "This page is too old, was loaded again, or the browser does not accept cookies. Allow cookies for this page, then start again in Sheepdog.",
   two: "Two sign-ins arrived, so we stopped. Start again, and only use a page you opened yourself. If it keeps happening, sign in from the browser that opened Sheepdog's link.",
   number: "The number was wrong three times. Start again in Sheepdog.",
