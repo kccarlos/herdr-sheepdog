@@ -86,10 +86,6 @@ enum DebugLaunch {
     /// pairing sheet first appears, so a UI test reaches it on a still
     /// screen however long the launch took.
     static var renderChurnOnPairing: Bool { arguments.contains("-sheepdogRenderChurnOnPairing") }
-    /// `-sheepdogFrameChurn`: the demo's terminal moves a working agent's
-    /// status line twenty times a second instead of once, so a UI test can
-    /// count what re-renders per frame.
-    static var frameChurn: Bool { arguments.contains("-sheepdogFrameChurn") }
     /// `-sheepdogCountRenders`: count model and window change
     /// announcements, terminal frames and the menus' body evaluations
     /// (`RenderProbe`), shown in a hidden element `debug.renders`.

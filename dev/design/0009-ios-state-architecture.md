@@ -1011,7 +1011,7 @@ Order and dependencies:
 
     The pane switcher's menu cannot show today, because the top bar caps
     the text size below the accessibility sizes.
-  - **Measured** (`RenderChurnUITests.testTerminalFramesReRenderOnlyTheSurface`,
+  - **Measured** (by a UI test that is now the unit test `TerminalFrameTests`,
     4 s of the demo terminal at 20 frames a second, about 105 frames):
 
     | Count | Before | After |

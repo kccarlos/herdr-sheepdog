@@ -1663,9 +1663,9 @@ re-renders every view that observes it. The rules that keep that cheap:
   an open menu varies by launch, most on iPad, so there
   `StableMenuTests` checks the equality that lets it skip; #982 tracks
   the iPhone case);
-  `testTerminalFramesReRenderOnlyTheSurface` streams frames
-  (`-sheepdogFrameChurn`) and counts announcements with
-  `-sheepdogCountRenders` (`RenderProbe`).
+  `-sheepdogCountRenders` (`RenderProbe`) does the counting.
+  `TerminalFrameTests` streams frames into a window's controller and
+  checks that neither it nor the session announces a change.
 
 ## Concurrency
 
