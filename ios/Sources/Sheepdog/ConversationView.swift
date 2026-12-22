@@ -227,10 +227,12 @@ struct ConversationView: View {
             // transaction — cheap on a short list — became a reliable
             // main-thread hang once the conversation was long enough (seen
             // while testing this bar with a pre-populated history).
-            .onChange(of: layout.rows.last) { _, newest in
+            .onChange(of: layout.rows.last) { previous, newest in
                 guard atBottom else { return }
                 if let id = newest?.id, id != lastSeenID { lastSeenID = id }
-                withAnimation(Theme.ease) {
+                // Not for the first rows: an animated scroll that starts
+                // before they are laid out stops short of the end or past it.
+                withAnimation(previous == nil ? nil : Theme.ease) {
                     scrollPosition.scrollTo(edge: .bottom)
                 }
             }

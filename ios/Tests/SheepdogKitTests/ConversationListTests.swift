@@ -17,6 +17,7 @@ final class ConversationListTests: XCTestCase {
 
     private struct Host: View {
         let screen: Screen
+        let animated: Bool
 
         var body: some View {
             VStack(spacing: 0) {
@@ -24,8 +25,8 @@ final class ConversationListTests: XCTestCase {
                 ConversationView(rows: screen.rows, voiceName: "Sheepdog", ask: { _ in })
                     .frame(maxHeight: .infinity)
             }
-            // As under `-sheepdogNoAnimations`, where CI saw it.
             .transaction {
+                guard !animated else { return }
                 $0.disablesAnimations = true
                 $0.animation = nil
             }
@@ -37,18 +38,29 @@ final class ConversationListTests: XCTestCase {
     /// the history that replaced it got a list much taller than its rows,
     /// scrolled to an end with nothing drawn there. Whether it happened
     /// depended on the number of rows, hence the range.
+    /// Without animations, as under `-sheepdogNoAnimations`, where CI saw it.
     func testTheFirstHistoryShowsItsNewestRow() async throws {
         for count in 2 ... 24 {
-            guard try await showsNewestRow(count: count) else { return }
+            guard try await showsNewestRow(count: count, animated: false) else { return }
         }
     }
 
-    private func showsNewestRow(count: Int) async throws -> Bool {
+    /// The same with animations, and the history there before the screen's
+    /// first turn is over. Catches the first rows' scroll being animated: it
+    /// left the list short of its end or past it, in about one of three
+    /// screens, hence the repeats.
+    func testAHistoryInTheScreensFirstTurnShowsItsNewestRow() async throws {
+        for _ in 1 ... 12 {
+            guard try await showsNewestRow(count: 40, animated: true) else { return }
+        }
+    }
+
+    private func showsNewestRow(count: Int, animated: Bool) async throws -> Bool {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let screen = Screen()
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 700)
-        window.rootViewController = UIHostingController(rootView: Host(screen: screen))
+        window.rootViewController = UIHostingController(rootView: Host(screen: screen, animated: animated))
         window.isHidden = false
         defer {
             window.isHidden = true
@@ -56,15 +68,23 @@ final class ConversationListTests: XCTestCase {
         }
         window.layoutIfNeeded()
         let list = try XCTUnwrap(findSubview(ofType: UIScrollView.self, in: window))
-        await pumpPastQueuedWork()
+        if !animated { await pumpPastQueuedWork() }
         // The state and the history answer within one frame.
         screen.strip = true
-        window.layoutIfNeeded()
+        if !animated { window.layoutIfNeeded() }
         screen.rows = history(count)
         await pumpPastQueuedWork { window.layoutIfNeeded() }
+        // A scroll on its way past the end is there for a moment: it has to stay.
+        var arrived: Date?
         return await pump("the newest of \(count) rows at the bottom of the list (content \(list.contentSize.height), offset \(list.contentOffset.y))") {
-            guard let space = spaceBelowTheLastDrawn(in: list) else { return false }
-            return (0 ... 60).contains(space)
+            let end = max(-list.adjustedContentInset.top, list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height)
+            guard let space = spaceBelowTheLastDrawn(in: list), (0 ... 60).contains(space), abs(list.contentOffset.y - end) <= 2 else {
+                arrived = nil
+                return false
+            }
+            let since = arrived ?? Date()
+            arrived = since
+            return !animated || Date().timeIntervalSince(since) > 0.4
         }
     }
 
