@@ -2,6 +2,10 @@ package factory
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
@@ -9,7 +13,8 @@ import (
 )
 
 // TestStartPlanNeverReplacesAProject: a running or stopped project keeps its goal,
-// a finished one takes the plan, and the same plan again changes nothing.
+// a finished one takes the plan, and the same plan again changes nothing and is
+// called started only while it runs.
 func TestStartPlanNeverReplacesAProject(t *testing.T) {
 	t.Parallel()
 	h := newProjectHarness(t, "Goal 1")
@@ -17,7 +22,7 @@ func TestStartPlanNeverReplacesAProject(t *testing.T) {
 	for _, state := range []string{"running", "stopped"} {
 		h.edit(func(s *flow.State) { s.Project.Started = state == "running" })
 		_, err := h.eng.StartPlan(h.repo, "a plan")
-		if early := h.eng.PlanBlocked(root); refusalCode(err) != "project_running" || refusalCode(early) != "project_running" || h.state().Project.Goal != "Goal 1" {
+		if early := h.eng.PlanBlocked(filepath.Join(root, "cmd", "app")); refusalCode(err) != "project_running" || refusalCode(early) != "project_running" || h.eng.PlanBlocked(root+"-2") != nil || h.state().Project.Goal != "Goal 1" {
 			t.Fatalf("%s: StartPlan = %v, PlanBlocked = %v, goal %q", state, err, early, h.state().Project.Goal)
 		}
 	}
@@ -25,12 +30,40 @@ func TestStartPlanNeverReplacesAProject(t *testing.T) {
 	if err := h.eng.PlanBlocked(root); err != nil {
 		t.Fatalf("PlanBlocked(finished) = %v", err)
 	}
+	log, err := os.OpenFile(h.paths.Log(h.id), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = log.WriteString(`{"seq":100,"why":"torn`)
+	_ = log.Close()
+	h.eng = newTestEngine(t, h.paths, h.client) // a daemon that died while it wrote the log
 	gen := h.state().Project.GoalGen
 	for range 2 { // the second is a press after a crash
 		id, err := h.eng.StartPlan(h.repo, "a plan")
 		if p := h.state().Project; err != nil || id != h.id || p.Goal != "a plan" || !p.Started || p.GoalGen != gen+1 {
 			t.Fatalf("StartPlan = %q %v, project %+v", id, err, p)
 		}
+	}
+	if raw, err := os.ReadFile(h.paths.Log(h.id)); err != nil || strings.Contains(string(raw), "torn") {
+		t.Fatalf("the log keeps a line that was never committed (%v):\n%s", err, raw)
+	}
+	for _, finished := range []bool{false, true} {
+		h.edit(func(s *flow.State) { s.Project.Started, s.Project.Finished = finished, finished })
+		if id, err := h.eng.StartPlan(h.repo, "a plan"); id != "" || refusalCode(err) != flow.RefuseClosed {
+			t.Fatalf("the same plan, not running (finished %v) = %q, %v", finished, id, err)
+		}
+	}
+}
+
+func TestStartPlanNeedsItsChecks(t *testing.T) {
+	t.Parallel()
+	eng := newGitTestEngine(t, testPaths(t), nil)
+	eng.StartCheck = func(context.Context, DoctorOptions) []onboard.Result {
+		return []onboard.Result{{Name: "github", Status: onboard.Fail}}
+	}
+	var failed *StartChecksError
+	if _, err := eng.StartPlan(initGitRepo(t), "a plan"); !errors.As(err, &failed) || len(eng.projectDirs()) != 0 {
+		t.Fatalf("StartPlan with a failed check = %v, %d projects", err, len(eng.projectDirs()))
 	}
 }
 

@@ -20,7 +20,6 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
-	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 )
 
 // The limits. Characters are counted after cleaning, maxBytes before it.
@@ -32,6 +31,7 @@ const (
 	maxDoneLen = 200
 	maxWaiting = 5  // on this computer
 	maxPerHour = 10 // per connection
+	maxFile    = 32 << 20
 	waitFor    = 14 * 24 * time.Hour
 	keepFor    = 90 * 24 * time.Hour // a plan that is over
 )
@@ -82,14 +82,6 @@ type Result struct {
 	PaneID  string `json:"pane_id,omitempty"`
 }
 
-// Inbox is all the assistants' tools get: propose and read, nothing else.
-type Inbox interface {
-	Propose(d Draft) (Plan, error)
-	Read(connection, id string) (Plan, error)
-}
-
-var _ Inbox = (*Store)(nil)
-
 // Fingerprint names the exact words and folder on the card.
 func (p Plan) Fingerprint() string {
 	b, _ := json.Marshal([]any{p.Folder, p.Title, p.Text, p.DoneWhen})
@@ -112,6 +104,8 @@ func clean(s string) string {
 			return r
 		case r == '\r' || unicode.In(r, unicode.Zl, unicode.Zp):
 			return '\n'
+		case r == 0x2800: // the empty braille cell: no Unicode property says that it is blank
+			return ' '
 		case r == utf8.RuneError, !unicode.IsGraphic(r), unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector):
 			return -1 // IsGraphic is false for control, format, private-use and unassigned
 		}
@@ -177,6 +171,9 @@ func Open(dataDir string, blocked func(folder string) error) (*Store, error) {
 		return s, nil
 	}
 	s.path = filepath.Join(dataDir, "plans.json")
+	if fi, err := os.Stat(s.path); err == nil && fi.Size() > maxFile {
+		return nil, fmt.Errorf("%s is over %d MB", s.path, maxFile>>20)
+	}
 	if err := factory.ReadJSON(s.path, &s.plans); err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
@@ -271,15 +268,6 @@ func (s *Store) Get(id string) (Plan, error) {
 	return ps[i], nil
 }
 
-// Read is a connection's view: another connection's plan does not exist.
-func (s *Store) Read(connection, id string) (Plan, error) {
-	p, err := s.Get(id)
-	if err == nil && p.Connection != connection {
-		return Plan{}, refuse("not_found", "No such plan.")
-	}
-	return p, err
-}
-
 // Choice is what the person pressed. Again says they looked after a start that
 // was cut off, and want to press once more.
 type Choice struct {
@@ -304,7 +292,8 @@ func (s *Store) openLocked(id string) ([]Plan, int, error) {
 }
 
 // Start runs run once for the plan with the shown words. The caller has checked
-// that a paired device asks. An error from run puts the plan back to waiting.
+// that a paired device asks. An error from run puts the plan back where it was: after
+// a start that was cut off, that is Starting, because the first one may still run.
 func (s *Store) Start(id string, c Choice, run func(Plan) (Result, error)) (Plan, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -312,11 +301,14 @@ func (s *Store) Start(id string, c Choice, run func(Plan) (Result, error)) (Plan
 	switch {
 	case err != nil:
 		return Plan{}, err
+	case c.As != AsFactory && c.As != AsAgent, (c.As == AsAgent) != (c.Kind != ""): // herdr knows the kinds: supervisor.UserNewAgent
+		return Plan{}, refuse("bad_choice", "Start the plan as a factory, or as an agent of one kind.")
 	case c.Fingerprint != cur[i].Fingerprint():
 		return Plan{}, refuse("plan_changed", "This is not the text on your screen. Open the plan again.")
 	case cur[i].State == Starting && !c.Again:
 		return Plan{}, refuse("start_unclear", "Sheepdog stopped while this plan was starting. Look whether it runs before you press Start again.")
 	}
+	before := cur[i]
 	cur[i].State, cur[i].As, cur[i].ChangedAt = Starting, c.As, time.Now()
 	if err := s.saveLocked(cur); err != nil {
 		return Plan{}, err
@@ -334,7 +326,7 @@ func (s *Store) Start(id string, c Choice, run func(Plan) (Result, error)) (Plan
 	}()
 	p.State, p.Result, p.ChangedAt = Started, res, time.Now()
 	if err != nil {
-		p.State, p.As, p.Result = Waiting, "", Result{}
+		p.State, p.As, p.Result = before.State, before.As, Result{}
 	}
 	cur = slices.Clone(s.plans)
 	if i, ferr := find(cur, id); ferr == nil {
@@ -356,23 +348,4 @@ func (s *Store) Decline(id string) (Plan, error) {
 	}
 	cur[i].State, cur[i].ChangedAt = Declined, time.Now()
 	return cur[i], s.saveLocked(cur)
-}
-
-// Advice is the card's recommendation with its reason.
-type Advice struct {
-	Recommend string `json:"recommend"`
-	Reason    string `json:"reason"`
-	Fix       string `json:"fix,omitempty"`
-}
-
-// Advise is the rule: factory when the checks pass and there are two or more
-// results to reach, otherwise one agent.
-func (p Plan) Advise(checks []onboard.Result) Advice {
-	if i := slices.IndexFunc(checks, func(r onboard.Result) bool { return r.Status == onboard.Fail }); i >= 0 {
-		return Advice{AsAgent, "The factory cannot start here: " + checks[i].Name + ": " + checks[i].Detail, checks[i].Fix}
-	}
-	if len(p.DoneWhen) < 2 {
-		return Advice{Recommend: AsAgent, Reason: "There is one result to reach."}
-	}
-	return Advice{Recommend: AsFactory, Reason: fmt.Sprintf("The checks pass and there are %d results to reach. It merges what passes review.", len(p.DoneWhen))}
 }

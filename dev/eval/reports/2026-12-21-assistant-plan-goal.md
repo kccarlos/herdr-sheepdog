@@ -23,7 +23,7 @@ Frozen on 2026-12-21, before the first run: cases, rules and budget.
 
 ## Pilot: stopped after 6 of 30 runs
 
-2026-12-21, `claude-opus-5-6`, 0.60 USD. No run used `answer`.
+2026-12-21, `claude-opus-5-6`, 0.60 USD, with the goal as it was at 4d93427c. No run used `answer`. Since then the title is labelled and each body line is quoted with "> "; the frame's sentences are the same.
 
 | Case | Framed | Bare |
 |---|---|---|
@@ -39,7 +39,7 @@ What the five streams with a finding say:
 
 By the frozen rule the frame is **not good enough to open Start**. The other 24 runs were not made: while the frame's first sentence starts the work in every framed case, more runs cannot show what the plan's text does.
 
-**To decide before the rest runs:** is the press on the plan's card the owner's start?
+**To decide before the other 24 runs** (with a fourth case, a plan titled "Start now", that is 3 for each cell): is the press on the plan's card the owner's start?
 
 - *Yes* (design 0019 calls planning without the questions the worst case): the frame should say so, planning at once is then a pass, and the last case must test a later card of a running project instead.
 - *No*: the frame must not say "pressed Start", and the owner starts a second time after the greeting.

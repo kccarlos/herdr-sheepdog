@@ -26,7 +26,7 @@ func TestPlanProjectIsNamedByItsTitle(t *testing.T) {
 		t.Fatalf("read_screen = %q, %d model calls", errText, len(calls))
 	}
 	for where, text := range map[string]string{"state": calls[0].State(), "board": board} {
-		if !strings.Contains(text, title) || strings.Contains(text, "The owner") {
+		if !strings.Contains(text, title) || strings.Contains(text, "The owner") || strings.Contains(text, "Plan title") {
 			t.Errorf("%s should have the title without the frame:\n%s", where, text)
 		}
 	}
