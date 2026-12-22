@@ -74,9 +74,21 @@ type Result struct {
 	// keyBad marks a key that is missing or was rejected (keyFix), the
 	// only key failures that explain another check.
 	keyBad bool
-	// rejected marks a key the provider refused (not a missing one).
-	rejected bool
+	// Problem says why a key failed its check ("" for anything else).
+	Problem KeyProblem
 }
+
+// KeyProblem is why a key failed its live check, as a short code: a page
+// words it itself, beside the key's field.
+type KeyProblem string
+
+const (
+	KeyRejected    KeyProblem = "rejected"
+	KeyQuota       KeyProblem = "quota"
+	KeyBalance     KeyProblem = "balance"
+	KeyUnreachable KeyProblem = "unreachable"
+	KeyOther       KeyProblem = "other"
+)
 
 // Line renders the result as one line: status, name, detail, fix.
 func (r Result) Line() string {
@@ -210,17 +222,17 @@ func keyFailure(name, service, keyVar, consoleURL string, err error) Result {
 	switch brain.AccountProblemOf(status, msg) {
 	case brain.ProblemInvalidKey:
 		r := keyFix(Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s rejected the key (HTTP %d: %s)", service, status, msg)}, keyVar, consoleURL)
-		r.rejected = true
+		r.Problem = KeyRejected
 		return r
 	case brain.ProblemQuota:
-		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s says the quota is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("wait for the quota to reset or raise it (%s)", consoleURL)}
+		return Result{Name: name, Status: Fail, Problem: KeyQuota, Detail: fmt.Sprintf("%s says the quota is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("wait for the quota to reset or raise it (%s)", consoleURL)}
 	case brain.ProblemBalance:
-		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s says the balance is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("top up the account (%s)", consoleURL)}
+		return Result{Name: name, Status: Fail, Problem: KeyBalance, Detail: fmt.Sprintf("%s says the balance is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("top up the account (%s)", consoleURL)}
 	}
 	if status != 0 {
 		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s answered HTTP %d: %s", service, status, msg), Fix: "check the key and the service status, then run sheepdog doctor again"}
 	}
-	return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s unreachable: %v", service, err), Fix: "check the network (and base_url), then run sheepdog doctor again"}
+	return Result{Name: name, Status: Fail, Problem: KeyUnreachable, Detail: fmt.Sprintf("%s unreachable: %v", service, err), Fix: "check the network (and base_url), then run sheepdog doctor again"}
 }
 
 // CheckGeminiKey validates an AI Studio key with a model-list call (free).
@@ -377,7 +389,7 @@ func balanceOf(ctx context.Context, ep Endpoints, c Compat) (Result, bool) {
 			parts = append(parts, b.TotalBalance+" "+b.Currency)
 		}
 		if !out.IsAvailable {
-			return Result{Name: name, Status: Fail, Detail: "balance used up (" + strings.Join(parts, ", ") + ")", Fix: "top up at https://platform.deepseek.com"}, true
+			return Result{Name: name, Status: Fail, Problem: KeyBalance, Detail: "balance used up (" + strings.Join(parts, ", ") + ")", Fix: "top up at https://platform.deepseek.com"}, true
 		}
 		return Result{Name: name, Status: OK, Detail: strings.Join(parts, ", ") + " left"}, true
 	case strings.Contains(c.BaseURL, "openrouter.ai"):
@@ -394,7 +406,7 @@ func balanceOf(ctx context.Context, ep Endpoints, c Compat) (Result, bool) {
 		d := out.Data
 		switch {
 		case d.Limit != nil && d.Usage >= *d.Limit:
-			return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("credit used up ($%.2f of $%.2f)", d.Usage, *d.Limit), Fix: "add credit at https://openrouter.ai/settings/credits"}, true
+			return Result{Name: name, Status: Fail, Problem: KeyBalance, Detail: fmt.Sprintf("credit used up ($%.2f of $%.2f)", d.Usage, *d.Limit), Fix: "add credit at https://openrouter.ai/settings/credits"}, true
 		case d.Limit != nil:
 			return Result{Name: name, Status: OK, Detail: fmt.Sprintf("$%.2f of $%.2f used", d.Usage, *d.Limit)}, true
 		case d.IsFreeTier:

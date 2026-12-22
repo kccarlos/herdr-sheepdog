@@ -162,7 +162,7 @@ func linkCauses(cfg config.Config, out []Result) []Result {
 	badKey := func(name string) (cause Result, missing, ok bool) {
 		for _, r := range out {
 			if r.Name == name {
-				return r, !r.rejected, r.Status == Fail && r.keyBad
+				return r, r.Problem != KeyRejected, r.Status == Fail && r.keyBad
 			}
 		}
 		return Result{}, false, false

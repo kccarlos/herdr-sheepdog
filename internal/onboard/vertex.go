@@ -146,7 +146,7 @@ func vertexResult(v VertexCreds, err error) Result {
 	enable := VertexAPIURL + "?project=" + url.QueryEscape(v.Project)
 	ge, ok := err.(*googleError)
 	if !ok {
-		return Result{Name: name, Status: Fail, Detail: "Vertex AI unreachable: " + scrub(err.Error(), v.APIKey), Fix: "check the network, then try again"}
+		return Result{Name: name, Status: Fail, Problem: KeyUnreachable, Detail: "Vertex AI unreachable: " + scrub(err.Error(), v.APIKey), Fix: "check the network, then try again"}
 	}
 	msg := strings.ToLower(ge.Message)
 	shown := scrub(ge.Message, v.APIKey)
@@ -158,7 +158,7 @@ func vertexResult(v VertexCreds, err error) Result {
 	case ge.has("API_KEY_SERVICE_BLOCKED") || strings.Contains(msg, "are blocked"):
 		return Result{Name: name, Status: Fail, Detail: "this key is not allowed to call Vertex AI", Fix: "restrict the key to aiplatform.googleapis.com (Vertex AI API), not to other APIs only"}
 	case ge.has("API_KEY_INVALID") || strings.Contains(msg, "api key not valid") || strings.Contains(msg, "api keys are not supported") || ge.Status == http.StatusUnauthorized:
-		return Result{Name: name, Status: Fail, Detail: "Vertex AI rejected the key", Fix: "check that you copied the whole key; it must be a Vertex AI API key bound to a service account (" + VertexKeyDocURL + ")"}
+		return Result{Name: name, Status: Fail, Problem: KeyRejected, Detail: "Vertex AI rejected the key", Fix: "check that you copied the whole key; it must be a Vertex AI API key bound to a service account (" + VertexKeyDocURL + ")"}
 	case ge.has("CONSUMER_INVALID") || ge.Status == http.StatusNotFound || (ge.Status == http.StatusBadRequest && strings.Contains(msg, "project")):
 		return Result{Name: name, Status: Fail, Detail: "project " + v.Project + " was not found, or this key cannot use it", Fix: "check the project id (not the project name or number), and that the Vertex AI API is enabled there: " + enable}
 	case ge.Status == http.StatusForbidden:
