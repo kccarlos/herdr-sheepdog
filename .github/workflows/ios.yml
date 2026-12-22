@@ -642,6 +642,22 @@ jobs:
         if: always() && env.SHEEPDOG_FIXTURE_DATA != ''
         run: ios/scripts/fixture-daemons.sh stop || true
 
+      # The fixture daemons' event logs (<data dir>/events/*.jsonl: each
+      # request, state change and supervisor step with its time), which say
+      # what a slow daemon was doing; the last 2 MB of each file, beside the
+      # app log in the results.
+      - name: Collect the daemons' event logs
+        if: (failure() || env.TIMEOUT_RERUN == 'true') && env.SHEEPDOG_FIXTURE_DATA != ''
+        continue-on-error: true
+        run: |
+          for d in main:"$SHEEPDOG_FIXTURE_DATA" pair:"$SHEEPDOG_FIXTURE_DATA/pair" voice:"$SHEEPDOG_FIXTURE_DATA/voice"; do
+            for f in "${d#*:}"/events/*.jsonl; do
+              [ -f "$f" ] || continue
+              mkdir -p "$RESULTS/fixture-events"
+              tail -c 2000000 "$f" > "$RESULTS/fixture-events/${d%%:*}-$(basename "$f")"
+            done
+          done
+
       # When the simulator was ready and the first test started, in seconds
       # from the job's start (the runner's clock and xcodebuild's are UTC).
       - name: Timings

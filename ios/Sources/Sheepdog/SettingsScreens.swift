@@ -305,7 +305,14 @@ struct VoiceSettingsView: View {
 
                 Toggle("Hold to talk", isOn: Binding(
                     get: { model.voice.talkMode == .holdToTalk },
-                    set: { model.setTalkMode($0 ? .holdToTalk : .openMic) }
+                    set: { on in
+                        #if DEBUG
+                        // Diagnostics for a UI test whose tap on this switch
+                        // did nothing: did the switch call its setter at all?
+                        SheepdogLog.session.notice("hold-to-talk switch set \(on, privacy: .public)")
+                        #endif
+                        model.setTalkMode(on ? .holdToTalk : .openMic)
+                    }
                 ))
                 .accessibilityIdentifier("settings.holdToTalk")
             } header: {
