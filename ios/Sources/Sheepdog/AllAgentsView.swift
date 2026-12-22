@@ -37,6 +37,8 @@ struct AllAgentsView: View {
 
     private var currentHasMatches: Bool { factoryList.hasMatches(filter, settled: settledFactoryAsk) }
 
+    private var showsPlans: Bool { filter != .working && model.fleet.current?.openPlans.isEmpty == false }
+
     private var expandAll: ExpandAll { ExpandAll(shown: shown) { model.questionCard(for: $0) != nil } }
 
     private var allExpanded: Bool { expandAll.allExpanded(model.agentsModel.expandedAgents) }
@@ -55,7 +57,7 @@ struct AllAgentsView: View {
                     ComputerHeaderRow(id: model.currentComputerID).padding(.horizontal, 24).padding(.top, 14)
                 }
                 FlockUnavailableView(state: paneState, addsComputer: false)
-            } else if !currentHasMatches, model.otherSnapshots.isEmpty {
+            } else if !currentHasMatches, !showsPlans, model.otherSnapshots.isEmpty {
                 ContentUnavailableView {
                     Label(filter.emptyText, systemImage: filter == .waiting ? "hand.raised" : "square.grid.2x2")
                 } actions: {
@@ -171,13 +173,16 @@ struct AllAgentsView: View {
                     let sections = model.sectionSnapshots
                     if sections.isEmpty {
                         ComputerHeaderRow(id: model.currentComputerID)
+                        if filter != .working { PlanRows(computerID: model.currentComputerID) }
                         sectioned(factoryList, computer: nil)
                     } else {
                         ForEach(sections) { computer in
                             let offline: Bool = { if case .offline = computer.reachability { return true }; return false }()
                             ComputerHeaderRow(id: computer.id)
                                 .padding(.top, computer.id == sections.first?.id ? 0 : 10)
+                                .task(id: computer.reachability) { await model.learnPlans(on: computer.id) }
                             if model.isComputerExpanded(computer.id) {
+                                if filter != .working, !offline { PlanRows(computerID: computer.id) }
                                 if computer.isCurrent {
                                     sectioned(factoryList, computer: nil)
                                 } else if offline {
