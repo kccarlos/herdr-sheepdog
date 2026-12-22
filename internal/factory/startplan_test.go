@@ -55,6 +55,23 @@ func TestStartPlanNeverReplacesAProject(t *testing.T) {
 	}
 }
 
+// The nearest project above a folder decides, whichever is found first.
+func TestPlanBlockedLooksAtTheNearestProject(t *testing.T) {
+	t.Parallel()
+	for _, ids := range [][2]string{{"proj-a", "proj-b"}, {"proj-b", "proj-a"}} {
+		eng := newTestEngine(t, testPaths(t), nil)
+		for i, p := range []flow.Project{{Folder: "/code", Goal: "outer", Started: true}, {Folder: "/code/app", Goal: "inner", Finished: true}} {
+			p.ID = ids[i]
+			if err := SaveState(eng.Paths.State(p.ID), flow.State{Project: p}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if in, out := eng.PlanBlocked("/code/app/cmd"), eng.PlanBlocked("/code/cmd"); in != nil || refusalCode(out) != "project_running" {
+			t.Errorf("%v: in the finished inner project = %v, beside it = %v", ids, in, out)
+		}
+	}
+}
+
 func TestStartPlanNeedsItsChecks(t *testing.T) {
 	t.Parallel()
 	eng := newGitTestEngine(t, testPaths(t), nil)

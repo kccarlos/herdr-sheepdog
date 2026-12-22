@@ -20,6 +20,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
+	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 )
 
 // The limits. Characters are counted after cleaning, maxBytes before it.
@@ -81,6 +82,14 @@ type Result struct {
 	Project string `json:"project,omitempty"`
 	PaneID  string `json:"pane_id,omitempty"`
 }
+
+// Inbox is all the assistants' tools get: propose and read, nothing else.
+type Inbox interface {
+	Propose(d Draft) (Plan, error)
+	Read(connection, id string) (Plan, error)
+}
+
+var _ Inbox = (*Store)(nil)
 
 // Fingerprint names the exact words and folder on the card.
 func (p Plan) Fingerprint() string {
@@ -268,6 +277,15 @@ func (s *Store) Get(id string) (Plan, error) {
 	return ps[i], nil
 }
 
+// Read is a connection's view: another connection's plan does not exist.
+func (s *Store) Read(connection, id string) (Plan, error) {
+	p, err := s.Get(id)
+	if err == nil && p.Connection != connection {
+		return Plan{}, refuse("not_found", "No such plan.")
+	}
+	return p, err
+}
+
 // Choice is what the person pressed. Again says they looked after a start that
 // was cut off, and want to press once more.
 type Choice struct {
@@ -348,4 +366,23 @@ func (s *Store) Decline(id string) (Plan, error) {
 	}
 	cur[i].State, cur[i].ChangedAt = Declined, time.Now()
 	return cur[i], s.saveLocked(cur)
+}
+
+// Advice is the card's recommendation with its reason.
+type Advice struct {
+	Recommend string `json:"recommend"`
+	Reason    string `json:"reason"`
+	Fix       string `json:"fix,omitempty"`
+}
+
+// Advise is the rule: factory when the checks pass and there are two or more
+// results to reach, otherwise one agent.
+func (p Plan) Advise(checks []onboard.Result) Advice {
+	if i := slices.IndexFunc(checks, func(r onboard.Result) bool { return r.Status == onboard.Fail }); i >= 0 {
+		return Advice{AsAgent, "The factory cannot start here: " + checks[i].Name + ": " + checks[i].Detail, checks[i].Fix}
+	}
+	if len(p.DoneWhen) < 2 {
+		return Advice{Recommend: AsAgent, Reason: "There is one result to reach."}
+	}
+	return Advice{Recommend: AsFactory, Reason: fmt.Sprintf("The checks pass and there are %d results to reach. It merges what passes review.", len(p.DoneWhen))}
 }

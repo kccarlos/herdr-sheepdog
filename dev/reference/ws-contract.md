@@ -2101,6 +2101,30 @@ project state. Factory-quiet `herdr.transition` events carry `muted: true`.
 See [`factory/design.md`](factory/design.md) §7.1 (asks, browser
 enrolment, `AnswerProof`, and O32 no-quick-reply pushes) and §12.1 (views).
 
+## Plans
+
+Plans an assistant proposed (design 0019, section 6). All five routes are
+`accessDevice` and answer `503` when `plans.json` cannot be read. A refusal is
+`{"code", "error"}`: `404 not_found`, `400 bad_choice` for an unknown `as` or a
+`kind` that does not fit it, `409` for the others below. No event
+carries a plan's words; `web.plan` logs the id, the action and the device.
+
+- `GET /api/plans` returns `{"protocol":1,"plans":[…]}`, newest first, each with
+  `id`, `source`, `folder`, `folder_name`, `title`, `state` (`waiting`,
+  `starting`, `started`, `declined`, `expired`), `created_at` and `changed_at`.
+  `GET /api/plans/{id}` adds `text`, `done_when` and `fingerprint`. Show the text
+  whole and raw, with Start below it.
+- `POST /api/plans/{id}/check` runs the start checks. Call it only when the person
+  opens the card: it returns `{"recommend":"factory"|"agent","reason","fix"?,"results"?}`.
+- `POST /api/plans/{id}/start` takes `{"fingerprint","as":"factory"|"agent","kind"?,"again"?}`
+  and returns the plan with its `project` or `pane_id`. Only a paired device may:
+  this computer itself gets `403 proof_required`. `plan_changed` means another text
+  than the one shown, `project_running` that the folder's project is not finished,
+  `already_closed` that the plan is no longer waiting. `start_unclear` means the
+  daemon stopped during an earlier start: ask the person to look, then send
+  `"again": true`. A failed start leaves the plan as it was.
+- `POST /api/plans/{id}/decline` ends it. Only a paired device may, as for start.
+
 ## Non-goals
 
 No compression, no multiple clients, no more than one agent window per client, no client-side resampling contract
