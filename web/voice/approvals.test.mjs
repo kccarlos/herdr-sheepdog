@@ -105,6 +105,7 @@ test('renderApprovalCardsHTML escapes HTML, marks buttons with data attributes, 
   assert.ok(html.includes('&lt;done&gt;'));
   assert.match(html, /data-pending-id="ap-xss"/);
   assert.match(html, /data-option-index="1"/);
+  assert.match(html, /aria-label="[^"]*: option 1, Yes, proceed/, 'a screen reader hears the number shown');
   assert.match(html, /Recommended/);
   assert.match(html, /Leave database untouched/);
 
@@ -129,12 +130,12 @@ test('approvalDigitOption maps 1-9 to primary open card only outside text fields
 test('a factory answer the daemon wants proof for signs in with the saved key, else says how to answer', async () => {
   const q = { ...sampleQuestion('fask-1'), factory: { kind: 'release' } };
   q.options.push({ index: 4, label: 'Ask me later' });
-  for (const [saved, voice, opt = 1, words = 'option 2'] of [[true, true], [false, true], [false, true, 2, 'Ask me later'], [false, false]]) {
+  for (const [saved, voice, opt = 1, said = voice] of [[true, true], [false, true], [false, true, 2, false], [false, false]]) {
     let session = false, posts = 0;
     const flow = createApprovals({
       postAnswer: async () => (posts++, session ? { status: 200, body: {} } : { status: 403, body: { error: 'proof_required: owner asks require a paired device session' } }),
       signIn: async () => (session = saved),
-      voiceOn: () => voice,
+      canSay: () => voice,
     });
     await flow.answer(q, q.options[opt]);
     const [card] = flow.cards({ questions: [q] });
@@ -142,7 +143,8 @@ test('a factory answer the daemon wants proof for signs in with the saved key, e
     assert.equal(posts, saved ? 2 : 1);
     if (!saved) {
       assert.match(card.error, /not paired.*factory page/);
-      assert.equal(card.error.includes(`say "${words}"`), voice);
+      assert.equal(/say "/.test(card.error), said);
+      if (said) assert.match(card.error, /say "option 2"/);
       assert.doesNotMatch(card.error, /proof_required/);
     }
   }

@@ -4,7 +4,7 @@ import { enroll, signIn, keyStore, renewSession, parsePairing, onThisComputer } 
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const isOwnerAsk = (a) => Boolean(a && a.gated !== false && a.kind !== 'decision');
-export const PAIR_HINT = 'Changes from this page need a paired browser, once. Type the code from the Sheepdog menu-bar app on a Mac (Pair browser…), or paste the link that Pair a phone shows in the Sheepdog panel.';
+export const PAIR_HINT = 'Changes from this page need a paired browser, once. Type the code from the Sheepdog menu-bar app on a Mac (Pair browser…), or run sheepdog pair in a terminal and paste the link it prints.';
 const PAIR_WRONG = 'That code did not work. It was mistyped, already used or too old. Get a new one.';
 export const ERR_ICO = '<svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l9 16H3z"></path><path d="M12 10v4"></path><path d="M12 17v.5"></path></svg>';
 export const OK_ICO = '<svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>';
@@ -16,7 +16,8 @@ export function pairBoxHTML(state = {}, id = 'pair-code') {
     `<p class="muted">What you just asked for is kept. It is sent as soon as this browser is paired.</p>${state.pending?.kind === 'start' ? '<p>Or start it in a terminal: <code>sheepdog factory start FOLDER --goal "GOAL"</code></p>' : ''}` +
     `<form class="pair-form" data-pair-form="1"><label class="pair-lbl" for="${cid}">pairing code or link</label><div class="pair-row">` +
     `<input id="${cid}" name="code" type="text"${state.pairError ? ' class="bad"' : ''} autocomplete="one-time-code" placeholder="XXXX-XXXX" value="${esc(state.pairCode || '')}">` +
-    `<button type="submit" class="ask-opt rec"${state.pairingBusy ? ' disabled' : ''}>${state.pairingBusy ? 'Pairing…' : 'Pair'}</button></div>${err}</form></section>`;
+    `<button type="submit" class="ask-opt rec"${state.pairingBusy ? ' disabled' : ''}>${state.pairingBusy ? 'Pairing…' : 'Pair'}</button></div>${err}</form>` +
+    `<p class="muted">On a Mac without the menu-bar app? <a href="https://github.com/kccarlos/herdr-sheepdog/releases/latest">Download it</a></p></section>`;
 }
 
 export function renderAskCardsHTML(asks, state = {}) {
@@ -26,9 +27,9 @@ export function renderAskCardsHTML(asks, state = {}) {
     const busy = state.busyId === a.id;
     const meta = a.set ? 'setting · the engine asks' : [a.kind && `<span class="chip">${esc(a.kind)}</span>`, a.task && `<code>${esc(a.task)}</code>`, a.asked_by === 'worker' && '<span>the worker asks</span>'].filter(Boolean).join('');
     const cmd = a.command ? `<pre class="ask-cmd"><code>${esc(a.command)}</code></pre>` : '';
-    const opts = (a.options || []).map((opt) => {
-      const rec = opt === a.recommend;
-      return `<button type="button" class="ask-opt${rec ? ' rec' : ''}" data-ask-id="${esc(a.id)}" data-option="${esc(opt)}" aria-label="${esc(rec ? `${opt} (Recommended)` : opt)}"${busy ? ' disabled' : ''}>${esc(opt)}${rec ? ' <span class="rec-tag">Recommended</span>' : ''}</button>`;
+    const opts = (a.options || []).map((opt, i) => {
+      const rec = opt === a.recommend, num = state.voice && i < 3 ? `option ${i + 1}: ` : '';
+      return `<button type="button" class="ask-opt${rec ? ' rec' : ''}" data-ask-id="${esc(a.id)}" data-option="${esc(opt)}" aria-label="${esc(num + (rec ? `${opt} (Recommended)` : opt))}"${busy ? ' disabled' : ''}>${esc(opt)}${rec ? ' <span class="rec-tag">Recommended</span>' : ''}</button>`;
     }).join('');
     const err = state.error && (!state.errorAskId || state.errorAskId === a.id) ? `<p class="ask-err" role="alert">${ERR_ICO}<span>${esc(state.error)}</span></p>` : '';
     return `<article class="ask-card" tabindex="-1" data-ask-id="${esc(a.id)}" aria-label="${esc(a.question)}">${meta ? `<div class="meta">${meta}</div>` : ''}<p class="ask-q">${esc(a.question)}</p>${cmd}<div class="ask-opts${state.voice ? ' num' : ''}" role="group" aria-label="Answer options">${opts}</div>${err}${inCard && state.pending?.askId === a.id ? pairBoxHTML(state) : ''}</article>`;

@@ -115,6 +115,9 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 		fprintf(stderr, "sheepdog pair: %v\n", err)
 		return 1
 	}
+	if stdoutIsTerminal(stdout) && !*compact { // never into a pipe or a log
+		fprintf(stdout, "No camera? Paste this link in the browser to pair:\n%s\n\n", p.Link)
+	}
 	expires := ""
 	if p.Expires != nil {
 		expires = p.Expires.Local().Format("15:04")
@@ -267,7 +270,8 @@ func isTerminal(f *os.File) bool {
 	return err != nil || !os.SameFile(st, null)
 }
 
-func stdoutIsTerminal(w io.Writer) bool {
+// stdoutIsTerminal is replaced by tests.
+var stdoutIsTerminal = func(w io.Writer) bool {
 	f, ok := w.(*os.File)
 	return ok && isTerminal(f)
 }

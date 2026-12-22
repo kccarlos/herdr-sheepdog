@@ -50,6 +50,8 @@ func TestFactoryRoutesFromTheNetwork(t *testing.T) {
 	}
 	want := map[string]int{
 		"GET /factory": 200, "GET /factory/": 200, "GET /factory/app.js": 200, "GET /factory/style.css": 200,
+		"GET /factory/testdata/": 404, "GET /factory/testdata/plan-20.state.json": 404, "GET /factory/asks.test.mjs": 404,
+		"GET /voice/testdata": 404, "GET /static/": 404, "GET /static": 404, "GET /static/fonts/": 404, "GET /static/tokens.css": 200,
 		"GET /api/factory/status": 403, "POST /api/factory/start": 403, "POST /api/factory/stop": 403,
 		"POST /api/factory/setting": 403, "POST /api/factory/report": 403,
 	}

@@ -1054,7 +1054,7 @@ const approvals = createApprovals({
     return { status: r.status, body };
   },
   signIn: () => renewSession(state.daemonId, authDeps()).then((s) => s.ok, () => false),
-  voiceOn: () => { const v = state.appState?.voice; return Boolean(v) && v.mode !== 'off' && !v.setup_needed; },
+  canSay: () => { const v = state.appState?.voice; return Boolean(v) && v.mode !== 'off' && !v.setup_needed && openQuestions(state.appState).length === 1; },
   refresh: () => refreshAppState(),
   onChange: () => {
     renderApprovals();

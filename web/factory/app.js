@@ -81,7 +81,7 @@ async function poll() {
   let next = data, off = false, setP = null;
   try {
     const [{ projects = [] }, { asks = [], voice = false }] = await Promise.all([get('/api/factory/projects'), get('/api/factory/asks')]);
-    gate = null; askUI.voice = voice;
+    gate = null; askUI.voice = voice && asks.length === 1; // "option 1" alone is ambiguous with more open, in any project
     const sp = justStarted && (projects.find((x) => !justStarted.ids.has(x.id)) || projects.find((x) => x.folder === justStarted.folder));
     const p = sp ? sp.id : (projects.some((x) => x.id === want) ? want : (projects.length === 1 ? projects[0].id : ''));
     if (sp || !again) justStarted = null;

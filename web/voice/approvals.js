@@ -62,7 +62,7 @@ export function createApprovals({
   newKey = newIdempotencyKey,
   now = Date.now,
   signIn = async () => false,
-  voiceOn = () => false,
+  canSay = () => false, // the voice is set up and this is the only open question
   refresh = async () => {},
   onChange = () => {},
 }) {
@@ -81,9 +81,8 @@ export function createApprovals({
       // A factory answer needs a paired browser, also on the computer itself:
       // sign in with the saved key before saying it has none.
       if (res.status === 403 && /^proof_required/.test((res.body && res.body.error) || '')) {
-        // "option 4" and up are not matched, and a bare "yes" is refused (internal/factory).
-        const words = option.index <= 3 ? `option ${option.index}` : option.label;
-        const say = voiceOn() ? `With the voice connected, say "${words}". Or answer` : 'Answer';
+        // The daemon matches "option 1" to "option 3" only.
+        const say = canSay() && option.index <= 3 ? `With the voice connected, say "option ${option.index}". Or answer` : 'Answer';
         res = (await signIn())
           ? await postAnswer(q.id, option.index, newKey())
           : { status: 403, body: { error: `Not sent: this browser is not paired. ${say} on the factory page, which pairs it.` } };
@@ -173,7 +172,7 @@ export function renderApprovalCardsHTML(cards, busy) {
           ? `<span class="approval-opt-desc muted small">${esc(String(opt.description).trim())}</span>`
           : '';
         const sendingTag = sending ? '<span class="muted small">Sending…</span>' : '';
-        const aria = esc(`${askerOf(q)}: ${labelOf(opt)}${opt.recommended ? ' (Recommended)' : ''}`);
+        const aria = esc(`${askerOf(q)}: ${keyHint ? `option ${opt.index}, ` : ''}${labelOf(opt)}${opt.recommended ? ' (Recommended)' : ''}`);
         return `<button type="button" class="approval-opt${sending ? ' sending' : ''}" data-pending-id="${esc(q.id)}" data-option-index="${Number(opt.index)}" aria-label="${aria}"${enabled ? '' : ' disabled'}>` +
           `<span class="approval-opt-main"><span>${keyHint}${lbl}${rec}</span>${desc}</span>${sendingTag}</button>`;
       }).join('');

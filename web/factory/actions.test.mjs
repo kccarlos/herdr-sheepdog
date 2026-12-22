@@ -915,13 +915,13 @@ test('on another computer the page says how to pair, works once paired and is cu
   assert.equal(inner.stopped.length, 0);
 });
 
-test('a question offers "option 1" by voice only when the daemon says the voice is set up', async (t) => {
-  const asks = [{ id: 'a1', project: 'proj-demo', kind: 'release', gated: true, status: 'open', question: 'Tag it?', options: ['Yes', 'No'] }];
-  for (const voice of [true, false]) {
-    const page = await bootPage(t, fakeDaemon({ asks, voice }));
-    const card = page.doc.getElementById('asks');
-    assert.equal(/say “option 1”/.test(card.textContent), voice);
-    assert.equal(Boolean(card.querySelector('.ask-opts.num')), voice, 'the numbers show when they can be said');
-    assert.ok(btn(card, 'Yes'), 'an unpaired browser keeps its buttons: the first press pairs it');
+test('"option 1" is offered only when the voice is set up and one question is open in all projects', async (t) => {
+  const ask = (id, project) => ({ id, project, kind: 'release', gated: true, status: 'open', question: 'Tag it?', options: ['Yes', 'No', 'Later', 'Never'] });
+  for (const [voice, asks, said] of [[true, [ask('a1', 'proj-demo')], true], [false, [ask('a1', 'proj-demo')], false], [true, [ask('a1', 'proj-demo'), ask('a2', 'proj-other')], false]]) {
+    const page = await bootPage(t, fakeDaemon({ asks, voice })), card = page.doc.getElementById('asks');
+    assert.equal(/say “option 1”/.test(card.textContent), said);
+    assert.equal(Boolean(card.querySelector('.ask-opts.num')), said, 'the numbers show when they can be said');
+    const names = card.querySelectorAll('button[data-option]').map((b) => b.getAttribute('aria-label'));
+    assert.deepEqual(names, said ? ['option 1: Yes', 'option 2: No', 'option 3: Later', 'Never'] : ['Yes', 'No', 'Later', 'Never'], 'a screen reader hears each number shown');
   }
 });

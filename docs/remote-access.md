@@ -31,8 +31,8 @@ conversation in progress, and shows the code.
   code. On a Mac, choose **Pair browser…** in **Sheepdog.app**'s menu
   ([mac.md](mac.md#sheepdogapp)): it shows a short code for 5 minutes, which
   works only on this computer and needs no phone access. Anywhere, also on
-  Linux, turn on phone access and paste the link that **Pair a phone** shows
-  under its code in the Sheepdog panel in herdr-app.
+  Linux, run `sheepdog pair` in a terminal and paste the link it prints (it
+  asks to turn phone access on first).
 
 The code holds the computer's Tailscale address first (when Tailscale is
 running), then its Wi-Fi/LAN address (a private 192.168.x, 10.x or

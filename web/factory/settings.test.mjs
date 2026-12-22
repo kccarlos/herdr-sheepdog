@@ -13,7 +13,7 @@ const W = {
   wait: 'Waiting for your answer. The same question is under asks for you, on your phone and by voice.',
   saved: 'Saved. The engine uses it from now on.', kept: 'Kept at 2. Nothing changed.',
   pairH: 'pair this browser',
-  pairP: 'Changes from this page need a paired browser, once. Type the code from the Sheepdog menu-bar app on a Mac (Pair browser…), or paste the link that Pair a phone shows in the Sheepdog panel.',
+  pairP: 'Changes from this page need a paired browser, once. Type the code from the Sheepdog menu-bar app on a Mac (Pair browser…), or run sheepdog pair in a terminal and paste the link it prints.',
   pairKept: 'What you just asked for is kept. It is sent as soon as this browser is paired.',
   pairWrong: 'That code did not work. It was mistyped, already used or too old. Get a new one.',
 };
