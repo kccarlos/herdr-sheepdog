@@ -613,6 +613,13 @@ These refuse any non-loopback caller with `403 {"error":"loopback_only"}`:
   `/api/brain/*`, `/api/context/*`, `/testdata/*`;
 - the `/debug` page itself.
 
+The `/factory` page left this list on 2026-12-22: its files are public like
+`/voice`'s, and its data and buttons use the device routes the iPhone app uses.
+A browser elsewhere pairs by the scanned code only; the typed short code stays
+on this computer. The factory routes above stay loopback-only. The cookie is
+`SameSite=Strict` and a change with another site's `Origin` is refused, so
+another website cannot press its buttons.
+
 `/debug` from another computer loses those panels; that is intended.
 
 **The composer route is renamed.** The voice page and the app type to

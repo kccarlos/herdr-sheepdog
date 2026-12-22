@@ -2,6 +2,7 @@ package web
 
 import (
 	"crypto/tls"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -35,28 +36,41 @@ func newFactoryPageServer(t *testing.T) *Server {
 	return srv
 }
 
-// The factory page is served to this computer only, like /debug.
-func TestFactoryPageLoopbackOnly(t *testing.T) {
+// The factory page's files open from anywhere, like /voice's; its data needs a
+// paired device, and what an agent's terminal may do stays on this computer.
+func TestFactoryRoutesFromTheNetwork(t *testing.T) {
 	srv := newFactoryPageServer(t)
-	for _, path := range []string{"/factory", "/factory/", "/factory/app.js", "/factory/style.css"} {
-		r := httptest.NewRequest(http.MethodGet, path, nil)
-		r.RemoteAddr, r.Host = "127.0.0.1:5000", "127.0.0.1:7777"
-		w := httptest.NewRecorder()
-		srv.Handler().ServeHTTP(w, r)
-		if w.Code != http.StatusOK {
-			t.Errorf("loopback GET %s = %d", path, w.Code)
-		}
-		if path == "/factory" && !strings.Contains(w.Body.String(), `src="/factory/app.js"`) {
-			t.Errorf("GET /factory does not load app.js: %.200s", w.Body.String())
-		}
-		r = httptest.NewRequest(http.MethodGet, path, nil)
+	remote := func(method, path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader("{}"))
 		r.RemoteAddr, r.Host = "192.168.1.50:5000", "192.168.1.20:7777"
 		r.TLS = &tls.ConnectionState{}
-		w = httptest.NewRecorder()
+		w := httptest.NewRecorder()
 		srv.Handler().ServeHTTP(w, r)
-		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "loopback_only") {
-			t.Errorf("remote GET %s = %d %s, want 403 loopback_only", path, w.Code, w.Body)
+		return w
+	}
+	want := map[string]int{
+		"GET /factory": 200, "GET /factory/": 200, "GET /factory/app.js": 200, "GET /factory/style.css": 200,
+		"GET /api/factory/status": 403, "POST /api/factory/start": 403, "POST /api/factory/stop": 403,
+		"POST /api/factory/setting": 403, "POST /api/factory/report": 403,
+	}
+	table, err := srv.routeTable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rt := range table {
+		if m, p := samplePath(rt.pattern); strings.HasPrefix(p, "/api/factory/") && want[m+" "+p] == 0 {
+			want[m+" "+p] = 401
 		}
+	}
+	for route, code := range want {
+		method, path, _ := strings.Cut(route, " ")
+		w := remote(method, path)
+		if w.Code != code || code == 403 && !strings.Contains(w.Body.String(), "loopback_only") {
+			t.Errorf("%s from the network = %d %.200s, want %d", route, w.Code, w.Body, code)
+		}
+	}
+	if w := remote("GET", "/factory"); !strings.Contains(w.Body.String(), `src="/factory/app.js"`) {
+		t.Errorf("GET /factory does not load app.js: %.200s", w.Body)
 	}
 }
 
@@ -134,5 +148,20 @@ func TestFactoryPageFetchesW0Routes(t *testing.T) {
 	}
 	if strings.Contains(string(src), "POST") || strings.Contains(string(src), "method:") {
 		t.Error("app.js sends a write; the factory page is read-only")
+	}
+}
+
+// The page offers a spoken answer only from this field.
+func TestFactoryAsksSayWhetherTheVoiceAnswers(t *testing.T) {
+	f := newBrowserEnrolFixture(t, nil)
+	for _, tc := range []struct {
+		mode        string
+		setup, want bool
+	}{{"gemini", false, true}, {"gemini", true, false}, {"off", false, false}} {
+		f.srv.deps.VoiceMode, f.srv.deps.SetupNeeded = tc.mode, func() bool { return tc.setup }
+		w := f.doLoopback(http.MethodGet, "/api/factory/asks", nil, "")
+		if want := fmt.Sprintf(`"voice": %v`, tc.want); !strings.Contains(w.Body.String(), want) {
+			t.Errorf("voice %s, setup needed %v: %s, want %s", tc.mode, tc.setup, w.Body, want)
+		}
 	}
 }

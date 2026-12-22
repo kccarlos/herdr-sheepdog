@@ -518,7 +518,7 @@ func (s *Server) routeTable() ([]route, error) {
 	for _, p := range []struct {
 		name string
 		a    access
-	}{{"voice", accessPublic}, {"static", accessPublic}, {"debug", accessLoopback}, {"factory", accessLoopback}} {
+	}{{"voice", accessPublic}, {"static", accessPublic}, {"factory", accessPublic}, {"debug", accessLoopback}} {
 		pages, err := s.staticRoutes(p.name, p.a)
 		if err != nil {
 			return nil, err

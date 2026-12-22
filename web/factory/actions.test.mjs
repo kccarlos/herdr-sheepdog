@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { keyStore } from '../voice/pairing.js';
 
 const W = {
   region: 'This project',
@@ -240,7 +241,7 @@ function createIDB() {
   } };
 }
 
-function fakeDaemon({ projects = [mkProj()], tasks = [mkTask()], asks = [], rows = baseRows(), paired = false, onStart = null, onStop = null } = {}) {
+function fakeDaemon({ projects = [mkProj()], tasks = [mkTask()], asks = [], rows = baseRows(), paired = false, voice = false, onStart = null, onStop = null } = {}) {
   const list = projects.map((p) => ({ ...p }));
   const started = [], stopped = [], openAsks = asks.map((a) => ({ ...a }));
   let hasSession = paired, inFlight = 0;
@@ -254,7 +255,7 @@ function fakeDaemon({ projects = [mkProj()], tasks = [mkTask()], asks = [], rows
       if (path === '/api/auth/challenge') return reply(200, { nonce: 'N1', daemon_id: 'D1', expires_in: 60 });
       if (path === '/api/auth/session') { hasSession = true; return reply(200, { expires_in: 43200, device: { id: 'dev-1' } }); }
       if (path === '/api/factory/projects' && method === 'GET') return reply(200, { protocol: 1, projects: list.map((p) => ({ ...p })) });
-      if (path === '/api/factory/asks' && method === 'GET') return reply(200, { protocol: 1, asks: openAsks.filter((a) => a.status === 'open') });
+      if (path === '/api/factory/asks' && method === 'GET') return reply(200, { protocol: 1, asks: openAsks.filter((a) => a.status === 'open'), voice });
       if (path === '/api/factory/projects/start' && method === 'POST') {
         if (!hasSession) return reply(403, { code: 'proof_required', error: 'proof_required' });
         started.push(body);
@@ -296,13 +297,13 @@ function fakeDaemon({ projects = [mkProj()], tasks = [mkTask()], asks = [], rows
 
 const realSet = globalThis.setTimeout, realClr = globalThis.clearTimeout, realCrypto = globalThis.crypto;
 let bootSeq = 0, activeCleanup = null;
-async function bootPage(t, daemon, { width = 1200, settle = true, hash = '' } = {}) {
+async function bootPage(t, daemon, { width = 1200, settle = true, hash = '', origin = 'http://127.0.0.1:7777' } = {}) {
   if (activeCleanup) await activeCleanup();
   const doc = createDoc(readFileSync(new URL('./index.html', import.meta.url), 'utf8')), idb = createIDB();
   const keys = ['document', 'window', 'location', 'indexedDB', 'fetch', 'crypto', 'addEventListener', 'removeEventListener', 'scrollTo', 'innerWidth', 'matchMedia'];
   const prev = Object.fromEntries(keys.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
   const pending = new Set(), timers = new Map(), mqls = [], winLs = new Map();
-  const loc = { hash, href: 'http://127.0.0.1:7777/factory' + hash };
+  const loc = { hash, href: origin + '/factory' + hash };
   let curW = width, seq = 1000, disposed = false;
   const px = (n, u) => +n * (u === 'px' ? 1 : 16);
   const evalMQ = (q) => { const mx = q.match(/max-width:\s*([\d.]+)(px|r?em)/), mn = q.match(/min-width:\s*([\d.]+)(px|r?em)/); return (!mx || curW <= px(mx[1], mx[2])) && (!mn || curW >= px(mn[1], mn[2])); };
@@ -332,7 +333,8 @@ async function bootPage(t, daemon, { width = 1200, settle = true, hash = '' } = 
   activeCleanup = cleanup; t.after(cleanup);
   await import(`./app.js?boot=${++bootSeq}`);
   await flush();
-  return { doc, flush,
+  return { doc, flush, timers,
+    async comeBack() { for (const fn of winLs.get('visibilitychange') || []) track(fn({})); await flush(); },
     async pollNow() { const e = [...timers.entries()].find(([, v]) => v.ms <= 3500); if (e) { timers.delete(e[0]); track(e[1].fn()); } else doc.getElementById('retry').click(); await flush(); },
     async setHash(h) { loc.hash = h; loc.href = 'http://127.0.0.1:7777/factory' + h; for (const fn of winLs.get('hashchange') || []) track(fn({ type: 'hashchange' })); await flush(); },
   };
@@ -880,3 +882,46 @@ test('undelivered goal shows one plain line on a running project, prefills New g
   assert.ok(!projectBar(page.doc).textContent.includes(undeliveredMsg), 'stopped project must not show undelivered goal notice');
 });
 
+test('on another computer the page says how to pair, works once paired and is cut off when removed', async (t) => {
+  const inner = fakeDaemon();
+  let access = 'none', signIns = 0;
+  const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
+  const daemon = { get inFlight() { return inner.inFlight; }, fetch: async (path, init) => {
+    if (path === '/api/auth/session') { signIns++; if (access === 'removed') return reply(401, { reason: 'device_revoked' }); }
+    else if (access !== 'paired' && !/^\/api\/(hello|auth)/.test(path)) return reply(401, { error: 'unauthorized' });
+    return inner.fetch(path, init);
+  } };
+  const page = await bootPage(t, daemon, { origin: 'https://192.168.1.20:7777' });
+  const shown = (id) => !page.doc.getElementById(id).hidden;
+  const gateText = () => page.doc.getElementById('gate').textContent;
+
+  assert.ok(shown('gate') && !shown('board') && !shown('unreachable'));
+  assert.match(gateText(), /Pair this browser.*scan it with this device's camera/);
+  assert.equal(page.doc.querySelector('input[name="code"]'), null, 'the short code works only on the computer itself');
+  assert.equal(page.timers.size, 0, 'an unpaired page must not keep asking');
+
+  const key = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  await keyStore(indexedDB).save('D1', { deviceId: 'dev-1', key: key.privateKey });
+  access = 'paired';
+  await page.comeBack();
+  assert.ok(shown('board') && !shown('gate'));
+  btn(projectBar(page.doc), W.stop).click(); await page.flush();
+
+  access = 'removed';
+  btn(projectBar(page.doc), W.stopYes).click(); await page.flush();
+  assert.equal(signIns, 1);
+  assert.ok(shown('gate') && !shown('board'), 'a removed browser must not keep the board on screen');
+  assert.match(gateText(), /removed on your computer/);
+  assert.equal(inner.stopped.length, 0);
+});
+
+test('a question offers "option 1" by voice only when the daemon says the voice is set up', async (t) => {
+  const asks = [{ id: 'a1', project: 'proj-demo', kind: 'release', gated: true, status: 'open', question: 'Tag it?', options: ['Yes', 'No'] }];
+  for (const voice of [true, false]) {
+    const page = await bootPage(t, fakeDaemon({ asks, voice }));
+    const card = page.doc.getElementById('asks');
+    assert.equal(/say “option 1”/.test(card.textContent), voice);
+    assert.equal(Boolean(card.querySelector('.ask-opts.num')), voice, 'the numbers show when they can be said');
+    assert.ok(btn(card, 'Yes'), 'an unpaired browser keeps its buttons: the first press pairs it');
+  }
+});

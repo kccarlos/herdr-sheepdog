@@ -12,12 +12,10 @@ const W = {
   unusedNote: 'not used once you have changed Reviewer models', cardMeta: 'setting · the engine asks',
   wait: 'Waiting for your answer. The same question is under asks for you, on your phone and by voice.',
   saved: 'Saved. The engine uses it from now on.', kept: 'Kept at 2. Nothing changed.',
-  pairH: 'pair this browser', pairHelp: 'No Sheepdog menu-bar app?', pairHelpLink: 'Download the Sheepdog menu-bar app',
-  pairP: 'Changes from this page need a paired browser, once. On this Mac, open the Sheepdog menu-bar app (its icon is in the menu bar), choose Pair browser…, and type the code it shows.',
+  pairH: 'pair this browser',
+  pairP: 'Changes from this page need a paired browser, once. Type the code from the Sheepdog menu-bar app on a Mac (Pair browser…), or paste the link that Pair a phone shows in the Sheepdog panel.',
   pairKept: 'What you just asked for is kept. It is sent as soon as this browser is paired.',
-  pairHelpP: 'The code comes from the Sheepdog menu-bar app. It is not installed on this Mac, or it is not open.',
-  pairHelpThen: 'Open it, then choose Pair browser… from its icon in the menu bar.',
-  pairWrong: 'That code did not work. It was mistyped, already used, or older than 5 minutes. Choose Pair browser… again for a new code.',
+  pairWrong: 'That code did not work. It was mistyped, already used or too old. Get a new one.',
 };
 
 const baseRows = () => [
@@ -325,9 +323,9 @@ test('unpaired Change opens pairing form beside the row (not in #asks), handles 
   const pairBox = sec.querySelector('[role="region"][aria-label="pair this browser"]');
   assert.ok(pairBox, 'pairing box must appear inside settings beside the control that needed it');
   assert.equal(page.doc.getElementById('asks').querySelector('form[data-pair-form]'), null, 'pairing box must not appear in #asks');
-  for (const txt of [W.pairH, W.pairP, W.pairKept, W.pairHelp, W.pairHelpP, W.pairHelpLink, W.pairHelpThen]) assert.ok(pairBox.textContent.includes(txt), `missing "${txt}"`);
+  for (const txt of [W.pairH, W.pairP, W.pairKept]) assert.ok(pairBox.textContent.includes(txt), `missing "${txt}"`);
   const code = pairBox.querySelector('input[name="code"]');
-  assert.equal(pairBox.querySelector(`label[for="${code?.id}"]`)?.textContent.trim(), 'pairing code');
+  assert.equal(pairBox.querySelector(`label[for="${code?.id}"]`)?.textContent.trim(), 'pairing code or link');
   code.value = 'BAD-CODE'; pairBox.querySelector('form[data-pair-form]').dispatchEvent({ type: 'submit', bubbles: true }); await page.flush();
   assert.equal(sec.querySelector('[role="region"][aria-label="pair this browser"] [role="alert"]')?.textContent.trim(), W.pairWrong);
   sec.querySelector('input[name="code"]').value = 'ABCD-EFGH';

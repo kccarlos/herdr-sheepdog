@@ -26,14 +26,13 @@ conversation in progress, and shows the code.
 - **Android, a laptop or any browser:** point the camera at it, or open
   the link. The browser opens sheepdog's voice page, warns once about the
   certificate (accept it), and pairs itself ([browser.md](browser.md)).
-- **A local browser for `/factory` (Mac only):** to answer gated factory asks on
-  `http://127.0.0.1:7777/factory` without turning on phone access, open
-  **Sheepdog.app** in the Mac menu bar and choose **Pair browser…** for a
-  single-use 5-minute `XXXX-XXXX` code, then enter it on `/factory`
-  ([mac.md](mac.md#sheepdogapp),
-  [factory.md](factory.md#when-it-needs-you)). Short browser codes are
-  accepted only on loopback. On Linux (or without `Sheepdog.app`), answer
-  factory asks from the paired iPhone or iPad app or by live voice.
+- **The browser on this computer, for `/factory`:** the page works without
+  pairing until you answer, start, stop or change something. Then it asks for a
+  code. On a Mac, choose **Pair browser…** in **Sheepdog.app**'s menu
+  ([mac.md](mac.md#sheepdogapp)): it shows a short code for 5 minutes, which
+  works only on this computer and needs no phone access. Anywhere, also on
+  Linux, turn on phone access and paste the link that **Pair a phone** shows
+  under its code in the Sheepdog panel in herdr-app.
 
 The code holds the computer's Tailscale address first (when Tailscale is
 running), then its Wi-Fi/LAN address (a private 192.168.x, 10.x or
@@ -121,9 +120,13 @@ that name.
   device; each scans a new code to come back. **Reset pairing** does that
   and also replaces the certificate, for when you suspect someone copied
   this computer's files.
-- **Debug, factory and internal pages answer only this computer:** the setup
-  page, `/debug`, `/factory`, the factory status and control endpoints,
-  pairing codes and the herdr hooks. From a phone they answer `403`.
+- **Setup, debug and internal pages answer only this computer:** the setup
+  page, `/debug`, the endpoints behind `sheepdog factory`, pairing codes and
+  the herdr hooks. From a phone they answer `403`.
+- **`/voice` and `/factory` open on any device that reaches the port, but show
+  nothing until its browser is paired.** A paired browser can do there what the
+  iPhone app can: answer asks, start and stop projects. A setting still changes
+  only when you answer its **Save** card.
 - **Never expose the port to the open internet:** no port forwarding to
   the internet, no public tunnel, no `0.0.0.0` on a machine with a public
   address.
@@ -150,7 +153,7 @@ code).
 A reverse proxy on the computer itself (such as `tailscale serve` or `caddy`
 forwarding to `127.0.0.1`) still requires a paired device: loopback requests
 carrying `X-Forwarded-*` or `Forwarded` headers do not get automatic local
-access, and `/setup`, `/debug`, `/factory`, the factory status and control endpoints
+access, and `/setup`, `/debug`, the endpoints behind `sheepdog factory`
 and pairing codes stay reachable only directly
 at `http://127.0.0.1:7777` on the computer. Paired devices (`sds_` session
 tickets and paired browsers) keep working through private proxies. Public

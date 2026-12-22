@@ -24,7 +24,8 @@ let data = null, down = false, lastOK = 0, timer = 0, busy = false, again = fals
 let taskView = (() => { try { return globalThis.sessionStorage?.getItem('factory-view') === 'graph' ? 'graph' : 'list'; } catch { return 'list'; } })();
 const started = Date.now(), noticeTimers = new Map();
 const mq = globalThis.matchMedia?.('(max-width: 760px)') || null;
-const askFlow = createAskFlow(browserAskDeps());
+let gate = null; // why this browser may not see the factory (another computer, not paired or removed)
+const askFlow = createAskFlow(browserAskDeps((g) => { gate ||= g; }));
 const askUI = { busyId: '', error: '', errorAskId: '', needsPairing: false, pairDone: false, pairMessage: '', pairError: '', pairCode: '', pairingBusy: false, pending: null };
 const setUI = { project: '', rows: null, error: '', busy: '', edits: {}, errors: {}, fixes: {}, notices: {}, editor: null, copied: '' };
 const emptyNP = () => ({ open: false, rows: null, spaces: null, spacesError: false, folder: '', goal: '', notGit: false, goalErr: false, edits: {}, errors: {}, fixes: {}, editor: null, checks: null, hasChecked: false, checking: false, checkError: '', starting: false, startError: '' });
@@ -79,7 +80,8 @@ async function poll() {
   const [want, task] = route();
   let next = data, off = false, setP = null;
   try {
-    const [{ projects = [] }, { asks = [] }] = await Promise.all([get('/api/factory/projects'), get('/api/factory/asks')]);
+    const [{ projects = [] }, { asks = [], voice = false }] = await Promise.all([get('/api/factory/projects'), get('/api/factory/asks')]);
+    gate = null; askUI.voice = voice;
     const sp = justStarted && (projects.find((x) => !justStarted.ids.has(x.id)) || projects.find((x) => x.folder === justStarted.folder));
     const p = sp ? sp.id : (projects.some((x) => x.id === want) ? want : (projects.length === 1 ? projects[0].id : ''));
     if (sp || !again) justStarted = null;
@@ -150,7 +152,7 @@ async function poll() {
   }
   busy = false;
   if (again) return poll();
-  timer = setTimeout(poll, POLL_MS);
+  if (!gate) timer = setTimeout(poll, POLL_MS);
 }
 
 // set replaces an element's HTML only when it changed, then reopens the <details>
@@ -192,6 +194,13 @@ function syncNeeds(html) {
 }
 
 function render() {
+  $('gate').hidden = !gate;
+  if (gate) {
+    $('gate-title').textContent = gate.title; $('gate-text').textContent = gate.text;
+    $('link-dot').className = 'dot idle'; $('link-text').textContent = 'not paired';
+    for (const id of ['offline', 'loading', 'unreachable', 'skeleton', 'board']) $(id).hidden = true;
+    return syncNeeds('');
+  }
   $('link-dot').className = 'dot ' + (down ? 'idle' : 'done');
   $('link-text').textContent = down ? 'not connected' : 'live';
   $('offline').hidden = !(down && data);
@@ -608,6 +617,8 @@ $('needs-you').addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && needsOpen) { e.preventDefault(); needsOpen = false; render(); $('ni-btn')?.focus({ preventScroll: true }); }
 });
 $('retry').addEventListener('click', poll);
+// Paired in another tab meanwhile: look again when the user comes back to this one.
+addEventListener('visibilitychange', () => { if (gate && !document.hidden) poll(); });
 addEventListener('hashchange', () => {
   if (npUI.open) closeNewProject();
   if (pendingAskFocus && route()[0] !== pendingAskFocus.project) pendingAskFocus = null;

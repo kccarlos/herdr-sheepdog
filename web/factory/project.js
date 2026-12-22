@@ -111,7 +111,7 @@ export function renderNewProjectHTML(rows, ui = {}) {
   const pairHTML = ui.pairState?.pending?.kind === 'start' ? pairBoxHTML(ui.pairState, 'pair-code-np') : '';
   const many = (ui.projects || []).length >= 2;
   return `<div class="np-wrap" data-np-form="1"><a class="back" href="#${many ? '' : esc(encodeURIComponent(ui.backProject || ''))}" data-np-back="1">‹ ${many ? 'all projects' : 'board'}</a><h1 class="np-h1">new project</h1>` +
-    `<section class="card" aria-label="new project"><div class="np-field"><label class="np-lbl" for="np-folder">folder</label><span id="np-folder-hint" class="small muted">A folder on this computer that is a git repository with a GitHub remote.</span>` +
+    `<section class="card" aria-label="new project"><div class="np-field"><label class="np-lbl" for="np-folder">folder</label><span id="np-folder-hint" class="small muted">A git repository with a GitHub remote, on the computer that runs sheepdog.</span>` +
     `<input id="np-folder" name="folder" class="set-in full mono${ui.notGit ? ' bad' : ''}" type="text" value="${esc(ui.folder || '')}" placeholder="/path/to/your/repo" aria-describedby="np-folder-hint${ui.notGit ? ' np-folder-err' : ''}">` +
     `${ui.notGit ? `<p id="np-folder-err" class="ask-err" role="alert">${ERR_ICO}<span>This folder is not a git repository. Pick another folder, or make it one.</span></p>` : ''}${suggHTML}</div>` +
     `<div class="np-field"><label class="np-lbl" for="np-goal">goal</label><span id="np-goal-hint" class="small muted">What you want built, in your own words. The coordinator turns it into tasks.</span>` +

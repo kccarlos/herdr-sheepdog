@@ -61,6 +61,8 @@ export function createApprovals({
   postAnswer,
   newKey = newIdempotencyKey,
   now = Date.now,
+  signIn = async () => false,
+  voiceOn = () => false,
   refresh = async () => {},
   onChange = () => {},
 }) {
@@ -75,7 +77,15 @@ export function createApprovals({
     phases = { ...phases, [q.id]: { phase: 'sending', option, pending: q, at: now() } };
     notify();
     try {
-      const res = await postAnswer(q.id, option.index, newKey());
+      let res = await postAnswer(q.id, option.index, newKey());
+      // A factory answer needs a paired browser, also on the computer itself:
+      // sign in with the saved key before saying it has none.
+      if (res.status === 403 && /^proof_required/.test((res.body && res.body.error) || '')) {
+        const say = voiceOn() && option.index <= 3 ? `, or press Connect and say "option ${option.index}"` : '';
+        res = (await signIn())
+          ? await postAnswer(q.id, option.index, newKey())
+          : { status: 403, body: { error: `This browser is not paired. Answer on the factory page, which pairs it${say}.` } };
+      }
       if (res.status >= 200 && res.status < 300) {
         phases = {
           ...phases,
