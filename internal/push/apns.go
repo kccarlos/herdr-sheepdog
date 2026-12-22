@@ -135,6 +135,9 @@ func New(cfg Config, log logging.Logger) (*Sender, error) {
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Second}
 	}
+	direct := *client // a copy that follows no redirect: one could lead back to this computer
+	direct.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client = &direct
 	path := ""
 	if cfg.DataDir != "" {
 		path = filepath.Join(cfg.DataDir, DevicesFile)
