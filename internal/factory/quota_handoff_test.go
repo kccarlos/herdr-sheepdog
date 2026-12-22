@@ -32,16 +32,8 @@ type quotaHistory struct {
 	pools *poolFake
 }
 
-func isolateQuotaFixtureGit(t *testing.T) {
-	t.Helper()
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
-}
-
 func newQuotaHistory(t *testing.T, models map[string][]flow.Candidate) *quotaHistory {
 	t.Helper()
-	isolateQuotaFixtureGit(t)
 	q := &quotaHistory{codexRoles: newCodexRoles(t, models, true), pools: newPoolFake(t)}
 	q.edit(func(s *flow.State) { s.Settings.PoolMinutes, s.Settings.PoolFloorPercent = 1, 5 }) // these tests set pools at 5%
 	q.pools.healthy(*q.now)
@@ -155,6 +147,7 @@ func quotaTerminalCalls(reqs []hctest.Request, address string) []string {
 }
 
 func TestQuotaFloorHandoffOnceAcrossRestarts(t *testing.T) {
+	t.Parallel()
 	const codex = `,"request":{"worker":[{"cli":"codex","model":"` + codexModel + `","effort":"medium"}]}`
 	for _, name := range []string{"uninterrupted", "restart before observing floor", "restart after sending", "restart before recheck"} {
 		t.Run(name, func(t *testing.T) {
@@ -273,6 +266,7 @@ func (q *quotaHistory) setHandoffMinutes(minutes int) {
 }
 
 func TestQuotaFloorBlockedWorkerStopsAtPersistedDeadline(t *testing.T) {
+	t.Parallel()
 	for _, restart := range []bool{false, true} {
 		name := "uninterrupted"
 		if restart {

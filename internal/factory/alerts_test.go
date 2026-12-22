@@ -71,11 +71,7 @@ type alertWorld struct {
 
 func newAlertWorld(t *testing.T, goal string, everyStepRestart bool) *alertWorld {
 	t.Helper()
-	codexHome := t.TempDir() // scoped fake sign-in; never touches real ~/.codex or real $HOME
-	if err := os.WriteFile(filepath.Join(codexHome, "auth.json"), []byte("{}"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("CODEX_HOME", codexHome)
+	parallel(t)
 
 	srv := hctest.New(t)
 
@@ -88,7 +84,7 @@ func newAlertWorld(t *testing.T, goal string, everyStepRestart bool) *alertWorld
 		ctx:              context.Background(),
 		srv:              srv,
 		paths:            testPaths(t),
-		codexHome:        codexHome,
+		codexHome:        os.Getenv("CODEX_HOME"),
 		repo:             repo,
 		baseSHA:          base,
 		gh:               gh,
@@ -252,11 +248,14 @@ func (w *alertWorld) setClaudeProbe(p scriptedProbe) {
 }
 
 func (w *alertWorld) setCodexProbe(p scriptedProbe) {
+	if !p.signedIn && !p.timedOut && p.rpcErr == nil && w.codexHome == signedInCodexHome {
+		w.t.Fatal("signing Codex out needs the test's own CODEX_HOME, not the shared one")
+	}
 	w.mu.Lock()
 	w.codexProbe = p
-	if p.signedIn {
+	if p.signedIn && w.codexHome != signedInCodexHome {
 		_ = os.WriteFile(filepath.Join(w.codexHome, "auth.json"), []byte("{}"), 0o600)
-	} else if !p.timedOut && p.rpcErr == nil {
+	} else if !p.signedIn && !p.timedOut && p.rpcErr == nil {
 		_ = os.Remove(filepath.Join(w.codexHome, "auth.json"))
 	}
 	w.mu.Unlock()
@@ -392,6 +391,7 @@ func alertEpisodeLogs(t *testing.T, paths Paths, folder, kind string) []LogLine 
 
 func runBothModes(t *testing.T, fn func(t *testing.T, everyStepRestart bool)) {
 	t.Helper()
+	parallel(t)
 	t.Run("continuous", func(t *testing.T) { fn(t, false) })
 	t.Run("restart_every_step", func(t *testing.T) { fn(t, true) })
 }
@@ -753,6 +753,7 @@ func TestPR5b8_StoppingAlertHoldsNewStartsAndManagesLiveCoordinator(t *testing.T
 // eligible open task. Eligible means not done, not held by a dependency, and
 // not approved and waiting only on CI. Clears when a usable candidate appears.
 func TestPR5b8_J3NoUsableChoiceEligibilityAndPartialShortage(t *testing.T) {
+	t.Parallel()
 	t.Run("partial_shortage_holds_task_without_raising_no_pool", func(t *testing.T) {
 		runBothModes(t, func(t *testing.T, everyStepRestart bool) {
 			w := newAlertWorldWithProxy(t, "Partial shortage", everyStepRestart)
@@ -1382,6 +1383,7 @@ func TestPR5b8_MainRedDoesNotStopKeepsN38AndClearsOnlyOnGoodCompletedBase(t *tes
 // episode lifecycle: raised once per outage, kept across restart without
 // repeating, cleared on the first good observation, and raised again on a new outage.
 func TestPR5b8_OutageEpisodesGitHubAndHCUnavailable(t *testing.T) {
+	t.Parallel()
 	t.Run("github_unavailable", func(t *testing.T) {
 		runBothModes(t, func(t *testing.T, everyStepRestart bool) {
 			w := newAlertWorldWithProxy(t, "GitHub outage episode", everyStepRestart)

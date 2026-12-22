@@ -126,13 +126,11 @@ func (c *codexRoles) rollout(id, cwd string, at time.Time, firstLine string) {
 
 func newCodexRoles(t *testing.T, models map[string][]flow.Candidate, signedIn bool) *codexRoles {
 	t.Helper()
-	codexHome := t.TempDir() // a fake sign-in: tests never touch the real ~/.codex
 	if signedIn {
-		if err := os.WriteFile(filepath.Join(codexHome, "auth.json"), []byte("{}"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		parallel(t)
+	} else {
+		t.Setenv("CODEX_HOME", t.TempDir())
 	}
-	t.Setenv("CODEX_HOME", codexHome)
 	c := &codexRoles{t: t, srv: hctest.New(t), paths: testPaths(t), runs: &[]hc.RunParams{}, logs: &bytes.Buffer{}, revToks: map[string]string{}}
 	now := codexRolesT0
 	c.now = &now
@@ -147,7 +145,7 @@ func newCodexRoles(t *testing.T, models map[string][]flow.Candidate, signedIn bo
 	c.cl = hc.NewClient(c.srv.Path)
 	c.repo, _ = initGitRepoWithRemote(t)
 	githubOrigin(t, c.repo)
-	c.gh = installFakeGH(t)
+	c.gh = bindRepoFakeGH(t, c.repo)
 	c.eng = newGitTestEngine(t, c.paths, c.cl)
 	c.eng.Log = logging.NewJSONLLogger(c.logs)
 	c.eng.Now = func() time.Time { return *c.now }
@@ -434,6 +432,7 @@ func TestCodexTurnEndIsNotGuessed(t *testing.T) {
 // else leaves the id unknown (and a restart then uses a handoff, never
 // `resume --last`, which picks by folder only).
 func TestCodexWorkerSessionFromRollout(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		write func(c *codexRoles, cwd string)

@@ -306,6 +306,7 @@ func TestVerify13ReviewerUsesLaunchedWorkerModel(t *testing.T) {
 }
 
 func TestTaskAbortRecordsFailureAndBacksOff(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"worker get", "worker state save", "reviewer get"} {
 		t.Run(name, func(t *testing.T) {
 			l := newLanding(t)
@@ -413,6 +414,7 @@ func TestTaskAbortRecordsFailureAndBacksOff(t *testing.T) {
 }
 
 func TestTaskAbortCommitsEarlierAsk(t *testing.T) {
+	serial(t) // replaces flow.TaskRows
 	l := newLanding(t)
 	s := l.state()
 	a := &s.Tasks[0].Attempts[0]

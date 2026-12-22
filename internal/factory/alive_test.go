@@ -35,6 +35,7 @@ func argValue(argv []string, flag string) string {
 // is resumed after backoff with --resume <same uuid> and explicit --model +
 // --effort, commits and says ready, a killed reviewer is retried, and the task
 // merges and finishes.
+// slow: a whole task with a worker restart and real git
 func TestWorkerKilledMidTurnResumedAndTaskFinishes(t *testing.T) {
 	ctx := context.Background()
 	srv := hctest.New(t)
@@ -50,7 +51,7 @@ func TestWorkerKilledMidTurnResumedAndTaskFinishes(t *testing.T) {
 	paths := testPaths(t)
 	repo, _ := initGitRepoWithRemote(t)
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 	now := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
 
 	eng := newGitTestEngine(t, paths, client)
@@ -494,11 +495,6 @@ func TestParkUnparkAndAmendRequestRestartUncounted(t *testing.T) {
 // while tries < reviewer_retries, and then counts as a failure waking once.
 func TestReviewerNoReportRetriesCandidateRotationThenFails(t *testing.T) {
 	ctx := context.Background()
-	codexHome := t.TempDir()
-	if err := os.WriteFile(filepath.Join(codexHome, "auth.json"), []byte("{}"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("CODEX_HOME", codexHome)
 
 	srv := hctest.New(t)
 	var runs []hc.RunParams
@@ -507,7 +503,7 @@ func TestReviewerNoReportRetriesCandidateRotationThenFails(t *testing.T) {
 	paths := testPaths(t)
 	repo, _ := initGitRepoWithRemote(t)
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 	eng := newGitTestEngine(t, paths, client)
 	eng.Log = logging.NewJSONLLogger(&bytes.Buffer{})
 	if err := eng.Start(repo, "Reviewer retries", 2); err != nil {

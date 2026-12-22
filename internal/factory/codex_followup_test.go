@@ -16,6 +16,7 @@ import (
 // above the composer reads idle and counts the turn. The real working screen
 // still reads working: the signal is the "• Working (" status line shape.
 func TestCodexFinishedReplyQuotingInterruptReadsIdle(t *testing.T) {
+	t.Parallel()
 	idle := readFixture(t, "codex-idle.screen.txt")
 	composer := "› Ask Codex to do anything"
 	if !strings.Contains(idle, composer) {

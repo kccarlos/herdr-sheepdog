@@ -682,6 +682,7 @@ func TestReportReviewDirtyWorktreeRV7(t *testing.T) {
 // (2) when a reviewer goes idle without submitting a verdict, N29 nudges it to
 // run `factory report review` (not `<report>`).
 func TestReportReviewLifecycleSilentStopAndN29Nudge(t *testing.T) {
+	t.Parallel()
 	t.Run("accepted verdict stops reviewer silently on next pass", func(t *testing.T) {
 		r, revID, c1, _ := startAgyReviewerRig(t)
 		revTok := r.last().Env["SHEEPDOG_RUN_TOKEN"]
@@ -738,6 +739,7 @@ func TestReportReviewLifecycleSilentStopAndN29Nudge(t *testing.T) {
 // drops `<report>` and the agy fenced-code-block prefix, and gives Claude
 // exactly one extra Edit(//<path>) rule plus Bash(<bin> factory report review:*).
 func TestReviewerLaunchClaudeArgvAndPrompts(t *testing.T) {
+	t.Parallel()
 	t.Run("agy reviewer prompt names command and scratch path", func(t *testing.T) {
 		r, _, _, prompt := startAgyReviewerRig(t)
 		wt := r.state().Tasks[0].Attempts[0].Worktree

@@ -15,6 +15,42 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 )
 
+const fixtureOrigin = "https://github.com/acme/demo.git"
+
+// originIsFixture reports whether GitExec's answer to argv is fixtureOrigin: argv
+// reads origin's URL, and the checkout's config has only that URL, mapped to local
+// bare repositories. Two git processes for each such read were about a third of
+// all processes the factory tests start. Any other config or argv runs git.
+func originIsFixture(dir string, argv []string) bool {
+	if a := strings.Join(argv, " "); !strings.HasPrefix(a, "git remote get-url ") ||
+		strings.NewReplacer(" --push", "", " --all", "").Replace(a) != "git remote get-url origin" {
+		return false
+	}
+	gitDir := filepath.Join(dir, ".git")
+	if link, err := os.ReadFile(gitDir); err == nil { // a linked worktree
+		main, _, _ := strings.Cut(strings.TrimPrefix(string(link), "gitdir: "), "/worktrees/")
+		gitDir = main
+	}
+	raw, err := os.ReadFile(filepath.Join(gitDir, "config"))
+	section, urls := "", 0
+	for line := range strings.Lines(string(raw)) {
+		line = strings.TrimSpace(line)
+		key, value, _ := strings.Cut(line, " = ")
+		switch origin := section == `[remote "origin"]`; {
+		case strings.HasPrefix(line, "["):
+			section = line
+			if strings.HasPrefix(line, "[include") || strings.HasPrefix(line, "[url ") && !strings.HasPrefix(line, `[url "/`) {
+				return false
+			}
+		case origin && key == "url" && value == fixtureOrigin:
+			urls++
+		case origin && key != "fetch", strings.HasPrefix(section, "[url ") && line != "insteadOf = "+fixtureOrigin && line != "":
+			return false
+		}
+	}
+	return err == nil && urls == 1
+}
+
 // GitExec emulates machine.exec for project commands in a fixture checkout.
 func GitExec(p hc.ExecParams) (hc.ExecResult, error) {
 	dir, err := filepath.EvalSymlinks(p.Cwd)
@@ -39,6 +75,9 @@ func GitExec(p hc.ExecParams) (hc.ExecResult, error) {
 	case "git":
 		if p.Env["GIT_TERMINAL_PROMPT"] != "0" || p.Env["GIT_ASKPASS"] != "" {
 			return hc.ExecResult{}, fmt.Errorf("fixture git did not disable prompts")
+		}
+		if originIsFixture(dir, p.Argv) {
+			return hc.ExecResult{Code: new(int), Stdout: []byte(fixtureOrigin + "\n")}, nil
 		}
 	case "gh":
 		bin, err := exec.LookPath("gh")

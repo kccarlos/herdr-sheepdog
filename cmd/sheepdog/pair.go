@@ -4,10 +4,15 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strings"
+	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
@@ -23,6 +28,9 @@ func printPairUsage(w io.Writer) {
 	fprintln(w, "page) replaces it. It holds the computer's addresses, its certificate's")
 	fprintln(w, "fingerprint and the one-time code.")
 	fprintln(w, "")
+	fprintln(w, "While phone access is off, no phone can reach sheepdog: in a terminal, pair asks")
+	fprintln(w, "whether to turn it on (Enter means no), restarts the daemon and shows the code.")
+	fprintln(w, "")
 	fprintln(w, "flags:")
 	fprintln(w, "  --config PATH     config file (default ~/.config/sheepdog/config.toml)")
 	fprintln(w, "  --env-file PATH   env file (default ./.env, else ~/.config/sheepdog/.env, as serve)")
@@ -37,12 +45,24 @@ type pairResponse struct {
 	Expires   *time.Time     `json:"expires"`
 	Addresses []pair.Address `json:"addresses"`
 	Error     string         `json:"error"`
+	// PhoneAccessOff: the daemon listens on this computer only.
+	PhoneAccessOff bool `json:"phone_access_off"`
 }
+
+// phoneQuestion is asked by pair and by setup in the terminal.
+const phoneQuestion = "Let the iOS app reach sheepdog on your network (Wi-Fi, Tailscale), encrypted and for paired devices only?"
 
 // runPair implements `sheepdog pair`: the daemon mints the one-time code
 // (only it can check it later), so this asks the running daemon on
 // loopback for a new one.
-func runPair(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func runPair(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	// The question goes to stderr: stdout is the code, and may be a file.
+	in := newPrompter(stdin, stderr)
+	in.ctx = ctx
+	return runPairWith(ctx, args, in, stdout, stderr)
+}
+
+func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("pair", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { printPairUsage(stderr) }
@@ -65,13 +85,23 @@ func runPair(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fprintf(stderr, "sheepdog pair: %v\n", err)
 		return 1
 	}
+	base := daemon.LocalURL(cfg.Web.Bind, cfg.Web.Port)
 	var p pairResponse
-	if err := getJSON(ctx, daemon.LocalURL(cfg.Web.Bind, cfg.Web.Port), "/api/pair?new=1", &p); err != nil {
+	if err := getJSON(ctx, base, "/api/pair?new=1", &p); err != nil {
 		fprintf(stderr, "sheepdog pair: the daemon is not answering on port %d (%v): start it with sheepdog start\n", cfg.Web.Port, err)
 		return 1
 	}
+	if p.PhoneAccessOff && in.tty != nil {
+		var ok bool
+		if p, ok = offerPhoneAccess(ctx, base, phoneOffCommand(*configPath, *envFile), in, stderr); !ok {
+			return 1
+		}
+	}
 	if p.Link == "" {
 		fprintf(stderr, "sheepdog pair: %s\n", p.Error)
+		if p.PhoneAccessOff {
+			fprintln(stderr, "Or run sheepdog pair in your own terminal: it asks whether to turn phone access on.")
+		}
 		return 1
 	}
 	tty := stdoutIsTerminal(stdout) && !*plain
@@ -107,6 +137,123 @@ func runPair(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	fprintf(stdout, "It works once and expires at %s. Every device already paired is told when a new one pairs.\n", expires)
 	return 0
+}
+
+// phoneOffCommand turns phone access off again, for the files pair was given.
+func phoneOffCommand(configPath, envFile string) string {
+	c := "sheepdog setup --non-interactive --phone-access off"
+	if configPath != "" {
+		c += " --config " + shellWord(configPath)
+	}
+	if envFile != "" {
+		c += " --env-file " + shellWord(envFile)
+	}
+	return c
+}
+
+// shellWord is s as one word of a command to paste: quoted when it holds
+// anything but the plain characters of a path.
+func shellWord(s string) string {
+	if !strings.ContainsFunc(s, func(r rune) bool {
+		return r < utf8.RuneSelf && !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("/._-+,:@%", r)
+	}) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// offerPhoneAccess asks the person whether to open sheepdog to their
+// network, by setup's rules: only at a terminal, and anything but a yes
+// changes nothing. On a yes the daemon saves it and restarts, as from the
+// setup page, and the new pairing code is returned once it is back.
+func offerPhoneAccess(ctx context.Context, base, offCommand string, in *prompter, stderr io.Writer) (pairResponse, bool) {
+	fprintln(stderr, "Phone access is off, so no phone can reach sheepdog. Turning it on restarts sheepdog, which ends a voice conversation in progress.")
+	if yes, err := in.yesNo(phoneQuestion, false); err != nil || !yes {
+		fprintln(stderr, "Phone access stays off, so there is no code to show. Nothing was changed.")
+		return pairResponse{}, false
+	}
+	if err := setPhoneAccess(ctx, base, true, stderr); err != nil {
+		fprintf(stderr, "sheepdog pair: %v\n", err)
+		return pairResponse{}, false
+	}
+	fprintf(stderr, "Phone access is on. To turn it off again: %s\n", offCommand)
+	var p pairResponse
+	if err := getJSON(ctx, base, "/api/pair?new=1", &p); err != nil {
+		fprintf(stderr, "sheepdog pair: no code (%v): run sheepdog pair again\n", err)
+		return pairResponse{}, false
+	}
+	return p, true
+}
+
+// phoneState is what GET /api/setup/state says of phone access.
+type phoneState struct {
+	Boot  string `json:"boot"`
+	Phone struct {
+		Enabled bool `json:"enabled"` // it listens beyond this computer
+	} `json:"phone"`
+}
+
+func onOff(on bool) string {
+	if on {
+		return "on"
+	}
+	return "off"
+}
+
+// phoneBindSetError: the choice (on or off) is saved, but the daemon's
+// environment wins.
+type phoneBindSetError bool
+
+func (on phoneBindSetError) Error() string {
+	return fmt.Sprintf("phone access is still %s: the choice was saved, but a %s set where sheepdog is started wins over it. Remove it there (your shell or a service file), then run sheepdog restart and try again", onOff(!bool(on)), webBindVar)
+}
+
+// setPhoneAccess has the running daemon save phone access in the env file it
+// uses and restart, and returns nil only once the daemon is back and says it
+// is so. It looks first: access found on needs no restart, which would wipe a
+// pairing code just shown; off is always saved, since the file may still say
+// on. A restart in progress is waited out, never repeated.
+func setPhoneAccess(ctx context.Context, base string, on bool, progress io.Writer) error {
+	asked, old := false, "" // the daemon was asked to restart; its boot
+	until := time.Now().Add(daemonRestartWait)
+	for {
+		var st phoneState
+		err := getJSON(ctx, base, "/api/setup/state", &st)
+		var unreachable *url.Error
+		switch {
+		case err != nil:
+			if !asked && !errors.As(err, &unreachable) {
+				return fmt.Errorf("could not turn phone access %s: %w", onOff(on), err)
+			}
+		case !asked && on && st.Phone.Enabled:
+			return nil
+		case !asked:
+			fprintf(progress, "Turning phone access %s and restarting sheepdog…\n", onOff(on))
+			// Not postJSON: its retry would restart the daemon that comes up next.
+			err := postOnce(ctx, base, "/api/setup/phone", fmt.Appendf(nil, `{"enable":%t}`, on), 15*time.Second)
+			if err != nil && !errors.Is(err, syscall.ECONNREFUSED) {
+				return fmt.Errorf("could not turn phone access %s: %w", onOff(on), err)
+			}
+			if err == nil {
+				asked, old = true, st.Boot
+			}
+		case st.Boot == old: // not restarted yet
+		case st.Phone.Enabled == on:
+			return nil
+		default:
+			return phoneBindSetError(on)
+		}
+		if ctx.Err() != nil || time.Now().After(until) {
+			if !asked {
+				return errors.New("sheepdog does not answer, so nothing was saved and phone access is as it was. Check sheepdog status and sheepdog logs, then try again")
+			}
+			return fmt.Errorf("sheepdog has not come back with phone access %s. Check sheepdog status and sheepdog logs, then try again", onOff(on))
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
 }
 
 // isTerminal reports whether f is a terminal. /dev/null is a character
