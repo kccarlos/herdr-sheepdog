@@ -65,19 +65,15 @@ func TestReviewerCandidatesBySetting(t *testing.T) {
 // codexSetup brings a task to just before round 2 with second_reviewer =
 // "codex", round 1 passed by opus at c1, and a fake Codex sign-in.
 func codexSetup(t *testing.T) (*hctest.Server, *Engine, Paths, string, string, string, *[]hc.RunParams, *bytes.Buffer) {
+	parallel(t)
 	ctx := context.Background()
-	codexHome := t.TempDir() // a fake sign-in: tests never touch the real ~/.codex
-	if err := os.WriteFile(filepath.Join(codexHome, "auth.json"), []byte("{}"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("CODEX_HOME", codexHome)
 	srv := hctest.New(t)
 	runs := &[]hc.RunParams{}
 	srv.OnRun = func(_ hc.Terminal, p hc.RunParams) { *runs = append(*runs, p) }
 	paths := testPaths(t)
 	repo, _ := initGitRepoWithRemote(t)
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 	eng := newGitTestEngine(t, paths, hc.NewClient(srv.Path))
 	logs := &bytes.Buffer{}
 	eng.Log = logging.NewJSONLLogger(logs)

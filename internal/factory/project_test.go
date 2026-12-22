@@ -50,6 +50,7 @@ func newGitProjectHarness(t *testing.T, goal string) *projectHarness {
 
 func newProjectHarnessIn(t *testing.T, repo, gh, goal string) *projectHarness {
 	t.Helper()
+	parallel(t)
 	srv := hctest.New(t)
 	h := &projectHarness{
 		t: t, srv: srv, client: hc.NewClient(srv.Path),
