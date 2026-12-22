@@ -15,6 +15,7 @@ import (
 
 	"google.golang.org/genai"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/ctxcap"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
@@ -26,8 +27,9 @@ const logSource = "brain"
 
 // Defaults for Config zero values.
 const (
-	DefaultModel    = "gemini-3.5-flash"
-	DefaultMaxSteps = 6
+	DefaultModel       = config.DefaultBrainModel
+	DefaultVertexModel = config.DefaultVertexModel
+	DefaultMaxSteps    = 6
 	// DefaultUtteranceTimeout bounds a user utterance turn including its
 	// tools (it may turn out to be an instruction) and an investigation
 	// delivery turn. 25 s since the 2026-10-03 eval campaign: at 12 s,
@@ -121,12 +123,21 @@ type Config struct {
 	KeyVars map[string]string
 }
 
+// defaultModelFor is the provider's default model, Gemini's for a provider
+// that has none here.
+func defaultModelFor(provider string) string {
+	if m := config.DefaultModelFor(provider); m != "" {
+		return m
+	}
+	return DefaultModel
+}
+
 func (c Config) withDefaults() Config {
 	if c.Provider == "" {
 		c.Provider = ProviderGemini
 	}
 	if c.Model == "" {
-		c.Model = DefaultModel
+		c.Model = defaultModelFor(c.Provider)
 	}
 	if c.MaxSteps <= 0 {
 		c.MaxSteps = DefaultMaxSteps

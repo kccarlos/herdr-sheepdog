@@ -137,6 +137,8 @@ type claim struct {
 	retryOf     string
 	retryReason string
 	stopRest    bool
+	// resets is Supervisor.resets when the words were claimed.
+	resets uint64
 }
 
 // maxInputs bounds the remembered inputs.
@@ -434,7 +436,7 @@ func (s *Supervisor) claimRunLocked(run []*shepherdInput) claim {
 	s.relayedSeq = s.inputSeq
 	s.acceptedSeq++
 	s.disarmRelayLocked()
-	return claim{in: run[len(run)-1], text: strings.Join(words, " "), n: len(run), id: s.nextID("utt"), start: run[0].at, ins: run}
+	return claim{in: run[len(run)-1], text: strings.Join(words, " "), n: len(run), id: s.nextID("utt"), start: run[0].at, ins: run, resets: s.resets}
 }
 
 // promptSinceLocked is when p's prompt appeared: its pending action's

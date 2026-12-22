@@ -473,6 +473,9 @@ type Supervisor struct {
 	// resetConfirm is the "start a new conversation?" question waiting
 	// for its confirm phrase (reset.go), nil when none is open.
 	resetConfirm *resetConfirmState
+	// resets counts "New conversation"s: a claim made before the latest
+	// one starts no turn.
+	resets uint64
 
 	// journal is the work journal's own bookkeeping (journal.go).
 	journal journalState

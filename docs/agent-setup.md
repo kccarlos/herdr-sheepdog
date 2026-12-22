@@ -121,8 +121,8 @@ first, so suggest it unless they want more:
 - **Recommended** (card `recommended`): Gemini voice plus DeepSeek for the
   thinking. Faster and better, costs a little; a free Gemini key and a paid
   DeepSeek key.
-- **Claude Opus** (card `opus`): Gemini voice plus Anthropic. Fewest wrong
-  statements, slower, costs much more; a Gemini key and an Anthropic key.
+- **Claude Sonnet** (card `opus`, its older name): Gemini voice plus
+  Anthropic. Costs more than DeepSeek; a Gemini key and an Anthropic key.
 - **Something else** (GPT-Live voice, OpenRouter, OpenAI, Ollama, Vertex AI):
   they choose it themselves with `sheepdog setup` (step 5).
 
@@ -268,11 +268,10 @@ If they chose the iPhone, when they are ready:
    they press **Show a code** in herdr-app's Sheepdog panel, which first asks
    them to turn phone access on (it opens sheepdog to the network and restarts
    it). Everywhere else (a Linux desktop, SSH, herdr-tui) they run, in their
-   own terminal, `sheepdog setup --non-interactive --phone-access on` (it
-   restarts sheepdog; `sheepdog pair` fails while access is off), then
-   `sheepdog pair`. Give them these commands; never run them. They scan the
-   code in the app. The code works once, for 10 minutes; never print or copy
-   it yourself.
+   own terminal, `sheepdog pair`: it asks them whether to turn phone access on,
+   restarts sheepdog on a yes and shows the code. Give them this command;
+   never run it or answer its question. They scan the code in the app. The code
+   works once, for 10 minutes; never print or copy it yourself.
 3. Away from home: Tailscale on the computer and the phone, signed in to the
    same account, then pair again.
 

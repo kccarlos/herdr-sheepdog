@@ -54,7 +54,7 @@ xAI documents no install link, so there is **one thing to copy**. **Continue** o
 
 ### More than one computer
 
-Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and its own named connector ("Sheepdog · Studio Mac"). So the gateway knows which one is meant without asking, and connecting the wrong one is hard. Two computers connected in Claude at once are **not proved** (section 10). The id is random, but it is not a secret and proves nothing. On Claude Free only one fits.
+Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and its own named connector ("Sheepdog · Studio Mac"). So the gateway knows which one is meant without asking, and connecting the wrong one is hard. Two computers connected in Claude at once worked in one test (section 10). The id is random, but it is not a secret and proves nothing. On Claude Free only one fits.
 
 ## 3. The two gateways
 
@@ -68,7 +68,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 
 **From shared to own:** set the address; sheepdog warns that connections will end, and closes them. In Claude or Grok remove the old connector, then connect again as in section 2, once per assistant. Plans, history and paired phones stay, because they live on the computer. Going back is the same.
 
-**What a self-hoster needs:** a Cloudflare account, Node, and in `gateway/`: `npm ci`, `npx wrangler login`, `npx wrangler kv namespace create OAUTH_KV` (put the id in `wrangler.toml`), `npx wrangler deploy`, then the setting. `ALLOWED_COMPUTERS` keeps strangers off it. `sheepdog doctor` checks that it answers.
+**What a self-hoster needs:** a Cloudflare account, Node, and in `gateway/`: `npm ci`, `npx wrangler login`, `npx wrangler deploy`, then the setting. `ALLOWED_COMPUTERS` keeps strangers off it. `sheepdog doctor` checks that it answers.
 
 **Updates:** the gateway passes tool calls through without understanding them, so a new tool needs only a new daemon. When sign-in or transport rules change, the self-hoster runs `git pull && npm ci && npx wrangler deploy`. The gateway reports its version, and doctor says when it is too old. This follows `relay/`: a shared default in code, one address setting, a README and a doctor line.
 
@@ -83,26 +83,28 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 5. **Monitoring:** a health check every 5 minutes that mails the owner, and Cloudflare's own counts.
 6. **Off switch:** one variable. Every call then gets "The shared gateway is paused" and the link to the status note and the own-gateway guide. Voice, phone and factory never depend on it.
 7. **A hibernation test:** a connected but idle computer must let its Durable Object sleep. If it cannot, every connected hour is billed. In [Cloudflare's examples](https://developers.cloudflare.com/durable-objects/platform/pricing/) of 100 objects, duration costs $12.50 a month with hibernation and $412.50 without (their traffic differs too).
-8. **A spending limit for Durable Objects,** with an email alert below it. It covers the whole account and pauses the gateway until it is raised or the month ends. It can overshoot a little, and it does not cover KV. The push relay uses no Durable Objects, so it keeps working.
+8. **A spending limit for Durable Objects,** with an email alert below it. It covers the whole account and pauses the gateway until it is raised or the month ends. It can overshoot a little. The push relay uses no Durable Objects, so it keeps working.
 9. **The paid plan and a real domain,** in place before the first real person connects (section 12).
 10. **The two-account test again** (section 4): another account's sign-in link must still connect nobody.
 11. **A security review** by someone who did not write it. Until then only fake data.
 
 **The owner's duty:** keep it patched, answer security mail, and tell people when it stops. We promise no uptime.
 
-**Cost:** one question from Claude made at least 7 requests in the spike. If 1,000 people ask 10 a day, that is at least 2.1 million requests a month: inside the Workers Paid plan ($5 a month for the whole account, the relay included), plus about $0.30 for Durable Object requests if each one reaches the computer's object. The free plan would fail first on KV, which allows 1,000 writes a day, because every sign-in renewal writes. An idle computer costs almost nothing: a sleeping Durable Object (WebSocket hibernation) is not billed for time, and protocol pings are free.
+**Cost:** in the spike, one question from Claude made 1 to 7 requests to each computer it asked. At 7, 1,000 people who ask one computer 10 questions a day make 2.1 million requests a month: inside the Workers Paid plan ($5 a month for the whole account, the relay included), plus about $0.30 for Durable Object requests if each one makes one call to the computer's object. The free plan allows 100,000 such requests a day. An idle computer costs almost nothing: a sleeping Durable Object (WebSocket hibernation) is not billed for time, and protocol pings are free.
 
 ## 4. Who proves what to whom
 
 | Link | Proof |
 |---|---|
-| Assistant to gateway | OAuth 2.1 with PKCE. Claude identifies itself with a document on its own domain (CIMD) and never registered in the spike. Registration (DCR, which the 2026-07-28 MCP spec deprecates) is built only if Grok needs it. Library: Cloudflare's `workers-oauth-provider` (MIT), which stores tokens only as hashes |
+| Assistant to gateway | OAuth 2.1 with PKCE. Claude identifies itself with a document on its own domain (CIMD) and never registered in the spike. Registration (DCR, which the 2026-07-28 MCP spec deprecates) is built only if Grok needs it. Library: Cloudflare's `workers-oauth-provider` (MIT), which stores tokens only as hashes. Where they are kept: see "Storage" below |
 | Person to gateway | no account: the one-time cookie from **Continue**, or the number |
 | Computer to gateway | the daemon makes a P-256 key; the computer id is its fingerprint. It opens an outward WebSocket and signs the gateway's challenge |
 | Gateway to computer | TLS to the configured address. Each call names a connection; the daemon refuses one that is not on **its own** list |
 | Person to sheepdog | as today: a paired device, or the computer itself for connecting |
 
 **One request, one sign-in.** Pressing Connect opens one request for 15 minutes, for one computer, one assistant and that assistant's **exact callback address**, whose host the page shows. Claude's is `https://claude.ai/api/mcp/auth_callback`. The gateway counts tries: 3 per request, 10 a day per computer. A try counts only when the sign-in page opens, never on a 401 or a metadata request, because Claude runs discovery when the connector is added and again on **Connect**. The cookie is `HttpOnly`, `Secure`, `SameSite=Lax` and works once. It survived the trip through claude.ai on the web (one browser on a Mac, 2026-12-21). The Allow page cannot be framed and its form carries its own token.
+
+**Storage: the computer's Durable Object, not KV.** Open requests, one-time links, numbers and their counters, grants and tokens all live there, so a one-time thing is used once and a change counts at once. In the spike the library kept its grants in KV, and 3 of 26 renewals sent within about two seconds of the sign-in were refused. The likely cause is KV, where [a change can take 60 seconds or more to be seen](https://developers.cloudflare.com/kv/concepts/how-kv-works/); this is not proved. The library expects a KV binding, so the gateway hands it an object with the same four methods (get, put, delete, list) on top of the Durable Object. That is **not built yet**: PR 4 starts with it, and renews at once in its test.
 
 | Attack | What stops it | What is left |
 |---|---|---|
@@ -113,7 +115,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 | Guessing the number | the gateway's two counters | none known |
 | A made-up client called "Claude" | the callback must be the chosen assistant's; we show its host, not the client's name | none known |
 
-- **Connections page** (phone, Mac app, setup page): one row per assistant with its name, computer, connected date, last use and **Disconnect**. It removes the row from the daemon first, so it works even when the gateway is down, and then revokes the tokens.
+- **Connections page** (phone, Mac app, setup page): one row per assistant with its name, computer, connected date, last use and **Disconnect**. It **cuts in the daemon first**: the row goes and the next call is refused, even when the gateway is down or still accepts the token. Only then does it revoke the tokens.
 - **Expiry:** `accessTokenTTL` 1 hour (the default). The library ends a grant after a fixed 30 days by default; we set `refreshTokenIdleTTL` to 90 days, so each renewal extends it and an unused connection ends. Renewal tokens rotate; the previous one works until the new one is first used.
 - **A stolen token, at worst,** reads what `status` says and proposes plans that wait. It cannot start, approve, answer, type, or read code or screens.
 - **A broken-into gateway is worse.** For every connected computer it can read what passes, change a plan on its way, invent one and forge its sender, and give Claude false results and false tool descriptions, which could mislead Claude in that person's chat. It still cannot start or approve: the daemon checks its own connection list, limits, sizes and three tools, and the person reads the text that would really run. We cannot prevent the false answers to Claude; that is a reason for the review, the off switch and the own gateway.
@@ -261,13 +263,13 @@ Version 1 has four plain seams, each with a real user from the first day:
 - **Official Go SDK** (`modelcontextprotocol/go-sdk` v1.9.1, 2026-12-07): **use it.** Apache 2.0 for new code, MIT for older; both fit our MIT licence. It speaks every protocol version from 2024-11-05 to 2026-07-28, which we would otherwise track by hand. Measured in our daemon: 48.5 MB to 50.2 MB (+1.7 MB), 7 more modules. It moves fast, so we pin it and keep it inside `internal/mcp`.
 - **Stateless Streamable HTTP with JSON answers.** Needed for the newest protocol, and it makes each call one frame.
 - **Local route:** loopback only, checks Host and Origin, and refuses proxies like the setup page. The research wanted a separate process; it adds an install step and protects nothing more, since the port is never exposed.
-- **One address per computer works in the library,** with a sign-in server per computer (issuer `/c/<id>`) built for each request: a scripted client's code or token for one computer fails at the other. Claude with two computers at once is **not proved**, and [an open report](https://github.com/anthropics/claude-ai-mcp/issues/713) describes Claude mixing up sign-ins between two addresses on one host. If that happens to us: a host name per computer on the real domain (untested), or one address where the open request decides the computer.
+- **One address per computer works in the library,** with a sign-in server per computer (issuer `/c/<id>`) built for each request: a scripted client's code or token for one computer fails at the other. Claude with two computers at once: **tested once, passed** (Claude on the web, Haiku 5.5, 2026-12-21). It asked both when told to, only the laptop when told to, and both by itself in a new chat that named none; the gateway's log agrees. Limits: one account, three questions, and the same made-up agents on both, so only the computer's name told them apart. [An open report](https://github.com/anthropics/claude-ai-mcp/issues/713) describes Claude mixing up sign-ins between two addresses on one host. If that ever happens to us: a host name per computer on the real domain (untested), or one address where the open request decides the computer.
 - **Protocol:** Claude on the web tries 2026-07-28 first (`server/discover`), then falls back to 2025-11-25. Answering the first may save requests; PR 4 measures it.
 - **Offline:** the gateway keeps the last tool list, so a sleeping computer gives a sentence and not a broken connector.
 
 ## 11. Slices
 
-**First a spike, not merged** (about 150 lines, fake data, on the free plan and a workers.dev address). Answered on 2026-12-21 with Claude on the web: the cookie, Claude's identity and callback, the protocol, the number of requests, one address per computer in the library, and another account's link connecting nobody (tested once). **Still not proved:** two computers at once in Claude; the filled-in box on the iPhone; Grok's sign-in and callback address; a token renewal by Claude. The first can change the design, so it is tested before PR 4.
+**First a spike, not merged** (about 150 lines, fake data, on the free plan and a workers.dev address). Answered on 2026-12-21 with Claude on the web: the cookie, Claude's identity and callback, the protocol, the number of requests, one address per computer in the library, another account's link connecting nobody (tested once), and two computers at once (tested once). **Still not proved:** the filled-in box on the iPhone; Grok's sign-in and callback address; a token renewal by Claude. None of them holds up PR 4.
 
 Lines include tests and are estimates.
 
@@ -276,8 +278,8 @@ Lines include tests and are estimates.
 | 1 `feat(mcp): status for programs on this computer` | 350 | Claude Code asks and gets states; no title or question leaks; the tool list is pinned |
 | 2 `feat(plans): propose, read, start, decline` | 750 | hidden characters, limits, refusal and race for a running project; the four ways in stay unused while waiting; only a paired device starts; fingerprint; a crash never starts twice |
 | 3 `feat(ios): the plan card` | 450 | **Claude Code to phone to factory, end to end** |
-| 4 `feat(gateway): the Worker` | 800 | each row of the attack table, limits, offline answer, no content in logs, off switch |
-| 5 `feat(mcp): dial out to the gateway` | 450 | only the MCP handler is reachable; the daemon keeps its limits against a hostile gateway; Disconnect works with the gateway down |
+| 4 `feat(gateway): the Worker` | 800 | storage in the Durable Object, with a renewal right after sign-in; each row of the attack table, limits, offline answer, no content in logs, off switch |
+| 5 `feat(mcp): dial out to the gateway` | 450 | only the MCP handler is reachable; the daemon keeps its limits against a hostile gateway; Disconnect cuts in the daemon first and works with the gateway down |
 | 6 `feat: connect an assistant` (setup page, phone, connections page) | 550 | **claude.ai connects, asks, hands over; the phone starts it.** Fake data. Then Duet, then Grok |
 | **Stop:** buy the paid plan and the domain. Then one new person connects Claude with no help. Security review. | | |
 | 7 `feat(gateway): ready to open` (review fixes, docs, privacy and consent text, own-gateway page and button, website) | 650 | section 3's list; someone else deploys their own gateway from the page alone. **Only now real data** |

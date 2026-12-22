@@ -203,7 +203,7 @@ func TestSetupVertexSavedKeyOnlyForItsProject(t *testing.T) {
 	if _, ok := env["VERTEX_API_KEY"]; ok {
 		t.Error("the kept key was written again")
 	}
-	if env["SHEEPDOG_BRAIN_MODEL"] != "gemini-3.5-flash" || env["SHEEPDOG_VOICE_PROVIDER"] != "openai" {
+	if _, pinned := env["SHEEPDOG_BRAIN_MODEL"]; pinned || env["SHEEPDOG_VOICE_PROVIDER"] != "openai" {
 		t.Errorf("env %v", keysOf(env))
 	}
 	if _, ok := env["SHEEPDOG_GEMINI_BACKEND"]; ok {

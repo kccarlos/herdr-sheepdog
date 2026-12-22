@@ -186,6 +186,46 @@ func TestGenaiModelMinimalRefusedFallsBackToLow(t *testing.T) {
 	}
 }
 
+// Gemini refuses (400) a step whose first function call has no thought
+// signature, which is what a failover sends after another provider's tool
+// call. Such a call goes out with Google's skip value; a real signature, a
+// step's later calls and the caller's contents stay as they are.
+func TestUnsignedFunctionCallGetsTheSkipSignature(t *testing.T) {
+	fv := &fakeVertex{t: t, answers: []func(http.ResponseWriter){jsonAnswer(`{"candidates":[{"content":{"role":"model","parts":[{"text":"{}"}]}}]}`)}}
+	srv := httptest.NewServer(fv)
+	defer srv.Close()
+	m, err := NewVertexModelAt("vk-test", "proj-1", srv.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(name, sig string) *genai.Part {
+		return &genai.Part{FunctionCall: &genai.FunctionCall{Name: name}, ThoughtSignature: []byte(sig)}
+	}
+	contents := []*genai.Content{
+		{Role: genai.RoleModel, Parts: []*genai.Part{call("a", ""), call("b", "")}},
+		{Role: genai.RoleModel, Parts: []*genai.Part{call("c", "real"), call("d", "")}},
+	}
+	if _, err := m.Generate(context.Background(), "gemini-3.8-flash", contents, nil); err != nil {
+		t.Fatal(err)
+	}
+	var req struct{ Contents []*genai.Content }
+	if err := json.Unmarshal([]byte(fv.body(0)), &req); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range req.Contents {
+		for _, p := range c.Parts {
+			got = append(got, p.FunctionCall.Name+"="+string(p.ThoughtSignature))
+		}
+	}
+	if want := "a=skip_thought_signature_validator b= c=real d="; strings.Join(got, " ") != want {
+		t.Errorf("signatures = %q, want %q", strings.Join(got, " "), want)
+	}
+	if len(contents[0].Parts[0].ThoughtSignature) != 0 {
+		t.Error("caller's contents modified")
+	}
+}
+
 func testMinimalRefused(t *testing.T, msg string) {
 	ok := `{"candidates":[{"content":{"role":"model","parts":[{"text":"{}"}]}}]}`
 	refuse := func(w http.ResponseWriter) {

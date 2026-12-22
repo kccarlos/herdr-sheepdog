@@ -83,7 +83,7 @@ func Template() string {
 # docs/models.md). api_key is normally left unset here:
 # ANTHROPIC_API_KEY is read from the environment instead. With a key,
 # anthropic appears in the /debug model picker whatever brain.provider
-# says; brain.provider = "anthropic" starts on claude-opus-5-5.
+# says; brain.provider = "anthropic" starts on claude-sonnet-5-6.
 # api_key = ""
 # base_url = %[53]q
 # effort = %[54]q   # utterance turns: "low" | "medium" | "high" | "xhigh" | "max"
