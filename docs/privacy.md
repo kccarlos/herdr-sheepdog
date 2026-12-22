@@ -166,7 +166,7 @@ connection to your daemon. The phone decrypts it.
 
 | The relay sees | The relay never sees |
 |---|---|
-| Your phone's push token (sealed into a relay token the daemon keeps), your daemon's IP address, when a notification is sent, its size, and its kind (approval, blocked, done, idle). For the lock-screen Live Activity while the app is away: its push token, that the voice is not listening, and how many agents are waiting, working and done | The title, the agent's name, the text, the options, a waiting agent's question, your screens or anything you said |
+| Your phone's push token (sealed into a relay token the daemon keeps), your daemon's IP address, when a notification is sent, its size, and its kind (approval, blocked, done, idle). For the lock-screen Live Activity while the app is away: its push token, the token that lets your daemon start it, that the voice is not listening, and how many agents are waiting, working and done | The title, the agent's name, the text, the options, a waiting agent's question, your screens or anything you said |
 
 The relay keeps no database and logs only how many requests it answered
 and with which status. Apple sees what any push service sees: the token,
@@ -232,7 +232,11 @@ relies on that pin.
 Island show whether the voice is listening and how many agents are waiting,
 working and done. Your daemon updates it, through the push relay when the
 app is away (the relay sees the counts and the Live Activity's push token, as
-the table in "Phone notifications" says). It ends with the session.
+the table in "Phone notifications" says). It ends with the session. Without a
+session, your daemon can start it when an agent waits and the app is closed: the
+app gives your current computer a token for that, unless you turn off **Show on
+the Lock Screen when an agent waits** in Settings, Notifications. The agents'
+names and questions are encrypted for your phone here too.
 
 The live agent window and the phone shell send your keystrokes to the daemon
 and show the pane's screen. The daemon passes them through without storing

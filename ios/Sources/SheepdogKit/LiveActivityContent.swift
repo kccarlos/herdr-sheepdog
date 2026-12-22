@@ -206,6 +206,26 @@ extension LiveActivityContent {
         )
     }
 
+    /// The banner without a voice session, as the daemon pushes it: who
+    /// waits on the current computer.
+    public static func waitingBanner(agents: [Agent], questions: [PendingAction], computer: String? = nil) -> LiveActivityContent {
+        var content = make(state: .listening, muted: false, agents: agents, questions: questions, computer: computer)!
+        content.phase = .away
+        return content
+    }
+
+    /// The daemon's words, not the voice's: the app is away and somebody
+    /// waits.
+    public var isWaitingBanner: Bool { phase == .away && waiting > 0 }
+
+    /// Which of the banners `found` the app keeps (its index) without a
+    /// voice session: the newest of those that show who waits. The rest
+    /// were left by a voice session that is gone.
+    public static func bannerToKeep(_ found: [(content: LiveActivityContent, stale: Date?)]) -> Int? {
+        found.indices.filter { found[$0].content.isWaitingBanner }
+            .max { (found[$0].stale ?? .distantPast) < (found[$1].stale ?? .distantPast) }
+    }
+
     public static func phase(state: SessionState, suspendedInBackground: Bool) -> Phase? {
         switch state {
         case .disconnected: return nil
@@ -278,7 +298,7 @@ extension LiveActivityContent {
         case .paused: return "Paused by iOS"
         case .noMicrophone: return "No microphone"
         case .voiceOff: return "Voice is off"
-        case .away: return "Not listening"
+        case .away: return isWaitingBanner ? "Waiting for you" : "Not listening"
         }
     }
 
@@ -352,7 +372,7 @@ extension LiveActivityContent {
         case .paused: sentence = "iOS paused the audio. Open Sheepdog to resume"
         case .noMicrophone: sentence = "No microphone. \(voiceName) cannot hear you"
         case .voiceOff: sentence = "The computer has no voice session"
-        case .away: sentence = "\(voiceName) is not listening. Open Sheepdog to talk"
+        case .away: sentence = isWaitingBanner ? voiceName : "\(voiceName) is not listening. Open Sheepdog to talk"
         }
         if holdToTalkLine != nil, phase == .listening || phase == .muted || talking {
             sentence = talking ? "Talking. Tap to send" : "Tap to talk to \(voiceName)"
@@ -372,15 +392,21 @@ extension LiveActivityContent {
     }
 
     public func islandCenterTitle(isStale: Bool) -> String {
-        isStale ? Self.staleTitle : title
+        isStale ? staleHeadline : title
     }
 
     public func compactAccessibilityLabel(isStale: Bool) -> String {
-        isStale ? Self.staleAccessibilityLabel : compactAccessibilityLabel
+        isStale ? staleLabel : compactAccessibilityLabel
     }
 
     public func islandWaitingCount(isStale: Bool) -> Int {
         isStale ? 0 : waiting
+    }
+
+    /// `staleTitle` for this banner: without a voice session none ended.
+    public var staleHeadline: String { isWaitingBanner ? "May be out of date" : Self.staleTitle }
+    public var staleLabel: String {
+        isWaitingBanner ? "Who is waiting may have changed. Open Sheepdog to check." : Self.staleAccessibilityLabel
     }
 
     public static let staleTitle = "May have ended"

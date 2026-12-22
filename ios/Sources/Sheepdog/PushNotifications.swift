@@ -1,3 +1,4 @@
+import ActivityKit
 import SheepdogKit
 import SwiftUI
 import UIKit
@@ -103,6 +104,12 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
     private let notifyOpenHandler: ((PushPayload, String) async -> Void)?
     private let removeDeliveredHandler: (([String]) -> Void)?
     @ObservationIgnored var deliveredProvider: (() async -> [(id: String, payload: PushPayload)])?
+    /// The Lock Screen banner's push tokens, for the current computer.
+    @ObservationIgnored private(set) lazy var banner = BannerTokens(
+        computer: { [store, makeSettings] in makeSettings().endpoint == nil ? nil : store.currentID ?? "" },
+        allowed: { [makeSettings] in makeSettings().waitingBanner && ActivityAuthorizationInfo().areActivitiesEnabled },
+        send: { [weak self] id, call in try await self?.tell(id, call) }
+    )
     private var center: UNUserNotificationCenter { UNUserNotificationCenter.current() }
     @ObservationIgnored private var pendingFocus: AgentFocus?
     @ObservationIgnored private var targetEpochs: [String: Int] = [:]
@@ -207,7 +214,35 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
         let approval = UNNotificationCategory(identifier: PushActions.approvalCategory, actions: [approve, decline], intentIdentifiers: [], options: [])
         let agent = UNNotificationCategory(identifier: PushActions.agentCategory, actions: [], intentIdentifiers: [], options: [])
         center.setNotificationCategories([approval, agent])
+        VoiceLiveActivity.shared.onPushToken = { [weak self] in self?.banner.banner = $0 }
+        VoiceLiveActivity.shared.observe()
         Task { await refreshAuthorization() }
+        Task {
+            if let token = Activity<VoiceSessionAttributes>.pushToStartToken { banner.startToken = PushToken.hex(token) }
+            for await token in Activity<VoiceSessionAttributes>.pushToStartTokenUpdates { banner.startToken = PushToken.hex(token) }
+        }
+    }
+
+    /// Settings ▸ Notifications: a banner when an agent waits.
+    var showsWaitingBanner: Bool {
+        get { makeSettings().waitingBanner }
+        set {
+            makeSettings().waitingBanner = newValue
+            banner.changed()
+        }
+    }
+
+    private func tell(_ id: String, _ call: BannerCall) async throws {
+        let paired = id.isEmpty ? nil : id
+        guard let endpoint = paired.map({ store.endpoint(for: $0) }) ?? makeSettings().endpoint else { return }
+        try await onComputer(paired, endpoint: endpoint) { client -> Void in
+            switch call {
+            case let .allowStart(token): try await client.allowBannerStart(token: token, environment: PushCoordinator.environment)
+            case .forbidStart: try await client.forbidBannerStart()
+            case let .banner(token, waitingOnly): try await client.registerLiveActivity(token: token, environment: PushCoordinator.environment, waitingOnly: waitingOnly)
+            case .noBanner: try await client.endLiveActivity()
+            }
+        }
     }
 
     /// The session opened: the moment the app has proved it can reach the
@@ -246,6 +281,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
     /// Retries push registration when a computer's link transitions `.online`
     /// after being unreachable on launch.
     func computerCameOnline(id: String?, endpoint: DaemonEndpoint?) {
+        banner.changed()
         guard deviceToken != nil, let endpoint else { return }
         switch authorization {
         case .authorized, .provisional, .ephemeral:
@@ -260,6 +296,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
     /// when allowed (Apple's advice: the token can change), and take the
     /// device off the daemon when notifications were turned off.
     func refreshAuthorization() async {
+        banner.changed()
         let settings = await center.notificationSettings()
         authorization = settings.authorizationStatus
         switch settings.authorizationStatus {
@@ -301,6 +338,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
     /// computer (each keeps its own registration and content key). With
     /// nothing paired, the keys go.
     func endpointChanged(from old: DaemonEndpoint?) {
+        banner.changed()
         let current = makeSettings().endpoint
         let sameCurrent = old.map { current.map(ConversationCache.key(for:)) == ConversationCache.key(for: $0) } ?? (current == nil)
         if !sameCurrent || current == nil {
@@ -646,6 +684,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
 /// Settings ▸ Models: whether notifications reach this phone.
 struct NotificationsSection: View {
     let push: PushCoordinator
+    @State private var waitingBanner = true
 
     var body: some View {
         Section {
@@ -666,5 +705,13 @@ struct NotificationsSection: View {
             Text(PushPolicy.explanation(daemon: push.daemonStatus))
         }
         .task { await push.loadDaemonStatus() }
+        Section {
+            Toggle("Show on the Lock Screen when an agent waits", isOn: $waitingBanner)
+                .accessibilityIdentifier("push.waitingBanner")
+                .onAppear { waitingBanner = push.showsWaitingBanner }
+                .onChange(of: waitingBanner) { _, on in if on != push.showsWaitingBanner { push.showsWaitingBanner = on } }
+        } footer: {
+            Text("With the app closed, a banner shows who is waiting on the Lock Screen and in the Dynamic Island until you answer. Your computer needs a Sheepdog version that can do this, and Live Activities must be on in iOS Settings ▸ Sheepdog.")
+        }
     }
 }

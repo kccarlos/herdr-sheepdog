@@ -397,7 +397,11 @@ The wire formats, encryption and timing are in [push.md](push.md).
   test vector comes from `ios/scripts/push-e2e-vector.go`, which seals like the
   daemon.
 - `Activity.request` fails in the background, so the activity starts with the voice
-  session. iOS ends one after 8 hours and drops an update over 4 KB, so questions
+  session. Without one the daemon starts it by push (`dev/design/0021-waiting-banner.md`),
+  and `VoiceLiveActivity.observe` takes it over. iOS may launch the app in the
+  background only for that, with no `SessionViewModel`, so `PushCoordinator` sends
+  the tokens (`BannerTokens`). A token iOS gave before the observer is not repeated:
+  read `activity.pushToken` first. iOS ends one after 8 hours and drops an update over 4 KB, so questions
   and names are cut.
 - The lock screen gives about 160 pt of height; rows get fewer lines as the text
   grows. The widget has no asset catalog, so its colours are in code

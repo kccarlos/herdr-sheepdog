@@ -251,7 +251,7 @@ final class LiveActivityContentTests: XCTestCase {
         let pushed = #"{"phase":"away","muted":false,"rows":[],"waiting":2,"working":1,"done":0,"sealed":{"c":"\#(c)","n":"\#(n)"}}"#
         let content = try JSONDecoder().decode(LiveActivityContent.self, from: Data(pushed.utf8))
         XCTAssertEqual(content.phase, .away)
-        XCTAssertEqual(content.title, "Not listening")
+        XCTAssertEqual(content.title, "Waiting for you")
         XCTAssertEqual(content.rows, [])
         XCTAssertNotNil(content.sealed)
 
@@ -266,6 +266,28 @@ final class LiveActivityContentTests: XCTestCase {
         XCTAssertEqual(content.opened(key: nil), content)
         XCTAssertEqual(content.opened(key: Data(repeating: 7, count: 32)), content)
         XCTAssertEqual(content.visibleRows(slots: 3).more, 2)
+    }
+
+    // MARK: - The banner without a voice session
+
+    func testTheWaitingBannerSaysWhoWaitsAndNothingAboutAVoice() {
+        let waiting = LiveActivityContent.waitingBanner(agents: [agent("a", .blocked), agent("b", .working)], questions: [question("p-a", "Run it?")])
+        XCTAssertEqual(waiting.phase, .away, "what the daemon pushes, so the next push changes nothing")
+        XCTAssertEqual(waiting.rows.map(\.question), ["Run it?"])
+        XCTAssertEqual(waiting.title, "Waiting for you")
+        XCTAssertEqual(waiting.accessibilityLabel(voiceName: "Sheepdog"), "Sheepdog. 1 agent waiting for an answer. 1 working, 0 done")
+        XCTAssertEqual(waiting.islandCenterTitle(isStale: true), "May be out of date")
+        XCTAssertFalse(waiting.compactAccessibilityLabel(isStale: true).contains("voice session"))
+        // A voice banner of an app that is away, with nobody waiting.
+        XCTAssertEqual(LiveActivityContent(phase: .away).title, "Not listening")
+        XCTAssertEqual(LiveActivityContent(phase: .away).islandCenterTitle(isStale: true), LiveActivityContent.staleTitle)
+    }
+
+    func testKeepsTheNewestBannerThatShowsWhoWaits() {
+        let voice = LiveActivityContent(phase: .listening, waiting: 1)
+        let away = LiveActivityContent(phase: .away, waiting: 1)
+        XCTAssertNil(LiveActivityContent.bannerToKeep([(voice, t0), (LiveActivityContent(phase: .away), t0)]), "left by a voice session")
+        XCTAssertEqual(LiveActivityContent.bannerToKeep([(voice, t0 + 9), (away, t0), (away, t0 + 5), (away, nil)]), 2)
     }
 
     func testRefreshComesWellBeforeStale() {

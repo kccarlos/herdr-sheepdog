@@ -34,6 +34,26 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(String(decoding: request.httpBody ?? Data(), as: UTF8.self), #"{"device":"iPhone","environment":"sandbox","token":"abcd"}"#)
     }
 
+    func testBannerRequestsMatchTheDaemonContract() async throws {
+        let client = StubProtocol.client()
+        StubProtocol.handler = { _ in (200, Data(#"{"ok":true}"#.utf8)) }
+        try await client.registerLiveActivity(token: "ab", environment: .sandbox)
+        try await client.registerLiveActivity(token: "ab", environment: .sandbox, waitingOnly: true)
+        try await client.allowBannerStart(token: "cd", environment: .production)
+        try await client.forbidBannerStart()
+        let sent = StubProtocol.seen.map { "\($0.httpMethod ?? "") \($0.url?.path ?? "") \(String(decoding: $0.httpBody ?? Data(), as: UTF8.self))" }
+        XCTAssertEqual(sent, [
+            #"POST /api/push/activity {"environment":"sandbox","token":"ab"}"#,
+            #"POST /api/push/activity {"environment":"sandbox","token":"ab","waiting_only":true}"#,
+            #"POST /api/push/activity-start {"environment":"production","token":"cd"}"#,
+            "DELETE /api/push/activity-start ",
+        ])
+        // A daemon from before this.
+        StubProtocol.handler = { _ in (404, Data()) }
+        let known = try await client.allowBannerStart(token: "cd", environment: .production)
+        XCTAssertFalse(known)
+    }
+
     func testRegisterAnswersTrueOnOkAndFalseWithoutAPushService() async throws {
         let client = StubProtocol.client()
         StubProtocol.handler = { _ in (200, Data(#"{"ok":true}"#.utf8)) }

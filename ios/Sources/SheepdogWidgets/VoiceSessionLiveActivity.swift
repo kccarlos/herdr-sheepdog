@@ -41,10 +41,10 @@ struct VoiceSessionLiveActivity: Widget {
                     Text(state.islandCenterTitle(isStale: isStale))
                         .font(.headline)
                         .lineLimit(1)
-                        .accessibilityLabel(isStale ? LiveActivityContent.staleAccessibilityLabel : state.accessibilityLabel(voiceName: context.attributes.voiceName))
+                        .accessibilityLabel(isStale ? state.staleLabel : state.accessibilityLabel(voiceName: context.attributes.voiceName))
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    SessionButtons(state: state, isStale: isStale)
+                    if !state.isWaitingBanner { SessionButtons(state: state, isStale: isStale) }
                 }
             } compactLeading: {
                 Image(systemName: look.symbol)
@@ -119,7 +119,7 @@ struct VoiceSessionLockScreenView: View {
                 .opacity(isStale ? 0.5 : 1)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(isStale ? LiveActivityContent.staleTitle : state.title)
+                Text(isStale ? state.staleHeadline : state.title)
                     .font(.headline)
                     .foregroundStyle(ActivityPalette.ink)
                 Text(isStale ? LiveActivityContent.staleSubtitle(voiceName: voiceName) : state.subtitle(voiceName: voiceName))
@@ -129,8 +129,9 @@ struct VoiceSessionLockScreenView: View {
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(isStale ? LiveActivityContent.staleAccessibilityLabel : state.accessibilityLabel(voiceName: voiceName))
-            SessionButtons(state: state, isStale: isStale)
+            .accessibilityLabel(isStale ? state.staleLabel : state.accessibilityLabel(voiceName: voiceName))
+            // Without a voice session there is nothing to mute or end.
+            if !state.isWaitingBanner { SessionButtons(state: state, isStale: isStale) }
         }
     }
 }
@@ -296,6 +297,8 @@ struct PhaseLook {
             symbol = "waveform"; tint = ActivityPalette.idle; glyph = .white
         case .connecting, .reconnecting:
             symbol = "arrow.triangle.2.circlepath"; tint = ActivityPalette.idle; glyph = .white
+        case .away where state.isWaitingBanner:
+            symbol = "person.fill.questionmark"; tint = ActivityPalette.waiting; glyph = ActivityPalette.onAccent
         case .locked, .paused, .away:
             symbol = "pause.fill"; tint = ActivityPalette.idle; glyph = .white
         case .noMicrophone, .voiceOff:

@@ -8,6 +8,7 @@ public final class SettingsStore {
         static let keepListening = "daemon.keepListeningLocked"
         static let hasBeenConfigured = "daemon.configured"
         static let talkMode = "voice.talkMode"
+        static let waitingBanner = "push.waitingBanner"
     }
 
     public let defaults: UserDefaults
@@ -47,6 +48,13 @@ public final class SettingsStore {
     public var keepListeningWhenLocked: Bool {
         get { defaults.object(forKey: Key.keepListening) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.keepListening) }
+    }
+
+    /// A banner on the Lock Screen when an agent waits and the app is
+    /// closed (on by default).
+    public var waitingBanner: Bool {
+        get { defaults.object(forKey: Key.waitingBanner) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.waitingBanner) }
     }
 
     /// Open mic (the default) or hold-to-talk.

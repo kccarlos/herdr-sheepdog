@@ -172,7 +172,8 @@ its coordinator in its terminal, and answer its questions on the card. See
   Button can run it too.
 - **Control Center and the Lock Screen:** a control opens the app to talk.
 - **Live Activity:** while a voice session runs, the Lock Screen and the
-  Dynamic Island show what the voice is doing and who is waiting
+  Dynamic Island show what the voice is doing and who is waiting. Without one,
+  they show who is waiting while the app is closed
   ([Live Activity](app-screens.md#live-activity)).
 
 ## Notifications

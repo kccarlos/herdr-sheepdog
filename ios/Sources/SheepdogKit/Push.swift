@@ -468,13 +468,38 @@ extension DaemonClient {
 
     /// `POST /api/push/activity`: the voice session's Live Activity push
     /// token, so the daemon can keep the lock-screen banner current while
-    /// the app is away. False when the daemon has no push service.
+    /// the app is away. `waitingOnly`: no voice runs, so the daemon also
+    /// ends the banner when nobody waits any more. False when the daemon
+    /// has no push service.
     @discardableResult
-    public func registerLiveActivity(token: String, environment: PushEnvironment) async throws -> Bool {
+    public func registerLiveActivity(token: String, environment: PushEnvironment, waitingOnly: Bool = false) async throws -> Bool {
+        let body = try Self.bannerBody(token, environment, waitingOnly: waitingOnly ? true : nil)
+        return try await sendPush(try request(path: "/api/push/activity", method: "POST", body: body))
+    }
+
+    /// `POST /api/push/activity-start`: the push-to-start token, so the
+    /// daemon can start the banner while the app is closed. False on a
+    /// daemon that does not know it.
+    @discardableResult
+    public func allowBannerStart(token: String, environment: PushEnvironment) async throws -> Bool {
+        try await sendPush(try request(path: "/api/push/activity-start", method: "POST", body: try Self.bannerBody(token, environment)))
+    }
+
+    /// `DELETE /api/push/activity-start`: start no banner here any more.
+    @discardableResult
+    public func forbidBannerStart() async throws -> Bool {
+        try await sendPush(try request(path: "/api/push/activity-start", method: "DELETE"))
+    }
+
+    private static func bannerBody(_ token: String, _ environment: PushEnvironment, waitingOnly: Bool? = nil) throws -> Data {
+        struct Body: Encodable {
+            var token: String
+            var environment: String
+            var waiting_only: Bool?
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let body = try encoder.encode(["token": token, "environment": environment.rawValue])
-        return try await sendPush(try request(path: "/api/push/activity", method: "POST", body: body))
+        return try encoder.encode(Body(token: token, environment: environment.rawValue, waiting_only: waitingOnly))
     }
 
     /// `DELETE /api/push/activity`: the activity ended.
