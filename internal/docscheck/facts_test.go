@@ -36,12 +36,14 @@ func TestDocFacts(t *testing.T) {
 		}
 	}
 
-	// Finding #2 & #9: docs/config.md storage table, env vars, and init prose.
-	cfgDoc := read("docs/config.md")
-	mustContain("docs/config.md", cfgDoc,
+	// Finding #2 & #9: the storage table (docs/data.md), env vars, and init prose.
+	mustContain("docs/data.md", read("docs/data.md"),
 		"cards.jsonl",
 		"wrapups.json",
 		"tsnet.crt",
+	)
+	cfgDoc := read("docs/config.md")
+	mustContain("docs/config.md", cfgDoc,
 		"ANTHROPIC_API_KEY",
 		"OPENAI_API_KEY",
 	)

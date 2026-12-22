@@ -1308,7 +1308,7 @@ Deleted against this: about 3,250 lines of Go glue, 21,460 lines of Python and 1
 - `log.jsonl` is the audit trail and the owner's factory log. A line: `{seq, at, project, by, wake, task, input, facts, rule, asked, decision, why, model}` (in v1, `LogLine` writes `seq, at, project, by, task, input, facts, rule, asked, decision, why`). A refused report or command changes no record, so it goes to the daemon's event log, not here.
 - Settings are stored in `state.json` (and later `engine.json` by scope). There is no layered settings file and nothing is read from `~/.config`.
 - Done tasks stay in `state.json` in v1 (archiving to `projects/<id>/archive.json` on milestone close is a later slice). *Estimate, not measured:* a few hundred tasks is about 1 MB, written a few times a minute.
-- New data files are added to `docs/config.md`'s data table (`internal/factory/store.go`).
+- New data files are added to `docs/data.md`'s table (`internal/factory/store.go`).
 
 **One commit, two files.**
 - **S1.** A commit appends its line to `log.jsonl`, then writes `state.json` with that line's `seq`. `state.json` is the truth: a line counts only when a state with its `seq` or a later one is written.

@@ -34,6 +34,7 @@
 | [app-screens.md](app-screens.md) | Look up a screen or button in the iPhone and iPad app |
 | [commands.md](commands.md) | Look up a `sheepdog` command |
 | [config.md](config.md) | Look up a config key |
+| [data.md](data.md) | See every file Sheepdog keeps and for how long |
 | [models.md](models.md) | Choose and switch the voice and orchestrator models |
 
 ## Help
