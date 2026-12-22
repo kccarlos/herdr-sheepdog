@@ -4,7 +4,7 @@ Never merged. A test MCP gateway with made-up data for section 11 of `dev/design
 
 ## Measured with Claude on the web, 2026-12-21
 
-One person, one computer address ("Studio Mac"), one browser on a Mac. Source: the gateway's step log, 23:37:11 to 23:38:00 Pacific, one day's code.
+One person, one computer address ("Studio Mac"), one browser on a Mac. Source: the gateway's step log, 22:37:11 to 22:38:00 Pacific.
 
 | Question | Fact |
 |---|---|
@@ -24,7 +24,30 @@ One person, one computer address ("Studio Mac"), one browser on a Mac. Source: t
 
 **Proved by the scripted client, not by Claude:** a token, code or renewal token for one computer fails at the other, with a sign-in server per computer (issuer `/c/<id>`) built for each request.
 
-**Still open:** two computers connected in Claude at once; another account's callback; the filled-in box on the iPhone; Grok; a token renewal by Claude (after an hour).
+**Still open:** two computers connected in Claude at once; what Claude shows when another account's callback arrives; the filled-in box on the iPhone; Grok; a token renewal by Claude (after an hour).
+
+## A stranger's sign-in, allowed by the owner, 2026-12-21
+
+A second, free Claude account (the stranger, in Safari) pressed Connect for "Travel Laptop". The owner had an open request for it in the main browser, signed in to their own Claude account.
+
+| Pacific | What happened |
+|---|---|
+| 22:51:41 | Safari: our page refused, no cookie |
+| 22:51:51 | the stranger's address, opened in the main browser: the Allow page appeared. **Our cookie does not stop this attack,** as 0019 says |
+| 22:52:08 | the owner pressed Allow; the code went to claude.ai |
+| until 22:55:40 | no token request (the owner's own sign-in took 1.2 s), and no call |
+| afterwards | the owner saw "Not connected" in both accounts |
+
+**Result: nobody was connected.** This is what we want from Claude.
+
+**Limits:** one run, Claude on the web only, a free account as the stranger. The log cannot show why Claude did not come back, and nobody recorded what Claude showed right after Allow. The same stranger was not then connected the normal way as a control, so another cause is possible.
+
+## What Claude's add box shows, seen by the owner on 2026-12-21
+
+- The page is `claude.ai/plugins`; the documented install link leads there.
+- A red line: "An external link filled in this form. Check the name and URL, and only add it if you trust the developer."
+- A yellow line says that Anthropic has not verified the connector.
+- The button is **Confirm and add**.
 
 ## What 0019 must change
 
@@ -34,3 +57,5 @@ One person, one computer address ("Studio Mac"), one browser on a Mac. Source: t
 4. **Section 10, one address per computer:** works in the library, with a sign-in server per computer (issuer `/c/<id>`). Not yet shown with two computers in Claude.
 5. **Section 10, protocol:** Claude asks for 2026-07-28 first. Answering `server/discover` may save calls; measure it with the Go SDK.
 6. **Section 3, cost:** one question is at least 7 requests, not 5. For 1,000 people with 10 questions a day that is at least 2.1 million requests a month, not 1.5 million. Work the price out again.
+7. **Section 4, attack table:** for the stranger's sign-in link, replace "not proved" with "one test on Claude web: nobody was connected", with the limits above. Keep the announcement of each new connection and **Disconnect**, because this protection is Claude's, not ours. Test it again for each other assistant.
+8. **Section 2, step 3:** the button is **Confirm and add**. Say beforehand that Claude shows a red and a yellow warning and that this is expected, and show the exact name and address to compare. Count the presses again.
