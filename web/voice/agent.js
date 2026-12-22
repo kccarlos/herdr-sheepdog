@@ -99,6 +99,7 @@ export function createAgent({ state, read, act, note, showError, leave, arrived 
   let screen = null, trouble = ''; // the last one read
   let readAt = 0, reading = ''; // whose terminal is being read
   let goodAt = 0; // when the picture on the screen was asked for
+  let lost = 0; // how often input did not go: a picture asked for before that shows too little
   let end = true; // the terminal shows its end, and stays there
   const queues = {}; // by agent: keys and words go out one after the other
   const told = {}; // by agent: the last words, until it has them
@@ -125,10 +126,18 @@ export function createAgent({ state, read, act, note, showError, leave, arrived 
       const blind = of !== id || (tab === 'term' || it.body.keys ? !fresh() : false);
       const r = blind ? { error: 'Its terminal is not in sight.' } : await act(to, it.body, it.key);
       readAt = 0; // shows what it did at once
+      if (r.error && !blind) distrust(of);
       if (r.error && empty(queue)) r.error += ' What came after it was not sent either.';
       it.resolve(r);
     }
     queue.busy = false;
+  }
+  /** Input did not go: no key before a picture asked for after that. */
+  function distrust(of) {
+    if (of !== id) return;
+    lost++;
+    goodAt = 0;
+    $('agent-keys').disabled = true;
   }
   /** What still waits is not sent; how much that was. */
   const empty = (queue = []) => queue.splice(0).map((it) => it.resolve({ error: 'dropped', dropped: true })).length;
@@ -174,13 +183,13 @@ export function createAgent({ state, read, act, note, showError, leave, arrived 
 
   async function readScreen() {
     const of = reading = id;
-    const at = readAt = Date.now();
+    const at = readAt = Date.now(), before = lost;
     const got = await read(path('screen?ansi=1' + (screen ? '&hash=' + encodeURIComponent(screen.hash) : ''))).catch(() => null);
     if (reading === of) reading = '';
     if (of !== id) return;
     trouble = got ? '' : 'The terminal could not be read. The keys are off until it can.';
     if (got && !got.unchanged) screen = got;
-    if (got && screen) goodAt = at;
+    if (got && screen && before === lost) goodAt = at;
     paint();
   }
 
@@ -231,7 +240,10 @@ export function createAgent({ state, read, act, note, showError, leave, arrived 
     if (reading !== id && shows() && tab === 'term' && agent() && Date.now() - readAt > READ_MS) readScreen();
     $('agent-keys').disabled = !fresh();
     const next = queues[id]?.[0];
-    if (next && Date.now() - next.at > FRESH_MS && empty(queues[id])) showError('The agent takes too long. The last keys or words were not sent.');
+    if (next && Date.now() - next.at > FRESH_MS && empty(queues[id])) {
+      distrust(id);
+      showError('The agent takes too long. The last keys or words were not sent.');
+    }
   }
 
   async function press(key) {
