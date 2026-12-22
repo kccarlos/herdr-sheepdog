@@ -362,6 +362,24 @@ func TestNoMarkerIsTreatedAsModified(t *testing.T) {
 	}
 }
 
+// A version whose only change is a dropped file is an update too.
+func TestRemovedFileOnlyTriggersUpdate(t *testing.T) {
+	home, _ := installOld(t)
+	src := Source{Panel: panelFS("old main", ""), Layout: []byte(`{"v":1}`), Version: "v1.1.0"}
+	if s := Evaluate(home, src); s.Modified || !s.UpdateAvailable {
+		t.Fatalf("before: %+v", s)
+	}
+	if res, err := Sync(home, src); err != nil || !res.Updated {
+		t.Fatalf("sync: %+v %v", res, err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "mods", "sheepdog", "model", "gone.js")); !os.IsNotExist(err) {
+		t.Fatalf("the dropped file stayed: %v", err)
+	}
+	if s := Evaluate(home, src); s.Modified || s.UpdateAvailable || s.Version != "v1.1.0" {
+		t.Fatalf("after: %+v", s)
+	}
+}
+
 func TestMissingFolderCreatesNothing(t *testing.T) {
 	home := t.TempDir()
 	res, err := Sync(home, newer())

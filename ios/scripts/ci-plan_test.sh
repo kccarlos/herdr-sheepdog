@@ -31,9 +31,21 @@ tier smoke "go.mod" go.mod dev/guides/development.md
 tier full "app source" ios/Sources/Sheepdog/App.swift
 tier full "the shard list" ios/scripts/ci-shards.txt
 tier full "ios.yml" .github/workflows/ios.yml
-tier full "the test report script" scripts/testreport.py
-tier full "the test gate script" scripts/testgate.py
 tier full "app and API" internal/web/server.go ios/project.yml
+unit=ios/Tests/SheepdogKitTests/DemoTests.swift
+tier smoke "unit tests" "$unit" ios/Tests/SheepdogKitTests/Sub/HelperTests.swift
+tier smoke "the Mac app's unit tests" ios/Tests/SheepdogMacTests/Fakes.swift
+tier smoke "Xcode Cloud's scripts" ios/ci_scripts/ci_post_clone.sh
+tier smoke "the test report and gate scripts" scripts/testreport.py scripts/testgate.py
+tier smoke "unit tests and docs" "$unit" ios/README.md docs/phone.md
+tier full "an app file among unit tests" "$unit" ios/Sources/Sheepdog/App.swift ios/Tests/SheepdogKitTests/ZTests.swift
+tier full "an app file before a unit test" ios/Sources/Sheepdog/App.swift "$unit"
+tier full "a UI test among unit tests" "$unit" ios/Tests/SheepdogUITests/DemoUITests.swift
+tier full "the test fixtures" "$unit" ios/Tests/Fixtures/hello.json
+tier full "ios.yml with a gate script" scripts/testgate.py .github/workflows/ios.yml
+tier full "a new test folder" ios/Tests/SheepdogKitTestsNew/A.swift
+tier full "an unknown ios/ path" ios/new-thing
+tier full "a path git quotes" '"ios/Sources/a\"b.swift"'
 
 # plan <want> <name> <event> [VAR=value...]: in a fixture repo whose commits
 # are green (G), an app change (A) and a docs change (B, HEAD); a PR's merge
@@ -64,6 +76,12 @@ plan "tier=smoke draft=true" "draft app PR" pull_request DRAFT=true LABELS=bug
 plan "tier=full draft=false" "draft app PR labelled ios-full" pull_request DRAFT=true LABELS=bug,ios-full
 mkdir -p "$repo/internal/web" && echo w > "$repo/internal/web/x.go" && gitc add -A && gitc commit -qm API
 plan "tier=smoke draft=false" "draft API-only PR" pull_request DRAFT=true
+mkdir -p "$repo/ios/Tests/SheepdogKitTests" && echo t > "$repo/ios/Tests/SheepdogKitTests/T.swift" && gitc add -A && gitc commit -qm UNIT
+plan "tier=smoke draft=false" "ready unit-test PR" pull_request DRAFT=false
+gitc mv ios/App.swift ios/Tests/SheepdogKitTests/App.swift && gitc commit -qm MOVE
+plan "tier=full draft=false" "app file moved into the unit tests" pull_request DRAFT=false
+echo n > "$repo/ios/Größe.swift" && gitc add -A && gitc commit -qm NONASCII
+plan "tier=full draft=false" "app file with a non-ASCII name" pull_request DRAFT=false
 # A huge diff (the docs overhaul moved ~7000 files) whose first path already
 # decides the tier: tier must read it all, or git diff dies of SIGPIPE and
 # pipefail fails the plan with 141.

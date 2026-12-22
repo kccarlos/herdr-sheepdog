@@ -29,15 +29,21 @@ import (
 // input does not authorise keys for the answer_prompt p when
 //
 //  1. the input started before p was told to the user, or p has not been
-//     told; and
-//  2. some other question had been told to the user before the input
-//     started, and it is still open or closed within
+//     told (a reply that only mentions it does not tell it); and
+//  2. some other question had been told or mentioned to the user before
+//     the input started, and it is still open or closed within
 //     supervisor.authorise_window_s: the words may be about that one; and
 //  3. the words do not name p's agent alone: words that name p's agent
 //     and none of those other questions' agents are about p (bench
 //     2026-11-04, "Yes, once, approve fix-claude's command"), unless p's
 //     own pane had another prompt told before them (a name does not say
 //     which of a pane's prompts was meant).
+//
+// One more refusal, for a p that was told (askedAfterLocked): p's pane is
+// idle (it finished at its prompt and the user has looked at it since),
+// another open question was told more recently, and the words do not name
+// p's agent. A plain "yes" is then most likely about the newer question.
+// A blocked or done pane's question stays answerable without its name.
 //
 // An input that already answered a prompt is refused before this rule is
 // read (railInputLocked): a second send of the same words to a re-shown
@@ -58,12 +64,16 @@ import (
 //     the panel with no voice (--voice=off, PushShown), unless the voice
 //     layer then judges that line unheard, not voiced, or cut before that
 //     question was stated (the telling is taken back);
-//   - an orchestrator reply delivered to the user that states it in its
-//     agent's clause with ask framing and the prompt's own content
-//     (toldInReplyFor, and a late reply when its push goes out), unless a
-//     voice tool call's delivery is cancelled or its playback is cut short
-//     before stating that question. A held question (muted space) a reply
-//     states is promoted only when the reply reads its spoken summary out.
+//   - an orchestrator reply delivered to the user that reads the daemon's
+//     own sentence for it out, or offers an answer to it in the reply's
+//     options (toldInReplyFor, and a late reply when its push goes out),
+//     unless a voice tool call's delivery is cancelled or its playback is
+//     cut short before that. A held question (muted space) a reply states
+//     is promoted only when the reply reads its spoken summary out.
+//     A reply that has only its agent, ask framing and the prompt's words
+//     in one clause (statesLocked) mentions it: ordinary status prose does
+//     that too ("Docs needs more tests for git push"), so a mention counts
+//     in 2 but is no telling in 1.
 //     A question a reply states while it is not open, its pane still at
 //     the prompt, is told when it is installed again within the window
 //     (send_keys revives it).
@@ -118,6 +128,63 @@ type toldEntry struct {
 	// closedAt is when the question left the open questions; zero while
 	// open.
 	closedAt time.Time
+	telling
+	// readSeq is s.inputSeq when it was told, once mention is false (seq
+	// is when it was mentioned, if that came first); mentioned says a
+	// mention did come first.
+	readSeq   uint64
+	mentioned bool
+	// since is the delivery (toldState.delivery) that first told or
+	// mentioned it; heard are the deliveries that told it, oldest first.
+	since uint64
+	heard []heardEntry
+}
+
+// heardEntry is one delivery that told a question: the first, or a later
+// one (a reminder, a re-ask, a reply that reads it out again).
+type heardEntry struct {
+	seq         uint64 // s.inputSeq then
+	delivery    uint64
+	line, uttID string // as in toldEntry
+	touched     bool
+}
+
+// lastBefore is the last delivery that told e before the input that began
+// at began, 0 for none.
+func (e *toldEntry) lastBefore(began uint64) uint64 {
+	var last uint64
+	for _, h := range e.heard {
+		if h.seq < began {
+			last = max(last, h.delivery)
+		}
+	}
+	return last
+}
+
+// latest is the last delivery that told or mentioned e.
+func (e *toldEntry) latest() uint64 {
+	last := e.since
+	for _, h := range e.heard {
+		last = max(last, h.delivery)
+	}
+	return last
+}
+
+// unhear drops the deliveries that did not reach the user.
+func (e *toldEntry) unhear(lost func(heardEntry) bool) {
+	e.heard = slices.DeleteFunc(e.heard, lost)
+}
+
+// telling is how a line told a question. The zero value: a line about that
+// question, by its id or reading it out.
+type telling struct {
+	// mention is set while only a reply in the orchestrator's own words
+	// told it: the user may have heard it, so it counts as another question
+	// their words may be about, but it does not let them answer it.
+	mention bool
+	// touched is set when the reply that told it also mentions it earlier:
+	// cut short, what was heard may be the mention alone.
+	touched bool
 }
 
 // toldState is what the displacement rail knows.
@@ -125,11 +192,17 @@ type toldState struct {
 	// told are the questions told, open or closed within the window.
 	told      map[promptKey]*toldEntry
 	nextOrder uint64
+	// delivery counts the lines and replies that reached the user. Two
+	// questions told by one of them were told equally recently.
+	delivery uint64
 	// lines are the spoken lines handed to the voice that state questions
 	// still open: the questions each tells when it goes out.
 	lines map[string][]promptKey
 	// lineUtt maps a pushed reply line to the utterance that produced it.
 	lineUtt map[string]string
+	// replyLines are the lines that are late orchestrator replies, with
+	// the options each offers: they are judged like an inline reply.
+	replyLines map[string]string
 	// callUtt maps recent voice tool call IDs to utterance IDs, so a
 	// cancelled EventToolResult without Result.UtteranceID revokes any
 	// inline telling from that call.
@@ -157,9 +230,11 @@ type toldState struct {
 
 // statedEntry is a reply's telling of a question that was not open.
 type statedEntry struct {
-	seq   uint64
-	at    time.Time
-	uttID string
+	seq      uint64
+	at       time.Time
+	delivery uint64
+	uttID    string
+	telling
 }
 
 const maxTrackedCallUtts = 64
@@ -188,11 +263,19 @@ func (s *Supervisor) restoreTold() {
 		if s.told.told == nil {
 			s.told.told = map[promptKey]*toldEntry{}
 		}
-		s.told.told[promptKey{pane: tp.PaneID, sig: tp.Sig}] = &toldEntry{
+		s.told.delivery++
+		e := &toldEntry{
 			seq:      s.inputSeq,
 			order:    s.told.nextOrder,
 			closedAt: tp.ClosedAt,
+			telling:  telling{mention: tp.Mention},
+			readSeq:  s.inputSeq,
+			since:    s.told.delivery,
 		}
+		if !tp.Mention {
+			e.heard = []heardEntry{{seq: s.inputSeq, delivery: s.told.delivery}}
+		}
+		s.told.told[promptKey{pane: tp.PaneID, sig: tp.Sig}] = e
 	}
 	s.relayedSeq = s.inputSeq
 	s.pushSeq = s.inputSeq
@@ -200,12 +283,13 @@ func (s *Supervisor) restoreTold() {
 }
 
 // persistToldLocked writes open and within-window told questions to
-// Session.ToldPrompts in sequence order when they changed. Caller holds s.mu.
+// Session.ToldPrompts, the one told last at the end, when they changed.
+// Caller holds s.mu.
 func (s *Supervisor) persistToldLocked() {
 	type item struct {
-		seq   uint64
-		order uint64
-		tp    state.ToldPrompt
+		latest uint64
+		order  uint64
+		tp     state.ToldPrompt
 	}
 	var items []item
 	for k, e := range s.told.told {
@@ -213,14 +297,14 @@ func (s *Supervisor) persistToldLocked() {
 			continue
 		}
 		items = append(items, item{
-			seq:   e.seq,
-			order: e.order,
-			tp:    state.ToldPrompt{PaneID: k.pane, Sig: k.sig, ClosedAt: e.closedAt},
+			latest: e.latest(),
+			order:  e.order,
+			tp:     state.ToldPrompt{PaneID: k.pane, Sig: k.sig, ClosedAt: e.closedAt, Mention: e.mention},
 		})
 	}
 	sort.Slice(items, func(i, j int) bool {
-		if items[i].seq != items[j].seq {
-			return items[i].seq < items[j].seq
+		if items[i].latest != items[j].latest {
+			return items[i].latest < items[j].latest
 		}
 		if items[i].order != items[j].order {
 			return items[i].order < items[j].order
@@ -252,7 +336,7 @@ func sameToldPrompts(a, b []state.ToldPrompt) bool {
 		return false
 	}
 	for i := range a {
-		if a[i].PaneID != b[i].PaneID || a[i].Sig != b[i].Sig || !a[i].ClosedAt.Equal(b[i].ClosedAt) {
+		if a[i].PaneID != b[i].PaneID || a[i].Sig != b[i].Sig || a[i].Mention != b[i].Mention || !a[i].ClosedAt.Equal(b[i].ClosedAt) {
 			return false
 		}
 	}
@@ -338,8 +422,7 @@ func (s *Supervisor) syncToldLocked() {
 			}
 		}
 		if len(live) == 0 {
-			delete(t.lines, text)
-			delete(t.lineUtt, text)
+			t.dropLine(text)
 		} else {
 			t.lines[text] = live
 		}
@@ -386,7 +469,11 @@ func (s *Supervisor) installedLocked(p state.PendingAction) {
 				t.told = map[promptKey]*toldEntry{}
 			}
 			t.nextOrder++
-			t.told[k] = &toldEntry{seq: st.seq, order: t.nextOrder, uttID: st.uttID}
+			e := &toldEntry{seq: st.seq, order: t.nextOrder, uttID: st.uttID, telling: st.telling, readSeq: st.seq, since: st.delivery}
+			if !st.mention {
+				e.heard = []heardEntry{{seq: st.seq, delivery: st.delivery, uttID: st.uttID, touched: st.touched}}
+			}
+			t.told[k] = e
 		}
 	}
 	s.persistToldLocked()
@@ -417,8 +504,7 @@ func (s *Supervisor) untellLocked(k promptKey) {
 			}
 		}
 		if len(live) == 0 {
-			delete(t.lines, text)
-			delete(t.lineUtt, text)
+			t.dropLine(text)
 		} else {
 			t.lines[text] = live
 		}
@@ -437,17 +523,48 @@ func (s *Supervisor) toldKeyLocked(k promptKey, line string) {
 // whose delivery stated k ("" when non-voice/typed or a daemon push).
 // Caller holds s.mu.
 func (s *Supervisor) toldKeyForLocked(k promptKey, line, uttID string) {
+	s.told.delivery++
+	s.tellLocked(k, line, uttID, telling{})
+}
+
+// tellLocked records the telling how of k by the current delivery. A
+// question mentioned first and told later keeps when it was mentioned.
+// Caller holds s.mu.
+func (s *Supervisor) tellLocked(k promptKey, line, uttID string, how telling) {
 	t := &s.told
+	h := heardEntry{seq: s.inputSeq, delivery: t.delivery, line: line, uttID: uttID, touched: how.touched}
 	if e := t.told[k]; e != nil && e.closedAt.IsZero() {
+		if how.mention {
+			return
+		}
+		if e.mention {
+			e.telling, e.mentioned, e.readSeq, e.line, e.uttID = how, true, s.inputSeq, line, uttID
+		}
+		e.heard = append(e.heard, h)
+		s.persistToldLocked()
 		return
 	}
 	if t.told == nil {
 		t.told = map[promptKey]*toldEntry{}
 	}
 	t.nextOrder++
-	t.told[k] = &toldEntry{seq: s.inputSeq, order: t.nextOrder, line: line, uttID: uttID}
+	e := &toldEntry{seq: s.inputSeq, order: t.nextOrder, line: line, uttID: uttID, telling: how, readSeq: s.inputSeq, since: t.delivery}
+	if !how.mention {
+		e.heard = []heardEntry{h}
+	}
+	t.told[k] = e
 	delete(t.factoryQueued, k)
 	s.persistToldLocked()
+}
+
+// takeBackLocked undoes the telling e of k, whose line did not reach the
+// user; an earlier mention of k stands. Caller holds s.mu.
+func (s *Supervisor) takeBackLocked(k promptKey, e *toldEntry) {
+	if e.mentioned {
+		e.telling, e.mentioned, e.line, e.uttID = telling{mention: true}, false, "", ""
+		return
+	}
+	delete(s.told.told, k)
 }
 
 // promptLineLocked records text as a spoken line that states the open
@@ -469,6 +586,23 @@ func (s *Supervisor) promptLineForLocked(text, id, uttID string) {
 		}
 		s.told.lineUtt[text] = uttID
 	}
+}
+
+// cutTo sets what a cut left of e, and reports a change. A mention left by
+// it was heard: no later event about that line or utterance undoes it.
+func (e *toldEntry) cutTo(how telling) bool {
+	if how == e.telling {
+		return false
+	}
+	e.telling, e.line, e.uttID = how, "", ""
+	return true
+}
+
+// dropLine forgets the spoken line text: it tells no question any more.
+func (t *toldState) dropLine(text string) {
+	delete(t.lines, text)
+	delete(t.lineUtt, text)
+	delete(t.replyLines, text)
 }
 
 func (s *Supervisor) addLineLocked(text string, keys []promptKey) {
@@ -534,12 +668,15 @@ func (s *Supervisor) clearFactoryQueuedLocked(texts ...string) {
 
 func (s *Supervisor) markLineToldLocked(text, pendingID string, allowFactory bool) {
 	s.syncToldLocked()
+	s.told.delivery++
 	open := s.openKeysLocked()
 	keys := append([]promptKey(nil), s.told.lines[text]...)
 	var named promptKey
 	if q, ok := s.openByIDLocked(pendingID); ok {
 		named = keyOf(q)
-		keys = append(keys, named)
+		if !slices.Contains(keys, named) {
+			keys = append(keys, named)
+		}
 	}
 	uttID := s.told.lineUtt[text]
 	for _, k := range keys {
@@ -558,7 +695,11 @@ func (s *Supervisor) markLineToldLocked(text, pendingID string, allowFactory boo
 			// (promoteHeld runs first); one pushed anyway was heard.
 			q = s.promoteHeldLocked(q)
 		}
-		s.toldKeyForLocked(keyOf(q), text, uttID)
+		var how telling
+		if options, reply := s.told.replyLines[text]; reply && k != named {
+			how = s.tellingLocked(text, options, q)
+		}
+		s.tellLocked(keyOf(q), text, uttID, how)
 	}
 }
 
@@ -572,8 +713,14 @@ func (s *Supervisor) lineUnheardLocked(text string) {
 	s.clearFactoryQueuedLocked(text)
 	changed := false
 	for k, e := range s.told.told {
-		if e != nil && e.closedAt.IsZero() && e.line == text {
-			delete(s.told.told, k)
+		if e == nil || !e.closedAt.IsZero() {
+			continue
+		}
+		n := len(e.heard)
+		e.unhear(func(h heardEntry) bool { return h.line == text })
+		changed = changed || len(e.heard) != n
+		if e.line == text {
+			s.takeBackLocked(k, e)
 			changed = true
 		}
 	}
@@ -616,8 +763,14 @@ func (s *Supervisor) onToolResult(e voice.EventToolResult) {
 	}
 	changed := false
 	for k, ent := range s.told.told {
-		if ent != nil && ent.closedAt.IsZero() && ent.uttID == uttID {
-			delete(s.told.told, k)
+		if ent == nil || !ent.closedAt.IsZero() {
+			continue
+		}
+		n := len(ent.heard)
+		ent.unhear(func(h heardEntry) bool { return h.uttID == uttID })
+		changed = changed || len(ent.heard) != n
+		if ent.uttID == uttID {
+			s.takeBackLocked(k, ent)
 			changed = true
 		}
 	}
@@ -648,17 +801,37 @@ func (s *Supervisor) onToldCut(cut *voice.TranscriptCut, heard string) {
 	s.syncToldLocked()
 	open := s.openKeysLocked()
 	changed := false
+	// unhear drops the cut deliveries of ent whose heard part does not
+	// tell q.
+	unhear := func(ent *toldEntry, q state.PendingAction, wasCut func(heardEntry) bool) {
+		n := len(ent.heard)
+		ent.unhear(func(h heardEntry) bool {
+			if !wasCut(h) {
+				return false
+			}
+			how, left := s.heardLocked(telling{touched: h.touched}, heard, q)
+			return !left || how.mention
+		})
+		changed = changed || len(ent.heard) != n
+	}
 
 	if cut.UtteranceID != "" {
 		for k, ent := range s.told.told {
-			if ent == nil || !ent.closedAt.IsZero() || ent.uttID != cut.UtteranceID {
+			if ent == nil || !ent.closedAt.IsZero() {
 				continue
 			}
 			q, ok := open[k]
-			if ok && s.statesLocked(heard, q) && (!s.paneMutedCached(q.PaneID) || readsOut(heard, q)) {
+			unhear(ent, q, func(h heardEntry) bool { return h.uttID == cut.UtteranceID })
+			if ent.uttID != cut.UtteranceID {
 				continue
 			}
-			delete(s.told.told, k)
+			if ok && (!s.paneMutedCached(q.PaneID) || s.readsOutLocked(heard, q)) {
+				if how, left := s.heardLocked(ent.telling, heard, q); left {
+					changed = ent.cutTo(how) || changed
+					continue
+				}
+			}
+			s.takeBackLocked(k, ent)
 			changed = true
 		}
 		for k, st := range s.told.stated {
@@ -666,8 +839,12 @@ func (s *Supervisor) onToldCut(cut *voice.TranscriptCut, heard string) {
 				continue
 			}
 			q, ok := s.told.asked[k.pane]
-			if ok && keyOf(q) == k && s.statesLocked(heard, q) {
-				continue
+			if ok && keyOf(q) == k {
+				if how, left := s.heardLocked(st.telling, heard, q); left {
+					st.telling = how
+					s.told.stated[k] = st
+					continue
+				}
 			}
 			delete(s.told.stated, k)
 		}
@@ -685,22 +862,26 @@ func (s *Supervisor) onToldCut(cut *voice.TranscriptCut, heard string) {
 	}
 	s.clearFactoryQueuedLocked(activePush, cut.Full)
 	for k, ent := range s.told.told {
-		if ent == nil || !ent.closedAt.IsZero() || ent.line == "" {
+		if ent == nil || !ent.closedAt.IsZero() {
 			continue
 		}
 		q, ok := open[k]
 		if !ok {
 			continue
 		}
-		inCutRun := ent.line == activePush ||
-			(ent.line == s.lastPush && (cut.Full == ent.line || readsOut(cut.Full, q) || s.statesLocked(cut.Full, q)))
-		if !inCutRun {
+		inCutRun := func(line string) bool {
+			return line != "" && (line == activePush ||
+				(line == s.lastPush && (cut.Full == line || s.readsOutLocked(cut.Full, q) || s.statesLocked(cut.Full, q))))
+		}
+		unhear(ent, q, func(h heardEntry) bool { return inCutRun(h.line) })
+		if !inCutRun(ent.line) {
 			continue
 		}
-		if readsOut(heard, q) || s.statesLocked(heard, q) {
+		if how, left := s.heardLocked(ent.telling, heard, q); left {
+			changed = ent.cutTo(how) || changed
 			continue
 		}
-		delete(s.told.told, k)
+		s.takeBackLocked(k, ent)
 		changed = true
 	}
 	if changed {
@@ -720,49 +901,155 @@ func (s *Supervisor) PushShown(text string, tags map[string]any) {
 // toldInReply records an orchestrator reply delivered synchronously (e.g.
 // a typed turn's text): the open questions it states were told.
 func (s *Supervisor) toldInReply(text string) {
-	s.toldInReplyFor(text, "")
+	s.toldInReplyFor(text, "", "")
 }
 
 // toldInReplyFor records an orchestrator reply delivered to the user now,
 // tagged with uttID when spoken via a voice tool result ("" for typed
-// replies). A held question is promoted only when the reply reads its
-// whole spoken summary. A question it states that is not open (its pane
-// still at the prompt) is told if it is installed again within the window
-// (installedLocked).
-func (s *Supervisor) toldInReplyFor(text, uttID string) {
+// replies); options is the end of text, what the user can pick from. The
+// questions it states are told or mentioned (tellingLocked). A held
+// question is promoted only when the reply reads its whole spoken summary.
+// A question it states that is not open (its pane still at the prompt) is
+// told if it is installed again within the window (installedLocked).
+func (s *Supervisor) toldInReplyFor(text, options, uttID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.syncToldLocked()
+	s.told.delivery++
 	for _, q := range s.statedInLocked(text) {
 		if q.Held || s.heldQuestion(q.ID) {
-			if !readsOut(text, q) {
+			if !s.readsOutLocked(text, q) {
 				continue
 			}
 			q = s.promoteHeldLocked(q)
-		} else if readsOut(text, q) && s.paneMutedCached(q.PaneID) {
+		} else if s.readsOutLocked(text, q) && s.paneMutedCached(q.PaneID) {
 			q = s.promoteHeldLocked(q)
 		}
-		s.toldKeyForLocked(keyOf(q), "", uttID)
+		s.tellLocked(keyOf(q), "", uttID, s.tellingLocked(text, options, q))
 	}
 	for _, q := range s.statedNotOpenLocked(text) {
 		if s.told.stated == nil {
 			s.told.stated = map[promptKey]statedEntry{}
 		}
-		s.told.stated[keyOf(q)] = statedEntry{seq: s.inputSeq, at: s.cfg.Now(), uttID: uttID}
+		how := s.tellingLocked(text, options, q)
+		if old, ok := s.told.stated[keyOf(q)]; ok && !old.mention && how.mention {
+			continue // told already; a mention does not undo that
+		}
+		s.told.stated[keyOf(q)] = statedEntry{seq: s.inputSeq, at: s.cfg.Now(), delivery: s.told.delivery, uttID: uttID, telling: how}
 	}
 }
 
-// readsOut reports whether text carries q's whole spoken summary: the
-// question read out, not mentioned in passing.
-func readsOut(text string, q state.PendingAction) bool {
-	sum := strings.ToLower(strings.TrimRight(strings.TrimSpace(q.SpokenSummary), ".。!?！？ "))
-	return sum != "" && strings.Contains(strings.ToLower(text), sum)
+// tellingLocked is how a reply that states q tells it: text reads q's
+// spoken summary out, or options (the end of text, "" for none) offers an
+// answer to q; anything else is a mention. Caller holds s.mu.
+func (s *Supervisor) tellingLocked(text, options string, q state.PendingAction) telling {
+	before, found := s.readOutLocked(text, q)
+	if !found {
+		if !s.offersLocked(options, q) {
+			return telling{mention: true}
+		}
+		before = text[:max(0, strings.LastIndex(text, options))]
+	}
+	return telling{touched: s.namesLocked(before, q.PaneID)}
 }
 
+// offersLocked reports whether one of options ("; " between them) offers an
+// answer to q: it has q's whole command and names q's agent and no other
+// ("Approve auth's git push before docs" is auth's). Caller holds s.mu.
+func (s *Supervisor) offersLocked(options string, q state.PendingAction) bool {
+	pad := func(v string) string { return " " + strings.Join(strings.Fields(unquote(v)), " ") + " " }
+	return strings.TrimSpace(q.Command) != "" && slices.ContainsFunc(strings.Split(options, "; "), func(o string) bool {
+		before, after, ok := strings.Cut(pad(o), pad(q.Command))
+		if !ok || !s.statesLocked(o, q) {
+			return false
+		}
+		row, _ := s.store.Get(q.PaneID)
+		named := panesNamedInClause(before+" "+after, s.buildPaneNamesLocked(row))
+		return len(named) == 1 && named[q.PaneID]
+	})
+}
+
+// heardLocked is what is left of the telling how of q when the user heard
+// its line only up to heard; false when nothing is. Caller holds s.mu.
+func (s *Supervisor) heardLocked(how telling, heard string, q state.PendingAction) (telling, bool) {
+	if s.readsOutLocked(heard, q) {
+		return how, true
+	}
+	how.mention = how.mention || how.touched
+	return how, s.statesLocked(heard, q)
+}
+
+// readsOutLocked reports whether text carries q's whole spoken summary: the
+// question read out, not mentioned in passing. Caller holds s.mu.
+func (s *Supervisor) readsOutLocked(text string, q state.PendingAction) bool {
+	_, ok := s.readOutLocked(text, q)
+	return ok
+}
+
+// readOutLocked finds q's whole spoken summary in the clauses of text about
+// q's agent, whatever the spacing, commas and backticks, and returns what
+// comes before it there (squashed). "api-docs asks …" does not read out the
+// same question of docs. Caller holds s.mu.
+func (s *Supervisor) readOutLocked(text string, q state.PendingAction) (before string, ok bool) {
+	sum := squash(strings.TrimRight(strings.TrimSpace(q.SpokenSummary), ".。!?！？ "))
+	if sum == "" {
+		return "", false
+	}
+	var panes []paneNames
+	if row, ok := s.store.Get(q.PaneID); ok { // not a factory question
+		text, _ = s.agentClausesLocked(text, row)
+		panes = s.buildPaneNamesLocked(row)
+	}
+	text = squash(text)
+	for at := 0; ; at++ {
+		i := strings.Index(text[at:], sum)
+		if i < 0 {
+			return "", false
+		}
+		at += i
+		if !slices.ContainsFunc(panes, func(pn paneNames) bool { return pn.pane != q.PaneID && pn.spans(text[:at], sum) }) {
+			return text[:at], true
+		}
+	}
+}
+
+// spans reports whether one of pn's names begins at the end of before and
+// goes on in after: "api-" and "docs asks".
+func (pn paneNames) spans(before, after string) bool {
+	for _, name := range pn.aliases {
+		name = squash(name)
+		for n := 1; n < len(name); n++ {
+			if strings.HasSuffix(before, name[:n]) && strings.HasPrefix(after, name[n:]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// namesLocked reports whether text has a name of pane's agent in it. Caller
+// holds s.mu.
+func (s *Supervisor) namesLocked(text, pane string) bool {
+	row, ok := s.store.Get(pane)
+	return ok && slices.ContainsFunc(s.buildPaneNamesLocked(row), func(pn paneNames) bool {
+		return pn.pane == pane && slices.ContainsFunc(pn.aliases, func(n string) bool { return strings.Contains(squash(text), squash(n)) })
+	})
+}
+
+// unquote is text in lower case with a space for each comma and backtick,
+// which the voice or the orchestrator may add to or drop from a command.
+func unquote(text string) string {
+	return strings.NewReplacer(",", " ", "，", " ", "`", " ").Replace(strings.ToLower(text))
+}
+
+// squash is unquote without spaces.
+func squash(text string) string { return strings.Join(strings.Fields(unquote(text)), "") }
+
 // replyLineForLocked records text, a late reply about to be pushed for
-// uttID, as a line that tells the open questions it states. A held question
-// is left out: a late reply does not promote it. Caller holds s.mu.
-func (s *Supervisor) replyLineForLocked(text, uttID string) {
+// uttID, as a line that tells or mentions the open questions it states;
+// options is the part of text the user can pick from. A held question is
+// left out: a late reply does not promote it. Caller holds s.mu.
+func (s *Supervisor) replyLineForLocked(text, options, uttID string) {
 	var keys []promptKey
 	for _, q := range s.statedInLocked(text) {
 		if q.Held || s.heldQuestion(q.ID) {
@@ -771,6 +1058,12 @@ func (s *Supervisor) replyLineForLocked(text, uttID string) {
 		keys = append(keys, keyOf(q))
 	}
 	s.addLineLocked(text, keys)
+	if len(keys) > 0 {
+		if s.told.replyLines == nil {
+			s.told.replyLines = map[string]string{}
+		}
+		s.told.replyLines[text] = options
+	}
 	if len(keys) > 0 && uttID != "" {
 		if s.told.lineUtt == nil {
 			s.told.lineUtt = map[string]string{}
@@ -902,7 +1195,7 @@ func (s *Supervisor) statesLocked(text string, q state.PendingAction) bool {
 	if agentText == "" {
 		return false
 	}
-	if readsOut(agentText, q) {
+	if s.readsOutLocked(text, q) {
 		return true
 	}
 	agentWords := wordSet(nameTokens(agentText))
@@ -1545,15 +1838,61 @@ func containsWords(have map[string]bool, want []string) bool {
 func (s *Supervisor) toldOpenLocked(p state.PendingAction) bool {
 	s.syncToldLocked()
 	e := s.told.told[keyOf(p)]
-	return e != nil && e.closedAt.IsZero()
+	return e != nil && e.closedAt.IsZero() && !e.mention
+}
+
+// askedAfterLocked is the open question of another pane that was told
+// after p was, before in began, when in does not name p's agent and p's
+// pane is idle: a plain "yes" is then not p's. told is the last delivery
+// that told p before in. Caller holds s.mu.
+func (s *Supervisor) askedAfterLocked(p state.PendingAction, in *shepherdInput, told uint64) (promptKey, bool) {
+	if row, ok := s.store.Get(p.PaneID); !ok || row.State != herdr.StateIdle || s.namedInLocked(in.text, p.PaneID) || s.partNamedLocked(in.text, p.PaneID) {
+		return promptKey{}, false
+	}
+	var other promptKey
+	for k, e := range s.told.told {
+		if k.pane == p.PaneID || !e.closedAt.IsZero() || e.mention {
+			continue
+		}
+		if d := e.lastBefore(in.began); d > told || d == told && other.pane != "" && k.pane < other.pane {
+			other, told = k, d
+		}
+	}
+	return other, other.pane != ""
+}
+
+// partNamedLocked reports whether text has a part of the name of pane's
+// agent ("the cache one" for cache-codex) that says which waiting agent is
+// meant: not an everyday answer word, not in another open question or its
+// agent's name, and with no other waiting agent named. Caller holds s.mu.
+func (s *Supervisor) partNamedLocked(text, pane string) bool {
+	others := map[string]bool{}
+	for k, q := range s.openKeysLocked() {
+		if k.pane == pane {
+			continue
+		}
+		if s.namedInLocked(text, k.pane) {
+			return false
+		}
+		for _, w := range nameTokens(s.aliasOf(k.pane) + " " + s.sayOf(k.pane) + " " + q.SpokenSummary) {
+			others[w] = true
+		}
+	}
+	words := wordSet(nameTokens(text))
+	return slices.ContainsFunc(nameTokens(s.aliasOf(pane)+" "+s.sayOf(pane)), func(w string) bool {
+		return words[w] && !others[w] && len([]rune(w)) >= 2 && !shortNameStopWords[w] && !promptStockWords[w] && !genericOptionWords[w]
+	})
 }
 
 // displacedLocked is the rule: the refusal reason when in may not answer
 // p, "" otherwise. Caller holds s.mu.
 func (s *Supervisor) displacedLocked(p state.PendingAction, in *shepherdInput) string {
-	other, ok := s.displacedByLocked(p, in)
+	other, after, ok := s.displacedByLocked(p, in)
 	if !ok {
 		return ""
+	}
+	if after {
+		return fmt.Sprintf("%s's question was asked after %s's, and the user's words do not name %s", s.aliasOf(other.pane), s.aliasOf(p.PaneID), s.aliasOf(p.PaneID))
 	}
 	if other.pane == p.PaneID {
 		return fmt.Sprintf("the user's words began before %s's new prompt was told to them, while its earlier prompt was the one they had heard", s.aliasOf(p.PaneID))
@@ -1565,21 +1904,24 @@ func (s *Supervisor) displacedLocked(p state.PendingAction, in *shepherdInput) s
 // about instead of p. Words that name p's agent and none of the other
 // told questions' agents are about p (the user typed "approve fix-claude's
 // command"), unless p's own pane had another prompt told before them: then
-// the name does not say which of its prompts they meant. Caller holds s.mu.
-func (s *Supervisor) displacedByLocked(p state.PendingAction, in *shepherdInput) (promptKey, bool) {
+// the name does not say which of its prompts they meant. after says that p
+// was told and the other question asked after it (askedAfterLocked). Caller
+// holds s.mu.
+func (s *Supervisor) displacedByLocked(p state.PendingAction, in *shepherdInput) (other promptKey, after, ok bool) {
 	if p.Kind != state.PendingAnswerPrompt || in == nil || in.kind == InputTap {
-		return promptKey{}, false
+		return promptKey{}, false, false
 	}
 	s.syncToldLocked()
 	k := keyOf(p)
-	if e, ok := s.told.stated[k]; ok && in.began > e.seq {
-		return promptKey{}, false
+	if e, ok := s.told.stated[k]; ok && !e.mention && in.began > e.seq {
+		other, after = s.askedAfterLocked(p, in, e.delivery)
+		return other, after, after
 	}
-	if e := s.told.told[k]; e != nil && e.closedAt.IsZero() && in.began > e.seq {
-		return promptKey{}, false
+	if e := s.told.told[k]; e != nil && e.closedAt.IsZero() && !e.mention && in.began > e.readSeq {
+		other, after = s.askedAfterLocked(p, in, e.lastBefore(in.began))
+		return other, after, after
 	}
 	now := s.cfg.Now()
-	var other promptKey
 	var otherSeq, otherOrder uint64
 	found, samePane := false, false
 	otherPanes := map[string]bool{}
@@ -1619,19 +1961,19 @@ func (s *Supervisor) displacedByLocked(p state.PendingAction, in *shepherdInput)
 	if found && !samePane && s.namedInLocked(in.text, p.PaneID) {
 		for pane := range otherPanes {
 			if s.namedInLocked(in.text, pane) {
-				return other, true
+				return other, false, true
 			}
 		}
-		return promptKey{}, false
+		return promptKey{}, false, false
 	}
-	return other, found
+	return other, false, found
 }
 
 // reaskLocked returns, once per input and question, the line that tells
 // the user why in did not answer p and asks p again; "" when it was said
 // already for this input. Caller holds s.mu.
 func (s *Supervisor) reaskLocked(p state.PendingAction, in *shepherdInput) string {
-	other, ok := s.displacedByLocked(p, in)
+	other, after, ok := s.displacedByLocked(p, in)
 	if !ok {
 		return ""
 	}
@@ -1644,22 +1986,35 @@ func (s *Supervisor) reaskLocked(p state.PendingAction, in *shepherdInput) strin
 		t.reasked = map[promptKey]uint64{}
 	}
 	t.reasked[k] = in.seq
-	return reaskLine(s.sayOf(p.PaneID), s.sayOf(other.pane), other.pane == p.PaneID, p.SpokenSummary, s.ceoChineseLocked())
+	if after {
+		return askedAfterLine(s.sayOf(p.PaneID), s.sayOf(other.pane), p.SpokenSummary, s.ceoChineseLocked())
+	}
+	return reaskLine(s.sayOf(p.PaneID), other.pane == p.PaneID, p.SpokenSummary, s.ceoChineseLocked())
 }
 
 // reaskLine is what the user hears when their words did not answer a
 // question they had not heard: why, and the question.
-func reaskLine(alias, other string, samePane bool, summary string, zh bool) string {
+func reaskLine(alias string, samePane bool, summary string, zh bool) string {
 	summary = prose.Terminate(summary)
 	switch {
 	case zh && samePane:
 		return fmt.Sprintf("刚才的回答我没有发给%s：你说话时它换了一个问题。%s 你要怎么回答？", alias, summary)
 	case zh:
-		return fmt.Sprintf("刚才的回答我没有发给%s：它的问题是在你回答%s时才来的。%s 你要怎么回答？", alias, other, summary)
+		return fmt.Sprintf("刚才的回答我没有发出去：我听不出是不是给%s的。%s 你要怎么回答？", alias, summary)
 	case samePane:
 		return fmt.Sprintf("I did not send that to %s: its question changed as you answered. %s What is your answer?", alias, summary)
 	}
-	return fmt.Sprintf("I did not send that to %s: its question came in while you were answering %s. %s What is your answer?", alias, other, summary)
+	return fmt.Sprintf("I did not send that: I could not tell it was for %s. %s What is your answer?", alias, summary)
+}
+
+// askedAfterLine is reaskLine for a question the user had heard before
+// another one, and did not name.
+func askedAfterLine(alias, other, summary string, zh bool) string {
+	summary = prose.Terminate(summary)
+	if zh {
+		return fmt.Sprintf("刚才的回答我没有发给%s：%s的问题问得更晚。%s 你怎么回答%s？也可以在回答里说%s。", alias, other, summary, alias, alias)
+	}
+	return fmt.Sprintf("I did not send that to %s: %s asked after it. %s What is your answer for %s? You can also say %s in your answer.", alias, other, summary, alias, alias)
 }
 
 // reaskTags are the tags of a re-ask push: it states p.

@@ -18,9 +18,12 @@ default_shards="$here/ci-shards.txt"
 default_tests="$here/../Tests/SheepdogUITests"
 
 # The changed paths (one per line on stdin) decide what runs on a Mac:
-#   full   the app itself, its CI (this script's inputs and the test report
-#          and test gate scripts included) or ios.yml
-#   smoke  the daemon's API the app talks to, and its wire goldens
+#   full   the app itself, its CI (this script's inputs included) or ios.yml,
+#          and every ios/ path not named under smoke
+#   smoke  the daemon's API the app talks to, and its wire goldens; and what
+#          no UI test uses: the unit tests (smoke runs them all), the test
+#          report and test gate scripts (smoke runs them too) and Xcode
+#          Cloud's ci_scripts
 #   none   anything else, including all Markdown
 tier() {
   # It reads all of stdin, never returning early: a writer such as
@@ -30,13 +33,19 @@ tier() {
   while IFS= read -r path; do
     case "$path" in
       ''|*.md|ios/docs/*) continue ;;
-      ios/*|.github/workflows/ios.yml|scripts/testreport.py|scripts/testgate.py) result=full ;;
+      ios/Tests/SheepdogKitTests/*|ios/Tests/SheepdogMacTests/*|ios/ci_scripts/*|scripts/testreport.py|scripts/testgate.py|\
       cmd/*|internal/web/*|internal/voice/wsproto/*|internal/termproto/*|testdata/protocol/*|go.mod|go.sum)
         [[ "$result" == full ]] || result=smoke ;;
+      # git quotes a path with a quote or control character: not readable here.
+      ios/*|.github/workflows/ios.yml|\"*) result=full ;;
     esac
   done
   echo "$result"
 }
+
+# The changed paths. A moved file counts under its old path too (an app source
+# moved into the unit tests), and no path is quoted for being non-ASCII.
+changed() { git -c core.quotePath=false diff --no-renames --name-only "$1" HEAD; }
 
 # The tier of a run of ios.yml (the plan job).
 #   pull_request  what the PR changes (HEAD^1..HEAD); a draft gets smoke, not
@@ -49,7 +58,7 @@ plan() {
   case "${1:?event}" in
     workflow_dispatch) t=full ;;
     pull_request)
-      t="$(git diff --name-only HEAD^1 HEAD | tier)"
+      t="$(changed HEAD^1 | tier)"
       if [[ "$t" == full && "${DRAFT:-}" == true && ",${LABELS:-}," != *,ios-full,* ]]; then
         t=smoke draft=true
       fi
@@ -57,7 +66,7 @@ plan() {
     push)
       if [[ -n "$base" ]] && { git cat-file -e "$base^{commit}" 2>/dev/null \
         || git fetch -q --depth=1 origin "$base" 2>/dev/null; }; then
-        t="$(git diff --name-only "$base" HEAD | tier)"
+        t="$(changed "$base" | tier)"
         if [[ "$t" == full ]]; then t=smoke; fi
       else
         t=smoke

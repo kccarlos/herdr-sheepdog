@@ -209,6 +209,10 @@ type Config struct {
 	// negative never relays). Not a knob: only tests change it
 	// (relay.go).
 	relayAfter time.Duration
+	// namesDebounce is how long the names line waits for the roster to
+	// settle (default namesDebounceDefault; negative pushes it at once).
+	// Not a knob: only tests change it (names.go).
+	namesDebounce time.Duration
 	// bareAnswers turns the old bare-answer fast path back on with a
 	// orchestrator (a bare "yes"/"no"/"option two" sent as keys without it).
 	// Only the test harness sets it: since dual-brain ablation G4 a
@@ -267,6 +271,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.relayAfter == 0 {
 		c.relayAfter = relayUnansweredAfter
+	}
+	if c.namesDebounce == 0 {
+		c.namesDebounce = namesDebounceDefault
 	}
 	if c.interruptCheck == 0 {
 		c.interruptCheck = interruptCheckDefault

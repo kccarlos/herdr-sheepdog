@@ -124,6 +124,10 @@ func (s *Supervisor) fastAnswer(ctx context.Context, in *shepherdInput, text str
 	ps := s.paneSend(paneID)
 	ps.Lock()
 	defer ps.Unlock()
+	if p.Promoted && s.dropDismissed(ctx, p) {
+		// Once held, dismissed on the pane before or after it was announced.
+		return voice.ToolResult{}, false
+	}
 
 	s.mu.Lock()
 	p, has = s.store.Pending()

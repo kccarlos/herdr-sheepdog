@@ -190,6 +190,14 @@ func evaluate(home string, src Source) (evaluation, error) {
 	if m, err := ReadMarker(dir); err == nil {
 		ev.marker, ev.hasMk = m, true
 		ev.state.Version = m.Version
+		// A file of ours that this version dropped must go too.
+		for rel := range m.Files {
+			if _, keep := emb[rel]; !keep {
+				if _, there := hashOf(filepath.Join(dir, filepath.FromSlash(rel))); there {
+					current = false
+				}
+			}
+		}
 	}
 	unmodified := ev.hasMk && !isSymlink(dir)
 	if unmodified {

@@ -121,7 +121,7 @@ func TestCodexSessionSurvivesTheOutputCap(t *testing.T) {
 // own timeout is what bounds it.
 func TestRunSlotAndTimeout(t *testing.T) {
 	bin := fakeBinPath(t)
-	cfg := Config{CodexBin: bin, CodexCmd: []string{bin, "{question}"}, Timeout: 50 * time.Millisecond}
+	cfg := Config{CodexBin: bin, CodexCmd: []string{bin, "{question}"}, Timeout: time.Minute} // only the last query times out, by its own limit
 	r := newTestRunner(t, cfg, Detection{Codex: true})
 	ws := t.TempDir()
 

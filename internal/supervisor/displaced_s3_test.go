@@ -477,6 +477,7 @@ func TestS3EdgeCases(t *testing.T) {
 			relayAfter:     -1,
 			interruptCheck: 40 * time.Millisecond,
 			bareAnswers:    true,
+			namesDebounce:  namesNever,
 		})
 		if err != nil {
 			t.Fatal(err)
