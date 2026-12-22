@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -120,8 +121,16 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 
 // Each assistant the gateway knows can be asked for, answered, and named to the person and on a plan's card.
 func TestGrokAndMuseConnect(t *testing.T) {
+	defer func(were []string) { offers = were }(offers)
 	for assistant, want := range map[string][2]string{"grok": {"grok.com", "Grok"}, "muse": {"muse.ai", "Muse"}} {
 		in(t, book{}, func(w *world) {
+			offers = []string{"claude"}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			if _, err := w.l.Open(ctx, assistant); !errors.Is(err, ErrUnknown) {
+				t.Errorf("%s is not offered, yet Open said %v", assistant, err)
+			}
+			offers = []string{assistant}
 			w.site = want[0]
 			done := make(chan error, 1)
 			go func() { _, err := w.l.Open(context.Background(), assistant); done <- err }()
@@ -278,7 +287,7 @@ func TestTheRequestEndsOnBothClocks(t *testing.T) {
 	})
 }
 
-// A page shows what the state offers, so each must open, and Claude must be there.
+// A page shows what the state offers, so each must be one of sites, and Claude must be there.
 func TestWhatIsOfferedOpens(t *testing.T) {
 	in(t, book{}, func(w *world) {
 		shown := w.l.State().Offers
@@ -287,7 +296,7 @@ func TestWhatIsOfferedOpens(t *testing.T) {
 		}
 		for _, id := range shown {
 			if sites[id].name == "" {
-				t.Errorf("%s is offered, but cannot be opened", id)
+				t.Errorf("%s is offered, but has no name or host", id)
 			}
 		}
 	})

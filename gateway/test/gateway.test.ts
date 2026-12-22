@@ -327,7 +327,7 @@ for (const w of ["grok", "muse"] as const)
   it(w + ": without an install link Continue sets the cookie and shows the address to copy", async () => {
     use(w);
     const link = await computer().open(w, NAME);
-    expect((await send(link)).body).toContain("<button>Continue</button>");
+    for (const part of ["<button>Continue</button>", `Do this in the browser where you use ${w === "grok" ? "Grok" : "Muse"}. If you use the app, take your default browser.`]) expect((await send(link)).body).toContain(part);
     const r = await go(link);
     expect([r.status, r.headers.get("Location"), r.headers.get("Cache-Control"), r.headers.get("Referrer-Policy")]).toEqual([200, null, "no-store", "no-referrer"]);
     expect(r.body).toContain(`<code>${HOST}/c/${id}/mcp</code>`);
