@@ -36,7 +36,7 @@ func (s *Sender) RegisterActivityStart(deviceID, token, environment string) erro
 // ForgetActivityStart drops a device's start token.
 func (s *Sender) ForgetActivityStart(deviceID string) {
 	if s != nil {
-		s.starts.forget(deviceID)
+		s.starts.forget(deviceID, "")
 	}
 }
 
@@ -51,7 +51,7 @@ func (s *Sender) ActivityStarts() []Activity {
 // ActivityStartSettled notes that the app spoke up after a start (it is
 // connected, or registered the banner): nothing is under way any more.
 func (s *Sender) ActivityStartSettled(a Activity) {
-	s.starts.update(a, func(x *Activity) { x.StartedAt = time.Time{} })
+	s.starts.update(a.DeviceID, "", func(x *Activity) { x.StartedAt = time.Time{} })
 }
 
 // StartActivity starts the banner on a's device. A token APNs says is gone
@@ -81,13 +81,13 @@ func (s *Sender) StartActivity(ctx context.Context, a Activity, st ActivityState
 		s.log.Log(logSource, "push.activity.failed", "", p)
 		switch status {
 		case http.StatusGone:
-			s.ForgetActivityStart(a.DeviceID)
+			s.starts.forget(a.DeviceID, a.Token)
 		case http.StatusUnauthorized: // another relay, or a new relay secret
-			s.starts.update(a, func(x *Activity) { x.RelayToken = "" })
+			s.starts.update(a.DeviceID, a.Token, func(x *Activity) { x.RelayToken = "" })
 		}
 		return err
 	}
-	s.starts.update(a, func(x *Activity) { x.StartedAt = now })
+	s.starts.update(a.DeviceID, "", func(x *Activity) { x.StartedAt = now })
 	s.log.Log(logSource, "push.activity.sent", "", p)
 	return nil
 }
