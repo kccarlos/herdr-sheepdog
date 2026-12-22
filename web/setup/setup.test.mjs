@@ -275,16 +275,16 @@ const failed = (...checks) => ({ error: 'nothing was saved', checks: checks.map(
 const orch = (id, model) => ({ alerts: [], orchestrator: { on: true, provider: id, preset: id, model } });
 
 test('a failed voice test leaves the saved key alone; a bad OpenAI key for the agents shows at its own field', async () => {
-  answers['/api/setup/keys'] = failed({ name: 'gemini voice model', detail: 'live-1 did not say a test sentence: closed', fix: 'pick another voice model' });
+  answers['/api/setup/keys'] = failed({ name: 'gemini voice model', detail: 'live-1 did not say a test sentence: connect to wss://voice.test/ws?x=1 failed', fix: 'pick another voice model' });
   state.keys.openai = true;
   await change({ ...orch('gemini'), voice: { provider: 'openai', status: 'connected' } });
   await pick('start', 'free');
   await press('save-models');
   assert.deepEqual([hidden('gemini-key'), els['gemini-saved'].textContent, els['gemini-result'].textContent], [true, '✓ saved', '']);
-  assert.equal(els['models-msg'].textContent, 'Nothing was saved. live-1 did not say a test sentence: closed. Try again, or pick another voice model in Custom.');
+  assert.equal(els['models-msg'].textContent, 'Nothing was saved. live-1 did not say a test sentence: connect to the voice service failed. Try again, or pick another voice model in Custom.');
   await pick('start', 'custom');
   await press('save-models');
-  assert.match(els['models-msg'].textContent, /closed\. Pick another voice model\.$/);
+  assert.match(els['models-msg'].textContent, /failed\. Pick another voice model\.$/);
   await pick('voice', 'gemini');
   await pick('orch', 'openai');
   await type('compat-key', key);
@@ -317,12 +317,17 @@ test('a slow key check stays with its company when you look at another choice', 
 });
 
 test('a save while the daemon is away says so in plain words, until it is back', async () => {
-  await change({});
-  answers['/api/setup/keys'] = 'away';
+  await change(orch('deepseek'));
+  answers['/api/setup/keys'] = answers['/api/setup/state'] = 'away';
+  await refresh(); // a poll fails before the save
+  assert.equal(hidden('offline'), false);
   await press('save-models');
   assert.equal(els['models-msg'].textContent, 'sheepdog is not answering. Try again when it is back.');
+  await pick('start', 'opus');
+  assert.deepEqual([hidden('anthropic-field'), hidden('deepseek-field')], [false, true]);
+  answers['/api/setup/state'] = state;
   await refresh();
-  assert.equal(els['models-msg'].textContent, 'Restarts Sheepdog.');
+  assert.deepEqual([hidden('offline'), els['models-msg'].textContent, chosen('start')], [true, 'Restarts Sheepdog.', 'opus']);
   await press('models-show');
 });
 

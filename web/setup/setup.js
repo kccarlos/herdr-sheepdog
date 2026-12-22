@@ -61,8 +61,9 @@ const saveNote = () => { $('models-msg').textContent = state.voice.setup_needed 
 
 async function loadState() {
   try {
-    state = await api('state');
-    if (state.httpStatus !== 200) throw new Error(state.error);
+    const s = await api('state');
+    if (s.httpStatus !== 200) throw new Error(s.error);
+    state = s; // only a good answer: the page goes on with the last one
     $('offline').classList.add('hidden');
     if ($('models-msg').textContent === AWAY) saveNote();
   } catch (e) {
@@ -726,7 +727,7 @@ async function saveModels() {
     const bad = [];
     for (const c of (r.checks || []).filter((x) => x.status === 'fail')) {
       if (/ voice model$/.test(c.name)) { // the key is good
-        $('models-msg').textContent += ' ' + c.detail + (card() === 'custom' ? '. Pick another voice model.' : '. Try again, or pick another voice model in Custom.');
+        $('models-msg').textContent += ' ' + c.detail.replace(/wss?:\/\/\S+/, 'the voice service') + (card() === 'custom' ? '. Pick another voice model.' : '. Try again, or pick another voice model in Custom.');
         continue;
       }
       const kind = fields[c.name] || fields[c.name.split(' ')[0]] || 'compat';
