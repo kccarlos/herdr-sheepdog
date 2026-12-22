@@ -217,7 +217,7 @@ func TestFingerprintCoversTheCard(t *testing.T) {
 // A file that cannot be read is an error, never an empty list, and a plan that
 // could not be saved does not exist.
 func TestPlansFileErrors(t *testing.T) {
-	for name, data := range map[string]string{"corrupt": "[{", "empty": "", "oversized": "[" + strings.Repeat(" ", maxFile) + "]"} {
+	for name, data := range map[string]string{"corrupt": "[{", "empty": "", "null": "null\n", "oversized": "[" + strings.Repeat(" ", maxFile) + "]"} {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "plans.json"), []byte(data), 0o600); err != nil {
 			t.Fatal(err)

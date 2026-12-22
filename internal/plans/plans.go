@@ -189,8 +189,12 @@ func Open(dataDir string, blocked func(folder string) error) (*Store, error) {
 	if fi, err := os.Stat(s.path); err == nil && fi.Size() > maxFile {
 		return nil, fmt.Errorf("%s is over %d MB", s.path, maxFile>>20)
 	}
-	if err := factory.ReadJSON(s.path, &s.plans); err != nil && !os.IsNotExist(err) {
+	switch err := factory.ReadJSON(s.path, &s.plans); {
+	case os.IsNotExist(err):
+	case err != nil:
 		return nil, err
+	case s.plans == nil: // the file says null: this package writes [] for no plans
+		return nil, fmt.Errorf("%s holds no list of plans", s.path)
 	}
 	return s, nil
 }
