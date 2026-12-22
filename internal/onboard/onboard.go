@@ -316,7 +316,7 @@ func CheckCompat(ctx context.Context, ep Endpoints, c Compat, probe bool) []Resu
 	}
 	m, err := brain.NewOpenAICompatModel(brain.OpenAICompatConfig{Provider: c.Name, BaseURL: c.BaseURL, APIKey: c.APIKey, NoKey: c.NoKey, Thinking: c.Thinking, HTTPClient: ep.client()})
 	if err != nil {
-		return []Result{{Name: name, Status: Fail, Detail: err.Error(), Fix: "fix the provider's config (docs/config.md [[brain.openai_compat]])"}}
+		return []Result{{Name: name, Status: Fail, Detail: err.Error(), Fix: "fix the provider's config ([[brain.openai_compat]] in https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/config.md)"}}
 	}
 	console := consoleOf(c.Name, c.BaseURL)
 	models, err := m.ListModels(ctx)
@@ -629,6 +629,8 @@ type JSONCheck struct {
 type JSONReport struct {
 	OK     bool        `json:"ok"`
 	Checks []JSONCheck `json:"checks"`
+	// Help is doctor's link for its first failure (HelpURL).
+	Help string `json:"help,omitempty"`
 }
 
 // jsonStatus is each Status as doctor --json spells it, fixed whatever
@@ -718,12 +720,12 @@ func CheckPush(ctx context.Context, e Endpoints, p config.Push) Result {
 	}
 	switch mode {
 	case config.PushModeOff:
-		return Result{Name: name, Status: Skip, Detail: "push.mode is off: no phone notifications (docs/phone.md#notifications)"}
+		return Result{Name: name, Status: Skip, Detail: "push.mode is off: no phone notifications (https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/phone.md#notifications)"}
 	case config.PushModeRelay:
 		v, err := push.Health(ctx, e.direct(), p.Relay.URL)
 		switch {
 		case err != nil && strings.Contains(p.Relay.URL, ".REPLACE."):
-			return Result{Name: name, Status: Warn, Detail: "push.mode relay: " + err.Error(), Fix: "set push.relay.url to your own relay, or push.mode = \"apns\" with your own key (docs/phone.md#notifications)"}
+			return Result{Name: name, Status: Warn, Detail: "push.mode relay: " + err.Error(), Fix: "set push.relay.url to your own relay, or push.mode = \"apns\" with your own key (https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/phone.md#notifications)"}
 		case err != nil:
 			return Result{Name: name, Status: Fail, Detail: "push relay " + config.HideLogin(p.Relay.URL+": "+err.Error()), Fix: "check the network and push.relay.url (relay/README.md)"}
 		}

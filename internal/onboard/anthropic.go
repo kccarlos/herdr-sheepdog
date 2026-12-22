@@ -47,7 +47,7 @@ func ListAnthropicModels(ctx context.Context, ep Endpoints, key string) ([]Model
 	}
 	m, err := anthropicModel(ep, key)
 	if err != nil {
-		return nil, Result{Name: name, Status: Fail, Detail: err.Error(), Fix: "check anthropic.base_url (docs/config.md)"}
+		return nil, Result{Name: name, Status: Fail, Detail: err.Error(), Fix: "check anthropic.base_url (https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/config.md)"}
 	}
 	list, err := m.ListModels(ctx)
 	if err != nil {
@@ -81,7 +81,7 @@ func ProbeAnthropic(ctx context.Context, ep Endpoints, key, model string) Result
 	}
 	m, err := anthropicModel(ep, key)
 	if err != nil {
-		return Result{Name: name, Status: Fail, Detail: err.Error(), Fix: "check anthropic.base_url (docs/config.md)"}
+		return Result{Name: name, Status: Fail, Detail: err.Error(), Fix: "check anthropic.base_url (https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/config.md)"}
 	}
 	return probeToolCall(ctx, m, Compat{Name: brain.ProviderAnthropic, KeyEnv: anthropicService.KeyVar, Model: model}, anthropicService.Console)
 }
