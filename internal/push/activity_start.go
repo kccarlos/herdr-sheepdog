@@ -65,6 +65,7 @@ func (s *Sender) StartActivity(ctx context.Context, a Activity, st ActivityState
 	if err != nil {
 		return err
 	}
+	state.WaitingOnly = true
 	now := s.cfg.Now()
 	body := activityBody{Event: "start", ContentState: state, Timestamp: now.Unix(), StaleDate: stale.Unix(), Priority: 10,
 		// A name the user gave the voice stays home.

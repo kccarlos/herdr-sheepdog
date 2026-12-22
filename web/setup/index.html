@@ -241,7 +241,12 @@
     <button id="phone-disable">Turn phone access off</button>
     </div>
   </section>
-  <!-- The place for a later "Assistants" row. -->
+  <section class="srow hidden" id="row-assistants" aria-labelledby="h-assistants">
+    <h3 id="h-assistants">Assistants</h3>
+    <div class="say"><p id="assistants-what"></p><p id="assistants-line" aria-live="polite"></p><p class="small"><span id="assistants-bad" class="fail" role="status"></span> <span id="assistants-note" class="muted"></span> <code id="assistants-code"></code></p></div>
+    <button id="assistants-show" aria-describedby="h-assistants"></button>
+    <div id="assistants-body" class="body"><div id="claude-code"></div><div id="claude-web"></div></div>
+  </section>
   <section class="srow" aria-labelledby="h-login">
     <h3 id="h-login" tabindex="-1">Start at login</h3>
     <div class="say"><p id="login-line"></p><p class="small"><span id="login-note" class="muted" aria-live="polite"></span> <code id="login-code"></code></p></div>

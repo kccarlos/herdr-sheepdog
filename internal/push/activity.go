@@ -43,6 +43,9 @@ type ActivityState struct {
 	Working int           `json:"working"`
 	Done    int           `json:"done"`
 	Sealed  *SealedBox    `json:"sealed,omitempty"`
+	// WaitingOnly is Activity.WaitingOnly, set when sending: the phone
+	// shows no voice buttons.
+	WaitingOnly bool `json:"waiting_only,omitempty"`
 }
 
 // SealedBox is AES-256-GCM output, as notifications carry it: c is the
@@ -273,6 +276,7 @@ func (s *Sender) UpdateActivity(ctx context.Context, deviceID string, u Activity
 	if err != nil {
 		return err
 	}
+	state.WaitingOnly = a.WaitingOnly
 	now := s.cfg.Now()
 	body := activityBody{Event: "update", ContentState: state, Timestamp: now.Unix(), Priority: 5}
 	if u.End {

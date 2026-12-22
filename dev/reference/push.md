@@ -307,6 +307,9 @@ No published app sends that token yet. The design is
   before the daemon started, never starts another. Until the app sends the new
   banner's own token or connects, no second start goes out for 30 minutes, when
   that banner is out of date.
+- **`waiting_only: true`** in the content state, in the clear, says that no
+  voice session stands behind the banner, so the phone shows no Mute and End.
+  Relays pass the content state on unchecked, so an old one is no obstacle.
 - **Long waits.** A `waiting_only` banner that has not changed is sent again
   every 25 minutes at priority 5, so it never dims while it is right, and is
   ended five minutes before the 8 hours are up. An end that fails is tried

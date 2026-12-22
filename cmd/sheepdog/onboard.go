@@ -57,6 +57,7 @@ func printDoctorUsage(w io.Writer) {
 
 // runDoctor implements `sheepdog doctor`.
 func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	addUserBinToPath()
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { printDoctorUsage(stderr) }

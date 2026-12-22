@@ -659,7 +659,7 @@ function onControl(m) {
 
 // ---------------------------------------------------------------- transcript
 
-function addTranscript(dir, text, final) {
+function addTranscript(dir, text = '', final) { // the daemon leaves out empty text
   const last = state.transcript[state.transcript.length - 1];
   // A typed utterance is echoed locally; --voice=off sends it back as an
   // `in` transcript, so skip that duplicate.

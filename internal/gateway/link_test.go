@@ -315,7 +315,7 @@ func TestLinkEnds(t *testing.T) {
 	in(t, connected(one), func(w *world) {
 		_ = (<-w.links).Close(4401, "")
 		w.quiet(24 * time.Hour)
-		if s := w.l.State(); !strings.Contains(s.Problem, "did not accept this computer's key") {
+		if s := w.l.State(); !strings.Contains(s.Problem, "did not accept Sheepdog's key") {
 			t.Errorf("%+v", s)
 		}
 	})

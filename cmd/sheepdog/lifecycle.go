@@ -383,17 +383,14 @@ func runStop(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 func (l *lifecycle) stop(ctx context.Context) int {
 	info, pidKnown, running := l.running(ctx)
 	if l.serviceInstalled() {
+		ran := l.mgr.Runs(ctx) // asked before the unload
 		if _, err := l.mgr.Stop(ctx); err != nil {
 			fprintf(l.errw, "sheepdog stop: %v\n", err)
 			return 1
 		}
-		if running && pidKnown {
-			if !waitGone(ctx, l.cfg.DataDir, info.PID, stopTimeout) {
-				fprintf(l.errw, "sheepdog stop: the login service was unloaded but pid %d is still running\n", info.PID)
-				return 1
-			}
-		}
-		if running {
+		// A daemon the service does not run (started before the unit was
+		// written, or in a terminal) is signalled below like any other.
+		if running && (!pidKnown || ran && waitGone(ctx, l.cfg.DataDir, info.PID, stopTimeout)) {
 			fprintln(l.out, "sheepdog stopped (login service unloaded; it starts again at login or with sheepdog start)")
 			return 0
 		}
@@ -406,6 +403,17 @@ func (l *lifecycle) stop(ctx context.Context) int {
 		fprintf(l.errw, "a sheepdog is running at %s but left no pid file (an older version, or started with another --data-dir).\n", info.URL)
 		fprintln(l.errw, "Stop it where it was started (Ctrl-C in its terminal), or find its pid with:")
 		fprintf(l.errw, "  lsof -nP -iTCP:%d -sTCP:LISTEN\n", l.cfg.Web.Port)
+		return 1
+	}
+	// Read again just before the signal: only the holder of this data dir's
+	// lock is signalled, and never pid 0, which is this process's group.
+	info, held := daemon.Running(l.cfg.DataDir)
+	if !held {
+		fprintln(l.out, "sheepdog stopped")
+		return 0
+	}
+	if info.PID <= 0 {
+		fprintf(l.errw, "sheepdog stop: %s names no process; nothing was signalled\n", daemon.PidFile(l.cfg.DataDir))
 		return 1
 	}
 	if err := syscall.Kill(info.PID, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
