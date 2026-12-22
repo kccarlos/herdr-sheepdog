@@ -47,12 +47,12 @@ export function pageTitle(waitingCount) {
  * Maps keys '1'–'9' to an option on the first open question when the user is
  * not typing in a field or viewing a modal card.
  */
-export function approvalDigitOption(cards, key, { inField, metaKey, ctrlKey, altKey, dialogOpen } = {}) {
+export function approvalDigitOption(cards, key, { inField, metaKey, ctrlKey, altKey, dialogOpen, unpaired } = {}) {
   if (inField || metaKey || ctrlKey || altKey || dialogOpen) return null;
   if (typeof key !== 'string' || key.length !== 1 || key < '1' || key > '9') return null;
   const idx = Number(key);
   const firstOpen = (cards || []).find((c) => c && c.phase === 'open');
-  if (!firstOpen || !firstOpen.pending || !Array.isArray(firstOpen.pending.options)) return null;
+  if (!firstOpen || !firstOpen.pending || !Array.isArray(firstOpen.pending.options) || (unpaired && firstOpen.pending.factory)) return null;
   const option = firstOpen.pending.options.find((o) => o.index === idx);
   return option ? { question: firstOpen.pending, option } : null;
 }
@@ -127,7 +127,7 @@ export function createApprovals({
 }
 
 /** Renders the stack of open / lingering question cards as escaped HTML. */
-export function renderApprovalCardsHTML(cards, busy) {
+export function renderApprovalCardsHTML(cards, busy, { unpaired = false, voice = true } = {}) {
   if (!Array.isArray(cards) || cards.length === 0) return '';
   let primaryOpenAssigned = false;
   return cards.map((card) => {
@@ -150,6 +150,10 @@ export function renderApprovalCardsHTML(cards, busy) {
       if (card.spoken) body += `<p class="muted small">${esc(card.spoken)}</p>`;
     } else if (card.phase === 'gone') {
       body += `<p class="muted small">${esc(card.message)}</p>`;
+    } else if (unpaired && q.factory) {
+      const names = (q.options || []).map((opt) => `<li>${esc(labelOf(opt))}${opt.recommended ? ' <span class="approval-rec">Recommended</span>' : ''}</li>`).join('');
+      const how = voice ? 'Say your answer: press Connect, then say one of these.' : 'Answer on your phone, or set up the voice (sheepdog setup) and say it.';
+      body += `<ul>${names}</ul><p class="muted small">${how} This browser cannot tap a factory answer.</p>`;
     } else {
       const enabled = card.phase === 'open' && !busy;
       const buttons = (q.options || []).map((opt) => {

@@ -194,7 +194,7 @@ func printUsage(w io.Writer) {
 	fprintln(w, "  restart     stop, then start")
 	fprintln(w, "  status      running or not: pid, version, URL, models, herdr backend, phones, last error")
 	fprintln(w, "  logs        print the runtime log (-f to follow, -n N lines)")
-	fprintln(w, "  open        open the voice page in your browser (or: open setup | open debug)")
+	fprintln(w, "  open        open the voice page in your browser (or: open setup | factory | debug)")
 	fprintln(w, "  serve       run the daemon in this terminal (Ctrl-C stops it)")
 	fprintln(w, "")
 	fprintln(w, "Manage:")
