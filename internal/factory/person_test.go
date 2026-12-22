@@ -10,8 +10,8 @@ import (
 )
 
 // The factory checks an agent reads in factory doctor --json say which
-// fixes only the owner can do (a sign-in) and which command does each:
-// an agent may start herdr-core itself, never sign in for the owner.
+// fixes only the owner can do (a sign-in, starting herdr-core where their
+// agents live, as sheepdog doctor says too) and which command does each.
 func TestFactoryChecksMarkThePerson(t *testing.T) {
 	ctx := context.Background()
 	clis := newFakeEnv("claude", "codex", "agy")
@@ -45,7 +45,7 @@ func TestFactoryChecksMarkThePerson(t *testing.T) {
 		{"codex", "codex login", true},
 		{"agy", "agy", true},
 		{"gh push access", "gh auth login", true},
-		{"herdr-core", "hc server start", false},
+		{"herdr-core", "hc server start", true},
 		{"start claude", "claude auth login", true},
 		{"start codex", "codex login", true},
 		{"start agy", "agy", true},

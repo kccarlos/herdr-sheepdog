@@ -40,8 +40,8 @@ func StartCards() []StartCard {
 			Note: "One free key for both, with daily limits. Google may use what you send, including your agents' screens, to improve its products, and people may read it. Can be slow or busy."},
 		{ID: CardRecommended, Label: "Recommended", Voice: VoiceGemini, Orch: brain.ProviderDeepSeek,
 			Note: "DeepSeek: 92 % understood in our tests, replies in about 3 s, and costs little.", Need: "Needs a DeepSeek API key (paid)."},
-		{ID: CardOpus, Label: "Claude Opus 5.5", Voice: VoiceGemini, Orch: brain.ProviderAnthropic,
-			Note: "92 % understood in our tests, like DeepSeek, with fewer unsupported statements. Slower (about 7 s) and costs much more.", Need: "Needs an Anthropic API key (paid)."},
+		{ID: CardOpus, Label: "Claude Sonnet 5.6", Voice: VoiceGemini, Orch: brain.ProviderAnthropic,
+			Note: "Anthropic's Claude. Costs more than DeepSeek; not measured in our tests yet.", Need: "Needs an Anthropic API key (paid)."},
 		{ID: CardCustom, Label: "Custom", Note: "Pick each part yourself."},
 	}
 }
@@ -127,6 +127,8 @@ func Start() StartInfo {
 		VoiceCosts:     map[string]string{VoiceGemini: costFreeDaily, VoiceVertex: costBilled, VoiceOpenAI: "$0.05/min of open session"},
 		AnthropicCosts: []CostRule{
 			{"opus-5-5", "$4/$20 per million tokens"},
+			{"opus-5-6", "$4/$20 per million tokens"},
+			{"sonnet-5-6", "$2/$10 per million tokens"},
 			{"sonnet-5-5", "$2/$10 per million tokens"},
 			{"haiku-5-5", "$0.10/$0.50 per million tokens"},
 		},

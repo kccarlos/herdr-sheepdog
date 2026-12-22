@@ -247,13 +247,13 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 	}
 	if p := shared; p.tty != nil && l.cfg.Web.IsLoopback() {
 		fprintln(stdout, "")
-		yes, err := p.yesNo("Let the iOS app reach sheepdog on your network (Wi-Fi, Tailscale), encrypted and for paired devices only?", false)
+		yes, err := p.yesNo(phoneQuestion, false)
 		if err == nil && yes {
 			if err := onboard.SetPhoneAccess(envPath, true); err != nil {
 				fprintf(stderr, "sheepdog setup: %v\n", err)
 				return 1
 			}
-			fprintf(stdout, "Phone access on: SHEEPDOG_WEB_BIND=%s in %s. Scan the code from: sheepdog pair\n", onboard.PhoneBind, envPath)
+			fprintf(stdout, "Phone access: saved as on (SHEEPDOG_WEB_BIND=%s in %s). Scan the code from: sheepdog pair\n", onboard.PhoneBind, envPath)
 			if l, code, ok = loadLifecycle(ctx, "setup", configPath, envPath, io.Discard, stderr); !ok {
 				return code
 			}
@@ -274,7 +274,7 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 	fprintln(stdout, strings.Join([]string{
 		"Next:",
 		"  sheepdog start         start the daemon (if it is not running)",
-		"  sheepdog pair          the QR code for the iOS app (needs phone access: run sheepdog setup again and answer y above)",
+		"  sheepdog pair          the QR code for the iOS app (asks to turn on phone access when it is off)",
 		"  sheepdog open          the voice page, on this computer",
 	}, "\n"))
 	if !hasDisplay() {

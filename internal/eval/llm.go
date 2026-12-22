@@ -154,6 +154,8 @@ var Prices = map[string]Price{
 	"gemini-3.5-flash":       {In: 0.30, Out: 2.50},
 	"gemini-3.8-flash":       {In: 0.50, Out: 3.00},
 	"gemini-3.1-pro-preview": {In: 2.00, Out: 12.00},
+	"gemini-helium":          {In: 1.50, Out: 7.50, Cached: 0.075},
+	"gemini-4-hydrogen":      {In: 1.50, Out: 7.50, Cached: 0.075},
 	// The Claude judge runs through the Claude Code CLI on the user's
 	// subscription: no API spend (its list-price equivalent is in
 	// dev/eval/calibration/README.md).
@@ -165,8 +167,10 @@ var Prices = map[string]Price{
 	// token not read from the cache is written to it, and the step log
 	// does not split writes from the few uncached tokens. A slight
 	// overestimate, on purpose.
+	"claude-opus-5-6":   {In: 5.00, Out: 20.00, Cached: 0.20},
 	"claude-opus-5-5":   {In: 5.00, Out: 20.00, Cached: 0.20},
-	"claude-sonnet-5-5": {In: 2.50, Out: 10.00, Cached: 0.20},
+	"claude-sonnet-5-6": {In: 2.50, Out: 10.00, Cached: 0.10},
+	"claude-sonnet-5-5": {In: 2.50, Out: 10.00, Cached: 0.10},
 	"claude-haiku-5-5":  {In: 0.125, Out: 0.50, Cached: 0.01},
 	"deepseek-chat":     {In: 0.30, Out: 0.60},
 	// The voice bench (internal/bench): Gemini TTS on Vertex, and the

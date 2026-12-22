@@ -31,7 +31,7 @@ func printInitUsage(w io.Writer) {
 	fprintln(w, "usage: sheepdog init [flags]")
 	fprintln(w, "")
 	fprintln(w, "Sets sheepdog up in the terminal, with the same choices as the setup page:")
-	fprintln(w, "a starting point (Free quick start, Recommended, Claude Opus 5.5 or Custom),")
+	fprintln(w, "a starting point (Free quick start, Recommended, Claude Sonnet 5.6 or Custom),")
 	fprintln(w, "the voice (Gemini Live on AI Studio or Vertex AI, or GPT-Live) with its model")
 	fprintln(w, "and voice, and the orchestrator (a preset: Anthropic, Gemini, DeepSeek, Vertex")
 	fprintln(w, "AI, OpenRouter, OpenAI, Ollama, LM Studio or any OpenAI-compatible URL) with")
@@ -289,6 +289,14 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 			cur = c
 		}
 	}
+	// The env file overrides the config, as it does for the daemon.
+	if p := existing["SHEEPDOG_BRAIN_PROVIDER"]; p != "" && p != cur.Brain.Provider {
+		cur.Brain.Provider = p
+		if !config.FileSetsBrainModel(o.configPath) {
+			cur.Brain.Model = config.DefaultModelFor(p)
+		}
+	}
+	cur.Brain.Model = onboard.OrDefault(existing["SHEEPDOG_BRAIN_MODEL"], cur.Brain.Model)
 	f := &initFlow{ctx: ctx, o: o, in: in, out: out, ep: onboardEndpoints(), presets: initPresets(), existing: existing, cur: cur,
 		keys: map[string]string{}, have: map[string]string{}}
 	f.ep = onboard.AnthropicEndpoints(f.ep, cur)

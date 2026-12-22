@@ -61,7 +61,7 @@ func (s *Supervisor) noteOutcome(u *inflightUtterance, out utteranceOutcome) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(u.ins) == 0 {
+	if len(u.ins) == 0 || u.dropped {
 		return
 	}
 	o := &relayOutcome{ins: u.ins, id: u.id, at: s.cfg.Now(), acted: out.acted}

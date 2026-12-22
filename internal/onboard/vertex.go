@@ -83,10 +83,10 @@ func (e *googleError) has(reason string) bool {
 }
 
 // vertexCountTokens is the key and project check: one countTokens call on
-// brain.DefaultModel at global, the key in the x-goog-api-key header.
+// brain.DefaultVertexModel at global, the key in the x-goog-api-key header.
 func vertexCountTokens(ctx context.Context, ep Endpoints, v VertexCreds) error {
 	u := fmt.Sprintf("%s/v1/projects/%s/locations/%s/publishers/google/models/%s:countTokens",
-		ep.vertexBase(), url.PathEscape(v.Project), brain.VertexLocation, brain.DefaultModel)
+		ep.vertexBase(), url.PathEscape(v.Project), brain.VertexLocation, brain.DefaultVertexModel)
 	body := []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
 	if err != nil {

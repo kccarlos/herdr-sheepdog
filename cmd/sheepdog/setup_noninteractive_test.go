@@ -1,15 +1,27 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
+	"github.com/kccarlos/herdr-sheepdog/internal/service"
 )
 
 // setupNIEnv isolates a setup --non-interactive run: the fake key API and
@@ -46,8 +58,11 @@ func TestSetupNonInteractive(t *testing.T) {
 	}
 	t.Setenv("PATH", bin)
 	cfgPath := filepath.Join(dir, "config.toml")
+	port := os.Getenv("SHEEPDOG_WEB_PORT")
+	fakePhoneDaemon(t, filepath.Join(dir, ".env"), "") // the service's
 	var out, errb strings.Builder
 	code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfgPath, "--card", "recommended", "--skip-validate", "--herdr", "hc", "--phone-access", "on", "--service", "on"}, strings.NewReader(""), &out, &errb)
+	t.Setenv("SHEEPDOG_WEB_PORT", port) // no daemon below
 	if code != 0 {
 		t.Fatalf("exit %d\n%s\n%s", code, out.String(), errb.String())
 	}
@@ -79,7 +94,7 @@ func TestSetupNonInteractive(t *testing.T) {
 		bind, pair string
 	}{
 		{[]string{"--skip-validate", "--start=false"}, onboard.PhoneBind, "sheepdog pair"},
-		{[]string{"--phone-access", "off", "--start=false"}, "127.0.0.1", ""},
+		{[]string{"--phone-access", "off", "--start=false", "--env-file", filepath.Join(dir, ".env")}, "127.0.0.1", ""},
 	} {
 		unsetEnv(t, "SHEEPDOG_WEB_BIND", "SHEEPDOG_BRAIN_PROVIDER", "SHEEPDOG_BRAIN_MODEL")
 		before := len(*calls)
@@ -188,6 +203,173 @@ func TestSetupNonInteractiveMissingKey(t *testing.T) {
 	}
 	if _, err := os.Stat(cfgPath); err == nil {
 		t.Error("a config was written without a key")
+	}
+}
+
+// Phone access alone needs no key and picks no models. With no daemon running
+// it is saved in the very file the next sheepdog start reads: the last
+// daemon's, else the default one, never one beside --config that start ignores.
+func TestSetupNonInteractivePhoneAccessAlone(t *testing.T) {
+	for _, tc := range []struct {
+		name, recorded string // the last daemon's env file; "" for the default one
+		args           []string
+	}{
+		{name: "never started"},
+		{name: "last daemon on the default file", recorded: config.DefaultEnvPath()},
+		{name: "last daemon on another file", recorded: filepath.Join(t.TempDir(), "x.env")},
+		{name: "with another choice", args: []string{"--service", "off"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := setupNIEnv(t)
+			t.Setenv("DEEPSEEK_API_KEY", "x") // for the other choice, which keeps the models
+			t.Setenv("GEMINI_API_KEY", "x")
+			cfgPath, dataDir := filepath.Join(dir, "config.toml"), filepath.Join(dir, "data")
+			envPath := cmp.Or(tc.recorded, config.DefaultEnvPath())
+			t.Cleanup(func() { _ = os.Remove(config.DefaultEnvPath()) })
+			origDefault := configEnvPath // off in these tests: TestMain
+			configEnvPath = config.DefaultEnvPath
+			t.Cleanup(func() { configEnvPath = origDefault })
+			if err := errors.Join(os.WriteFile(cfgPath, []byte(fmt.Sprintf("data_dir = %q\n", dataDir)), 0o600), onboard.SetPhoneAccess(envPath, true)); err != nil {
+				t.Fatal(err)
+			}
+			if tc.recorded != "" {
+				if err := daemon.WriteEnvRecord(dataDir, daemon.EnvRecord{Path: tc.recorded}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var out, errb strings.Builder
+			args := append([]string{"--non-interactive", "--phone-access", "off", "--config", cfgPath, "--start=false"}, tc.args...)
+			code := runSetup(context.Background(), args, strings.NewReader(""), &out, &errb)
+			if env, _ := onboard.ReadEnvFile(envPath); code != 0 || env["SHEEPDOG_BRAIN_PROVIDER"] != "" || !strings.Contains(out.String(), "saved as off in "+envPath) {
+				t.Errorf("exit %d, brain %q\n%s\n%s", code, env["SHEEPDOG_BRAIN_PROVIDER"], out.String(), errb.String())
+			}
+			orig := spawnDetached
+			t.Cleanup(func() { spawnDetached = orig })
+			next := ""
+			spawnDetached = func(argv, _ []string, _, _ string) (<-chan error, error) {
+				if i := slices.Index(argv, "--env-file"); i >= 0 {
+					next = argv[i+1]
+				}
+				return nil, errors.New("not started in this test")
+			}
+			runStart(context.Background(), []string{"--config", cfgPath}, io.Discard, io.Discard)
+			if env, _ := onboard.ReadEnvFile(next); env["SHEEPDOG_WEB_BIND"] != "127.0.0.1" {
+				t.Errorf("the next start reads %s with bind %q", next, env["SHEEPDOG_WEB_BIND"])
+			}
+		})
+	}
+}
+
+// fakePhoneDaemon is a running daemon on this test's web port that reads
+// phone access from envFile when it starts and after each change it is asked
+// for; bind, when set, is its environment's, which wins. posts counts changes;
+// restart starts it afresh, without that bind.
+func fakePhoneDaemon(t *testing.T, envFile, bind string) (posts *atomic.Int32, restart func()) {
+	t.Helper()
+	origWait := daemonRestartWait
+	daemonRestartWait = 20 * time.Second // the tests' default is no wait
+	t.Cleanup(func() { daemonRestartWait = origWait })
+	posts = new(atomic.Int32)
+	var on atomic.Bool
+	load := func(bind string) {
+		env, _ := onboard.ReadEnvFile(envFile)
+		on.Store(cmp.Or(bind, env["SHEEPDOG_WEB_BIND"]) == onboard.PhoneBind)
+	}
+	load(bind)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/hello":
+			_, _ = io.WriteString(w, `{"name":"sheepdog"}`)
+		case "/api/setup/phone":
+			b, _ := io.ReadAll(r.Body)
+			if err := onboard.SetPhoneAccess(envFile, string(b) == `{"enable":true}`); err != nil {
+				t.Error(err)
+			}
+			posts.Add(1)
+			load(bind)
+			_, _ = io.WriteString(w, `{"ok":true,"restarting":true}`)
+		case "/api/setup/state":
+			_, _ = fmt.Fprintf(w, `{"boot":"b%d","phone":{"enabled":%t}}`, posts.Load(), on.Load())
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("SHEEPDOG_WEB_PORT", srv.URL[strings.LastIndex(srv.URL, ":")+1:])
+	return posts, func() { load("") }
+}
+
+// runUnderService has the login service run the daemon on this test's port,
+// with dir/config.toml; a restart through the service calls restart.
+func runUnderService(t *testing.T, dir string, restart func()) {
+	t.Helper()
+	dataDir := filepath.Join(dir, "data")
+	home, err := serviceHome()
+	if err != nil {
+		t.Fatal(err)
+	}
+	unit := service.Spec{OS: runtimeGOOS, Home: home}.UnitPath()
+	lock, lockErr := daemon.Acquire(dataDir)
+	if err := errors.Join(lockErr, os.WriteFile(filepath.Join(dir, "config.toml"), []byte(fmt.Sprintf("data_dir = %q\n", dataDir)), 0o600), os.MkdirAll(filepath.Dir(unit), 0o755), os.WriteFile(unit, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { lock.Release() })
+	old := exec.Command("/bin/sleep", "30") // its pid: a wrong signal hits only this
+	if err := old.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = old.Process.Kill(); _ = old.Wait() })
+	info := daemon.Info{PID: old.Process.Pid, URL: "http://127.0.0.1:" + os.Getenv("SHEEPDOG_WEB_PORT")}
+	if err := lock.Write(info); err != nil {
+		t.Fatal(err)
+	}
+	serviceRunner = func(_ context.Context, _ string, args ...string) (string, error) { // setupNIEnv puts it back
+		if slices.Contains(args, "restart") {
+			restart()
+			info.PID++
+			return "", lock.Write(info)
+		}
+		return "active\n", nil
+	}
+}
+
+// Setup says phone access is off only when the running daemon says so. The
+// daemon saves it in its own env file, which may not be setup's; a bind in its
+// environment wins over any file, unless only the running one has it: a full
+// restart sheds that; and --start=false leaves it listening.
+func TestSetupPhoneAccessIsWhatTheDaemonSays(t *testing.T) {
+	for _, tc := range []struct {
+		name, bind string
+		args       []string
+		posts      int32
+		service    bool   // the login service runs it, so setup can restart it fully
+		stillOn    string // the reason in the failure; "" when it is off
+	}{
+		{name: "another env file", posts: 1},
+		{name: "the environment wins", bind: onboard.PhoneBind, posts: 1, stillOn: "SHEEPDOG_WEB_BIND set where sheepdog is started"},
+		{name: "only the running daemon has the bind", bind: onboard.PhoneBind, service: true, posts: 1},
+		{name: "not restarted", args: []string{"--start=false"}, stillOn: "without --start=false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := setupNIEnv(t)
+			daemonEnvFile := filepath.Join(dir, "x.env")
+			if err := onboard.SetPhoneAccess(daemonEnvFile, true); err != nil {
+				t.Fatal(err)
+			}
+			posts, restart := fakePhoneDaemon(t, daemonEnvFile, tc.bind)
+			if tc.service {
+				runUnderService(t, dir, restart)
+			}
+			var out, errb strings.Builder
+			args := append([]string{"--non-interactive", "--phone-access", "off", "--config", filepath.Join(dir, "config.toml")}, tc.args...)
+			code := runSetup(context.Background(), args, strings.NewReader(""), &out, &errb)
+			if saidOff := strings.Contains(out.String(), "Phone access: off."); saidOff != (tc.stillOn == "") || saidOff != (code == 0) || posts.Load() != tc.posts {
+				t.Errorf("exit %d, said off %v, asked the daemon %d times", code, saidOff, posts.Load())
+			}
+			if e := errb.String(); tc.stillOn != "" && (!strings.Contains(e, "still on") || !strings.Contains(e, tc.stillOn)) || strings.Contains(e, "start at login") {
+				t.Errorf("the reason: %s", e)
+			}
+		})
 	}
 }
 

@@ -80,13 +80,6 @@ func (s *Supervisor) disarmRelayLocked() {
 	s.relay.gen++
 }
 
-// relayArmed reports whether the unanswered-utterance watch is currently armed.
-func (s *Supervisor) relayArmed() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.relay.timer != nil
-}
-
 // toolCalled records that the voice called a tool: whatever the user
 // said was taken up, so the daemon does not relay it.
 func (s *Supervisor) toolCalled() {

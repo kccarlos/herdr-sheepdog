@@ -16,7 +16,7 @@ function clickCx(log) {
       log.notifies++;
     },
     spawn(body) {
-      const acx = { notify: () => { log.notifies++; log.async++; }, spawn: (b) => b(acx) };
+      const acx = { notify: () => { log.notifies++; log.async++; }, sleep: async () => {}, spawn: (b) => b(acx) };
       const task = Promise.resolve().then(() => body(acx));
       log.tasks.push(task);
       return task;
@@ -50,6 +50,7 @@ const brain = {
 
 function fakeHost() {
   const calls = [];
+  let setup = { boot: "b0", phone: { enabled: true } };
   const ok = (name, value) => async (...args) => {
     calls.push([name, ...args]);
     await new Promise((r) => setTimeout(r, 1));
@@ -71,8 +72,8 @@ function fakeHost() {
       agents: ok("agents", []),
       reset: ok("reset", {}),
       renameDevice: ok("renameDevice", (id, name) => ({ id, name })),
-      setupState: ok("setupState", { phone: { enabled: true } }),
-      setPhone: ok("setPhone", { ok: true, restarting: true }),
+      setupState: ok("setupState", () => setup),
+      setPhone: ok("setPhone", (enabled) => ((setup = { boot: "b1", phone: { enabled } }), { ok: true, restarting: true })),
       installUpdate: ok("installUpdate", { current: "0.1.46", latest: "0.1.47", state: "installing" }),
       recentEvents: ok("recentEvents", []),
       setupChecks: ok("setupChecks", { checks: [{ name: "gemini key", status: "fail", detail: "rejected", fix: "run: sheepdog setup --terminal" }, { name: "herdr", status: "ok", detail: "" }] }),
@@ -251,13 +252,14 @@ test("phone access off: no code is asked; Turn on phone access posts once, then 
   const { host, calls } = fakeHost();
   let on = false;
   host.http.pair = async () => (calls.push(["pair"]), on ? { link: "sheepdog://y" } : { addresses: [], error: "loopback only", phone_access_off: true });
-  host.http.setupPhone = async () => (calls.push(["setupPhone"]), (on = true), { ok: true, restarting: true });
+  const save = host.http.setPhone;
+  host.http.setPhone = async (enable) => ((on = enable), save(enable));
   const cx = { notify() {}, sleep: async () => {}, spawn: (body) => body(cx) };
   await actions.loadPair(host, cx, false);
   assert.equal(host.pairForm.phoneOff, true);
   assert.equal(calls.some((c) => c[0] === "pairQR"), false);
   await actions.turnOnPhone(host, cx);
-  assert.equal(calls.filter((c) => c[0] === "setupPhone").length, 1);
+  assert.equal(calls.filter((c) => c[0] === "setPhone").length, 1);
   assert.equal(host.pairForm.link, "sheepdog://y");
   assert.deepEqual(host.pairForm.matrix, { rows: [] });
 });
@@ -339,9 +341,33 @@ test("Let phones connect asks first, in plain words, both ways", async () => {
     assert.equal(calls.length, 0);
     assert.match(phoneQuestion(host.settingsForm), on ? /network.*paired devices.*restarts/ : /phones.*lose Sheepdog.*restarts/);
     await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.setPhoneAccess(host, on, cx));
-    assert.deepEqual(calls, [["setPhone", on]]);
+    assert.deepEqual(calls.filter((c) => c[0] === "setPhone"), [["setPhone", on]]);
     assert.equal(phoneQuestion(host.settingsForm), "");
+    assert.equal(phoneAccess(host.settingsForm), on);
+    assert.equal(host.settingsForm.notice, on ? "Phones can connect now." : "Only this computer can reach Sheepdog now.");
   }
+});
+
+// Catches "Only this computer can reach Sheepdog" said before the restarted
+// daemon reports it: its old self and the gap are waited out, and a bind in its
+// environment that keeps access as it was is the reason shown, here and in Pair.
+test("phone access that Sheepdog comes back without is said, with the reason", async () => {
+  const run = async (enabled, act) => {
+    const { host } = fakeHost();
+    const before = { boot: "b0", phone: { enabled } };
+    const answers = [before, before, null, { boot: "b1", phone: { enabled } }];
+    host.http.setupState = async () => answers.shift() ?? Promise.reject(new Error("restarting"));
+    host.settingsForm = { ...host.settingsForm, setup: before };
+    await click({ notifies: 0, async: 0, tasks: [] }, (cx) => act(host, cx));
+    assert.equal(answers.length, 0);
+    return host;
+  };
+  const off = await run(true, (h, cx) => actions.setPhoneAccess(h, false, cx));
+  assert.match(off.settingsForm.errors.devices, /still on.*SHEEPDOG_WEB_BIND/);
+  assert.equal(phoneAccess(off.settingsForm), true);
+  assert.equal(off.settingsForm.notice, "");
+  const pair = await run(false, (h, cx) => actions.turnOnPhone(h, cx));
+  assert.match(pair.pairForm.error, /still off.*SHEEPDOG_WEB_BIND/);
 });
 
 test("an empty name is not sent; a refused device that is gone says so plainly", async () => {
@@ -359,7 +385,8 @@ test("Let phones connect says to restart when Sheepdog cannot restart itself", a
   const { host } = fakeHost();
   host.http.setPhone = async () => ({ ok: true, restarting: false });
   await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.setPhoneAccess(host, true, cx));
-  assert.equal(host.settingsForm.notice, "Phones can connect now. Restart Sheepdog to use it: sheepdog restart");
+  assert.equal(host.settingsForm.notice, "Saved. Restart Sheepdog to use it: sheepdog restart");
+  assert.equal(phoneAccess(host.settingsForm), null, "nothing is claimed that Sheepdog did not say");
 });
 
 // The notice after removing this Mac's app names it as the row did, not by the

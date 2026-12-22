@@ -218,11 +218,11 @@ func checkStartAgy(ctx context.Context, o DoctorOptions) onboard.Result {
 	c := o.run(ctx, o.TempDir, world.AgyCLI, "models")
 	switch {
 	case c.Exit == 127 || errors.Is(c.Err, exec.ErrNotFound):
-		return withCommand(resFail(name, "agy is not installed", cliAuthFix(world.AgyCLI, false)), "", true)
+		return withCommand(resFail(name, "agy is not installed", cliAuthFix(world.AgyCLI, false)), "")
 	case cmdOK(c) && len(parseAgyModels(c.Stdout)) > 0:
 		return resOK(name, "agy is signed in")
 	case agySignedOut(c):
-		return withCommand(resFail(name, "agy is not signed in", cliAuthFix(world.AgyCLI, true)), cliLogin[world.AgyCLI], true)
+		return withCommand(resFail(name, "agy is not signed in", cliAuthFix(world.AgyCLI, true)), cliLogin[world.AgyCLI])
 	default:
 		return resWarn(name, "agy sign-in unknown ("+agyUnreadableReason(c)+")", "run agy models in a terminal and check herdr-core")
 	}
@@ -234,11 +234,11 @@ func checkStartCLI(ctx context.Context, o DoctorOptions, cli string, ok func(Com
 	c := o.RunCommand(cCtx, o.TempDir, env, argv...)
 	cancel()
 	if c.Exit == 127 || errors.Is(c.Err, exec.ErrNotFound) {
-		return withCommand(resFail(name, cli+" is not installed", cliAuthFix(cli, false)), "", true)
+		return withCommand(resFail(name, cli+" is not installed", cliAuthFix(cli, false)), "")
 	} else if why, unk := authProbeUnknown(c); unk {
 		return resWarn(name, cli+" sign-in "+why, "run: "+strings.Join(argv, " "))
 	} else if !ok(c) {
-		return withCommand(resFail(name, cli+" is not signed in", cliAuthFix(cli, true)), cliLogin[cli], true)
+		return withCommand(resFail(name, cli+" is not signed in", cliAuthFix(cli, true)), cliLogin[cli])
 	}
 	return resOK(name, cli+" is signed in")
 }
@@ -257,7 +257,7 @@ func checkStartGH(ctx context.Context, o DoctorOptions, r *startRepo) onboard.Re
 	}
 	var v ghRepoView
 	if !cmdOK(c) || json.Unmarshal([]byte(c.Stdout), &v) != nil {
-		return withCommand(resFail(name, "cannot read "+r.slug+" with gh (not signed in or no access): "+cleanReason(firstNonEmpty(c.Stderr, "no answer")), fix), "gh auth login", true)
+		return withCommand(resFail(name, "cannot read "+r.slug+" with gh (not signed in or no access): "+cleanReason(firstNonEmpty(c.Stderr, "no answer")), fix), "gh auth login")
 	}
 	if p := v.ViewerPermission; p != "WRITE" && p != "MAINTAIN" && p != "ADMIN" {
 		return resFail(name, fmt.Sprintf("your access to %s is %q, not push", r.slug, p), fix)
@@ -292,7 +292,7 @@ func checkChecksRead(ctx context.Context, o DoctorOptions, r startRepo) onboard.
 		case cmdOK(c):
 			continue
 		case world.GHDenied(c.Stderr + "\n" + c.Stdout):
-			return withCommand(resFail(name, "gh cannot read "+read.what+" of "+r.slug+": "+reason, fix), "gh auth login", true)
+			return withCommand(resFail(name, "gh cannot read "+read.what+" of "+r.slug+": "+reason, fix), "gh auth login")
 		default:
 			return resWarn(name, "could not read "+read.what+" of "+r.slug+": "+reason, "run: sheepdog factory doctor again")
 		}

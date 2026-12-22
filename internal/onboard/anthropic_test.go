@@ -23,7 +23,7 @@ const (
 )
 
 // anthropicModelsBody is GET /v1/models as the API answers it.
-const anthropicModelsBody = `{"data":[{"id":"claude-opus-5-5","display_name":"Claude Opus 5.5","type":"model","max_input_tokens":1000000,"max_tokens":128000,"created_at":"2026-09-01T00:00:00Z"}],"has_more":false,"first_id":"claude-opus-5-5","last_id":"claude-opus-5-5"}`
+const anthropicModelsBody = `{"data":[{"id":"claude-sonnet-5-6","display_name":"Claude Sonnet 5.6","type":"model","max_input_tokens":1000000,"max_tokens":128000,"created_at":"2026-09-01T00:00:00Z"}],"has_more":false,"first_id":"claude-sonnet-5-6","last_id":"claude-sonnet-5-6"}`
 
 // fakeAnthropic answers GET /v1/models and POST /v1/messages (as SSE),
 // and records the credentials and the request bodies it saw.
@@ -140,7 +140,7 @@ func TestListAnthropicModels(t *testing.T) {
 		t.Fatalf("list = %+v, %+v", list, r)
 	}
 	p, _ := PresetByID(Presets(), brain.ProviderAnthropic)
-	if got := SuggestModel(p, list); got != "claude-opus-5-5" {
+	if got := SuggestModel(p, list); got != "claude-sonnet-5-6" {
 		t.Errorf("suggested %q", got)
 	}
 	f.checkHeaders(t, antKey)

@@ -73,6 +73,7 @@ func TestPaneCacheSkipsEndedRunsAndResolvesLiveCoordinatorDeterministically(t *t
 // when a completed wake is followed by an owner follow-up.
 // slow: four scenarios, each a full coordinator wake cycle through the fake herdr server with several passes.
 func TestCoordinatorWakeRequeueDoesNotLoopOrDoubleDeliver(t *testing.T) {
+	t.Parallel()
 	t.Run("agy_blockquote_does_not_loop", func(t *testing.T) {
 		h, coord1 := startDeliveredWake(t, "Agy blockquote no loop")
 		h.edit(func(s *flow.State) { s.Project.Run.CLI = world.AgyCLI })

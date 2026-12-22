@@ -16,12 +16,12 @@ import (
 // with neither speech nor a tool call are still relayed (a lost
 // utterance, not a judgment of what was said).
 func TestVoiceAnswerIsNotSecondGuessed(t *testing.T) {
-	h := newHarness(t, relayAfter(30*time.Millisecond))
+	h := newHarness(t, relayAfter(time.Hour))
 	h.addAgent("w5:p1", "bench-claude", "claude", herdr.StateWorking)
 	h.sup.OnVoiceEvent(voice.EventTranscript{Dir: voice.DirIn, Text: "Yes, make the edit."})
 	h.sup.OnVoiceEvent(voice.EventTranscript{Dir: voice.DirOut, Text: "On it."})
 	h.sup.OnVoiceEvent(voice.EventTurnComplete{})
-	h.waitRelay()
+	h.fireRelay()
 	if n := h.log.count("supervisor.relay_by_daemon"); n != 0 {
 		t.Errorf("relay_by_daemon = %d, want 0", n)
 	}
@@ -57,11 +57,11 @@ func TestAnswerOrRelayAfterAcknowledgementHoldsTheWatch(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newHarness(t, relayAfter(30*time.Millisecond))
+			h := newHarness(t, relayAfter(time.Hour))
 			h.addAgent("w5:p1", "auth", "codex", herdr.StateWorking)
 			h.sup.OnVoiceEvent(voice.EventTranscript{Dir: voice.DirIn, Text: tc.heard})
 			tc.after(h)
-			h.waitRelay()
+			h.fireRelay()
 			if n := h.log.count("supervisor.relay_by_daemon"); n != 0 {
 				t.Errorf("relay_by_daemon = %d, want 0", n)
 			}
