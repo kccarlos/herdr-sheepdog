@@ -287,7 +287,7 @@ test("off the Mac there is no Sheepdog.app to miss and nothing for Talk or Use h
   assert.deepEqual(enabled(c), [false, false, false, false]);
   assert.equal(c.install, null);
   assert.equal(c.useHereEnabled, false);
-  assert.equal(c.hint, "Open Sheepdog on your phone to talk.");
+  assert.equal(c.hint, "Open Sheepdog on your phone to talk, or run sheepdog open for the voice page in a browser here.");
   const phoneHolds = voiceControls({ phase: "ok", voice: voice({ client_connected: true, client: phone }), view: { holder: { here: false }, elsewhere: true }, installed: false, platform: "linux" });
   assert.equal(phoneHolds.useHereEnabled, false);
   assert.equal(phoneHolds.install, null);

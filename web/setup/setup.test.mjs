@@ -14,28 +14,33 @@ class El {
   get checked() { return !!this.on1; }
   set checked(v) { if (v && this.type === 'radio') for (const r of radios(this.name)) r.on1 = false; this.on1 = v; }
   addEventListener(type, f) { (this.on[type] ||= []).push(f); }
-  dispatchEvent(e) { for (let el = this; el; el = e.bubbles && el.parentElement) for (const f of el.on[e.type] || []) f({ target: this }); }
-  append(...kids) { for (const k of kids) if (k instanceof El) { k.parentElement = this; this.kids.push(k); } }
+  dispatchEvent(e) { for (let el = this; el; el = e.bubbles && el.parentElement) for (const f of el.on[e.type] || []) f({ target: this, key: e.key }); }
+  append(...kids) { for (const k of kids) if (k instanceof El) { if (k.parentElement) k.parentElement.kids = k.parentElement.kids.filter((x) => x !== k); k.parentElement = this; this.kids.push(k); } }
   appendChild(k) { this.append(k); }
   all() { return this.kids.flatMap((k) => [k, ...k.all()]); }
   contains(el) { return this.all().includes(el); }
   querySelectorAll(sel) { return this.all().filter((k) => sel.split(', ').some((s) => (s[0] === '.' ? k.classes.has(s.slice(1)) : s === 'input[id]' ? k.tag === 'input' && k.id : k.tag === s))); }
   focus() { focused = this.id; document.activeElement = this; }
-  replaceChildren() {} setAttribute() {} getAttribute() {}
+  click() { if (!this.disabled) this.dispatchEvent(new Event('click')); }
+  setAttribute(name, v) { this[name] = v; }
+  replaceChildren() {} getAttribute() {}
 }
 const page = read('./index.html');
 const els = {};
-for (const [tag, name] of page.matchAll(/<(\w+)[^>]*>/g)) {
-  const id = / id="([^"]+)"/.exec(tag);
-  if (id) els[id[1]] = new El(name, id[1], (/ class="([^"]+)"/.exec(tag) || ['', ''])[1]);
+let at = new El('page');
+for (const [tag, end, name] of page.matchAll(/<(\/?)(\w+)[^>]*>/g)) {
+  const attr = (n) => (new RegExp(' ' + n + '="([^"]*)"').exec(tag) || ['', ''])[1];
+  const el = end ? at.parentElement : new El(name, attr('id'), attr('class'));
+  if (!end) at.append(el);
+  if (el.id) els[el.id] = el;
+  if (!/^(input|img|meta|link)$/.test(name)) at = el;
 }
-for (const m of page.split('id="models-form"')[1].split('</section>')[0].matchAll(/ id="([^"]+)"/g)) els['models-form'].append(els[m[1]]);
 const radios = (name) => els['models-form'].all().filter((r) => r.type === 'radio' && r.name === name);
 const start = JSON.parse(read('./start.fixture.json'));
 const presets = [
   { id: 'gemini', label: 'Gemini', kind: 'native', default_model: 'g' }, { id: 'anthropic', label: 'Anthropic', kind: 'native', default_model: 'claude-sonnet-5-6' },
   { id: 'openrouter', label: 'OpenRouter', kind: 'compat', base_url: 'https://openrouter.test/v1', key_needed: true },
-  { id: 'openai', label: 'OpenAI', kind: 'compat', base_url: 'https://openai.test/v1', key_needed: true }, { id: 'other', label: 'Other URL', kind: 'other' },
+  { id: 'openai', label: 'OpenAI', kind: 'compat', base_url: 'https://openai.test/v1', key_needed: true }, { id: 'vertex', label: 'Vertex AI', kind: 'native' }, { id: 'deepseek', label: 'DeepSeek', kind: 'native' }, { id: 'other', label: 'Other URL', kind: 'other' },
 ];
 const state = {
   boot: '1', links: {}, start, alerts: [], presets, keys: { gemini: true }, vertex: { models: [], default_location: 'l', default_model: 'm' }, service: { supported: true }, herdr: { ok: true, agents: 3 },
@@ -55,15 +60,18 @@ Object.assign(globalThis, {
   fetch: async (path, opts) => {
     asked.push(path);
     if (opts && opts.body) sent.push([path, JSON.parse(opts.body)]);
+    if (answers[path] === 'away') throw new TypeError('Failed to fetch');
+    if (answers[path] === 'never') await new Promise((_, stop) => opts.signal && stop(Object.assign(new Error(), { name: 'TimeoutError' })));
     const data = await answers[path];
     return { ok: true, status: 200, json: async () => structuredClone(data || {}) };
   },
   setInterval: (f, ms) => { ticks[ms] = f; },
   setTimeout: (f, ms) => { if (ms !== 600) return setImmediate(f); later.add(f); return f; },
   clearTimeout: (f) => later.delete(f),
+  AbortSignal: { timeout: (ms) => ms },
 });
 const typingEnds = async () => { for (const f of later) { later.delete(f); f(); } await settle(); };
-const press = async (id) => { if (!els[id].disabled) els[id].dispatchEvent(new Event('click')); await settle(); };
+const press = async (id) => { els[id].click(); await settle(); };
 const type = async (id, value) => { els[id].value = value; els[id].dispatchEvent(new Event('input', { bubbles: true })); await settle(); };
 const pick = async (name, value) => { const r = radios(name).find((x) => x.value === value); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); await settle(); };
 const chosen = (name) => radios(name).find((r) => r.checked).value;
@@ -71,11 +79,19 @@ const refresh = async () => { ticks[3000](); await settle(); };
 const hidden = (id) => els[id].classes.has('hidden');
 const posts = (path) => sent.filter(([p]) => p === '/api/setup/' + path).map(([, body]) => body);
 const key = 'made-up-key-0123456789';
+const change = async (more) => { Object.assign(state, { boot: state.boot + '+' }, more); await refresh(); await press('models-show'); }; // Change, with this saved
+let firstAnswer;
+answers['/api/setup/state'] = new Promise((done) => { firstAnswer = done; });
 await import('./setup.js');
+await settle();
+const early = hidden('models-form'); // no field to paste into before the first answer
+answers['/api/setup/state'] = state;
+firstAnswer(state);
 await settle();
 
 test('a refresh keeps an open row, a typed key and the focus; the code is made when Phone opens', async () => {
-  assert.equal(els.title.textContent, 'Sheepdog is running');
+  assert.deepEqual([early, hidden('models-form'), els.title.textContent], [true, false, 'Sheepdog is running']);
+  assert.equal(els.custom.parentElement.className, 'inside', 'Custom shows outside its choice');
   await refresh();
   assert.ok(!asked.some((p) => p.startsWith('/api/pair')), 'a code for a closed row');
   await press('phone-show');
@@ -89,7 +105,7 @@ test('a refresh keeps an open row, a typed key and the focus; the code is made w
   assert.equal(els['gemini-key'].value, '', 'Cancel keeps the pasted key');
 });
 
-test('a key with a warning is not called valid', async () => {
+test('a key with a warning is not called accepted', async () => {
   answers['/api/setup/validate'] = { status: 'warn', detail: 'could not read the balance' };
   await type('deepseek-key', key);
   await typingEnds();
@@ -117,6 +133,7 @@ test('Cancel puts every choice and field back to what is saved', async () => {
   await press('models-show');
   const saved = form();
   await pick('start', 'opus');
+  await pick('start', 'custom');
   await pick('orch', 'other');
   for (const el of els['models-form'].querySelectorAll('input[id]')) await type(el.id, key);
   els['openai-reuse'].checked = true;
@@ -170,7 +187,12 @@ test('a key is checked only with the provider it was typed for', async () => {
 test('a voice account problem opens Models, and its end closes a form nobody used', async () => {
   const problem = async (on) => { state.alerts = on ? [{ role: 'voice', provider: 'gemini', problem: 'quota', message: 'Quota used up.', fix: 'wait' }] : []; await refresh(); };
   const now = () => [hidden('models-body'), els['title-bad'].textContent, els.talk.classes.has('primary')];
+  await problem(true);
+  els['gemini-key'].focus();
+  await problem(false);
+  assert.equal(hidden('models-body'), false, 'it closed under the cursor');
   els.title.focus();
+  await refresh();
   await problem(true);
   assert.deepEqual(now(), [false, 'Quota used up.', false]);
   await problem(false);
@@ -193,4 +215,157 @@ test('Phone and Start at login send what their button says', async () => {
   await press('phone-enable');
   await press('save-service');
   assert.deepEqual([posts('phone'), posts('service')], [[{ enable: false }, { enable: true }], [{ install: true }]]);
+});
+
+test('a first visit asks one question, with the free trial chosen; a pasted key stays when you look at another choice', async () => {
+  Object.assign(state, { boot: '5', alerts: [], keys: {}, voice: { provider: 'gemini', setup_needed: true, problem: 'no key' }, orchestrator: { provider: 'gemini', preset: 'gemini' } });
+  await refresh();
+  assert.deepEqual([els.title.textContent, chosen('start'), els['save-models'].textContent], ['How do you want to use Sheepdog?', 'free', 'Start']);
+  await type('gemini-key', key);
+  await pick('start', 'recommended');
+  await type('deepseek-key', key);
+  await refresh();
+  assert.deepEqual([els['gemini-key'].value, hidden('deepseek-field'), hidden('anthropic-field')], [key, false, true]);
+  els['deepseek-key'].dispatchEvent(Object.assign(new Event('keydown', { bubbles: true }), { key: 'Enter' }));
+  await settle();
+  const body = posts('keys').at(-1);
+  assert.deepEqual([body.voice, body.orchestrator, body.gemini_key, body.deepseek_key], ['gemini', 'deepseek', key, key]);
+});
+
+test('a rejected save marks each bad key and puts the cursor in the first', async () => {
+  const bad = (name, problem) => ({ name, status: 'fail', problem, detail: 'HTTP 401' });
+  answers['/api/setup/keys'] = { error: 'nothing was saved', checks: [bad('gemini key', 'other'), bad('deepseek key', 'rejected')] };
+  await press('save-models');
+  assert.deepEqual([focused, els['deepseek-key']['aria-invalid'], els['deepseek-result'].textContent], ['deepseek-key', 'true', '✗ DeepSeek rejected this key. Copy the whole key again, or make a new one.']);
+  assert.deepEqual([els['gemini-result'].textContent, els['models-msg'].textContent], ['✗ HTTP 401', 'Nothing was saved.']);
+});
+
+test('Save and Cancel come back when the daemon never answers', async () => {
+  Object.assign(state, { keys: { gemini: true, deepseek: true, anthropic: true, vertex: true }, voice: { provider: 'gemini', status: 'connected' } });
+  await change({});
+  answers['/api/setup/keys'] = 'never';
+  await press('save-models');
+  assert.deepEqual([els['save-models'].disabled, els['models-show'].disabled, els['models-msg'].textContent], [false, false, 'sheepdog did not answer. Try again.']);
+  await press('models-show');
+});
+
+test('a new key keeps the saved model; a choice about one model sends that model', async () => {
+  answers['/api/setup/keys'] = { error: 'not now' };
+  state.vertex.project = 'p';
+  const orch = (id, model) => ({ orchestrator: { on: true, provider: id, preset: id, model } });
+  for (const [id, card, model, sent] of [['anthropic', 'custom', 'claude-opus-5-6', (b) => b.anthropic_model], ['gemini', 'free', 'gemini-other', (b) => b.gemini_model], ['vertex', 'custom', 'gemini-old', (b) => b.vertex.model]]) {
+    await change(orch(id, model));
+    assert.deepEqual([chosen('start'), hidden('gemini-key'), els['gemini-saved'].textContent, els['save-models'].textContent], [card, true, '✓ saved', 'Save']);
+    if (id !== 'vertex') await press(id + '-replace');
+    assert.equal(hidden(id + '-key'), false);
+    await type(id + '-key', key);
+    await press('save-models');
+    const body = posts('keys').at(-1);
+    assert.deepEqual([body.orchestrator, sent(body), id === 'vertex' ? body.vertex.key : body[id + '_key']], [id, model, key]);
+    if (id === 'anthropic') {
+      await pick('start', 'opus');
+      await press('save-models');
+      assert.equal(posts('keys').at(-1).anthropic_model, 'claude-sonnet-5-6');
+    }
+    await press('models-show');
+  }
+});
+
+const failed = (...checks) => ({ error: 'nothing was saved', checks: checks.map((c) => ({ status: 'fail', ...c })) });
+const orch = (id, model) => ({ alerts: [], orchestrator: { on: true, provider: id, preset: id, model } });
+
+test('a failed voice test leaves the saved key alone; a bad OpenAI key for the agents shows at its own field', async () => {
+  answers['/api/setup/keys'] = failed({ name: 'gemini voice model', detail: 'live-1 did not say a test sentence: connect to wss://voice.test/ws?x=1 failed', fix: 'pick another voice model' });
+  state.keys.openai = true;
+  await change({ ...orch('gemini'), voice: { provider: 'openai', status: 'connected' } });
+  await pick('start', 'free');
+  await press('save-models');
+  assert.deepEqual([hidden('gemini-key'), els['gemini-saved'].textContent, els['gemini-result'].textContent], [true, '✓ saved', '']);
+  assert.equal(els['models-msg'].textContent, 'Nothing was saved. live-1 did not say a test sentence: connect to the voice service failed. Try again, or pick another voice model in Custom.');
+  await pick('start', 'custom');
+  await press('save-models');
+  assert.match(els['models-msg'].textContent, /failed\. Pick another voice model\.$/);
+  await pick('voice', 'gemini');
+  await pick('orch', 'openai');
+  await type('compat-key', key);
+  answers['/api/setup/keys'] = failed({ name: 'openai key', problem: 'rejected' });
+  await press('save-models');
+  assert.deepEqual([els['openai-result'].textContent, focused], ['', 'compat-key']);
+  assert.match(els['compat-result'].textContent, /^✗ OpenAI rejected this key/);
+  await press('models-show');
+  state.voice = { provider: 'gemini', status: 'connected' };
+});
+
+test('a slow key check stays with its company when you look at another choice', async () => {
+  await change(orch('gemini'));
+  await pick('start', 'custom');
+  await pick('orch', 'openrouter');
+  for (const [answer, want] of [[{ status: 'fail', problem: 'rejected' }, /^✗ OpenRouter rejected/], [{ status: 'ok' }, /accepted/]]) {
+    let done;
+    answers['/api/setup/validate'] = new Promise((f) => { done = f; });
+    await type('compat-key', key);
+    await typingEnds();
+    await pick('start', 'recommended');
+    sent.length = 0;
+    done(answer);
+    await settle();
+    assert.match(els['compat-result'].textContent, want);
+    await pick('start', 'custom');
+  }
+  assert.deepEqual(posts('models').map((b) => b.preset), ['openrouter'], 'its models are not looked for');
+  await press('models-show');
+});
+
+test('a save while the daemon is away says so in plain words, until it is back', async () => {
+  await change(orch('deepseek'));
+  answers['/api/setup/keys'] = answers['/api/setup/state'] = 'away';
+  await refresh(); // a poll fails before the save
+  assert.equal(hidden('offline'), false);
+  await press('save-models');
+  assert.equal(els['models-msg'].textContent, 'sheepdog is not answering. Try again when it is back.');
+  await pick('start', 'opus');
+  assert.deepEqual([hidden('anthropic-field'), hidden('deepseek-field')], [false, true]);
+  answers['/api/setup/state'] = state;
+  await refresh();
+  assert.deepEqual([hidden('offline'), els['models-msg'].textContent, chosen('start')], [true, 'Restarts Sheepdog.', 'opus']);
+  await press('models-show');
+});
+
+test('a model typed in Custom, or saved for OpenRouter, is the one that is sent', async () => {
+  answers['/api/setup/keys'] = { error: 'not now' };
+  await change(orch('openrouter', 'router/two'));
+  await type('compat-key', key);
+  await press('save-models');
+  assert.deepEqual([els['compat-model'].value, posts('keys').at(-1).compat.model], ['router/two', 'router/two']);
+  await press('models-show');
+  await change(orch('gemini'));
+  await pick('start', 'custom');
+  await type('gemini-model', 'gemini-typed');
+  await press('save-models');
+  assert.equal(posts('keys').at(-1).gemini_model, 'gemini-typed');
+  await press('models-show');
+});
+
+test('a refused key is asked for again, under what its company may do with your words', async () => {
+  await change({ ...orch('deepseek'), alerts: [{ role: 'orchestrator', provider: 'deepseek', problem: 'invalid_key', message: 'Refused.' }] });
+  assert.deepEqual([hidden('deepseek-key'), els['deepseek-saved'].textContent, els['deepseek-key']['aria-invalid']], [false, '', 'true']);
+  assert.match(els['data-use'].textContent, /^DeepSeek may train/);
+  await press('models-show');
+});
+
+test('two presses save once, and a saved key does not stay in the page', async () => {
+  let done;
+  answers['/api/setup/keys'] = new Promise((f) => { done = f; });
+  await change(orch('deepseek'));
+  await press('deepseek-replace');
+  await type('deepseek-key', key);
+  const before = posts('keys').length;
+  await press('save-models');
+  await press('save-models');
+  done({ ok: true });
+  await settle(); // the daemon is not back yet
+  assert.deepEqual([posts('keys').length - before, els['deepseek-key'].value], [1, '']);
+  state.boot += '+';
+  await settle();
+  assert.equal(focused, 'title');
 });

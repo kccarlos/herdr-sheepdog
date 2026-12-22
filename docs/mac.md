@@ -2,13 +2,17 @@
 
 **The same conversation and voice, beside your agents in herdr-app.**
 
-Needs: herdr-app on herdr-core, with Sheepdog running on the same Mac. For the
+Needs: Sheepdog running on the same Mac, and herdr-app on herdr-core for the
+panel. For the
 voice, Sheepdog.app on an Apple silicon Mac with macOS 14 or later.
 
 The herdr-app panel shows Sheepdog's conversation in the sidebar. Sheepdog.app
 is a small menu-bar app that gives the panel the microphone, the speaker,
 notifications and a global shortcut. The sheepdog daemon still does the work,
 and the phone can use the same daemon.
+
+With herdr-tui and no herdr-app there is no panel: Sheepdog.app's menu says
+**Open voice page**, and a click on a notification opens that page.
 
 ## What you get
 
@@ -112,12 +116,13 @@ state and how many agents need you. From its menu you can:
   reopens itself when its own copy was replaced. When the daemon does not
   answer, the release page opens in your browser.
 - Receive **notifications** when an agent asks a question, finishes or reports
-  a voice problem. Click one to open the Sheepdog panel.
+  a voice problem. Click one to open the Sheepdog panel
+  (the voice page with herdr-tui and no herdr-app).
 
 ## Requirements
 
-- **herdr-app on herdr-core.** The desktop client does not use herdr-tui
-  interface.
+- **herdr-app on herdr-core**, for the panel. With herdr-tui and no herdr-app
+  there is no panel; Sheepdog.app still gives the voice and notifications.
 - **The sheepdog daemon on the same Mac as herdr-app**, at its default loopback
   address. The desktop client is not for a daemon on another computer.
 - **macOS 14 Sonoma or newer.**

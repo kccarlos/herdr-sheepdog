@@ -46,6 +46,15 @@ export function keyLabel(p) {
   return p.label + ' API key';
 }
 
+// keyLine is the line of a checked key: name is its company, '' to keep the
+// daemon's own words. "Accepted", not "works": the check only lists models.
+export function keyLine(c, name) {
+  if (c.status === 'ok') return '✓ key accepted';
+  if (name && c.problem === 'rejected') return '✗ ' + name + ' rejected this key. Copy the whole key again, or make a new one.';
+  if (name && c.problem === 'unreachable') return '✗ ' + name + ' did not answer. Check the network, then try again.';
+  return (c.status === 'warn' ? '! ' : '✗ ') + c.detail + (c.fix ? ' — ' + c.fix : '');
+}
+
 // keyEnv is where the orchestrator's key is saved for preset p.
 export function keyEnv(p, reuse) {
   if (!p) return '';

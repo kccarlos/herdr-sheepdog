@@ -51,7 +51,7 @@ export function noHolderView(host = {}) {
 function pick({ platform, installed = null, running = null }) {
   const generic = { label: "Ready", note: "Open Sheepdog on your phone or computer to talk.", tone: "dim", action: null, install: null };
   if (platform == null) return generic;
-  if (platform !== "macos") return { ...generic, note: "Open Sheepdog on your phone to talk." };
+  if (platform !== "macos") return { ...generic, note: "Open Sheepdog on your phone to talk, or run sheepdog open for the voice page in a browser here." };
   if (running === true) {
     return { label: "Connecting to Sheepdog.app", note: "Sheepdog.app is open and should connect in a moment. If not, check its menu-bar icon.", tone: "working", action: null, install: null };
   }
