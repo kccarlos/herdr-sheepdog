@@ -281,8 +281,7 @@ final class RedesignShotsUITests: XCTestCase {
         stub.emitFactoryChanged(project: "proj-1")
         let terminal = app.descendants(matching: .any)["agentScreen.terminal"].firstMatch
         XCTAssertTrue(terminal.waitForExistence(timeout: 15))
-        expectation(for: NSPredicate(format: "value CONTAINS 'notes coordinator'"), evaluatedWith: terminal)
-        waitForExpectations(timeout: 15)
+        waitForText(app.descendants(matching: .any), "agentScreen.terminal", "value CONTAINS %@", "notes coordinator", timeout: 15)
         XCTAssertFalse(app.descendants(matching: .any)["agentScreen.notice"].exists, "live coordinator window shows no snapshot banner")
         XCTAssertTrue(app.buttons["1 question for you"].waitForExistence(timeout: 10))
         sleep(1)

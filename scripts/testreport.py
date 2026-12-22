@@ -30,7 +30,10 @@ WAITS = [
     ("sleep", re.compile(r"\bTask\.sleep\b|\busleep\(|\bThread\.sleep\b|(?<![\w.])(?<!func )sleep\(|\btime\.Sleep\(|\bRunLoop\.(current|main)\.run\b")),
     ("yield", re.compile(r"\bTask\.yield\(|\bruntime\.Gosched\(")),
 ]
-
+# expectation(for:evaluatedWith:) on an element's label or value: see element_text
+ELEMENT_WAIT = re.compile(r"(?<!func )\bexpectation\(for:\s*(.+?),\s*evaluatedWith:")
+TEXT_FORMAT = re.compile(r'NSPredicate\(format:\s*"[^"]*\b(?:label|value)\b')
+ADVICE = {"element text": "use waitForText (WaitForText.swift): XCTest describes the whole element between two looks"}
 
 RERUN_MAX = 2  # more tests than this stopped in one run: a sick runner, not a stray hang
 CASE_END = re.compile(r"^Test Case '-\[(\w+)\.(\w+) (\w+)\]' (passed|failed|skipped) \((\d+\.\d+) seconds\)")
@@ -48,6 +51,17 @@ def marked(lines, i, kinds=("slow",)):
     while j >= 0 and lines[j].strip().startswith("@"):
         j -= 1
     return has(lines[i]) or (j >= 0 and lines[j].lstrip().startswith("//") and has(lines[j]))
+
+
+def element_text(lines, i):
+    """Whether line i waits for an element's label or value with expectation(for:evaluatedWith:),
+    its predicate on the line or in a let above it."""
+    m = ELEMENT_WAIT.search(lines[i])
+    if not m or lines[i].lstrip().startswith("//"):
+        return False
+    made = re.compile(r"\blet %s\s*=" % re.escape(m.group(1)))
+    above = next((l for l in reversed(lines[:i]) if made.search(l)), "")
+    return bool(TEXT_FORMAT.search(m.group(1)) or TEXT_FORMAT.search(above))
 
 
 LOOP = re.compile(r"^\s*(?:\w+:\s*)?(for|while|repeat)\b")
@@ -642,15 +656,17 @@ def lint(roots):
             for kind, rx in WAITS:
                 if rx.search(code) and not exempt(lines, i):
                     hits.append((kind, p.removeprefix("./"), i + 1, line.strip()))
+            if element_text(lines, i):
+                hits.append(("element text", p.removeprefix("./"), i + 1, line.strip()))
     return hits
 
 
 def lint_report(hits):
     """Annotations (GitHub shows the first few) and the full list for the job summary."""
     for kind, p, n, _ in hits:
-        print("::warning file=%s,line=%d,title=Test wait (%s)::wait for a lasting state with a timeout, or mark it // sleep-ok: <reason>" % (p, n, kind))
+        print("::warning file=%s,line=%d,title=Test wait (%s)::%s" % (p, n, kind, ADVICE.get(kind, "wait for a lasting state with a timeout, or mark it // sleep-ok: <reason>")))
     md = ["### Waits in tests (report only)", ""]
-    for kind, _ in WAITS:
+    for kind in [k for k, _ in WAITS] + list(ADVICE):
         md.append("- %s: %d" % (kind, sum(1 for h in hits if h[0] == kind)))
     per = {}
     for h in hits:
