@@ -45,7 +45,7 @@ func (h *hub) voiceAccountError(err error) bool {
 	if p == brain.ProblemNone {
 		return false
 	}
-	h.s.deps.Accounts.Report(brain.NewAccountAlert(brain.RoleVoice, h.s.voiceProvider(), p, false))
+	h.s.deps.Accounts.Report(brain.NewVoiceAlert(h.s.voiceProvider(), p, h.s.deps.GeminiKeysNote))
 	return true
 }
 

@@ -405,7 +405,7 @@ func setCacheControl(b *ablock) {
 
 // stream sends params and accumulates the streamed message. An error is
 // the brain's *APIError (anthropicError), a 429 also wrapped in
-// ErrAllKeysRateLimited and logged as brain.rate_limited.
+// ErrRateLimited and logged as brain.rate_limited.
 func (m *AnthropicModel) stream(ctx context.Context, model string, params anthropic.BetaMessageNewParams) (anthropic.BetaMessage, error) {
 	s := m.client.Beta.Messages.NewStreaming(ctx, params)
 	defer func() { _ = s.Close() }()
@@ -456,9 +456,9 @@ func (m *AnthropicModel) mapError(model string, err error) error {
 		}
 	}
 	m.log.Log(logSource, "brain.rate_limited", "", map[string]any{
-		"provider": ProviderAnthropic, "model": model, "key_index": 0, "keys": 1, "retry_after_ms": apiErr.RetryAfter.Milliseconds(),
+		"provider": ProviderAnthropic, "model": model, "retry_after_ms": apiErr.RetryAfter.Milliseconds(),
 	})
-	return fmt.Errorf("%w: %w", ErrAllKeysRateLimited, apiErr)
+	return fmt.Errorf("%w: %w", ErrRateLimited, apiErr)
 }
 
 // anthropicErrorBody is the error type and message of the API's error

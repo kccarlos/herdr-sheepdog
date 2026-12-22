@@ -14,7 +14,7 @@ import (
 
 // buildBrain builds the orchestrator with the [brain] config
 // (BrainConfig) and a transcript under the data dir, over every provider
-// that has a key: gemini (the key pool), deepseek ([deepseek]),
+// that has a key: gemini, deepseek ([deepseek]),
 // anthropic ([anthropic]),
 // vertex ([gemini.vertex]) and each [[brain.openai_compat]] entry,
 // starting on brain.provider. The caller has checked that the initial
@@ -47,7 +47,7 @@ func buildBrain(cfg config.Config, pl *prompts.Loader, log logging.Logger) (*bra
 
 // BrainModels builds the orchestrator's Model of every provider the config
 // has a key for (shared with `sheepdog brain-test`): gemini over the
-// key pool, deepseek over the OpenAI-compatible adapter, anthropic over
+// Gemini API, deepseek over the OpenAI-compatible adapter, anthropic over
 // the native Messages API adapter, vertex over
 // the Gemini adapter on Vertex AI (VertexBrainMissing), and each
 // [[brain.openai_compat]] entry over the same adapter without DeepSeek's
@@ -55,8 +55,8 @@ func buildBrain(cfg config.Config, pl *prompts.Loader, log logging.Logger) (*bra
 // when there is no key at all.
 func BrainModels(cfg config.Config, log logging.Logger) (map[string]brain.Model, error) {
 	models := map[string]brain.Model{}
-	if len(cfg.Gemini.APIKeys) > 0 {
-		m, err := brain.NewGenaiModel(cfg.Gemini.APIKeys, log)
+	if cfg.Gemini.APIKey != "" {
+		m, err := brain.NewGenaiModel(cfg.Gemini.APIKey, log)
 		if err != nil {
 			return nil, err
 		}
@@ -135,7 +135,7 @@ func VertexBrainMissing(v config.GeminiVertex) string {
 // BrainProviders lists every provider for the /debug picker, with why
 // the ones without a key are unavailable.
 func BrainProviders(cfg config.Config) []web.ProviderInfo {
-	gemini := web.ProviderInfo{ID: brain.ProviderGemini, Label: web.ProviderLabel(brain.ProviderGemini), Available: len(cfg.Gemini.APIKeys) > 0}
+	gemini := web.ProviderInfo{ID: brain.ProviderGemini, Label: web.ProviderLabel(brain.ProviderGemini), Available: cfg.Gemini.APIKey != ""}
 	if !gemini.Available {
 		gemini.Reason = "no GEMINI_API_KEY"
 	}

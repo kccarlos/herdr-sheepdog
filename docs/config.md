@@ -7,7 +7,7 @@ variables override the file, and the environment always wins.
 
 Keys for AI services live in `~/.config/sheepdog/.env`, the file
 `sheepdog setup` and `sheepdog init` write (mode 0600). It holds
-`KEY=VALUE` lines such as `GEMINI_API_KEY` (or the pool `GEMINI_API_KEY_1`…`GEMINI_API_KEY_9`),
+`KEY=VALUE` lines such as `GEMINI_API_KEY`,
 `VERTEX_API_KEY`, `VERTEX_PROJECT`, `VERTEX_LOCATION`, `DEEPSEEK_API_KEY`,
 `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and the key each
 `[[brain.openai_compat]]` entry names (`OPENROUTER_API_KEY`,
@@ -67,19 +67,19 @@ The Gemini Live voice session.
 
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
-| `gemini.api_keys` | `GEMINI_API_KEY`, `GEMINI_API_KEY_1`…`GEMINI_API_KEY_9` | `[]` | The Gemini Live key pool; the voice session binds one key per connection and rotates to the next on a rate-limit error. Normally left out of the TOML file and set via the environment (or `--env-file`) so keys never sit in a checked-in file; any env key found replaces the whole pool from the file. |
+| `gemini.api_key` | `GEMINI_API_KEY` | `""` | The Google AI Studio key, for the voice and the `gemini` orchestrator. Normally left out of the TOML file and set via the environment (or `--env-file`) so the key never sits in a checked-in file. Older versions switched between several keys (`GEMINI_API_KEY_1`…`GEMINI_API_KEY_9`, `gemini.api_keys`). Those still load, but only one key is used: `GEMINI_API_KEY`, else the first numbered one, else the first in the file. `sheepdog doctor` says when others are left over. |
 | `gemini.model` | `SHEEPDOG_GEMINI_MODEL` | `gemini-live-1` | The Live API model name. A voice model picked while the daemon runs is kept in the state file's `session.voice_models`, separately for AI Studio, Vertex AI and GPT-Live, and wins over this and `voice.openai.model` on restart; saving the voice on the setup page forgets that backend's pick. |
 | `gemini.voice` | `SHEEPDOG_GEMINI_VOICE` | `Puck` | The prebuilt voice name. The setup page's voice picker writes the model and the voice to the env file ([docs/models.md](models.md#choosing-the-voice-on-the-setup-page)). |
 | `gemini.stall_after_s` | `SHEEPDOG_GEMINI_STALL_AFTER_S` | `10` | Seconds an utterance may go without any model response (tool call or audio) before `voice.stalled` is logged and the pages show "stalled". The second stall on one connection (or the second idle push that outwaits the 30 s turn timeout) recycles the connection: a reconnect with the still-valid resumption handle (`voice.recycle`), keeping the conversation. |
 | `gemini.start_sensitivity` | `SHEEPDOG_GEMINI_START_SENSITIVITY` | `low` | Live's automatic activity detection, start of speech: `low`, `high` or `default` (the server's own). `low` needs clearer speech before a turn starts, so room noise is not transcribed as words ("fishing", "Discord" were heard from noise at the default). |
 | `gemini.end_sensitivity` | `SHEEPDOG_GEMINI_END_SENSITIVITY` | `default` | End of speech: `low` (waits longer before closing the turn), `high` (closes sooner) or `default`. |
 | `gemini.briefing_channel` | `SHEEPDOG_GEMINI_BRIEFING_CHANNEL` | `function_response` | How the daemon's and the orchestrator's words reach the Live model: `function_response` (a function response to a call the model never made, named `briefing`, labelled with who it comes from, the time and how it relates to earlier briefings) or `user_turn` (the older marked user-role client turn). |
-| `gemini.backend` | `SHEEPDOG_GEMINI_BACKEND` | `aistudio` | Where the Gemini Live connection goes: `aistudio` (Google AI Studio, the `gemini.api_keys` pool) or `vertex` (Vertex AI, `[gemini.vertex]`). Only the connection differs: session, pushes, re-seed, tools and playback are the same. The `/debug` voice picker labels the backend ("Gemini Live (Vertex)") and `voice.connect` carries `backend`. The orchestrator uses the AI Studio pool as provider `gemini`; with `[gemini.vertex]` key and project set it can also run on Vertex as provider `vertex`, whatever this says (`[brain]`). |
+| `gemini.backend` | `SHEEPDOG_GEMINI_BACKEND` | `aistudio` | Where the Gemini Live connection goes: `aistudio` (Google AI Studio, `gemini.api_key`) or `vertex` (Vertex AI, `[gemini.vertex]`). Only the connection differs: session, pushes, re-seed, tools and playback are the same. The `/debug` voice picker labels the backend ("Gemini Live (Vertex)") and `voice.connect` carries `backend`. The orchestrator uses the AI Studio key as provider `gemini`; with `[gemini.vertex]` key and project set it can also run on Vertex as provider `vertex`, whatever this says (`[brain]`). |
 
 ### `[gemini.vertex]`
 
-Gemini Live on Vertex AI, used when `gemini.backend = "vertex"`. One key,
-no pool: a rate limit (429 / `RESOURCE_EXHAUSTED`) logs
+Gemini Live on Vertex AI, used when `gemini.backend = "vertex"`. A
+rate limit (429 / `RESOURCE_EXHAUSTED`) logs
 `voice.rate_limited`, waits (the server's retry delay, else 30 s) and
 retries the same key, never a hot retry. `gemini.model` stays the bare
 id (`gemini-3.8-live`).
@@ -183,7 +183,7 @@ finishes on the pair it started with.
 
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
-| `deepseek.api_key` | `DEEPSEEK_API_KEY` | `""` | The DeepSeek API key (Bearer). Like `GEMINI_API_KEY`, normally left out of the TOML file and set via the environment or `--env-file`; an empty env value does not clear a file value. Never logged: `config show` prints `set`/`unset`. Without it the provider is listed in the picker as unavailable ("no DEEPSEEK_API_KEY") and `brain.provider = "deepseek"` leaves the orchestrator off. One key, no pool: a 429 fails the turn (`brain.rate_limited`, then the daemon's own sentence), it is not retried. |
+| `deepseek.api_key` | `DEEPSEEK_API_KEY` | `""` | The DeepSeek API key (Bearer). Like `GEMINI_API_KEY`, normally left out of the TOML file and set via the environment or `--env-file`; an empty env value does not clear a file value. Never logged: `config show` prints `set`/`unset`. Without it the provider is listed in the picker as unavailable ("no DEEPSEEK_API_KEY") and `brain.provider = "deepseek"` leaves the orchestrator off. A 429 fails the turn (`brain.rate_limited`, then the daemon's own sentence), it is not retried. |
 | `deepseek.base_url` | `SHEEPDOG_DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | API root; `/chat/completions` and `/models` are appended. |
 | `deepseek.thinking` | `SHEEPDOG_DEEPSEEK_THINKING` | `true` | DeepSeek's thinking mode for user turns (`"thinking": {"type": "enabled"}`); `false` sends `disabled`. Event turns and compaction summaries are always sent `disabled` (above). On, the orchestrator replays the current turn's `reasoning_content` as described above. |
 | `deepseek.reasoning_effort` | `SHEEPDOG_DEEPSEEK_REASONING_EFFORT` | `low` | `low`, `high` or `max`; sent only with thinking on (so never on an event turn). `low` and `high` measured the same latency on screen questions, so the cheaper one is the default; `max` is untested. |
@@ -297,7 +297,7 @@ tool call and no speech from the voice for 4 s is relayed by the daemon.
 
 The orchestrator: the model that reads your agents' screens, answers
 your questions about them and sends them your instructions. It runs on
-Gemini (the key pool), DeepSeek (`[deepseek]`), Anthropic (`[anthropic]`),
+Gemini (`[gemini]`), DeepSeek (`[deepseek]`), Anthropic (`[anthropic]`),
 Gemini on Vertex AI (`[gemini.vertex]`) or any OpenAI-compatible endpoint
 (`[[brain.openai_compat]]`, below). It keeps one transcript per daemon run
 at `<data_dir>/brain/<run-id>.jsonl`. When it errors or runs out of time,
@@ -314,7 +314,7 @@ key.
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
 | `brain.enabled` | `SHEEPDOG_BRAIN_ENABLED` | `true` | Route the user's words (`to_supervisor`) and the workers' events through the orchestrator (`serve --brain` overrides). |
-| `brain.provider` | `SHEEPDOG_BRAIN_PROVIDER` | `gemini` | The provider the orchestrator starts on: `gemini` (the key pool), `deepseek` (`[deepseek]`), `anthropic` (`[anthropic]`), `vertex` (Gemini on Vertex AI with the `[gemini.vertex]` key and project) or the `name` of a `[[brain.openai_compat]]` entry. Set `brain.model` to a model of this provider; an OpenAI-compatible entry with no `brain.model` uses its own `model`. A choice made at runtime wins over this on restart. |
+| `brain.provider` | `SHEEPDOG_BRAIN_PROVIDER` | `gemini` | The provider the orchestrator starts on: `gemini` (`[gemini]`), `deepseek` (`[deepseek]`), `anthropic` (`[anthropic]`), `vertex` (Gemini on Vertex AI with the `[gemini.vertex]` key and project) or the `name` of a `[[brain.openai_compat]]` entry. Set `brain.model` to a model of this provider; an OpenAI-compatible entry with no `brain.model` uses its own `model`. A choice made at runtime wins over this on restart. |
 | `brain.model` | `SHEEPDOG_BRAIN_MODEL` | the provider's: `gemini-helium`, `claude-sonnet-5-6`, `deepseek-flash` or, on Vertex, `gemini-3.5-flash` | The function-calling model the orchestrator starts on, a model of `brain.provider`. Leave it out to follow sheepdog's default for that provider, which can change with an update. The initial value only: a model picked at runtime (`/debug`, `PUT /api/brain/model`) is kept in the state file's `session.brain_model` and wins over this on restart. |
 | `brain.max_steps` | `SHEEPDOG_BRAIN_MAX_STEPS` | `6` | Model calls one turn may make (each tool round is one); beyond it the turn falls back. |
 | `brain.utterance_timeout_s` | `SHEEPDOG_BRAIN_UTTERANCE_TIMEOUT_S` | `25` | Wall-clock budget of one utterance turn — the orchestrator's turn over the user's relayed words, which may be a question or an instruction — and of an investigation's delivery turn, tool rounds included. When less than `brain.step_reserve_s` of it remains after a tool round (or at the last step) the next model call is answer-only (tools disabled, "time is up") and may run up to `brain.final_grace_s` past the budget; only then does the daemon answer for itself. 25 s since the 2026-10-03 eval campaign (at 12 s, 45 of 130 Vertex runs had a turn time out); `brain.reply_wait_s` (30 s) is above this budget, so the answer is the `to_supervisor` call's own result and a longer budget only delays the slowest answers. |

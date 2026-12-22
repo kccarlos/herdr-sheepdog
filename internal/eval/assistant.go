@@ -48,8 +48,7 @@ func RunAssistant(ctx context.Context, cases []AssistantCase, pl *prompts.Loader
 }
 
 // isRateLimited reports whether err looks like a 429 / RESOURCE_EXHAUSTED
-// from the Gemini API (brain.GenaiModel already rotates keys on this and
-// only returns it once every key was tried).
+// from the Gemini API.
 func isRateLimited(err error) bool {
 	if err == nil {
 		return false

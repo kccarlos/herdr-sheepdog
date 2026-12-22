@@ -36,17 +36,17 @@ func Template() string {
 # full_fsync = %[7]t   # hardware-durable fsync; slower, off by default
 
 [gemini]
-# api_keys is normally left unset here: GEMINI_API_KEY (and
-# GEMINI_API_KEY_1 .. GEMINI_API_KEY_9 for a rotation pool) are read from
-# the environment instead, so keys never sit in a checked-in file.
-# api_keys = ["AIza..."]
+# api_key is normally left unset here: GEMINI_API_KEY is read from the
+# environment instead, so the key never sits in a checked-in file.
+# api_key = "AIza..."
+# An old api_keys list still loads, but only one key is used.
 # model = %[8]q
 # voice = %[9]q
 # stall_after_s = %[18]d   # no model response this long after an utterance logs voice.stalled; twice recycles the connection
 # start_sensitivity = "low"   # Live speech-start detection: "low" | "high" | "default"; low keeps room noise from being transcribed
 # end_sensitivity = "default"   # Live speech-end detection: "low" | "high" | "default"
 # briefing_channel = "function_response"   # how briefings reach Live: "function_response" (labelled tool results) | "user_turn" (marked user-role turns, the old way)
-# backend = "aistudio"   # "aistudio" (Google AI Studio, api_keys) | "vertex" (Vertex AI, [gemini.vertex])
+# backend = "aistudio"   # "aistudio" (Google AI Studio, api_key) | "vertex" (Vertex AI, [gemini.vertex])
 
 [gemini.vertex]
 # Used when backend = "vertex". api_key and project are normally left

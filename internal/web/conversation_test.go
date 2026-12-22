@@ -58,7 +58,7 @@ func syntheticLog(t *testing.T) string {
 	}
 	defer func() { _ = l.Close() }()
 	l.Log("daemon", "daemon.start", "", map[string]any{"version": "t", "voice": "gemini"})
-	l.Log("voice", "voice.connect", "", map[string]any{"key_index": 0})
+	l.Log("voice", "voice.connect", "", map[string]any{"resumed": false})
 	l.Log("voice", "voice.transcript.in", "", map[string]any{"text": " what's", "final": false})
 	l.Log("voice", "voice.transcript.in", "", map[string]any{"text": " everyone doing?", "final": false})
 	l.Log("voice", "voice.tool_call", "", map[string]any{"id": "c1", "name": "to_supervisor"})

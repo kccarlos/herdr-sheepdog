@@ -6,16 +6,16 @@ import (
 )
 
 // GeminiLive resolves the [gemini] backend into the Live connection
-// fields of gemini.Config: the AI Studio key pool, or on backend "vertex"
-// the one Vertex key with its project and location. missing names what is
+// fields of gemini.Config: the AI Studio key, or on backend "vertex"
+// the Vertex key with its project and location. missing names what is
 // unset when the Live voice cannot run ("" when it can). The orchestrator keeps
-// using the AI Studio pool either way.
-func GeminiLive(g config.Gemini) (keys []string, vertex *gemini.Vertex, missing string) {
+// using the AI Studio key either way.
+func GeminiLive(g config.Gemini) (key string, vertex *gemini.Vertex, missing string) {
 	if g.Backend != "vertex" {
-		if len(g.APIKeys) == 0 {
-			return nil, nil, "GEMINI_API_KEY"
+		if g.APIKey == "" {
+			return "", nil, "GEMINI_API_KEY"
 		}
-		return g.APIKeys, nil, ""
+		return g.APIKey, nil, ""
 	}
 	v := g.Vertex
 	switch {
@@ -24,7 +24,7 @@ func GeminiLive(g config.Gemini) (keys []string, vertex *gemini.Vertex, missing 
 	case v.Project == "":
 		missing = "VERTEX_PROJECT"
 	}
-	return []string{v.APIKey}, &gemini.Vertex{Project: v.Project, Location: v.Location}, missing
+	return v.APIKey, &gemini.Vertex{Project: v.Project, Location: v.Location}, missing
 }
 
 // geminiLabel is the voice picker label: which backend Gemini Live runs on.
