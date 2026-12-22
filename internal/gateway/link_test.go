@@ -169,8 +169,15 @@ func (w *world) start() {
 		return a, nil
 	}}
 	l, err := New(Config{URL: "https://" + host, DataDir: w.dir, Computer: " Studio ", Tools: w, Log: w, HTTP: &http.Client{Transport: tr},
-		Wall:      func() time.Time { return time.Now().Add(time.Duration(w.wall.Load())) },
-		Connected: func(assistant, name string) { w.told = append(w.told, assistant+" "+name) }})
+		Wall: func() time.Time { return time.Now().Add(time.Duration(w.wall.Load())) },
+		Connected: func(assistant, name string) {
+			var saved book
+			raw, _ := os.ReadFile(w.l.path)
+			_ = json.Unmarshal(raw, &saved)
+			for _, c := range saved.Connections { // a push for one that a crash forgets would name nothing in the list
+				w.told = append(w.told, assistant+" "+name+" "+c.ID)
+			}
+		}})
 	if err != nil {
 		w.t.Fatal(err)
 	}

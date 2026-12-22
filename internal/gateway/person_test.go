@@ -115,7 +115,7 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 	})
 }
 
-// The person hears of each new connection once, in our words: not of one we refuse, not when the
+// The person hears of each new connection once, in our words and after it is saved: not of one we refuse, not when the
 // gateway lists it again (a renewal, a new link, a restart), and not of a Disconnect.
 func TestANewConnectionIsToldOnce(t *testing.T) {
 	in(t, book{}, func(w *world) {
@@ -132,19 +132,19 @@ func TestANewConnectionIsToldOnce(t *testing.T) {
 		told()
 		p.say(msg{"type": "connections", "connections": list(one)})
 		p.say(msg{"type": "connections", "connections": list(one)})
-		told("claude Claude")
+		told("claude Claude " + one)
 		w.stop()
 		w.start()
 		p = w.link(one)
-		told("claude Claude")
+		told("claude Claude " + one)
 		w.open(p)
 		p.say(msg{"type": "connections", "connections": list(one, "connection-0003")}) // connected again: a new one
-		told("claude Claude", "claude Claude")
+		told("claude Claude "+one, "claude Claude connection-0003")
 		if err := w.l.Disconnect(context.Background(), "connection-0003"); err != nil {
 			t.Error(err)
 		}
 		p.say(msg{"type": "connections", "connections": list()})
-		told("claude Claude", "claude Claude")
+		told("claude Claude "+one, "claude Claude connection-0003")
 	})
 }
 

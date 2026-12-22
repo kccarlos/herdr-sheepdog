@@ -228,7 +228,7 @@ func (a *App) assistantConnected(computer, assistant, name string) {
 	a.log.Log("web", "web.assistants", "", map[string]any{"action": "connected", "assistant": assistant}) // the open apps read the list again on it
 	a.push.Notify(push.Notification{
 		Kind: push.KindAssistantConnected, NeedsYou: true,
-		Text: name + " is connected to " + cmp.Or(computer, "your computer") + ". Not you? Disconnect it on the computer's setup page.",
+		Text: name + " is now connected to " + cmp.Or(computer, "your computer") + ". If you did not just do this in " + name + ", disconnect it on the computer's setup page.",
 	})
 }
 

@@ -83,8 +83,11 @@ func TestANewAssistantReachesThePhone(t *testing.T) {
 	select {
 	case s := <-pushes:
 		text, err := push.Open(phone.ContentKey, s.Payload.Ciphertext, s.Payload.Nonce)
-		if err != nil || !strings.Contains(string(text), `"Claude is connected to Studio. Not you? Disconnect it on the computer's setup page."`) || strings.Contains(string(text), "CANARY") {
+		if err != nil || !strings.Contains(string(text), `"Claude is now connected to Studio. If you did not just do this in Claude, disconnect it on the computer's setup page."`) || strings.Contains(string(text), "CANARY") {
 			t.Errorf("the phone shows %s, %v", text, err)
+		}
+		if !strings.Contains(string(text), `"time-sensitive"`) { // Apple reads it when the push is sent with the owner's own key
+			t.Errorf("not urgent: %s", text)
 		}
 		if s.Payload.Kind != push.KindAssistantConnected || s.Payload.CollapseID != "" {
 			t.Errorf("the relay sees %q %q", s.Payload.Kind, s.Payload.CollapseID)
