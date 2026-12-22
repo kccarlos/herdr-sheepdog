@@ -214,7 +214,7 @@ func TestServiceInstallWithoutUserSession(t *testing.T) {
 // signals, which order nothing for the race detector.
 var lockMu sync.Mutex
 
-func release(lock *daemon.Lock) {
+func releaseShared(lock *daemon.Lock) {
 	lockMu.Lock()
 	defer lockMu.Unlock()
 	lock.Release()
@@ -239,7 +239,7 @@ func heldBy(t *testing.T, dataDir string, info daemon.Info) (lock *daemon.Lock, 
 	done := make(chan struct{})
 	go func() {
 		_ = child.Wait()
-		release(lock)
+		releaseShared(lock)
 		close(done)
 	}()
 	t.Cleanup(func() { _ = child.Process.Kill(); <-done })
@@ -363,7 +363,7 @@ func TestStopReadsThePidAgain(t *testing.T) {
 			// Its exit frees the lock, or stop would wait out its kill.
 			go func() {
 				_ = next.Wait()
-				release(lock)
+				releaseShared(lock)
 				close(nextGone)
 			}()
 			t.Cleanup(func() { _ = next.Process.Kill(); <-nextGone })
