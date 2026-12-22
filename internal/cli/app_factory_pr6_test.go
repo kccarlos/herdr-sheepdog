@@ -53,6 +53,11 @@ func TestCodexReadOnlySandboxBlocksLoopbackFactoryStop(t *testing.T) {
 	cmd := exec.CommandContext(ctx, codexBin, "sandbox", "-c", "sandbox_mode=read-only", "--", exe, "-test.run=^TestHelperCodexLoopbackProbe$", "-test.v")
 	cmd.Dir, cmd.Env = ws, append(os.Environ(), "SHEEPDOG_TEST_STOP_URL="+srv.URL+"/api/factory/stop", "SHEEPDOG_TEST_LOG_PATH="+logPath)
 	out, err := cmd.CombinedOutput()
+	// Ubuntu's AppArmor can refuse the user namespace codex's sandbox needs:
+	// then nothing runs inside it, so there is nothing to probe.
+	if err != nil && strings.Contains(string(out), "bwrap: loopback: Failed RTM_NEWADDR") {
+		t.Skipf("codex sandbox cannot start on this host:\n%s", out)
+	}
 	if err != nil {
 		t.Fatalf("codex sandbox probe failed: %v\n%s", err, out)
 	}
