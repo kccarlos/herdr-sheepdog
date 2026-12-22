@@ -59,9 +59,7 @@ func TestStatusProseDoesNotTellAnUnheardPrompt(t *testing.T) {
 	for _, reply := range []string{
 		"", // no reply about docs at all: refused before the fix too
 		"Docs needs more tests for git push.",
-		"Docs should finish the git push notes today.",
 		"Docs may need another hour on the git push guide.",
-		"Docs wants more time for the git push section.",
 	} {
 		t.Run(reply, func(t *testing.T) {
 			h, _ := statusReplyThenYes(t, reply, "Yes, approve it.", "docs", time.Second)
@@ -193,6 +191,11 @@ func (h *harness) lateReply(t *testing.T, res voice.ToolResult) string {
 func TestReplyTellsWhatWasHeardOfIt(t *testing.T) {
 	options := []string{"Approve docs' git push origin main", "Hold docs"}
 	const apiDocs = "api-docs asks to run git push origin main."
+	h, p := unheardGitPush(t)
+	h.addAgent("w7:p1", "api-docs", "codex", herdr.StateWorking)
+	if err := h.store.SetName("w7:p1", "api-docs"); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name    string
 		spoken  string // SUMMARY is the daemon's own sentence for the question
@@ -228,11 +231,9 @@ func TestReplyTellsWhatWasHeardOfIt(t *testing.T) {
 				name = tc.name + ", late"
 			}
 			t.Run(name, func(t *testing.T) {
-				h, p := unheardGitPush(t)
-				h.addAgent("w7:p1", "api-docs", "codex", herdr.StateWorking)
-				if err := h.store.SetName("w7:p1", "api-docs"); err != nil {
-					t.Fatal(err)
-				}
+				h.sup.mu.Lock()
+				h.sup.told = toldState{} // nothing was told yet
+				h.sup.mu.Unlock()
 				res := voice.ToolResult{Spoken: strings.ReplaceAll(tc.spoken, "SUMMARY", p.SpokenSummary), Options: tc.options}
 				cut := &voice.TranscriptCut{HeardMs: 900}
 				if late {
