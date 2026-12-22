@@ -49,6 +49,10 @@ A second, free Claude account (the stranger, in Safari) pressed Connect for "Tra
 - A yellow line says that Anthropic has not verified the connector.
 - The button is **Confirm and add**.
 
+## A renewal right after the sign-in can fail, 2026-12-22
+
+On the live Worker, 2 of 25 renewals sent about a second after the code exchange got `400 invalid_grant`. The same renewal token worked when tried again about 6 seconds later. It never failed locally. The likely cause is KV, which the library uses for grants and which may show an old value for up to a minute; this is not proved. `check.mjs` renews at once, so it can go red on the live Worker for this reason. We left the test as it is. Claude renews close to the one-hour expiry, so it should not meet this, but a renewal by Claude has not been seen yet.
+
 ## What 0019 must change
 
 1. **Sections 2 and 4, cookie:** proved for Claude on the web in one Mac browser.
@@ -59,3 +63,4 @@ A second, free Claude account (the stranger, in Safari) pressed Connect for "Tra
 6. **Section 3, cost:** one question is at least 7 requests, not 5. For 1,000 people with 10 questions a day that is at least 2.1 million requests a month, not 1.5 million. Work the price out again.
 7. **Section 4, attack table:** for the stranger's sign-in link, replace "not proved" with "one test on Claude web: nobody was connected", with the limits above. Keep the announcement of each new connection and **Disconnect**, because this protection is Claude's, not ours. Test it again for each other assistant.
 8. **Section 2, step 3:** the button is **Confirm and add**. Say beforehand that Claude shows a red and a yellow warning and that this is expected, and show the exact name and address to compare. Count the presses again.
+9. **Section 4, expiry and Disconnect:** the library's store is KV, so a change can take up to a minute to be seen. Removing the row in the daemon first is therefore the real cut; revoking the tokens is the slower second step.

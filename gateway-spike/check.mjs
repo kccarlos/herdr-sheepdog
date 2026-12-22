@@ -115,6 +115,7 @@ if (process.env.CLAUDE_CLIENT) {
 // The log
 const lines = await readLog(base);
 check("the log has the steps", lines.includes("Allow page shown") && lines.includes("person pressed Allow"));
-check(`the log holds none of ${secrets.length} secret values`, secrets.every((x) => x && !lines.includes(x)));
+const real = secrets.filter(Boolean); // a refused token is already a failure above
+check(`the log holds none of ${real.length} secret values`, real.length > 30 && real.every((x) => !lines.includes(x)));
 console.log(failed ? failed + " FAILED" : "all passed");
 process.exit(failed ? 1 : 0);
