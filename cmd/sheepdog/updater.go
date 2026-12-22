@@ -231,10 +231,26 @@ func flagValue(args []string, name string) string {
 	return ""
 }
 
+// asksHelp reports whether args ask a command's flag set for help, in any
+// spelling the flag package takes.
+func asksHelp(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		switch name, _, _ := strings.Cut(a, "="); name {
+		case "-h", "--h", "-help", "--help":
+			return true
+		}
+	}
+	return false
+}
+
 // cliNotices prints, after a command, the lines about a daemon running an
 // older sheepdog than the installed one and about a newer release.
 func cliNotices(ctx context.Context, args []string, stderr io.Writer) {
-	if len(args) == 0 || !noticeCommands[args[0]] {
+	// --help only prints help: no config, no env file, no daemon.
+	if len(args) == 0 || !noticeCommands[args[0]] || asksHelp(args[1:]) {
 		return
 	}
 	l, _, ok := loadLifecycle(ctx, args[0], flagValue(args, "config"), flagValue(args, "env-file"), io.Discard, io.Discard)
