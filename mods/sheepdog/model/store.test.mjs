@@ -57,6 +57,13 @@ test("an empty newest page ends where the request began", () => {
   assert.deepEqual(ids(h), [500], "newer than the request, so kept");
 });
 
+test("a newest page drops a shown item older than the request that it does not have", () => {
+  let h = applyNewest(emptyHistory(), page([100]));
+  // 101: a second copy of turn 100, made of its later fragments. 105 arrived while the request was in flight.
+  h = applyNewest({ ...h, items: [...h.items, it(101), it(105)] }, page([100]), 102);
+  assert.deepEqual(ids(h), [100, 105]);
+});
+
 test("memory is bounded: paging back past it drops the oldest, so the newest stay and paging stops", () => {
   const many = Array.from({ length: MEMORY_CAPACITY - 1 }, (_, i) => it(1000 + i));
   let h = applyNewest(emptyHistory(), { items: many, next_before: 1000 });
