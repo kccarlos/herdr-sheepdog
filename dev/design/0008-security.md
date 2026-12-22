@@ -512,7 +512,9 @@ computer has one process-wide `DeviceCredentials` (from `ComputerStore`)
 that holds its pins and its ticket. Every `DaemonEndpoint` names its
 computer's, and every `URLSession` checks that computer's pins
 (`PinnedTrustDelegate`: HTTP, `/events`, `/ws`, `/term`, push, intents),
-so a mismatch on one computer never marks another. Sign-in is single-flight, refreshed 30 minutes before
+so a mismatch on one computer never marks another. Each address has at most one
+sign-in in flight; the first address to succeed ends the others and its
+ticket serves them all. The ticket is refreshed 30 minutes before
 expiry and once more on `401 no_session`/`session_expired`. `401
 device_revoked`/`unknown_device` and a key that matches no pin open
 "Please scan again". The ATS setting is `NSAllowsArbitraryLoads`

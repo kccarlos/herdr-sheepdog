@@ -41,7 +41,7 @@ links, HTML, file paths, API routes or plan ids.
 
 ## Versions and dates come from git
 
-Leave them out. The first `v*` tag and the first `ios-v*` tag that contain the commit that added
+Leave them out. The first `v*` tag and the first `ios-v*` tag that contain a commit that added
 the file say which release ships it, and the tag's date is the entry's date. Until a tag
 contains it, the change is unreleased: CHANGELOG.md lists it under Unreleased, and the website
 and the release notes leave it out. So a change file needs nothing at release time, and a squash

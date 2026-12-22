@@ -29,7 +29,7 @@ class FakeGit(changes.Git):
         self._added, self._tags, self._dates = added or {}, contains or {}, dates or {}
 
     def added(self, path):
-        return self._added.get(path)
+        return (self._added[path],) if path in self._added else ()
 
     def run(self, *args):
         if args[:2] == ("tag", "--contains"):
@@ -366,6 +366,32 @@ class ReleaseTest(unittest.TestCase):
         for tag in ("v0.1.1", "ios-v0.2.0"):
             self.git("tag", tag)
             self.assertIsNone(self.main("check-changelog", "--tag", tag)[1])
+
+    def test_a_squash_merged_file_on_a_stacked_branch_is_released(self):
+        """The branch keeps its own commit of d.md, main has the tagged squash of it, and main
+        is merged into the branch: d.md was added twice, and only main's commit is in a tag."""
+        self.untag("v0.1.1")
+        self.git("checkout", "-q", "-B", "stacked", self.base)
+        self.commit("2026-12-11", {"changes/d.md": change(text="Squashed d."), "stacked.txt": "more work"})
+        self.git("checkout", "-q", "-B", "squashed", self.base)
+        self.commit("2026-12-12", {"changes/d.md": change(text="Squashed d.")})
+        self.git("tag", "v0.1.1")
+        self.addCleanup(self.untag, "v0.1.1")
+        current = self.main("changelog")[0]
+        self.assertIn("Squashed d.** *(Sheepdog 0.1.1, 2026-12-12)*", current)
+        self.git("checkout", "-q", "stacked")
+        self.git("merge", "-q", "--no-edit", "squashed")
+        self.assertEqual(self.main("changelog"), (current, None))
+
+    def test_a_file_deleted_and_added_again_keeps_its_first_release(self):
+        self.untag("v0.1.1")
+        self.git("checkout", "-q", "-B", "again", self.base)
+        os.remove(os.path.join(self.root, "changes", "a.md"))
+        self.commit("2026-12-11", {})
+        self.commit("2026-12-12", {"changes/a.md": change()})
+        self.git("tag", "v0.1.1")
+        self.addCleanup(self.untag, "v0.1.1")
+        self.assertIn("A thing you can do.** *(Sheepdog 0.1.0, 2026-12-01)*", self.main("changelog")[0])
 
     def test_the_gate_needs_the_tag_and_the_whole_history(self):
         self.untag("v0.1.1")

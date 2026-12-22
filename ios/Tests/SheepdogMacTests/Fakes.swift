@@ -1,4 +1,5 @@
 import Foundation
+import XCTest
 import SheepdogKit
 @testable import SheepdogMac
 
@@ -72,7 +73,8 @@ final class FakeStatusSource: DaemonStatusSource {
     func start() { running = true }
     func stop() { running = false }
     var installs = 0
-    func installUpdate() async throws -> UpdateInfo? { installs += 1; return UpdateInfo(state: "installing") }
+    let installed = XCTestExpectation(description: "install asked")
+    func installUpdate() async throws -> UpdateInfo? { installs += 1; installed.fulfill(); return UpdateInfo(state: "installing") }
 
     func emit(_ event: DaemonEvent) {
         MainActor.assumeIsolated { onEvent?(event) }
