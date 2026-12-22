@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,7 +48,8 @@ type world struct {
 	stop   func()
 	hold   chan struct{} // non-nil: status waits for it
 	big    bool
-	peer   *peer // the link that open used
+	peer   *peer  // the link that open used
+	boom   string // panic at this tool or event
 	mu     sync.Mutex
 	logs   string
 	dials  []time.Time
@@ -98,11 +100,17 @@ func (w *world) Log(source, typ, pane string, payload any) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.logs += fmt.Sprintln(source, typ, pane, payload)
+	if typ == w.boom {
+		panic(canary)
+	}
 }
 
 func (w *world) Status(context.Context, mcp.Caller) (mcp.Status, error) {
 	if w.hold != nil {
 		<-w.hold
+	}
+	if w.boom == "status" {
+		panic(canary)
 	}
 	if w.big {
 		return mcp.Status{Computer: strings.Repeat("x", maxAnswer)}, nil
@@ -242,7 +250,12 @@ func connected(ids ...string) book {
 
 func TestNoLinkWithoutAConnection(t *testing.T) {
 	in(t, book{}, func(w *world) { w.quiet(24 * time.Hour) })
-	in(t, book{Host: "other.test", Connections: connected(one).Connections}, func(w *world) { w.quiet(24 * time.Hour) })
+	in(t, book{Host: "other.test", Connections: connected(one).Connections}, func(w *world) {
+		w.quiet(24 * time.Hour)
+		if l, err := New(Config{URL: "https://other.test", DataDir: w.dir}); err != nil || len(l.book.Connections) > 0 {
+			t.Errorf("the first address again: %v, and the old connections are back", err)
+		}
+	})
 }
 
 func TestRedial(t *testing.T) {
@@ -266,8 +279,8 @@ func TestRedial(t *testing.T) {
 				t.Errorf("%d: %+v", code, s)
 			}
 			for i := range 11 {
-				if got, want := w.dials[i+1].Sub(w.dials[i]), min(retryMin<<i, retryMax); got < want/2 || got > want {
-					t.Errorf("%d: dial %d came after %v, want up to %v", code, i+1, got, want)
+				if got, want := w.dials[i+1].Sub(w.dials[i]), min(retryMin<<i, retryMax); got <= want/2 || got >= want { // equal: no jitter
+					t.Errorf("%d: dial %d came after %v, want between half of %v and all", code, i+1, got, want)
 				}
 			}
 		})
@@ -300,6 +313,22 @@ func TestLinkEnds(t *testing.T) {
 	})
 }
 
+// A redirect could make the daemon call its own local routes, such as a new pairing code.
+func TestNoRedirectIsFollowed(t *testing.T) {
+	var hits atomic.Int32
+	local := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	defer local.Close()
+	gw := httptest.NewTLSServer(http.RedirectHandler(local.URL+"/api/pair?new=1", http.StatusTemporaryRedirect))
+	defer gw.Close()
+	l, err := New(Config{URL: gw.URL, DataDir: t.TempDir(), HTTP: gw.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.once(t.Context()); !strings.Contains(fmt.Sprint(err), "307") || hits.Load() != 0 {
+		t.Errorf("%v, and %d calls on this computer", err, hits.Load())
+	}
+}
+
 func TestKeyAndAddress(t *testing.T) {
 	in(t, connected(one), func(w *world) {
 		w.link(one)
@@ -307,7 +336,7 @@ func TestKeyAndAddress(t *testing.T) {
 		if st, err := os.Stat(key); err != nil || st.Mode().Perm() != 0o600 {
 			t.Errorf("%v %v", st, err)
 		}
-		again, err := New(Config{URL: "https://GATEWAY.test/", DataDir: w.dir})
+		again, err := New(Config{URL: "https://GATEWAY.test:443/", DataDir: w.dir})
 		if err != nil || again.key.id != w.l.key.id || again.host != host {
 			t.Fatalf("opened again: %v", err)
 		}

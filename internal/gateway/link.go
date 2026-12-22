@@ -88,6 +88,8 @@ type Link struct {
 	asks    map[string]*ask
 	told    map[string]bool // connections we ended on this link
 	calls   map[string][]time.Time
+	scolded map[string]time.Time // when a refusal was last logged
+	unsaved bool
 }
 
 type msg = map[string]any
@@ -116,26 +118,29 @@ func New(c Config) (*Link, error) {
 	if err != nil || u.Scheme != "https" || u.Host == "" || strings.Trim(u.Path, "/") != "" || u.User != nil {
 		return nil, errors.New("gateway: the address must be https:// and a host name")
 	}
-	c.HTTP = cmp.Or(c.HTTP, http.DefaultClient)
+	web := *cmp.Or(c.HTTP, http.DefaultClient) // our own copy: a redirect could lead back to this computer
+	web.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	c.HTTP = &web
 	if c.Wall == nil {
 		c.Wall = time.Now
 	}
-	l := &Link{c: c, host: strings.ToLower(u.Host), path: filepath.Join(c.DataDir, "assistants.json"), kick: make(chan struct{}, 1),
-		busy: make(chan struct{}, maxAtOnce), up: make(chan struct{}), asks: map[string]*ask{}, calls: map[string][]time.Time{}}
+	l := &Link{c: c, host: strings.TrimSuffix(strings.ToLower(u.Host), ":443"), // as the gateway signs it
+		path: filepath.Join(c.DataDir, "assistants.json"), kick: make(chan struct{}, 1), busy: make(chan struct{}, maxAtOnce), up: make(chan struct{}),
+		asks: map[string]*ask{}, calls: map[string][]time.Time{}, scolded: map[string]time.Time{}}
 	if l.key, err = loadKey(filepath.Join(c.DataDir, "tls", "gateway_key")); err != nil {
 		return nil, err
 	}
-	if _, err = readJSON(l.path, &l.book); err != nil {
-		return nil, err
-	}
-	if l.book.Host != l.host {
-		l.book = book{Host: l.host}
+	found, err := readJSON(l.path, &l.book)
+	if err == nil && l.book.Host != l.host {
+		if l.book = (book{Host: l.host}); found { // saved: the old address again must not bring them back
+			err = factory.WriteJSON(l.path, l.book)
+		}
 	}
 	l.opened = l.now()
 	if r := l.book.Request; r != nil {
 		l.opened.wall = r.OpenedAt
 	}
-	return l, nil
+	return l, err
 }
 
 // State is what the person sees. It holds no key and no sign-in link.
@@ -159,7 +164,7 @@ func (l *Link) State() State {
 
 func (l *Link) saveLocked() error {
 	err := factory.WriteJSON(l.path, l.book)
-	if err != nil {
+	if l.unsaved = err != nil; l.unsaved {
 		l.c.Log.Log("mcp", "mcp.save_error", "", msg{"error": err.Error()})
 	}
 	return err
