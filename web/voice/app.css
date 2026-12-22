@@ -170,6 +170,7 @@ summary::-webkit-details-marker { display: none; }
 .plan[open] { display: flex; flex-direction: column; }
 .pic:empty { display: none; }
 .plan .top { display: flex; align-items: center; padding-left: 6px; border-bottom: 1px solid var(--line); }
+#plan-title { margin: 0; }
 .plan .scroll { padding-top: 14px; overflow-wrap: anywhere; }
 .plan .scroll > * + * { margin-top: 12px; }
 .plan .words { padding: 15px; border: 1px solid var(--edge); border-radius: 20px; background: var(--card); }
