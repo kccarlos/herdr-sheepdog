@@ -103,9 +103,32 @@ func recordedEnvFile(configPath string) string {
 }
 
 // serviceInstalled reports whether the login service is there and runs this
-// config: one of another config is another Sheepdog's, and is left alone.
+// Sheepdog. Another one's service is left alone.
 func (l *lifecycle) serviceInstalled() bool {
-	return l.mgr.Run != nil && l.mgr.Installed() && l.mgr.ForConfig(config.DefaultPath())
+	return l.mgr.Run != nil && l.mgr.Installed() && serviceOurs(l.mgr, l.cfg.DataDir)
+}
+
+// serviceOurs reports whether the installed service runs the Sheepdog of
+// dataDir: a Sheepdog is its data folder and the lock in it, whatever path its
+// config has. When the unit or its config does not tell, it is ours.
+func serviceOurs(m service.Manager, dataDir string) bool {
+	path, envFile := m.InstalledFlag("--config"), m.InstalledFlag("--env-file")
+	if _, err := os.Stat(path); envFile == "" || path != "" && err != nil {
+		return true
+	}
+	cfg, err := config.Load(path)
+	env, _ := onboard.ReadEnvFile(envFile) // it can set the data folder too
+	return err != nil || sameDir(cfg.DataDir, dataDir) || sameDir(env[dataDirVar], dataDir)
+}
+
+func sameDir(a, b string) bool {
+	if r, err := filepath.EvalSymlinks(a); err == nil {
+		a = r
+	}
+	if r, err := filepath.EvalSymlinks(b); err == nil {
+		b = r
+	}
+	return filepath.Clean(a) == filepath.Clean(b)
 }
 
 // otherService reports whether the login service runs another config.
@@ -113,16 +136,18 @@ func (l *lifecycle) otherService() bool {
 	return l.mgr.Run != nil && l.mgr.Installed() && !l.serviceInstalled()
 }
 
-// flags are the --config and --env-file a printed command needs.
+// flags are the --config and --env-file a printed command needs, absolute: it
+// may be run from another folder.
 func (l *lifecycle) flags() string { return pathFlags(l.configPath, l.envFile) }
 
 func pathFlags(configPath, envFile string) (s string) {
-	if configPath != "" && configPath != config.DefaultPath() {
-		s += " --config " + shellWord(configPath)
+	add := func(flag, path, def string) {
+		if abs, err := filepath.Abs(path); path != "" && err == nil && abs != def {
+			s += flag + shellWord(abs)
+		}
 	}
-	if envFile != "" && envFile != config.DefaultEnvPath() {
-		s += " --env-file " + shellWord(envFile)
-	}
+	add(" --config ", configPath, config.DefaultPath())
+	add(" --env-file ", envFile, config.DefaultEnvPath())
 	return s
 }
 
@@ -313,7 +338,11 @@ func (l *lifecycle) waitUp(ctx context.Context, exited <-chan error, oldPID int)
 	}
 }
 
-const webBindVar = "SHEEPDOG_WEB_BIND"
+const (
+	webBindVar = "SHEEPDOG_WEB_BIND"
+	webPortVar = "SHEEPDOG_WEB_PORT"
+	dataDirVar = "SHEEPDOG_DATA_DIR"
+)
 
 // bindFromEnvFile: this process has webBindVar from an env file, not from
 // the shell that started it.

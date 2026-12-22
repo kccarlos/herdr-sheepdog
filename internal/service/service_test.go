@@ -576,26 +576,17 @@ func TestInstallLinuxWithoutSystemctl(t *testing.T) {
 	}
 }
 
-// A unit of another config is another Sheepdog's: starting it for this config
-// waits for a daemon that never comes.
-func TestForConfig(t *testing.T) {
-	const def = "/home/dev/.config/sheepdog/config.toml"
+func TestInstalledFlag(t *testing.T) {
 	for _, goos := range []string{"linux", "darwin"} {
-		for _, tc := range []struct {
-			unit, ask string
-			want      bool
-		}{
-			{"", "", true}, {"", def, true}, {def, "", true}, {"/my dir/a.toml", "/my dir/a.toml", true},
-			{"", "/a.toml", false}, {"/a.toml", "", false}, {"/a.toml", "/b.toml", false}, {"/a.toml.old", "/a.toml", false},
-		} {
-			s := Spec{OS: goos, Home: t.TempDir(), Binary: "/bin/sheepdog", EnvFile: "/x.env", ConfigPath: tc.unit}
+		for _, config := range []string{"", "/a.toml", `/my "50%" $dir & co\a.toml`} {
+			s := Spec{OS: goos, Home: t.TempDir(), Binary: "/bin/sheepdog", EnvFile: "/my dir/x.env", ConfigPath: config}
 			unit, err := s.Render()
 			if err := errors.Join(err, os.MkdirAll(filepath.Dir(s.UnitPath()), 0o755), os.WriteFile(s.UnitPath(), unit, 0o644)); err != nil {
 				t.Fatal(err)
 			}
-			s.ConfigPath = tc.ask
-			if got := (Manager{Spec: s}).ForConfig(def); got != tc.want {
-				t.Errorf("%s: unit of %q asked for %q: %v", goos, tc.unit, tc.ask, got)
+			m := Manager{Spec: s}
+			if got, env := m.InstalledFlag("--config"), m.InstalledFlag("--env-file"); got != config || env != s.EnvFile {
+				t.Errorf("%s: --config %q, want %q; --env-file %q", goos, got, config, env)
 			}
 		}
 	}

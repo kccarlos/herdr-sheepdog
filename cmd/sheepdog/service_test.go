@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -450,6 +451,101 @@ func TestRestartWaitsForThePid(t *testing.T) {
 	}
 }
 
+// A Sheepdog is its data folder: the login service is this one's also when the
+// command names its config by another path, or names another config with the
+// same data folder (sheepdog update names none). Signalling its daemon would
+// leave two, or none.
+func TestServiceOfTheSameDataFolder(t *testing.T) {
+	for _, verb := range []string{"restart", "stop"} {
+		for _, other := range []string{"a config with the same data folder", "a symlink"} {
+			t.Run(verb+" with "+other, func(t *testing.T) {
+				cfg, dataDir, unit, _ := unitOverADaemon(t, false, true)
+				installed := filepath.Join(t.TempDir(), "work.toml")
+				link := os.Symlink(cfg, installed)
+				if other != "a symlink" {
+					link = errors.Join(link, os.Remove(installed), os.WriteFile(installed, fmt.Appendf(nil, "data_dir = %q\n", dataDir), 0o600))
+				}
+				home, _ := serviceHome()
+				body, err := service.Spec{OS: runtimeGOOS, Home: home, Binary: "/usr/local/bin/sheepdog", EnvFile: "/x.env", ConfigPath: installed}.Render()
+				if err := errors.Join(link, err, os.MkdirAll(filepath.Dir(unit), 0o755), os.WriteFile(unit, body, 0o644)); err != nil {
+					t.Fatal(err)
+				}
+				url := helloServer(t)
+				lock, pid, _ := heldBy(t, dataDir, daemon.Info{Background: true, URL: url})
+				byService := false
+				inner := serviceRunner
+				serviceRunner = func(ctx context.Context, name string, args ...string) (string, error) {
+					switch {
+					case slices.Contains(args, "kickstart"), slices.Contains(args, "restart"):
+						byService = true
+						lockMu.Lock()
+						defer lockMu.Unlock()
+						return "", lock.Write(daemon.Info{PID: pid + 1, URL: url, Background: true})
+					case slices.Contains(args, "bootout"), slices.Contains(args, "stop"):
+						byService = true
+						_ = syscall.Kill(pid, syscall.SIGKILL)
+					}
+					return inner(ctx, name, args...)
+				}
+				code, out, errs := runCLI(verb, "--config", cfg)
+				if want := map[string]string{"restart": "started again by the login service", "stop": "login service unloaded"}[verb]; code != 0 || !byService || !strings.Contains(out, want) {
+					t.Errorf("exit %d, by the service: %v\nstdout: %s\nstderr: %s", code, byService, out, errs)
+				}
+			})
+		}
+	}
+}
+
+// Setup's port check goes by the env file too: it can move the port or the data
+// folder, and such a setup was refused.
+func TestSetupPortCheckReadsTheEnvFile(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		env     string // what .env sets
+		refused bool
+	}{
+		{"a free port", webPortVar, false},
+		{"a taken port", webPortVar, true},
+		{"its data folder, and its daemon runs", dataDirVar, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := setupNIEnv(t)
+			unsetEnv(t, webPortVar, dataDirVar)
+			hello := helloServer(t)
+			taken, free := hello[strings.LastIndex(hello, ":")+1:], fmt.Sprint(freePort(t))
+			port, value := taken, free
+			if tc.refused {
+				port, value = free, taken
+			}
+			if tc.env == dataDirVar {
+				value = filepath.Join(dir, "moved")
+				heldBy(t, value, daemon.Info{Background: true, URL: hello})
+			}
+			cfg := filepath.Join(dir, "config.toml")
+			if err := errors.Join(os.WriteFile(cfg, fmt.Appendf(nil, "data_dir = %q\n[web]\nport = %s\n", filepath.Join(dir, "data"), port), 0o600),
+				os.WriteFile(filepath.Join(dir, ".env"), []byte(tc.env+"="+value+"\n"), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+			var out, errb strings.Builder
+			runSetup(context.Background(), []string{"--terminal", "--config", cfg}, strings.NewReader(""), &out, &errb) // no answers: it ends at the first question
+			if refused := strings.Contains(errb.String(), "belongs to another Sheepdog"); refused != tc.refused || strings.Contains(out.String(), "Step 1") == tc.refused {
+				t.Errorf("refused %v\nstdout: %s\nstderr: %s", refused, out.String(), errb.String())
+			}
+		})
+	}
+}
+
+func TestPathFlagsAreAbsolute(t *testing.T) {
+	t.Chdir(t.TempDir())
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := pathFlags("b/config.toml", "b/.env"), " --config "+wd+"/b/config.toml --env-file "+wd+"/b/.env"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // helloServer answers as a started daemon does.
 func helloServer(t *testing.T) (url string) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -509,7 +605,7 @@ func TestSetupTerminalEnterRunsSheepdog(t *testing.T) {
 				home, _ := serviceHome()
 				spec := service.Spec{OS: runtimeGOOS, Home: home, Binary: "/usr/local/bin/sheepdog", EnvFile: "/x.env", ConfigPath: cfg}
 				if tc.unit == "another" {
-					spec.ConfigPath = "/another/config.toml"
+					spec.ConfigPath, _, _ = lifeSetup(t, "")
 				}
 				unit, err := spec.Render()
 				if err := errors.Join(err, os.MkdirAll(filepath.Dir(spec.UnitPath()), 0o755), os.WriteFile(spec.UnitPath(), unit, 0o644)); err != nil {

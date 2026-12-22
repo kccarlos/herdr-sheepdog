@@ -101,7 +101,7 @@ func runService(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		}
 		// The service's daemon could not take the lock from one it does not
 		// run, so nothing is changed.
-		if info, ok := daemon.Running(cfgDataDir(*configPath)); ok && info.Background && (!m.Runs(ctx) || !m.ForConfig(config.DefaultPath())) {
+		if info, ok := daemon.Running(cfgDataDir(*configPath)); ok && info.Background && (!m.Runs(ctx) || !serviceOurs(m, cfgDataDir(*configPath))) {
 			fprintf(stderr, "Sheepdog is already running in the background. Run: sheepdog stop%[1]s && sheepdog service install%[1]s\n", pathFlags(*configPath, *envFile))
 			return 1
 		}

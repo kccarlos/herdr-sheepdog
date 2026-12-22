@@ -209,6 +209,13 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 	if noTerminal(stdin, "setup", configPath, envFile, stderr) {
 		return 1
 	}
+	// The env file can set the port and the data folder; the environment wins.
+	saved, _ := onboard.ReadEnvFile(setupEnvPath(configPath, envFile))
+	for _, k := range []string{webPortVar, dataDirVar} {
+		if _, set := os.LookupEnv(k); !set && saved[k] != "" {
+			_ = os.Setenv(k, saved[k])
+		}
+	}
 	if !asked {
 		port := 7777
 		if cfg, err := config.Load(configPath); err == nil {
@@ -272,9 +279,6 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 			}
 			l.out = stdout
 		}
-	}
-	if !l.portOurs(ctx) { // again: the env file can set the port
-		return 1
 	}
 	installFailed := false
 	if _, _, running := l.running(ctx); running {

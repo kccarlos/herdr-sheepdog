@@ -243,7 +243,7 @@ func offerService(ctx context.Context, o initOptions, in *prompter, stdout, stde
 	later := "sheepdog stop" + flags + " && sheepdog service install" + flags
 	m := service.Manager{Spec: spec, Run: serviceRunner, Out: stdout}
 	if st, _ := m.Status(ctx); !strings.HasPrefix(st, "not installed") {
-		if !m.ForConfig(config.DefaultPath()) {
+		if !serviceOurs(m, cfgDataDir(o.configPath)) {
 			st = "for another config, so it is left alone: " + spec.UnitPath()
 		}
 		fprintln(stdout, "sheepdog init: the login service is already installed ("+st+")")

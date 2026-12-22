@@ -12,15 +12,16 @@ package service
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -448,23 +449,27 @@ func (m Manager) Installed() bool {
 	return err == nil
 }
 
-// ForConfig reports whether the installed unit runs this Spec's config. def is
-// the config of a unit, or a Spec, that names none. No unit, or one without
-// our arguments (edited by hand), says nothing else: true.
-func (m Manager) ForConfig(def string) bool {
-	data, err := os.ReadFile(m.Spec.UnitPath())
-	unit, want := string(data), cmp.Or(m.Spec.ConfigPath, def)
-	if err != nil || !strings.Contains(unit, "--env-file") {
-		return true
-	}
-	flag, value := " --config ", systemdQuote(want)+"\n"
+var (
+	plistString = regexp.MustCompile(`<string>(.*?)</string>`)
+	systemdWord = regexp.MustCompile(`^(?:"((?:[^"\\]|\\.)*)"|(\S+))`)
+)
+
+// InstalledFlag is the value the installed unit passes to serve for flag
+// ("--config"), or "" when there is no unit or it does not name the flag.
+func (m Manager) InstalledFlag(flag string) string {
+	data, _ := os.ReadFile(m.Spec.UnitPath())
 	if m.Spec.OS == "darwin" {
-		flag, value = "<string>--config</string>\n", "\t\t<string>"+xmlText(want)+"</string>"
+		_, rest, _ := strings.Cut(string(data), "<string>"+flag+"</string>")
+		if v := plistString.FindStringSubmatch(rest); v != nil {
+			return html.UnescapeString(v[1])
+		}
+		return ""
 	}
-	if !strings.Contains(unit, flag) {
-		return want == def
+	_, rest, _ := strings.Cut(string(data), " "+flag+" ")
+	if v := systemdWord.FindStringSubmatch(rest); v != nil {
+		return systemdUnquote.Replace(v[1]) + v[2]
 	}
-	return strings.Contains(unit, flag+value)
+	return ""
 }
 
 // Stop stops an installed service so it stays stopped: launchd's
@@ -581,6 +586,9 @@ func plistEnvPATH(data []byte) (string, bool) {
 	}
 }
 
+// systemdUnquote undoes systemdQuote inside the quotes.
+var systemdUnquote = strings.NewReplacer(`\\`, `\`, `\"`, `"`, `$$`, `$`, `%%`, `%`)
+
 func systemdEnvPATH(unit string) (string, bool) {
 	for _, raw := range strings.Split(unit, "\n") {
 		line := strings.TrimSpace(raw)
@@ -589,8 +597,7 @@ func systemdEnvPATH(unit string) (string, bool) {
 			continue
 		}
 		if len(val) >= 2 && val[0] == '"' && val[len(val)-1] == '"' {
-			r := strings.NewReplacer(`\\`, `\`, `\"`, `"`, `$$`, `$`, `%%`, `%`)
-			val = r.Replace(val[1 : len(val)-1])
+			val = systemdUnquote.Replace(val[1 : len(val)-1])
 		}
 		if p, ok := strings.CutPrefix(val, "PATH="); ok {
 			return p, true
