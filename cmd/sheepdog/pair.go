@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
+	"github.com/kccarlos/herdr-sheepdog/internal/web"
 )
 
 func printPairUsage(w io.Writer) {
@@ -31,7 +33,11 @@ func printPairUsage(w io.Writer) {
 	fprintln(w, "While phone access is off, no phone can reach sheepdog: in a terminal, pair asks")
 	fprintln(w, "whether to turn it on (Enter means no), restarts the daemon and shows the code.")
 	fprintln(w, "")
+	fprintln(w, "In a terminal it asks whether the phone uses the app or its browser.")
+	fprintln(w, "")
 	fprintln(w, "flags:")
+	fprintln(w, "  --browser WAY     for a phone's browser, without the question: lan (the same Wi-Fi)")
+	fprintln(w, "                    or tailscale (at home and away)")
 	fprintln(w, "  --config PATH     config file (default ~/.config/sheepdog/config.toml)")
 	fprintln(w, "  --env-file PATH   env file (default ./.env, else ~/.config/sheepdog/.env, as serve)")
 	fprintln(w, "  --plain           no colour codes (the default when stdout is not a terminal)")
@@ -42,8 +48,12 @@ func printPairUsage(w io.Writer) {
 // pairResponse is the daemon's GET /api/pair.
 type pairResponse struct {
 	Link      string         `json:"link"`
+	CodeID    string         `json:"code_id"`
 	Expires   *time.Time     `json:"expires"`
 	Addresses []pair.Address `json:"addresses"`
+	Opens     string         `json:"opens"`
+	Trusted   bool           `json:"trusted"`
+	Via       []string       `json:"via"`
 	Error     string         `json:"error"`
 	// PhoneAccessOff: the daemon listens on this computer only.
 	PhoneAccessOff bool `json:"phone_access_off"`
@@ -71,10 +81,15 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 	invert := fs.Bool("invert", false, "for a light terminal")
 	plain := fs.Bool("plain", false, "no colours")
 	compact := fs.Bool("compact", false, "fewer lines around the code")
+	via := fs.String("browser", "", "lan or tailscale")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
+		return 2
+	}
+	if *via != "" && *via != pair.KindLAN && *via != pair.KindTailscale {
+		fprintf(stderr, "sheepdog pair: --browser %q: want lan or tailscale\n", *via)
 		return 2
 	}
 	if code, ok := loadServeEnvFile(*envFile, stderr); !ok {
@@ -94,6 +109,25 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 	if p.PhoneAccessOff && in.tty != nil {
 		var ok bool
 		if p, ok = offerPhoneAccess(ctx, base, phoneOffCommand(*configPath, *envFile), in, stderr); !ok {
+			return 1
+		}
+	}
+	if p.Link != "" && len(p.Via) == 0 && *via != "" { // a daemon from before ?via=
+		fprintln(stderr, "The running sheepdog is older and cannot choose the address: run sheepdog restart, then try again.")
+		*via = ""
+	}
+	// A script, a pipe or the plugin's small window (--compact) is not asked.
+	asked := len(p.Via) > 0 && p.Link != "" && *via == "" && !*compact && in.tty != nil && stdoutIsTerminal(stdout)
+	if asked {
+		if *via, err = askPhoneUse(in, p.Via); err != nil {
+			fprintf(stderr, "sheepdog pair: %v\n", err)
+			return 1
+		}
+	}
+	if p.Link != "" && *via != "" { // the same code, opening the address picked
+		p = pairResponse{}
+		if err := getJSON(ctx, base, "/api/pair?via="+*via, &p); err != nil {
+			fprintf(stderr, "sheepdog pair: %v\n", err)
 			return 1
 		}
 	}
@@ -122,9 +156,76 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 	if p.Expires != nil {
 		expires = p.Expires.Local().Format("15:04")
 	}
-	if *compact {
+	if *via != "" {
+		printPairBrowser(stdout, code, *via, expires, p)
+	} else if *compact {
 		return printPairCompact(stdout, code, p.Addresses, expires)
+	} else {
+		printPairApp(stdout, code, expires, p.Addresses, tty)
 	}
+	if asked && p.Expires != nil {
+		waitForPhone(ctx, base, p.CodeID, *p.Expires, stdout)
+	}
+	return 0
+}
+
+// askPhoneUse asks what the code is for: "" is the Sheepdog app, else the way
+// (--browser) the phone's browser comes in, of those this computer has.
+func askPhoneUse(in *prompter, ways []string) (string, error) {
+	where := map[string]string{pair.KindLAN: "on the same Wi-Fi", pair.KindTailscale: "anywhere, with Tailscale"}
+	ids, labels := []string{"app"}, []string{"Sheepdog app      iPhone and iPad"}
+	for _, w := range ways {
+		ids, labels = append(ids, w), append(labels, "Phone's browser   "+where[w])
+	}
+	if !slices.Contains(ways, pair.KindTailscale) {
+		fprintln(in.out, "Away from home too? Put Tailscale on this computer and the phone first: https://tailscale.com/download")
+	}
+	use, err := in.chooseDef("What will you use on the phone", ids, labels, "app")
+	if use == "app" {
+		use = ""
+	}
+	return use, err
+}
+
+// printPairBrowser is the code for a phone's browser, with the certificate
+// warning said before the phone shows it.
+func printPairBrowser(w io.Writer, code, via, expires string, p pairResponse) {
+	fprintln(w, "Point the phone's camera at this code.")
+	if !p.Trusted {
+		fprintln(w, "The browser warns you. That is expected.\n  Chrome: Advanced, then Proceed.\n  Safari: Show Details, then visit this website.\n  Firefox: Advanced, then Accept the Risk and Continue.")
+	}
+	fprintln(w, "On an iPhone or iPad, then tap Use in this browser.")
+	_, _ = io.WriteString(w, code)
+	where := map[string]string{pair.KindLAN: "only while the phone is on this Wi-Fi", pair.KindTailscale: "at home and away, with Tailscale on the phone too"}
+	fprintf(w, "Opens %s, %s.\nWorks once, until %s.\n", p.Opens, where[via], expires)
+}
+
+var pairPoll = time.Second // how often waitForPhone looks
+
+// waitForPhone says which device used the code (its code_id), until the code
+// expires or Ctrl+C.
+func waitForPhone(ctx context.Context, base, code string, until time.Time, w io.Writer) {
+	fprintln(w, "Waiting for the phone… (Ctrl+C to stop)")
+	for ctx.Err() == nil {
+		var r struct{ Paired web.PairedBy }
+		_ = getJSON(ctx, base, "/api/devices", &r) // not answering: the next look may
+		if r.Paired.Code == code {
+			fprintf(w, "%s is connected.\n", r.Paired.Name)
+			return
+		}
+		if time.Now().After(until) {
+			fprintln(w, "The code has expired. Run sheepdog pair for a new one.")
+			return
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(pairPoll):
+		}
+	}
+}
+
+// printPairApp is the code for the app, which any phone's camera opens too.
+func printPairApp(stdout io.Writer, code, expires string, addrs []pair.Address, tty bool) {
 	fprintln(stdout, "Scan this in the Sheepdog app, or with your phone's camera:")
 	fprintln(stdout, "")
 	_, _ = io.WriteString(stdout, code)
@@ -133,13 +234,12 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 		fprintln(stdout, "Does not scan? Try --invert (for a light background).")
 		fprintln(stdout, "")
 	}
-	fprintln(stdout, pair.Explain(p.Addresses))
+	fprintln(stdout, pair.Explain(addrs))
 	fprintln(stdout, "The code holds these addresses (the app keeps the first that answers):")
-	for _, a := range p.Addresses {
+	for _, a := range addrs {
 		fprintf(stdout, "  %-10s %s\n", a.Kind, pair.HostPort(a.URL))
 	}
 	fprintf(stdout, "It works once and expires at %s. Every device already paired is told when a new one pairs.\n", expires)
-	return 0
 }
 
 // phoneOffCommand turns phone access off again, for the files pair was given.
@@ -233,7 +333,7 @@ func setPhoneAccess(ctx context.Context, base string, on bool, progress io.Write
 		case !asked:
 			fprintf(progress, "Turning phone access %s and restarting sheepdog…\n", onOff(on))
 			// Not postJSON: its retry would restart the daemon that comes up next.
-			err := postOnce(ctx, base, "/api/setup/phone", fmt.Appendf(nil, `{"enable":%t}`, on), 15*time.Second)
+			err := postOnce(ctx, base, "/api/setup/phone", fmt.Appendf(nil, `{"enable":%t}`, on), nil, 15*time.Second)
 			if err != nil && !errors.Is(err, syscall.ECONNREFUSED) {
 				return fmt.Errorf("could not turn phone access %s: %w", onOff(on), err)
 			}

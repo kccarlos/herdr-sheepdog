@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/gateway"
+	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 )
 
 type fakeLink struct{ did []string }
@@ -39,6 +40,9 @@ func (f *fakeLink) Number(_ context.Context, n string) (string, error) {
 }
 func (f *fakeLink) Disconnect(_ context.Context, id string) error {
 	f.did = append(f.did, "disconnect "+id)
+	if id == "local" {
+		return gateway.ErrUnknown
+	}
 	if id == "unsaved" {
 		return errors.New("the disk is full")
 	}
@@ -68,6 +72,42 @@ func TestMCPURL(t *testing.T) {
 	}
 	if h.getJSON("/api/state", &state); state.MCPURL != "http://"+h.srv.Addr()+"/mcp" {
 		t.Errorf("state has %q", state.MCPURL)
+	}
+}
+
+// After Disconnect nobody can start what that assistant left waiting. What runs goes on, and the
+// plans of others stay, also when somebody asks to disconnect the programs on this computer.
+func TestDisconnectDeclinesWaitingPlans(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	store, _ := plans.Open("", func(string) error { return nil })
+	h.srv.deps.Assistants, h.srv.deps.Plans = &fakeLink{}, store
+	ids := map[string]string{}
+	for _, p := range [][2]string{{"c1", "started"}, {"c1", "waiting"}, {"unsaved", "waiting"}, {"c2", "waiting"}, {"local", "waiting"}} {
+		d := planDraft("/code/notes-app", p[0]+" "+p[1])
+		d.Connection = p[0]
+		kept, err := store.Propose(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ids[d.Title] = kept.ID; p[1] == "started" {
+			if _, err := store.Start(kept.ID, plans.Choice{Fingerprint: kept.Fingerprint(), As: plans.AsFactory}, func(plans.Plan) (plans.Result, error) { return plans.Result{}, nil }); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, id := range []string{"c1", "unsaved", "local"} {
+		r := httptest.NewRequest("DELETE", "/api/assistants/"+id, nil)
+		r.RemoteAddr, r.Host = "127.0.0.1:5000", "127.0.0.1:7777"
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", "http://127.0.0.1:7777")
+		h.srv.Handler().ServeHTTP(httptest.NewRecorder(), r)
+	}
+	logged, _ := json.Marshal(h.log.Tail(0))
+	for title, want := range map[string]plans.State{"c1 started": plans.Started, "c1 waiting": plans.Declined, "unsaved waiting": plans.Declined, "c2 waiting": plans.Waiting, "local waiting": plans.Waiting} {
+		p, _ := store.Get(ids[title])
+		if told := strings.Contains(string(logged), `"plan":"`+p.ID); p.State != want || told != (want == plans.Declined) { // the open apps read the list again on it
+			t.Errorf("%s is %s, want %s; told the apps: %v", title, p.State, want, told)
+		}
 	}
 }
 

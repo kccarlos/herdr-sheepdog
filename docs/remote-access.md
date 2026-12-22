@@ -13,6 +13,7 @@ network, with no router settings and no public address.
    Tailscale address.)
 
 At home the app uses Wi-Fi, away it uses Tailscale, and it switches by itself.
+A phone's browser stays at the address you chose.
 
 ## Pair a phone or a browser
 
@@ -25,19 +26,30 @@ sheepdog pair
 ```
 
 While phone access is off, `sheepdog pair` asks to turn it on (Enter means no);
-a yes restarts sheepdog, ending a voice conversation.
+a yes restarts sheepdog, ending a voice conversation. Both ask what you will use
+on the phone:
 
-- **iPhone or iPad:** scan the code in the [Sheepdog app](phone.md#pair).
-- **Android, a laptop or any browser:** scan it with the camera or open the
-  link. Accept the certificate warning once ([browser.md](browser.md)). The link
-  uses Tailscale when the computer has it: keep it on that device too.
+| You choose | Works | How |
+|---|---|---|
+| **Sheepdog app** (iPhone, iPad) | On your Wi-Fi, and away with Tailscale | Scan the code in the [app](phone.md#pair) |
+| **Phone's browser**, **Same Wi-Fi** | Only on this Wi-Fi | Point the camera at the code and open the link |
+| **Phone's browser**, **Anywhere, with Tailscale** | At home and away | The same, with Tailscale on the phone too |
+
+The browser warns you, because the certificate is sheepdog's own: accept it
+([steps for each browser](browser.md#open-it)). The setup page then names the
+device that connected. Not yours? **Remove it**. A code works once, for 10
+minutes; revoke any listed device that is not yours.
+
+- **A browser stays at the address the code opened.** To use it both ways, choose
+  Tailscale. To change later, scan a new code with the other choice; the phone is
+  then listed twice.
+- **No Tailscale choice?** Tailscale is not running on this computer
+  ([set it up](#away-from-home-tailscale)).
 - **The browser on this computer:** `/factory` asks for a code when you first
   change something. On a Mac choose **Pair browser…** in
   [Sheepdog.app](mac.md#sheepdogapp) (a short code, 5 minutes, no phone access
-  needed); elsewhere paste the link `sheepdog pair` prints.
-
-**A code works once, for 10 minutes.** The setup page lists paired devices:
-**Revoke** any that are not yours.
+  needed); elsewhere paste the link `sheepdog pair` prints (it asks to turn
+  phone access on first).
 
 ## Show screen away from home
 
@@ -50,14 +62,16 @@ If the computer cannot run Tailscale but your router can:
 
 - **Subnet routing:** nothing to do.
 - **Port forward:** add the router's address to `web.advertise` in
-  [config.md](config.md#web) (`["100.101.1.1:7777"]`) and show a new code.
+  [config.md](config.md#web) (`["100.101.1.1:7777"]`) and show a new code. A
+  phone's browser opens it only when the computer has no such address of its own.
 
 ## A real certificate for browsers
 
-To drop the browser warning, turn on **Tailscale certificate for browsers** on
-the setup page (Phone row, **More**). First turn on HTTPS certificates on the
-**DNS** page of the Tailscale admin console; without that the switch says so and
-stays off. **The computer's and tailnet's names become public**, in certificate
+To drop the browser warning, tick **Get rid of the warning with Tailscale**
+under the code in the Phone row, before you pair: a browser paired at the old
+address must scan again. First turn on HTTPS certificates on the **DNS** page of
+the Tailscale admin console; without that the switch says so and stays off.
+**The computer's and tailnet's names become public**, in certificate
 transparency logs. The app does not need it.
 
 ## Stay safe
@@ -79,7 +93,7 @@ shell or attachments; the read-only file browser stays.
 |---|---|
 | Works at home, not away | Tailscale on both, same account, then scan a new code. |
 | The code has no Tailscale address | Start Tailscale, then show a new code. |
-| Setup page stays on "Waiting for the phone…" | Put the phone on the same Wi-Fi, or use Tailscale. |
+| The phone's browser cannot open the page | Join the same Wi-Fi, or choose **Anywhere, with Tailscale** and scan again. |
 | App says Offline at home | Check `sheepdog status`, then scan a new code. |
 | Guest or office Wi-Fi blocks it | It isolates devices. Use Tailscale. |
 

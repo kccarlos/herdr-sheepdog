@@ -22,12 +22,16 @@ Tap **Try the demo**: scripted agents, no computer, key or network.
    row of `sheepdog setup`, or **Turn on phone access** in the Mac panel. Over
    SSH, `sheepdog pair` asks (Enter means no). Only paired devices get in, over
    an encrypted link ([what protects it](data.md#who-can-reach-sheepdog)).
-2. **Show a code:** the setup page, or `sheepdog pair`. It works once, for 10
-   minutes.
+2. **Show a code:** the Phone row, or `sheepdog pair`, and choose **Sheepdog
+   app**. The code works once, for 10 minutes.
 3. **On the same Wi-Fi, scan it:** **Scan the pairing code** in the app, then
-   allow the microphone and notifications and tap the orb.
+   allow the microphone and notifications and tap the orb. The setup page says
+   your phone is connected. Not yours? **Remove it**.
 
-To use it away from home, put [Tailscale](remote-access.md) on both.
+No app? Use [the phone's browser](remote-access.md#pair-a-phone-or-a-browser).
+
+To use it away from home, put [Tailscale](remote-access.md) on both, then scan a
+new code.
 
 ## Every day
 

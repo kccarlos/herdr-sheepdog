@@ -18,7 +18,8 @@ const ENDED = new Map([
 const STEPS = `
 <h4>Claude on the web</h4>
 <div id="assistants-ask" class="hidden">
-  <p><b>Claude gets</b> the names of this computer, your folders, agents and factory projects, their state and since when, what kind of thing waits for you, and whether a factory project runs in a folder. Never your screens, commands or questions.</p>
+  <p><b>Claude gets</b> the names of this computer, your folders, agents and factory projects, their state and since when, what kind of thing waits for you, and whether a factory project runs in a folder. For a plan it sent, also how far it is: after you start it, the agent’s state, or each task’s title, step and pull request link. Never your screens, commands or questions.</p>
+  <p><b>It can</b> send you a plan. The plan waits in the iPhone or iPad app until you press Start or Decline.</p>
   <p><b>It cannot</b> start, approve or answer anything.</p>
   <p><b>On the way</b> it passes through <b id="assistants-host"></b>. Whoever runs that gateway can read it.</p>
   <p id="assistants-replaces">Claude is connected already. When you press Allow, the old connection ends.</p>
@@ -151,7 +152,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
 
   async function disconnect() {
     const c = last.connections[0], who = name(c.assistant);
-    if (!confirm('Disconnect ' + who + ' from ' + last.computer + '? It can no longer ask about your agents. You can then remove the connector in ' + who + '.')) return;
+    if (!confirm('Disconnect ' + who + ' from ' + last.computer + '? It can no longer ask about your agents, and its waiting plans are declined. You can then remove the connector in ' + who + '.')) return;
     const r = await call('DELETE', '/' + encodeURIComponent(c.id), {});
     const a = await call('GET', '');
     presses++;

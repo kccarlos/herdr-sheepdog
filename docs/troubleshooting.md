@@ -76,7 +76,7 @@ you changed `web.port`.
 | `403` opening `/setup` from the phone | By design. Open `http://127.0.0.1:7777/setup` on the computer. |
 | The camera refuses to scan | Allow Camera for Sheepdog in iOS Settings (the app has an **Open Settings** button). |
 | "This code was already used or has expired" | Each code works once, for 10 minutes. Show a new code on the computer and scan it. |
-| The setup page stays on "Waiting for the phone…" | The phone is on another network. Use the same Wi-Fi, or Tailscale on both ([remote-access.md](remote-access.md)). |
+| The setup page never says the phone is connected, or `sheepdog pair` stays on "Waiting for the phone…" | The phone cannot reach the address the code opens. Put it on the same Wi-Fi, or choose **Anywhere, with Tailscale** with Tailscale running on both ([remote-access.md](remote-access.md#pair-a-phone-or-a-browser)). |
 | **Please scan again** | This phone was removed on the computer. Show a new code and scan it. |
 | **Not verified** | Something on this network answered with a different certificate, so the app sent nothing. That happens on some hotel or office networks, and after Sheepdog was reinstalled or **Reset pairing** was used on the computer. Tap **Try again** on another network. If you reset the computer, scan its new code. If you did neither, do not continue on that network. |
 | The computer "renewed its security certificate while this phone was away" | The phone was not used for the whole month before the yearly renewal. Scan a new code. |
