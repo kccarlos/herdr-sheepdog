@@ -77,11 +77,13 @@ func New(c Config) (*Link, error) {
 	if err != nil || u.Scheme != "https" || u.Host == "" || strings.Trim(u.Path, "/") != "" || u.User != nil {
 		return nil, errors.New("gateway: the address must be https:// and a host name")
 	}
-	c.HTTP = cmp.Or(c.HTTP, http.DefaultClient)
+	web := *cmp.Or(c.HTTP, http.DefaultClient) // our own copy: a redirect could lead back to this computer
+	web.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	c.HTTP = &web
 	if c.Wall == nil {
 		c.Wall = time.Now
 	}
-	l := &Link{c: c, host: strings.ToLower(u.Host)}
+	l := &Link{c: c, host: strings.TrimSuffix(strings.ToLower(u.Host), ":443")} // as the gateway signs it
 	if l.key, err = loadKey(filepath.Join(c.DataDir, "tls", "gateway_key")); err != nil {
 		return nil, err
 	}
