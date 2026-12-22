@@ -39,6 +39,7 @@ func (c *codexRoles) workerRun() flow.RunRecord { return *c.state().Tasks[0].Att
 // with the working glyph or position changed; the captured idle screen of
 // spike S0.3 still reads idle. Held text is never typed into a working run.
 func TestCodexRealScreensReadWorkingAndIdle(t *testing.T) {
+	t.Parallel()
 	working := readFixture(t, "codex-working.screen.txt")
 	if !strings.Contains(working, "esc to interrupt") || !strings.Contains(working, "1 background terminal running") {
 		t.Fatal("fixture is not the real working screen")
@@ -192,6 +193,7 @@ func anyContains(ss []string, sub string) bool {
 // replacement, whichever CLI the coordinator is and whether it died or was
 // stopped by J9 (silent) or J8 (error).
 func TestWakeSurvivesCoordinatorDeathForEveryCLI(t *testing.T) {
+	t.Parallel()
 	t.Run("claude killed", func(t *testing.T) {
 		c, co := claudeCoordWithWake(t)
 		c.srv.Finish(co, "killed")
@@ -260,6 +262,7 @@ func TestWakeSurvivesCoordinatorDeathForEveryCLI(t *testing.T) {
 // confirmation evidence before the coordinator died is never delivered again,
 // for either CLI.
 func TestFinishedWakeTurnIsNotRequeued(t *testing.T) {
+	t.Parallel()
 	t.Run("claude", func(t *testing.T) {
 		c, co := claudeCoordWithWake(t)
 		send1 := lastSendTo(t, c.srv.Requests(), co)
@@ -413,20 +416,44 @@ func bigMeta(id, cwd string, at time.Time, pad int) string {
 	return string(b)
 }
 
-// TestCodexSessionLookupEdges: a first line over 64 KiB is still read; a
-// subagent's rollout (another id, a parent, source subagent) and a rollout in
-// the owner's own CODEX_HOME are not this run's; a path compared normalized.
-func TestCodexSessionLookupEdges(t *testing.T) {
-	run := func(t *testing.T, write func(c *codexRoles, cwd string)) string {
-		c := newCodexRoles(t, codexWorkerOnly, true)
-		w := c.planAndStartWorker()
-		write(c, c.startedWorkerCwd())
-		c.srv.SetScreen(w, codexWorkingScreen("Add hello.go"))
-		*c.now = c.now.Add(10 * time.Second)
-		c.pass()
-		c.pass()
-		return c.workerRun().SessionID
+// lookUpCodexSession starts a Codex worker, lets write add session files, and
+// returns the session id the engine recorded for the worker.
+func lookUpCodexSession(t *testing.T, write func(c *codexRoles, cwd string)) string {
+	t.Helper()
+	c := newCodexRoles(t, codexWorkerOnly, true)
+	w := c.planAndStartWorker()
+	write(c, c.startedWorkerCwd())
+	c.srv.SetScreen(w, codexWorkingScreen("Add hello.go"))
+	*c.now = c.now.Add(10 * time.Second)
+	c.pass()
+	c.pass()
+	return c.workerRun().SessionID
+}
+
+// TestCodexSessionLookupIgnoresOwnersHome: a rollout in the owner's own
+// CODEX_HOME is not this run's. It writes there, so it has a home of its own.
+func TestCodexSessionLookupIgnoresOwnersHome(t *testing.T) {
+	serial(t) // sets CODEX_HOME
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "auth.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
 	}
+	t.Setenv("CODEX_HOME", home)
+	got := lookUpCodexSession(t, func(_ *codexRoles, cwd string) {
+		own := &codexRoles{t: t, home: home}
+		own.rollout(rolesSessionA, cwd, codexRolesT0.Add(3*time.Second), "")
+	})
+	if got != "" {
+		t.Fatalf("SessionID = %q from the owner's home, want none", got)
+	}
+}
+
+// TestCodexSessionLookupEdges: a first line over 64 KiB is still read; a
+// subagent's rollout (another id, a parent, source subagent) is not this run's;
+// a path compared normalized.
+func TestCodexSessionLookupEdges(t *testing.T) {
+	t.Parallel()
+	run := lookUpCodexSession
 	at := codexRolesT0.Add(3 * time.Second)
 	t.Run("first line over 64 KiB", func(t *testing.T) {
 		if got := run(t, func(c *codexRoles, cwd string) {
@@ -456,15 +483,6 @@ func TestCodexSessionLookupEdges(t *testing.T) {
 		})
 		if got != "" {
 			t.Fatalf("SessionID = %q from a subagent's rollout, want none", got)
-		}
-	})
-	t.Run("the owner's CODEX_HOME is ignored", func(t *testing.T) {
-		got := run(t, func(c *codexRoles, cwd string) {
-			own := &codexRoles{t: t, home: os.Getenv("CODEX_HOME")}
-			own.rollout(rolesSessionA, cwd, at, "")
-		})
-		if got != "" {
-			t.Fatalf("SessionID = %q from the owner's home, want none", got)
 		}
 	})
 	t.Run("recorded cwd compared normalized", func(t *testing.T) {
