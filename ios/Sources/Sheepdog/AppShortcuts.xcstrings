@@ -18,7 +18,7 @@
             "state" : "translated",
             "values" : [
               "接入${applicationName}语音",
-              "用说话",
+              "用${applicationName}说话",
               "打开${applicationName}开始听",
               "叫${applicationName}来听"
             ]

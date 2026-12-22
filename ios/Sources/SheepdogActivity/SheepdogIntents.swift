@@ -39,6 +39,19 @@ enum SheepdogIntentBridge {
 /// "Talk to Sheepdog": opens the app and starts the voice session (or
 /// unmutes the one that runs). Siri, Shortcuts, the Action Button and the
 /// Control Center control all run this.
+/// Temporary, for the red run.
+struct ApproveProofIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Proof"
+    static let isDiscoverable = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        SheepdogIntentBridge.send(SheepdogIntentBridge.route("approve?id=1"))
+        return .result()
+    }
+}
+
+/// Temporary.
 struct TalkToSheepdogIntent: AppIntent {
     static let title: LocalizedStringResource = "Talk to Sheepdog"
     static let description = IntentDescription("Opens Sheepdog and starts listening, so you can talk to your agents.")
