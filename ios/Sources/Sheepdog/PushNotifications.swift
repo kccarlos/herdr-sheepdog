@@ -724,7 +724,7 @@ struct NotificationsSection: View {
                 .onAppear { waitingBanner = push.showsWaitingBanner }
                 .onChange(of: waitingBanner) { _, on in if on != push.showsWaitingBanner { push.showsWaitingBanner = on } }
         } footer: {
-            Text("With the app closed, a banner shows who is waiting on the Lock Screen and in the Dynamic Island until you answer. Your computer needs a Sheepdog version that can do this, and Live Activities must be on in iOS Settings ▸ Sheepdog.")
+            Text("With the app closed, a banner shows who is waiting on the Lock Screen and in the Dynamic Island until you answer. The first time, tap Always Allow on the banner, so that it can update and go away. Your computer needs a Sheepdog version that can do this, and Live Activities must be on in iOS Settings ▸ Sheepdog.")
         }
     }
 }
