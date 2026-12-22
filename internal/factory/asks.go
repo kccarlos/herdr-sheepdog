@@ -217,8 +217,17 @@ func (e *Engine) acceptAskLocked(id string, s *flow.State, role string, ti int, 
 	if code != "" {
 		return e.refuse(id, code, why)
 	}
-	if role != flow.RoleCoordinator && ask.Gated {
+	if role == flow.RoleWorker && !flow.WorkerMayAsk(ask.Kind) {
+		return e.refuse(id, "kind_not_allowed", fmt.Sprintf("A worker may ask for a decision, release, paid-key, delete, install or reset, not %q.", ask.Kind))
+	} else if role != flow.RoleCoordinator && role != flow.RoleWorker && ask.Gated {
 		return e.refuse(id, "kind_not_allowed", fmt.Sprintf("A %s may open only decision asks, not %q.", role, ask.Kind))
+	}
+	if role == flow.RoleWorker && ask.Gated { // one at a time: a task never fills the owner's list
+		if i := slices.IndexFunc(s.Asks, func(a flow.Ask) bool {
+			return a.Gated && a.Status == flow.AskStatusOpen && a.AskedBy == role && a.Task == s.Tasks[ti].ID
+		}); i >= 0 {
+			return e.refuse(id, "ask_open", fmt.Sprintf("The owner has not answered this task's %s question yet (%s: %q). Wait for that answer before you ask the owner again.", s.Asks[i].Kind, s.Asks[i].ID, s.Asks[i].Question))
+		}
 	}
 	if ask.Kind == flow.KindRule { // it would carry no setting, so its answer would change nothing
 		return e.refuse(id, "kind_not_allowed", fmt.Sprintf("To change a setting, run `%s factory settings propose <name> <value> --why \"<why>\"`; the owner answers its card.", cmp.Or(e.Bin, "sheepdog")))
@@ -383,12 +392,15 @@ func (e *Engine) answerAskLocked(id string, s *flow.State, ai int, option, why, 
 		ctx, cancel := context.WithTimeout(context.Background(), lockGitTimeout)
 		defer cancel()
 		att := openTaskAttempt(s.Tasks, next.Task)
+		ended := slices.ContainsFunc(s.Tasks, func(t flow.Task) bool { return t.ID == next.Task && flow.Ended(t) })
 		if next.AskedBy == flow.RoleReviewer || next.AskedBy == flow.RoleRetro {
 			if closeWhy := e.deliverReviewerAskLocked(ctx, s, att, next.RunID, msg, now); closeWhy != "" {
 				next, row, dec = flow.StepAsk(a, flow.AskEvent{Kind: flow.EvAskCancel}, now)
 				s.Asks[ai] = next
 				return e.commitChangeLocked(id, s, LogLine{By: by, Task: next.Task, Input: input, Rule: row, Asked: dec.Asked, Decision: "closed " + next.ID, Why: closeWhy}, Change{Kind: flow.EvAskCancel, AskID: next.ID, Task: next.Task})
 			}
+		} else if next.Gated && (ended || att == nil) { // no worker is left to tell
+			appendWake(s, next.Task, "ask_answer:"+next.ID, fmt.Sprintf("%s: %s answered %s (%s), and its worker is gone", row, next.AnsweredBy, next.ID, next.Kind), fmt.Sprintf("The worker of %s asked %q. %s", next.Task, next.Question, msg), now)
 		} else if att != nil {
 			if att.Run != nil && att.Run.State == flow.PhaseEnded {
 				att.Held = appendHeld(att.Held, msg)

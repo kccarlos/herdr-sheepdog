@@ -99,6 +99,12 @@ func DelegableAsk(a Ask) bool {
 	return a.Kind != KindOverride && a.Kind != KindRule
 }
 
+// WorkerMayAsk reports whether a worker may open an ask of kind: a decision for
+// the coordinator, or one of the owner's kinds that no engine rule acts on.
+func WorkerMayAsk(kind string) bool {
+	return slices.Contains([]string{KindDecision, KindRelease, KindPaidKey, KindDelete, KindInstall, KindReset}, kind)
+}
+
 // StepAsk applies pure ask table rows A2–A5 (design.md 7.1).
 func StepAsk(a Ask, ev AskEvent, now time.Time) (Ask, string, Decision) {
 	switch {

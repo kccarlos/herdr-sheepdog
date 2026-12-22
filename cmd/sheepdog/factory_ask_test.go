@@ -223,7 +223,7 @@ func TestFactoryAskAndAnswerCLIFlagsAndRefusals(t *testing.T) {
 	if code := run(context.Background(), []string{"factory", "--help"}, &out, &errBuf); code != 0 {
 		t.Fatalf("factory --help code=%d", code)
 	}
-	for _, want := range []string{"report ask", "ask", "answer", "--kind", "--task", "--option", "--recommend"} {
+	for _, want := range []string{"report ask", "ask", "answer", "--kind", "--task", "--option", "--recommend", "a worker's --kind release"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("factory --help missing %q:\n%s", want, out.String())
 		}

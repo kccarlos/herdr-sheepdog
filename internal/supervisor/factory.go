@@ -134,7 +134,7 @@ func (s *Supervisor) syncFactoryAsks() {
 			opts[i] = state.Option{Label: lbl, Recommended: lbl == a.Recommend}
 		}
 		pid := factoryAskPrefix + a.ID
-		meta := &state.FactoryAsk{Project: a.Project, Task: a.Task, Kind: a.Kind, ProjectName: s.factoryProjectName(a.Project)}
+		meta := &state.FactoryAsk{Project: a.Project, Task: a.Task, Kind: a.Kind, AskedBy: a.AskedBy, ProjectName: s.factoryProjectName(a.Project)}
 		next = append(next, state.PendingAction{ID: pid, PaneID: factoryPanePrefix + a.Project, Kind: state.PendingAnswerPrompt,
 			SpokenSummary: a.Question, Question: a.Question, Command: flow.FormatAskCommand(a), Options: opts, CreatedAt: a.At, Factory: meta})
 	}
@@ -250,6 +250,9 @@ func pickLang(zh bool, en, cn string) string {
 }
 
 func factoryAskLine(name string, p state.PendingAction, zh bool) string {
+	if p.Factory != nil && p.Factory.AskedBy == flow.RoleWorker {
+		name += pickLang(zh, ", the worker asks", "，worker 在问")
+	}
 	parts, rec := make([]string, len(p.Options)), ""
 	for i, o := range p.Options {
 		parts[i] = pickLang(zh, fmt.Sprintf("%d, %s", i+1, o.Label), fmt.Sprintf("%d，%s", i+1, o.Label))

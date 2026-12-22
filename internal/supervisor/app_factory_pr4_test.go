@@ -529,6 +529,20 @@ func TestBlockedCoordinatorAlternateAliasDoesNotBreakNameTie(t *testing.T) {
 	}
 }
 
+// A worker's own owner ask must reach every client as the worker's.
+func TestFactoryAskCardSaysTheWorkerAsks(t *testing.T) {
+	fac := inject.NewFactory(nil)
+	fac.SetProject(inject.FactoryProject{
+		ProjectHead: factory.ProjectHead{ID: "proj-1a2b3c4d", Folder: "/work/notes", Goal: "Notes", State: "running"},
+		Asks:        []flow.Ask{{ID: "ask-1", Project: "proj-1a2b3c4d", Task: "T3", Kind: flow.KindRelease, AskedBy: flow.RoleWorker, Question: "Tag it?", Options: []string{"Yes", "No"}, Recommend: "No", At: pr4T0}},
+	})
+	e := newPR4Env(t, braintest.NewModel(), fac)
+	e.sup.SyncFactoryAsksForTest()
+	if q := e.sup.FactoryQuestions(); len(q) != 1 || q[0].Factory.AskedBy != flow.RoleWorker || q[0].Factory.Task != "T3" {
+		t.Errorf("card = %+v, want one asked by the worker of T3", q)
+	}
+}
+
 // Pins Carbon finding 1: an open told fask-* factory ask participates in
 // namedInLocked and shares identity with its project's coordinator, so words
 // answering the told factory ask cannot approve an unheard terminal prompt.

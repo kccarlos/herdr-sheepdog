@@ -224,8 +224,8 @@ func TestWorkerAnswerDeliveredAfterWorkerRestartBetweenAskAndAnswer(t *testing.T
 }
 
 // TestAskRolesAndOwnerAnswerProof checks design.md 7.1, 7.2 and KB-ASK-15,
-// KB-ASK-17, KB-ASK-19: workers/reviewers open only decision asks and never
-// answer; coordinators open any v1 kind and answer only decision asks; gated
+// KB-ASK-17, KB-ASK-19: reviewers open only decision asks, workers also the
+// owner's kinds no rule acts on, and neither ever answers; coordinators open any v1 kind and answer only decision asks; gated
 // asks require a verified in-process AnswerProof from a paired device or live
 // voice (refusing empty proof, local device, typed input, and forged/mismatched proofs).
 func TestAskRolesAndOwnerAnswerProof(t *testing.T) {
@@ -244,8 +244,8 @@ func TestAskRolesAndOwnerAnswerProof(t *testing.T) {
 			}
 		})
 
-		// Workers and reviewers cannot open any gated ask kind.
-		for _, kind := range []string{flow.KindGate, flow.KindRelease, flow.KindPaidKey, flow.KindDelete, flow.KindInstall, flow.KindReset, flow.KindRule} {
+		// A worker cannot open the kinds the engine acts on; a reviewer no gated kind.
+		for _, kind := range []string{flow.KindGate, flow.KindRule} {
 			payload := fmt.Sprintf(`{"kind":%q,"question":"Proceed?","options":["Yes","No"],"recommend":"Yes"}`, kind)
 			err := r.eng.Report(r.workTok, "ask", json.RawMessage(payload))
 			if refusalCode(err) != "kind_not_allowed" {
@@ -549,7 +549,7 @@ func TestEngineAsksAnswerSayAndChanges(t *testing.T) {
 		}
 
 		// A refused ask and a refused answer emit zero changes.
-		_ = r.eng.Report(r.workTok, "ask", json.RawMessage(`{"kind":"release","question":"Bad?","options":["Yes","No"],"recommend":"Yes"}`))
+		_ = r.eng.Report(r.workTok, "ask", json.RawMessage(`{"kind":"gate","question":"Bad?","options":["Yes","No"],"recommend":"Yes"}`))
 		_ = r.eng.Answer(openAsks[1].ID, "Yes, tag v0.9.0", AnswerProof{})
 		if stray := drainChanges(sub); len(stray) != 0 {
 			t.Fatalf("refusals emitted changes: %+v", stray)
@@ -607,6 +607,83 @@ func TestEngineAsksAnswerSayAndChanges(t *testing.T) {
 	})
 }
 
+// TestWorkerAsksTheOwner checks a worker's owner ask (design.md 7.1): only the
+// owner's proof answers it, a task has one open at a time, the answer reaches
+// the worker, and once the task has ended it reaches the coordinator instead.
+func TestWorkerAsksTheOwner(t *testing.T) {
+	t.Parallel()
+	open := func(r *askRig, kind string) error {
+		return r.eng.Report(r.workTok, "ask", json.RawMessage(fmt.Sprintf(`{"kind":%q,"question":"May I do the %s?","options":["Yes, do it","No"],"recommend":"No"}`, kind, kind)))
+	}
+	ownerSays := func(t *testing.T, r *askRig, id string) {
+		t.Helper()
+		prf, err := r.eng.MintProof(id, "Yes, do it", ProofInputTap, "dev-phone-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.eng.Answer(id, "Yes, do it", prf); err != nil {
+			t.Fatalf("owner's answer: %v", err)
+		}
+	}
+
+	t.Run("each kind waits for the owner and the answer returns to the worker", func(t *testing.T) {
+		t.Parallel()
+		r := newAskRig(t)
+		coordBefore := len(sendsTo(t, r.srv.Requests(), r.coordAddr))
+		for i, kind := range []string{flow.KindRelease, flow.KindPaidKey, flow.KindDelete, flow.KindInstall, flow.KindReset} {
+			if err := open(r, kind); err != nil {
+				t.Fatalf("worker asks %s: %v", kind, err)
+			}
+			a := r.state().Asks[i]
+			if !a.Gated || a.Kind != kind || a.Task != "T1" || a.AskedBy != flow.RoleWorker {
+				t.Fatalf("stored %s ask = %+v", kind, a)
+			}
+			if err := open(r, flow.KindDelete); refusalCode(err) != "ask_open" || !strings.Contains(err.Error(), a.ID) {
+				t.Fatalf("second owner ask while %s is open = %v, want ask_open naming %s", kind, err, a.ID)
+			}
+			answer := json.RawMessage(fmt.Sprintf(`{"ask":%q,"option":"Yes, do it"}`, a.ID))
+			if err := r.eng.Report(r.coordTok, "answer", answer); refusalCode(err) != "proof_required" {
+				t.Fatalf("coordinator answers a worker's %s ask = %v, want proof_required", kind, err)
+			}
+			if err := r.eng.Report(r.workTok, "answer", answer); refusalCode(err) != "kind_not_allowed" {
+				t.Fatalf("worker answers its own %s ask = %v, want kind_not_allowed", kind, err)
+			}
+			r.waitIdle(r.workerID)
+			before := len(sendsTo(t, r.srv.Requests(), r.workerID))
+			ownerSays(t, r, a.ID)
+			if got := sendsTo(t, r.srv.Requests(), r.workerID)[before:]; len(got) != 1 || !strings.Contains(got[0], a.ID+": Yes, do it") {
+				t.Fatalf("worker sends after the owner's %s answer = %q", kind, got)
+			}
+		}
+		if got := sendsTo(t, r.srv.Requests(), r.coordAddr)[coordBefore:]; len(got) != 0 {
+			t.Fatalf("the coordinator was woken for the owner's asks: %q", got)
+		}
+	})
+
+	t.Run("dropping the task neither withdraws the ask nor loses its answer", func(t *testing.T) {
+		t.Parallel()
+		r := newAskRig(t)
+		if err := open(r, flow.KindRelease); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.eng.Report(r.coordTok, "task", json.RawMessage(`{"action":"drop","task":"T1","why":"not needed"}`)); err != nil {
+			t.Fatal(err)
+		}
+		r.pass()
+		a := r.state().Asks[0]
+		if a.Status != flow.AskStatusOpen {
+			t.Fatalf("drop closed the owner's ask: %+v", a)
+		}
+		ownerSays(t, r, a.ID)
+		wakes := r.state().Project.Wakes
+		if !slices.ContainsFunc(wakes, func(w flow.Wake) bool {
+			return w.Key == "ask_answer:"+a.ID && strings.Contains(w.Facts, a.Question) && strings.Contains(w.Facts, "Yes, do it")
+		}) {
+			t.Fatalf("no wake tells the coordinator the answer: %+v", wakes)
+		}
+	})
+}
+
 // TestTemplatesMentionReportAskAndAnswer checks prompts.md 5.1, 5.3 and 7:
 // worker.md names `sheepdog factory report ask` with `--option` and `--recommend`
 // (and never `AskUserQuestion`), and coordinator.md names `sheepdog factory answer`
@@ -623,6 +700,11 @@ func TestTemplatesMentionReportAskAndAnswer(t *testing.T) {
 			Run:   []string{"sheepdog factory report ask"},
 			Says:  []string{"--option", "--recommend"},
 			Never: []string{"AskUserQuestion"},
+		},
+		{
+			ID:   "W-ask-owner",
+			Role: "worker",
+			Says: []string{"--kind release|paid-key|delete|install|reset", "the owner answers it"},
 		},
 		{
 			ID:   "C-answer",
