@@ -79,6 +79,37 @@ func TestLinkRoundTrip(t *testing.T) {
 	}
 }
 
+// The address a browser opens follows the choice; the link's list, which the
+// app reads, stays the same. The computer's own address wins over
+// web.advertise, which counts by what it is. The links are the ones
+// ios/Tests/SheepdogKitTests/DeviceKeyTests.swift reads.
+func TestFrontFollowsTheChoice(t *testing.T) {
+	addrs := []Address{{"https://100.101.102.103:7777", KindTailscale}, {"https://192.168.1.20:7777", KindLAN}}
+	own := Merge(addrs, Advertised([]string{"100.101.1.1", "router.example"}))
+	for _, c := range []struct {
+		name     string
+		addrs    []Address
+		lan, any string
+	}{
+		{"own first", own, "192.168.1.20:7777", "100.101.102.103:7777"},
+		{"only Wi-Fi", addrs[1:], "192.168.1.20:7777", ""},
+		{"only Tailscale", addrs[:1], "", "100.101.102.103:7777"},
+		{"a router on Tailscale", Merge(addrs[1:], Advertised([]string{"100.101.1.1"})), "192.168.1.20:7777", "100.101.1.1:7777"},
+		{"a Tailscale name", Advertised([]string{"studio.tail1234.ts.net"}), "", "studio.tail1234.ts.net:7777"},
+		{"another address", Advertised([]string{"router.example"}), "router.example:7777", ""},
+	} {
+		if lan, anywhere := Front(c.addrs, KindLAN), Front(c.addrs, KindTailscale); lan != c.lan || anywhere != c.any {
+			t.Errorf("%s: %q and %q, want %q and %q", c.name, lan, anywhere, c.lan, c.any)
+		}
+	}
+	const rest = "/voice#pair=1&d=AAAAAAAAAAAAAAAAAAAAAA&e=c0de&k=pin_-x&n=Studio+Mac&u=100.101.102.103%3A7777&u=192.168.1.20%3A7777"
+	for _, front := range []string{"192.168.1.20:7777", "100.101.102.103:7777", "studio.tail1234.ts.net:7777"} {
+		if got := Link(LinkInfo{DaemonID: "AAAAAAAAAAAAAAAAAAAAAA", Name: "Studio Mac", Pin: "pin_-x", Code: "c0de", Addresses: addrs, Host: front}); got != "https://"+front+rest {
+			t.Errorf("link = %s", got)
+		}
+	}
+}
+
 func TestRenderings(t *testing.T) {
 	link := Link(LinkInfo{DaemonID: "d", Pin: "p", Code: "c", Addresses: []Address{{"https://192.168.1.20:7777", KindLAN}}})
 	term, err := Terminal(link, false)
@@ -243,14 +274,13 @@ func TestAddressRules(t *testing.T) {
 	}
 }
 
+// A browser stays at the address it opened, so nothing may promise that it
+// falls back to Wi-Fi.
 func TestExplain(t *testing.T) {
 	ts := Address{"https://100.101.102.103:7777", KindTailscale}
 	lan := Address{"https://192.168.1.20:7777", KindLAN}
-	if got := Explain([]Address{ts, lan}); !strings.Contains(got, "Tailscale address 100.101.102.103: works anywhere your phone is on Tailscale") || !strings.Contains(got, "Wi-Fi") {
+	if got := Explain([]Address{ts, lan}); !strings.Contains(got, "Tailscale address 100.101.102.103: works anywhere your phone is on Tailscale") || strings.Contains(got, "Wi-Fi") {
 		t.Errorf("both: %q", got)
-	}
-	if got := Explain([]Address{ts}); strings.Contains(got, "falls back") {
-		t.Errorf("tailscale only: %q", got)
 	}
 	got := Explain([]Address{lan})
 	for _, w := range []string{"Wi-Fi address 192.168.1.20", "same Wi-Fi", "install Tailscale"} {
