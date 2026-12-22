@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -349,8 +350,15 @@ func TestStopReadsThePidAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 			nextGone := make(chan struct{})
+			var mu sync.Mutex // the lock's write below and its release
 			// Its exit frees the lock, or stop would wait out its kill.
-			go func() { _ = next.Wait(); lock.Release(); close(nextGone) }()
+			go func() {
+				_ = next.Wait()
+				mu.Lock()
+				lock.Release()
+				mu.Unlock()
+				close(nextGone)
+			}()
 			t.Cleanup(func() { _ = next.Process.Kill(); <-nextGone })
 			inner := serviceRunner
 			serviceRunner = func(ctx context.Context, name string, args ...string) (string, error) {
@@ -359,7 +367,10 @@ func TestStopReadsThePidAgain(t *testing.T) {
 					if tc.zero {
 						info.PID = 0
 					}
-					if err := lock.Write(info); err != nil {
+					mu.Lock()
+					err := lock.Write(info)
+					mu.Unlock()
+					if err != nil {
 						t.Error(err)
 					}
 				}
