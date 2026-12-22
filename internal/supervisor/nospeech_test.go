@@ -29,7 +29,7 @@ func TestNoSpeechOutputIsNotAnAnswer(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newHarness(t, relayAfter(60*time.Millisecond))
+			h := newHarness(t, relayAfter(time.Hour))
 			h.addAgent("w5:p1", "auth", "codex", herdr.StateWorking)
 			h.sup.OnVoiceEvent(voice.EventTranscript{Dir: voice.DirIn, Text: "结果。"})
 			for _, f := range tc.out {
@@ -41,7 +41,7 @@ func TestNoSpeechOutputIsNotAnAnswer(t *testing.T) {
 				r.At = h.clock.Now().Add(300 * time.Millisecond)
 				h.pusher.setPlayback(r)
 			}
-			h.waitRelay()
+			h.fireRelay()
 			if got := h.log.count("supervisor.relay_by_daemon") == 1; got != tc.relay {
 				t.Errorf("relay_by_daemon = %d, want relayed=%v", h.log.count("supervisor.relay_by_daemon"), tc.relay)
 			}
