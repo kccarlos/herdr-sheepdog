@@ -86,15 +86,25 @@ final class IPadPlanCardUITests: XCTestCase {
         addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
     }
 
-    // ui-only: the iPad's All agents page with a plan and no agent, and the sheet over it.
+    // ui-only: the iPad's All agents page with a plan and no agent, and the sheet over it, whose
+    // buttons stay where they are when the checks answer late.
     func testAPlanShowsWithoutAgentsAndDeclineTakesItAway() throws {
         let daemon = try PlanDaemon()
+        daemon.stub.holdSuffix = "/check"
         defer { daemon.stub.stop() }
         let app = try daemon.launch()
         tapWhenTappable(app.descendants(matching: .any)["sidebar.allAgents"].firstMatch, "All agents", timeout: 15)
         let row = app.buttons["plan.row.pln-1"].firstMatch
         tapWhenTappable(row, "the plan's row", timeout: 15)
-        tapWhenTappable(scrollToVisible(app, app.buttons["plan.decline"].firstMatch, maxSwipes: 20), "Decline")
+        let decline = app.buttons["plan.decline"].firstMatch
+        let factory = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Factory'")).firstMatch
+        XCTAssertTrue(app.staticTexts["Words f1."].waitForExistence(timeout: 10))
+        let before = scrollToVisible(app, decline, maxSwipes: 20).frame
+        XCTAssertFalse(factory.exists, "something to pick before the checks answered")
+        daemon.stub.releaseHeld()
+        XCTAssertTrue(factory.waitForExistence(timeout: 10))
+        XCTAssertEqual(decline.frame, before, "the late checks moved Decline")
+        tapWhenTappable(decline, "Decline")
         XCTAssertTrue(row.waitForNonExistence(timeout: 10))
     }
 }

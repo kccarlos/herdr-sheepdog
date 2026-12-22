@@ -119,6 +119,7 @@ public final class ComputerModel {
     @ObservationIgnored public private(set) var actions: ActionRunner!
     @ObservationIgnored private var refreshing = false
     @ObservationIgnored private var refreshAgain = false
+    @ObservationIgnored private var refreshWaiters: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var refreshingPlans = false
     @ObservationIgnored private var refreshPlansAgain = false
     @ObservationIgnored private var eventsWanted = false
@@ -424,7 +425,17 @@ public final class ComputerModel {
         set(\.reachability, Reachability(next))
         set(\.canTalkTo, Self.canTalkTo(next))
         onLinkChange?(next)
-        if !wasOnline, case .online = next.state { onOnline?() }
+        if !wasOnline, case .online = next.state {
+            if hello != nil { Task { await rereadHello() } }
+            onOnline?()
+        }
+    }
+
+    /// After a reconnect: the computer may run a newer sheepdog, which can offer more.
+    private func rereadHello() async {
+        guard let next = try? await request(as: DaemonClient.self, { try await $0.hello() }), !stopped else { return }
+        hello = next
+        await refreshPlans()
     }
 
     /// Talk to may switch to a computer in this link state.
@@ -510,16 +521,23 @@ public final class ComputerModel {
     // MARK: - State
 
     /// Fetches `/api/state` now. Calls while one is in flight coalesce into
-    /// one more after it.
+    /// one more after it, and return when that one is applied.
     public func refresh() async {
         guard !stopped else { return }
         if refreshing {
             refreshAgain = true
-            return
+            return await withCheckedContinuation { refreshWaiters.append($0) }
         }
         refreshing = true
-        defer { refreshing = false }
+        var served: [CheckedContinuation<Void, Never>] = []
+        defer {
+            refreshing = false
+            for waiter in served + refreshWaiters { waiter.resume() }
+            refreshWaiters = []
+        }
         repeat {
+            for waiter in served { waiter.resume() }
+            (served, refreshWaiters) = (refreshWaiters, [])
             refreshAgain = false
             let epoch = epoch
             let reply = await connection.request(epoch: epoch, address: targetAddress) { try await $0.state() }

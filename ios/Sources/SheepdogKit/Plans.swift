@@ -33,6 +33,7 @@ public struct AssistantPlan: Decodable, Equatable, Identifiable, Sendable {
     /// The text in pieces VoiceOver can step through; joined by a blank line they are the whole text.
     public var paragraphs: [String] { (text ?? "").components(separatedBy: "\n\n") }
     public var heading: String { "Plan from \(source)" }
+    public var wordsHeading: String { "The plan, in \(source)'s words" }
     public var rowNote: String { "\(folderName ?? folder) · " + (state == .starting ? "was starting" : "nothing runs yet") }
 
     public var status: String {
@@ -69,7 +70,7 @@ public struct PlanStart: Codable, Equatable, Sendable {
 
 /// The open plan card: the words on screen, what the person picked, and what the daemon said.
 public struct PlanCard: Equatable, Sendable {
-    public static let changedText = "The plan changed. Nothing was started. Read it again before you press Start."
+    public static let changedText = "The plan changed. Read it again before you press Start."
 
     public private(set) var plan: AssistantPlan
     public var runner: PlanRunner?
@@ -81,6 +82,9 @@ public struct PlanCard: Equatable, Sendable {
 
     public init(_ plan: AssistantPlan) { self.plan = plan }
 
+    /// What is known of the plan. After a Start without an answer the last read may be out of date.
+    public var status: String { unanswered ? "It is not known yet whether this plan started." : plan.status }
+
     /// What Start sends: the fingerprint of the words on screen. Nil keeps Start off.
     public var start: PlanStart? {
         guard plan.isOpen, plan.text?.nonEmpty != nil, let fingerprint = plan.fingerprint?.nonEmpty, let runner else { return nil }
@@ -90,11 +94,11 @@ public struct PlanCard: Equatable, Sendable {
     }
 
     public var startHint: String {
-        runner == nil ? "Pick how to run it. Then Start turns on."
+        runner == nil ? "Pick how to run it, below the plan. Then Start turns on."
             : "Starting runs agents on your model accounts. They use your quota."
     }
 
-    public mutating func pressed() { message = nil; checks = [] }
+    public mutating func pressed() { changed = false; message = nil; checks = [] }
     /// Puts a fresh read on screen. Other words need a new look and a new pick.
     public mutating func show(_ fresh: AssistantPlan) {
         defer { plan = fresh; unanswered = false }
@@ -111,9 +115,11 @@ public struct PlanCard: Equatable, Sendable {
     /// Start or Decline failed. The caller then reads the plan again and calls `show`.
     public mutating func failed(_ error: Error, action: String, computerName: String, linkUsable: Bool) {
         if let refusal = error as? FactoryRefusal, refusal.code != "proof_required" {
+            unanswered = false
             again = refusal.code == "start_unclear"
             message = refusal.code == "plan_changed" ? Self.changedText : refusal.message
         } else if let failure = error as? FactoryStartChecksError {
+            unanswered = false
             checks = failure.results.filter { $0.status == "fail" }
             message = "Not started: a start check failed. Fix it, then press Start again."
         } else if ActionRunner.isTransport(error), action == "Start" {

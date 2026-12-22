@@ -49,9 +49,11 @@ struct PlanSheet: View {
     /// Kept after no answer came, so that a second press cannot start the plan twice.
     @State private var attempt: (start: PlanStart, key: String)?
     @State private var scroll = ScrollPosition(edge: .top)
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var computer: ComputerModel? { model.fleet.model(computerID) }
     private var host: String { computer?.name ?? "your computer" }
+    private var item: Presentation { .plan(planID, computerID: computerID) }
     var body: some View {
         NavigationStack {
             Group {
@@ -61,6 +63,7 @@ struct PlanSheet: View {
                             .frame(maxWidth: 660, alignment: .leading).frame(maxWidth: .infinity).padding(16)
                     }
                     .scrollPosition($scroll)
+                    .safeAreaInset(edge: .bottom, spacing: 0) { bar(card) }
                 } else if let loadError {
                     ContentUnavailableView {
                         Label("The plan did not load", systemImage: "exclamationmark.triangle")
@@ -78,7 +81,16 @@ struct PlanSheet: View {
         .task { await open() }
         // Another device started or declined it, or it expired.
         .onChange(of: computer?.plans.first { $0.id == planID }?.state) { if busy == nil { Task { await load() } } }
-        .onChange(of: card?.message) { _, message in announce(message) }
+        .onChange(of: card?.message) { _, message in
+            guard message != nil else { return }
+            scroll.scrollTo(edge: .bottom)
+            announce(message)
+        }
+        .onChange(of: card?.plan.isOpen) { old, open in
+            guard old == true, open == false else { return }
+            scroll.scrollTo(edge: .top)
+            announce(card?.status)
+        }
         .onChange(of: card?.plan.fingerprint) { old, _ in
             guard old != nil else { return }
             scroll.scrollTo(edge: .top)
@@ -95,36 +107,72 @@ struct PlanSheet: View {
         }
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: plan.heading).font(.footnote.weight(.semibold)).foregroundStyle(Theme.blockedText)
-            Text(verbatim: plan.title).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
             Text(verbatim: [host, plan.createdAt?.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.joined(separator: " · "))
                 .font(.footnote).foregroundStyle(Theme.muted)
             Text(verbatim: plan.folder).font(.footnote.monospaced()).foregroundStyle(Theme.muted)
                 .accessibilityLabel("Folder \(plan.folder)")
         }
-        Text(plan.status).font(.subheadline.weight(.semibold)).accessibilityIdentifier("plan.status")
-        Divider().overlay(Theme.line)
-        ForEach(Array(plan.paragraphs.enumerated()), id: \.offset) { Text(verbatim: $1).font(.body) }
-        if let done = plan.doneWhen, !done.isEmpty {
-            Text("Done when").font(.headline).accessibilityAddTraits(.isHeader)
-            ForEach(Array(done.enumerated()), id: \.offset) { _, line in
-                Label { Text(verbatim: line) } icon: { Text(verbatim: "•").accessibilityHidden(true) }
+        Text(card.status).font(.subheadline.weight(.semibold)).accessibilityIdentifier("plan.status")
+        // Everything the assistant wrote is inside this frame, and nothing of Sheepdog's is.
+        VStack(alignment: .leading, spacing: 14) {
+            Text(verbatim: plan.wordsHeading).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
+            Text(verbatim: plan.title).font(.title2.weight(.bold))
+            ForEach(Array(plan.paragraphs.enumerated()), id: \.offset) { Text(verbatim: $1).font(.body) }
+            if let done = plan.doneWhen, !done.isEmpty {
+                Text("Done when").font(.headline)
+                ForEach(Array(done.enumerated()), id: \.offset) { _, line in
+                    Label { Text(verbatim: line) } icon: { Text(verbatim: "•").accessibilityHidden(true) }
+                }
+            }
+            Color.clear.frame(height: 1).accessibilityElement().accessibilityLabel("End of \(plan.source)'s words")
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.muted))
+        if plan.isOpen { decision(card) }
+    }
+
+    /// The buttons, fixed at the bottom of the sheet: whatever arrives late grows above them, so
+    /// Start never moves under a finger aimed at Decline.
+    private func bar(_ card: PlanCard) -> some View {
+        VStack(spacing: 8) {
+            if card.plan.isOpen {
+                if !typeSize.isAccessibilitySize { hint(card) }
+                let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+                row {
+                    Button(busy == "Start" ? "Starting…" : "Start") { start() }
+                        .buttonStyle(PillButtonStyle(prominent: true)).disabled(card.start == nil || busy != nil)
+                        .accessibilityHint(card.start == nil ? card.startHint : "").accessibilityIdentifier("plan.start")
+                    Button("Decline") { act("Decline", .init(timeout: 15)) { [planID] in try await $0.declinePlan(planID) } }
+                        .buttonStyle(PillButtonStyle()).disabled(busy != nil).accessibilityIdentifier("plan.decline")
+                }
+            } else {
+                let next = destination(of: card.plan)
+                Button(next == nil ? "Done" : "Open") { model.presentation.finish(item, then: next) }
+                    .buttonStyle(PillButtonStyle(prominent: true)).accessibilityIdentifier("plan.next")
             }
         }
-        Divider().overlay(Theme.line)
-        if plan.isOpen {
-            decision(card)
-        } else {
-            Text(plan.status).font(.subheadline)
-            let next = destination(of: plan)
-            Button(next == nil ? "Done" : "Open") { finish(next) }.buttonStyle(PillButtonStyle(prominent: true)).accessibilityIdentifier("plan.next")
-        }
+        .frame(maxWidth: 660).padding(.horizontal, 16).padding(.vertical, 10).frame(maxWidth: .infinity)
+        .background(Theme.surface)
+        .overlay(alignment: .top) { Divider().overlay(Theme.line) }
+    }
+
+    private func hint(_ card: PlanCard) -> some View {
+        Text(card.startHint).font(.caption).foregroundStyle(Theme.muted)
     }
 
     @ViewBuilder
     private func decision(_ card: PlanCard) -> some View {
-        if checking {
+        // Nothing can be picked, so Start is off, until the checks and the agents are here.
+        if checking || kinds == nil {
             ProgressView("Checking \(host)…")
-        } else if let advice {
+        } else {
+            choice(card)
+        }
+    }
+
+    @ViewBuilder
+    private func choice(_ card: PlanCard) -> some View {
+        if let advice {
             Text(verbatim: advice.recommendation).font(.subheadline)
             if let fix = advice.fix?.trimmedOrNil { FactoryFixView(fix: fix, computerName: host) }
         } else {
@@ -142,16 +190,11 @@ struct PlanSheet: View {
         if kinds?.isEmpty == true {
             Text("The agents on \(host) could not be listed, so only Factory is offered.").font(.footnote).foregroundStyle(Theme.muted)
         }
+        if typeSize.isAccessibilitySize { hint(card) }
         if let message = card.message {
             Text(message).font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger).accessibilityIdentifier("plan.message")
         }
         ForEach(card.checks.indices, id: \.self) { FactoryStartCheckRow(check: card.checks[$0], computerName: host) }
-        Button(busy == "Start" ? "Starting…" : "Start") { start() }
-            .buttonStyle(PillButtonStyle(prominent: true)).disabled(card.start == nil || busy != nil)
-            .accessibilityHint(card.start == nil ? card.startHint : "").accessibilityIdentifier("plan.start")
-        Text(card.startHint).font(.caption).foregroundStyle(Theme.muted)
-        Button("Decline") { act("Decline", .init(timeout: 15)) { [planID] in try await $0.declinePlan(planID) } }
-            .buttonStyle(PillButtonStyle()).disabled(busy != nil).accessibilityIdentifier("plan.decline")
     }
 
     private func option(_ title: String, _ detail: String, _ runner: PlanRunner, _ card: PlanCard) -> some View {
@@ -216,17 +259,14 @@ struct PlanSheet: View {
                 card?.show(plan)
                 await computer.refresh()
                 await computer.refreshPlans()
-                if action == "Decline" { dismiss() } else if let next = destination(of: plan) { finish(next) }
+                let next = destination(of: plan)
+                if action == "Decline" || next != nil { model.presentation.finish(item, then: next) }
             } catch {
                 if !ActionRunner.isTransport(error) { attempt = nil }
                 card?.failed(error, action: action, computerName: host, linkUsable: computer.link.isUsable)
                 await load()
             }
         }
-    }
-
-    private func finish(_ next: WindowRequest?) {
-        if let next { model.presentation.dismiss(then: .openWindow(next)) } else { dismiss() }
     }
 
     private func destination(of plan: AssistantPlan) -> WindowRequest? {

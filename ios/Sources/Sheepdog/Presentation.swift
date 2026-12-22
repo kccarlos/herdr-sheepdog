@@ -104,6 +104,12 @@ final class PresentationCoordinator {
     /// Closes what is up, then runs `followup`.
     func dismiss(then followup: PresentationFollowup) { apply { $0.dismiss(then: followup) } }
 
+    /// `item` is done: closes it and opens `next`. Nothing when it is no longer up (its reply came late).
+    func finish(_ item: Presentation, then next: WindowRequest?) {
+        guard isShowing(item) else { return }
+        if let next { dismiss(then: .openWindow(next)) } else { dismiss(item) }
+    }
+
     func appeared(_ item: Presentation) { queue.appeared(item.id) }
 
     /// The sheet or cover finished closing.

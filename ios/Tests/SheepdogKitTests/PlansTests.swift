@@ -1,6 +1,9 @@
 import Foundation
 import XCTest
 @testable import SheepdogKit
+#if os(iOS)
+@testable import Sheepdog
+#endif
 
 /// The plan card's rules and routes (dev/design/0019-connect-assistants.md, section 6).
 final class PlansTests: XCTestCase {
@@ -72,6 +75,42 @@ final class PlansTests: XCTestCase {
         XCTAssertEqual(started.plan.status, "Started as a factory project.")
     }
 
+    /// One line said "nothing runs yet" or "changed", the other "may have started".
+    func testAChangedPlanWithoutAnAnswerDoesNotContradictItself() throws {
+        var card = PlanCard(try plan())
+        card.show(try plan(print: "f2"))
+        card.runner = .factory
+        card.pressed()
+        card.failed(DaemonError.timedOut(endpoint: "work"), action: "Start", computerName: "Work Mac", linkUsable: false)
+        XCTAssertFalse(card.changed)
+        XCTAssertEqual(card.status, "It is not known yet whether this plan started.")
+        card.pressed()
+        card.failed(FactoryRefusal(status: 409, code: "project_running", message: "Busy."), action: "Start", computerName: "Work Mac", linkUsable: true)
+        card.show(try plan(print: "f2"))
+        XCTAssertEqual(card.message, "Busy.", "the refusal is the newer answer")
+        XCTAssertEqual(card.status, "Nothing runs yet. It starts only when you press Start.")
+    }
+
+    #if os(iOS)
+    /// A Start that answers after its sheet was closed leaves the next screen alone.
+    @MainActor
+    func testALateAnswerDoesNotCloseAnotherSheet() {
+        let screens = PresentationCoordinator()
+        var opened: [PresentationFollowup] = []
+        screens.onFollowup = { opened.append($0) }
+        let sheet = Presentation.plan("pln-1", computerID: "work")
+        screens.present(.settings)
+        screens.finish(sheet, then: .newAgent("w1:p1"))
+        XCTAssertEqual(screens.current, .settings)
+        XCTAssertEqual(opened, [])
+        screens.dismissAll()
+        screens.present(sheet)
+        screens.finish(sheet, then: .newAgent("w1:p1"))
+        XCTAssertNil(screens.current)
+        XCTAssertEqual(opened, [.openWindow(.newAgent("w1:p1"))])
+    }
+    #endif
+
     func testFailuresSayWhatToDo() throws {
         var card = PlanCard(try plan())
         func failed(_ error: Error) -> PlanCard {
@@ -135,5 +174,32 @@ final class PlansTests: XCTestCase {
         model.hello = hello(["plans"])
         await model.refreshPlans()
         XCTAssertEqual(model.openPlans.map(\.state), [.waiting])
+    }
+
+    /// A computer updated while the app runs offers its plans after the reconnect, without a new launch.
+    @MainActor
+    func testAReconnectReadsWhatTheComputerOffersAgain() async {
+        defer { StubProtocol.seen = []; StubProtocol.handler = nil }
+        let list = #"{"protocol":1,"plans":[\#(json())]}"#
+        StubProtocol.handler = { request in
+            switch request.url?.path {
+            case "/api/hello": (200, Data(#"{"name":"sheepdog","version":"v2","auth":"none","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"},"features":["plans"]}"#.utf8))
+            case "/api/state": (200, Data(#"{"agents":[],"voice":{"mode":"off","status":"off","muted":false,"stalled":false,"client_connected":false}}"#.utf8))
+            case "/api/plans": (200, Data(list.utf8))
+            default: (404, Data())
+            }
+        }
+        let clock = ManualLinkClock()
+        let model = ComputerModel(id: "work", name: "Work Mac", addresses: ["127.0.0.1:7799"], certExpires: nil,
+                                  connection: ComputerConnection(computerID: "work", address: "127.0.0.1:7799", makeRequests: { _ in StubProtocol.client() }),
+                                  scheduler: clock, demand: LinkDemand(isCurrent: false))
+        defer { model.stop() }
+        model.start()
+        await eventually("online") { model.link.isUsable }
+        model.hello = Hello(name: "sheepdog", version: "v1", auth: "none", ws: "/ws", audio: .init(inHz: 16000, outHz: 24000, format: "pcm16le mono"), features: [])
+        model.send(.requestFailed(.transport))
+        clock.advance(0.5)
+        await eventually("the plan") { model.openPlans.count == 1 }
+        XCTAssertEqual(model.hello?.version, "v2")
     }
 }

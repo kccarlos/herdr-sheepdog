@@ -34,6 +34,16 @@ final class StubDaemon {
     /// How long a POST waits before its answer (a slow computer), so a
     /// second tap lands while the first is in flight.
     var postDelay: TimeInterval = 0
+    /// Holds the answers to requests whose path ends so, until `releaseHeld()`. Set it before the app asks.
+    var holdSuffix: String?
+    private var held: [() -> Void] = []
+    func releaseHeld() {
+        queue.async { [self] in
+            holdSuffix = nil
+            held.forEach { $0() }
+            held = []
+        }
+    }
     /// Optional response delay for `GET /api/factory/.../settings` alone.
     var settingsGetDelay: TimeInterval {
         get { lock.withLock { _settingsGetDelay } }
@@ -249,9 +259,9 @@ final class StubDaemon {
         } else {
             method == "POST" ? postDelay : 0
         }
-        queue.asyncAfter(deadline: .now() + delay) {
-            connection.send(content: reply, completion: .contentProcessed { _ in connection.cancel() })
-        }
+        let send = { connection.send(content: reply, completion: .contentProcessed { _ in connection.cancel() }) }
+        if let holdSuffix, path.hasSuffix(holdSuffix) { return held.append(send) }
+        queue.asyncAfter(deadline: .now() + delay, execute: send)
     }
 
     private func response(for path: String, method: String = "GET", body: String = "") -> Data {
