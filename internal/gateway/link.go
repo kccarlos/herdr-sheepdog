@@ -36,11 +36,11 @@ const (
 
 // Config is what a Link needs. Tools is all that a question can reach.
 type Config struct {
-	URL, DataDir, Version string
-	Tools                 mcp.Sheepdog
-	Log                   logging.Logger
-	HTTP                  *http.Client     // nil: a plain one
-	Wall                  func() time.Time // nil: time.Now
+	URL, DataDir, Computer, Version string
+	Tools                           mcp.Sheepdog
+	Log                             logging.Logger
+	HTTP                            *http.Client     // nil: a plain one
+	Wall                            func() time.Time // nil: time.Now
 }
 
 // Connection is one assistant that may ask.
@@ -50,10 +50,20 @@ type Connection struct {
 	Since     time.Time `json:"since"`
 }
 
+// Request is the sign-in the person opened. WaitingSince is when a page began to wait for its
+// number. Ended is the gateway's word for how it ended: after "used" the assistant comes for its token.
+type Request struct {
+	Assistant    string    `json:"assistant"`
+	OpenedAt     time.Time `json:"opened_at"`
+	WaitingSince time.Time `json:"waiting_since,omitzero"`
+	Ended        string    `json:"ended,omitempty"`
+}
+
 // book is assistants.json: our own list, which what the gateway says never adds to alone.
 type book struct {
 	Host        string       `json:"host"` // with another gateway, connect again
 	Connections []Connection `json:"connections"`
+	Request     *Request     `json:"request,omitempty"`
 	Cut         []string     `json:"cut,omitempty"` // ended here, not yet confirmed there: may never come back
 }
 
@@ -62,15 +72,20 @@ type Link struct {
 	c          Config
 	host, path string
 	key        key
+	kick       chan struct{} // dial now
 	busy       chan struct{}
 
 	mu      sync.Mutex
 	book    book
+	opened  moment          // the open request's age counts from here
 	conn    *websocket.Conn // nil while down
+	up      chan struct{}   // closed while up
 	heard   moment
 	slept   bool
 	stopped bool
 	problem string
+	last    int
+	asks    map[string]*ask
 	told    map[string]bool // connections we ended on this link
 	calls   map[string][]time.Time
 }
@@ -80,11 +95,20 @@ type msg = map[string]any
 // frame is anything the gateway says.
 type frame struct {
 	Type, ID, Nonce, Connection, Body string
+	Link, Result, Error               string
+	Done                              bool
 	Headers                           map[string]string
 	Connections                       []listed
+	Request                           *waits
+	waits
 }
 
 type listed struct{ ID, Assistant string }
+
+type waits struct {
+	Waiting bool
+	Ended   string
+}
 
 // New reads or makes the key and the list. It does not dial: Run does.
 func New(c Config) (*Link, error) {
@@ -96,7 +120,8 @@ func New(c Config) (*Link, error) {
 	if c.Wall == nil {
 		c.Wall = time.Now
 	}
-	l := &Link{c: c, host: strings.ToLower(u.Host), path: filepath.Join(c.DataDir, "assistants.json"), busy: make(chan struct{}, maxAtOnce), calls: map[string][]time.Time{}}
+	l := &Link{c: c, host: strings.ToLower(u.Host), path: filepath.Join(c.DataDir, "assistants.json"), kick: make(chan struct{}, 1),
+		busy: make(chan struct{}, maxAtOnce), up: make(chan struct{}), asks: map[string]*ask{}, calls: map[string][]time.Time{}}
 	if l.key, err = loadKey(filepath.Join(c.DataDir, "tls", "gateway_key")); err != nil {
 		return nil, err
 	}
@@ -106,21 +131,30 @@ func New(c Config) (*Link, error) {
 	if l.book.Host != l.host {
 		l.book = book{Host: l.host}
 	}
+	l.opened = l.now()
+	if r := l.book.Request; r != nil {
+		l.opened.wall = r.OpenedAt
+	}
 	return l, nil
 }
 
-// State is what the person sees. It holds no key.
+// State is what the person sees. It holds no key and no sign-in link.
 type State struct {
 	Linked      bool         `json:"linked"`
 	Problem     string       `json:"problem,omitempty"`
 	Connections []Connection `json:"connections"`
+	Request     *Request     `json:"request,omitempty"`
 }
 
 // State is how things stand now.
 func (l *Link) State() State {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return State{Linked: l.conn != nil, Problem: l.problem, Connections: append([]Connection{}, l.book.Connections...)}
+	s := State{Linked: l.conn != nil, Problem: l.problem, Connections: append([]Connection{}, l.book.Connections...)}
+	if r := l.book.Request; r != nil && !l.oldLocked() {
+		s.Request = new(*r)
+	}
+	return s
 }
 
 func (l *Link) saveLocked() error {
@@ -142,21 +176,28 @@ func (l *Link) since(m moment) time.Duration {
 	return max(time.Since(m.run), l.c.Wall().Round(0).Sub(m.wall))
 }
 
-// wanted: no link without a connection or a Disconnect to pass on, or with a key that was refused.
+// wanted: no link without a request, a connection, or a Disconnect to pass on.
 func (l *Link) wanted() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return !l.stopped && (len(l.book.Connections) > 0 || len(l.book.Cut) > 0)
+	return !l.stopped && (l.openingLocked() || len(l.book.Connections) > 0 || len(l.book.Cut) > 0 || l.liveLocked() != nil)
 }
 
 // Run dials while the link is wanted, until ctx ends.
 func (l *Link) Run(ctx context.Context) {
 	wait := retryMin
-	for l.wanted() {
+	for ctx.Err() == nil {
+		if !l.wanted() {
+			select {
+			case <-ctx.Done():
+			case <-l.kick:
+			}
+			continue
+		}
 		start := l.now()
 		code := websocket.CloseStatus(l.once(ctx))
 		if ctx.Err() != nil || !l.wanted() {
-			return
+			continue
 		}
 		if l.since(start) >= time.Minute {
 			wait = retryMin
@@ -165,7 +206,7 @@ func (l *Link) Run(ctx context.Context) {
 		slept := l.slept
 		l.slept, l.stopped, l.problem = false, code == 4401, "The gateway is not answering."
 		if l.stopped {
-			l.problem = "The gateway did not accept this computer's key."
+			l.problem = "The gateway did not accept this computer's key. Press Connect an assistant to try again."
 		}
 		l.mu.Unlock()
 		l.c.Log.Log("mcp", "mcp.link_down", "", msg{"code": int(code)})
@@ -179,11 +220,13 @@ func (l *Link) Run(ctx context.Context) {
 	}
 }
 
-// pause waits for d on either clock.
+// pause waits for d on either clock, or until someone presses a button.
 func (l *Link) pause(ctx context.Context, d time.Duration) {
 	for start := l.now(); l.since(start) < d; {
 		select {
 		case <-ctx.Done():
+			return
+		case <-l.kick:
 			return
 		case <-time.After(min(tick, d-l.since(start))):
 		}
@@ -221,13 +264,10 @@ func (l *Link) once(ctx context.Context) error {
 	}
 	l.mu.Lock()
 	l.conn, l.heard, l.problem, l.told = conn, l.now(), "", map[string]bool{}
+	close(l.up)
 	l.mu.Unlock()
 	l.c.Log.Log("mcp", "mcp.link_up", "", nil)
-	defer func() {
-		l.mu.Lock()
-		defer l.mu.Unlock()
-		l.conn = nil
-	}()
+	defer l.down()
 	go l.keep(ctx, conn)
 	for {
 		if err := l.handle(ctx, conn, f); err != nil {
@@ -239,6 +279,18 @@ func (l *Link) once(ctx context.Context) error {
 		l.mu.Lock()
 		l.heard = l.now()
 		l.mu.Unlock()
+	}
+}
+
+func (l *Link) down() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.conn, l.up = nil, make(chan struct{})
+	for id, a := range l.asks {
+		if a.sent {
+			delete(l.asks, id)
+			close(a.done)
+		}
 	}
 }
 
@@ -284,9 +336,14 @@ func write(ctx context.Context, conn *websocket.Conn, m msg) error {
 func (l *Link) handle(ctx context.Context, conn *websocket.Conn, f frame) error {
 	switch f.Type {
 	case "welcome", "connections":
+		if f.Request != nil {
+			l.noteRequest(*f.Request)
+		}
 		return l.compare(ctx, conn, f.Connections)
+	case "request":
+		l.noteRequest(f.waits)
 	case "reply":
-		if f.ID == "cut" {
+		if l.replied(f); f.ID == "cut" {
 			return write(ctx, conn, msg{"id": "list", "do": "connections"})
 		}
 		return l.compare(ctx, conn, f.Connections)

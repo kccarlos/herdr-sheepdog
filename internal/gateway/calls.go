@@ -87,7 +87,7 @@ func (l *Link) count(connection string) bool {
 }
 
 // compare holds the gateway's list against ours. One that is gone there is gone here. One it
-// adds is ended there: what the gateway says never makes a connection.
+// adds counts only as the answer to our open request, once; any other is ended there.
 func (l *Link) compare(ctx context.Context, conn *websocket.Conn, theirs []listed) error {
 	if theirs == nil {
 		return nil // not in this frame
@@ -97,6 +97,11 @@ func (l *Link) compare(ctx context.Context, conn *websocket.Conn, theirs []liste
 		return !slices.ContainsFunc(theirs, func(t listed) bool { return t.ID == c.ID })
 	})
 	has := func(t listed) bool { return slices.ContainsFunc(ours, func(c Connection) bool { return c.ID == t.ID }) }
+	for _, t := range theirs {
+		if !has(t) && !slices.Contains(l.book.Cut, t.ID) && l.joinsLocked(t.Assistant) { // it replaces the assistant's older one
+			ours = append(slices.DeleteFunc(ours, func(c Connection) bool { return c.Assistant == t.Assistant }), Connection{t.ID, t.Assistant, l.now().wall})
+		}
+	}
 	l.book.Connections, l.book.Cut = ours, nil
 	var tell []string
 	for _, t := range theirs {

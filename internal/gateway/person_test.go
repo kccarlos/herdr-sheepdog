@@ -1,0 +1,249 @@
+package gateway
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+// open presses Connect and answers as the gateway does.
+func (w *world) open(p *peer) {
+	w.t.Helper()
+	done := make(chan error, 1)
+	go func() { _, err := w.l.Open(context.Background(), "claude"); done <- err }()
+	if p == nil {
+		p = w.link()
+	}
+	w.peer = p
+	w.opened(p)
+	if err := <-done; err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *world) opened(p *peer) {
+	f := p.next()
+	if f.Do != "open" || f.Assistant != "claude" || f.Computer != "Studio" {
+		w.t.Fatalf("asked %+v", f)
+	}
+	p.say(msg{"type": "reply", "id": f.ID, "link": "https://" + host + "/start/" + w.l.key.id + "/" + canary})
+}
+
+func TestNoLinkUntilNeededAndNoneAfter(t *testing.T) {
+	in(t, book{}, func(w *world) {
+		w.quiet(24 * time.Hour)
+		w.open(nil)
+		w.quiet(requestFor - time.Minute) // the link stays
+		if !w.l.State().Linked {
+			t.Fatal("the link ended while a request is open")
+		}
+		time.Sleep(2 * time.Minute)
+		if s := w.l.State(); s.Linked || s.Request != nil {
+			t.Errorf("after the request: %+v", s)
+		}
+		w.quiet(24 * time.Hour)
+	})
+}
+
+func TestOpenDialsAtOnce(t *testing.T) {
+	in(t, connected(one), func(w *world) {
+		w.refuse.Store(503)
+		time.Sleep(time.Hour) // minutes between two tries
+		w.refuse.Store(0)
+		start := time.Now()
+		if w.open(nil); time.Since(start) > 0 {
+			t.Errorf("dialed after %v", time.Since(start))
+		}
+	})
+	in(t, connected(one), func(w *world) {
+		_ = (<-w.links).Close(4401, "")
+		w.quiet(24 * time.Hour)
+		w.open(nil)
+	})
+}
+
+// The gateway may be broken into: only the person's own request adds a connection, once.
+func TestOnlyOurRequestAddsAConnection(t *testing.T) {
+	in(t, book{}, func(w *world) {
+		w.open(nil)
+		p := w.peer
+		p.say(msg{"type": "connections", "connections": []msg{{"id": two, "assistant": "grok"}}})
+		w.cut(p, two)
+		p.say(msg{"type": "connections", "connections": list(one, two)})
+		w.has(one) // and two, which we ended already, is not told again
+		if f := p.ask(two, status); f.Status != 403 {
+			t.Errorf("a connection nobody asked for got %+v", f)
+		}
+		p.say(msg{"type": "connections", "connections": list(two)}) // ours is gone there
+		w.has("")
+		w.open(p)
+		p.say(msg{"type": "request", "waiting": false, "ended": "<b>not a word of ours"})
+		p.say(msg{"type": "request", "waiting": false, "ended": "used"})
+		p.say(msg{"type": "connections", "connections": list("connection-0003")})
+		p.say(msg{"type": "connections", "connections": list("connection-0003", "connection-0007")}) // one request, one connection
+		w.cut(p, "connection-0007")
+		w.has("connection-0003")
+		w.open(p)
+		p.say(msg{"type": "connections", "connections": list("connection-0003", "connection-0004")}) // the same assistant again: it replaces
+		w.cut(p, "connection-0003")
+		w.has("connection-0004")
+		w.open(p)
+		p.say(msg{"type": "request", "waiting": false, "ended": "two"})
+		p.say(msg{"type": "connections", "connections": list("connection-0004", "connection-0005")})
+		w.cut(p, "connection-0005")
+		w.has("connection-0004")
+		if r := w.l.State().Request; r == nil || r.Ended != "two" {
+			t.Errorf("how it ended is not told: %+v", r)
+		}
+		w.open(p)
+		time.Sleep(requestFor)
+		p.say(msg{"type": "connections", "connections": list("connection-0004", "connection-0006")})
+		w.cut(p, "connection-0006")
+		w.has("connection-0004")
+	})
+}
+
+// The gateway still lists what was ended here while it was away. An open request is not for that.
+func TestADisconnectedOneDoesNotComeBack(t *testing.T) {
+	in(t, connected(one), func(w *world) {
+		p := w.link(one)
+		w.open(p)
+		w.refuse.Store(503)
+		_ = p.CloseNow()
+		time.Sleep(time.Second)
+		if err := w.l.Disconnect(context.Background(), one); err != nil {
+			t.Fatal(err)
+		}
+		w.refuse.Store(0)
+		p = w.link(one)
+		w.cut(p, one)
+		w.has("")
+		p.say(msg{"type": "connections", "connections": list(two)})
+		w.has(two)
+	})
+}
+
+func TestTheLinkToOpenIsThisGateways(t *testing.T) {
+	in(t, connected(one), func(w *world) {
+		p := w.link(one)
+		for _, bad := range []string{"https://evil.test/start/x/y", "https://" + host + "/start/other/" + canary, ""} {
+			got := make(chan string, 1)
+			go func() { s, err := w.l.Open(context.Background(), "claude"); got <- fmt.Sprint(s, err) }()
+			p.say(msg{"type": "reply", "id": (p.next()).ID, "link": bad})
+			if s := <-got; s != ErrAway.Error() || w.l.State().Request != nil {
+				t.Errorf("%q: %s", bad, s)
+			}
+		}
+	})
+}
+
+// Which sign-in waits, and since when, is our own note: it outlives a lost link and a restart.
+func TestWaitingSince(t *testing.T) {
+	in(t, book{}, func(w *world) {
+		w.open(nil)
+		waiting := msg{"type": "request", "waiting": true}
+		w.peer.say(waiting)
+		since := w.l.State().Request.WaitingSince
+		if !since.Equal(time.Now()) {
+			t.Fatalf("waiting since %v at %v", since, time.Now())
+		}
+		time.Sleep(time.Minute)
+		w.stop()
+		w.start()
+		p := <-w.links
+		p.say(msg{"type": "welcome", "connections": list(), "request": waiting})
+		if r := w.l.State().Request; r == nil || r.Assistant != "claude" || !r.WaitingSince.Equal(since) {
+			t.Fatalf("after a restart: %+v, want since %v", r, since)
+		}
+		for _, answer := range []string{"wrong", "allowed"} {
+			got := make(chan string, 1)
+			go func() { s, err := w.l.Number(context.Background(), "42"); got <- fmt.Sprint(s, err) }()
+			f := p.next()
+			if f.Do != "number" || f.Number != "42" {
+				t.Fatalf("asked %+v", f)
+			}
+			p.say(msg{"type": "reply", "id": f.ID, "result": answer})
+			if s := <-got; s != answer+"<nil>" {
+				t.Errorf("%s: %s", answer, s)
+			}
+			if w.l.State().Request.WaitingSince.IsZero() != (answer != "wrong") {
+				t.Errorf("after %s: %+v", answer, w.l.State().Request)
+			}
+		}
+		time.Sleep(requestFor - 90*time.Second)
+		if w.l.State().Request == nil {
+			t.Error("the restart ended the request")
+		}
+		time.Sleep(time.Minute)
+		if w.l.State().Request != nil {
+			t.Error("the restart gave the request more time")
+		}
+	})
+}
+
+// Neither sleep nor a clock set back gives a request more time.
+func TestTheRequestEndsOnBothClocks(t *testing.T) {
+	for name, jump := range map[string]time.Duration{"sleep": time.Hour, "set back": -time.Hour} {
+		in(t, book{}, func(w *world) {
+			w.open(nil)
+			w.wall.Store(int64(jump))
+			if w.l.State().Request != nil {
+				t.Errorf("%s: the request lives on", name)
+			}
+			w.peer.say(msg{"type": "connections", "connections": list(one)})
+			w.has("")
+		})
+	}
+	in(t, book{}, func(w *world) { // a small correction ends nothing, and gives no time
+		w.open(nil)
+		w.wall.Store(int64(-30 * time.Second))
+		time.Sleep(requestFor - time.Second)
+		if w.l.State().Request == nil {
+			t.Error("30 seconds back ended the request")
+		}
+		time.Sleep(time.Second)
+		if w.l.State().Request != nil {
+			t.Error("30 seconds back gave the request more time")
+		}
+	})
+}
+
+func TestNumbers(t *testing.T) {
+	in(t, connected(one), func(w *world) {
+		if _, err := w.l.Open(context.Background(), "grok"); err == nil || err == ErrAway {
+			t.Errorf("an assistant we do not know: %v", err)
+		}
+		p := w.link(one)
+		got := make(chan string, 1)
+		go func() { ok, err := w.l.Numbers(context.Background()); got <- fmt.Sprint(ok, err) }()
+		f := p.next()
+		p.say(msg{"type": "reply", "id": f.ID, "done": true})
+		if s := <-got; f.Do != "numbers" || s != "true <nil>" {
+			t.Errorf("%+v: %s", f, s)
+		}
+		go func() { _, err := w.l.Numbers(context.Background()); got <- fmt.Sprint(err) }()
+		p.next()
+		_ = p.CloseNow() // the link goes before the reply
+		if s := <-got; s != ErrAway.Error() {
+			t.Errorf("a lost link: %s", s)
+		}
+	})
+}
+
+// The sign-in link, the number and the connection stay out of the log, the link out of State.
+func TestASignInIsNotLogged(t *testing.T) {
+	in(t, book{}, func(w *world) {
+		w.open(nil)
+		go func() { _, _ = w.l.Number(context.Background(), "4242") }()
+		w.peer.say(msg{"type": "reply", "id": w.peer.next().ID, "result": "allowed"})
+		w.peer.say(msg{"type": "connections", "connections": list(one)})
+		w.has(one)
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		if all := w.logs + fmt.Sprintf("%+v", w.l.State()); strings.Contains(all, canary) || strings.Contains(all, w.l.key.id) || strings.Contains(w.logs, one) || strings.Contains(all, "4242") || !strings.Contains(w.logs, "mcp.connected") {
+			t.Errorf("%s", all)
+		}
+	})
+}

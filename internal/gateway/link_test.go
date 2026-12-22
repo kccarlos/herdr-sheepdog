@@ -47,6 +47,7 @@ type world struct {
 	stop   func()
 	hold   chan struct{} // non-nil: status waits for it
 	big    bool
+	peer   *peer // the link that open used
 	mu     sync.Mutex
 	logs   string
 	dials  []time.Time
@@ -143,7 +144,7 @@ func (w *world) start() {
 		pipes <- b
 		return a, nil
 	}}
-	l, err := New(Config{URL: "https://" + host, DataDir: w.dir, Tools: w, Log: w, HTTP: &http.Client{Transport: tr},
+	l, err := New(Config{URL: "https://" + host, DataDir: w.dir, Computer: "Studio", Tools: w, Log: w, HTTP: &http.Client{Transport: tr},
 		Wall: func() time.Time { return time.Now().Add(time.Duration(w.wall.Load())) }})
 	if err != nil {
 		w.t.Fatal(err)
