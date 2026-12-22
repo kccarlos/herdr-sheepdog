@@ -368,6 +368,42 @@ func TestBrainModelsNoCache(t *testing.T) {
 	}
 }
 
+// The models answer names the free limit only once Google has refused a call on
+// its free tier's daily limit, and only while the orchestrator is on Gemini:
+// a key alone does not show whether billing is on.
+func TestBrainModelsFreeTrialNotice(t *testing.T) {
+	const quota = "You exceeded your current quota. quotaId:GenerateRequestsPer%sPerProjectPerModel%s"
+	for _, tc := range []struct {
+		period, tier string
+		want         bool
+	}{{"Day", "-FreeTier", true}, {"Minute", "-FreeTier", false}, {"Day", "", false}} {
+		h := newHarness(t, harnessOpts{brain: true, providers: true})
+		notice := func() string {
+			var got BrainModelsResponse
+			if code := h.getJSON("/api/brain/models", &got); code != http.StatusOK {
+				t.Fatalf("GET = %d", code)
+			}
+			return got.Notice
+		}
+		if n := notice(); n != "" {
+			t.Errorf("before any refusal: notice %q", n)
+		}
+		h.model.Add(braintest.Step{Err: genai.APIError{Code: 429, Message: fmt.Sprintf(quota, tc.period, tc.tier), Status: "RESOURCE_EXHAUSTED"}})
+		if _, err := h.brain.Turn(context.Background(), brain.Request{Kind: brain.KindUtterance, Trigger: brain.TriggerCEO, Question: "how is auth?"}); err != nil {
+			t.Fatalf("turn: %v", err)
+		}
+		if n := notice(); strings.Contains(n, "free limit was reached") != tc.want {
+			t.Errorf("%s%s: notice %q, want one: %v", tc.period, tc.tier, n, tc.want)
+		}
+		if err := h.brain.SetModel("deepseek", brain.DefaultDeepSeekModel, "test"); err != nil {
+			t.Fatal(err)
+		}
+		if n := notice(); n != "" {
+			t.Errorf("on DeepSeek: notice %q", n)
+		}
+	}
+}
+
 // A provider the orchestrator routes around because it refused the
 // credentials (brain.provider_down) is listed with Down and DownUntil,
 // still available: selecting it retries it.

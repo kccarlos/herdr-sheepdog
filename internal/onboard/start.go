@@ -33,15 +33,17 @@ type StartCard struct {
 	Need  string `json:"need"`
 }
 
-// StartCards are the four starting points, in the order shown.
+// StartCards are the four starting points, in the order shown: the trial,
+// then two equal choices for daily use. A card stays at two short lines on a
+// phone (TestCardWords); docs/models.md has the detail and the sources.
 func StartCards() []StartCard {
 	return []StartCard{
-		{ID: CardFree, Label: "Free quick start", Voice: VoiceGemini, Orch: brain.ProviderGemini,
-			Note: "One free key for both, with daily limits. Google may use what you send, including your agents' screens, to improve its products, and people may read it. Can be slow or busy."},
-		{ID: CardRecommended, Label: "Recommended", Voice: VoiceGemini, Orch: brain.ProviderDeepSeek,
-			Note: "DeepSeek: 92 % understood in our tests, replies in about 3 s, and costs little.", Need: "Needs a DeepSeek API key (paid)."},
+		{ID: CardFree, Label: "Free trial", Voice: VoiceGemini, Orch: brain.ProviderGemini,
+			Note: "One free Gemini key. To try Sheepdog, not for daily or confidential work."},
+		{ID: CardRecommended, Label: "DeepSeek", Voice: VoiceGemini, Orch: brain.ProviderDeepSeek,
+			Note: "For daily use. Under $1 per 100 questions. Company in China.", Need: "Paid DeepSeek key + Gemini key."},
 		{ID: CardOpus, Label: "Claude Sonnet 5.6", Voice: VoiceGemini, Orch: brain.ProviderAnthropic,
-			Note: "Anthropic's Claude. Costs more than DeepSeek; not measured in our tests yet.", Need: "Needs an Anthropic API key (paid)."},
+			Note: "For daily use. About $3 per 100 questions. Company in the US.", Need: "Paid Anthropic key + Gemini key."},
 		{ID: CardCustom, Label: "Custom", Note: "Pick each part yourself."},
 	}
 }
@@ -79,7 +81,7 @@ type StartChoice struct {
 
 // InitialChoice is what the setup starts on: the saved voice and
 // orchestrator and the card that matches them. With nothing saved both are
-// Gemini, so a fresh install starts on the Free quick start and Enter never
+// Gemini, so a fresh install starts on the free trial and Enter never
 // leads to a paid key.
 func InitialChoice(savedVoice, savedOrch string) StartChoice {
 	return StartChoice{Card: CardFor(savedVoice, savedOrch), Voice: savedVoice, Orch: savedOrch}
@@ -106,6 +108,11 @@ type StartInfo struct {
 	// Template has {voice_model} {voice_provider} {orch_model}
 	// {orch_provider} {voice_cost} {orch_cost}.
 	Template string `json:"template"`
+	// DataNote and CompareURL are the one line shown with the cards; Trial
+	// ends a setup on Gemini.
+	DataNote   string `json:"data_note"`
+	CompareURL string `json:"compare_url"`
+	Trial      string `json:"trial"`
 	// Fallbacks while a model or a name is not chosen yet.
 	VoiceModelFallback string `json:"voice_model_fallback"`
 	OrchModelFallback  string `json:"orch_model_fallback"`
@@ -117,6 +124,11 @@ const (
 	costBilled    = "billed to your Google Cloud project"
 	costLocal     = "free on this computer"
 	costPayPerUse = "pay per use"
+
+	dataNote   = "Some of these companies may use what you send."
+	compareURL = "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/models.md#starting-points-on-the-setup-page"
+	// TrialLine: the key does not show whether billing is on, so it says so.
+	TrialLine = "You are on the free trial, unless billing is on for your Gemini key. For daily use, add a DeepSeek or Anthropic key"
 )
 
 // Start is the StartInfo.
@@ -133,7 +145,8 @@ func Start() StartInfo {
 			{"haiku-5-5", "$0.10/$0.50 per million tokens"},
 		},
 		PayPerUse: costPayPerUse, FreeLocal: costLocal, FreeDaily: costFreeDaily, Billed: costBilled,
-		Template:           "You talk to {voice_model} ({voice_provider}). Your agents are handled by {orch_model} ({orch_provider}). Cost: {voice_cost} · {orch_cost}",
+		Template: "You talk to {voice_model} ({voice_provider}). Your agents are handled by {orch_model} ({orch_provider}). Cost: {voice_cost} · {orch_cost}",
+		DataNote: dataNote, CompareURL: compareURL, Trial: TrialLine,
 		VoiceModelFallback: "a Live model", OrchModelFallback: "a model of your choice", OtherFallback: "your server",
 	}
 }

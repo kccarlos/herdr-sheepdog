@@ -239,6 +239,9 @@ type Brain struct {
 	// down are the providers that refused the daemon's credentials,
 	// left out of failover until their time (markDown).
 	down map[string]providerDown
+	// freeTierSeen is when Google last refused a call on its free tier's
+	// daily limit (freetrial.go).
+	freeTierSeen time.Time
 	// accounts are the account problems in force (account.go); the
 	// orchestrator's are told once each (tellAccount).
 	accounts *AccountAlerts

@@ -122,6 +122,9 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertEqual(models.providers[1].reason, "no DEEPSEEK_API_KEY")
         XCTAssertFalse(models.providers[1].available)
         XCTAssertEqual(models.choices.map(\.name), ["fake-reflex", "gemini-3.8-flash", "gemma-4"])
+        XCTAssertNil(models.notice, "an older daemon sends none")
+        let trial = brainModelsJSON.replacingOccurrences(of: #""stale":false"#, with: #""stale":false,"notice":"You are on the free trial.""#)
+        XCTAssertEqual(try DaemonClient.decoder.decode(BrainModels.self, from: Data(trial.utf8)).notice, "You are on the free trial.")
     }
 
     func testSwitchingProviderPicksFromTheNewCatalogNeverTheOldModel() throws {
