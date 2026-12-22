@@ -153,7 +153,7 @@ final class ScreenSharingProbeTests: XCTestCase {
 
 /// A local TCP server that greets each connection the way an RFB server
 /// speaks first, and counts what the client sends.
-private final class FakeRFBServer: @unchecked Sendable {
+final class FakeRFBServer: @unchecked Sendable {
     let listener: NWListener
     private(set) var port: UInt16 = 0
     private let lock = NSLock()

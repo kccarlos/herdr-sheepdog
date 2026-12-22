@@ -326,7 +326,7 @@ final class DaemonClientInvalidateTests: XCTestCase {
         let server = try await FakeRFBServer(greeting: nil)
         let client = makeClient(port: server.port)
         let request = Task { try await client.state() }
-        await pump("the request at the server") { server.connections == 1 }
+        await pump("the request at the server") { server.bytesReceived > 0 }
         client.invalidate()
         do {
             _ = try await request.value
