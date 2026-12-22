@@ -453,3 +453,24 @@ func TestReleasedAgentLeavesItsPaneRow(t *testing.T) {
 		t.Fatalf("agents after release = %+v, want none", rows)
 	}
 }
+
+// Looking at a finished pane (done -> idle) keeps its open question; the
+// agent working again closes it.
+func TestQuestionSurvivesDoneToIdleAndClosesOnWorking(t *testing.T) {
+	s, err := Open("", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, s, tr("w5:p1", herdr.StateWorking, herdr.StateDone, t0))
+	if err := s.SetQuestion(PendingAction{ID: "ap-1", PaneID: "w5:p1", Kind: PendingAnswerPrompt, Question: "whether it can create claude.txt", CreatedAt: t0}); err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, s, tr("w5:p1", herdr.StateDone, herdr.StateIdle, t0.Add(5*time.Second)))
+	if _, ok := s.Question("ap-1"); !ok {
+		t.Fatal("done -> idle deleted the open question")
+	}
+	mustApply(t, s, tr("w5:p1", herdr.StateIdle, herdr.StateWorking, t0.Add(10*time.Second)))
+	if _, ok := s.Question("ap-1"); ok {
+		t.Fatal("question still open after idle -> working")
+	}
+}

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/genai"
+
 	"github.com/kccarlos/herdr-sheepdog/internal/attention"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain/braintest"
@@ -466,5 +468,208 @@ func TestMutedKeptPromiseStillPushesToThePhone(t *testing.T) {
 	got := w.fn.all()
 	if len(got) != 1 || got[0].Kind != push.KindDone || !strings.HasPrefix(got[0].Text, "As you asked:") {
 		t.Errorf("notifications = %+v", got)
+	}
+}
+
+// The status of a muted space's agent does not tell its held question, so a
+// reply that repeats the status cannot make the question answerable by "yes".
+func TestBriefingOmitsHeldQuestionInMutedSpace(t *testing.T) {
+	m := braintest.NewModel()
+	w := newMuteWorld(t, m, Quiet)
+	w.mute(t)
+	w.block("w5:p1", "claude-permission-prompt.screen.txt")
+	qs := w.store.Questions()
+	if len(qs) != 1 || !w.sup.heldQuestion(qs[0].ID) {
+		t.Fatalf("question not held: %+v", qs)
+	}
+	if got := w.roster(); got != "One agent: auth is blocked at a prompt." {
+		t.Errorf("briefing = %q, want the held question left out", got)
+	}
+	m.Add(braintest.Step{Fn: func(call braintest.Call) (*genai.GenerateContentResponse, error) {
+		if strings.Contains(call.Text(), qs[0].Question) {
+			t.Errorf("the orchestrator was given the held question %q", qs[0].Question)
+		}
+		return braintest.Response(braintest.Step{Text: braintest.Reply(w.roster(), "")}), nil
+	}})
+	w.say("what's the status?")
+	if p, ok := w.store.Pending(); ok || !w.sup.heldQuestion(qs[0].ID) {
+		t.Fatalf("a status reply promoted the held question: pending = %+v", p)
+	}
+}
+
+// Unmuting tells the held question even when the orchestrator would skip it,
+// and a "yes" answers it only after that line, not while it is being written.
+func TestUnmuteTellsHeldQuestionTheOrchestratorSkips(t *testing.T) {
+	started, release := make(chan string, 1), make(chan struct{})
+	m := braintest.NewModel()
+	m.EventDefault = &braintest.Step{Fn: func(call braintest.Call) (*genai.GenerateContentResponse, error) {
+		started <- call.Text()
+		<-release
+		return braintest.Response(*braintest.NothingToAdd()), nil
+	}}
+	w := newMuteWorld(t, m, Quiet)
+	w.sup.cfg.AnnounceWait = -1 // only the orchestrator's answer ends the wait
+	w.mute(t)
+	// A prompt on a pane herdr reports done, as agy's are.
+	w.srv.SetScreen("w5:p1", fixture(t, "claude-permission-prompt.screen.txt"))
+	w.transition("w5:p1", herdr.StateWorking, herdr.StateDone)
+	qs := w.store.Questions()
+	if len(qs) != 1 || !w.sup.heldQuestion(qs[0].ID) {
+		t.Fatalf("question not held: %+v", qs)
+	}
+	w.clock.Advance(time.Second)
+	if _, err := w.sup.SetSpaceMute(context.Background(), "auth", false, nil, ViaPhone); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case text := <-started:
+		if !strings.Contains(text, "The agent's prompt is still open, waiting for the user's answer.") {
+			t.Errorf("the announce turn was not told the prompt is open:\n%s", text)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no announce turn after unmute")
+	}
+	w.say("yes")
+	early := w.keysTo("w5:p1")
+	close(release)
+	w.sup.replies.Wait()
+	if early != 0 {
+		t.Fatal("a yes approved a question the user had not heard")
+	}
+
+	if got := w.pushTexts(); len(got) != 1 || !strings.Contains(got[0], qs[0].Question) {
+		t.Fatalf("pushes after unmute = %q, want the question", got)
+	}
+	if p, ok := w.store.Pending(); !ok || p.ID != qs[0].ID {
+		t.Fatalf("pending after unmute = %+v, %v, want %s", p, ok, qs[0].ID)
+	}
+	w.clock.Advance(time.Second)
+	w.say("yes")
+	if n := w.keysTo("w5:p1"); n != 1 {
+		t.Errorf("a yes after the announcement sent %d key presses, want 1", n)
+	}
+}
+
+// The user looking at a finished pane in herdr (done -> idle) keeps the
+// question it finished at, still held.
+func TestDoneToIdleKeepsHeldQuestion(t *testing.T) {
+	w := newMuteWorld(t, nil, Quiet)
+	w.mute(t)
+	w.srv.SetScreen("w5:p1", fixture(t, "claude-permission-prompt.screen.txt"))
+	w.transition("w5:p1", herdr.StateWorking, herdr.StateDone)
+	qs := w.store.Questions()
+	if len(qs) != 1 || !w.sup.heldQuestion(qs[0].ID) {
+		t.Fatalf("question not held on done: %+v", qs)
+	}
+	w.transition("w5:p1", herdr.StateDone, herdr.StateIdle)
+	if got := w.store.Questions(); len(got) != 1 || got[0].ID != qs[0].ID || !w.sup.heldQuestion(qs[0].ID) {
+		t.Fatalf("questions after done -> idle = %+v, want %s still held", got, qs[0].ID)
+	}
+}
+
+// unmute unmutes auth's space and leaves the announcement running.
+func (w *muteWorld) unmute(t *testing.T) {
+	t.Helper()
+	if _, err := w.sup.SetSpaceMute(context.Background(), "auth", false, nil, ViaPhone); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// skippingWorld is a mute world with a held question and an orchestrator that
+// skips every announcement, once release is closed.
+func skippingWorld(t *testing.T) (w *muteWorld, q state.PendingAction, started, release chan struct{}) {
+	t.Helper()
+	started, release = make(chan struct{}, 4), make(chan struct{})
+	m := braintest.NewModel()
+	m.EventDefault = &braintest.Step{Fn: func(braintest.Call) (*genai.GenerateContentResponse, error) {
+		started <- struct{}{}
+		<-release
+		return braintest.Response(*braintest.NothingToAdd()), nil
+	}}
+	w = newMuteWorld(t, m, Quiet)
+	w.sup.cfg.AnnounceWait = -1 // only the orchestrator's answer ends the wait
+	w.mute(t)
+	w.block("w5:p1", "claude-permission-prompt.screen.txt")
+	return w, w.store.Questions()[0], started, release
+}
+
+// Muting and unmuting again while the question is being announced says it once.
+func TestUnmuteTwiceTellsHeldQuestionOnce(t *testing.T) {
+	w, _, started, release := skippingWorld(t)
+	w.unmute(t)
+	<-started
+	if _, err := w.sup.SetSpaceMute(context.Background(), "auth", true, nil, ViaPhone); err != nil {
+		t.Fatal(err)
+	}
+	w.unmute(t)
+	waitFor(t, func() bool { _, n := w.sup.Brain().Queued(); return n == 1 }, "the second announce turn to queue")
+	close(release)
+	w.sup.replies.Wait()
+	if got := w.pushTexts(); len(got) != 1 {
+		t.Errorf("the question was spoken %d times, want once: %q", len(got), got)
+	}
+}
+
+// A question a reply told while its announcement was being written is not said
+// again when the orchestrator skips.
+func TestUnmuteSkipStandsWhenAReplyToldTheQuestion(t *testing.T) {
+	w, q, started, release := skippingWorld(t)
+	w.unmute(t)
+	<-started
+	w.sup.toldInReply(q.SpokenSummary)
+	close(release)
+	w.sup.replies.Wait()
+	if got := w.pushTexts(); len(got) != 0 {
+		t.Errorf("told by a reply, then spoken again: %q", got)
+	}
+}
+
+// A held question dismissed on its pane, which no transition reports, is not
+// announced, and a "yes" types nothing into the pane, also when it was
+// dismissed after the announcement.
+func TestDismissedHeldQuestionGetsNoKeys(t *testing.T) {
+	for _, c := range []struct {
+		name                     string
+		looked, before, sendKeys bool
+	}{
+		{"before unmute, yes", true, true, false},
+		{"before unmute, send_keys", true, true, true},
+		{"before unmute, pane not looked at", false, true, true},
+		{"after the announcement, yes", true, false, false},
+		{"after the announcement, send_keys", true, false, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newMuteWorld(t, nil, Quiet)
+			w.mute(t)
+			w.srv.SetScreen("w5:p1", fixture(t, "claude-permission-prompt.screen.txt"))
+			w.transition("w5:p1", herdr.StateWorking, herdr.StateDone)
+			if c.looked {
+				w.transition("w5:p1", herdr.StateDone, herdr.StateIdle)
+			}
+			dismiss := func() { w.srv.SetScreen("w5:p1", "Interrupted by user\n\n> \n") }
+			want := 1
+			if c.before {
+				dismiss()
+				want = 0
+			}
+			w.unmute(t)
+			w.sup.replies.Wait()
+			if got := w.pushTexts(); len(got) != want {
+				t.Errorf("announcements = %q, want %d", got, want)
+			}
+			dismiss()
+			w.clock.Advance(time.Second)
+			if c.sendKeys {
+				w.sup.ShepherdInput(InputTyped, "yes")
+				if _, err := (brainHost{w.sup}).AnswerPrompt(context.Background(), "w5:p1", []string{"1"}); err == nil {
+					t.Error("send_keys answered a dismissed prompt")
+				}
+			} else {
+				w.say("yes")
+			}
+			if n := w.keysTo("w5:p1"); n != 0 {
+				t.Errorf("%d key presses into a pane with no prompt", n)
+			}
+		})
 	}
 }
