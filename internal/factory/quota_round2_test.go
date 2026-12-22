@@ -414,7 +414,6 @@ func TestQuotaFloorHandoffOncePerAttemptAndPool(t *testing.T) {
 // before timeouts are judged. While a handoff deadline is pending, R29
 // (blocked too long), starting and quiet timeouts do not end the run; it ends
 // with quota at the deadline or on the next idle.
-// slow: one quota history for each way the deadline ends
 func TestQuotaFloorDeadlinePrecedesAndHoldsTimeouts(t *testing.T) {
 	t.Parallel()
 	t.Run("R29 blocked timeout yields to floor deadline", func(t *testing.T) {
@@ -481,6 +480,7 @@ func TestQuotaFloorDeadlinePrecedesAndHoldsTimeouts(t *testing.T) {
 	})
 
 	t.Run("R21 and R22 quiet timeouts yield to floor deadline and next idle", func(t *testing.T) {
+		t.Parallel()
 		for _, endBy := range []string{"deadline", "next idle"} {
 			t.Run(endBy, func(t *testing.T) {
 				q := newQuotaHistory(t, nil)

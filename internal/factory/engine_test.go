@@ -45,6 +45,9 @@ var (
 // subtest that builds its own rig runs beside its siblings. t.Parallel panics,
 // and nothing changes, when the test is parallel already or called t.Setenv. A
 // t.Setenv after the rig still panics in the test, so it cannot race the others.
+// Nothing catches a test that changes a package variable (flow.TaskRows,
+// taskExecutors) or depends on a short real deadline: without serial it may pass,
+// or make unrelated tests fail.
 func parallel(t *testing.T) {
 	t.Helper()
 	if os.Getenv("SHEEPDOG_TEST_SERIAL") != "" {
@@ -56,7 +59,8 @@ func parallel(t *testing.T) {
 
 // serial keeps a test and its subtests alone although their rig is parallel: it
 // changes the environment or a package variable, or a short real deadline is its
-// subject.
+// subject. Call it first. A missing serial is caught only when t.Setenv follows the
+// rig, never for a package variable or a deadline.
 func serial(t *testing.T) {
 	t.Helper()
 	t.Setenv("SHEEPDOG_TEST_SERIAL", t.Name())

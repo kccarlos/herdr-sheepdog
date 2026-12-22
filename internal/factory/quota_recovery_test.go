@@ -21,6 +21,7 @@ func quotaClaudeScreen(banner string) string {
 	return "⎿  " + banner + "\n\n────────────────────────────────────────\n❯ \n────────────────────────────────────────\n  ⏵⏵ bypass permissions on\n"
 }
 
+// slow: no waiting; eleven engine passes, which run about 160 real git, gh and sh processes one after another
 func TestQuotaReviewerEndKeepsRoundAndTry(t *testing.T) {
 	ctx := context.Background()
 	srv, eng, paths, id, head, _, runs, _ := codexSetup(t)

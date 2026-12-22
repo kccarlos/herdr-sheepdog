@@ -454,7 +454,6 @@ func TestPR2bRow1DeliveryTurnHolds(t *testing.T) {
 // Codex, and agy captures, including Codex's separate 200-line scrollback read,
 // later owner-turn Esc immunity, agy reply markers vs queued-prompt trap, and
 // Codex indented echo bullets.
-// slow: one engine history for each CLI and wake outcome
 func TestPR2bRow2ConfirmedWakeAcrossCLIs(t *testing.T) {
 	t.Parallel()
 	t.Run("claude_completed_wake_immune_to_later_owner_turn_esc", func(t *testing.T) {
@@ -574,6 +573,7 @@ func TestPR2bRow2ConfirmedWakeAcrossCLIs(t *testing.T) {
 	})
 
 	t.Run("agy_active_queued_prompt_not_confirmed_while_thought_tool_and_plain_confirm", func(t *testing.T) {
+		t.Parallel()
 		activeCapture := readWorldScreenFixture(t, "agy-esc-active.screen.txt")
 		handledCapture := readWorldScreenFixture(t, "agy-esc-handled.screen.txt")
 		// Extract the real `▸ Thought for 7s, 535 tokens` line from the live 829-live-r3 capture.
@@ -777,11 +777,10 @@ func TestPR2bRow3BlankUnreadableAndOutage(t *testing.T) {
 //   - Mixed retry bits in one batch retry unused and log/release spent.
 //   - Newer held duplicate wins with its own Facts/Retried and omits superseded copy from logs.
 //   - Failed reconciliation commit preserves CoordWakesInFlight until store recovers.
-//
-// slow: one engine history for each unconfirmed wake
 func TestPR2bRow4UnconfirmedVariantsAndReconciliation(t *testing.T) {
 	t.Parallel()
 	t.Run("partial_output_then_interruption_invalidates_all_clis", func(t *testing.T) {
+		t.Parallel()
 		t.Run("claude", func(t *testing.T) {
 			h, coord1 := startPR2bDeliveredWake(t, "Claude partial then Esc")
 			send1 := lastSendTo(t, h.srv.Requests(), coord1)
@@ -1011,6 +1010,7 @@ func TestPR2bRow4UnconfirmedVariantsAndReconciliation(t *testing.T) {
 	})
 
 	t.Run("newer_held_duplicate_wins_and_omitted_from_logs", func(t *testing.T) {
+		t.Parallel()
 		for _, inFlightRetried := range []bool{false, true} {
 			name := map[bool]string{false: "in_flight_fresh", true: "in_flight_spent"}[inFlightRetried]
 			t.Run(name, func(t *testing.T) {
