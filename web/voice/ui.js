@@ -3,7 +3,7 @@
 // the test page (?dev=1) uses the same ones.
 
 import { openQuestions } from './approvals.js';
-import { callView, conversationRows } from './model.js';
+import { callView, clock, conversationRows } from './model.js';
 import { conversationList, nowList, otherQuestions, put, questionCard } from './screens.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,8 +14,7 @@ export function createUI({ state, approvals, openCard }) {
   const born = new WeakMap(); // a live line → the newest item when it began
   let picked = '';
   let ticks = 0;
-  let opened = true; // the conversation was just opened: show its end
-
+  let atEnd = true; // the conversation shows its end, and stays there
   let view = 'now';
 
   function go(to, { focus = false } = {}) {
@@ -28,22 +27,26 @@ export function createUI({ state, approvals, openCard }) {
   }
   function show(to = location.hash === '#chat' ? 'chat' : 'now') {
     view = to;
-    opened = true;
+    atEnd = true;
     $('app-main').dataset.v = to;
     paint();
   }
 
+  /** The questions, and which of them is on the screen. */
+  function questions() {
+    const all = approvals.cards(state.appState);
+    const busy = all.findIndex((c) => c.phase !== 'open');
+    return { all, at: busy >= 0 ? busy : Math.max(all.findIndex((c) => c.pending.id === picked), 0) };
+  }
+
   /** The question cards, the one on screen first: number keys answer it. */
   function cards() {
-    const all = approvals.cards(state.appState);
-    let at = all.findIndex((c) => c.phase !== 'open');
-    if (at < 0) at = Math.max(all.findIndex((c) => c.pending.id === picked), 0);
+    const { all, at } = questions();
     return [...all.slice(at), ...all.slice(0, at)];
   }
 
   function step(by) {
-    const all = approvals.cards(state.appState);
-    const at = all.findIndex((c) => c.pending.id === cards()[0]?.pending.id);
+    const { all, at } = questions();
     picked = all[(at + by + all.length) % all.length]?.pending.id || '';
     paint();
   }
@@ -54,7 +57,11 @@ export function createUI({ state, approvals, openCard }) {
       if (!born.has(l)) born.set(l, newest);
       return { ...l, after: born.get(l) };
     });
-    return conversationRows(state.items, lines);
+    return conversationRows(state.items, lines, Date.now(), (state.appState?.questions || []).map((q) => q.id));
+  }
+
+  function toEnd() {
+    if (atEnd) $('chat').scrollTop = $('chat').scrollHeight;
   }
 
   const speaking = () => state.playback.speaking;
@@ -66,25 +73,22 @@ export function createUI({ state, approvals, openCard }) {
     const app = state.appState;
     const chat = wide.matches || view === 'chat';
     const list = cards();
-    const all = approvals.cards(app);
+    const { all, at } = questions();
     const place = $(chat ? 'ask-chat' : 'ask-now');
     if ($('approvals').parentElement !== place) place.prepend?.($('approvals'));
     put($('approvals'), () => {
       if (!list.length || (state.offline && !chat)) return '';
       const n = openQuestions(app).length;
       const head = !chat && n ? `<h2 class="you">${n > 1 ? `${n} questions` : '1 question'} for you</h2>` : '';
-      const pager = chat ? { at: all.findIndex((c) => c.pending.id === list[0].pending.id), of: all.length } : {};
+      const pager = chat ? { at, of: all.length } : {};
       return head + questionCard(list[0], { busy: approvals.busy(), ...pager }) + (chat ? '' : otherQuestions(list.slice(1)));
     });
     let shown = [];
-    const end = $('chat');
-    const atEnd = opened || end.scrollHeight - end.scrollTop - end.clientHeight < 60;
-    const grew = put($('msgs'), () => conversationList(shown = rows(), { thinking: waiting() && !speaking() }));
-    if (atEnd && (grew || opened)) end.scrollTop = end.scrollHeight;
-    opened = false;
+    put($('msgs'), () => conversationList(shown = rows(), { thinking: waiting() && !speaking() }));
+    toEnd();
     put($('rest'), () => {
       shown = shown.length ? shown : rows();
-      return state.offline && !app ? '' : nowList({ app, last: shown.filter((r) => r.k !== 'day').at(-1), others: wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '' });
+      return state.offline && !app ? '' : nowList({ app, asked: all.map((c) => c.pending), last: shown.filter((r) => r.k !== 'day').at(-1), others: wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '' });
     });
     paintLink();
   }
@@ -96,7 +100,7 @@ export function createUI({ state, approvals, openCard }) {
     $('link').textContent = state.offline ? 'No answer' : state.appState ? host : 'Connecting to ' + host;
     $('offline').hidden = !state.offline;
     $('offline-title').textContent = host + ' does not answer';
-    $('offline-seen').textContent = state.seenAt ? `What you saw at ${new Date(state.seenAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}:` : '';
+    $('offline-seen').textContent = state.seenAt ? `What you saw at ${clock(state.seenAt)}:` : '';
     $('rest').classList.toggle('stale', state.offline);
     const n = openQuestions(state.appState).length;
     $('back-n').textContent = n || '';
@@ -146,9 +150,15 @@ export function createUI({ state, approvals, openCard }) {
   window.addEventListener('popstate', () => show());
   window.addEventListener('hashchange', () => show());
   wide.addEventListener?.('change', () => show());
-  // Safari does not shrink the page for the on-screen keyboard: do it here, so
-  // the field stays above it.
-  window.visualViewport?.addEventListener('resize', () => document.documentElement.style.setProperty('--h', window.visualViewport.height + 'px'));
+  // Safari does not shrink the page for the on-screen keyboard, but scrolls it:
+  // shrink it here, so the field stays above the keyboard and the top in sight.
+  const seen = window.visualViewport;
+  seen?.addEventListener('resize', () => {
+    document.documentElement.style.setProperty('--h', seen.height * seen.scale + 'px'); // zooming in changes nothing
+    if (seen.scale === 1) window.scrollTo(0, 0);
+  });
+  $('chat').addEventListener('scroll', () => { const c = $('chat'); atEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 60; });
+  if (window.ResizeObserver) new ResizeObserver(toEnd).observe($('chat')); // a question card or the keyboard makes it shorter
   $('text-input').addEventListener('input', paintLink);
   $('btn-connect').addEventListener('click', () => go('chat'));
   $('app-main').addEventListener('click', (e) => {

@@ -72,6 +72,12 @@ test('conversation rows: one day head, a question once, plumbing left out', () =
   assert.deepEqual(rows.map((r) => r.k === 'day' ? 'day' : r.text), ['day', 'What is going on?', 'You answered auth-fix: Yes', 'Sheepdog restarted']);
 });
 
+test('a question that still waits is not called closed when another agent asks', () => {
+  const asked = [item(1, 'approval', 'Run the tests?', { pending_id: 'a', resolution: 'replaced' })];
+  assert.equal(conversationRows(asked, [], T, ['a']).length, 0);
+  assert.equal(conversationRows(asked, [], T, []).at(-1).text, 'Closed without your answer: Run the tests?');
+});
+
 test('a refused microphone says what to do; another failure is not called one', () => {
   assert.match(micProblem({ name: 'NotAllowedError' }).title, /blocks the microphone/);
   assert.equal(micProblem(new Error('worklet')), null);
@@ -83,15 +89,11 @@ test('progress counts every stage of a project', () => {
 });
 
 test('coalesce reads again when something happened during a read', async () => {
-  const gates = [];
-  const run = coalesce(() => new Promise((r) => gates.push(r)));
-  const all = run();
-  run();
-  run();
-  assert.equal(gates.length, 1);
-  gates[0]();
-  while (gates.length < 2) await null;
-  gates[1]();
-  await all;
-  assert.equal(gates.length, 2);
+  let reads = 0;
+  const run = coalesce(async () => {
+    await null; // the read is under way
+    if (++reads === 1) { run(); run(); }
+  });
+  await run();
+  assert.equal(reads, 2);
 });

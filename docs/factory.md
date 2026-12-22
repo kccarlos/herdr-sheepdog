@@ -30,7 +30,7 @@ http://127.0.0.1:7777/factory
 
 Use your configured `web.port` if you changed it from `7777`.
 
-**From a phone or another computer:** turn on phone access and pair that browser once by scanning the code ([browser.md](browser.md#open-it)), then follow **factory** at the top of the voice page. Every button works there too. A browser that is not paired sees no project, only how to pair. To cut one off, press **Revoke** on the setup page.
+**From a phone or another computer:** turn on phone access and pair that browser once by scanning the code ([browser.md](browser.md#open-it)), then choose **Factory** in the menu of the conversation. Every button works there too. A browser that is not paired sees no project, only how to pair. To cut one off, press **Revoke** on the setup page.
 
 Click **New project** to set up your repository:
 

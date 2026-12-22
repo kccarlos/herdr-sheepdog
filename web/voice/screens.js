@@ -19,7 +19,7 @@ const PATHS = {
 };
 const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
 const avatar = (look, name) => `<span class="av ${look}">${name === 'dog' ? '<span class="logo"></span>' : icon(name, name === 'work' ? 'spin' : '')}</span>`;
-const h2 = (text, cls = '') => `<h2${cls ? ` class="${cls}"` : ''}>${text}</h2>`;
+const h2 = (text) => `<h2>${text}</h2>`;
 
 /** The one question card. `at` and `of` give it a pager. */
 export function questionCard(card, { busy = false, at = 0, of = 1, now } = {}) {
@@ -62,9 +62,9 @@ function projectRow(p) {
 }
 
 /** Now, below the questions: the conversation, then the agents by group. */
-export function nowList({ app, last, others = '', now }) {
+export function nowList({ app, asked, last, others = '', now }) {
   if (!app) return '<div class="row"><span class="av"></span><div class="grow"><div class="sk"></div><div class="sk long"></div></div></div>'.repeat(5);
-  const groups = nowGroups(app, app.questions || []);
+  const groups = nowGroups(app, asked);
   const section = (title, group) => (groups[group].length ? h2(title) + groups[group].map((a) => agentRow(a, group, now)).join('') : '');
   const projects = (app.factory || []).filter((p) => p.state !== 'finished');
   const empty = !(app.agents || []).length && !(app.factory || []).length;

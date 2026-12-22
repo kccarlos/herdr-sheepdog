@@ -282,7 +282,7 @@ If they chose the iPhone, when they are ready:
 - **Path L (Linux desktop):** the panel cannot start the voice. Use a browser
   (next) or the iPhone.
 - **A browser on this computer:** `sheepdog open` opens the voice page. They
-  press **Connect**, allow the microphone and say "what's going on?".
+  press **Talk**, allow the microphone and say "what's going on?".
 - **Over SSH:** on *their own* computer they run
   `ssh -N -L 7777:127.0.0.1:7777 user@server` (their own user and server) and open
   `http://127.0.0.1:7777/voice` there. (Use the daemon's port if it is not 7777:

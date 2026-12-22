@@ -15,7 +15,7 @@ export function ago(ts, now = Date.now()) {
   return sameDay(t, now) ? clock(t) : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
 }
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
-const clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+export const clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 /** The agents of Now by group, in the daemon's order (attention.Compare). An
  * agent whose question is on a card, or that works for a listed factory
@@ -50,7 +50,7 @@ const DEVICES = { ios: 'the Sheepdog app', macos: 'the Mac', web: 'another brows
  * when there is no call. */
 export function callView({ on, open, wasOpen, voice, muted, speaking, thinking, words, paused, elsewhere, client }) {
   if (!on) {
-    if (paused) return { s: 'paused', title: 'Call paused', cap: 'The phone was locked or showed another app. Your agents kept working.', act: 'Go on' };
+    if (paused) return { s: 'paused', title: 'Call paused', cap: paused === 'mic' ? 'The microphone stopped. Your agents kept working.' : 'The phone was locked or showed another app. Your agents kept working.', act: 'Go on' };
     if (elsewhere) return { s: 'else', title: `Talking on ${DEVICES[client?.platform] || 'another device'}`, cap: 'One device talks at a time', act: 'Talk here' };
     return null;
   }
@@ -73,6 +73,7 @@ export function micProblem(err) {
   switch (err && err.name) {
     case 'NotAllowedError': return { title: 'The browser blocks the microphone', text: 'Allow it under the icon beside the address, then press Talk again. Typing works without it.' };
     case 'NotFoundError': return { title: 'No microphone found', text: 'Connect one, then press Talk again. Typing works without it.' };
+    case 'NoMediaDevices': return { title: 'No microphone at this address', text: 'Browsers give it only to https pages and to this computer itself. Typing works without it.' };
     default: return null;
   }
 }
@@ -107,8 +108,10 @@ export function joinLive(items, lines) {
 
 const NOTICES = { start: 'Sheepdog restarted', reset: 'New conversation' };
 
-/** The rows of the conversation, oldest first: day, me, dog, card or event. */
-export function conversationRows(items, lines = [], now = Date.now()) {
+/** The rows of the conversation, oldest first: day, me, dog, card or event.
+ * `open` has the ids of the questions still on a card: the log calls one
+ * "replaced" when another agent asks, but it can still be answered. */
+export function conversationRows(items, lines = [], now = Date.now(), open = []) {
   const joined = joinLive(items, lines);
   const rows = [];
   let day = 0;
@@ -118,7 +121,7 @@ export function conversationRows(items, lines = [], now = Date.now()) {
     const announced = it.kind === 'push' && trimmed(it.text) === asked;
     asked = it.kind === 'approval' ? trimmed(it.text) : '';
     const row = itemRow(it, rows.length > 0);
-    if (!row || announced) continue;
+    if (!row || announced || open.includes(it.pending_id)) continue;
     const t = Date.parse(it.ts);
     if (!day || !sameDay(day, t)) {
       const name = sameDay(t, now) ? 'Today' : sameDay(t, now - 24 * 60 * MIN) ? 'Yesterday' : new Date(t).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });

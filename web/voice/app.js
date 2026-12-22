@@ -79,7 +79,7 @@ const state = {
   voiceReason: '',
   voiceStalled: false,
   wasOpen: false, // this call was connected once
-  paused: false, // the phone was locked, or showed another app, during a call
+  paused: false, // why a call waits for Go on: 'hidden' (phone locked, other app) or 'mic'
   elsewhere: false, // another device took the call
   thinking: false, // the voice waits for the orchestrator
   asking: 0, // typed turns without an answer yet
@@ -274,7 +274,7 @@ async function startSource() {
   const ctx = await ensureAudio();
   if (state.source === 'mic') {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error('getUserMedia is not available (open the page over http://localhost or https)');
+      throw Object.assign(new Error('getUserMedia is not available (open the page over http://localhost or https)'), { name: 'NoMediaDevices' });
     }
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -285,7 +285,7 @@ async function startSource() {
     const track = stream.getAudioTracks()[0];
     console.log(`[voice] microphone: ${track ? track.label : '?'}`);
     // The system took the microphone (an incoming call, say).
-    if (ui && track) track.addEventListener('ended', () => { if (state.micStream === stream) pauseCall(); });
+    if (ui && track) track.addEventListener('ended', () => { if (state.micStream === stream) pauseCall('mic'); });
     checkEchoCancellation(track);
   } else if (state.fileBuffer) {
     playFile();
@@ -709,9 +709,9 @@ async function connect() {
 
 // pauseCall ends the audio when a phone stops giving it: locked, or another
 // app in front. The strip says so and offers Go on; the daemon keeps the session.
-function pauseCall() {
+function pauseCall(why = 'hidden') {
   disconnect();
-  state.paused = true;
+  state.paused = why;
   render();
 }
 
@@ -1337,14 +1337,12 @@ function wireTestSource() {
 async function init() {
   $('debug-link').hidden = !onThisComputer(location.href);
   if (!(await authGate())) return; // pairing or the pair prompt is up
-  if (DEV) {
-    const params = new URLSearchParams(location.search);
-    state.gate.opts = gateOptions(params);
-    if (params.get('src') === 'file') {
-      state.source = 'file';
-      $('source').value = 'file';
-      loadBundledFixture(true).catch(() => {});
-    }
+  const params = new URLSearchParams(location.search);
+  state.gate.opts = gateOptions(params);
+  if (DEV && params.get('src') === 'file') {
+    state.source = 'file';
+    $('source').value = 'file';
+    loadBundledFixture(true).catch(() => {});
   }
 
   const restoredDraft = takeReloadDraft(typeof sessionStorage !== 'undefined' ? sessionStorage : null);
