@@ -13,6 +13,19 @@ import (
 func ReadJSON(path string, dst any) error { return readJSON(path, dst) }
 func WriteJSON(path string, v any) error  { return writeJSON(path, v) }
 
+// PlanFrame is the second line of a goal made from an assistant's plan
+// (plans.Plan.Goal); the first is the plan's title.
+const PlanFrame = "The owner read this plan, written with an assistant, and pressed Start in Sheepdog."
+
+// GoalLine is a goal as a person hears it: a plan's title without its frame, any
+// other goal as it is.
+func GoalLine(goal string) string {
+	if title, rest, ok := strings.Cut(goal, "\n"); ok && strings.HasPrefix(rest, PlanFrame) {
+		return title
+	}
+	return goal
+}
+
 var errPlanStarted = errors.New("this plan already started")
 
 // StartPlan starts folder with an assistant's plan the owner pressed Start on
