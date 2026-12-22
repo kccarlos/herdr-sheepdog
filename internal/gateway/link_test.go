@@ -249,7 +249,9 @@ func TestRedial(t *testing.T) {
 	for _, code := range []int{4410, 4408, 4429, 1006, 503} {
 		in(t, connected(one), func(w *world) {
 			if code == 503 {
+				p := <-w.links
 				w.refuse.Store(503)
+				_ = p.CloseNow()
 				w.quiet(time.Hour)
 			}
 			for range 12 {
