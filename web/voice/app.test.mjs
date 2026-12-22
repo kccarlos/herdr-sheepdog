@@ -16,7 +16,7 @@ const el = () => {
 const key = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
 let boots = 0;
 
-async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '' } = {}) {
+async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {} } = {}) {
   const els = {}, calls = [], sent = [], answers = [], waits = [], asks = [], sockets = [], keys = [], net = {}, asked = Array.from({ length: questions }, (_, i) => ({ id: 'fask-' + i, kind: 'answer_prompt', question: 'Release?', options: [{ index: 1, label: 'Allow release' }] }));
   let session = false;
   (els['auth-gate'] = el()).classList.add('hidden');
@@ -35,8 +35,13 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (net.hangs) { if (url === '/api/turn') keys.push(init.headers['Idempotency-Key']); return new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(init.signal.reason)); }); }
     if (net.refuses && /^\/api\/(state|auth)/.test(url)) return url === '/api/auth/challenge' ? reply(200, { daemon_id: 'D1', nonce: 'n' }) : reply(401, { reason: 'device_revoked' });
     if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...(net.turn || turn));
-    if (url.startsWith('/api/conversation')) return reply(200, { items: net.items || [] });
-    if (url === '/api/state') return reply(200, { questions: [...asked], voice: { mode: 'gemini', client: { platform: 'ios' } } });
+    if (url.includes('&before=')) return net.older ? reply(200, net.older) : reply(500, {});
+    if (url.startsWith('/api/conversation')) return reply(200, { items: net.items || [], next_before: net.before });
+    if (url.startsWith('/api/events')) return reply(200, net.events || []);
+    if (url === '/api/feedback') return (net.marks ||= []).push(JSON.parse(init.body)), reply(200, {});
+    if (url === '/api/state') return reply(200, { questions: [...asked], voice: { mode: 'gemini', client: { platform: 'ios' } }, ...net.app });
+    if (net.plans && url === '/api/plans') return reply(200, { plans: net.plans });
+    if (url === '/api/assistants') return reply(503, { code: 'off' });
     if (url === '/api/hello') return reply(200, { computer: { id: 'D1' } });
     if (url === '/api/auth/challenge') return reply(200, { daemon_id: 'D1', nonce: 'n' });
     if (url === '/api/auth/session') return session = true, reply(200, {});
@@ -54,7 +59,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   }); });
   let handle;
   const win = Object.defineProperty(el(), 'sheepdogVoice', { get: () => handle, set: (v) => { handle = v; changed(); } });
-  const stand = { document: doc, window: win, location: new URL(origin + '/voice'), history: { pushState() {} }, indexedDB: idb, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
+  const stand = { document: doc, window: win, location: new URL(origin + '/voice'), history: { pushState() {} }, indexedDB: idb, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
     navigator: { userAgent: ua, maxTouchPoints: 0, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? 0 : setImmediate(f)), // no test waits for a clock
     AbortSignal: { timeout() { const c = new AbortController(); waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
   win.AudioContext = AudioContext;
@@ -72,6 +77,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   return { els, calls, sent, keys, answers, asked, waits, asks, sockets, net, doc, tap, until, press, click, look, settled, state: win.sheepdogVoice.state };
 }
 const HERE = 'http://127.0.0.1:7777';
+const said = (text, kind = 'shepherd', later = 0) => ({ id: (Date.now() + later) * 1000, ts: new Date(Date.now() + later).toISOString(), kind, text });
 // A page in a call: the user allowed the microphone and the voice is on.
 async function inCall(t, more) {
   const page = await boot(t, HERE, { questions: 0, ...more });
@@ -194,6 +200,43 @@ test('words sent to a computer that fell silent can be sent again, and are not t
   assert.deepEqual([page.keys.length, new Set(page.keys).size], [2, 1]);
 });
 
+test('a plan that arrives is read at once', async (t) => {
+  const page = await boot(t, HERE);
+  await page.settled();
+  const reads = () => page.calls.filter((u) => u === '/api/plans').length;
+  const before = reads();
+  page.net.EventSource.on.log({ data: JSON.stringify({ type: 'web.plan', payload: { action: 'propose' } }) });
+  await page.settled();
+  assert.equal(reads(), before + 1);
+});
+
+test('waiting plans and the invitation are on the first screen; an open plan ends with the pairing and holds back a reload', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const again = async () => { page.look(); page.net.EventSource.on.open(); await page.settled(); };
+  const rest = () => page.els.rest.innerHTML;
+  page.net.app = { version: 'v1', mcp_invite: true, agents: [{ name: 'a', state: 'idle', last_result: {} }] };
+  page.net.plans = [];
+  await again();
+  assert.match(rest(), /Add Sheepdog to Claude Code/);
+  page.net.plans = [{ id: 'p1', title: 'Dark theme', source: 'claude.ai', folder_name: 'webapp', state: 'waiting' }];
+  await again();
+  assert.match(rest(), /data-plan="p1".*Dark theme/);
+  assert.doesNotMatch(rest(), /Add Sheepdog/);
+
+  let reloads = 0;
+  location.reload = () => { reloads++; };
+  const dialog = page.els['plan-dialog'];
+  const closed = new Promise((done) => { dialog.close = () => { dialog.open = false; dialog.on.close(); done(); }; });
+  dialog.open = true;
+  page.net.app = { ...page.net.app, version: 'v2' };
+  await again();
+  page.net.tick();
+  assert.equal(reloads, 0, 'the page reloads under the plan being read');
+  page.net.refuses = true;
+  page.look();
+  await closed; // else the plan stays in sight after this browser was removed
+});
+
 test('a microphone that comes after its call ended is closed at once', async (t) => {
   const page = await boot(t, HERE, { questions: 0 });
   page.els['btn-connect'].on.click({});
@@ -270,6 +313,145 @@ test('a screen reader hears a new question once, and a reply only when the voice
   assert.deepEqual(said, ['auth asks: Run it?']);
 });
 
+// A call with Hold to talk on. mic() tells the daemon's view: is it open?
+async function holding(t) {
+  const page = await inCall(t);
+  const { 'btn-hold': hold, 'btn-stop': circle } = page.els;
+  const captured = [];
+  circle.setPointerCapture = (id) => captured.push(id);
+  hold.on.click({});
+  const key = (more) => ({ key: ' ', target: { tagName: 'BUTTON' }, preventDefault() {}, ...more });
+  const mic = () => page.ws.sent.filter((m) => m.type === 'mute').at(-1)?.on === false;
+  return { ...page, circle, hold, captured, key, mic, muted: () => page.ws.sent.filter((m) => m.type === 'mute').map((m) => m.on) };
+}
+
+test('hold to talk: the microphone is open only while the circle is held, however short', async (t) => {
+  const { circle, doc, captured, key, mic, muted, ws } = await holding(t);
+  assert.equal(mic(), false);
+  for (const end of ['pointerup', 'pointercancel']) {
+    circle.on.pointerdown({ pointerId: 4, timeStamp: 1000 });
+    assert.equal(mic(), true);
+    doc.on[end]({ timeStamp: 1100 });
+    assert.equal(mic(), false, end);
+  }
+  assert.deepEqual(captured, [4, 4]); // a release outside the window comes too
+  circle.on.click({ timeStamp: 1101 }); // the browser's click after the release
+  assert.equal(mic(), false);
+  circle.on.keydown(key());
+  circle.on.keydown(key({ repeat: true }));
+  doc.on.keyup(key({ key: 'a' }));
+  assert.equal(mic(), true);
+  doc.on.keyup(key());
+  assert.deepEqual(muted(), [true, false, true, false, true, false, true]);
+  assert.ok(!ws.sent.some((m) => m.type === 'cancel'));
+});
+
+test('hold to talk: whatever takes the circle away closes the microphone', async (t) => {
+  const { circle, doc, key, says, state, ws, sockets, settled } = await holding(t);
+  const away = {
+    'the page is hidden': () => { doc.hidden = true; doc.on.visibilitychange(); doc.hidden = false; },
+    'another window comes to front': () => window.on.blur(),
+    'Tab leaves the circle': () => circle.on.blur({}),
+    'a card opens': () => says({ type: 'card', card: { card_id: 'c1', title: 'Tests', kind: 'text', body: 'x' } }),
+    'the connection drops': () => ws.onclose({ code: 1006, reason: '' }),
+  };
+  for (const [why, happens] of Object.entries(away)) {
+    circle.on.keydown(key());
+    assert.equal(state.muted, false, why);
+    happens();
+    assert.equal(state.muted, true, why);
+  }
+  await settled();
+  assert.notEqual(sockets.at(-1), ws);
+  sockets.at(-1).onopen(); // the call goes on, the microphone does not
+  assert.deepEqual(sockets.at(-1).sent.filter((m) => m.type === 'mute').map((m) => m.on), [true]);
+});
+
+test('hold to talk: a press nobody can hold (screen reader, voice control) opens and closes', async (t) => {
+  const { circle, doc, mic, els } = await holding(t);
+  circle.on.pointerdown({ pointerType: 'mouse', pressure: 0, timeStamp: 4999 }); // TalkBack and VoiceOver send these too
+  doc.on.pointerup({ timeStamp: 4999 });
+  assert.equal(mic(), false);
+  circle.on.click({ timeStamp: 5000 });
+  assert.equal(mic(), true);
+  assert.equal(els['call-cap'].textContent, 'Tap the circle to send');
+  circle.on.click({ timeStamp: 6000 });
+  assert.equal(mic(), false);
+});
+
+test('a call starts with the microphone closed when it has to be held, and open once that is off', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, stored: { 'sheepdog.hold': '1' } }); // since the last visit
+  const call = async () => {
+    page.els['btn-connect'].on.click({});
+    await page.settled();
+    page.asks.pop()();
+    await page.settled();
+    page.sockets.at(-1).onopen();
+    return page.sockets.at(-1).sent.filter((m) => m.type === 'mute').map((m) => m.on);
+  };
+  assert.deepEqual(await call(), [true]);
+  page.els['btn-end'].on.click({});
+  page.els['btn-hold'].on.click({});
+  assert.deepEqual([await call(), page.state.muted], [[], false]);
+});
+
+test('Mark this moment saves what was picked, or the note by Enter; Cancel saves nothing', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const { 'mark-dialog': dialog, 'mark-note': note, 'btn-mark': mark } = page.els;
+  dialog.showModal = () => {};
+  dialog.close = (value) => { if (value !== undefined) dialog.returnValue = value; dialog.on.close(); };
+  const enter = { key: 'Enter', preventDefault() {} };
+  mark.on.click({});
+  dialog.close();
+  mark.on.click({});
+  note.on.keydown(enter); // no note yet: nothing to save
+  await page.settled();
+  assert.equal(page.net.marks, undefined);
+  note.value = 'the wrong agent';
+  note.on.keydown(enter);
+  await page.settled();
+  mark.on.click({});
+  dialog.close('too_long');
+  await page.settled();
+  assert.deepEqual(page.net.marks.map((m) => [m.tag, m.note, m.client_ts > '2020']), [['other', 'the wrong agent', true], ['too_long', '', true]]);
+});
+
+const HOUR = 3600_000;
+test('Show earlier: none twice, the line being read stays, and a failure is said', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const { chat, msgs } = page.els;
+  const [a, b, c] = [-3, -2, -1].map((n) => said('line ' + n, 'dog', n * HOUR));
+  Object.assign(page.net, { items: [b, c], before: b.id });
+  page.net.EventSource.on.open();
+  await page.settled();
+  Object.defineProperty(chat, 'scrollHeight', { get: () => msgs.innerHTML.length });
+  chat.scrollTop = 0;
+  const below = chat.scrollHeight;
+  page.click({ older: '' });
+  await page.settled();
+  assert.match(page.els.error.textContent, /earlier messages did not come/);
+  page.net.older = { items: [a, b], next_before: 0 };
+  page.click({ older: '' });
+  await page.settled();
+  assert.deepEqual(page.state.items.map((it) => it.text), ['line -3', 'line -2', 'line -1']);
+  assert.doesNotMatch(msgs.innerHTML, /data-older/);
+  assert.equal(chat.scrollHeight - chat.scrollTop, below);
+});
+
+test('a suggestion is sent with one tap, and stays when the daemon no longer has its event', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.net.items = [said('What now?', 'shepherd', -HOUR)];
+  page.net.events = [{ id: Date.now() * 1000, ts: new Date().toISOString(), type: 'voice.tool_result', payload: { name: 'to_supervisor', spoken: 'Two wait.', options: ['Start it'] } }];
+  const again = async () => { page.net.EventSource.on.open(); await page.settled(); };
+  await again();
+  page.net.events = [];
+  await again();
+  assert.match(page.els.msgs.innerHTML, /data-say="Start it"/);
+  page.click({ say: 'Start it' });
+  await page.settled();
+  assert.deepEqual(page.sent, ['Start it']);
+});
+
 test('a question that one read missed can be answered again', async (t) => {
   const page = await boot(t, HERE);
   const [q] = page.asked.splice(0, 1);
@@ -284,8 +466,6 @@ test('a question that one read missed can be answered again', async (t) => {
   await page.settled();
   assert.equal(page.answers[0], 'fask-0');
 });
-
-const said = (text, kind = 'shepherd', later = 0) => ({ id: (Date.now() + later) * 1000, ts: new Date().toISOString(), kind, text });
 
 test('words that arrived although their reply was lost are not called unsent, and an update can reload the page', async (t) => {
   const page = await boot(t, HERE, { questions: 0, turn: [500, { error: 'The model gave up.' }] });

@@ -22,8 +22,8 @@ Sheepdog app. It works on a Mac and an iPhone too.
   3. Point the phone's camera at the code and open the link.
   4. The browser warns you, because the certificate is Sheepdog's own. In
      Chrome: Advanced, then Proceed. In Safari: Show Details, then visit this
-     website. In Firefox: Advanced, then Accept the Risk and Continue. On an
-     iPhone or iPad, then tap **Use in this browser**.
+     website, then **Visit Website**. In Firefox: Advanced, then Accept the Risk
+     and Continue. On an iPhone or iPad, then tap **Use in this browser**.
   5. The page says **Connected to** and your computer's name. Press **Start**.
 
   Each code works once, for 10 minutes. How the two ways differ, and how to
@@ -48,11 +48,25 @@ is done. On a wide window the conversation is beside it.
   wait one behind the other. A [factory](factory.md#when-it-needs-you) question
   needs a paired browser, also on this computer. An agent under **Needs you at
   the computer** waits for something the page cannot answer: open its terminal.
+- **Start a plan** that [Claude Code or your AI personal assistant](commands.md#hand-over-a-plan)
+  handed over: open it under **A plan for you**, read it, pick how to run it and
+  press **Start**, or **Decline**. A browser on this computer must be paired for
+  that: the page says where to get the code. To connect one, choose **Claude
+  Code** or **AI personal assistants** in the menu of the conversation (only on
+  this computer).
 - **Talk:** press **Talk** and allow the microphone. Then ask: "what's going
   on?" The call goes on while you look at other screens. Its strip at the
   bottom has mute and end; tap the circle to stop the voice talking.
 - **Type:** write in the field at the bottom and press Enter. It works with or
   without a call.
+- **Hold to talk**, in the menu of the conversation: the microphone is open only
+  while you hold the circle, or its button with Space. With a screen reader or
+  voice control, press it once to talk and again to send.
+- **Catch up:** updates you missed are one line that opens, and **Catch me up**
+  asks for a summary. **Show earlier** brings older words.
+- **Mark this moment**, in the same menu, notes what went wrong for
+  `sheepdog feedback`. It saves the last 30 seconds, with what was said, on the
+  computer Sheepdog runs on.
 - **New conversation**, in the menu of the conversation, starts over after you
   confirm. Your agents and their open questions are kept.
 

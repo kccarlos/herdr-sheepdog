@@ -34,7 +34,7 @@ func (f *initFlow) orchestratorStep(card onboard.StartCard, voice string) (strin
 			def = brain.ProviderGemini
 		}
 		var err error
-		if id, err = f.in.chooseDef("Step 3 of 3. Orchestrator (the model that reads and acts on your agents)", ids, labels, def, flag); err != nil {
+		if id, err = f.in.chooseDef("Orchestrator (the model that reads and acts on your agents)", ids, labels, def, flag); err != nil {
 			return "", err
 		}
 		f.sayUse(voice, id)

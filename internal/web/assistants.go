@@ -4,8 +4,11 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"io/fs"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/gateway"
@@ -48,7 +51,24 @@ func mcpURL(addr string) string {
 	return "http://" + net.JoinHostPort(host, port) + "/mcp"
 }
 
+// inviteEnded is the file in the data directory that says the web app's invitation to connect
+// an assistant was answered. It is about the computer: no browser shows it again.
+const inviteEnded = "assistant-invite-ended"
+
+func (s *Server) mayInvite() bool {
+	_, err := os.Stat(filepath.Join(s.deps.DataDir, inviteEnded))
+	return errors.Is(err, fs.ErrNotExist)
+}
+
 func (s *Server) assistants(w http.ResponseWriter, r *http.Request, action string) {
+	if action == "not-now" {
+		if err := os.WriteFile(filepath.Join(s.deps.DataDir, inviteEnded), nil, 0o600); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{})
+		return
+	}
 	l := s.deps.Assistants
 	if l == nil && s.deps.AssistantsDamaged {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "files_damaged", "error": "the key or the list of your assistants on this computer cannot be read or written: see the log"})

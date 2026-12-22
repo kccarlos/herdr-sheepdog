@@ -508,10 +508,10 @@ them up are in [phone.md](phone.md#notifications).
 
 ## `[assistants]`
 
-Lets your AI personal assistant, such as Claude Duet, check on your herdr
-agents and [hand over a plan](commands.md#hand-over-a-plan), which waits
-until you start or decline it. Nothing connects until you do it on the setup
-page: [assistants.md](assistants.md).
+Add Sheepdog to your AI personal assistant, such as Claude Duet. It can check on your herdr
+agents, and [hand over the ideas](commands.md#hand-over-a-plan) you work out together. Sheepdog
+gets your agents to build them, once you press Start. Nothing connects until you do it on the
+setup page: [assistants.md](assistants.md).
 
 | Key | Env override | Default | Meaning |
 |---|---|---|---|

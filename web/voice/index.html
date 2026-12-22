@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Sheepdog</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="format-detection" content="telephone=no">
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/static/tokens.css">
 <link rel="stylesheet" href="/static/fonts.css">
@@ -64,8 +65,11 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
         <summary class="ib" aria-label="More"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></summary>
         <div>
           <button id="btn-new-conversation">New conversation</button>
+          <button id="btn-hold" aria-pressed="false">Hold to talk</button>
+          <button id="btn-mark">Mark this moment</button>
           <button id="btn-shortcuts">Keyboard shortcuts</button>
           <a href="/factory" target="_blank" rel="noopener">Factory</a>
+          <a id="assistants-link" href="/setup#assistants" target="_blank" rel="noopener" hidden></a>
           <a id="debug-link" href="/debug" target="_blank" rel="noopener" hidden>Debug page</a>
         </div>
       </details>
@@ -189,6 +193,31 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     <button value="close" aria-label="Close the card">Done</button>
   </form>
   <div id="card-body" class="card-body"></div>
+</dialog>
+
+<dialog id="plan-dialog" class="plan" aria-labelledby="plan-title">
+  <form method="dialog" class="top">
+    <button class="ib" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="grow"><h1 id="plan-title">Plan</h1><p id="plan-folder" class="mu sm cut"></p></div>
+  </form>
+  <p id="plan-news" class="sr" role="status"></p>
+  <div id="plan-body" class="scroll"></div>
+  <div id="plan-bar"></div>
+</dialog>
+
+<dialog id="mark-dialog" class="card-dialog" aria-labelledby="mark-title">
+  <form method="dialog" class="card-body mark">
+    <h2 id="mark-title">What happened?</h2>
+    <p class="mu sm">This saves the last 30 seconds, with what was said, on the computer Sheepdog runs on.</p>
+    <button value="paused" class="pill2 quiet">Paused</button>
+    <button value="wrong_answer" class="pill2 quiet">Wrong answer</button>
+    <button value="too_short" class="pill2 quiet">Too short</button>
+    <button value="too_long" class="pill2 quiet">Too long</button>
+    <button value="misheard" class="pill2 quiet">Misheard me</button>
+    <button value="other" class="pill2 quiet">Other</button>
+    <input id="mark-note" aria-label="Note" placeholder="Add a note (optional)" autocomplete="off" enterkeyhint="done" maxlength="500">
+    <button value="" class="ib">Cancel</button>
+  </form>
 </dialog>
 
 <dialog id="shortcuts-dialog" class="card-dialog" aria-labelledby="shortcuts-title">

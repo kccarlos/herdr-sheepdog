@@ -24,3 +24,6 @@ a { color: var(--primary-text); }
 .update-dismiss:hover { background: var(--card); }
 .update-now { margin-left: .25rem; min-height: 32px; padding: .2rem .8rem; border: 0; border-radius: var(--radius-sm); background: var(--primary); color: var(--on-primary); font: inherit; font-weight: 600; cursor: pointer; }
 .update-now:disabled { opacity: .6; cursor: default; }
+
+/* Safari on a phone zooms into a field with smaller text, and stays zoomed. */
+@media (pointer: coarse) { input, select, textarea { font-size: max(16px, 1em) !important; } }

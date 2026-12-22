@@ -8,8 +8,8 @@ const PAGE = `
 <details id="cc-box"><summary><b>Claude Code on <span id="cc-computer"></span></b></summary>
 <ol class="guide">
   <li>Run this once in a terminal there:${box('add', 'code')}</li>
-  <li>Ask in Claude Code:${box('ask', 'span', 'What are my agents doing?')}</li>
-  <li>To hand over a plan, make it there, then say:${box('plan', 'span', 'Send this plan to Sheepdog')}<p class="small muted">It waits in the iPhone or iPad app. Nothing runs until you press Start.</p></li>
+  <li>Ask in Claude Code:${box('ask', 'span', 'How are my herdr agents doing?')}</li>
+  <li>To hand over a plan, make it there, then say:${box('plan', 'span', 'Send this plan to Sheepdog')}<p class="small muted">It waits in the web app, and in the iPhone and iPad app. Nothing runs until you press Start.</p></li>
 </ol>
 <dl class="gives">
   <div><dt>Gets</dt><dd>The names of this computer, your folders, agents and factory projects, their state and since when, and what kind of thing waits for you. After you start a plan, also each task’s title, step and pull request link.</dd></div>
