@@ -105,8 +105,9 @@ jobs:
       # Docs: every relative link in the Markdown files resolves, and every
       # `sheepdog ...` command in the user docs exists in --help. Offline.
       # (Also part of go test above; kept as its own step so a docs failure
-      # is named in the checks list.)
-      - run: go test -run 'TestMarkdownLinks|TestDocCommandsExist|TestCommandExtraction' ./internal/docscheck
+      # is named in the checks list.) The file sizes are here because go test
+      # does not run for an ios-only change.
+      - run: go test -run 'TestMarkdownLinks|TestDocCommandsExist|TestCommandExtraction|TestSourceFiles' ./internal/docscheck
       # Test gates, PRs only (scripts/testgate.py, dev/guides/ci.md):
       # a sleep added to test code fails, and the Go tests the PR adds or
       # changes run 10 times (3 when over 1 s) and fail on a failure or a

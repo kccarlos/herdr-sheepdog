@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -13,7 +14,7 @@ import (
 )
 
 // shortBudget leaves a tool the 1 s minimum (the turn's deadline minus
-// StepReserve is under it), so a hung tool times out fast.
+// StepReserve is under it).
 func shortBudget(c *Config) {
 	c.UtteranceTimeout, c.FinalGrace, c.StepReserve = time.Second, 2*time.Second, 2500*time.Millisecond
 }
@@ -39,8 +40,8 @@ func toolTimeoutCase(t *testing.T, h *harness, name string) {
 	if len(rep.Agents) != 1 || rep.Agents[0] != "auth" {
 		t.Errorf("Agents = %v", rep.Agents)
 	}
-	if d := time.Since(t0); d > 2500*time.Millisecond {
-		t.Errorf("turn took %v", d)
+	if d := time.Since(t0); d != time.Second {
+		t.Errorf("turn took %v, want the tool's 1 s", d)
 	}
 	calls := h.model.Calls()
 	if len(calls) != 2 {
@@ -70,7 +71,9 @@ func timeoutModel(call *genai.FunctionCall) *braintest.Model {
 
 // A read_screen whose host call hangs until its context ends: the tool's
 // own deadline ends it and the model answers from the timeout.
-func TestReadScreenTimesOut(t *testing.T) {
+func TestReadScreenTimesOut(t *testing.T) { synctest.Test(t, testReadScreenTimesOut) }
+
+func testReadScreenTimesOut(t *testing.T) {
 	h := newHarness(t, timeoutModel(braintest.FC(ToolReadScreen, map[string]any{"agent": "auth"})), shortBudget)
 	h.host.ReadHook = func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
 	toolTimeoutCase(t, h, ToolReadScreen)
@@ -78,7 +81,9 @@ func TestReadScreenTimesOut(t *testing.T) {
 
 // A run_cli whose host ignores its context: the read is abandoned at the
 // deadline rather than waited for.
-func TestRunCLIAbandonedAtTimeout(t *testing.T) {
+func TestRunCLIAbandonedAtTimeout(t *testing.T) { synctest.Test(t, testRunCLIAbandonedAtTimeout) }
+
+func testRunCLIAbandonedAtTimeout(t *testing.T) {
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	h := newHarness(t, timeoutModel(braintest.FC(ToolRunCLI, map[string]any{"agent": "auth", "question": "which test failed?"})), shortBudget)
