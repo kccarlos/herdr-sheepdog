@@ -5,18 +5,21 @@ const DOCS = 'https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/commands
 const REMOVE = 'claude mcp remove --scope user sheepdog';
 const box = (id, tag, text = '') => `<div class="copy"><${tag} id="cc-${id}">${text}</${tag}><button id="cc-copy-${id}" aria-describedby="cc-${id}">Copy</button></div><p id="cc-said-${id}" class="small muted" aria-live="polite"></p>`;
 const PAGE = `
-<ol>
-  <li>Run this once in a terminal on <b id="cc-computer"></b>:${box('add', 'code')}<p class="small muted">Already added with another port? Take it out first, below.</p></li>
+<details id="cc-box"><summary><b>Claude Code on <span id="cc-computer"></span></b></summary>
+<ol class="guide">
+  <li>Run this once in a terminal there:${box('add', 'code')}</li>
   <li>Ask in Claude Code:${box('ask', 'span', 'What are my agents doing?')}</li>
+  <li>To hand over a plan, make it there, then say:${box('plan', 'span', 'Send this plan to Sheepdog')}<p class="small muted">It waits in the iPhone or iPad app. Nothing runs until you press Start.</p></li>
 </ol>
-<h4>Hand over a plan</h4>
-<p>Plan the work with Claude Code, then say:</p>${box('plan', 'span', 'Send this plan to Sheepdog')}
-<p class="small muted">It waits in the iPhone or iPad app. Nothing runs until you press Start.</p>
-<h4>What it gets</h4>
-<p>The names of this computer, your folders, agents and factory projects, their state and since when, and what kind of thing waits for you. After you start a plan, also each task’s title, step and pull request link. Never your screens, commands or questions. With these tools it cannot start, approve or answer anything. What it gets goes to Claude Code’s AI provider. <a href="${DOCS}" target="_blank" rel="noopener">All of it</a></p>
-<h4>Take it out again</h4>
-${box('remove', 'code', REMOVE)}
-<p class="small muted">Other programs on <span id="cc-other"></span> that speak MCP over HTTP can use the same address.</p>
+<dl class="gives">
+  <div><dt>Gets</dt><dd>The names of this computer, your folders, agents and factory projects, their state and since when, and what kind of thing waits for you. After you start a plan, also each task’s title, step and pull request link.</dd></div>
+  <div><dt>Never</dt><dd>Your screens, commands or questions.</dd></div>
+  <div><dt>Cannot</dt><dd>With these tools, start, approve or answer anything.</dd></div>
+  <div><dt>Goes to</dt><dd>Claude Code’s AI provider. <a href="${DOCS}" target="_blank" rel="noopener">All of it</a></dd></div>
+</dl>
+<details><summary>Take it out again, or change the port</summary>${box('remove', 'code', REMOVE)}
+<p class="small muted">Added with another port? Take it out, then add it again. Other programs on <span id="cc-other"></span> that speak MCP over HTTP can use the same address.</p></details>
+</details>
 `;
 
 // mountClaudeCode puts the page into el. load asks for the address, and says whether there is one.

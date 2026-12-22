@@ -12,7 +12,6 @@ const REDRAW_TICKS = 300; // of 100 ms: "6 min" becomes "7 min"
 
 export function createUI({ state, approvals, openCard, say, loadOlder, retry }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
-  const born = new WeakMap(); // a live line → the newest item when it began
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
   let told = ''; // the card last announced
@@ -84,10 +83,9 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
 
   function liveLines() {
     const newest = state.items.at(-1)?.id || 0;
-    return state.transcript.filter((l) => !l.card).map((l) => {
-      if (!born.has(l)) born.set(l, newest);
-      return { ...l, after: born.get(l) };
-    });
+    const lines = state.transcript.filter((l) => !l.card);
+    for (const l of lines) l.after ??= newest;
+    return lines;
   }
   const rows = () => conversationRows(state.items, liveLines(), Date.now(), (state.appState?.questions || []).map((q) => q.id), state.activity);
 

@@ -3,7 +3,8 @@
 **From nothing to your first spoken answer from your agents, in about ten minutes.**
 
 Needs: a Mac with Apple silicon, or Linux on x86-64 or ARM64; herdr, with a
-coding agent running in it; a microphone (in a browser, the iPhone app or
+coding agent running in it
+([which agents work](#which-agents-work)); a microphone (in a browser, the iPhone app or
 Sheepdog.app); and one API key for the voice. A free Gemini key from
 <https://aistudio.google.com/apikey> is enough to try it; for daily use, add a DeepSeek or Anthropic key
 ([Models](models.md#starting-points-on-the-setup-page)).
@@ -148,3 +149,14 @@ page it opens and speak. Ctrl-C ends it.
 - [Use it away from home](remote-access.md) with Tailscale.
 - [Choose other models](models.md).
 - [Hand bigger work to the factory](factory.md).
+
+## Which agents work
+
+Claude Code, Codex and agy (Antigravity CLI), also in the
+[factory](factory.md). Sheepdog answers an omp (oh-my-pi) question only when it
+has a single choice, Yes or No included; checkboxes, typed answers and several
+questions wait for you in the terminal. On herdr-core it also recognises
+`gemini`, `opencode` and `pi`, but cannot yet rename or close a space, use
+worktrees or rename an agent.
+
+No agents yet? `sheepdog demo` or the iPhone app's demo.
