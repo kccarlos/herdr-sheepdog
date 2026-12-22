@@ -214,7 +214,6 @@ case "${1:-}" in
     ref=${2:?ref} job=${3:?job} id=${4:-$(date +%s)}
     [[ "$ref $job $id" =~ ^[A-Za-z0-9._/-]+\ [A-Za-z0-9_,/-]+\ [A-Za-z0-9_-]+$ ]] || die "bad ref, job or id"
     [ ! -d "$JOBS/$id" ] || { echo "$id was started before"; exit 0; }
-    for d in "$JOBS"/*/; do if alive "${d%/}"; then die "busy with job $(basename "$d")"; fi; done
     cd "$(git rev-parse --show-toplevel)" || die "not in the repository"
     # The last five jobs stay, with their result bundles.
     mkdir -p "$JOBS" && (cd "$JOBS" && ls -t | tail -n +5 | xargs rm -rf)
@@ -226,9 +225,13 @@ case "${1:-}" in
     dir=$JOBS/$4
     echo $$ > "$dir/pid"
     export RESULTS=$dir
-    (run "$2" "$3") > "$dir/log.txt" 2>&1 < /dev/null
-    echo $? > "$dir/exit"
+    # One job at a time: the lock goes with its process, however that ends.
+    lockf -s -t 0 "$CI/lock" bash "$0" locked "$2" "$3" > "$dir/log.txt" 2>&1 < /dev/null
+    code=$?
+    if [ $code -eq 75 ]; then echo "## machine fault: another job is running here" >> "$dir/log.txt"; code=70; fi
+    echo $code > "$dir/exit"
     ;;
+  locked) run "$2" "$3" ;;
   wait)
     dir=$JOBS/${2:?id}
     [ -d "$dir" ] || die "no job $2"

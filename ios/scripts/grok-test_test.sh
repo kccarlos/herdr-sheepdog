@@ -40,7 +40,17 @@ echo $! > "$HOME/ci/jobs/killed/pid"
 expect "a killed job is a machine fault" "## end id=killed exit=70 lines=2" \
   "$(bash "$here/grok-test.sh" wait killed | tail -1 | sed 's/ sha256=.*//')"
 
-# In an empty folder, so that a broken check could not touch a checkout.
+# The next two run in an empty folder, so that a broken check could not touch a checkout.
+job second
+if command -v lockf > /dev/null; then # macOS only, like the script
+  (cd "$work" && lockf "$HOME/ci/lock" bash -c "touch held; until [ -e release ]; do sleep 0.1; done") &
+  until [ -e "$work/held" ]; do sleep 0.1; done
+  (cd "$work" && bash "$here/grok-test.sh" job main unit second)
+  expect "a second job beside a running one is a machine fault" "## machine fault: another job is running here, 70" \
+    "$(tail -1 "$HOME/ci/jobs/second/log.txt"), $(cat "$HOME/ci/jobs/second/exit")"
+  touch "$work/release"
+  wait
+fi
 expect "start refuses to run on any other Mac" "grok-test: start runs only on a Grok Build cloud Mac" \
   "$(cd "$work" && bash "$here/grok-test.sh" start main unit x 2>&1 | cut -d: -f1,2)"
 
