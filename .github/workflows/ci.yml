@@ -138,7 +138,7 @@ jobs:
       # is named in the checks list.)
       - run: go test -count=1 -run 'TestMarkdownLinks|TestDocCommandsExist|TestCommandExtraction' ./internal/docscheck
       # Only after green tests on main; PRs and forks only read it.
-      - if: github.event_name == 'push' && needs.changes.outputs.code == 'true' && steps.go-cache.outputs.cache-hit != 'true'
+      - if: needs.changes.outputs.code == 'true' && steps.go-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
