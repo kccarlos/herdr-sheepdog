@@ -102,22 +102,6 @@ final class AgentWindowDemoUITests: XCTestCase {
         tapWhenTappable(app.alerts.buttons["Cancel"].firstMatch, "Cancel the rename")
     }
 
-    /// Paste is offered only where input goes somewhere: the live window,
-    /// not the snapshot.
-    func testPasteOnlyOnALiveWindow() throws {
-        UIPasteboard.general.string = "x"
-        let app = openWindow("claude-migration", term: "herdr")
-        let notice = app.descendants(matching: .any)["agentScreen.notice.text"]
-        XCTAssertTrue(notice.waitForExistence(timeout: 10))
-        let terminal = app.descendants(matching: .any)["agentScreen.terminal"]
-        terminal.press(forDuration: 1.2)
-        // The terminal's menu always offers Select All: once it is up, the
-        // menu is complete, and Paste is not in it.
-        XCTAssertTrue(app.menuItems["Select All"].waitForExistence(timeout: 10), "the terminal's menu opened")
-        XCTAssertFalse(app.menuItems["Paste"].exists, "no Paste on the snapshot")
-        shot("paste-snapshot")
-    }
-
     /// New agent from the Agents tab.
     func testNewAgentSheet() throws {
         let app = XCUIApplication()
@@ -258,5 +242,13 @@ final class AgentWindowDemoUITests: XCTestCase {
         expectation(for: NSPredicate(format: "value CONTAINS 'make migrate-staging'"), evaluatedWith: terminal)
         waitForExpectations(timeout: 10)
         shot("agent-window-herdr")
+
+        // The terminal's menu always offers Select All: once it is up, the
+        // menu is complete, and Paste, which would go nowhere, is not in it.
+        UIPasteboard.general.string = "x"
+        terminal.press(forDuration: 1.2)
+        XCTAssertTrue(app.menuItems["Select All"].waitForExistence(timeout: 10), "the terminal's menu opened")
+        XCTAssertFalse(app.menuItems["Paste"].exists, "no Paste on the snapshot")
+        shot("paste-snapshot")
     }
 }

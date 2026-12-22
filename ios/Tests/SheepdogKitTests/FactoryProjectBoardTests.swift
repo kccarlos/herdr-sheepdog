@@ -153,6 +153,15 @@ final class FactoryProjectBoardTests: XCTestCase {
         XCTAssertEqual(fail.retryLabel, "Try again")
     }
 
+    /// Offline says so on the Board with its own Try again: a load that failed too must not take the page over.
+    func testOfflineHidesTheLoadErrorAndItsTryAgain() {
+        let failed: Result<[Int], Error> = .failure(DaemonError.rejected(status: 503, message: "herdr busy"))
+        XCTAssertNotNil(FactoryProjectBoard.shownLoadError(failed, isOffline: false))
+        XCTAssertNil(FactoryProjectBoard.shownLoadError(failed, isOffline: true))
+        XCTAssertNil(FactoryProjectBoard.shownLoadError(.success([1]), isOffline: false))
+        XCTAssertNil(FactoryProjectBoard.shownLoadError(nil as Result<[Int], Error>?, isOffline: false), "still loading")
+    }
+
     /// A coordinator at its own prompt refuses words; the refusal says what does work.
     func testCoordinatorInputRefusals() {
         func message(_ status: Int, _ text: String) -> String {
@@ -311,6 +320,35 @@ final class FactoryCoordinatorWindowEndedTests: XCTestCase {
 
         window.attach(model: session)
         XCTAssertEqual(hub.openChannels.count, 1)
+    }
+
+    /// Paste is offered only where input goes somewhere: not before the window is live, nor after it closed.
+    func testPasteIsOfferedOnlyWhileTheWindowIsLive() async throws {
+        let (session, workMac, hub, _) = makeSession(try DaemonClient.decoder.decode(DaemonState.self, from: Data(Self.runningStateJSON.utf8)))
+        defer { hub.disconnect(); workMac.stop(); session.fleet.set([]) }
+        let window = AgentWindowController(paneID: "coord-notes-1", computer: "work-mac")
+        defer { window.detach() }
+        let terminal = try XCTUnwrap(window.surface.view.subviews.first)
+        // UIKit leaves an action with no target out of the menu.
+        func offers(_ action: Selector) -> Bool { terminal.target(forAction: action, withSender: nil) != nil }
+        let paste = #selector(UIResponderStandardEditActions.paste(_:))
+
+        window.attach(model: session)
+        window.surface.onSizeChange?(58, 30)
+        XCTAssertFalse(offers(paste), "connecting")
+        XCTAssertTrue(offers(#selector(UIResponderStandardEditActions.selectAll(_:))), "the rest of the menu is always there")
+
+        let transport = try XCTUnwrap(transports.last)
+        transport.text(#"{"type":"term-ready","protocol":1,"limits":{"channels":4},"shell":false}"#)
+        let ch = try XCTUnwrap(transport.messages().first { $0.type == .open }?.ch)
+        transport.text(#"{"type":"term-opened","ch":\#(ch),"pane_id":"coord-notes-1","mode":"control","cols":58,"rows":30,"kind":"agent"}"#)
+        transport.binary(TermFrame(ch: ch, seq: 1, cols: 58, rows: 30, full: true, bytes: Array("ready".utf8)).encode())
+        await pump("the live window") { window.state.takesRawInput }
+        XCTAssertTrue(offers(paste), "live")
+
+        transport.text(#"{"type":"term-closed","ch":\#(ch),"reason":"gone"}"#)
+        await pump("the closed window") { !window.state.takesRawInput }
+        XCTAssertFalse(offers(paste), "closed")
     }
 
     /// Each session talks to its own port, so a request that a stopped session
