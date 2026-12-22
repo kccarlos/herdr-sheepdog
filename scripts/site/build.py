@@ -82,16 +82,8 @@ def command(text):
     return re.sub(r"(--[a-z-]+)", r'<span class="nw">\1</span>', html.escape(text))
 
 
-def chips(text):
-    """A chips_ string is a list, "Claude Duet, Grok": one chip for each name."""
-    return "".join('<span class="ch">%s</span>' % html.escape(name) for name in text.split(", "))
-
-
-KINDS = {"cmd": command, "chips": chips}  # by the start of the key; every other string is inline()
-
-
 def resolve(strings, context):
-    return {k: KINDS.get(k.partition("_")[0], inline)(sub(v, context, "string " + k)) for k, v in strings.items()}
+    return {k: (command if k.startswith("cmd_") else inline)(sub(v, context, "string " + k)) for k, v in strings.items()}
 
 
 def for_variant(texts, variant):

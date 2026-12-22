@@ -114,6 +114,17 @@
   if (list) list.classList.add("t0");
   seen(list, .6, function () { setTimeout(function () { list.classList.add("mv"); list.classList.remove("t0"); }, 900); });
   $$("[data-go]").forEach(function (el) { seen(el, .3, function () { el.classList.add("go"); }); });
+  $$(".pm").forEach(function (el) {
+    var pause = $(".pm-pz", el), box = $("input", pause), done = false;
+    var over = function () { if (done && d.activeElement !== box) pause.hidden = true; };  // never hide it under the keyboard focus
+    el.classList.add("pm-wait");
+    box.addEventListener("blur", function () { setTimeout(over); });
+    seen(el, .3, function () {
+      el.classList.remove("pm-wait");
+      pause.hidden = false;
+      Promise.allSettled(el.getAnimations({ subtree: true }).map(function (a) { return a.finished; })).then(function () { done = true; over(); });
+    });
+  });
   if (graph) graph.classList.add("g-1");
   seen(graph, .6, function () {
     [2, 3, 4].forEach(function (n) { setTimeout(function () { graph.setAttribute("class", "gr mv g-" + n); }, n * 1100 - 1000); });

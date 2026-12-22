@@ -33,9 +33,6 @@ class SubTest(unittest.TestCase):
         strings = build.resolve({"lead": "at {{tag}}"}, {"tag": "v0.1.36"})
         self.assertEqual(strings["lead"], "at v0.1.36")
 
-    def test_a_chips_string_is_one_chip_per_name(self):
-        self.assertEqual(build.resolve({"chips_x": "A & B, C"}, {})["chips_x"], '<span class="ch">A &amp; B</span><span class="ch">C</span>')
-
 
 class StringsTest(unittest.TestCase):
     def test_strings_are_plain_text_for_translators(self):
@@ -127,8 +124,9 @@ class PagesTest(unittest.TestCase):
         home = self.read("")
         self.assertNotIn("autoplay", home)
         self.assertRegex(home, r'<img [^>]*data-clip="[^"]+"><button class="pz"[^>]* hidden>')  # a still picture until the script plays the clip
-        for start in ("t0", "g-1", "play"):  # the states before the motion hide words; only the script sets them
+        for start in ("t0", "g-1", "play", "pm-wait"):  # the states before the motion hide words; only the script sets them
             self.assertNotRegex(home, r'class="([^"]* )?%s[ "]' % start)
+        self.assertRegex(home, r'<label class="pm-pz" hidden>')
         self.assertRegex(home, r'<a [^>]*href="[^"]+launch-1280\.mp4" data-film>')  # a plain link without the script
         for html in self.start.values():
             self.assertRegex(html, r'<button [^>]*data-copy="c-install"[^>]* hidden>')  # the script shows what needs it

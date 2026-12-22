@@ -15,16 +15,15 @@ there.
   `strip.html` is the Lost strip under every page but the front page and
   `/lost/`, which show the four doors themselves.
 - The front page says why first and ends in the doors. Its motion (the phone
-  clip, the agent list, the diagrams, the task graph) is added by `app.js`,
-  never in the HTML: without the script, or for people who ask for less
-  motion, the page shows how each one ends.
+  clip, the agent list, the picture with Sheepdog plugged in, the diagrams, the
+  task graph) is started by `app.js`, never in the HTML: without the script, or for people who ask for less
+  motion, the page shows how each one ends. The plugged-in picture is CSS only
+  (`pm-` in `site.css`); its words are the `pm_` strings, and they name only AI
+  personal assistants tested with a release.
 - In a template, `{{#linux server}}…{{/}}` stays only on the pages it names.
   A string `s_h1.server` replaces `s_h1` on that page only. A string whose
   key starts with `cmd_` is a command box. Commands live only in the
-  strings, where `TestDocCommandsExist` checks them against `--help`. A key
-  that starts with `chips_` is a list with one chip per name: the AI
-  personal assistants on the front page are `chips_assistants`, only those
-  tested with a release.
+  strings, where `TestDocCommandsExist` checks them against `--help`.
 - The voice page is in one picture (`talk-web.webp`, also on the front page) and one string
   (`s3_say`), the setup page in `key-web.webp`: replace them when those
   pages change.

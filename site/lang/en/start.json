@@ -56,7 +56,7 @@
  "s2_terminal": "Setup asks for it in the same terminal, and hides it as you paste. Press Enter at every other question.",
  "s2_daily": "Keys for daily use",
  "s3": "Talk",
- "s3_say": "Press **Connect**, allow the microphone and say “What’s going on?”",
+ "s3_say": "Press **Talk**, allow the microphone and say “What’s going on?”",
  "s3_web": "Run `~/.local/bin/sheepdog open`. It opens in your browser.",
  "s3_app": "Open **Sheepdog** from Applications; it sits in the menu bar. Hold **Option+Space**, allow the microphone, and say “What’s going on?”",
  "s3_foot": "You hear who needs you first. Then say yes, no, or what to do.",
