@@ -53,6 +53,9 @@ final class FakePanelReporter: PanelProblemReporting {
 final class FakePanel: PanelOpening {
     var failure: Error?
     private(set) var opened = 0
+    private(set) var followed: [HerdrBackendSwitch.Kind?] = []
+
+    func follow(_ backend: HerdrBackendSwitch.Kind?) { followed.append(backend) }
 
     func openPanel() throws {
         opened += 1

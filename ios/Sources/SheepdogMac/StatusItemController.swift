@@ -42,7 +42,8 @@ public final class StatusItemController: NSObject {
         loginItemEnabled: Bool,
         voice: VoiceMenuState = VoiceMenuState(),
         hotkey: HotkeyShortcut = .optionSpace,
-        update: MacUpdatePresentation? = nil
+        update: MacUpdatePresentation? = nil,
+        panelTitle: String = "Open panel"
     ) -> [MenuItemSpec.Row] {
         let daemonUp = state.kind != .daemonDown
         var rows: [MenuItemSpec.Row] = [.status(state.line)]
@@ -55,7 +56,7 @@ public final class StatusItemController: NSObject {
         }
         rows += [
             .separator,
-            .item(title: "Open panel", action: .openPanel, enabled: true, checked: false),
+            .item(title: panelTitle, action: .openPanel, enabled: true, checked: false),
             .item(title: "Pair browser…", action: .pairBrowser, enabled: daemonUp, checked: false),
             .separator,
             .item(title: "Talk", action: .talk, enabled: daemonUp && (!voice.heldHere || voice.muted), checked: false),
@@ -193,6 +194,8 @@ public final class StatusItemController: NSObject {
 
     public func update(_ daemon: DaemonState?) {
         state = MenuBarState(state: daemon)
+        // A daemon that is down keeps the herdr it last named.
+        if let daemon { panel.follow(daemon.herdrBackend.flatMap(HerdrBackendSwitch.Kind.init(rawValue:))) }
         offer = MacUpdateOffer(info: daemon?.update)
         updater.follow(daemon)
         render()
@@ -286,7 +289,7 @@ public final class StatusItemController: NSObject {
     func menu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        for row in Self.rows(for: state, loginItemEnabled: loginItem.isEnabled, voice: voice.state, hotkey: hotkey.shortcut, update: MacUpdatePresentation(offer: offer, state: updater.state)) {
+        for row in Self.rows(for: state, loginItemEnabled: loginItem.isEnabled, voice: voice.state, hotkey: hotkey.shortcut, update: MacUpdatePresentation(offer: offer, state: updater.state), panelTitle: panel.opensVoicePage ? "Open voice page" : "Open panel") {
             switch row {
             case let .status(text):
                 let line = NSMenuItem(title: text, action: nil, keyEquivalent: "")

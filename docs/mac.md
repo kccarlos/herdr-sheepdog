@@ -10,6 +10,9 @@ is a small menu-bar app that gives the panel the microphone, the speaker,
 notifications and a global shortcut. The sheepdog daemon still does the work,
 and the phone can use the same daemon.
 
+With herdr-tui and no herdr-app there is no panel: Sheepdog.app's menu says
+**Open voice page**, and a click on a notification opens that page.
+
 ## What you get
 
 ### The panel
