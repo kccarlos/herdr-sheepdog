@@ -15,7 +15,7 @@ options:
 # Package.resolved (next to this file) pins its dependencies too: XcodeGen's
 # postGenCommand above copies it into the generated project, because Xcode
 # Cloud refuses to resolve packages without one. To update a pin, see
-# dev/reference/architecture.md "The terminal surface".
+# dev/reference/app-architecture.md "The terminal surface".
 packages:
   # The terminal renderer behind TerminalSurface (SheepdogKit), MIT.
   # dev/design/0006-phone-terminal.md section 2.
