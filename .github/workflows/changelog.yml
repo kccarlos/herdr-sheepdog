@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
+  pr-text: # not a name another workflow has: a required check is found by its name
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

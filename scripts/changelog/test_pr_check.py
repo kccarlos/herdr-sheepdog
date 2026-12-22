@@ -68,11 +68,12 @@ class DecideTest(unittest.TestCase):
 
 class TitleTest(unittest.TestCase):
     def test_conventional_titles_pass(self):
-        for t in ["docs: a typo", "feat(ios): x", "fix(web,panel)!: x", "build(deps): bump x", "chore!: x"]:
+        types = "feat fix docs test refactor ci build perf chore style revert".split()
+        for t in ["%s: x" % k for k in types] + ["docs: a typo", "feat(ios): x", "fix(web,panel)!: x", "build(deps): bump x", "chore!: x"]:
             self.assertIsNone(pr_check.title_problem(t), t)
 
     def test_other_titles_fail(self):
-        for t in ["SDF-72: Test: x", "Launch film on the site", "Feat: x", "feat(ios) x", "feat:x", "feature: x", "", None]:
+        for t in ["SDF-72: Test: x", "SDF-72: test: x", "Launch film on the site", "Feat: x", "feat(ios) x", "feat:x", "feature: x", "", None]:
             self.assertIn("Conventional Commit", pr_check.title_problem(t) or "", t)
 
 
@@ -80,7 +81,7 @@ class TrailerTest(unittest.TestCase):
     LINK = "https://claude.ai/code/" + "session_01abc"
 
     def test_the_description(self):
-        for body in ["## Why\n\n" + self.LINK, "x\r\nCo-authored-by: A <a@b.c>\r\n", "Claude-Session: x"]:
+        for body in ["## Why\n\n" + self.LINK, "x\r\nCo-authored-by: A <a@b.c>\r\n", "Claude-Session: x", "claude-session: x"]:
             self.assertEqual(len(pr_check.trailer_problems(body, [])), 1, body)
         for body in [None, "", "Drops the `Co-authored-by:` line", "docs: https://claude.ai/code"]:
             self.assertEqual(pr_check.trailer_problems(body, []), [], body)
@@ -95,21 +96,46 @@ class TrailerTest(unittest.TestCase):
         self.assertEqual(pr_check.trailer_problems("", [("a" * 40, "GitHub", co)]), [])
         self.assertEqual(len(pr_check.trailer_problems("", [("a" * 40, "GitHub", co + "\n" + self.LINK)])), 1)
 
-    def test_only_the_commits_the_base_lacks_are_read(self):
+
+class MergeCommitTest(unittest.TestCase):
+    """main() on a real checkout like CI's: HEAD merges the PR's one commit into the base."""
+
+    def run_on(self, message, count=1, committer="t"):
+        def git(*a):
+            return subprocess.run(["git", "-c", "user.name=" + committer, "-c", "user.email=t@example.com", *a], cwd=d,
+                                  check=True, capture_output=True, text=True).stdout.strip()
         with tempfile.TemporaryDirectory() as d:
-            def git(*a):
-                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *a], cwd=d, check=True, capture_output=True)
             git("init", "-q", "-b", "main")
             git("commit", "-q", "--allow-empty", "-m", "fix: old\n\nCo-authored-by: A <a@b.c>")
             git("switch", "-q", "-c", "pr")
-            git("commit", "-q", "--allow-empty", "-m", "fix: new\n\nbody")
+            git("commit", "-q", "--allow-empty", "-m", message)
+            sha = git("rev-parse", "HEAD")
+            git("switch", "-q", "main")
+            git("commit", "-q", "--allow-empty", "-m", "Newer on main\n\nCo-authored-by: A <a@b.c>")
+            git("merge", "-q", "--no-ff", "-m", "Merge pr into main", "pr")
+            event = os.path.join(d, "event.json")
+            with open(event, "w") as f:
+                json.dump({"pull_request": {"title": "docs: x", "body": "", "commits": count, "head": {"sha": sha}}}, f)
             cwd = os.getcwd()
             os.chdir(d)
             try:
-                commits = pr_check.pr_commits("main", "pr")
+                with mock.patch("sys.stdout") as out, self.assertRaises(SystemExit) as end:
+                    pr_check.main(["--event", event])
             finally:
                 os.chdir(cwd)
-        self.assertEqual([c[1:] for c in commits], [("t", "fix: new\n\nbody")])
+        return end.exception.code, "".join(c.args[0] for c in out.write.call_args_list)
+
+    def test_only_the_prs_own_commits_count(self):
+        self.assertEqual(self.run_on("docs: x")[0], 0)
+        code, out = self.run_on("docs: x\n\nCo-authored-by: A <a@b.c>")
+        self.assertEqual((code, out.count("::error")), (1, 1), out)
+        self.assertEqual(self.run_on("docs: x\n\nCo-authored-by: A <a@b.c>", committer="GitHub")[0], 0)
+
+    def test_the_subject_of_an_only_commit(self):
+        code, out = self.run_on("Fix the thing")
+        self.assertEqual(code, 1)
+        self.assertIn("only commit is 'Fix the thing'", out)
+        self.assertEqual(self.run_on("Fix the thing", count=2)[0], 0)
 
 
 class MainTest(unittest.TestCase):

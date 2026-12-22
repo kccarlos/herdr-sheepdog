@@ -4,7 +4,8 @@
   python3 -I scripts/changelog/pr_check.py [--event $GITHUB_EVENT_PATH] [--base REV] [--head REV]
 
 Fails when
-- the PR title is not a Conventional Commit;
+- the PR title is not a Conventional Commit, or the PR has one commit and its subject
+  is not (GitHub gives the squash that subject, not the title);
 - the description or a commit of the PR has a Claude session link or a co-author
   trailer (the squash merge copies the commit messages to main). GitHub writes
   co-author lines into the commits it makes itself; those pass;
@@ -44,6 +45,17 @@ def title_problem(title):
             "fix(web): keep the draft (CONTRIBUTING.md)." % (title or ""))
 
 
+def subject_problem(pr, commits):
+    """The squash of a one-commit PR takes the commit's subject, whatever the PR title says."""
+    if pr.get("commits") != 1:
+        return None
+    subject = next((m.split("\n", 1)[0] for sha, _, m in commits if sha == pr["head"]["sha"]), "")
+    if CONVENTIONAL.match(subject):
+        return None
+    return ("title: the PR's only commit is %r, and the squash merge would use that as its title. Put the change on "
+            "a new branch with a Conventional Commit subject, or add a second commit." % subject)
+
+
 def trailer_problems(body, commits):
     """What is wrong with the description and the commits, (sha, committer name, message) each."""
     out = []
@@ -52,7 +64,7 @@ def trailer_problems(body, commits):
     for sha, committer, message in commits:
         if SESSION.search(message) or (committer != GITHUB and CO_AUTHOR.search(message)):
             out.append("trailers: commit %s has a session link or a co-author trailer, and the squash merge would "
-                       "copy it to main. Reword the commit, or move the change to a new branch." % sha[:8])
+                       "copy it to main. Put the change on a new branch with a clean commit." % sha[:8])
     return out
 
 
@@ -118,7 +130,8 @@ def main(argv=None):
     files = changed_files(args.base, args.head) if needs_entry(title) else []
     ok, message = decide(title, body, files)
     print(message if ok else annotation(message))
-    problems = [p for p in [title_problem(title)] + trailer_problems(body, pr_commits(args.base, args.head)) if p]
+    commits = pr_commits(args.base, args.head)
+    problems = [p for p in [title_problem(title), subject_problem(pr, commits)] + trailer_problems(body, commits) if p]
     for p in problems:
         print(annotation(p, "Pull request"))
     sys.exit(0 if ok and not problems else 1)

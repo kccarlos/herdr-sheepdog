@@ -33,9 +33,9 @@ Never commit a key, a token, a `.env` file or a log that has not been through `s
 
 ## Changes
 
-- **One change per PR**, against `main`, with a test that fails without it ([test rules](dev/guides/testing.md#test-rules)). Use the template and describe what a user sees. PRs are merged by squash once CI is green.
+- **One change per PR**, against `main`, with a test that fails without it ([test rules](dev/guides/testing.md#test-rules)). Use the template and describe what a user sees. PRs are merged by squash once CI is green; whoever merges writes the squash message by hand, because GitHub adds co-author lines to the one it offers.
 - **Check the other platforms** ([the list](dev/guides/platform-check.md)): most missed bugs were a change made for one client only.
-- **Conventional Commits** for the PR title and your commits: `feat(scope): …`, `fix(scope): …`, `docs: …`, `test:`, `refactor:`, `ci:`, `build:`, `perf:`, `chore:`. No session links and no co-author trailers. CI checks the title and the trailers.
+- **Conventional Commits** for the PR title and your commits: `feat(scope): …`, `fix(scope): …`, `docs: …`, `test:`, `refactor:`, `ci:`, `build:`, `perf:`, `chore:`. No session links and no co-author trailers. CI checks the title, the trailers, and the subject of a PR's only commit, which becomes the title on `main`.
 - **A `changes/` file** for what a user would notice: one or two sentences ([changes/README.md](changes/README.md)), or `no-changelog` in the description.
 - **Docs travel with the code:** the page in [docs/](docs/README.md) for a user, in [dev/reference/](dev/README.md#reference) for how it works, a numbered record in [dev/design/](dev/README.md#design-records) for a decision.
 - **Prompt and harness changes** need the eval evidence described in [dev/eval/README.md](dev/eval/README.md); several ideas that looked good lost there.
