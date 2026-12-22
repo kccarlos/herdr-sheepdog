@@ -58,17 +58,6 @@ final class DemoUITests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
     }
 
-    /// Opens the visible copy of a menu until `item` shows; a tap can be
-    /// lost while something still animates.
-    private func openMenu(_ app: XCUIApplication, _ menu: String, until item: String) {
-        for _ in 0 ..< 4 {
-            tapVisible(app.buttons, menu)
-            if app.buttons[item].waitForExistence(timeout: 3) { return }
-            closeMenu(app)
-        }
-        XCTFail("no \(item) in \(menu)")
-    }
-
     func testTryTheDemoFromTheFirstRun() throws {
         let app = XCUIApplication()
         // Silent: no speech synthesis or recognition. On Xcode Cloud the
@@ -193,17 +182,5 @@ final class DemoUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
         stressCloseTypingBox(app)
-
-        // The typing box gone, the capsule's menu has the voice session's controls, and End swaps them. The
-        // silent demo starts its session by itself. Which controls and what is in ⋯: VoiceMenuControlsTests, BarMenuButtonTests.
-        openMenu(app, "voice.menu", until: "voice.stop")
-        XCTAssertTrue(app.buttons["voice.newConversation"].exists)
-        XCTAssertEqual(app.buttons.matching(identifier: "voice.start").count, 0)
-        shot("capsule-menu-running")
-        tapMenuItem(app, menu: "voice.menu", item: "controls.end")
-        openMenu(app, "voice.menu", until: "voice.start")
-        XCTAssertTrue(app.buttons["voice.newConversation"].exists)
-        XCTAssertEqual(app.buttons.matching(identifier: "voice.stop").count, 0, "no Stop once the session has ended")
-        shot("capsule-menu-ended")
     }
 }

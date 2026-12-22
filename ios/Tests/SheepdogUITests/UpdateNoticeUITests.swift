@@ -17,10 +17,13 @@ final class UpdateNoticeUITests: XCTestCase {
     }
 
     /// `-sheepdogDemoUpdate`: the offline demo shows the notice, for the
-    /// launch video's shot 10b without an older daemon.
+    /// launch video's shot 10b without an older daemon. On the same launch,
+    /// the capsule's menu: the silent demo starts its voice session by itself,
+    /// and End swaps the session's controls. Which controls and what is in ⋯
+    /// are the unit tests' (VoiceMenuControlsTests, BarMenuButtonTests).
     func testDemoUpdateFlagShowsTheNotice() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogDemoSilent", "-sheepdogOpenDemo", "-sheepdogDemoPaused", "-sheepdogDemoUpdate"]
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo", "-sheepdogDemoPaused", "-sheepdogDemoUpdate"]
         app.launch()
         let banner = app.descendants(matching: .any)["updateNotice"]
         XCTAssertTrue(banner.waitForExistence(timeout: 15), "the update notice in the demo")
@@ -30,6 +33,31 @@ final class UpdateNoticeUITests: XCTestCase {
             let suffix = ProcessInfo.processInfo.environment["SHEEPDOG_DEMO_SHOTS_SUFFIX"] ?? "light"
             try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("demo-update-\(suffix).png"))
         }
+
+        openVoiceMenu(app, until: "voice.stop")
+        XCTAssertTrue(app.buttons["voice.newConversation"].exists)
+        XCTAssertEqual(app.buttons.matching(identifier: "voice.start").count, 0)
+        tapMenuItem(app, menu: "voice.menu", item: "controls.end")
+        openVoiceMenu(app, until: "voice.start")
+        XCTAssertTrue(app.buttons["voice.newConversation"].exists)
+        XCTAssertEqual(app.buttons.matching(identifier: "voice.stop").count, 0, "no Stop once the session has ended")
+    }
+
+    /// Opens the capsule's menu until `item` shows. The demo's cover keeps a
+    /// second copy of the button in the tree: tap the one on screen.
+    private func openVoiceMenu(_ app: XCUIApplication, until item: String) {
+        let menus = app.buttons.matching(identifier: "voice.menu")
+        let deadline = Date().addingTimeInterval(20)
+        repeat {
+            for i in 0 ..< menus.count where menus.element(boundBy: i).isTappable {
+                menus.element(boundBy: i).tap()
+                if app.buttons[item].waitForExistence(timeout: 3) { return }
+                closeMenu(app)
+                break
+            }
+            usleep(200_000)
+        } while Date() < deadline
+        XCTFail("no \(item) in the capsule's menu")
     }
 
     func testSettingsShowsAnAvailableUpdate() throws {

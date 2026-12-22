@@ -5,9 +5,9 @@ import XCTest
 final class FactoryProjectBoardUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    private func launch(host: String) -> XCUIApplication {
+    private func launch(host: String, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)"]
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)"] + extra
         app.launch()
         return app
     }
@@ -91,11 +91,26 @@ final class FactoryProjectBoardUITests: XCTestCase {
         XCTAssertEqual(draft.value as? String, "Skip the export")
     }
 
+    /// The Board was never opened, so it has no tasks to show and one thing to do.
+    func testGoingOfflineOnTheTerminalOffersTryAgain() throws {
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
+        stub.enableEvents = true
+        stub.screens["coord-notes-1"] = "notes coordinator ready\n"
+        let host = try stub.start(); defer { stub.stop() }
+
+        let app = launch(host: host, extra: ["-sheepdogShortQuietPeriod"])
+        open(app)
+        waitForTerminal(app, "notes coordinator ready")
+
+        stub.stop()
+        XCTAssertTrue(app.staticTexts["Can't reach Work Mac. This may be out of date."].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["factoryProject.reconnect"].exists)
+        XCTAssertFalse(app.buttons["factoryProject.retry"].exists, "one Try again, not two")
+    }
+
     /// D10 interactive gaps: typing a clarifying prompt (without answering any ask or calling /say),
     /// Esc and Ctrl-C via keyboard/More keys allowed, and a 409 blocked refusal keeping the
-    /// draft while keys still reach the dialog. The window has none of an agent's own controls, and
-    /// a computer that stops answering leaves its Board with one thing to do.
-    // slow: shares a launch, and the app takes about 30 s to call a computer offline
+    /// draft while keys still reach the dialog. The window has none of an agent's own controls.
     func testCoordinatorWindowInputKeysAndBlockedRefusal() throws {
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[\(Self.sampleAsk)]", factory: Self.runningNotes, pendingAction: Self.sampleAsk))
         stub.enableEvents = true
@@ -170,12 +185,6 @@ final class FactoryProjectBoardUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) {
             stub.agentInputBodies().count > inputsBeforeKey && stub.agentInputBodies().last?.body.contains("\"enter\"") == true
         }, "keys still reach the coordinator's dialog while blocked")
-
-        // 4. Offline: the Board, never opened here, has no tasks to show and one Try again.
-        stub.stop()
-        XCTAssertTrue(app.staticTexts["Can't reach Work Mac. This may be out of date."].waitForExistence(timeout: 60))
-        XCTAssertTrue(app.buttons["factoryProject.reconnect"].exists)
-        XCTAssertFalse(app.buttons["factoryProject.retry"].exists, "one Try again, not two")
     }
 
     /// D12: Opening another computer's project coordinator window talks to that computer
