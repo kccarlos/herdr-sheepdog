@@ -1,6 +1,5 @@
-// Pure helpers of the setup page's starting-point cards and summary bar
-// (no DOM): `make test-web`. A card only pre-fills the voice and
-// orchestrator radios; nothing is saved until Save.
+// Pure helpers of the setup page's four choices and summary bar (no DOM):
+// `make test-web`. Nothing is saved until Start or Save.
 
 // The cards, the cost lines and the summary template come from the daemon
 // (/api/setup/state, start; internal/onboard/start.go), the same table the
@@ -30,17 +29,12 @@ export function initialChoice(info, savedVoice, savedOrch, savedModel) {
   return { card: cardFor(info, savedVoice, savedOrch, savedModel), voice: savedVoice, orch: savedOrch };
 }
 
-// nextCard is the card index an arrow key moves to (wrapping), or -1 for
-// other keys. Home and End jump to the ends.
-export function nextCard(key, index, count) {
-  if (count < 1) return -1;
-  switch (key) {
-    case 'ArrowRight': case 'ArrowDown': return (index + 1) % count;
-    case 'ArrowLeft': case 'ArrowUp': return (index - 1 + count) % count;
-    case 'Home': return 0;
-    case 'End': return count - 1;
-    default: return -1;
-  }
+// dataUse says what the companies may do with your words: the line of the
+// choice with this voice and orchestrator, else what a Gemini key means.
+export function dataUse(info, voice, orch) {
+  const card = info.cards.find((c) => c.voice === voice && c.orch === orch)
+    || info.cards.find((c) => c.id === (orch === 'gemini' ? 'free' : voice === 'gemini' ? 'opus' : ''));
+  return card ? card.use : '';
 }
 
 // voiceCost is the voice's cost line.

@@ -31,6 +31,11 @@ type StartCard struct {
 	Orch  string `json:"orch"`
 	Note  string `json:"note"`
 	Need  string `json:"need"`
+	// Short, Price and Use are the setup page's words: it asks for the keys
+	// inside the choice. Use says what the companies may do with your words.
+	Short string `json:"short"`
+	Price string `json:"price"`
+	Use   string `json:"use"`
 	// Model is the one model Label and Note are about ("": any).
 	Model string `json:"model,omitempty"`
 }
@@ -41,13 +46,18 @@ type StartCard struct {
 func StartCards() []StartCard {
 	return []StartCard{
 		{ID: CardFree, Label: "Free trial", Voice: VoiceGemini, Orch: brain.ProviderGemini,
-			Note: "One free Gemini key. To try Sheepdog, not for daily or confidential work."},
+			Note:  "One free Gemini key. To try Sheepdog, not for daily or confidential work.",
+			Short: "To try it. Not for daily or confidential work.", Price: "one free key",
+			Use: "Google may use what you say and what your agents show, and people may read it, unless billing is on for this key."},
 		{ID: CardRecommended, Label: "DeepSeek", Voice: VoiceGemini, Orch: brain.ProviderDeepSeek,
-			Note: "For daily use. Under $1 per 100 questions. Company in China.", Need: "Paid DeepSeek key + Gemini key."},
+			Note: "For daily use. Under $1 per 100 questions. Company in China.", Need: "Paid DeepSeek key + Gemini key.",
+			Short: "For daily use. Company in China.", Price: "under $1 per 100 questions",
+			Use: "DeepSeek may train on what it reads, unless you opt out by email. " + useVoice},
 		{ID: CardOpus, Label: "Claude Sonnet 5.6", Voice: VoiceGemini, Orch: brain.ProviderAnthropic,
 			Note: "For daily use. About $3 per 100 questions. Company in the US.", Need: "Paid Anthropic key + Gemini key.",
+			Short: "For daily use. Company in the US.", Price: "about $3 per 100 questions", Use: useVoice,
 			Model: brain.DefaultAnthropicModel},
-		{ID: CardCustom, Label: "Custom", Note: "Pick each part yourself."},
+		{ID: CardCustom, Label: "Custom", Note: "Pick each part yourself.", Short: "Pick the voice, the model and the company yourself."},
 	}
 }
 
@@ -129,7 +139,8 @@ const (
 	costLocal     = "free on this computer"
 	costPayPerUse = "pay per use"
 
-	dataNote   = "Some of these companies may use what you send."
+	dataNote   = "What you say and what your agents show goes to the companies you choose. Keys are saved only on this computer."
+	useVoice   = "With a free Gemini key, Google may use what the voice hears, and people may read it."
 	compareURL = "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/models.md#starting-points-on-the-setup-page"
 	// TrialLine: the key does not show whether billing is on, so it says so.
 	TrialLine = "You are on the free trial, unless billing is on for your Gemini key. For daily use, add a DeepSeek or Anthropic key"

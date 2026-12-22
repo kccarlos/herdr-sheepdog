@@ -50,7 +50,7 @@
       input.dispatchEvent(new Event('input', { bubbles: true }));
       await sleep(45);
     }
-    await until(() => /Valid/.test($('gemini-result').textContent));
+    await until(() => /accepted/.test($('gemini-result').textContent));
     await sleep(1000);
     $('save-models').click();
     await until(() => !$('talk-box').classList.contains('hidden') && !$('save-models').disabled);

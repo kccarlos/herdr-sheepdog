@@ -88,6 +88,10 @@ func TestCardWords(t *testing.T) {
 	notes := map[string]string{}
 	for _, c := range cards {
 		notes["card "+c.ID] = c.Orch + "|" + c.Note
+		notes["choice "+c.ID] = c.Orch + "|" + c.Short + " " + c.Price
+		if c.Need != "" && !strings.Contains(strings.ToLower(c.Note), c.Price) {
+			t.Errorf("card %s: the page says %q, the terminal %q", c.ID, c.Price, c.Note)
+		}
 		if n := len(strings.Fields(c.Note)); n > 15 || len(strings.Fields(c.Need)) > 6 {
 			t.Errorf("card %s is too long for a phone (%d words): %s %s", c.ID, n, c.Note, c.Need)
 		}

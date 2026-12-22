@@ -4,13 +4,16 @@
 import { datalistOptions, modelsStatus, probeStatus } from './models.js';
 import { voiceChoice, vertexFields, savedNote, validateBody, checkLine } from './vertex.js';
 import { voiceCards, family, pickOf, talkLine, pickReady, modelsLine, modelOptions, changed, vertexModel } from './voice.js';
-import { cardRadios, initialChoice, nextCard, cardFor, summary } from './start.js';
-import { presetById, savedPreset, orchValue, panel, keyLabel, savedAs, autoFind, localLine, modelToFill, pickGroups, geminiStatus, anthropicModelsLine } from './presets.js';
+import { cardRadios, initialChoice, dataUse, summary } from './start.js';
+import { presetById, savedPreset, orchValue, panel, keyLabel, keyLine, savedAs, autoFind, localLine, modelToFill, pickGroups, geminiStatus, anthropicModelsLine } from './presets.js';
 import { phoneSaved, shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, lastSeen } from './phone.js';
-import { title, showRows, talkNote, modelsRow, phoneRow, loginRow, checksRow } from './running.js';
+import { title, showRows, talkNote, modelsRow, phoneRow, loginRow, checksRow, alertsInUse } from './running.js';
 
 const $ = (id) => document.getElementById(id);
 let state = null;
+const KEYS = { gemini: 'Gemini', openai: 'OpenAI', deepseek: 'DeepSeek', anthropic: 'Anthropic' }; // each has one field, moved into the choice that asks for it
+const replacing = new Set(); // the saved keys whose field was opened
+const opts = {}; // the four choices: { input, use, inside }
 let demoTimer = null;
 let renderedBoot = null; // the choices are set from the daemon once per boot, not on every poll
 let vertexOK = false; // the Vertex block's last check passed for the voice
@@ -33,10 +36,13 @@ let checks; // the last /api/setup/checks, see checksRow
 let checksAsked = false, loginFailed = null; // loginFailed: the login row after a failed Turn on
 
 async function api(path, body) {
-  const opts = body === undefined ? {} : {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  };
-  const r = await fetch('/api/setup/' + path, opts);
+  const req = { signal: AbortSignal.timeout(path === 'state' ? 10000 : 120000) }; // a save may test two keys and a voice
+  if (body !== undefined) Object.assign(req, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let r;
+  try { r = await fetch('/api/setup/' + path, req); } catch (e) {
+    if (e.name !== 'TimeoutError') throw e;
+    return { status: 'fail', detail: 'sheepdog did not answer', error: 'sheepdog did not answer. Try again.' };
+  }
   let data = {};
   try { data = await r.json(); } catch (_) { /* not JSON */ }
   if (!r.ok && !data.checks && !data.error) data.error = r.status + ' ' + r.statusText;
@@ -47,11 +53,8 @@ async function api(path, body) {
 function setResult(el, status, text) {
   el.className = 'result ' + status;
   el.textContent = text;
-}
-
-function checkText(c) {
-  const icon = c.status === 'ok' ? '✓ ' : c.status === 'fail' ? '✗ ' : c.status === 'warn' ? '! ' : '';
-  return icon + c.detail + (c.fix && c.status !== 'ok' ? ' — ' + c.fix : '');
+  const input = $(el.id.replace(/-result$/, '-key'));
+  if (input && input !== el) input.setAttribute('aria-invalid', String(status === 'fail'));
 }
 
 async function loadState() {
@@ -86,20 +89,18 @@ function render() {
   $('env-file').textContent = s.env_file;
   $('models-doc').href = s.links.models_doc;
   $('which-doc').href = s.start.compare_url;
-  $('get-key').href = s.links.get_key;
+  $('gemini-get').href = s.links.get_key;
   $('vertex-doc').href = s.links.models_doc + '#vertex-ai';
   $('get-app').href = s.links.testflight;
   $('remote-doc').href = s.links.remote_doc;
 
-  $('gemini-saved').classList.toggle('hidden', !s.keys.gemini);
-  $('openai-saved').classList.toggle('hidden', !s.keys.openai);
   const note = savedNote(s);
   $('vertex-saved').textContent = note;
   $('vertex-saved').classList.toggle('hidden', !note);
   // A form on screen stays as it is when the daemon restarts.
-  if (renderedBoot === null || (renderedBoot !== s.boot && !open.models && !saving && !s.voice.setup_needed)) buildForm(s);
-  $('deepseek-saved').classList.toggle('hidden', !s.keys.deepseek);
-  $('anthropic-saved').classList.toggle('hidden', !s.keys.anthropic);
+  const shown = open.models || $('models-form').parentElement === $('form-first');
+  if (renderedBoot === null || (renderedBoot !== s.boot && !saving && !shown)) buildForm(s);
+  for (const kind of Object.keys(KEYS)) showKey(kind);
 
   $('data-note').textContent = s.start.data_note;
 
@@ -130,6 +131,8 @@ function render() {
 function buildForm(s) {
   renderedBoot = s.boot;
   const form = $('models-form');
+  form.classList.remove('hidden'); // hidden until the first answer, so nothing pasted is lost
+  replacing.clear();
   for (const el of form.querySelectorAll('input[id], select')) { el.value = ''; el.checked = false; }
   for (const el of form.querySelectorAll('.result')) setResult(el, '', '');
   for (const el of form.querySelectorAll('button')) el.disabled = false;
@@ -142,15 +145,14 @@ function buildForm(s) {
   geminiValid = openaiValid = anthropicValid = compatKeyValid = false;
   shownPreset = null;
   $('compat-model').dataset.auto = '';
-  $('models-msg').textContent = '';
+  $('models-msg').textContent = s.voice.setup_needed ? '' : 'Restarts Sheepdog.';
 
   const { card, voice, orch } = initialChoice(s.start, voiceChoice(s.voice), savedPreset(s), s.orchestrator.model);
   renderVoiceGrid(s, voice);
-  renderStartGrid(card);
   renderGrid(s.presets, orch);
   rememberSaved(s, orch);
   renderVertex(s, voice, orch);
-  showFields();
+  renderStartGrid(s, card);
 }
 
 function setText(el, text) {
@@ -185,7 +187,7 @@ function renderRows() {
 
   $('rows').classList.toggle('hidden', !showRows(s, devices));
   if (showRows(s, devices) && !checksAsked) runChecks();
-  setRow('models', modelsRow(s));
+  setRow('models', { ...modelsRow(s), ...(open.models && { note: '' }) }); // open: the choices say it
   setRow('phone', phoneRow(s.phone, devices));
   if (!$('save-service').disabled) setRow('login', (!s.service.installed && loginFailed) || loginRow(s.service));
   renderChecks();
@@ -197,6 +199,7 @@ function renderRows() {
   }
   $('models-show').classList.toggle('hidden', first);
   $('models-show').disabled = saving;
+  setText($('save-models'), first ? 'Start' : 'Save');
   $('phone-show').classList.toggle('hidden', !s.phone.enabled && !devices);
   // A pairing code is made only for an open Phone row, once per boot.
   if (open.phone && s.phone.enabled && $('qr').dataset.boot !== s.boot) {
@@ -249,66 +252,59 @@ function renderVertex(s, voice, orch) {
   vertexOK = voice === 'vertex' && s.voice.backend === 'vertex' && s.keys.vertex && !s.voice.problem;
 }
 
-// renderStartGrid builds the four starting-point cards: one radio group.
-// A card only sets the voice and orchestrator radios below; Save is what
-// saves. Arrow keys move between the cards (nextCard).
-function renderStartGrid(selected) {
-  const grid = $('start-grid');
-  grid.textContent = '';
-  const inputs = [];
-  const cards = state.start.cards;
-  cards.forEach((c, i) => {
-    const label = document.createElement('label');
-    label.className = 'preset';
-    const input = document.createElement('input');
-    input.type = 'radio'; input.name = 'start'; input.value = c.id;
-    input.checked = c.id === selected;
-    input.addEventListener('change', () => { if (input.checked) applyCard(c.id); });
-    input.addEventListener('keydown', (e) => {
-      const j = nextCard(e.key, i, cards.length);
-      if (j < 0) return;
-      e.preventDefault();
-      inputs[j].focus();
-      inputs[j].checked = true;
-      inputs[j].dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    inputs.push(input);
-    const name = document.createElement('span');
-    name.className = 'p-label'; name.textContent = c.label;
-    const note = document.createElement('span');
-    note.className = 'p-note'; note.textContent = c.note;
-    label.append(input, name, note);
-    if (c.need) {
-      const need = document.createElement('span');
-      need.className = 'p-need'; need.textContent = c.need;
-      label.append(need);
+// renderStartGrid makes the four choices (once: the fields live in them)
+// and picks one. A choice opens under its label; Start or Save is what saves.
+function renderStartGrid(s, selected) {
+  for (const c of s.start.cards) {
+    if (!opts[c.id]) {
+      const make = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+      const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'start', value: c.id });
+      input.addEventListener('change', () => { applyCard(); if (choices().voice === 'vertex') checkVertex(); });
+      const name = make('span', 'p-label', c.label), use = make('span', 'muted small', ''), inside = make('div', 'inside', '');
+      const label = make('label', '', ''), box = make('div', 'opt', '');
+      name.append(use);
+      label.append(input, name, make('span', 'p-price', c.price), make('span', 'p-note', c.short));
+      box.append(label, inside);
+      $('start-grid').append(box);
+      opts[c.id] = { input, use, inside };
     }
-    grid.append(label);
-  });
+    opts[c.id].input.checked = c.id === selected;
+    opts[c.id].use.textContent = c.id === selected && !s.voice.setup_needed ? ' in use' : '';
+  }
+  opts.custom.inside.append($('custom'));
+  applyCard();
 }
 
-// applyCard sets the voice and orchestrator radios for a card and shows
-// their fields. Custom leaves them as they are.
-function applyCard(id) {
-  const r = cardRadios(state.start, id);
-  if (r) {
-    for (const [name, value] of [['voice', r.voice], ['orch', r.orch]]) {
-      const el = document.querySelector('input[name=' + name + '][value="' + value + '"]');
-      if (el) el.checked = true;
-    }
-    if (r.model) $('anthropic-model').value = r.model; // the card's, not a saved one
-    const { voice } = choices();
-    if (voice === 'vertex' || $('vertex-result').textContent) checkVertex();
-  }
+function card() {
+  return Object.keys(opts).find((id) => opts[id].input.checked) || 'custom';
+}
+
+// applyCard moves the key fields and Start into the chosen choice. A pasted
+// key moves along, and Custom keeps its own voice and orchestrator.
+function applyCard() {
+  const { inside } = opts[card()];
+  const custom = card() === 'custom';
+  (custom ? $('orch-keys') : inside).append($('deepseek-field'), $('anthropic-field'));
+  (custom ? $('voice-keys') : inside).append($('gemini-field'));
+  inside.append($('data-use'), $('save-row'));
   showFields();
 }
 
-// syncCard keeps the starting point honest after a hand change of the
-// radios: the card that matches them, else Custom.
-function syncCard() {
-  const { voice, orch } = choices();
-  const el = document.querySelector('input[name=start][value="' + cardFor(state.start, voice, orch, orch === 'anthropic' ? $('anthropic-model').value.trim() : '') + '"]');
-  if (el && !el.checked) el.checked = true;
+// showKey shows a key's field, or one line with Replace when it is saved
+// and works.
+function showKey(kind) {
+  const refused = alertsInUse(state).some((a) => a.provider === kind && a.problem === 'invalid_key');
+  const ask = !state.keys[kind] || refused || replacing.has(kind) || !!$(kind + '-key').value;
+  for (const part of ['key', 'get']) $(kind + '-' + part).classList.toggle('hidden', !ask);
+  $(kind + '-replace').classList.toggle('hidden', ask);
+  $(kind + '-saved').textContent = ask ? '' : '✓ saved';
+  if (refused && !$(kind + '-key').value) $(kind + '-key').setAttribute('aria-invalid', 'true');
+}
+
+function openKey(kind) {
+  replacing.add(kind);
+  showKey(kind);
+  $(kind + '-key').focus();
 }
 
 // orchModelShown is the model the chosen orchestrator will run, as the
@@ -349,7 +345,6 @@ function renderVoiceGrid(s, selected) {
     input.addEventListener('change', () => {
       // The two Gemini cards share the pick, but Vertex serves fewer models.
       if (c.value === 'vertex' && chosen.gemini) chosen.gemini.model = vertexModel(s.vertex, chosen.gemini.model);
-      syncCard();
       showFields();
       if (c.value === 'vertex' || $('vertex-result').textContent) checkVertex();
     });
@@ -373,7 +368,7 @@ function renderGrid(presets, selected) {
     const input = document.createElement('input');
     input.type = 'radio'; input.name = 'orch'; input.value = p.id;
     input.checked = p.id === selected;
-    input.addEventListener('change', () => { syncCard(); showFields(); });
+    input.addEventListener('change', showFields);
     const name = document.createElement('span');
     name.className = 'p-label'; name.textContent = p.label;
     const note = document.createElement('span');
@@ -399,7 +394,11 @@ function rememberSaved(s, orch) {
   if (p && p.reuse_offered && p.reuse_active) $('openai-reuse').checked = true;
 }
 
+// choices are the voice and the orchestrator of the chosen choice, with its
+// model; in Custom, those of the radios.
 function choices() {
+  const r = state && cardRadios(state.start, card());
+  if (r) return r;
   const o = document.querySelector('input[name=orch]:checked');
   const v = document.querySelector('input[name=voice]:checked');
   return { voice: v ? v.value : 'gemini', orch: o ? o.value : 'gemini' };
@@ -415,19 +414,18 @@ function showFields() {
   const pn = panel(currentPreset(), $('openai-reuse').checked);
   $('openai-field').classList.toggle('hidden', voice !== 'openai');
   $('gemini-field').classList.toggle('hidden', !f.geminiNeeded);
-  $('gemini-voice-only').classList.toggle('hidden', voice !== 'gemini' || orch === 'gemini');
-  $('gemini-orch-only').classList.toggle('hidden', voice === 'gemini' || orch !== 'gemini');
+  $('gemini-role').textContent = voice !== 'gemini' ? 'for agents' : orch !== 'gemini' ? 'for voice' : '';
+  $('data-use').textContent = dataUse(state.start, voice, orch);
   $('vertex-voice-wait').classList.toggle('hidden', voice !== 'vertex' || vertexOK);
   $('gemini-orch-field').classList.toggle('hidden', pn.field !== 'gemini');
   $('deepseek-field').classList.toggle('hidden', pn.field !== 'deepseek');
-  $('anthropic-field').classList.toggle('hidden', pn.field !== 'anthropic');
+  for (const part of ['field', 'model-field']) $('anthropic-' + part).classList.toggle('hidden', pn.field !== 'anthropic');
   $('compat-field').classList.toggle('hidden', pn.field !== 'compat');
   $('vertex-orch-field').classList.toggle('hidden', !f.orchModel);
   $('vertex-block').classList.toggle('hidden', !f.block);
   $('vertex-location-field').classList.toggle('hidden', !f.location);
-  $('gemini-not-needed').classList.toggle('hidden', f.geminiNeeded);
   refreshVoicePick();
-  if (orch !== shownPreset) switchPreset(orch);
+  if (card() === 'custom' && orch !== shownPreset) switchPreset(orch);
   renderSummary();
 }
 
@@ -588,7 +586,7 @@ async function refreshVoicePick() {
   const voice = choices().voice;
   const box = $('voice-pick');
   $('vertex-voice-wait').classList.toggle('hidden', voice !== 'vertex' || vertexOK);
-  if (!state || !pickReady(voice, voiceCtx())) { box.classList.add('hidden'); voiceSeq++; return; }
+  if (!state || card() !== 'custom' || !pickReady(voice, voiceCtx())) { box.classList.add('hidden'); voiceSeq++; return; }
   const fam = family(voice);
   const pick = pickOf(state, voice);
   if (!chosen[fam]) chosen[fam] = { model: pick.model, voice: pick.voice };
@@ -689,7 +687,7 @@ function liveValidate(input, result, kind, extra, onOk) {
     timer = setTimeout(async () => {
       const r = await api('validate', body).catch(() => ({ status: 'fail', detail: 'sheepdog did not answer' }));
       if (mine !== seq) return;
-      setResult(result, r.status, r.status === 'ok' ? '✓ Valid key' : checkText(r));
+      setResult(result, r.status, keyLine(r, KEYS[kind] || currentPreset().label));
       if (r.status !== 'fail' && onOk) onOk();
     }, 600);
   });
@@ -697,14 +695,16 @@ function liveValidate(input, result, kind, extra, onOk) {
 
 async function saveModels() {
   const btn = $('save-models');
-  const { voice, orch } = choices();
+  const { voice, orch, model } = choices();
+  // An empty model means the default, so a saved one is sent again.
+  const savedGemini = state.orchestrator.preset === 'gemini' ? state.orchestrator.model || '' : '';
   const fam = family(voice);
   const pickBody = chosen[fam] && !$('voice-pick').classList.contains('hidden') ? changed(pickOf(state, voice), chosen[fam].model, chosen[fam].voice) : {};
   const body = {
     ...pickBody,
     gemini_key: $('gemini-key').value.trim(), voice, openai_key: $('openai-key').value.trim(),
     orchestrator: orchValue(orch), deepseek_key: $('deepseek-key').value.trim(),
-    anthropic_key: $('anthropic-key').value.trim(), anthropic_model: $('anthropic-model').value.trim(), gemini_model: $('gemini-model').value.trim(),
+    anthropic_key: $('anthropic-key').value.trim(), anthropic_model: model || $('anthropic-model').value.trim(), gemini_model: card() === 'custom' ? $('gemini-model').value.trim() : savedGemini,
     compat: { name: $('compat-name').value.trim(), base_url: $('compat-base').value.trim(), model: $('compat-model').value.trim(), key: $('compat-key').value.trim(), reuse_key: $('openai-reuse').checked },
     vertex: { key: $('vertex-key').value.trim(), project: $('vertex-project').value.trim(), location: $('vertex-location').value.trim(), model: $('vertex-model').value.trim() },
   };
@@ -716,14 +716,21 @@ async function saveModels() {
   if (!r.ok) {
     btn.disabled = saving = false;
     renderRows();
-    $('models-msg').textContent = r.error || 'Not saved.';
+    $('models-msg').textContent = r.checks ? 'Nothing was saved.' : r.error || 'Not saved.';
     const byEnv = { GEMINI_API_KEY: 'gemini-result', OPENAI_API_KEY: voice === 'openai' ? 'openai-result' : 'compat-result', DEEPSEEK_API_KEY: 'deepseek-result', VERTEX_API_KEY: 'vertex-result', ANTHROPIC_API_KEY: 'anthropic-result' };
     const p = currentPreset();
     if (p && p.kind !== 'native' && p.key_env) byEnv[p.key_env] = 'compat-result';
-    for (const c of r.checks || []) {
+    const bad = [];
+    for (const c of (r.checks || []).filter((x) => x.status === 'fail')) {
       const id = byEnv[c.name] || (/gemini/.test(c.name) ? 'gemini-result' : /openai/.test(c.name) ? 'openai-result' : /deepseek/.test(c.name) ? 'deepseek-result' : /anthropic/.test(c.name) ? 'anthropic-result' : 'compat-result');
-      if (c.status === 'fail') setResult($(id), 'fail', checkText(c));
+      const kind = id.replace('-result', '');
+      const empty = KEYS[kind] && !state.keys[kind] && !$(kind + '-key').value;
+      setResult($(id), 'fail', empty ? '✗ Paste your ' + KEYS[kind] + ' key.' : keyLine(c, KEYS[kind] || (kind === 'compat' && p ? p.label : '')));
+      bad.push(kind + '-key');
     }
+    const first = [...$('models-form').querySelectorAll('input[id]')].find((i) => bad.includes(i.id)); // in the order of the page
+    if (first && KEYS[first.id.replace('-key', '')]) openKey(first.id.replace('-key', ''));
+    else if (first) first.focus();
     return;
   }
   clearKeys();
@@ -1006,7 +1013,7 @@ function init() {
       for (const res of ['compat-result', 'compat-models-status', 'probe-result']) setResult($(res), '', '');
     });
   }
-  liveValidate($('gemini-key'), $('gemini-result'), 'gemini', null, () => { geminiValid = true; refreshVoicePick(); if (choices().orch === 'gemini') loadGeminiModels(); });
+  liveValidate($('gemini-key'), $('gemini-result'), 'gemini', null, () => { geminiValid = true; refreshVoicePick(); if (card() === 'custom' && choices().orch === 'gemini') loadGeminiModels(); });
   liveValidate($('openai-key'), $('openai-result'), 'openai', null, () => { openaiValid = true; refreshVoicePick(); });
   $('gemini-key').addEventListener('input', () => { geminiValid = false; refreshVoicePick(); });
   $('openai-key').addEventListener('input', () => { openaiValid = false; refreshVoicePick(); });
@@ -1021,14 +1028,13 @@ function init() {
     showTalkLine();
   });
   liveValidate($('deepseek-key'), $('deepseek-result'), 'deepseek');
-  liveValidate($('anthropic-key'), $('anthropic-result'), 'anthropic', null, () => { anthropicValid = true; loadAnthropicModels(); });
+  liveValidate($('anthropic-key'), $('anthropic-result'), 'anthropic', null, () => { anthropicValid = true; if (card() === 'custom') loadAnthropicModels(); });
   $('anthropic-key').addEventListener('input', () => { anthropicValid = false; });
   $('anthropic-find').addEventListener('click', loadAnthropicModels);
   $('anthropic-probe').addEventListener('click', probeAnthropic);
   $('anthropic-model').addEventListener('input', () => {
     $('anthropic-probe').disabled = !$('anthropic-model').value.trim();
     setResult($('anthropic-probe-result'), '', '');
-    syncCard(); // another model is Custom
   });
   $('anthropic-model-pick').addEventListener('change', () => {
     const v = $('anthropic-model-pick').value;
@@ -1036,12 +1042,13 @@ function init() {
     $('anthropic-model').value = v;
     $('anthropic-probe').disabled = false;
     setResult($('anthropic-probe-result'), '', '');
-    syncCard();
   });
   liveValidate($('compat-key'), $('compat-result'), 'compat', () => { const b = compatBody(); return { base_url: b.base_url, name: b.name, preset: b.preset }; }, () => { compatKeyValid = true; findModels(); });
   $('compat-key').addEventListener('input', () => { compatKeyValid = false; });
   for (const id of ['vertex-key', 'vertex-project', 'vertex-location']) $(id).addEventListener('input', () => checkVertex(false));
   $('save-models').addEventListener('click', saveModels);
+  $('models-form').addEventListener('keydown', (e) => { if (e.key === 'Enter' && /-key$/.test(e.target.id)) $('save-models').click(); });
+  for (const kind of Object.keys(KEYS)) $(kind + '-replace').addEventListener('click', () => openKey(kind));
   for (const type of ['input', 'change']) $('models-form').addEventListener(type, () => { autoOpened = false; }); // used: it stays open
   $('run-checks').addEventListener('click', runChecks);
   for (const name of Object.keys(open)) $(name + '-show').addEventListener('click', () => toggleRow(name));

@@ -19,7 +19,7 @@ test('the title says whether you can talk, and the rows stay once something is o
   assert.deepEqual(voice({ status: 'closed', problem: 'No.' }), { line: 'The voice is not connected', bad: 'No.' });
   assert.deepEqual(voice({ status: 'reconnecting' }, { alerts: [alert, { ...alert, role: 'voice', message: 'No voice.' }] }), { line: 'The voice is not connected', bad: 'No voice.' });
   const first = state('gemini', 'g', { voice: { setup_needed: true, problem: 'Setup needed' } });
-  assert.equal(title(first).line, 'Set up Sheepdog');
+  assert.equal(title(first).line, 'How do you want to use Sheepdog?');
   assert.deepEqual([showRows(first, 0), showRows(first, 1), showRows({ ...first, phone: { enabled: true } }, 0)], [false, true, true]);
   assert.equal(phoneRow({}, 1).line, 'Off, 1 device');
   assert.match(phoneRow({ enabled: true, shell: true }, 0).note, /open a shell here/);
