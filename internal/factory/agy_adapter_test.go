@@ -77,7 +77,6 @@ type agyRig struct {
 	runs       *[]hc.RunParams
 	now        *time.Time
 	logs       *bytes.Buffer
-	daemonHome string
 	hcHome     string
 	shellExecs atomic.Int32
 	revMu      sync.Mutex
@@ -92,19 +91,17 @@ func (r *agyRig) reviewerToken(runID string) string {
 
 func newAgyRig(t *testing.T, models map[string][]flow.Candidate) *agyRig {
 	t.Helper()
-	daemonHome := makeDirOutsideTmp(t, "sd-agy-daemon-home-")
+	parallel(t)
 	hcHome := makeDirOutsideTmp(t, "sd-agy-hc-home-")
-	t.Setenv("HOME", daemonHome)
 
 	r := &agyRig{
-		t:          t,
-		srv:        hctest.New(t),
-		paths:      testPaths(t),
-		runs:       &[]hc.RunParams{},
-		logs:       &bytes.Buffer{},
-		daemonHome: daemonHome,
-		hcHome:     hcHome,
-		revToks:    map[string]string{},
+		t:       t,
+		srv:     hctest.New(t),
+		paths:   testPaths(t),
+		runs:    &[]hc.RunParams{},
+		logs:    &bytes.Buffer{},
+		hcHome:  hcHome,
+		revToks: map[string]string{},
 	}
 	now := time.Now().UTC().Truncate(time.Second)
 	r.now = &now
@@ -122,7 +119,7 @@ func newAgyRig(t *testing.T, models map[string][]flow.Candidate) *agyRig {
 	r.cl = hc.NewClient(r.srv.Path)
 	r.repo, _ = initGitRepoWithRemote(t)
 	githubOrigin(t, r.repo)
-	r.gh = installFakeGH(t)
+	r.gh = bindRepoFakeGH(t, r.repo)
 	r.eng = New(r.paths, r.cl)
 	r.eng.StartCheck = noopStartCheck
 	r.eng.Log = logging.NewJSONLLogger(r.logs)
@@ -610,6 +607,7 @@ func TestAgyResolveAndAntigravityPool(t *testing.T) {
 // resume passes `--conversation <id>` only when asked, and a missing id starts
 // fresh with a handoff instead of resuming.
 func TestAgyWorkerSessionFromHistoryAndResume(t *testing.T) {
+	t.Parallel()
 	rawFixture, err := os.ReadFile(filepath.Join("testdata", "agy-history.jsonl"))
 	if err != nil {
 		t.Fatal(err)

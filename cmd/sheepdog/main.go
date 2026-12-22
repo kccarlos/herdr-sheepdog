@@ -61,7 +61,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "agent-guide":
 		return runAgentGuide(args[1:], stdout, stderr)
 	case "pair":
-		return runPair(ctx, args[1:], stdout, stderr)
+		return runPair(ctx, args[1:], os.Stdin, stdout, stderr)
 	case "demo":
 		return runDemo(ctx, args[1:], stdout, stderr)
 	case "start":

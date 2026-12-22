@@ -399,6 +399,7 @@ func TestLogViewProjectionAndLimits(t *testing.T) {
 }
 
 func TestEngineViewsLockFreeCorruptStateAndBadLogLine(t *testing.T) {
+	serial(t) // real deadline
 	paths := Paths{DataDir: t.TempDir()}
 	st, logs := fixtureViewState()
 	if err := SaveState(paths.State(st.Project.ID), st); err != nil {
