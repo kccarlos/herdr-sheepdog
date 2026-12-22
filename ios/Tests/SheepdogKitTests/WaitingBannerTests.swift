@@ -127,6 +127,7 @@ final class WaitingBannerTests: XCTestCase {
         store.save(PairedComputer(daemonID: "work-id", name: "Work Mac", addresses: ["192.0.2.10:7777"], pin: "p", deviceID: "d", pairedAt: Date()), address: "192.0.2.10:7777")
         store.currentID = "work-id"
         model.computersChanged()
+        model.attachCurrent()
 
         let up = try start()
         await pump("the app takes the banner") { banner.waitingOnly }
