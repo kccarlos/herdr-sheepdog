@@ -73,6 +73,8 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 		p := w.peer
 		p.say(msg{"type": "connections", "connections": []msg{{"id": two, "assistant": "grok"}}})
 		w.cut(p, two)
+		p.say(msg{"type": "connections", "connections": list(two)}) // we ended it: it is not the one we wait for
+		w.has("")
 		p.say(msg{"type": "connections", "connections": list(one, two)})
 		w.has(one) // and two, which we ended already, is not told again
 		if f := p.ask(two, status); f.Status != 403 {
