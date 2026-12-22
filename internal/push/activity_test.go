@@ -170,6 +170,22 @@ func TestActivityWithoutContentKeySendsCountsOnly(t *testing.T) {
 	}
 }
 
+// The phone learns whether a voice session stands behind the banner, also
+// after the voice took a waiting banner over.
+func TestActivitySaysWhetherAVoiceRuns(t *testing.T) {
+	f := newFakeRelay(t)
+	s, _ := newRelaySender(t, f, "")
+	for i, waitingOnly := range []bool{true, false} {
+		_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, waitingOnly)
+		if err := s.UpdateActivity(context.Background(), "dev-1", ActivityUpdate{State: activityState()}); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.activities[i].ContentState.WaitingOnly; got != waitingOnly {
+			t.Errorf("waiting_only = %v, want %v", got, waitingOnly)
+		}
+	}
+}
+
 // A gone activity token (410) is forgotten; an end forgets it too.
 func TestActivityGoneAndEnd(t *testing.T) {
 	f := newFakeRelay(t)
