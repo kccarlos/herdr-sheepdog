@@ -103,3 +103,11 @@ The app checks the computer by its certificate's fingerprint, never by its
 address, so any path to the computer works. A browser's certificate from
 Tailscale is for the name `<machine>.<tailnet>.ts.net`
 ([remote-access.md](remote-access.md#a-real-certificate-for-browsers)).
+
+## How the parts fit
+
+The app, the Mac panel and a browser talk to the same Sheepdog on your computer,
+so the conversation is the same everywhere. Only one device holds the voice at a
+time.
+
+![How Sheepdog fits together: you talk to the iPhone or iPad app, the Mac panel and Sheepdog.app, or the browser voice page; they reach Sheepdog on your computer over your home network or Tailscale; Sheepdog talks to the voice and orchestrator models with your own keys, and to herdr, which runs your coding agents](../site/static/img/overview.svg)

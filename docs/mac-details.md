@@ -206,3 +206,55 @@ audio to your daemon, which uses the same AI voice and orchestrator services
 you configured for the phone. Mac notifications stay on the Mac.
 
 See [what stays on your computer and what leaves it](privacy.md), including [the Mac client](privacy.md#the-mac-client).
+
+## Adding and updating the panel
+
+The panel puts Sheepdog's conversation in herdr-app's sidebar
+([mac.md](mac.md)). Run `sheepdog setup` after herdr-app is installed. It
+installs or updates the panel, offers the Sheepdog layout and switches herdr-app
+to it, and can add a keyboard shortcut (`Cmd+Shift+S` on macOS, `Ctrl+Shift+S`
+on Linux) that focuses the panel. It never replaces a shortcut you already have
+unless you confirm.
+
+The layout is herdr-app's usual window with the panel docked on the right.
+Setup builds it from herdr-app's own window, so it keeps herdr-app's current
+look. If you say no, or keep your own layout, choose **Sheepdog** in herdr-app's
+command palette (herdr-app 0.1.18 or later) to open the panel as a window. The
+panel is checked on herdr-app 0.1.21; 0.1.12 cannot load it.
+
+When herdr-app is running and shows the panel, setup ends with "Done. The rest
+is in the panel." and opens no browser. The panel's Welcome then helps you add
+a voice key, pair a phone and start a factory project
+([mac.md](mac.md#welcome)).
+
+The panel comes with the `sheepdog` program. After an update, the
+daemon swaps in the new panel and layout, and herdr-app reloads the panel
+without a restart. It does this only for a panel that setup installed and that
+you have not changed. Turn it off with `panel.auto_update = false`
+([config.md](config.md#panel)). If you changed a panel file, or installed the
+panel another way, Sheepdog leaves it alone: the panel then says "A newer panel
+is available", with a button that runs `sheepdog setup`.
+
+### Adding the panel without setup
+
+The panel is listed on
+[herdr.dev/mods](https://herdr.dev/mods/), and you can ask a coding agent to
+add it:
+
+```text
+Read ~/.config/herdr-app/AGENTS.md, then add this mod: https://github.com/kccarlos/herdr-sheepdog
+```
+
+Or copy it by hand from a copy of this repository, then let setup build the
+layout:
+
+```sh
+HERDR_APP_HOME="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+mkdir -p "$HERDR_APP_HOME/mods"
+cp -R mods/sheepdog "$HERDR_APP_HOME/mods/"
+herdr-app check "$HERDR_APP_HOME/mods/sheepdog"
+sheepdog setup
+```
+
+A panel added these ways is not updated by the daemon until you run
+`sheepdog setup`, which hands its updates, and the layout, to Sheepdog.

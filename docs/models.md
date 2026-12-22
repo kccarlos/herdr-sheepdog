@@ -2,6 +2,9 @@
 
 **The two models sheepdog needs, and the keys that run them.**
 
+Sheepdog is free and open source (MIT); you pay the model providers you choose,
+with your own keys.
+
 sheepdog needs two models. They never share a role:
 
 - **The voice** hears you and speaks to you in real time. It has no hands.
