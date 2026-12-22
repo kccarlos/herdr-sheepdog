@@ -463,7 +463,7 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
     answers['DELETE /api/assistants/c1'] = answer;
     list(undefined, ...left);
     await press('assistants-off');
-    assert.match(question, /^Disconnect Claude from Studio\?/);
+    assert.match(question, /^Disconnect Claude from Studio\?.*waiting plans are declined/);
     assert.match(els['assistants-msg'].textContent, want);
     assert.equal(steps(), step);
   }

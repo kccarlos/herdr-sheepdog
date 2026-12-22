@@ -139,7 +139,7 @@ func (l *Link) compare(ctx context.Context, conn *websocket.Conn, theirs []liste
 	}
 	added := ""
 	for _, t := range theirs {
-		if !in(ours, t.ID) && !slices.Contains(l.book.Cut, t.ID) && !l.told[t.ID] && l.joinsLocked(t.Assistant) { // it replaces the assistant's older one
+		if t.ID != mcp.Local.Connection && !in(ours, t.ID) && !slices.Contains(l.book.Cut, t.ID) && !l.told[t.ID] && l.joinsLocked(t.Assistant) { // it replaces the assistant's older one
 			ours = append(slices.DeleteFunc(ours, func(c Connection) bool { return c.Assistant == t.Assistant }), Connection{t.ID, t.Assistant, l.now().wall})
 			added = t.Assistant // one of sites: it is the one our request names
 		}
