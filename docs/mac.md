@@ -54,10 +54,10 @@ attachments, Spaces and investigations do not work for them.
 | **Open panel** says it isn't installed | [Install the panel](install.md#the-herdr-app-panel). |
 | **Microphone off** | System Settings, Privacy & Security, Microphone: turn on Sheepdog. |
 | No notifications | System Settings, Notifications, Sheepdog: allow them. |
-| Wrong port | [Set the same port in both](app-screens.md#a-daemon-on-another-port). |
+| Wrong port | [Set the same port in both](mac-details.md#a-daemon-on-another-port). |
 
 ## More
 
-- [Every control in the panel and the app](app-screens.md#the-mac-panel-and-sheepdogapp)
+- [Every control in the panel and the app](mac-details.md)
 - [The iPhone app](phone.md)
 - [What stays on your computer](privacy.md#the-mac-client)

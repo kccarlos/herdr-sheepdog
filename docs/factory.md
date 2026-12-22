@@ -21,7 +21,7 @@ worktree, reviewers check the diffs, and passing pull requests are squash-merged
   default.
 
 With a fine-grained token or a tight quota, read
-[the full list](app-screens.md#what-the-factory-needs-in-full). To check a
+[the full list](factory-details.md#what-the-factory-needs-in-full). To check a
 folder: `sheepdog factory doctor ~/repo`.
 
 ## Start a project from `/factory`
@@ -37,14 +37,14 @@ It tells you what it understood, asks up to three questions and waits. Nothing i
 built until you say **start**: in its terminal, on the **Start with this plan?**
 card or by voice. End the goal with *"Start now."* to skip this. An agent in
 herdr can set a project up for you (`sheepdog factory --skill`); it still waits
-for your start ([details](app-screens.md#starting-and-safety-in-full)).
+for your start ([details](factory-details.md#starting-and-safety-in-full)).
 
 ## When it needs you
 
 You hear from it only for a question that needs you, an override that finishes or
 stops, or a coordinator stuck at a prompt. Answer in Sheepdog.app
 (**Answer…**), on `/factory`, in the iPhone or iPad app, or by live voice
-([details](app-screens.md#answering-a-factory-question)).
+([details](factory-details.md#answering-a-factory-question)).
 
 ### How the factory stays safe
 
@@ -75,7 +75,7 @@ using your model accounts' quota. These rails apply instead:
 ### Updates while it runs
 
 A Sheepdog update does not stop the factory
-([what waits and what fails](app-screens.md#a-sheepdog-update-while-it-runs)).
+([what waits and what fails](factory-details.md#a-sheepdog-update-while-it-runs)).
 
 ## If it does not work
 
@@ -87,7 +87,7 @@ A Sheepdog update does not stop the factory
 
 ## More
 
-- [The board, merging early, stop and resume, settings](app-screens.md#the-factory-board-in-a-browser)
+- [The board, merging early, stop and resume, settings](factory-details.md)
 - [Commands](commands.md#factory) and [settings](config.md#factory-settings)
 - [What is stored and sent](privacy.md#what-is-stored-on-your-computer)
 - [Safety](safety.md)
