@@ -34,8 +34,9 @@ computer, no key and no network. **Leave** returns to setup.
 
 1. **Turn on phone access on the computer first.** It is off by default, so no
    phone can reach Sheepdog until you turn it on. Use step 4 of
-   `sheepdog setup`, or **Turn on phone access** in the Mac panel. Without it,
-   `sheepdog pair` stops and says so.
+   `sheepdog setup`, or **Turn on phone access** in the Mac panel. Over SSH,
+   run `sheepdog pair` in your terminal: while phone access is off it asks
+   whether to turn it on (Enter means no), restarts Sheepdog and shows the code.
 2. **Show a pairing code.** Open the setup page (`sheepdog setup`), or run
    `sheepdog pair`. Each code works once, for 10 minutes. Showing a new one
    replaces it.

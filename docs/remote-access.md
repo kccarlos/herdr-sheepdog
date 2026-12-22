@@ -17,6 +17,10 @@ pairing code on the computer, on the setup page or with:
 sheepdog pair
 ```
 
+While phone access is off, `sheepdog pair` in a terminal asks whether to turn it
+on. Enter means no. On a yes it restarts sheepdog, which ends a voice
+conversation in progress, and shows the code.
+
 - **iPhone or iPad:** scan it in the Sheepdog app (the first screen, or
   Settings, your computer's row, Scan a new code). See [phone.md](phone.md#pair).
 - **Android, a laptop or any browser:** point the camera at it, or open

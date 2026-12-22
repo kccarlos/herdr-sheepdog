@@ -578,6 +578,7 @@ func postOnce(ctx context.Context, base, path string, body []byte, timeout time.
 	if err != nil {
 		return err
 	}
+	req.Header.Set("Content-Type", "application/json") // the setup API refuses a change without it
 	resp, err := daemonClient.Do(req)
 	if err != nil {
 		return err

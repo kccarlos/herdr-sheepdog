@@ -23,6 +23,9 @@ func printPairUsage(w io.Writer) {
 	fprintln(w, "page) replaces it. It holds the computer's addresses, its certificate's")
 	fprintln(w, "fingerprint and the one-time code.")
 	fprintln(w, "")
+	fprintln(w, "While phone access is off, no phone can reach sheepdog: in a terminal, pair asks")
+	fprintln(w, "whether to turn it on (Enter means no), restarts the daemon and shows the code.")
+	fprintln(w, "")
 	fprintln(w, "flags:")
 	fprintln(w, "  --config PATH     config file (default ~/.config/sheepdog/config.toml)")
 	fprintln(w, "  --env-file PATH   env file (default ./.env, else ~/.config/sheepdog/.env, as serve)")
@@ -37,12 +40,24 @@ type pairResponse struct {
 	Expires   *time.Time     `json:"expires"`
 	Addresses []pair.Address `json:"addresses"`
 	Error     string         `json:"error"`
+	// PhoneAccessOff: the daemon listens on this computer only.
+	PhoneAccessOff bool `json:"phone_access_off"`
 }
+
+// phoneQuestion is the question setup's terminal flow asks (setup_cmd.go).
+const phoneQuestion = "Let the iOS app reach sheepdog on your network (Wi-Fi, Tailscale), encrypted and for paired devices only?"
 
 // runPair implements `sheepdog pair`: the daemon mints the one-time code
 // (only it can check it later), so this asks the running daemon on
 // loopback for a new one.
-func runPair(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func runPair(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	// The question goes to stderr: stdout is the code, and may be a file.
+	in := newPrompter(stdin, stderr)
+	in.ctx = ctx
+	return runPairWith(ctx, args, in, stdout, stderr)
+}
+
+func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("pair", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { printPairUsage(stderr) }
@@ -65,13 +80,23 @@ func runPair(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fprintf(stderr, "sheepdog pair: %v\n", err)
 		return 1
 	}
+	base := daemon.LocalURL(cfg.Web.Bind, cfg.Web.Port)
 	var p pairResponse
-	if err := getJSON(ctx, daemon.LocalURL(cfg.Web.Bind, cfg.Web.Port), "/api/pair?new=1", &p); err != nil {
+	if err := getJSON(ctx, base, "/api/pair?new=1", &p); err != nil {
 		fprintf(stderr, "sheepdog pair: the daemon is not answering on port %d (%v): start it with sheepdog start\n", cfg.Web.Port, err)
 		return 1
 	}
+	if p.PhoneAccessOff && in.tty != nil {
+		var ok bool
+		if p, ok = offerPhoneAccess(ctx, base, in, stderr); !ok {
+			return 1
+		}
+	}
 	if p.Link == "" {
 		fprintf(stderr, "sheepdog pair: %s\n", p.Error)
+		if p.PhoneAccessOff {
+			fprintln(stderr, "Or run sheepdog pair in your own terminal: it asks whether to turn phone access on.")
+		}
 		return 1
 	}
 	tty := stdoutIsTerminal(stdout) && !*plain
@@ -107,6 +132,39 @@ func runPair(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	fprintf(stdout, "It works once and expires at %s. Every device already paired is told when a new one pairs.\n", expires)
 	return 0
+}
+
+// offerPhoneAccess asks the person whether to open sheepdog to their
+// network, by setup's rules: only at a terminal, and anything but a yes
+// changes nothing. On a yes the daemon saves it and restarts, as from the
+// setup page, and the new pairing code is returned once it is back.
+func offerPhoneAccess(ctx context.Context, base string, in *prompter, stderr io.Writer) (pairResponse, bool) {
+	fprintln(stderr, "Phone access is off, so no phone can reach sheepdog. Turning it on restarts sheepdog, which ends a voice conversation in progress.")
+	if yes, err := in.yesNo(phoneQuestion, false); err != nil || !yes {
+		fprintln(stderr, "Phone access stays off, so there is no code to show. Nothing was changed.")
+		return pairResponse{}, false
+	}
+	fprintln(stderr, "Turning on phone access and restarting sheepdog…")
+	if err := postJSON(ctx, base, "/api/setup/phone", map[string]bool{"enable": true}); err != nil {
+		fprintf(stderr, "sheepdog pair: could not turn on phone access: %v\n", err)
+		return pairResponse{}, false
+	}
+	// The old daemon answers for a moment more, then nothing does.
+	until := time.Now().Add(daemonRestartWait)
+	for {
+		var p pairResponse
+		if err := getJSON(ctx, base, "/api/pair?new=1", &p); err == nil && !p.PhoneAccessOff {
+			return p, true
+		}
+		if ctx.Err() != nil || time.Now().After(until) {
+			fprintln(stderr, "sheepdog pair: phone access was saved, but sheepdog has not come back with it on. Check sheepdog status and sheepdog logs, then run sheepdog pair again.")
+			return pairResponse{}, false
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
 }
 
 // isTerminal reports whether f is a terminal. /dev/null is a character

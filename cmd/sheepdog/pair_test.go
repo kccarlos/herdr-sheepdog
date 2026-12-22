@@ -3,13 +3,16 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -86,6 +89,79 @@ func TestPairNoAddressOrNoDaemon(t *testing.T) {
 	errb.Reset()
 	if c := run(context.Background(), []string{"pair", "--config", none, "--env-file", env}, &out, &errb); c != 1 || !strings.Contains(errb.String(), "not answering") {
 		t.Errorf("no daemon: exit %d: %q", c, errb.String())
+	}
+}
+
+// With phone access off, pair asks at a terminal and turns it on only on a
+// yes; it then waits for the restarted daemon and shows the code. Enter, no,
+// the end of the input or no terminal leave the daemon as it is.
+func TestPairOffersPhoneAccess(t *testing.T) {
+	origWait := daemonRestartWait
+	t.Cleanup(func() { daemonRestartWait = origWait })
+	link := pair.Link(pair.LinkInfo{DaemonID: "AAAAAAAAAAAAAAAAAAAAAA", Name: "Studio Mac", Pin: "pin", Code: "c", Addresses: twoAddrs})
+	const declined, stuck = "Nothing was changed", "has not come back"
+	for _, tc := range []struct {
+		name, typed  string
+		noTTY, stuck bool
+		turnedOn     bool
+		stderr       string
+	}{
+		{name: "yes", typed: "y\n", turnedOn: true, stderr: "Turning on phone access"},
+		{name: "Enter", typed: "\n", stderr: declined},
+		{name: "no", typed: "n\n", stderr: declined},
+		{name: "input ended", typed: "", stderr: declined},
+		{name: "no terminal", typed: "y\n", noTTY: true, stderr: "in your own terminal"},
+		{name: "never comes back", typed: "y\n", stuck: true, turnedOn: true, stderr: stuck},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var posts, asksAfter atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost && r.URL.Path == "/api/setup/phone" {
+					if r.Header.Get("Content-Type") != "application/json" { // as localProblem in internal/web/setup.go
+						w.WriteHeader(http.StatusForbidden)
+						return
+					}
+					if b, _ := io.ReadAll(r.Body); string(b) != `{"enable":true}` {
+						t.Errorf("posted %s", b)
+					}
+					posts.Add(1)
+					_, _ = io.WriteString(w, `{"ok":true}`)
+					return
+				}
+				resp := map[string]any{"addresses": twoAddrs, "link": link}
+				// The old daemon still answers once after the save.
+				if posts.Load() == 0 || tc.stuck || asksAfter.Add(1) == 1 {
+					resp = map[string]any{"error": "127.0.0.1 only", "phone_access_off": true}
+				}
+				_ = json.NewEncoder(w).Encode(resp)
+			}))
+			defer srv.Close()
+			daemonRestartWait = 20 * time.Second // the tests' default is no wait
+			if tc.stuck {
+				daemonRestartWait = 0
+			}
+			_, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+			cfg, env := filepath.Join(t.TempDir(), "config.toml"), filepath.Join(t.TempDir(), "x.env")
+			if err := errors.Join(os.WriteFile(cfg, []byte("[web]\nport = "+port+"\n"), 0o600), os.WriteFile(env, nil, 0o600)); err != nil {
+				t.Fatal(err)
+			}
+			unsetWebEnv(t)
+			var out, errb strings.Builder
+			in := newPrompter(strings.NewReader(tc.typed), &errb)
+			if !tc.noTTY {
+				in.tty = os.Stdin // only marks a terminal; the answers come from typed
+			}
+			code := runPairWith(context.Background(), []string{"--config", cfg, "--env-file", env}, in, &out, &errb)
+			if on := posts.Load() == 1; on != tc.turnedOn || posts.Load() > 1 {
+				t.Errorf("phone access posts = %d, want turned on %v", posts.Load(), tc.turnedOn)
+			}
+			if shown := strings.Contains(out.String(), "▀"); shown != (tc.name == "yes") || shown != (code == 0) {
+				t.Errorf("exit %d, code shown %v:\n%s", code, shown, errb.String())
+			}
+			if asked := strings.Contains(errb.String(), "paired devices only? [y/N]"); asked == tc.noTTY || !strings.Contains(errb.String(), tc.stderr) {
+				t.Errorf("asked %v, want %q in:\n%s", asked, tc.stderr, errb.String())
+			}
+		})
 	}
 }
 
