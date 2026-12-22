@@ -1112,15 +1112,17 @@ async function authGate() {
   return gate('Pair this browser', MSG.pair);
 }
 
-// pairHere enrolls this browser and signs it in, then starts the page.
+// pairHere enrolls this browser and signs it in, then says so: Start loads
+// the page, which is signed in now.
 async function pairHere(pairing, deps, gate) {
   gate('Pairing…', 'Making this browser\'s key.');
   const r = await enroll(pairing, deps).catch((e) => ({ ok: false, message: String(e && e.message || e) }));
   if (!r.ok) return gate('Could not pair', r.message);
   const s = await signIn(r.daemonId, deps).catch(() => ({ ok: false }));
   if (!s.ok) return gate('Could not sign in', 'Paired, but the computer refused the sign-in. Reload the page to try again.');
-  location.reload();
-  return false;
+  $('auth-start').classList.remove('hidden');
+  $('auth-start').addEventListener('click', () => location.reload());
+  return gate('Connected to ' + (pairing.name || 'this computer'), 'This browser is paired.');
 }
 
 // ---------------------------------------------------------------- approvals, state & reload

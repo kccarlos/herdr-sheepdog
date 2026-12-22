@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net"
@@ -82,7 +83,14 @@ func (s *Server) assistants(w http.ResponseWriter, r *http.Request, action strin
 	case "number":
 		out["result"], err = l.Number(ctx, in.Number)
 	case "disconnect":
-		err = l.Disconnect(ctx, r.PathValue("id"))
+		id := r.PathValue("id")
+		if err = l.Disconnect(ctx, id); s.deps.Plans != nil && !errors.Is(err, gateway.ErrUnknown) {
+			ended, perr := s.deps.Plans.DeclineFrom(id)
+			err = cmp.Or(err, perr)
+			for _, p := range ended {
+				s.log.Log(logSource, "web.plan", "", map[string]any{"action": "decline", "plan": p, "device_id": deviceOf(r)})
+			}
+		}
 	}
 	fields := map[string]any{"action": action, "device_id": deviceOf(r)}
 	if err != nil {
