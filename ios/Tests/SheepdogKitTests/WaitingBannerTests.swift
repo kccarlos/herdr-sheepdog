@@ -4,8 +4,30 @@ import ActivityKit
 @testable import SheepdogKit
 import XCTest
 
-/// The app takes over a banner the daemon started, on real Live Activities
-/// of the simulator. The app under test observes from its launch on.
+/// A Live Activity that only remembers what the app does with it.
+private final class FakeActivity: BannerActivity, @unchecked Sendable {
+    let id = UUID().uuidString
+    var content: ActivityContent<LiveActivityContent>
+    var activityState = ActivityState.active
+    let pushToken: Data?
+    private let (gone, goes) = AsyncStream<Void>.makeStream()
+
+    init(_ content: LiveActivityContent, stale: TimeInterval, token: Data?) {
+        self.content = ActivityContent(state: content, staleDate: Date() + stale)
+        pushToken = token
+    }
+
+    @MainActor func update(_ content: ActivityContent<LiveActivityContent>) async { self.content = content }
+    @MainActor func end(_ content: ActivityContent<LiveActivityContent>?, dismissalPolicy: ActivityUIDismissalPolicy) async {
+        activityState = .ended
+        goes.finish()
+    }
+    func untilGone() async { for await _ in gone {} }
+    func eachToken(_ got: @MainActor (Data) -> Void) async {}
+}
+
+/// The app takes over a banner the daemon started. That iOS reports one to
+/// the app (`observe`) needs a phone.
 @MainActor
 final class WaitingBannerTests: XCTestCase {
     private let banner = VoiceLiveActivity.shared
@@ -23,7 +45,6 @@ final class WaitingBannerTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        banner.issuedToken = { $0.pushToken }
         banner.onPushToken = launched
         banner.mayWait = launchedMayWait
         banner.endWaiting()
@@ -42,18 +63,19 @@ final class WaitingBannerTests: XCTestCase {
                         namesSuite: suite, makeClient: { DaemonClient(endpoint: $0) })
     }
 
-    /// A banner as a push would start it, out of date `stale` from now.
-    private func start(stale: TimeInterval = 1800) throws -> Activity<VoiceSessionAttributes> {
-        try Activity.request(attributes: VoiceSessionAttributes(voiceName: "Sheepdog"),
-                             content: ActivityContent(state: waiting(1), staleDate: Date() + stale), pushType: nil)
+    /// iOS reports a banner that a push started, out of date `stale` from now.
+    private func start(stale: TimeInterval = 1800, token: Data? = nil) -> FakeActivity {
+        let started = FakeActivity(waiting(1), stale: stale, token: token)
+        banner.claim([started])
+        return started
     }
 
-    private func isUp(_ activity: Activity<VoiceSessionAttributes>) -> Bool { activity.activityState == .active }
+    private func isUp(_ activity: FakeActivity) -> Bool { activity.activityState == .active }
 
-    func testKeepsTheNewestWaitingBannerUntilNobodyWaits() async throws {
-        let first = try start()
-        await pump("the app takes the banner") { banner.waitingOnly }
-        let second = try start(stale: 3600)
+    func testKeepsTheNewestWaitingBannerUntilNobodyWaits() async {
+        let first = start()
+        XCTAssertTrue(banner.waitingOnly)
+        let second = start(stale: 3600)
         await pump("the newer one replaces it") { !isUp(first) }
 
         banner.sync(nil, voiceName: "")
@@ -67,15 +89,15 @@ final class WaitingBannerTests: XCTestCase {
         XCTAssertFalse(banner.waitingOnly)
     }
 
-    func testVoiceTakesTheBannerOverAndKeepsIt() async throws {
-        let pushed = try start()
-        await pump("the app takes the banner") { banner.waitingOnly }
+    func testVoiceTakesTheBannerOverAndKeepsIt() async {
+        let pushed = start()
+        XCTAssertTrue(banner.waitingOnly)
 
         banner.sync(LiveActivityContent(phase: .listening), voiceName: "Sheepdog")
         XCTAssertFalse(banner.waitingOnly)
         await pump("the same banner shows the voice") { pushed.content.state.phase == .listening }
 
-        let late = try start(stale: 3600)
+        let late = start(stale: 3600)
         await pump("a pushed one that comes later goes") { !isUp(late) }
         XCTAssertTrue(isUp(pushed))
 
@@ -84,12 +106,11 @@ final class WaitingBannerTests: XCTestCase {
     }
 
     /// iOS does not repeat a token it gave before the app looked.
-    func testSendsTheTokenIssuedBeforeAndAgainWhenVoiceTakesOver() async throws {
+    func testSendsTheTokenIssuedBeforeAndAgainWhenVoiceTakesOver() async {
         var told: [String] = []
-        banner.issuedToken = { _ in Data([0xAB]) }
         banner.onPushToken = { told.append($0.map { "\($0.token) \($0.waitingOnly)" } ?? "none") }
-        let pushed = try start()
-        await pump("the app takes the banner") { banner.waitingOnly }
+        let pushed = start(token: Data([0xAB]))
+        XCTAssertTrue(banner.waitingOnly)
         XCTAssertEqual(told, ["none", "ab true"])
         banner.sync(LiveActivityContent(phase: .listening), voiceName: "Sheepdog")
         XCTAssertEqual(told.last, "ab false", "else the computer ends the voice's banner when nobody waits")
@@ -110,19 +131,19 @@ final class WaitingBannerTests: XCTestCase {
         XCTAssertEqual(push.banner.startToken, "cd")
     }
 
-    func testGoesWithTheSettingAndWithTheLastComputer() async throws {
+    func testGoesWithTheSettingAndWithTheLastComputer() async {
         let defaults = UserDefaults(suiteName: suite)!
         let push = coordinator(ComputerStore(defaults: defaults, secrets: InMemorySecretStore()), defaults)
         for (what, happens) in [("the setting", { push.showsWaitingBanner = false }), ("the last computer", { push.endpointChanged(from: nil) })] {
-            let up = try start()
-            await pump("the app takes the banner") { banner.waitingOnly }
+            let up = start()
+            XCTAssertTrue(banner.waitingOnly)
             happens()
             await pump("it goes with \(what)") { !isUp(up) }
         }
     }
 
     /// A computer that was off then does not know yet and starts another.
-    func testEndsABannerThatComesAfterwards() async throws {
+    func testEndsABannerThatComesAfterwards() async {
         XCTAssertFalse(launchedMayWait(), "connected at launch; the app under test has no computer")
         let defaults = UserDefaults(suiteName: suite)!
         let store = ComputerStore(defaults: defaults, secrets: InMemorySecretStore())
@@ -132,7 +153,7 @@ final class WaitingBannerTests: XCTestCase {
         XCTAssertTrue(push.mayShowWaiting)
         push.showsWaitingBanner = false
         banner.mayWait = { push.mayShowWaiting }
-        let late = try start()
+        let late = start()
         await pump("it goes at once") { !isUp(late) }
         XCTAssertFalse(banner.waitingOnly)
     }
@@ -152,8 +173,8 @@ final class WaitingBannerTests: XCTestCase {
         model.computersChanged()
         model.attachCurrent()
 
-        let up = try start()
-        await pump("the app takes the banner") { banner.waitingOnly }
+        let up = start()
+        XCTAssertTrue(banner.waitingOnly)
         model.voiceEngineDidPublish(model.voice)
         XCTAssertTrue(banner.waitingOnly)
         let current = try XCTUnwrap(model.fleet.current)
