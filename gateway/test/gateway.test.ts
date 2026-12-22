@@ -774,7 +774,7 @@ it("another browser: refused, then a number once the person asked for it, and Co
   const p = await visit([]);
   const number = numberOn(p)!;
   expect(+number).toBeGreaterThan(9);
-  for (const words of ["Studio &#60;b&#62;Mac&#60;/b&#62;", "<strong>claude.ai</strong>", ">Continue</button>"]) expect(p.html).toContain(words);
+  for (const words of ["Studio &#60;b&#62;Mac&#60;/b&#62;", "<strong>claude.ai</strong>", ">Continue</button>", "Did someone send you this page? Press <strong>Not this one</strong>."]) expect(p.html).toContain(words);
   expect(await d.next()).toEqual(WAITS); // the number itself is not told: the person reads it from their own page
   expect(numberOn({ ...p, html: (await answer(p)).body })).toBe(number); // Continue too early: still the number
   expect(await computer().connections()).toEqual([]);

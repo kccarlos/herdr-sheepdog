@@ -24,14 +24,14 @@ export const REFUSED = {
   declined: "Nothing was connected. To try again, open Sheepdog and press Connect an assistant.",
   link: "This link works once, for 15 minutes. Open Sheepdog and press Connect an assistant for a new one.",
   browser: "This sign-in was not started in this browser. In Sheepdog, press Signing in somewhere else, then press Connect in the assistant again.",
-  again: "This page is too old, or was loaded again. Start again in Sheepdog.",
-  two: "Two sign-ins arrived, so we stopped. Start again, and only use a page you opened yourself.",
+  again: "This page is too old, was loaded again, or the browser does not accept cookies. Allow cookies for this page, then start again in Sheepdog.",
+  two: "Two sign-ins arrived, so we stopped. Start again, and only use a page you opened yourself. If it keeps happening, sign in from the browser that opened Sheepdog's link.",
   number: "The number was wrong three times. Start again in Sheepdog.",
   client: "This sign-in does not go back to the assistant you chose in Sheepdog.",
   invalid: "This page has expired or was already used. Press Connect in the assistant again.",
   unreadable: "The assistant could not be checked just now. Start again in Sheepdog.",
   blocked: "This connection was blocked by whoever runs this gateway.",
-  pages: "This page was opened 10 times today. Wait a day, then start again in Sheepdog.",
+  pages: "This page was opened 10 times today. Wait a day, or start again in Sheepdog and sign in from the browser that opened its link.",
 } as const;
 export type Refusal = keyof typeof REFUSED;
 
@@ -49,7 +49,7 @@ export function allowPage(assistant: string, computer: string, host: string, han
   return page(
     200,
     `Connect ${esc(assistant)} to ${esc(computer)}?`,
-    `${early ? "<p><strong>The number has not arrived from Sheepdog yet.</strong></p>" : ""}${number ? `<p>Type this number in Sheepdog on ${esc(computer)} and press Allow there:</p><p class="n">${number}</p><p>Then press Continue here.</p>` : ""}<p>The answer goes to <strong>${esc(host)}</strong>.${replaces ? ` ${esc(assistant)} is connected already. This replaces that connection.` : ""}</p>
+    `${early ? "<p><strong>The number has not arrived from Sheepdog yet.</strong></p>" : ""}${number ? `<p>Type this number in Sheepdog on ${esc(computer)} and press Allow there:</p><p class="n">${number}</p><p>Then press Continue here.</p><p>Did someone send you this page? Press <strong>Not this one</strong>.</p>` : ""}<p>The answer goes to <strong>${esc(host)}</strong>.${replaces ? ` ${esc(assistant)} is connected already. This replaces that connection.` : ""}</p>
 <form method="post"><input type="hidden" name="handle" value="${esc(handle)}">
 <button name="decision" value="allow">${number ? "Continue" : "Allow"}</button><button name="decision" value="no">Not this one</button></form>`,
     headers,

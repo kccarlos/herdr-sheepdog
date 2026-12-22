@@ -49,7 +49,7 @@ xAI documents no install link, so there is **one thing to copy**. **Continue** o
 | Connect pressed in Claude with no request open in sheepdog | "Open Sheepdog, press Connect an assistant, then come back." A request is open for 15 minutes |
 | No sign-in arrives within 2 minutes | "Nothing yet. In Claude, press **Confirm and add**, then **Connect**. Claude Free allows one custom connector: remove the other or use a paid plan. On Team or Enterprise, ask an Owner." |
 | Wrong number | "That is not the number on the page." Three tries, then start again |
-| A second sign-in arrives while a page shows a number | both pages and sheepdog: "Two sign-ins arrived, so we stopped. Start again, and only use a page you opened yourself." Only the same browser may load its page again; it then shows a new number, and one typed before counts no more. A page opened before in the browser with the cookie still works |
+| A second sign-in arrives while a page shows a number | both pages and sheepdog: "Two sign-ins arrived, so we stopped. Start again, and only use a page you opened yourself. If it keeps happening, sign in from the browser that opened Sheepdog's link." Only the same browser may load its page again; it then shows a new number, and one typed before counts no more. A page opened before in the browser with the cookie still works |
 | Wrong computer | The page and sheepdog both name the computer. **Not this one** goes back; nothing was connected |
 | Gateway down or switched off | Sheepdog shows "The gateway is not answering. Your agents, voice and phone work as before." The assistant shows its own error |
 
@@ -118,7 +118,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 
 | Attack | What stops it | What is left |
 |---|---|---|
-| A stranger starts a sign-in with your address | no open request, or no cookie while numbers are off: refused, and it does not count as waiting | with numbers on, they can force you to start again, and use up the day's 10 pages with a number; the browser with the cookie has 10 of its own |
+| A stranger starts a sign-in with your address | no open request, or no cookie while numbers are off: refused, and it does not count as waiting | with numbers on, whoever knows the address can end your requests as often as they like, and use up the day's 10 pages with a number. The way out, which our pages name: sign in from the browser that opened the link. It needs no number, and has 10 pages of its own |
 | A stranger sends you **their** sign-in link while your request is open | First, Claude: **tested once** (Claude on the web, 2026-12-21). A second account's link, opened and allowed in the owner's browser, connected nobody; Claude did not come back for a token in 3.5 minutes (normally 1.2 s). Second, sheepdog announces each new connection, with **Disconnect**. With numbers on, a typed number counts only for the page that showed it, in that browser; if the stranger loads the address too, before or after, the request ends | our cookie cannot tell the two apart, so this rests on Claude's behaviour, which can change |
 | A stranger tells you **their** number | off until you press **Signing in somewhere else**; the box says "Only a number from a page you opened yourself. Nobody will ever send you one." | a person who is talked into it can still be fooled |
 | Many waiting sign-ins, so that any number fits | one per request; a second one ends the request | none known |
