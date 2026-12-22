@@ -5,6 +5,8 @@
 // JSON-encodable value. WP5's event log implements Logger; until then
 // JSONLLogger writes the same shape to an io.Writer.
 //
+// TEMPORARY line: makes every package that imports this one compile again.
+//
 // The package deliberately has no dependencies so that internal/herdr and
 // internal/voice can both import it without importing each other.
 package logging
