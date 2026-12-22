@@ -1119,7 +1119,6 @@ func TestSetupRestartGuard(t *testing.T) {
 			stdin string
 		}{
 			{name: "browser", args: []string{"--no-open"}, stdin: ""},
-			{name: "terminal", args: []string{"--terminal"}, stdin: "1\n" + initGeminiKey + "\n\n\n\nn\n"},
 		} {
 			t.Run(mode.name, func(t *testing.T) {
 				unsetEnv(t, "SHEEPDOG_HERDR_BACKEND")

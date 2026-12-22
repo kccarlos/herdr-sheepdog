@@ -101,8 +101,8 @@ func runService(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		}
 		// The service's daemon could not take the lock from one it does not
 		// run, so nothing is changed.
-		if info, ok := daemon.Running(cfgDataDir(*configPath)); ok && info.Background && !m.Runs(ctx) {
-			fprintln(stderr, "Sheepdog is already running in the background. Run: sheepdog stop && sheepdog service install")
+		if info, ok := daemon.Running(cfgDataDir(*configPath)); ok && info.Background && (!m.Runs(ctx) || !m.ForConfig(config.DefaultPath())) {
+			fprintf(stderr, "Sheepdog is already running in the background. Run: sheepdog stop%[1]s && sheepdog service install%[1]s\n", pathFlags(*configPath, *envFile))
 			return 1
 		}
 		// The safer choice: the unit keeps the default env file (a ./.env
@@ -124,7 +124,7 @@ func runService(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		if err := m.Install(ctx); err != nil {
 			fprintf(stderr, "sheepdog service: %v\n", err)
 			if errors.Is(err, service.ErrNoUserSession) {
-				fprintln(stderr, "sheepdog service: start at login is not available in this login (no systemd user session: a container, an su/sudo shell, or no logind). Run the daemon with: sheepdog start")
+				fprintln(stderr, "sheepdog service: start at login is not available in this login (no systemd user session: a container, an su/sudo shell, or no logind). Run the daemon with: sheepdog start"+pathFlags(*configPath, *envFile))
 			}
 			return 1
 		}

@@ -102,8 +102,39 @@ func recordedEnvFile(configPath string) string {
 	return p
 }
 
-// serviceInstalled reports whether the login service's unit file exists.
-func (l *lifecycle) serviceInstalled() bool { return l.mgr.Run != nil && l.mgr.Installed() }
+// serviceInstalled reports whether the login service is there and runs this
+// config: one of another config is another Sheepdog's, and is left alone.
+func (l *lifecycle) serviceInstalled() bool {
+	return l.mgr.Run != nil && l.mgr.Installed() && l.mgr.ForConfig(config.DefaultPath())
+}
+
+// otherService reports whether the login service runs another config.
+func (l *lifecycle) otherService() bool {
+	return l.mgr.Run != nil && l.mgr.Installed() && !l.serviceInstalled()
+}
+
+// flags are the --config and --env-file a printed command needs.
+func (l *lifecycle) flags() string { return pathFlags(l.configPath, l.envFile) }
+
+func pathFlags(configPath, envFile string) (s string) {
+	if configPath != "" && configPath != config.DefaultPath() {
+		s += " --config " + shellWord(configPath)
+	}
+	if envFile != "" && envFile != config.DefaultEnvPath() {
+		s += " --env-file " + shellWord(envFile)
+	}
+	return s
+}
+
+// serviceFailed says that the login service did not do what (start, stop …),
+// and what helps when this shell cannot reach it.
+func (l *lifecycle) serviceFailed(what string, err error) int {
+	fprintf(l.errw, "sheepdog %s: the login service did not %s: %v\n", what, what, err)
+	if errors.Is(err, service.ErrNoUserSession) {
+		fprintln(l.errw, "A shell from su or sudo cannot reach the login service. Log in as this user directly (ssh, or the login screen) and run the same command there.")
+	}
+	return 1
+}
 
 // useEnvFile makes later start and stop calls use envFile, even when setup has
 // just created it beside a custom config.
@@ -213,6 +244,9 @@ func (l *lifecycle) launch(ctx context.Context, oldPID int) int {
 	from, logFrom := fileSize(stdio), fileSize(logFile)
 	var exited <-chan error
 	how := "in the background"
+	if l.otherService() {
+		how += ", because the login service runs another config"
+	}
 	if oldPID != 0 {
 		if err := l.mgr.Restart(ctx); err != nil {
 			fprintf(l.errw, "sheepdog restart: the login service did not restart: %v\n", err)
@@ -221,8 +255,7 @@ func (l *lifecycle) launch(ctx context.Context, oldPID int) int {
 		how = "again by the login service"
 	} else if l.serviceInstalled() {
 		if _, _, err := l.mgr.Start(ctx); err != nil {
-			fprintf(l.errw, "sheepdog start: the login service did not start: %v\n", err)
-			return 1
+			return l.serviceFailed("start", err)
 		}
 		how = "by the login service"
 	} else {
@@ -248,7 +281,7 @@ func (l *lifecycle) launch(ctx context.Context, oldPID int) int {
 	}
 	fprintf(l.out, "sheepdog started %s (pid %d)\n", how, info.PID)
 	fprintf(l.out, "  voice page  %s/voice\n", info.URL)
-	fprintln(l.out, "  logs        sheepdog logs -f")
+	fprintln(l.out, "  logs        sheepdog logs -f"+l.flags())
 	if onboard.CheckVoice(l.cfg).Status == onboard.Fail && !l.fromSetup {
 		fprintf(l.out, "  setup       no voice key yet, so the voice is off: run `sheepdog setup` (%s/setup)\n", info.URL)
 	}
@@ -393,8 +426,7 @@ func (l *lifecycle) stop(ctx context.Context) int {
 	if l.serviceInstalled() {
 		ran := l.mgr.Runs(ctx) // asked before the unload
 		if _, err := l.mgr.Stop(ctx); err != nil {
-			fprintf(l.errw, "sheepdog stop: %v\n", err)
-			return 1
+			return l.serviceFailed("stop", err)
 		}
 		// A daemon the service does not run (started before the unit was
 		// written, or in a terminal) is signalled below like any other.

@@ -217,6 +217,11 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 		fprintf(stdout, "No display here (SSH?): setting up in the terminal. The setup page is http://127.0.0.1:%d/setup on the computer itself.\n", port)
 		fprintln(stdout, "")
 	}
+	if cfg, err := config.Load(configPath); err == nil {
+		if l := (&lifecycle{cfg: cfg, configPath: configPath, envFile: envFile, errw: stderr}); !l.portOurs(ctx) {
+			return 1
+		}
+	}
 	var initArgs []string
 	if configPath != "" {
 		initArgs = append(initArgs, "--config", configPath)
@@ -261,41 +266,69 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 				fprintf(stderr, "sheepdog setup: %v\n", err)
 				return 1
 			}
-			fprintf(stdout, "Phone access: saved as on (SHEEPDOG_WEB_BIND=%s in %s). Scan the code from: sheepdog pair\n", onboard.PhoneBind, envPath)
+			fprintf(stdout, "Phone access: saved as on (SHEEPDOG_WEB_BIND=%s in %s). Scan the code from: sheepdog pair%s\n", onboard.PhoneBind, envPath, l.flags())
 			if l, code, ok = loadLifecycle(ctx, "setup", configPath, envPath, io.Discard, stderr); !ok {
 				return code
 			}
 			l.out = stdout
 		}
 	}
-	if _, pidKnown, running := l.running(ctx); running && (pidKnown || l.serviceInstalled()) {
+	if !l.portOurs(ctx) { // again: the env file can set the port
+		return 1
+	}
+	installFailed := false
+	if _, _, running := l.running(ctx); running {
 		fprintln(stdout, "")
 		fprintln(stdout, "Restarting the running daemon so it uses the new settings…")
 		if code := l.restart(ctx); code != 0 {
 			return code
 		}
-	} else if !running {
+	} else {
+		installFailed = offerService(ctx, initOptions{configPath: cmp.Or(configPath, config.DefaultPath()), envPath: envPath}, shared, stdout, stderr)
 		fprintln(stdout, "")
-		if code := l.start(ctx); code != 0 {
-			return code
+		if _, _, running := l.running(ctx); !running {
+			if code := l.start(ctx); code != 0 {
+				return code
+			}
+		} else if _, err := l.waitUp(ctx, nil, 0); err != nil { // the service just started it
+			fprintf(stderr, "sheepdog did not start: %v. Its log: sheepdog logs%s\n", err, l.flags())
+			return 1
 		}
 	}
 	if info, _, running := l.running(ctx); running {
 		l.printRunningHerdr(ctx, info.URL, chosen, stdout)
 	}
 	fprintln(stdout, "")
-	l.afterReboot(ctx, shared)
+	l.afterReboot(ctx, shared, installFailed)
 	fprintln(stdout, "")
-	fprintln(stdout, strings.Join([]string{
-		"Next:",
-		"  sheepdog pair          the QR code for the iOS app (asks to turn on phone access when it is off)",
-		"  sheepdog open          the voice page, on this computer",
-	}, "\n"))
+	fprintln(stdout, "Next:")
+	fprintf(stdout, "  %-21s  the QR code for the iOS app (asks to turn on phone access when it is off)\n", "sheepdog pair"+l.flags())
+	fprintf(stdout, "  %-21s  the voice page, on this computer\n", "sheepdog open"+l.flags())
 	if !hasDisplay() {
 		fprintln(stdout, "")
 		fprintf(stdout, "No browser here? Talk from your own computer: ssh -N -L %[1]d:127.0.0.1:%[1]d <this host>, then open http://127.0.0.1:%[1]d/voice there.\n", l.cfg.Web.Port)
 	}
 	return 0
+}
+
+// portOurs reports whether the web port is free or this config's own daemon
+// has it; if not, it says who does and which setting changes the port.
+func (l *lifecycle) portOurs(ctx context.Context) bool {
+	_, pidKnown, running := l.running(ctx)
+	if pidKnown {
+		return true
+	}
+	port := l.cfg.Web.Port
+	if running {
+		fprintf(l.errw, "Port %d belongs to another Sheepdog: another user's, or one with its own data folder. Nothing was installed or started. Give this one another port, for example %d: set web.port in %s, then run: sheepdog setup --terminal%s\n",
+			port, port+1, cmp.Or(l.configPath, config.DefaultPath()), l.flags())
+		return false
+	}
+	msg := portBusyMessage(ctx, l.cfg)
+	if msg != "" {
+		fprintln(l.errw, msg)
+	}
+	return msg == ""
 }
 
 // readLinger reads whether systemd lingering is on (tests replace it).
@@ -304,10 +337,17 @@ var readLinger = onboard.SystemLinger
 // afterReboot says whether the daemon comes back after the computer restarts,
 // and which command changes that. On Linux a login service needs lingering to
 // run with nobody logged in: it asks to turn that on, and Enter means yes only
-// where there is no display (a server).
-func (l *lifecycle) afterReboot(ctx context.Context, in *prompter) {
+// where there is no display (a server). It does not name an install that has
+// just failed, or one that would replace another config's service.
+func (l *lifecycle) afterReboot(ctx context.Context, in *prompter, installFailed bool) {
 	if !l.serviceInstalled() {
-		fprintln(l.out, "Sheepdog does not start by itself after this computer restarts. Run then: sheepdog start (or set up start at login: sheepdog stop && sheepdog service install)")
+		line := "Sheepdog does not start by itself after this computer restarts. Run then: sheepdog start" + l.flags()
+		if l.otherService() {
+			line = "The login service runs another config. This " + line
+		} else if !installFailed {
+			line += " (or set up start at login: sheepdog stop" + l.flags() + " && sheepdog service install" + l.flags() + ")"
+		}
+		fprintln(l.out, line)
 		return
 	}
 	const atLogin = "After this computer restarts, Sheepdog starts when you log in."

@@ -12,6 +12,7 @@ package service
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/xml"
 	"errors"
@@ -346,7 +347,7 @@ var ErrNoUserSession = errors.New("no systemd user session")
 // wraps ErrNoUserSession.
 func systemdUserErr(step, out string, err error) error {
 	msg := strings.TrimSpace(out)
-	if errors.Is(err, exec.ErrNotFound) || strings.Contains(msg, "Failed to connect to bus") || strings.Contains(msg, "No medium found") || strings.Contains(msg, "XDG_RUNTIME_DIR") {
+	if errors.Is(err, exec.ErrNotFound) || strings.Contains(msg, "Failed to connect to bus") || strings.Contains(msg, "user scope bus") || strings.Contains(msg, "No medium found") || strings.Contains(msg, "XDG_RUNTIME_DIR") {
 		return fmt.Errorf("systemctl %s: %w (%s)", step, ErrNoUserSession, msg)
 	}
 	return fmt.Errorf("systemctl %s: %v: %s", step, err, msg)
@@ -433,7 +434,7 @@ func (m Manager) Start(ctx context.Context) (installed, started bool, err error)
 		return true, false, nil
 	}
 	if out, err := m.Run(ctx, "systemctl", "--user", "start", Unit); err != nil {
-		return true, false, fmt.Errorf("systemctl start: %v: %s", err, strings.TrimSpace(out))
+		return true, false, systemdUserErr("start", out, err)
 	}
 	return true, true, nil
 }
@@ -445,6 +446,25 @@ func (m Manager) Installed() bool {
 	}
 	_, err := os.Stat(m.Spec.UnitPath())
 	return err == nil
+}
+
+// ForConfig reports whether the installed unit runs this Spec's config. def is
+// the config of a unit, or a Spec, that names none. No unit, or one without
+// our arguments (edited by hand), says nothing else: true.
+func (m Manager) ForConfig(def string) bool {
+	data, err := os.ReadFile(m.Spec.UnitPath())
+	unit, want := string(data), cmp.Or(m.Spec.ConfigPath, def)
+	if err != nil || !strings.Contains(unit, "--env-file") {
+		return true
+	}
+	flag, value := " --config ", systemdQuote(want)+"\n"
+	if m.Spec.OS == "darwin" {
+		flag, value = "<string>--config</string>\n", "\t\t<string>"+xmlText(want)+"</string>"
+	}
+	if !strings.Contains(unit, flag) {
+		return want == def
+	}
+	return strings.Contains(unit, flag+value)
 }
 
 // Stop stops an installed service so it stays stopped: launchd's
@@ -466,7 +486,7 @@ func (m Manager) Stop(ctx context.Context) (installed bool, err error) {
 		return true, nil
 	}
 	if out, err := m.Run(ctx, "systemctl", "--user", "stop", Unit); err != nil {
-		return true, fmt.Errorf("systemctl stop: %v: %s", err, strings.TrimSpace(out))
+		return true, systemdUserErr("stop", out, err)
 	}
 	return true, nil
 }

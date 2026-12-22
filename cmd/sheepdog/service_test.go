@@ -291,7 +291,7 @@ func unitOverADaemon(t *testing.T, installed, runs bool) (cfg, dataDir, unit str
 	return cfg, dataDir, unit, calls
 }
 
-const runFirst = "Sheepdog is already running in the background. Run: sheepdog stop && sheepdog service install\n"
+const runFirst = "Sheepdog is already running in the background. Run: sheepdog stop --config %[1]s && sheepdog service install --config %[1]s\n"
 
 // `service install` over a daemon the service does not run used to leave a
 // service that could not take the port, and stop, restart and update failing.
@@ -310,7 +310,7 @@ func TestServiceInstallOverABackgroundDaemon(t *testing.T) {
 			_, _, gone := heldBy(t, dataDir, daemon.Info{Background: tc.background})
 			code, out, errs := runCLI("service", "install", "--config", cfg)
 			_, statErr := os.Stat(unit)
-			if refused := code == 1 && errs == runFirst; refused != tc.refused || (code == 0) == tc.refused || (statErr != nil) != tc.refused {
+			if refused := code == 1 && errs == fmt.Sprintf(runFirst, cfg); refused != tc.refused || (code == 0) == tc.refused || (statErr != nil) != tc.refused {
 				t.Errorf("exit %d, unit %v\nstdout: %s\nstderr: %s", code, statErr, out, errs)
 			}
 			if tc.refused && slices.ContainsFunc(*calls, func(c string) bool {
@@ -406,10 +406,11 @@ func TestStopReadsThePidAgain(t *testing.T) {
 func TestAdviceOverABackgroundDaemon(t *testing.T) {
 	cfg, dataDir, unit, _ := unitOverADaemon(t, false, false)
 	heldBy(t, dataDir, daemon.Info{Background: true, URL: "http://127.0.0.1:1"})
-	const want = "sheepdog stop && sheepdog service install"
+	want := "sheepdog stop --config " + cfg + " && sheepdog service install --config " + cfg
 	if _, out, _ := runCLI("status", "--config", cfg); !strings.Contains(out, "not installed (run: "+want+")") {
 		t.Errorf("status:\n%s", out)
 	}
+	want = "sheepdog stop --config " + cfg + " --env-file " + cfg + ".env && sheepdog service install"
 	var out, errb strings.Builder
 	offerService(context.Background(), initOptions{configPath: cfg, envPath: cfg + ".env"}, newPrompter(strings.NewReader("y\n"), &out), &out, &errb)
 	if _, err := os.Stat(unit); !strings.Contains(out.String(), want) || !os.IsNotExist(err) || errb.Len() != 0 {
@@ -463,23 +464,38 @@ func helloServer(t *testing.T) (url string) {
 func TestSetupTerminalEnterRunsSheepdog(t *testing.T) {
 	const back = "starts by itself after this computer restarts"
 	const enable = "loginctl --no-ask-password enable-linger dev"
+	const install = "&& sheepdog service install"
 	for _, tc := range []struct {
-		name                       string
-		display, lingers           bool
-		noSession, denied, stopped bool // stopped: the service is there, its daemon is not
-		enables, detached          bool
-		want                       string
+		name              string
+		mac               bool
+		unit              string // the unit already there, and stopped: ours, or another config's
+		display, lingers  bool
+		noBus, denied     bool // systemctl --user has no session; loginctl refuses
+		taken             bool // another Sheepdog has the port
+		code              int
+		enables, detached bool
+		want, forbid      string
 	}{
 		{name: "a server", enables: true, want: back},
 		{name: "a server that lingers", lingers: true, want: back},
-		{name: "a stopped service", lingers: true, stopped: true, want: back},
+		{name: "a stopped service", lingers: true, unit: "ours", want: back},
 		{name: "a server that refuses", denied: true, enables: true, want: "sudo loginctl enable-linger dev"},
 		{name: "a desktop", display: true, want: "starts when you log in. To change that: loginctl enable-linger dev"},
-		{name: "no user session", noSession: true, detached: true, want: "does not start by itself after this computer restarts. Run then: sheepdog start"},
+		{name: "a Mac", mac: true, display: true, unit: "ours", want: "After this computer restarts, Sheepdog starts when you log in.\n", forbid: "loginctl"},
+		{name: "no user session", noBus: true, detached: true, want: "does not start by itself after this computer restarts. Run then: sheepdog start --config ", forbid: install},
+		{name: "another config's service", unit: "another", detached: true, want: "The login service runs another config. This Sheepdog does not start by itself", forbid: install},
+		{name: "another Sheepdog on the port", taken: true, code: 1, want: "belongs to another Sheepdog", forbid: "Step 1"},
+		{name: "our service from an su shell", unit: "ours", noBus: true, code: 1, want: "Log in as this user directly", forbid: "restarts"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir, _ := setupNIEnv(t)
+			dir, _ := setupNIEnv(t) // puts runtimeGOOS and serviceRunner back
+			if tc.mac {
+				runtimeGOOS = "darwin"
+			}
 			hello := helloServer(t)
+			if tc.taken {
+				t.Setenv("SHEEPDOG_WEB_PORT", hello[strings.LastIndex(hello, ":")+1:])
+			}
 			origDisplay, origLinger, origSpawn := hasDisplay, readLinger, spawnDetached
 			t.Cleanup(func() { hasDisplay, readLinger, spawnDetached = origDisplay, origLinger, origSpawn })
 			hasDisplay = func() bool { return tc.display }
@@ -489,6 +505,17 @@ func TestSetupTerminalEnterRunsSheepdog(t *testing.T) {
 			if err := os.WriteFile(cfg, fmt.Appendf(nil, "data_dir = %q\n", dataDir), 0o600); err != nil {
 				t.Fatal(err)
 			}
+			if tc.unit != "" {
+				home, _ := serviceHome()
+				spec := service.Spec{OS: runtimeGOOS, Home: home, Binary: "/usr/local/bin/sheepdog", EnvFile: "/x.env", ConfigPath: cfg}
+				if tc.unit == "another" {
+					spec.ConfigPath = "/another/config.toml"
+				}
+				unit, err := spec.Render()
+				if err := errors.Join(err, os.MkdirAll(filepath.Dir(spec.UnitPath()), 0o755), os.WriteFile(spec.UnitPath(), unit, 0o644)); err != nil {
+					t.Fatal(err)
+				}
+			}
 			up := func() { heldBy(t, dataDir, daemon.Info{Background: true, URL: hello}) }
 			detached := false
 			spawnDetached = func(_, _ []string, _, _ string) (<-chan error, error) {
@@ -497,31 +524,28 @@ func TestSetupTerminalEnterRunsSheepdog(t *testing.T) {
 				return nil, nil
 			}
 			var calls []string
-			serviceRunner = func(_ context.Context, name string, args ...string) (string, error) { // setupNIEnv puts it back
+			serviceRunner = func(_ context.Context, name string, args ...string) (string, error) {
 				calls = append(calls, name+" "+strings.Join(args, " "))
 				switch {
-				case tc.noSession && slices.Contains(args, "daemon-reload"):
-					return "Failed to connect to bus: No medium found", errors.New("exit status 1")
+				case tc.noBus && name == "systemctl":
+					return "Failed to connect to user scope bus via local transport: No medium found", errors.New("exit status 1")
 				case tc.denied && name == "loginctl":
 					return "Access denied", errors.New("exit status 1")
-				case slices.Contains(args, "start"): // the unit's daemon is slow: up only once setup waits for it
+				case slices.Contains(args, "print"): // launchd: not loaded
+					return "", errors.New("exit status 113")
+				case slices.Contains(args, "start"), slices.Contains(args, "bootstrap"): // the unit's daemon is slow: up only once setup waits for it
 					up()
 				}
 				return "", nil
-			}
-			if tc.stopped {
-				home, _ := serviceHome()
-				unit := service.Spec{OS: "linux", Home: home}.UnitPath()
-				if err := errors.Join(os.MkdirAll(filepath.Dir(unit), 0o755), os.WriteFile(unit, []byte("unit"), 0o644)); err != nil {
-					t.Fatal(err)
-				}
 			}
 			var out, errb strings.Builder
 			in := strings.NewReader("\n" + initGeminiKey + strings.Repeat("\n", 12))
 			code := runSetup(context.Background(), []string{"--terminal", "--config", cfg}, in, &out, &errb)
 			_, running := daemon.Running(dataDir)
-			if code != 0 || !running || detached != tc.detached || !strings.Contains(out.String(), tc.want) || slices.Contains(calls, enable) != tc.enables {
-				t.Errorf("exit %d, running %v, detached %v, calls %q\nstdout: %s\nstderr: %s", code, running, detached, calls, out.String(), errb.String())
+			all := out.String() + errb.String()
+			if code != tc.code || running != (tc.code == 0) || detached != tc.detached || slices.Contains(calls, enable) != tc.enables ||
+				!strings.Contains(all, tc.want) || tc.forbid != "" && strings.Contains(all, tc.forbid) || strings.Contains(all, "then sheepdog start") {
+				t.Errorf("exit %d, running %v, detached %v, calls %q\n%s", code, running, detached, calls, all)
 			}
 		})
 	}
