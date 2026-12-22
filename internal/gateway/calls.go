@@ -22,8 +22,8 @@ const (
 	maxListed              = 100 // connections in one list, those we ended included
 )
 
-// sites are the assistants we can connect, and what a plan's card calls each.
-var sites = map[string]string{"claude": "claude.ai"}
+// sites are the assistants we can connect: the host a plan's card shows, and the name a person reads.
+var sites = map[string]struct{ host, name string }{"claude": {"claude.ai", "Claude"}}
 
 // answer puts one question to the tools. Who asks is on our own list, or gets nothing.
 func (l *Link) answer(ctx context.Context, f frame) (status int, body string) {
@@ -39,7 +39,7 @@ func (l *Link) answer(ctx context.Context, f frame) (status int, body string) {
 		l.mu.Unlock()
 		return 403, "This assistant is not connected to this computer."
 	}
-	by := mcp.Caller{Connection: f.Connection, Site: sites[l.book.Connections[i].Assistant]}
+	by := mcp.Caller{Connection: f.Connection, Site: sites[l.book.Connections[i].Assistant].host}
 	l.mu.Unlock()
 	if !l.count(f.Connection, maxQuestions) {
 		return 429, mcp.ErrTooMany.Error()
@@ -131,9 +131,11 @@ func (l *Link) compare(ctx context.Context, conn *websocket.Conn, theirs []liste
 	in := func(list []Connection, id string) bool {
 		return slices.ContainsFunc(list, func(c Connection) bool { return c.ID == id })
 	}
+	added := ""
 	for _, t := range theirs {
 		if !in(ours, t.ID) && !slices.Contains(l.book.Cut, t.ID) && !l.told[t.ID] && l.joinsLocked(t.Assistant) { // it replaces the assistant's older one
 			ours = append(slices.DeleteFunc(ours, func(c Connection) bool { return c.Assistant == t.Assistant }), Connection{t.ID, t.Assistant, l.now().wall})
+			added = t.Assistant // one of sites: it is the one our request names
 		}
 	}
 	cut := slices.Clone(l.book.Cut)
@@ -160,6 +162,9 @@ func (l *Link) compare(ctx context.Context, conn *websocket.Conn, theirs []liste
 		_ = l.saveLocked()
 	}
 	l.mu.Unlock()
+	if added != "" && l.c.Connected != nil {
+		l.c.Connected(added, sites[added].name)
+	}
 	for _, id := range tell {
 		if err := write(ctx, conn, msg{"id": "cut", "do": "disconnect", "connection": id}); err != nil {
 			return err

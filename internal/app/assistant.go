@@ -22,6 +22,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/mcp"
 	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/prose"
+	"github.com/kccarlos/herdr-sheepdog/internal/push"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 )
 
@@ -219,6 +220,16 @@ func (v *assistantView) folderName(path string) string {
 		return "home folder"
 	}
 	return cmp.Or(v.text(filepath.Base(path)), "a folder")
+}
+
+// assistantConnected tells the open apps and the paired phones of a new connection, in our own
+// words: if a stranger's sign-in got through, this is how the person learns of it (0019, section 4).
+func (a *App) assistantConnected(computer, assistant, name string) {
+	a.log.Log("web", "web.assistants", "", map[string]any{"action": "connected", "assistant": assistant}) // the open apps read the list again on it
+	a.push.Notify(push.Notification{
+		Kind: push.KindAssistantConnected, NeedsYou: true,
+		Text: name + " is now connected to " + cmp.Or(computer, "your computer") + ". If you did not just do this in " + name + ", disconnect it on the computer's setup page.",
+	})
 }
 
 // homeFolders is the home folder as named and with symlinks resolved: herdr may report either.

@@ -122,7 +122,7 @@ cannot decrypt, the placeholder stays. The sealed JSON is kept under
 payload under 4 KiB): a longer sentence is cut with an ellipsis.
 
 In the clear, the relay gets `kind` (`approval`, `blocked`, `done`,
-`idle`), because the category and interruption level an extension cannot
+`idle`, `device_paired`, `assistant_connected`), because the category and interruption level an extension cannot
 change follow from it (`approval` → `APPROVAL`, anything else → `AGENT`;
 `approval` and `blocked` are `time-sensitive`, others `active`), and
 `collapse_id` (the pending or event id, an opaque counter).
@@ -148,6 +148,8 @@ read):
   (`kind: blocked`);
 - a **kept promise** the user asked for ("tell me when auth
   finishes"): `kind` is the promise's event (`done`, `idle`, …);
+- a **new connection of an assistant** on the web (`kind: assistant_connected`, no ids, from
+  `internal/app/assistant.go`): once for each connection, in the daemon's own words;
 - a **factory ask** (`fask-<ask_id>`, from `internal/supervisor/factory.go`
   for every open gated factory ask, including gates and overrides): always
   sent as `kind: blocked` (`NeedsYou: true`, `aps.category: "AGENT"`,
@@ -165,7 +167,8 @@ Plain finishes, starts, status chatter and silent context are never
 sent. The notification goes out whether or not a voice client is
 attached and regardless of the chattiness level (a block is spoken at
 every level anyway); the app suppresses the banner itself while it is in
-the foreground. When the orchestrator's line about an event is skipped as stale
+the foreground and shows or says the same. Only a push with a `pane_id` can be
+suppressed: no screen shows the others, such as `device_paired`. When the orchestrator's line about an event is skipped as stale
 (the prompt was answered meanwhile) or the orchestrator decides to say nothing,
 nothing is sent either: the phone hears exactly what the voice would.
 
