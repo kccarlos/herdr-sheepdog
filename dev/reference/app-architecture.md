@@ -1546,7 +1546,9 @@ and one pill with `+` (New agent, New factory project, New shell) and `⋯`
 session's controls are in the voice menu.
 
 A new question with options plays a distinct haptic pattern and a short
-chime through the audio session (`Haptics`).
+chime through the audio session (`Haptics`). The chime's player is called
+only on its own queue (`NeedsYouChime`), because those calls can wait for the
+audio service; a chime more than a second late is dropped.
 
 ## The session core
 
