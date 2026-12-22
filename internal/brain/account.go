@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"google.golang.org/genai"
 )
@@ -65,6 +66,22 @@ func quotaText(msg string) bool {
 		return true
 	}
 	return strings.Contains(msg, "quota") && hasAny(msg, "exceeded", "exhausted", "used up")
+}
+
+// quotaReset is when provider answers again after err, its daily quota
+// used up; ok is false when err is not that or no reset time is known.
+// Google documents that requests per day reset at midnight Pacific
+// (https://ai.google.dev/gemini-api/docs/rate-limits).
+func quotaReset(provider string, err error, now time.Time) (reset time.Time, ok bool) {
+	if provider != ProviderGemini || AccountProblemOfErr(err) != ProblemQuota || !hasAny(strings.ToLower(err.Error()), "perday", "per day", "per_day") {
+		return time.Time{}, false
+	}
+	pacific, lerr := time.LoadLocation("America/Los_Angeles")
+	if lerr != nil { // no time zone data on this machine
+		return time.Time{}, false
+	}
+	y, m, d := now.In(pacific).Date()
+	return time.Date(y, m, d+1, 0, 0, 0, 0, pacific).In(now.Location()), true
 }
 
 func hasAny(s string, subs ...string) bool {
@@ -159,6 +176,8 @@ type AccountAlert struct {
 	Message  string
 	Fix      string
 	Spoken   Notice
+	// alone is Spoken for a turn that failed: no backup answered.
+	alone Notice
 }
 
 // NewAccountAlert words problem p of provider for role. backup says
@@ -223,6 +242,27 @@ func newAccountAlert(role, provider string, s Service, p AccountProblem, backup 
 	return AccountAlert{Role: role, Provider: provider, Problem: p, Message: msg, Fix: s.Fix(p), Spoken: Notice{English: en, Chinese: zh}}
 }
 
+// untilReset words a, a used-up quota of the orchestrator's service s, for
+// a daily quota that resets at reset (in the user's time zone).
+func (a AccountAlert) untilReset(s Service, reset time.Time, backup bool) AccountAlert {
+	ear, _, _ := strings.Cut(s.Name, " (")
+	at, atZh := reset.Format("3:04 PM"), reset.Format("15:04")
+	if atZh == "00:00" {
+		at, atZh = "midnight", "午夜"
+	}
+	a.Message = fmt.Sprintf("The orchestrator's %s quota is used up until %s.", ear, at)
+	a.Fix = fmt.Sprintf("add a DeepSeek or Anthropic key with `sheepdog setup`, or turn on billing (%s)", s.Console)
+	next, nextZh := "To go on now, add a DeepSeek or Anthropic key in the sheepdog setup.", "想现在继续，请在 sheepdog 设置里添加 DeepSeek 或 Anthropic 的密钥。"
+	if backup {
+		next, nextZh = "A backup model answers until then.", "在那之前由备用模型回答。"
+	}
+	a.Spoken = Notice{
+		English: a.Message + " " + next,
+		Chinese: fmt.Sprintf("调度模型的 %s 额度用完了，%s恢复。%s", ear, atZh, nextZh),
+	}
+	return a
+}
+
 // AccountAlerts is the daemon's set of account problems in force, one
 // per role and provider, shared by the orchestrator (which has the voice
 // speak them) and the web layer (which shows them on /voice and in the
@@ -241,8 +281,8 @@ func NewAccountAlerts() *AccountAlerts {
 
 func alertKey(role, provider string) string { return role + "/" + provider }
 
-// Report records a. It reports true when a is news (no problem of this
-// kind was in force for its role and provider), and only then tells the
+// Report records a. It reports true when a is news (this problem was not
+// in force, in these words, for its role and provider), and only then tells the
 // subscribers: a provider that keeps failing the same way is told once.
 func (s *AccountAlerts) Report(a AccountAlert) bool {
 	if s == nil || a.Problem == ProblemNone {
@@ -250,7 +290,7 @@ func (s *AccountAlerts) Report(a AccountAlert) bool {
 	}
 	s.mu.Lock()
 	k := alertKey(a.Role, a.Provider)
-	if old, ok := s.active[k]; ok && old.Problem == a.Problem {
+	if old, ok := s.active[k]; ok && old.Problem == a.Problem && old.Message == a.Message {
 		s.mu.Unlock()
 		return false
 	}
