@@ -17,26 +17,29 @@ Set up Sheepdog on this computer for me: https://kccarlos.github.io/herdr-sheepd
 
 It installs Sheepdog, asks you a few questions and has you type each API key in
 your own terminal, so it never sees them ([what it follows](agent-setup.md)).
+If herdr is missing, it offers to install it too.
 
 ## First: herdr
 
 Sheepdog looks after the coding agents that herdr runs:
 [herdr-tui](https://github.com/herdrdev/herdr) (the terminal) or herdr-app (the
 desktop app, on herdr-core). If both run, `sheepdog setup` asks which to use
-([`herdr.backend`](config.md#herdr)). [Which agents work](data.md#which-agents-work).
+([`herdr.backend`](config.md#herdr)). [Which agents work](quick-start.md#which-agents-work).
 
-<details>
-<summary>Install herdr by hand</summary>
-
-herdr-tui (`brew install herdr` works too):
+By hand: herdr-app from [herdr.dev/download](https://herdr.dev/download/), or
+herdr-tui:
 
 ```sh
 curl -fsSL https://herdr.dev/install.sh | sh
 herdr
 ```
 
-herdr-app ([download](https://herdr.dev/download/)), which sets up herdr-core if
-you do not have it:
+<details>
+<summary>Homebrew, the herdr-app install line and herdr-core</summary>
+
+herdr-tui with Homebrew: `brew install herdr`.
+
+herdr-app, which sets up herdr-core if you do not have it:
 
 ```sh
 curl -fsSL https://releases.herdr.dev/app/install.sh | sh
@@ -52,10 +55,7 @@ curl -fsSL https://releases.herdr.dev/core/install.sh | sh
 
 ## Install by hand
 
-<details>
-<summary>The installer, the herdr plugin and Homebrew (Mac and Linux)</summary>
-
-The one-line installer:
+The one-line installer, for Mac and Linux:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh | sh
@@ -63,7 +63,12 @@ curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/script
 
 It checks the download's sha256, puts `sheepdog` in `~/.local/bin` and, on a
 first install, offers `sheepdog setup`. Run again, it upgrades and restarts the
-daemon. You can set these before `sh`:
+daemon.
+
+<details>
+<summary>Installer variables, the herdr plugin and Homebrew</summary>
+
+You can set these before `sh`:
 
 | Variable | Does |
 |---|---|
@@ -170,7 +175,8 @@ Or the **Update** button on the setup and voice pages, the iPhone app and the Ma
 menu bar. It updates the way you installed (and Sheepdog.app when Homebrew
 installed it), then restarts; from a source checkout it prints the steps. A
 running [factory](factory.md#updates-while-it-runs) carries on. The iPhone app
-updates through TestFlight. What changed: [CHANGELOG](../CHANGELOG.md).
+updates through TestFlight. `brew upgrade --cask sheepdog-app` updates only
+Sheepdog.app. From a source checkout: `git pull`, then `make install`. What changed: [CHANGELOG](../CHANGELOG.md).
 
 Sheepdog checks once a day ([what it sends](privacy.md#the-daily-update-check));
 `update.check = false` stops that. If you upgrade another way, the daemon
@@ -183,10 +189,10 @@ restarts itself within a minute, unless `update.auto_restart = false`
 sheepdog uninstall
 ```
 
-It removes the daemon, the login service, the link and the panel (files you
-changed stay), then asks before deleting your config, keys and data.
-`--dry-run` shows what would go, `--keep-data` keeps them, `--yes` does not
-ask. Its last lines say how to remove the program itself (for example
+It stops the daemon and removes the login service, the link and the herdr-app
+panel, layout and shortcut that setup added (files you changed stay), then asks
+before deleting your config, keys and data. `--yes` deletes them without asking,
+`--keep-data` keeps them, and `--dry-run` only shows what would go. Its last lines say how to remove the program itself (for example
 `brew uninstall sheepdog` or `herdr plugin uninstall kccarlos.sheepdog`). Then:
 
 - Sheepdog.app: `brew uninstall --cask sheepdog-app` (`--zap` for its

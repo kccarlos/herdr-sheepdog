@@ -46,6 +46,8 @@ class BlockTest(unittest.TestCase):
             ("indented code", "x\n\n    code", "line 3: indented code"),
             ("unknown html block", "<div>x</div>", "line 1: html <div>"),
             ("unknown inline html", "a <span>b</span>", "line 1: html <span>"),
+            ("unclosed fold", "<details>\n<summary>S</summary>\n\nx", "line 1: unclosed <details>"),
+            ("fold closed twice", "<details>\n</details>\n\n</details>", "line 4: </details> without"),
             ("unclosed fence", "```\nx", "line 1: unclosed"),
             ("setext heading", "Title\n=====", "line 2: setext"),
             ("ragged table row", "| a | b |\n|---|---|\n| 1 | 2 | 3 |", "line 3: table row has 3 cells, the header 2"),

@@ -28,7 +28,8 @@ Tap **Try the demo**: scripted agents, no computer, key or network.
    allow the microphone and notifications and tap the orb. The setup page says
    your phone is connected. Not yours? **Remove it**.
 
-No app? Use [the phone's browser](remote-access.md#pair-a-phone-or-a-browser).
+There is no Android app: there, or with no app, use
+[the phone's browser](remote-access.md#pair-a-phone-or-a-browser).
 
 To use it away from home, put [Tailscale](remote-access.md) on both, then scan a
 new code.

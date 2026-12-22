@@ -36,6 +36,7 @@ def slug(text, ids):
 class Renderer:
     def __init__(self, link, image):
         self.link, self.image, self.ids = link, image, set()
+        self.folds = []  # line of each <details> not yet closed
 
     def fail(self, n, what):
         raise MarkdownError("line %d: %s" % (n, what))
@@ -115,6 +116,14 @@ class Renderer:
                 j = next((j for j in range(i, len(lines)) if not lines[j].strip()), len(lines))
                 block = "\n".join(lines[i:j])
                 self.check_tags(block, n, BLOCK_TAGS)
+                for k, raw in enumerate(lines[i:j]):
+                    for tag in re.findall(r"<(/?)details\b", raw, re.I):
+                        if not tag:
+                            self.folds.append(n + k)
+                        elif self.folds:
+                            self.folds.pop()
+                        else:
+                            self.fail(n + k, "</details> without <details>")
                 out.append(self.raw(block))
                 i = j
             elif s.startswith("|") and i + 1 < len(lines) and re.fullmatch(r"\|?[ :|-]+\|?", lines[i + 1].strip()):
@@ -194,4 +203,7 @@ class Renderer:
 def render(src, link=lambda u: u, image=lambda u: u):
     """Returns (html, ids): the HTML and the heading ids, for anchor checks."""
     r = Renderer(link, image)
-    return "\n".join(r.blocks(src.replace("\t", "    ").split("\n"), 1)), r.ids
+    out = "\n".join(r.blocks(src.replace("\t", "    ").split("\n"), 1))
+    if r.folds:
+        r.fail(r.folds[-1], "unclosed <details>")
+    return out, r.ids
