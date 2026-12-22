@@ -42,7 +42,7 @@ func validate(cfg Config) error {
 	if cfg.Push.Mode != "" && !oneOf(cfg.Push.Mode, PushModes) {
 		return fmt.Errorf("config: push.mode=%q: want one of %s", cfg.Push.Mode, strings.Join(PushModes, ", "))
 	}
-	if _, err := url.Parse(cfg.Push.Relay.URL); cfg.Push.EffectiveMode() == PushModeRelay && (err != nil || !strings.HasPrefix(cfg.Push.Relay.URL, "https://") && !strings.HasPrefix(cfg.Push.Relay.URL, "http://")) {
+	if cfg.Push.EffectiveMode() == PushModeRelay && !strings.HasPrefix(cfg.Push.Relay.URL, "https://") && !strings.HasPrefix(cfg.Push.Relay.URL, "http://") {
 		return fmt.Errorf("config: push.relay.url=%q: want an http(s) URL", HideLogin(cfg.Push.Relay.URL))
 	}
 	if g := cfg.Assistants.GatewayURL; g != "" && GatewayHost(g) == "" {

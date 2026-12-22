@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -111,6 +113,23 @@ func TestNoRedirectIsFollowed(t *testing.T) {
 	s.Wait()
 	if hits.Load() != 0 || len(log.of("push.sent")) != 0 || len(log.of("push.failed")) != 1 {
 		t.Errorf("%d requests went elsewhere; sent %v, failed %v", hits.Load(), log.of("push.sent"), log.of("push.failed"))
+	}
+}
+
+// An address no request can be made to fails each send, and its password stays out of the log and doctor.
+func TestRelayAddressHidesItsPassword(t *testing.T) {
+	c := &http.Client{Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) { return nil, io.EOF }}}
+	for _, u := range []string{"https://me:/hunter2" + "@relay.example", "https://me:hunter2%zz" + "@relay.example", "http://me:12?hunter2" + "@relay.example"} {
+		log := &recLog{}
+		s, _ := New(Config{Mode: ModeRelay, RelayURL: u, Client: c}, log)
+		_ = s.Register(tokA, EnvProduction, "")
+		s.LogStartup()
+		s.Notify(approval())
+		s.Wait()
+		_, err := Health(t.Context(), c, u)
+		if all := fmt.Sprint(log.of("push.enabled"), log.of("push.failed"), err); len(log.of("push.failed")) != 1 || err == nil || strings.Contains(all, "hunter2") || strings.Contains(all, "zz") {
+			t.Errorf("%s: %s", u, all)
+		}
 	}
 }
 

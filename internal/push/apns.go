@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 )
 
@@ -191,7 +192,7 @@ func (s *Sender) LogStartup() {
 		return
 	}
 	if s.cfg.Mode == ModeRelay {
-		s.log.Log(logSource, "push.enabled", "", map[string]any{"mode": ModeRelay, "relay": s.relay.base, "bundle_id": s.cfg.BundleID, "devices": s.devs.count()})
+		s.log.Log(logSource, "push.enabled", "", map[string]any{"mode": ModeRelay, "relay": config.HideLogin(s.relay.base), "bundle_id": s.cfg.BundleID, "devices": s.devs.count()})
 		return
 	}
 	s.log.Log(logSource, "push.enabled", "", map[string]any{"mode": ModeAPNs, "key_id": s.cfg.KeyID, "team_id": s.cfg.TeamID, "topic": s.cfg.Topic, "devices": s.devs.count()})

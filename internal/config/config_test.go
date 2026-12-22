@@ -793,14 +793,14 @@ func TestAssistantsGatewayURL(t *testing.T) {
 		t.Errorf("from file: %+v, %v", cfg.Assistants, err)
 	}
 	for url, ok := range map[string]bool{"": true, "https://mine.example/": true, "http://mine.example": false, "mine.example": false, "https://mine.example/path": false,
-		"https://mine.example?x=1": false, "https://mine.example#": false, "https://:443": false, "https://me:hunter2" + "@mine.example": false, "https://me:hunter2/" + "@mine.example": false} {
+		"https://mine.example?x=1": false, "https://mine.example#": false, "https://:443": false, "https://mine.example ": false, "https://me:a@hunter2" + "@mine.example": false, "https://me:hunter2/%zz" + "@mine.example": false} {
 		cfg, err := load(path, envFrom(map[string]string{"SHEEPDOG_ASSISTANTS_GATEWAY_URL": url}))
 		if (err == nil) != ok || ok && cfg.Assistants.GatewayURL != url || !ok && (!strings.Contains(err.Error(), "assistants.gateway_url") || strings.Contains(err.Error(), "hunter2")) {
 			t.Errorf("%q: %+v, %v", url, cfg.Assistants, err)
 		}
 		cfg, err = load(path, envFrom(map[string]string{"SHEEPDOG_PUSH_RELAY_URL": url}))
-		if s := fmt.Sprint(cfg, err); strings.Contains(s, "hunter2") {
-			t.Errorf("the relay's password is shown: %s", s)
+		if s := fmt.Sprint(cfg, err); strings.Contains(s, "hunter2") || (err == nil) != strings.HasPrefix(url, "http") { // a bad one must not stop the daemon
+			t.Errorf("relay %q: %s", url, s)
 		}
 	}
 }

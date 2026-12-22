@@ -654,8 +654,9 @@ func TestCheckGateway(t *testing.T) {
 		if r := CheckGateway(context.Background(), e, srv.URL+"/"); r.Status != want {
 			t.Errorf("%s: %+v, want %s", body, r, want)
 		}
-		if r := CheckPush(context.Background(), e, config.Push{Relay: config.PushRelay{URL: srv.URL}}); body == "elsewhere" && r.Status != Fail {
-			t.Errorf("the relay's redirect was followed: %+v", r)
+		relay := strings.Replace(srv.URL, "://", "://me:hunter2"+"@", 1)
+		if r := CheckPush(context.Background(), e, config.Push{Relay: config.PushRelay{URL: relay}}); body == "elsewhere" && r.Status != Fail || body == good && r.Status != OK || strings.Contains(r.Detail, "hunter2") {
+			t.Errorf("the relay's redirect was followed, or its password is shown: %+v", r)
 		}
 		srv.Close()
 		if r := CheckGateway(context.Background(), e, srv.URL); r.Status != Fail {

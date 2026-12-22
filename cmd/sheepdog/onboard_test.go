@@ -218,7 +218,7 @@ func TestDoctorCommand(t *testing.T) {
 	_ = l.Close()
 	cfgPath := filepath.Join(dir, "config.toml")
 	dataDir := filepath.Join(dir, "data")
-	body := "data_dir = " + strconv.Quote(dataDir) + "\n[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\nhc_socket = " + strconv.Quote(filepath.Join(dir, "no-hc.sock")) + "\n[web]\nport = " + strconv.Itoa(port) + "\n"
+	body := "data_dir = " + strconv.Quote(dataDir) + "\n[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\nhc_socket = " + strconv.Quote(filepath.Join(dir, "no-hc.sock")) + "\n[web]\nport = " + strconv.Itoa(port) + "\n[assistants]\ngateway_url = \"https://127.0.0.1:1\"\n"
 	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -232,13 +232,14 @@ func TestDoctorCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(filepath.Join(dataDir, "plans.json"), []byte("[{"), 0o600) // unreadable: a WARN line
+	_ = os.WriteFile(filepath.Join(dataDir, "assistants.json"), []byte("[{"), 0o600)
 	var out bytes.Buffer
 	code := runDoctor(context.Background(), []string{"--config", cfgPath, "--env-file", envPath}, &out, &out)
 	if code != 1 {
 		t.Errorf("code = %d", code)
 	}
 	s := out.String()
-	for _, want := range []string{"ok    config", "FAIL  herdr-tui", "ok    gemini key", "ok    web port", "ok    env file", "WARN  bind", "WARN  plans", "move " + dataDir} {
+	for _, want := range []string{"ok    config", "FAIL  herdr-tui", "ok    gemini key", "ok    web port", "ok    env file", "WARN  bind", "WARN  plans", "move " + dataDir, "assistants.json is damaged"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q in\n%s", want, s)
 		}
