@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain/braintest"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 )
@@ -514,11 +516,13 @@ func TestSpawnThatDoesNotStartTellsTheBrainAndTheUser(t *testing.T) {
 }
 
 // A new agent whose pane closes before it sat idle ends the watch: the
-// instruction is dropped as "the pane closed", not kept for ten minutes.
+// instruction is dropped as "the pane closed", not kept for ten minutes, and the
+// orchestrator is told, an assistant's plan by its title only.
 func TestSpawnWatchEndsWhenThePaneCloses(t *testing.T) {
-	w := newSpawnWorld(t)
-	w.hear("open a Claude in bench and have it run the tests")
-	if _, err := w.spawn(brain.SpawnRequest{Dir: "bench", Kind: "claude", Text: "run the tests"}); err != nil {
+	w := newSpawnWorldWith(t, func(t *testing.T, opts ...func(*Config)) *harness {
+		return newBrainHarness(t, braintest.NewModel(), opts...)
+	})
+	if _, err := w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "claude", Dir: "bench", Text: factory.PlanGoal("pln-1", "Dark mode", "Add it.")}); err != nil {
 		t.Fatal(err)
 	}
 	w.detect("w20:p1", "", herdr.StateBlocked)
@@ -528,6 +532,10 @@ func TestSpawnWatchEndsWhenThePaneCloses(t *testing.T) {
 	if p := w.log.ofType("supervisor.spawn_instruction_dropped")[0].Payload.(map[string]any); p["reason"] != "the pane closed" {
 		t.Errorf("dropped = %v", p)
 	}
+	const want = `the new Claude's first instruction was not sent: its pane was closed before it was ready. The instruction was: "Dark mode"`
+	waitFor(t, func() bool {
+		return slices.ContainsFunc(w.sup.Brain().Transcript().Messages(), func(m brain.Message) bool { return strings.Contains(m.Content, want) })
+	}, want)
 }
 
 // The command line is held back while a child (an rc-file update check)

@@ -30,6 +30,9 @@ public final class ComputerModel {
     public private(set) var factoryHeads: [FactoryProjectHead] = []
     public private(set) var factoryChanges: [String: Int] = [:]
     public private(set) var questions: [PendingAction] = []
+    /// The plans assistants proposed (`/api/plans`), newest first, without their text.
+    public private(set) var plans: [AssistantPlan] = []
+    public var openPlans: [AssistantPlan] { plans.filter(\.isOpen) }
     /// The voice's own question (`/api/state` `pending_action`).
     public private(set) var pendingAction: PendingAction?
     /// The herdr backend switch state from `/api/state`.
@@ -116,6 +119,9 @@ public final class ComputerModel {
     @ObservationIgnored public private(set) var actions: ActionRunner!
     @ObservationIgnored private var refreshing = false
     @ObservationIgnored private var refreshAgain = false
+    @ObservationIgnored private var refreshWaiters: [CheckedContinuation<Void, Never>] = []
+    @ObservationIgnored private var refreshingPlans = false
+    @ObservationIgnored private var refreshPlansAgain = false
     @ObservationIgnored private var eventsWanted = false
     @ObservationIgnored private var stopped = false
     /// The channels the session attached (the voice's `/ws`, the
@@ -399,6 +405,7 @@ public final class ComputerModel {
         set(\.factoryHeads, [])
         set(\.questions, [])
         set(\.pendingAction, nil)
+        set(\.plans, [])
         set(\.herdr, nil)
         endLinger()
         updateFlow { $0.reset() }
@@ -419,6 +426,13 @@ public final class ComputerModel {
         set(\.canTalkTo, Self.canTalkTo(next))
         onLinkChange?(next)
         if !wasOnline, case .online = next.state { onOnline?() }
+    }
+
+    /// Sheepdog's restart ends the stream: once it is open again, a newer version can offer more.
+    private func rereadHello() async {
+        guard let next = try? await request(as: DaemonClient.self, { try await $0.hello() }), !stopped else { return }
+        hello = next
+        await refreshPlans()
     }
 
     /// Talk to may switch to a computer in this link state.
@@ -471,6 +485,7 @@ public final class ComputerModel {
             guard liveUpdates != .open else { return }
             setLiveUpdates(.open)
             runtime.send(.channelOpened(.events))
+            if hello != nil { Task { await rereadHello() } }
         case let .output(output):
             if case let .event(event) = output, event.type == "factory.changed", let project = event.string("project") {
                 factoryChanges[project, default: 0] += 1
@@ -504,16 +519,23 @@ public final class ComputerModel {
     // MARK: - State
 
     /// Fetches `/api/state` now. Calls while one is in flight coalesce into
-    /// one more after it.
+    /// one more after it, and return when that one is applied.
     public func refresh() async {
         guard !stopped else { return }
         if refreshing {
             refreshAgain = true
-            return
+            return await withCheckedContinuation { refreshWaiters.append($0) }
         }
         refreshing = true
-        defer { refreshing = false }
+        var served: [CheckedContinuation<Void, Never>] = []
+        defer {
+            refreshing = false
+            for waiter in served + refreshWaiters { waiter.resume() }
+            refreshWaiters = []
+        }
         repeat {
+            for waiter in served { waiter.resume() }
+            (served, refreshWaiters) = (refreshWaiters, [])
             refreshAgain = false
             let epoch = epoch
             let reply = await connection.request(epoch: epoch, address: targetAddress) { try await $0.state() }
@@ -547,6 +569,21 @@ public final class ComputerModel {
         }
         onQuestionsChanged?(nil)
         onState?(state)
+        if offersPlans { Task { await refreshPlans() } }
+    }
+
+    private var offersPlans: Bool { hello?.features?.contains(AssistantPlan.feature) == true }
+
+    /// Reads the plan list, only from a daemon that offers plans. A failed read keeps the last list.
+    public func refreshPlans() async {
+        guard offersPlans else { return set(\.plans, []) }
+        guard !refreshingPlans else { refreshPlansAgain = true; return }
+        refreshingPlans = true
+        defer { refreshingPlans = false }
+        repeat {
+            refreshPlansAgain = false
+            if let next = try? await request(as: DaemonClient.self, { try await $0.plans() }) { set(\.plans, next) }
+        } while refreshPlansAgain && !stopped
     }
 
     // MARK: - The voice's question (the current computer's `/events`)

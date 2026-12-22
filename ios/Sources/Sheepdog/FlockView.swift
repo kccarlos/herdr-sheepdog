@@ -167,6 +167,7 @@ private struct FlockScrollContent: View {
                 .padding(.top, headerTopPadding(id))
         }
         if isExpanded(id) {
+            PlanRows(computerID: id)
             if flock.running.isEmpty && !inputs.factory.hasFactoryContent {
                 if sectioned {
                     Text("No agents running here.")
@@ -269,10 +270,12 @@ private struct FlockScrollContent: View {
         let offline: Bool = { if case .offline = computer.reachability { return true }; return false }()
         ComputerHeaderRow(id: computer.id)
             .padding(.top, headerTopPadding(computer.id))
+            .task(id: computer.reachability) { await inputs.approvals?.model.learnPlans(on: computer.id) }
         if isExpanded(computer.id) {
             if offline {
                 OfflineComputerRow(name: computer.name, lastSeen: computer.lastSeen()) { retry(computer.id) }
             } else {
+                PlanRows(computerID: computer.id)
                 rows(computer.factoryList, id: computer.id, computer: computer)
             }
         }

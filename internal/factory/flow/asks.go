@@ -20,6 +20,7 @@ const (
 	N24OptionDrop, N24OptionContinue                                                                             = "Drop", "Continue"
 	OverrideOptionMerge, OverrideOptionCancel                                                                    = "Yes, merge now", "No, wait"
 	RuleOptionSave, RuleOptionKeep                                                                               = "Save", "Keep current"
+	OwnerOptionAllow, OwnerOptionRefuse                                                                          = "Allow: ", "Do not allow"
 	AskedByN24, AskedByN31                                                                                       = "N24", "N31"
 )
 
@@ -97,6 +98,19 @@ var (
 // Slice 14's A1 must call this check.
 func DelegableAsk(a Ask) bool {
 	return a.Kind != KindOverride && a.Kind != KindRule
+}
+
+// OwnerKind reports whether kind is an act outside the task that only the owner
+// may allow and no engine rule acts on: what a worker may ask the owner.
+func OwnerKind(kind string) bool {
+	return slices.Contains([]string{KindRelease, KindPaidKey, KindDelete, KindInstall, KindReset}, kind)
+}
+
+// WorkerCardOpen reports whether taskID's worker has an open owner ask.
+func WorkerCardOpen(asks []Ask, taskID string) bool {
+	return slices.ContainsFunc(asks, func(a Ask) bool {
+		return a.Task == taskID && a.AskedBy == RoleWorker && a.Gated && a.Status == AskStatusOpen
+	})
 }
 
 // StepAsk applies pure ask table rows A2–A5 (design.md 7.1).
