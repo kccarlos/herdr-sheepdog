@@ -2,6 +2,7 @@ package factory
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -160,6 +161,19 @@ func TestPlanGoalForPeople(t *testing.T) {
 	h := newProjectHarness(t, "Goal 1")
 	h.edit(func(s *flow.State) { s.Project.Finished = true })
 	const title = "Search the docs"
+	plan := func(want string) { // the field "plan" of the head and of the project view, absent when no plan gave the goal
+		t.Helper()
+		for _, v := range []any{h.eng.ProjectHeads()[0], h.eng.Projects()[0]} {
+			var got map[string]any
+			if b, err := json.Marshal(v); err != nil || json.Unmarshal(b, &got) != nil {
+				t.Fatal(err)
+			}
+			if id, ok := got["plan"]; ok != (want != "") || ok && id != want {
+				t.Errorf("%T: plan = %v, want %q", v, id, want)
+			}
+		}
+	}
+	plan("")
 	goal := PlanGoal("pln-1", title, "Add a search box.")
 	if _, err := h.eng.StartPlan("pln-1", h.repo, goal); err != nil {
 		t.Fatal(err)
@@ -168,9 +182,11 @@ func TestPlanGoalForPeople(t *testing.T) {
 	if head, view := h.eng.ProjectHeads()[0].Goal, h.eng.Projects()[0].Goal; head != title || view != title || err != nil || len(lines) != 1 || lines[0].Why != title {
 		t.Errorf("head %q, project %q, log %+v (%v), want the title alone", head, view, lines, err)
 	}
+	plan("pln-1")
 	gen := h.state().Project.GoalGen
 	h.edit(func(s *flow.State) { s.Project.Started = false })
 	err = h.eng.Start(h.repo, title, 0)
+	plan("pln-1")
 	if p := h.state().Project; err != nil || p.Goal != goal || p.Plan != "pln-1" || p.GoalGen != gen || !p.Started {
 		t.Errorf("resume with the title = %v, project %+v, want the plan's own goal", err, p)
 	}
@@ -181,6 +197,7 @@ func TestPlanGoalForPeople(t *testing.T) {
 	if err := h.eng.Start(h.repo, "Goal 3", 0); err != nil || h.state().Project.Goal != "Goal 3" || h.state().Project.Plan != "" {
 		t.Errorf("another goal = %v, project %+v", err, h.state().Project)
 	}
+	plan("")
 }
 
 // An assistant reads the project only while it still has the plan's own goal, only the tasks

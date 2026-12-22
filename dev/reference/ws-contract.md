@@ -2075,15 +2075,16 @@ the single source of truth for factory JSON shapes.
 `GET /api/state` includes `factory` when there are projects. Each entry has
 `id`, `name`, `goal`, `state` (running, stopped or finished), and `counts`
 (task counts by stage). The `goal` of a project that an assistant's plan
-started is the plan's title; a start with that title means the plan's whole
-goal. The entry also includes `folder` when known,
+started is the plan's title, and `plan` is the plan's id (left out when no plan
+gave the goal); a start with that title means the plan's whole goal. The entry also includes `folder` when known,
 `coordinator_pane` when the coordinator has a live pane, and `alert` when
 one is open. The alert has `kind`, `cause`, and an optional `fix`. The
 stopping alert wins, then the first `agents_down` alert by key, then the
 first remaining alert by key. It also includes `goal_undelivered: true` when
 a running project's current new goal has no queued or in-flight delivery and
 no handling evidence in the current generation. The project view shares
-`name`, `coordinator_pane`, `alert` and `goal_undelivered` with this entry.
+`name`, `goal`, `plan`, `coordinator_pane`, `alert` and `goal_undelivered` with
+this entry.
 The name comes from the last
 part of the folder path and falls back to the id when there is no folder.
 
