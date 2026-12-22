@@ -19,6 +19,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 )
 
@@ -87,13 +88,14 @@ func New(c Config) (*Link, error) {
 	if l.key, err = loadKey(filepath.Join(c.DataDir, "tls", "gateway_key")); err != nil {
 		return nil, err
 	}
-	if _, err = readJSON(filepath.Join(c.DataDir, "assistants.json"), &l.book); err != nil {
-		return nil, err
+	path := filepath.Join(c.DataDir, "assistants.json")
+	found, err := readJSON(path, &l.book)
+	if err == nil && l.book.Host != l.host {
+		if l.book = (book{Host: l.host}); found { // saved: the old address again must not bring them back
+			err = factory.WriteJSON(path, l.book)
+		}
 	}
-	if l.book.Host != l.host {
-		l.book = book{Host: l.host}
-	}
-	return l, nil
+	return l, err
 }
 
 // State is what the person sees. It holds no key.

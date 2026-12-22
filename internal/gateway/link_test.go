@@ -198,7 +198,12 @@ func connected(ids ...string) book {
 
 func TestNoLinkWithoutAConnection(t *testing.T) {
 	in(t, book{}, func(w *world) { w.quiet(24 * time.Hour) })
-	in(t, book{Host: "other.test", Connections: connected(one).Connections}, func(w *world) { w.quiet(24 * time.Hour) })
+	in(t, book{Host: "other.test", Connections: connected(one).Connections}, func(w *world) {
+		w.quiet(24 * time.Hour)
+		if l, err := New(Config{URL: "https://other.test", DataDir: w.dir}); err != nil || len(l.book.Connections) > 0 {
+			t.Errorf("the first address again: %v, and the old connections are back", err)
+		}
+	})
 }
 
 func TestRedial(t *testing.T) {
