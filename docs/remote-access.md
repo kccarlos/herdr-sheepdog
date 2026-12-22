@@ -64,7 +64,7 @@ transparency logs. The app does not need it.
   tunnel (`tailscale funnel reset`).
 - On public Wi-Fi, pair browsers over Tailscale.
 - To turn phone access off, press **Turn phone access off** on the setup page.
-- [What protects the connection](config.md#who-can-reach-the-web-server).
+- [What protects the connection](data.md#who-can-reach-sheepdog).
 
 ## The phone shell
 

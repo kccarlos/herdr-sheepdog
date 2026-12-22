@@ -250,67 +250,6 @@ device (docs/remote-access.md).
 | `web.advertise` | `SHEEPDOG_WEB_ADVERTISE` (comma-separated) | `[]` | More `host:port` addresses for the pairing code, listed after the daemon's own Tailscale and LAN addresses: a router's port forward, whose address the daemon cannot see (for example `["100.101.1.1:7777"]`). A host without a port gets `7777`. Subnet routing needs nothing. See [docs/remote-access.md](remote-access.md#through-a-router). |
 | `web.tailscale_https` | `SHEEPDOG_WEB_TAILSCALE_HTTPS` | `false` | Serve a real certificate for this computer's Tailscale name (`<machine>.<tailnet>.ts.net`, from `tailscale cert`) to browsers that open that name, so `/voice` opens in a browser without a certificate warning. **Off by default: turning it on logs the machine name publicly** in the certificate transparency logs. The pairing code's browser link then uses the name; the app keeps using the addresses and the daemon's own pinned key. Needs Tailscale on this computer with HTTPS certificates enabled for the tailnet. Set by the setup page's switch. See [docs/remote-access.md](remote-access.md#a-real-certificate-for-browsers). |
 
-### Who can reach the web server
-
-- **Everything off this computer is encrypted.** sheepdog serves TLS on its
-  usual port with its own certificate, made on first start and valid for
-  a year.
-  Plain HTTP answers only this computer itself (`127.0.0.1`): the local
-  setup, voice, debug and factory pages.
-- **Each device has its own key.** The iPhone keeps it in the Secure
-  Enclave, a browser in its own storage; it never leaves the device. There
-  is no shared password: a photo of an old pairing code is worthless.
-- **The setup page lists every paired device** with its last contact.
-  **Revoke** cuts one off at once. **Disconnect all devices** cuts off every
-  device; each scans a new code to come back. **Reset pairing** does that
-  and also replaces the certificate, for when you suspect someone copied
-  this computer's files.
-- **Setup, debug and internal pages answer only this computer:** the setup
-  page, `/debug`, the endpoints behind `sheepdog factory`, pairing codes and
-  the herdr hooks. From a phone they answer `403`.
-- **`/voice` and `/factory` open on any device that reaches the port, but show
-  nothing until its browser is paired.** A paired browser can do there what the
-  iPhone app can: answer asks, start and stop projects. A setting still changes
-  only when you answer its **Save** card.
-- **Never expose the port to the open internet:** no port forwarding to
-  the internet, no public tunnel, no `0.0.0.0` on a machine with a public
-  address.
-- **A browser on a hostile network** cannot check the certificate the way
-  the app does. On public Wi-Fi, pair browsers over Tailscale.
-
-To turn phone access off, press **Turn phone access off** on the setup page, or
-run `sheepdog setup --non-interactive --phone-access off`: the daemon returns to
-loopback. Both ask the running daemon afterwards. If it still listens on your
-network, they say so and why, usually a `SHEEPDOG_WEB_BIND` set where sheepdog is
-started: remove it there and run `sheepdog restart`.
-
-A reverse proxy on the computer itself (such as `tailscale serve` or `caddy`
-forwarding to `127.0.0.1`) still requires a paired device: loopback requests
-carrying `X-Forwarded-*` or `Forwarded` headers do not get automatic local
-access, and `/setup`, `/debug`, the endpoints behind `sheepdog factory`
-and pairing codes stay reachable only directly
-at `http://127.0.0.1:7777` on the computer. Paired devices (`sds_` session
-tickets and paired browsers) keep working through private proxies. Public
-tunnels such as Tailscale Funnel are refused (`tailscale funnel reset`); never
-put a public tunnel in front of sheepdog.
-
-The code holds the computer's Tailscale address first (when Tailscale is
-running), then its Wi-Fi/LAN address (a private 192.168.x, 10.x or
-172.16-31.x address; VPN, proxy and container addresses are left out), and
-the fingerprint of its certificate. With no Tailscale it holds the Wi-Fi
-address only, so the phone must be on the same Wi-Fi.
-
-The iPhone app tries every address and uses the first that answers with the
-computer's certificate, and it remembers the winner separately for Wi-Fi and
-for cellular. So with Tailscale on both, the phone uses the Wi-Fi address at
-home and the Tailscale address away from home, and switches by itself
-([how the app picks](app-screens.md#connection-and-addresses)).
-
-The app checks the computer by its certificate's fingerprint, never by its
-address, so any path to the computer works. A browser's certificate from
-Tailscale is for the name `<machine>.<tailnet>.ts.net`
-([remote-access.md](remote-access.md#a-real-certificate-for-browsers)).
-
 ## `[cli]`
 
 The read-only CLI query tool: codex and/or claude,
