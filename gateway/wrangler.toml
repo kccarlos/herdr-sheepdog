@@ -1,0 +1,35 @@
+# sheepdog's gateway (README.md). No secrets, no KV namespace.
+name = "sheepdog-gateway"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+# Without this flag the OAuth library does not read Claude's client document.
+compatibility_flags = ["global_fetch_strictly_public"]
+workers_dev = true
+preview_urls = false
+
+[vars]
+# The only host name to answer on. Until it is set, everything is refused. It
+# is part of every address, so changing it later makes everyone connect again.
+PUBLIC_HOST = ""
+# Off switch: any text here stops everything, and people read the text.
+PAUSED = ""
+# Abuse stop: ids of computers and of connections, with spaces.
+BLOCKED = ""
+
+[[durable_objects.bindings]]
+name = "COMPUTER"
+class_name = "Computer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Computer"]
+
+# Sign-in pages, and links of computers, per IP address. Cloudflare allows a period of 10 or 60 only.
+[[ratelimits]]
+name = "SIGNIN_LIMITER"
+namespace_id = "7711"
+simple = { limit = 20, period = 60 }
+
+# Off, as in the relay: request logs would hold computer ids and codes.
+[observability]
+enabled = false

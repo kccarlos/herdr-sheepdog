@@ -1598,13 +1598,11 @@ final class SessionViewModel: ObservableObject {
         if let demo {
             #if DEBUG
             let behavior = DebugLaunch.demoTerm
-            let tickInterval: TimeInterval = DebugLaunch.frameChurn ? 0.05 : 1
             #else
             let behavior = DemoTermTransport.Behavior.normal
-            let tickInterval: TimeInterval = 1
             #endif
             return TermHub(endpoint: DemoDaemon.endpoint, makeTransport: { _ in
-                DemoTermTransport(behavior: behavior, tickInterval: tickInterval) { [weak demo] pane in demo?.agentScreen(paneID: pane) }
+                DemoTermTransport(behavior: behavior) { [weak demo] pane in demo?.agentScreen(paneID: pane) }
             })
         }
         return TermHub(endpoint: settings.endpoint ?? DaemonEndpoint(host: "127.0.0.1"))

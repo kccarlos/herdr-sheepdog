@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -758,6 +759,41 @@ func TestWebDeviceAuth(t *testing.T) {
 	}
 	if !found {
 		t.Error("daemon.start not logged")
+	}
+}
+
+// A plans.json that cannot be read never stops the daemon: it says so, serves no
+// plans and leaves the file for a person to look at.
+func TestUnreadablePlansFileDoesNotStopTheDaemon(t *testing.T) {
+	cfg := testConfig(t)
+	path := filepath.Join(cfg.DataDir, "plans.json")
+	if err := os.WriteFile(path, []byte("[{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, err := Build(cfg, Options{Voice: VoiceOff, Herdr: HerdrMock, Drain: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Listen(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- a.Run(ctx) }()
+	resp, err := http.Get(a.URL() + "/api/plans")
+	cancel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if runErr := <-done; runErr != nil || resp.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("GET /api/plans = %d, want 503; Run = %v", resp.StatusCode, runErr)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "[{" {
+		t.Errorf("plans.json = %q, %v", b, err)
+	}
+	if !slices.ContainsFunc(a.elog.Tail(0), func(ev eventlog.Event) bool { return ev.Type == "daemon.plans_error" }) {
+		t.Error("daemon.plans_error not logged")
 	}
 }
 

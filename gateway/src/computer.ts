@@ -1,0 +1,412 @@
+// One Durable Object per computer: its open request, its sign-in server and
+// its connections. Everything that must happen once is decided here, in one
+// place, between a read and a write with no await between them.
+import { DurableObject } from "cloudflare:workers";
+import { AuthorizationError, CimdFetchError, OAuthAuthorizationServer, OAuthResourceServer } from "@cloudflare/workers-oauth-provider";
+import { Link, MAX_ANSWER } from "./link";
+import { allowPage, refuse, startPage, type Refusal } from "./pages";
+import { Store } from "./store";
+import TOOLS from "./tools.json";
+
+export interface Env {
+  COMPUTER: DurableObjectNamespace<Computer>;
+  SIGNIN_LIMITER?: RateLimit;
+  PUBLIC_HOST?: string;
+  PAUSED?: string;
+  BLOCKED?: string;
+}
+
+/** The assistants we know: who they are and the only address a sign-in may go back to. Grok waits until its address is known. */
+const ASSISTANTS = {
+  claude: {
+    name: "Claude",
+    client: "https://claude.ai/",
+    callback: "https://claude.ai/api/mcp/auth_callback",
+    add: (name: string, address: string) =>
+      "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=" + encodeURIComponent(name) + "&connectorUrl=" + encodeURIComponent(address),
+  },
+} as const;
+export type Assistant = keyof typeof ASSISTANTS;
+
+/** The one open request. It holds hashes, never the link or the cookie. */
+interface Opening {
+  id: string;
+  assistant: Assistant;
+  computer: string;
+  link?: string;
+  cookie?: string;
+  ended?: Refusal;
+}
+
+export interface Connection {
+  id: string;
+  assistant: Assistant;
+  computer: string;
+  since: number;
+}
+
+const OPEN_SECONDS = 15 * 60;
+const DAY = 86_400;
+const UNUSED_SECONDS = 90 * DAY;
+const PAGES_PER_DAY = 10;
+
+const seconds = () => Date.now() / 1000;
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+const secret = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+const sha = async (s: string) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
+
+export class Computer extends DurableObject<Env> {
+  private store = new Store(this.ctx.storage.kv);
+  private last: Promise<unknown> = Promise.resolve();
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // The library warns with each error, and with the client's address, where a stranger can put any text.
+    console.warn = () => {};
+  }
+
+  private link = new Link(
+    this.ctx,
+    async () => ({ connections: await this.connections() }),
+    (m, host) => this.asked(m, host),
+  );
+
+  webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    return this.link.message(ws, raw);
+  }
+  webSocketClose(ws: WebSocket) {
+    this.link.drop(ws);
+  }
+  webSocketError(ws: WebSocket) {
+    this.link.drop(ws);
+  }
+
+  // For the daemon.
+
+  private async asked(m: Record<string, unknown>, host: string): Promise<Record<string, unknown>> {
+    if (m.do === "open") {
+      const path = await this.open(String(m.assistant) as Assistant, String(m.computer ?? ""));
+      return { link: `https://${host}${path}` };
+    }
+    if (m.do === "disconnect") return { done: await this.disconnect(String(m.connection)) };
+    if (m.do === "connections") return { connections: await this.connections() };
+    return { error: "unknown" };
+  }
+
+  private async tellConnections() {
+    this.link.tell({ type: "connections", connections: await this.connections() });
+  }
+
+  /** Opens a request, replacing any other, and returns the path of its one-time link. */
+  async open(assistant: Assistant, computer: string): Promise<string> {
+    if (!Object.hasOwn(ASSISTANTS, assistant) || !computer.trim() || computer.length > 60 || !computer.isWellFormed()) throw new TypeError("unknown assistant or bad name");
+    const key = secret();
+    const o: Opening = { id: secret(), assistant, computer, link: await sha(key) };
+    this.store.put("open", o, seconds() + OPEN_SECONDS);
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + DAY * 1000);
+    return `/start/${this.ctx.id.name}/${key}`;
+  }
+
+  async connections(): Promise<Connection[]> {
+    // A code nobody came back for has no expiry yet: that is not a connection.
+    return (await this.grants()).items.filter((g) => g.expiresAt).map((g) => ({ ...(g.metadata as Omit<Connection, "since">), since: g.createdAt }));
+  }
+
+  /** Revokes a connection's tokens. The daemon has already cut it on its side. */
+  async disconnect(connection: string): Promise<boolean> {
+    return this.inLine(async () => {
+      const { oauth, items } = await this.grants();
+      const grant = items.find((g) => (g.metadata as Connection).id === connection);
+      // Remembered, so that Disconnect does not undo the block for a new sign-in.
+      if (grant && this.isBlocked(connection)) this.store.put("blocked:" + (grant.metadata as Connection).assistant, connection, seconds() + UNUSED_SECONDS);
+      if (grant) await oauth.revokeGrant(grant.id, this.ctx.id.name!);
+      return !!grant;
+    });
+  }
+
+  private isBlocked(connection: unknown): boolean {
+    return typeof connection === "string" && !!this.env.BLOCKED?.includes(connection);
+  }
+
+  /** Whether this assistant's connection is blocked here: signing in again would only give it a new id. */
+  private async blocked(assistant: Assistant): Promise<boolean> {
+    const mine = (await this.grants()).items.map((g) => g.metadata as Connection).filter((c) => c.assistant === assistant);
+    return mine.some((c) => this.isBlocked(c.id)) || this.isBlocked(this.store.row("blocked:" + assistant)?.v);
+  }
+
+  private async grants() {
+    const oauth = this.auth("https://gateway.invalid").getOAuthApi(this.library());
+    return { oauth, items: (await oauth.listUserGrants(this.ctx.id.name!)).items };
+  }
+
+  /** Once a day: forget what expired. A computer unused for 90 days has nothing left and disappears. */
+  async alarm() {
+    if (this.store.sweep() > 0) await this.ctx.storage.setAlarm(Date.now() + DAY * 1000);
+    else await this.ctx.storage.deleteAll();
+  }
+
+  // For the Worker.
+
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    const id = this.ctx.id.name!;
+    if (url.pathname.startsWith("/start/")) return this.start(req, url);
+    if (url.pathname.startsWith("/v1/link/")) return this.link.accept(url.host);
+    const auth = this.auth(url.origin);
+    const env = this.library();
+    if (url.pathname === `/c/${id}/authorize`) {
+      try {
+        return await (req.method === "POST" ? this.decide(req, auth) : this.ask(req, auth));
+      } catch (e) {
+        if (e instanceof AuthorizationError) return refuse("invalid");
+        if (e instanceof CimdFetchError) return refuse("unreadable");
+        throw e;
+      }
+    }
+    if (url.pathname === `/c/${id}/oauth/token`) {
+      // Before the line and before the library, which would fetch and keep any
+      // client's document: a stranger may neither hold the line up nor fill storage.
+      const form = await req.clone().formData().catch(() => null);
+      if (!form || !this.namesGrant(form)) return Response.json({ error: "invalid_grant" }, { status: 400 });
+      return this.inLine(async () => {
+        const res = await auth.fetch(req, env, this.context());
+        // The assistant came back for its token: only now is it connected.
+        if (res.ok && form.get("grant_type") === "authorization_code") await this.tellConnections();
+        return res;
+      });
+    }
+    if (url.pathname === `/c/${id}/mcp` || url.pathname.startsWith("/.well-known/oauth-protected-resource/")) {
+      const issuer = `${url.origin}/c/${id}`;
+      return new OAuthResourceServer<Env, Who>({
+        resourceMetadata: { resource: issuer + "/mcp", authorization_servers: [issuer], resource_name: "Sheepdog" },
+        validateToken: () => (r, token) => auth.validateToken(r, token, env),
+        handler: { fetch: (r, _e, ctx) => this.mcp(r, ctx.props) },
+      }).fetch(req, this.env, this.context());
+    }
+    return auth.fetch(req, env, this.context());
+  }
+
+  /** One call of an assistant: counted, forwarded, forgotten. */
+  private async mcp(req: Request, who: Who): Promise<Response> {
+    if (req.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
+    if (this.isBlocked(who.connection)) return new Response("This connection is blocked.\n", { status: 403 });
+    const body = await req.text();
+    const m = parse(body);
+    if (!m) return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } }, { status: 400 });
+    if (m.id === undefined) return new Response(null, { status: 202 }); // a notice; nothing waits for it
+    const tool = m.method === "tools/call" ? String(m.params?.name) : "";
+    const within = (what: string, limit: number, per: number) => this.store.within(`${what}:${who.connection}`, limit, per);
+    if (!within("requests", 120, 60) || (tool && !within("calls", 30, 60))) return say(m, "Too many questions in a short time. Wait a minute and ask again.");
+    const plan = tool === "propose_plan";
+    if (plan && this.store.full("plans:" + who.connection, 10)) return say(m, "Too many plans in an hour. Wait before you send another one.");
+    const headers = Object.fromEntries([...req.headers].filter(([k]) => k.startsWith("mcp-")));
+    const sent = this.link.call({ connection: who.connection, headers, body });
+    if (sent && plan) within("plans", 10, 3600); // counted only when it went out, and before anything waits
+    const a = await sent;
+    if (a && new TextEncoder().encode(a.body).length > MAX_ANSWER) return say(m, "The answer was too long to pass on.");
+    if (a) return new Response(a.body, { status: a.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+
+    // No answer. The connector stays whole, and a tool gives a sentence.
+    if (m.method === "tools/list") return result(m, { tools: TOOLS });
+    if (m.method === "ping") return result(m, {});
+    if (m.method === "initialize") return result(m, { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "sheepdog", version: "gateway" } });
+    if (sent) return say(m, "Your computer did not answer." + (plan ? " The plan may have arrived: look in Sheepdog before you send it again." : ""));
+    return say(m, `${who.computer} is not reachable. It may be asleep. Wake it and ask again. If it is awake, open Sheepdog or run \`sheepdog start\`.`);
+  }
+
+  /** Whether a code or token names a grant that exists and is not blocked, for the client that asks. The library checks the secret in it. */
+  private namesGrant(form: FormData): boolean {
+    const [id, grant] = String(form.get("code") ?? form.get("refresh_token") ?? form.get("token")).split(":");
+    const row = this.store.row(`oauth:grant:${id}:${grant}`);
+    if (!row) return false;
+    const { clientId, metadata } = JSON.parse(row.v as string) as { clientId: string; metadata?: Connection };
+    return clientId === form.get("client_id") && !this.isBlocked(metadata?.id);
+  }
+
+  /**
+   * The one-time link. Opening it only shows a page, because chat apps open
+   * links to preview them. The press uses it up, gives this browser the
+   * cookie and goes on to the assistant.
+   */
+  private async start(req: Request, url: URL): Promise<Response> {
+    const link = await sha(url.pathname.split("/")[3]);
+    const cookie = secret();
+    const hash = await sha(cookie);
+    const o = this.opening();
+    if (!o || o.link !== link) return refuse("link");
+    if (req.method !== "POST") return startPage(ASSISTANTS[o.assistant].name, o.computer);
+    this.save({ ...o, link: undefined, cookie: hash });
+    const name = "Sheepdog · " + o.computer;
+    return new Response(null, {
+      status: 303,
+      headers: {
+        Location: ASSISTANTS[o.assistant].add(name, `${url.origin}/c/${this.ctx.id.name}/mcp`),
+        "Set-Cookie": `${this.cookieName()}=${cookie}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${OPEN_SECONDS}`,
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+      },
+    });
+  }
+
+  /** The sign-in page opens. */
+  private async ask(req: Request, auth: OAuthAuthorizationServer<Env>): Promise<Response> {
+    const first = this.opening();
+    if (!first) return refuse(this.whyClosed());
+    const a = ASSISTANTS[first.assistant];
+    const mine = await this.cookie(req);
+    // Refused before anything is fetched, stored or counted.
+    if (!new URL(req.url).searchParams.get("client_id")?.startsWith(a.client)) return refuse("client");
+    if (mine !== first.cookie) return refuse("browser");
+    if (await this.blocked(first.assistant)) return refuse("blocked");
+    const oauth = auth.getOAuthApi(this.library());
+    const request = await oauth.parseAuthRequest(req);
+    if (request.redirectUri !== a.callback) return refuse("client");
+    if (!request.codeChallenge) return refuse("invalid"); // the library lets a client that signs its requests leave it out
+    const replaces = (await this.connections()).some((c) => c.assistant === first.assistant);
+    const consent = await oauth.beginConsent(request);
+
+    // No await from here to the end: two pages at once are decided one after the other.
+    const o = this.opening();
+    if (o?.id !== first.id) return refuse(this.whyClosed());
+    const day = this.store.row("day") ?? { v: 0, exp: seconds() + DAY };
+    const today = (day.v as number) + 1;
+    if (today > PAGES_PER_DAY) return this.end(o, "pages");
+    this.store.put("day", today, day.exp);
+    return allowPage(a.name, o.computer, new URL(a.callback).host, consent.handle, consent.headers, replaces);
+  }
+
+  /** The person pressed a button on the sign-in page. */
+  private async decide(req: Request, auth: OAuthAuthorizationServer<Env>): Promise<Response> {
+    const form = await req.formData().catch(() => null);
+    if (!form) return refuse("invalid", 400);
+    const handle = String(form.get("handle"));
+    const mine = await this.cookie(req);
+    const o = this.opening();
+    if (!o) return refuse(this.whyClosed());
+    if (mine !== o.cookie) return refuse("browser");
+    const oauth = auth.getOAuthApi(this.library());
+    const { callback } = ASSISTANTS[o.assistant];
+    if (form.get("decision") !== "allow") {
+      this.end(o, "declined");
+      // Uses the page up, so that Allow on it does nothing later. The answer is our own: the library refuses a page older than ten minutes, and No must always hold.
+      await oauth.denyConsent(req, handle).catch(() => {});
+      const url = new URL(req.url);
+      const back = new URLSearchParams({ error: "access_denied", state: url.searchParams.get("state") ?? "", iss: `${url.origin}/c/${this.ctx.id.name}` });
+      return new Response(null, { status: 302, headers: { Location: `${callback}?${back}` } });
+    }
+    if (await this.blocked(o.assistant)) return refuse("blocked");
+    const ok = await oauth.approveConsent(req, handle, {});
+    // Used up before the code is made, so that two presses make one connection.
+    if (this.opening()?.id !== o.id || ok.request.redirectUri !== callback) return refuse(this.whyClosed());
+    this.end(o, "used");
+    const connection = crypto.randomUUID();
+    // It replaces the assistant's older connection, whose tokens end here. All in line: of two sign-ins at once the newer stays.
+    const { redirectTo } = await this.inLine(async () => {
+      const made = await oauth.completeAuthorization({
+        request: ok.request,
+        userId: this.ctx.id.name!,
+        metadata: { id: connection, assistant: o.assistant, computer: o.computer } satisfies Omit<Connection, "since">,
+        scope: [],
+        props: { connection, computer: o.computer } satisfies Who,
+      });
+      for (const g of (await this.grants()).items) {
+        const old = g.metadata as Connection;
+        if (old.assistant === o.assistant && old.id !== connection) await oauth.revokeGrant(g.id, this.ctx.id.name!);
+      }
+      await this.tellConnections();
+      return made;
+    });
+    ok.headers.set("Location", redirectTo);
+    return new Response(null, { status: 302, headers: ok.headers });
+  }
+
+  private opening(): Opening | null {
+    const o = this.store.row("open")?.v as Opening | undefined;
+    return o && !o.ended ? o : null;
+  }
+
+  private whyClosed(): Refusal {
+    return (this.store.row("open")?.v as Opening | undefined)?.ended ?? "none";
+  }
+
+  private save(o: Opening) {
+    this.store.put("open", o, this.store.row("open")!.exp);
+  }
+
+  private end(o: Opening, why: Refusal): Response {
+    this.save({ ...o, ended: why });
+    this.link.tell({ type: "request", ended: why });
+    return refuse(why);
+  }
+
+  /**
+   * One at a time. The library reads a grant, works on it, then writes it
+   * back; in between a second use of the same code, or a Disconnect, would
+   * be lost. A Durable Object alone does not stop that.
+   */
+  private inLine<T>(job: () => Promise<T>): Promise<T> {
+    const mine = this.last.then(job);
+    this.last = mine.catch(() => {});
+    return mine;
+  }
+
+  /** Built for each request: the address in it names the sign-in server. */
+  private auth(origin: string): OAuthAuthorizationServer<Env> {
+    const issuer = `${origin}/c/${this.ctx.id.name}`;
+    return new OAuthAuthorizationServer<Env>({
+      issuer,
+      resources: [issuer + "/mcp"],
+      clientIdMetadataDocumentEnabled: true,
+      // The first is for a connection that never renews, the second for each renewal.
+      refreshTokenTTL: UNUSED_SECONDS,
+      refreshTokenIdleTTL: UNUSED_SECONDS,
+    });
+  }
+
+  private library(): Env & { OAUTH_KV: KVNamespace } {
+    return { ...this.env, OAUTH_KV: this.store.asKV() };
+  }
+
+  private context(): ExecutionContext<any> {
+    return { waitUntil: (p: Promise<unknown>) => this.ctx.waitUntil(p), passThroughOnException() {}, props: {} } as unknown as ExecutionContext<any>;
+  }
+
+  private cookieName() {
+    return "__Host-sheepdog-" + this.ctx.id.name;
+  }
+
+  /** The hash of this browser's cookie; "none" never equals a stored hash or a missing one. */
+  private async cookie(req: Request): Promise<string> {
+    const start = this.cookieName() + "=";
+    const c = (req.headers.get("Cookie") ?? "").split(/;\s*/).find((x) => x.startsWith(start));
+    return c ? sha(c.slice(start.length)) : "none";
+  }
+}
+
+/** What a token stands for. */
+interface Who {
+  connection: string;
+  computer: string;
+}
+
+interface Call {
+  id?: unknown;
+  method?: unknown;
+  params?: { name?: unknown };
+}
+
+function parse(body: string): Call | null {
+  try {
+    const m = JSON.parse(body) as Call;
+    return m && typeof m === "object" && !Array.isArray(m) ? m : null;
+  } catch {
+    return null; // the parser's own error would quote the text
+  }
+}
+
+const result = (m: Call, r: unknown) => Response.json({ jsonrpc: "2.0", id: m.id, result: r });
+/** A sentence for the person. As a tool's result the assistant reads it out; as a protocol error it would show its own. */
+const say = (m: Call, text: string) =>
+  m.method === "tools/call"
+    ? result(m, { content: [{ type: "text", text }], isError: true })
+    : Response.json({ jsonrpc: "2.0", id: m.id, error: { code: m.method === "server/discover" ? -32601 : -32000, message: text } });

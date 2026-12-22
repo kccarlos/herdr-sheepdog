@@ -42,9 +42,7 @@ final class FactoryAgentsUITests: XCTestCase {
         let app = launch(host: host)
         let agentsTab = app.buttons["main.pane.flock"].firstMatch
         XCTAssertTrue(agentsTab.waitForExistence(timeout: 15))
-        let badgePredicate = NSPredicate(format: "label == %@", "Agents, 1 waiting on you")
-        expectation(for: badgePredicate, evaluatedWith: agentsTab)
-        waitForExpectations(timeout: 15)
+        waitForText(app.buttons, "main.pane.flock", "label == %@", "Agents, 1 waiting on you", timeout: 15)
 
         showAgentsPane(app)
 

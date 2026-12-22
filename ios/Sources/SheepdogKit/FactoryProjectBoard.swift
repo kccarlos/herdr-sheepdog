@@ -112,6 +112,11 @@ public struct FactoryProjectBoard {
         if let shown, case .success = shown { shown } else { .failure(error) }
     }
 
+    /// The error page's reason. Offline has its own line and Try again, so a failed load adds no second one.
+    public static func shownLoadError<T>(_ loaded: Result<T, Error>?, isOffline: Bool) -> Error? {
+        if case let .failure(error) = loaded, !isOffline { error } else { nil }
+    }
+
     public static func isProjectGone(_ error: Error) -> Bool { if case .rejected(404, _) = error as? DaemonError { true } else { false } }
     public static func stopErrorMessage(_ error: Error, computerName: String, linkUsable: Bool = true) -> String {
         factoryActionError(error, computerName: computerName, linkUsable: linkUsable, prefix: "Not stopped: ", retry: "press Stop again")

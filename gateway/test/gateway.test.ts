@@ -1,0 +1,740 @@
+import { env } from "cloudflare:workers";
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Env } from "../src/computer";
+import worker, * as entry from "../src/index";
+import { MAX_ANSWER } from "../src/link";
+import { REFUSED } from "../src/pages";
+import { Store } from "../src/store";
+
+// Fake data only. Nothing reaches Claude: its client document is served here.
+const HOST = "https://gateway.test";
+const CALLBACK = "https://claude.ai/api/mcp/auth_callback";
+const CLIENT = "https://claude.ai/oauth/mcp-oauth-client-metadata";
+const NAME = "Studio <b>Mac</b>";
+
+let logs: string[], secrets: string[], fetched: string[];
+let [n, id] = [0, ""];
+const computer = (which = id) => env.COMPUTER.getByName(which);
+const newId = () => "test" + String(++n).padStart(16, "0");
+
+beforeEach(() => {
+  id = newId();
+  [logs, secrets, fetched] = [[], [], []];
+  for (const m of ["log", "warn", "error"] as const) vi.spyOn(console, m).mockImplementation((...a) => void logs.push(a.join(" ")));
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = input instanceof Request ? input.url : String(input);
+    fetched.push(url);
+    return url === CLIENT
+      ? Response.json({ client_id: CLIENT, client_name: "Claude", redirect_uris: [CALLBACK, "https://claude.ai/other"], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" })
+      : new Response(null, { status: 404 });
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b as ArrayBuffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const later = (seconds: number) => vi.useFakeTimers({ now: Date.now() + seconds * 1000, toFake: ["Date"] });
+
+/** Read to the end: an object with an open answer cannot be evicted, and a stream belongs to the object that made it. */
+interface Answer { status: number; headers: Headers; body: string }
+async function send(path: string, init: RequestInit = {}, over: Partial<Env> = {}): Promise<Answer> {
+  const headers = new Headers(init.headers);
+  headers.set("CF-Connecting-IP", crypto.randomUUID()); // the address limit has its own test
+  const req = new Request(HOST + path, { redirect: "manual", ...init, headers });
+  const r = await worker.fetch(req as Parameters<typeof worker.fetch>[0], { ...env, ...over } as Env);
+  return { status: r.status, headers: r.headers, body: await r.text() };
+}
+const cookies = (r: Answer) => r.headers.getSetCookie().map((c) => c.split(";")[0]).filter((c) => !c.endsWith("="));
+const form = (o: Record<string, string>, jar: string[] = []) => ({ method: "POST", body: new URLSearchParams(o), headers: { Cookie: jar.join("; ") } });
+
+const go = (link: string, over: Partial<Env> = {}) => send(link, { method: "POST" }, over);
+/** Presses Connect in Sheepdog, opens the one-time link and presses Continue. */
+async function press(): Promise<string[]> {
+  const link = await computer().open("claude", NAME);
+  const jar = cookies(await go(link));
+  secrets.push(link.split("/")[3], jar[0].split("=")[1]);
+  return jar;
+}
+interface Page { status: number; html: string; path: string; jar: string[]; verifier: string; headers: Headers }
+/** The assistant sends the browser to the sign-in page. */
+async function visit(jar: string[], over: Record<string, string> = {}): Promise<Page> {
+  const verifier = b64(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  const path = `/c/${id}/authorize?` + new URLSearchParams({ response_type: "code", client_id: CLIENT, redirect_uri: CALLBACK, state: "s", code_challenge: challenge, code_challenge_method: "S256", resource: `${HOST}/c/${id}/mcp`, ...over });
+  const r = await send(path, { headers: { Cookie: jar.join("; ") } });
+  return { status: r.status, html: r.body, path, jar: [...jar, ...cookies(r)], verifier, headers: r.headers };
+}
+const answer = (p: Page, decision = "allow") => send(p.path, form({ handle: p.html.match(/name="handle" value="([^"]+)"/)?.[1] ?? "", decision }, p.jar));
+const token = (o: Record<string, string>, which = id) => send(`/c/${which}/oauth/token`, form({ client_id: CLIENT, resource: `${HOST}/c/${which}/mcp`, ...o }));
+const renew = (refresh_token: string, which = id) => token({ grant_type: "refresh_token", refresh_token }, which);
+interface Tokens { access_token: string; refresh_token: string }
+function tokens(r: Answer): Tokens {
+  expect(r.status).toBe(200);
+  const t = JSON.parse(r.body) as Tokens;
+  secrets.push(t.access_token, t.refresh_token);
+  return t;
+}
+function exchange(p: Page, done: Answer) {
+  const code = new URL(done.headers.get("Location")!).searchParams.get("code")!;
+  secrets.push(code);
+  return token({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, code_verifier: p.verifier });
+}
+async function signIn(): Promise<Tokens> {
+  const p = await visit(await press());
+  return tokens(await exchange(p, await answer(p)));
+}
+const call = (t?: string, which = id, body = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"private words"}}') =>
+  send(`/c/${which}/mcp`, { method: "POST", body, headers: { "Content-Type": "application/json", ...(t && { Authorization: "Bearer " + t }) } });
+
+/** Stops the library's next use of one crypto call, in the middle of its work on a record it has read. */
+function hold(call: "unwrapKey" | "decrypt" | "encrypt" | "verify") {
+  const real = (crypto.subtle[call] as (...a: unknown[]) => Promise<unknown>).bind(crypto.subtle);
+  let release!: () => void, arrive!: () => void;
+  const reached = new Promise<void>((r) => (arrive = r));
+  vi.spyOn(crypto.subtle, call).mockImplementationOnce(async (...a: unknown[]) => {
+    const go = new Promise<void>((r) => (release = r));
+    arrive();
+    await go;
+    return (await real(...a)) as never;
+  });
+  // Released from inside the object, because the runtime ties what follows to whoever resolves the promise.
+  return { reached, release: () => runInDurableObject(computer(), () => release()) };
+}
+/** Gives the second request the time to overtake. Where it must wait its turn, it cannot, however long this is. */
+const chance = (second: Promise<unknown>) => Promise.race([second, new Promise((r) => setTimeout(r, 100))]);
+
+// Storage
+
+it("keeps the library's records like KV: expiry, metadata, pages, deleting while listing", async () => {
+  await runInDurableObject(computer(), async (_, state) => {
+    const store = new Store(state.storage.kv);
+    const kv = store.asKV();
+    for (const k of ["a:1", "a:2", "a:3", "b:1"]) await kv.put(k, '{"k":1}', { expirationTtl: 60, metadata: { k } });
+    expect(await kv.get("a:1", { type: "json" })).toEqual({ k: 1 });
+    expect(await kv.get("a:1")).toBe('{"k":1}');
+    const first = await kv.list({ prefix: "a:", limit: 2 });
+    expect(first.keys.map((k) => [k.name, k.metadata])).toEqual([["a:1", { k: "a:1" }], ["a:2", { k: "a:2" }]]);
+    for (const k of first.keys) await kv.delete(k.name);
+    const second = await kv.list({ prefix: "a:", limit: 2, cursor: (first as { cursor: string }).cursor });
+    expect(second).toMatchObject({ list_complete: true, keys: [{ name: "a:3" }] });
+    await expect(kv.put("for ever", "x")).rejects.toThrow("expires");
+    later(61);
+    expect(await kv.get("a:3")).toBeNull();
+    expect((await kv.list({ prefix: "a:" })).keys).toEqual([]);
+    expect(store.sweep()).toBe(0);
+    expect([...state.storage.kv.list()]).toEqual([]);
+  });
+});
+
+it("renews at once after the sign-in, again and again, also after the object was evicted", async () => {
+  let t = await signIn();
+  for (let i = 0; i < 5; i++) {
+    t = tokens(await renew(t.refresh_token));
+    expect((await call(t.access_token)).status).toBe(200);
+  }
+  await evictDurableObject(computer());
+  tokens(await renew(t.refresh_token));
+});
+
+it("uses a code once when it comes twice at the same moment", async () => {
+  const p = await visit(await press());
+  const done = await answer(p);
+  const held = hold("unwrapKey");
+  const first = exchange(p, done);
+  await held.reached;
+  const second = exchange(p, done);
+  await chance(second);
+  await held.release();
+  expect([(await first).status, (await second).status]).toEqual([200, 400]);
+});
+
+it("uses a start link once when Continue is pressed twice at the same moment, and for 15 minutes", async () => {
+  const link = await computer().open("claude", NAME);
+  const both = await Promise.all([go(link), go(link)]);
+  expect(both.map((r) => r.status).sort()).toEqual([303, 403]);
+  expect(cookies(both.find((r) => r.status === 403)!)).toEqual([]);
+  const other = await computer().open("claude", NAME);
+  later(15 * 60 + 1);
+  expect((await go(other)).status).toBe(403);
+});
+
+it("makes one connection when Allow is pressed twice at the same moment", async () => {
+  const p = await visit(await press());
+  const held = hold("decrypt");
+  const first = answer(p);
+  await held.reached;
+  expect((await answer(p)).status).toBe(302);
+  await held.release();
+  expect((await first).status).toBe(403);
+});
+
+// Sign-in
+
+it("connects: Claude's box, a page that names computer and site, one named connection", async () => {
+  const link = await computer().open("claude", NAME);
+  for (let i = 0; i < 3; i++) { // a link preview, or a second look: nothing is used up
+    const seen = await send(link);
+    expect([seen.status, cookies(seen), seen.headers.get("Location")]).toEqual([200, [], null]);
+    expect([seen.body.includes("Continue to Claude"), seen.headers.get("Cache-Control")]).toEqual([true, "no-store"]);
+  }
+  const r = await go(link);
+  expect([r.headers.get("Cache-Control"), r.headers.get("Referrer-Policy")]).toEqual(["no-store", "no-referrer"]);
+  const to = new URL(r.headers.get("Location")!);
+  expect(to.origin + to.pathname).toBe("https://claude.ai/customize/connectors");
+  expect(to.searchParams.get("connectorUrl")).toBe(`${HOST}/c/${id}/mcp`);
+  expect(r.headers.get("Set-Cookie")).toMatch(/^__Host-.*; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=900$/);
+  const p = await visit(cookies(r));
+  expect(p.html).toContain("Connect Claude to Studio &#60;b&#62;Mac");
+  expect(p.html).not.toContain("<b>Mac");
+  expect(p.html).toContain("<strong>claude.ai</strong>");
+  expect(p.html).not.toContain("connected already");
+  expect(p.headers.get("X-Frame-Options")).toBe("DENY");
+  expect(p.headers.get("Cache-Control")).toBe("no-store");
+  expect(p.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
+  const done = await answer(p);
+  expect(done.headers.get("Location")).toContain(CALLBACK + "?");
+  expect(await computer().connections()).toEqual([]); // nobody came back with the code yet
+  const t = tokens(await exchange(p, done));
+  expect(await computer().connections()).toMatchObject([{ assistant: "claude", computer: NAME }]);
+  expect((await call(t.access_token)).body).toContain("Studio <b>Mac</b> is not reachable. It may be asleep.");
+  expect(await visit(p.jar)).toMatchObject({ status: 403 }); // the cookie works once
+});
+
+it("refuses a stranger with no open request, or without the cookie, and counts neither", async () => {
+  expect((await visit([])).html).toContain(REFUSED.none);
+  const jar = await press();
+  for (let i = 0; i < 12; i++) expect((await visit([])).html).toContain(REFUSED.browser);
+  expect((await call()).status).toBe(401);
+  expect((await send(`/.well-known/oauth-authorization-server/c/${id}`)).status).toBe(200);
+  const old = await visit(jar);
+  expect(old.status).toBe(200);
+  await press(); // elsewhere: the old page's Allow must not answer for the new request
+  expect((await answer(old)).body).toContain(REFUSED.browser);
+});
+
+it("refuses another callback and another client without asking that client's site", async () => {
+  const jar = await press();
+  expect((await visit(jar, { redirect_uri: "https://claude.ai/other" })).html).toContain(REFUSED.client);
+  fetched = [];
+  expect((await visit(jar, { client_id: "https://claude.example/client", redirect_uri: CALLBACK })).html).toContain(REFUSED.client);
+  expect(fetched).toEqual([]);
+  // A page made for another callback, whatever let it through: Allow does not send a code there.
+  const [handle, more] = await runInDurableObject(computer(), async (o) => {
+    const c = o as unknown as { auth(h: string): { getOAuthApi(e: unknown): { beginConsent(r: unknown): Promise<{ handle: string; headers: Headers }> } }; library(): unknown };
+    const consent = await c.auth(HOST).getOAuthApi(c.library()).beginConsent({ responseType: "code", clientId: CLIENT, redirectUri: "https://claude.ai/other", scope: [], state: "s", codeChallenge: "x".repeat(43), codeChallengeMethod: "S256", resource: `${HOST}/c/${id}/mcp` });
+    return [consent.handle, consent.headers.getSetCookie().map((c) => c.split(";")[0])] as const;
+  });
+  expect((await send(`/c/${id}/authorize`, form({ handle, decision: "allow" }, [...jar, ...more]))).status).toBe(403);
+});
+
+it("refuses a sign-in without PKCE, also when the client's document would allow it", async () => {
+  const signed = "https://claude.ai/signed";
+  const jwk = (await crypto.subtle.exportKey("jwk", ((await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair).publicKey)) as JsonWebKey;
+  vi.mocked(globalThis.fetch).mockImplementation(async () => Response.json({ client_id: signed, client_name: "Claude", redirect_uris: [CALLBACK], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "private_key_jwt", jwks: { keys: [{ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }] } }));
+  const jar = await press();
+  expect((await visit(jar, { client_id: signed })).status).toBe(200); // the document itself is fine
+  const bare = new URLSearchParams({ response_type: "code", client_id: signed, redirect_uri: CALLBACK, state: "s", resource: `${HOST}/c/${id}/mcp` });
+  expect((await send(`/c/${id}/authorize?${bare}`, { headers: { Cookie: jar[0] } })).body).toContain(REFUSED.invalid);
+});
+
+it("does not show the page of a request that was replaced while it loaded", async () => {
+  const jar = await press();
+  const held = hold("encrypt");
+  const page = visit(jar);
+  await held.reached;
+  const newer = await press();
+  await held.release();
+  expect((await page).status).toBe(403);
+  expect((await visit(newer)).status).toBe(200);
+});
+
+it("shows 10 sign-in pages a day for a computer", async () => {
+  const jar = await press();
+  for (let i = 0; i < 10; i++) expect((await visit(jar)).status).toBe(200);
+  expect((await visit(jar)).html).toContain(REFUSED.pages);
+  expect((await visit(await press())).html).toContain(REFUSED.pages);
+  later(86_401);
+  expect((await visit(await press())).status).toBe(200);
+});
+
+it("Not this one connects nobody and ends the request, also on a page older than the library's ten minutes", async () => {
+  const p = await visit(await press());
+  later(11 * 60);
+  const back = new URL((await answer(p, "no")).headers.get("Location")!);
+  expect([back.origin + back.pathname, Object.fromEntries(back.searchParams)]).toEqual([CALLBACK, { error: "access_denied", state: "s", iss: `${HOST}/c/${id}` }]);
+  expect((await visit(p.jar)).html).toContain(REFUSED.declined);
+});
+
+// After the sign-in
+
+it("a token or renewal of one computer fails at another", async () => {
+  const t = await signIn();
+  const other = newId();
+  expect((await call(t.access_token, other)).status).toBe(401);
+  expect((await renew(t.refresh_token, other)).status).toBe(400);
+  // Asking for made-up computers stores nothing.
+  expect(await runInDurableObject(computer(other), (_, s) => [...s.storage.kv.list()])).toEqual([]);
+});
+
+it("connecting again says so and replaces the old connection, also while that one renews", async () => {
+  const old = await signIn();
+  const p = await visit(await press());
+  expect(p.html).toContain("Claude is connected already. This replaces that connection.");
+  const held = hold("unwrapKey");
+  const renewal = renew(old.refresh_token);
+  await held.reached;
+  const allowed = answer(p);
+  await chance(allowed);
+  await held.release();
+  const late = tokens(await renewal);
+  const t = tokens(await exchange(p, await allowed));
+  for (const x of [old, late]) expect([(await call(x.access_token)).status, (await renew(x.refresh_token)).status]).toEqual([401, 400]);
+  expect((await call(t.access_token)).status).toBe(200);
+  expect((await computer().connections()).length).toBe(1);
+});
+
+it("Allow on a page that was answered with Not this one does nothing, also with a newer request open", async () => {
+  const p = await visit(await press());
+  await answer(p, "no");
+  const newer = await press();
+  const late = await answer({ ...p, jar: [...newer, ...p.jar.slice(1)] });
+  expect([late.status, late.body.includes(REFUSED.invalid)]).toEqual([403, true]);
+  expect((await visit(newer)).status).toBe(200); // the newer request is still open
+});
+
+it("of two sign-ins at once the newer stays", async () => {
+  const p = await visit(await press());
+  const held = hold("encrypt");
+  const first = answer(p);
+  await held.reached; // the older one is being written
+  const q = await visit(await press());
+  const second = answer(q);
+  await chance(second);
+  await held.release();
+  expect((await exchange(p, await first)).status).toBe(400);
+  const t = tokens(await exchange(q, await second));
+  expect((await call(t.access_token)).status).toBe(200);
+});
+
+it("whoever names no grant is refused before the line and before any fetch", async () => {
+  const t = await signIn();
+  const held = hold("unwrapKey"); // the line is busy
+  const renewal = renew(t.refresh_token);
+  await held.reached;
+  fetched = [];
+  const grant = t.refresh_token.split(":")[1];
+  const strangers = Promise.all([
+    token({ grant_type: "refresh_token", refresh_token: "x", client_id: "https://claude.ai/slow" }),
+    token({ grant_type: "refresh_token", refresh_token: `${id}:nobody:x` }),
+    token({ grant_type: "authorization_code", code: `${id}:${grant}:x`, client_id: "https://claude.ai/slow" }),
+    send(`/c/${id}/oauth/token`, { method: "POST", body: "x" }),
+  ]);
+  expect(((await chance(strangers)) as Answer[] | undefined)?.map((r) => r.status)).toEqual([400, 400, 400, 400]);
+  expect(fetched).toEqual([]);
+  await held.release();
+  expect((await renewal).status).toBe(200);
+});
+
+it("Disconnect ends the tokens at once, also while a renewal is on its way", async () => {
+  const t = await signIn();
+  const [{ id: connection }] = await computer().connections();
+  const held = hold("unwrapKey");
+  const renewal = renew(t.refresh_token);
+  await held.reached;
+  const cut = computer().disconnect(connection);
+  await chance(cut);
+  await held.release();
+  const late = tokens(await renewal);
+  expect(await cut).toBe(true);
+  for (const x of [t, late]) {
+    expect((await call(x.access_token)).status).toBe(401);
+    expect((await renew(x.refresh_token)).status).toBe(400);
+  }
+  expect(await computer().connections()).toEqual([]);
+});
+
+it("a connection ends after 90 unused days, a renewal starts them again, and then nothing is left", async () => {
+  let t = await signIn();
+  later(89 * 86_400);
+  t = tokens(await renew(t.refresh_token));
+  later(89 * 86_400);
+  await runDurableObjectAlarm(computer());
+  t = tokens(await renew(t.refresh_token));
+  later(91 * 86_400);
+  expect((await renew(t.refresh_token)).status).toBe(400);
+  await runDurableObjectAlarm(computer());
+  expect(await runInDurableObject(computer(), async (_, s) => [[...s.storage.kv.list()].length, await s.storage.getAlarm()])).toEqual([0, null]);
+});
+
+const LINE = /^\{"route":"[a-z]+","status":\d{3}(,"why":"[a-z_]+")?\}$/;
+
+it("logs one of our own words for a failed sign-in, never one from outside", async () => {
+  const last = () => JSON.parse(logs.at(-1)!).why;
+  const p = await visit(await press(), { client_id: "https://claude.ai/attacker-text" });
+  expect([last(), p.headers.get("Sheepdog-Reason")]).toEqual(["unreadable", null]);
+  await visit([]);
+  expect(last()).toBe("browser");
+  await renew("x");
+  expect(last()).toBe("invalid_grant");
+  vi.spyOn(env.COMPUTER, "getByName").mockReturnValue({ fetch: async () => Response.json({ error: "attacker-text" }, { status: 400 }) } as never);
+  await renew("x");
+  expect(last()).toBe("other");
+});
+
+it("stores no secret and logs only route, status and reason", async () => {
+  const t = await signIn();
+  await call(t.access_token);
+  await renew("wrong:" + t.refresh_token);
+  await visit([], { client_id: "x" });
+  const unreadable = await visit(await press(), { client_id: "https://claude.ai/attacker-text" }); // its document is a 404
+  expect(unreadable.html).toContain(REFUSED.unreadable);
+  const stored = await runInDurableObject(computer(), (_, s) => JSON.stringify([...s.storage.kv.list()]));
+  expect(secrets.length).toBe(7);
+  for (const s of secrets) expect(stored).not.toContain(s);
+  expect(stored).not.toContain("private words");
+  expect(logs.length).toBeGreaterThan(6);
+  for (const l of logs) expect(l).toMatch(LINE);
+});
+
+// The Worker's door
+
+it("exports only what the runtime can start: more makes every deployed request fail", () => {
+  expect(Object.keys(entry).sort()).toEqual(["Computer", "default"]);
+});
+
+it("closed by default: without a limiter, a host name or https nothing works and no link is used up", async () => {
+  const link = await computer().open("claude", NAME);
+  const http = await worker.fetch(new Request(HOST.replace("https", "http") + link, { method: "POST", redirect: "manual" }) as Parameters<typeof worker.fetch>[0], env as Env);
+  const refused = [{ status: http.status, body: await http.text() }, await go(link, { SIGNIN_LIMITER: undefined }), await go(link, { PUBLIC_HOST: "" })];
+  for (const r of refused) expect([r.status, r.body]).toEqual([503, "This gateway is not set up, or was not asked over https.\n"]);
+  expect((await go(link)).status).toBe(303);
+});
+
+it("bad input: half an emoji in a name, a form that is none, a wrong method", async () => {
+  const jar = await press();
+  await runInDurableObject(computer(), (o) => expect(o.open("claude", "Mac " + String.fromCharCode(0xd83d))).rejects.toThrow("bad name"));
+  const r = await send(`/c/${id}/authorize`, { method: "POST", body: "x", headers: { "Content-Type": "text/plain", Cookie: jar[0] } });
+  expect([r.status, (await visit(jar)).status]).toEqual([400, 200]); // the request is still open
+  expect((await send(`/c/${id}/authorize`, { method: "DELETE" })).status).toBe(405);
+});
+
+it("off switch, host name, size and address limits", async () => {
+  const health = "/v1/health";
+  expect(JSON.parse((await send(health)).body)).toEqual({ ok: true, version: "0.1.0" });
+  const link = await computer().open("claude", NAME);
+  const paused = await send(link, {}, { PAUSED: "See the status note." });
+  expect([paused.status, paused.body]).toEqual([503, "The shared gateway is paused. See the status note.\n"]);
+  expect((await send(link, {}, { PUBLIC_HOST: "other.test" })).status).toBe(404);
+  expect((await go(link, { PUBLIC_HOST: "gateway.test" })).status).toBe(303);
+  expect((await call(undefined, id, "x".repeat(64 * 1024 + 1))).status).toBe(413);
+  expect((await send("/c/" + id + "/register", { method: "POST" })).status).toBe(404);
+  const limited = { SIGNIN_LIMITER: { limit: async () => ({ success: false }) } };
+  expect((await send(link, {}, limited)).status).toBe(429);
+  const keys: string[] = [];
+  const counted = { SIGNIN_LIMITER: { limit: async ({ key }: { key: string }) => ({ success: keys.push(key) < 2 }) } };
+  await send(link, {}, counted);
+  expect((await send(`/v1/link/${id}`, { headers: { Upgrade: "websocket" } }, counted)).status).toBe(429);
+  expect(keys[1]).toMatch(/^link /); // counted apart, so that a link that dials again blocks no sign-in page
+  expect((await call(undefined, id)).status).toBe(401);
+});
+
+// The link to the computer
+
+type Frame = Record<string, any>;
+const bytes = (s: string) => new TextEncoder().encode(s);
+/** A made-up computer: its id is the fingerprint of its key. */
+async function newComputer() {
+  const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const raw = (await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer;
+  id = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", raw)), (x) => x.toString(16).padStart(2, "0")).join("").slice(0, 32);
+  const sign = async (nonce: string, host = "gateway.test") =>
+    b64((await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, bytes(["sheepdog-link-1", host, id, nonce].join("\n")))) as ArrayBuffer);
+  return { key: b64(raw), sign };
+}
+/** Dials in as the daemon will. next() gives the frames in order, and the close code as {closed}. */
+async function dial() {
+  const r = await worker.fetch(new Request(`${HOST}/v1/link/${id}`, { headers: { Upgrade: "websocket", "CF-Connecting-IP": crypto.randomUUID() } }) as Parameters<typeof worker.fetch>[0], env as Env);
+  const ws = r.webSocket!;
+  const got: Frame[] = [], waiting: ((f: Frame) => void)[] = [];
+  let serve: (() => string) | undefined;
+  const push = (f: Frame) => {
+    if (serve && f.type === "call") ws.send(JSON.stringify({ type: "answer", id: f.id, body: serve() }));
+    else if (waiting.length) waiting.shift()!(f);
+    else got.push(f);
+  };
+  ws.addEventListener("message", (e) => push(e.data === "pong" ? { pong: true } : JSON.parse(e.data as string)));
+  ws.addEventListener("close", (e) => push({ closed: e.code }));
+  ws.accept();
+  return { say: (f: Frame | string) => ws.send(typeof f === "string" ? f : JSON.stringify(f)), serve: (body: () => string) => (serve = body), close: () => ws.close(1000), next: () => (got.length ? Promise.resolve(got.shift()!) : new Promise<Frame>((r) => waiting.push(r))) };
+}
+type Computer = Awaited<ReturnType<typeof newComputer>>;
+async function connect(c: Computer) {
+  const d = await dial();
+  const { nonce } = await d.next();
+  d.say({ type: "hello", key: c.key, sig: await c.sign(nonce) });
+  return { ...d, welcome: await d.next() };
+}
+/** A connected computer with one signed-in assistant. */
+async function linked() {
+  const c = await newComputer();
+  const t = await signIn();
+  return { c, t, d: await connect(c) };
+}
+const rpc = (method: string, params?: Frame) => JSON.stringify({ jsonrpc: "2.0", id: 7, method, params });
+const ask = (t: Tokens, name = "status") => call(t.access_token, id, rpc("tools/call", { name }));
+const AWAY = "is not reachable. It may be asleep.";
+const SILENT = '"Your computer did not answer."';
+/** Lets the ten seconds of a waiting call pass. */
+const giveUp = () => runInDurableObject(computer(), () => vi.advanceTimersByTime(10_000));
+const block = (connection: string) => runInDurableObject(computer(), (o) => void ((o as unknown as { env: Env }).env = { ...env, BLOCKED: connection } as Env));
+const kept = () => runInDurableObject(computer(), (_, s) => JSON.stringify([...s.storage.kv.list()]));
+
+it("lets in only the computer whose key the address names, for this gateway and this challenge", async () => {
+  const c = await newComputer();
+  const other = { ...(await newComputer()) }; // now id is the other's
+  const old = await dial();
+  const { nonce: used } = await old.next();
+  const wrong: [string, (nonce: string) => Promise<Frame>][] = [
+    ["another key", async (n) => ({ key: c.key, sig: await c.sign(n) })],
+    ["another gateway", async (n) => ({ key: other.key, sig: await other.sign(n, "evil.test") })],
+    ["an old challenge", async () => ({ key: other.key, sig: await other.sign(used) })],
+    ["no signature", async () => ({ key: other.key })],
+  ];
+  for (const [why, hello] of wrong) {
+    const d = await dial();
+    d.say({ type: "hello", ...(await hello((await d.next()).nonce)) });
+    expect(await d.next(), why).toEqual({ closed: 4401 });
+  }
+  old.say({ do: "open", assistant: "claude", computer: NAME }); // asking without proof
+  expect(await old.next()).toEqual({ closed: 4401 });
+  expect(await kept()).toBe("[]");
+  expect((await connect(other)).welcome).toEqual({ type: "welcome", connections: [] });
+  expect((await send(`/v1/link/${id}`)).status).toBe(426);
+});
+
+it("closes a socket that proves nothing for 3 seconds", async () => {
+  await newComputer();
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
+  const d = await dial();
+  await d.next();
+  await runInDurableObject(computer(), () => vi.advanceTimersByTime(3_000));
+  expect(await d.next()).toEqual({ closed: 4410 }); // not 4401: the daemon may dial again
+});
+
+it("connects over the link: open, sign in, then 'connected', then Disconnect", async () => {
+  const d = await connect(await newComputer());
+  d.say({ do: "open", id: 1, assistant: "claude", computer: NAME, tools: [{ name: "private words" }] });
+  expect(await kept()).not.toContain("private words"); // of what a daemon says, only the computer's name is kept
+  const { link } = await d.next();
+  const p = await visit(cookies(await go(link.replace(HOST, ""))));
+  const done = await answer(p);
+  expect(await d.next()).toEqual({ type: "request", ended: "used" });
+  expect(await d.next()).toEqual({ type: "connections", connections: [] }); // what it replaced is gone, and it is not connected yet
+  const t = tokens(await exchange(p, done));
+  const { type, connections } = await d.next(); // the assistant fetched its token
+  expect([type, connections.length, connections[0].computer]).toEqual(["connections", 1, NAME]);
+  d.say({ do: "disconnect", id: 2, connection: connections[0].id });
+  expect(await d.next()).toEqual({ type: "reply", id: 2, done: true });
+  expect((await ask(t)).status).toBe(401);
+  d.say({ do: "open", id: 3, assistant: "private words" });
+  expect(await d.next()).toEqual({ type: "reply", id: 3, error: "refused" });
+});
+
+it("forwards a call unread and forgets it: nothing in storage, logs or errors", async () => {
+  const { t, d } = await linked();
+  const body = rpc("tools/call", { name: "propose_plan", arguments: { plan: "private words" } });
+  const asked = send(`/c/${id}/mcp`, { method: "POST", body, headers: { Authorization: "Bearer " + t.access_token, "MCP-Protocol-Version": "2026-07-28", Cookie: "private=words" } });
+  const f = await d.next();
+  expect(f).toEqual({ type: "call", id: f.id, connection: d.welcome.connections[0].id, headers: { "mcp-protocol-version": "2026-07-28" }, body });
+  d.say({ type: "answer", id: f.id, status: 200, body: '{"answer":"private words"}' });
+  const got = await asked;
+  expect(got).toMatchObject({ status: 200, body: '{"answer":"private words"}' });
+  expect(got.headers.get("Cache-Control")).toBe("no-store");
+  expect((await call(t.access_token, id, '{"private words')).body).not.toContain("private");
+  const late = ask(t);
+  await d.next();
+  d.say('{"private words'); // a broken frame, while a call waits
+  expect((await late).body).toContain(SILENT);
+  expect(await d.next()).toEqual({ closed: 1007 });
+  expect(await kept()).not.toContain("private");
+  for (const l of logs) expect(l).toMatch(LINE);
+});
+
+it("answers at once when the computer is away: gone during a call, not there, or silent", async () => {
+  const { c, t, d } = await linked();
+  const during = ask(t);
+  await d.next();
+  d.close();
+  expect((await during).body).toContain(SILENT); // it was sent, so "not reachable" would be wrong
+  // As a tool's result, so that the assistant reads it out; and the connector stays whole.
+  expect(JSON.parse((await ask(t)).body).result).toMatchObject({ isError: true, content: [{ type: "text", text: expect.stringContaining(AWAY) }] });
+  expect(JSON.parse((await call(t.access_token, id, rpc("initialize"))).body).result.serverInfo.name).toBe("sheepdog");
+  const { tools } = JSON.parse((await call(t.access_token, id, rpc("tools/list"))).body).result;
+  expect(tools.map((x: Frame) => [x.name, x.annotations.readOnlyHint])).toEqual([["status", true], ["propose_plan", false], ["read_plan", true]]);
+  expect(JSON.parse((await call(t.access_token, id, rpc("server/discover"))).body).error.code).toBe(-32601);
+  const asleep = await connect(c);
+  later(76);
+  expect((await ask(t)).body).toContain(AWAY);
+  expect(await asleep.next()).toEqual({ closed: 4408 });
+});
+
+it("waits 10 seconds once for a computer that does not answer, then not again before its next ping or frame", async () => {
+  const { t, d } = await linked();
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  // The ping comes last: a timeout in the same millisecond as a ping would count as heard. In life they are ten seconds apart.
+  for (const sign of [{ do: "connections" }, "ping"]) {
+    const asked = ask(t);
+    expect((await d.next()).type).toBe("call");
+    await giveUp();
+    expect((await asked).body).toContain(SILENT);
+    expect((await ask(t)).body).toContain(AWAY); // at once, and nothing is sent: the next frame is not a call
+    d.say(sign);
+    expect((await d.next()).type).not.toBe("call");
+  }
+  d.serve(() => "{}");
+  expect((await ask(t)).body).toBe("{}");
+});
+
+it("one slow call does not make a computer away that was heard of meanwhile", async () => {
+  const { t, d } = await linked();
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  for (const sign of ["ping", { do: "connections" }]) {
+    const slow = ask(t);
+    await d.next();
+    d.say(sign);
+    await d.next();
+    await giveUp();
+    expect((await slow).body).toContain(SILENT);
+    const next = ask(t);
+    d.say({ type: "answer", id: (await Promise.race([d.next(), next.then(() => ({ id: "none" }))])).id, body: "{}" });
+    expect((await next).body).toBe("{}");
+  }
+});
+
+it("counts a plan only when it went out, and says when it may have arrived", async () => {
+  const { t, d, c } = await linked();
+  d.close();
+  expect(await d.next()).toEqual({ closed: 1005 });
+  for (let i = 0; i < 11; i++) expect((await ask(t, "propose_plan")).body).toContain(AWAY);
+  const e = await connect(c);
+  const plan = ask(t, "propose_plan");
+  await e.next();
+  const f = await connect(c); // a newer link takes over while the plan is under way
+  expect((await plan).body).toContain("The plan may have arrived: look in Sheepdog before you send it again.");
+  f.serve(() => "{}");
+  for (let i = 0; i < 9; i++) expect((await ask(t, "propose_plan")).body).toBe("{}");
+  expect((await ask(t, "propose_plan")).body).toContain("Too many plans");
+});
+
+it("gives each call its own answer, whatever strangers' sockets do meanwhile", async () => {
+  const { c, t, d } = await linked();
+  const [one, two] = [ask(t, "one"), ask(t, "two")];
+  const [f, g] = [await d.next(), await d.next()];
+  const [junk, gone, forger] = [await dial(), await dial(), await dial()];
+  for (const s of [junk, gone, forger]) await s.next();
+  junk.say("junk");
+  gone.close();
+  forger.say({ type: "answer", id: f.id, body: "forged" });
+  expect([await junk.next(), await gone.next(), await forger.next()]).toEqual([{ closed: 1007 }, { closed: 1005 }, { closed: 4401 }]);
+  const waiting = await dial();
+  const { nonce } = await waiting.next();
+  d.say({ type: "answer", id: "unknown", body: "nobody's" });
+  for (const x of [g, f]) d.say({ type: "answer", id: x.id, status: 500, body: "for " + JSON.parse(x.body).params.name });
+  expect([(await one).body, (await two).body, (await one).status]).toEqual(["for one", "for two", 200]);
+  await connect(c);
+  waiting.say({ type: "hello", key: c.key, sig: await c.sign(nonce) }); // a new link ends the old one, not one that still has to prove itself
+  expect((await waiting.next()).type).toBe("welcome");
+});
+
+it("closes a link that sends too much: 60 frames a minute that nobody asked for, 128 KB in one", async () => {
+  const { c, t, d } = await linked();
+  const before = await kept();
+  for (let i = 1; i < 60; i++) d.say({ id: i, do: "connections" }); // the first of the 60 was hello
+  for (let i = 1; i < 60; i++) expect((await d.next()).id).toBe(i);
+  d.say({ id: 60, do: "connections" });
+  expect(await d.next()).toEqual({ closed: 4429 });
+  expect(await kept()).toBe(before);
+  const e = await connect(c);
+  e.serve(() => "{}");
+  const many = await Promise.all(Array.from({ length: 70 }, () => call(t.access_token, id, rpc("tools/list"))));
+  expect(many.every((r) => r.body === "{}")).toBe(true); // answers are not counted
+  e.say(JSON.stringify({ do: "connections", x: "\u{4e2d}".repeat(50_000) })); // 50,000 characters, 150,000 bytes
+  expect(await e.next()).toEqual({ closed: 1007 });
+});
+
+it("sleeps while idle, keeps the computer present by its pings, and wakes for a call on the same socket", async () => {
+  later(-140); // connected 140 seconds ago
+  const { t, d } = await linked();
+  vi.useRealTimers();
+  await runInDurableObject(computer(), (o) => void ((o as unknown as Frame).awake = true));
+  await evictDurableObject(computer(), { webSockets: "hibernate" }); // hangs if a timer still runs
+  d.say("ping"); // the runtime answers and stamps this one with its own clock
+  expect(await d.next()).toEqual({ pong: true });
+  const asked = ask(t);
+  const f = await d.next();
+  expect(await runInDurableObject(computer(), (o) => (o as unknown as Frame).awake)).toBeUndefined();
+  d.say({ type: "answer", id: f.id, status: 401, body: "{}" });
+  expect((await asked).status).toBe(401);
+  await evictDurableObject(computer(), { webSockets: "hibernate" }); // and may sleep again
+});
+
+it("a newer link of the same computer replaces the older", async () => {
+  const { c, t, d } = await linked();
+  const gone = await dial();
+  const held = hold("verify");
+  gone.say({ type: "hello", key: c.key, sig: await c.sign((await gone.next()).nonce) });
+  await vi.waitFor(() => expect(crypto.subtle.verify).toHaveBeenCalled()); // not held.reached: what follows would run as the object, which may not touch this socket
+  gone.close(); // while its proof is checked: it replaces nothing
+  expect(await gone.next()).toEqual({ closed: 1005 });
+  await held.release();
+  const still = ask(t);
+  d.say({ type: "answer", id: (await d.next()).id, body: "still here" });
+  expect((await still).body).toBe("still here");
+  const newer = await connect(c);
+  expect(await d.next()).toEqual({ closed: 4409 });
+  const asked = ask(t);
+  newer.say({ type: "answer", id: (await newer.next()).id, status: 200, body: "{}" });
+  expect((await asked).body).toBe("{}");
+});
+
+it("limits each connection: 30 calls a minute, 10 plans an hour, 120 requests a minute, 32 KB out; and blocks by id", async () => {
+  const { t, d } = await linked();
+  let answers = "{}";
+  d.serve(() => answers);
+  // All at the same moment, so that the counting is tested too.
+  const passed = async (times: number, one: () => Promise<Answer>) => (await Promise.all(Array.from({ length: times }, one))).filter((r) => r.body === answers).length;
+  expect(await passed(12, () => ask(t, "propose_plan"))).toBe(10);
+  await evictDurableObject(computer(), { webSockets: "hibernate" }); // the counts survive
+  expect((await ask(t, "propose_plan")).body).toContain("Too many plans");
+  expect(await passed(20, () => ask(t))).toBe(17); // 13 calls came before
+  later(61);
+  expect(await passed(2, () => ask(t))).toBe(2);
+  expect(await passed(1, () => ask(t, "propose_plan"))).toBe(0);
+  expect(await passed(125, () => call(t.access_token, id, rpc("tools/list")))).toBe(117);
+  const second = await signIn(); // a new connection has its own counts
+  expect(await passed(1, () => ask(second))).toBe(1);
+  answers = "x".repeat(MAX_ANSWER + 1);
+  expect((await ask(second)).body).toContain("too long");
+  const [{ id: connection }] = await computer().connections();
+  const blocked = { BLOCKED: "someone " + id };
+  expect((await send(`/c/${id}/mcp`, {}, blocked)).status).toBe(403);
+  await block(connection);
+  expect((await ask(second)).status).toBe(403);
+});
+
+it("a blocked connection cannot renew, and its assistant cannot sign in again, also after Disconnect", async () => {
+  const t = await signIn();
+  const p = await visit(await press());
+  const [{ id: connection }] = await computer().connections();
+  await block(connection);
+  expect((await renew(t.refresh_token)).status).toBe(400);
+  expect((await answer(p)).body).toContain(REFUSED.blocked); // a page from before the block
+  expect(await computer().disconnect(connection)).toBe(true);
+  expect((await visit(await press())).html).toContain(REFUSED.blocked);
+  await block("");
+  expect((await renew(t.refresh_token)).status).toBe(400); // disconnected is disconnected
+  expect((await visit(await press())).status).toBe(200);
+});

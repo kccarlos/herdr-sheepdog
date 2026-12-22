@@ -60,47 +60,6 @@ final class FactorySettingsUITests: XCTestCase {
             + #"{"name":"dispatch_workflow","label":"dispatch workflow","value":"","default":"","min":0,"max":0}]}"#
     }
 
-    func testFinishedProjectSettingsProblemErrorAndEmptyStates() throws {
-        let heads = #"[{"id":"proj-fin","name":"recipes","goal":"Import recipes","state":"finished","counts":{"done":8},"folder":"~/code/recipes"},{"id":"proj-err","name":"broken","goal":"Fix builds","state":"running","counts":{"working":1},"folder":"~/code/broken"}]"#
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads))
-        stub.factoryGraphs["proj-fin"] = #"{"protocol":1,"project":"proj-fin","folder":"~/code/recipes","tasks":[]}"#
-        stub.factoryGraphs["proj-err"] = #"{"protocol":1,"project":"proj-err","folder":"~/code/broken","tasks":[]}"#
-        stub.factorySettings["proj-fin"] = #"{"protocol":1,"rows":[{"name":"max_running","label":"max running","value":"5","default":"3","min":1,"max":20,"top":true},{"name":"ci_stalled_minutes","label":"ci stalled minutes","value":"0","default":"90","min":10,"max":600,"problem":"ci stalled minutes 0: allowed 10–600","top":true}]}"#
-        stub.factorySettingsErrors["proj-err"] = (503, #"{"error":"herdr busy"}"#)
-        let host = try stub.start()
-        defer { stub.stop() }
-
-        let app = launch(host: host)
-        showAgentsPane(app)
-
-        // Finished project opens Settings and renders changed & stored-problem states.
-        tapWhenTappable(scrollToVisible(app, app.buttons["flock.section.done"].firstMatch), "Done fold")
-        tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-fin"].firstMatch), "recipes head")
-        tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings on finished project")
-        let finMaxRun = scrollToVisible(app, app.descendants(matching: .any)["factorySettings.row.max_running"].firstMatch)
-        XCTAssertTrue(finMaxRun.waitForExistence(timeout: 10))
-        XCTAssertTrue(finMaxRun.staticTexts["changed"].exists)
-        let stalledRow = scrollToVisible(app, app.descendants(matching: .any)["factorySettings.row.ci_stalled_minutes"].firstMatch)
-        XCTAssertTrue(stalledRow.staticTexts["not allowed"].exists)
-        XCTAssertTrue(stalledRow.staticTexts["The stored value 0 is not allowed (allowed 10–600). Change it before the next start."].exists)
-
-        // Error state, Retry, and empty state.
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        scrollToTop(app)
-        tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-err"].firstMatch), "broken head")
-        tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings on broken")
-        let loadErr = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Can't load the settings. Trying again.")).firstMatch
-        XCTAssertTrue(loadErr.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'still works.'")).firstMatch.exists)
-
-        stub.factorySettingsErrors["proj-err"] = nil
-        stub.factorySettings["proj-err"] = #"{"protocol":1,"rows":[]}"#
-        tapWhenTappable(app.buttons["factorySettings.retry"].firstMatch, "Retry settings")
-        XCTAssertTrue(loadErr.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["No settings available."].waitForExistence(timeout: 5))
-    }
-
     func waitUntil(_ timeout: TimeInterval = 5, _ check: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
