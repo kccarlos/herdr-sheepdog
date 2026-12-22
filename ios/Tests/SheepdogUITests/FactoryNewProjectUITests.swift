@@ -247,10 +247,15 @@ final class FactoryNewProjectUITests: XCTestCase {
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
 
-        sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)),
-                   withVelocity: .default, thenHoldForDuration: 0.1)
+        func dragDown() {
+            sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)),
+                       withVelocity: .default, thenHoldForDuration: 0.1)
+        }
+        // The keyboard has scrolled the form, so the first drag only scrolls it back. The second pulls the sheet.
+        dragDown()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the drag puts the keyboard away")
+        dragDown()
         XCTAssertFalse(sheet.waitForNonExistence(timeout: 2), "the drag closed New project")
         XCTAssertEqual(goal.value as? String, "A notes page with search", "the goal is kept")
 
