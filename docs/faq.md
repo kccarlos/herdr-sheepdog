@@ -86,6 +86,9 @@ not leave to it.
 agents' text goes to the orchestrator model that reads it. There is no
 telemetry ([privacy.md](privacy.md)).
 
+**Can I ask Claude about my agents?** Yes, and hand it plans that you then
+start ([assistants.md](assistants.md)).
+
 **It talks too much, or too little.** Choose Quiet, Normal or Chatty: in the
 iPhone app under Settings ▸ Diagnostics ▸ Health, or as "reply style" in the
 Mac panel's settings. Chatty is the default

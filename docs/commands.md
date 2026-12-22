@@ -48,7 +48,7 @@ The factory's own coordinator, worker and reviewer runs use more `sheepdog facto
 
 ## Ask from Claude Code
 
-Claude Code on the same computer can tell you what your agents are doing. Add Sheepdog to it once, with the daemon running (use your `web.port` if changed; the setup page has the command to copy, under **Assistants**):
+Claude Code on the same computer can tell you what your agents are doing (for Claude on the web, see [assistants.md](assistants.md)). Add Sheepdog to it once, with the daemon running (use your `web.port` if changed; the setup page has the command to copy, under **Assistants**):
 
 ```sh
 claude mcp add --scope user --transport http sheepdog http://127.0.0.1:7777/mcp
