@@ -3,11 +3,14 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
 )
 
@@ -202,4 +205,119 @@ func TestServiceInstallWithoutUserSession(t *testing.T) {
 			}
 		}
 	}
+}
+
+// backgroundDaemon holds dataDir's lock for a child of this test, the way a
+// `sheepdog start` daemon does, and lets go when the child exits.
+// With successor, another daemon takes the lock as soon as the child is gone,
+// as the service's does.
+func backgroundDaemon(t *testing.T, dataDir string, successor bool) (pid int, gone <-chan struct{}) {
+	t.Helper()
+	child := exec.Command("sleep", "30")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := daemon.Acquire(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lock.Write(daemon.Info{PID: child.Process.Pid, Background: true}); err != nil {
+		t.Fatal(err)
+	}
+	done, end := make(chan struct{}), make(chan struct{})
+	go func() {
+		_ = child.Wait()
+		lock.Release()
+		var next *daemon.Lock
+		if successor {
+			if next, err = daemon.Acquire(dataDir); err == nil {
+				err = next.Write(daemon.Info{PID: os.Getpid()})
+			}
+			if err != nil {
+				t.Error(err)
+			}
+		}
+		close(done)
+		<-end
+		if next != nil {
+			next.Release()
+		}
+	}()
+	t.Cleanup(func() { _ = child.Process.Kill(); <-done; close(end) })
+	return child.Process.Pid, done
+}
+
+// TestServiceWithABackgroundDaemon: `service install` over a daemon started by
+// `sheepdog start` used to leave a service that could not take the port, and
+// stop, restart and update failing with "still running".
+func TestServiceWithABackgroundDaemon(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		runs, installFails bool
+		wantCode           int
+		wantStopped        bool
+	}{
+		{name: "install takes over", wantStopped: true},
+		{name: "failed install leaves it", installFails: true, wantCode: 1},
+		{name: "the service's own daemon", runs: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fakeService(t)
+			cfg, dataDir, _ := lifeSetup(t, "")
+			pid, gone := backgroundDaemon(t, dataDir, true)
+			serviceRunner = func(_ context.Context, name string, args ...string) (string, error) {
+				switch cmd := name + " " + strings.Join(args, " "); {
+				case tc.installFails && (strings.Contains(cmd, "daemon-reload") || strings.Contains(cmd, "bootstrap")):
+					return "Failed to connect to bus", errors.New("exit status 1")
+				case strings.Contains(cmd, "is-active") && tc.runs:
+					return "active\n", nil
+				case strings.Contains(cmd, "bootout"):
+					tc.runs = false // else Install waits for the old job to go
+				case strings.Contains(cmd, "launchctl print") && tc.runs:
+					return fmt.Sprintf("pid = %d\n", pid), nil
+				case strings.Contains(cmd, "launchctl print"):
+					return "", errors.New("exit status 113")
+				}
+				return "", nil
+			}
+			code, out, errs := runCLI("service", "install", "--binary", "/usr/local/bin/sheepdog", "--config", cfg)
+			stopped := false
+			select {
+			case <-gone:
+				stopped = true
+			default:
+			}
+			if code != tc.wantCode || stopped != tc.wantStopped || strings.Contains(out, "ran in the background") != tc.wantStopped || strings.Contains(errs, "killing it") {
+				t.Errorf("exit %d, daemon stopped %v\nstdout: %s\nstderr: %s", code, stopped, out, errs)
+			}
+		})
+	}
+}
+
+// An install made by an older version is already in that state: stop gets out.
+func TestStopWithAUnitOverABackgroundDaemon(t *testing.T) {
+	home, _ := fakeService(t)
+	cfg, dataDir, _ := lifeSetup(t, "")
+	unit := service.Spec{OS: runtimeGOOS, Home: home}.UnitPath()
+	if err := os.MkdirAll(filepath.Dir(unit), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(unit, []byte("unit"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pid, gone := backgroundDaemon(t, dataDir, false)
+	origExe := osExecutable // the test binary's own path is refused
+	osExecutable = func() (string, error) { return "/usr/local/bin/sheepdog", nil }
+	defer func() { osExecutable = origExe }()
+	serviceRunner = func(_ context.Context, _ string, args ...string) (string, error) {
+		if args[0] == "print" {
+			return "", errors.New("exit status 113")
+		}
+		return "", nil // is-active: not active; stop and bootout succeed
+	}
+	code, out, errs := runCLI("stop", "--config", cfg)
+	if code != 0 || !strings.Contains(out, fmt.Sprintf("sheepdog stopped (pid %d)", pid)) {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+	}
+	<-gone
 }

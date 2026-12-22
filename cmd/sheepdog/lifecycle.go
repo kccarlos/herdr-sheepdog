@@ -383,17 +383,14 @@ func runStop(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 func (l *lifecycle) stop(ctx context.Context) int {
 	info, pidKnown, running := l.running(ctx)
 	if l.serviceInstalled() {
+		ran := l.mgr.Runs(ctx) // asked before the unload
 		if _, err := l.mgr.Stop(ctx); err != nil {
 			fprintf(l.errw, "sheepdog stop: %v\n", err)
 			return 1
 		}
-		if running && pidKnown {
-			if !waitGone(ctx, l.cfg.DataDir, info.PID, stopTimeout) {
-				fprintf(l.errw, "sheepdog stop: the login service was unloaded but pid %d is still running\n", info.PID)
-				return 1
-			}
-		}
-		if running {
+		// A daemon the service does not run (started before the unit was
+		// written, or in a terminal) is signalled below like any other.
+		if running && (!pidKnown || ran && waitGone(ctx, l.cfg.DataDir, info.PID, stopTimeout)) {
 			fprintln(l.out, "sheepdog stopped (login service unloaded; it starts again at login or with sheepdog start)")
 			return 0
 		}
@@ -408,24 +405,34 @@ func (l *lifecycle) stop(ctx context.Context) int {
 		fprintf(l.errw, "  lsof -nP -iTCP:%d -sTCP:LISTEN\n", l.cfg.Web.Port)
 		return 1
 	}
-	if err := syscall.Kill(info.PID, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
-		fprintf(l.errw, "sheepdog stop: signal pid %d: %v\n", info.PID, err)
+	if err := terminate(ctx, l.cfg.DataDir, info.PID, l.errw); err != nil {
+		fprintf(l.errw, "sheepdog stop: %v\n", err)
 		return 1
-	}
-	if !waitGone(ctx, l.cfg.DataDir, info.PID, stopTimeout) {
-		fprintf(l.errw, "sheepdog stop: pid %d did not exit within %s; killing it\n", info.PID, stopTimeout)
-		_ = syscall.Kill(info.PID, syscall.SIGKILL)
-		waitGone(ctx, l.cfg.DataDir, info.PID, 2*time.Second)
 	}
 	fprintf(l.out, "sheepdog stopped (pid %d)\n", info.PID)
 	return 0
+}
+
+// terminate asks the daemon of dataDir with pid to shut down, and kills it
+// when it does not within stopTimeout.
+func terminate(ctx context.Context, dataDir string, pid int, errw io.Writer) error {
+	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
+		return fmt.Errorf("signal pid %d: %w", pid, err)
+	}
+	if !waitGone(ctx, dataDir, pid, stopTimeout) {
+		fprintf(errw, "sheepdog: pid %d did not exit within %s; killing it\n", pid, stopTimeout)
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		waitGone(ctx, dataDir, pid, 2*time.Second)
+	}
+	return nil
 }
 
 // waitGone waits until pid has released dataDir's lock and exited.
 func waitGone(ctx context.Context, dataDir string, pid int, d time.Duration) bool {
 	deadline := time.Now().Add(d)
 	for time.Now().Before(deadline) {
-		if _, held := daemon.Running(dataDir); !held && !daemon.Alive(pid) {
+		// Another daemon may hold the lock by now: the service's own takes it at once.
+		if info, held := daemon.Running(dataDir); (!held || info.PID != pid) && !daemon.Alive(pid) {
 			return true
 		}
 		select {

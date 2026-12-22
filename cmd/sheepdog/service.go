@@ -110,7 +110,13 @@ func runService(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		if _, err := os.Stat(spec.EnvFile); err != nil {
 			fprintf(stderr, "sheepdog service: warning: %s does not exist yet (run sheepdog setup); the daemon starts without its keys\n", spec.EnvFile)
 		}
-		if addr, busy := portTaken(*configPath); busy {
+		// A background daemon the service does not run holds the port and the
+		// lock, so the service's own could not start: it is stopped, but only
+		// once the install has worked.
+		dataDir := cfgDataDir(*configPath)
+		old, running := daemon.Running(dataDir)
+		replace := dataDir != "" && running && old.Background && !m.Runs(ctx)
+		if addr, busy := portTaken(*configPath); busy && !replace {
 			if st, _ := m.Status(ctx); strings.HasPrefix(st, "not installed") {
 				fprintf(stderr, "sheepdog service: warning: something already listens on %s (a daemon started in a terminal?); the service's daemon cannot bind until it stops\n", addr)
 			}
@@ -121,6 +127,17 @@ func runService(ctx context.Context, args []string, stdout, stderr io.Writer) in
 				fprintln(stderr, "sheepdog service: start at login is not available in this login (no systemd user session: a container, an su/sudo shell, or no logind). Run the daemon with: sheepdog start")
 			}
 			return 1
+		}
+		if replace {
+			err := terminate(ctx, dataDir, old.PID, stderr)
+			if err == nil {
+				err = m.Restart(ctx)
+			}
+			if err != nil {
+				fprintf(stderr, "sheepdog service: %v\n", err)
+				return 1
+			}
+			fprintf(stdout, "stopped the sheepdog that ran in the background (pid %d); the login service runs it now\n", old.PID)
 		}
 		return 0
 	case "uninstall":
