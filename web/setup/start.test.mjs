@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cardRadios, cardFor, initialChoice, nextCard, voiceCost, orchCost, summary, trialLine } from './start.js';
+import { cardRadios, cardFor, initialChoice, nextCard, checksState, voiceCost, orchCost, summary, trialLine } from './start.js';
 
 // The table the daemon serves (internal/onboard/start.go; a Go test keeps
 // the fixture in step) and the golden summaries Go checks too.
@@ -48,6 +48,19 @@ test('nothing saved selects the free trial; a saved setup selects its card', () 
   assert.deepEqual(initialChoice(info, 'gemini', 'gemini'), { card: 'free', voice: 'gemini', orch: 'gemini' });
   assert.deepEqual(initialChoice(info, 'gemini', 'deepseek'), { card: 'recommended', voice: 'gemini', orch: 'deepseek' });
   assert.deepEqual(initialChoice(info, 'openai', 'ollama'), { card: 'custom', voice: 'openai', orch: 'ollama' });
+});
+
+test('a card about one model is not selected over another', () => {
+  const sonnet = info.cards[2].model;
+  assert.equal(initialChoice(info, 'gemini', 'anthropic', sonnet).card, 'opus');
+  assert.equal(initialChoice(info, 'gemini', 'anthropic', 'claude-opus-5-5').card, 'custom');
+});
+
+test('checks that were not run are not all good', () => {
+  assert.equal(checksState(null).text, 'could not check');
+  assert.equal(checksState({ error: '502 Bad Gateway' }).className, 'state fail');
+  assert.equal(checksState({ checks: [{ status: 'fail' }, { status: 'warn' }] }).text, '1 to fix');
+  assert.equal(checksState({ checks: [{ status: 'ok' }] }).text, '✓ all good');
 });
 
 test('arrow keys move between cards and wrap', () => {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
@@ -120,7 +121,18 @@ func (s *Supervisor) fallback(out utteranceOutcome) voice.ToolResult {
 		// its fix, naming the service (the plain-errors rail).
 		return voice.ToolResult{Spoken: s.noticeText(a.Spoken), Detail: accountFailedDetail(out), Scheduling: voice.UrgencyInterrupt}
 	}
-	return voice.ToolResult{Spoken: brainFailedLine, Detail: brainFailedDetail(out), Scheduling: voice.UrgencyInterrupt}
+	line := brainFailedLine
+	if brain.ProviderBusy(out.err) {
+		line = s.noticeText(providerBusyLine)
+	}
+	return voice.ToolResult{Spoken: line, Detail: brainFailedDetail(out), Scheduling: voice.UrgencyInterrupt}
+}
+
+// providerBusyLine is brainFailedLine when the cause is the model's
+// provider, not sheepdog: the same offer, after the cause.
+var providerBusyLine = brain.Notice{
+	English: "Sorry, the model's provider is busy right now. If you say it again in a moment, I'll try.",
+	Chinese: "抱歉，模型服务现在很忙。过一会儿您再说一次，我再试。",
 }
 
 // accountFailedDetail is the fallback's facts when the orchestrator's

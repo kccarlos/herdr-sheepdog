@@ -638,6 +638,34 @@ func TestFlowMissingKeyNamesACommand(t *testing.T) {
 	}
 }
 
+// A numbered Gemini key, or config.toml's, is the key the daemon uses:
+// setup takes it too instead of saying none is set.
+func TestFlowTakesTheKeyTheDaemonUses(t *testing.T) {
+	fakeFlowAPI(t)
+	noOnboardKeys(t)
+	unsetEnv(t, "GEMINI_API_KEY")
+	for name, files := range map[string]struct{ env, toml string }{
+		"numbered":    {env: "GEMINI_API_KEY_2=" + flowGemini + "\n"},
+		"config.toml": {toml: "[gemini]\napi_keys = [\"" + flowGemini + "\"]\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fakeService(t)
+			dir := t.TempDir()
+			cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
+			for p, b := range map[string]string{cfgPath: files.toml, envPath: files.env} {
+				if err := os.WriteFile(p, []byte(b), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var out bytes.Buffer
+			code := runInit(context.Background(), []string{"--config", cfgPath, "--non-interactive"}, strings.NewReader(""), &out, &out)
+			if code != 0 || strings.Contains(out.String(), flowGemini) {
+				t.Errorf("code %d\n%s", code, out.String())
+			}
+		})
+	}
+}
+
 // The state the page loads names the same cards and summary the terminal
 // printed.
 func TestStartTableIsJSONServedToThePage(t *testing.T) {

@@ -61,7 +61,7 @@ func applyCompatEnv(cfg *Config, lookup func(string) (string, bool)) {
 //	The [cli] argv templates (codex_cmd, claude_cmd) are TOML-only, like
 //	[aliases].
 //
-// The Gemini key is GEMINI_API_KEY (pickGeminiKey). Aliases are only
+// The Gemini key is GEMINI_API_KEY (PickGeminiKey). Aliases are only
 // configurable through the TOML file.
 func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	if v, ok := lookup("SHEEPDOG_GEMINI_MODEL"); ok {
@@ -77,7 +77,7 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		}
 		cfg.Gemini.StallAfterS = n
 	}
-	pickGeminiKey(&cfg.Gemini, lookup)
+	PickGeminiKey(&cfg.Gemini, lookup)
 	if err := applyDeepSeekEnv(cfg, lookup); err != nil {
 		return err
 	}
@@ -481,10 +481,10 @@ func applyCLIEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	return nil
 }
 
-// pickGeminiKey sets APIKey to the first non-empty key of GEMINI_API_KEY,
+// PickGeminiKey sets APIKey to the first non-empty key of GEMINI_API_KEY,
 // the old GEMINI_API_KEY_1..9, the file's api_key and its old api_keys, so
 // a setup from when several were used keeps working. The rest go to OldKeys.
-func pickGeminiKey(g *Gemini, lookup func(string) (string, bool)) {
+func PickGeminiKey(g *Gemini, lookup func(string) (string, bool)) {
 	names := []string{"GEMINI_API_KEY"}
 	for i := 1; i <= 9; i++ {
 		names = append(names, fmt.Sprintf("GEMINI_API_KEY_%d", i))

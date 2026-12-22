@@ -47,7 +47,7 @@ type Gemini struct {
 	APIKey string `toml:"api_key"`
 	// OldKeys are the other keys left from when sheepdog rotated over
 	// several (the file's api_keys, GEMINI_API_KEY_1..9): not used, only
-	// redacted and named by doctor (pickGeminiKey). Never logged.
+	// redacted and named by doctor (PickGeminiKey). Never logged.
 	OldKeys []string `toml:"api_keys"`
 	// Model is the Live model name.
 	Model string `toml:"model"`

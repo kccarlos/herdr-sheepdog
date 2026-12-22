@@ -3,6 +3,7 @@ package brain
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -109,6 +110,18 @@ func AccountProblemOfErr(err error) AccountProblem {
 		return AccountProblemOf(compat.Status, compat.Message)
 	}
 	return AccountProblemOf(0, err.Error())
+}
+
+// ProviderBusy says a failed model call is the provider's doing: it
+// answered with a server error (503 and the like) or did not answer in
+// time.
+func ProviderBusy(err error) bool {
+	var api genai.APIError
+	var compat *APIError
+	var sent *url.Error
+	return errors.As(err, &api) && api.Code >= 500 ||
+		errors.As(err, &compat) && compat.Status >= 500 ||
+		errors.As(err, &sent) && sent.Timeout()
 }
 
 // Service is a provider as the user knows it: its name, the variable

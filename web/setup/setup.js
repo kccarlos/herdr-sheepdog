@@ -4,7 +4,7 @@
 import { datalistOptions, modelsStatus, probeStatus } from './models.js';
 import { voiceChoice, vertexFields, savedNote, validateBody, checkLine } from './vertex.js';
 import { voiceCards, family, pickOf, talkLine, pickReady, modelsLine, modelOptions, changed, vertexModel } from './voice.js';
-import { cardRadios, initialChoice, nextCard, cardFor, summary, trialLine } from './start.js';
+import { cardRadios, initialChoice, nextCard, cardFor, checksState, summary, trialLine } from './start.js';
 import { presetById, savedPreset, orchValue, panel, keyLabel, savedAs, autoFind, localLine, modelToFill, pickGroups, geminiStatus, anthropicModelsLine } from './presets.js';
 import { phoneSaved, shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, devicesSectionState, lastSeen } from './phone.js';
 
@@ -108,7 +108,7 @@ function render() {
   }
   if (renderedBoot !== s.boot) {
     renderedBoot = s.boot;
-    const init = initialChoice(s.start, voiceChoice(s.voice), savedPreset(s));
+    const init = initialChoice(s.start, voiceChoice(s.voice), savedPreset(s), s.orchestrator.model);
     const voice = init.voice;
     renderVoiceGrid(s, voice);
     for (const k of Object.keys(chosen)) delete chosen[k];
@@ -280,7 +280,7 @@ function applyCard(id) {
 // radios: the card that matches them, else Custom.
 function syncCard() {
   const { voice, orch } = choices();
-  const el = document.querySelector('input[name=start][value="' + cardFor(state.start, voice, orch) + '"]');
+  const el = document.querySelector('input[name=start][value="' + cardFor(state.start, voice, orch, orch === 'anthropic' ? $('anthropic-model').value.trim() : '') + '"]');
   if (el && !el.checked) el.checked = true;
 }
 
@@ -710,11 +710,9 @@ async function runChecks() {
   const list = $('checks');
   list.textContent = '';
   $('checks-state').className = 'state'; $('checks-state').textContent = 'running…';
-  const r = await api('checks').catch(() => ({ checks: [] }));
-  let fails = 0;
-  for (const c of r.checks || []) {
+  const r = await api('checks').catch(() => null);
+  for (const c of (r && r.checks) || []) {
     if (c.status === 'skip') continue;
-    if (c.status === 'fail') fails++;
     const li = document.createElement('li');
     li.className = c.status;
     const icon = document.createElement('span');
@@ -730,8 +728,9 @@ async function runChecks() {
     }
     list.append(li);
   }
-  $('checks-state').className = fails ? 'state fail' : 'state ok';
-  $('checks-state').textContent = fails ? fails + ' to fix' : '✓ all good';
+  const sum = checksState(r);
+  $('checks-state').className = sum.className;
+  $('checks-state').textContent = sum.text;
 }
 
 async function saveService() {

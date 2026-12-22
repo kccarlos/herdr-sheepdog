@@ -31,6 +31,8 @@ type StartCard struct {
 	Orch  string `json:"orch"`
 	Note  string `json:"note"`
 	Need  string `json:"need"`
+	// Model is the one model Label and Note are about ("": any).
+	Model string `json:"model,omitempty"`
 }
 
 // StartCards are the four starting points, in the order shown: the trial,
@@ -43,7 +45,8 @@ func StartCards() []StartCard {
 		{ID: CardRecommended, Label: "DeepSeek", Voice: VoiceGemini, Orch: brain.ProviderDeepSeek,
 			Note: "For daily use. Under $1 per 100 questions. Company in China.", Need: "Paid DeepSeek key + Gemini key."},
 		{ID: CardOpus, Label: "Claude Sonnet 5.6", Voice: VoiceGemini, Orch: brain.ProviderAnthropic,
-			Note: "For daily use. About $3 per 100 questions. Company in the US.", Need: "Paid Anthropic key + Gemini key."},
+			Note: "For daily use. About $3 per 100 questions. Company in the US.", Need: "Paid Anthropic key + Gemini key.",
+			Model: brain.DefaultAnthropicModel},
 		{ID: CardCustom, Label: "Custom", Note: "Pick each part yourself."},
 	}
 }
@@ -62,10 +65,11 @@ func CardByID(id string) (StartCard, bool) {
 }
 
 // CardFor is the card matching a voice and orchestrator choice, or
-// custom. The models inside a choice do not matter: they stay editable.
-func CardFor(voice, orch string) string {
+// custom. The models inside a choice stay editable, but a card about one
+// model does not match another orchModel.
+func CardFor(voice, orch, orchModel string) string {
 	for _, c := range StartCards() {
-		if c.Voice != "" && c.Voice == voice && c.Orch == orch {
+		if c.Voice != "" && c.Voice == voice && c.Orch == orch && (c.Model == "" || orchModel == "" || c.Model == orchModel) {
 			return c.ID
 		}
 	}
@@ -83,8 +87,8 @@ type StartChoice struct {
 // orchestrator and the card that matches them. With nothing saved both are
 // Gemini, so a fresh install starts on the free trial and Enter never
 // leads to a paid key.
-func InitialChoice(savedVoice, savedOrch string) StartChoice {
-	return StartChoice{Card: CardFor(savedVoice, savedOrch), Voice: savedVoice, Orch: savedOrch}
+func InitialChoice(savedVoice, savedOrch, savedModel string) StartChoice {
+	return StartChoice{Card: CardFor(savedVoice, savedOrch, savedModel), Voice: savedVoice, Orch: savedOrch}
 }
 
 // CostRule says a model id containing Contains costs Cost.

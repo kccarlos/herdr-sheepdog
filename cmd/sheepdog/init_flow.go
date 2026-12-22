@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -297,7 +298,7 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 		}
 	}
 	cur.Brain.Model = onboard.OrDefault(existing["SHEEPDOG_BRAIN_MODEL"], cur.Brain.Model)
-	f := &initFlow{ctx: ctx, o: o, in: in, out: out, ep: onboardEndpoints(), presets: initPresets(), existing: existing, cur: cur,
+	f := &initFlow{ctx: ctx, o: o, in: in, out: out, ep: onboardEndpoints(), presets: initPresets(), existing: savedKeys(existing, cur.Gemini), cur: cur,
 		keys: map[string]string{}, have: map[string]string{}}
 	f.ep = onboard.AnthropicEndpoints(f.ep, cur)
 
@@ -367,6 +368,20 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 	return nil
 }
 
+// savedKeys is the env file with GEMINI_API_KEY set to the key the daemon
+// would use: it may be a numbered one or config.toml's.
+func savedKeys(env map[string]string, g config.Gemini) map[string]string {
+	config.PickGeminiKey(&g, func(name string) (string, bool) {
+		v := onboard.OrDefault(os.Getenv(name), env[name])
+		return v, v != ""
+	})
+	out := maps.Clone(env)
+	if g.APIKey != "" {
+		out["GEMINI_API_KEY"] = g.APIKey
+	}
+	return out
+}
+
 // savedVoice is the voice card the saved setup uses.
 func (f *initFlow) savedVoice() string {
 	provider := onboard.OrDefault(f.existing["SHEEPDOG_VOICE_PROVIDER"], onboard.OrDefault(f.cur.Voice.Provider, onboard.VoiceGemini))
@@ -416,7 +431,7 @@ func (f *initFlow) startingPoint() (onboard.StartCard, error) {
 		c, _ := onboard.CardByID(onboard.CardFree)
 		return f.announce(c), nil
 	}
-	init := onboard.InitialChoice(f.savedVoice(), f.savedOrch())
+	init := onboard.InitialChoice(f.savedVoice(), f.savedOrch(), f.cur.Brain.Model)
 	ids, labels := make([]string, len(cards)), make([]string, len(cards))
 	for i, c := range cards {
 		ids[i], labels[i] = c.ID, c.Label+": "+c.Note

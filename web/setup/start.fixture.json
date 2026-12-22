@@ -22,7 +22,8 @@
       "voice": "gemini",
       "orch": "anthropic",
       "note": "For daily use. About $3 per 100 questions. Company in the US.",
-      "need": "Paid Anthropic key + Gemini key."
+      "need": "Paid Anthropic key + Gemini key.",
+      "model": "claude-sonnet-5-6"
     },
     {
       "id": "custom",

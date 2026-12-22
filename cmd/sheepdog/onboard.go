@@ -119,7 +119,7 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	probe := onboard.SystemProbe()
 	environment := onboard.Detect(cfg, probe, herdrsheepdog.Panel)
 	svcInstalled, svcPATH := installedServicePATH()
-	results = append(results, onboard.Doctor(ctx, cfg, onboard.DoctorOptions{
+	results = append(results, onboard.Doctor(ctx, runningBrain(ctx, cfg), onboard.DoctorOptions{
 		Endpoints: onboardEndpoints(), Probe: !*noProbe, ConfigPath: cfgPath, EnvPath: envPath,
 		Environment: &environment, Home: probe.Home, TailscaleFunnel: onboardTailscaleFunnel(),
 		HerdrAppHomeEnv: os.Getenv("HERDR_APP_HOME"), HCSessionEnv: os.Getenv("HC_SESSION"),
@@ -129,6 +129,16 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		results = append(results, r)
 	}
 	return printDoctor(stdout, results, *asJSON)
+}
+
+// runningBrain is cfg with the orchestrator's provider and model as the
+// running daemon reports them (one picked while it runs is not in cfg).
+func runningBrain(ctx context.Context, cfg config.Config) config.Config {
+	o := (&lifecycle{cfg: cfg}).status(ctx).Orchestrator
+	if o.Source == "daemon" && o.Enabled {
+		cfg.Brain.Provider, cfg.Brain.Model = o.Provider, o.Model
+	}
+	return cfg
 }
 
 // printDoctor prints doctor's results, one line each or as one JSON

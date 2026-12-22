@@ -57,7 +57,7 @@ func initAskKey(ctx context.Context, k initKey, existing map[string]string, in *
 		return v, nil
 	}
 	if have != "" {
-		keep, err := in.yesNo(fmt.Sprintf("%s is already in the env file. Keep it?", k.env), true)
+		keep, err := in.yesNo(fmt.Sprintf("%s is already saved. Keep it?", k.env), true)
 		if err != nil {
 			return "", err
 		}

@@ -259,7 +259,11 @@ func ValidateKey(ctx context.Context, ep Endpoints, cfg config.Config, presets [
 		return CheckOf(CheckOpenAIVoiceKey(ctx, ep, key))
 	case "deepseek":
 		off := false
-		return CheckOf(CheckCompat(ctx, ep, Compat{Name: brain.ProviderDeepSeek, BaseURL: config.DefaultDeepSeekBaseURL, APIKey: key, KeyEnv: "DEEPSEEK_API_KEY", Thinking: &off}, false)[0])
+		c := CheckOf(CheckCompat(ctx, ep, Compat{Name: brain.ProviderDeepSeek, BaseURL: config.DefaultDeepSeekBaseURL, APIKey: key, KeyEnv: "DEEPSEEK_API_KEY", Thinking: &off}, false)[0])
+		if c.Status == "fail" && strings.Contains(c.Detail, "rejected the key") {
+			c.Fix = "check that you copied the whole key, or create a new one at " + brain.ServiceOf(brain.ProviderDeepSeek).Console
+		}
+		return c
 	case "anthropic":
 		c := CheckOf(CheckAnthropicKey(ctx, AnthropicEndpoints(ep, cfg), key))
 		if c.Status == "fail" && strings.Contains(c.Detail, "rejected the key") {

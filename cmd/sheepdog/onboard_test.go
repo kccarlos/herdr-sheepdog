@@ -385,3 +385,40 @@ func TestPrompterStopsOnInterrupt(t *testing.T) {
 		t.Fatal("the prompt still waits for a line after the interrupt")
 	}
 }
+
+// doctor names the model the running daemon uses, picked while it ran,
+// not the configured one.
+func TestDoctorNamesTheRunningModel(t *testing.T) {
+	fakeKeyAPI(t)
+	noOnboardKeys(t)
+	unsetEnv(t, "GEMINI_API_KEY")
+	t.Setenv("PATH", t.TempDir())
+	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/hello":
+			_, _ = io.WriteString(w, `{"name":"sheepdog"}`)
+		case "/api/state":
+			_, _ = io.WriteString(w, `{"brain":{"provider":"gemini","model":"picked-model"}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(daemon.Close)
+	_, port, err := net.SplitHostPort(daemon.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	envPath, cfgPath := filepath.Join(dir, ".env"), filepath.Join(dir, "config.toml")
+	body := "data_dir = " + strconv.Quote(filepath.Join(dir, "data")) + "\n[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = " + port + "\n"
+	for p, b := range map[string]string{envPath: "GEMINI_API_KEY=" + initGeminiKey + "\n", cfgPath: body} {
+		if err := os.WriteFile(p, []byte(b), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	runDoctor(context.Background(), []string{"--config", cfgPath, "--env-file", envPath, "--no-probe"}, &out, &out)
+	if !strings.Contains(out.String(), "starts on gemini/picked-model") {
+		t.Errorf("doctor:\n%s", out.String())
+	}
+}
