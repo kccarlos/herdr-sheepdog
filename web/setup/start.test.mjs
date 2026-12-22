@@ -62,6 +62,7 @@ test('what the companies may do with your words follows the voice and the orches
   assert.match(dataUse(info, 'gemini', 'ollama'), /^With a free Gemini key/);
   assert.equal(dataUse(info, 'openai', 'gemini'), dataUse(info, 'gemini', 'gemini'));
   assert.equal(dataUse(info, 'openai', 'ollama'), '');
+  for (const voice of ['openai', 'vertex']) assert.equal(dataUse(info, voice, 'deepseek'), 'DeepSeek may train on what it reads, unless you opt out by email.');
 });
 
 test('cost lines', () => {

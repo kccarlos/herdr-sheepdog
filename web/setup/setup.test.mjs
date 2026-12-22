@@ -60,6 +60,7 @@ Object.assign(globalThis, {
   fetch: async (path, opts) => {
     asked.push(path);
     if (opts && opts.body) sent.push([path, JSON.parse(opts.body)]);
+    if (answers[path] === 'away') throw new TypeError('Failed to fetch');
     if (answers[path] === 'never') await new Promise((_, stop) => opts.signal && stop(Object.assign(new Error(), { name: 'TimeoutError' })));
     const data = await answers[path];
     return { ok: true, status: 200, json: async () => structuredClone(data || {}) };
@@ -268,4 +269,98 @@ test('a new key keeps the saved model; a choice about one model sends that model
     }
     await press('models-show');
   }
+});
+
+const failed = (...checks) => ({ error: 'nothing was saved', checks: checks.map((c) => ({ status: 'fail', ...c })) });
+const orch = (id, model) => ({ alerts: [], orchestrator: { on: true, provider: id, preset: id, model } });
+
+test('a failed voice test leaves the saved key alone; a bad OpenAI key for the agents shows at its own field', async () => {
+  answers['/api/setup/keys'] = failed({ name: 'gemini voice model', detail: 'live-1 did not say a test sentence: closed', fix: 'pick another voice model' });
+  state.keys.openai = true;
+  await change({ ...orch('gemini'), voice: { provider: 'openai', status: 'connected' } });
+  await pick('start', 'free');
+  await press('save-models');
+  assert.deepEqual([hidden('gemini-key'), els['gemini-saved'].textContent, els['gemini-result'].textContent], [true, '✓ saved', '']);
+  assert.equal(els['models-msg'].textContent, 'Nothing was saved. live-1 did not say a test sentence: closed. Try again, or pick another voice model in Custom.');
+  await pick('start', 'custom');
+  await press('save-models');
+  assert.match(els['models-msg'].textContent, /closed\. Pick another voice model\.$/);
+  await pick('voice', 'gemini');
+  await pick('orch', 'openai');
+  await type('compat-key', key);
+  answers['/api/setup/keys'] = failed({ name: 'openai key', problem: 'rejected' });
+  await press('save-models');
+  assert.deepEqual([els['openai-result'].textContent, focused], ['', 'compat-key']);
+  assert.match(els['compat-result'].textContent, /^✗ OpenAI rejected this key/);
+  await press('models-show');
+  state.voice = { provider: 'gemini', status: 'connected' };
+});
+
+test('a slow key check stays with its company when you look at another choice', async () => {
+  await change(orch('gemini'));
+  await pick('start', 'custom');
+  await pick('orch', 'openrouter');
+  for (const [answer, want] of [[{ status: 'fail', problem: 'rejected' }, /^✗ OpenRouter rejected/], [{ status: 'ok' }, /accepted/]]) {
+    let done;
+    answers['/api/setup/validate'] = new Promise((f) => { done = f; });
+    await type('compat-key', key);
+    await typingEnds();
+    await pick('start', 'recommended');
+    sent.length = 0;
+    done(answer);
+    await settle();
+    assert.match(els['compat-result'].textContent, want);
+    await pick('start', 'custom');
+  }
+  assert.deepEqual(posts('models').map((b) => b.preset), ['openrouter'], 'its models are not looked for');
+  await press('models-show');
+});
+
+test('a save while the daemon is away says so in plain words, until it is back', async () => {
+  await change({});
+  answers['/api/setup/keys'] = 'away';
+  await press('save-models');
+  assert.equal(els['models-msg'].textContent, 'sheepdog is not answering. Try again when it is back.');
+  await refresh();
+  assert.equal(els['models-msg'].textContent, 'Restarts Sheepdog.');
+  await press('models-show');
+});
+
+test('a model typed in Custom, or saved for OpenRouter, is the one that is sent', async () => {
+  answers['/api/setup/keys'] = { error: 'not now' };
+  await change(orch('openrouter', 'router/two'));
+  await type('compat-key', key);
+  await press('save-models');
+  assert.deepEqual([els['compat-model'].value, posts('keys').at(-1).compat.model], ['router/two', 'router/two']);
+  await press('models-show');
+  await change(orch('gemini'));
+  await pick('start', 'custom');
+  await type('gemini-model', 'gemini-typed');
+  await press('save-models');
+  assert.equal(posts('keys').at(-1).gemini_model, 'gemini-typed');
+  await press('models-show');
+});
+
+test('a refused key is asked for again, under what its company may do with your words', async () => {
+  await change({ ...orch('deepseek'), alerts: [{ role: 'orchestrator', provider: 'deepseek', problem: 'invalid_key', message: 'Refused.' }] });
+  assert.deepEqual([hidden('deepseek-key'), els['deepseek-saved'].textContent, els['deepseek-key']['aria-invalid']], [false, '', 'true']);
+  assert.match(els['data-use'].textContent, /^DeepSeek may train/);
+  await press('models-show');
+});
+
+test('two presses save once, and a saved key does not stay in the page', async () => {
+  let done;
+  answers['/api/setup/keys'] = new Promise((f) => { done = f; });
+  await change(orch('deepseek'));
+  await press('deepseek-replace');
+  await type('deepseek-key', key);
+  const before = posts('keys').length;
+  await press('save-models');
+  await press('save-models');
+  done({ ok: true });
+  await settle(); // the daemon is not back yet
+  assert.deepEqual([posts('keys').length - before, els['deepseek-key'].value], [1, '']);
+  state.boot += '+';
+  await settle();
+  assert.equal(focused, 'title');
 });

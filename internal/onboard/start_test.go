@@ -72,6 +72,19 @@ func TestSummaryCases(t *testing.T) {
 // The free card comes first and is called a trial; DeepSeek and Claude follow
 // as equals, with the same kind of facts; every card stays short; and only a
 // model we measured carries a cost per question (docs/models.md).
+// The page's dataUse (web/setup/start.test.mjs) says the same.
+func TestDataUse(t *testing.T) {
+	cards := StartCards()
+	for _, c := range [][3]string{
+		{VoiceGemini, "gemini", cards[0].Use}, {VoiceOpenAI, "gemini", cards[0].Use}, {VoiceGemini, "deepseek", cards[1].Use}, {VoiceGemini, "ollama", cards[2].Use},
+		{VoiceOpenAI, "deepseek", "DeepSeek may train on what it reads, unless you opt out by email."}, {VoiceOpenAI, "anthropic", ""},
+	} {
+		if got := DataUse(c[0], c[1]); got != c[2] {
+			t.Errorf("voice %s, orchestrator %s: %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}
+
 func TestCardWords(t *testing.T) {
 	cards := StartCards()
 	if cards[0].ID != CardFree || cards[0].Label != "Free trial" || !strings.Contains(cards[0].Note, "not for daily or confidential work") {

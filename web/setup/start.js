@@ -30,11 +30,13 @@ export function initialChoice(info, savedVoice, savedOrch, savedModel) {
 }
 
 // dataUse says what the companies may do with your words: the line of the
-// choice with this voice and orchestrator, else what a Gemini key means.
+// choice with this orchestrator, without its part about a Gemini voice when
+// the voice is another one. The terminal says the same (onboard.DataUse).
 export function dataUse(info, voice, orch) {
-  const card = info.cards.find((c) => c.voice === voice && c.orch === orch)
-    || info.cards.find((c) => c.id === (orch === 'gemini' ? 'free' : voice === 'gemini' ? 'opus' : ''));
-  return card ? card.use : '';
+  const use = (id) => info.cards.find((c) => c.id === id).use;
+  if (orch === 'gemini') return use('free');
+  const line = use(orch === 'deepseek' ? 'recommended' : 'opus');
+  return voice === 'gemini' ? line : line.replace(use('opus'), '').trim();
 }
 
 // voiceCost is the voice's cost line.

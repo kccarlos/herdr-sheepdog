@@ -40,8 +40,7 @@ async function api(path, body) {
   if (body !== undefined) Object.assign(req, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   let r;
   try { r = await fetch('/api/setup/' + path, req); } catch (e) {
-    if (e.name !== 'TimeoutError') throw e;
-    return { status: 'fail', detail: 'sheepdog did not answer', error: 'sheepdog did not answer. Try again.' };
+    return { status: 'fail', detail: 'sheepdog did not answer', error: e.name === 'TimeoutError' ? 'sheepdog did not answer. Try again.' : AWAY };
   }
   let data = {};
   try { data = await r.json(); } catch (_) { /* not JSON */ }
@@ -57,11 +56,15 @@ function setResult(el, status, text) {
   if (input && input !== el) input.setAttribute('aria-invalid', String(status === 'fail'));
 }
 
+const AWAY = 'sheepdog is not answering. Try again when it is back.';
+const saveNote = () => { $('models-msg').textContent = state.voice.setup_needed ? '' : 'Restarts Sheepdog.'; };
+
 async function loadState() {
   try {
     state = await api('state');
     if (state.httpStatus !== 200) throw new Error(state.error);
     $('offline').classList.add('hidden');
+    if ($('models-msg').textContent === AWAY) saveNote();
   } catch (e) {
     $('offline').classList.remove('hidden');
     return null;
@@ -145,7 +148,7 @@ function buildForm(s) {
   geminiValid = openaiValid = anthropicValid = compatKeyValid = false;
   shownPreset = null;
   $('compat-model').dataset.auto = '';
-  $('models-msg').textContent = s.voice.setup_needed ? '' : 'Restarts Sheepdog.';
+  saveNote();
 
   const { card, voice, orch } = initialChoice(s.start, voiceChoice(s.voice), savedPreset(s), s.orchestrator.model);
   renderVoiceGrid(s, voice);
@@ -687,7 +690,7 @@ function liveValidate(input, result, kind, extra, onOk) {
     timer = setTimeout(async () => {
       const r = await api('validate', body).catch(() => ({ status: 'fail', detail: 'sheepdog did not answer' }));
       if (mine !== seq) return;
-      setResult(result, r.status, keyLine(r, KEYS[kind] || currentPreset().label));
+      setResult(result, r.status, keyLine(r, KEYS[kind] || presetById(state.presets, shownPreset).label));
       if (r.status !== 'fail' && onOk) onOk();
     }, 600);
   });
@@ -717,13 +720,17 @@ async function saveModels() {
     btn.disabled = saving = false;
     renderRows();
     $('models-msg').textContent = r.checks ? 'Nothing was saved.' : r.error || 'Not saved.';
-    const byEnv = { GEMINI_API_KEY: 'gemini-result', OPENAI_API_KEY: voice === 'openai' ? 'openai-result' : 'compat-result', DEEPSEEK_API_KEY: 'deepseek-result', VERTEX_API_KEY: 'vertex-result', ANTHROPIC_API_KEY: 'anthropic-result' };
+    // A check is named by the key's variable, or "<company> …"; what is no company here is the agents' own server.
+    const fields = { GEMINI_API_KEY: 'gemini', gemini: 'gemini', DEEPSEEK_API_KEY: 'deepseek', deepseek: 'deepseek', ANTHROPIC_API_KEY: 'anthropic', anthropic: 'anthropic', VERTEX_API_KEY: 'vertex', OPENAI_API_KEY: voice === 'openai' ? 'openai' : 'compat', 'openai voice key': 'openai' };
     const p = currentPreset();
-    if (p && p.kind !== 'native' && p.key_env) byEnv[p.key_env] = 'compat-result';
     const bad = [];
     for (const c of (r.checks || []).filter((x) => x.status === 'fail')) {
-      const id = byEnv[c.name] || (/gemini/.test(c.name) ? 'gemini-result' : /openai/.test(c.name) ? 'openai-result' : /deepseek/.test(c.name) ? 'deepseek-result' : /anthropic/.test(c.name) ? 'anthropic-result' : 'compat-result');
-      const kind = id.replace('-result', '');
+      if (/ voice model$/.test(c.name)) { // the key is good
+        $('models-msg').textContent += ' ' + c.detail + (card() === 'custom' ? '. Pick another voice model.' : '. Try again, or pick another voice model in Custom.');
+        continue;
+      }
+      const kind = fields[c.name] || fields[c.name.split(' ')[0]] || 'compat';
+      const id = kind + '-result';
       const empty = KEYS[kind] && !state.keys[kind] && !$(kind + '-key').value;
       setResult($(id), 'fail', empty ? '✗ Paste your ' + KEYS[kind] + ' key.' : keyLine(c, KEYS[kind] || (kind === 'compat' && p ? p.label : '')));
       bad.push(kind + '-key');
@@ -906,11 +913,12 @@ function stopDemoOnClose() {
 
 // Find models: GET {base}/models through the daemon, and fill the Model
 // input's datalist. Free; it also runs once after the compat key checks out.
+// It is about the preset whose fields are shown, also after a look at another choice.
 let findSeq = 0;
 // compatBody is the preset, name, base URL, key and reuse choice of a
 // models, probe or validate request.
 function compatBody() {
-  const p = currentPreset();
+  const p = presetById(state.presets, shownPreset);
   const other = !p || p.kind === 'other';
   return {
     preset: other ? '' : p.id, name: other ? $('compat-name').value.trim() : p.id,
@@ -921,7 +929,7 @@ function compatBody() {
 
 async function findModels() {
   const status = $('compat-models-status');
-  const p = currentPreset();
+  const p = presetById(state.presets, shownPreset);
   const body = compatBody();
   if (!body.base_url) { setResult(status, 'fail', 'Type the Base URL first (it usually ends in /v1). You can still type the model name.'); return; }
   const mine = ++findSeq;

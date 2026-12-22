@@ -48,17 +48,33 @@ func StartCards() []StartCard {
 		{ID: CardFree, Label: "Free trial", Voice: VoiceGemini, Orch: brain.ProviderGemini,
 			Note:  "One free Gemini key. To try Sheepdog, not for daily or confidential work.",
 			Short: "To try it. Not for daily or confidential work.", Price: "one free key",
-			Use: "Google may use what you say and what your agents show, and people may read it, unless billing is on for this key."},
+			Use: useGemini},
 		{ID: CardRecommended, Label: "DeepSeek", Voice: VoiceGemini, Orch: brain.ProviderDeepSeek,
 			Note: "For daily use. Under $1 per 100 questions. Company in China.", Need: "Paid DeepSeek key + Gemini key.",
 			Short: "For daily use. Company in China.", Price: "under $1 per 100 questions",
-			Use: "DeepSeek may train on what it reads, unless you opt out by email. " + useVoice},
+			Use: useDeepSeek + " " + useVoice},
 		{ID: CardOpus, Label: "Claude Sonnet 5.6", Voice: VoiceGemini, Orch: brain.ProviderAnthropic,
 			Note: "For daily use. About $3 per 100 questions. Company in the US.", Need: "Paid Anthropic key + Gemini key.",
 			Short: "For daily use. Company in the US.", Price: "about $3 per 100 questions", Use: useVoice,
 			Model: brain.DefaultAnthropicModel},
 		{ID: CardCustom, Label: "Custom", Note: "Pick each part yourself.", Short: "Pick the voice, the model and the company yourself."},
 	}
+}
+
+// DataUse is what the companies may do with your words, for a voice and an
+// orchestrator; the page's dataUse (start.js) says the same.
+func DataUse(voice, orch string) string {
+	line := useVoice
+	switch orch {
+	case brain.ProviderGemini:
+		return useGemini
+	case brain.ProviderDeepSeek:
+		line = useDeepSeek + " " + useVoice
+	}
+	if voice != VoiceGemini {
+		line = strings.TrimSpace(strings.TrimSuffix(line, useVoice))
+	}
+	return line
 }
 
 // CardByID finds a card.
@@ -139,9 +155,11 @@ const (
 	costLocal     = "free on this computer"
 	costPayPerUse = "pay per use"
 
-	dataNote   = "What you say and what your agents show goes to the companies you choose. Keys are saved only on this computer."
-	useVoice   = "With a free Gemini key, Google may use what the voice hears, and people may read it."
-	compareURL = "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/models.md#starting-points-on-the-setup-page"
+	useGemini   = "Google may use what you say and what your agents show, and people may read it, unless billing is on for this key."
+	useDeepSeek = "DeepSeek may train on what it reads, unless you opt out by email."
+	dataNote    = "What you say and what your agents show goes to the companies you choose. Keys are saved only on this computer."
+	useVoice    = "With a free Gemini key, Google may use what the voice hears, and people may read it."
+	compareURL  = "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/models.md#starting-points-on-the-setup-page"
 	// TrialLine: the key does not show whether billing is on, so it says so.
 	TrialLine = "You are on the free trial, unless billing is on for your Gemini key. For daily use, add a DeepSeek or Anthropic key"
 )

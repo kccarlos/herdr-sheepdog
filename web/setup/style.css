@@ -97,7 +97,7 @@ label.check input { margin-top: .3rem; }
 .inside { padding: 0 1rem .8rem 2.7rem; } .opt:not(:has(> label input:checked)) .inside { display: none; }
 .key { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .5rem; margin: .5rem 0 .8rem; }
 .key label { font-weight: 600; } .key a, .key button { margin-left: auto; }
-.key input { flex: 1 0 100%; min-width: 0; } .key p { flex: 1 0 100%; margin: 0; } .key p, .key .saved, .key button.link { font-size: .9em; } .key .saved { color: var(--ok); }
+.key input { flex: 1 0 100%; min-width: 0; } .key p { flex: 1 0 100%; min-width: 0; margin: 0; } .key p, #models-msg { overflow-wrap: anywhere; } .key p, .key .saved, .key button.link { font-size: .9em; } .key .saved { color: var(--ok); }
 .key .result.ok { flex: none; order: -1; } .key .role { order: -1; } .key label { order: -2; }
 #models-form > p { margin: .6rem 0 0; } #data-use { margin: 0 0 .6rem; } #save-models { font-weight: 600; }
 input[aria-invalid=true] { border: 2px solid var(--danger); }
