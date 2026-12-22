@@ -13,7 +13,8 @@
 # Once the job is over, wait prints its whole log and then
 #   ## end id=<id> exit=<status> lines=<n> sha256=<hash of the log above>
 # exit is 0 only when every test passed (a test may need its second try, as in
-# CI). The "## result" line before it has the counts. A finished job's log can be
+# CI), 70 for a machine fault (the job never got a fair run: send it to another
+# machine), anything else for a failure. "## result" before it has the counts. A finished job's log can be
 # printed again with wait.
 #
 # start drops every change in the checkout, so it refuses to run on any other Mac.
@@ -60,10 +61,13 @@ if found:
     print(next(u + " " + n for v, u, n in found if v == best))' "$1"
 }
 
+booted() { xcrun simctl list devices booted | grep -qF "$1"; }
+
 boot() { # boot <udid>
-  if xcrun simctl list devices booted | grep -qF "$1"; then echo "simulator still booted"; return; fi
+  if booted "$1"; then echo "simulator still booted"; return; fi
   xcrun simctl shutdown all
-  xcrun simctl boot "$1" && xcrun simctl bootstatus "$1" -b > /dev/null || { echo "the simulator did not boot"; return 1; }
+  # At most 10 minutes; a boot takes 1 to 5.
+  xcrun simctl boot "$1" && perl -e 'alarm 600; exec @ARGV' xcrun simctl bootstatus "$1" -b > /dev/null || { echo "simctl could not boot it"; return 1; }
   # One app launch settles the just-booted system (ios.yml).
   xcrun simctl launch "$1" com.apple.Preferences > /dev/null
   xcrun simctl terminate "$1" com.apple.Preferences
@@ -73,6 +77,7 @@ boot() { # boot <udid>
 load() { sysctl -n vm.loadavg | cut -d' ' -f2; }
 mark() { echo "## $1 +$(($(date +%s) - T0))s load $(load)"; }
 stop() { echo "## stopped: $*"; exit 2; }
+fault() { echo "## machine fault: $*"; exit 70; }
 
 run() { # run <ref> <job>: the job itself; its output is the job's log
   T0=$(date +%s)
@@ -107,9 +112,9 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   for app in /Applications/Xcode*.app; do
     case "$(defaults read "$app/Contents/Info" CFBundleShortVersionString)" in "$want" | "$want".*) export DEVELOPER_DIR=$app/Contents/Developer ;; esac
   done
-  [ -n "${DEVELOPER_DIR:-}" ] || stop "this machine has no Xcode $want, which CI uses"
+  [ -n "${DEVELOPER_DIR:-}" ] || fault "no Xcode $want, which CI uses"
   read -r udid name <<< "$(udid $device)"
-  [ -n "$udid" ] || stop "no $device simulator"
+  [ -n "$udid" ] || fault "no $device simulator"
   echo "Xcode $want, $name $udid, $(sysctl -n hw.ncpu) CPUs, up since $(sysctl -n kern.boottime | sed 's/.*} //')"
   (while sleep 60; do
     echo "$(date +%T) load $(load) $(sysctl -n vm.swapusage | grep -oE 'used = [0-9.]+M') $(ps -Aro %cpu,comm | sed -n '2,4p' | sed 's#/.*/##' | tr '\n' ' ')"
@@ -129,7 +134,8 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
     -disableAutomaticPackageResolution -skipPackagePluginValidation ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \
     > "$RESULTS/build.log" 2>&1 || { grep error: "$RESULTS/build.log" | sort -u | head; stop "the app does not build"; }
   mark "built, $(grep -c '^SwiftCompile ' "$RESULTS/build.log") Swift compile steps"
-  wait $booting || { cat "$RESULTS/boot.txt"; stop "no simulator"; }
+  # A boot can end without an error and leave the simulator shut down; xcodebuild would then boot it under the tests.
+  { wait $booting && booted "$udid"; } || { tail -5 "$RESULTS/boot.txt"; fault "the simulator did not stay booted"; }
   mark "$(tail -1 "$RESULTS/boot.txt")"
   xcrun simctl privacy "$udid" grant microphone com.github.kccarlos.herdr-sheepdog-ios
 
@@ -141,6 +147,8 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
     sleep 20
   done
   if [ $quiet -ge 2 ]; then mark quiet; else mark "still busy after 12 minutes, testing anyway"; fi
+
+  booted "$udid" || fault "the simulator shut down while it settled"
 
   export SHEEPDOG_DAEMON_REPO=$root SHEEPDOG_FIXTURE_PORT=7799 SHEEPDOG_FIXTURE_PAIR_PORT=7798
   export SHEEPDOG_FIXTURE_DATA=$CI/fixture SHEEPDOG_CONTROL_DIR=$RESULTS/control
@@ -165,7 +173,7 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
       sh scripts/ci-xctest.sh reconnect "$udid" -only-testing:SheepdogUITests/ReconnectUITests > "$RESULTS/reconnect.out" 2>&1 || status=$?
     kill $restarter
   fi
-  mark "tested, status $status"
+  mark "tested, status $status, simulator $(booted "$udid" && echo still booted || echo shut down)"
 
   logs=()
   for f in tests tests.rerun history history.rerun reconnect reconnect.rerun; do [ ! -f "$RESULTS/$f.log" ] || logs+=("$RESULTS/$f.log"); done
@@ -216,7 +224,7 @@ case "${1:-}" in
     for _ in $(seq 114); do
       [ ! -f "$dir/exit" ] || break
       sleep 5
-      alive "$dir" || [ -f "$dir/exit" ] || echo 125 > "$dir/exit" # it was killed, or the machine started again
+      alive "$dir" || [ -f "$dir/exit" ] || { echo "## machine fault: the job was killed, or the machine started again" >> "$dir/log.txt"; echo 70 > "$dir/exit"; }
     done
     if [ ! -f "$dir/exit" ]; then
       grep '^##' "$dir/log.txt" | tail -1
