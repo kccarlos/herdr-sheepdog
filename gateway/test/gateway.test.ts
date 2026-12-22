@@ -296,6 +296,29 @@ it("connecting again says so and replaces the old connection, also while that on
   expect((await computer().connections()).length).toBe(1);
 });
 
+it("Allow on a page that was answered with Not this one does nothing, also with a newer request open", async () => {
+  const p = await visit(await press());
+  await answer(p, "no");
+  const newer = await press();
+  const late = await answer({ ...p, jar: [...newer, ...p.jar.slice(1)] });
+  expect([late.status, late.body.includes(REFUSED.invalid)]).toEqual([403, true]);
+  expect((await visit(newer)).status).toBe(200); // the newer request is still open
+});
+
+it("of two sign-ins at once the newer stays", async () => {
+  const p = await visit(await press());
+  const held = hold("encrypt");
+  const first = answer(p);
+  await held.reached; // the older one is being written
+  const q = await visit(await press());
+  const second = answer(q);
+  await chance(second);
+  await held.release();
+  expect((await exchange(p, await first)).status).toBe(400);
+  const t = tokens(await exchange(q, await second));
+  expect((await call(t.access_token)).status).toBe(200);
+});
+
 it("whoever names no grant is refused before the line and before any fetch", async () => {
   const t = await signIn();
   const held = hold("unwrapKey"); // the line is busy
@@ -346,7 +369,22 @@ it("a connection ends after 90 unused days, a renewal starts them again, and the
   expect(await runInDurableObject(computer(), async (_, s) => [[...s.storage.kv.list()].length, await s.storage.getAlarm()])).toEqual([0, null]);
 });
 
-it("stores no secret and logs only route and status", async () => {
+const LINE = /^\{"route":"[a-z]+","status":\d{3}(,"why":"[a-z_]+")?\}$/;
+
+it("logs one of our own words for a failed sign-in, never one from outside", async () => {
+  const last = () => JSON.parse(logs.at(-1)!).why;
+  const p = await visit(await press(), { client_id: "https://claude.ai/attacker-text" });
+  expect([last(), p.headers.get("Sheepdog-Reason")]).toEqual(["unreadable", null]);
+  await visit([]);
+  expect(last()).toBe("browser");
+  await renew("x");
+  expect(last()).toBe("invalid_grant");
+  vi.spyOn(env.COMPUTER, "getByName").mockReturnValue({ fetch: async () => Response.json({ error: "attacker-text" }, { status: 400 }) } as never);
+  await renew("x");
+  expect(last()).toBe("other");
+});
+
+it("stores no secret and logs only route, status and reason", async () => {
   const t = await signIn();
   await call(t.access_token);
   await renew("wrong:" + t.refresh_token);
@@ -358,7 +396,7 @@ it("stores no secret and logs only route and status", async () => {
   for (const s of secrets) expect(stored).not.toContain(s);
   expect(stored).not.toContain("private words");
   expect(logs.length).toBeGreaterThan(6);
-  for (const l of logs) expect(l).toMatch(/^\{"route":"[a-z]+","status":\d{3}\}$/);
+  for (const l of logs) expect(l).toMatch(LINE);
 });
 
 // The Worker's door
@@ -507,7 +545,7 @@ it("forwards a call unread and forgets it: nothing in storage, logs or errors", 
   expect((await late).body).toContain(AWAY);
   expect(await d.next()).toEqual({ closed: 1007 });
   expect(await kept()).not.toContain("private");
-  for (const l of logs) expect(l).toMatch(/^\{"route":"[a-z]+","status":\d{3}\}$/);
+  for (const l of logs) expect(l).toMatch(LINE);
 });
 
 it("says at once that the computer is away: never there, gone during a call, or silent", async () => {

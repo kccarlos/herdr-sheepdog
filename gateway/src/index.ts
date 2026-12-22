@@ -1,7 +1,7 @@
 // The gateway of dev/design/0019-connect-assistants.md. This file only lets
 // requests in; each computer's Durable Object does the rest.
 import type { Env } from "./computer";
-import { page } from "./pages";
+import { page, REASON, REFUSED } from "./pages";
 
 export { Computer } from "./computer";
 
@@ -9,6 +9,8 @@ export const VERSION = "0.1.0";
 export const MAX_BODY = 64 * 1024; // bytes
 
 const ID = "[a-z0-9]{16,64}";
+/** Why a sign-in failed: the only words the log may add. */
+const REASONS = new Set([...Object.keys(REFUSED), "invalid_request", "invalid_client", "invalid_grant", "invalid_target", "unauthorized_client", "unsupported_grant_type"]);
 /** The name is what the log says. */
 const ROUTES: [name: string, methods: string, path: RegExp][] = [
   ["start", "GET POST", new RegExp(`^/start/${ID}/[0-9a-f]{64}$`)],
@@ -36,8 +38,11 @@ export default {
     } catch {
       res = text(500, "Something went wrong in the gateway.");
     }
-    // The whole log: never an id, a name, an address, a token or what was said.
-    console.log(JSON.stringify({ route: name, status: res.status }));
+    let why = res.headers.get(REASON);
+    if (why) (res = new Response(res.body, res)).headers.delete(REASON);
+    if (name === "token" && !res.ok) why = ((await res.clone().json().catch(() => null)) as { error?: string } | null)?.error ?? null;
+    // The whole log: never an id, a name, an address, a token or what was said. A reason is one of our own words.
+    console.log(JSON.stringify({ route: name, status: res.status, ...(why && { why: REASONS.has(why) ? why : "other" }) }));
     return res;
   },
 } satisfies ExportedHandler<Env>;

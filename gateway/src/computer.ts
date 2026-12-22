@@ -278,7 +278,8 @@ export class Computer extends DurableObject<Env> {
     const { callback } = ASSISTANTS[o.assistant];
     if (form.get("decision") !== "allow") {
       this.end(o, "declined");
-      // Not the library's denyConsent: it refuses a page older than ten minutes, and No must always hold.
+      // Uses the page up, so that Allow on it does nothing later. The answer is our own: the library refuses a page older than ten minutes, and No must always hold.
+      await oauth.denyConsent(req, handle).catch(() => {});
       const url = new URL(req.url);
       const back = new URLSearchParams({ error: "access_denied", state: url.searchParams.get("state") ?? "", iss: `${url.origin}/c/${this.ctx.id.name}` });
       return new Response(null, { status: 302, headers: { Location: `${callback}?${back}` } });
@@ -288,20 +289,21 @@ export class Computer extends DurableObject<Env> {
     if (this.opening()?.id !== o.id || ok.request.redirectUri !== callback) return refuse(this.whyClosed());
     this.end(o, "used");
     const connection = crypto.randomUUID();
-    const { redirectTo } = await oauth.completeAuthorization({
-      request: ok.request,
-      userId: this.ctx.id.name!,
-      metadata: { id: connection, assistant: o.assistant, computer: o.computer } satisfies Omit<Connection, "since">,
-      scope: [],
-      props: { connection, computer: o.computer } satisfies Who,
-    });
-    // It replaces the assistant's older connection, whose tokens end here.
-    await this.inLine(async () => {
+    // It replaces the assistant's older connection, whose tokens end here. All in line: of two sign-ins at once the newer stays.
+    const { redirectTo } = await this.inLine(async () => {
+      const made = await oauth.completeAuthorization({
+        request: ok.request,
+        userId: this.ctx.id.name!,
+        metadata: { id: connection, assistant: o.assistant, computer: o.computer } satisfies Omit<Connection, "since">,
+        scope: [],
+        props: { connection, computer: o.computer } satisfies Who,
+      });
       for (const g of (await this.grants()).items) {
         const old = g.metadata as Connection;
         if (old.assistant === o.assistant && old.id !== connection) await oauth.revokeGrant(g.id, this.ctx.id.name!);
       }
       await this.tellConnections();
+      return made;
     });
     ok.headers.set("Location", redirectTo);
     return new Response(null, { status: 302, headers: ok.headers });

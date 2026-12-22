@@ -11,7 +11,8 @@ count of today's sign-in pages, and the OAuth library's records (tokens and
 codes as hashes, the computer's name, Claude's public client document), counts
 for the limits, and the daemon's list of tools, which says nothing about the
 person. Questions and answers pass through memory only. The log
-is the kind of route and the status code. The settings are in `wrangler.toml`;
+is the kind of route, the status code and, for a failed sign-in, one word from a
+fixed list. The settings are in `wrangler.toml`;
 until `PUBLIC_HOST` is set, everything is refused. `BLOCKED` stops one computer
 or one connection.
 

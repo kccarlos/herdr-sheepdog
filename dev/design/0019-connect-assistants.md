@@ -79,7 +79,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 1. **Privacy text** (section 8) in the docs, on the connect sheet and in the app's consent screen.
 2. **Limits:** per connection 30 calls a minute and 10 plans an hour; per computer 5 waiting plans; 64 KB in, 32 KB out; sign-in attempts and new computers limited by IP address. The daemon enforces the call, plan and size limits again itself.
 3. **Abuse stop:** block one computer or one connection by id. A computer unused for 90 days is deleted.
-4. **Logs:** route, status code and time only. No tool arguments, results, names, tokens or IP addresses. Cloudflare's request logging stays off, as in the relay.
+4. **Logs:** route, status code and time only, and for a failed sign-in one word from a fixed list. No tool arguments, results, names, tokens or IP addresses. Cloudflare's request logging stays off, as in the relay.
 5. **Monitoring:** a health check every 5 minutes that mails the owner, and Cloudflare's own counts.
 6. **Off switch:** one variable. Every call then gets "The shared gateway is paused" and the link to the status note and the own-gateway guide. Voice, phone and factory never depend on it.
 7. **A hibernation test:** a connected but idle computer must let its Durable Object sleep. If it cannot, every connected hour is billed. In [Cloudflare's examples](https://developers.cloudflare.com/durable-objects/platform/pricing/) of 100 objects, duration costs $12.50 a month with hibernation and $412.50 without (their traffic differs too).

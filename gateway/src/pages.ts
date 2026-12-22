@@ -31,7 +31,9 @@ export const REFUSED = {
 } as const;
 export type Refusal = keyof typeof REFUSED;
 
-export const refuse = (why: Refusal, status = 403) => page(status, "Not connected", `<p>${REFUSED[why]}</p>`);
+/** Carries the reason to the Worker's log line, which takes it off. */
+export const REASON = "Sheepdog-Reason";
+export const refuse = (why: Refusal, status = 403) => page(status, "Not connected", `<p>${REFUSED[why]}</p>`, new Headers({ [REASON]: why }));
 
 export function startPage(assistant: string, computer: string): Response {
   const body = `<p>Do this in the browser where you use ${esc(assistant)}.</p><form method="post"><button>Continue to ${esc(assistant)}</button></form>`;
