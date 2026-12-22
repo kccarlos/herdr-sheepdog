@@ -55,7 +55,7 @@ current choices and what they cost.
 
 Sheepdog runs on your computer, and your keys and its records stay there. Your
 voice and your agents' screens go only to the model providers you picked, with
-your keys. An assistant you connect yourself, such as Claude Code, gets the
+your keys. If you connect Claude Code or an AI personal assistant, it gets the
 names and states of your agents. There is no telemetry. The app reaches your computer directly and
 encrypted, over your network or Tailscale; phone notifications pass through an
 end-to-end encrypted relay to Apple. See [Privacy](privacy.md).

@@ -18,8 +18,9 @@
   numbers every change is checked against before it merges
   ([the evaluation notes on GitHub](../dev/eval/README.md)).
 
-**An assistant you connect**, such as Claude Code, can through Sheepdog at most
-ask for the status and propose a plan. Only you can start it, approve or answer.
+**Claude Code or an AI personal assistant** that you connect can, through
+Sheepdog, at most ask for the status and propose a plan. Only you can start it,
+approve or answer.
 
 ## Never run workers fully auto-approve
 
