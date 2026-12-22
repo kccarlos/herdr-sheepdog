@@ -272,6 +272,23 @@ func (s *Sender) UpdateActivity(ctx context.Context, deviceID string, u Activity
 	if !ok {
 		return errors.New("no Live Activity registered")
 	}
+	return s.updateActivity(ctx, a, u)
+}
+
+// endRevoked takes a revoked device's banner off its screen, in the
+// background and once: nothing can update it any more.
+func (s *Sender) endRevoked(a Activity) {
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), s.cfg.Timeout)
+		defer cancel()
+		_ = s.updateActivity(ctx, a, ActivityUpdate{State: ActivityState{Phase: PhaseAway}, End: true, Dismissal: s.cfg.Now(), Urgent: true})
+	}()
+}
+
+func (s *Sender) updateActivity(ctx context.Context, a Activity, u ActivityUpdate) error {
+	deviceID := a.DeviceID
 	state, err := s.sealActivity(deviceID, u.State)
 	if err != nil {
 		return err

@@ -211,6 +211,31 @@ func TestActivityGoneAndEnd(t *testing.T) {
 	}
 }
 
+// Revoking a phone takes its banner, with an agent's question on it, off
+// the Lock Screen, and does not wait for the push.
+func TestRevokeEndsTheBanner(t *testing.T) {
+	f := newFakeRelay(t)
+	s, _ := newRelaySender(t, f, "")
+	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, true)
+	_ = s.RegisterActivity("dev-2", tokB, EnvProduction, true)
+	revoked := make(chan struct{})
+	f.onActivity = func() { <-revoked }
+	if err := s.ForgetDevices([]string{"dev-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if a := s.Activities(); len(a) != 1 || a[0].DeviceID != "dev-2" {
+		t.Errorf("after revoke: %+v", a)
+	}
+	close(revoked)
+	s.Wait()
+	if len(f.activities) != 1 || len(f.registers) != 1 || f.registers[0]["device_token"] != tokAct {
+		t.Fatalf("pushes = %+v for %v, want one to the revoked phone", f.activities, f.registers)
+	}
+	if a := f.activities[0]; a.Event != "end" || a.DismissalDate == 0 || a.ContentState.Sealed != nil {
+		t.Errorf("push = %+v, want an end without names", a)
+	}
+}
+
 // The relay's secret changed: the next update gets a new relay token.
 func TestActivityRelayTokenRenewedAfter401(t *testing.T) {
 	f := newFakeRelay(t)
