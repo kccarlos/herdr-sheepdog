@@ -1,60 +1,538 @@
 name: iOS
 
-# THROWAWAY (diag/ios-launch-cpu): what uses the CPU of a hosted Mac with a
-# booted simulator. Never merge.
+# The iPhone app's (ios/) tests on GitHub-hosted Macs: the unit tests
+# (SheepdogKitTests) and the UI tests (SheepdogUITests), the UI tests
+# against fixture daemons built from this checkout. It builds for the
+# simulator only, so it needs no signing certificate, no App Store Connect
+# key and no secret of any kind (scripts/workflow-policy.sh checks that).
+# Xcode Cloud only archives and uploads TestFlight builds on ios-v* tags; it
+# runs no tests (dev/guides/xcode-cloud.md).
+#
+# plan (Linux) picks the tier and the test jobs; each test job (one Mac and
+# one simulator) runs its share of the tests. One of them ("build" in the
+# matrix) builds the app, its tests and the daemon once and hands them to
+# the others, which boot their simulator meanwhile. The tiers,
+# the job graph and why it looks like this are in dev/guides/ci.md;
+# the jobs and their tests come from ios/scripts/ci-shards.txt.
+# The workflow starts on every PR, so ios-summary always reports and can be
+# the one required check.
+
 on:
+  # A draft PR runs at most smoke (ci-plan.sh plan); marking it ready or a
+  # label (ios-full: the full suite on a draft) runs it again.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      vendored:
+        description: Also run the vendored Marionette packages' own tests (macos job)
+        type: boolean
+        default: false
+
 permissions:
   contents: read
+
+# A newer run of a PR or of main cancels its older run. On main a push is
+# tiered by all changes since main's last green run (ci-plan.sh plan), so a
+# docs push that cancels an app push still runs the app push's smoke.
 concurrency:
   group: ios-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  BUNDLE_ID: com.github.kccarlos.herdr-sheepdog-ios
+  # The build the test jobs share: one uncompressed upload of a zstd tar
+  # (an artifact keeps neither the execute bits nor the symlinks the app
+  # and test bundles need).
+  BUILD_ARTIFACT: ios-build.tar.zst
+  # Uploaded by the building job when the build fails, so the others stop
+  # waiting for it.
+  BUILD_FAILED: ios-build-failed-${{ github.run_attempt }}.txt
+
 jobs:
-  probe:
+  tests:
+    name: tests (${{ matrix.name }})
+    # The xcode-27 image (macOS with Xcode 27.x) has the Xcode the app is
+    # developed with; macos-26 stops at Xcode 26.x. Its simulators run iOS
+    # 27.0, above the app's iOS 26 deployment target.
+    # https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md
     runs-on: xcode-27
-    timeout-minutes: 25
+    # GitHub macOS runners vary about 2x in speed (the same shard took 38
+    # and 51 minutes on 2026-11-27), so the limit leaves room above ~45.
+    timeout-minutes: 75
+    strategy:
+      # A red job does not cancel the others: most reds are flakes, and the
+      # cancelled jobs ran again (measured in dev/guides/ci.md). A failed
+      # build still stops them ("Look for a build", "Wait for the build").
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ab-1, first: 'on', iphone: x, ipad: '' }
+          - { name: ab-2, first: 'off', iphone: x, ipad: '' }
+    env:
+      JOB_NAME: ${{ matrix.name }}
+      JOB_TOTAL: ${{ strategy.job-total }}
+      CLAIM_PREFIX: ios-build-claim-${{ github.run_attempt }}-
+      # This run's artifacts, through the Actions runtime API with the job
+      # token actions/download-artifact itself uses (no repository token);
+      # the github-script steps below run it.
+      LIST_ARTIFACTS: |
+        const token = process.env.ACTIONS_RUNTIME_TOKEN
+        const results = process.env.ACTIONS_RESULTS_URL
+        if (!token || !results) throw new Error('no Actions runtime token in this step')
+        const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString())
+        const scope = String(claims.scp).split(' ').find(s => s.startsWith('Actions.Results:'))
+        if (!scope) throw new Error('the runtime token has no Actions.Results scope')
+        const [, run, job] = scope.split(':')
+        const url = new URL(results).origin + '/twirp/github.actions.results.api.v1.ArtifactService/ListArtifacts'
+        const call = () => fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ workflow_run_backend_id: run, workflow_job_run_backend_id: job }),
+        }).catch(e => ({ ok: false, status: String(e), text: async () => '' }))
+        // Three tries: one failed listing must not fail the job.
+        let response = await call()
+        for (let i = 1; i < 3 && !response.ok; i++) response = await new Promise(resolve => setTimeout(resolve, 5000)).then(call)
+        if (!response.ok) throw new Error(`ListArtifacts: ${response.status} ${await response.text()}`)
+        return (await response.json()).artifacts || []
+      IPHONE_TESTS: ${{ matrix.iphone }}
+      IPAD_TESTS: ${{ matrix.ipad }}
+      # One simulator per job: an iPad job runs only iPad tests
+      # (ci-plan.sh check).
+      DEVICE: ${{ matrix.ipad != '' && 'ipad' || 'iphone' }}
+      XCODEGEN_VERSION: 2.46.0
+      XCODEGEN_SHA256: 4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
     steps:
-      - uses: actions/checkout@v7
-      - name: Boot as the test jobs do
+      # Build outputs live in the runner's temp directory (the runner
+      # context is not available in a job's env).
+      - name: Set the paths
+        run: |
+          {
+            echo "DERIVED=$RUNNER_TEMP/DerivedData"
+            echo "SPM=$RUNNER_TEMP/spm"
+            echo "RESULTS=$RUNNER_TEMP/results"
+            echo "TIMINGS=$RUNNER_TEMP/timings"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/results"
+          echo "job start $(date +%s)" > "$RUNNER_TEMP/timings"
+
+      - name: Select Xcode 27.1
         run: |
           sudo xcode-select -s /Applications/Xcode_27.1.app
-          sysctl -n hw.ncpu hw.memsize kern.boottime; mdutil -as || true
-          python3 ios/scripts/ci-cpu.py "before any simulator" 20
-          udid=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; print([d["udid"] for r,i in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in i if d["name"]=="iPhone 18 Pro Max"][-1])')
-          echo "udid=$udid" >> "$GITHUB_ENV"
-          date; xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b > /dev/null; date
-          xcrun simctl launch "$udid" com.apple.Preferences > /dev/null; xcrun simctl terminate "$udid" com.apple.Preferences || true
-      - name: As it is
+          xcodebuild -version
+
+      # Who builds: each job that finds no build yet leaves a claim (a tiny
+      # artifact, scoped to this run attempt), and the oldest claim by its
+      # creation time wins (artifact ids are not in creation order: ordered
+      # by id, two or three jobs built in 8 of 29 runs); a lone matrix job
+      # skips claiming and builds. Two jobs whose claims become visible more
+      # than 10 seconds apart in the wrong order can still both build; the
+      # second upload replaces the first.
+      - name: Look for a build
+        id: look
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const list = new (Object.getPrototypeOf(async function () {}).constructor)(process.env.LIST_ARTIFACTS)
+            const artifacts = await list()
+            const built = artifacts.some(a => a.name === process.env.BUILD_ARTIFACT)
+            // A job that gets its Mac after a failed build stops before it boots a simulator.
+            if (!built && artifacts.some(a => a.name === process.env.BUILD_FAILED)) throw new Error('the building job failed; see its log')
+            core.setOutput('built', String(built))
+
+      - name: Claim the build
+        if: steps.look.outputs.built != 'true' && strategy.job-total > 1
+        run: echo "$JOB_NAME" > "$RUNNER_TEMP/${CLAIM_PREFIX}$JOB_NAME.txt"
+
+      - name: Upload the claim
+        if: steps.look.outputs.built != 'true' && strategy.job-total > 1
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/${{ env.CLAIM_PREFIX }}${{ matrix.name }}.txt
+          archive: false
+          retention-days: 1
+
+      - name: Decide who builds
+        id: claim
+        if: steps.look.outputs.built != 'true'
+        uses: actions/github-script@v9
+        with:
+          script: |
+            if (Number(process.env.JOB_TOTAL) <= 1) { core.info('this job builds'); core.exportVariable('BUILD_HERE', 'true'); return core.setOutput('build', 'true') }
+            const list = new (Object.getPrototypeOf(async function () {}).constructor)(process.env.LIST_ARTIFACTS)
+            const prefix = process.env.CLAIM_PREFIX, mine = `${prefix}${process.env.JOB_NAME}.txt`
+            const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+            let artifacts
+            for (const end = Date.now() + 60_000; ;) {
+              artifacts = await list()
+              if (artifacts.some(a => a.name === process.env.BUILD_ARTIFACT || a.name === mine) || Date.now() > end) break
+              await sleep(1000)
+            }
+            // Claims made just before this one may not be listed yet.
+            if (artifacts.some(a => a.name === mine)) { await sleep(10_000); artifacts = await list() }
+            const built = artifacts.some(a => a.name === process.env.BUILD_ARTIFACT)
+            const created = a => {
+              const t = Date.parse(a.created_at)
+              if (Number.isNaN(t)) throw new Error(`claim ${a.name} has no created_at: ${JSON.stringify(a)}`)
+              return t
+            }
+            const claims = artifacts.filter(a => a.name.startsWith(prefix))
+              .sort((a, b) => created(a) - created(b) || Number(a.database_id) - Number(b.database_id))
+            core.info(claims.map(a => `${a.name} ${a.created_at} id ${a.database_id}`).join('\n'))
+            const first = claims[0]
+            const build = !built && (!artifacts.some(a => a.name === mine) || first.name === mine)
+            core.info(build ? 'this job builds' : built ? `${process.env.BUILD_ARTIFACT} already uploaded` : `${first.name} builds`)
+            core.setOutput('build', String(build))
+            if (build) core.exportVariable('BUILD_HERE', 'true')
+
+      # The building job: the checkout, the daemon, the project and the
+      # build, before its simulator boots, when BUILD_HERE is true (no id: on
+      # these steps, the fallback below repeats them by alias).
+      - &checkout
+        uses: actions/checkout@v7
+        if: env.BUILD_HERE == 'true'
+
+      # The fixture daemons (ios/scripts/fixture-daemons.sh) are this
+      # checkout's daemon, so an API change that breaks the app fails the
+      # tests.
+      - &go
+        uses: actions/setup-go@v7
+        if: env.BUILD_HERE == 'true'
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - &daemon
+        name: Build the daemon
+        if: env.BUILD_HERE == 'true'
+        run: make build
+
+      # The same pinned XcodeGen as ci_scripts/ci_post_clone.sh (Xcode Cloud).
+      - &xcodegen
+        name: Install XcodeGen
+        if: env.BUILD_HERE == 'true'
         run: |
-          for i in 1 2 3; do python3 ios/scripts/ci-cpu.py "as it is $i" 30; done
-          vm_stat | head -12; sysctl vm.swapusage
-      - name: Who logs, who streams
+          zip="$RUNNER_TEMP/xcodegen.zip"
+          curl -fsSL --retry 3 -o "$zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $zip" | shasum -a 256 -c -
+          unzip -q "$zip" -d "$RUNNER_TEMP/xcodegen"
+          echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - &generate
+        name: Generate the project
+        if: env.BUILD_HERE == 'true'
+        working-directory: ios
         run: |
-          mask() { sed -E 's/[0-9a-fA-F]{8,}/HEX/g; s/0x[0-9a-f]+/PTR/g; s/[0-9]+/N/g'; }
-          xcrun simctl spawn "$udid" log show --last 60s --info --debug --style compact > "$RUNNER_TEMP/sim.log" 2>&1 || true
-          wc -l "$RUNNER_TEMP/sim.log"
-          echo "-- lines by process"; awk '{print $4}' "$RUNNER_TEMP/sim.log" | sed 's/\[.*//' | sort | uniq -c | sort -rn | head -12
-          echo "-- apsd messages"; grep ' apsd\[' "$RUNNER_TEMP/sim.log" | cut -c 28-330 | mask | sort | uniq -c | sort -rn | head -45
-          echo "-- trustd, securityd"; grep -E ' (trustd|securityd)\[' "$RUNNER_TEMP/sim.log" | cut -c 28-260 | mask | sort | uniq -c | sort -rn | head -15
-          echo "-- streaming clients"
-          sudo log show --last 10m --info --debug --style compact --predicate 'process == "diagnosticd"' | cut -c 1-260 | tail -25
-          ps -Ao pid,ppid,etime,time,command | grep -E 'log stream|logger|provjob|osquery|Simulator' | grep -v grep | cut -c 1-200 | head
-          xcrun simctl spawn "$udid" log show --last 10m --info --debug --style compact --predicate 'process == "diagnosticd"' | cut -c 1-260 | tail -15
-          xcrun simctl spawn "$udid" launchctl print system 2>/dev/null | grep -i apsd | head -5
-          xcrun simctl spawn "$udid" launchctl list | grep -i aps || true
-      - name: Without Spotlight
+          xcodegen --version
+          xcodegen generate --spec project.yml
+
+      - &spm
+        name: Cache Swift packages
+        if: env.BUILD_HERE == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/spm
+          key: spm-${{ runner.os }}-${{ hashFiles('ios/Package.resolved') }}
+
+      # For any simulator; arm64 only (the hosted Macs are Apple silicon),
+      # without the index store nobody reads.
+      - &build
+        name: Build for testing
+        if: env.BUILD_HERE == 'true'
+        working-directory: ios
         run: |
-          sudo mdutil -a -i off || true
-          for i in 1 2; do python3 ios/scripts/ci-cpu.py "mdutil off $i" 30; done
-      - name: Without apsd
+          status=0
+          xcodebuild build-for-testing \
+            -project Sheepdog.xcodeproj \
+            -scheme Sheepdog \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$DERIVED" \
+            -clonedSourcePackagesDirPath "$SPM" \
+            -disableAutomaticPackageResolution \
+            -skipPackagePluginValidation \
+            ARCHS=arm64 \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            > "$RESULTS/build.log" 2>&1 || status=$?
+          grep -E 'error:|^\*\* ' "$RESULTS/build.log" | tail -n 100 || true
+          if [ "$status" -ne 0 ]; then tail -n 80 "$RESULTS/build.log"; fi
+          echo "build done $(date +%s)" >> "$TIMINGS"
+          exit "$status"
+
+      # Build/Products holds the .app, the test bundles and the .xctestrun
+      # (whose paths are relative to it); bin/sheepdog is the daemon,
+      # ios/scripts has the fixture daemon and summary scripts, and some
+      # tests read testdata/protocol and ios/Tests at their #filePath (the
+      # same workspace path on every runner), so the other jobs need no
+      # checkout. An artifact keeps neither execute bits nor symlinks,
+      # hence the tar.
+      - &pack
+        name: Pack the build
+        if: env.BUILD_HERE == 'true'
         run: |
-          label=$(xcrun simctl spawn "$udid" launchctl list | awk '$3 ~ /apsd/ {print $3; exit}')
-          for t in "system/$label" "user/$(id -u)/$label" "user/foreground/$label"; do
-            echo "bootout $t"; xcrun simctl spawn "$udid" launchctl bootout "$t" && break || true
+          start=$(date +%s)
+          tar -cf - -C "$DERIVED/Build" Products \
+            -C "$GITHUB_WORKSPACE" bin ios/scripts ios/Tests testdata/protocol scripts/testreport.py scripts/testgate.py \
+            | zstd -T0 -3 -q -o "$RUNNER_TEMP/$BUILD_ARTIFACT"
+          echo "XCTESTRUN=$(ls "$DERIVED"/Build/Products/*.xctestrun)" >> "$GITHUB_ENV"
+          echo "products $(du -sh "$DERIVED/Build/Products" | cut -f1), packed $(du -h "$RUNNER_TEMP/$BUILD_ARTIFACT" | cut -f1) in $(( $(date +%s) - start )) s" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - &upload
+        name: Upload the build
+        if: env.BUILD_HERE == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/${{ env.BUILD_ARTIFACT }}
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 1
+
+      - &uploaded
+        name: Note the upload
+        if: env.BUILD_HERE == 'true'
+        run: |
+          echo "build uploaded $(date +%s)" >> "$TIMINGS"
+          echo "BUILD_HERE=done" >> "$GITHUB_ENV"
+
+      # Tells the other jobs the build is not coming, so they stop at once.
+      - &failed
+        name: Tell the other jobs the build failed
+        if: (failure() || cancelled()) && env.BUILD_HERE == 'true'
+        run: echo "the build failed" > "$RUNNER_TEMP/$BUILD_FAILED"
+
+      - &failedup
+        name: Upload the build failure
+        if: (failure() || cancelled()) && env.BUILD_HERE == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/${{ env.BUILD_FAILED }}
+          archive: false
+          overwrite: true
+          retention-days: 1
+
+      - name: Pick the simulator and boot it
+        id: sim
+        run: |
+          # The newest iPhone on the image, but not a foldable one (iPhone
+          # Duo): unfolded it has regular width, which gets the iPad layout,
+          # and the iPhone tests test the iPhone layout. The newest iPad Pro
+          # 13" (any iPad if there is none) for IPadUITests.
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, os, sys
+          devs = json.load(sys.stdin)["devices"]
+          def newest(ok):
+              best = None
+              for runtime, items in devs.items():
+                  if "iOS" not in runtime:
+                      continue
+                  ver = tuple(int(p) for p in runtime.rsplit("iOS-", 1)[-1].split("-") if p.isdigit())
+                  for d in items:
+                      if ok(d["name"]) and (best is None or ver > best[0]):
+                          best = (ver, d["udid"], d["name"], runtime)
+              return best
+          if os.environ["DEVICE"] == "ipad":
+              best = newest(lambda n: n.startswith("iPad Pro 13")) or newest(lambda n: n.startswith("iPad"))
+          else:
+              best = newest(lambda n: n.startswith("iPhone") and "Duo" not in n and "Fold" not in n)
+          if best is None:
+              sys.exit("no %s simulator available" % os.environ["DEVICE"])
+          print(best[2], best[3], file=sys.stderr)
+          print(best[1])
+          ')
+          xcrun simctl boot "$udid" || true
+          echo "boot started $(date +%s)" >> "$TIMINGS"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for the simulator
+        id: wait
+        run: |
+          xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
+          # One app launch settles the just-booted system before the test
+          # runner's (a runner launched straight after the boot stalled once
+          # and never started).
+          xcrun simctl launch "${{ steps.sim.outputs.udid }}" com.apple.Preferences > /dev/null
+          xcrun simctl terminate "${{ steps.sim.outputs.udid }}" com.apple.Preferences || true
+          # The app asks for the microphone when the session starts.
+          xcrun simctl privacy "${{ steps.sim.outputs.udid }}" grant microphone "$BUNDLE_ID"
+          echo "simulator booted $(date +%s)" >> "$TIMINGS"
+
+      # The other jobs: the building job's artifact. A booting simulator slows
+      # everything else on the Mac to a crawl (a 52 MB download took 3 to 7
+      # minutes beside it, the daemon's first launch up to 4.5), so the
+      # download and the fixture daemons wait for the boot to finish.
+      - name: Wait for the build
+        if: steps.claim.outputs.build != 'true'
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const list = new (Object.getPrototypeOf(async function () {}).constructor)(process.env.LIST_ARTIFACTS)
+            const want = process.env.BUILD_ARTIFACT, failed = process.env.BUILD_FAILED
+            const late = Date.now() + 10 * 60 * 1000
+            let deadline = Date.now() + 25 * 60 * 1000
+            for (let asked = false; ;) {
+              const artifacts = await list(), names = artifacts.map(a => a.name)
+              if (names.includes(want)) break
+              if (names.includes(failed)) throw new Error('the building job failed; see its log')
+              if (Date.now() > deadline) throw new Error(`no ${want} after ${asked ? 'the fallback build' : '25 minutes'}`)
+              // No build after 10 minutes (the building job stuck or gone): the second-oldest
+              // claim builds it, the others wait 20 minutes more; the first builder's, if slow, replaces it.
+              if (Date.now() > late && !asked) {
+                asked = true, deadline = Math.max(deadline, Date.now() + 20 * 60 * 1000)
+                const second = artifacts.filter(a => a.name.startsWith(process.env.CLAIM_PREFIX))
+                  .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || Number(a.database_id) - Number(b.database_id))[1]
+                core.warning(`no ${want} after 10 minutes; ${second ? second.name : 'no job'} builds it`)
+                if (second && second.name === `${process.env.CLAIM_PREFIX}${process.env.JOB_NAME}.txt`) return core.exportVariable('BUILD_HERE', 'true')
+              }
+              await new Promise(resolve => setTimeout(resolve, 5000))
+            }
+            require('fs').appendFileSync(process.env.TIMINGS, `build ready ${Math.floor(Date.now() / 1000)}\n`)
+            core.info(`${want} is ready`)
+
+      # The fallback build ("Wait for the build"): the building steps above.
+      - *checkout
+      - *go
+      - *daemon
+      - *xcodegen
+      - *generate
+      - *spm
+      - *build
+      - *pack
+      - *upload
+      - *uploaded
+      - *failed
+      - *failedup
+
+      - name: Download the build
+        if: env.BUILD_HERE != 'done'
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.BUILD_ARTIFACT }}
+          path: ${{ runner.temp }}
+
+      # Into the workspace, where the building job's checkout is.
+      - name: Unpack the build
+        if: env.BUILD_HERE != 'done'
+        run: |
+          echo "build downloaded $(date +%s)" >> "$TIMINGS"
+          zstd -dc "$RUNNER_TEMP/$BUILD_ARTIFACT" | tar -xf - -C "$GITHUB_WORKSPACE"
+          rm "$RUNNER_TEMP/$BUILD_ARTIFACT"
+          xctestrun=$(ls "$GITHUB_WORKSPACE"/Products/*.xctestrun)
+          echo "XCTESTRUN=$xctestrun" >> "$GITHUB_ENV"
+          echo "build unpacked $(date +%s)" >> "$TIMINGS"
+
+      # Two free ports for the main (--voice=off) and the pair daemon, and
+      # a control directory for scripts/fixture-daemon-restarter.sh. The
+      # TEST_RUNNER_ prefix hands them to the UI tests (Fixture.swift). Every
+      # iPhone job starts them (a test that needs a daemon skips without
+      # one).
+      - name: Start the fixture daemons
+        id: fixture
+        if: env.DEVICE == 'iphone'
+        run: |
+          read -r port pair_port < <(python3 -c '
+          import socket
+          socks = [socket.socket() for _ in range(2)]
+          for s in socks: s.bind(("127.0.0.1", 0))
+          print(*[s.getsockname()[1] for s in socks])
+          ')
+          {
+            echo "SHEEPDOG_DAEMON_REPO=$GITHUB_WORKSPACE"
+            echo "SHEEPDOG_FIXTURE_PORT=$port"
+            echo "SHEEPDOG_FIXTURE_PAIR_PORT=$pair_port"
+            echo "SHEEPDOG_FIXTURE_DATA=$RUNNER_TEMP/fixture"
+            echo "SHEEPDOG_CONTROL_DIR=$RUNNER_TEMP/fixture-control"
+            echo "TEST_RUNNER_SHEEPDOG_FIXTURE_PORT=$port"
+            echo "TEST_RUNNER_SHEEPDOG_FIXTURE_PAIR_PORT=$pair_port"
+            echo "TEST_RUNNER_SHEEPDOG_LIVE_WS=127.0.0.1:$port"
+          } >> "$GITHUB_ENV"
+          SHEEPDOG_DAEMON_REPO=$GITHUB_WORKSPACE SHEEPDOG_FIXTURE_PORT=$port \
+            SHEEPDOG_FIXTURE_PAIR_PORT=$pair_port SHEEPDOG_FIXTURE_DATA=$RUNNER_TEMP/fixture \
+            ios/scripts/fixture-daemons.sh start
+          echo "fixture daemons up $(date +%s)" >> "$TIMINGS"
+
+      - name: With and without apsd
+        working-directory: ios
+        run: bash scripts/ci-ab.sh "${{ steps.sim.outputs.udid }}" 16 ${{ matrix.first }}
+
+      # A failed job's evidence the test log lacks (a stalled fixture daemon,
+      # an app probe that timed out): the app's and the UI runner's own
+      # log lines from the simulator, and a goroutine dump from each
+      # fixture daemon (SIGQUIT prints it to its daemon.log and ends it).
+      # Both go up with the test results; fixture daemons hold no secret.
+      # The log keeps its last 5 MB.
+      - name: Collect the app log and the daemons' goroutines
+        # Also when a timed-out test passed on its rerun: the job is green
+        # then, but the uploaded results need the app log to explain the hang.
+        if: (failure() || env.TIMEOUT_RERUN == 'true' || env.RUNNER_RERUN == 'true') && steps.sim.outputs.udid != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          mkdir -p "$RESULTS"
+          xcrun simctl spawn "$UDID" log show --style compact --last 60m \
+            --predicate '(process == "Sheepdog" OR process == "SheepdogUITests-Runner") AND NOT subsystem == "com.apple.dt.xctest"' \
+            2>&1 | tail -c 5000000 > "$RESULTS/simulator-app.log" || true
+          # When the system told the test runner the app's state (its pid): a late pid is a starved runner.
+          xcrun simctl spawn "$UDID" log show --style compact --last 60m \
+            --predicate '(process == "testmanagerd" OR process == "runningboardd") AND eventMessage CONTAINS[c] "sheepdog"' \
+            2>&1 | tail -c 5000000 > "$RESULTS/simulator-launch.log" || true
+          if [ -n "${SHEEPDOG_FIXTURE_DATA:-}" ]; then
+            for p in "$SHEEPDOG_FIXTURE_DATA"/main.pid "$SHEEPDOG_FIXTURE_DATA"/pair.pid "$SHEEPDOG_FIXTURE_DATA"/voice.pid; do
+              [ -f "$p" ] && kill -QUIT "$(cat "$p")" 2>/dev/null || true
+            done
+            sleep 2
+          fi
+
+      - name: Stop the fixture daemons
+        if: always() && env.SHEEPDOG_FIXTURE_DATA != ''
+        run: ios/scripts/fixture-daemons.sh stop || true
+
+      # The fixture daemons' event logs (<data dir>/events/*.jsonl: each
+      # request, state change and supervisor step with its time), which say
+      # what a slow daemon was doing; the last 2 MB of each file, beside the
+      # app log in the results.
+      - name: Collect the daemons' event logs
+        if: (failure() || env.TIMEOUT_RERUN == 'true') && env.SHEEPDOG_FIXTURE_DATA != ''
+        continue-on-error: true
+        run: |
+          for d in main:"$SHEEPDOG_FIXTURE_DATA" pair:"$SHEEPDOG_FIXTURE_DATA/pair" voice:"$SHEEPDOG_FIXTURE_DATA/voice"; do
+            for f in "${d#*:}"/events/*.jsonl; do
+              [ -f "$f" ] || continue
+              mkdir -p "$RESULTS/fixture-events"
+              tail -c 2000000 "$f" > "$RESULTS/fixture-events/${d%%:*}-$(basename "$f")"
+            done
           done
-          sleep 5; xcrun simctl spawn "$udid" launchctl list | grep -i aps || echo "apsd is gone"
-          for i in 1 2; do python3 ios/scripts/ci-cpu.py "no apsd $i" 30; done
-      - name: As it was, after a reboot of the simulator
+
+      # When the simulator was ready and the first test started, in seconds
+      # from the job's start (the runner's clock and xcodebuild's are UTC).
+      - name: Timings
+        if: always()
         run: |
-          xcrun simctl shutdown "$udid"; xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b > /dev/null
-          for i in 1 2 3; do python3 ios/scripts/ci-cpu.py "rebooted $i" 30; done
+          echo "tests done $(date +%s)" >> "$TIMINGS"
+          first=$(grep -h -m1 -oE "Test Suite '(Selected|All) tests' started at [0-9-]+ [0-9:]+" "$RESULTS"/*.log 2>/dev/null \
+            | sed -E 's/.* at //' | sort | head -n 1) || true
+          if [ -n "$first" ]; then
+            echo "first test $(date -j -u -f '%Y-%m-%d %H:%M:%S' "$first" +%s)" >> "$TIMINGS"
+          fi
+          awk 'NR == 1 { t0 = $NF } { $NF = sprintf("+%ds", $NF - t0); print }' "$TIMINGS" | sort -t+ -k2 -n | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Also from a green job when ci-xctest.sh ran a timed-out test once more,
+      # or started a step again after a runner error (RUNNER_RERUN): the first
+      # try's log and result bundle are the evidence to review later.
+      - name: Upload the test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-test-results-${{ matrix.name }}
+          path: |
+            ${{ runner.temp }}/results
+            ${{ runner.temp }}/fixture/**/*.log
+            ${{ runner.temp }}/restarter.log
+          retention-days: ${{ (env.TIMEOUT_RERUN == 'true' || env.RUNNER_RERUN == 'true') && 30 || 7 }}
+
