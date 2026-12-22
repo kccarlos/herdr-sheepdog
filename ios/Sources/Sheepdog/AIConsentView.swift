@@ -47,7 +47,7 @@ struct AIConsentView: View {
                         fact("desktopcomputer", "Where it goes",
                              "To your own computer, then to \(model.aiServicesSummary). They have their own terms.")
                         fact("lock.shield", "What we get",
-                             "Sheepdog's developer never sees your voice, text, photos or screens. We run one small service, a push relay, which forwards notifications it cannot read.")
+                             "Sheepdog's developer never sees your voice, text, photos or screens. Our push relay forwards notifications it cannot read. If you connect an assistant on the web, such as Claude, what it asks and gets passes through a gateway that can read it.")
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)

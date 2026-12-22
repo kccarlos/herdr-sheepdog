@@ -3,11 +3,13 @@
 **What stays on your computer, what leaves it, and what the project never collects.**
 
 sheepdog is open-source software that runs on your computer, and the Sheepdog
-iPhone app is its remote control. **The developer of the app collects nothing.**
+iPhone app is its remote control. **The app collects nothing.**
 There is no account, no analytics, no advertising and no tracking, in the app
-or in the daemon. The project runs one small service: an optional **push
-relay** that forwards phone notifications to Apple (see "Phone notifications").
-It cannot read them. Nothing else is sent to the project or its author.
+or in the daemon. The project's optional **push relay** forwards phone
+notifications to Apple (see "Phone notifications"). It cannot read them.
+Nothing else is sent to the project or its author, unless you connect an
+assistant on the web, such as Claude: what it asks and gets passes through a
+gateway, and whoever runs that gateway can read it.
 This page is the privacy policy of the Sheepdog iPhone and iPad app and of the
 sheepdog daemon. Questions: kccarlos.opensource@gmail.com.
 
@@ -19,6 +21,8 @@ service. The developer never sees them.
 
 The checks on the setup page and in `sheepdog doctor` also use the network: they
 test your keys with their providers, and whether the push relay answers.
+`sheepdog doctor` also asks the gateway for assistants, if one is set, whether
+it answers.
 
 ## What goes to which provider
 
@@ -29,7 +33,7 @@ test your keys with their providers, and whether the push relay answers.
 | The daemon's briefings to the voice (short summaries of agent events) | The voice provider | So the voice can tell you the news |
 | A phone notification: which agent needs you and what it asks | Encrypted, through sheepdog's push relay to Apple's push service (APNs); or straight to APNs with your own key (`push.mode = "apns"`) | The lock-screen notification |
 | This computer's name (on a Mac often your first name); each agent's name (its folder and kind, or your name for it from `[aliases]`), its state and since when; the folder names of every open space and every factory project, also those without an agent, whether a factory project runs there, and an id made from the folder's path (it does not show the path, but someone who guesses the path can check the guess); and what kind of thing waits for you (an agent's question or approval, a factory decision or a factory approval), in which folder, and where to answer it. Only if you [add Sheepdog to Claude Code](commands.md#ask-from-claude-code) or a program like it, and only when it asks. Any user of this computer can ask | That program, and its AI provider under your own account | So it can tell you what your agents are doing |
-| The same as in the row above, for an assistant on the web that you connected. Off unless you set [`assistants.gateway_url`](config.md#assistants) | The gateway at that address, which can read what passes through it, and then the assistant's company under your own account | So it can tell you what your agents are doing |
+| The same as in the row above, for an assistant on the web that you connected. Only after you connect it yourself, through the gateway in [`assistants.gateway_url`](config.md#assistants) | The gateway at that address, which can read what passes through it, and then the assistant's company under your own account | So it can tell you what your agents are doing |
 | How a plan is going that such a program [handed over](commands.md#hand-over-a-plan): whether it waits, was declined, started, is done or ended; for a factory project the number of tasks at each step, each task's title and step, and its pull request link; for a single agent its state. Only when it asks | The same program, and its AI provider | So it can tell you how far the plan is |
 | The words of a plan you started: its title, text and "done when" lines | The coding agent or factory you chose, and its AI provider under your own account | So it can do the work. Before you press **Start**, Sheepdog does not pass the waiting plan on. The screen of the agent that wrote it can still show the plan, and agent screens go to your orchestrator provider (above) |
 | Factory task briefs, repository code, and diffs (when you run the [factory](factory.md)) | Your installed coding CLIs (`claude`, `codex`, `agy`) and their AI providers, under your own accounts | To plan, implement, and review tasks |
@@ -63,7 +67,7 @@ your computer does, with the API keys you put in its configuration. **The app
 asks you first.** Before the first real voice session or typed line, a screen
 names the services your computer uses (read from the daemon, with a generic list
 when it has not said), says that the developer of sheepdog never sees your voice, text, photos or
-screens and that the one service we run, a push relay, forwards notifications it
+screens and that a push relay forwards notifications it
 cannot read (what it does see is under "Phone notifications" below), and
 has **Agree** and **Learn more** (this page). Nothing is sent until you tap
 Agree. The answer is kept on the phone and asked again if the text changes in
@@ -131,6 +135,7 @@ Everything is in two directories you own; `data_dir` moves the second.
 | `~/.local/share/sheepdog/devices.json` | Your paired phones and browsers: their names, kinds, public keys and when each was last seen. No secret. | Until you delete it or revoke a device on the setup page. |
 | `~/.local/share/sheepdog/tls/` | This computer's id, its own TLS certificate and key, and when `web.tailscale_https = true` the cached Tailscale certificate and key (`tsnet.crt`, `tsnet.key`). | Until you delete it. |
 | `~/.local/share/sheepdog/plans.json` | Plans an assistant handed over: title, text, "done when" lines, folder, who sent it, and what became of it (mode 0600). | 90 days after a plan ended or you started or declined it; one nobody starts ends after 14 days. |
+| `~/.local/share/sheepdog/assistants.json`, `tls/gateway_key` | Only with a gateway for assistants on the web: the assistants you connected (a name, an id and since when) and the open sign-in, and the key that proves this computer to the gateway (both mode 0600). | Until you delete them. |
 | `~/.local/share/sheepdog/push_devices.json` | Your phones' notification tokens and each phone's notification encryption key. | Until a phone unregisters. |
 | `~/.local/share/sheepdog/logs/sheepdog.log` | The runtime log, with secrets redacted. | Rotated at 10 MB, 3 old files. |
 | `~/.local/share/sheepdog/logs/stdio.log` | What a background daemon printed outside its log; normally empty. | Until `sheepdog data clear --all`. |
@@ -203,7 +208,7 @@ macOS; they do not use Apple's push service or the sheepdog relay.
 
 ## The iPhone app
 
-The app has no server of its own and collects nothing; the one service the project runs is the push relay. It talks to the
+The app has no server of its own and collects nothing. It talks to the
 sheepdog daemon you pair it with, and to Apple for push notifications (these
 reach it through the push relay above unless you chose otherwise). No
 analytics or tracking code is in it, and it loads no web content.

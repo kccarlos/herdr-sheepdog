@@ -20,7 +20,7 @@ Do not include real API keys or tokens in a report. `sheepdog doctor --report` r
 - Off loopback, connections use **HTTPS and WSS with TLS**, verified against the certificate fingerprint pinned from the one-time pairing code (`PinnedTrustDelegate`); plain HTTP is used for loopback only. The app sets `NSAllowsArbitraryLoads` because App Transport Security rejects self-signed certificates on LAN and Tailscale IP addresses even after pinned trust evaluation. Use it on a trusted LAN or Tailscale only.
 - A `sheepdog://pair` link changes nothing until you confirm "Pair with <host>?".
 
-In scope: the daemon, the CLI, the herdr plugin scripts, the web pages, the push relay and the iPhone app in this repository.
+In scope: the daemon, the CLI, the herdr plugin scripts, the web pages, the push relay, the gateway for assistants and the iPhone app in this repository.
 
 ## Supported versions
 
