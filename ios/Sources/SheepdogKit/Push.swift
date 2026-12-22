@@ -531,7 +531,8 @@ public enum PushPolicy {
 
     /// Whether a notification arriving while the app is in the foreground
     /// should suppress its system banner/sound because the screen or voice
-    /// already shows it live.
+    /// already shows it live. That can only be a push about a pane: nothing
+    /// shows or says any other, such as a new device paired.
     public static func shouldSuppressForegroundBanner(
         payload: PushPayload?,
         currentComputerID: String?,
@@ -543,7 +544,7 @@ public enum PushPolicy {
         viewingVoiceScreen: Bool = true,
         demoActive: Bool = false
     ) -> Bool {
-        guard let payload, !demoActive else { return false }
+        guard let payload, !payload.paneID.isEmpty, !demoActive else { return false }
         let approvalSurfaceVisible = viewingVoiceScreen || viewingAgents
         let isOther = payload.computer != nil && currentComputerID != nil && payload.computer != currentComputerID
         if isOther {
