@@ -105,8 +105,9 @@ final class PairingLinkUITests: XCTestCase {
         // Remove: the computer forgets this phone; back to the first run.
         app.buttons["settings.remove"].tap()
         tapWhenReady(app.buttons["settings.remove.confirm"].firstMatch, "Remove")
+        // Not a wait for `settings.scan`: the paired screen has that button too.
+        XCTAssertTrue(line.waitForNonExistence(timeout: 15), "the paired computer is gone")
         XCTAssertTrue(app.buttons["settings.scan"].waitForExistence(timeout: 15))
-        XCTAssertFalse(app.descendants(matching: .any)["settings.pairedLine"].exists)
     }
 
     private func tapWhenReady(_ element: XCUIElement, _ what: String, timeout: TimeInterval = 15) {

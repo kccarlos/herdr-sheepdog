@@ -90,7 +90,14 @@ public struct ComputerLink: Equatable, Sendable {
     // MARK: - Policy
 
     /// The outage stays "Reconnecting…" this long before it is offline.
-    public static let quietPeriod: TimeInterval = 30
+    /// Debug builds: 2 s with `-sheepdogShortQuietPeriod`, for a UI test of
+    /// an offline screen.
+    public static let quietPeriod: TimeInterval = {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-sheepdogShortQuietPeriod") { return 2 }
+        #endif
+        return 30
+    }()
     /// The probe (`GET /api/state`) gives up after this long.
     public static let probeTimeout: TimeInterval = 4
     /// Replies slower than this make the link degraded.

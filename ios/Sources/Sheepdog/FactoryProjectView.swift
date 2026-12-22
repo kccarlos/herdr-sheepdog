@@ -90,7 +90,7 @@ struct FactoryProjectView: View {
             let name = computer?.name ?? "your computer"
             let line = computer.flatMap { c in c.snapshot.factoryList.items.first { $0.id == head.id }.map(c.snapshot.statusLine) }
             let result = try? loaded?.get(), isOffline = line?.kind == .offline
-            if case let .failure(error) = loaded, !isOffline {
+            if let error = FactoryProjectBoard.shownLoadError(loaded, isOffline: isOffline) {
                 let failure = FactoryProjectBoard.loadFailure(projectName: head.name, computerName: name, error: error, linkUsable: computer?.link.isUsable == true)
                 VStack(spacing: 12) {
                     Text(failure.heading)

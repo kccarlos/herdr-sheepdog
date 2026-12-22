@@ -1,7 +1,7 @@
 // The gateway of dev/design/0019-connect-assistants.md. This file only lets
 // requests in; each computer's Durable Object does the rest.
 import type { Env } from "./computer";
-import { page } from "./pages";
+import { page, REASON, REFUSED } from "./pages";
 
 export { Computer } from "./computer";
 
@@ -10,9 +10,12 @@ const VERSION = "0.1.0";
 const MAX_BODY = 64 * 1024; // bytes
 
 const ID = "[a-z0-9]{16,64}";
+/** Why a sign-in failed: the only words the log may add. */
+const REASONS = new Set([...Object.keys(REFUSED), "invalid_request", "invalid_client", "invalid_grant", "invalid_target", "unauthorized_client", "unsupported_grant_type"]);
 /** The name is what the log says. */
 const ROUTES: [name: string, methods: string, path: RegExp][] = [
   ["start", "GET POST", new RegExp(`^/start/${ID}/[0-9a-f]{64}$`)],
+  ["link", "GET", new RegExp(`^/v1/link/${ID}$`)],
   ["authorize", "GET POST", new RegExp(`^/c/${ID}/authorize$`)],
   ["token", "POST OPTIONS", new RegExp(`^/c/${ID}/oauth/token$`)],
   ["mcp", "GET POST DELETE OPTIONS", new RegExp(`^/c/${ID}/mcp$`)],
@@ -32,20 +35,25 @@ export default {
       else if (env.PAUSED) res = text(503, "The shared gateway is paused. " + env.PAUSED);
       else if (!path) res = text(404, "Not found");
       else if (!methods!.split(" ").includes(req.method)) res = text(405, "Method not allowed");
-      else res = await pass(req, env, name, url.pathname.match(/\/(?:c|start)\/([a-z0-9]+)/)![1]);
+      else res = await pass(req, env, name, url.pathname.match(/\/(?:c|start|link)\/([a-z0-9]+)/)![1]);
     } catch {
       res = text(500, "Something went wrong in the gateway.");
     }
-    // The whole log: never an id, a name, an address, a token or what was said.
-    console.log(JSON.stringify({ route: name, status: res.status }));
+    let why = res.headers.get(REASON);
+    if (why) (res = new Response(res.body, res)).headers.delete(REASON);
+    if (name === "token" && !res.ok) why = ((await res.clone().json().catch(() => null)) as { error?: string } | null)?.error ?? null;
+    // The whole log: never an id, a name, an address, a token or what was said. A reason is one of our own words.
+    console.log(JSON.stringify({ route: name, status: res.status, ...(why && { why: REASONS.has(why) ? why : "other" }) }));
     return res;
   },
 } satisfies ExportedHandler<Env>;
 
 async function pass(req: Request, env: Env, route: string, id: string): Promise<Response> {
-  if (route === "start" || route === "authorize") {
+  if (env.BLOCKED?.includes(id)) return text(403, "This computer is blocked.");
+  if (route === "link" && req.headers.get("Upgrade") !== "websocket") return text(426, "Expected a WebSocket");
+  if (route === "start" || route === "authorize" || route === "link") {
     const key = req.headers.get("CF-Connecting-IP") ?? "unknown";
-    if (!(await env.SIGNIN_LIMITER!.limit({ key })).success) return page(429, "Too many tries", "<p>Wait a minute, then try again.</p>");
+    if (!(await env.SIGNIN_LIMITER!.limit({ key: route === "link" ? "link " + key : key })).success) return page(429, "Too many tries", "<p>Wait a minute, then try again.</p>");
   }
   const body = req.body && (await read(req.body));
   if (body === "too large") return text(413, "Too large");

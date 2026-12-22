@@ -21,9 +21,10 @@ import SheepdogKit
 /// audio is buffered, so a provider that delivers slower than real time
 /// (GPT-Live) is stretched a little instead of running dry.
 ///
-/// The session is `.playAndRecord` / `.voiceChat`, which turns on the
-/// system's echo canceller: without it the voice hears itself out of the
-/// speaker and interrupts its own sentence.
+/// The session is `.playAndRecord` / `.voiceChat`. The echo canceller is
+/// turned on apart from it, by `setVoiceProcessingEnabled(true)` on the
+/// input node: without it the voice hears itself out of the speaker and
+/// interrupts its own sentence.
 @MainActor
 final class AudioEngine {
     enum Failure: LocalizedError {
