@@ -51,7 +51,7 @@ A second, free Claude account (the stranger, in Safari) pressed Connect for "Tra
 
 ## A renewal right after the sign-in can fail, 2026-12-22
 
-On the live Worker, 2 of 25 renewals sent about a second after the code exchange got `400 invalid_grant`. The same renewal token worked when tried again about 6 seconds later. It never failed locally. The likely cause is KV, which the library uses for grants and which may show an old value for up to a minute; this is not proved. `check.mjs` renews at once, so it can go red on the live Worker for this reason. We left the test as it is. Claude renews close to the one-hour expiry, so it should not meet this, but a renewal by Claude has not been seen yet.
+On the live Worker, 3 of 26 renewals sent within about two seconds of the code exchange got `400 invalid_grant`. In the one case where we tried the same renewal token again, about 6 seconds later, it worked. It never failed locally. The likely cause is KV, which the library uses for grants and which may show an old value for up to a minute; this is not proved. `check.mjs` renews at once, so it can go red on the live Worker for this reason. We left the test as it is. Claude renews close to the one-hour expiry, so it should not meet this, but a renewal by Claude has not been seen yet.
 
 ## What 0019 must change
 
