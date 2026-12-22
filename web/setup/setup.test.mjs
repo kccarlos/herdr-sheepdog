@@ -372,13 +372,43 @@ test('two presses save once, and a saved key does not stay in the page', async (
   assert.equal(focused, 'title');
 });
 
-test('Assistants: no row while they are off, and then the daemon is not asked again', async () => {
+test('Assistants: the command names the daemon\'s port and computer, and Copy says how it went', async () => {
+  const how = async (more) => { Object.assign(answers, more); state.boot += '+'; await refresh(); };
+  await how({ '/api/state': 'away' });
+  assert.equal(hidden('row-assistants'), true, 'a command without an address');
+  answers['/api/state'] = { mcp_url: 'http://127.0.0.1:7801/mcp' };
+  answers['/api/hello'] = { computer: { name: 'Studio' } };
+  await refresh();
+  const loads = asked.filter((p) => p === '/api/state').length;
+  await refresh();
+  assert.equal(asked.filter((p) => p === '/api/state').length, loads, 'asked again in vain');
+  assert.deepEqual([hidden('row-assistants'), hidden('assistants-body'), els['assistants-show'].textContent, els['cc-computer'].textContent], [false, true, 'Show', 'Studio']);
+  await press('assistants-show');
+  assert.equal(hidden('assistants-body'), false);
+
+  const copied = [];
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (t) => { copied.push(t); } } } });
+  const said = () => ['ask', 'add', 'remove'].map((x) => els['cc-said-' + x].textContent);
+  await press('cc-copy-ask');
+  await press('cc-copy-add');
+  assert.deepEqual([copied[1], said()], ['claude mcp add --scope user --transport http sheepdog http://127.0.0.1:7801/mcp', ['', 'Copied.', '']]);
+  navigator.clipboard = undefined; // a page without https
+  await press('cc-copy-remove');
+  assert.deepEqual(said(), ['', '', 'Could not copy.']);
+  await press('assistants-show');
+});
+
+test('Assistants: no gateway, the row is there and the gateway part is not; the daemon is not asked again', async () => {
+  answers['/api/assistants'] = { http: 503, code: 'files_damaged' };
+  state.boot += '+';
+  await refresh();
+  assert.deepEqual([hidden('claude-web'), hidden('claude-code'), hidden('assistants-show'), els['assistants-code'].textContent], [true, false, false, 'sheepdog doctor'], 'a damaged list');
   answers['/api/assistants'] = { http: 503, code: 'off' };
   state.boot += '+';
   await refresh();
   const before = asked.filter((p) => p === '/api/assistants').length;
   await refresh();
-  assert.deepEqual([hidden('row-assistants'), asked.filter((p) => p === '/api/assistants').length], [true, before]);
+  assert.deepEqual([hidden('row-assistants'), hidden('claude-code'), hidden('claude-web'), els['assistants-code'].textContent, asked.filter((p) => p === '/api/assistants').length], [false, false, true, '', before]);
 });
 
 test('Assistants: consent, link, connected, and Disconnect; a refresh changes no open step', async () => {
@@ -389,7 +419,7 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   list();
   state.boot += '+';
   await refresh();
-  assert.deepEqual([hidden('row-assistants'), els['assistants-show'].textContent], [false, 'Connect Claude']);
+  assert.deepEqual([hidden('claude-web'), hidden('claude-code'), els['assistants-show'].textContent], [false, false, 'Show']);
   await press('assistants-show');
   assert.deepEqual([steps(), els['assistants-host'].textContent, opened()], ['ask', 'gateway.test', 0], 'nothing opens before the consent');
   answers['/api/assistants/open'] = { http: 503, error: 'the gateway is not answering' };
@@ -434,7 +464,7 @@ test('Assistants: another page may show the same steps, with its own fetch', asy
   const flow = mountAssistants(mine, { fetch: async (path) => { calls.push(path); return { status: 200, json: async () => ({ computer: 'Studio', host: 'gateway.test', connections: [] }) }; } });
   assert.equal(flow.row(), null, 'a row before the first answer');
   await flow.load();
-  assert.deepEqual([calls, flow.row().line, flow.inUse(), hidden('assistants-ask')], [['/api/assistants'], 'None', false, false]);
+  assert.deepEqual([calls, flow.row().line, flow.inUse(), hidden('assistants-ask')], [['/api/assistants'], '', false, false]);
   Object.assign(els, saved);
 });
 

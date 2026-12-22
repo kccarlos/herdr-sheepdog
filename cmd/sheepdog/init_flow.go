@@ -19,6 +19,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
 )
@@ -238,6 +239,10 @@ func offerService(ctx context.Context, o initOptions, in *prompter, stdout, stde
 	m := service.Manager{Spec: spec, Run: serviceRunner, Out: stdout}
 	if st, _ := m.Status(ctx); !strings.HasPrefix(st, "not installed") {
 		fprintln(stdout, "sheepdog init: the login service is already installed ("+st+")")
+		return
+	}
+	if info, ok := daemon.Running(cfgDataDir(o.configPath)); ok && info.Background {
+		fprintln(stdout, "sheepdog init: Sheepdog is running in the background. To start it at login: sheepdog stop && sheepdog service install")
 		return
 	}
 	fprintln(stdout, "")

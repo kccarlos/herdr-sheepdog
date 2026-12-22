@@ -1,5 +1,5 @@
 // The setup page (/setup): the page `sheepdog setup` opens. It talks
-// only to /api/setup/*, /api/pair and /api/devices (loopback only) and /api/assistants; keys are posted once
+// only to /api/setup/*, /api/pair and /api/devices (loopback only), claude-code.js and assistants.js; keys are posted once
 // and never come back.
 import { datalistOptions, modelsStatus, probeStatus } from './models.js';
 import { voiceChoice, vertexFields, savedNote, validateBody, checkLine } from './vertex.js';
@@ -7,6 +7,7 @@ import { voiceCards, family, pickOf, talkLine, pickReady, modelsLine, modelOptio
 import { cardRadios, initialChoice, dataUse, summary } from './start.js';
 import { presetById, savedPreset, orchValue, panel, keyLabel, keyLine, savedAs, autoFind, localLine, modelToFill, pickGroups, geminiStatus, anthropicModelsLine } from './presets.js';
 import { phoneSaved, shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, lastSeen } from './phone.js';
+import { mountClaudeCode } from '../static/claude-code.js';
 import { title, showRows, talkNote, modelsRow, phoneRow, loginRow, checksRow, alertsInUse } from './running.js';
 import { mountAssistants } from '../static/assistants.js';
 
@@ -33,7 +34,8 @@ let saving = false; // a save runs: Models stays open, Cancel is off
 let probeSeq = 0; // the form was built anew or has another preset: an old test's answer is dropped
 const stops = {}; // ends the running key check, per kind
 let devices = 0; // paired devices
-let assistants; // the Assistants row's steps
+let claudeCode, claudeBoot; // the Assistants row's first part, and the daemon it was filled from
+let assistants; // its second part: Claude through a gateway
 let checks; // the last /api/setup/checks, see checksRow
 let checksAsked = false, loginFailed = null; // loginFailed: the login row after a failed Turn on
 
@@ -126,10 +128,17 @@ function render() {
   $('tsnet-on').checked = ts.checked;
   if (!$('tsnet-on').disabled) $('tsnet-note').textContent = ts.note;
   loadDevices();
+  loadClaudeCode(s.boot);
   assistants.load(s.boot);
 
   $('save-service').classList.toggle('hidden', !s.service.supported || s.service.installed);
   if (s.demo) renderDemo(s.demo);
+  renderRows();
+}
+
+async function loadClaudeCode(boot) {
+  if (claudeBoot === boot || !(await claudeCode.load())) return;
+  claudeBoot = boot;
   renderRows();
 }
 
@@ -200,14 +209,13 @@ function renderRows() {
   if (!$('save-service').disabled) setRow('login', (!s.service.installed && loginFailed) || loginRow(s.service));
   renderChecks();
   const a = assistants.row();
-  $('row-assistants').classList.toggle('hidden', !a);
-  $('assistants-show').classList.toggle('hidden', !!a && !!a.code);
-  if (a) setRow('assistants', a);
-  if (a && a.code) open.assistants = false;
+  $('row-assistants').classList.toggle('hidden', !claudeBoot && !a);
+  $('claude-code').classList.toggle('hidden', !claudeBoot);
+  $('claude-web').classList.toggle('hidden', !a || !!a.code); // no gateway, or its list is damaged
+  setRow('assistants', a || {});
   for (const name of Object.keys(open)) {
     const b = $(name + '-show');
-    const connect = name === 'assistants' && !assistants.inUse();
-    setText(b, name === 'models' ? (open.models ? 'Cancel' : 'Change') : (open[name] ? 'Close' : connect ? 'Connect Claude' : 'Show'));
+    setText(b, name === 'models' ? (open.models ? 'Cancel' : 'Change') : (open[name] ? 'Close' : 'Show'));
     b.setAttribute('aria-expanded', String(open[name]));
     $(name + '-body').classList.toggle('hidden', !open[name]);
   }
@@ -1071,9 +1079,10 @@ function init() {
   for (const kind of Object.keys(KEYS)) $(kind + '-replace').addEventListener('click', () => openKey(kind));
   for (const type of ['input', 'change']) $('models-form').addEventListener(type, () => { autoOpened = false; }); // used: it stays open
   $('run-checks').addEventListener('click', runChecks);
+  claudeCode = mountClaudeCode($('claude-code'));
   for (const name of Object.keys(open)) $(name + '-show').addEventListener('click', () => toggleRow(name));
   $('save-service').addEventListener('click', saveService);
-  assistants = mountAssistants($('assistants-body'), { changed: renderRows });
+  assistants = mountAssistants($('claude-web'), { changed: renderRows });
   $('phone-enable').addEventListener('click', () => setPhone(true));
   $('phone-disable').addEventListener('click', () => setPhone(false));
   $('shell-on').addEventListener('change', (e) => setShell(e.target.checked));

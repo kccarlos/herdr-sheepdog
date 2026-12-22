@@ -14,8 +14,9 @@ const ENDED = new Map([
 ]);
 
 const STEPS = `
+<h4>Claude on the web and phone</h4>
 <div id="assistants-ask" class="hidden">
-  <p><b>Claude gets</b> your computer's name, the names of your folders and agents, what state they are in and since when, and that something waits for you. Never your screens, commands or questions.</p>
+  <p><b>Claude gets</b> the names of this computer, your folders, agents and factory projects, their state and since when, what kind of thing waits for you, and whether a factory project runs in a folder. Never your screens, commands or questions.</p>
   <p><b>It cannot</b> start, approve or answer anything.</p>
   <p><b>On the way</b> it passes through <b id="assistants-host"></b>. Whoever runs that gateway can read it.</p>
   <p id="assistants-replaces">Claude is connected already. When you press Allow, the old connection ends.</p>
@@ -51,10 +52,10 @@ export function row(a) {
   const [c] = a.connections;
   const other = a.request && !a.request.ended;
   return {
-    line: c ? '✓ Claude' : 'None',
+    line: c ? '✓ Claude' : '',
     bad: a.problem || '',
     note: other ? 'A sign-in from ' + time(a.request.opened_at) + ' is still open. A new one ends it.'
-      : c ? 'Connected ' + time(c.since) + '.' : 'Ask Claude what your agents are doing.',
+      : c ? 'Connected ' + time(c.since) + '.' : '',
   };
 }
 

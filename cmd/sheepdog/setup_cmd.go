@@ -22,6 +22,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/modcopy"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/panelsync"
+	"github.com/kccarlos/herdr-sheepdog/internal/service"
 )
 
 func printSetupUsage(w io.Writer) {
@@ -94,6 +95,7 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	if err := fs.Parse(args); err != nil {
 		return flagExit(err)
 	}
+	addUserBinToPath()
 	var onlyNI []string // flags that go with --non-interactive only
 	modelFlags := initModelFlags()
 	fs.Visit(func(f *flag.Flag) {
@@ -814,6 +816,20 @@ func setupFound(found bool) string {
 		return "installed"
 	}
 	return "not installed"
+}
+
+// addUserBinToPath lets setup see herdr-app and herdr-core in the terminal
+// that just installed them: on Linux ~/.local/bin is often on PATH only from
+// the next login.
+func addUserBinToPath() {
+	home, err := os.UserHomeDir()
+	if err != nil || runtimeGOOS != "linux" {
+		return
+	}
+	path, dir := os.Getenv("PATH"), filepath.Join(home, ".local", "bin")
+	if !service.PATHContains(path, dir) {
+		_ = os.Setenv("PATH", path+string(os.PathListSeparator)+dir)
+	}
 }
 
 func probeHasCommand(p onboard.Probe, name string) bool {

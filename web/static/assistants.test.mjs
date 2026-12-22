@@ -8,7 +8,7 @@ const old = { id: 'c1', assistant: 'claude', since: '2026-12-22T10:42:00Z' };
 const answer = (request, ...connections) => ({ computer: 'Studio', connections, request });
 
 test('the row says what is connected, and what is wrong in the words of the daemon', () => {
-  assert.equal(row(answer()).line, 'None');
+  assert.equal(row(answer()).line, '');
   assert.match(row(answer(undefined, old)).line + row(answer(undefined, old)).note, /^✓ ClaudeConnected .*22/);
   assert.equal(row({ ...answer(undefined, old), problem: 'The gateway is not answering.' }).bad, 'The gateway is not answering.');
   assert.match(row(answer({ opened_at: old.since })).note, /^A sign-in from .* is still open/);
