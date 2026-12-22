@@ -36,6 +36,17 @@ func GoalLine(goal string) string {
 	return goal
 }
 
+// goalPlan is the id of the plan a goal made by PlanGoal came from, else "".
+func goalPlan(goal string) string {
+	_, rest, framed := strings.Cut(goal, "\n"+planFrame+"\n")
+	_, rest, _ = strings.Cut(rest, "\n---- ")
+	id, _, marked := strings.Cut(rest, " ----\n")
+	if !framed || !marked || !strings.HasPrefix(goal, planTitle) {
+		return ""
+	}
+	return id
+}
+
 var errPlanStarted = errors.New("this plan already started")
 
 // StartPlan starts folder with the assistant's plan that has this id and that the owner pressed Start on
@@ -54,7 +65,7 @@ func (e *Engine) StartPlan(plan, folder, goal string) (string, error) {
 			return &Refusal{Code: flow.RefuseClosed, Why: "This plan started before in " + ProjectName(p.ID, p.Folder) + " and does not run now. Look at the project in Sheepdog."}
 		}
 		return planRefusal(s.Project)
-	})
+	}, nil)
 	if err != nil && !errors.Is(err, errPlanStarted) {
 		return "", err
 	}

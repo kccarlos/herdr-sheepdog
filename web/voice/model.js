@@ -73,8 +73,8 @@ export function callView({ on, open, wasOpen, voice, muted, hold, speaking, thin
 /** What to do about a microphone the browser did not give, or null. */
 export function micProblem(err) {
   switch (err && err.name) {
-    case 'NotAllowedError': return { title: 'The browser blocks the microphone', text: 'Allow it under the icon beside the address, then press Talk again. Typing works without it.' };
-    case 'NotFoundError': return { title: 'No microphone found', text: 'Connect one, then press Talk again. Typing works without it.' };
+    case 'NotAllowedError': return { title: 'The browser blocks the microphone', text: 'Allow it under the icon beside the address, then try again. Typing works without it.' };
+    case 'NotFoundError': return { title: 'No microphone found', text: 'Connect one, then try again. Typing works without it.' };
     case 'NoMediaDevices': return { title: 'No microphone at this address', text: 'Browsers give it only to https pages and to this computer itself. Typing works without it.' };
     default: return null;
   }
@@ -104,7 +104,7 @@ export function joinLive(items, lines) {
   });
   return {
     items: items.filter((it) => !hidden.has(it.id)),
-    lines: lines.filter((line, i) => SIDE[line.dir] && trimmed(line.text) && !found[i] && !(line.final && i < settled)),
+    lines: lines.filter((line, i) => SIDE[line.dir] && trimmed(line.text) && !found[i] && !(line.final && !line.failed && i < settled)),
   };
 }
 
@@ -203,7 +203,7 @@ export function conversationRows(items, lines = [], now = Date.now(), open = [],
     }
     rows.push({ ...row, id: it.id, time: clock(t), detail: details.get(it.id) });
   }
-  for (const l of joined.lines) rows.push({ k: l.dir === 'in' ? 'me' : 'dog', text: trimmed(l.text), live: !l.final });
+  for (const l of joined.lines) rows.push({ k: l.dir === 'in' ? 'me' : 'dog', text: trimmed(l.text), live: !l.final, failed: l.failed, line: l.no });
   return foldUpdates(rows);
 }
 
@@ -242,18 +242,19 @@ function itemRow(it, hasContent) {
   }
 }
 
-/** Runs fn one at a time; a call while it runs makes it run once more after,
- * so the last thing that happened is always read. */
-export function coalesce(fn) {
-  let running = null;
-  let again = false;
+/** Runs fn one at a time, with a pause between runs. Calls meanwhile share one
+ * more run after it, so the last thing that happened is always read. Each
+ * promise ends with the run that began after its call. */
+export function coalesce(fn, pause = () => {}) {
+  let free = Promise.resolve();
+  let next = null;
   return function run() {
-    if (running) { again = true; return running; }
-    running = (async () => {
-      try {
-        do { again = false; await fn(); } while (again);
-      } finally { running = null; }
-    })();
-    return running;
+    next ||= free.then(() => {
+      next = null;
+      const read = Promise.resolve(fn());
+      free = read.catch(() => {}).then(pause);
+      return read;
+    });
+    return next;
   };
 }

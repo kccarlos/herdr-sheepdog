@@ -128,8 +128,8 @@ sheepdog demo
 ```
 
 The demo never touches herdr or real agents, runs on its own port (7778 or the
-next free one), and is safe next to a running Sheepdog. Press **Connect** on the
-page it opens and talk. Ctrl-C ends it.
+next free one), and is safe next to a running Sheepdog. Press **Talk** on the
+page it opens and speak. Ctrl-C ends it.
 
 ## If something stalls
 

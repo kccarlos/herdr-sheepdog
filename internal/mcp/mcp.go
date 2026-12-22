@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"runtime/debug"
-	"slices"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -106,7 +105,7 @@ func decode(args json.RawMessage, into any, want string) error {
 	return nil
 }
 
-// tools are all an assistant may call. gateway/src/tools.json has those that are offered on the web, word for word.
+// tools are all an assistant may call. gateway/src/tools.json says the same, word for word.
 var tools = []struct {
 	name, title, description, input string
 	readOnly                        bool
@@ -152,14 +151,10 @@ const ErrTooMany = Refusal("too many questions in a short time: wait a minute an
 
 // Handler serves the tools to one caller as stateless Streamable HTTP with JSON answers.
 // Who may reach it is the route's job. Only a tool's name and whether it worked are
-// logged, and of an error only a Refusal's text reaches the assistant. only names the tools to
-// offer; none named: all of them.
-func Handler(s Sheepdog, by Caller, version string, log logging.Logger, only ...string) http.Handler {
+// logged, and of an error only a Refusal's text reaches the assistant.
+func Handler(s Sheepdog, by Caller, version string, log logging.Logger) http.Handler {
 	srv := sdk.NewServer(&sdk.Implementation{Name: "sheepdog", Title: "Sheepdog", Version: version}, &sdk.ServerOptions{Capabilities: &sdk.ServerCapabilities{}})
 	for _, t := range tools {
-		if len(only) > 0 && !slices.Contains(only, t.name) {
-			continue
-		}
 		srv.AddTool(&sdk.Tool{
 			Name: t.name, Title: t.title, Description: t.description, InputSchema: json.RawMessage(t.input),
 			Annotations: &sdk.ToolAnnotations{Title: t.title, ReadOnlyHint: t.readOnly, DestructiveHint: new(false)},

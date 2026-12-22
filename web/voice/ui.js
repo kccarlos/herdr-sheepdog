@@ -2,17 +2,23 @@
 // state and draws; the call, the sign-in and the answers stay in app.js, so
 // the test page (?dev=1) uses the same ones.
 
-import { openQuestions } from './approvals.js';
+import { askerOf, openQuestions, summaryOf } from './approvals.js';
 import { callView, clock, conversationRows, nextSteps } from './model.js';
 import { conversationList, nowList, otherQuestions, put, questionCard } from './screens.js';
 
 const $ = (id) => document.getElementById(id);
+const SETTLE_MS = 700; // a tap or key this soon was meant for what was there before
 const REDRAW_TICKS = 300; // of 100 ms: "6 min" becomes "7 min"
 
-export function createUI({ state, approvals, openCard, say, loadOlder }) {
+export function createUI({ state, approvals, openCard, say, loadOlder, retry }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   const born = new WeakMap(); // a live line → the newest item when it began
-  let picked = '';
+  let picked = ''; // the question on the screen stays there until the user turns to another
+  let shown = null; // that question, while its options can be pressed
+  let told = ''; // the card last announced
+  let seen = ''; // the card as it was last drawn, and where
+  let seenAt = -SETTLE_MS;
+  let heard; // the reply last announced
   let ticks = 0;
   let atEnd = true; // the conversation shows its end, and stays there
   let view = 'now';
@@ -34,15 +40,40 @@ export function createUI({ state, approvals, openCard, say, loadOlder }) {
 
   /** The questions, and which of them is on the screen. */
   function questions() {
+    if (shown && !openQuestions(state.appState).some((q) => q.id === shown.id)) approvals.settle(shown);
     const all = approvals.cards(state.appState);
-    const busy = all.findIndex((c) => c.phase !== 'open');
-    return { all, at: busy >= 0 ? busy : Math.max(all.findIndex((c) => c.pending.id === picked), 0) };
+    return { all, at: Math.max(all.findIndex((c) => c.pending.id === picked), 0) };
   }
 
-  /** The question cards, the one on screen first: number keys answer it. */
-  function cards() {
-    const { all, at } = questions();
-    return [...all.slice(at), ...all.slice(0, at)];
+  /** What the number keys answer: the card on the screen, if it has options. */
+  const cards = () => approvals.cards(state.appState).filter((c) => c.pending.id === shown?.id);
+
+  /** The question on the screen has just changed under the finger. */
+  const tooSoon = (e) => e.timeStamp - seenAt < SETTLE_MS;
+
+  /** Says something to a screen reader, when it is free. */
+  function tell(text) {
+    $('news').textContent = text + ($('news').textContent === text ? ' ' : '');
+  }
+
+  function tellNews(card) {
+    const news = [];
+    const mark = card && card.phase !== 'sending' ? card.pending.id + card.phase : told;
+    if (mark !== told) news.push(card.phase === 'open' ? `${askerOf(card.pending)} asks: ${summaryOf(card.pending)}` : card.outcome || card.message);
+    told = mark;
+    if (state.itemsRead) {
+      const reply = state.items.filter((it) => it?.kind === 'dog').at(-1);
+      // In a call the voice says it.
+      if (reply && heard !== undefined && reply.id !== heard && state.userDisconnected) news.push('Sheepdog: ' + reply.text);
+      heard = reply?.id || 0;
+    }
+    if (news.length) tell(news.join('. '));
+  }
+
+  /** A button that was pressed and went away hands the keyboard to the next. */
+  function keepFocus(had) {
+    if (!had?.closest?.('[hidden]')) return;
+    ['btn-mute', 'call-act', 'btn-stop', 'btn-connect', 'btn-text'].map($).find((b) => !b.closest('[hidden]'))?.focus({ preventScroll: true });
   }
 
   function step(by) {
@@ -51,14 +82,14 @@ export function createUI({ state, approvals, openCard, say, loadOlder }) {
     paint();
   }
 
-  function heard() {
+  function liveLines() {
     const newest = state.items.at(-1)?.id || 0;
     return state.transcript.filter((l) => !l.card).map((l) => {
       if (!born.has(l)) born.set(l, newest);
       return { ...l, after: born.get(l) };
     });
   }
-  const rows = () => conversationRows(state.items, heard(), Date.now(), (state.appState?.questions || []).map((q) => q.id), state.activity);
+  const rows = () => conversationRows(state.items, liveLines(), Date.now(), (state.appState?.questions || []).map((q) => q.id), state.activity);
 
   /** Older rows come in above: what is being read stays where it is. */
   async function earlier(button) {
@@ -83,28 +114,38 @@ export function createUI({ state, approvals, openCard, say, loadOlder }) {
 
   /** Draws every screen that changed. */
   function paint() {
+    const had = document.activeElement; // hiding it takes the keyboard away at once
     paintCall();
     const app = state.appState;
     const chat = wide.matches || view === 'chat';
-    const list = cards();
     const { all, at } = questions();
+    const list = [...all.slice(at), ...all.slice(0, at)];
+    const card = state.offline && !chat ? null : list[0];
+    if (card) picked = card.pending.id;
+    shown = card?.phase === 'open' ? card.pending : null;
     const place = $(chat ? 'ask-chat' : 'ask-now');
     if ($('approvals').parentElement !== place) place.prepend?.($('approvals'));
+    const inCard = $('approvals').contains?.(document.activeElement);
     put($('approvals'), () => {
-      if (!list.length || (state.offline && !chat)) return '';
+      if (!card) return '';
       const n = openQuestions(app).length;
       const head = !chat && n ? `<h2 class="you">${n > 1 ? `${n} questions` : '1 question'} for you</h2>` : '';
       const pager = chat ? { at, of: all.length } : {};
-      return head + questionCard(list[0], { busy: approvals.busy(), ...pager }) + (chat ? '' : otherQuestions(list.slice(1)));
+      return head + questionCard(card, { busy: approvals.busy(), ...pager }) + (chat ? '' : otherQuestions(list.slice(1)));
     });
-    let shown = [];
-    put($('msgs'), () => conversationList(shown = rows(), { thinking: waiting() && !speaking(), older: Boolean(state.older), steps: state.offline ? [] : nextSteps(state.items, heard(), state.activity) }));
+    const drawn = card ? [card.pending.id, card.phase, place.id].join() : '';
+    if (drawn !== seen) { seen = drawn; seenAt = performance.now(); }
+    if (inCard && !$('approvals').contains(document.activeElement)) $(view + '-title').focus({ preventScroll: true });
+    let read = [];
+    put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline, older: Boolean(state.older), steps: state.offline ? [] : nextSteps(state.items, liveLines(), state.activity) }));
     toEnd();
     put($('rest'), () => {
-      shown = shown.length ? shown : rows();
-      return state.offline && !app ? '' : nowList({ app, asked: all.map((c) => c.pending), last: shown.filter((r) => r.k !== 'day').at(-1), others: wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '' });
+      read = read.length ? read : rows();
+      return state.offline && !app ? '' : nowList({ app, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '' });
     });
     paintLink();
+    keepFocus(had);
+    tellNews(card);
   }
 
   function paintLink() {
@@ -168,10 +209,10 @@ export function createUI({ state, approvals, openCard, say, loadOlder }) {
   wide.addEventListener?.('change', () => show());
   // Safari does not shrink the page for the on-screen keyboard, but scrolls it:
   // shrink it here, so the field stays above the keyboard and the top in sight.
-  const seen = window.visualViewport;
-  seen?.addEventListener('resize', () => {
-    document.documentElement.style.setProperty('--h', seen.height * seen.scale + 'px'); // zooming in changes nothing
-    if (seen.scale === 1) window.scrollTo(0, 0);
+  const port = window.visualViewport;
+  port?.addEventListener('resize', () => {
+    document.documentElement.style.setProperty('--h', port.height * port.scale + 'px'); // zooming in changes nothing
+    if (port.scale === 1) window.scrollTo(0, 0);
   });
   $('chat').addEventListener('scroll', () => { const c = $('chat'); atEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 60; });
   if (window.ResizeObserver) new ResizeObserver(toEnd).observe($('chat')); // a question card or the keyboard makes it shorter
@@ -183,11 +224,12 @@ export function createUI({ state, approvals, openCard, say, loadOlder }) {
     if (!b) return;
     if (b.dataset.go) go(b.dataset.go, { focus: true });
     else if (b.dataset.q) step(Number(b.dataset.q));
-    else if (b.dataset.pick) { picked = b.dataset.pick; paint(); }
+    else if (b.dataset.pick && !tooSoon(e)) { picked = b.dataset.pick; paint(); }
+    else if (b.dataset.retry) retry(Number(b.dataset.retry));
     else if (b.dataset.say) say(b.dataset.say);
     else if ('older' in b.dataset) earlier(b);
     else if (b.dataset.card) openCard(state.items.find((it) => it.id === Number(b.dataset.card)).card);
   });
   show();
-  return { paint, tick, go, cards };
+  return { paint, tick, go, cards, tooSoon, tell };
 }

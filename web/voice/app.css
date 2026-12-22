@@ -59,7 +59,7 @@ time { margin-left: auto; flex: none; font-size: .8125rem; color: var(--muted); 
 .av.w { background: color-mix(in srgb, var(--working) 12%, var(--card)); color: var(--working); }
 .av.d { background: color-mix(in srgb, var(--done) 13%, var(--card)); color: var(--done); }
 .av.b { background: var(--primary-soft); color: var(--blocked-text); }
-.av.s { background: var(--primary-soft); }
+.av.s { background: var(--orange); }
 .av .logo { width: 32px; height: 32px; }
 .spin { animation: spin 1.6s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -129,6 +129,10 @@ summary::-webkit-details-marker { display: none; }
 #aec-hint { background: var(--soft); }
 #error.fine { background: var(--soft); }
 #error b { display: block; }
+.opts + .mu { margin-top: 10px; }
+#error.calm { background: var(--card); border: 1px solid var(--line); }
+#error button { display: flex; margin-top: 10px; }
+.unsent { align-self: flex-end; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; max-width: 94%; }
 .toast { display: grid; gap: 5px; margin: 6px 0 12px; }
 .toast button { justify-self: start; margin-top: 8px; }
 .say { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; }

@@ -14,7 +14,7 @@ test('nothing an agent wrote becomes HTML', () => {
     + questionCard({ pending: question, phase: 'answered', outcome: evil, spoken: evil })
     + questionCard({ pending: question, phase: 'gone', message: evil })
     + nowList({ app, last: { text: evil, time: evil } })
-    + conversationList(['day', 'me', 'dog', 'ev', 'card', 'fold'].map((k) => ({ k, id: 1, icon: 'check', text: evil, time: evil, detail: evil, rows: [{ k: 'ev', icon: 'check', text: evil, time: evil }] })), { steps: [{ text: evil, label: evil }] });
+    + conversationList(['day', 'me', 'dog', 'ev', 'card', 'fold'].map((k) => ({ k, id: 1, failed: evil, icon: 'check', text: evil, time: evil, detail: evil, rows: [{ k: 'ev', icon: 'check', text: evil, time: evil }] })), { steps: [{ text: evil, label: evil }] });
   assert.ok(!all.includes('<img'));
 });
 
@@ -38,4 +38,15 @@ test('an agent that waits without a card says where to answer, not only what it 
   assert.match(agent({ state: 'blocked', last_block: { question: 'Run it?' } }), /at the computer.*Answer in its terminal: Run it\?/);
   assert.doesNotMatch(agent({ state: 'blocked', last_block: { question: 'Run it?', answered: true } }), /Run it/);
   assert.doesNotMatch(agent({ state: 'idle', last_task: 'Fix it' }), /Answer in its terminal/); // its terminal shows an error
+});
+
+test('a new minute changes the times only: nothing is built again under a finger or a screen reader', () => {
+  const times = [{ innerHTML: '1 min' }];
+  let built = 0;
+  const el = { set innerHTML(v) { built++; }, querySelectorAll: (s) => (s === 'time' ? times : []) };
+  put(el, () => '<b>auth asks</b><time>1 min</time>');
+  put(el, () => '<b>auth asks</b><time>2 min</time>');
+  assert.deepEqual([built, times[0].innerHTML], [1, '2 min']);
+  put(el, () => '<b>docs asks</b><time>2 min</time>');
+  assert.equal(built, 2);
 });

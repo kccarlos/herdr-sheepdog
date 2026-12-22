@@ -27,7 +27,7 @@ func printDemoUsage(w io.Writer) {
 	fprintln(w, "")
 	fprintln(w, "Try sheepdog without herdr: a daemon with three scripted workers (docs finishes,")
 	fprintln(w, "tests asks to run the test suite and then fails, refactor finishes later). Open")
-	fprintln(w, "the printed /voice page, press Connect and talk: hear the news, answer the")
+	fprintln(w, "the printed /voice page, press Talk and speak: hear the news, answer the")
 	fprintln(w, "approval, ask \"what's going on?\". The workers start moving once you connect.")
 	fprintln(w, "")
 	fprintln(w, "It needs GEMINI_API_KEY (free at https://aistudio.google.com/apikey) for the")
@@ -109,7 +109,7 @@ func runDemo(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	url := d.URL + "/voice"
 	fprintf(stdout, "sheepdog demo is running (orchestrator %s, data in %s).\n\n", cfg.Brain.Provider, dir)
-	fprintf(stdout, "  Open %s, press Connect and allow the microphone.\n", url)
+	fprintf(stdout, "  Open %s, press Talk and allow the microphone.\n", url)
 	fprintln(stdout, "  Three scripted workers (docs, tests, refactor) start moving once you connect:")
 	fprintln(stdout, "  listen for the news, answer the approval, ask \"what's going on?\".")
 	fprintf(stdout, "  %s/debug shows what the daemon, the voice and the orchestrator do.\n\n", d.URL)

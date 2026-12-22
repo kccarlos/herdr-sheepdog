@@ -17,6 +17,10 @@
   your words
   ([evaluation](../dev/eval/README.md)).
 
+**Claude Code or an AI personal assistant** that you connect can, through
+Sheepdog, at most ask for the status and propose a plan. Only you can start it,
+approve or answer.
+
 ## Never run workers fully auto-approve
 
 The worker's prompts are the only gate between what you say and changed code.

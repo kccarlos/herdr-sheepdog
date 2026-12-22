@@ -74,6 +74,9 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 	in(t, book{}, func(w *world) {
 		w.open(nil)
 		p := w.peer
+		p.say(msg{"type": "connections", "connections": list("local")}) // it would read the plans of the programs on this computer
+		w.cut(p, "local")
+		w.has("")
 		p.say(msg{"type": "connections", "connections": []msg{{"id": two, "assistant": "grok"}}})
 		w.cut(p, two)
 		p.say(msg{"type": "connections", "connections": list(two)}) // we ended it: it is not the one we wait for
