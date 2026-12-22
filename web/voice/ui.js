@@ -85,7 +85,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
   function liveLines() {
     const newest = state.items.at(-1)?.id || 0;
     const lines = state.transcript.filter((l) => !l.card);
-    for (const l of lines) l.after ??= newest;
+    for (const l of lines) { l.after ??= newest; l.late = Boolean(l.turn && state.offline); }
     return lines;
   }
   const rows = () => conversationRows(state.items, liveLines(), Date.now(), (state.appState?.questions || []).map((q) => q.id), state.activity);
@@ -144,7 +144,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
     toEnd();
     put($('rest'), () => {
       read = read.length ? read : rows();
-      return state.offline && !app ? '' : nowList({ app, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '' });
+      return state.offline && !app ? '' : nowList({ app, host: state.host || undefined, local: !$('settings-link').hidden, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '' });
     });
     paintLink();
     keepFocus(had);
@@ -167,6 +167,8 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
     $('text-input').placeholder = state.offline ? 'Waiting for ' + host : 'Ask Sheepdog';
     $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null;
     $('btn-connect').disabled = $('btn-text').disabled = state.offline;
+    $('send-off').hidden = !state.offline;
+    $('send-off').textContent = `You can send again when ${host} answers.`;
     $('btn-text').hidden = !$('btn-connect').hidden;
     $('btn-text').classList.toggle('idle', !typed);
   }
@@ -210,15 +212,20 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
   window.addEventListener('popstate', () => show());
   window.addEventListener('hashchange', () => show());
   wide.addEventListener?.('change', () => show());
-  // Safari does not shrink the page for the on-screen keyboard, but scrolls it:
-  // shrink it here, so the field stays above the keyboard and the top in sight.
+  // Safari does not shrink the page for the on-screen keyboard, but moves what
+  // is seen, also while typing: the page follows. Zooming in changes nothing.
   const port = window.visualViewport;
-  port?.addEventListener('resize', () => {
-    document.documentElement.style.setProperty('--h', port.height * port.scale + 'px'); // zooming in changes nothing
-    if (port.scale === 1) window.scrollTo(0, 0);
-  });
-  $('chat').addEventListener('scroll', () => { const c = $('chat'); atEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 60; });
-  if (window.ResizeObserver) new ResizeObserver(toEnd).observe($('chat')); // a question card or the keyboard makes it shorter
+  for (const type of ['resize', 'scroll']) {
+    port?.addEventListener(type, () => {
+      const { style } = document.documentElement;
+      style.setProperty('--h', port.height * port.scale + 'px');
+      style.setProperty('--y', (port.scale === 1 ? port.offsetTop : 0) + 'px');
+    });
+  }
+  // A question card or the keyboard makes it shorter: that is not the reader scrolling up.
+  let tall = 0;
+  $('chat').addEventListener('scroll', () => { const c = $('chat'); if (c.clientHeight === tall) atEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 60; });
+  if (window.ResizeObserver) new ResizeObserver(() => { tall = $('chat').clientHeight; toEnd(); }).observe($('chat'));
   $('text-input').addEventListener('input', paintLink);
   $('btn-connect').addEventListener('click', () => go('chat'));
   $('app-main').addEventListener('click', (e) => {

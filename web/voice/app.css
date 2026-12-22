@@ -6,8 +6,11 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden], .hidden { display: none !important; }
-html, body { height: 100%; margin: 0; overflow: hidden; }
-body { display: flex; flex-direction: column; height: var(--h, 100dvh); font-size: 1rem; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+/* The phone's own text size, in Safari on iPhone and iPad; elsewhere the browser's. */
+@supports (font: -apple-system-body) and (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
+html { height: 100%; overflow: hidden; background: var(--bg); }
+/* The page is what is seen above the on-screen keyboard (--y and --h: ui.js). */
+body { position: fixed; inset: var(--y, 0) 0 auto; container-type: size; display: flex; flex-direction: column; margin: 0; overflow: hidden; height: var(--h, 100dvh); font-size: 1rem; line-height: 1.45; -webkit-font-smoothing: antialiased; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; padding: 0; text-align: left; }
 button:disabled { cursor: default; }
@@ -32,9 +35,8 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 20px; }
 .top { position: static; flex-wrap: nowrap; gap: 10px; min-height: 60px; padding: 8px 10px 8px 16px; background: none; border: 0; }
 .chat .top { padding-left: 6px; border-bottom: 1px solid var(--line); }
-.top h1 { display: block; font-size: 1.3125rem; line-height: 1.2; outline: 0; box-shadow: none; }
+.top h1 { display: block; overflow-wrap: anywhere; font-size: min(1.3125rem, 10vw); line-height: 1.2; outline: 0; box-shadow: none; }
 .ib { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; position: relative; flex: none; color: inherit; }
-.ib:hover { background: var(--soft); }
 #back { display: flex; align-items: center; width: auto; min-width: 46px; padding-left: 12px; }
 #back-n:not(:empty) { align-self: flex-start; margin: 2px 0 0 -6px; min-width: 1.6em; padding: 0 .4em; border-radius: 1em; background: var(--blocked); color: var(--ink); font-size: .75rem; font-weight: 700; line-height: 1.6; text-align: center; }
 .live::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0; border-radius: 50%; background: var(--done); }
@@ -43,7 +45,6 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .menu { position: relative; }
 .menu > div { position: absolute; right: 0; top: 100%; z-index: 3; min-width: 230px; padding: 6px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); }
 .menu > div > * { display: flex; align-items: center; width: 100%; min-height: 48px; padding: 6px 14px; border-radius: 12px; color: var(--fg); text-decoration: none; font-weight: 500; }
-.menu > div > :hover { background: var(--soft); }
 
 h2 { font: 600 .875rem/1.3 var(--font-ui); color: var(--muted); margin: 22px 0 4px; }
 h2.you { color: var(--blocked-text); margin: 6px 0 8px; }
@@ -79,7 +80,6 @@ time { margin-left: auto; flex: none; font-size: .8125rem; color: var(--muted); 
 .q .bad { margin-top: 10px; font-size: .9375rem; }
 .opts { display: grid; gap: 8px; margin-top: 13px; }
 .o { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 9px 16px; border-radius: 15px; font-weight: 500; background: color-mix(in srgb, var(--fg) 10%, var(--card)); }
-.o:hover:not(:disabled, .rec) { background: color-mix(in srgb, var(--fg) 15%, var(--card)); }
 .o small { display: block; font-size: .875rem; font-weight: 400; color: var(--muted); }
 .o.rec { background: var(--orange); color: var(--ink); }
 .o.rec small { color: inherit; }
@@ -189,6 +189,22 @@ summary::-webkit-details-marker { display: none; }
   #back, .row[data-go=chat] { display: none; }
   .list .row { min-height: 56px; }
   .av { width: 36px; height: 36px; border-radius: 12px; }
+}
+/* A phone keeps the hover look on what was tapped, or on what comes in its place. */
+@media (hover: hover) {
+  .ib:hover, .menu > div > :hover { background: var(--soft); }
+  .o:hover:not(:disabled, .rec) { background: color-mix(in srgb, var(--fg) 15%, var(--card)); }
+}
+/* Typing on a phone: the newest words keep half of what is left above the keyboard. */
+@container (max-height: 480px) { .app:has(#text-input:focus) { grid-template-rows: minmax(50%, 1fr) minmax(0, auto); } }
+/* On its side little more than a line is left: it is for the words being typed. */
+@container (max-height: 240px) {
+  .app:has(#text-input:focus) { grid-template: minmax(0, 1fr) minmax(0, auto) / minmax(0, 1fr); }
+  .app:has(#text-input:focus) :is(.list, .top, #ask-chat, #call) { display: none; }
+  .app:has(#text-input:focus) :is(.chat, .dock) { grid-column: 1; }
+  .app:has(#text-input:focus) .dock { justify-content: flex-end; gap: 0; padding-block: 0; border: 0; overflow: hidden; }
+  .app:has(#text-input:focus) .say { flex: 0 1 auto; min-height: 0; flex-wrap: nowrap; }
+  .app:has(#text-input:focus) .say > * { min-height: min(52px, 100cqh); max-height: 100cqh; }
 }
 @media (hover: hover) and (pointer: fine) { .o kbd { display: inline-block; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

@@ -198,9 +198,9 @@ export function conversationRows(items, lines = [], now = Date.now(), open = [],
       rows.push({ k: 'day', text: `${name}, ${clock(t)}` });
       day = t;
     }
-    rows.push({ ...row, id: it.id, time: clock(t), detail: details.get(it.id) });
+    rows.push({ ...row, id: it.id, time: clock(Date.parse(it.answered_at) || t), detail: details.get(it.id) });
   }
-  for (const l of joined.lines) rows.push({ k: l.dir === 'in' ? 'me' : 'dog', text: trimmed(l.text), live: !l.final, failed: l.failed, line: l.no });
+  for (const l of joined.lines) rows.push({ k: l.dir === 'in' ? 'me' : 'dog', text: trimmed(l.text), live: !l.final, failed: l.failed, late: l.late, line: l.no });
   return foldUpdates(rows);
 }
 
