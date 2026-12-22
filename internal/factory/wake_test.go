@@ -299,6 +299,16 @@ func TestWakeMessageBounded(t *testing.T) {
 	}
 }
 
+// Facts that are a sentence already get no second full stop.
+func TestWakeMessageEndsEachLineOnce(t *testing.T) {
+	t.Parallel()
+	s := flow.State{Settings: flow.DefaultSettings()}
+	s.Project.Wakes = []flow.Wake{{Key: "a", Why: "one", Facts: "It waits."}, {Key: "b", Why: "two", Facts: "green"}}
+	if msg := wakeMessage(s); !strings.Contains(msg, "one. It waits. (wake a ") || !strings.Contains(msg, "two. green. (wake b ") {
+		t.Fatalf("wake lines:\n%s", msg)
+	}
+}
+
 // TestN25N6RecapOpensOnceWakesCoordinatorAndSplits runs the full non-convergence
 // path in Engine: 3 changes rounds -> N25 opens recap once -> N6 wakes
 // coordinator once with allowed choices in facts (no reviewer starts, worker is

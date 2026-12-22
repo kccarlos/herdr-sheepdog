@@ -11,19 +11,19 @@ const LOOK = 'Check that the page names <b class="a-computer"></b>, then press <
 // By the daemon's names. An install link fills Claude's form; for the others the gateway's page shows an address to copy.
 const KNOWN = {
   claude: {
-    name: 'Claude', note: 'claude.ai',
+    name: 'Claude', note: 'claude.ai', where: 'where you use Claude',
     plan: 'Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it.',
     steps: ['Press <b>Continue to Claude</b>.', 'Claude warns about a filled-in form and an unverified connector. Both are normal if the address begins with <b class="a-address"></b>.', 'Press <b>Continue</b>, <b>Confirm and add</b>, then <b>Connect</b>.', LOOK],
     late: 'In Claude, press Confirm and add, then Connect',
   },
   grok: {
-    name: 'Grok', note: 'Grok Bot or grok.com',
+    name: 'Grok', note: 'Grok Bot or grok.com', where: 'that this device opens links in',
     plan: 'Grok Bot needs an X Subscription: Premium, Super or Ultra. On Business or Enterprise, an admin must allow it first.',
     steps: ['Press <b>Continue</b>, then copy the address.', 'Paste it in Grok Bot under <b>Connect apps</b>, or on grok.com under <b>Connectors</b>. The page says where.', 'Sign in from there. ' + LOOK],
     late: 'Add the address in Grok, then sign in from there',
   },
   muse: {
-    name: 'Muse', note: 'by Meta',
+    name: 'Muse', note: 'by Meta', where: 'that this device opens links in',
     plan: '',
     steps: ['Press <b>Continue</b>, then copy the address.', 'In Muse, ask for a custom connector at that address. The page has the words.', 'Sign in from there. ' + LOOK],
     late: 'Add the address in Muse, then sign in from there',
@@ -59,8 +59,8 @@ const STEPS = `
   <button id="assistants-go" class="wide">Continue</button>
 </div>
 <div id="assistants-link" class="hidden">
-  <ol id="assistants-links" class="steps">
-    <li>Open this in the browser where you use <span class="a-name"></span>. It works once, for 15 minutes.
+  <ol id="assistants-links" class="guide">
+    <li>Open this in the browser <span id="assistants-where"></span>. It works once, for 15 minutes.
       <div class="row"><a class="button" id="assistants-open" href="#" target="_blank" rel="noopener">Open the sign-in page</a><button id="assistants-copy-link">Copy link</button></div>
       <p class="small muted">Only for you: whoever opens it can connect their own <span class="a-name"></span>.</p></li>${each((id, k) => k.steps.map((t) => `
     <li class="for-${id}">${t}</li>`).join(''))}
@@ -170,6 +170,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
       fill('computer', last.computer);
       fill('address', 'https://' + last.host + '/c/');
       say('assistants-host', last.host);
+      say('assistants-where', KNOWN[id].where);
       say('assistants-plan', KNOWN[id].plan);
       say('assistants-again', many ? 'Connect another' : 'Connect again');
       show('assistants-replaces', of(id));
@@ -204,7 +205,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
 
   async function disconnect(id) {
     const c = of(id), who = name(id);
-    if (!confirm('Disconnect ' + who + ' from ' + last.computer + '? It can no longer ask about your agents. You can then remove the connector in ' + who + '.')) return;
+    if (!confirm('Disconnect ' + who + ' from ' + last.computer + '? It can no longer ask about your agents, and its waiting plans are declined. You can then remove the connector in ' + who + '.')) return;
     const r = await call('DELETE', '/' + encodeURIComponent(c.id), {});
     const a = await call('GET', '');
     presses++;

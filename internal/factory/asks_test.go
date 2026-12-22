@@ -15,6 +15,7 @@ package factory
 //   - Engine.Changes() emits one Change per accepted ask and per accepted answer.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,6 +34,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/world"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc/hctest"
+	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 )
 
 type askRig struct {
@@ -568,12 +570,17 @@ func TestEngineAsksAnswerSayAndChanges(t *testing.T) {
 		}
 
 		// Answer ask 2 (owner with proof) -> 1 change; Asks(true) is empty, Asks(false) has 2 answered.
+		var refusals bytes.Buffer
+		r.eng.Log = logging.NewJSONLLogger(&refusals)
 		prf, err := r.eng.MintProof(openAsks[1].ID, "Yes, tag v0.9.0", ProofInputTap, "dev-browser-1")
 		if err != nil {
 			t.Fatalf("MintProof: %v", err)
 		}
 		if err := r.eng.Answer(openAsks[1].ID, "Yes, tag v0.9.0", prf); err != nil {
 			t.Fatalf("answer ask 2: %v", err)
+		}
+		if strings.Contains(refusals.String(), "factory.refused") {
+			t.Errorf("an accepted answer logged a refusal: %s", refusals.String())
 		}
 		ev4 := drainChanges(sub)
 		if len(ev4) != 1 || ev4[0].AskID != openAsks[1].ID {

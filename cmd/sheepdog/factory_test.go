@@ -215,11 +215,12 @@ func TestFactoryStartAndStopCLI(t *testing.T) {
 
 	var lastPath string
 	var lastBody map[string]string
+	reply := `{"ok":true}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		lastPath = r.URL.Path
 		_ = json.NewDecoder(r.Body).Decode(&lastBody)
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
+		_, _ = w.Write([]byte(reply))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -244,6 +245,14 @@ func TestFactoryStartAndStopCLI(t *testing.T) {
 	if strings.Count(out.String(), "\n") != 1 || !strings.Contains(out.String(), repo) || !strings.Contains(out.String(), "waits for you to say start") {
 		t.Fatalf("start stdout = %q, want one plain line", out.String())
 	}
+
+	// The daemon's warnings from the start checks reach the person.
+	out.Reset()
+	reply = `{"ok":true,"warnings":["warn  start fetch        the refs may be stale"]}`
+	if code := run(context.Background(), []string{"factory", "start", repo, "--goal", "ship one task", "--config", cfgFile}, &out, &errBuf); code != 0 || !strings.Contains(out.String(), "\nwarn  start fetch        the refs may be stale\n") {
+		t.Fatalf("start with a warning = %d %q", code, out.String())
+	}
+	reply = `{"ok":true}`
 
 	out.Reset()
 	errBuf.Reset()

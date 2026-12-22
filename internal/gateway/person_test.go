@@ -74,6 +74,9 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 	in(t, book{}, func(w *world) {
 		w.open(nil)
 		p := w.peer
+		p.say(msg{"type": "connections", "connections": list("local")}) // it would read the plans of the programs on this computer
+		w.cut(p, "local")
+		w.has("")
 		p.say(msg{"type": "connections", "connections": []msg{{"id": two, "assistant": "grok"}}})
 		w.cut(p, two)
 		p.say(msg{"type": "connections", "connections": list(two)}) // we ended it: it is not the one we wait for
@@ -113,6 +116,30 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 		w.cut(p, "connection-0006")
 		w.has("connection-0004")
 	})
+}
+
+// Each assistant the gateway knows can be asked for, answered, and named to the person and on a plan's card.
+func TestGrokAndMuseConnect(t *testing.T) {
+	for assistant, want := range map[string][2]string{"grok": {"grok.com", "Grok"}, "muse": {"muse.ai", "Muse"}} {
+		in(t, book{}, func(w *world) {
+			w.site = want[0]
+			done := make(chan error, 1)
+			go func() { _, err := w.l.Open(context.Background(), assistant); done <- err }()
+			p := w.link()
+			f := p.next()
+			p.say(msg{"type": "reply", "id": f.ID, "link": "https://" + host + "/start/" + w.l.key.id + "/" + canary})
+			if err := <-done; err != nil || f.Assistant != assistant {
+				t.Fatalf("asked for %q: %v", f.Assistant, err)
+			}
+			p.say(msg{"type": "connections", "connections": []msg{{"id": one, "assistant": assistant}}})
+			if f := p.ask(one, status); f.Status != 200 {
+				t.Errorf("%s got %+v", assistant, f)
+			}
+			if told := []string{assistant + " " + want[1] + " " + one}; !slices.Equal(w.told, told) {
+				t.Errorf("told %q, want %q", w.told, told)
+			}
+		})
+	}
 }
 
 // The person hears of each new connection once, in our words and after it is saved: not of one we refuse, not when the
@@ -341,7 +368,7 @@ func TestShortName(t *testing.T) {
 
 func TestNumbers(t *testing.T) {
 	in(t, connected(one), func(w *world) {
-		if _, err := w.l.Open(context.Background(), "grok"); err == nil || err == ErrAway {
+		if _, err := w.l.Open(context.Background(), "nobody"); err == nil || err == ErrAway {
 			t.Errorf("an assistant we do not know: %v", err)
 		}
 		p := w.link(one)

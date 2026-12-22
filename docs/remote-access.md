@@ -21,11 +21,23 @@ While phone access is off, `sheepdog pair` in a terminal asks whether to turn it
 on. Enter means no. On a yes it restarts sheepdog, which ends a voice
 conversation in progress, and shows the code.
 
-- **iPhone or iPad:** scan it in the Sheepdog app (the first screen, or
-  Settings, your computer's row, Scan a new code). See [phone.md](phone.md#pair).
-- **Android, a laptop or any browser:** point the camera at it, or open
-  the link. The browser opens sheepdog's voice page, warns once about the
-  certificate (accept it), and pairs itself ([browser.md](browser.md)).
+Both ask what you will use on the phone:
+
+| You choose | Works | How |
+|---|---|---|
+| **Sheepdog app** (iPhone, iPad) | On your Wi-Fi, and away with Tailscale | Scan the code in the app ([phone.md](phone.md#pair)) |
+| **Phone's browser**, same Wi-Fi | Only on this Wi-Fi | Point the camera at the code and open the link |
+| **Phone's browser**, anywhere with Tailscale | At home and away | The same, with Tailscale on the phone too |
+
+- **A browser stays at the address the code opened.** To use it both ways,
+  choose Tailscale. To change later, scan a new code with the other choice; the
+  phone is then listed twice.
+- **The browser warns you** about the certificate, because it is sheepdog's
+  own. In Chrome: Advanced, then Proceed. In Safari: Show Details, then visit
+  this website. In Firefox: Advanced, then Accept the Risk and Continue. [A Tailscale certificate](#a-real-certificate-for-browsers)
+  removes the warning.
+- **No Tailscale choice?** Tailscale is not running on this computer
+  ([set it up](#away-from-home-tailscale)).
 - **The browser on this computer, for `/factory`:** the page works without
   pairing until you answer, start, stop or change something. Then it asks for a
   code. On a Mac, choose **Pair browser…** in **Sheepdog.app**'s menu
@@ -34,7 +46,7 @@ conversation in progress, and shows the code.
   Linux, run `sheepdog pair` in a terminal and paste the link it prints (it
   asks to turn phone access on first).
 
-The code holds the computer's Tailscale address first (when Tailscale is
+Every code holds the computer's Tailscale address first (when Tailscale is
 running), then its Wi-Fi/LAN address (a private 192.168.x, 10.x or
 172.16-31.x address; VPN, proxy and container addresses are left out), and
 the fingerprint of its certificate. With no Tailscale it holds the Wi-Fi
@@ -82,7 +94,8 @@ router that does (OpenWrt, GL.iNet and the like):
 - **A port forward** from the router's own address: the computer cannot
   know that address. Add it to `web.advertise` in
   [config.md](config.md) (for example `["100.101.1.1:7777"]`) and show
-  a new code.
+  a new code. A phone's browser opens it only when the computer has no such
+  address of its own.
 
 The app checks the computer by its certificate's fingerprint, never by
 its address, so any path to the computer works.
@@ -91,10 +104,12 @@ its address, so any path to the computer works.
 
 A browser on another computer shows a certificate warning the first time
 it opens sheepdog, because the certificate is sheepdog's own. With
-Tailscale on this computer you can avoid that: on the setup page, in the Phone row
-under **More**, turn on **Tailscale certificate for browsers**. sheepdog then asks Tailscale
+Tailscale on this computer you can avoid that: on the setup page, in the Phone row,
+choose **Phone's browser** and **Anywhere, with Tailscale**, then turn on **Get rid of
+the warning**, before you pair: a browser paired at the old address must scan again.
+sheepdog then asks Tailscale
 for a real certificate for this computer's Tailscale name
-(`<machine>.<tailnet>.ts.net`), and the pairing code's browser link opens
+(`<machine>.<tailnet>.ts.net`), and the code for a browser with Tailscale opens
 that name.
 
 - **It is off by default, because the name becomes public:** every such
@@ -164,13 +179,13 @@ put a public tunnel in front of sheepdog (see above).
 
 | Symptom | Cause and fix |
 |---|---|
-| Setup page stays on "Waiting for the phone…" | The phone is on another network. Same Wi-Fi, or use Tailscale as above. |
+| The phone's browser cannot open the page | The phone is on another network, or Tailscale is off on it. Choose the other way on the setup page and scan again. |
 | "This code was already used or has expired" | Codes work once, for 10 minutes. Show a new code and scan it. |
 | App says "Scan the pairing code again" | The computer's certificate changed (sheepdog reinstalled, or Reset pairing) or this phone was revoked. Show a new code and scan it. If you did neither, do not continue on that network. |
 | App says Offline at home | The computer's address changed or the daemon is down. `sheepdog status`; scan a new code. |
 | Works at home, not away | Tailscale is not on both devices, or they use different accounts. Scan a fresh code after fixing. |
 | The pairing code has no Tailscale address | Tailscale was not running when you paired. Start it, then show a new code. |
-| The browser warns about the certificate | Expected once per browser: sheepdog makes its own certificate. Check you opened the address from the code. |
+| The browser warns about the certificate | Expected: sheepdog makes its own certificate. Check you opened the address from the code. |
 | `sheepdog status` shows `0 registered` phones | Normal until a phone has connected and allowed notifications. |
 | `403` opening `/setup` from the phone | By design. Open `http://127.0.0.1:7777/setup` on the computer. |
 | Corporate or guest Wi-Fi blocks it | These networks often isolate devices. Use Tailscale. |
