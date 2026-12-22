@@ -135,7 +135,9 @@ that name.
 
 To turn phone access off, press **Turn phone access off** on the setup page, or
 run `sheepdog setup --non-interactive --phone-access off`: the daemon returns to
-loopback.
+loopback. Both ask the running daemon afterwards. If it still listens on your
+network, they say so and why, usually a `SHEEPDOG_WEB_BIND` set where sheepdog is
+started: remove it there and run `sheepdog restart`.
 
 ## The phone shell
 

@@ -109,7 +109,7 @@ func TestPairOffersPhoneAccess(t *testing.T) {
 		turnedOn, shown bool
 		stderr          string
 	}{
-		{name: "yes", typed: "y\n", turnedOn: true, shown: true, stderr: "To turn it off again: sheepdog setup --non-interactive --phone-access off --config "},
+		{name: "yes", typed: "y\n", turnedOn: true, shown: true, stderr: "my config.toml' --env-file /"},
 		{name: "Enter", typed: "\n", stderr: declined},
 		{name: "no", typed: "n\n", stderr: declined},
 		{name: "input ended", typed: "", stderr: declined},
@@ -151,7 +151,7 @@ func TestPairOffersPhoneAccess(t *testing.T) {
 				daemonRestartWait = 0
 			}
 			_, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
-			cfg, env := filepath.Join(t.TempDir(), "config.toml"), filepath.Join(t.TempDir(), "x.env")
+			cfg, env := filepath.Join(t.TempDir(), "my config.toml"), filepath.Join(t.TempDir(), "x.env")
 			if err := errors.Join(os.WriteFile(cfg, []byte("[web]\nport = "+port+"\n"), 0o600), os.WriteFile(env, nil, 0o600)); err != nil {
 				t.Fatal(err)
 			}
@@ -210,11 +210,20 @@ func TestDaemonReadsTheBindFromItsEnvFile(t *testing.T) {
 				t.Fatal(err)
 			}
 			l.mgr.Spec.EnvFile = env
-			got := ""
-			for _, kv := range l.daemonEnv() {
-				if v, found := strings.CutPrefix(kv, "SHEEPDOG_WEB_BIND="); found {
-					got = v
+			got, started := "", false
+			origSpawn := spawnDetached
+			t.Cleanup(func() { spawnDetached = origSpawn })
+			spawnDetached = func(_, environ []string, _, _ string) (<-chan error, error) {
+				started = true
+				for _, kv := range environ {
+					if v, found := strings.CutPrefix(kv, "SHEEPDOG_WEB_BIND="); found {
+						got = v
+					}
 				}
+				return nil, errors.New("not started in this test")
+			}
+			if l.start(context.Background()); !started {
+				t.Fatal("start did not start a daemon")
 			}
 			if got != tc.want {
 				t.Errorf("the daemon gets SHEEPDOG_WEB_BIND=%q, want %q", got, tc.want)

@@ -1,13 +1,19 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 )
@@ -46,8 +52,11 @@ func TestSetupNonInteractive(t *testing.T) {
 	}
 	t.Setenv("PATH", bin)
 	cfgPath := filepath.Join(dir, "config.toml")
+	port := os.Getenv("SHEEPDOG_WEB_PORT")
+	fakePhoneDaemon(t, filepath.Join(dir, ".env"), "") // the service's
 	var out, errb strings.Builder
 	code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfgPath, "--card", "recommended", "--skip-validate", "--herdr", "hc", "--phone-access", "on", "--service", "on"}, strings.NewReader(""), &out, &errb)
+	t.Setenv("SHEEPDOG_WEB_PORT", port) // no daemon below
 	if code != 0 {
 		t.Fatalf("exit %d\n%s\n%s", code, out.String(), errb.String())
 	}
@@ -202,8 +211,80 @@ func TestSetupNonInteractivePhoneAccessAlone(t *testing.T) {
 	var out, errb strings.Builder
 	code := runSetup(context.Background(), []string{"--non-interactive", "--phone-access", "off", "--config", cfgPath, "--start=false"}, strings.NewReader(""), &out, &errb)
 	env, _ := onboard.ReadEnvFile(envPath)
-	if code != 0 || env["SHEEPDOG_WEB_BIND"] != "127.0.0.1" || env["SHEEPDOG_BRAIN_PROVIDER"] != "" {
+	if code != 0 || env["SHEEPDOG_WEB_BIND"] != "127.0.0.1" || env["SHEEPDOG_BRAIN_PROVIDER"] != "" || !strings.Contains(out.String(), "saved as off in "+envPath) {
 		t.Errorf("exit %d, bind %q, brain %q\n%s\n%s", code, env["SHEEPDOG_WEB_BIND"], env["SHEEPDOG_BRAIN_PROVIDER"], out.String(), errb.String())
+	}
+}
+
+// fakePhoneDaemon is a running daemon on this test's web port that reads
+// phone access from envFile when it starts and after each change it is asked
+// for; bind, when set, is its environment's, which wins. posts counts changes.
+func fakePhoneDaemon(t *testing.T, envFile, bind string) (posts *atomic.Int32) {
+	t.Helper()
+	origWait := daemonRestartWait
+	daemonRestartWait = 20 * time.Second // the tests' default is no wait
+	t.Cleanup(func() { daemonRestartWait = origWait })
+	posts = new(atomic.Int32)
+	enabled := func() bool {
+		env, _ := onboard.ReadEnvFile(envFile)
+		return cmp.Or(bind, env["SHEEPDOG_WEB_BIND"]) == onboard.PhoneBind
+	}
+	var on atomic.Bool
+	on.Store(enabled())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/hello":
+			_, _ = io.WriteString(w, `{"name":"sheepdog"}`)
+		case "/api/setup/phone":
+			b, _ := io.ReadAll(r.Body)
+			if err := onboard.SetPhoneAccess(envFile, string(b) == `{"enable":true}`); err != nil {
+				t.Error(err)
+			}
+			posts.Add(1)
+			on.Store(enabled())
+			_, _ = io.WriteString(w, `{"ok":true,"restarting":true}`)
+		case "/api/setup/state":
+			_, _ = fmt.Fprintf(w, `{"boot":"b%d","phone":{"enabled":%t}}`, posts.Load(), on.Load())
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("SHEEPDOG_WEB_PORT", srv.URL[strings.LastIndex(srv.URL, ":")+1:])
+	return posts
+}
+
+// Setup says phone access is off only when the running daemon says so. The
+// daemon saves it in its own env file, which may not be setup's; a bind in its
+// environment wins over any file; and --start=false leaves it listening.
+func TestSetupPhoneAccessIsWhatTheDaemonSays(t *testing.T) {
+	for _, tc := range []struct {
+		name, bind string
+		args       []string
+		posts      int32
+		stillOn    string // the reason in the failure; "" when it is off
+	}{
+		{name: "another env file", posts: 1},
+		{name: "the environment wins", bind: onboard.PhoneBind, posts: 1, stillOn: "SHEEPDOG_WEB_BIND set where sheepdog is started"},
+		{name: "not restarted", args: []string{"--start=false"}, stillOn: "without --start=false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := setupNIEnv(t)
+			daemonEnvFile := filepath.Join(dir, "x.env")
+			if err := onboard.SetPhoneAccess(daemonEnvFile, true); err != nil {
+				t.Fatal(err)
+			}
+			posts := fakePhoneDaemon(t, daemonEnvFile, tc.bind)
+			var out, errb strings.Builder
+			args := append([]string{"--non-interactive", "--phone-access", "off", "--config", filepath.Join(dir, "config.toml")}, tc.args...)
+			code := runSetup(context.Background(), args, strings.NewReader(""), &out, &errb)
+			if saidOff := strings.Contains(out.String(), "Phone access: off."); saidOff != (tc.stillOn == "") || saidOff != (code == 0) || posts.Load() != tc.posts {
+				t.Errorf("exit %d, said off %v, asked the daemon %d times", code, saidOff, posts.Load())
+			}
+			if e := errb.String(); tc.stillOn != "" && (!strings.Contains(e, "still on") || !strings.Contains(e, tc.stillOn)) || strings.Contains(e, "start at login") {
+				t.Errorf("the reason: %s", e)
+			}
+		})
 	}
 }
 
