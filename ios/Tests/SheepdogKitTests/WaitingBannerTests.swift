@@ -144,7 +144,9 @@ final class WaitingBannerTests: XCTestCase {
 
     /// A computer that was off then does not know yet and starts another.
     func testEndsABannerThatComesAfterwards() async {
-        XCTAssertFalse(launchedMayWait(), "connected at launch; the app under test has no computer")
+        // The app under test has no computer on a fresh simulator, but has one
+        // after the pairing UI tests.
+        XCTAssertEqual(launchedMayWait(), PushCoordinator.shared.mayShowWaiting, "connected at launch")
         let defaults = UserDefaults(suiteName: suite)!
         let store = ComputerStore(defaults: defaults, secrets: InMemorySecretStore())
         let push = coordinator(store, defaults)
