@@ -176,6 +176,8 @@ type AccountAlert struct {
 	Message  string
 	Fix      string
 	Spoken   Notice
+	// alone is Spoken for a turn that failed: no backup answered.
+	alone Notice
 }
 
 // NewAccountAlert words problem p of provider for role. backup says
@@ -248,15 +250,15 @@ func (a AccountAlert) untilReset(s Service, reset time.Time, backup bool) Accoun
 	if atZh == "00:00" {
 		at, atZh = "midnight", "午夜"
 	}
-	a.Message = fmt.Sprintf("%s says today's quota is used up, so the orchestrator cannot use it until %s.", s.Name, at)
-	a.Fix = fmt.Sprintf("add another provider's key, such as DeepSeek's, with `sheepdog setup`, or turn on billing (%s)", s.Console)
-	next, nextZh := "To go on now, add another provider's key, such as DeepSeek's, in the sheepdog setup.", "想现在继续，请在 sheepdog 设置里添加另一家服务的密钥，比如 DeepSeek。"
+	a.Message = fmt.Sprintf("The orchestrator's %s quota is used up until %s.", ear, at)
+	a.Fix = fmt.Sprintf("add a DeepSeek or Anthropic key with `sheepdog setup`, or turn on billing (%s)", s.Console)
+	next, nextZh := "To go on now, add a DeepSeek or Anthropic key in the sheepdog setup.", "想现在继续，请在 sheepdog 设置里添加 DeepSeek 或 Anthropic 的密钥。"
 	if backup {
 		next, nextZh = "A backup model answers until then.", "在那之前由备用模型回答。"
 	}
 	a.Spoken = Notice{
-		English: fmt.Sprintf("%s says today's quota is used up, so the orchestrator can't use it until %s. %s", ear, at, next),
-		Chinese: fmt.Sprintf("%s 今天的额度用完了，调度模型要到%s才能再用它。%s", ear, atZh, nextZh),
+		English: a.Message + " " + next,
+		Chinese: fmt.Sprintf("调度模型的 %s 额度用完了，%s恢复。%s", ear, atZh, nextZh),
 	}
 	return a
 }

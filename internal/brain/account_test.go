@@ -120,13 +120,18 @@ func TestAccountAlertsOnce(t *testing.T) {
 	if got := s.Active(); len(got) != 2 || got[0].Role != RoleOrchestrator {
 		t.Errorf("active = %+v", got)
 	}
+	later := NewAccountAlert(RoleVoice, ProviderGemini, ProblemQuota, false)
+	later.Message = "used up until 3:00 AM"
+	if !s.Report(later) || s.Report(later) {
+		t.Error("the same problem in other words is news once")
+	}
 	if !s.Clear(RoleOrchestrator, ProviderDeepSeek) || s.Clear(RoleOrchestrator, ProviderDeepSeek) {
 		t.Error("clear")
 	}
 	if !s.Report(bal) {
 		t.Error("not news again after it was cleared")
 	}
-	want := "orchestrator/deepseek/balance/true voice/gemini/quota/true orchestrator/deepseek/balance/false orchestrator/deepseek/balance/true"
+	want := "orchestrator/deepseek/balance/true voice/gemini/quota/true voice/gemini/quota/true orchestrator/deepseek/balance/false orchestrator/deepseek/balance/true"
 	if got := strings.Join(seen, " "); got != want {
 		t.Errorf("subscriber saw %q", got)
 	}
@@ -259,97 +264,120 @@ func TestAccountFixNamesTheEntrysKeyVar(t *testing.T) {
 	}
 }
 
-// Google's answers on the free tier: the day's requests are used up (the
-// wording seen on 2026-12-21; the short retry time is made up, and must not
-// be taken for the reset), a per-minute limit, and an overload.
-var (
-	errDaily  = fmt.Errorf("%w: %v", ErrAllKeysRateLimited, genai.APIError{Code: 429, Status: "RESOURCE_EXHAUSTED", Message: "You exceeded your current quota. Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, model: gemini-helium, description: Generate content requests per day limit exceeded on Free Tier. Please retry in 14s."})
-	errMinute = fmt.Errorf("%w: %v", ErrAllKeysRateLimited, genai.APIError{Code: 429, Status: "RESOURCE_EXHAUSTED", Message: "You exceeded your current quota. quotaId:GenerateRequestsPerMinutePerProjectPerModel-FreeTier Please retry in 14s."})
-	errBusy   = genai.APIError{Code: 503, Status: "UNAVAILABLE", Message: "This model is currently experiencing high demand."}
-)
+// errDaily is Google's answer once the day's free requests are used up (the
+// wording seen on 2026-12-21; the retry time is made up and is not the reset).
+var errDaily = fmt.Errorf("%w: %v", ErrAllKeysRateLimited, genai.APIError{Code: 429, Status: "RESOURCE_EXHAUSTED", Message: "You exceeded your current quota. Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, model: gemini-helium, description: Generate content requests per day limit exceeded on Free Tier. Please retry in 14s."})
 
-// The day's quota is used up and nothing else can answer: the user is told
-// until when, in their own time zone, and how to go on now, and the provider
-// is not asked again before that. Google's day ends at midnight Pacific.
-func TestDailyQuotaIsNotAskedAgainBeforeTheReset(t *testing.T) {
-	newYork := time.FixedZone("EST", -5*3600)
-	clock := &fakeClock{now: time.Date(2026, 12, 22, 1, 6, 0, 0, newYork)} // 22:06 the day before in California
+const quotaAlone = "The orchestrator's Gemini quota is used up until 3:00 AM. To go on now, add a DeepSeek or Anthropic key in the sheepdog setup."
+
+// quotaClock is 1:06 AM in New York, 22:06 in California: Google's day ends
+// at midnight Pacific, 3:00 AM here.
+func quotaClock() *fakeClock {
+	return &fakeClock{now: time.Date(2026, 12, 22, 1, 6, 0, 0, time.FixedZone("EST", -5*3600))}
+}
+
+// No backup: the user is told once, and the provider is asked at most every
+// 30 minutes. An answer (billing was turned on) ends the block at once.
+func TestDailyQuotaIsAskedEveryHalfHour(t *testing.T) {
+	clock := quotaClock()
 	m := failing(errDaily)
 	h := newHarness(t, m, func(c *Config) { c.Now = clock.Now })
 	n := newNotices(h.brain)
 	event := Request{Kind: KindAnnounce, Agent: "auth", Event: "done", Template: "auth finished."}
-	if _, err := h.brain.Turn(context.Background(), event); err == nil {
-		t.Fatal("event turn answered")
-	}
-	h.brain.Quiesce()
-	want := "Gemini says today's quota is used up, so the orchestrator can't use it until 3:00 AM. To go on now, add another provider's key, such as DeepSeek's, in the sheepdog setup."
-	if s := n.next(); s != want {
-		t.Errorf("notice = %q\n want %q", s, want)
-	}
-	for i := 0; i < 3; i++ {
-		clock.Add(30 * time.Minute)
+	for i := 0; i < 4; i++ { // at 0, 10, 20 and 30 minutes
 		_, _ = h.brain.Turn(context.Background(), event)
 		_, err := h.ask("how is auth?", "auth")
-		if a, ok := h.brain.AccountAlertFor(err); !ok || a.Spoken.English != want {
+		if a, ok := h.brain.AccountAlertFor(err); !ok || a.Spoken.English != quotaAlone {
 			t.Errorf("question %d: alert %+v, %v (%v)", i, a, ok, err)
 		}
+		if want := 1 + i/3; len(m.Calls()) != want {
+			t.Errorf("question %d: %d calls, want %d", i, len(m.Calls()), want)
+		}
+		clock.Add(10 * time.Minute)
 	}
 	h.brain.Quiesce()
-	if s := n.next(); s != "" || len(m.Calls()) != 1 {
-		t.Errorf("before the reset: %d calls, want 1; second notice %q", len(m.Calls()), s)
+	if first, second := n.next(), n.next(); first != quotaAlone || second != "" {
+		t.Errorf("notices = %q, %q; want the first only once", first, second)
 	}
-	clock.Add(30 * time.Minute) // 3:06 AM
-	m.Add(braintest.Step{Text: braintest.Reply("Fine.", "")})
-	if rep, err := h.ask("and now?", "auth"); err != nil || rep.Spoken != "Fine." || len(h.brain.Accounts().Active()) != 0 {
-		t.Errorf("after the reset: %+v, %v, alerts %+v", rep, err, h.brain.Accounts().Active())
+	clock.Add(20 * time.Minute)
+	m.Add(braintest.Step{Fn: func(braintest.Call) (*genai.GenerateContentResponse, error) {
+		h.brain.MarkDown(ProviderGemini, h.brain.Model(), errDaily) // an older call's refusal
+		return braintest.Response(braintest.Step{Text: braintest.Reply("Fine.", "")}), nil
+	}})
+	rep, err := h.ask("and now?", "auth")
+	if _, _, down := h.brain.ProviderDown(ProviderGemini); down || err != nil || rep.Spoken != "Fine." || len(h.brain.Accounts().Active()) != 0 {
+		t.Errorf("after billing: %+v, %v, down %v, alerts %+v", rep, err, down, h.brain.Accounts().Active())
 	}
 }
 
-// Picking another model asks at once: the daily quota is per model.
-func TestDailyQuotaEndsWithAnotherModel(t *testing.T) {
-	m := failing(errDaily)
+// The quota is per model: a model picked while a call to the old one still
+// runs is not blocked by that call's refusal.
+func TestDailyQuotaBlocksOnlyItsModel(t *testing.T) {
+	m := braintest.NewModel()
 	h := newHarness(t, m, nil)
+	m.Add(braintest.Step{Fn: func(braintest.Call) (*genai.GenerateContentResponse, error) {
+		return nil, errors.Join(errDaily, h.brain.SetModel(ProviderGemini, "gemini-3.5-flash-lite", "test"))
+	}}, braintest.Step{Text: braintest.Reply("Fine.", "")})
 	_, _ = h.ask("how is auth?", "auth")
-	m.Add(braintest.Step{Text: braintest.Reply("Fine.", "")})
-	if err := h.brain.SetModel(ProviderGemini, "gemini-3.5-flash-lite", "test"); err != nil {
-		t.Fatal(err)
-	}
 	if rep, err := h.ask("and now?", "auth"); err != nil || rep.Spoken != "Fine." {
 		t.Errorf("after the change: %+v, %v", rep, err)
 	}
 }
 
-// A per-minute limit and an overload clear by themselves: the next question
-// asks the model again.
-func TestShortLimitsAreNotTheDailyQuota(t *testing.T) {
-	for _, short := range []error{errMinute, errBusy} {
-		m := failing(short)
-		h := newHarness(t, m, nil)
-		_, _ = h.ask("how is auth?", "auth")
-		before := len(m.Calls())
-		m.Add(braintest.Step{Text: braintest.Reply("Fine.", "")})
-		if rep, err := h.ask("and now?", "auth"); err != nil || rep.Spoken != "Fine." || len(m.Calls()) == before {
-			t.Errorf("%v: %+v, %v", short, rep, err)
+// With a backup the user hears that it answers until the reset, but not when
+// the backup fails too.
+func TestDailyQuotaWithBackup(t *testing.T) {
+	for _, tc := range []struct {
+		backup *braintest.Model
+		want   string
+	}{
+		{answering("Fine."), "The orchestrator's Gemini quota is used up until 3:00 AM. A backup model answers until then."},
+		{failing(err504), quotaAlone},
+		{failing(err402), quotaAlone},
+	} {
+		clock := quotaClock()
+		h := newHarness(t, failing(errDaily), func(c *Config) { c.Now = clock.Now })
+		_ = h.brain.AddProvider(ProviderDeepSeek, tc.backup)
+		n := newNotices(h.brain)
+		_, _ = h.brain.Turn(context.Background(), Request{Kind: KindAnnounce, Agent: "auth", Event: "done", Template: "auth finished."})
+		h.brain.Quiesce()
+		// The backup's own account problem is told too, in either order.
+		if first, second := n.next(), n.next(); first != tc.want && second != tc.want {
+			t.Errorf("notices = %q, %q; want %q", first, second, tc.want)
+		}
+		_, err := h.ask("how is auth?", "auth")
+		if a, ok := h.brain.AccountAlertFor(err); ok && a.Spoken.English != quotaAlone {
+			t.Errorf("failed question's answer = %q", a.Spoken.English)
 		}
 	}
 }
 
-// With a backup the user hears that it answers until the reset, and the
-// used-up provider is left alone for the whole day, not for half an hour.
-func TestDailyQuotaWithBackup(t *testing.T) {
-	clock := &fakeClock{now: time.Date(2026, 12, 21, 15, 0, 0, 0, time.FixedZone("PST", -8*3600))}
-	m := failing(errDaily)
-	h := newHarness(t, m, func(c *Config) { c.Now = clock.Now })
-	_ = h.brain.AddProvider(ProviderDeepSeek, answering("Fine."))
-	n := newNotices(h.brain)
-	for i := 0; i < 4; i++ {
-		if rep, err := h.ask("how is auth?", "auth"); err != nil || rep.Spoken != "Fine." {
-			t.Fatalf("turn %d: %+v, %v", i, rep, err)
-		}
-		h.brain.Quiesce()
-		clock.Add(2 * time.Hour)
+// The quota runs out in another call after the turn chose its provider: the
+// step still goes to the backup, without asking Gemini.
+func TestDailyQuotaFoundDuringTheTurn(t *testing.T) {
+	m, ds := failing(errDaily), answering("Fine.")
+	h := newHarness(t, m, nil)
+	_ = h.brain.AddProvider(ProviderDeepSeek, ds)
+	rep, err := h.brain.Turn(context.Background(), Request{Kind: KindUtterance, Question: "how is auth?", Agent: "auth", Facts: func() EventFacts {
+		h.brain.MarkDown(ProviderGemini, h.brain.Model(), errDaily)
+		return EventFacts{}
+	}})
+	if err != nil || rep.Spoken != "Fine." || len(m.Calls()) != 0 || len(ds.Calls()) != 1 {
+		t.Errorf("%+v, %v; gemini %d, deepseek %d calls", rep, err, len(m.Calls()), len(ds.Calls()))
 	}
-	if s := n.next(); s != "Gemini says today's quota is used up, so the orchestrator can't use it until midnight. A backup model answers until then." || len(m.Calls()) != 1 {
-		t.Errorf("notice %q, %d calls", s, len(m.Calls()))
+}
+
+// The compaction does not ask a used-up provider either; ten minutes before
+// the reset, the block ends at the reset.
+func TestDailyQuotaBlocksTheCompaction(t *testing.T) {
+	m, clock := failing(errDaily), quotaClock()
+	clock.Add(104 * time.Minute) // 2:50 AM
+	h := newHarness(t, m, func(c *Config) { c.Now = clock.Now })
+	h.brain.MarkDown(ProviderGemini, h.brain.Model(), errDaily)
+	if _, until, down := h.brain.ProviderDown(ProviderGemini); !down || until.Sub(clock.Now()) != 10*time.Minute {
+		t.Errorf("down %v until %v", down, until)
+	}
+	if _, err := h.brain.Summarize(context.Background(), "x"); AccountProblemOfErr(err) != ProblemQuota || len(m.Calls()) != 0 {
+		t.Errorf("err %v, %d calls", err, len(m.Calls()))
 	}
 }

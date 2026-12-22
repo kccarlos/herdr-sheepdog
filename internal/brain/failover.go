@@ -105,9 +105,10 @@ type providerDown struct {
 	Reason string
 	// Problem is the account problem behind it (every mark is one).
 	Problem AccountProblem
-	// Daily is the provider's error when its daily quota is used up: until
-	// Until the provider is not asked, and this is its answer (dailyQuota).
+	// Daily is the answer when the daily quota of Model is used up. Google
+	// counts it per model, so only Model is down (dailyQuota).
 	Daily error
+	Model string
 }
 
 // failoverState is the run's record of failovers away from the selected
@@ -223,16 +224,24 @@ func refusedCode(err error) int {
 }
 
 // markDown leaves provider out of failover, and routes turns around it
-// when it is the selected one, for providerDownFor, or until the reset of a
-// used-up daily quota when that is known (brain.provider_down),
+// when it is the selected one, for providerDownFor, or until its daily quota
+// resets when that is sooner (brain.provider_down),
 // and records the account problem p behind it (noteAccount). t is the
 // turn that found it, nil for the compaction.
 func (b *Brain) markDown(t *turn, provider, model string, p AccountProblem, err error) {
+	if b.dailyQuota(provider, model) != nil {
+		return // marked already; the model was not asked again
+	}
 	now := b.cfg.Now()
-	d := providerDown{Until: now.Add(providerDownFor), Reason: oneLine(err.Error()), Problem: p}
+	d := providerDown{Until: now.Add(providerDownFor), Reason: oneLine(err.Error()), Problem: p, Model: model}
 	reset, daily := quotaReset(provider, err, now)
 	if daily {
-		d.Until, d.Daily = reset, err
+		// Not blocked for the whole day: billing may be turned on, or the
+		// refusal may belong to the day that just ended.
+		d.Daily = err
+		if reset.Before(d.Until) {
+			d.Until = reset
+		}
 	}
 	b.mu.Lock()
 	if b.down == nil {
@@ -246,15 +255,15 @@ func (b *Brain) markDown(t *turn, provider, model string, p AccountProblem, err 
 	b.noteAccount(t, provider, model, p, reset)
 }
 
-// dailyQuota is the error of provider's used-up daily quota, nil when it
-// may be asked: every request before the reset would fail the same way.
-func (b *Brain) dailyQuota(provider string) error {
+// dailyQuota is the error of the used-up daily quota of provider's model,
+// nil when it may be asked (at most every providerDownFor until it answers).
+func (b *Brain) dailyQuota(provider, model string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !b.isDownLocked(provider) {
-		return nil
+	if b.isDownLocked(provider, model) {
+		return b.down[provider].Daily
 	}
-	return b.down[provider].Daily
+	return nil
 }
 
 // noteAccount records account problem p of provider (an orchestrator
@@ -265,10 +274,12 @@ func (b *Brain) dailyQuota(provider string) error {
 // orchestrator does next is unchanged.
 func (b *Brain) noteAccount(t *turn, provider, model string, p AccountProblem, reset time.Time) {
 	_, _, _, backup := b.failoverTarget(provider, model)
-	a := newAccountAlert(RoleOrchestrator, provider, b.serviceOf(provider), p, backup)
+	s := b.serviceOf(provider)
+	a, alone := newAccountAlert(RoleOrchestrator, provider, s, p, backup), newAccountAlert(RoleOrchestrator, provider, s, p, false)
 	if !reset.IsZero() {
-		a = a.untilReset(b.serviceOf(provider), reset, backup)
+		a, alone = a.untilReset(s, reset, backup), alone.untilReset(s, reset, false)
 	}
+	a.alone = alone.Spoken
 	if !b.accounts.Report(a) {
 		return
 	}
@@ -294,6 +305,9 @@ func (b *Brain) tellAccount(t *turn, err error) {
 		return
 	}
 	for _, a := range t.alerts {
+		if err != nil {
+			a.Spoken = a.alone
+		}
 		b.tell(a.Spoken)
 	}
 }
@@ -327,27 +341,36 @@ func (b *Brain) AccountAlertFor(err error) (AccountAlert, bool) {
 	}
 	provider, _, _ := b.current()
 	if a, ok := b.accounts.Get(RoleOrchestrator, provider); ok {
+		a.Spoken = a.alone
 		return a, true
 	}
 	for _, a := range b.accounts.Active() {
 		if a.Role == RoleOrchestrator {
+			a.Spoken = a.alone
 			return a, true
 		}
 	}
 	return AccountAlert{}, false
 }
 
-// answered ends provider's account problem, if one was in force: it
-// answered, so the account was fixed and a later failure is news.
-func (b *Brain) answered(provider string) {
+// answered ends provider's account problem and the mark on model, if one
+// was in force: it answered, so the account was fixed and a later failure
+// is news.
+func (b *Brain) answered(provider, model string) {
+	b.mu.Lock()
+	if b.isDownLocked(provider, model) {
+		delete(b.down, provider)
+	}
+	b.mu.Unlock()
 	b.failoverSucceeded(provider)
 	b.accounts.Clear(RoleOrchestrator, provider)
 }
 
-// isDownLocked reports whether provider is marked down now (b.mu held).
-func (b *Brain) isDownLocked(provider string) bool {
+// isDownLocked reports whether provider is marked down now for model
+// (b.mu held): for every model, or for the one whose daily quota is used up.
+func (b *Brain) isDownLocked(provider, model string) bool {
 	d, ok := b.down[provider]
-	return ok && b.cfg.Now().Before(d.Until)
+	return ok && b.cfg.Now().Before(d.Until) && (d.Daily == nil || d.Model == model)
 }
 
 // ProviderDown reports whether provider is marked down (it refused the
@@ -355,7 +378,7 @@ func (b *Brain) isDownLocked(provider string) bool {
 func (b *Brain) ProviderDown(provider string) (reason string, until time.Time, down bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !b.isDownLocked(provider) {
+	if !b.isDownLocked(provider, b.failoverModelLocked(provider, b.curModel)) {
 		return "", time.Time{}, false
 	}
 	d := b.down[provider]
@@ -398,7 +421,9 @@ func retryReason(err error) string {
 func (b *Brain) failoverTarget(from, fromModel string, tried ...string) (provider, model string, impl Model, ok bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	skip := func(id string) bool { return id == from || contains(tried, id) || b.isDownLocked(id) }
+	skip := func(id string) bool {
+		return id == from || contains(tried, id) || b.isDownLocked(id, b.failoverModelLocked(id, fromModel))
+	}
 	var cands []string
 	for _, id := range failoverOrder {
 		if _, reg := b.models[id]; reg && !skip(id) {
@@ -473,16 +498,18 @@ func (b *Brain) onFailingStreak(provider string) bool {
 // bounds the chain. When a target exists, the first attempt leaves
 // failoverReserve of the turn's deadline for the retry (firstAttempt).
 func (b *Brain) generateStep(ctx context.Context, t *turn, step int, msgs []Message, cfg *genai.GenerateContentConfig) (*genai.GenerateContentResponse, json.RawMessage, error) {
-	if err := b.dailyQuota(t.provider); err != nil {
-		return nil, nil, err // routeAroundDown found no backup
-	}
 	actx := ctx
 	if !t.failedOver {
 		var cancel context.CancelFunc
 		actx, cancel = b.firstAttempt(ctx, t.provider, t.model, t.tried...)
 		defer cancel()
 	}
-	resp, raw, err := b.generate(actx, t, msgs, cfg)
+	var resp *genai.GenerateContentResponse
+	var raw json.RawMessage
+	err := b.dailyQuota(t.provider, t.model) // its answer, without asking
+	if err == nil {
+		resp, raw, err = b.generate(actx, t, msgs, cfg)
+	}
 	if reason := retryReason(err); reason != "" && !t.retried && ctx.Err() == nil && actx.Err() == nil {
 		// One retry on the same provider, within the attempt's budget
 		// (rail / robustness): a 499 or a broken connection is a
@@ -496,7 +523,7 @@ func (b *Brain) generateStep(ctx context.Context, t *turn, step int, msgs []Mess
 	}
 	for {
 		if err == nil {
-			b.answered(t.provider)
+			b.answered(t.provider, t.model)
 			return resp, raw, nil
 		}
 		reason, ok := failoverReason(ctx, err)
@@ -533,7 +560,7 @@ func (b *Brain) generateStep(ctx context.Context, t *turn, step int, msgs []Mess
 // first pay for the refusal. The turn may still fail over once more.
 func (b *Brain) routeAroundDown(t *turn) {
 	b.mu.Lock()
-	down := b.isDownLocked(t.provider)
+	down := b.isDownLocked(t.provider, t.model)
 	b.mu.Unlock()
 	if !down {
 		return
@@ -584,7 +611,7 @@ func (b *Brain) generateSummary(ctx context.Context, contents []*genai.Content, 
 	provider, model, impl := b.current()
 	var tried []string
 	b.mu.Lock()
-	down := b.isDownLocked(provider)
+	down := b.isDownLocked(provider, model)
 	b.mu.Unlock()
 	if down {
 		if to, toModel, toImpl, ok := b.failoverTarget(provider, model); ok {
@@ -592,16 +619,17 @@ func (b *Brain) generateSummary(ctx context.Context, contents []*genai.Content, 
 			provider, model, impl = to, toModel, toImpl
 		}
 	}
-	if err := b.dailyQuota(provider); err != nil {
-		return nil, err
-	}
 	actx, cancel := b.firstAttempt(ctx, provider, model, tried...)
 	defer cancel()
-	resp, err := impl.Generate(actx, model, contents, cfg)
+	var resp *genai.GenerateContentResponse
+	err := b.dailyQuota(provider, model)
+	if err == nil {
+		resp, err = impl.Generate(actx, model, contents, cfg)
+	}
 	failedOver := false
 	for {
 		if err == nil {
-			b.answered(provider)
+			b.answered(provider, model)
 			return resp, nil
 		}
 		reason, ok := failoverReason(ctx, err)
@@ -663,7 +691,7 @@ func (b *Brain) noteFailover(from, to string) {
 	// A provider down on an account problem was named already
 	// (noteAccount): "having trouble" would only repeat it vaguely.
 	due := len(f.at) == failoverStreakNotice && now.Sub(f.at[0]) <= failoverStreakWindow &&
-		(f.noticed.IsZero() || now.Sub(f.noticed) >= failoverNoticeEvery) && b.notify != nil && !b.isDownLocked(from)
+		(f.noticed.IsZero() || now.Sub(f.noticed) >= failoverNoticeEvery) && b.notify != nil && !b.isDownLocked(from, b.curModel)
 	notify, n := b.notify, len(f.at)
 	if due {
 		f.noticed = now
