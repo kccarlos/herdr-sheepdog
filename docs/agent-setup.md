@@ -115,7 +115,9 @@ Sheepdog follows one.
 **C. Which models?** One line each; let them pick. The default is the
 first, so suggest it unless they want more:
 - **Free quick start** (card `free`, the default): one free Google Gemini key
-  for everything. Good to try; can be slow when busy.
+  for everything, with daily limits. Tell them the catch: Google may use what
+  they send, including their agents' screens, to improve its products, and
+  people may read it. Can be slow when busy.
 - **Recommended** (card `recommended`): Gemini voice plus DeepSeek for the
   thinking. Faster and better, costs a little; a free Gemini key and a paid
   DeepSeek key.
@@ -124,7 +126,8 @@ first, so suggest it unless they want more:
 - **Something else** (GPT-Live voice, OpenRouter, OpenAI, Ollama, Vertex AI):
   they choose it themselves with `sheepdog setup` (step 5).
 
-If unsure, use **Free quick start**: they can switch later.
+If unsure, use **Free quick start**, unless their work is confidential: they
+can switch later.
 
 **D. How do you want to talk?** (one or more)
 - in a browser: on this computer, or over SSH in the browser of their own computer
@@ -204,8 +207,10 @@ the setup page; over SSH it asks in the terminal) and choose there. Then run
 step 6 without `--card`: it keeps their models.
 
 Do not run `sheepdog keys set` yourself, nor `sheepdog setup` or
-`sheepdog init` without `--non-interactive`: with no terminal for the person they stop and
-save nothing.
+`sheepdog init` without `--non-interactive`. With no terminal for the person,
+`keys set` and `init` stop and save nothing, and so does `setup` over SSH, on
+Linux without a display or with `--terminal`; elsewhere `setup` starts the
+daemon and opens the setup page.
 
 ## Step 6. Set up, then check
 
