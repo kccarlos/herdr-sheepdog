@@ -76,6 +76,11 @@ jobs:
           else
             echo "::notice::no python3 on this runner, so no report"
           fi
+      # Some tests run go build on the CLI. Built here first, it comes from the
+      # build cache; built inside go test, it takes CPU from the timed tests.
+      - if: needs.changes.outputs.code == 'true'
+        name: Build the CLI for the tests that need it
+        run: go build -o "$RUNNER_TEMP/sheepdog" ./cmd/sheepdog
       # go test -json for the report (scripts/testreport.py go), which
       # prints the usual go test output to the log (package lines, failed
       # tests' output) and the slowest tests and packages and the tests over
