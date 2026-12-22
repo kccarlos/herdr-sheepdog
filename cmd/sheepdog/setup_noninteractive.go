@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -94,8 +95,9 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 
 	// 2. herdr, the herdr-app panel and its layout.
 	envPath := setupEnvPath(o.configPath, o.envFile)
-	if last := recordedEnvFile(o.configPath); phoneOnly && o.envFile == "" && last != "" {
-		envPath = last // the file the next start reads, as start and restart choose it
+	nextEnvPath := startEnvFile(o.configPath, o.envFile)
+	if phoneOnly {
+		envPath = nextEnvPath
 	}
 	l, code, ok := loadLifecycle(ctx, "setup", o.configPath, existingSetupEnvPath(envPath, o.envFile), stdout, stderr)
 	if !ok {
@@ -139,14 +141,28 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 	}
 	phoneDone := phoneAsked && phoneOnly // the daemon has restarted: no other step is left
 	if o.phone != "" && !phoneDone {
-		if err := onboard.SetPhoneAccess(envPath, phoneOn); err != nil {
-			fprintf(stderr, "sheepdog setup: %v\n", err)
-			return 1
+		files := []string{envPath}
+		if !o.start && nextEnvPath != envPath {
+			files = append(files, nextEnvPath)
+		}
+		for _, f := range files {
+			if err := onboard.SetPhoneAccess(f, phoneOn); err != nil {
+				fprintf(stderr, "sheepdog setup: %v\n", err)
+				return 1
+			}
 		}
 		if l, code, ok = loadLifecycle(ctx, "setup", o.configPath, envPath, io.Discard, stderr); !ok {
 			return code
 		}
 		l.out = stdout
+	}
+
+	var bindSet phoneBindSetError
+	if phoneDone && errors.As(phoneErr, &bindSet) {
+		// The bind may be only in the running daemon's own environment, which
+		// its restart in place keeps: restart it fully (step 5), then look again.
+		phoneDone = false
+		l.useEnvFile(startEnvFile(o.configPath, ""))
 	}
 
 	// 4. Start at login. A failure is reported and the rest still runs:
@@ -196,7 +212,7 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 	}
 	if o.phone != "" {
 		if !phoneDone {
-			phoneErr = l.checkPhoneAccess(ctx, phoneOn, o.start, serviceStarted, envPath)
+			phoneErr = l.checkPhoneAccess(ctx, phoneOn, o.start, serviceStarted, nextEnvPath)
 		} else if phoneErr == nil {
 			fprintf(stdout, "Phone access: %s.\n", o.phone)
 		}
@@ -247,5 +263,5 @@ func (l *lifecycle) checkPhoneAccess(ctx context.Context, on, restarted, service
 	case !restarted:
 		return fmt.Errorf("phone access is still %s: the running sheepdog was not restarted. Run the same command without --start=false", onOff(!on))
 	}
-	return errPhoneBindSet(on)
+	return phoneBindSetError(on)
 }

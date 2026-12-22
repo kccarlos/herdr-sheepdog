@@ -200,9 +200,12 @@ func onOff(on bool) string {
 	return "off"
 }
 
-// errPhoneBindSet: the choice is saved, but the daemon's environment wins.
-func errPhoneBindSet(on bool) error {
-	return fmt.Errorf("phone access is still %s: the choice was saved, but a %s set where sheepdog is started wins over it. Remove it there (your shell or a service file), then run sheepdog restart and try again", onOff(!on), webBindVar)
+// phoneBindSetError: the choice (on or off) is saved, but the daemon's
+// environment wins.
+type phoneBindSetError bool
+
+func (on phoneBindSetError) Error() string {
+	return fmt.Sprintf("phone access is still %s: the choice was saved, but a %s set where sheepdog is started wins over it. Remove it there (your shell or a service file), then run sheepdog restart and try again", onOff(!bool(on)), webBindVar)
 }
 
 // setPhoneAccess has the running daemon save phone access in the env file it
@@ -211,7 +214,7 @@ func errPhoneBindSet(on bool) error {
 // pairing code just shown; off is always saved, since the file may still say
 // on. A restart in progress is waited out, never repeated.
 func setPhoneAccess(ctx context.Context, base string, on bool, progress io.Writer) error {
-	asked := "" // the boot of the daemon that was asked to restart
+	asked, old := false, "" // the daemon was asked to restart; its boot
 	until := time.Now().Add(daemonRestartWait)
 	for {
 		var st phoneState
@@ -219,12 +222,12 @@ func setPhoneAccess(ctx context.Context, base string, on bool, progress io.Write
 		var unreachable *url.Error
 		switch {
 		case err != nil:
-			if asked == "" && !errors.As(err, &unreachable) {
+			if !asked && !errors.As(err, &unreachable) {
 				return fmt.Errorf("could not turn phone access %s: %w", onOff(on), err)
 			}
-		case st.Phone.Enabled == on && st.Boot != asked && (on || asked != ""):
+		case !asked && on && st.Phone.Enabled:
 			return nil
-		case asked == "":
+		case !asked:
 			fprintf(progress, "Turning phone access %s and restarting sheepdog…\n", onOff(on))
 			// Not postJSON: its retry would restart the daemon that comes up next.
 			err := postOnce(ctx, base, "/api/setup/phone", fmt.Appendf(nil, `{"enable":%t}`, on), 15*time.Second)
@@ -232,12 +235,18 @@ func setPhoneAccess(ctx context.Context, base string, on bool, progress io.Write
 				return fmt.Errorf("could not turn phone access %s: %w", onOff(on), err)
 			}
 			if err == nil {
-				asked = st.Boot
+				asked, old = true, st.Boot
 			}
-		case st.Boot != asked:
-			return errPhoneBindSet(on)
+		case st.Boot == old: // not restarted yet
+		case st.Phone.Enabled == on:
+			return nil
+		default:
+			return phoneBindSetError(on)
 		}
 		if ctx.Err() != nil || time.Now().After(until) {
+			if !asked {
+				return errors.New("sheepdog does not answer, so nothing was saved and phone access is as it was. Check sheepdog status and sheepdog logs, then try again")
+			}
 			return fmt.Errorf("sheepdog has not come back with phone access %s. Check sheepdog status and sheepdog logs, then try again", onOff(on))
 		}
 		select {
