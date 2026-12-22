@@ -121,6 +121,12 @@ export function createApprovals({
     return [...lingering, ...open].map((pending) => ({ pending, ...phaseOf(pending.id) }));
   }
 
+  /** A question that was on the screen and is not open any more: it stays a
+   * moment without its options, so the next one never comes under a finger. */
+  function settle(q) {
+    if (phaseOf(q.id).phase === 'open') phases = { ...phases, [q.id]: { phase: 'gone', message: GONE, pending: q, at: now() } };
+  }
+
   function prune(app) {
     const ids = new Set(openQuestions(app).map((q) => q.id));
     const t = now();
@@ -134,7 +140,7 @@ export function createApprovals({
     notify();
   }
 
-  return { answer, cards, prune, busy };
+  return { answer, cards, prune, settle, busy };
 }
 
 /** Renders the stack of open / lingering question cards as escaped HTML. */

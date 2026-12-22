@@ -90,10 +90,31 @@ test('progress counts every stage of a project', () => {
 
 test('coalesce reads again when something happened during a read', async () => {
   let reads = 0;
+  let again;
   const run = coalesce(async () => {
     await null; // the read is under way
-    if (++reads === 1) { run(); run(); }
+    if (++reads === 1) { run(); again = run(); }
   });
   await run();
+  await again;
   assert.equal(reads, 2);
+});
+
+test('coalesce rests between reads, and what happens meanwhile is read once after', async () => {
+  let reads = 0;
+  let rested;
+  const run = coalesce(async () => { reads++; }, () => new Promise((resolve) => { rested = resolve; }));
+  await run();
+  const later = run();
+  run();
+  await new Promise(setImmediate);
+  assert.equal(reads, 1);
+  rested();
+  await later;
+  assert.equal(reads, 2);
+});
+
+test('words that were not sent stay, also when later ones arrived', () => {
+  const lines = [{ dir: 'in', text: 'one', final: true, failed: 'No answer.', no: 1, after: 0 }, { dir: 'in', text: 'two', final: true, no: 2, after: 0 }];
+  assert.deepEqual(conversationRows([item(1, 'shepherd', 'two')], lines, T).slice(1).map((r) => [r.text, r.failed || '']), [['two', ''], ['one', 'No answer.']]);
 });

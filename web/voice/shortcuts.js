@@ -24,7 +24,7 @@ export function voiceKeyAction(
   if (event.key === 'Escape') {
     return canStop ? { type: 'stop' } : null;
   }
-  const pick = approvalDigitOption(cards, event.key, {
+  const pick = !event.repeat && approvalDigitOption(cards, event.key, {
     inField,
     metaKey: Boolean(event.metaKey),
     ctrlKey: Boolean(event.ctrlKey),

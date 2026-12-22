@@ -87,6 +87,7 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 | No microphone prompt, or the microphone is blocked | On a Mac: System Settings, Privacy & Security, Microphone, then turn on your browser. In the browser, allow the microphone for this address. |
 | "Setup needed" | Run `sheepdog setup` and save a voice key. |
 | "The browser blocks the microphone" | Allow it under the icon beside the address, then press **Talk** again. |
+| "Not sent" under your words | Press **Try again** beside them. The reason is there too. |
 | "… does not answer" | Wake the computer. From another network, turn on Tailscale. The page keeps trying. |
 | "Pair this browser" | Show the pairing code on your computer and scan it with this device. |
 | "Scan the pairing code again" | This browser was removed on your computer. Scan a new code. |

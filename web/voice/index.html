@@ -38,6 +38,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
 </section>
 
 <div id="app-main" class="app" data-v="now">
+  <p id="news" class="sr" role="status"></p>
   <main class="pane list">
     <header class="top">
       <span class="logo" aria-hidden="true"></span>
@@ -51,7 +52,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
         <button id="btn-try" class="pill2 quiet">Try now</button>
         <p id="offline-seen" class="sm mu"></p>
       </div>
-      <div id="ask-now"><section id="approvals" aria-label="Questions" aria-live="polite"></section></div>
+      <div id="ask-now"><section id="approvals" aria-label="Questions"></section></div>
       <div id="rest"></div>
     </div>
   </main>

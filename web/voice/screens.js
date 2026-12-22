@@ -26,22 +26,21 @@ export function questionCard(card, { busy = false, at = 0, of = 1, now } = {}) {
   const q = card.pending;
   const who = esc(askerOf(q));
   if (card.phase === 'answered') {
-    return `<section class="q ok"><p class="h">${icon('check')}<b>Answered</b></p><p class="t approval-outcome">${esc(card.outcome)}</p><p class="mu sm">${esc(card.spoken || `${askerOf(q)} has your answer.`)}</p></section>`;
+    return `<section class="q ok" tabindex="-1"><p class="h">${icon('check')}<b>Answered</b></p><p class="t approval-outcome">${esc(card.outcome)}</p><p class="mu sm">${esc(card.spoken || `${askerOf(q)} has your answer.`)}</p></section>`;
   }
-  if (card.phase === 'gone') return `<section class="q gone"><p class="h"><b>${who}</b></p><p>${esc(card.message)}</p></section>`;
   const pager = of > 1
     ? `<span class="pg"><button class="ib" data-q="-1" aria-label="Previous question">${icon('left')}</button>${at + 1} of ${of}<button class="ib" data-q="1" aria-label="Next question">${icon('right')}</button></span>`
     : `<time>${ago(q.created_at, now)}</time>`;
   const options = q.options.map((o) => {
-    const sent = card.phase === 'sending';
-    const mine = sent && card.option.index === o.index;
+    const sent = card.phase !== 'open'; // gone too: the card keeps its size, so nothing moves under a finger
+    const mine = card.phase === 'sending' && card.option.index === o.index;
     const more = [o.recommended && 'Recommended', o.description].filter(Boolean).join('. ');
     return `<button class="o approval-opt${mine ? ' go' : sent ? ' dim' : o.recommended ? ' rec' : ''}" data-pending-id="${esc(q.id)}" data-option-index="${Number(o.index)}"${sent || busy ? ' disabled' : ''}>`
       + `<span class="grow">${esc(labelOf(o))}${more ? `<small>${esc(more)}</small>` : ''}</span>${mine ? '<span class="sm">Sending</span>' : `<kbd>${Number(o.index)}</kbd>`}</button>`;
   }).join('');
-  return `<section class="q" aria-label="Question from ${who}"><div class="h"><span class="grow"><b>${who}</b> asks</span>${pager}</div><p class="t">${esc(summaryOf(q))}</p>`
+  return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h"><span class="grow"><b>${who}</b> asks</span>${pager}</div><p class="t">${esc(summaryOf(q))}</p>`
     + (q.command ? `<pre>${esc(String(q.command).trim())}</pre>` : '')
-    + `<div class="opts">${options}</div>${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}</section>`;
+    + `<div class="opts">${options}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}</section>`;
 }
 
 /** The questions behind the first one, small; a tap brings one up. */
@@ -87,7 +86,7 @@ export function conversationList(rows, { thinking = false } = {}) {
     const text = esc(r.text) + (r.live ? caret : '');
     switch (r.k) {
       case 'day': return `<p class="day">${text}</p>`;
-      case 'me': return `<p class="me"><span class="sr">You: </span>${text}</p>`;
+      case 'me': return `<p class="me"><span class="sr">You: </span>${text}</p>${r.failed ? `<div class="unsent"><p class="bad sm">Not sent. ${esc(r.failed)}</p><button class="pill2 quiet" data-retry="${Number(r.line)}">Try again</button></div>` : ''}`;
       case 'dog': return `<div class="dogsay"><p class="who"><span class="logo"></span>Sheepdog</p><p>${text}</p></div>`;
       case 'card': return `<button class="pick" data-card="${Number(r.id)}">${avatar('', 'doc')}<b class="grow">${text}</b>${icon('right')}</button>`;
       default: return `<p class="ev ${r.icon}">${icon(r.icon)}<span class="grow">${text}</span><time>${esc(r.time)}</time></p>`;
@@ -95,8 +94,12 @@ export function conversationList(rows, { thinking = false } = {}) {
   }).join('') + (thinking ? `<p class="ev" role="status">Thinking${caret}</p>` : '');
 }
 
+const TIMES = /<time>(.*?)<\/time>/g;
+
 /** Puts what make returns into el when it changed. A screen that breaks says
- * so in its own place: it must never end the call. Keeps the keyboard's place. */
+ * so in its own place: it must never end the call. When only times changed,
+ * the rest stays as it is, for the finger and the screen reader. Keeps the
+ * keyboard's place; when that is gone, the card on the screen gets it. */
 export function put(el, make) {
   let html;
   try {
@@ -106,10 +109,19 @@ export function put(el, make) {
     html = '<p class="hero mu">This part could not be shown. Reload the page after the call.</p>';
   }
   if (el.shown === html) return false;
+  if (el.shown?.replace(TIMES, '') === html.replace(TIMES, '')) {
+    const times = [...html.matchAll(TIMES)];
+    el.querySelectorAll('time').forEach((t, i) => { t.innerHTML = times[i][1]; });
+    el.shown = html;
+    return false;
+  }
   const focused = globalThis.document?.activeElement;
   const at = focused && el.contains?.(focused) ? Object.entries(focused.dataset) : null;
   el.shown = html;
   el.innerHTML = html;
-  if (at) [...el.querySelectorAll('button')].find((b) => at.length && at.every(([k, v]) => b.dataset[k] === v))?.focus();
+  if (at) {
+    const same = [...el.querySelectorAll('button')].find((b) => at.length && !b.disabled && at.every(([k, v]) => b.dataset[k] === v));
+    (same || el.querySelector('[tabindex="-1"]'))?.focus({ preventScroll: true });
+  }
   return true;
 }

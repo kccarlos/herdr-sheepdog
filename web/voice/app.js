@@ -37,6 +37,10 @@ const RECONNECT_MIN_MS = 1000;
 const RECONNECT_MAX_MS = 10000;
 const MAX_WS_BUFFERED = 1 << 20; // drop mic frames if the socket backs up this far
 const TRANSCRIPT_LINES = 8;
+const ANSWER_MS = 8000; // a computer that takes longer does not answer
+const TURN_MS = 180_000; // a typed turn waits for the orchestrator
+const LOOK_MS = 10_000; // how often to look whether the computer still answers
+const DOUBLE_TAP_MS = 700;
 const BUNDLED_FIXTURE = '/testdata/question.wav';
 
 const state = {
@@ -65,8 +69,10 @@ const state = {
 
   appState: null,
   seenAt: 0, // when appState was read
+  lookedAt: 0, // when it was last asked for
   offline: false,
   items: [], // GET /api/conversation
+  itemsRead: false,
   host: '',
   daemonId: '',
   eventsSource: null,
@@ -83,6 +89,8 @@ const state = {
   elsewhere: false, // another device took the call
   thinking: false, // the voice waits for the orchestrator
   asking: 0, // typed turns without an answer yet
+  callNo: 0, // counts calls started and ended: what belongs to an older one stops
+  calledAt: -DOUBLE_TAP_MS, // when the last one was started
 
   framesSent: 0,
   uplinkSeq: 0,
@@ -103,7 +111,8 @@ const state = {
   lastStopMs: null,
   lastFlushMs: null,
 
-  transcript: [], // { dir, text, final }
+  transcript: [], // { dir, text, final, no, failed: why it was not sent }
+  lineNo: 0,
   errorTimer: 0,
 };
 
@@ -116,13 +125,18 @@ function audioContextClass() {
 // ensureAudio creates the AudioContext and both worklet nodes once. Call it
 // from a user gesture the first time (autoplay policy: Chrome and Safari
 // only start a context that was created or resumed inside a gesture).
-async function ensureAudio() {
+function ensureAudio() {
   if (state.ctx) {
     // Never await resume(): outside a gesture Chrome leaves the promise
     // pending until one happens, and the caller would hang with it.
     if (state.ctx.state !== 'running') state.ctx.resume().catch(() => {});
-    return state.ctx;
+    return state.audioReady;
   }
+  state.audioReady = makeAudio().catch((err) => { state.ctx = null; throw err; });
+  return state.audioReady;
+}
+
+async function makeAudio() {
   const AC = audioContextClass();
   if (!AC) throw new Error('Web Audio is not available in this browser');
   // Native device rate (48 kHz on most Macs, 44.1 kHz elsewhere): the
@@ -269,7 +283,10 @@ function onAudio(buf) {
 
 // ---------------------------------------------------------------- sources
 
+// startSource opens the microphone. False when the call it was for has ended or
+// was started again meanwhile: a late stream is stopped at once.
 async function startSource() {
+  const call = state.callNo;
   stopSource();
   const ctx = await ensureAudio();
   if (state.source === 'mic') {
@@ -279,6 +296,10 @@ async function startSource() {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
+    if (call !== state.callNo) {
+      for (const t of stream.getTracks()) t.stop();
+      return false;
+    }
     state.micStream = stream;
     state.micSource = ctx.createMediaStreamSource(stream);
     state.micSource.connect(state.captureNode);
@@ -290,6 +311,7 @@ async function startSource() {
   } else if (state.fileBuffer) {
     playFile();
   }
+  return call === state.callNo;
 }
 
 // checkEchoCancellation reads what the browser actually applied (a request
@@ -383,6 +405,7 @@ function openWS() {
   const ws = new WebSocket(wsURL());
   ws.binaryType = 'arraybuffer';
   state.ws = ws;
+  state.voice = '…'; // until the daemon says it is open
   state.wsState = 'connecting';
   state.connectStartedAt = performance.now();
   let opened = false;
@@ -637,13 +660,13 @@ function onControl(m) {
         closeTranscript('in');
         closeTranscript('out');
         state.transcript.push({ dir: 'card', text: cardLabel(m.card), final: true, card: m.card });
-        while (state.transcript.length > TRANSCRIPT_LINES) state.transcript.shift();
+        trimTranscript();
         openCard(m.card);
       }
       break;
     case 'error':
       if (m.problem) showAccountProblem(m);
-      else showError(m.message || 'error');
+      else if (DEV || state.voice !== 'closed') showError(m.message || 'error'); // closed: its reason is on the screen
       break;
     case 'pong': {
       const pong = pingTracker.onPong();
@@ -658,6 +681,15 @@ function onControl(m) {
 }
 
 // ---------------------------------------------------------------- transcript
+
+// trimTranscript drops the oldest lines, never one that was not sent.
+function trimTranscript() {
+  while (state.transcript.length > TRANSCRIPT_LINES) {
+    const i = state.transcript.findIndex((l) => !l.failed);
+    if (i < 0) return;
+    state.transcript.splice(i, 1);
+  }
+}
 
 function addTranscript(dir, text = '', final) { // the daemon leaves out empty text
   const last = state.transcript[state.transcript.length - 1];
@@ -678,7 +710,7 @@ function addTranscript(dir, text = '', final) { // the daemon leaves out empty t
   } else {
     state.transcript.push({ dir, text, final });
   }
-  while (state.transcript.length > TRANSCRIPT_LINES) state.transcript.shift();
+  trimTranscript();
 }
 
 function closeTranscript(dir) {
@@ -689,20 +721,22 @@ function closeTranscript(dir) {
 // ---------------------------------------------------------------- actions
 
 async function connect() {
+  const call = ++state.callNo;
+  state.calledAt = performance.now();
   state.userDisconnected = state.wasOpen = state.paused = state.elsewhere = false;
   hideError();
   render();
   try {
-    await startSource();
+    if (!(await startSource())) return;
   } catch (err) {
+    if (call !== state.callNo) return;
     const mic = ui && micProblem(err);
-    if (mic) showError(mic.text, 120000, mic.title);
+    if (mic) showError(mic.text, 120000, mic.title, connect);
     else showError(`audio: ${err.message || err}`);
     state.userDisconnected = true;
     render();
     return;
   }
-  if (state.userDisconnected) return stopSource(); // ended while the browser asked for the microphone
   keepScreenOn();
   openWS();
 }
@@ -725,6 +759,7 @@ async function keepScreenOn() {
 }
 
 function disconnect() {
+  state.callNo++;
   state.userDisconnected = true;
   state.thinking = false;
   keepScreenOn();
@@ -801,7 +836,8 @@ function sendText() {
   const input = $('text-input');
   const text = input.value.trim();
   if (!text) return;
-  const inCall = send({ type: 'text', text });
+  // Only a voice that is on hears typed words; else the orchestrator reads them.
+  const inCall = (DEV || state.voice === 'connected') && send({ type: 'text', text });
   if (!inCall && DEV) {
     showError('not connected');
     return;
@@ -810,43 +846,56 @@ function sendText() {
   state.lastTypedAt = 0;
   // The voice session does not transcribe typed input; show it ourselves.
   closeTranscript('out');
-  const line = { dir: 'in', text, final: true, local: true };
+  const line = { dir: 'in', text, final: true, local: true, no: ++state.lineNo };
   state.transcript.push(line);
-  while (state.transcript.length > TRANSCRIPT_LINES) state.transcript.shift();
+  trimTranscript();
   if (ui) ui.go('chat');
-  if (!inCall) askTyped(text, line);
+  if (!inCall) askTyped(line);
 }
 
-// askTyped is typing without a call: the orchestrator answers in words. The
-// answer comes with the conversation; words that did not go out come back to
-// the field.
-async function askTyped(text, line) {
-  hideError();
+// askTyped is typing without the voice: the orchestrator answers in words. The
+// answer comes with the conversation; words that did not go out stay there,
+// with the reason and Try again.
+async function askTyped(line) {
+  line.failed = '';
+  line.key ||= newIdempotencyKey(); // the same one again when no answer came
   state.asking++;
   render();
   try {
     const r = await authedFetch('/api/turn', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': newIdempotencyKey() },
-      body: JSON.stringify({ text }),
-    });
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': line.key },
+      body: JSON.stringify({ text: line.text }),
+    }, TURN_MS);
     // 409: a spoken turn took these words and answers them.
-    if (!r.ok && r.status !== 409) throw new Error((await r.json().catch(() => ({}))).error || `Sheepdog refused (${r.status}).`);
-    await loadConversation();
-  } catch (err) {
-    state.transcript = state.transcript.filter((l) => l !== line);
-    if (!$('text-input').value) $('text-input').value = text;
-    showError(`Not sent: ${err instanceof TypeError ? 'Sheepdog does not answer.' : err.message}`);
+    if (!r.ok && r.status !== 409) {
+      line.key = '';
+      line.failed = (await r.json().catch(() => ({}))).error || `Sheepdog refused (${r.status}).`;
+    } else await loadConversation();
+  } catch (_) {
+    line.failed = 'Sheepdog does not answer.';
   } finally {
+    if (line.failed) ui.tell('Not sent. ' + line.failed);
     state.asking--;
     render();
   }
 }
 
-function showError(msg, ms = 12000, title = '') {
+function retryTyped(no) {
+  const line = state.transcript.find((l) => l.no === no);
+  if (line?.failed) askTyped(line);
+}
+
+function showError(msg, ms = 12000, title = '', again = null) {
   const el = $('error');
   el.textContent = msg;
   if (title) el.prepend(Object.assign(document.createElement('b'), { textContent: title }));
+  if (again) {
+    const b = Object.assign(document.createElement('button'), { className: 'pill2 quiet', textContent: 'Try again' });
+    b.addEventListener('click', again);
+    el.append(b);
+  }
+  el.classList.toggle('calm', Boolean(again));
   el.classList.remove('hidden');
   clearTimeout(state.errorTimer);
   state.errorTimer = setTimeout(hideError, ms);
@@ -1010,7 +1059,7 @@ document.addEventListener('visibilitychange', () => {
 
 function authDeps() {
   return {
-    fetch: (u, o) => fetch(u, o),
+    fetch: (u, o) => fetchSoon(u, o),
     subtle: crypto.subtle,
     ua: navigator.userAgent,
     touch: navigator.maxTouchPoints,
@@ -1029,6 +1078,9 @@ function showAuthGate(title, text) {
 
 function lockOutToAuthGate(gate) {
   disconnect();
+  // Nothing of the agents stays in sight.
+  for (const id of ['card-dialog', 'shortcuts-dialog']) $(id).close?.();
+  document.title = pageTitle(0, DEV ? undefined : 'Sheepdog');
   clearTimeout(state.eventsRetryTimer);
   state.eventsRetryTimer = 0;
   if (state.eventsSource) {
@@ -1057,12 +1109,17 @@ function reSignIn() {
   return signInPromise;
 }
 
-async function authedFetch(url, init = {}) {
-  let res = await fetch(url, init);
+// fetchSoon gives up on a computer that does not answer.
+const fetchSoon = (url, init = {}, ms = ANSWER_MS) => fetch(url, { ...init, signal: AbortSignal.timeout?.(ms) });
+
+async function authedFetch(url, init, ms) {
+  const res = await fetchSoon(url, init, ms);
   if (res.status !== 401) return res;
   if (!(await reSignIn())) return res;
-  return fetch(url, init);
+  return fetchSoon(url, init, ms);
 }
+
+const lockedOut = () => $('app-main').classList.contains('hidden');
 
 // authGate makes sure this browser may use the daemon before anything
 // else runs (dev/design/0008-security.md "Browser or Android phone"). On
@@ -1092,7 +1149,7 @@ async function authGate() {
   }
   let res;
   try {
-    res = await fetch('/api/state', { cache: 'no-store' });
+    res = await fetchSoon('/api/state', { cache: 'no-store' });
   } catch (_) {
     return true; // offline: let the rest of the page surface the error
   }
@@ -1101,7 +1158,7 @@ async function authGate() {
     if (data) applyStateSnapshot(data);
     return true;
   }
-  const hello = await fetch('/api/hello').then((r) => r.json()).catch(() => ({}));
+  const hello = await fetchSoon('/api/hello').then((r) => r.json()).catch(() => ({}));
   const id = hello.computer && hello.computer.id;
   if (id) {
     state.daemonId = id;
@@ -1136,7 +1193,7 @@ const approvals = createApprovals({
         'Idempotency-Key': idempotencyKey,
       },
       body: JSON.stringify({ id, option }),
-    });
+    }, 3 * ANSWER_MS); // it types into the agent's terminal
     const body = await r.json().catch(() => ({}));
     return { status: r.status, body };
   },
@@ -1152,7 +1209,8 @@ const approvals = createApprovals({
 const buildReloader = createBuildReloader({
   getIdleState: () => ({
     userDisconnected: state.userDisconnected,
-    approvalsBusy: approvals.busy(),
+    // Nor while words are on their way, or wait for Try again.
+    approvalsBusy: approvals.busy() || state.asking > 0 || state.transcript.some((l) => l.failed),
     sinceTypedMs: state.lastTypedAt ? Date.now() - state.lastTypedAt : Infinity,
     dialogOpen: Boolean(($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
   }),
@@ -1197,28 +1255,33 @@ function applyStateSnapshot(data) {
   renderApprovals();
 }
 
+const rest = (ms) => () => new Promise((resolve) => { setTimeout(resolve, ms); });
+
 const refreshAppState = coalesce(async () => {
+  state.lookedAt = Date.now();
   try {
     const r = await authedFetch('/api/state', { cache: 'no-store' });
     if (!r.ok) return;
     const data = await r.json().catch(() => null);
+    if (state.offline && ui) openEventsStream(); // the old one may be dead
     state.offline = false;
     state.seenAt = Date.now();
     if (data) applyStateSnapshot(data);
   } catch (_) {
-    state.offline = true; // the next wake or SSE reconnect tries again
+    state.offline = true; // the next look, wake or event stream tries again
     render();
   }
-});
+}, rest(1000)); // a busy agent changes many times a second
 
 const loadConversation = coalesce(async () => {
   try {
     const r = await authedFetch('/api/conversation?limit=60', { cache: 'no-store' });
     if (!r.ok) return;
     state.items = (await r.json()).items || [];
+    state.itemsRead = true;
     render();
   } catch (_) { /* as above */ }
-});
+}, rest(250));
 
 // What the app reads again after an event of the daemon.
 const CHANGES_STATE = /^(pending|daemon|agent|herdr|factory)\.|^web\.client\.(?!stats)/;
@@ -1254,7 +1317,7 @@ function openEventsStream() {
       es.close();
       state.eventsSource = null;
       reSignIn().finally(() => {
-        if ($('app-main').classList.contains('hidden')) return;
+        if (lockedOut()) return;
         state.eventsRetryTimer = setTimeout(openEventsStream, 2000);
       });
     }
@@ -1291,9 +1354,11 @@ function startApp() {
   $('settings-link').hidden = $('debug-link').hidden;
   $('btn-end').addEventListener('click', disconnect);
   $('call-act').addEventListener('click', connect);
-  $('btn-try').addEventListener('click', openEventsStream);
+  // Another button comes where Go on was: a second tap must not end the call.
+  $('call').addEventListener('click', (e) => { if (e.timeStamp - state.calledAt < DOUBLE_TAP_MS) e.stopPropagation(); }, true);
+  $('btn-try').addEventListener('click', () => { refreshAppState(); openEventsStream(); });
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
-  ui = createUI({ state, approvals, openCard });
+  ui = createUI({ state, approvals, openCard, retry: retryTyped });
   loadConversation();
 }
 
@@ -1360,7 +1425,7 @@ async function init() {
   $('card-dialog').addEventListener('close', () => buildReloader.check());
   $('approvals').addEventListener('click', (e) => {
     const btn = e.target && e.target.closest && e.target.closest('button[data-pending-id]');
-    if (!btn || btn.disabled) return;
+    if (!btn || btn.disabled || ui?.tooSoon(e)) return;
     const id = btn.dataset.pendingId;
     const optIdx = Number(btn.dataset.optionIndex);
     const card = approvals.cards(state.appState).find((c) => c.pending && c.pending.id === id);
@@ -1409,7 +1474,7 @@ async function init() {
       authOpen: Boolean($('auth-gate') && !$('auth-gate').classList.contains('hidden')),
       canStop: state.wsState === 'open',
       canMute: !state.userDisconnected,
-      cards: ui ? ui.cards() : approvals.cards(state.appState),
+      cards: ui ? (ui.tooSoon(e) ? [] : ui.cards()) : approvals.cards(state.appState),
     });
     if (!action) return;
     if (action.preventDefault) e.preventDefault();
@@ -1456,6 +1521,7 @@ async function init() {
     else render();
     approvals.prune(state.appState);
     buildReloader.check();
+    if (ui && !document.hidden && !lockedOut() && Date.now() - state.lookedAt > LOOK_MS) refreshAppState();
   }, 100);
   render();
 
