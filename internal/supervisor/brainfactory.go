@@ -126,7 +126,7 @@ func (h brainHost) rosterInfo(r brainRoster, row state.Agent, asks []flow.Ask, p
 	}
 	asks = projectAsks(asks, p.ID)
 	redact := h.s.cfg.Redactor.String
-	text := fmt.Sprintf("Goal: %q. %s.", workerlog.Clip(redact(p.Goal), 80), projectCounts(p, len(asks)))
+	text := fmt.Sprintf("Goal: %q. %s.", workerlog.Clip(redact(factory.GoalLine(p.Goal)), 80), projectCounts(p, len(asks)))
 	if len(asks) > 0 {
 		text += fmt.Sprintf(" Open ask: %q", workerlog.Clip(redact(asks[0].Question), 75))
 	}
@@ -182,7 +182,7 @@ func (h brainHost) projectBoard(p factory.ProjectHead) (string, error) {
 	asks := projectAsks(h.s.cfg.Factory.Asks(true), id)
 	var b strings.Builder
 	name := cmp.Or(p.Name, factory.ProjectName(p.ID, p.Folder))
-	fmt.Fprintf(&b, "%s: %s. %s. Goal: %q.\n", boardField(name), boardField(p.State), projectCounts(p, len(asks)), boardField(p.Goal))
+	fmt.Fprintf(&b, "%s: %s. %s. Goal: %q.\n", boardField(name), boardField(p.State), projectCounts(p, len(asks)), boardField(factory.GoalLine(p.Goal)))
 	for _, l := range logs {
 		fmt.Fprintf(&b, "Coordinator, %s: %q\n", boardField(l.Decision), boardField(l.Why))
 	}
