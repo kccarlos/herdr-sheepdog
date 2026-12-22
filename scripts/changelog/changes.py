@@ -8,7 +8,7 @@
   python3 -I scripts/changelog/changes.py check
 
 Each file in changes/ is one user-visible change (changes/README.md has the format).
-Its version comes from git: the first v* tag and the first ios-v* tag that contain the
+Its version comes from git: the first v* tag and the first ios-v* tag that contain a
 commit that added the file. A file may name them itself (version, app_version, date),
 as the entries written after the fact do. A change no tag contains yet is unreleased:
 CHANGELOG.md lists it under Unreleased, and the website and release notes leave it out.
@@ -198,19 +198,21 @@ class Git:
         return r.stdout if r.returncode == 0 else ""
 
     def added(self, path):
-        """The commit that added path (the oldest, if it was added twice), or None."""
+        """Every commit that added path. A stacked branch with main merged in has two: its own
+        and main's squash of it (--full-history: git log would follow only one side)."""
         if path not in self._added_cache:
-            out = self.run("log", "--diff-filter=A", "--format=%H", "--", path).split()
-            self._added_cache[path] = out[-1] if out else None
+            out = self.run("log", "--full-history", "--diff-filter=A", "--format=%H", "--", path)
+            self._added_cache[path] = tuple(out.split())
         return self._added_cache[path]
 
-    def first_tags(self, commit):
-        if commit not in self._contains:
-            tags = self.run("tag", "--contains", commit).split()
+    def first_tags(self, commits):
+        """The first v* and ios-v* tag that contain any of commits (None for no such tag)."""
+        if commits not in self._contains:
+            tags = self.run("tag", *[arg for c in commits for arg in ("--contains", c)]).split()
             v = sorted((t for t in tags if TAG.fullmatch(t)), key=version_key)
             a = sorted((t for t in tags if APP_TAG.fullmatch(t)), key=version_key)
-            self._contains[commit] = (v[0] if v else None, a[0] if a else None)
-        return self._contains[commit]
+            self._contains[commits] = (v[0] if v else None, a[0] if a else None)
+        return self._contains[commits]
 
     def tag_date(self, tag):
         """The tag's date in its own time zone (the maintainer's: Pacific)."""
@@ -232,10 +234,10 @@ class AsTag:
         return getattr(self.git, name)
 
     def added(self, path):
-        return self.git.added(path) or "HEAD"
+        return self.git.added(path) or ("HEAD",)
 
-    def first_tags(self, commit):
-        v, a = self.git.first_tags(commit)
+    def first_tags(self, commits):
+        v, a = self.git.first_tags(commits)
         v = v or next((t for t in self.pending if TAG.fullmatch(t)), None)
         a = a or next((t for t in self.pending if APP_TAG.fullmatch(t)), None)
         return v, a
@@ -248,10 +250,10 @@ def resolve(entry, git):
     """Fills in the version, app_version and date a change file leaves out, from git."""
     if entry.released or entry.date:
         return entry
-    commit = git.added(os.path.join("changes", entry.slug + ".md"))
-    if not commit:
+    commits = git.added(os.path.join("changes", entry.slug + ".md"))
+    if not commits:
         return entry
-    vtag, atag = git.first_tags(commit)
+    vtag, atag = git.first_tags(commits)
     if entry.product in ("computer", "both") and not entry.version:
         entry.version = vtag
     if entry.product in ("app", "both") and not entry.app_version and atag:

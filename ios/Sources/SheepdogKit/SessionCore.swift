@@ -401,7 +401,9 @@ public struct SessionCore: Equatable, Sendable {
             // inside the route change, while iOS may still hold the audio.
             // `audioAvailable` (or the user) starts it, once.
             playback.speaking = false
-            quietSpeaking()
+            // The socket is still up, so the daemon must hear it too: a
+            // rebuild can report its gate open and then fail to start.
+            setShepherdSpeaking(false, &effects)
             suspension.engineStopped = true
             effects.append(.notice(message))
 
