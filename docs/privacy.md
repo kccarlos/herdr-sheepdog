@@ -185,7 +185,7 @@ sends nothing.
 
 ## AI personal assistants
 
-An AI personal assistant, such as Claude on the web or Claude Duet, reaches your
+An AI personal assistant, such as Claude Duet or Claude on the web, reaches your
 computer through a gateway on Cloudflare. The project runs one; you can run
 [your own](config.md#assistants). Your computer opens a link to it only while you
 connect an AI personal assistant or have one connected.

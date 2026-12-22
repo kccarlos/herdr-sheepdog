@@ -1,12 +1,15 @@
 # AI personal assistants
 
-**Ask the AI personal assistant you already use, such as Claude, about your herdr
-agents. Or plan with it and hand the plan to Sheepdog. You start each plan.**
+**Add Sheepdog to your AI personal assistant, such as Claude Duet. It can check
+on your herdr agents, and hand over the ideas you work out together. Sheepdog
+gets your agents to build them, once you press Start.**
 
-It works with Claude on the web and with Claude Duet. Claude Code is a coding
+It works with Claude Duet and with Claude on the web. Claude Code is a coding
 agent, not one of these: [Ask from Claude Code](commands.md#ask-from-claude-code).
 
-## Connect Claude
+## Add Sheepdog to Claude Duet or Claude
+
+You add it once, on Claude's website, and Claude Duet can use it too.
 
 Claude Free allows one custom connector. On Team or Enterprise, an Owner must
 add it.
@@ -20,14 +23,15 @@ add it.
    **Confirm and add**, then **Connect**.
 4. Check that the page names your computer, then press **Allow**.
 
-Claude Duet uses the same connector, so you connect once. Each computer is a
-connector of its own, with the computer's name.
+Each computer is a connector of its own, with the computer's name.
 
 ## Try it
 
-- **Ask:** "How are my herdr agents doing?"
-- **Hand over a plan:** "Let's plan dark mode for my project. Then hand the plan
-  to Sheepdog." Name one of your folders instead of "my project".
+Say in Claude Duet or Claude:
+
+- **Check on your agents:** "How are my herdr agents doing?"
+- **Hand over an idea:** "Let's work out an idea for my project. Then send the
+  plan to Sheepdog." Name one of your folders instead of "my project".
 
 The plan waits in the iPhone or iPad app until you press **Start** or
 **Decline** ([limits](commands.md#hand-over-a-plan)).

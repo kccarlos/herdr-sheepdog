@@ -24,7 +24,7 @@
 | [mac.md](mac.md) | Use the Sheepdog panel in herdr-app and talk through Sheepdog.app |
 | [browser.md](browser.md) | Talk from a browser, on Linux, Android or any computer |
 | [factory.md](factory.md) | Give a repository a goal and let the factory build it |
-| [assistants.md](assistants.md) | Ask the AI personal assistant you already use, such as Claude, about your herdr agents, or plan with it and hand the plan over |
+| [assistants.md](assistants.md) | Add Sheepdog to your AI personal assistant, such as Claude Duet, to check on your herdr agents and hand over ideas to build |
 | [remote-access.md](remote-access.md) | Use it away from home with Tailscale, and stay safe |
 
 ## Reference

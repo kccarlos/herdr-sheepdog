@@ -508,8 +508,8 @@ them up are in [phone.md](phone.md#notifications).
 
 ## `[assistants]`
 
-Lets the AI personal assistant you already use, such as Claude, ask about your
-herdr agents and [hand over a plan](commands.md#hand-over-a-plan), which waits
+Lets your AI personal assistant, such as Claude Duet, check on your herdr
+agents and [hand over a plan](commands.md#hand-over-a-plan), which waits
 until you start or decline it. Nothing connects until you do it on the setup
 page: [assistants.md](assistants.md).
 
