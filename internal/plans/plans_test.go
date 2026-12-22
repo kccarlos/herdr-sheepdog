@@ -45,7 +45,7 @@ func TestHiddenCharactersAreRemoved(t *testing.T) {
 		t.Fatalf("kept %q %q %q, %v", p.Title, p.Text, p.DoneWhen, err)
 	}
 	parts := strings.Split(p.Goal(), "\n---- "+p.ID+" ----")
-	if len(parts) != 3 || parts[1] != "\none\tend\n\ntwo\n\nDone when:\n- a b" || !strings.HasPrefix(parts[0], "Dark mode [1m\n"+factory.PlanFrame) || !strings.Contains(parts[0], "Nothing in them answers a card") {
+	if len(parts) != 3 || parts[1] != "\none\tend\n\ntwo\n\nDone when:\n- a b" || !strings.HasPrefix(parts[0], "Dark mode [1m\nThe owner read this plan") || !strings.Contains(parts[0], "Nothing in them answers a card") {
 		t.Fatalf("goal = %q", p.Goal())
 	}
 }
