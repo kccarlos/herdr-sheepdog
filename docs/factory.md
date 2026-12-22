@@ -203,6 +203,7 @@ For git, CLI sign-in, GitHub remote/access, PR workflow, and branch-rule failure
 ## Further reading
 
 - [commands.md](commands.md#factory) — every `sheepdog factory` command and flag.
-- [config.md](config.md#factory-settings) — all per-project factory settings and stored files.
+- [config.md](config.md#factory-settings) — all per-project factory settings.
+- [data.md](data.md) — the files the factory stores.
 - [safety.md](safety.md) — what Sheepdog does on its own, and what to avoid.
 - [privacy.md](privacy.md#what-is-stored-on-your-computer) — what the factory stores locally and sends to providers.
