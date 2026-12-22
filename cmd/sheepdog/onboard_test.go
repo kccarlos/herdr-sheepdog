@@ -386,8 +386,8 @@ func TestPrompterStopsOnInterrupt(t *testing.T) {
 	}
 }
 
-// doctor names the model the running daemon uses, picked while it ran,
-// not the configured one.
+// doctor and its report check the configured provider, and name the model
+// the running daemon uses when that is another.
 func TestDoctorNamesTheRunningModel(t *testing.T) {
 	fakeKeyAPI(t)
 	noOnboardKeys(t)
@@ -416,9 +416,21 @@ func TestDoctorNamesTheRunningModel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var out bytes.Buffer
-	runDoctor(context.Background(), []string{"--config", cfgPath, "--env-file", envPath, "--no-probe"}, &out, &out)
-	if !strings.Contains(out.String(), "starts on gemini/picked-model") {
-		t.Errorf("doctor:\n%s", out.String())
+	doctor := func(args ...string) string {
+		var out bytes.Buffer
+		runDoctor(context.Background(), append(args, "--config", cfgPath, "--env-file", envPath, "--no-probe"), &out, &out)
+		return out.String()
+	}
+	for _, args := range [][]string{nil, {"--report"}} {
+		if s := doctor(args...); !strings.Contains(s, "starts on gemini/"+config.DefaultBrainModel+"; running gemini/picked-model") {
+			t.Errorf("doctor %v:\n%s", args, s)
+		}
+	}
+	// The configured provider has no key: a failure whatever runs now.
+	if err := os.WriteFile(cfgPath, []byte(body+"[brain]\nprovider = \"deepseek\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s := doctor(); !strings.Contains(s, "FAIL  orchestrator") {
+		t.Errorf("doctor:\n%s", s)
 	}
 }

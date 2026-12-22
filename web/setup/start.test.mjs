@@ -28,7 +28,7 @@ test('four cards in order, Custom last', () => {
 
 test('a card maps to the voice and orchestrator radios; Custom to none', () => {
   assert.deepEqual(cardRadios(info, 'recommended'), { voice: 'gemini', orch: 'deepseek' });
-  assert.deepEqual(cardRadios(info, 'opus'), { voice: 'gemini', orch: 'anthropic' });
+  assert.deepEqual(cardRadios(info, 'opus'), { voice: 'gemini', orch: 'anthropic', model: 'claude-sonnet-5-6' });
   assert.deepEqual(cardRadios(info, 'free'), { voice: 'gemini', orch: 'gemini' });
   assert.equal(cardRadios(info, 'custom'), null);
   assert.equal(cardRadios(info, 'nope'), null);
@@ -57,8 +57,8 @@ test('a card about one model is not selected over another', () => {
 });
 
 test('checks that were not run are not all good', () => {
-  assert.equal(checksState(null).text, 'could not check');
-  assert.equal(checksState({ error: '502 Bad Gateway' }).className, 'state fail');
+  assert.match(checksState(null).text, /did not answer.*sheepdog start/);
+  assert.match(checksState({ error: '502 Bad Gateway' }).text, /502 Bad Gateway.*sheepdog start/);
   assert.equal(checksState({ checks: [{ status: 'fail' }, { status: 'warn' }] }).text, '1 to fix');
   assert.equal(checksState({ checks: [{ status: 'ok' }] }).text, '✓ all good');
 });

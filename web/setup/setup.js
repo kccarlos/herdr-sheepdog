@@ -270,6 +270,7 @@ function applyCard(id) {
       const el = document.querySelector('input[name=' + name + '][value="' + value + '"]');
       if (el) el.checked = true;
     }
+    if (r.model) $('anthropic-model').value = r.model; // the card's, not a saved one
     const { voice } = choices();
     if (voice === 'vertex' || $('vertex-result').textContent) checkVertex();
   }
@@ -976,6 +977,7 @@ function init() {
   $('anthropic-model').addEventListener('input', () => {
     $('anthropic-probe').disabled = !$('anthropic-model').value.trim();
     setResult($('anthropic-probe-result'), '', '');
+    syncCard(); // another model is Custom
   });
   $('anthropic-model-pick').addEventListener('change', () => {
     const v = $('anthropic-model-pick').value;
@@ -983,6 +985,7 @@ function init() {
     $('anthropic-model').value = v;
     $('anthropic-probe').disabled = false;
     setResult($('anthropic-probe-result'), '', '');
+    syncCard();
   });
   liveValidate($('compat-key'), $('compat-result'), 'compat', () => { const b = compatBody(); return { base_url: b.base_url, name: b.name, preset: b.preset }; }, () => { compatKeyValid = true; findModels(); });
   $('compat-key').addEventListener('input', () => { compatKeyValid = false; });

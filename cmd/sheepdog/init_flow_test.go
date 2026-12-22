@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -638,31 +639,66 @@ func TestFlowMissingKeyNamesACommand(t *testing.T) {
 	}
 }
 
-// A numbered Gemini key, or config.toml's, is the key the daemon uses:
-// setup takes it too instead of saying none is set.
-func TestFlowTakesTheKeyTheDaemonUses(t *testing.T) {
-	fakeFlowAPI(t)
-	noOnboardKeys(t)
-	unsetEnv(t, "GEMINI_API_KEY")
-	for name, files := range map[string]struct{ env, toml string }{
-		"numbered":    {env: "GEMINI_API_KEY_2=" + flowGemini + "\n"},
-		"config.toml": {toml: "[gemini]\napi_keys = [\"" + flowGemini + "\"]\n"},
+// Enter never writes a shell or numbered key, and a saved one is not copied.
+func TestFlowKeepsOnlyKeysOnDisk(t *testing.T) {
+	const other = "AIza-shell-other"
+	enter := strings.Repeat("\n", 8)
+	for _, tc := range []struct {
+		name, shell, env, toml, want string // want: GEMINI_API_KEY in the env file after
+		auto                         bool   // --non-interactive
+		code                         int
+	}{
+		{name: "file beats shell", shell: "GEMINI_API_KEY", env: "GEMINI_API_KEY=" + flowGemini + "\n", want: flowGemini},
+		{name: "shell only: asked", shell: "GEMINI_API_KEY", code: 1},
+		{name: "numbered in the shell: asked", shell: "GEMINI_API_KEY_3", code: 1},
+		{name: "numbered in the file", env: "GEMINI_API_KEY_2=" + flowGemini + "\n", auto: true},
+		{name: "config.toml", toml: "[gemini]\napi_keys = [\"" + flowGemini + "\"]\n", auto: true},
+		{name: "config.toml, Enter", toml: "[gemini]\napi_key = \"" + flowGemini + "\"\n"},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
+			fakeFlowAPI(t)
+			noOnboardKeys(t)
+			unsetEnv(t, "GEMINI_API_KEY")
 			fakeService(t)
+			if tc.shell != "" {
+				t.Setenv(tc.shell, other)
+			}
 			dir := t.TempDir()
 			cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
-			for p, b := range map[string]string{cfgPath: files.toml, envPath: files.env} {
+			for p, b := range map[string]string{cfgPath: tc.toml, envPath: tc.env} {
 				if err := os.WriteFile(p, []byte(b), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
+			args := []string{"--config", cfgPath, "--non-interactive=" + strconv.FormatBool(tc.auto)}
 			var out bytes.Buffer
-			code := runInit(context.Background(), []string{"--config", cfgPath, "--non-interactive"}, strings.NewReader(""), &out, &out)
-			if code != 0 || strings.Contains(out.String(), flowGemini) {
-				t.Errorf("code %d\n%s", code, out.String())
+			code := runInit(context.Background(), args, strings.NewReader(enter), &out, &out)
+			env, _ := onboard.ReadEnvFile(envPath)
+			if code != tc.code || env["GEMINI_API_KEY"] != tc.want || strings.Contains(out.String(), flowGemini) {
+				t.Errorf("code %d, wrote the other key: %v\n%s", code, env["GEMINI_API_KEY"] == other, out.String())
 			}
 		})
+	}
+}
+
+// Saved Opus: Enter keeps it; choosing the Sonnet card saves Sonnet.
+func TestFlowSonnetCardOverSavedOpus(t *testing.T) {
+	for stdin, opus := range map[string]bool{strings.Repeat("\n", 12): true, "3" + strings.Repeat("\n", 12): false} {
+		fakeFlowAPI(t)
+		noOnboardKeys(t)
+		fakeService(t)
+		dir := t.TempDir()
+		envPath := filepath.Join(dir, ".env")
+		env := "GEMINI_API_KEY=" + flowGemini + "\nANTHROPIC_API_KEY=" + flowAnthropic + "\nSHEEPDOG_BRAIN_PROVIDER=anthropic\nSHEEPDOG_BRAIN_MODEL=claude-opus-5-5\n"
+		if err := os.WriteFile(envPath, []byte(env), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		code := runInit(context.Background(), []string{"--config", filepath.Join(dir, "config.toml")}, strings.NewReader(stdin), &out, &out)
+		b, _ := os.ReadFile(envPath)
+		if code != 0 || strings.Contains(string(b), "claude-opus-5-5") != opus || strings.Contains(out.String(), "Starting point: Claude Sonnet") == opus {
+			t.Errorf("opus kept %v: code %d\n%s", opus, code, out.String())
+		}
 	}
 }
 

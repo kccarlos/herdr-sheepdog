@@ -114,7 +114,7 @@ func (f *initFlow) anthropicOrch(p onboard.Preset) error {
 	if err != nil {
 		return err
 	}
-	model, saved := f.o.model, onboard.SavedModel(f.cur, brain.ProviderAnthropic)
+	model, saved := f.o.model, onboard.OrDefault(f.cardModel, onboard.SavedModel(f.cur, brain.ProviderAnthropic))
 	if !f.in.nonInteractive && model == "" {
 		var entries []onboard.ModelEntry
 		if !f.o.skipValidate {

@@ -7,6 +7,7 @@ import (
 
 	"google.golang.org/genai"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain/braintest"
 	"github.com/kccarlos/herdr-sheepdog/internal/prose"
 )
@@ -21,6 +22,7 @@ func TestFallbackSaysTheProviderIsBusy(t *testing.T) {
 	}{
 		{"503", "what is auth doing?", genai.APIError{Code: 503, Status: "UNAVAILABLE"}, providerBusyLine.English},
 		{"no answer in time", "what is auth doing?", &url.Error{Op: "Post", URL: "https://example.test", Err: context.DeadlineExceeded}, providerBusyLine.English},
+		{"503 from another provider", "what is auth doing?", &brain.APIError{Status: 503}, providerBusyLine.English},
 		{"Chinese", "认证在做什么？", genai.APIError{Code: 503, Status: "UNAVAILABLE"}, providerBusyLine.Chinese},
 		{"our own request", "what is auth doing?", genai.APIError{Code: 400, Status: "INVALID_ARGUMENT"}, brainFailedLine},
 	} {

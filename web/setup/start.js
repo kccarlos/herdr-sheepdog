@@ -11,7 +11,7 @@
 // Custom (and unknown ids).
 export function cardRadios(info, id) {
   const c = info.cards.find((x) => x.id === id);
-  return c && c.voice ? { voice: c.voice, orch: c.orch } : null;
+  return c && c.voice ? { voice: c.voice, orch: c.orch, ...(c.model && { model: c.model }) } : null;
 }
 
 // cardFor is the card matching a voice and orchestrator choice, or
@@ -33,7 +33,9 @@ export function initialChoice(info, savedVoice, savedOrch, savedModel) {
 // checksState is the line above the check list. r: /api/setup/checks, null
 // when sheepdog did not answer.
 export function checksState(r) {
-  if (!r || !r.checks) return { className: 'state fail', text: 'could not check' };
+  if (!r || !r.checks) {
+    return { className: 'state fail', text: 'could not check (' + ((r && r.error) || 'sheepdog did not answer') + '). Run sheepdog start, then check again.' };
+  }
   const fails = r.checks.filter((c) => c.status === 'fail').length;
   return fails ? { className: 'state fail', text: fails + ' to fix' } : { className: 'state ok', text: '✓ all good' };
 }

@@ -119,26 +119,30 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	probe := onboard.SystemProbe()
 	environment := onboard.Detect(cfg, probe, herdrsheepdog.Panel)
 	svcInstalled, svcPATH := installedServicePATH()
-	results = append(results, onboard.Doctor(ctx, runningBrain(ctx, cfg), onboard.DoctorOptions{
+	results = append(results, onboard.Doctor(ctx, cfg, onboard.DoctorOptions{
 		Endpoints: onboardEndpoints(), Probe: !*noProbe, ConfigPath: cfgPath, EnvPath: envPath,
 		Environment: &environment, Home: probe.Home, TailscaleFunnel: onboardTailscaleFunnel(),
 		HerdrAppHomeEnv: os.Getenv("HERDR_APP_HOME"), HCSessionEnv: os.Getenv("HC_SESSION"),
 		ServiceInstalled: svcInstalled, ServicePATH: svcPATH, Linger: onboard.SystemLinger,
 	})...)
+	nameRunningBrain(ctx, cfg, results)
 	if r, ok := envLocationCheck(cfg.DataDir, envPath); ok {
 		results = append(results, r)
 	}
 	return printDoctor(stdout, results, *asJSON)
 }
 
-// runningBrain is cfg with the orchestrator's provider and model as the
-// running daemon reports them (one picked while it runs is not in cfg).
-func runningBrain(ctx context.Context, cfg config.Config) config.Config {
+// nameRunningBrain adds the daemon's model to the configured one's check.
+func nameRunningBrain(ctx context.Context, cfg config.Config, results []onboard.Result) {
 	o := (&lifecycle{cfg: cfg}).status(ctx).Orchestrator
-	if o.Source == "daemon" && o.Enabled {
-		cfg.Brain.Provider, cfg.Brain.Model = o.Provider, o.Model
+	if o.Source != "daemon" || !o.Enabled || o.Provider == cfg.Brain.Provider && o.Model == cfg.Brain.Model {
+		return
 	}
-	return cfg
+	for i := range results {
+		if results[i].Name == "orchestrator" {
+			results[i].Detail += "; running " + o.Provider + "/" + o.Model
+		}
+	}
 }
 
 // printDoctor prints doctor's results, one line each or as one JSON

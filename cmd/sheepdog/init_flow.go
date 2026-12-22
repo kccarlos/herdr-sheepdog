@@ -11,7 +11,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -88,7 +87,9 @@ type initOptions struct {
 type initKey struct {
 	env, label string
 	optional   bool // a loopback compat server
-	check      func(ctx context.Context, key string) onboard.Result
+	// saved is the key when it is on disk elsewhere: a numbered one or config.toml's.
+	saved string
+	check func(ctx context.Context, key string) onboard.Result
 }
 
 // runInit implements `sheepdog init`.
@@ -255,16 +256,17 @@ func offerService(ctx context.Context, o initOptions, in *prompter, stdout, stde
 
 // initFlow is one run of the questions.
 type initFlow struct {
-	ctx      context.Context
-	o        initOptions
-	in       *prompter
-	out      io.Writer
-	ep       onboard.Endpoints
-	presets  []onboard.Preset
-	existing map[string]string // the env file as read
-	cur      config.Config     // what the config says today
-	keys     map[string]string // env variable -> a key to write
-	have     map[string]string // env variable -> every key known this run (typed or saved)
+	ctx       context.Context
+	o         initOptions
+	in        *prompter
+	out       io.Writer
+	ep        onboard.Endpoints
+	presets   []onboard.Preset
+	existing  map[string]string // the env file as read
+	cur       config.Config     // what the config says today
+	cardModel string            // the model the chosen card is about ("": any)
+	keys      map[string]string // env variable -> a key to write
+	have      map[string]string // env variable -> every key known this run (typed or saved)
 	// ask is the model input being built.
 	input onboard.ModelsInput
 	// orchModel is the orchestrator model for the summary.
@@ -298,7 +300,7 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 		}
 	}
 	cur.Brain.Model = onboard.OrDefault(existing["SHEEPDOG_BRAIN_MODEL"], cur.Brain.Model)
-	f := &initFlow{ctx: ctx, o: o, in: in, out: out, ep: onboardEndpoints(), presets: initPresets(), existing: savedKeys(existing, cur.Gemini), cur: cur,
+	f := &initFlow{ctx: ctx, o: o, in: in, out: out, ep: onboardEndpoints(), presets: initPresets(), existing: existing, cur: cur,
 		keys: map[string]string{}, have: map[string]string{}}
 	f.ep = onboard.AnthropicEndpoints(f.ep, cur)
 
@@ -313,6 +315,7 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 	if err != nil {
 		return err
 	}
+	f.cardModel = card.Model
 	voice, err := f.voiceStep(card)
 	if err != nil {
 		return err
@@ -366,20 +369,6 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 		fprintln(out, "sheepdog init: "+onboard.TrialLine+": run sheepdog setup again.")
 	}
 	return nil
-}
-
-// savedKeys is the env file with GEMINI_API_KEY set to the key the daemon
-// would use: it may be a numbered one or config.toml's.
-func savedKeys(env map[string]string, g config.Gemini) map[string]string {
-	config.PickGeminiKey(&g, func(name string) (string, bool) {
-		v := onboard.OrDefault(os.Getenv(name), env[name])
-		return v, v != ""
-	})
-	out := maps.Clone(env)
-	if g.APIKey != "" {
-		out["GEMINI_API_KEY"] = g.APIKey
-	}
-	return out
 }
 
 // savedVoice is the voice card the saved setup uses.
