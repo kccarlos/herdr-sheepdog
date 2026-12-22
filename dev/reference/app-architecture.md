@@ -435,9 +435,9 @@ on the device only, and no cloud model is called.
 
 ## Remote screen
 
-"Show screen" shows a paired Mac through the Mac's own Screen Sharing, High
-Performance where it works, else Standard. The daemon has no part in it. The
-protocol is the vendored Marionette packages in `ios/Vendor/Marionette` (Apache
+"Show screen" shows a paired Mac through the Mac's own Screen Sharing:
+High Performance where it works, else Standard. The daemon has no part in it.
+The protocol is the vendored Marionette packages in `ios/Vendor/Marionette` (Apache
 2.0): change a vendored file only with a "Modified for Sheepdog" line, which a
 licence test and the vendored README track.
 
