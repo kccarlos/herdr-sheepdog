@@ -116,6 +116,26 @@ xcodebuild -scheme SheepdogUITests -destination 'platform=iOS Simulator,name=iPh
   flags as the review screenshots; it needs a daemon with the
   `/api/agents/{pane_id}/screen` and `/input` routes and skips otherwise.
 
+### On a cloud Mac
+
+[`ios/scripts/grok-test.sh`](../../ios/scripts/grok-test.sh) runs one job on a Grok Build cloud Mac, new or used
+before, so several can run at once without a Mac of yours. The cloud agent
+only runs the script:
+
+```sh
+bash ~/grok-test.sh start <ref> <job>   # shard-7, smoke, unit, or HealthUITests,CardsUITests/testX
+bash ~/grok-test.sh wait <id>           # up to 9.5 minutes; again until it prints "## end"
+```
+
+- Copy the script out of the checkout first (`git show FETCH_HEAD:ios/scripts/grok-test.sh > ~/grok-test.sh`): `start` checks out `<ref>` and drops every local change, so it refuses to run on another Mac.
+- It uses CI's Xcode, simulator, fixture daemons and `ci-xctest.sh`, and clears the app's data, keychain and permissions first. It waits until the machine is quiet, because tests started on a busy one time out; after 12 minutes it tests anyway. CI's four extra runs of the changed tests are not done here.
+- `exit=0` means that no test failed and that every class or test you named had one that passed. Skipped tests are counted in the `## result` line. In a `shard-*` job a class may skip itself; the history and reconnect tests may not.
+- The last line has the log's line count and sha256. Check them: an agent may shorten or change what it passes on. `exit=70` is a machine fault (the simulator did not stay booted, the Mac's sound hangs, the machine started again), not a test result: run the job on another machine.
+- A cloud Mac that sleeps between jobs keeps its disk and its build but starts up again, so its simulator boots again. The next job sent at once finds it booted.
+- `bash scripts/grok-test_test.sh` tests the script without a cloud Mac, with stand-ins for Xcode and the simulator.
+
+A pass here is evidence for a review; the required check stays `ios.yml`.
+
 ## Test rules
 
 Every rule comes from a failure we had. A rule a script can check is a CI gate;
@@ -126,7 +146,10 @@ A test must not depend on timing, order, speed, the network, the clock or this
 machine: wait for a state that lasts instead of sleeping, and use a fake clock
 and its own temporary folder. UI tests tap through the helpers in
 `ios/Tests/SheepdogUITests/PaneSwitch.swift` (`tapWhenTappable`,
-`tapMenuItem(until:)`, `typeWhenFocused`). Run a new or changed
+`tapMenuItem(until:)`, `typeWhenFocused`) and launch with
+`-sheepdogNoAnimations`, so a tap never lands on something still moving; the
+offline demo is launched with `-sheepdogDemoSilent`, since audio can hang on a CI
+Mac. Run a new or changed
 timing-sensitive or UI test several times before you call it done.
 
 ### Checked by CI

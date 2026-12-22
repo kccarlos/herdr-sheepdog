@@ -112,6 +112,7 @@ func startAgyDeliveredWake(t *testing.T) (*agyRig, string) {
 //     requeued and redelivered, and handling the redelivered wake must clear
 //     in-flight state without looping.
 func TestAgyCoordinatorRealEscWakeRecovery(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	activeScreen := readWorldScreenFixture(t, "agy-esc-active.screen.txt")
 	interruptedScreen := readWorldScreenFixture(t, "agy-esc-interrupted.screen.txt")

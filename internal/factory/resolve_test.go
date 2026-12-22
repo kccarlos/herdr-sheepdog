@@ -174,7 +174,7 @@ func TestLaunchWaitsBeforeWorktreeAndUsesProbedModels(t *testing.T) {
 	eng := newGitTestEngine(t, paths, hc.NewClient(srv.Path))
 	repo, _ := initGitRepoWithRemote(t)
 	githubOrigin(t, repo)
-	installFakeGH(t)
+	bindRepoFakeGH(t, repo)
 	if err := eng.Start(repo, "Resolve at launch", 0); err != nil {
 		t.Fatal(err)
 	}

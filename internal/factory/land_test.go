@@ -38,6 +38,7 @@ type landing struct {
 
 func newLanding(t *testing.T) *landing {
 	t.Helper()
+	parallel(t)
 	ctx := context.Background()
 	srv := hctest.New(t)
 	l := &landing{t: t, srv: srv, client: hc.NewClient(srv.Path), paths: testPaths(t), log: &bytes.Buffer{}, revToks: map[string]string{}}
@@ -384,6 +385,7 @@ func TestLandCleanupSplitAndDrop(t *testing.T) {
 // N42 no longer holds (e.g. checks turned red or worker started working), and
 // execCleanup keeps a worktree when a stray live terminal is inside it.
 func TestIrreversibleActionsRecheckFreshFacts(t *testing.T) {
+	serial(t) // sets PATH
 	l := newLanding(t)
 	ctx := context.Background()
 	f := flow.Facts{
@@ -568,7 +570,9 @@ func TestSection8EngineBackoffOutageN5AndRetry(t *testing.T) {
 // github_unavailable gives a bounded number of tries (doubling back-off with a
 // 30m cap) and overwrites the uncounted act in place (no state growth), while
 // a settled failure is never uncounted even during github_unavailable.
+// slow: an hour of passes, each with real git and gh processes
 func TestGitHubOutageHourBoundedTriesAndNoStateGrowth(t *testing.T) {
+	serial(t) // sets PATH
 	l := newLanding(t)
 	now := time.Now()
 	l.eng.Now = func() time.Time { return now }
@@ -627,7 +631,9 @@ func TestGitHubOutageHourBoundedTriesAndNoStateGrowth(t *testing.T) {
 // check is recorded as an uncounted note so it waits for the shared back-off
 // instead of re-reading fresh facts every 15 s, never counts toward N5, and
 // merges once back-off passes and fresh facts hold N42.
+// slow: no waiting; a setup and five engine passes, each with real git and gh processes
 func TestMergeCallOffBacksOff(t *testing.T) {
+	serial(t) // sets PATH
 	l := newLanding(t)
 	greenView, err := os.ReadFile(filepath.Join(l.gh, "view.json"))
 	if err != nil {
