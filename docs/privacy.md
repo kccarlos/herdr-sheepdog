@@ -144,7 +144,7 @@ Everything is in two directories you own; `data_dir` moves the second.
 | `<repo>/.git/config` (`sheepdog.projectId`) | The project id written to local git config by `sheepdog factory start` so moving or renaming the checkout keeps the same project. | Until you unset `sheepdog.projectId` in the repo. |
 | `<git-dir>/sheepdog-proofs/<head>-<n>.log` | Combined proof-command output logs written inside the worktree's git directory when a factory worker runs `sheepdog factory report ready` (mode 0600). | Until the worktree's git directory is pruned or deleted. |
 
-(Source of truth: [config.md](config.md), "What sheepdog stores".)
+(Source of truth: [data.md](data.md), "What sheepdog stores".)
 
 ## Phone notifications
 

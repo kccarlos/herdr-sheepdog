@@ -234,16 +234,41 @@ type Check struct {
 	Status string `json:"status"` // ok | warn | fail | skip
 	Detail string `json:"detail"`
 	Fix    string `json:"fix,omitempty"`
+	// Problem is why a key failed; ValidateKey sets it on every failure.
+	Problem KeyProblem `json:"problem,omitempty"`
 }
 
 // CheckOf is r as a Check.
 func CheckOf(r Result) Check {
-	return Check{Name: r.Name, Status: strings.ToLower(r.Status.String()), Detail: r.Detail, Fix: r.Fix}
+	return Check{Name: r.Name, Status: strings.ToLower(r.Status.String()), Detail: r.Detail, Fix: r.Fix, Problem: r.Problem}
+}
+
+// compatCheck is CheckCompat's results as one check of the key: a used-up
+// balance fails it, a balance that cannot be read is a warning.
+func compatCheck(rs []Result) Check {
+	c := CheckOf(rs[0])
+	if len(rs) == 1 || rs[1].Status == OK {
+		return c
+	}
+	b := CheckOf(rs[1])
+	b.Name = c.Name
+	if b.Status == "warn" {
+		b.Detail = c.Detail + ", but " + b.Detail
+	}
+	return b
 }
 
 // ValidateKey checks one key live (no key in any result). cfg is what is
 // saved today, presets the preset list.
 func ValidateKey(ctx context.Context, ep Endpoints, cfg config.Config, presets []Preset, req ValidateRequest) Check {
+	c := validateKey(ctx, ep, cfg, presets, req)
+	if c.Status == "fail" && c.Problem == "" {
+		c.Problem = KeyOther
+	}
+	return c
+}
+
+func validateKey(ctx context.Context, ep Endpoints, cfg config.Config, presets []Preset, req ValidateRequest) Check {
 	key := strings.TrimSpace(req.Key)
 	switch req.Kind {
 	case "gemini":
@@ -259,7 +284,7 @@ func ValidateKey(ctx context.Context, ep Endpoints, cfg config.Config, presets [
 		return CheckOf(CheckOpenAIVoiceKey(ctx, ep, key))
 	case "deepseek":
 		off := false
-		c := CheckOf(CheckCompat(ctx, ep, Compat{Name: brain.ProviderDeepSeek, BaseURL: config.DefaultDeepSeekBaseURL, APIKey: key, KeyEnv: "DEEPSEEK_API_KEY", Thinking: &off}, false)[0])
+		c := compatCheck(CheckCompat(ctx, ep, Compat{Name: brain.ProviderDeepSeek, BaseURL: config.DefaultDeepSeekBaseURL, APIKey: key, KeyEnv: "DEEPSEEK_API_KEY", Thinking: &off}, false))
 		if c.Status == "fail" && strings.Contains(c.Detail, "rejected the key") {
 			c.Fix = "check that you copied the whole key, or create a new one at " + brain.ServiceOf(brain.ProviderDeepSeek).Console
 		}
@@ -276,7 +301,7 @@ func ValidateKey(ctx context.Context, ep Endpoints, cfg config.Config, presets [
 		if c.BaseURL == "" {
 			return Check{Name: name + " key", Status: "fail", Detail: "no base URL", Fix: "give the API root, e.g. https://openrouter.ai/api/v1"}
 		}
-		return CheckOf(CheckCompat(ctx, ep, Compat{Name: name, BaseURL: c.BaseURL, APIKey: key, KeyEnv: CompatKeyEnv(cfg, name, false), NoKey: c.KeyOptional()}, false)[0])
+		return compatCheck(CheckCompat(ctx, ep, Compat{Name: name, BaseURL: c.BaseURL, APIKey: key, KeyEnv: CompatKeyEnv(cfg, name, false), NoKey: c.KeyOptional()}, false))
 	case "vertex":
 		project := strings.TrimSpace(req.Project)
 		if key == "" {

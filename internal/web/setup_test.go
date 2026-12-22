@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
@@ -518,5 +519,54 @@ func TestSetupUsesBoundPortAfterEphemeralListen(t *testing.T) {
 	f.demo.mu.Unlock()
 	if gotDemoPort != bound {
 		t.Errorf("demo Start Web.Port = %d, want %d", gotDemoPort, bound)
+	}
+}
+
+type setupTransport func(*http.Request) string
+
+func (f setupTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(f(r)))}, nil
+}
+
+// A DeepSeek key whose balance is used up is not saved: it would only fail
+// at the first question.
+func TestSetupRefusesAKeyWithoutBalance(t *testing.T) {
+	cfg := config.Default()
+	cfg.Gemini.APIKey = goodKey
+	f := newSetupFixture(t, cfg)
+	f.sd.Endpoints.HTTP = &http.Client{Transport: setupTransport(func(r *http.Request) string {
+		if strings.HasSuffix(r.URL.Path, "/user/balance") {
+			return `{"is_available":false}`
+		}
+		return `{"data":[{"id":"deepseek-flash"}]}`
+	})}
+	code, body := f.post(t, "/api/setup/keys", `{"orchestrator":"deepseek","deepseek_key":"sk-empty-account"}`)
+	if code != 422 || !strings.Contains(body, `"problem": "balance"`) || strings.Contains(body, "sk-empty-account") {
+		t.Errorf("%d %s", code, body)
+	}
+	if _, err := os.Stat(f.env); !os.IsNotExist(err) {
+		t.Errorf("the env file was written: %v", err)
+	}
+}
+
+// The setup state carries the account problems in force, in the daemon's
+// words.
+func TestSetupStateAlerts(t *testing.T) {
+	f := newSetupFixture(t, config.Default())
+	alerts := func() []SetupAlert {
+		var st SetupState
+		if err := json.Unmarshal([]byte(f.get(t, "/api/setup/state")), &st); err != nil {
+			t.Fatal(err)
+		}
+		return st.Alerts
+	}
+	if a := alerts(); a == nil || len(a) != 0 {
+		t.Errorf("no problem: %#v, want an empty list", a)
+	}
+	a := brain.NewAccountAlert(brain.RoleOrchestrator, brain.ProviderGemini, brain.ProblemQuota, false)
+	a.Message = "The orchestrator's Gemini quota is used up until midnight."
+	f.h.srv.deps.Accounts.Report(a)
+	if got, want := alerts(), (SetupAlert{"orchestrator", "gemini", "quota", a.Message, a.Fix}); len(got) != 1 || got[0] != want {
+		t.Errorf("alerts = %+v, want %+v", got, want)
 	}
 }

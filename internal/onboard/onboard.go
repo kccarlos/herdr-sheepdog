@@ -7,6 +7,7 @@
 package onboard
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -76,9 +77,21 @@ type Result struct {
 	// keyBad marks a key that is missing or was rejected (keyFix), the
 	// only key failures that explain another check.
 	keyBad bool
-	// rejected marks a key the provider refused (not a missing one).
-	rejected bool
+	// Problem says why a key failed its check ("" for anything else).
+	Problem KeyProblem
 }
+
+// KeyProblem is why a key failed its live check, as a short code: a page
+// words it itself, beside the key's field.
+type KeyProblem string
+
+const (
+	KeyRejected    KeyProblem = "rejected"
+	KeyQuota       KeyProblem = "quota"
+	KeyBalance     KeyProblem = "balance"
+	KeyUnreachable KeyProblem = "unreachable"
+	KeyOther       KeyProblem = "other"
+)
 
 // Line renders the result as one line: status, name, detail, fix.
 func (r Result) Line() string {
@@ -218,23 +231,25 @@ func statusOf(err error) (int, string) {
 
 // keyFailure turns a failed key call into a Result naming the service
 // and the fix: an invalid key, an exhausted quota or balance, or an
-// unreachable API.
-func keyFailure(name, service, keyVar, consoleURL string, err error) Result {
+// unreachable API. The key is taken out of the provider's text: some APIs
+// repeat the key they refuse.
+func keyFailure(name, service, keyVar, consoleURL, key string, err error) Result {
 	status, msg := statusOf(err)
+	msg = scrub(msg, key)
 	switch brain.AccountProblemOf(status, msg) {
 	case brain.ProblemInvalidKey:
 		r := keyFix(Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s rejected the key (HTTP %d: %s)", service, status, msg)}, keyVar, consoleURL)
-		r.rejected = true
+		r.Problem = KeyRejected
 		return r
 	case brain.ProblemQuota:
-		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s says the quota is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("wait for the quota to reset or raise it (%s)", consoleURL)}
+		return Result{Name: name, Status: Fail, Problem: KeyQuota, Detail: fmt.Sprintf("%s says the quota is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("wait for the quota to reset or raise it (%s)", consoleURL)}
 	case brain.ProblemBalance:
-		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s says the balance is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("top up the account (%s)", consoleURL)}
+		return Result{Name: name, Status: Fail, Problem: KeyBalance, Detail: fmt.Sprintf("%s says the balance is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("top up the account (%s)", consoleURL)}
 	}
 	if status != 0 {
 		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s answered HTTP %d: %s", service, status, msg), Fix: "check the key and the service status, then run sheepdog doctor again"}
 	}
-	return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s unreachable: %v", service, err), Fix: "check the network (and base_url), then run sheepdog doctor again"}
+	return Result{Name: name, Status: Fail, Problem: KeyUnreachable, Detail: fmt.Sprintf("%s unreachable: %s", service, scrub(err.Error(), key)), Fix: "check the network (and base_url), then run sheepdog doctor again"}
 }
 
 // CheckGeminiKey validates an AI Studio key with a model-list call (free).
@@ -251,7 +266,7 @@ func CheckGeminiKey(ctx context.Context, ep Endpoints, key string) Result {
 	}
 	u := strings.TrimSuffix(ep.GeminiBase, "/") + "/v1beta/models?pageSize=1000"
 	if err := getJSON(ctx, ep.client(), u, map[string]string{"x-goog-api-key": key}, &out); err != nil {
-		return keyFailure(name, "Gemini (AI Studio)", "GEMINI_API_KEY", console, err)
+		return keyFailure(name, "Gemini (AI Studio)", "GEMINI_API_KEY", console, key, err)
 	}
 	return Result{Name: name, Status: OK, Detail: fmt.Sprintf("valid (%d models); AI Studio does not expose the quota left — a 429 means today's free quota is used up", len(out.Models))}
 }
@@ -264,7 +279,7 @@ func CheckOpenAIVoiceKey(ctx context.Context, ep Endpoints, key string) Result {
 	}
 	u := strings.TrimSuffix(ep.OpenAIBase, "/") + "/models"
 	if err := getJSON(ctx, ep.client(), u, map[string]string{"Authorization": "Bearer " + key}, nil); err != nil {
-		return keyFailure(name, "OpenAI", "OPENAI_API_KEY", console, err)
+		return keyFailure(name, "OpenAI", "OPENAI_API_KEY", console, key, err)
 	}
 	return Result{Name: name, Status: OK, Detail: "valid; billed per minute of open session (balance not exposed by the API)"}
 }
@@ -306,7 +321,7 @@ func CheckCompat(ctx context.Context, ep Endpoints, c Compat, probe bool) []Resu
 	console := consoleOf(c.Name, c.BaseURL)
 	models, err := m.ListModels(ctx)
 	if err != nil {
-		return []Result{keyFailure(name, c.Name, c.KeyEnv, console, err)}
+		return []Result{keyFailure(name, c.Name, c.KeyEnv, console, c.APIKey, err)}
 	}
 	detail := fmt.Sprintf("valid (%d models)", len(models))
 	if c.NoKey && c.APIKey == "" {
@@ -314,6 +329,9 @@ func CheckCompat(ctx context.Context, ep Endpoints, c Compat, probe bool) []Resu
 	}
 	out := []Result{{Name: name, Status: OK, Detail: detail}}
 	if b, ok := balanceOf(ctx, ep, c); ok {
+		if b.Problem == KeyRejected {
+			return []Result{b}
+		}
 		out = append(out, b)
 	}
 	if probe && c.Model != "" {
@@ -343,7 +361,7 @@ func probeToolCall(ctx context.Context, m generator, c Compat, console string) R
 		return Result{Name: name, Status: Warn, Detail: fmt.Sprintf("model %s declined the probe request", c.Model), Fix: "try again, or pick another model"}
 	}
 	if err != nil {
-		r := keyFailure(name, c.Name, c.KeyEnv, console, err)
+		r := keyFailure(name, c.Name, c.KeyEnv, console, c.APIKey, err)
 		if status, _ := statusOf(err); status == http.StatusNotFound || status == http.StatusBadRequest {
 			r.Fix = fmt.Sprintf("check that model %q exists on %s and supports tool calling", c.Model, c.Name)
 		}
@@ -371,50 +389,65 @@ func consoleOf(name, base string) string {
 }
 
 // balanceOf reads the balance or credit left where the API exposes it.
+// OpenRouter lists its models to anyone, so there a wrong key shows only
+// here: the result is then the key's.
 func balanceOf(ctx context.Context, ep Endpoints, c Compat) (Result, bool) {
 	name := c.Name + " balance"
 	auth := map[string]string{"Authorization": "Bearer " + c.APIKey}
 	switch {
 	case c.Name == brain.ProviderDeepSeek:
 		var out struct {
-			IsAvailable  bool `json:"is_available"`
+			IsAvailable  *bool `json:"is_available"`
 			BalanceInfos []struct {
 				Currency     string `json:"currency"`
 				TotalBalance string `json:"total_balance"`
 			} `json:"balance_infos"`
 		}
 		if err := getJSON(ctx, ep.client(), strings.TrimSuffix(c.BaseURL, "/")+"/user/balance", auth, &out); err != nil {
-			return Result{Name: name, Status: Warn, Detail: "could not read the balance: " + err.Error()}, true
+			return Result{Name: name, Status: Warn, Detail: "could not read the balance: " + scrub(err.Error(), c.APIKey)}, true
+		}
+		if out.IsAvailable == nil {
+			return Result{Name: name, Status: Warn, Detail: "could not read the balance: the answer does not say it"}, true
 		}
 		var parts []string
 		for _, b := range out.BalanceInfos {
 			parts = append(parts, b.TotalBalance+" "+b.Currency)
 		}
-		if !out.IsAvailable {
-			return Result{Name: name, Status: Fail, Detail: "balance used up (" + strings.Join(parts, ", ") + ")", Fix: "top up at https://platform.deepseek.com"}, true
+		left := strings.Join(parts, ", ")
+		if !*out.IsAvailable {
+			if left != "" {
+				left = " (" + left + ")"
+			}
+			return Result{Name: name, Status: Fail, Problem: KeyBalance, Detail: "balance used up" + left, Fix: "top up at https://platform.deepseek.com"}, true
 		}
-		return Result{Name: name, Status: OK, Detail: strings.Join(parts, ", ") + " left"}, true
+		return Result{Name: name, Status: OK, Detail: cmp.Or(left, "some") + " left"}, true
 	case strings.Contains(c.BaseURL, "openrouter.ai"):
 		var out struct {
 			Data struct {
-				Usage      float64  `json:"usage"`
-				Limit      *float64 `json:"limit"`
+				Usage float64  `json:"usage"`
+				Limit *float64 `json:"limit"`
+				// Usage is all-time, but a limit can reset (monthly):
+				// only Remaining says whether it is reached.
+				Remaining  *float64 `json:"limit_remaining"`
 				IsFreeTier bool     `json:"is_free_tier"`
 			} `json:"data"`
 		}
 		if err := getJSON(ctx, ep.client(), strings.TrimSuffix(c.BaseURL, "/")+"/key", auth, &out); err != nil {
-			return Result{Name: name, Status: Warn, Detail: "could not read the key's credit: " + err.Error()}, true
+			if status, _ := statusOf(err); status == http.StatusUnauthorized {
+				return keyFailure(c.Name+" key", c.Name, c.KeyEnv, consoleOf(c.Name, c.BaseURL), c.APIKey, err), true
+			}
+			return Result{Name: name, Status: Warn, Detail: "could not read the key's credit: " + scrub(err.Error(), c.APIKey)}, true
 		}
 		d := out.Data
 		switch {
-		case d.Limit != nil && d.Usage >= *d.Limit:
-			return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("credit used up ($%.2f of $%.2f)", d.Usage, *d.Limit), Fix: "add credit at https://openrouter.ai/settings/credits"}, true
-		case d.Limit != nil:
-			return Result{Name: name, Status: OK, Detail: fmt.Sprintf("$%.2f of $%.2f used", d.Usage, *d.Limit)}, true
+		case d.Remaining != nil && *d.Remaining <= 0:
+			return Result{Name: name, Status: Fail, Problem: KeyBalance, Detail: "the key reached its spending limit", Fix: "raise the key's limit at https://openrouter.ai/settings/keys or wait for its reset"}, true
+		case d.Remaining != nil && d.Limit != nil:
+			return Result{Name: name, Status: OK, Detail: fmt.Sprintf("$%.2f of $%.2f left", *d.Remaining, *d.Limit)}, true
 		case d.IsFreeTier:
 			return Result{Name: name, Status: OK, Detail: "free tier (daily request limit; :free models only)"}, true
 		}
-		return Result{Name: name, Status: OK, Detail: fmt.Sprintf("$%.2f used, no limit set", d.Usage)}, true
+		return Result{Name: name, Status: OK, Detail: fmt.Sprintf("$%.2f used", d.Usage)}, true
 	}
 	return Result{}, false
 }

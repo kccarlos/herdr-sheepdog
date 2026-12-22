@@ -268,6 +268,19 @@ type SetupState struct {
 	Service ServiceState      `json:"service"`
 	Demo    *DemoState        `json:"demo,omitempty"`
 	Links   map[string]string `json:"links"`
+	// Alerts are the account problems in force, as /ws tells them.
+	Alerts []SetupAlert `json:"alerts"`
+}
+
+// SetupAlert is one account problem (brain.AccountAlert) in the daemon's
+// words: a used-up daily quota says when it resets. Role is orchestrator
+// or voice; Problem is invalid_key, quota or balance.
+type SetupAlert struct {
+	Role     string `json:"role"`
+	Provider string `json:"provider"`
+	Problem  string `json:"problem"`
+	Message  string `json:"message"`
+	Fix      string `json:"fix"`
 }
 
 // SetupKeys: which keys the running daemon has.
@@ -412,6 +425,10 @@ func (s *Server) setupState(ctx context.Context) SetupState {
 	if sd.Demo != nil {
 		d := sd.Demo.State()
 		st.Demo = &d
+	}
+	st.Alerts = []SetupAlert{}
+	for _, a := range s.deps.Accounts.Active() {
+		st.Alerts = append(st.Alerts, SetupAlert{Role: a.Role, Provider: a.Provider, Problem: string(a.Problem), Message: a.Message, Fix: a.Fix})
 	}
 	return st
 }
