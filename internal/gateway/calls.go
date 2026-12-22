@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -16,14 +17,22 @@ import (
 const (
 	maxAnswer = 32 << 10
 	maxAtOnce = 8
-	maxCalls  = 30 // a minute, for each connection
+	// A minute, for each connection, as in gateway/README.md. A tool call counts as both.
+	maxCalls, maxQuestions = 30, 120
+	maxListed              = 100 // connections in one list, those we ended included
 )
 
 // sites are the assistants we can connect, and what a plan's card calls each.
 var sites = map[string]string{"claude": "claude.ai"}
 
 // answer puts one question to the tools. Who asks is on our own list, or gets nothing.
-func (l *Link) answer(ctx context.Context, f frame) (int, string) {
+func (l *Link) answer(ctx context.Context, f frame) (status int, body string) {
+	defer func() {
+		if v := recover(); v != nil { // must not end the daemon
+			l.c.Log.Log("mcp", "mcp.panic", "", msg{"stack": string(debug.Stack())})
+			status, body = 422, "Sheepdog could not answer."
+		}
+	}()
 	l.mu.Lock()
 	i := slices.IndexFunc(l.book.Connections, func(c Connection) bool { return c.ID == f.Connection })
 	if i < 0 {
@@ -32,6 +41,9 @@ func (l *Link) answer(ctx context.Context, f frame) (int, string) {
 	}
 	by := mcp.Caller{Connection: f.Connection, Site: sites[l.book.Connections[i].Assistant]}
 	l.mu.Unlock()
+	if !l.count(f.Connection, maxQuestions) {
+		return 429, mcp.ErrTooMany.Error()
+	}
 	ctx, cancel := context.WithTimeout(ctx, answerIn)
 	defer cancel()
 	r, err := http.NewRequestWithContext(ctx, http.MethodPost, "/mcp", strings.NewReader(f.Body))
@@ -68,48 +80,62 @@ func (w *response) Write(p []byte) (int, error) { return w.body.Write(p) }
 type limited struct{ l *Link }
 
 func (t limited) Status(ctx context.Context, by mcp.Caller) (mcp.Status, error) {
-	if !t.l.count(by.Connection) {
-		return mcp.Status{}, errors.New("too many calls")
+	if !t.l.count("tool "+by.Connection, maxCalls) {
+		return mcp.Status{}, mcp.ErrTooMany
 	}
 	return t.l.c.Tools.Status(ctx, by)
 }
 
-func (l *Link) count(connection string) bool {
+// count refuses the one over the limit, and logs that once a minute.
+func (l *Link) count(what string, limit int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	lately := slices.DeleteFunc(l.calls[connection], func(t time.Time) bool { return time.Since(t) >= time.Minute })
-	ok := len(lately) < maxCalls
+	lately := slices.DeleteFunc(l.calls[what], func(t time.Time) bool { return time.Since(t) >= time.Minute })
+	ok := len(lately) < limit
 	if ok {
 		lately = append(lately, time.Now())
+	} else if time.Since(l.scolded[what]) >= time.Minute {
+		l.scolded[what] = time.Now()
+		l.c.Log.Log("mcp", "mcp.limit", "", msg{"a_minute": limit})
 	}
-	l.calls[connection] = lately
+	l.calls[what] = lately
 	return ok
 }
 
 // compare holds the gateway's list against ours. One that is gone there is gone here. One it
-// adds is ended there: what the gateway says never makes a connection.
+// adds is ended there, and only one that was ours is noted, so that it decides nothing we keep.
 func (l *Link) compare(ctx context.Context, conn *websocket.Conn, theirs []listed) error {
 	if theirs == nil {
 		return nil // not in this frame
 	}
 	l.mu.Lock()
+	if len(theirs)+len(l.told) > maxListed || slices.ContainsFunc(theirs, func(t listed) bool { return len(t.ID) > maxListed }) {
+		l.mu.Unlock()
+		return errors.New("not a list of ours")
+	}
 	ours := slices.DeleteFunc(slices.Clone(l.book.Connections), func(c Connection) bool {
 		return !slices.ContainsFunc(theirs, func(t listed) bool { return t.ID == c.ID })
 	})
-	has := func(t listed) bool { return slices.ContainsFunc(ours, func(c Connection) bool { return c.ID == t.ID }) }
-	l.book.Connections, l.book.Cut = ours, nil
-	var tell []string
+	in := func(list []Connection, id string) bool {
+		return slices.ContainsFunc(list, func(c Connection) bool { return c.ID == id })
+	}
+	var cut, tell []string
 	for _, t := range theirs {
-		if has(t) {
+		if in(ours, t.ID) {
 			continue
 		}
-		l.book.Cut = append(l.book.Cut, t.ID)
+		if in(l.book.Connections, t.ID) || slices.Contains(l.book.Cut, t.ID) {
+			cut = append(cut, t.ID)
+		}
 		if !l.told[t.ID] {
 			l.told[t.ID] = true
 			tell = append(tell, t.ID)
 		}
 	}
-	_ = l.saveLocked()
+	if !slices.Equal(ours, l.book.Connections) || !slices.Equal(cut, l.book.Cut) {
+		l.book.Connections, l.book.Cut = ours, cut
+		_ = l.saveLocked()
+	}
 	l.mu.Unlock()
 	for _, id := range tell {
 		if err := write(ctx, conn, msg{"id": "cut", "do": "disconnect", "connection": id}); err != nil {
@@ -119,15 +145,18 @@ func (l *Link) compare(ctx context.Context, conn *websocket.Conn, theirs []liste
 	return nil
 }
 
-// Disconnect ends a connection here at once, then there: now, or when the gateway answers again.
+var errUnsaved = errors.New("it is disconnected now, but that could not be saved, so it would be back after a restart: check the disk, then press Disconnect again")
+
+// Disconnect ends a connection here at once, then there. Not saved: the same press tries again.
 func (l *Link) Disconnect(ctx context.Context, id string) error {
 	l.mu.Lock()
 	i := slices.IndexFunc(l.book.Connections, func(c Connection) bool { return c.ID == id })
-	if i < 0 {
+	if i >= 0 {
+		l.book.Connections, l.book.Cut = slices.Delete(l.book.Connections, i, i+1), append(l.book.Cut, id)
+	} else if !l.unsaved {
 		l.mu.Unlock()
 		return errors.New("no such connection")
 	}
-	l.book.Connections, l.book.Cut = slices.Delete(l.book.Connections, i, i+1), append(l.book.Cut, id)
 	err, conn := l.saveLocked(), l.conn
 	if conn != nil {
 		l.told[id] = true
@@ -136,5 +165,8 @@ func (l *Link) Disconnect(ctx context.Context, id string) error {
 	if conn != nil {
 		_ = write(ctx, conn, msg{"id": "cut", "do": "disconnect", "connection": id}) // if it fails, the next welcome shows it
 	}
-	return err
+	if err != nil {
+		return errUnsaved
+	}
+	return nil
 }

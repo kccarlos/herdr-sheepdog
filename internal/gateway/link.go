@@ -73,6 +73,8 @@ type Link struct {
 	problem string
 	told    map[string]bool // connections we ended on this link
 	calls   map[string][]time.Time
+	scolded map[string]time.Time // when a refusal was last logged
+	unsaved bool
 }
 
 type msg = map[string]any
@@ -99,7 +101,7 @@ func New(c Config) (*Link, error) {
 		c.Wall = time.Now
 	}
 	l := &Link{c: c, host: strings.TrimSuffix(strings.ToLower(u.Host), ":443"), // as the gateway signs it
-		path: filepath.Join(c.DataDir, "assistants.json"), busy: make(chan struct{}, maxAtOnce), calls: map[string][]time.Time{}}
+		path: filepath.Join(c.DataDir, "assistants.json"), busy: make(chan struct{}, maxAtOnce), calls: map[string][]time.Time{}, scolded: map[string]time.Time{}}
 	if l.key, err = loadKey(filepath.Join(c.DataDir, "tls", "gateway_key")); err != nil {
 		return nil, err
 	}
@@ -128,7 +130,7 @@ func (l *Link) State() State {
 
 func (l *Link) saveLocked() error {
 	err := factory.WriteJSON(l.path, l.book)
-	if err != nil {
+	if l.unsaved = err != nil; l.unsaved {
 		l.c.Log.Log("mcp", "mcp.save_error", "", msg{"error": err.Error()})
 	}
 	return err

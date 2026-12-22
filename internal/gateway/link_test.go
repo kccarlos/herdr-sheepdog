@@ -48,6 +48,7 @@ type world struct {
 	stop   func()
 	hold   chan struct{} // non-nil: status waits for it
 	big    bool
+	boom   string // panic at this tool or event
 	mu     sync.Mutex
 	logs   string
 	dials  []time.Time
@@ -98,11 +99,17 @@ func (w *world) Log(source, typ, pane string, payload any) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.logs += fmt.Sprintln(source, typ, pane, payload)
+	if typ == w.boom {
+		panic(canary)
+	}
 }
 
 func (w *world) Status(context.Context, mcp.Caller) (mcp.Status, error) {
 	if w.hold != nil {
 		<-w.hold
+	}
+	if w.boom == "status" {
+		panic(canary)
 	}
 	if w.big {
 		return mcp.Status{Computer: strings.Repeat("x", maxAnswer)}, nil

@@ -2,14 +2,20 @@ package gateway
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 )
 
 func (p *peer) ask(connection, body string) sent {
 	p.t.Helper()
-	p.say(msg{"type": "call", "id": "c", "connection": connection, "headers": msg{"mcp-protocol-version": "2025-11-25", "mcp-session-id": "x"}, "body": body})
+	p.say(msg{"type": "call", "id": "c", "connection": connection, "body": body,
+		"headers": msg{"mcp-protocol-version": "2025-11-25", "content-type": "text/plain", "accept": "text/plain", "origin": "https://evil.test"}})
 	return p.next()
 }
 
@@ -60,17 +66,27 @@ func TestCallsReachOnlyTheToolsOfAListedConnection(t *testing.T) {
 }
 
 func TestOwnLimits(t *testing.T) {
-	in(t, connected(one), func(w *world) {
-		p := w.link(one)
-		good := 0
-		for range maxCalls + 5 {
-			if f := p.ask(one, status); strings.Contains(f.Body, canary) {
-				good++
+	in(t, connected(one, two), func(w *world) {
+		p := w.link(one, two)
+		for _, c := range []struct {
+			who, body string
+			limit     int
+		}{{one, status, maxCalls}, {two, status, maxCalls}, {one, strings.Replace(status, "tools/call", "tools/list", 1), maxQuestions - maxCalls - 50}} {
+			good := 0
+			for range c.limit + 50 {
+				if f := p.ask(c.who, c.body); f.Status == 200 && !strings.Contains(f.Body, "too many") {
+					good++
+				}
+			}
+			if good != c.limit {
+				t.Errorf("%d of %s passed in a minute", good, c.body)
 			}
 		}
-		if good != maxCalls {
-			t.Errorf("%d calls passed in a minute", good)
+		w.mu.Lock()
+		if refused, calls := strings.Count(w.logs, "mcp.limit"), strings.Count(w.logs, "mcp.call"); refused != 3 || calls != 2*maxCalls {
+			t.Errorf("%d lines for refusals and %d for calls", refused, calls)
 		}
+		w.mu.Unlock()
 		w.quiet(time.Minute)
 		w.hold = make(chan struct{})
 		for range maxAtOnce {
@@ -98,6 +114,68 @@ func TestTheGatewayAddsNoConnection(t *testing.T) {
 		w.stop()
 		w.start()
 		w.has("")
+	})
+}
+
+// It cannot make us store, write or remember what it likes either.
+func TestTheGatewayFillsNothing(t *testing.T) {
+	in(t, connected(one), func(w *world) {
+		p := w.link(one)
+		_ = os.Remove(w.l.path) // comes back when something is saved
+		many := list(one)
+		for i := range maxListed / 2 {
+			many = append(many, msg{"id": fmt.Sprint("stranger-", i)})
+		}
+		p.say(msg{"type": "connections", "connections": many})
+		w.has(one)
+		if _, err := os.Stat(w.l.path); err == nil {
+			t.Error("saved, and nothing of ours changed")
+		}
+		p.say(msg{"type": "connections", "connections": append(many, many...)})
+		p = w.link(one)
+		p.say(msg{"type": "connections", "connections": list(one, strings.Repeat("x", 1000))})
+		p = w.link(one)
+		_ = p.Write(context.Background(), websocket.MessageText, []byte("{}"+strings.Repeat(" ", maxFrame)))
+		w.link(one)
+	})
+}
+
+func TestAPanicEndsOnlyTheQuestion(t *testing.T) {
+	in(t, connected(one), func(w *world) {
+		p := w.link(one)
+		w.boom = "status"
+		if f := p.ask(one, status); !strings.Contains(f.Body, "could not answer") || strings.Contains(f.Body, canary) {
+			t.Errorf("a tool that panics: %+v", f)
+		}
+		w.boom = "mcp.limit"
+		var f sent
+		for range maxQuestions {
+			f = p.ask(one, "{}")
+		}
+		if f.Status != 422 || strings.Count(w.logs, "mcp.panic") != 2 || strings.Contains(w.logs, canary) {
+			t.Errorf("our own code panics: %+v", f)
+		}
+	})
+}
+
+func TestADisconnectThatCannotBeSaved(t *testing.T) {
+	in(t, connected(one), func(w *world) {
+		w.link(one)
+		_ = os.Remove(w.l.path)
+		_ = os.MkdirAll(filepath.Join(w.l.path, "in the way"), 0o700)
+		for range 2 {
+			if err := w.l.Disconnect(context.Background(), one); err != errUnsaved {
+				t.Fatalf("not saved: %v", err)
+			}
+			w.has("")
+		}
+		_ = os.RemoveAll(w.l.path)
+		if err := w.l.Disconnect(context.Background(), one); err != nil {
+			t.Fatal(err)
+		}
+		if raw, _ := os.ReadFile(w.l.path); strings.Contains(string(raw), "claude") || w.l.Disconnect(context.Background(), one) == nil {
+			t.Errorf("saved %s", raw)
+		}
 	})
 }
 
@@ -132,7 +210,7 @@ func TestDisconnectCutsHereFirst(t *testing.T) {
 		if f := p.next(); f.Do != "connections" {
 			t.Fatalf("does not check: %+v", f)
 		}
-		p.say(msg{"type": "reply", "id": "list", "connections": list()})
+		p.say(msg{"type": "reply", "id": "list", "connections": list(two)}) // one we never had keeps no link up
 		w.quiet(time.Minute)
 		if s := w.l.State(); s.Linked || s.Problem != "" {
 			t.Errorf("nothing needs a link: %+v", s)
