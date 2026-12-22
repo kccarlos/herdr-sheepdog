@@ -91,6 +91,12 @@ func TestAssistantsRoutes(t *testing.T) {
 		r.RemoteAddr, r.Host, r.TLS = "192.0.2.50:5000", "192.0.2.20:7777", &tls.ConnectionState{}
 		r.Header.Set("Authorization", "Bearer "+ticketPrefix+ticket)
 	}
+	browser := func(r *http.Request) {
+		paired(r)
+		r.Header.Del("Authorization")
+		r.Header.Set("Origin", "https://"+r.Host)
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: ticket})
+	}
 	if code, body := send("GET", "/api/assistants", "", setup); code != 503 || !strings.Contains(body, `"off"`) {
 		t.Errorf("without a gateway = %d %s, want 503 off", code, body)
 	}
@@ -108,7 +114,7 @@ func TestAssistantsRoutes(t *testing.T) {
 		{"DELETE", "/api/assistants/unsaved", "", "disconnect unsaved", "the disk is full", 500},
 		{"DELETE", "/api/assistants/c1", "", "disconnect c1", "{}", 200},
 	}
-	for who, change := range map[string]func(*http.Request){"setup page": setup, "paired device": paired} {
+	for who, change := range map[string]func(*http.Request){"setup page": setup, "paired device": paired, "paired phone's browser": browser} {
 		if code, body := send("GET", "/api/assistants", "", change); code != 200 || !strings.Contains(body, `"linked": true`) || !strings.Contains(body, `"assistant": "claude"`) {
 			t.Errorf("%s: state = %d %s", who, code, body)
 		}

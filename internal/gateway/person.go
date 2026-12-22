@@ -18,7 +18,7 @@ const requestFor = 25 * time.Minute
 var (
 	ErrAway    = errors.New("the gateway is not answering")
 	ErrRefused = errors.New("the gateway answers, but refused this")
-	ErrKey     = errors.New("the gateway did not accept this computer's key")
+	ErrKey     = errors.New("the gateway did not accept Sheepdog's key")
 	ErrUnknown = errors.New("no such assistant or connection")
 )
 
