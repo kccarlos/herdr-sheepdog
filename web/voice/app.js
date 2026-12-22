@@ -12,7 +12,7 @@ import { createWakeController, createPingTracker } from './wake.js';
 import { createApprovals, newIdempotencyKey, openQuestions, renderApprovalCardsHTML, pageTitle } from './approvals.js';
 import { createBuildReloader, takeReloadDraft } from './reload.js';
 import { voiceKeyAction } from './shortcuts.js';
-import { coalesce, micProblem } from './model.js';
+import { coalesce, joinLive, micProblem } from './model.js';
 import { createUI } from './ui.js';
 import { applyUpdateBanner } from '/static/update-banner.js';
 
@@ -111,7 +111,7 @@ const state = {
   lastStopMs: null,
   lastFlushMs: null,
 
-  transcript: [], // { dir, text, final, no, failed: why it was not sent }
+  transcript: [], // { dir, text, final, no, sent: into a call, failed: why it was not sent }
   lineNo: 0,
   errorTimer: 0,
 };
@@ -450,6 +450,7 @@ function openWS() {
     if (state.ws !== ws) return;
     state.ws = null;
     state.wsState = 'closed';
+    callLost();
     stopPing();
     wakeController.reset();
     clearTimeout(state.handshakeTimer);
@@ -524,6 +525,7 @@ function dropAndReconnect(sock) {
   stopPing();
   clearTimeout(state.handshakeTimer);
   if (state.ws === sock) state.ws = null;
+  callLost();
   try { sock.close(4000, 'wake timeout'); } catch (_) { /* ignore */ }
   if (state.userDisconnected) return;
   console.log('[voice] wake probe timed out; reconnecting immediately');
@@ -771,6 +773,7 @@ function disconnect() {
     const ws = state.ws;
     state.ws = null;
     ws.close(1000, 'user disconnect');
+    callLost();
   }
   state.wsState = 'idle';
   stopSource();
@@ -846,7 +849,7 @@ function sendText() {
   state.lastTypedAt = 0;
   // The voice session does not transcribe typed input; show it ourselves.
   closeTranscript('out');
-  const line = { dir: 'in', text, final: true, local: true, no: ++state.lineNo };
+  const line = { dir: 'in', text, final: true, local: true, no: ++state.lineNo, sent: inCall };
   state.transcript.push(line);
   trimTranscript();
   if (ui) ui.go('chat');
@@ -875,10 +878,36 @@ async function askTyped(line) {
   } catch (_) {
     line.failed = 'Sheepdog does not answer.';
   } finally {
+    if (line.failed) settleTyped();
     if (line.failed) ui.tell('Not sent. ' + line.failed);
     state.asking--;
     render();
   }
+}
+
+// settleTyped looks for typed lines in the history. One that is there did
+// arrive, also when its reply was lost.
+function settleTyped() {
+  joinLive(state.items, state.transcript).arrived.forEach((item, i) => {
+    const line = state.transcript[i];
+    const why = line.key ? '' : ' ' + line.failed;
+    const failed = line.failed;
+    line.sent = false;
+    line.failed = '';
+    if (failed && !state.items.some((it) => it.kind === 'dog' && it.id > item.id)) showError('Sheepdog has your words, but no answer came yet.' + why);
+  });
+}
+
+// callLost: what was typed into a call that is gone, and is not in the
+// history, may never have arrived. The next read of the history can clear it.
+function callLost() {
+  if (!ui) return;
+  settleTyped();
+  const lost = state.transcript.filter((l) => l.sent);
+  if (!lost.length) return;
+  for (const l of lost) Object.assign(l, { sent: false, failed: 'The call ended before they arrived.' });
+  ui.tell('Not sent. ' + lost[0].failed);
+  loadConversation();
 }
 
 function retryTyped(no) {
@@ -1279,6 +1308,7 @@ const loadConversation = coalesce(async () => {
     if (!r.ok) return;
     state.items = (await r.json()).items || [];
     state.itemsRead = true;
+    settleTyped();
     render();
   } catch (_) { /* as above */ }
 }, rest(250));

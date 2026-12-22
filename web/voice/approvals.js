@@ -115,6 +115,8 @@ export function createApprovals({
   function cards(app) {
     const open = openQuestions(app);
     const ids = new Set(open.map((q) => q.id));
+    // One read missed it: it was not answered elsewhere after all.
+    phases = Object.fromEntries(Object.entries(phases).filter(([id, p]) => !(p.elsewhere && ids.has(id))));
     const lingering = Object.entries(phases)
       .filter(([id, p]) => !ids.has(id) && (p.phase === 'answered' || p.phase === 'gone' || p.phase === 'sending'))
       .map(([, p]) => p.pending);
@@ -124,7 +126,7 @@ export function createApprovals({
   /** A question that was on the screen and is not open any more: it stays a
    * moment without its options, so the next one never comes under a finger. */
   function settle(q) {
-    if (phaseOf(q.id).phase === 'open') phases = { ...phases, [q.id]: { phase: 'gone', message: GONE, pending: q, at: now() } };
+    if (phaseOf(q.id).phase === 'open') phases = { ...phases, [q.id]: { phase: 'gone', message: GONE, pending: q, at: now(), elsewhere: true } };
   }
 
   function prune(app) {

@@ -85,22 +85,26 @@ const SLACK = 3_000_000;
 
 /** Joins the history with the lines heard on this page. The history wins: a
  * line leaves once its item is there, and while a line is still open its
- * item, which is shorter, waits. `after` is the newest item when it began. */
+ * item, which is shorter, waits. `after` is the newest item when it began;
+ * `arrived` has each line's item. */
 export function joinLive(items, lines) {
   const used = new Set();
   const hidden = new Set();
   let settled = -1;
+  const arrived = [];
   const found = lines.map((line, i) => {
     const words = trimmed(line.text);
     const item = words && items.find((it) => !used.has(it.id) && it.kind === SIDE[line.dir] && it.id > line.after - SLACK
       && (it.text.startsWith(words) || words.startsWith(it.text)));
     if (!item) return false;
     used.add(item.id);
+    arrived[i] = item;
     if (line.final) settled = i;
     else hidden.add(item.id);
     return line.final;
   });
   return {
+    arrived,
     items: items.filter((it) => !hidden.has(it.id)),
     lines: lines.filter((line, i) => SIDE[line.dir] && trimmed(line.text) && !found[i] && !(line.final && !line.failed && i < settled)),
   };
