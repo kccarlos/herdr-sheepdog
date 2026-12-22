@@ -45,7 +45,7 @@
  "s2_agent": "When your agent tells you to, run this in your own terminal {{on}}. It asks for the key.",
  "cmd_key": "~/.local/bin/sheepdog keys set gemini",
  "s2_never": "Never paste a key into the chat.",
- "s2_web": "Setup opens a page in your browser. Paste the key there, leave the rest as it is, and press **Save and start the voice**.",
+ "s2_web": "Setup opens a page in your browser. Paste the key there, leave the rest as it is, and press the button at the bottom.",
  "s2_linux_app": "In herdr-app? Press **Add a key** in its Sheepdog panel instead.",
  "s2_panel": "In herdr-app, the Sheepdog panel is on the right. Press **Add a key**: a tab opens and asks for it.",
  "s2_terminal": "Setup asks for it in the same terminal, and hides it as you paste. Press Enter at every other question.",
