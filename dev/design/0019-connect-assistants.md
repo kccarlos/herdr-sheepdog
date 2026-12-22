@@ -43,6 +43,7 @@ xAI documents no install link, so there is **one thing to copy**. **Continue** o
 | What happened | What the person reads, and the fix |
 |---|---|
 | Computer asleep or offline | In the assistant: "Studio Mac is not reachable. It may be asleep. Wake it and ask again." Our help page says how to keep a Mac awake; sheepdog never changes that setting |
+| Computer took the question but did not answer | "Your computer did not answer." After a plan also: "The plan may have arrived: look in Sheepdog before you send it again." |
 | Daemon not running | The gateway cannot tell this from sleep, so the same line ends with "If it is awake, open Sheepdog or run `sheepdog start`." |
 | Sign-in expired or disconnected | The assistant shows its own **Connect** button. Our page: "Press Connect an assistant in Sheepdog first." |
 | Connect pressed in Claude with no request open in sheepdog | "Open Sheepdog, press Connect an assistant, then come back." A request is open for 15 minutes |
@@ -70,7 +71,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 
 **What a self-hoster needs:** a Cloudflare account, Node, and in `gateway/`: `npm ci`, `npx wrangler login`, `npx wrangler deploy`, then the setting. `ALLOWED_COMPUTERS` keeps strangers off it. `sheepdog doctor` checks that it answers.
 
-**Updates:** the gateway passes tool calls through without understanding them, so a new tool needs only a new daemon. When sign-in or transport rules change, the self-hoster runs `git pull && npm ci && npx wrangler deploy`. The gateway reports its version, and doctor says when it is too old. This follows `relay/`: a shared default in code, one address setting, a README and a doctor line.
+**Updates:** the gateway passes tool calls through without understanding them, so a new tool needs only a new daemon. The gateway's own copy of the list, for a sleeping computer, follows with its next deploy. When sign-in or transport rules change, the self-hoster runs `git pull && npm ci && npx wrangler deploy`. The gateway reports its version, and doctor says when it is too old. This follows `relay/`: a shared default in code, one address setting, a README and a doctor line.
 
 **A Worker of its own, `gateway/`, not part of `relay/`.** The relay is stateless, holds the Apple key and cannot read anything. The gateway keeps sign-ins and can read what passes. Apart, a fault or an emergency stop in one leaves the other working, and a self-hoster needs no Apple key. It copies the relay's tools, tests and workflow.
 
@@ -78,15 +79,16 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 
 1. **Privacy text** (section 8) in the docs, on the connect sheet and in the app's consent screen.
 2. **Limits:** per connection 30 calls a minute and 10 plans an hour; per computer 5 waiting plans; 64 KB in, 32 KB out; sign-in attempts and new computers limited by IP address. The daemon enforces the call, plan and size limits again itself.
-3. **Abuse stop:** block one computer or one connection by id. A computer unused for 90 days is deleted.
-4. **Logs:** route, status code and time only. No tool arguments, results, names, tokens or IP addresses. Cloudflare's request logging stays off, as in the relay.
+3. **Abuse stop:** block one computer or one connection by id. A blocked connection cannot renew, and its assistant cannot sign in to that computer again for 90 days. A blocked computer can come back with a new key, that is, as a new computer. A computer unused for 90 days is deleted.
+4. **Logs:** route, status code and time only, and for a failed sign-in one word from a fixed list. No tool arguments, results, names, tokens or IP addresses. Cloudflare's request logging stays off, as in the relay.
 5. **Monitoring:** a health check every 5 minutes that mails the owner, and Cloudflare's own counts.
 6. **Off switch:** one variable. Every call then gets "The shared gateway is paused" and the link to the status note and the own-gateway guide. Voice, phone and factory never depend on it.
 7. **A hibernation test:** a connected but idle computer must let its Durable Object sleep. If it cannot, every connected hour is billed. In [Cloudflare's examples](https://developers.cloudflare.com/durable-objects/platform/pricing/) of 100 objects, duration costs $12.50 a month with hibernation and $412.50 without (their traffic differs too).
 8. **A spending limit for Durable Objects,** with an email alert below it. It covers the whole account and pauses the gateway until it is raised or the month ends. It can overshoot a little. The push relay uses no Durable Objects, so it keeps working.
 9. **The paid plan and a real domain,** in place before the first real person connects (section 12).
 10. **The two-account test again** (section 4): another account's sign-in link must still connect nobody.
-11. **A security review** by someone who did not write it. Until then only fake data.
+11. **Strangers' links.** Anyone can open a link and prove nothing. It is closed after 3 seconds and stores nothing, but keeps a Durable Object awake for that time. The free plan has [13,000 GB-seconds a day](https://developers.cloudflare.com/durable-objects/platform/pricing/), about 29 hours of one object; one IP address at its limit of 20 links a minute, each to another id, uses 24 of them. The cap on frames is per link, so one address that makes computers and dials again can also use up the free 100,000 row writes a day in about 85 minutes. So before opening: the paid plan (9) or a cap per address, and a check that costs less than an object before the link reaches one.
+12. **A security review** by someone who did not write it. Until then only fake data.
 
 **The owner's duty:** keep it patched, answer security mail, and tell people when it stops. We promise no uptime.
 
@@ -274,7 +276,7 @@ Version 1 has four plain seams, each with a real user from the first day:
 - **Local route:** loopback only, checks Host and Origin, and refuses proxies like the setup page. The research wanted a separate process; it adds an install step and protects nothing more, since the port is never exposed.
 - **One address per computer works in the library,** with a sign-in server per computer (issuer `/c/<id>`) built for each request: a scripted client's code or token for one computer fails at the other. Claude with two computers at once: **tested once, passed** (Claude on the web, Haiku 5.5, 2026-12-21). It asked both when told to, only the laptop when told to, and both by itself in a new chat that named none; the gateway's log agrees. Limits: one account, three questions, and the same made-up agents on both, so only the computer's name told them apart. [An open report](https://github.com/anthropics/claude-ai-mcp/issues/713) describes Claude mixing up sign-ins between two addresses on one host. If that ever happens to us: a host name per computer on the real domain (untested), or one address where the open request decides the computer.
 - **Protocol:** Claude on the web tries 2026-07-28 first (`server/discover`), then falls back to 2025-11-25. Answering the first may save requests; PR 4 measures it.
-- **Offline:** the gateway keeps the last tool list, so a sleeping computer gives a sentence and not a broken connector.
+- **Offline:** the gateway has its own copy of the three tools, so a sleeping computer gives a sentence and not a broken connector. It stores no list from a daemon: that would be text a stranger chose, shown to Claude.
 
 ## 11. Slices
 
@@ -288,7 +290,7 @@ Lines include tests and are estimates.
 | 2 `feat(plans): propose, read, start, decline` | 750 | hidden characters, limits, refusal and race for a running project; the four ways in stay unused while waiting; only a paired device starts; fingerprint; a crash never starts twice |
 | 3 `feat(ios): the plan card` | 450 | **Claude Code to phone to factory, end to end** |
 | 4a `feat(gateway): storage and sign-in` | 900 | storage in the Durable Object, with a renewal right after sign-in; used once; no content in logs, off switch |
-| 4b `feat(gateway): the link to the computer` | 700 | the computer proves its key; forward and forget; limits, offline answer, hibernation |
+| 4b `feat(gateway): the link to the computer` | 750 | the computer proves its key; forward and forget; limits, offline answer, hibernation |
 | 4c `feat(gateway): sign in from another browser` | 130 | the number, and its rows of the attack table |
 | 5 `feat(mcp): dial out to the gateway` | 450 | only the MCP handler is reachable; the daemon keeps its limits against a hostile gateway; Disconnect cuts in the daemon first and works with the gateway down |
 | 6 `feat: connect an assistant` (setup page, phone, connections page) | 550 | **claude.ai connects, asks, hands over; the phone starts it.** Fake data. Then Duet, then Grok |
