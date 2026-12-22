@@ -87,8 +87,8 @@ enum DebugLaunch {
     /// pairing sheet first appears, so a UI test reaches it on a still
     /// screen however long the launch took.
     static var renderChurnOnPairing: Bool { arguments.contains("-sheepdogRenderChurnOnPairing") }
-    /// `-sheepdogCountRenders`: count model and window change
-    /// announcements, terminal frames and the menus' body evaluations
+    /// `-sheepdogCountRenders`: count the model's change
+    /// announcements and the menus' body evaluations
     /// (`RenderProbe`), shown in a hidden element `debug.renders`.
     static var countRenders: Bool { arguments.contains("-sheepdogCountRenders") }
     /// `-sheepdogNoAnimations`: no UIKit or SwiftUI animations

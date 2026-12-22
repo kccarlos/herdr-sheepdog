@@ -10,6 +10,7 @@ import XCTest
 /// and the composer have no reason to re-render per frame.
 @MainActor
 final class TerminalFrameTests: XCTestCase {
+    // slow: VoiceOver's text follows at most every 0.5 s (`AgentWindowController.textInterval`), and the test reads it twice.
     func testTerminalFramesChangeOnlyTheSurface() async throws {
         let suite = "sheepdog.tests.frames-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
