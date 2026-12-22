@@ -22,8 +22,9 @@ there.
   A string `s_h1.server` replaces `s_h1` on that page only. A string whose
   key starts with `cmd_` is a command box. Commands live only in the
   strings, where `TestDocCommandsExist` checks them against `--help`. A key
-  that starts with `chips_` is a list with one chip per name: the assistants
-  on the front page are `chips_assistants`, only those tested with a release.
+  that starts with `chips_` is a list with one chip per name: the AI
+  personal assistants on the front page are `chips_assistants`, only those
+  tested with a release.
 - The voice page is in one picture (`talk-web.webp`, also on the front page) and one string
   (`s3_say`), the setup page in `key-web.webp`: replace them when those
   pages change.

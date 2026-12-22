@@ -11,7 +11,7 @@ Sheepdog runs next to herdr on that same computer. It watches every agent, tells
 you when one needs you, and lets you answer out loud: "what's the API agent
 doing?", "approve it", "tell the docs agent to add an example".
 
-![How Sheepdog fits together: you talk to the iPhone or iPad app, the Mac panel and Sheepdog.app, or the browser voice page; they reach Sheepdog on your computer over your home network or Tailscale; Sheepdog talks to the voice and orchestrator models with your own keys, and to herdr, which runs your coding agents](../site/static/img/overview.svg)
+![How Sheepdog fits together: you talk to the iPhone or iPad app, the Mac panel and Sheepdog.app, or a browser; they reach Sheepdog on your computer over your home network or Tailscale. Optionally, an AI personal assistant such as Claude Duet, Grok or Meta Muse reaches Sheepdog through the Sheepdog gateway, which your computer dials out to; it asks for status and proposes plans, and only you start, approve and answer. Sheepdog talks to the voice and orchestrator models with your own keys, and to herdr, which runs your coding agents](../site/static/img/overview.svg)
 
 ## What you can do with it
 
@@ -40,6 +40,12 @@ doing?", "approve it", "tell the docs agent to add an example".
 All of them talk to the same Sheepdog on your computer, so the conversation is
 the same everywhere. Only one device holds the voice at a time.
 
+You can also connect an AI personal assistant, such as Claude Duet, Grok or Meta
+Muse. It reaches Sheepdog through a gateway that your computer dials out to. It
+can ask how your agents are doing and propose a plan; it never starts, approves
+or answers anything. You read the plan in the Sheepdog app and press **Start**.
+Without one, nothing goes through the gateway: the app and the browser never do.
+
 ## The two models
 
 Sheepdog uses two AI models, both with your own keys:
@@ -57,7 +63,9 @@ Sheepdog runs on your computer, and your keys and its records stay there. Your
 voice and your agents' text go only to the model providers you picked, with
 your keys. There is no telemetry. The app reaches your computer directly and
 encrypted, over your network or Tailscale; phone notifications pass through an
-end-to-end encrypted relay to Apple. See [Privacy](privacy.md).
+end-to-end encrypted relay to Apple. Only if you connect an AI personal
+assistant, what it asks for and what it sends pass through the gateway, which
+can read them. See [Privacy](privacy.md).
 
 ## Start
 

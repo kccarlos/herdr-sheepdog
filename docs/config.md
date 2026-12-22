@@ -508,14 +508,14 @@ them up are in [phone.md](phone.md#notifications).
 
 ## `[assistants]`
 
-Lets an assistant on the web, such as Claude, ask your computer how your agents
+Lets an AI personal assistant, such as Claude, ask your computer how your agents
 are doing. Off, and not ready for daily use: there is no shared gateway yet and
-no button to connect. For now the assistant can only ask for the status
+no button to connect. For now it can only ask for the status
 ([what it sees](privacy.md#what-goes-to-which-provider)).
 
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
-| `assistants.gateway_url` | `SHEEPDOG_ASSISTANTS_GATEWAY_URL` | empty (off) | `https://` and the host name of the gateway your computer dials out to (your own copy of [gateway/](../gateway/README.md)). It dials only while a sign-in is open or an assistant is connected. With the address emptied nothing dials, but the list of your assistants stays: the same address later brings them back. Another address ends the connections here, but the old gateway is not told: remove Sheepdog in the assistant too. `sheepdog doctor` checks that the gateway answers and that the key and the list can be read. Restart the daemon after a change. |
+| `assistants.gateway_url` | `SHEEPDOG_ASSISTANTS_GATEWAY_URL` | empty (off) | `https://` and the host name of the gateway your computer dials out to (your own copy of [gateway/](../gateway/README.md)). It dials only while a sign-in is open or an AI personal assistant is connected. With the address emptied nothing dials, but the list of your AI personal assistants stays: the same address later brings them back. Another address ends the connections here, but the old gateway is not told: remove Sheepdog in the AI personal assistant too. `sheepdog doctor` checks that the gateway answers and that the key and the list can be read. Restart the daemon after a change. |
 
 ## `[push.apns]`
 
