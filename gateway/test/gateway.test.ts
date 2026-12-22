@@ -201,6 +201,7 @@ it("connects: Claude's box, a page that names computer and site, one named conne
   for (let i = 0; i < 3; i++) { // a link preview, or a second look: nothing is used up
     const seen = await send(link);
     expect([seen.status, cookies(seen), seen.headers.get("Location")]).toEqual([200, [], null]);
+    expect(seen.body).toContain("Did someone else send you this link? Close this page.");
     expect([seen.body.includes("Continue to Claude"), seen.headers.get("Cache-Control")]).toEqual([true, "no-store"]);
   }
   const r = await go(link);
@@ -274,15 +275,6 @@ each("does not show the page of a request that was replaced while it loaded", as
   expect((await visit(newer)).status).toBe(200);
 });
 
-each("shows 10 sign-in pages a day for a computer", async () => {
-  const jar = await press();
-  for (let i = 0; i < 10; i++) expect((await visit(jar)).status).toBe(200);
-  expect((await visit(jar)).html).toContain(REFUSED.pages);
-  expect((await visit(await press())).html).toContain(REFUSED.pages);
-  later(86_401);
-  expect((await visit(await press())).status).toBe(200);
-});
-
 each("Not this one connects nobody and ends the request, also on a page older than the library's ten minutes", async () => {
   const p = await visit(await press());
   later(11 * 60);
@@ -319,7 +311,7 @@ for (const w of ["grok", "muse"] as const)
     expect((await send(link)).body).toContain("<button>Continue</button>");
     const r = await go(link);
     expect([r.status, r.headers.get("Location"), r.headers.get("Cache-Control"), r.headers.get("Referrer-Policy")]).toEqual([200, null, "no-store", "no-referrer"]);
-    expect(r.body).toContain(`value="${HOST}/c/${id}/mcp"`);
+    expect(r.body).toContain(`<code>${HOST}/c/${id}/mcp</code>`);
     expect(r.headers.get("Set-Cookie")).toMatch(/^__Host-.*; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=900$/);
     expect((await go(link)).body).toContain(REFUSED.link);
     expect((await visit(cookies(r))).status).toBe(200);
@@ -512,6 +504,12 @@ it("off switch, host name, size and address limits", async () => {
   const counted = { SIGNIN_LIMITER: { limit: async ({ key }: { key: string }) => ({ success: keys.push(key) < 2 }) } };
   await send(link, {}, counted);
   expect((await send(`/v1/link/${id}`, { headers: { Upgrade: "websocket" } }, counted)).status).toBe(429);
+  const from = async (ip: string) => {
+    await worker.fetch(new Request(HOST + link, { headers: { "CF-Connecting-IP": ip } }) as Parameters<typeof worker.fetch>[0], { ...env, ...counted } as Env);
+    return keys.at(-1);
+  };
+  // One IPv6 home counts once, however its addresses are written; the next home, and IPv4, apart.
+  expect([await from("2001:db8:0:9::1"), await from("2001:db8:0:9:a:b:c:d"), await from("2001:db8:0:a::1"), await from("2001:db8::1"), await from("192.0.2.7")]).toEqual(["2001:db8:0:9", "2001:db8:0:9", "2001:db8:0:a", "2001:db8:0:0", "192.0.2.7"]);
   expect(keys[1]).toMatch(/^link /); // counted apart, so that a link that dials again blocks no sign-in page
   expect((await call(undefined, id)).status).toBe(401);
 });
@@ -616,6 +614,24 @@ each("connects over the link: open, sign in, then 'connected', then Disconnect",
   expect((await ask(t)).status).toBe(401);
   d.say({ do: "open", id: 3, assistant: "private words" });
   expect(await d.next()).toEqual({ type: "reply", id: 3, error: "refused" });
+});
+
+each("tells Sheepdog when the assistant ends the connection: gives its token back, or uses a code twice", async () => {
+  const d = await connect(await newComputer());
+  const p = await visit(await press());
+  const done = await answer(p);
+  await d.next(), await d.next(); // used, and what it replaced
+  const t = tokens(await exchange(p, done));
+  expect((await d.next()).connections.length).toBe(1);
+  await token({ token: t.refresh_token });
+  expect(await d.next()).toEqual({ type: "connections", connections: [] });
+  const q = await visit(await press());
+  const again = await answer(q);
+  await d.next(), await d.next();
+  await exchange(q, again);
+  expect((await d.next()).connections.length).toBe(1);
+  expect((await exchange(q, again)).status).toBe(400);
+  expect(await d.next()).toEqual({ type: "connections", connections: [] });
 });
 
 each("forwards a call unread and forgets it: nothing in storage, logs or errors", async () => {
@@ -929,14 +945,14 @@ each("the same page loaded again in the same browser is not a second sign-in, bu
   expect((await answer(again)).status).toBe(302);
 });
 
-each("number pages and cookie pages are counted apart, and a page opened with the cookie before still works", async () => {
+each("10 number pages a day, but no limit in the person's own browser, and a page opened with the cookie before still works", async () => {
   const { d } = await elsewhere();
   let p = await visit([]);
   for (let i = 1; i < 10; i++) expect((p = await load(p)).status).toBe(200);
   expect((await load(p)).html).toContain(REFUSED.pages);
   for (let i = 0; i < 11; i++) await d.next();
-  const mine = await visit(await press());
-  expect(mine.status).toBe(200);
+  const jar = await press();
+  for (let i = 0; i < 12; i++) expect((await visit(jar)).status).toBe(200);
   later(86_401);
   const cookie = await visit(await press());
   d.say({ do: "numbers" });

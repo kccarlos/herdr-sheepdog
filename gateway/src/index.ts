@@ -52,12 +52,19 @@ async function pass(req: Request, env: Env, route: string, id: string): Promise<
   if (env.BLOCKED?.includes(id)) return text(403, "This computer is blocked.");
   if (route === "link" && req.headers.get("Upgrade") !== "websocket") return text(426, "Expected a WebSocket");
   if (route === "start" || route === "authorize" || route === "link") {
-    const key = req.headers.get("CF-Connecting-IP") ?? "unknown";
+    const key = home(req.headers.get("CF-Connecting-IP") ?? "unknown");
     if (!(await env.SIGNIN_LIMITER!.limit({ key: route === "link" ? "link " + key : key })).success) return page(429, "Too many tries", "<p>Wait a minute, then try again.</p>");
   }
   const body = req.body && (await read(req.body));
   if (body === "too large") return text(413, "Too large");
   return env.COMPUTER.getByName(id).fetch(new Request(req.url, { method: req.method, headers: req.headers, body, redirect: "manual" }));
+}
+
+/** One home has 2^64 IPv6 addresses, so the first four groups count as one. */
+function home(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.split("::").map((s) => s.split(":"));
+  return (tail ? [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail] : head).slice(0, 4).join(":");
 }
 
 async function read(stream: ReadableStream<Uint8Array>): Promise<Blob | "too large"> {

@@ -1,24 +1,36 @@
 // The few pages a person sees. Every value that is not ours goes through esc.
+import { DOG, LOGO, STYLE } from "./look";
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 
-export function page(status: number, title: string, body: string, headers = new Headers()): Response {
+/** top: what stands above the title. A refusal has the dog that asks. */
+export function page(status: number, title: string, body: string, headers = new Headers(), top = DOG): Response {
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Cache-Control", "no-store");
   headers.set("Referrer-Policy", "no-referrer");
   headers.set("X-Frame-Options", "DENY");
+  // Pictures only from inside the page itself (data:), so nothing is loaded from anywhere.
   // No form-action: Chrome would apply it to the redirect back to the assistant too.
-  headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
+  headers.set("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
   return new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title} · Sheepdog</title>
-<style>:root{color-scheme:light dark}body{font:1.1rem system-ui;max-width:34em;margin:2em auto;padding:0 1em}button{font:inherit;margin:.3em .3em .3em 0;padding:.4em 1em}.n{font-size:3rem;font-weight:700;margin:0}</style>
-<h1>${title}</h1>${body}</html>`,
+<style>${STYLE}</style>
+<p class="mark">sheepdog</p><main>${top}<h1>${title}</h1>${body}</main></html>`,
     { status, headers },
   );
 }
 
-// The buttons of web/static/assistants.js.
-const START = "in Sheepdog, under Assistants, press Show, then Continue.";
+/** Who asks, Sheepdog between them, and which computer. The title says the same in words. */
+const way = (assistant: string, computer: string) => `<div class="way" aria-hidden="true"><span>${esc(assistant)}</span><i></i>${LOGO}<i></i><span>${esc(computer)}</span></div>`;
+
+/** The short form of what web/static/assistants.js says before a sign-in is opened: change both together. */
+const GIVES = `<dl><div><dt>Gets</dt><dd>The names of this computer, your folders, agents and factory projects, their state and since when, and what kind of thing waits for you.</dd></div>
+<div><dt>Never</dt><dd>Your screens, commands or questions.</dd></div>
+<div><dt>Cannot</dt><dd>Start, approve or answer anything.</dd></div>
+<div><dt>On the way</dt><dd>It passes through this gateway. Whoever runs it can read it.</dd></div></dl>`;
+
+// The row of the setup page.
+const START = "start in Sheepdog, under AI personal assistants.";
 
 /** Why a sign-in was refused, or how its request ended: what the person reads. */
 export const REFUSED = {
@@ -30,27 +42,43 @@ export const REFUSED = {
   again: "This page is too old, was loaded again, or the browser does not accept cookies. Allow cookies for this page, then start again in Sheepdog.",
   two: "Two sign-ins arrived, so we stopped. Start again, and only use a page you opened yourself. If it keeps happening, sign in from the browser that opened Sheepdog's link.",
   number: "The number was wrong three times. Start again in Sheepdog.",
-  client: "This sign-in is not from the assistant you chose in Sheepdog, or that assistant has changed how it signs in and this gateway does not know the new way yet. Nothing was connected.",
-  invalid: "This page has expired or was already used. Press Connect in the assistant again.",
-  unreadable: "The assistant could not be checked just now. Start again in Sheepdog. If this stays, the assistant has changed how it signs in and this gateway does not know the new way yet.",
+  client: "This sign-in is not from the AI personal assistant you chose in Sheepdog, or it has changed how it signs in and this gateway does not know the new way yet. Nothing was connected.",
+  invalid: "This page has expired or was already used. Press Connect in your AI personal assistant again.",
+  unreadable: "Your AI personal assistant could not be checked just now. Start again in Sheepdog. If this stays, it has changed how it signs in and this gateway does not know the new way yet.",
   blocked: "This connection was blocked by whoever runs this gateway.",
   pages: "This page was opened 10 times today. Wait a day, or start again in Sheepdog and sign in from the browser that opened its link.",
 } as const;
 export type Refusal = keyof typeof REFUSED;
 
+const TITLE: Record<Refusal, string> = {
+  none: "No sign-in is open",
+  used: "This sign-in is finished",
+  declined: "You pressed “Not this one”",
+  link: "This link has ended",
+  browser: "Not the same browser",
+  again: "This page no longer works",
+  two: "We stopped, to be safe",
+  number: "That was not the number",
+  client: "We don’t know this sign-in",
+  invalid: "Press Connect once more",
+  unreadable: "We could not check who asks",
+  blocked: "This connection is blocked",
+  pages: "Opened too often today",
+};
+
 /** Carries the reason to the Worker's log line, which takes it off. */
 export const REASON = "Sheepdog-Reason";
-export const refuse = (why: Refusal, status = 403) => page(status, "Not connected", `<p>${REFUSED[why]}</p>`, new Headers({ [REASON]: why }));
+export const refuse = (why: Refusal, status = 403) => page(status, TITLE[why], `<p class="c">${REFUSED[why]}</p>`, new Headers({ [REASON]: why }));
 
 export function startPage(assistant: string, computer: string, goesOn: boolean): Response {
-  const body = `<p>Do this in the browser where you use ${esc(assistant)}.</p><form method="post"><button>Continue${goesOn ? " to " + esc(assistant) : ""}</button></form>`;
-  return page(200, `Connect ${esc(assistant)} to ${esc(computer)}`, body);
+  const body = `<p class="c">Do this in the browser where you use ${esc(assistant)}.</p><p class="need">Go on only if you opened this from Sheepdog just now. Did someone else send you this link? Close this page.</p><form method="post"><button>Continue${goesOn ? " to " + esc(assistant) : ""}</button></form>`;
+  return page(200, `Connect ${esc(assistant)} to ${esc(computer)}`, body, undefined, way(assistant, computer));
 }
 
-/** For an assistant without an install link. A field to select from, because our pages run no scripts. */
-export function addressPage(assistant: string, address: string, where: string, headers: Headers): Response {
-  const body = `<p>Copy this address:</p><p><input readonly aria-label="Address" value="${esc(address)}" style="font:inherit;width:100%;box-sizing:border-box"></p><p>${esc(where)}</p><p>If it asks for a name, type Sheepdog. Then sign in from there within 15 minutes, in this browser.</p>`;
-  return page(200, `Add Sheepdog to ${esc(assistant)}`, body, headers);
+/** For an assistant without an install link. One press selects the whole address, because our pages run no scripts. where: one line for each app. */
+export function addressPage(assistant: string, computer: string, address: string, where: string, headers: Headers): Response {
+  const body = `<ol><li>Copy this address. One press selects all of it.<code>${esc(address)}</code></li><li>${esc(where)}</li><li>If it asks for a name, type Sheepdog. Then sign in from there within 15 minutes, in this browser.</li></ol>`;
+  return page(200, `Add Sheepdog to ${esc(assistant)}`, body, headers, way(assistant, computer));
 }
 
 /** With a number: the browser has not proven itself, so the person types the number in Sheepdog, and Continue waits for that. */
@@ -58,9 +86,10 @@ export function allowPage(assistant: string, computer: string, host: string, han
   return page(
     200,
     `Connect ${esc(assistant)} to ${esc(computer)}?`,
-    `${early ? "<p><strong>The number has not arrived from Sheepdog yet.</strong></p>" : ""}${number ? `<p>Type this number in Sheepdog on ${esc(computer)} and press Allow there:</p><p class="n">${number}</p><p>Then press Continue here.</p><p>Did someone send you this page? Press <strong>Not this one</strong>.</p>` : ""}<p>The answer goes to <strong>${esc(host)}</strong>.${replaces ? ` ${esc(assistant)} is connected already. This replaces that connection.` : ""}</p>
+    `${early ? '<p class="need" role="alert"><strong>The number has not arrived from Sheepdog yet.</strong></p>' : ""}${number ? `<ol><li>Type this number in Sheepdog on ${esc(computer)} and press Allow there:<p class="n">${number}</p></li><li>Then press Continue here.</li></ol><p class="need">Did someone send you this page? Press <strong>Not this one</strong>.</p><details><summary>What ${esc(assistant)} gets</summary>${GIVES}</details>` : GIVES}<p class="c">The answer goes to <strong>${esc(host)}</strong>.${replaces ? ` ${esc(assistant)} is connected already. This replaces that connection.` : ""}</p>
 <form method="post"><input type="hidden" name="handle" value="${esc(handle)}">
 <button name="decision" value="allow">${number ? "Continue" : "Allow"}</button><button name="decision" value="no">Not this one</button></form>`,
     headers,
+    way(assistant, computer),
   );
 }

@@ -45,7 +45,7 @@ const ASSISTANTS: Record<Assistant, Known> = {
       ["https://cursor.com/oauth/mcp-client.json", "https://grok.com/connectors-oauth-exchange-code/"],
       ["https://grok.com/oauth/mcp-client.json", "https://grok.com/connectors-oauth-exchange-code/"],
     ],
-    add: "In the Grok Bot app: Connect apps, Add a custom connector, Remote HTTPS. On grok.com: Connectors, New Connector, Custom. Grok Bot may sign in through www.cursor.com.",
+    add: "In the Grok Bot app: Connect apps, Add a custom connector, Remote HTTPS.\nOn grok.com: Connectors, New Connector, Custom.\nGrok Bot may sign in through www.cursor.com.",
   },
   muse: {
     name: "Muse",
@@ -236,8 +236,8 @@ export class Computer extends DurableObject<Env> {
       if (!form || !this.namesGrant(form)) return Response.json({ error: "invalid_grant" }, { status: 400 });
       return this.inLine(async () => {
         const res = await auth.fetch(req, env, this.context());
-        // The assistant came back for its token: only now is it connected.
-        if (res.ok && form.get("grant_type") === "authorization_code") await this.tellConnections();
+        // The assistant came back for its token: only now is it connected. Or it gave one back, or used a code twice, which ends the connection.
+        if (form.get("grant_type") !== "refresh_token") await this.tellConnections();
         return res;
       });
     }
@@ -305,7 +305,7 @@ export class Computer extends DurableObject<Env> {
     this.save({ ...o, link: undefined, cookie: hash });
     const address = `${url.origin}/c/${this.ctx.id.name}/mcp`;
     const headers = new Headers({ "Set-Cookie": this.setCookie(cookie), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
-    if (typeof add === "string") return addressPage(name, address, add, headers);
+    if (typeof add === "string") return addressPage(name, o.computer, address, add, headers);
     headers.set("Location", add("Sheepdog · " + o.computer, address));
     return new Response(null, { status: 303, headers });
   }
@@ -339,9 +339,8 @@ export class Computer extends DurableObject<Env> {
     if (o?.id !== first.id) return refuse(this.whyClosed());
     // The address alone does not make it the same sign-in: an attacker can send his own to the owner.
     if (o.waiting && (o.waiting.browser !== before || o.waiting.challenge !== challenge)) return this.end(o, "two");
-    // Counted apart, so that a stranger's pages do not use up those of the person's own browser.
-    if (!this.store.within(mine === o.cookie ? "day" : "day:number", PAGES_PER_DAY, DAY)) return this.end(o, "pages");
     if (mine !== o.cookie) {
+      if (!this.store.within("day:number", PAGES_PER_DAY, DAY)) return this.end(o, "pages");
       const last = o.waiting?.number;
       let number;
       do number = String(10 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90));

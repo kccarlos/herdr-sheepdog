@@ -6,7 +6,7 @@ person's own computer ([0019](../dev/design/0019-connect-assistants.md)).
 
 One Durable Object per computer keeps, until it expires: the open request (the
 computer's name, the assistant, hashes of the one-time link and the cookie, and
-while a sign-in from another browser waits, its number), a count of today's sign-in pages, and the OAuth library's records (tokens and
+while a sign-in from another browser waits, its number), a count of today's pages with a number, and the OAuth library's records (tokens and
 codes as hashes, the computer's name, the assistant's public client document), counts
 for the limits, and which connection was blocked. Of what a daemon says, only
 the computer's name is kept. Questions and answers pass through memory only. The
