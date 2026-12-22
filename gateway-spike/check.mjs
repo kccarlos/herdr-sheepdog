@@ -63,6 +63,24 @@ check("same browser: Allow page names computer and claude.ai, cannot be framed",
 const other = await register(A, "https://example.com/cb");
 check("another callback: refused", (await visit(A, other, o.jar, { redirect: "https://example.com/cb" })).r.status === 403);
 check("A's sign-in page asked for B's address: refused", (await visit(A, client, o.jar, { resource: `${base}/c/${B}/mcp` })).r.status === 403);
+// The one-time start link
+const make = async (more = {}) => { const t = (await (await fetch(base + "/new", form({ password, computer: A, assistant: "claude", ...more }))).text()).trim(); secrets.push(t.split("/").pop()); return t; };
+const visitLink = (l) => fetch(l, { redirect: "manual" });
+check("start link: no password, no link", (await fetch(base + "/new", form({ password: "x", computer: A, assistant: "claude" }))).status === 403);
+const link = await make(), first = await visitLink(link), jar = cookies(first);
+secrets.push(...jar.map((c) => c.split("=")[1]));
+check("start link: goes to Claude's box with a cookie", first.status === 303 && first.headers.get("Location").startsWith("https://claude.ai/customize/connectors?") && jar.length === 1, first.status);
+check("start link: its cookie opens the Allow page", (await visit(A, client, jar)).r.status === 200);
+const second = await visitLink(link);
+check("start link used twice: refused, no cookie", second.status === 403 && !cookies(second).length, second.status);
+check("the refused second use leaves the first request alone", (await visit(A, client, jar)).r.status === 200);
+const old = await visitLink(await make({ minutes: "0" }));
+check("start link expired: refused, no cookie", old.status === 403 && !cookies(old).length, old.status);
+const unknown = await visitLink(base + "/start/" + "0".repeat(64));
+check("start link unknown: refused, no cookie", unknown.status === 403 && !cookies(unknown).length, unknown.status);
+const race = await make(), both = await Promise.all([visitLink(race), visitLink(race)]);
+secrets.push(...both.flatMap(cookies).map((c) => c.split("=")[1]));
+check("start link opened twice at once: one wins", both.filter((r) => r.status === 303).length === 1);
 // Question 1
 const a = await signIn(A), b = await signIn(B);
 check("Allow sends a code to Claude's callback, naming A's issuer", !!a.code && a.to.origin + a.to.pathname === CALLBACK && a.to.searchParams.get("iss") === `${base}/c/${A}` && a.to.searchParams.get("state") === a.v.state);
