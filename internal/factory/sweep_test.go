@@ -1494,6 +1494,7 @@ func TestEngineSweepUnknownLogsReasonOncePerEpisode(t *testing.T) {
 // in the daemon), without holding the engine lock across it, and timeouts or
 // refusals from herdr-core must surface as unknown with their reason.
 func TestEngineAndDoctorCodexHomeThroughHCWithoutEngineLock(t *testing.T) {
+	serial(t) // real doctor timeouts
 	const authSecret = "TEST-HC-CODEX-SECRET"
 	fileCountRe := regexp.MustCompile(`\b2\s+files?\b`)
 	size500Re := regexp.MustCompile(`\b500\s*(B|bytes?)\b`)
@@ -1780,6 +1781,7 @@ func TestEngineAndDoctorCodexHomeThroughHCWithoutEngineLock(t *testing.T) {
 // unknown with a reason; and Doctor still reports the home when the project
 // folder check fails early.
 func TestSweepAndDoctorEmptyAndNonDirCodexHome(t *testing.T) {
+	serial(t) // real doctor timeouts
 	const authSecret = "TEST-EMPTY-CODEX-SECRET"
 	zeroFilesRe := regexp.MustCompile(`\b0\s+files?\b`)
 	zeroBytesRe := regexp.MustCompile(`\b0\s*(B|bytes?)\b`)
