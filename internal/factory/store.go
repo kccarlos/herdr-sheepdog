@@ -103,7 +103,7 @@ func LoadState(path string) (flow.State, error) {
 	}
 	if err == nil && p.Plan == "" {
 		// A release from before this field drops it, and plan_tasks, when it rewrites the file.
-		if p.Plan = goalPlan(p.Goal); p.Plan != "" && p.GoalGen > 1 {
+		if p.Plan = goalPlan(p.Goal); p.Plan != "" {
 			p.PlanTasks = len(s.Tasks) // which tasks are older is lost: show an assistant none of them
 		}
 	}
