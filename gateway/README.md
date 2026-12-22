@@ -15,7 +15,8 @@ from a fixed list. The settings are in `wrangler.toml`; until `PUBLIC_HOST` is
 set, everything is refused.
 
 `src/tools.json` is the list of tools an assistant gets while the computer is
-away. It must say the same as the daemon's own list (`internal/mcp`):
+away: only `status`, until the daemon lets plans through (`internal/gateway`).
+It must say the same as the daemon's own list (`internal/mcp`):
 `TestToolsArePinned` there compares the two.
 
 `BLOCKED` stops ids of connections and computers. A blocked connection cannot

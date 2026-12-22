@@ -42,7 +42,7 @@ func post(t *testing.T, f fake, log *logLines, version, body string) (int, strin
 }
 
 // An assistant gets exactly these tools, over an interface that can do nothing else, and
-// the gateway's copy says the same. A name added here needs the design to say so first.
+// the gateway's copy of those offered on the web says the same. A name added here needs the design to say so first.
 func TestToolsArePinned(t *testing.T) {
 	_, body := post(t, fake{}, &logLines{}, "2025-11-25", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	var got struct {
@@ -61,8 +61,8 @@ func TestToolsArePinned(t *testing.T) {
 	}
 	var gateway []map[string]any
 	b, err := os.ReadFile("../../gateway/src/tools.json")
-	if err != nil || json.Unmarshal(b, &gateway) != nil || len(gateway) != len(ours) {
-		t.Fatalf("gateway/src/tools.json: %v, %d tools, want %d", err, len(gateway), len(ours))
+	if err != nil || json.Unmarshal(b, &gateway) != nil || len(gateway) != 1 || gateway[0]["name"] != "status" { // all that Link.answer offers
+		t.Fatalf("gateway/src/tools.json: %v, %v, want status alone", err, gateway)
 	}
 	for _, want := range gateway {
 		if !reflect.DeepEqual(ours[want["name"]], want) {
