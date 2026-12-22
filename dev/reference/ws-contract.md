@@ -2160,7 +2160,8 @@ phones get a push too ([push.md](push.md)).
   show a number. `{"open":false}`: no sign-in is open.
 - `POST /api/assistants/number` takes `{"number"}` and returns `{"result"}`: `allowed`, `wrong`,
   `ended`, `nothing waits` or `empty`.
-- `DELETE /api/assistants/{id}` disconnects, here at once. `500`: not saved yet, the daemon keeps trying.
+- `DELETE /api/assistants/{id}` disconnects, here at once, and declines the plans of that connection that
+  still wait (a `web.plan` for each). `500`: not saved yet, the daemon keeps trying.
 
 ## Non-goals
 

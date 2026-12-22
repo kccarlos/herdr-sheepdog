@@ -152,7 +152,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
 
   async function disconnect() {
     const c = last.connections[0], who = name(c.assistant);
-    if (!confirm('Disconnect ' + who + ' from ' + last.computer + '? It can no longer ask about your agents. You can then remove the connector in ' + who + '.')) return;
+    if (!confirm('Disconnect ' + who + ' from ' + last.computer + '? It can no longer ask about your agents, and its waiting plans are declined. You can then remove the connector in ' + who + '.')) return;
     const r = await call('DELETE', '/' + encodeURIComponent(c.id), {});
     const a = await call('GET', '');
     presses++;

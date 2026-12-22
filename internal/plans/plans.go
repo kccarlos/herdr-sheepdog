@@ -386,6 +386,27 @@ func (s *Store) Decline(id string) (Plan, error) {
 	return cur[i], s.saveLocked(cur)
 }
 
+// DeclineFrom ends what still waits from a connection that is over, and says which. One the
+// person pressed Start for stays.
+func (s *Store) DeclineFrom(connection string) (ids []string, _ error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur := s.currentLocked()
+	for i, p := range cur {
+		if p.Connection == connection && p.State == Waiting {
+			cur[i].State, cur[i].ChangedAt = Declined, time.Now()
+			ids = append(ids, p.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if err := s.saveLocked(cur); err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
 // Advice is the card's recommendation with its reason.
 type Advice struct {
 	Recommend string `json:"recommend"`
