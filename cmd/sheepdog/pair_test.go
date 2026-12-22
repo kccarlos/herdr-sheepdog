@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
 )
 
@@ -99,22 +100,26 @@ func TestPairOffersPhoneAccess(t *testing.T) {
 	origWait := daemonRestartWait
 	t.Cleanup(func() { daemonRestartWait = origWait })
 	link := pair.Link(pair.LinkInfo{DaemonID: "AAAAAAAAAAAAAAAAAAAAAA", Name: "Studio Mac", Pin: "pin", Code: "c", Addresses: twoAddrs})
-	const declined, stuck = "Nothing was changed", "has not come back"
+	const declined = "Nothing was changed"
 	for _, tc := range []struct {
-		name, typed  string
-		noTTY, stuck bool
-		turnedOn     bool
-		stderr       string
+		name, typed     string
+		noTTY           bool
+		stuck, envWins  bool // after the save: the old daemon stays; the new one has access off
+		meanwhile       bool // access was turned on elsewhere while the question waited
+		turnedOn, shown bool
+		stderr          string
 	}{
-		{name: "yes", typed: "y\n", turnedOn: true, stderr: "Turning on phone access"},
+		{name: "yes", typed: "y\n", turnedOn: true, shown: true, stderr: "To turn it off again: sheepdog setup --non-interactive --phone-access off --config "},
 		{name: "Enter", typed: "\n", stderr: declined},
 		{name: "no", typed: "n\n", stderr: declined},
 		{name: "input ended", typed: "", stderr: declined},
 		{name: "no terminal", typed: "y\n", noTTY: true, stderr: "in your own terminal"},
-		{name: "never comes back", typed: "y\n", stuck: true, turnedOn: true, stderr: stuck},
+		{name: "never comes back", typed: "y\n", stuck: true, turnedOn: true, stderr: "has not come back"},
+		{name: "the environment keeps it off", typed: "y\n", envWins: true, turnedOn: true, stderr: "SHEEPDOG_WEB_BIND set where sheepdog is started"},
+		{name: "turned on meanwhile", typed: "y\n", meanwhile: true, shown: true, stderr: "Phone access is on"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var posts, asksAfter atomic.Int32
+			var posts, asks, asksAfter atomic.Int32
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == http.MethodPost && r.URL.Path == "/api/setup/phone" {
 					if r.Header.Get("Content-Type") != "application/json" { // as localProblem in internal/web/setup.go
@@ -128,9 +133,14 @@ func TestPairOffersPhoneAccess(t *testing.T) {
 					_, _ = io.WriteString(w, `{"ok":true}`)
 					return
 				}
+				// The old daemon still answers once after the save. Only the
+				// first question finds access off when it is turned on meanwhile.
+				restarted := posts.Load() > 0 && !tc.stuck && asksAfter.Add(1) > 1
+				on := restarted && !tc.envWins || tc.meanwhile && asks.Add(1) > 1
 				resp := map[string]any{"addresses": twoAddrs, "link": link}
-				// The old daemon still answers once after the save.
-				if posts.Load() == 0 || tc.stuck || asksAfter.Add(1) == 1 {
+				if r.URL.Path == "/api/setup/state" {
+					resp = map[string]any{"boot": fmt.Sprint("boot ", restarted), "phone": map[string]any{"enabled": on}}
+				} else if !on {
 					resp = map[string]any{"error": "127.0.0.1 only", "phone_access_off": true}
 				}
 				_ = json.NewEncoder(w).Encode(resp)
@@ -155,11 +165,59 @@ func TestPairOffersPhoneAccess(t *testing.T) {
 			if on := posts.Load() == 1; on != tc.turnedOn || posts.Load() > 1 {
 				t.Errorf("phone access posts = %d, want turned on %v", posts.Load(), tc.turnedOn)
 			}
-			if shown := strings.Contains(out.String(), "▀"); shown != (tc.name == "yes") || shown != (code == 0) {
+			if shown := strings.Contains(out.String(), "▀"); shown != tc.shown || shown != (code == 0) {
 				t.Errorf("exit %d, code shown %v:\n%s", code, shown, errb.String())
 			}
 			if asked := strings.Contains(errb.String(), "paired devices only? [y/N]"); asked == tc.noTTY || !strings.Contains(errb.String(), tc.stderr) {
 				t.Errorf("asked %v, want %q in:\n%s", asked, tc.stderr, errb.String())
+			}
+		})
+	}
+}
+
+// A bind the CLI read from the env file is not passed on to the daemon it
+// starts: the environment wins over the file, so phone access turned off
+// would stay on. One from the shell is passed on, and so is one from another
+// file (./.env) that the daemon does not read.
+func TestDaemonReadsTheBindFromItsEnvFile(t *testing.T) {
+	for _, tc := range []struct {
+		name, shell, otherFile, want string
+	}{
+		{name: "from the env file"},
+		{name: "from the shell", shell: "0.0.0.0", want: "0.0.0.0"},
+		{name: "from ./.env only", otherFile: "0.0.0.0", want: "0.0.0.0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			unsetWebEnv(t)
+			bindFromEnvFile = false
+			if tc.shell != "" {
+				t.Setenv("SHEEPDOG_WEB_BIND", tc.shell)
+			}
+			cfg, _, _ := lifeSetup(t, "")
+			env := filepath.Join(filepath.Dir(cfg), ".env")
+			if err := onboard.SetPhoneAccess(env, true); err != nil {
+				t.Fatal(err)
+			}
+			l, _, ok := loadLifecycle(context.Background(), "setup", cfg, env, io.Discard, io.Discard)
+			if !ok {
+				t.Fatal("not loaded")
+			}
+			if tc.otherFile != "" {
+				if err := os.WriteFile(env, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := onboard.SetPhoneAccess(env, false); err != nil {
+				t.Fatal(err)
+			}
+			l.mgr.Spec.EnvFile = env
+			got := ""
+			for _, kv := range l.daemonEnv() {
+				if v, found := strings.CutPrefix(kv, "SHEEPDOG_WEB_BIND="); found {
+					got = v
+				}
+			}
+			if got != tc.want {
+				t.Errorf("the daemon gets SHEEPDOG_WEB_BIND=%q, want %q", got, tc.want)
 			}
 		})
 	}

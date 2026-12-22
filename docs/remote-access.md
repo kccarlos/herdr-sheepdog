@@ -133,8 +133,9 @@ that name.
 - **A browser on a hostile network** cannot check the certificate the way
   the app does. On public Wi-Fi, pair browsers over Tailscale.
 
-To turn phone access off, press **Turn phone access off**: the daemon returns
-to loopback.
+To turn phone access off, press **Turn phone access off** on the setup page, or
+run `sheepdog setup --non-interactive --phone-access off`: the daemon returns to
+loopback.
 
 ## The phone shell
 

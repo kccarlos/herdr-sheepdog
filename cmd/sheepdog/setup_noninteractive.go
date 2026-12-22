@@ -60,7 +60,10 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 		return !strings.HasPrefix(a, "--skip-validate=") && !strings.HasPrefix(a, "--test-tools=")
 	})
 	_, statErr := os.Stat(cfgPath)
-	keep := statErr == nil && !choose
+	// Phone access alone leaves the models alone: turning it off must work
+	// without a config file and with a key missing.
+	phoneOnly := o.phone != "" && o.herdr == "" && o.service == "" && len(o.initArgs) == 0
+	keep := phoneOnly || statErr == nil && !choose
 	if keep && slices.Contains(o.initArgs, "--test-tools=true") {
 		fprintln(stderr, "sheepdog setup: --test-tools tests the models it writes: add --card, --voice or --orchestrator")
 		return 2
@@ -81,7 +84,7 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 		return code
 	}
 	l.useEnvFile(envPath)
-	if keep { // a kept setup still needs its keys
+	if keep && !phoneOnly { // a kept setup still needs its keys
 		if rs := onboard.KeyFailures(l.cfg); len(rs) > 0 {
 			fprintf(stderr, "sheepdog setup: %s\n", rs[0].Line())
 			return 1

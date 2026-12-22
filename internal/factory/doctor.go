@@ -243,7 +243,7 @@ func CheckHerdrCore(ctx context.Context, o DoctorOptions) onboard.Result {
 	hello, err := client.Hello(ctx)
 	if err != nil {
 		return withCommand(resFail(name, fmt.Sprintf("hc is on PATH, but socket %s does not answer", o.HCSocket),
-			"run: hc server start (or set herdr.hc_socket / SHEEPDOG_HC_SOCKET)"), "hc server start", false)
+			"run: hc server start (or set herdr.hc_socket / SHEEPDOG_HC_SOCKET)"), "hc server start", true)
 	}
 	if ver := strings.TrimSpace(hello.Version); ver != "" {
 		return resOK(name, fmt.Sprintf("hc on PATH; socket %s answers (v%s)", o.HCSocket, ver))

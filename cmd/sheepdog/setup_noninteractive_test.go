@@ -163,6 +163,22 @@ func TestSetupNonInteractiveMissingKey(t *testing.T) {
 	}
 }
 
+// Phone access alone needs no key and no config file, and picks no models:
+// pair names this command to turn it off again.
+func TestSetupNonInteractivePhoneAccessAlone(t *testing.T) {
+	dir, _ := setupNIEnv(t)
+	cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
+	if err := onboard.SetPhoneAccess(envPath, true); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb strings.Builder
+	code := runSetup(context.Background(), []string{"--non-interactive", "--phone-access", "off", "--config", cfgPath, "--start=false"}, strings.NewReader(""), &out, &errb)
+	env, _ := onboard.ReadEnvFile(envPath)
+	if code != 0 || env["SHEEPDOG_WEB_BIND"] != "127.0.0.1" || env["SHEEPDOG_BRAIN_PROVIDER"] != "" {
+		t.Errorf("exit %d, bind %q, brain %q\n%s\n%s", code, env["SHEEPDOG_WEB_BIND"], env["SHEEPDOG_BRAIN_PROVIDER"], out.String(), errb.String())
+	}
+}
+
 // The choice flags and init's model flags go only with --non-interactive,
 // and take only their own values.
 func TestSetupChoiceFlagsNeedNonInteractive(t *testing.T) {

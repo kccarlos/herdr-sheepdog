@@ -5,8 +5,10 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"net/url"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
@@ -44,7 +46,7 @@ type pairResponse struct {
 	PhoneAccessOff bool `json:"phone_access_off"`
 }
 
-// phoneQuestion is the question setup's terminal flow asks (setup_cmd.go).
+// phoneQuestion is asked by pair and by setup in the terminal.
 const phoneQuestion = "Let the iOS app reach sheepdog on your network (Wi-Fi, Tailscale), encrypted and for paired devices only?"
 
 // runPair implements `sheepdog pair`: the daemon mints the one-time code
@@ -88,7 +90,7 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 	}
 	if p.PhoneAccessOff && in.tty != nil {
 		var ok bool
-		if p, ok = offerPhoneAccess(ctx, base, in, stderr); !ok {
+		if p, ok = offerPhoneAccess(ctx, base, phoneOffCommand(*configPath, *envFile), in, stderr); !ok {
 			return 1
 		}
 	}
@@ -134,31 +136,82 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 	return 0
 }
 
+// phoneOffCommand turns phone access off again, for the files pair was given.
+func phoneOffCommand(configPath, envFile string) string {
+	c := "sheepdog setup --non-interactive --phone-access off"
+	if configPath != "" {
+		c += " --config " + configPath
+	}
+	if envFile != "" {
+		c += " --env-file " + envFile
+	}
+	return c
+}
+
 // offerPhoneAccess asks the person whether to open sheepdog to their
 // network, by setup's rules: only at a terminal, and anything but a yes
 // changes nothing. On a yes the daemon saves it and restarts, as from the
 // setup page, and the new pairing code is returned once it is back.
-func offerPhoneAccess(ctx context.Context, base string, in *prompter, stderr io.Writer) (pairResponse, bool) {
+func offerPhoneAccess(ctx context.Context, base, offCommand string, in *prompter, stderr io.Writer) (pairResponse, bool) {
 	fprintln(stderr, "Phone access is off, so no phone can reach sheepdog. Turning it on restarts sheepdog, which ends a voice conversation in progress.")
 	if yes, err := in.yesNo(phoneQuestion, false); err != nil || !yes {
 		fprintln(stderr, "Phone access stays off, so there is no code to show. Nothing was changed.")
 		return pairResponse{}, false
 	}
-	fprintln(stderr, "Turning on phone access and restarting sheepdog…")
-	if err := postJSON(ctx, base, "/api/setup/phone", map[string]bool{"enable": true}); err != nil {
-		fprintf(stderr, "sheepdog pair: could not turn on phone access: %v\n", err)
+	if !turnOnPhoneAccess(ctx, base, stderr) {
 		return pairResponse{}, false
 	}
-	// The old daemon answers for a moment more, then nothing does.
+	fprintf(stderr, "Phone access is on. To turn it off again: %s\n", offCommand)
+	var p pairResponse
+	if err := getJSON(ctx, base, "/api/pair?new=1", &p); err != nil {
+		fprintf(stderr, "sheepdog pair: no code (%v): run sheepdog pair again\n", err)
+		return pairResponse{}, false
+	}
+	return p, true
+}
+
+// turnOnPhoneAccess has the daemon save phone access and restart, and waits
+// until it is back with it on. The question may have waited for long, so it
+// looks first: access turned on meanwhile needs no restart, which would wipe
+// a code just shown. A restart in progress is waited out, never repeated.
+func turnOnPhoneAccess(ctx context.Context, base string, stderr io.Writer) bool {
+	asked := "" // the boot of the daemon that was asked to restart
 	until := time.Now().Add(daemonRestartWait)
 	for {
-		var p pairResponse
-		if err := getJSON(ctx, base, "/api/pair?new=1", &p); err == nil && !p.PhoneAccessOff {
-			return p, true
+		var st struct {
+			Boot  string `json:"boot"`
+			Phone struct {
+				Enabled bool `json:"enabled"`
+			} `json:"phone"`
+		}
+		err := getJSON(ctx, base, "/api/setup/state", &st)
+		var unreachable *url.Error
+		switch {
+		case err != nil:
+			if asked == "" && !errors.As(err, &unreachable) {
+				fprintf(stderr, "sheepdog pair: could not turn on phone access: %v\n", err)
+				return false
+			}
+		case st.Phone.Enabled && st.Boot != asked:
+			return true
+		case asked == "":
+			fprintln(stderr, "Turning on phone access and restarting sheepdog…")
+			// Not postJSON: its retry would restart the daemon that comes up next.
+			err := postOnce(ctx, base, "/api/setup/phone", []byte(`{"enable":true}`), 15*time.Second)
+			if err != nil && !errors.Is(err, syscall.ECONNREFUSED) {
+				fprintf(stderr, "sheepdog pair: could not turn on phone access: %v\n", err)
+				return false
+			}
+			if err == nil {
+				asked = st.Boot
+			}
+		case st.Boot != asked:
+			fprintln(stderr, "sheepdog pair: phone access was saved, but sheepdog came back with it off: a SHEEPDOG_WEB_BIND set where sheepdog is started wins over the saved one. Remove it there (your shell or a service file), then run sheepdog restart and sheepdog pair.")
+			return false
 		}
 		if ctx.Err() != nil || time.Now().After(until) {
-			fprintln(stderr, "sheepdog pair: phone access was saved, but sheepdog has not come back with it on. Check sheepdog status and sheepdog logs, then run sheepdog pair again.")
-			return pairResponse{}, false
+			fprintln(stderr, "sheepdog pair: sheepdog has not come back with phone access on. Check sheepdog status and sheepdog logs, then run sheepdog pair again.")
+			return false
 		}
 		select {
 		case <-ctx.Done():
