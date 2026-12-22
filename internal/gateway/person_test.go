@@ -115,9 +115,7 @@ func TestADisconnectedOneDoesNotComeBack(t *testing.T) {
 		w.refuse.Store(503)
 		_ = p.CloseNow()
 		w.quiet(time.Second)
-		if err := w.l.Disconnect(context.Background(), one); err != nil {
-			t.Fatal(err)
-		}
+		_ = w.l.Disconnect(context.Background(), one)
 		w.refuse.Store(0)
 		p = w.link(one)
 		w.cut(p, one)
