@@ -31,18 +31,18 @@ export const REFUSED = {
 } as const;
 export type Refusal = keyof typeof REFUSED;
 
-export const refuse = (why: Refusal) => page(403, "Not connected", `<p>${REFUSED[why]}</p>`);
+export const refuse = (why: Refusal, status = 403) => page(status, "Not connected", `<p>${REFUSED[why]}</p>`);
 
 export function startPage(assistant: string, computer: string): Response {
   const body = `<p>Do this in the browser where you use ${esc(assistant)}.</p><form method="post"><button>Continue to ${esc(assistant)}</button></form>`;
   return page(200, `Connect ${esc(assistant)} to ${esc(computer)}`, body);
 }
 
-export function allowPage(assistant: string, computer: string, host: string, handle: string, headers: Headers): Response {
+export function allowPage(assistant: string, computer: string, host: string, handle: string, headers: Headers, replaces: boolean): Response {
   return page(
     200,
     `Connect ${esc(assistant)} to ${esc(computer)}?`,
-    `<p>The answer goes to <strong>${esc(host)}</strong>.</p>
+    `<p>The answer goes to <strong>${esc(host)}</strong>.${replaces ? ` ${esc(assistant)} is connected already. This replaces that connection.` : ""}</p>
 <form method="post"><input type="hidden" name="handle" value="${esc(handle)}">
 <button name="decision" value="allow">Allow</button><button name="decision" value="no">Not this one</button></form>`,
     headers,

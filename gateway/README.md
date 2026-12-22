@@ -11,7 +11,8 @@ One Durable Object per computer keeps, until it expires: the open request (the
 computer's name, the assistant, hashes of the one-time link and the cookie), a
 count of today's sign-in pages, and the OAuth library's records (tokens and
 codes as hashes, the computer's name, Claude's public client document). The log
-is the kind of route and the status code. The settings are in `wrangler.toml`.
+is the kind of route and the status code. The settings are in `wrangler.toml`;
+until `PUBLIC_HOST` is set, everything is refused.
 
 `npm ci`, then `npm test` and `npm run typecheck`: made-up data in the
 Workers runtime, and nothing reaches Claude. CI does the same and never deploys.

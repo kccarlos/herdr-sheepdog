@@ -89,7 +89,7 @@ const call = (t?: string, which = id, body = '{"jsonrpc":"2.0","id":1,"method":"
   send(`/c/${which}/mcp`, { method: "POST", body, headers: { "Content-Type": "application/json", ...(t && { Authorization: "Bearer " + t }) } });
 
 /** Stops the library's next use of one crypto call, in the middle of its work on a record it has read. */
-function hold(call: "unwrapKey" | "decrypt") {
+function hold(call: "unwrapKey" | "decrypt" | "encrypt") {
   const real = (crypto.subtle[call] as (...a: unknown[]) => Promise<unknown>).bind(crypto.subtle);
   let release!: () => void, arrive!: () => void;
   const reached = new Promise<void>((r) => (arrive = r));
@@ -177,9 +177,10 @@ it("connects: Claude's box, a page that names computer and site, one named conne
   for (let i = 0; i < 3; i++) { // a link preview, or a second look: nothing is used up
     const seen = await send(link);
     expect([seen.status, cookies(seen), seen.headers.get("Location")]).toEqual([200, [], null]);
-    expect(seen.body).toContain("Continue to Claude");
+    expect([seen.body.includes("Continue to Claude"), seen.headers.get("Cache-Control")]).toEqual([true, "no-store"]);
   }
   const r = await go(link);
+  expect([r.headers.get("Cache-Control"), r.headers.get("Referrer-Policy")]).toEqual(["no-store", "no-referrer"]);
   const to = new URL(r.headers.get("Location")!);
   expect(to.origin + to.pathname).toBe("https://claude.ai/customize/connectors");
   expect(to.searchParams.get("connectorUrl")).toBe(`${HOST}/c/${id}/mcp`);
@@ -188,7 +189,9 @@ it("connects: Claude's box, a page that names computer and site, one named conne
   expect(p.html).toContain("Connect Claude to Studio &#60;b&#62;Mac");
   expect(p.html).not.toContain("<b>Mac");
   expect(p.html).toContain("<strong>claude.ai</strong>");
+  expect(p.html).not.toContain("connected already");
   expect(p.headers.get("X-Frame-Options")).toBe("DENY");
+  expect(p.headers.get("Cache-Control")).toBe("no-store");
   expect(p.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
   const done = await answer(p);
   expect(done.headers.get("Location")).toContain(CALLBACK + "?");
@@ -216,8 +219,35 @@ it("refuses another callback and another client without asking that client's sit
   expect((await visit(jar, { redirect_uri: "https://claude.ai/other" })).html).toContain(REFUSED.client);
   fetched = [];
   expect((await visit(jar, { client_id: "https://claude.example/client", redirect_uri: CALLBACK })).html).toContain(REFUSED.client);
-  expect((await token({ grant_type: "refresh_token", refresh_token: "x", client_id: "https://claude.example/client" })).status).toBe(401);
   expect(fetched).toEqual([]);
+  // A page made for another callback, whatever let it through: Allow does not send a code there.
+  const [handle, more] = await runInDurableObject(computer(), async (o) => {
+    const c = o as unknown as { auth(h: string): { getOAuthApi(e: unknown): { beginConsent(r: unknown): Promise<{ handle: string; headers: Headers }> } }; library(): unknown };
+    const consent = await c.auth(HOST).getOAuthApi(c.library()).beginConsent({ responseType: "code", clientId: CLIENT, redirectUri: "https://claude.ai/other", scope: [], state: "s", codeChallenge: "x".repeat(43), codeChallengeMethod: "S256", resource: `${HOST}/c/${id}/mcp` });
+    return [consent.handle, consent.headers.getSetCookie().map((c) => c.split(";")[0])] as const;
+  });
+  expect((await send(`/c/${id}/authorize`, form({ handle, decision: "allow" }, [...jar, ...more]))).status).toBe(403);
+});
+
+it("refuses a sign-in without PKCE, also when the client's document would allow it", async () => {
+  const signed = "https://claude.ai/signed";
+  const jwk = (await crypto.subtle.exportKey("jwk", ((await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair).publicKey)) as JsonWebKey;
+  vi.mocked(globalThis.fetch).mockImplementation(async () => Response.json({ client_id: signed, client_name: "Claude", redirect_uris: [CALLBACK], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "private_key_jwt", jwks: { keys: [{ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }] } }));
+  const jar = await press();
+  expect((await visit(jar, { client_id: signed })).status).toBe(200); // the document itself is fine
+  const bare = new URLSearchParams({ response_type: "code", client_id: signed, redirect_uri: CALLBACK, state: "s", resource: `${HOST}/c/${id}/mcp` });
+  expect((await send(`/c/${id}/authorize?${bare}`, { headers: { Cookie: jar[0] } })).body).toContain(REFUSED.invalid);
+});
+
+it("does not show the page of a request that was replaced while it loaded", async () => {
+  const jar = await press();
+  const held = hold("encrypt");
+  const page = visit(jar);
+  await held.reached;
+  const newer = await press();
+  await held.release();
+  expect((await page).status).toBe(403);
+  expect((await visit(newer)).status).toBe(200);
 });
 
 it("shows 10 sign-in pages a day for a computer", async () => {
@@ -229,21 +259,12 @@ it("shows 10 sign-in pages a day for a computer", async () => {
   expect((await visit(await press())).status).toBe(200);
 });
 
-it("Not this one connects nobody and ends the request", async () => {
+it("Not this one connects nobody and ends the request, also on a page older than the library's ten minutes", async () => {
   const p = await visit(await press());
-  expect((await answer(p, "no")).headers.get("Location")).toContain("error=access_denied");
+  later(11 * 60);
+  const back = new URL((await answer(p, "no")).headers.get("Location")!);
+  expect([back.origin + back.pathname, Object.fromEntries(back.searchParams)]).toEqual([CALLBACK, { error: "access_denied", state: "s", iss: `${HOST}/c/${id}` }]);
   expect((await visit(p.jar)).html).toContain(REFUSED.declined);
-});
-
-it("a late Not this one leaves a newer request open", async () => {
-  const p = await visit(await press());
-  const held = hold("decrypt");
-  const no = answer(p, "no");
-  await held.reached;
-  const jar = await press();
-  await held.release();
-  expect((await no).status).toBe(302);
-  expect((await visit(jar)).status).toBe(200);
 });
 
 // After the sign-in
@@ -255,6 +276,42 @@ it("a token or renewal of one computer fails at another", async () => {
   expect((await renew(t.refresh_token, other)).status).toBe(400);
   // Asking for made-up computers stores nothing.
   expect(await runInDurableObject(computer(other), (_, s) => [...s.storage.kv.list()])).toEqual([]);
+});
+
+it("connecting again says so and replaces the old connection, also while that one renews", async () => {
+  const old = await signIn();
+  const p = await visit(await press());
+  expect(p.html).toContain("Claude is connected already. This replaces that connection.");
+  const held = hold("unwrapKey");
+  const renewal = renew(old.refresh_token);
+  await held.reached;
+  const allowed = answer(p);
+  await chance(allowed);
+  await held.release();
+  const late = tokens(await renewal);
+  const t = tokens(await exchange(p, await allowed));
+  for (const x of [old, late]) expect([(await call(x.access_token)).status, (await renew(x.refresh_token)).status]).toEqual([401, 400]);
+  expect((await call(t.access_token)).status).toBe(200);
+  expect((await computer().connections()).length).toBe(1);
+});
+
+it("whoever names no grant is refused before the line and before any fetch", async () => {
+  const t = await signIn();
+  const held = hold("unwrapKey"); // the line is busy
+  const renewal = renew(t.refresh_token);
+  await held.reached;
+  fetched = [];
+  const grant = t.refresh_token.split(":")[1];
+  const strangers = Promise.all([
+    token({ grant_type: "refresh_token", refresh_token: "x", client_id: "https://claude.ai/slow" }),
+    token({ grant_type: "refresh_token", refresh_token: `${id}:nobody:x` }),
+    token({ grant_type: "authorization_code", code: `${id}:${grant}:x`, client_id: "https://claude.ai/slow" }),
+    send(`/c/${id}/oauth/token`, { method: "POST", body: "x" }),
+  ]);
+  expect(((await chance(strangers)) as Answer[] | undefined)?.map((r) => r.status)).toEqual([400, 400, 400, 400]);
+  expect(fetched).toEqual([]);
+  await held.release();
+  expect((await renewal).status).toBe(200);
 });
 
 it("Disconnect ends the tokens at once, also while a renewal is on its way", async () => {
@@ -293,8 +350,10 @@ it("stores no secret and logs only route and status", async () => {
   await call(t.access_token);
   await renew("wrong:" + t.refresh_token);
   await visit([], { client_id: "x" });
+  const unreadable = await visit(await press(), { client_id: "https://claude.ai/attacker-text" }); // its document is a 404
+  expect(unreadable.html).toContain(REFUSED.unreadable);
   const stored = await runInDurableObject(computer(), (_, s) => JSON.stringify([...s.storage.kv.list()]));
-  expect(secrets.length).toBe(5);
+  expect(secrets.length).toBe(7);
   for (const s of secrets) expect(stored).not.toContain(s);
   expect(stored).not.toContain("private words");
   expect(logs.length).toBeGreaterThan(6);
@@ -302,6 +361,22 @@ it("stores no secret and logs only route and status", async () => {
 });
 
 // The Worker's door
+
+it("closed by default: without a limiter, a host name or https nothing works and no link is used up", async () => {
+  const link = await computer().open("claude", NAME);
+  const http = await worker.fetch(new Request(HOST.replace("https", "http") + link, { method: "POST", redirect: "manual" }) as Parameters<typeof worker.fetch>[0], env as Env);
+  const refused = [{ status: http.status, body: await http.text() }, await go(link, { SIGNIN_LIMITER: undefined }), await go(link, { PUBLIC_HOST: "" })];
+  for (const r of refused) expect([r.status, r.body]).toEqual([503, "This gateway is not set up, or was not asked over https.\n"]);
+  expect((await go(link)).status).toBe(303);
+});
+
+it("bad input: half an emoji in a name, a form that is none, a wrong method", async () => {
+  const jar = await press();
+  await runInDurableObject(computer(), (o) => expect(o.open("claude", "Mac " + String.fromCharCode(0xd83d))).rejects.toThrow("bad name"));
+  const r = await send(`/c/${id}/authorize`, { method: "POST", body: "x", headers: { "Content-Type": "text/plain", Cookie: jar[0] } });
+  expect([r.status, (await visit(jar)).status]).toEqual([400, 200]); // the request is still open
+  expect((await send(`/c/${id}/authorize`, { method: "DELETE" })).status).toBe(405);
+});
 
 it("off switch, host name, size and address limits", async () => {
   const health = "/v1/health";

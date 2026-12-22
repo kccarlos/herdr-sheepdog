@@ -24,7 +24,9 @@ export default {
     const [name, methods, path] = ROUTES.find(([, , p]) => p.test(url.pathname)) ?? [url.pathname === "/v1/health" ? "health" : "other"];
     let res: Response;
     try {
-      if (env.PUBLIC_HOST && url.host !== env.PUBLIC_HOST) res = text(404, "Not found");
+      // Closed by default: a gateway that is not set up may not half work.
+      if (!env.SIGNIN_LIMITER || !env.PUBLIC_HOST || url.protocol !== "https:") res = text(503, "This gateway is not set up, or was not asked over https.");
+      else if (url.host !== env.PUBLIC_HOST) res = text(404, "Not found");
       else if (name === "health") res = Response.json({ ok: !env.PAUSED, version: VERSION });
       else if (env.PAUSED) res = text(503, "The shared gateway is paused. " + env.PAUSED);
       else if (!path) res = text(404, "Not found");
@@ -42,7 +44,7 @@ export default {
 async function pass(req: Request, env: Env, route: string, id: string): Promise<Response> {
   if (route === "start" || route === "authorize") {
     const key = req.headers.get("CF-Connecting-IP") ?? "unknown";
-    if (env.SIGNIN_LIMITER && !(await env.SIGNIN_LIMITER.limit({ key })).success) return page(429, "Too many tries", "<p>Wait a minute, then try again.</p>");
+    if (!(await env.SIGNIN_LIMITER!.limit({ key })).success) return page(429, "Too many tries", "<p>Wait a minute, then try again.</p>");
   }
   const body = req.body && (await read(req.body));
   if (body === "too large") return text(413, "Too large");
