@@ -14,9 +14,9 @@ log is the kind of route, the status code and, for a failed sign-in, one word
 from a fixed list. The settings are in `wrangler.toml`; until `PUBLIC_HOST` is
 set, everything is refused.
 
-`src/tools.json` is the list of tools an assistant gets while the computer is
-away: only `status`, until the daemon lets plans through (`internal/gateway`).
-It must say the same as the daemon's own list (`internal/mcp`):
+The gateway answers `initialize`, `tools/list` and `ping` itself, and sends on
+only calls of the tools in `src/tools.json`: a new tool needs a deploy here too.
+That list must say the same as the daemon's own list (`internal/mcp`):
 `TestToolsArePinned` there compares the two.
 
 `BLOCKED` stops ids of connections and computers. A blocked connection cannot
@@ -24,6 +24,14 @@ call or renew, and its assistant cannot sign in to that computer again for
 90 days. Blocking a computer stops its address, but not the person: a new key
 makes a new computer, and only the limit by IP address slows that down. A link
 that is already open stays open and gets no calls.
+
+## Deploying
+
+`wrangler deploy` puts it on workers.dev: your own gateway, or our test Worker.
+Set `PUBLIC_HOST` in `wrangler.toml` first. The shared gateway is
+`wrangler deploy --env shared`: its own domain and no workers.dev address. It
+refuses until the domain is written there. `/v1/health` is then watched by
+`gateway-health.yml` ([ci.md](../dev/guides/ci.md)).
 
 ## The link
 
