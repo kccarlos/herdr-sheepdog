@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Env } from "../src/computer";
-import worker, { MAX_BODY } from "../src/index";
+import worker, * as entry from "../src/index";
 import { REFUSED } from "../src/pages";
 import { Store } from "../src/store";
 
@@ -385,6 +385,10 @@ it("stores no secret and logs only route and status", async () => {
 
 // The Worker's door
 
+it("exports only what the runtime can start: more makes every deployed request fail", () => {
+  expect(Object.keys(entry).sort()).toEqual(["Computer", "default"]);
+});
+
 it("closed by default: without a limiter, a host name or https nothing works and no link is used up", async () => {
   const link = await computer().open("claude", NAME);
   const http = await worker.fetch(new Request(HOST.replace("https", "http") + link, { method: "POST", redirect: "manual" }) as Parameters<typeof worker.fetch>[0], env as Env);
@@ -409,7 +413,7 @@ it("off switch, host name, size and address limits", async () => {
   expect([paused.status, paused.body]).toEqual([503, "The shared gateway is paused. See the status note.\n"]);
   expect((await send(link, {}, { PUBLIC_HOST: "other.test" })).status).toBe(404);
   expect((await go(link, { PUBLIC_HOST: "gateway.test" })).status).toBe(303);
-  expect((await call(undefined, id, "x".repeat(MAX_BODY + 1))).status).toBe(413);
+  expect((await call(undefined, id, "x".repeat(64 * 1024 + 1))).status).toBe(413);
   expect((await send("/c/" + id + "/register", { method: "POST" })).status).toBe(404);
   const limited = { SIGNIN_LIMITER: { limit: async () => ({ success: false }) } };
   expect((await send(link, {}, limited)).status).toBe(429);

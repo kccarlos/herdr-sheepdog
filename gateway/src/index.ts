@@ -5,8 +5,9 @@ import { page } from "./pages";
 
 export { Computer } from "./computer";
 
-export const VERSION = "0.1.0";
-export const MAX_BODY = 64 * 1024; // bytes
+// Not exported: the runtime refuses to start an entry file that exports anything but handlers and classes.
+const VERSION = "0.1.0";
+const MAX_BODY = 64 * 1024; // bytes
 
 const ID = "[a-z0-9]{16,64}";
 /** The name is what the log says. */
