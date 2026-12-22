@@ -54,7 +54,7 @@ xAI documents no install link, so there is **one thing to copy**. **Continue** o
 
 ### More than one computer
 
-Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and its own named connector ("Sheepdog · Studio Mac"). So two computers work side by side, the gateway knows which one is meant without asking, and connecting the wrong one is hard. The id is random, but it is not a secret and proves nothing. On Claude Free only one fits.
+Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and its own named connector ("Sheepdog · Studio Mac"). So the gateway knows which one is meant without asking, and connecting the wrong one is hard. Two computers connected in Claude at once are **not proved** (section 10). The id is random, but it is not a secret and proves nothing. On Claude Free only one fits.
 
 ## 3. The two gateways
 
@@ -89,19 +89,19 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 
 **The owner's duty:** keep it patched, answer security mail, and tell people when it stops. We promise no uptime.
 
-**Cost:** if 1,000 people ask 10 questions a day at 5 requests each, that is 1.5 million requests a month: inside the Workers Paid plan ($5 a month for the whole account, the relay included), plus about $0.10. The free plan would fail first on KV, which allows 1,000 writes a day, because every sign-in renewal writes. An idle computer costs almost nothing: a sleeping Durable Object (WebSocket hibernation) is not billed for time, and protocol pings are free.
+**Cost:** one question from Claude made at least 7 requests in the spike. If 1,000 people ask 10 a day, that is at least 2.1 million requests a month: inside the Workers Paid plan ($5 a month for the whole account, the relay included), plus about $0.30 for Durable Object requests if each one reaches the computer's object. The free plan would fail first on KV, which allows 1,000 writes a day, because every sign-in renewal writes. An idle computer costs almost nothing: a sleeping Durable Object (WebSocket hibernation) is not billed for time, and protocol pings are free.
 
 ## 4. Who proves what to whom
 
 | Link | Proof |
 |---|---|
-| Assistant to gateway | OAuth 2.1 with PKCE. Claude identifies itself with a document on its own domain (CIMD); others may register (DCR, which the 2026-07-28 MCP spec deprecates). Library: Cloudflare's `workers-oauth-provider` (MIT), which stores tokens only as hashes |
+| Assistant to gateway | OAuth 2.1 with PKCE. Claude identifies itself with a document on its own domain (CIMD) and never registered in the spike. Registration (DCR, which the 2026-07-28 MCP spec deprecates) is built only if Grok needs it. Library: Cloudflare's `workers-oauth-provider` (MIT), which stores tokens only as hashes |
 | Person to gateway | no account: the one-time cookie from **Continue**, or the number |
 | Computer to gateway | the daemon makes a P-256 key; the computer id is its fingerprint. It opens an outward WebSocket and signs the gateway's challenge |
 | Gateway to computer | TLS to the configured address. Each call names a connection; the daemon refuses one that is not on **its own** list |
 | Person to sheepdog | as today: a paired device, or the computer itself for connecting |
 
-**One request, one sign-in.** Pressing Connect opens one request for 15 minutes, for one computer, one assistant and that assistant's **exact callback address**, whose host the page shows. The gateway counts tries: 3 per request, 10 a day per computer. The cookie is `HttpOnly`, `Secure`, `SameSite=Lax` and works once; the Allow page cannot be framed and its form carries its own token.
+**One request, one sign-in.** Pressing Connect opens one request for 15 minutes, for one computer, one assistant and that assistant's **exact callback address**, whose host the page shows. Claude's is `https://claude.ai/api/mcp/auth_callback`. The gateway counts tries: 3 per request, 10 a day per computer. A try counts only when the sign-in page opens, never on a 401 or a metadata request, because Claude runs discovery on **Add** and again on **Connect**. The cookie is `HttpOnly`, `Secure`, `SameSite=Lax` and works once. It survived the trip through claude.ai on the web (one browser on a Mac, 2026-12-21). The Allow page cannot be framed and its form carries its own token.
 
 | Attack | What stops it | What is left |
 |---|---|---|
@@ -260,12 +260,13 @@ Version 1 has four plain seams, each with a real user from the first day:
 - **Official Go SDK** (`modelcontextprotocol/go-sdk` v1.9.1, 2026-12-07): **use it.** Apache 2.0 for new code, MIT for older; both fit our MIT licence. It speaks every protocol version from 2024-11-05 to 2026-07-28, which we would otherwise track by hand. Measured in our daemon: 48.5 MB to 50.2 MB (+1.7 MB), 7 more modules. It moves fast, so we pin it and keep it inside `internal/mcp`.
 - **Stateless Streamable HTTP with JSON answers.** Needed for the newest protocol, and it makes each call one frame.
 - **Local route:** loopback only, checks Host and Origin, and refuses proxies like the setup page. The research wanted a separate process; it adds an install step and protects nothing more, since the port is never exposed.
-- **One address per computer is not proved.** The library's docs describe a list of protected addresses fixed when it is built. The spike tries building it per request for the one computer asked for. If that fails: one address, and the open request decides the computer.
+- **One address per computer works in the library,** with a sign-in server per computer (issuer `/c/<id>`) built for each request: a scripted client's code or token for one computer fails at the other. Claude with two computers at once is **not proved**, and [an open report](https://github.com/anthropics/claude-ai-mcp/issues/713) describes Claude mixing up sign-ins between two addresses on one host. If that happens to us: a host name per computer on the real domain (untested), or one address where the open request decides the computer.
+- **Protocol:** Claude on the web tries 2026-07-28 first (`server/discover`), then falls back to 2025-11-25. Answering the first may save requests; PR 4 measures it.
 - **Offline:** the gateway keeps the last tool list, so a sleeping computer gives a sentence and not a broken connector.
 
 ## 11. Slices
 
-**First a spike, not merged** (about 150 lines, fake data, on the free plan and a workers.dev address). It answers: one address per computer; the cookie surviving the trip through claude.ai; Claude refusing another account's callback; the filled-in box on the iPhone; Grok's sign-in and callback address. The answers go into this record before PR 4.
+**First a spike, not merged** (about 150 lines, fake data, on the free plan and a workers.dev address). Answered on 2026-12-21 with Claude on the web: the cookie, Claude's identity and callback, the protocol, the number of requests, and one address per computer in the library. **Still not proved:** Claude refusing another account's callback; two computers at once in Claude; the filled-in box on the iPhone; Grok's sign-in and callback address; a token renewal by Claude. The first two can change the design, so they are tested before PR 4.
 
 Lines include tests and are estimates.
 
