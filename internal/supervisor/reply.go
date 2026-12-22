@@ -122,7 +122,7 @@ func (s *Supervisor) inlineResult(turnCtx context.Context, u *inflightUtterance,
 		if u.typed {
 			s.toldInReply(out.res.Spoken)
 		} else {
-			s.toldInReplyFor(replyText(out.res), u.id)
+			s.toldInReplyFor(replyText(out.res), optionsText(out.res), u.id)
 		}
 		return out.res
 	}
@@ -217,7 +217,7 @@ func (s *Supervisor) deliverLate(turnCtx context.Context, u *inflightUtterance, 
 		// The questions the reply states are told when it goes out
 		// (displaced.go).
 		s.mu.Lock()
-		s.replyLineForLocked(line, u.id)
+		s.replyLineForLocked(line, optionsText(out.res), u.id)
 		s.mu.Unlock()
 	}
 	s.pushTagged(paneID, line, urgency, tags)
@@ -244,7 +244,7 @@ func (s *Supervisor) deliverLate(turnCtx context.Context, u *inflightUtterance, 
 func (s *Supervisor) lateLine(res voice.ToolResult, asked string, actedOn []string) (paneID, line string) {
 	line = res.Spoken
 	if len(res.Options) > 0 {
-		line += " Options: " + strings.Join(res.Options, "; ") + "."
+		line += " Options: " + optionsText(res) + "."
 	}
 	row, ok := s.subjectOf(res.Spoken, asked, actedOn)
 	if !ok {
@@ -294,7 +294,12 @@ func replyText(res voice.ToolResult) string {
 	if len(res.Options) == 0 {
 		return res.Spoken
 	}
-	return res.Spoken + " " + strings.Join(res.Options, "; ")
+	return res.Spoken + " " + optionsText(res)
+}
+
+// optionsText is how a reply's options are said, "" without any.
+func optionsText(res voice.ToolResult) string {
+	return strings.Join(res.Options, "; ")
 }
 
 // answerPromptOpen reports whether a worker's approval prompt is waiting

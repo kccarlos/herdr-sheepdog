@@ -127,6 +127,12 @@ export default class Sheepdog extends View {
       this.initWelcome();
       this.initKeys(cx);
       cx.timer.every(250, (cx) => {
+        // The window keeps the outbox while it is open (isOutboxOwner).
+        try {
+          if (this.overlayRole === "panel" && !(Date.now() - shared(PANEL_WINDOW_KEY) < PANEL_WINDOW_FRESH_MS / 3)) setShared(PANEL_WINDOW_KEY, Date.now());
+        } catch {
+          // shared state errors must not break the timer
+        }
         this.pageBack(cx);
         this.loadBoard(cx);
         this.loadTaskLog(cx);

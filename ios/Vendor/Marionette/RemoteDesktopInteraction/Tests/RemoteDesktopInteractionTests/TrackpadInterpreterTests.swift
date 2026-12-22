@@ -1,5 +1,6 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-21): a trackpad tap's click waits out the double-tap interval.
 
 import RemoteDesktopCore
 import RemoteDesktopInteraction
@@ -115,14 +116,53 @@ private func plain() -> GestureConfiguration {
 }
 
 @Suite struct TrackpadClickTests {
-    @Test func tapClicksAtTheCursor() {
+    /// The click waits out the double-tap interval: a touch that follows and moves is a drag, and
+    /// must not come after a click (a Mac counts that press as a double click).
+    @Test func tapClicksAtTheCursorOnceTheDoubleTapIntervalHasPassed() {
         var rig = Rig(TrackpadInterpreter())
         rig.down(30, 280, at: 0)
-        let effects = rig.up(30, 280, at: 0.1)
+        #expect(rig.up(30, 280, at: 0.1).isEmpty)
+        #expect(!rig.interpreter.isIdle)
+        let deadline = 0.1 + GestureConfiguration().doubleTapInterval
+        #expect(rig.interpreter.nextDeadline == deadline)
+        let effects = rig.advance(to: deadline)
         #expect(effects.pointers == [pointer(400, 300), pointer(400, 300, .primary), pointer(400, 300)])
+        #expect(effects.feedback == [.click])
         #expect(!effects.contains(.pointerMoved))
         #expect(rig.context.pointer == PixelPoint(x: 400, y: 300))
         #expect(rig.interpreter.isIdle)
+
+        // Cancelled (a mode switch, the session ending) in the window: the finished tap still clicks.
+        var cancelled = Rig(TrackpadInterpreter())
+        cancelled.down(30, 280, at: 0)
+        cancelled.up(30, 280, at: 0.1)
+        #expect(cancelled.cancel().pointers.map(\.buttons) == [[], .primary, []])
+        #expect(cancelled.interpreter.isIdle)
+
+        // A second finger in the window: the click goes out before what two fingers do.
+        var tapped = Rig(TrackpadInterpreter())
+        tapped.down(0, 30, 280, at: 0)
+        tapped.up(0, 30, 280, at: 0.1)
+        tapped.down(0, 100, 150, at: 0.15)
+        tapped.down(1, 140, 150, at: 0.16)
+        tapped.up(0, 100, 150, at: 0.2)
+        tapped.up(1, 140, 150, at: 0.21)
+        #expect(tapped.log.pointers.map(\.buttons) == [[], .primary, [], [], .secondary, []])
+        var scrolled = Rig(TrackpadInterpreter())
+        scrolled.down(0, 30, 280, at: 0)
+        scrolled.up(0, 30, 280, at: 0.1)
+        scrolled.down(0, 100, 150, at: 0.15)
+        scrolled.down(1, 140, 150, at: 0.16)
+        for (n, y) in [130.0, 110, 90].enumerated() {
+            scrolled.move(0, 100, y, at: 0.2 + Double(n) * 0.02)
+            scrolled.move(1, 140, y, at: 0.2 + Double(n) * 0.02)
+        }
+        let firstScroll = scrolled.log.firstIndex { if case .input(.scroll) = $0 { true } else { false } }
+        let lastPointer = scrolled.log.lastIndex { if case .input(.pointer) = $0 { true } else { false } }
+        #expect(scrolled.log.pointers.map(\.buttons) == [[], .primary, []])
+        #expect(firstScroll != nil && lastPointer != nil && lastPointer! < firstScroll!, "the click before the scroll")
+        scrolled.up(0, 100, 90, at: 0.3)
+        scrolled.up(1, 140, 90, at: 0.3)
     }
 
     /// Nudging the pointer with short, quick strokes: each moves it, none clicks, and the second is
@@ -182,6 +222,8 @@ private func plain() -> GestureConfiguration {
         #expect(rig.up(110, 120, at: 0.5).pointers == [pointer(420, 340)])
         #expect(rig.context.buttons.isEmpty)
         #expect(rig.interpreter.isIdle)
+        // One press, no click before it: the Mac sees a single click's drag (clickCount 1).
+        #expect(rig.log.pointers.map(\.buttons) == [.primary, .primary, .primary, []])
     }
 
     /// As in touch mode, and for the same reason (a Mac's Finder wants movement within half a
@@ -194,11 +236,22 @@ private func plain() -> GestureConfiguration {
         held.down(100, 100, at: 0.2)
         held.advance(to: 0.7)
         #expect(held.move(101, 100, at: 2.0).isEmpty)
-        #expect(held.log.pointers.map(\.buttons) == [[], .primary, []], "only the first tap's click so far")
+        #expect(held.log.pointers.isEmpty, "the tap's click waits: this may still be a drag")
         let start = held.move(110, 100, at: 3.0)
         #expect(start.pointers.map(\.buttons) == [.primary, .primary])
         #expect(start.pointers.first?.position == PixelPoint(x: 400, y: 300))
         held.up(110, 100, at: 3.1)
+        #expect(held.log.pointers.map(\.buttons) == [.primary, .primary, []], "one press, no click before it")
+
+        // Held after a tap, then lifted without moving: the tap's click, then the right-click.
+        var lifted = Rig(TrackpadInterpreter(configuration: plain()))
+        lifted.down(100, 100, at: 0)
+        lifted.up(100, 100, at: 0.08)
+        lifted.down(100, 100, at: 0.2)
+        lifted.advance(to: 0.7)
+        lifted.up(100, 100, at: 1.0)
+        #expect(lifted.log.pointers.map(\.buttons) == [[], .primary, [], [], .secondary, []])
+        #expect(lifted.interpreter.isIdle)
 
         var pressed = Rig(TrackpadInterpreter(configuration: plain()))
         pressed.down(100, 100, at: 0)
@@ -209,16 +262,21 @@ private func plain() -> GestureConfiguration {
         pressed.up(110, 100, at: 3.1)
     }
 
-    @Test func aSecondTouchAfterTheIntervalJustMoves() {
+    /// No timer ran (a late one must not change the outcome), and the touch lands at the end of the
+    /// interval or after it: the click goes out first, and the touch only moves the pointer.
+    @Test(arguments: [0.08 + GestureConfiguration().doubleTapInterval, 0.5])
+    func aSecondTouchAfterTheIntervalJustMoves(secondTouch: Double) {
         var rig = Rig(TrackpadInterpreter(configuration: plain()))
         rig.down(100, 100, at: 0)
         rig.up(100, 100, at: 0.08)
-        rig.down(100, 100, at: 0.5)
-        rig.move(110, 100, at: 0.6)
+        #expect(rig.down(100, 100, at: secondTouch).pointers.map(\.buttons) == [[], .primary, []])
+        rig.move(110, 100, at: secondTouch + 0.1)
         rig.up(110, 100, at: 1.2)
         #expect(rig.log.pointers.last == pointer(420, 300))
+        #expect(rig.log.pointers.map(\.buttons) == [[], .primary, [], []])
         // The tap's click is felt; the move after it is not a drag, so nothing more.
         #expect(rig.log.feedback == [.click])
+        #expect(rig.interpreter.isIdle)
     }
 
     @Test func aDragIsFeltWhenItsButtonGoesDownAndComesUp() {
@@ -229,7 +287,8 @@ private func plain() -> GestureConfiguration {
         rig.move(110, 100, at: 0.25)
         rig.move(120, 100, at: 0.3)
         rig.up(120, 100, at: 0.4)
-        #expect(rig.log.feedback == [.click, .dragBegan, .dragEnded])
+        // The tap's click was never sent, so it is not felt either.
+        #expect(rig.log.feedback == [.dragBegan, .dragEnded])
     }
 
     @Test func longPressThenLiftIsASecondaryClickAtTheCursor() {

@@ -1,5 +1,6 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
+// Modified for Sheepdog (2026-12-21): a trackpad tap's click waits out the double-tap interval.
 
 import RemoteDesktopCore
 import RemoteDesktopInteraction
@@ -107,6 +108,7 @@ private extension [InteractionEffect] {
         rig.up(1, 140, 150, at: 0.09)
         rig.down(0, 100, 150, at: 0.15)
         rig.up(0, 100, 150, at: 0.2)
+        rig.runTimers(until: 1)   // the tap's own click waits out the double-tap interval
         #expect(rig.log.pointers.map(\.buttons) == [[], .secondary, [], [], .primary, []])
     }
 

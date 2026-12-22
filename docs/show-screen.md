@@ -107,12 +107,12 @@ resizes the screen: the picture moves up so the text cursor stays visible.
 
 | Gesture | Touch | Trackpad |
 |---|---|---|
-| Tap | Click where your finger is | Click at the pointer |
+| Tap | Click where your finger is | Click at the pointer, a third of a second later (in case you touch again to drag) |
 | Double tap | Double click | Double click |
 | Touch and hold, lift | Right-click | Right-click at the pointer |
 | Two-finger tap | Right-click | Right-click at the pointer |
 | Touch and hold, then move | Drag | Drag |
-| Tap, then touch again at once and move | Moves the pointer, no drag | Drag (the tap has already clicked) |
+| Tap, then touch again at once and move | Moves the pointer, no drag | Drag (the tap does not click) |
 | Two fingers, move | Scroll, with momentum | Scroll at the pointer, with momentum |
 | One finger, move | Pan when zoomed in, otherwise move the pointer to your finger | Move the pointer by how far your finger goes, further when you move fast; when zoomed in, the view follows the pointer |
 | Pinch | Zoom the view around your fingers; the Mac does not see it | Zoom the view around the pointer; the Mac does not see it |
