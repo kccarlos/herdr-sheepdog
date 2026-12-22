@@ -171,7 +171,11 @@ func (s *Server) activityStep(ctx context.Context) {
 			w.mu.Unlock()
 			continue
 		}
-		if a.WaitingOnly && (loud == 0 || now.Sub(a.At) >= push.ActivityLifetime-activityEarly) {
+		began := a.StartedAt
+		if began.IsZero() {
+			began = a.At
+		}
+		if a.WaitingOnly && (loud == 0 || now.Sub(began) >= push.ActivityLifetime-activityEarly) {
 			// Nobody waits any more, or iOS would soon leave it on the
 			// Lock Screen without updates: the banner goes.
 			due := now.Sub(w.endTried[a.DeviceID]) >= activityEndRetry

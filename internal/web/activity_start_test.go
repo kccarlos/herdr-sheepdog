@@ -19,6 +19,15 @@ type startPush struct {
 	starts []push.ActivityState
 	at     time.Time
 	err    error
+	began  time.Time // of the banner that is up, once set
+}
+
+func (p *startPush) Activities() []push.Activity {
+	list := p.Sender.Activities()
+	for i := range list {
+		list[i].StartedAt = p.began
+	}
+	return list
 }
 
 func (p *startPush) StartActivity(_ context.Context, a push.Activity, st push.ActivityState, stale time.Time) error {
@@ -180,7 +189,7 @@ func TestNoSecondStartBeforeTheBannersToken(t *testing.T) {
 	r.set("w1:p1", herdr.StateBlocked)
 	r.step(activityTick, 1)
 	r.set("w2:p1", herdr.StateBlocked)
-	r.step(time.Hour, 1)
+	r.step(20*time.Minute, 1)
 	r.connect(true)
 	r.step(activityTick, 1)
 	r.connect(false)
@@ -303,15 +312,26 @@ func TestRestartStartsNothingForOldQuestions(t *testing.T) {
 	r.step(time.Hour, 0)
 }
 
-// iOS can keep a banner nobody ended on the Lock Screen for 12 hours: no
-// second one before that, and one after.
-func TestAStartWithoutATokenHoldsForTwelveHours(t *testing.T) {
+// A start whose token never came holds off a second one until iOS calls that
+// banner out of date.
+func TestAStartWithoutATokenHoldsUntilItIsStale(t *testing.T) {
 	r := newStartRig(t)
 	r.set("w1:p1", herdr.StateBlocked)
 	r.step(activityTick, 1)
 	r.set("w2:p1", herdr.StateBlocked)
-	r.step(12*time.Hour-time.Minute, 1)
+	r.step(activityStale-time.Minute, 1)
 	r.step(2*time.Minute, 1)
 	r.set("w3:p1", herdr.StateBlocked)
 	r.step(activityTick, 2)
+}
+
+// The end before iOS's limit counts from the start, not from a late token.
+func TestALateTokenDoesNotMoveTheEnd(t *testing.T) {
+	r := started(t)
+	r.rec.began = r.rec.Sender.Activities()[0].At.Add(-time.Hour)
+	r.now = r.rec.began.Add(push.ActivityLifetime - time.Minute)
+	r.step(0, 1)
+	if s := r.rec.sent(); len(s) != 1 || !s[0].End {
+		t.Errorf("updates = %+v", s)
+	}
 }

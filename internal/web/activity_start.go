@@ -6,16 +6,11 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
-	"github.com/kccarlos/herdr-sheepdog/internal/push"
 )
 
 // Starting the banner while the app is closed
 // (dev/design/0021-waiting-banner.md). Off for a device until its app
 // registers a push-to-start token.
-
-// bannerLongest is how long iOS can keep a banner nobody ends on the Lock
-// Screen: push.ActivityLifetime, and four hours after it.
-const bannerLongest = push.ActivityLifetime + 4*time.Hour
 
 // handlePushActivityStart stores the device's push-to-start token.
 func (s *Server) handlePushActivityStart(w http.ResponseWriter, r *http.Request) {
@@ -57,8 +52,10 @@ func (s *Server) activityStartStep(ctx context.Context) {
 			s.deps.Push.ActivityStartSettled(a)
 			a.StartedAt = time.Time{}
 		}
-		// Started, and the app has not sent the banner's token (yet).
-		up := registered[dev] || now.Sub(a.StartedAt) < bannerLongest
+		// Started, and the app has not sent the banner's token (yet). Once
+		// that banner is stale another start may go out: it wakes the app,
+		// which ends the old one.
+		up := registered[dev] || now.Sub(a.StartedAt) < activityStale
 		w.mu.Lock()
 		w.init()
 		if connected {

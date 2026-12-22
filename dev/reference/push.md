@@ -302,8 +302,8 @@ No published app sends that token yet. The design is
 
 - **Once for each question.** Whatever waits while a banner is up, or was up
   before the daemon started, never starts another. Until the app sends the new
-  banner's own token or connects, no second start goes out (at most 12 hours, the longest iOS keeps a
-  banner).
+  banner's own token or connects, no second start goes out for 30 minutes, when
+  that banner is out of date.
 - **Long waits.** A `waiting_only` banner that has not changed is sent again
   every 25 minutes at priority 5, so it never dims while it is right, and is
   ended five minutes before the 8 hours are up. An end that fails is tried

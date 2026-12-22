@@ -77,8 +77,9 @@ type Activity struct {
 	// WaitingOnly: no voice runs behind this banner, it only says who
 	// waits, so the daemon ends it when nobody does.
 	WaitingOnly bool `json:"waiting_only,omitempty"`
-	// StartedAt is when the daemon started a banner with this start token,
-	// until the app speaks up again (activity_start.go).
+	// StartedAt is when the daemon started this banner; for a start token,
+	// the banner it started, until the app speaks up again
+	// (activity_start.go).
 	StartedAt time.Time `json:"started_at,omitzero"`
 }
 
@@ -158,7 +159,15 @@ func (s *Sender) RegisterActivity(deviceID, token, environment string, waitingOn
 	if s == nil {
 		return errors.New("push not available")
 	}
-	return s.putActivity(&s.acts, "push.activity.registered", Activity{Token: token, Environment: environment, DeviceID: deviceID, WaitingOnly: waitingOnly})
+	a := Activity{Token: token, Environment: environment, DeviceID: deviceID, WaitingOnly: waitingOnly}
+	if waitingOnly {
+		for _, st := range s.starts.list() {
+			if st.DeviceID == deviceID {
+				a.StartedAt = st.StartedAt
+			}
+		}
+	}
+	return s.putActivity(&s.acts, "push.activity.registered", a)
 }
 
 // putActivity checks a and stores it in set, one per device.
@@ -182,7 +191,9 @@ func (s *Sender) putActivity(set *activities, event string, a Activity) error {
 		}
 	}
 	old := set.m[a.DeviceID]
-	a.StartedAt = old.StartedAt // a new start token does not take the banner down
+	if a.StartedAt.IsZero() && old.WaitingOnly == a.WaitingOnly {
+		a.StartedAt = old.StartedAt // a new token does not make it a new banner
+	}
 	if old.Token == tok && old.Environment == a.Environment {
 		if old.WaitingOnly == a.WaitingOnly {
 			return nil
