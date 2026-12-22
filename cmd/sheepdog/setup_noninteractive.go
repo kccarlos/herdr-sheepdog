@@ -175,7 +175,7 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 			svcArgs = append(append([]string{"install"}, pathArgs...), "--env-file", envPath)
 			// The service starts its own daemon: one started from a
 			// terminal would hold the port.
-			if _, pidKnown, running := l.running(ctx); running && pidKnown && !l.serviceInstalled() {
+			if _, pidKnown, running := l.running(ctx); running && pidKnown && (!l.serviceInstalled() || !l.mgr.Runs(ctx)) {
 				fprintln(stdout, "Stopping the daemon started from a terminal, so the login service can start its own…")
 				if code := l.stop(ctx); code != 0 {
 					return code

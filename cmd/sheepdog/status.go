@@ -188,6 +188,10 @@ func (l *lifecycle) status(ctx context.Context) statusReport {
 	r.Running = running
 	if running {
 		r.URL, r.Version = info.URL, info.Version
+		// `service install` refuses over a background daemon.
+		if info.Background && strings.HasPrefix(r.Service, "not installed") {
+			r.Service = "not installed (run: sheepdog stop && sheepdog service install)"
+		}
 		if pidKnown {
 			r.PID = info.PID
 			if !info.StartedAt.IsZero() {

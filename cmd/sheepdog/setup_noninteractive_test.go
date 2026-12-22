@@ -488,3 +488,34 @@ func TestInitNonInteractiveHerdrLine(t *testing.T) {
 		}
 	}
 }
+
+// The unit is there but the daemon is one `sheepdog start` ran (the service is
+// stopped): setup stops it, as it did, and the install is not refused.
+func TestSetupServiceOnOverABackgroundDaemon(t *testing.T) {
+	dir, _ := setupNIEnv(t)
+	t.Setenv("GEMINI_API_KEY", initGeminiKey)
+	t.Setenv("DEEPSEEK_API_KEY", "sk-deepseek-test-0123456789")
+	dataDir := filepath.Join(dir, "data")
+	cfgPath := filepath.Join(dir, "config.toml")
+	home, err := serviceHome()
+	if err != nil {
+		t.Fatal(err)
+	}
+	unit := service.Spec{OS: runtimeGOOS, Home: home}.UnitPath()
+	if err := errors.Join(os.WriteFile(cfgPath, []byte(fmt.Sprintf("data_dir = %q\n", dataDir)), 0o600), os.MkdirAll(filepath.Dir(unit), 0o755), os.WriteFile(unit, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	_, _, gone := heldBy(t, dataDir, daemon.Info{Background: true})
+	serviceRunner = func(_ context.Context, _ string, args ...string) (string, error) { // setupNIEnv puts it back
+		if slices.Contains(args, "print") {
+			return "", errors.New("exit status 113")
+		}
+		return "", nil
+	}
+	var out, errb strings.Builder
+	code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfgPath, "--card", "recommended", "--skip-validate", "--service", "on"}, strings.NewReader(""), &out, &errb)
+	if code != 0 || !strings.Contains(out.String(), "Start at login: on.") {
+		t.Fatalf("exit %d\n%s\n%s", code, out.String(), errb.String())
+	}
+	exited(t, gone)
+}

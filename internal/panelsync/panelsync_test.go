@@ -220,6 +220,7 @@ func TestKeybindingAndCleanUninstall(t *testing.T) {
 		t.Fatalf("sync after keybinding: %+v, %v", res, err)
 	}
 	put(t, filepath.Join(home, "layouts", "sheepdog.json.new"), "leftover")
+	put(t, filepath.Join(home, "mods", "sheepdog", "ui", "gpui-kit.d.ts"), "herdr-app's")
 
 	// Dry run touches nothing.
 	plan, err := Uninstall(home, next, true)

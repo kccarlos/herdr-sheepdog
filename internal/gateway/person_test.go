@@ -38,9 +38,9 @@ func TestNoLinkUntilNeededAndNoneAfter(t *testing.T) {
 	in(t, book{}, func(w *world) {
 		w.quiet(24 * time.Hour)
 		w.open(nil)
-		w.quiet(requestFor - time.Minute) // the link stays
-		if !w.l.State().Linked {
-			t.Fatal("the link ended while a request is open")
+		w.quiet(requestFor - time.Minute)                                            // the link stays
+		if s := w.l.State(); !s.Linked || s.Computer != "Studio" || s.Host != host { // the consent names both
+			t.Fatalf("while a request is open: %+v", s)
 		}
 		w.quiet(2 * time.Minute)
 		if s := w.l.State(); s.Linked || s.Request != nil {
