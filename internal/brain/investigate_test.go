@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -167,7 +168,9 @@ func TestInvestigationsPromptSectionAndRecall(t *testing.T) {
 
 // A delivery turn coalesces only with a newer delivery: a worker event
 // about the same agent must not drop the answer the user is waiting for.
-func TestInvestigationDeliveryDoesNotCoalesceWithAnnounce(t *testing.T) {
+func TestInvestigationDeliveryDoesNotCoalesceWithAnnounce(t *testing.T) { synctest.Test(t, noCoalesce) }
+
+func noCoalesce(t *testing.T) {
 	release := make(chan struct{})
 	h := newHarness(t, braintest.NewModel(
 		braintest.Step{Block: release, Text: braintest.Reply("first", "")},
@@ -176,7 +179,7 @@ func TestInvestigationDeliveryDoesNotCoalesceWithAnnounce(t *testing.T) {
 	), nil)
 	// One turn holds the lock; a delivery and an announce queue behind it.
 	go func() { _, _ = h.ask("what is auth doing?", "auth") }()
-	waitForCalls(t, h, 1)
+	synctest.Wait()
 
 	inv := ledger("inv-1", "auth", "why did it fail?", "the clamp bound", time.Now())
 	type result struct {
@@ -189,12 +192,12 @@ func TestInvestigationDeliveryDoesNotCoalesceWithAnnounce(t *testing.T) {
 		rep, err := h.brain.Turn(context.Background(), Request{Kind: KindInvestigation, Agent: "auth", Event: "investigation.done", Question: inv.Question, Result: inv.Result, Investigation: &inv})
 		deliveries <- result{rep, err}
 	}()
-	waitForQueue(t, h, 1)
+	waitQueued(t, h.brain, 1)
 	go func() {
 		rep, err := h.brain.Turn(context.Background(), Request{Kind: KindAnnounce, Agent: "auth", Event: "done", Template: "auth finished."})
 		announces <- result{rep, err}
 	}()
-	waitForQueue(t, h, 2)
+	waitQueued(t, h.brain, 2)
 	close(release)
 
 	d := <-deliveries
@@ -204,34 +207,6 @@ func TestInvestigationDeliveryDoesNotCoalesceWithAnnounce(t *testing.T) {
 	if a := <-announces; a.err != nil {
 		t.Errorf("announce = %v", a.err)
 	}
-}
-
-// waitForCalls waits until the model has recorded n calls (the first
-// turn is in flight, holding the lock).
-func waitForCalls(t *testing.T, h *harness, n int) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if len(h.model.Calls()) >= n {
-			return
-		}
-		time.Sleep(time.Millisecond)
-	}
-	t.Fatalf("timed out waiting for %d model calls", n)
-}
-
-// waitForQueue waits until n turns are queued behind the running one.
-func waitForQueue(t *testing.T, h *harness, n int) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		ceo, event := h.brain.Queued()
-		if ceo+event >= n {
-			return
-		}
-		time.Sleep(time.Millisecond)
-	}
-	t.Fatalf("timed out waiting for %d queued turns", n)
 }
 
 // "Ask it why" goes to the worker's own memory: the tool's source reaches
