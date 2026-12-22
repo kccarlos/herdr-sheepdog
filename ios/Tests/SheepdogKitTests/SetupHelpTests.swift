@@ -38,6 +38,7 @@ final class SetupHelpTests: XCTestCase {
             XCTAssertFalse(hint.contains("web.token"), hint)
         }
         XCTAssertTrue(SetupHelp.requirement.contains("sheepdog setup"))
+        XCTAssertFalse(SetupHelp.requirement.contains("plugin marketplace"), "that fits herdr-tui only")
     }
 
     func testLinksPointAtTheDaemonRepositoryDocs() {
