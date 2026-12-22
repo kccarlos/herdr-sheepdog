@@ -285,7 +285,7 @@ final class StubDaemon {
                 let currentFactory = factoryState ?? factory
                 let currentQuestions = questionsState ?? questions
                 let currentPending = pendingActionState ?? pendingAction
-                NSLog("PROBE STATE SERVED waiting=\(currentPending != nil)")
+                ProbeClock.shared.served(currentPending != nil)
                 let factoryPart = currentFactory.map { #","factory":"# + $0 } ?? ""
                 let pendingPart = currentPending.map { #","pending_action":"# + $0 } ?? ""
                 return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + factoryPart + pendingPart + "," + voice + #","version":"v0.1.4"}"#)
