@@ -18,10 +18,10 @@
     },
     {
       "id": "opus",
-      "label": "Claude Opus 5.5",
+      "label": "Claude Sonnet 5.6",
       "voice": "gemini",
       "orch": "anthropic",
-      "note": "92 % understood in our tests, like DeepSeek, with fewer unsupported statements. Slower (about 7 s) and costs much more.",
+      "note": "Anthropic's Claude. Costs more than DeepSeek; not measured in our tests yet.",
       "need": "Needs an Anthropic API key (paid)."
     },
     {
@@ -47,6 +47,14 @@
     {
       "contains": "opus-5-5",
       "cost": "$4/$20 per million tokens"
+    },
+    {
+      "contains": "opus-5-6",
+      "cost": "$4/$20 per million tokens"
+    },
+    {
+      "contains": "sonnet-5-6",
+      "cost": "$2/$10 per million tokens"
     },
     {
       "contains": "sonnet-5-5",

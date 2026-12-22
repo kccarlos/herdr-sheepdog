@@ -290,7 +290,15 @@ func (s *Supervisor) handleUtterance(ctx context.Context, c claim, callID string
 	if sync {
 		parent = ctx
 	}
-	turnCtx, u := s.beginUtterance(parent, text, callID, c.id)
+	turnCtx, u := s.beginUtterance(parent, text, callID, c.id, c.resets)
+	if s.utteranceDropped(u) {
+		u.cancel()
+		if daemon || forceSync {
+			return voice.ToolResult{}, false // nothing to push
+		}
+		// The reset may yet fail: say only that it was asked for.
+		return voice.ToolResult{Spoken: "Dropped: a new conversation was asked for.", Scheduling: voice.UrgencySilent}, false
+	}
 	s.mu.Lock()
 	u.start = c.start
 	u.reading = c.reading
@@ -323,6 +331,9 @@ func (s *Supervisor) handleUtterance(ctx context.Context, c claim, callID string
 		// and its reply is always the tool result.
 		defer s.endUtterance(u)
 		out := s.utteranceTurn(turnCtx, u)
+		if forceSync && s.utteranceDropped(u) && s.resetSince(c.resets) {
+			return voice.ToolResult{}, out.acted // a typed turn: nothing to push
+		}
 		return s.inlineResult(turnCtx, u, out), out.acted
 	default:
 		return s.awaitReply(ctx, turnCtx, u), false
@@ -363,7 +374,7 @@ func (s *Supervisor) coalesce(u *inflightUtterance) {
 // beginUtterance installs the in-flight slot and returns the turn's
 // cancellable context, derived from parent (the stop procedure cancels
 // it).
-func (s *Supervisor) beginUtterance(parent context.Context, text, callID, id string) (context.Context, *inflightUtterance) {
+func (s *Supervisor) beginUtterance(parent context.Context, text, callID, id string, resets uint64) (context.Context, *inflightUtterance) {
 	turnCtx, cancel := context.WithCancel(parent)
 	u := &inflightUtterance{text: text, cancel: cancel, finished: make(chan struct{}), callID: callID, merged: 1, id: id}
 	turnCtx = context.WithValue(turnCtx, utteranceKey{}, u)
@@ -378,8 +389,20 @@ func (s *Supervisor) beginUtterance(parent context.Context, text, callID, id str
 	// older turn is left to finish (the orchestrator's turn lock serialises them
 	// anyway) unless it is still queued, when coalesce merges the two.
 	s.utterance = u
+	if resets != s.resets {
+		// "New conversation" came between the claim and here.
+		u.dropped, s.utterance = true, u.prev
+	}
 	s.mu.Unlock()
 	return turnCtx, u
+}
+
+// resetSince reports whether a "New conversation" was asked for since
+// resets was read.
+func (s *Supervisor) resetSince(resets uint64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.resets != resets
 }
 
 // endUtterance clears the slot when u still owns it and releases its

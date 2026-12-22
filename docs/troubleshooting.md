@@ -30,7 +30,8 @@ you changed `web.port`.
 | You see | Fix |
 |---|---|
 | `Gemini (AI Studio) rejected the key (HTTP 400: API key not valid. Please pass a valid API key.)`; the setup page adds `nothing was saved: fix the key marked above` | Copy the whole key again, or create a new one at <https://aistudio.google.com/apikey>. |
-| `Gemini (AI Studio) says the quota is used up (HTTP 429: …) — wait for the quota to reset or raise it` | Wait, add more keys (`GEMINI_API_KEY_1` … `_9` form a pool), or use another voice ([models.md](models.md)). |
+| `Gemini (AI Studio) says the quota is used up (HTTP 429: …) — wait for the quota to reset or raise it` | Wait for the reset (Google's daily quota resets at midnight Pacific time), turn on billing for the key's project, or use another voice ([models.md](models.md)). |
+| `The orchestrator's Gemini quota is used up until …` | The daily quota resets at that time. Until then sheepdog asks Gemini at most every 30 minutes, so turning on billing works within half an hour. To go on now, add a DeepSeek or Anthropic key with `sheepdog setup`, pick another Gemini model (the daily quota is per model), or turn on billing. |
 | `Gemini (AI Studio) unreachable: … — check the network` | No route to Google. Check the connection or proxy. |
 | `setup  no voice key yet, so the voice is off: run \`sheepdog setup\`` (from `sheepdog start`) and the voice page says "Setup needed" | Finish step 1 of `sheepdog setup`. |
 | `sheepdog status` shows `NOT connected: The voice cannot connect (…). Retrying in 5s.` | The daemon stays up and retries (5 s, doubling to 5 min). Read the reason in the line; fix the key or network. |
@@ -70,7 +71,7 @@ you changed `web.port`.
 
 | You see | Fix |
 |---|---|
-| `sheepdog pair: the daemon listens on 127.0.0.1 only, so a phone cannot reach it: …` | Phone access is off (the default). Turn on phone access first: step 4 of `sheepdog setup`, or **Turn on phone access** in the Mac panel ([phone.md](phone.md#pair)). |
+| `sheepdog pair: the daemon listens on 127.0.0.1 only, so a phone cannot reach it: …` | Phone access is off (the default). Run `sheepdog pair` in your own terminal and answer `y` when it asks, or turn on phone access in step 4 of `sheepdog setup` or with **Turn on phone access** in the Mac panel ([phone.md](phone.md#pair)). |
 | The camera refuses to scan | Allow Camera for Sheepdog in iOS Settings (the app has an **Open Settings** button). |
 | "This code was already used or has expired" | Each code works once, for 10 minutes. Show a new code on the computer and scan it. |
 | The setup page stays on "Waiting for the phone…" | The phone is on another network. Use the same Wi-Fi, or Tailscale on both ([remote-access.md](remote-access.md)). |

@@ -132,8 +132,8 @@ func (f *fakeAnthropic) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"data":[`+
 			`{"id":"claude-haiku-5-5","display_name":"Claude Haiku 5.5","type":"model","max_input_tokens":1000000,"max_tokens":128000,"created_at":"2026-09-01T00:00:00Z"},`+
 			`{"id":"claude-opus-5-5","display_name":"Claude Opus 5.5","type":"model","max_input_tokens":1000000,"max_tokens":128000,"created_at":"2026-09-01T00:00:00Z"},`+
-			`{"id":"claude-sonnet-5-5","display_name":"Claude Sonnet 5.5","type":"model","max_input_tokens":1000000,"max_tokens":128000,"created_at":"2026-09-01T00:00:00Z"}`+
-			`],"has_more":false,"first_id":"claude-haiku-5-5","last_id":"claude-sonnet-5-5"}`)
+			`{"id":"claude-sonnet-5-6","display_name":"Claude Sonnet 5.6","type":"model","max_input_tokens":1000000,"max_tokens":128000,"created_at":"2026-09-01T00:00:00Z"}`+
+			`],"has_more":false,"first_id":"claude-haiku-5-5","last_id":"claude-sonnet-5-6"}`)
 		return
 	}
 	if r.URL.Path != "/v1/messages" {
@@ -497,7 +497,7 @@ func TestAnthropicRequestShape(t *testing.T) {
 	if b["output_config"].(map[string]any)["effort"] != "medium" {
 		t.Errorf("user turn effort = %v", b["output_config"])
 	}
-	if b["fallbacks"] != "default" || b["model"] != "claude-opus-5-5" {
+	if b["fallbacks"] != "default" || b["model"] != "claude-sonnet-5-6" {
 		t.Errorf("fallbacks = %v model = %v", b["fallbacks"], b["model"])
 	}
 	if _, ok := b["tool_choice"]; ok {
@@ -535,7 +535,7 @@ func TestAnthropicRequestShape(t *testing.T) {
 	if step["prompt_tokens"] != int32(1050) || step["cache_hit_tokens"] != int32(900) || step["completion_tokens"] != int32(30) {
 		t.Errorf("brain.step usage = %v", step)
 	}
-	if step["served_model"] != "claude-opus-5-5" {
+	if step["served_model"] != "claude-sonnet-5-6" {
 		t.Errorf("brain.step served_model = %v", step["served_model"])
 	}
 
@@ -690,7 +690,7 @@ func TestAnthropicListModels(t *testing.T) {
 			t.Errorf("model %+v", mi)
 		}
 	}
-	if strings.Join(names, " ") != "claude-opus-5-5 claude-sonnet-5-5 claude-haiku-5-5" {
+	if strings.Join(names, " ") != "claude-sonnet-5-6 claude-opus-5-5 claude-haiku-5-5" {
 		t.Errorf("models = %v", names)
 	}
 }

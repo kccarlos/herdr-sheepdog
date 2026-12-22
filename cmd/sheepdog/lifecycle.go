@@ -9,6 +9,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -54,7 +56,7 @@ func loadLifecycle(ctx context.Context, name, configPath, envFile string, stdout
 	// (an explicit --env-file wins), not whatever ./.env this working
 	// directory offers.
 	if envFile == "" && (name == "start" || name == "restart" || name == "redact-logs") {
-		if p := recordedEnvFile(configPath); p != "" {
+		if p := startEnvFile(configPath, ""); p != config.DefaultEnvPath() {
 			envFile = p
 			fprintf(stdout, "using the env file the last run loaded: %s\n", p)
 		}
@@ -73,6 +75,13 @@ func loadLifecycle(ctx context.Context, name, configPath, envFile string, stdout
 	}
 	_ = ctx
 	return l, 0, true
+}
+
+// startEnvFile is the env file the daemon reads on the next sheepdog start or
+// restart with these flags: the one given, else the last daemon's, else the
+// default one.
+func startEnvFile(configPath, envFile string) string {
+	return cmp.Or(envFile, recordedEnvFile(configPath), config.DefaultEnvPath())
 }
 
 // recordedEnvFile is the env file the last daemon recorded
@@ -209,7 +218,7 @@ func (l *lifecycle) launch(ctx context.Context, oldPID int) int {
 		}
 		how = "by the login service"
 	} else {
-		ch, err := spawnDetached(l.mgr.Spec.Args(), stdio, l.mgr.Spec.Home)
+		ch, err := spawnDetached(l.mgr.Spec.Args(), l.daemonEnv(), stdio, l.mgr.Spec.Home)
 		if err != nil {
 			fprintf(l.errw, "sheepdog start: %v\n", err)
 			return 1
@@ -263,10 +272,29 @@ func (l *lifecycle) waitUp(ctx context.Context, exited <-chan error, oldPID int)
 	}
 }
 
+const webBindVar = "SHEEPDOG_WEB_BIND"
+
+// bindFromEnvFile: this process has webBindVar from an env file, not from
+// the shell that started it.
+var bindFromEnvFile bool
+
+// daemonEnv is the detached daemon's environment: this process's, less a bind
+// that came from the env file when the daemon reads one from its own. The
+// environment wins over the file, so a bind passed on would keep phone access
+// as it was, whatever the file says after setup, pair or the panel changed it.
+func (l *lifecycle) daemonEnv() []string {
+	env := os.Environ()
+	saved, err := onboard.ReadEnvFile(l.mgr.Spec.EnvFile)
+	if !bindFromEnvFile || err != nil || saved[webBindVar] == "" {
+		return env
+	}
+	return slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, webBindVar+"=") })
+}
+
 // spawnDetached starts argv in a new session with stdin from /dev/null
 // and stdout/stderr appended to stdio, and reports its exit on the
 // channel. Tests replace it.
-var spawnDetached = func(argv []string, stdio, dir string) (<-chan error, error) {
+var spawnDetached = func(argv, env []string, stdio, dir string) (<-chan error, error) {
 	if err := os.MkdirAll(filepath.Dir(stdio), 0o700); err != nil {
 		return nil, err
 	}
@@ -279,6 +307,7 @@ var spawnDetached = func(argv []string, stdio, dir string) (<-chan error, error)
 	cmd.Stdin = nil
 	cmd.Stdout, cmd.Stderr = f, f
 	cmd.Dir = dir
+	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return nil, err
@@ -578,6 +607,7 @@ func postOnce(ctx context.Context, base, path string, body []byte, timeout time.
 	if err != nil {
 		return err
 	}
+	req.Header.Set("Content-Type", "application/json") // the setup API refuses a change without it
 	resp, err := daemonClient.Do(req)
 	if err != nil {
 		return err

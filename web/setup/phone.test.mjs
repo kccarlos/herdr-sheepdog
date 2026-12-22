@@ -1,7 +1,16 @@
 // Unit tests for the setup page's phone helpers: `make test-web`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, devicesSectionState, lastSeen } from './phone.js';
+import { phoneSaved, shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, devicesSectionState, lastSeen } from './phone.js';
+
+// Catches the page going quiet when the daemon came back as it was.
+test('phone access that did not change is said, with the reason', () => {
+  assert.equal(phoneSaved(false, true, { enabled: false }), '');
+  assert.equal(phoneSaved(true, true, { enabled: true }), '');
+  assert.match(phoneSaved(false, true, { enabled: true }), /still on.*SHEEPDOG_WEB_BIND/);
+  assert.match(phoneSaved(true, true, { enabled: false }), /still off.*SHEEPDOG_WEB_BIND/);
+  assert.match(phoneSaved(false, false, { enabled: true }), /not come back/);
+});
 
 test('the shell switch shows only once phone access is on', () => {
   assert.equal(shellSwitch({ enabled: false, shell: true }).show, false);

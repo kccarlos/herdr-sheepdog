@@ -2119,7 +2119,7 @@ carries a plan's words; `web.plan` logs the id, the action and the device.
   `already_closed` that the plan is no longer waiting. `start_unclear` means the
   daemon stopped during an earlier start: ask the person to look, then send
   `"again": true`. A failed start leaves the plan as it was.
-- `POST /api/plans/{id}/decline` ends it.
+- `POST /api/plans/{id}/decline` ends it. Only a paired device may, as for start.
 
 ## Non-goals
 

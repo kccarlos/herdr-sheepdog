@@ -228,3 +228,26 @@ func TestParseReplyAndHelpers(t *testing.T) {
 		t.Error("isRateLimited")
 	}
 }
+
+// Only a per-day refusal from Google has a known reset: midnight in
+// California, in winter and in summer time.
+func TestQuotaReset(t *testing.T) {
+	day := errors.New("quota exceeded: requests per day limit exceeded")
+	for _, tc := range []struct {
+		provider  string
+		err       error
+		now, want string // UTC; want "" is no known reset
+	}{
+		{ProviderGemini, day, "2026-12-22T06:06:00Z", "2026-12-22T08:00:00Z"},
+		{ProviderGemini, day, "2026-07-01T07:30:00Z", "2026-07-02T07:00:00Z"},
+		{ProviderGemini, errors.New("You exceeded your current quota"), "2026-12-22T06:06:00Z", ""},
+		{ProviderGemini, errors.New("You exceeded your current quota: per minute, not per day"), "2026-12-22T06:06:00Z", ""},
+		{ProviderDeepSeek, day, "2026-12-22T06:06:00Z", ""},
+	} {
+		now, _ := time.Parse(time.RFC3339, tc.now)
+		got, ok := quotaReset(tc.provider, tc.err, now)
+		if ok != (tc.want != "") || (ok && got.Format(time.RFC3339) != tc.want) {
+			t.Errorf("%s %v at %s = %v, %v; want %q", tc.provider, tc.err, tc.now, got, ok, tc.want)
+		}
+	}
+}

@@ -19,6 +19,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/identity"
 	"github.com/kccarlos/herdr-sheepdog/internal/inject"
+	"github.com/kccarlos/herdr-sheepdog/internal/mcp"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
 	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
@@ -331,6 +332,7 @@ func (a *App) wire() error {
 		// The file is left as it is; the plan routes answer 503.
 		a.log.Log("daemon", "daemon.plans_error", "", map[string]any{"error": err.Error()})
 	}
+	deps.MCP = mcp.Handler(&assistantView{computer, homeFolders(), redact.ForConfig(cfg).String, store.List, store.Questions, a.herdr.Snapshot, a.factory.ProjectHeads, a.factory.Asks}, mcp.Local, opts.Version, a.log)
 	srv, err := web.New(deps)
 	if err != nil {
 		return err

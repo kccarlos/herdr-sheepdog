@@ -107,8 +107,6 @@ export function createHttp({ fetch, base }) {
     // invalidate the code the other had just drawn.
     pair: (fresh = false) => requestJson("/api/pair", { query: fresh ? { new: 1 } : {} }),
     pairQR: () => requestJson("/api/pair/qr.json"),
-    // Phone access on (the setup page's step): { ok, restarting }.
-    setupPhone: () => setPhone(true),
     setPhone,
     // A project's settings and the open cards; a change is proposed as the
     // CLI's `settings propose` does (loopback only): the engine opens its card.

@@ -141,7 +141,7 @@ func TestSetupStateListsThePresets(t *testing.T) {
 		"lmstudio":   {"http://localhost:1234/v1", "", ""},
 		"deepseek":   {"", "DEEPSEEK_API_KEY", "★ most recommended · 92 % understood in our tests · fast, low cost"},
 		"gemini":     {"", "GEMINI_API_KEY", "free, can be slow or busy"},
-		"anthropic":  {"", "ANTHROPIC_API_KEY", "92 % understood in our tests · fewer unsupported statements · slower, costs more"},
+		"anthropic":  {"", "ANTHROPIC_API_KEY", "Claude Sonnet · paid per token · not measured in our tests yet"},
 	}
 	for _, p := range st.Presets {
 		w, ok := want[p.ID]
@@ -423,6 +423,24 @@ func TestSetupReuseSendsTheVoiceKeyOnlyToOpenAI(t *testing.T) {
 	}
 }
 
+// A DeepSeek model picked while the daemon runs lives in its state, not in
+// the config it started with. A setup save clears that state, so it must
+// write the running model: the page has no DeepSeek model field.
+func TestSetupSaveKeepsTheRunningDeepSeekModel(t *testing.T) {
+	cfg := config.Default()
+	cfg.Gemini.APIKeys, cfg.DeepSeek.APIKey = []string{goodKey}, "sk-saved"
+	f := newSetupFixture(t, cfg)
+	f.h = newHarness(t, harnessOpts{setup: f.sd, brain: true, providers: true, restart: func(r string) { f.restarts <- r }})
+	var out map[string]any
+	if code, raw := f.h.putModel(map[string]any{"provider": "deepseek", "model": "deepseek-v4-pro"}, &out); code != 200 {
+		t.Fatalf("pick: %d %s", code, raw)
+	}
+	code, body := f.post(t, "/api/setup/keys", `{"voice":"gemini","orchestrator":"deepseek"}`)
+	if env, _ := onboard.ReadEnvFile(f.env); code != 200 || env["SHEEPDOG_BRAIN_MODEL"] != "deepseek-v4-pro" {
+		t.Errorf("save: %d %s, saved model %q", code, body, env["SHEEPDOG_BRAIN_MODEL"])
+	}
+}
+
 func TestSetupGeminiOrchestratorModel(t *testing.T) {
 	gem := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("x-goog-api-key") != goodKey || strings.Contains(r.URL.RawQuery, goodKey) {
@@ -446,7 +464,7 @@ func TestSetupGeminiOrchestratorModel(t *testing.T) {
 	_, body := f.post(t, "/api/setup/gemini-models", `{}`)
 	var r SetupGeminiModelsResponse
 	_ = json.Unmarshal([]byte(body), &r)
-	if strings.Join(r.Models, ",") != "gemini-3.8-flash,gemini-3.5-flash" || r.Default != "gemini-3.5-flash" || r.Error != "" {
+	if strings.Join(r.Models, ",") != "gemini-3.8-flash,gemini-3.5-flash" || r.Default != "gemini-helium" || r.Error != "" {
 		t.Errorf("saved key: %s", body)
 	}
 	_, body = f.post(t, "/api/setup/gemini-models", `{"key":"AIzaWrongKeyForTheSetupTest000000000"}`)
@@ -460,6 +478,18 @@ func TestSetupGeminiOrchestratorModel(t *testing.T) {
 	env, _ := onboard.ReadEnvFile(f.env)
 	if code != 200 || env["SHEEPDOG_BRAIN_PROVIDER"] != "gemini" || env["SHEEPDOG_BRAIN_MODEL"] != "gemini-3.8-flash" {
 		t.Errorf("save: %d %s %v", code, body, keysOf(env))
+	}
+
+	// The page sends the model it shows. The default is saved as "no pick",
+	// unless config.toml names a model that would then take over.
+	for _, tc := range []struct{ toml, want string }{{"", ""}, {"[brain]\nmodel = \"deepseek-flash\"\n", "gemini-helium"}} {
+		if err := os.WriteFile(f.sd.ConfigPath, []byte(tc.toml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		code, body = f.post(t, "/api/setup/keys", `{"voice":"gemini","orchestrator":"gemini","gemini_model":"gemini-helium"}`)
+		if env, _ = onboard.ReadEnvFile(f.env); code != 200 || env["SHEEPDOG_BRAIN_MODEL"] != tc.want {
+			t.Errorf("config %q: %d %s, saved model %q, want %q", tc.toml, code, body, env["SHEEPDOG_BRAIN_MODEL"], tc.want)
+		}
 	}
 }
 

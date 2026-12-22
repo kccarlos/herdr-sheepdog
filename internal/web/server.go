@@ -279,6 +279,8 @@ type Deps struct {
 	Factory Factory
 	// Plans backs /api/plans; nil answers 503.
 	Plans *plans.Store
+	// MCP answers POST /mcp for programs on this computer (internal/mcp); nil answers 503.
+	MCP http.Handler
 
 	// TLS is the daemon's key and self-signed certificate (tlsid.go),
 	// served on the same port as plain HTTP; nil makes a fresh one in
@@ -641,6 +643,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/factory/stop", accessLoopback, s.handleFactory("stop")},
 		route{"POST /api/factory/setting", accessLoopback, s.handleFactory("setting")},
 		route{"POST /api/factory/report", accessLoopback, s.handleFactory("report")},
+		route{"POST /mcp", accessSetup, s.handleMCP},
 	)
 	setup, err := s.setupRoutes()
 	if err != nil {
