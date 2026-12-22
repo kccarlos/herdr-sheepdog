@@ -147,7 +147,7 @@ struct PlanSheet: View {
         }
         ForEach(card.checks.indices, id: \.self) { FactoryStartCheckRow(check: card.checks[$0], computerName: host) }
         Button(busy == "Start" ? "Starting…" : "Start") { start() }
-            .buttonStyle(PillButtonStyle(prominent: true)).disabled(card.start == nil || busy != nil)
+            .buttonStyle(PillButtonStyle(prominent: true)).disabled(card.start == nil)
             .accessibilityHint(card.start == nil ? card.startHint : "").accessibilityIdentifier("plan.start")
         Text(card.startHint).font(.caption).foregroundStyle(Theme.muted)
         Button("Decline") { act("Decline", .init(timeout: 15)) { [planID] in try await $0.declinePlan(planID) } }
@@ -206,13 +206,13 @@ struct PlanSheet: View {
 
     private func act(_ action: String, _ kind: ActionRunner.Kind, key: String? = nil,
                      _ send: @escaping @Sendable (DaemonClient) async throws -> AssistantPlan) {
-        guard let computer, busy == nil else { return }
+        guard let computer else { return }
         busy = action
         card?.pressed()
         Task {
             defer { busy = nil }
             do {
-                let plan = try await computer.actions.run("plan.\(action):\(planID)", kind, as: DaemonClient.self, idempotencyKey: key, send)
+                let plan = try await computer.actions.run("plan.\(action):\(UUID())", kind, as: DaemonClient.self, idempotencyKey: key, send)
                 card?.show(plan)
                 await computer.refresh()
                 await computer.refreshPlans()
