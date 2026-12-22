@@ -69,8 +69,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: ab-1, first: 'on', iphone: x, ipad: '' }
-          - { name: ab-2, first: 'off', iphone: x, ipad: '' }
+          - { name: ab-1, first: 'on', spotlight: 'on', iphone: x, ipad: '' }
+          - { name: ab-2, first: 'off', spotlight: 'off', iphone: x, ipad: '' }
+          - { name: ab-3, first: 'on', spotlight: 'off', iphone: x, ipad: '' }
     env:
       JOB_NAME: ${{ matrix.name }}
       JOB_TOTAL: ${{ strategy.job-total }}
@@ -117,6 +118,10 @@ jobs:
           } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/results"
           echo "job start $(date +%s)" > "$RUNNER_TEMP/timings"
+
+      - name: Spotlight off
+        if: matrix.spotlight == 'off'
+        run: sudo mdutil -a -i off
 
       - name: Select Xcode 27.1
         run: |
@@ -457,7 +462,7 @@ jobs:
 
       - name: With and without apsd
         working-directory: ios
-        run: bash scripts/ci-ab.sh "${{ steps.sim.outputs.udid }}" 16 ${{ matrix.first }}
+        run: bash scripts/ci-ab.sh "${{ steps.sim.outputs.udid }}" 24 ${{ matrix.first }}
 
       # A failed job's evidence the test log lacks (a stalled fixture daemon,
       # an app probe that timed out): the app's and the UI runner's own

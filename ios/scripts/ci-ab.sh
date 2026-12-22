@@ -17,11 +17,13 @@ plutil -replace SheepdogUITests.UITargetAppEnvironmentVariables.OS_ACTIVITY_DT_M
 mkdir -p "$SHEEPDOG_CONTROL_DIR"
 "$here/fixture-daemon-restarter.sh" > "$RUNNER_TEMP/restarter.log" 2>&1 & restarter=$!
 export TEST_RUNNER_SHEEPDOG_CONTROL_DIR="$SHEEPDOG_CONTROL_DIR"
+taskpolicy -b python3 "$here/ci-stall.py" bg "$RESULTS/bg.txt" & bg=$!
+python3 "$here/ci-stall.py" who "$RESULTS/who.txt" & who=$!
 now=on
 for i in $(seq 1 "$rounds"); do
   if [ "$cond" != "$now" ]; then apsd "$cond"; now=$cond; fi
   sleep 20
-  python3 "$here/ci-cpu.py" "round $i apsd $cond" 45 & cpu=$!
+  echo "$(date +%s) round $i $cond start" >> "$RESULTS/rounds.txt"
   start=$(date '+%Y-%m-%d %H:%M:%S') t0=$(date +%s) status=0
   xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "id=$udid" \
     -collect-test-diagnostics never -test-timeouts-enabled YES \
@@ -29,7 +31,7 @@ for i in $(seq 1 "$rounds"); do
     -resultBundlePath "$RESULTS/ab-$i.xcresult" \
     -only-testing:SheepdogUITests/ReconnectUITests > "$RESULTS/ab-$i.log" 2>&1 || status=$?
   took=$(( $(date +%s) - t0 ))
-  wait "$cpu"
+  echo "$(date +%s) round $i $cond end" >> "$RESULTS/rounds.txt"
   xcrun simctl spawn "$udid" log show --style compact --start "$start" \
     --predicate '(process == "testmanagerd" OR process == "runningboardd") AND eventMessage CONTAINS "herdr-sheepdog-ios"' > "$RESULTS/ab-$i.launch.log" 2>/dev/null
   python3 "$here/ci-late.py" "$RESULTS/ab-$i.launch.log" "$i" "$cond" "$status" "$took" "$(grep -c 'does not have a process ID' "$RESULTS/ab-$i.log")" | tee -a "$RESULTS/ab.tsv"
@@ -37,5 +39,5 @@ for i in $(seq 1 "$rounds"); do
   # on off off on on off off on ...
   if [ $(( i % 2 )) -eq 1 ]; then [ "$cond" = on ] && cond=off || cond=on; fi
 done
-kill "$restarter"
+kill "$restarter" "$who"; kill -9 "$bg"
 echo "== all"; cat "$RESULTS/ab.tsv"
