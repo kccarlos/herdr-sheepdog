@@ -543,6 +543,10 @@ jobs:
             ios/scripts/fixture-daemons.sh start
           echo "fixture daemons up $(date +%s)" >> "$TIMINGS"
 
+      # Runs until the job ends; a red job uploads it with the results.
+      - name: Log who uses the CPU
+        run: python3 ios/scripts/ci-cpu-log.py 10 > "$RESULTS/cpu.log" 2>&1 &
+
       # scripts/ci-xctest.sh: a test that fails is run once more and the job
       # fails only if it fails twice; one or two that time out, with no other
       # failure, are run once more too (a warning and the job summary show both
@@ -672,6 +676,7 @@ jobs:
           if [ -n "$first" ]; then
             echo "first test $(date -j -u -f '%Y-%m-%d %H:%M:%S' "$first" +%s)" >> "$TIMINGS"
           fi
+          tail -n 1 "$RESULTS/cpu.log" || true
           awk 'NR == 1 { t0 = $NF } { $NF = sprintf("+%ds", $NF - t0); print }' "$TIMINGS" | sort -t+ -k2 -n | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Report only (scripts/testreport.py): the job's slowest tests, the
