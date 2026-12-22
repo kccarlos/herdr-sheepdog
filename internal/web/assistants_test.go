@@ -64,15 +64,14 @@ func TestAssistantsRoutes(t *testing.T) {
 	link := &fakeLink{}
 	h.srv.deps.Assistants = link
 	calls := []struct {
-		method, path, body, did string
-		code                    int
-		want                    string
+		method, path, body, did, want string
+		code                          int
 	}{
-		{"POST", "/api/assistants/open", `{"assistant":"claude"}`, "open claude", 200, "/start/CANARY"},
-		{"POST", "/api/assistants/open", `{"assistant":"other"}`, "open other", 404, "not_found"},
-		{"POST", "/api/assistants/number", `{"number":"4711"}`, "number 4711", 200, "wrong"},
-		{"POST", "/api/assistants/numbers", "{}", "numbers", 503, "gateway_away"},
-		{"DELETE", "/api/assistants/c1", "", "disconnect c1", 200, "{}"},
+		{"POST", "/api/assistants/open", `{"assistant":"claude"}`, "open claude", "/start/CANARY", 200},
+		{"POST", "/api/assistants/open", `{"assistant":"other"}`, "open other", "not_found", 404},
+		{"POST", "/api/assistants/number", `{"number":"CANARY"}`, "number CANARY", "wrong", 200},
+		{"POST", "/api/assistants/numbers", "{}", "numbers", "gateway_away", 503},
+		{"DELETE", "/api/assistants/c1", "", "disconnect c1", "{}", 200},
 	}
 	for who, change := range map[string]func(*http.Request){"setup page": setup, "paired device": paired} {
 		if code, body := send("GET", "/api/assistants", "", change); code != 200 || !strings.Contains(body, `"linked": true`) || !strings.Contains(body, `"assistant": "claude"`) {
@@ -99,11 +98,11 @@ func TestAssistantsRoutes(t *testing.T) {
 			}
 		}
 	}
-	if link.did != nil {
-		t.Errorf("a refused caller did %q", link.did)
+	if code, _ := send("GET", "/api/assistants", "", func(r *http.Request) { r.RemoteAddr, r.TLS = "192.0.2.50:5000", &tls.ConnectionState{} }); code != 401 || link.did != nil {
+		t.Errorf("the network reads the state: %d; a refused caller did %q", code, link.did)
 	}
 	logged, _ := json.Marshal(h.log.Tail(0))
-	if s := string(logged); strings.Contains(s, "CANARY") || strings.Contains(s, "4711") || !strings.Contains(s, "web.assistants") {
+	if s := string(logged); strings.Contains(s, "CANARY") || !strings.Contains(s, "web.assistants") {
 		t.Errorf("log = %s", s)
 	}
 }

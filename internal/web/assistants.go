@@ -19,9 +19,6 @@ type Assistants interface {
 	Disconnect(ctx context.Context, id string) error
 }
 
-// gatewayWait is how long a person waits for the gateway, a dial included.
-const gatewayWait = 20 * time.Second
-
 // handleAssistants serves a paired device, and this computer only through the setup
 // page's own check: another website open here must not connect anything.
 func (s *Server) handleAssistants(action string) http.HandlerFunc {
@@ -55,7 +52,7 @@ func (s *Server) assistants(w http.ResponseWriter, r *http.Request, action strin
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), gatewayWait)
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second) // a dial included
 	defer cancel()
 	out, err := map[string]any{}, error(nil)
 	switch action {
@@ -73,14 +70,18 @@ func (s *Server) assistants(w http.ResponseWriter, r *http.Request, action strin
 		fields["error"] = err.Error()
 	}
 	s.log.Log(logSource, "web.assistants", "", fields)
-	switch {
-	case errors.Is(err, gateway.ErrAway):
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "gateway_away", "error": err.Error()})
-	case errors.Is(err, gateway.ErrUnknown):
-		writeJSON(w, http.StatusNotFound, map[string]string{"code": "not_found", "error": err.Error()})
-	case err != nil:
-		writeError(w, http.StatusInternalServerError, err.Error())
-	default:
-		writeJSON(w, http.StatusOK, out)
+	for why, as := range map[error]struct {
+		status int
+		code   string
+	}{gateway.ErrAway: {503, "gateway_away"}, gateway.ErrRefused: {503, "gateway_refused"}, gateway.ErrKey: {503, "key_refused"}, gateway.ErrUnknown: {404, "not_found"}} {
+		if errors.Is(err, why) {
+			writeJSON(w, as.status, map[string]string{"code": as.code, "error": err.Error()})
+			return
+		}
 	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }

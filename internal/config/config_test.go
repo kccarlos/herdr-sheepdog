@@ -786,9 +786,7 @@ func TestPushModeConfig(t *testing.T) {
 
 func TestAssistantsGatewayURL(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	if err := os.WriteFile(path, []byte("[assistants]\ngateway_url = \"https://gateway.example\"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	_ = os.WriteFile(path, []byte("[assistants]\ngateway_url = \"https://gateway.example\"\n"), 0o600)
 	cfg, err := load(path, noEnv)
 	if err != nil || cfg.Assistants.GatewayURL != "https://gateway.example" || !strings.Contains(cfg.String(), "assistants.gateway_url=https://gateway.example") || Default().Assistants.GatewayURL != "" {
 		t.Errorf("from file: %+v, %v", cfg.Assistants, err)

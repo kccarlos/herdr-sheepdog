@@ -632,18 +632,25 @@ func TestRejectedDeepSeekKeyFix(t *testing.T) {
 }
 
 func TestCheckGateway(t *testing.T) {
-	for body, want := range map[string]Status{`{"ok":true,"version":"0.1.0"}`: OK, `{"ok":false,"version":"0.1.0"}`: Warn, "This gateway is not set up": Fail, "{}": Fail} {
+	const good = `{"ok":true,"version":"0.1.0"}`
+	for body, want := range map[string]Status{good: OK, `{"ok":false,"version":"0.1.0"}`: Warn, "This gateway is not set up": Fail, "{}": Fail, "elsewhere": Fail} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/v1/health" {
-				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(good)) // what a redirect leads to
+			} else if body == "elsewhere" {
+				http.Redirect(w, r, "/", http.StatusFound)
 			}
 			_, _ = w.Write([]byte(body))
 		}))
-		if r := CheckGateway(context.Background(), Endpoints{HTTP: srv.Client()}, srv.URL+"/"); r.Status != want {
+		e := Endpoints{HTTP: srv.Client()}
+		if r := CheckGateway(context.Background(), e, srv.URL+"/"); r.Status != want {
 			t.Errorf("%s: %+v, want %s", body, r, want)
 		}
+		if r := CheckPush(context.Background(), e, config.Push{Relay: config.PushRelay{URL: srv.URL}}); body == "elsewhere" && r.Status != Fail {
+			t.Errorf("the relay's redirect was followed: %+v", r)
+		}
 		srv.Close()
-		if r := CheckGateway(context.Background(), Endpoints{HTTP: srv.Client()}, srv.URL); r.Status != Fail {
+		if r := CheckGateway(context.Background(), e, srv.URL); r.Status != Fail {
 			t.Errorf("gone: %+v", r)
 		}
 	}

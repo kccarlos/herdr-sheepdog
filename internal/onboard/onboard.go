@@ -131,6 +131,13 @@ func (e Endpoints) client() *http.Client {
 	return &http.Client{Timeout: 10 * time.Second}
 }
 
+// direct follows no redirect: one could lead to a local route of this computer.
+func (e Endpoints) direct() *http.Client {
+	c := *e.client()
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &c
+}
+
 // httpStatusError is a non-2xx answer: the status and the API's message.
 type httpStatusError struct {
 	Status  int
@@ -629,7 +636,7 @@ func CheckGateway(ctx context.Context, e Endpoints, base string) Result {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/v1/health", nil)
 	var res *http.Response
 	if err == nil {
-		res, err = e.client().Do(req)
+		res, err = e.direct().Do(req)
 	}
 	if err != nil {
 		r.Detail = "the gateway does not answer: " + err.Error()
@@ -671,7 +678,7 @@ func CheckPush(ctx context.Context, e Endpoints, p config.Push) Result {
 	case config.PushModeOff:
 		return Result{Name: name, Status: Skip, Detail: "push.mode is off: no phone notifications (docs/phone.md#notifications)"}
 	case config.PushModeRelay:
-		v, err := push.Health(ctx, e.client(), p.Relay.URL)
+		v, err := push.Health(ctx, e.direct(), p.Relay.URL)
 		switch {
 		case err != nil && strings.Contains(p.Relay.URL, ".REPLACE."):
 			return Result{Name: name, Status: Warn, Detail: "push.mode relay: " + err.Error(), Fix: "set push.relay.url to your own relay, or push.mode = \"apns\" with your own key (docs/phone.md#notifications)"}

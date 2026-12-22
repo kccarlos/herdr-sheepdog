@@ -2127,22 +2127,21 @@ carries a plan's words; `web.plan` logs the id, the action and the device.
 
 ## Assistants
 
-Assistants on the web that may ask this computer (design 0019). All five routes take
-a paired device, or this computer through the setup page's check (`Host`, `Origin`,
-JSON). `503` with `code` `off` means no gateway is set or its files cannot be read
-(the log says which), `gateway_away` that the gateway did not answer in 20 seconds.
-`web.assistants` logs the action and the device, never a link or a number.
+Assistants on the web that may ask this computer (design 0019). All five routes take a paired
+device, or this computer through the setup page's check (`Host`, `Origin`, JSON). `503` has a
+`code`: `off` (no gateway is set, or its files cannot be read: see the log), `gateway_away`,
+`gateway_refused` or `key_refused`. `web.assistants` logs the action, never a link or a number.
 
 - `GET /api/assistants` returns `{"protocol":1,"linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
-  `request` is the open sign-in: `assistant`, `opened_at`, `waiting_since` while a
-  page waits for its number, and `ended` with the gateway's word for how it ended.
-- `POST /api/assistants/open` takes `{"assistant":"claude"}` and returns `{"link"}`,
-  which works once: open it in the browser where the person uses the assistant.
-- `POST /api/assistants/numbers` lets a sign-in from another browser show a number;
-  `{"open":false}` means no sign-in is open. Call it only when the person asks.
-- `POST /api/assistants/number` takes `{"number"}` and returns `{"result"}`:
-  `allowed`, `wrong`, `ended`, `nothing waits` or empty.
-- `DELETE /api/assistants/{id}` disconnects, here at once, also when the gateway is away.
+  `request` is the open sign-in: `assistant`, `opened_at`, `waiting_since` while a page waits
+  for its number, and `ended`, the gateway's word for how it ended.
+- `POST /api/assistants/open` takes `{"assistant":"claude"}` and returns `{"link"}`, which works
+  once: open it in the browser where the person uses the assistant.
+- `POST /api/assistants/numbers`, only when the person asks, lets a sign-in from another browser
+  show a number. `{"open":false}`: no sign-in is open.
+- `POST /api/assistants/number` takes `{"number"}` and returns `{"result"}`: `allowed`, `wrong`,
+  `ended`, `nothing waits` or `empty`.
+- `DELETE /api/assistants/{id}` disconnects, here at once. After a `500`, ask again to save it.
 
 ## Non-goals
 

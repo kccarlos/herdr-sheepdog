@@ -800,48 +800,36 @@ func TestUnreadablePlansFileDoesNotStopTheDaemon(t *testing.T) {
 // Assistants on the web are off, without even a key, until an address is set. Then the daemon
 // dials for a connection it has. A list that cannot be read turns them off, never the daemon.
 func TestAssistantsAreOffByDefault(t *testing.T) {
+	const listed = `{"host":"127.0.0.1:1","connections":[{"id":"c1"}]}`
 	for _, c := range []struct {
-		name, url, list string
-		want            int
-	}{{"no address", "", "", 503}, {"an address", "https://127.0.0.1:1", `{"host":"127.0.0.1:1","connections":[{"id":"c1"}]}`, 200}, {"a broken list", "https://127.0.0.1:1", "[{", 503}} {
-		t.Run(c.name, func(t *testing.T) {
-			cfg := testConfig(t)
-			cfg.Assistants.GatewayURL = c.url
-			list := filepath.Join(cfg.DataDir, "assistants.json")
-			if c.list != "" {
-				_ = os.WriteFile(list, []byte(c.list), 0o600)
-			}
-			a, err := Build(cfg, Options{Voice: VoiceOff, Herdr: HerdrMock, Drain: time.Second})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := a.Listen(); err != nil {
-				t.Fatal(err)
-			}
-			ctx, cancel := context.WithCancel(context.Background())
-			done := make(chan error, 1)
-			go func() { done <- a.Run(ctx) }()
-			resp, err := http.Get(a.URL() + "/api/assistants")
-			if c.want == 200 {
-				waitFor(t, 5*time.Second, func() bool {
-					return slices.ContainsFunc(a.elog.Tail(0), func(ev eventlog.Event) bool { return ev.Type == "mcp.link_down" })
-				}, "the daemon never dialed")
-			}
-			cancel()
-			if err != nil {
-				t.Fatal(err)
-			}
-			_ = resp.Body.Close()
-			if runErr := <-done; runErr != nil || resp.StatusCode != c.want {
-				t.Errorf("GET /api/assistants = %d, want %d; Run = %v", resp.StatusCode, c.want, runErr)
-			}
-			if _, err := os.Stat(filepath.Join(cfg.DataDir, "tls", "gateway_key")); (err == nil) != (c.url != "") {
-				t.Errorf("gateway_key: %v", err)
-			}
-			if b, _ := os.ReadFile(list); string(b) != c.list {
-				t.Errorf("assistants.json = %q", b)
-			}
-		})
+		url, list string
+		want      int
+	}{{"", listed, 503}, {"https://127.0.0.1:1", listed, 200}, {"https://127.0.0.1:1", "[{", 503}} {
+		cfg := testConfig(t)
+		cfg.Assistants.GatewayURL = c.url
+		list := filepath.Join(cfg.DataDir, "assistants.json")
+		_ = os.WriteFile(list, []byte(c.list), 0o600)
+		a, err := Build(cfg, Options{Voice: VoiceOff, Herdr: HerdrMock, Drain: time.Second})
+		if err != nil || a.Listen() != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() { done <- a.Run(ctx) }()
+		resp, err := http.Get(a.URL() + "/api/assistants")
+		if err == nil && c.want == 200 {
+			waitFor(t, 5*time.Second, func() bool {
+				return slices.ContainsFunc(a.elog.Tail(0), func(ev eventlog.Event) bool { return ev.Type == "mcp.link_down" })
+			}, "the daemon never dialed")
+		}
+		cancel()
+		if runErr := <-done; err != nil || runErr != nil || resp.Body.Close() != nil || resp.StatusCode != c.want {
+			t.Fatalf("%+v: GET /api/assistants = %+v, %v; Run = %v", c, resp, err, runErr)
+		}
+		_, noKey := os.Stat(filepath.Join(cfg.DataDir, "tls", "gateway_key"))
+		if b, _ := os.ReadFile(list); (noKey == nil) != (c.url != "") || string(b) != c.list {
+			t.Errorf("%+v: key: %v, list: %s", c, noKey, b)
+		}
 	}
 }
 
