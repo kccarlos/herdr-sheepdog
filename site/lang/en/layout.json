@@ -1,7 +1,7 @@
 {
  "title": "sheepdog: Manage your Herdr agents by voice.",
  "title.lost": "Lost? · sheepdog",
- "description": "sheepdog listens to the coding agents in your herdr (Claude Code, Codex, Antigravity CLI), tells you who needs you first and takes your answer by voice: on your iPhone, at your Mac or in a browser. Free and open source, for Mac and Linux.",
+ "description": "sheepdog listens to the coding agents in your Herdr (Claude Code, Codex, Antigravity CLI), tells you who needs you first and takes your answer by voice: on your iPhone, at your Mac or in a browser. Free and open source, for Mac and Linux.",
  "description.lost": "Pick what you see and get the fix, or pick your machine and start again.",
  "skip": "Skip to content",
  "nav_label": "Main",

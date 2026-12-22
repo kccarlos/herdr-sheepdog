@@ -75,8 +75,12 @@
 
   /* ---------- the front page's motion ---------- */
   if (matchMedia("(prefers-reduced-motion:reduce)").matches || !("IntersectionObserver" in window)) return;
-  function seen(el, threshold, go) {
-    if (el) new IntersectionObserver(function (es, o) { if (es[0].isIntersecting) { o.disconnect(); go(); } }, { threshold: threshold }).observe(el);
+  /* go runs once, when that part of el is in view, or el fills that part of a low window. */
+  function seen(el, part, go) {
+    if (el) new IntersectionObserver(function (es, o) {
+      var e = es[es.length - 1];
+      if (e.intersectionRatio >= part || e.intersectionRect.height >= part * innerHeight) { o.disconnect(); go(); }
+    }, { threshold: [.1, .2, .3, .4, .5, .6] }).observe(el);
   }
 
   /* The phone clip, twice, with a Pause button; the bubbles light up in step. Not loaded on narrow screens, where the phone is hidden. */
@@ -96,7 +100,9 @@
     still.after(v);
     v.loop = true;  // until the second run has begun
     v.addEventListener("timeupdate", function () { if (v.currentTime < at) v.loop = false; at = v.currentTime; light(); });
-    v.addEventListener("ended", function () { pz.hidden = true; });
+    var over = function () { pz.hidden = v.ended && d.activeElement !== pz; };  // never hide it under the keyboard focus
+    v.addEventListener("ended", over);
+    pz.addEventListener("blur", function () { setTimeout(over); });
     v.addEventListener("play", function () { light(); show(true); pz.hidden = false; });
     v.addEventListener("pause", function () { show(false); });  // also when the browser pauses it
     v.play().catch(function () {});

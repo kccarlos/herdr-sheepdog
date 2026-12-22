@@ -1,6 +1,7 @@
 {
  "title.factory": "The factory · sheepdog",
  "description.factory": "Give Sheepdog’s factory a goal: agents plan it, build each task in its own git worktree and review every change, and what passes your GitHub CI is merged.",
+ "fp_needs": "Needs a GitHub repository with CI on pull requests. Uses your model accounts. Builds nothing until you say start.",
  "fp_steps": "From a goal to merged",
  "fp_1": "Goal",
  "fp_1_sub": "Write it in plain words.",

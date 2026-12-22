@@ -1,5 +1,6 @@
 """Unit tests for scripts/site/build.py. Run: python3 -m unittest discover -s scripts/site"""
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -118,7 +119,8 @@ class PagesTest(unittest.TestCase):
         page = self.read("factory/")
         self.assertIn("<title>The factory", page)
         fr = page[page.index('class="fr"'):page.index('class="duo"')]
-        self.assertEqual((page.count('type="radio"'), fr.count("<img")), (5, 5))  # the CSS pairs them by position
+        self.assertEqual(page.count('type="radio"'), 5)
+        self.assertEqual(re.findall(r'<img src="[^"]*/f-(\w+)\.webp"', fr), ["goal", "plan", "tasks", "prs", "merged"])  # the CSS pairs them by position
         self.assertIn("%sfactory/</loc>" % build.BASE_URL, build.read(os.path.join(self.out, "sitemap.xml")))
 
     def test_without_the_script_nothing_moves_and_nothing_is_missing(self):
