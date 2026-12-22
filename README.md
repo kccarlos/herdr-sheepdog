@@ -48,7 +48,7 @@ Or install it yourself on a Mac with Apple silicon or on Linux, then follow the 
 curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh | sh
 ```
 
-You need [herdr](docs/install.md#first-herdr) and one API key; a free Gemini key is enough to start. [Quick start](docs/quick-start.md) has both paths, step by step.
+You need [herdr](docs/install.md#first-herdr) and one API key; a free Gemini key is enough to try it, and for daily use we recommend a DeepSeek or Anthropic key. [Quick start](docs/quick-start.md) has both paths, step by step.
 
 ## What's new
 

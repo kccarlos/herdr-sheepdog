@@ -160,7 +160,7 @@ func TestSetupVertexSaves(t *testing.T) {
 	}
 
 	// Back to AI Studio for the voice: the backend follows.
-	f.sd.Config.Gemini.APIKeys = []string{goodKey}
+	f.sd.Config.Gemini.APIKey = goodKey
 	code, body = f.post(t, "/api/setup/keys", `{"voice":"gemini","orchestrator":"gemini"}`)
 	if code != 200 {
 		t.Fatalf("back: %d %s", code, body)

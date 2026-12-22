@@ -5,7 +5,8 @@
 Needs: a Mac with Apple silicon, or Linux on x86-64 or ARM64; herdr, with a
 coding agent running in it; a microphone (in a browser, the iPhone app or
 Sheepdog.app); and one API key for the voice. A free Gemini key from
-<https://aistudio.google.com/apikey> is enough to start ([Models](models.md)).
+<https://aistudio.google.com/apikey> is enough to try it; for daily use, add a DeepSeek or Anthropic key
+([Models](models.md#starting-points-on-the-setup-page)).
 
 There are two ways in. Both end in the same place: you ask "what are my agents
 doing?" and hear the answer.
@@ -76,8 +77,8 @@ Homebrew, a server over SSH and the other ways are in [install.md](install.md).
 `sheepdog setup` starts Sheepdog, tells you which herdr it found, and opens
 the setup page at `http://127.0.0.1:7777/setup`. The page has five steps:
 
-1. **Models.** Pick a starting point. To start with one free Gemini key, keep
-   **Free quick start** (Google may use what you send:
+1. **Models.** Pick a starting point. To try it with one free Gemini key, keep
+   **Free trial** (Google may use what you send:
    [what that means](privacy.md#what-goes-to-which-provider)), then paste the key. It is checked on the spot ("Valid
    key"); nothing is saved until it passes. Then **Save and start the voice**.
 2. **Checks.** The same checks as `sheepdog doctor`, with the fix next to each

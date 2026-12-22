@@ -184,50 +184,35 @@ func TestGeminiDefaultModel(t *testing.T) {
 	}
 }
 
-func TestGeminiKeyPool(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "config.toml")
-	body := `
-[gemini]
-api_keys = ["file-key-a", "file-key-b"]
-model = "gemini-file"
-`
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := load(path, noEnv)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(cfg.Gemini.APIKeys) != 2 || cfg.Gemini.APIKeys[0] != "file-key-a" || cfg.Gemini.Model != "gemini-file" || cfg.Gemini.Voice != "Puck" {
-		t.Errorf("file gemini section = %+v", cfg.Gemini)
-	}
-
-	cfg, err = load(path, envFrom(map[string]string{
-		"GEMINI_API_KEY":        "env-0",
-		"GEMINI_API_KEY_1":      "env-1",
-		"GEMINI_API_KEY_2":      "",
-		"GEMINI_API_KEY_3":      "env-3",
-		"SHEEPDOG_GEMINI_MODEL": "gemini-env",
-		"SHEEPDOG_GEMINI_VOICE": "Kore",
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"env-0", "env-1", "env-3"}
-	if len(cfg.Gemini.APIKeys) != len(want) {
-		t.Fatalf("keys = %d, want %d", len(cfg.Gemini.APIKeys), len(want))
-	}
-	for i := range want {
-		if cfg.Gemini.APIKeys[i] != want[i] {
-			t.Errorf("key[%d] = %q, want %q", i, cfg.Gemini.APIKeys[i], want[i])
+// One Gemini key is used. A setup from when several were (the numbered
+// variables, api_keys in the file) keeps its first one and still loads.
+func TestOneGeminiKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	const oldList = "api_keys = [\"\", \"file-a\", \"file-b\"]\n"
+	for _, tc := range []struct {
+		name, file string
+		env        map[string]string
+		want, old  string
+	}{
+		{"old list only", oldList, nil, "file-a", "file-b"},
+		{"api_key before the old list", oldList + "api_key = \"file-k\"\n", nil, "file-k", "file-a file-b"},
+		{"numbered only", "", map[string]string{"GEMINI_API_KEY": "", "GEMINI_API_KEY_1": "env-1"}, "env-1", ""},
+		{"GEMINI_API_KEY first", oldList, map[string]string{"GEMINI_API_KEY_9": "env-9", "GEMINI_API_KEY": "env-0"}, "env-0", "env-9 file-a file-b"},
+		{"the same key twice", "", map[string]string{"GEMINI_API_KEY": "env-0", "GEMINI_API_KEY_1": "env-0"}, "env-0", ""},
+	} {
+		if err := os.WriteFile(path, []byte("[gemini]\n"+tc.file), 0o600); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if cfg.Gemini.Model != "gemini-env" || cfg.Gemini.Voice != "Kore" {
-		t.Errorf("env overrides not applied: %+v", cfg.Gemini)
-	}
-	if s := cfg.String(); strings.Contains(s, "env-0") || !strings.Contains(s, "gemini.api_keys=3") {
-		t.Errorf("String leaks or omits key count: %s", s)
+		cfg, err := load(path, envFrom(tc.env))
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if old := strings.Join(cfg.Gemini.OldKeys, " "); cfg.Gemini.APIKey != tc.want || old != tc.old {
+			t.Errorf("%s: key %q, old %q; want %q, %q", tc.name, cfg.Gemini.APIKey, old, tc.want, tc.old)
+		}
+		if s := cfg.String(); strings.Contains(s, tc.want) || !strings.Contains(s, "gemini.api_key=set") {
+			t.Errorf("%s: String leaks or omits the key: %s", tc.name, s)
+		}
 	}
 }
 

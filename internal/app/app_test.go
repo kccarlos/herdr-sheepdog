@@ -109,7 +109,7 @@ func TestBuildValidation(t *testing.T) {
 	// A Gemini key without a network: Build succeeds (nothing connects),
 	// and the orchestrator is attached with its transcript under the data dir.
 	gem := cfg
-	gem.Gemini.APIKeys = []string{"k"}
+	gem.Gemini.APIKey = "k"
 	a, err := Build(gem, Options{Voice: VoiceGemini, Herdr: HerdrMock})
 	if err != nil {
 		t.Fatalf("build with keys: %v", err)

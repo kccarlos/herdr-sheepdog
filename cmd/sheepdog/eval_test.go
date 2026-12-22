@@ -114,7 +114,7 @@ func lastLines(s string, n int) string {
 // wording checks stay the code's) instead of failing on the default.
 func TestEvalLiveDefaultJudgeFallsBackWithoutBackend(t *testing.T) {
 	var cfg config.Config
-	cfg.Gemini.APIKeys = []string{"k"}
+	cfg.Gemini.APIKey = "k"
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("SHEEPDOG_JUDGE", "")
 	m, err := evalLiveModels(evalOpts{live: true}, cfg, logging.NopLogger{})

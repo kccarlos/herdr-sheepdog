@@ -111,7 +111,7 @@ func reload(t *testing.T, f *setupFixture) config.Config {
 	}
 	cfg.Voice.OpenAI.APIKey = env["OPENAI_API_KEY"]
 	cfg.Push.Mode = "off"
-	cfg.Gemini.APIKeys = f.sd.Config.Gemini.APIKeys
+	cfg.Gemini.APIKey = f.sd.Config.Gemini.APIKey
 	return cfg
 }
 
@@ -139,9 +139,9 @@ func TestSetupStateListsThePresets(t *testing.T) {
 		"openai":     {"https://api.openai.com/v1", "OPENAI_ORCH_API_KEY", ""},
 		"ollama":     {"http://localhost:11434/v1", "", ""},
 		"lmstudio":   {"http://localhost:1234/v1", "", ""},
-		"deepseek":   {"", "DEEPSEEK_API_KEY", "★ most recommended · 92 % understood in our tests · fast, low cost"},
-		"gemini":     {"", "GEMINI_API_KEY", "free, can be slow or busy"},
-		"anthropic":  {"", "ANTHROPIC_API_KEY", "Claude Sonnet · paid per token · not measured in our tests yet"},
+		"deepseek":   {"", "DEEPSEEK_API_KEY", "for daily use · under $1 per 100 questions"},
+		"gemini":     {"", "GEMINI_API_KEY", "free trial, can be slow or busy"},
+		"anthropic":  {"", "ANTHROPIC_API_KEY", "for daily use · about $3 per 100 questions"},
 	}
 	for _, p := range st.Presets {
 		w, ok := want[p.ID]
@@ -245,7 +245,7 @@ func TestSetupSaveKeyedPresets(t *testing.T) {
 func TestSetupSaveOpenAIReuseOnAndOff(t *testing.T) {
 	oa := newFakeCompat(t, `{"data":[{"id":"gpt-9-mini"}]}`)
 	cfg := config.Default()
-	cfg.Gemini.APIKeys = []string{goodKey}
+	cfg.Gemini.APIKey = goodKey
 	f := newSetupFixture(t, cfg)
 	f.sd.Presets = testPresets(map[string]string{"openai": routed(t, f, oa.Server, "api.openai.test")})
 
@@ -428,7 +428,7 @@ func TestSetupReuseSendsTheVoiceKeyOnlyToOpenAI(t *testing.T) {
 // write the running model: the page has no DeepSeek model field.
 func TestSetupSaveKeepsTheRunningDeepSeekModel(t *testing.T) {
 	cfg := config.Default()
-	cfg.Gemini.APIKeys, cfg.DeepSeek.APIKey = []string{goodKey}, "sk-saved"
+	cfg.Gemini.APIKey, cfg.DeepSeek.APIKey = goodKey, "sk-saved"
 	f := newSetupFixture(t, cfg)
 	f.h = newHarness(t, harnessOpts{setup: f.sd, brain: true, providers: true, restart: func(r string) { f.restarts <- r }})
 	var out map[string]any
@@ -457,7 +457,7 @@ func TestSetupGeminiOrchestratorModel(t *testing.T) {
 	}))
 	t.Cleanup(gem.Close)
 	cfg := config.Default()
-	cfg.Gemini.APIKeys = []string{goodKey}
+	cfg.Gemini.APIKey = goodKey
 	f := newSetupFixture(t, cfg)
 	f.sd.Endpoints.GeminiBase = gem.URL
 

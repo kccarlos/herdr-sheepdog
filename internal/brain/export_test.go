@@ -24,13 +24,6 @@ func (l *turnLock) waiting() int {
 	return len(l.ceo) + len(l.event)
 }
 
-// KeyIndex returns the index of the key in use (never the key).
-func (m *GenaiModel) KeyIndex() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.idx
-}
-
 // NewVertexModelAt is NewVertexModel against baseURL (a fake server).
 var NewVertexModelAt = newVertexModel
 

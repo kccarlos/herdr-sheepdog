@@ -185,7 +185,7 @@ func demoKeyProblem(cfg config.Config) string {
 		return ""
 	case cfg.Gemini.Backend == "vertex":
 		return ""
-	case len(cfg.Gemini.APIKeys) > 0:
+	case cfg.Gemini.APIKey != "":
 		return ""
 	}
 	return "no GEMINI_API_KEY: create a free key at https://aistudio.google.com/apikey, then run sheepdog setup (or put GEMINI_API_KEY in ./.env)"

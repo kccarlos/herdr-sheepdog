@@ -76,10 +76,10 @@ func ScratchConfig(o DaemonOptions) config.Config {
 	cfg.Herdr.Socket = filepath.Join(o.Dir, "no-herdr.sock")
 	cfg.Herdr.HCSocket = filepath.Join(o.Dir, "no-hc.sock")
 	if cfg.Gemini.Backend == "vertex" {
-		// The voice runs on Vertex; the AI Studio key pool would only
+		// The voice runs on Vertex; the AI Studio key would only
 		// register the free-tier gemini orchestrator provider as a failover
 		// target (the eval sim leaves it out unless asked, too).
-		cfg.Gemini.APIKeys = nil
+		cfg.Gemini.APIKey = ""
 	}
 	cfg.Brain.Enabled = true
 	cfg.Brain.Provider = orStr(o.BrainProvider, brain.ProviderDeepSeek)

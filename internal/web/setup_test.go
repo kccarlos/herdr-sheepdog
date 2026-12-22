@@ -234,7 +234,7 @@ func keysOf(m map[string]string) []string {
 // DeepSeek's model.
 func TestSetupKeysKeepsTheSavedKey(t *testing.T) {
 	cfg := config.Default()
-	cfg.Gemini.APIKeys = []string{goodKey}
+	cfg.Gemini.APIKey = goodKey
 	cfg.DeepSeek.APIKey = "sk-saved"
 	f := newSetupFixture(t, cfg)
 	if err := onboard.UpsertEnvFile(f.env, map[string]string{"GEMINI_API_KEY": goodKey, "SHEEPDOG_BRAIN_PROVIDER": "deepseek", "SHEEPDOG_BRAIN_MODEL": "deepseek-flash", "OTHER": "kept"}); err != nil {
@@ -257,7 +257,7 @@ func TestSetupKeysKeepsTheSavedKey(t *testing.T) {
 // (a loopback one needs no key) is added to a new config that loads.
 func TestSetupCompatAddsTheProvider(t *testing.T) {
 	cfg := config.Default()
-	cfg.Gemini.APIKeys = []string{goodKey}
+	cfg.Gemini.APIKey = goodKey
 	f := newSetupFixture(t, cfg)
 	compat := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"data":[{"id":"local-model"}]}`)

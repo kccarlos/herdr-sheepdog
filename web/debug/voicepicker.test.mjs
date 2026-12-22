@@ -1,7 +1,7 @@
 // Unit tests for the /debug voice-provider picker: `make test-web`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { voiceOptions, voiceHint, billedText } from './voicepicker.js';
+import { voiceOptions, voiceHint, billedText, renderModelNote } from './voicepicker.js';
 
 const body = {
   provider: 'gemini',
@@ -38,4 +38,16 @@ test('billedText renders seconds and an estimate', () => {
   assert.equal(billedText({}), '');
   assert.equal(billedText({ voice_billed_seconds: 0 }), '');
   assert.equal(billedText({ voice_billed_seconds: 120, voice_session_open: true }), '120 s billed (~$0.100) · live');
+});
+
+test('the daemon\'s notice is readable text beside the model picker, also when the list failed', () => {
+  const show = (state) => {
+    const el = { classList: { toggle: (_c, on) => { el.red = on; } } };
+    renderModelNote(el, state);
+    return [el.textContent, el.title, el.red];
+  };
+  const notice = "Google's free limit was reached.";
+  assert.deepEqual(show({ error: '', stale: false, notice }), [notice, '', false]);
+  assert.deepEqual(show({ error: 'HTTP 429', stale: true, notice }), [`list may be stale · ${notice}`, 'HTTP 429', true]);
+  assert.deepEqual(show({ error: '', stale: false, notice: '' }), ['', '', false]);
 });

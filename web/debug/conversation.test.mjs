@@ -151,22 +151,22 @@ test('a push the model was speaking through is marked deferred; a tool result th
 
 test('session dividers: connect, resume, handle dropped, recycle, stalled', () => {
   const items = groupEvents([
-    ev('voice.connect', { key_index: 0, resumed: false, dur_ms: 380 }),
+    ev('voice.connect', { resumed: false, dur_ms: 380 }),
     ev('voice.system_prompt', { text: 'You are the voice of a supervisor. Aliases: auth.', aliases: ['auth'], model: 'gemini-3.8-live' }),
     ev('voice.transcript.in', { text: 'hello?', final: false }),
     ev('voice.stalled', { turn: 3, waited_ms: 10000, stalls: 1 }, 10000),
     ev('voice.transcript.in', { text: ' anyone?', final: false }),
     ev('voice.recycle', { reason: 'stalled', handle: true }, 10000),
-    ev('voice.connect', { key_index: 0, resumed: true, dur_ms: 400 }),
+    ev('voice.connect', { resumed: true, dur_ms: 400 }),
     ev('voice.resume', { handle: 'h', resumed: true, replayed_chunks: 3 }),
     ev('voice.disconnected', { error: 'close 1011' }, 60000),
     ev('voice.handle_dropped', { reason: 'close 1011 internal error' }),
-    ev('voice.connect', { key_index: 1, resumed: false, dur_ms: 500 }),
+    ev('voice.connect', { resumed: false, dur_ms: 500 }),
     ev('voice.resume', { handle: '', resumed: false, replayed_chunks: 0 }),
   ]);
   assert.deepEqual(kinds(items), ['divider', 'system_prompt', 'user', 'divider', 'user', 'divider', 'divider', 'divider', 'divider', 'divider', 'divider', 'divider']);
   assert.equal(items[0].label, 'new session');
-  assert.equal(items[0].detail, 'key 0 · connect 380 ms');
+  assert.equal(items[0].detail, 'connect 380 ms');
   assert.equal(items[1].tokens, estimateTokens(items[1].text));
   assert.deepEqual(items[1].aliases, ['auth']);
   assert.equal(items[2].final, true, 'the stall divider closes the in-progress message');

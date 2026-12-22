@@ -67,11 +67,11 @@ func TestDocFacts(t *testing.T) {
 
 	// Finding #4, #6, #7: docs/quick-start.md and docs/models.md.
 	qsDoc := read("docs/quick-start.md")
-	mustContain("docs/quick-start.md", qsDoc, "Free quick start")
+	mustContain("docs/quick-start.md", qsDoc, "Free trial")
 	mustNotContain("docs/quick-start.md", qsDoc, "install.sh | sh\nsheepdog setup")
 
 	modDoc := read("docs/models.md")
-	mustContain("docs/models.md", modDoc, "Free quick start")
+	mustContain("docs/models.md", modDoc, "Free trial")
 
 	// Finding #5: docs/safety.md network bullet and SECURITY.md threat model.
 	safeDoc := read("docs/safety.md")

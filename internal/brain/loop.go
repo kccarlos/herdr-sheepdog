@@ -852,7 +852,7 @@ func reasonFor(err error) string {
 		return "timeout"
 	case errors.Is(err, context.Canceled):
 		return "cancelled"
-	case errors.Is(err, ErrAllKeysRateLimited):
+	case errors.Is(err, ErrRateLimited):
 		return "rate_limited"
 	case isTransportError(err):
 		return "transport"
