@@ -35,11 +35,6 @@ export class Store {
     this.kv.delete(key);
   }
 
-  has(prefix: string): boolean {
-    for (const [, r] of this.kv.list<Row>({ prefix })) if (r.exp > now()) return true;
-    return false;
-  }
-
   /** Deletes the expired rows and says how many are left. */
   sweep(): number {
     let left = 0;

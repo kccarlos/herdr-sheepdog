@@ -68,10 +68,8 @@ export class Link {
       for (const other of this.ctx.getWebSockets()) if (other !== ws && !(other.deserializeAttachment() as Seat).nonce) this.drop(other, 4409, "replaced");
       ws.send(JSON.stringify({ type: "welcome", ...(await this.proven(m)) }));
     } else if (m.type === "answer") {
-      const call = this.calls.get(String(m.id));
-      if (call?.ws !== ws) return;
       const status = Number(m.status);
-      call.done({ status: status >= 400 && status < 500 ? status : 200, body: String(m.body) });
+      this.calls.get(String(m.id))?.done({ status: status >= 400 && status < 500 ? status : 200, body: String(m.body) });
     } else {
       const reply = await this.asked(m, seat.host).catch(() => ({ error: "refused" }));
       ws.send(JSON.stringify({ type: "reply", id: m.id, ...reply }));

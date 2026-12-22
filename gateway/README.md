@@ -2,16 +2,37 @@
 
 A Cloudflare Worker between an assistant on the web, such as Claude, and a
 person's own computer ([0019](../dev/design/0019-connect-assistants.md)).
-**Not deployed and not usable yet:** this is the storage, and the sign-in in
-the browser where the person pressed **Connect**. Signing in from another
-browser and the link to the computer come next; until then every call is
-answered "not reachable".
+**Not deployed and not usable yet:** signing in from another browser and the
+daemon's end of the link come next.
 
 One Durable Object per computer keeps, until it expires: the open request (the
 computer's name, the assistant, hashes of the one-time link and the cookie), a
 count of today's sign-in pages, and the OAuth library's records (tokens and
-codes as hashes, the computer's name, Claude's public client document). The log
-is the kind of route and the status code. The settings are in `wrangler.toml`.
+codes as hashes, the computer's name, Claude's public client document), counts
+for the limits, and the daemon's list of tools, which says nothing about the
+person. Questions and answers pass through memory only. The log
+is the kind of route and the status code. The settings are in `wrangler.toml`;
+until `PUBLIC_HOST` is set, everything is refused. `BLOCKED` stops one computer
+or one connection.
+
+## The link
+
+The daemon opens `wss://<host>/v1/link/<id>` and keeps it open. `<id>` is the
+first 32 hex digits of the SHA-256 of its public key (P-256, the 65 raw bytes).
+Every frame is JSON text; `key` and `sig` are base64url, and `sig` is the raw
+64 bytes, not ASN.1.
+
+| Gateway | Daemon |
+|---|---|
+| `{type:"challenge", nonce}` | `{type:"hello", key, sig, tools}` within 10 seconds; `sig` signs `sheepdog-link-1`, host, id and nonce, joined by newlines |
+| `{type:"welcome", connections}` | `ping` every 30 seconds, as plain text; the answer is `pong`. After 75 seconds without one the computer counts as away |
+| `{type:"call", id, connection, headers, body}` | `{type:"answer", id, status, body}` within 10 seconds, body up to 32 KB; a status outside 400 to 499 becomes 200 |
+| `{type:"reply", id, …}`: `link`, `done`, `connections` or `error` | `{id, do:"open", assistant, computer, tools}`, `{id, do:"disconnect", connection}`, `{id, do:"connections"}` |
+| `{type:"request", ended}` and `{type:"connections", connections}`, unasked | |
+
+Close codes: 4401 no proof, 4408 silent, 4409 replaced by a newer link, 1007
+not JSON or too long. Limits for each connection: 30 calls and 120 requests a
+minute, 10 plans an hour.
 
 `npm ci`, then `npm test` and `npm run typecheck`: made-up data in the
 Workers runtime, and nothing reaches Claude. CI does the same and never deploys.

@@ -58,11 +58,18 @@ export class Computer extends DurableObject<Env> {
   private store = new Store(this.ctx.storage.kv);
   private last: Promise<unknown> = Promise.resolve();
 
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // The library warns with each error, and with the client's address, where a stranger can put any text.
+    console.warn = () => {};
+  }
+
   private link = new Link(
     this.ctx,
     async (hello) => {
-      if (this.store.has("oauth:grant:")) this.keepTools(hello.tools);
-      return { connections: await this.connections() };
+      const connections = await this.connections();
+      if (connections.length) this.keepTools(hello.tools);
+      return { connections };
     },
     (m, host) => this.asked(m, host),
   );
@@ -90,6 +97,10 @@ export class Computer extends DurableObject<Env> {
     return { error: "unknown" };
   }
 
+  private async tellConnections() {
+    this.link.tell({ type: "connections", connections: await this.connections() });
+  }
+
   /** The list of tools, the same for everyone with this version of sheepdog: a sleeping computer then gives a sentence, not a broken connector. */
   private keepTools(tools: unknown) {
     if (Array.isArray(tools) && JSON.stringify(tools).length <= MAX_ANSWER) this.store.put("tools", tools, seconds() + UNUSED_SECONDS);
@@ -97,7 +108,7 @@ export class Computer extends DurableObject<Env> {
 
   /** Opens a request, replacing any other, and returns the path of its one-time link. */
   async open(assistant: Assistant, computer: string): Promise<string> {
-    if (!Object.hasOwn(ASSISTANTS, assistant) || !computer.trim() || computer.length > 60) throw new TypeError("unknown assistant or bad name");
+    if (!Object.hasOwn(ASSISTANTS, assistant) || !computer.trim() || computer.length > 60 || !computer.isWellFormed()) throw new TypeError("unknown assistant or bad name");
     const key = secret();
     const o: Opening = { id: secret(), assistant, computer, link: await sha(key) };
     this.store.put("open", o, seconds() + OPEN_SECONDS);
@@ -150,16 +161,14 @@ export class Computer extends DurableObject<Env> {
       }
     }
     if (url.pathname === `/c/${id}/oauth/token`) {
-      // Checked before the line, so that a stranger's slow client document cannot hold it up.
+      // Before the line and before the library, which would fetch and keep any
+      // client's document: a stranger may neither hold the line up nor fill storage.
       const form = await req.clone().formData().catch(() => null);
-      const client = String(form?.get("client_id") ?? "");
-      if (!Object.values(ASSISTANTS).some((a) => client.startsWith(a.client))) return Response.json({ error: "invalid_client" }, { status: 401 });
-      // The library keeps a copy of the client document. Without this, asking for made-up computers would fill storage.
-      if (!this.store.has("oauth:grant:")) return Response.json({ error: "invalid_grant" }, { status: 400 });
+      if (!form || !this.namesGrant(form)) return Response.json({ error: "invalid_grant" }, { status: 400 });
       return this.inLine(async () => {
         const res = await auth.fetch(req, env, this.context());
         // The assistant came back for its token: only now is it connected.
-        if (res.ok && form!.get("grant_type") === "authorization_code") this.link.tell({ type: "connections", connections: await this.connections() });
+        if (res.ok && form.get("grant_type") === "authorization_code") await this.tellConnections();
         return res;
       });
     }
@@ -196,6 +205,13 @@ export class Computer extends DurableObject<Env> {
     if (m.method === "ping") return result(m, {});
     if (m.method === "initialize") return result(m, { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "sheepdog", version: "gateway" } });
     return say(m, `${who.computer} is not reachable. It may be asleep. Wake it and ask again. If it is awake, open Sheepdog or run \`sheepdog start\`.`);
+  }
+
+  /** Whether a code or token names a grant that exists, for the client that asks. The library checks the secret in it. */
+  private namesGrant(form: FormData): boolean {
+    const [id, grant] = String(form.get("code") ?? form.get("refresh_token") ?? form.get("token")).split(":");
+    const row = this.store.row(`oauth:grant:${id}:${grant}`);
+    return !!row && (JSON.parse(row.v as string) as { clientId: string }).clientId === form.get("client_id");
   }
 
   /**
@@ -235,6 +251,8 @@ export class Computer extends DurableObject<Env> {
     const oauth = auth.getOAuthApi(this.library());
     const request = await oauth.parseAuthRequest(req);
     if (request.redirectUri !== a.callback) return refuse("client");
+    if (!request.codeChallenge) return refuse("invalid"); // the library lets a client that signs its requests leave it out
+    const replaces = (await this.connections()).some((c) => c.assistant === first.assistant);
     const consent = await oauth.beginConsent(request);
 
     // No await from here to the end: two pages at once are decided one after the other.
@@ -244,26 +262,30 @@ export class Computer extends DurableObject<Env> {
     const today = (day.v as number) + 1;
     if (today > PAGES_PER_DAY) return this.end(o, "pages");
     this.store.put("day", today, day.exp);
-    return allowPage(a.name, o.computer, new URL(a.callback).host, consent.handle, consent.headers);
+    return allowPage(a.name, o.computer, new URL(a.callback).host, consent.handle, consent.headers, replaces);
   }
 
   /** The person pressed a button on the sign-in page. */
   private async decide(req: Request, auth: OAuthAuthorizationServer<Env>): Promise<Response> {
-    const form = await req.formData();
+    const form = await req.formData().catch(() => null);
+    if (!form) return refuse("invalid", 400);
     const handle = String(form.get("handle"));
     const mine = await this.cookie(req);
     const o = this.opening();
     if (!o) return refuse(this.whyClosed());
     if (mine !== o.cookie) return refuse("browser");
     const oauth = auth.getOAuthApi(this.library());
+    const { callback } = ASSISTANTS[o.assistant];
     if (form.get("decision") !== "allow") {
-      const denied = await oauth.denyConsent(req, handle);
-      if (this.opening()?.id === o.id) this.end(o, "declined"); // not a newer one
-      return new Response(null, { status: 302, headers: denied.headers });
+      this.end(o, "declined");
+      // Not the library's denyConsent: it refuses a page older than ten minutes, and No must always hold.
+      const url = new URL(req.url);
+      const back = new URLSearchParams({ error: "access_denied", state: url.searchParams.get("state") ?? "", iss: `${url.origin}/c/${this.ctx.id.name}` });
+      return new Response(null, { status: 302, headers: { Location: `${callback}?${back}` } });
     }
     const ok = await oauth.approveConsent(req, handle, {});
     // Used up before the code is made, so that two presses make one connection.
-    if (this.opening()?.id !== o.id || ok.request.redirectUri !== ASSISTANTS[o.assistant].callback) return refuse(this.whyClosed());
+    if (this.opening()?.id !== o.id || ok.request.redirectUri !== callback) return refuse(this.whyClosed());
     this.end(o, "used");
     const connection = crypto.randomUUID();
     const { redirectTo } = await oauth.completeAuthorization({
@@ -272,6 +294,14 @@ export class Computer extends DurableObject<Env> {
       metadata: { id: connection, assistant: o.assistant, computer: o.computer } satisfies Omit<Connection, "since">,
       scope: [],
       props: { connection, computer: o.computer } satisfies Who,
+    });
+    // It replaces the assistant's older connection, whose tokens end here.
+    await this.inLine(async () => {
+      for (const g of (await this.grants()).items) {
+        const old = g.metadata as Connection;
+        if (old.assistant === o.assistant && old.id !== connection) await oauth.revokeGrant(g.id, this.ctx.id.name!);
+      }
+      await this.tellConnections();
     });
     ok.headers.set("Location", redirectTo);
     return new Response(null, { status: 302, headers: ok.headers });
@@ -317,7 +347,6 @@ export class Computer extends DurableObject<Env> {
       // The first is for a connection that never renews, the second for each renewal.
       refreshTokenTTL: UNUSED_SECONDS,
       refreshTokenIdleTTL: UNUSED_SECONDS,
-      onError: () => {}, // the default writes a log line of its own
     });
   }
 

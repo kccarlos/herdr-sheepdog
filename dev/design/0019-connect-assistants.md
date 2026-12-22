@@ -61,7 +61,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 | | Shared (default) | Your own |
 |---|---|---|
 | Who runs it | the project, like the push relay | the person, on their Cloudflare account |
-| Setting | none | `assistants.gateway_url`; a **Use my own gateway** button comes with its docs page |
+| Setting | none | `assistants.gateway_url`, and `PUBLIC_HOST` in the Worker; a **Use my own gateway** button comes with its docs page |
 | Connect flow | section 2 | the same: the link carries the other address |
 | Who could read what passes | the project and Cloudflare | the person and Cloudflare |
 | Cost to the person | nothing | nothing for one person: Cloudflare's free plan has 100,000 requests a day |
@@ -102,7 +102,11 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 | Gateway to computer | TLS to the configured address. Each call names a connection; the daemon refuses one that is not on **its own** list |
 | Person to sheepdog | as today: a paired device, or the computer itself for connecting |
 
-**One request, one sign-in.** Pressing Connect opens one request for 15 minutes, for one computer, one assistant and that assistant's **exact callback address**, whose host the page shows. Claude's is `https://claude.ai/api/mcp/auth_callback`. The gateway counts tries: a try is a number typed in sheepdog, 3 per request. Apart from that, it shows at most 10 sign-in pages a day per computer. Only a page that opens counts, never a 401 or a metadata request, because Claude runs discovery when the connector is added and again on **Connect**. The cookie is `HttpOnly`, `Secure`, `SameSite=Lax` and works once. It survived the trip through claude.ai on the web (one browser on a Mac, 2026-12-21). The Allow page cannot be framed and its form carries its own token.
+**One request, one sign-in.** Pressing Connect opens one request for 15 minutes, for one computer, one assistant and that assistant's **exact callback address**, whose host the page shows. Claude's is `https://claude.ai/api/mcp/auth_callback`. The gateway counts tries: a try is a number typed in sheepdog, 3 per request. Apart from that, it shows at most 10 sign-in pages a day per computer. Only a page that opens counts, never a 401 or a metadata request, because Claude runs discovery when the connector is added and again on **Connect**. The cookie is `HttpOnly`, `Secure`, `SameSite=Lax` and works once. It survived the trip through claude.ai on the web (one browser on a Mac, 2026-12-21). The Allow page cannot be framed and its form carries its own token. It works for 10 minutes, the library's limit; **Not this one** holds after that too.
+
+**One connection per assistant and computer.** Connecting the same assistant again replaces the old connection, and the old tokens end the moment the person presses **Allow**. The Allow page says so: "Claude is connected already. This replaces that connection."
+
+**Closed by default.** Without its host name or its limit by IP address, or asked over plain http, the gateway refuses everything. A sign-in without PKCE is refused, whatever the client's document says. A token request that names no existing grant is refused before anything is fetched and before it can hold up a renewal or a Disconnect.
 
 **Storage: the computer's Durable Object, not KV.** Open requests, one-time links, numbers and their counters, grants and tokens all live there, so a one-time thing is used once and a change counts at once. In the spike the library kept its grants in KV, and 3 of 26 renewals sent within about two seconds of the sign-in were refused. The likely cause is KV, where [a change can take 60 seconds or more to be seen](https://developers.cloudflare.com/kv/concepts/how-kv-works/); this is not proved. The library expects a KV binding, so the gateway hands it an object with the same four methods (get, put, delete, list) on top of the Durable Object. PR 4 starts with it, and renews at once in its test.
 
