@@ -205,7 +205,18 @@ extension FactorySettingsUITests {
         XCTAssertTrue(waitUntil(10) {
             stub.proposeBodies().contains { $0.project == "proj-1" && $0.body.contains("task_size_limit") && $0.body.contains("\"800\"") }
         }, "Change sends the proposal")
-        tapWhenTappable(scrollToVisible(app, app.buttons["Keep current"].firstMatch), "Keep current on task_size_limit")
+        // Someone else answered first: the row says so once the card is gone.
+        stub.answerHandler = { [weak stub] _ in
+            stub?.factoryAsks = #"{"protocol":1,"asks":[]}"#
+            stub?.questionsState = "[]"
+            stub?.pendingActionState = nil
+            return (409, #"{"error":"that question is no longer open"}"#)
+        }
+        let keep = scrollToVisible(app, app.buttons["Keep current"].firstMatch)
+        tapWhenTappable(keep, "Keep current on task_size_limit")
+        XCTAssertTrue(keep.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["That question was already answered or has gone."].firstMatch.waitForExistence(timeout: 5))
+        stub.answerHandler = accept
 
         // Real cross-setting refusal within review_rounds 1–5 (max_rounds is 3, review_rounds stepped 2 -> 4), then clamp at max 5.
         let plusReview = scrollToVisible(app, incrementButton(app, name: "review_rounds", label: "review rounds"))
