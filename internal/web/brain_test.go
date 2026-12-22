@@ -368,7 +368,7 @@ func TestBrainModelsNoCache(t *testing.T) {
 	}
 }
 
-// The models answer says "free trial" only once Google has refused a call on
+// The models answer names the free limit only once Google has refused a call on
 // its free tier's daily limit, and only while the orchestrator is on Gemini:
 // a key alone does not show whether billing is on.
 func TestBrainModelsFreeTrialNotice(t *testing.T) {
@@ -392,7 +392,7 @@ func TestBrainModelsFreeTrialNotice(t *testing.T) {
 		if _, err := h.brain.Turn(context.Background(), brain.Request{Kind: brain.KindUtterance, Trigger: brain.TriggerCEO, Question: "how is auth?"}); err != nil {
 			t.Fatalf("turn: %v", err)
 		}
-		if n := notice(); strings.Contains(n, "free trial") != tc.want {
+		if n := notice(); strings.Contains(n, "free limit was reached") != tc.want {
 			t.Errorf("%s%s: notice %q, want one: %v", tc.period, tc.tier, n, tc.want)
 		}
 		if err := h.brain.SetModel("deepseek", brain.DefaultDeepSeekModel, "test"); err != nil {

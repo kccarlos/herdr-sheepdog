@@ -5,7 +5,7 @@
       "label": "Free trial",
       "voice": "gemini",
       "orch": "gemini",
-      "note": "One free Gemini key for both: enough to try Sheepdog, not for daily use. Google may use what you send, including your agents' screens, to improve its products, and people may read it, so do not use it for confidential work. Can be slow or busy.",
+      "note": "One free Gemini key. To try Sheepdog, not for daily or confidential work.",
       "need": ""
     },
     {
@@ -13,16 +13,16 @@
       "label": "DeepSeek",
       "voice": "gemini",
       "orch": "deepseek",
-      "note": "For daily use. Small test, October 2026: 30 of 33 requests understood, replies in about 2.8 s, at most $0.17 per 100 questions. A company in China; its privacy policy says it stores personal data there.",
-      "need": "Needs a paid DeepSeek key, and a Gemini key for the voice."
+      "note": "For daily use. Under $1 per 100 questions. Company in China.",
+      "need": "Paid DeepSeek key + Gemini key."
     },
     {
       "id": "opus",
       "label": "Claude Sonnet 5.6",
       "voice": "gemini",
       "orch": "anthropic",
-      "note": "For daily use. Small test, December 2026: 31 of 32 requests understood, replies in about 2.5 s, about $3.40 per 100 questions. From Anthropic, a company in the United States.",
-      "need": "Needs a paid Anthropic key, and a Gemini key for the voice."
+      "note": "For daily use. About $3 per 100 questions. Company in the US.",
+      "need": "Paid Anthropic key + Gemini key."
     },
     {
       "id": "custom",
@@ -70,7 +70,8 @@
   "free_daily": "free with daily limits",
   "billed": "billed to your Google Cloud project",
   "template": "You talk to {voice_model} ({voice_provider}). Your agents are handled by {orch_model} ({orch_provider}). Cost: {voice_cost} · {orch_cost}",
-  "paid_gemini": "Or keep one key for daily use: turn on billing for your Gemini key in Google AI Studio. The free limits then no longer apply, and Google says it does not use what you send to improve its products.",
+  "data_note": "Some of these companies may use what you send.",
+  "compare_url": "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/models.md#starting-points-on-the-setup-page",
   "trial": "You are on the free trial, unless billing is on for your Gemini key. For daily use, add a DeepSeek or Anthropic key",
   "voice_model_fallback": "a Live model",
   "orch_model_fallback": "a model of your choice",

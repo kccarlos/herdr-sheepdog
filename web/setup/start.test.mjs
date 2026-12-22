@@ -22,8 +22,8 @@ const byId = (id) => presets.find((p) => p.id === id);
 
 test('four cards in order, Custom last', () => {
   assert.deepEqual(info.cards.map((c) => c.id), ['free', 'recommended', 'opus', 'custom']);
-  assert.match(info.cards[1].need, /paid DeepSeek key/);
-  assert.match(info.cards[2].need, /paid Anthropic key/);
+  assert.match(info.cards[1].need, /Paid DeepSeek key/);
+  assert.match(info.cards[2].need, /Paid Anthropic key/);
 });
 
 test('a card maps to the voice and orchestrator radios; Custom to none', () => {

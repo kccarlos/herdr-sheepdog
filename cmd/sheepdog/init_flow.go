@@ -424,7 +424,7 @@ func (f *initFlow) startingPoint() (onboard.StartCard, error) {
 			labels[i] += " " + c.Need
 		}
 	}
-	fprintln(f.out, onboard.Start().PaidGemini)
+	fprintln(f.out, onboard.Start().DataNote+" Compare: "+onboard.Start().CompareURL)
 	id, err := f.in.chooseDef("Step 1 of 3. Starting point", ids, labels, init.Card)
 	if err != nil {
 		return onboard.StartCard{}, err

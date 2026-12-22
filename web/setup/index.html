@@ -20,20 +20,18 @@
 </header>
 
 <main>
-  <p class="lead">Five short steps, about three minutes. Nothing here leaves this computer except the key checks, which go to the provider you choose, and a check that the push relay answers.</p>
+  <p class="lead">Five short steps, about three minutes. Only the key checks and a push relay check leave this computer.</p>
   <p id="offline" class="error hidden" role="alert">sheepdog is not answering. If it is restarting, this page reconnects by itself; otherwise run <code>sheepdog setup</code> again.</p>
 
   <!-- 1. Models -->
   <section class="card step" id="step-models" aria-labelledby="h-models">
     <h2 id="h-models"><span class="num" aria-hidden="true">1</span> Models <span class="state" id="models-state"></span></h2>
-    <p>Two parts: <strong>your voice</strong>, which hears you and speaks, and <strong>your orchestrator</strong>, which reads your agents and acts.</p>
-    <p class="recommend" id="orch-tip">Start with the free trial. For daily use, pick DeepSeek or Claude. <a id="which-doc" href="#" target="_blank" rel="noopener">Which to choose &rarr;</a></p>
+    <p class="small"><span id="data-note"></span> <a id="which-doc" href="#" target="_blank" rel="noopener">Compare &rarr;</a></p>
 
     <fieldset id="start-set">
       <legend>Starting point</legend>
       <div class="preset-grid start-grid" id="start-grid"></div>
-      <p class="small"><span id="paid-gemini"></span> <a href="https://aistudio.google.com/docs/terms" target="_blank" rel="noopener">Google's terms</a> · <a href="https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html" target="_blank" rel="noopener">DeepSeek's privacy policy</a></p>
-      <p class="muted small">A starting point only fills in the choices below. Change any of them.</p>
+      <p class="muted small">You can change each part below.</p>
     </fieldset>
 
     <fieldset id="voice-set">
@@ -47,7 +45,7 @@
           <a class="button" id="get-key" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a free key</a>
         </div>
         <p id="gemini-saved" class="muted small hidden">A key is saved. Paste a new one only to replace it.</p>
-        <p id="gemini-voice-only" class="muted small hidden">A free key has a catch for the voice too: Google may use what it hears and is told to improve its products, and people may read it.</p>
+        <p id="gemini-voice-only" class="muted small hidden">With a free key, Google may use what the voice hears, and people may read it.</p>
         <p id="gemini-orch-only" class="muted small hidden">For the Gemini orchestrator below.</p>
         <p id="gemini-not-needed" class="muted small hidden">Not needed with your choices: neither the voice nor the orchestrator uses it.</p>
         <p id="gemini-result" class="result" aria-live="polite"></p>

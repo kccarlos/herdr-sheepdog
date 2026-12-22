@@ -732,8 +732,9 @@ composer (`POST /api/utterance`) and pending cancellation
 - `GET /api/brain/models[?provider=<id>&refresh=1]` →
   `{"provider":"…","model":"…","providers":[{"id":"…","label":"…","default_model":"…","available":true|false,"reason":"…"?}],"models":["…"],"notes":{"<model>":"…"}?,"account_problem":{"provider":"…","kind":"…","status":401,"detail":"…","fix":"…","at":"…"}?,"error":"…"?,"notice":"…"?}`
   (`503` when the orchestrator is off). `notice` is one line to show with the
-  picker: the free trial, while the orchestrator is on Gemini and Google refused
-  a call on its free tier's daily limit in the last 24 hours.
+  picker: Google's free limit was reached, while the orchestrator is on Gemini and
+  Google refused a call on its free tier's daily limit in the last 24 hours; a
+  later answer from Gemini clears it.
 - `PUT /api/brain/model {"provider":"…"?, "model":"…"}` switches the
   orchestrator's provider and/or model at runtime (`brain.SetModel`),
   persists `session.brain_provider` and `session.brain_model` in the

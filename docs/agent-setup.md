@@ -114,20 +114,19 @@ Sheepdog follows one.
 
 **C. Which models?** One line each; let them pick. The default is the
 first, so suggest it to try Sheepdog; for daily use suggest the next two equally:
-- **Free trial** (card `free`, the default): one free Google Gemini key
-  for everything, enough to try it, not for daily use. Tell them the catch:
-  Google may use what they send, including their agents' screens, to improve
-  its products, and people may read it. Can be slow when busy.
-- **DeepSeek** (card `recommended`): for daily use. Gemini voice plus DeepSeek
-  for the thinking. At most $0.17 per 100 questions in our small test; a
-  Gemini key and a paid DeepSeek key. A company in China; its privacy policy
-  says it stores personal data there.
-- **Claude Sonnet 5.6** (card `opus`, its older name): for daily use. Gemini
-  voice plus Anthropic, a company in the United States. About $3.40
-  per 100 questions in our small test; a Gemini key and a paid Anthropic key.
+- **Free trial** (card `free`, the default): one free Google Gemini key.
+  To try Sheepdog, not for daily or confidential work: Google may use what they
+  send, including their agents' screens, and people may read it.
+- **DeepSeek** (card `recommended`): for daily use. Under $1 per
+  100 questions. Company in China. A paid DeepSeek key and a Gemini key.
+- **Claude Sonnet 5.6** (card `opus`, its older name): for daily use.
+  About $3 per 100 questions. Company in the US. A paid Anthropic key and a
+  Gemini key.
 - **Something else** (GPT-Live voice, OpenRouter, OpenAI, Ollama, Vertex AI):
   they choose it themselves with `sheepdog setup` (step 5).
 
+Some of these companies may use what they send:
+[the comparison](models.md#starting-points-on-the-setup-page) has the details.
 If unsure, use **Free trial**, unless their work is confidential: they
 can switch later.
 

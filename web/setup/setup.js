@@ -75,7 +75,7 @@ function render() {
   const s = state;
   $('env-file').textContent = s.env_file;
   $('models-doc').href = s.links.models_doc;
-  $('which-doc').href = s.links.models_doc;
+  $('which-doc').href = s.start.compare_url;
   $('get-key').href = s.links.get_key;
   $('vertex-doc').href = s.links.models_doc + '#vertex-ai';
   $('ios-repo').href = s.links.ios_repo;
@@ -184,7 +184,7 @@ function render() {
     : 'herdr is not reachable: ' + s.herdr.detail + (s.herdr.fix ? ' — ' + s.herdr.fix : '');
   $('talk-note').textContent = s.voice.setup_needed ? 'Save a key in step 1 first; then the voice can answer.' : herdrNote;
   $('trial-note').textContent = trialLine(s);
-  $('paid-gemini').textContent = s.start.paid_gemini;
+  $('data-note').textContent = s.start.data_note;
   $('talk').classList.toggle('primary', !s.voice.setup_needed);
   if ($('checks').children.length === 0 && s.voice.setup_needed) $('checks-state').textContent = 'run after step 1';
   const canDemo = s.demo && (s.voice.status === 'connected' || s.keys.gemini);

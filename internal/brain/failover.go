@@ -314,9 +314,15 @@ func (b *Brain) AccountAlertFor(err error) (AccountAlert, bool) {
 	return AccountAlert{}, false
 }
 
-// answered ends provider's account problem, if one was in force: it
-// answered, so the account was fixed and a later failure is news.
+// answered ends provider's account problem and the free-limit notice, if one
+// was in force: it answered, so the account was fixed and a later failure is
+// news.
 func (b *Brain) answered(provider string) {
+	if provider == ProviderGemini {
+		b.mu.Lock()
+		b.freeTierSeen = time.Time{}
+		b.mu.Unlock()
+	}
 	b.failoverSucceeded(provider)
 	b.accounts.Clear(RoleOrchestrator, provider)
 }

@@ -35,27 +35,31 @@ is selected on a first run. **Custom** leaves your choices as they are. A bar
 above Save says which models you talk to and what they cost.
 
 For daily use we recommend two orchestrators equally, **DeepSeek** and
-**Claude Sonnet 5.6**. Both keep Gemini Live as the voice:
+**Claude Sonnet 5.6**. Both keep Gemini Live as the voice. A third way keeps
+one key: turn on billing for your Gemini key.
 
-| | DeepSeek | Claude Sonnet 5.6 |
-|---|---|---|
-| Key | a paid DeepSeek key, and a Gemini key for the voice | a paid Anthropic key, and a Gemini key for the voice |
-| In our small test | October 2026: 30 of 33 requests understood, replies in about 2.8 s | December 2026: 31 of 32 requests understood, replies in about 2.5 s |
-| Cost of 100 questions in that test | at most $0.17 | about $3.40, about twenty times DeepSeek's |
-| Price per million tokens, December 2026 | [$0.15 in and $0.60 out](https://api-docs.deepseek.com/quick_start/pricing), double at peak hours | [$2 in and $10 out](https://platform.claude.com/docs/en/about-claude/pricing) |
-| The company | in China; its [privacy policy](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) says it stores personal data there | Anthropic, in the United States |
+| | DeepSeek | Claude Sonnet 5.6 | Gemini with billing |
+|---|---|---|---|
+| Key | a paid DeepSeek key, and a Gemini key for the voice | a paid Anthropic key, and a Gemini key for the voice | your Gemini key, for both |
+| In our small test | October 2026: 30 of 33 requests understood, replies in about 2.8 s | December 2026: 31 of 32 requests understood, replies in about 2.5 s | not tested yet |
+| Cost of 100 questions in that test | at most $0.17 | about $3.40 | not tested yet |
+| Price per million tokens, December 2026 | [$0.15 in and $0.60 out](https://api-docs.deepseek.com/quick_start/pricing), double at peak hours | [$2 in and $10 out](https://platform.claude.com/docs/en/about-claude/pricing) | [$1.50 in and $7.50 out](https://aistudio.google.com/docs/pricing) |
+| What it may do with what you send | its [privacy policy](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) says it uses inputs to train and improve its technology; you can opt out by email | its [terms](https://www.anthropic.com/legal/commercial-terms) say it may not train models on it | its [terms](https://aistudio.google.com/docs/terms) say it does not use it to improve its products, and logs it for a limited time to detect abuse |
+| The company | in China, and stores personal data there | Anthropic, in the United States | Google, in the United States |
 
 The test is three runs of one simulated workday for each model, two months
-apart: too few to say which one understands better.
+apart: too few to say which one understands better. DeepSeek has put a newer
+build behind the same model name since, which we have not tested. We read the
+prices and terms on December 21, 2026.
 
-A third way keeps one key: **turn on billing for your Gemini key**. In
-[Google AI Studio](https://aistudio.google.com/api-keys), press **Set up
-billing** next to the key's project; you do not need a new key. The free limits
-then no longer apply, and [Google's terms](https://aistudio.google.com/docs/terms)
-say it does not use what you send on a paid project to improve its products.
-With DeepSeek or Claude, a free Gemini key still runs the voice, with
-[Google's free limits](https://aistudio.google.com/docs/rate-limits) and the
-same catch; billing on that key lifts both.
+**To turn on billing for a Gemini key,** press **Set up billing** next to the
+key's project in [Google AI Studio](https://aistudio.google.com/api-keys). It
+costs money: you usually [pay at least $5 in advance](https://aistudio.google.com/docs/billing),
+then for what you use. The limits are higher than the free ones, but
+[there still are limits](https://aistudio.google.com/docs/rate-limits).
+
+With DeepSeek or Claude, a free Gemini key still runs the voice: Google's free
+limits apply to it, and Google may use what the voice hears and is told.
 
 ### Choosing the voice on the setup page
 
@@ -102,7 +106,7 @@ model or the voice later, run `sheepdog setup` again, or set `gemini.model`,
 | Orchestrator | Key | Cost | In our tests |
 |---|---|---|---|
 | **Gemini** (default, `gemini-helium`) | the same `GEMINI_API_KEY` | Free tier; the daily cap is per model | Not measured yet; the older `gemini-3.5-flash` got 81 % understood |
-| **DeepSeek** (`deepseek-flash`) | `DEEPSEEK_API_KEY` | Paid per token | 91 % understood |
+| **DeepSeek** (`deepseek-flash`) | `DEEPSEEK_API_KEY` | Paid per token | 91 % understood (October 2026, an older build) |
 | **Anthropic** (`claude-sonnet-5-6`) | `ANTHROPIC_API_KEY` | Paid per token ([below](#anthropic)) | 31 of 32 requests understood in a small test ([above](#starting-points-on-the-setup-page)). Claude Opus 5.5 got 92 % understood, the same as DeepSeek side by side, with fewer unsupported statements, but took about 7 s a reply (DeepSeek about 3 s) and cost much more. |
 | **Vertex AI** (Gemini on Google Cloud) | the same `VERTEX_API_KEY` and project ([Vertex AI](#vertex-ai)) | Paid per token on the Google Cloud project | Starts on `gemini-3.5-flash`: Google offers `gemini-helium` there only to [verified enterprise customers](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/helium). 81 % understood. |
 | **Any OpenAI-compatible endpoint** | its own key (none for a local server) | Whatever the provider charges | Not evaluated. The model **must support tool calling**. |
@@ -115,9 +119,9 @@ known provider. The base URL stays visible, read-only, under **Details**.
 
 | Preset | Base URL (filled in) | Key | Model | Note on the page |
 |---|---|---|---|---|
-| **Anthropic** | built in (Messages API) | `ANTHROPIC_API_KEY` | `claude-sonnet-5-6`, or any model from the key's list | for daily use · 31 of 32 requests understood in a small test |
+| **Anthropic** | built in (Messages API) | `ANTHROPIC_API_KEY` | `claude-sonnet-5-6`, or any model from the key's list | for daily use · about $3 per 100 questions |
 | **Gemini** | built in (AI Studio) | the Gemini key | `gemini-helium`, or any model from the key's list | free trial, can be slow or busy |
-| **DeepSeek** | built in | `DEEPSEEK_API_KEY` | `deepseek-flash` | for daily use · 30 of 33 requests understood in a small test |
+| **DeepSeek** | built in | `DEEPSEEK_API_KEY` | `deepseek-flash` | for daily use · under $1 per 100 questions |
 | **Vertex AI** | built in | `VERTEX_API_KEY` and a project | the models we checked on Vertex | Gemini on Google Cloud |
 | **OpenRouter** | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | you pick from the list, tool-capable first | one key, many models |
 | **OpenAI** | `https://api.openai.com/v1` | `OPENAI_ORCH_API_KEY`, or the voice's key if you tick the box | the newest `gpt-…-mini` in your key's list, else you pick | paid per token |

@@ -9,7 +9,7 @@ import { SupervisorView } from './supervisor-view.js';
 import { ContextView } from './context-view.js';
 import { LANES } from './swimlane.js';
 import { offState, parseTranscriptJSONL } from './supervisor.js';
-import { voiceOptions, voiceHint, billedText } from './voicepicker.js';
+import { voiceOptions, voiceHint, billedText, renderModelNote } from './voicepicker.js';
 
 const $ = (id) => document.getElementById(id);
 const BACKFILL = 2000;
@@ -420,15 +420,10 @@ function renderModelControl() {
   const note = $('model-note');
   if (modelState.error) {
     sel.title = `model list: ${modelState.error}`;
-    note.textContent = modelState.stale ? 'list may be stale' : 'no model list';
-    note.title = modelState.error;
-    note.classList.add('error');
   } else {
     sel.title = `${modelState.models.length} ${viewing} models discovered · ${listed.length} shown`;
-    note.textContent = modelState.notice ? 'free trial' : '';
-    note.title = modelState.notice || '';
-    note.classList.remove('error');
   }
+  renderModelNote(note, modelState);
 }
 
 // applyModels takes a GET /api/brain/models or PUT /api/brain/model body.
