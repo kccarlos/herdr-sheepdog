@@ -171,6 +171,36 @@ func TestInstallDarwinBootstrapFails(t *testing.T) {
 	}
 }
 
+// An install whose service does not come up leaves no new unit file, so
+// `sheepdog start` runs the daemon itself; an earlier one is put back.
+func TestInstallThatCannotStartRollsBack(t *testing.T) {
+	for _, goos := range []string{"darwin", "linux"} {
+		for _, hadUnit := range []bool{false, true} {
+			s := spec(t, goos)
+			if hadUnit {
+				if err := errors.Join(os.MkdirAll(filepath.Dir(s.UnitPath()), 0o755), os.WriteFile(s.UnitPath(), []byte("old unit"), 0o644)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f := &fakeRunner{fail: map[string]bool{"launchctl bootstrap gui/501 " + s.UnitPath(): true, "systemctl --user restart " + Unit: true}}
+			m := Manager{Spec: s, Run: f.run, Sleep: func(time.Duration) {}}
+			if err := m.Install(context.Background()); err == nil {
+				t.Fatalf("%s: no error", goos)
+			}
+			data, err := os.ReadFile(s.UnitPath())
+			if hadUnit {
+				if string(data) != "old unit" {
+					t.Errorf("%s: previous unit not put back: %q, %v", goos, data, err)
+				}
+				continue
+			}
+			if installed, _, err := m.Start(context.Background()); installed || err != nil {
+				t.Errorf("%s: start after a failed install: installed %v, %v", goos, installed, err)
+			}
+		}
+	}
+}
+
 // scriptRunner answers launchctl from a script: print says the job is
 // loaded for the first loaded calls, bootstrap fails with status 5 for
 // the first busy calls.
