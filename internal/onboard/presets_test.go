@@ -71,7 +71,7 @@ func TestPresetTable(t *testing.T) {
 		}
 	}
 	a := Presets()[0]
-	if a.ID != "anthropic" || a.Kind != PresetNative || a.KeyEnv != "ANTHROPIC_API_KEY" || !a.KeyNeeded || a.DefaultModel != "claude-opus-5-5" || strings.Contains(a.Note, "★") {
+	if a.ID != "anthropic" || a.Kind != PresetNative || a.KeyEnv != "ANTHROPIC_API_KEY" || !a.KeyNeeded || a.DefaultModel != "claude-sonnet-5-6" || strings.Contains(a.Note, "★") {
 		t.Errorf("first preset = %+v, want the native Anthropic one", a)
 	}
 	if d, _ := PresetByID(Presets(), "deepseek"); !strings.Contains(d.Note, "★ most recommended") {

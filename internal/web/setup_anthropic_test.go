@@ -48,7 +48,7 @@ func newFakeAnthropicAPI(t *testing.T) *fakeAnthropicAPI {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/models":
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, `{"data":[{"id":"claude-sonnet-5-5","display_name":"Claude Sonnet 5.5","type":"model","max_input_tokens":1000000,"max_tokens":128000,"created_at":"2026-08-01T00:00:00Z"},{"id":"claude-opus-5-5","display_name":"Claude Opus 5.5","type":"model","max_input_tokens":1000000,"max_tokens":128000,"created_at":"2026-09-01T00:00:00Z"}],"has_more":false,"first_id":"claude-sonnet-5-5","last_id":"claude-opus-5-5"}`)
+			_, _ = io.WriteString(w, `{"data":[{"id":"claude-sonnet-5-6","display_name":"Claude Sonnet 5.6","type":"model","max_input_tokens":1000000,"max_tokens":128000,"created_at":"2026-08-01T00:00:00Z"},{"id":"claude-opus-5-5","display_name":"Claude Opus 5.5","type":"model","max_input_tokens":1000000,"max_tokens":128000,"created_at":"2026-09-01T00:00:00Z"}],"has_more":false,"first_id":"claude-sonnet-5-6","last_id":"claude-opus-5-5"}`)
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/messages":
 			w.Header().Set("Content-Type", "text/event-stream")
 			ev := func(typ, data string) { _, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", typ, data) }
@@ -106,7 +106,7 @@ func TestSetupStateAnthropicPreset(t *testing.T) {
 	f, _ := anthropicFixture(t, config.Default())
 	st := setupState(t, f)
 	a := st.Presets[0]
-	if a.ID != "anthropic" || a.Label != "Anthropic" || a.Kind != onboard.PresetNative || a.DefaultModel != "claude-opus-5-5" || strings.Contains(a.Note, "★") || a.KeySaved {
+	if a.ID != "anthropic" || a.Label != "Anthropic" || a.Kind != onboard.PresetNative || a.DefaultModel != "claude-sonnet-5-6" || strings.Contains(a.Note, "★") || a.KeySaved {
 		t.Errorf("first preset = %+v", a)
 	}
 	if st.Keys.Anthropic || st.Orchestrator.Preset != "gemini" {
@@ -154,8 +154,13 @@ func TestSetupSaveAnthropic(t *testing.T) {
 	noKeyIn(t, "save", body)
 	f.waitRestart(t)
 	env, _ := onboard.ReadEnvFile(f.env)
-	if env["ANTHROPIC_API_KEY"] != antGoodKey || env["SHEEPDOG_BRAIN_PROVIDER"] != "anthropic" || env["SHEEPDOG_BRAIN_MODEL"] != "claude-opus-5-5" {
-		t.Errorf("env file: key saved %v, provider %q, model %q", env["ANTHROPIC_API_KEY"] == antGoodKey, env["SHEEPDOG_BRAIN_PROVIDER"], env["SHEEPDOG_BRAIN_MODEL"])
+	if env["ANTHROPIC_API_KEY"] != antGoodKey || env["SHEEPDOG_BRAIN_PROVIDER"] != "anthropic" {
+		t.Errorf("env file: key saved %v, provider %q", env["ANTHROPIC_API_KEY"] == antGoodKey, env["SHEEPDOG_BRAIN_PROVIDER"])
+	}
+	// The default is not a pick: written down, it would hold this person on
+	// today's default after the next one.
+	if m, ok := env["SHEEPDOG_BRAIN_MODEL"]; ok {
+		t.Errorf("the default model was saved as a pick: %q", m)
 	}
 	// The daemon starts with that orchestrator.
 	for k, v := range env {
@@ -165,7 +170,7 @@ func TestSetupSaveAnthropic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the saved config does not load: %v", err)
 	}
-	if cfg.Brain.Provider != "anthropic" || cfg.Brain.Model != "claude-opus-5-5" || cfg.Anthropic.APIKey != antGoodKey {
+	if cfg.Brain.Provider != "anthropic" || cfg.Brain.Model != "claude-sonnet-5-6" || cfg.Anthropic.APIKey != antGoodKey {
 		t.Errorf("config: provider %q, model %q, key set %v", cfg.Brain.Provider, cfg.Brain.Model, cfg.Anthropic.APIKey != "")
 	}
 
@@ -218,7 +223,7 @@ func TestSetupAnthropicModelsAndProbe(t *testing.T) {
 	_, body = f.post(t, "/api/setup/anthropic-models", `{"key":"`+antGoodKey+`"}`)
 	r = SetupModelsResponse{}
 	_ = json.Unmarshal([]byte(body), &r)
-	if r.Error != "" || len(r.Models) != 2 || r.Models[0].ID != "claude-opus-5-5" || r.Suggested != "claude-opus-5-5" || !r.ToolInfo {
+	if r.Error != "" || len(r.Models) != 2 || r.Models[0].ID != "claude-sonnet-5-6" || r.Suggested != "claude-sonnet-5-6" || !r.ToolInfo {
 		t.Errorf("models: %s", body)
 	}
 	_, body = f.post(t, "/api/setup/anthropic-models", `{"key":"`+antBadKey+`"}`)

@@ -511,7 +511,7 @@ const DefaultVertexLocation = onboard.DefaultVertexLocation
 func setupVertex(cfg config.Config) SetupVertex {
 	v := SetupVertex{
 		Project: cfg.Gemini.Vertex.Project, Location: cfg.Gemini.Vertex.Location, DefaultLocation: DefaultVertexLocation,
-		LiveModel: cfg.Gemini.VertexModel(), Voice: cfg.Gemini.Voice, DefaultModel: brain.DefaultModel, APIURL: onboard.VertexAPIURL,
+		LiveModel: cfg.Gemini.VertexModel(), Voice: cfg.Gemini.Voice, DefaultModel: brain.DefaultVertexModel, APIURL: onboard.VertexAPIURL,
 		Models: []string{}, LiveModels: append([]string(nil), gemini.VertexModels...),
 	}
 	// The configured model counts as known on Vertex only when the voice
@@ -624,7 +624,13 @@ func (s *Server) saveKeys(ctx context.Context, req SetupKeysRequest) (SetupKeysR
 	if err != nil {
 		return SetupKeysResponse{Error: "cannot read " + sd.EnvPath + ": " + err.Error()}, http.StatusInternalServerError
 	}
-	ch, msg := onboard.ResolveModels(cfg, s.presets(), req)
+	// The page has no DeepSeek model field: keep the model running now, which
+	// a pick made since the start put in the state this save clears.
+	now := cfg
+	if b := s.brainInfo(); b != nil && b.Provider == brain.ProviderDeepSeek {
+		now.Brain.Provider, now.Brain.Model = b.Provider, b.Model
+	}
+	ch, msg := onboard.ResolveModels(now, s.presets(), req)
 	if msg != "" {
 		return SetupKeysResponse{Error: msg}, http.StatusBadRequest
 	}

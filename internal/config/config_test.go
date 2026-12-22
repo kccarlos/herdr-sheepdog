@@ -549,6 +549,29 @@ func TestBrainReplyWaitConfig(t *testing.T) {
 	}
 }
 
+// Each provider starts on its own default model when nobody picked one, and
+// a picked model (config file or env) stays.
+func TestDefaultModelPerProvider(t *testing.T) {
+	for provider, want := range map[string]string{"": "gemini-helium", "gemini": "gemini-helium", "anthropic": "claude-sonnet-5-6", "deepseek": "deepseek-flash", "vertex": "gemini-3.5-flash"} {
+		env := map[string]string{}
+		if provider != "" {
+			env["SHEEPDOG_BRAIN_PROVIDER"] = provider
+		}
+		cfg, err := load(filepath.Join(t.TempDir(), "missing.toml"), envFrom(env))
+		if err != nil || cfg.Brain.Model != want {
+			t.Errorf("provider %q: model %q, want %q (%v)", provider, cfg.Brain.Model, want, err)
+		}
+		cfg, err = load(writeConfig(t, "[brain]\nmodel = \"gemini-3.5-flash\"\n"), envFrom(env))
+		if err != nil || cfg.Brain.Model != "gemini-3.5-flash" {
+			t.Errorf("provider %q: the model in config.toml became %q (%v)", provider, cfg.Brain.Model, err)
+		}
+		env["SHEEPDOG_BRAIN_MODEL"] = "claude-opus-5-5"
+		if cfg, err = load(filepath.Join(t.TempDir(), "missing.toml"), envFrom(env)); err != nil || cfg.Brain.Model != "claude-opus-5-5" {
+			t.Errorf("provider %q: the model in the env became %q (%v)", provider, cfg.Brain.Model, err)
+		}
+	}
+}
+
 func TestBrainConfig(t *testing.T) {
 	cfg, err := load(filepath.Join(t.TempDir(), "missing.toml"), noEnv)
 	if err != nil {

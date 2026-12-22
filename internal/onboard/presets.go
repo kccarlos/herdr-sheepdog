@@ -58,13 +58,13 @@ type Preset struct {
 func Presets() []Preset {
 	return []Preset{
 		{ID: brain.ProviderAnthropic, Label: "Anthropic", Kind: PresetNative, KeyEnv: "ANTHROPIC_API_KEY", KeyNeeded: true,
-			DocsURL: "https://console.anthropic.com/settings/keys", DefaultModel: brain.DefaultAnthropicModel, Note: "92 % understood in our tests · fewer unsupported statements · slower, costs more"},
+			DocsURL: "https://console.anthropic.com/settings/keys", DefaultModel: brain.DefaultAnthropicModel, Note: "Claude Sonnet · paid per token · not measured in our tests yet"},
 		{ID: brain.ProviderGemini, Label: "Gemini", Kind: PresetNative, KeyEnv: "GEMINI_API_KEY", KeyNeeded: true,
 			DocsURL: "https://aistudio.google.com/apikey", DefaultModel: brain.DefaultModel, Note: "free, can be slow or busy"},
 		{ID: brain.ProviderDeepSeek, Label: "DeepSeek", Kind: PresetNative, KeyEnv: "DEEPSEEK_API_KEY", KeyNeeded: true,
 			DocsURL: "https://platform.deepseek.com/api_keys", DefaultModel: brain.DefaultDeepSeekModel, Note: "★ most recommended · 92 % understood in our tests · fast, low cost"},
 		{ID: brain.ProviderVertex, Label: "Vertex AI", Kind: PresetNative, KeyEnv: "VERTEX_API_KEY", KeyNeeded: true,
-			DocsURL: VertexKeyDocURL, DefaultModel: brain.DefaultModel, Note: "Gemini on Google Cloud"},
+			DocsURL: VertexKeyDocURL, DefaultModel: brain.DefaultVertexModel, Note: "Gemini on Google Cloud"},
 		{ID: "openrouter", Label: "OpenRouter", Kind: PresetCompat, BaseURL: "https://openrouter.ai/api/v1", KeyEnv: "OPENROUTER_API_KEY", KeyNeeded: true,
 			DocsURL: "https://openrouter.ai/keys", Note: "one key, many models"},
 		{ID: "openai", Label: "OpenAI", Kind: PresetCompat, BaseURL: "https://api.openai.com/v1", KeyEnv: OpenAIOrchKeyEnv, ReuseEnv: "OPENAI_API_KEY", KeyNeeded: true,

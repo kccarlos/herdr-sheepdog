@@ -30,7 +30,7 @@ change anything afterwards, and nothing is saved until you press Save.
 **Free quick start** is Gemini Live with Gemini, one free key for both, and
 is selected on a first run. **Recommended** is Gemini Live with DeepSeek
 (needs a paid DeepSeek key): in our tests it understood as much as Claude Opus
-5.5, replied in about 3 s instead of 7 s and cost far less. **Claude Opus 5.5**
+5.5, replied in about 3 s instead of 7 s and cost far less. **Claude Sonnet 5.6**
 is Gemini Live with the Anthropic orchestrator (needs a paid Anthropic key).
 **Custom** leaves your choices as they are. A bar above Save
 says which models you talk to and what they cost.
@@ -79,10 +79,10 @@ model or the voice later, run `sheepdog setup` again, or set `gemini.model`,
 
 | Orchestrator | Key | Cost | In our tests |
 |---|---|---|---|
-| **Gemini** (default, `gemini-3.5-flash`) | the same `GEMINI_API_KEY` | Free tier; the daily cap is per model | 81 % understood |
+| **Gemini** (default, `gemini-helium`) | the same `GEMINI_API_KEY` | Free tier; the daily cap is per model | Not measured yet; the older `gemini-3.5-flash` got 81 % understood |
 | **DeepSeek** (`deepseek-flash`) | `DEEPSEEK_API_KEY` | Paid per token | 91 % understood |
-| **Anthropic** (`claude-opus-5-5`) | `ANTHROPIC_API_KEY` | Paid per token ([below](#anthropic)) | 92 % understood, the same as DeepSeek side by side, with fewer unsupported statements. Slower: a reply takes about 7 s (DeepSeek about 3 s). Costs much more per session than DeepSeek. |
-| **Vertex AI** (Gemini on Google Cloud) | the same `VERTEX_API_KEY` and project ([Vertex AI](#vertex-ai)) | Paid per token on the Google Cloud project | The same Gemini models as above; the Gemini numbers were measured on Vertex. |
+| **Anthropic** (`claude-sonnet-5-6`) | `ANTHROPIC_API_KEY` | Paid per token ([below](#anthropic)) | Not measured yet. Claude Opus 5.5 got 92 % understood, the same as DeepSeek side by side, with fewer unsupported statements, but took about 7 s a reply (DeepSeek about 3 s) and cost much more. |
+| **Vertex AI** (Gemini on Google Cloud) | the same `VERTEX_API_KEY` and project ([Vertex AI](#vertex-ai)) | Paid per token on the Google Cloud project | Starts on `gemini-3.5-flash`: Google offers `gemini-helium` there only to [verified enterprise customers](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/helium). 81 % understood. |
 | **Any OpenAI-compatible endpoint** | its own key (none for a local server) | Whatever the provider charges | Not evaluated. The model **must support tool calling**. |
 
 ### Presets on the setup page
@@ -93,8 +93,8 @@ known provider. The base URL stays visible, read-only, under **Details**.
 
 | Preset | Base URL (filled in) | Key | Model | Note on the page |
 |---|---|---|---|---|
-| **Anthropic** | built in (Messages API) | `ANTHROPIC_API_KEY` | `claude-opus-5-5`, or any model from the key's list | 92 % understood in our tests · fewer unsupported statements · slower, costs more |
-| **Gemini** | built in (AI Studio) | the Gemini key | `gemini-3.5-flash`, or any model from the key's list | free, can be slow or busy |
+| **Anthropic** | built in (Messages API) | `ANTHROPIC_API_KEY` | `claude-sonnet-5-6`, or any model from the key's list | Claude Sonnet · paid per token · not measured in our tests yet |
+| **Gemini** | built in (AI Studio) | the Gemini key | `gemini-helium`, or any model from the key's list | free, can be slow or busy |
 | **DeepSeek** | built in | `DEEPSEEK_API_KEY` | `deepseek-flash` | ★ most recommended · 92 % understood in our tests · fast, low cost |
 | **Vertex AI** | built in | `VERTEX_API_KEY` and a project | the models we checked on Vertex | Gemini on Google Cloud |
 | **OpenRouter** | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | you pick from the list, tool-capable first | one key, many models |
@@ -152,30 +152,30 @@ Skip it with `sheepdog doctor --no-probe`.
 ## Anthropic
 
 The Anthropic preset talks to Claude through Anthropic's own Messages API, not
-an OpenAI-compatible shim. The default model is Claude Opus 5.5
-(`claude-opus-5-5`). **Find models** lists what your key can use (`GET
+an OpenAI-compatible shim. The default model is Claude Sonnet 5.6
+(`claude-sonnet-5-6`). **Find models** lists what your key can use (`GET
 /v1/models`, free), and **Test tool calling** sends one small billed request.
 `sheepdog doctor` checks the key with the same free model list; Anthropic does
 not report a balance.
 
-What it costs (Anthropic's first-party prices per million tokens, October
+What it costs (Anthropic's first-party prices per million tokens, December
 2026):
 
 | Model | Input | Output | Cache reads |
 |---|---|---|---|
-| Claude Opus 5.5 (`claude-opus-5-5`, default) | $4 | $20 | $0.20 |
-| Claude Sonnet 5.5 (`claude-sonnet-5-5`) | $2 | $10 | $0.20 |
+| Claude Sonnet 5.6 (`claude-sonnet-5-6`, default) | $2 | $10 | $0.10 |
+| Claude Opus 5.6 (`claude-opus-5-6`) | $4 | $20 | $0.20 |
 | Claude Haiku 5.5 (`claude-haiku-5-5`) | $0.10 | $0.50 | |
 
-The system prompt and tools are cached between calls; in our tests 61 % of
-prompt tokens were cache reads, and a simulated workday session of about three
-minutes cost about $1.25 with Opus 5.5 (an estimate from the token counts;
+The system prompt and tools are cached between calls. In our tests with Opus
+5.5 (Sonnet 5.6 is not measured yet) 61 % of prompt tokens were cache reads, and
+a simulated workday session of about three minutes cost about $1.25 (an estimate from the token counts;
 DeepSeek about $0.02, read from its account balance). Claude
 always thinks, and its thinking is billed as output. Your questions run at
 effort `medium` and agent events at `low` (`anthropic.effort`,
 `anthropic.event_effort`).
 
-**Speed.** In our tests a reply to a question took 7.4 s at the median (12.5 s
+**Speed.** In our tests with Opus 5.5 a reply to a question took 7.4 s at the median (12.5 s
 for the slowest tenth; DeepSeek 3.0 s and 5.6 s). The voice says it is on it
 and tells you the answer when it lands, so a slow reply comes later, not lost.
 A line about an agent event took 4.8 s at the median (DeepSeek 1.6 s);
