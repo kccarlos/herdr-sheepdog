@@ -167,6 +167,15 @@ appears anywhere else, including a `release.yml` job without
 `environment: release`, if `release.yml` reads a secret other than
 `GITHUB_TOKEN` outside such a job, or if `ios.yml` reads any secret.
 
+In `ci.yml`, `go test -race` is by far the longest step, so what does not
+need it runs beside it, in other required jobs: `go vet` in `lint`, and the
+script tests (`plugin-fetch_test.sh`, `install_test.sh`,
+`release-build_test.sh`, `packaging/homebrew/tap-update_test.sh`) in
+`cross (linux, amd64)`. The `test` job keeps `go test`, the docs check and
+the [test gates](#test-gates). Add a new slow check to a short required job,
+not to `test`, and do not add it as a job of its own: a check that branch
+protection does not require cannot block a merge.
+
 After the tests, each job's Test report step (`scripts/testreport.py`,
 from its result bundles through `xcresulttool`) writes to the job summary
 its 20 slowest tests, the tests that passed only on a retry, the passed tests
