@@ -5,7 +5,7 @@
 // It starts a headless Chromium (Brave, Chrome, Edge) with a throwaway
 // profile, walks the page (a fake key, the checks, the pairing QR) and saves
 // one PNG per step in -out. The key check is answered by the tool itself, so
-// a fake key shows "Valid key" and nothing is saved or sent anywhere.
+// a fake key shows "key accepted" and nothing is saved or sent anywhere.
 //
 //	go run scripts/readme-media/setup-shots.go -browser <binary> -url http://127.0.0.1:18000/setup -out DIR
 package main
@@ -227,18 +227,18 @@ func main() {
 	eval(`document.querySelectorAll('code').forEach((e) => { e.textContent = e.textContent.replace(/\/tmp\/[^ ]*\/\.config\/sheepdog/, '~/.config/sheepdog'); })`)
 	eval(`const st = document.createElement('style'); st.textContent = '#addresses { display: none }'; document.head.appendChild(st)`)
 	time.Sleep(300 * time.Millisecond)
-	shot("1-models", "top", 640)
+	shot("1-first", "top", 760)
 	// A fake key, "checked" by the stub above.
 	eval(`document.querySelector('#gemini-key').focus()`)
 	c.call(ctx, "Input.insertText", map[string]any{"text": "AIzaSyFAKE-readme-example-key-0000000"})
-	wait(`document.querySelector('#gemini-result').textContent.includes('Valid')`)
+	wait(`document.querySelector('#gemini-result').textContent.includes('accepted')`)
 	time.Sleep(500 * time.Millisecond)
-	shot("2-key", "#voice-set", 640)
+	shot("2-key", "top", 760)
 	// Phone access on: the pairing QR (a throwaway daemon's one-time code).
 	eval(`document.querySelector('#phone-enable').click()`)
 	wait(`document.querySelector('#qr') && document.querySelector('#qr').complete && document.querySelector('#qr').naturalWidth > 0 && !document.querySelector('#phone-on').classList.contains('hidden')`)
 	time.Sleep(500 * time.Millisecond)
-	shot("3-pair", "#row-phone", 640)
+	shot("3-pair", "#row-phone", 760)
 	var bg struct {
 		Result struct{ Result struct{ Value string } }
 	}

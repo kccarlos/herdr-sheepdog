@@ -343,7 +343,8 @@ func (a *App) wire() error {
 	}
 	deps.MCP = mcp.Handler(view, mcp.Local, opts.Version, a.log)
 	if u := cfg.Assistants.GatewayURL; u != "" {
-		if l, err := gateway.New(gateway.Config{URL: u, DataDir: cfg.DataDir, Computer: computer.Name, Version: opts.Version, Tools: view, Log: a.log}); err != nil {
+		if l, err := gateway.New(gateway.Config{URL: u, DataDir: cfg.DataDir, Computer: computer.Name, Version: opts.Version, Tools: view, Log: a.log,
+			Connected: func(assistant, name string) { a.assistantConnected(computer.Name, assistant, name) }}); err != nil {
 			a.log.Log("daemon", "daemon.assistants_error", "", map[string]any{"error": err.Error()})
 			deps.AssistantsDamaged = true
 		} else {

@@ -289,6 +289,9 @@ func TestFlowCards(t *testing.T) {
 			if trial := strings.Contains(r.out, "You are on the free trial"); trial != (c.name == "free") {
 				t.Errorf("free trial line at the end: %v", trial)
 			}
+			if use := onboard.DataUse(c.input.Voice, c.input.Orchestrator); use == "" || strings.Count(r.out, use) != 1 {
+				t.Errorf("what the companies may do with your words is not there once: %q\n%s", use, r.out)
+			}
 			if len(*prompts) != c.labels {
 				t.Errorf("hidden key prompts: %v", *prompts)
 			}
@@ -324,6 +327,9 @@ func TestFlowFreshInstallDefaultsAreFree(t *testing.T) {
 			r := runFlow(t, tc.stdin)
 			if r.code != 0 || !strings.Contains(r.out, tc.want) || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "gemini" {
 				t.Fatalf("code %d, orchestrator %q\n%s", r.code, r.env["SHEEPDOG_BRAIN_PROVIDER"], r.out)
+			}
+			if use := onboard.DataUse("gemini", "gemini"); strings.Count(r.out, use) != 1 {
+				t.Errorf("want once: %s\n%s", use, r.out)
 			}
 			if len(*prompts) != 1 || !strings.Contains((*prompts)[0], "Gemini") {
 				t.Errorf("key prompts %v, want the Gemini key only", *prompts)

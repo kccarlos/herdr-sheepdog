@@ -476,14 +476,14 @@ var openBrowser = func(url string) error {
 }
 
 // pages are what `sheepdog open` opens.
-var pages = map[string]string{"voice": "/voice", "setup": "/setup", "debug": "/debug"}
+var pages = map[string]string{"voice": "/voice", "setup": "/setup", "factory": "/factory", "debug": "/debug"}
 
-// runOpen implements `sheepdog open [voice|setup|debug]`.
+// runOpen implements `sheepdog open [voice|setup|factory|debug]`.
 func runOpen(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("open", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fprintln(stderr, "usage: sheepdog open [voice|setup|debug] [--config PATH]")
+		fprintln(stderr, "usage: sheepdog open [voice|setup|factory|debug] [--config PATH]")
 		fprintln(stderr, "")
 		fprintln(stderr, "Opens a page of the running daemon in your browser (default: voice).")
 	}
@@ -497,7 +497,7 @@ func runOpen(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	path, known := pages[page]
 	if !known {
-		fprintf(stderr, "sheepdog open: unknown page %q (want voice, setup or debug)\n", page)
+		fprintf(stderr, "sheepdog open: unknown page %q (want voice, setup, factory or debug)\n", page)
 		return 2
 	}
 	l, code, ok := loadLifecycle(ctx, "open", *configPath, *envFile, stdout, stderr)

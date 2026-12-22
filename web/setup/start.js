@@ -1,6 +1,5 @@
-// Pure helpers of the setup page's starting-point cards and summary bar
-// (no DOM): `make test-web`. A card only pre-fills the voice and
-// orchestrator radios; nothing is saved until Save.
+// Pure helpers of the setup page's four choices and summary bar (no DOM):
+// `make test-web`. Nothing is saved until Start or Save.
 
 // The cards, the cost lines and the summary template come from the daemon
 // (/api/setup/state, start; internal/onboard/start.go), the same table the
@@ -30,17 +29,14 @@ export function initialChoice(info, savedVoice, savedOrch, savedModel) {
   return { card: cardFor(info, savedVoice, savedOrch, savedModel), voice: savedVoice, orch: savedOrch };
 }
 
-// nextCard is the card index an arrow key moves to (wrapping), or -1 for
-// other keys. Home and End jump to the ends.
-export function nextCard(key, index, count) {
-  if (count < 1) return -1;
-  switch (key) {
-    case 'ArrowRight': case 'ArrowDown': return (index + 1) % count;
-    case 'ArrowLeft': case 'ArrowUp': return (index - 1 + count) % count;
-    case 'Home': return 0;
-    case 'End': return count - 1;
-    default: return -1;
-  }
+// dataUse says what the companies may do with your words: the line of the
+// choice with this orchestrator, without its part about a Gemini voice when
+// the voice is another one. The terminal says the same (onboard.DataUse).
+export function dataUse(info, voice, orch) {
+  const use = (id) => info.cards.find((c) => c.id === id).use;
+  if (orch === 'gemini') return use('free');
+  const line = use(orch === 'deepseek' ? 'recommended' : 'opus');
+  return voice === 'gemini' ? line : line.replace(use('opus'), '').trim();
 }
 
 // voiceCost is the voice's cost line.
