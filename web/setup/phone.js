@@ -1,5 +1,13 @@
 // Pure helpers of the setup page's phone step (no DOM): `make test-web`.
 
+// phoneSaved is the message after phone access was saved on or off: '' once
+// the daemon is back (back) and its /api/setup/state phone says so.
+export function phoneSaved(enable, back, phone) {
+  if (!back) return 'Saved, but sheepdog has not come back yet. Check: sheepdog status';
+  if (!!(phone && phone.enabled) === enable) return '';
+  return 'Phone access is still ' + (enable ? 'off' : 'on') + ': your choice was saved, but a SHEEPDOG_WEB_BIND set where sheepdog is started wins over it. Remove it there (your shell or a service file), then run: sheepdog restart';
+}
+
 // shellSwitch is the "Shell from your phone" switch's view of
 // /api/setup/state phone: shown only once phone access is on, checked
 // when web.shell is on, and the line under it. One switch per computer,

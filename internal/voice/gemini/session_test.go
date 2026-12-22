@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -992,8 +993,13 @@ func TestConnectErrorFailsStart(t *testing.T) {
 }
 
 // A key whose quota is used up is not hammered: every dial after a 429
-// waits, the server's delay (at least 1 s) or RateLimitBackoff, and the handle survives.
+// waits, the server's delay (at least 1 s) or RateLimitBackoff, and the
+// handle survives.
 func TestRateLimitWaitsBeforeEveryDial(t *testing.T) {
+	synctest.Test(t, testRateLimitWaitsBeforeEveryDial)
+}
+
+func testRateLimitWaitsBeforeEveryDial(t *testing.T) {
 	c1, c2 := newFakeConn("c1"), newFakeConn("c2")
 	d := &fakeDialer{results: []func() (Conn, error){ok(c1), fail(errors.New("429 Too Many Requests")), fail(errors.New("websocket: bad handshake")), ok(c2)}}
 	h := newHarness(t, Config{RateLimitBackoff: 100 * time.Millisecond}, d)

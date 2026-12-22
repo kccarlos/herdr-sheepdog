@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/coder/websocket"
@@ -124,10 +125,12 @@ func TestNewVertexNeedsProject(t *testing.T) {
 	}
 }
 
-// TestVertexRateLimitBacksOff: a 429
-// mid-session logs voice.rate_limited, waits, and reconnects on the same
-// key with its resumption handle: no hot retry.
-func TestVertexRateLimitBacksOff(t *testing.T) {
+// TestVertexRateLimitBacksOff: a 429 mid-session logs voice.rate_limited,
+// waits, and reconnects on the same key with its resumption handle: no hot
+// retry.
+func TestVertexRateLimitBacksOff(t *testing.T) { synctest.Test(t, testVertexRateLimitBacksOff) }
+
+func testVertexRateLimitBacksOff(t *testing.T) {
 	c1, c2 := newFakeConn("c1"), newFakeConn("c2")
 	d := &fakeDialer{results: []func() (Conn, error){ok(c1), ok(c2)}}
 	h := newHarness(t, Config{APIKey: "vertex-key", Vertex: &Vertex{Project: "p", Location: "us-central1"}}, d)

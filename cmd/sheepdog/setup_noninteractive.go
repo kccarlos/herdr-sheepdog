@@ -2,13 +2,17 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	herdrsheepdog "github.com/kccarlos/herdr-sheepdog"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 )
 
@@ -72,7 +76,10 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 			kept = envPath
 		}
 	}
-	keep := kept != "" && !choose
+	// Phone access alone leaves the models alone: turning it off must work
+	// with nothing saved yet and with a key missing.
+	phoneOnly := o.phone != "" && o.herdr == "" && o.service == "" && len(o.initArgs) == 0
+	keep := phoneOnly || kept != "" && !choose
 	if keep && slices.Contains(o.initArgs, "--test-tools=true") {
 		fprintln(stderr, "sheepdog setup: --test-tools tests the models it writes: add --card, --voice or --orchestrator")
 		return 2
@@ -82,18 +89,22 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 		if code := runInitWith(ctx, args, newPrompter(strings.NewReader(""), stdout), stdout, stderr); code != 0 {
 			return code
 		}
-	} else {
+	} else if kept != "" {
 		fprintf(stdout, "Models: keeping %s (pass --card, --voice or --orchestrator to change them).\n", kept)
 	}
 
 	// 2. herdr, the herdr-app panel and its layout.
 	envPath := setupEnvPath(o.configPath, o.envFile)
+	nextEnvPath := startEnvFile(o.configPath, o.envFile)
+	if phoneOnly {
+		envPath = nextEnvPath
+	}
 	l, code, ok := loadLifecycle(ctx, "setup", o.configPath, existingSetupEnvPath(envPath, o.envFile), stdout, stderr)
 	if !ok {
 		return code
 	}
 	l.useEnvFile(envPath)
-	if keep { // a kept setup still needs its keys
+	if keep && !phoneOnly { // a kept setup still needs its keys
 		if rs := onboard.KeyFailures(l.cfg); len(rs) > 0 {
 			fprintf(stderr, "sheepdog setup: %s\n", rs[0].Line())
 			return 1
@@ -118,17 +129,40 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 		return 1
 	}
 
-	// 3. Phone access.
-	if o.phone != "" {
-		if err := onboard.SetPhoneAccess(envPath, o.phone == "on"); err != nil {
-			fprintf(stderr, "sheepdog setup: %v\n", err)
-			return 1
+	// 3. Phone access: a running daemon saves it itself, in the env file it
+	// uses, which may be another one. What came of it is said at the end.
+	phoneOn, phoneAsked := o.phone == "on", false
+	var phoneErr error
+	if o.phone != "" && o.start {
+		var info daemon.Info
+		if info, _, phoneAsked = l.running(ctx); phoneAsked {
+			phoneErr = setPhoneAccess(ctx, info.URL, phoneOn, stdout)
 		}
-		fprintf(stdout, "Phone access: %s (in %s; on lets in paired devices only).\n", o.phone, envPath)
+	}
+	phoneDone := phoneAsked && phoneOnly // the daemon has restarted: no other step is left
+	if o.phone != "" && !phoneDone {
+		files := []string{envPath}
+		if !o.start && nextEnvPath != envPath {
+			files = append(files, nextEnvPath)
+		}
+		for _, f := range files {
+			if err := onboard.SetPhoneAccess(f, phoneOn); err != nil {
+				fprintf(stderr, "sheepdog setup: %v\n", err)
+				return 1
+			}
+		}
 		if l, code, ok = loadLifecycle(ctx, "setup", o.configPath, envPath, io.Discard, stderr); !ok {
 			return code
 		}
 		l.out = stdout
+	}
+
+	var bindSet phoneBindSetError
+	if phoneDone && errors.As(phoneErr, &bindSet) {
+		// The bind may be only in the running daemon's own environment, which
+		// its restart in place keeps: restart it fully (step 5), then look again.
+		phoneDone = false
+		l.useEnvFile(startEnvFile(o.configPath, ""))
 	}
 
 	// 4. Start at login. A failure is reported and the rest still runs:
@@ -159,7 +193,7 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 	}
 
 	// 5. The daemon, with the new settings.
-	if o.start && !serviceStarted {
+	if o.start && !serviceStarted && !phoneDone {
 		if _, pidKnown, running := l.running(ctx); running {
 			if pidKnown || l.serviceInstalled() {
 				fprintln(stdout, "Restarting the running daemon so it uses the new settings…")
@@ -176,6 +210,13 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 			}
 		}
 	}
+	if o.phone != "" {
+		if !phoneDone {
+			phoneErr = l.checkPhoneAccess(ctx, phoneOn, o.start, serviceStarted, nextEnvPath)
+		} else if phoneErr == nil {
+			fprintf(stdout, "Phone access: %s.\n", o.phone)
+		}
+	}
 	if info, _, running := l.running(ctx); running {
 		l.printRunningHerdr(ctx, info.URL, chosen, stdout)
 	}
@@ -186,8 +227,41 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 		fprintln(stdout, "The person pairs the iOS app with: sheepdog pair")
 	}
 	if failed {
-		fprintln(stderr, "sheepdog setup: start at login was not changed (see above); everything else is set")
+		fprintln(stderr, "sheepdog setup: start at login was not changed (see above)")
+	}
+	if phoneErr != nil {
+		fprintf(stderr, "sheepdog setup: %v\n", phoneErr)
+	}
+	if failed || phoneErr != nil {
+		fprintln(stderr, "sheepdog setup: everything else is set")
 		return 1
 	}
 	return 0
+}
+
+// checkPhoneAccess says phone access is on or off only as the running daemon
+// reports it. With no daemon running it says what was saved, no more.
+func (l *lifecycle) checkPhoneAccess(ctx context.Context, on, restarted, serviceStarted bool, envPath string) error {
+	_, _, running := l.running(ctx)
+	if !running && !serviceStarted {
+		fprintf(l.out, "Phone access: saved as %s in %s for the next start; sheepdog is not running.\n", onOff(on), envPath)
+		return nil
+	}
+	var st phoneState
+	err := getJSON(ctx, l.url(), "/api/setup/state", &st)
+	// The login service's daemon may still be coming up.
+	for until := time.Now().Add(daemonRestartWait); err != nil && ctx.Err() == nil && time.Now().Before(until); {
+		time.Sleep(200 * time.Millisecond)
+		err = getJSON(ctx, l.url(), "/api/setup/state", &st)
+	}
+	switch {
+	case err != nil:
+		return fmt.Errorf("phone access was saved as %s, but sheepdog does not say whether it is (%w). Check sheepdog status and sheepdog logs", onOff(on), err)
+	case st.Phone.Enabled == on:
+		fprintf(l.out, "Phone access: %s.\n", onOff(on))
+		return nil
+	case !restarted:
+		return fmt.Errorf("phone access is still %s: the running sheepdog was not restarted. Run the same command without --start=false", onOff(!on))
+	}
+	return phoneBindSetError(on)
 }

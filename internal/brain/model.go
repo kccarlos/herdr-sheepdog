@@ -234,8 +234,8 @@ func (m *GenaiModel) Generate(ctx context.Context, model string, contents []*gen
 // signCalls gives a step whose first function call has no thought signature
 // (another provider or model made it) Google's value that skips the check.
 // Without one helium, 4 Hydrogen and 3.8 Flash answered 400 on AI Studio
-// (2026-12-21). The value was tried on 4 Hydrogen and 3.8 Flash, not yet on
-// helium or on Vertex. contents is not changed.
+// (2026-12-21); with the value all three answered. Not tried on Vertex.
+// contents is not changed.
 func signCalls(contents []*genai.Content) []*genai.Content {
 	out := slices.Clone(contents)
 	for i, c := range contents {

@@ -297,6 +297,7 @@ func setupRetroRig(t *testing.T, retroCand flow.Candidate) (*agyRig, string, str
 // path outside worktree + report retro command + no <report>), ClaudeRetroArgv
 // for Claude, agy read-only prefix for agy, "In retro" view, and L5 delta mode.
 func TestRetroRunLaunchClaudeAndAgy(t *testing.T) {
+	t.Parallel()
 	t.Run("agy initial retro launch via L11 and N28", func(t *testing.T) {
 		r, c1, _ := setupRetroRig(t, flow.Candidate{CLI: world.AgyCLI, Model: agyReviewModel, Effort: "high"})
 		runsBefore := len(*r.runs)
