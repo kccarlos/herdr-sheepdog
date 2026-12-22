@@ -6,12 +6,9 @@
   --btn-line: color-mix(in srgb, var(--slate) 70%, var(--card));
 }
 * { box-sizing: border-box; }
-body { margin: 0; font-size: 16px; line-height: 1.5; }
+body { margin: 0; font-size: 1rem; line-height: 1.5; }
 main { max-width: 42rem; margin: 0 auto; padding: 1rem; display: flex; flex-direction: column; gap: .9rem; }
-.lead { margin: .2rem 0; color: var(--muted); }
-h2 { font-size: 1.05rem; margin: 0 0 .5rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
-.num { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--primary); color: var(--on-primary); font-size: .9rem; }
-.state { font-size: .85rem; font-weight: normal; }
+h2 { font-size: 1.6rem; line-height: 1.25; margin: .8rem 0 0; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: .9rem 1rem; }
 .card p { margin: .4rem 0; }
 .muted { color: var(--muted); }
@@ -22,8 +19,7 @@ h2 { font-size: 1.05rem; margin: 0 0 .5rem; display: flex; align-items: center; 
 .field { margin: .5rem 0; display: flex; flex-direction: column; gap: .25rem; }
 .field label { font-weight: 600; font-size: .95em; }
 .field .row input { flex: 1 1 16em; min-width: 0; }
-.indent { margin-left: 1.6rem; }
-fieldset { border: 1px solid var(--line); border-radius: var(--radius-sm); margin: .6rem 0; padding: .4rem .8rem .6rem; }
+fieldset { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); margin: .6rem 0; padding: .4rem .8rem .6rem; }
 fieldset > label { display: block; margin: .2rem 0; }
 legend { font-weight: 600; padding: 0 .3rem; }
 details { margin: .6rem 0; }
@@ -45,16 +41,14 @@ label.check input { margin-top: .3rem; }
 .result.ok { color: var(--ok); }
 .result.fail { color: var(--danger); }
 .result.wait { color: var(--muted); }
-.badge { font-size: .85rem; padding: .1rem .6rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-.badge.ok { color: var(--ok); border-color: var(--ok); }
-.badge.fail { color: var(--danger); border-color: var(--danger-line); }
-.state.ok { color: var(--ok); }
-.state.fail { color: var(--danger); }
+.result.warn { color: var(--warn); }
+.fail { color: var(--danger); }
 .checks { list-style: none; padding: 0; margin: .3rem 0; }
 .checks li { padding: .35rem 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1.6rem 1fr; gap: .2rem .4rem; overflow-wrap: anywhere; }
 .checks li:last-child { border-bottom: none; }
 .checks .icon { font-weight: 700; }
 .checks .ok .icon { color: var(--ok); }
+.checks li.fail { color: inherit; background: var(--danger-bg); border: 1px solid var(--danger-line); border-radius: 6px; padding: .5rem .7rem; margin-bottom: .4rem; }
 .checks .fail .icon { color: var(--danger); }
 .checks .warn .icon { color: var(--warn); }
 .checks .skip .icon { color: var(--idle); }
@@ -62,11 +56,9 @@ label.check input { margin-top: .3rem; }
 .pair { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
 .pair img { background: var(--cream); border-radius: 6px; padding: 6px; border: 1px solid var(--line); }
 .pair > div { flex: 1 1 14rem; }
-.hint { border-left: 3px solid var(--primary); padding: .3rem .6rem; margin: .6rem 0 0; }
 .error { color: var(--danger); background: var(--danger-bg); border: 1px solid var(--danger-line); border-radius: 6px; padding: .5rem .7rem; margin: 0; }
 @media (max-width: 480px) {
   .pair img { width: 100%; height: auto; max-width: 260px; }
-  .indent { margin-left: .4rem; }
 }
 
 #probe-note { margin: .1rem 0; }
@@ -74,7 +66,7 @@ label.check input { margin-top: .3rem; }
 /* Orchestrator presets: native radios in one group (arrow keys move
    between them), laid out as compact cards. The selected card gets an ink
    outline, not an orange fill: Save stays the one accent. */
-.preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .45rem; margin: .3rem 0 .5rem; }
+.preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr)); gap: .45rem; margin: .3rem 0 .5rem; }
 .preset { display: grid; grid-template-columns: auto 1fr; column-gap: .45rem; align-items: start; align-content: start; padding: .5rem .6rem; border: 1px solid var(--btn-line); border-radius: var(--radius-sm); background: var(--card); cursor: pointer; }
 .preset input { margin: .25rem 0 0; grid-row: span 2; accent-color: var(--fg); }
 .preset .p-label { font-weight: 600; }
@@ -87,22 +79,37 @@ label.check input { margin-top: .3rem; }
 #compat-details { margin: .3rem 0 0; }
 
 /* The voice part: three cards, then "You'll talk to …" with its pickers. */
-.voice-grid { grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); }
+.voice-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr)); }
 .talk-line { font-weight: 600; margin: .2rem 0 .3rem; }
 .pick-row { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
 .pick-row .field { flex: 1 1 12rem; margin: .2rem 0; }
 .result.muted { color: var(--muted); }
 
 /* Starting points: the same radio cards; the selected one is outlined. */
-.start-grid { grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); }
+.start-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr)); }
 .start-grid .p-need { grid-column: 2; font-size: .85em; color: var(--fg); margin-top: .15rem; }
 .summary { margin: .7rem 0 0; padding: .55rem .8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--code); }
 
-.devices-h { font-size: 1rem; margin: 1.25rem 0 .25rem; }
 .devices { list-style: none; padding: 0; margin: 0 0 .5rem; }
 .devices li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; padding: .5rem 0; border-top: 1px solid var(--line); }
 .devices li:last-child { border-bottom: 1px solid var(--line); }
 .devices .name { font-weight: 600; }
 .devices .meta { flex: 1 1 12rem; color: var(--muted, inherit); font-size: .875rem; }
-button.link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+button.link { background: none; border: 0; padding: 0; color: var(--primary-text); text-align: left; text-decoration: underline; cursor: pointer; font: inherit; }
 .pair img.expired { opacity: .25; }
+
+/* The rows' layout follows their width in rem, so large text gets the narrow layouts too. */
+#talk-box p { margin: .5rem 0 0; }
+#title-bad { margin: 0; } #form-first:not(:has(.card)) { display: none; }
+.rows { container-type: inline-size; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.srow { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; padding: .75rem 1rem; }
+.srow + .srow { border-top: 1px solid var(--line); }
+.srow h3 { flex: 0 0 7rem; align-self: flex-start; font: inherit; font-weight: 600; margin: 0; }
+.srow .say { flex: 1 1 0; min-width: 0; align-self: flex-start; overflow-wrap: anywhere; }
+.srow p { margin: 0 0 .2rem; }
+.srow .body { flex: 1 0 100%; min-width: 0; border-top: 1px solid var(--line); margin-top: .4rem; padding-top: .8rem; }
+.body .card { border: 0; padding: 0; }
+p:empty, code:empty { display: none; }
+@container (max-width: 30rem) { .srow h3 { flex-basis: 100%; } }
+@container (max-width: 17rem) { .srow .say { flex-basis: 100%; } }
+@media (max-width: 480px) { a.button.big { display: block; text-align: center; } }

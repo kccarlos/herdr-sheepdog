@@ -75,19 +75,22 @@ Homebrew, a server over SSH and the other ways are in [install.md](install.md).
 ### 3. Set up in your browser
 
 `sheepdog setup` starts Sheepdog, tells you which herdr it found, and opens
-the setup page at `http://127.0.0.1:7777/setup`. The page has five steps:
+the setup page at `http://127.0.0.1:7777/setup`. The first time it asks for
+your models: pick a starting point. To try it with one free Gemini key, keep
+**Free trial** (Google may use what you send:
+[what that means](privacy.md#what-goes-to-which-provider)), then paste the key. It is checked on the spot ("Valid
+key"); nothing is saved until it passes. Then **Save and start the voice**.
 
-1. **Models.** Pick a starting point. To try it with one free Gemini key, keep
-   **Free trial** (Google may use what you send:
-   [what that means](privacy.md#what-goes-to-which-provider)), then paste the key. It is checked on the spot ("Valid
-   key"); nothing is saved until it passes. Then **Save and start the voice**.
-2. **Checks.** The same checks as `sheepdog doctor`, with the fix next to each
-   problem.
-3. **Start at login.** On by default. Sheepdog then comes back after a restart
-   or a crash.
-4. **Pair your phone.** Optional. Turn on phone access here first, then scan the
-   code with the iPhone app ([phone.md](phone.md#pair)).
-5. **Talk to it now.** Opens the voice page in your browser.
+After that the page says "Sheepdog is running". **Talk to it** opens the voice
+page in your browser, and four rows hold the rest:
+
+- **Models.** What you use and what it costs. **Change** opens the choices again.
+- **Phone.** Optional. **Turn on**, then scan the code with the iPhone app
+  ([phone.md](phone.md#pair)).
+- **Start at login.** Off until you turn it on. Installs a background service for
+  your user, no admin rights; Sheepdog then comes back after a restart or a crash.
+- **Checks.** The same checks as `sheepdog doctor`, with the fix next to each
+  problem.
 
 On a Mac with herdr-app, setup also installs the Sheepdog panel and switches
 herdr-app to the Sheepdog layout. It then ends with "The rest is in the panel"
@@ -114,9 +117,9 @@ these next:
 
 ## No agents yet? Use the demo
 
-On step 5 of the setup page, **Try it with demo agents** starts three scripted
+On the setup page, **try three demo agents** starts three scripted
 agents: one finishes, one asks to run the test suite and then fails, one
-finishes later. It needs the key from step 1. From a terminal, once the key is
+finishes later. It needs a saved voice key. From a terminal, once the key is
 saved:
 
 ```sh
@@ -133,7 +136,7 @@ page it opens and talk. Ctrl-C ends it.
 |---|---|
 | The setup page does not open | Open the address `sheepdog setup` printed. |
 | "rejected the key" | Copy the whole key again from AI Studio. Nothing was saved. |
-| The voice page says "Setup needed" | Run `sheepdog setup` and finish step 1. |
+| The voice page says "Setup needed" | Run `sheepdog setup` and save a key. |
 | No microphone prompt, or "blocked" | Allow your browser under System Settings, Privacy & Security, Microphone ([browser.md](browser.md#if-it-does-not-work)). |
 | Your agents do not show up | Check that herdr is running, then run `sheepdog doctor`. |
 | Anything else | `sheepdog doctor`, then [troubleshooting.md](troubleshooting.md). |

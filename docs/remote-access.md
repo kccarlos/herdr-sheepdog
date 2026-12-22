@@ -3,7 +3,7 @@
 **Reach sheepdog from your phone, at home or away, without opening it to the internet.**
 
 By default sheepdog listens on `127.0.0.1`, which only this computer can
-reach. Turning on **phone access** (step 4 of `sheepdog setup`, or
+reach. Turning on **phone access** (the Phone row of `sheepdog setup`, or
 `SHEEPDOG_WEB_BIND=0.0.0.0`) makes it reachable from your phone, encrypted
 and for paired devices only.
 
@@ -61,10 +61,7 @@ network, with no router settings and no public address.
 3. Show a new code and scan it. The code now includes the computer's
    Tailscale address. (An old code does not.)
 
-The setup page shows which variant applies: "Works on the same Wi-Fi. To use
-it away from home, install Tailscale on this computer and your phone", or, when
-Tailscale is on, "Tailscale is on this computer: with Tailscale on your phone
-too (same account), the app works away from home."
+The setup page shows the computer's addresses in the Phone row, under **More**.
 
 ## Show screen away from home
 
@@ -95,8 +92,8 @@ its address, so any path to the computer works.
 
 A browser on another computer shows a certificate warning the first time
 it opens sheepdog, because the certificate is sheepdog's own. With
-Tailscale on this computer you can avoid that: on the setup page, turn on
-**Use a Tailscale certificate for browsers**. sheepdog then asks Tailscale
+Tailscale on this computer you can avoid that: on the setup page, in the Phone row
+under **More**, turn on **Tailscale certificate for browsers**. sheepdog then asks Tailscale
 for a real certificate for this computer's Tailscale name
 (`<machine>.<tailnet>.ts.net`), and the pairing code's browser link opens
 that name.

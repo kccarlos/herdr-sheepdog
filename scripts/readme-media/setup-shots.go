@@ -225,7 +225,7 @@ func main() {
 	time.Sleep(time.Second)
 	// Nothing real on screen: the page shows the private daemon's paths.
 	eval(`document.querySelectorAll('code').forEach((e) => { e.textContent = e.textContent.replace(/\/tmp\/[^ ]*\/\.config\/sheepdog/, '~/.config/sheepdog'); })`)
-	eval(`const st = document.createElement('style'); st.textContent = '#addresses, #remote-hint { display: none }'; document.head.appendChild(st)`)
+	eval(`const st = document.createElement('style'); st.textContent = '#addresses { display: none }'; document.head.appendChild(st)`)
 	time.Sleep(300 * time.Millisecond)
 	shot("1-models", "top", 640)
 	// A fake key, "checked" by the stub above.
@@ -238,7 +238,7 @@ func main() {
 	eval(`document.querySelector('#phone-enable').click()`)
 	wait(`document.querySelector('#qr') && document.querySelector('#qr').complete && document.querySelector('#qr').naturalWidth > 0 && !document.querySelector('#phone-on').classList.contains('hidden')`)
 	time.Sleep(500 * time.Millisecond)
-	shot("3-pair", "#step-phone", 640)
+	shot("3-pair", "#row-phone", 640)
 	var bg struct {
 		Result struct{ Result struct{ Value string } }
 	}

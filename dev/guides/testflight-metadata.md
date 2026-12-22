@@ -47,7 +47,7 @@ Limit: 4,000 characters.
 >    "Try the demo" and answer the approval card for codex-payments
 >    (about 15 seconds in). Ask a suggested question.
 > 2. If you have sheepdog: pair by scanning the code from "sheepdog setup"
->    (step 4) or "sheepdog pair", then tap the orb and talk.
+>    (the Phone row) or "sheepdog pair", then tap the orb and talk.
 > 3. Errors: with the daemon stopped, or with the phone on another network,
 >    does the app tell you what to do?
 > 4. Larger text sizes, dark mode and smaller iPhones.

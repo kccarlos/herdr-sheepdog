@@ -42,7 +42,6 @@
   const show = (id) => { window.scrollTo(0, $(id).getBoundingClientRect().top + window.scrollY - 14); };
 
   window.__demo = async () => {
-    $('service-on').checked = false; // never offered here: no login service in a recording
     await sleep(700);
     const input = $('gemini-key');
     input.focus();
@@ -54,15 +53,15 @@
     await until(() => /Valid/.test($('gemini-result').textContent));
     await sleep(1000);
     $('save-models').click();
-    await until(() => /^Saved/.test($('models-msg').textContent) && !$('save-models').disabled);
-    await until(() => /good|fix/.test($('checks-state').textContent));
-    show('step-checks');
+    await until(() => !$('talk-box').classList.contains('hidden') && !$('save-models').disabled);
+    await until(() => /^[✓✗]/.test($('checks-line').textContent));
+    show('row-checks');
     await sleep(1700);
     $('phone-enable').click();
-    await until(() => !$('phone-on').classList.contains('hidden') && $('qr').complete && $('qr').naturalWidth > 0);
-    show('step-phone');
+    await until(() => !$('phone-body').classList.contains('hidden') && $('qr').complete && $('qr').naturalWidth > 0);
+    show('row-phone');
     await sleep(2400);
-    show('step-talk');
+    show('title');
     await sleep(1800);
     window.__done = true;
   };

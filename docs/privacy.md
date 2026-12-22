@@ -17,6 +17,9 @@ your voice, words and screens to the AI services you set up there with your own
 API keys, and the coding agent you send a photo to passes it to its own AI
 service. The developer never sees them.
 
+The checks on the setup page and in `sheepdog doctor` also use the network: they
+test your keys with their providers, and whether the push relay answers.
+
 ## What goes to which provider
 
 | Data | Goes to | Why |

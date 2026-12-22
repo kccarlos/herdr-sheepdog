@@ -30,16 +30,6 @@ export function initialChoice(info, savedVoice, savedOrch, savedModel) {
   return { card: cardFor(info, savedVoice, savedOrch, savedModel), voice: savedVoice, orch: savedOrch };
 }
 
-// checksState is the line above the check list. r: /api/setup/checks, null
-// when sheepdog did not answer.
-export function checksState(r) {
-  if (!r || !r.checks) {
-    return { className: 'state fail', text: 'could not check (' + ((r && r.error) || 'sheepdog did not answer') + '). Run sheepdog start, then check again.' };
-  }
-  const fails = r.checks.filter((c) => c.status === 'fail').length;
-  return fails ? { className: 'state fail', text: fails + ' to fix' } : { className: 'state ok', text: '✓ all good' };
-}
-
 // nextCard is the card index an arrow key moves to (wrapping), or -1 for
 // other keys. Home and End jump to the ends.
 export function nextCard(key, index, count) {
@@ -85,10 +75,4 @@ export function summary(info, f) {
     orch_cost: orchCost(info, p, f.orchModel),
   };
   return info.template.replace(/\{(\w+)\}/g, (_, k) => vals[k]);
-}
-
-// trialLine is the last step's line once a setup on Gemini is saved, else ''.
-// s: /api/setup/state.
-export function trialLine(s) {
-  return s.orchestrator.provider === 'gemini' && !s.voice.setup_needed ? s.start.trial + ' in step 1.' : '';
 }

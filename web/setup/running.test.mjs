@@ -1,0 +1,42 @@
+// Unit tests for the setup page's title and rows: `make test-web`.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { title, showRows, talkNote, modelsRow, phoneRow, checksRow } from './running.js';
+
+const start = JSON.parse(readFileSync(new URL('./start.fixture.json', import.meta.url), 'utf8'));
+const presets = [
+  { id: 'gemini', label: 'Gemini', kind: 'native', default_model: 'g' },
+  { id: 'anthropic', label: 'Anthropic', kind: 'native', default_model: start.cards[2].model, note: 'for daily use · about $3 per 100 questions' },
+];
+const state = (preset, model, more) => ({ start, presets, alerts: [], phone: {}, service: {}, voice: { provider: 'gemini' }, orchestrator: { on: true, preset, provider: preset, model }, ...more });
+const alert = { role: 'orchestrator', provider: 'gemini', problem: 'quota', message: 'Quota used up until midnight.', fix: 'wait' };
+
+test('the title says whether you can talk, and the rows stay once something is on', () => {
+  assert.deepEqual(title({ status: 'connected' }), { line: 'Sheepdog is running' });
+  assert.equal(title({ status: 'reconnecting' }).line, 'Connecting…');
+  assert.deepEqual(title({ status: 'closed', problem: 'No.' }), { line: 'The voice is not connected', bad: 'No.' });
+  const first = state('gemini', 'g', { voice: { setup_needed: true, problem: 'Setup needed' } });
+  assert.equal(title(first.voice).line, 'Set up Sheepdog');
+  assert.deepEqual([showRows(first, 0), showRows(first, 1), showRows({ ...first, phone: { enabled: true } }, 0)], [false, true, true]);
+  assert.equal(phoneRow({ shell: true }, 1).line, 'Off, 1 device');
+  assert.deepEqual(talkNote({ ok: true, agents: 0 }, true), { line: 'No agents in herdr yet. Start one there, or ', offer: true });
+});
+
+test('the Models row names the real model and only the account in use', () => {
+  const claude = state('anthropic', start.cards[2].model, { alerts: [alert] });
+  assert.deepEqual(modelsRow(claude), { line: 'Claude Sonnet 5.6, Gemini voice', note: 'About $3 per 100 questions. The voice is free with a free key.' });
+  assert.match(modelsRow(state('anthropic', 'claude-opus-5-6')).line, /^Anthropic \(claude-opus-5-6\), /);
+  assert.match(modelsRow(state('gemini', 'g')).note, /this is a trial/);
+  assert.equal(modelsRow(state('gemini', 'g', { alerts: [alert] })).bad, '✗ ' + alert.message);
+});
+
+test('Checks counts an alert once and opens only for a problem not shown above', () => {
+  const s = state('gemini', 'g', { alerts: [alert] });
+  const fail = (name) => ({ name, status: 'fail' });
+  const row = (checks, st) => { const r = checksRow(checks, st); return [r.line, r.open]; };
+  assert.deepEqual(row({ checks: [fail('gemini key')] }, s), ['✗ 1 to fix', false]);
+  assert.deepEqual(row({ checks: [fail('web port')] }, s), ['✗ 2 to fix', true]);
+  assert.deepEqual(row({ checks: [{ status: 'warn' }] }, state('gemini', 'g')), ['✓ Works, 1 warning', false]);
+  assert.deepEqual(row(null, state('gemini', 'g')), ['✗ 1 to fix', true]);
+});

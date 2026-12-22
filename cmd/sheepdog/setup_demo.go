@@ -16,7 +16,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/web"
 )
 
-// Demo limits for the setup page's "Try it with demo agents": it stops
+// Demo limits for the setup page's "try three demo agents": it stops
 // when the page has not pinged for demoPingTimeout (the page sends one
 // every 10 s and a stop when it closes) or after demoMaxRun.
 var (
@@ -80,7 +80,7 @@ func (m *setupDemo) Start(cfg config.Config) (web.DemoState, error) {
 		return m.stateLocked(), nil
 	}
 	if msg := demoKeyProblem(cfg); msg != "" {
-		return m.stateLocked(), errors.New("the demo needs the voice key first: save it in step 1")
+		return m.stateLocked(), errors.New("the demo needs the voice key first: save it under Models")
 	}
 	port := 0
 	for _, p := range m.ports {
