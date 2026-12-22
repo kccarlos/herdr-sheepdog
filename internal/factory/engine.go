@@ -264,6 +264,11 @@ func (e *Engine) Start(folder, goal string, maxRunning int) error {
 
 // StartSet starts folder with goal, applying Top settings in set at a first start only (SE10).
 func (e *Engine) StartSet(folder, goal string, set map[string]string) error {
+	return e.startSet(folder, goal, set, nil)
+}
+
+// startSet is StartSet; admit, when set, sees the stored project under e.mu and may refuse.
+func (e *Engine) startSet(folder, goal string, set map[string]string, admit func(id string, s flow.State) error) error {
 	folder, goal = strings.TrimSpace(folder), strings.TrimSpace(goal)
 	if folder == "" || goal == "" {
 		return errors.New("folder and goal are required")
@@ -319,6 +324,11 @@ func (e *Engine) StartSet(folder, goal string, set map[string]string) error {
 		return err
 	} else if _, err = applyStartSet(s.Settings, set, true); len(set) > 0 && err != nil {
 		return err
+	}
+	if admit != nil {
+		if err := admit(id, s); err != nil {
+			return err
+		}
 	}
 	if err := e.freshLocked(id, s); err != nil {
 		return err
