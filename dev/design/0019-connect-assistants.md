@@ -29,7 +29,7 @@ Not in version 1: changing a running plan, assistants that get messages pushed t
 
 **Eight presses to connected, eleven to the first answer; nothing to type or carry over by hand.** This assumes the person is signed in to Claude. Step 2 uses Claude's documented install link ([directory vs custom](https://claude.com/docs/connectors/building/directory-vs-custom.md)).
 
-- **Another browser or device** has no cookie. Our page refuses and says "In Sheepdog, press **Signing in somewhere else**, then press **Connect** in Claude again". Only then does the page show a number, such as **47**, to type in sheepdog, where **Allow** now is. This adds two presses and one number.
+- **Another browser or device** has no cookie. Our page refuses and says "In Sheepdog, press **Signing in somewhere else**, then press **Connect** in Claude again". Only then does the page show a number, such as **47**, to type in sheepdog, where **Allow** now is. This adds two presses and one number. Until sheepdog has that button, the page says to start again and open the link in this browser.
 - **From the phone:** **Send to my computer** shares the one-time link; opened and continued there, it sets the cookie there, so no number is needed. Only the press on the gateway's page uses the link up, because chat apps open links to preview them. Whether the Claude iPhone app opens the filled-in box is **not proved**.
 - **Claude Duet:** Anthropic's help says web connectors work there, but its custom-connector page does not name Duet: **not proved**, not promised.
 - **Programs on the same computer**, such as Claude Code, need no gateway: `claude mcp add --transport http sheepdog http://127.0.0.1:7777/mcp`. This route proves nobody's identity, so its plans say **"a program on this computer"**, never "Claude Code".
@@ -204,7 +204,7 @@ If the daemon dies during Start, the plan stays "starting", and the card asks th
 
 | First-run path | Where it goes |
 |---|---|
-| Setup page | an optional step 6 after "Talk to it now": **Use it from Claude or Grok** |
+| Setup page | a row **Assistants** between Phone and Start at login, only when a gateway is set |
 | Terminal setup, and SSH | one last line: "Use it from Claude or Grok: `sheepdog connect`". It opens or prints the one-time link |
 | Panel in herdr-app (Welcome, [0018](0018-herdr-app.md)) | a fourth card, "Use the assistant you have", which opens Sheepdog.app or the setup page |
 | iPhone and iPad | nothing in pairing. After the first voice conversation, one card in Conversation: **Connect** or **Not now** |

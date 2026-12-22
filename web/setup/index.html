@@ -241,7 +241,41 @@
     <button id="phone-disable">Turn phone access off</button>
     </div>
   </section>
-  <!-- The place for a later "Assistants" row. -->
+  <section class="srow hidden" id="row-assistants" aria-labelledby="h-assistants">
+    <h3 id="h-assistants">Assistants</h3>
+    <div class="say"><p id="assistants-line" aria-live="polite"></p><p class="small"><span id="assistants-bad" class="fail" role="status"></span> <span id="assistants-note" class="muted"></span> <code id="assistants-code"></code></p></div>
+    <button id="assistants-show" aria-describedby="h-assistants"></button>
+    <div id="assistants-body" class="body">
+      <div id="assistants-ask">
+        <p><b>Claude gets</b> your computer's name, the names of your folders and agents, what state they are in and since when, and that something waits for you. Never your screens, commands or questions.</p>
+        <p><b>It cannot</b> start, approve or answer anything.</p>
+        <p><b>On the way</b> it passes through <b id="assistants-host"></b>. Whoever runs that gateway can read it.</p>
+        <p id="assistants-replaces">Claude is connected already. When you press Allow, the old connection ends.</p>
+        <p class="small muted">Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it.</p>
+        <button id="assistants-go" class="actions">Continue</button>
+      </div>
+      <div id="assistants-link">
+        <div id="assistants-links">
+          <p>Open this in the browser where you use Claude. It works once, for 15 minutes.</p>
+          <div class="row"><a class="button" id="assistants-open" href="#" target="_blank" rel="noopener">Open the sign-in page</a><button id="assistants-copy-link">Copy link</button></div>
+          <p class="small muted">Only for you: whoever opens it can connect their own Claude.</p>
+          <ol>
+            <li>Press <b>Continue to Claude</b>.</li>
+            <li>Claude warns about a filled-in form and an unverified connector. Both are normal if the address begins with <b id="assistants-address"></b>.</li>
+            <li>Press <b>Continue</b>, <b>Confirm and add</b>, then <b>Connect</b>.</li>
+            <li>Check that the page names <b id="assistants-page"></b>, then press <b>Allow</b>.</li>
+          </ol>
+        </div>
+      </div>
+      <div id="assistants-on">
+        <p>Claude is connected to <b id="assistants-name"></b>. Not you? Disconnect it.</p>
+        <p>Ask in Claude: “What are my agents doing?”</p>
+        <div class="row"><button id="assistants-copy">Copy the question</button><button id="assistants-again">Connect again</button><button id="assistants-off">Disconnect</button></div>
+      </div>
+      <p id="assistants-msg" class="result" aria-live="polite"></p>
+      <button id="assistants-retry">Start again</button>
+    </div>
+  </section>
   <section class="srow" aria-labelledby="h-login">
     <h3 id="h-login" tabindex="-1">Start at login</h3>
     <div class="say"><p id="login-line"></p><p class="small"><span id="login-note" class="muted" aria-live="polite"></span> <code id="login-code"></code></p></div>

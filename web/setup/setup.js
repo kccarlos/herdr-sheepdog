@@ -1,5 +1,5 @@
 // The setup page (/setup): the page `sheepdog setup` opens. It talks
-// only to /api/setup/*, /api/pair and /api/devices (loopback only); keys are posted once
+// only to /api/setup/*, /api/pair and /api/devices (loopback only) and /api/assistants; keys are posted once
 // and never come back.
 import { datalistOptions, modelsStatus, probeStatus } from './models.js';
 import { voiceChoice, vertexFields, savedNote, validateBody, checkLine } from './vertex.js';
@@ -8,6 +8,7 @@ import { cardRadios, initialChoice, dataUse, summary } from './start.js';
 import { presetById, savedPreset, orchValue, panel, keyLabel, keyLine, savedAs, autoFind, localLine, modelToFill, pickGroups, geminiStatus, anthropicModelsLine } from './presets.js';
 import { phoneSaved, shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, lastSeen } from './phone.js';
 import { title, showRows, talkNote, modelsRow, phoneRow, loginRow, checksRow, alertsInUse } from './running.js';
+import { initAssistants, loadAssistants } from './assistants.js';
 
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -32,6 +33,7 @@ let saving = false; // a save runs: Models stays open, Cancel is off
 let probeSeq = 0; // the form was built anew or has another preset: an old test's answer is dropped
 const stops = {}; // ends the running key check, per kind
 let devices = 0; // paired devices
+let assistants = false; // one is connected, or their list is damaged
 let checks; // the last /api/setup/checks, see checksRow
 let checksAsked = false, loginFailed = null; // loginFailed: the login row after a failed Turn on
 
@@ -124,6 +126,7 @@ function render() {
   $('tsnet-on').checked = ts.checked;
   if (!$('tsnet-on').disabled) $('tsnet-note').textContent = ts.note;
   loadDevices();
+  loadAssistants(s.boot).then((on) => { if (on !== assistants) { assistants = on; renderRows(); } });
 
   $('save-service').classList.toggle('hidden', !s.service.supported || s.service.installed);
   if (s.demo) renderDemo(s.demo);
@@ -189,8 +192,9 @@ function renderRows() {
   const home = $(first ? 'form-first' : 'models-body');
   if ($('models-form').parentElement !== home) home.append($('models-form'));
 
-  $('rows').classList.toggle('hidden', !showRows(s, devices));
-  if (showRows(s, devices) && !checksAsked) runChecks();
+  const rows = assistants || showRows(s, devices);
+  $('rows').classList.toggle('hidden', !rows);
+  if (rows && !checksAsked) runChecks();
   setRow('models', { ...modelsRow(s), ...(open.models && { note: '' }) }); // open: the choices say it
   setRow('phone', phoneRow(s.phone, devices));
   if (!$('save-service').disabled) setRow('login', (!s.service.installed && loginFailed) || loginRow(s.service));
@@ -890,7 +894,7 @@ async function loadDevices() {
     const revoke = document.createElement('button');
     revoke.textContent = 'Revoke'; revoke.setAttribute('aria-label', 'Revoke ' + d.name);
     revoke.addEventListener('click', async () => {
-      if (!confirm('Revoke ' + d.name + '? It disconnects now and must scan a new code to come back.')) return;
+      if (!confirm('Revoke ' + d.name + '? It disconnects now and must scan a new code to come back.' + (assistants ? ' An assistant it connected stays: look at Assistants.' : ''))) return;
       await deviceCall('DELETE', '/api/devices/' + encodeURIComponent(d.id), {});
     });
     li.append(name, meta, rename, revoke);
@@ -1062,6 +1066,7 @@ function init() {
   $('run-checks').addEventListener('click', runChecks);
   for (const name of Object.keys(open)) $(name + '-show').addEventListener('click', () => toggleRow(name));
   $('save-service').addEventListener('click', saveService);
+  initAssistants();
   $('phone-enable').addEventListener('click', () => setPhone(true));
   $('phone-disable').addEventListener('click', () => setPhone(false));
   $('shell-on').addEventListener('change', (e) => setShell(e.target.checked));
