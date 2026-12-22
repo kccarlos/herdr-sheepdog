@@ -94,7 +94,7 @@ func NewBackend(o BackendOptions, log logging.Logger) (brain.Model, string, erro
 		if o.GeminiAPIKey == "" {
 			return nil, "", errors.New("aistudio: no API key (set BENCH_GEMINI_API_KEY)")
 		}
-		m, err := brain.NewGenaiModel([]string{o.GeminiAPIKey}, log)
+		m, err := brain.NewGenaiModel(o.GeminiAPIKey, log)
 		if err != nil {
 			return nil, "", err
 		}

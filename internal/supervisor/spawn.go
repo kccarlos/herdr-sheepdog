@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/fsaccess"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
@@ -824,7 +825,7 @@ func (s *Supervisor) spawnScreen(ctx context.Context, paneID string) (tail strin
 func (s *Supervisor) spawnGone(paneID, kind, text string) {
 	s.log.Log(logSource, "supervisor.spawn_instruction_dropped", paneID, map[string]any{"kind": kind, "text": text, "reason": "the pane closed"})
 	if text != "" {
-		s.tellBrain(fmt.Sprintf("the new %s's pane was closed before it was ready; its first instruction was not sent: %q", state.KindWord(kind), text))
+		s.tellBrain(fmt.Sprintf("the new %s's pane was closed before it was ready; its first instruction was not sent: %q", state.KindWord(kind), factory.GoalLine(text)))
 	}
 }
 

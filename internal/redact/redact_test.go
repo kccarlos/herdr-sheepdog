@@ -13,8 +13,8 @@ import (
 // the config holds.
 func fakeSecrets() (config.Config, map[string]string) {
 	s := map[string]string{
-		"gemini pool 1":   "gem1-FAKEVALUEaaaaaaaaaaaa",
-		"gemini pool 2":   "gem2-FAKEVALUEbbbbbbbbbbbb",
+		"gemini":          "gem1-FAKEVALUEaaaaaaaaaaaa",
+		"gemini unused":   "gem2-FAKEVALUEbbbbbbbbbbbb",
 		"vertex":          "vtx-FAKEVALUEcccccccccccc",
 		"deepseek":        "dsk-FAKEVALUEdddddddddddd",
 		"openai voice":    "oai-FAKEVALUEeeeeeeeeeeee",
@@ -22,7 +22,7 @@ func fakeSecrets() (config.Config, map[string]string) {
 		"env-only secret": "envonly-FAKEVALUEhhhhhhh",
 	}
 	cfg := config.Default()
-	cfg.Gemini.APIKeys = []string{s["gemini pool 1"], s["gemini pool 2"]}
+	cfg.Gemini.APIKey, cfg.Gemini.OldKeys = s["gemini"], []string{s["gemini unused"]}
 	cfg.Gemini.Vertex.APIKey = s["vertex"]
 	cfg.DeepSeek.APIKey = s["deepseek"]
 	cfg.Voice.OpenAI.APIKey = s["openai voice"]
@@ -89,7 +89,7 @@ func TestShapesAreRedactedWithoutConfig(t *testing.T) {
 	}
 	// Ordinary log text survives, including tool call IDs and short prefixes.
 	for _, keep := range []string{
-		"gemini.api_keys=4 web.token=set",
+		"gemini.api_key=set web.token=set",
 		"pane_id w5:p1 turn_id t-12",
 		"monkey: banana-split",
 		"call_00_xoxuwTT1s9a12esbdi0Z9019",

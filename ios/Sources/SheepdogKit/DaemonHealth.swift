@@ -242,9 +242,12 @@ public struct BrainModels: Codable, Equatable, Sendable {
     public var models: [Model]
     public var stale: Bool?
     public var error: String?
+    /// One line from the daemon to show with the picker: the free trial.
+    /// `nil` when there is none, and from an older daemon.
+    public var notice: String?
 
     enum CodingKeys: String, CodingKey {
-        case provider, providers, model, models, stale, error
+        case provider, providers, model, models, stale, error, notice
         case modelsProvider = "models_provider"
     }
 

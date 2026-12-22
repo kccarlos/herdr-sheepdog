@@ -350,7 +350,8 @@ func (s *Server) handleFactoryOwner(kind string) http.HandlerFunc {
 }
 
 func refusalStatus(code string) int {
-	return cmp.Or(map[string]int{"not_found": http.StatusNotFound, flow.RefuseClosed: http.StatusConflict, "proof_required": http.StatusForbidden, "proof_rejected": http.StatusForbidden}[code], http.StatusBadRequest)
+	return cmp.Or(map[string]int{"not_found": http.StatusNotFound, flow.RefuseClosed: http.StatusConflict, "proof_required": http.StatusForbidden, "proof_rejected": http.StatusForbidden,
+		"project_running": http.StatusConflict, "plan_changed": http.StatusConflict, "start_unclear": http.StatusConflict}[code], http.StatusBadRequest)
 }
 
 func writeFactoryRefusal(w http.ResponseWriter, err error) {

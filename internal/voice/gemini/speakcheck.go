@@ -17,10 +17,10 @@ const CheckSentence = "This is a connection check. Say only: Voice check."
 // audio of the answer, then closes. It proves that model can run this
 // voice before it is saved, which setupComplete alone does not (a model
 // can accept the setup and still never speak). ctx bounds the whole
-// check; the first key in cfg.APIKeys is used.
+// check.
 func SpeakCheck(ctx context.Context, cfg Config, model string) error {
-	if len(cfg.APIKeys) == 0 {
-		return ErrNoAPIKeys
+	if cfg.APIKey == "" {
+		return ErrNoAPIKey
 	}
 	if v := cfg.Vertex; v != nil && (v.Project == "" || v.Location == "") {
 		return ErrVertexConfig
@@ -34,7 +34,7 @@ func speakCheck(ctx context.Context, d Dialer, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	conn, err := d.Dial(ctx, cfg.APIKeys[0], cfg.Model, liveConfig(cfg, prompt, ""))
+	conn, err := d.Dial(ctx, cfg.APIKey, cfg.Model, liveConfig(cfg, prompt, ""))
 	if err != nil {
 		return err
 	}

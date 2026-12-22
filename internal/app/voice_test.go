@@ -94,7 +94,7 @@ func TestVoiceProviderSwitchPersists(t *testing.T) {
 
 	// The state file's pick wins over voice.provider: configure gemini
 	// (now with a key) and a stored "openai".
-	cfg.Gemini.APIKeys = []string{"AIza-test-not-used"}
+	cfg.Gemini.APIKey = "AIza-test-not-used"
 	cfg.Voice.Provider = "gemini"
 	a, err := Build(cfg, Options{Herdr: HerdrMock, Voice: VoiceOff})
 	if err != nil {
@@ -136,7 +136,7 @@ func TestVoiceProviderSwitchPersists(t *testing.T) {
 // silently overridden by an older pick from the app.
 func TestVoiceModelsRestore(t *testing.T) {
 	cfg := testConfig(t)
-	cfg.Gemini.APIKeys = []string{"AIza-test-not-used"}
+	cfg.Gemini.APIKey = "AIza-test-not-used"
 	cfg.Voice.OpenAI.APIKey = "sk-test-not-used"
 	cfg.Gemini.Vertex.APIKey, cfg.Gemini.Vertex.Project = "vertex-test-not-used", "p"
 	cfg.Brain.Enabled = false

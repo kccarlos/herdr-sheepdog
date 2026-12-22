@@ -37,3 +37,13 @@ export function billedText(stats) {
   const cost = (s / 60) * 0.05;
   return `${s.toFixed(0)} s billed (~$${cost.toFixed(3)})${stats.voice_session_open ? ' · live' : ''}`;
 }
+
+// renderModelNote writes the text beside the orchestrator's model picker: a
+// failed model list (its cause is the tooltip) and the daemon's notice, which
+// is always readable, never only a tooltip.
+export function renderModelNote(el, { error, stale, notice }) {
+  const list = !error ? '' : stale ? 'list may be stale' : 'no model list';
+  el.textContent = [list, notice].filter(Boolean).join(' · ');
+  el.title = error || '';
+  el.classList.toggle('error', Boolean(error));
+}

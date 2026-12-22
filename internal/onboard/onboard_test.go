@@ -245,7 +245,7 @@ func TestCheckBindPushVoice(t *testing.T) {
 	if r := CheckVoice(cfg); r.Status != Fail {
 		t.Errorf("no key: %+v", r)
 	}
-	cfg.Gemini.APIKeys = []string{"k"}
+	cfg.Gemini.APIKey = "k"
 	if r := CheckVoice(cfg); r.Status != OK {
 		t.Errorf("gemini: %+v", r)
 	}
@@ -292,7 +292,7 @@ func TestDoctor(t *testing.T) {
 	cfg := config.Default()
 	cfg.Herdr.Socket = filepath.Join(t.TempDir(), "none.sock")
 	cfg.Herdr.HCSocket = filepath.Join(t.TempDir(), "none-hc.sock")
-	cfg.Gemini.APIKeys = []string{goodKey}
+	cfg.Gemini.APIKey = goodKey
 	cfg.Brain.OpenAICompat = []config.OpenAICompat{{Name: "openrouter", BaseURL: f.srv.URL + "/v1", APIKeyEnv: "OPENROUTER_API_KEY", Model: "x/y", APIKey: "good"}, {Name: "groq", BaseURL: "https://api.groq.com/openai/v1", APIKeyEnv: "GROQ_API_KEY", Model: "m"}}
 	cfg.Brain.Provider = "openrouter"
 	cfg.Push.Mode = config.PushModeOff // the relay check has its own test; no network here
@@ -332,7 +332,7 @@ func TestDoctorFailsOnActiveTailscaleFunnel(t *testing.T) {
 	cfg := config.Default()
 	cfg.Herdr.Socket = filepath.Join(t.TempDir(), "none.sock")
 	cfg.Herdr.HCSocket = filepath.Join(t.TempDir(), "none-hc.sock")
-	cfg.Gemini.APIKeys = []string{goodKey}
+	cfg.Gemini.APIKey = goodKey
 	cfg.Push.Mode = config.PushModeOff
 	cfg.Web.Port = 1 // closed: no daemon on this machine is asked
 
@@ -383,14 +383,14 @@ func TestGeminiKeyOnlyWhenNeeded(t *testing.T) {
 	cfg := config.Default()
 	cfg.Voice.Provider = "openai"
 	cfg.Brain.Provider = "deepseek"
-	for _, keys := range [][]string{nil, {"stale-key"}} {
-		cfg.Gemini.APIKeys = keys
+	for _, key := range []string{"", "stale-key"} {
+		cfg.Gemini.APIKey, cfg.Gemini.OldKeys = key, []string{"old"}
 		rs := checkGeminiKeys(context.Background(), f.endpoints(), cfg)
 		if len(rs) != 1 || rs[0].Status != Skip {
-			t.Errorf("openai voice + deepseek, keys %v: %+v, want one Skip", keys, rs)
+			t.Errorf("openai voice + deepseek, key %q: %+v, want one Skip", key, rs)
 		}
 	}
-	cfg.Gemini.APIKeys = nil
+	cfg.Gemini.APIKey = ""
 	cfg.Brain.Provider = "gemini"
 	cfg.Brain.Enabled = false
 	if rs := checkGeminiKeys(context.Background(), f.endpoints(), cfg); rs[0].Status != Skip {
@@ -404,6 +404,13 @@ func TestGeminiKeyOnlyWhenNeeded(t *testing.T) {
 	cfg.Brain.Provider = "deepseek"
 	if rs := checkGeminiKeys(context.Background(), f.endpoints(), cfg); rs[0].Status != Fail {
 		t.Errorf("gemini voice, no key: %+v, want Fail", rs)
+	}
+	// Several keys from an older setup: the used one is checked, the rest get
+	// one line together, which stops nothing.
+	cfg.Gemini.APIKey, cfg.Gemini.OldKeys = goodKey, []string{"old-1", "old-2"}
+	rs := checkGeminiKeys(context.Background(), f.endpoints(), cfg)
+	if len(rs) != 2 || rs[0].Status != OK || rs[1].Status != Warn || !strings.Contains(rs[1].Detail, "not used any more") {
+		t.Errorf("old keys: %+v, want the key ok and one Warn", rs)
 	}
 }
 
@@ -489,7 +496,7 @@ func TestCheckHerdrFollowsBackend(t *testing.T) {
 // TestLinkCauses: only a key that is missing or rejected explains the
 // voice line: it then fails too and its fix says to fix the key first (the
 // setup page shows that fix). A key that cannot be checked (offline) blames
-// nothing; a pool with one good key leaves the voice ok; with the OpenAI
+// nothing; with the OpenAI
 // voice set up it only warns. The orchestrator line is never changed: the
 // daemon keeps it on with a rejected key.
 func TestLinkCauses(t *testing.T) {
@@ -504,7 +511,6 @@ func TestLinkCauses(t *testing.T) {
 	if rejected.Status != Fail || missing.Status != Fail || offline.Status != Fail || good.Status != OK {
 		t.Fatalf("fixtures: %v %v %v %v", rejected.Status, missing.Status, offline.Status, good.Status)
 	}
-	named := func(r Result, name string) Result { r.Name = name; return r }
 
 	cfg := config.Default()
 	cfg.Brain.Enabled = true
@@ -530,8 +536,6 @@ func TestLinkCauses(t *testing.T) {
 		{"rejected key", cfg, []Result{rejected, voiceOK}, "voice", Fail, "gemini key"},
 		{"missing key", cfg, []Result{missing, voiceOK}, "voice", Fail, "gemini key"},
 		{"offline: the key could not be checked", cfg, []Result{offline, voiceOK}, "voice", OK, ""},
-		{"one good key in the pool", cfg, []Result{named(rejected, "gemini key 1/2"), named(good, "gemini key 2/2"), voiceOK}, "voice", OK, ""},
-		{"every pool key rejected", cfg, []Result{named(rejected, "gemini key 1/2"), named(rejected, "gemini key 2/2"), voiceOK}, "voice", Fail, "gemini key 1/2"},
 		{"rejected key, openai voice set up", withOpenAI, []Result{rejected, voiceOK}, "voice", Warn, "gemini key"},
 		{"rejected deepseek key leaves the orchestrator", cfg, []Result{{Name: "deepseek key", Status: Fail, keyBad: true}, {Name: "orchestrator", Status: OK}}, "orchestrator", OK, ""},
 		{"good key", cfg, []Result{good, voiceOK}, "voice", OK, ""},

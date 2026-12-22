@@ -669,7 +669,7 @@ reliably removes is the *click* — an underrun is a faded pause.
   (bounded, oldest dropped) and replayed on reconnect; nothing is required
   from the client.
 - **Voice closed.** `status: closed` with a `reason` means the voice session
-  is gone for good (daemon shutting down, all API keys exhausted). The client
+  is gone for good (daemon shutting down, the API key rate limited). The client
   should stop capturing and show the reason. It may retry `/ws` after a few
   seconds; a `connecting` status means the daemon is trying again.
 
@@ -730,8 +730,11 @@ composer (`POST /api/utterance`) and pending cancellation
 (`POST /api/pending/cancel`) stay open to a paired device (`accessDevice`):
 
 - `GET /api/brain/models[?provider=<id>&refresh=1]` →
-  `{"provider":"…","model":"…","providers":[{"id":"…","label":"…","default_model":"…","available":true|false,"reason":"…"?}],"models":["…"],"notes":{"<model>":"…"}?,"account_problem":{"provider":"…","kind":"…","status":401,"detail":"…","fix":"…","at":"…"}?,"error":"…"?}`
-  (`503` when the orchestrator is off).
+  `{"provider":"…","model":"…","providers":[{"id":"…","label":"…","default_model":"…","available":true|false,"reason":"…"?}],"models":["…"],"notes":{"<model>":"…"}?,"account_problem":{"provider":"…","kind":"…","status":401,"detail":"…","fix":"…","at":"…"}?,"error":"…"?,"notice":"…"?}`
+  (`503` when the orchestrator is off). `notice` is one line to show with the
+  picker: Google's free limit was reached, while the orchestrator is on Gemini and
+  Google refused a call on its free tier's daily limit in the last 24 hours; a
+  later answer from Gemini clears it.
 - `PUT /api/brain/model {"provider":"…"?, "model":"…"}` switches the
   orchestrator's provider and/or model at runtime (`brain.SetModel`),
   persists `session.brain_provider` and `session.brain_model` in the
@@ -2096,6 +2099,30 @@ project state. Factory-quiet `herdr.transition` events carry `muted: true`.
 
 See [`factory/design.md`](factory/design.md) §7.1 (asks, browser
 enrolment, `AnswerProof`, and O32 no-quick-reply pushes) and §12.1 (views).
+
+## Plans
+
+Plans an assistant proposed (design 0019, section 6). All five routes are
+`accessDevice` and answer `503` when `plans.json` cannot be read. A refusal is
+`{"code", "error"}`: `404 not_found`, `400 bad_choice` for an unknown `as` or a
+`kind` that does not fit it, `409` for the others below. No event
+carries a plan's words; `web.plan` logs the id, the action and the device.
+
+- `GET /api/plans` returns `{"protocol":1,"plans":[…]}`, newest first, each with
+  `id`, `source`, `folder`, `folder_name`, `title`, `state` (`waiting`,
+  `starting`, `started`, `declined`, `expired`), `created_at` and `changed_at`.
+  `GET /api/plans/{id}` adds `text`, `done_when` and `fingerprint`. Show the text
+  whole and raw, with Start below it.
+- `POST /api/plans/{id}/check` runs the start checks. Call it only when the person
+  opens the card: it returns `{"recommend":"factory"|"agent","reason","fix"?,"results"?}`.
+- `POST /api/plans/{id}/start` takes `{"fingerprint","as":"factory"|"agent","kind"?,"again"?}`
+  and returns the plan with its `project` or `pane_id`. Only a paired device may:
+  this computer itself gets `403 proof_required`. `plan_changed` means another text
+  than the one shown, `project_running` that the folder's project is not finished,
+  `already_closed` that the plan is no longer waiting. `start_unclear` means the
+  daemon stopped during an earlier start: ask the person to look, then send
+  `"again": true`. A failed start leaves the plan as it was.
+- `POST /api/plans/{id}/decline` ends it. Only a paired device may, as for start.
 
 ## Non-goals
 

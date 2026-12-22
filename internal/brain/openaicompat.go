@@ -66,7 +66,7 @@ type OpenAICompatConfig struct {
 }
 
 // OpenAICompatModel is a Model over an OpenAI-compatible chat
-// completions endpoint (DeepSeek), one key, no rotation: a 429 fails the
+// completions endpoint (DeepSeek), one key: a 429 fails the
 // call (logged as brain.rate_limited) and is never retried here — the
 // turn falls back to the code sentence. It implements MessageModel, so
 // the loop hands it the window's messages and it re-attaches the
@@ -415,8 +415,7 @@ func (m *OpenAICompatModel) url(path string) string {
 
 // do performs the request. A non-2xx status is an *APIError carrying
 // the API's error.message (or the body's first line); a 429 is also
-// wrapped in ErrAllKeysRateLimited (one key: nothing to rotate to) and
-// logged as brain.rate_limited.
+// wrapped in ErrRateLimited and logged as brain.rate_limited.
 func (m *OpenAICompatModel) do(req *http.Request, model string, out any) error {
 	if m.cfg.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+m.cfg.APIKey)
@@ -442,9 +441,9 @@ func (m *OpenAICompatModel) do(req *http.Request, model string, out any) error {
 			apiErr.RetryAfter = wait
 		}
 		m.log.Log(logSource, "brain.rate_limited", "", map[string]any{
-			"provider": m.cfg.Provider, "model": model, "key_index": 0, "keys": 1, "retry_after_ms": apiErr.RetryAfter.Milliseconds(),
+			"provider": m.cfg.Provider, "model": model, "retry_after_ms": apiErr.RetryAfter.Milliseconds(),
 		})
-		return fmt.Errorf("%w: %w", ErrAllKeysRateLimited, apiErr)
+		return fmt.Errorf("%w: %w", ErrRateLimited, apiErr)
 	}
 	if err := json.Unmarshal(data, out); err != nil {
 		return fmt.Errorf("%s: decode response: %w", m.cfg.Provider, err)

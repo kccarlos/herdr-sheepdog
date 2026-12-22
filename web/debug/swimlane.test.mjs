@@ -323,7 +323,7 @@ test('a push or tool result the model was speaking through is a minor deferred c
 test('dividers: session lifecycle, system prompt (expandable text), daemon start', () => {
   const { rows } = buildRows([
     ev('daemon.start', { version: 'v0.9', herdr: 'mock', voice: 'off' }, 1, 'daemon'),
-    ev('voice.connect', { key_index: 0, dur_ms: 420, resumed: false }),
+    ev('voice.connect', { dur_ms: 420, resumed: false }),
     ev('voice.system_prompt', { text: 'You are sheepdog. '.repeat(50), model: 'gemini-3.8-live', aliases: ['auth-one'] }),
     ev('voice.resume', { resumed: true, replayed_chunks: 12 }),
     ev('voice.handle_dropped', { reason: 'expired' }),

@@ -646,8 +646,8 @@ func TestAnthropicErrors(t *testing.T) {
 		if got := AccountProblemOfErr(err); got != c.problem {
 			t.Errorf("%d %s: problem = %q, want %q", c.status, c.reply.errType, got, c.problem)
 		}
-		if c.rate != errors.Is(err, ErrAllKeysRateLimited) || c.rate != (len(log.ofType("brain.rate_limited")) == 1) {
-			t.Errorf("%d: rate limited = %v, events %v", c.status, errors.Is(err, ErrAllKeysRateLimited), log.ofType("brain.rate_limited"))
+		if c.rate != errors.Is(err, ErrRateLimited) || c.rate != (len(log.ofType("brain.rate_limited")) == 1) {
+			t.Errorf("%d: rate limited = %v, events %v", c.status, errors.Is(err, ErrRateLimited), log.ofType("brain.rate_limited"))
 		}
 		if f.count() != 1 {
 			t.Errorf("%d: %d requests (the SDK must not retry)", c.status, f.count())

@@ -115,7 +115,7 @@ func TestIdlePushesStayFIFO(t *testing.T) {
 // utterance are never reordered, even when the second could go now.
 func TestAnswersToOneUtteranceKeepTheirOrder(t *testing.T) {
 	log := &recLogger{}
-	s, err := newSession(Config{APIKeys: []string{"k"}}, log, &fakeDialer{})
+	s, err := newSession(Config{APIKey: "k"}, log, &fakeDialer{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestPushDroppedAfterFailedSends(t *testing.T) {
 // (voice.Switcher) is the queue in order, at the requested urgency (not
 // a downgrade), and the queue is left empty.
 func TestDrainPushesHandsOverTheQueue(t *testing.T) {
-	s, err := newSession(Config{APIKeys: []string{"k"}}, &recLogger{}, &fakeDialer{})
+	s, err := newSession(Config{APIKey: "k"}, &recLogger{}, &fakeDialer{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestDrainPushesHandsOverTheQueue(t *testing.T) {
 // PushBacklog reports the queue's length and its oldest item (the daemon
 // watchdog).
 func TestPushBacklog(t *testing.T) {
-	s, err := newSession(Config{APIKeys: []string{"k"}}, &recLogger{}, &fakeDialer{})
+	s, err := newSession(Config{APIKey: "k"}, &recLogger{}, &fakeDialer{})
 	if err != nil {
 		t.Fatal(err)
 	}
