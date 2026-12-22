@@ -66,10 +66,8 @@ type StateResponse struct {
 	// attention and space-mute features (attention.go).
 	AttentionCounts *supervisor.AttentionCounts `json:"attention_counts,omitempty"`
 	SpaceMutes      []supervisor.SpaceMuteInfo  `json:"space_mutes,omitempty"`
-	// MCPURL is where Claude Code on this computer asks; MCPInvite: the
-	// invitation to it may still be shown (assistants.go).
-	MCPURL    string `json:"mcp_url,omitempty"`
-	MCPInvite bool   `json:"mcp_invite,omitempty"`
+	// MCPURL is where Claude Code on this computer asks.
+	MCPURL string `json:"mcp_url,omitempty"`
 }
 
 // SettingsResponse is the body of GET/PUT /api/settings (and the
@@ -191,10 +189,12 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 			pending = &qs[i]
 		}
 	}
-	mcp, invite := s.mcpURL()
+	mcp := ""
+	if s.deps.MCP != nil {
+		mcp = mcpURL(s.Addr())
+	}
 	writeJSON(w, http.StatusOK, StateResponse{
 		MCPURL:                mcp,
-		MCPInvite:             invite,
 		Agents:                views,
 		AttentionCounts:       counts,
 		SpaceMutes:            mutes,
