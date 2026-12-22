@@ -231,7 +231,7 @@ func TestAskedAfterSurvivesARestart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		w.sup, err = New(store, w.client, nil, w.pusher, w.log, Config{PendingTTL: 120 * time.Second, Now: w.clock.Now, DataDir: w.dir, inputGrace: -1, relayAfter: -1})
+		w.sup, err = New(store, w.client, nil, w.pusher, w.log, Config{PendingTTL: 120 * time.Second, Now: w.clock.Now, DataDir: w.dir, inputGrace: -1, relayAfter: -1, namesDebounce: namesNever})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -287,5 +287,32 @@ func TestIdleRuleNamesTheNewestQuestion(t *testing.T) {
 		if line := w.refused(); !strings.Contains(line, "did not send that to auth: api Codex asked after it") {
 			t.Fatalf("refusal = %q, want api named", line)
 		}
+	}
+}
+
+// A part of the idle agent's name is enough when it can only mean that agent.
+func TestPartOfTheIdleAgentsName(t *testing.T) {
+	for _, tc := range []struct {
+		auth, docs, words string
+		sent              bool
+	}{
+		{"cache-worker", "docs-worker", "The cache one.", true},
+		{"cache-worker", "docs-worker", "The worker one.", false},     // both have it
+		{"printf-worker", "docs", "Yes, run printf.", false},          // docs' question has it
+		{"cache-worker", "docs", "Docs, after the cache one.", false}, // docs is named
+		{"yes-worker", "docs", "Yes.", false},                         // an answer, not a name
+	} {
+		t.Run(tc.auth+" "+tc.docs+" "+tc.words, func(t *testing.T) {
+			w := newAskedAfter(t, herdr.StateIdle)
+			for pane, name := range map[string]string{authPane: tc.auth, docsPane: tc.docs} {
+				if err := w.store.SetName(pane, name); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := w.answer(w.auth, tc.words)
+			if n := w.keysTo(authPane); (n == 1) != tc.sent {
+				t.Fatalf("%q sent auth %d key presses (%v), want sent = %v", tc.words, n, err, tc.sent)
+			}
+		})
 	}
 }

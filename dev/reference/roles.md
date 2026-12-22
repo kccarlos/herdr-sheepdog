@@ -387,7 +387,9 @@ case: its pane is idle (it finished at the prompt and the user has looked
 at it), another open question was told more recently, and the words do not
 name its agent. A plain "yes" then counts for the newer question only; the
 daemon asks the idle one again, and a plain "yes" after that, or a yes
-that names the agent, answers it. Blocked and done panes are not affected.
+that names the agent, answers it. A part of its name ("the cache one") names
+it when no other waiting agent or question has that word. Blocked and done
+panes are not affected.
 A `to_supervisor` call with no such input since the previous call and the last push is the voice
 model's own initiative and does nothing
 (`supervisor.voice_initiative_ignored`): that is the one relay guard

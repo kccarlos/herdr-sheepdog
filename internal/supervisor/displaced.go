@@ -1846,7 +1846,7 @@ func (s *Supervisor) toldOpenLocked(p state.PendingAction) bool {
 // pane is idle: a plain "yes" is then not p's. told is the last delivery
 // that told p before in. Caller holds s.mu.
 func (s *Supervisor) askedAfterLocked(p state.PendingAction, in *shepherdInput, told uint64) (promptKey, bool) {
-	if row, ok := s.store.Get(p.PaneID); !ok || row.State != herdr.StateIdle || s.namedInLocked(in.text, p.PaneID) {
+	if row, ok := s.store.Get(p.PaneID); !ok || row.State != herdr.StateIdle || s.namedInLocked(in.text, p.PaneID) || s.partNamedLocked(in.text, p.PaneID) {
 		return promptKey{}, false
 	}
 	var other promptKey
@@ -1859,6 +1859,29 @@ func (s *Supervisor) askedAfterLocked(p state.PendingAction, in *shepherdInput, 
 		}
 	}
 	return other, other.pane != ""
+}
+
+// partNamedLocked reports whether text has a part of the name of pane's
+// agent ("the cache one" for cache-codex) that says which waiting agent is
+// meant: not an everyday answer word, not in another open question or its
+// agent's name, and with no other waiting agent named. Caller holds s.mu.
+func (s *Supervisor) partNamedLocked(text, pane string) bool {
+	others := map[string]bool{}
+	for k, q := range s.openKeysLocked() {
+		if k.pane == pane {
+			continue
+		}
+		if s.namedInLocked(text, k.pane) {
+			return false
+		}
+		for _, w := range nameTokens(s.aliasOf(k.pane) + " " + s.sayOf(k.pane) + " " + q.SpokenSummary) {
+			others[w] = true
+		}
+	}
+	words := wordSet(nameTokens(text))
+	return slices.ContainsFunc(nameTokens(s.aliasOf(pane)+" "+s.sayOf(pane)), func(w string) bool {
+		return words[w] && !others[w] && len([]rune(w)) >= 2 && !shortNameStopWords[w] && !promptStockWords[w] && !genericOptionWords[w]
+	})
 }
 
 // displacedLocked is the rule: the refusal reason when in may not answer
