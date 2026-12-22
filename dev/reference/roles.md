@@ -380,7 +380,12 @@ daemon's own sentence for it out or offers an answer to it in its options.
 A reply that only has the question's words in the orchestrator's own
 sentence ("Docs needs more tests for git push") *mentions* it: the user's
 next words may be about it, so it still counts against another question,
-but they do not answer it. A `to_supervisor` call with no
+but they do not answer it. A question the user did hear is refused in one
+case: its pane is idle (it finished at the prompt and the user has looked
+at it), another open question was told more recently, and the words do not
+name its agent. A plain "yes" then counts for the newer question only; the
+daemon asks the idle one again, and a plain "yes" after that, or a yes
+that names the agent, answers it. Blocked and done panes are not affected. A `to_supervisor` call with no
 such input since the previous call and the last push is the voice
 model's own initiative and does nothing
 (`supervisor.voice_initiative_ignored`): that is the one relay guard
