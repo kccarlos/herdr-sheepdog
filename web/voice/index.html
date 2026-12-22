@@ -196,13 +196,14 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
 <dialog id="mark-dialog" class="card-dialog" aria-labelledby="mark-title">
   <form method="dialog" class="card-body mark">
     <h2 id="mark-title">What happened?</h2>
+    <p class="mu sm">This saves the last 30 seconds, with what was said, on the computer Sheepdog runs on.</p>
     <button value="paused" class="pill2 quiet">Paused</button>
     <button value="wrong_answer" class="pill2 quiet">Wrong answer</button>
     <button value="too_short" class="pill2 quiet">Too short</button>
     <button value="too_long" class="pill2 quiet">Too long</button>
     <button value="misheard" class="pill2 quiet">Misheard me</button>
     <button value="other" class="pill2 quiet">Other</button>
-    <input id="mark-note" aria-label="Note" placeholder="Add a note (optional)" autocomplete="off" maxlength="500">
+    <input id="mark-note" aria-label="Note" placeholder="Add a note (optional)" autocomplete="off" enterkeyhint="done" maxlength="500">
     <button value="" class="ib">Cancel</button>
   </form>
 </dialog>

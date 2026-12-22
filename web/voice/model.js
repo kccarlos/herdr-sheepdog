@@ -48,7 +48,7 @@ const DEVICES = { ios: 'the Sheepdog app', macos: 'the Mac', web: 'another brows
 
 /** The call strip: { s (its look), title, cap, act (its one button) }, or null
  * when there is no call. */
-export function callView({ on, open, wasOpen, voice, muted, hold, speaking, thinking, words, paused, elsewhere, client }) {
+export function callView({ on, open, wasOpen, voice, muted, hold, held, speaking, thinking, words, paused, elsewhere, client }) {
   if (!on) {
     if (paused) return { s: 'paused', title: 'Call paused', cap: paused === 'mic' ? 'The microphone stopped. Your agents kept working.' : 'The phone was locked or showed another app. Your agents kept working.', act: 'Go on' };
     if (elsewhere) return { s: 'else', title: `Talking on ${DEVICES[client?.platform] || 'another device'}`, cap: 'One device talks at a time', act: 'Talk here' };
@@ -63,7 +63,7 @@ export function callView({ on, open, wasOpen, voice, muted, hold, speaking, thin
   if (voice === 'reconnecting') return { s: 'wait', title: 'Reconnecting', cap: 'The call goes on by itself' };
   if (voice === 'connecting' || voice === '…') return { s: 'wait', title: 'Connecting', cap: 'The voice is starting' };
   if (speaking) return { s: 'speaking', title: 'Speaking', cap: words || 'Tap the circle to stop' };
-  if (hold && !muted) return { s: 'listening', title: 'You talk', cap: words || 'Let go to send' };
+  if (hold && !muted) return { s: 'listening', title: 'You talk', cap: words || (held ? 'Let go to send' : 'Tap the circle to send') };
   if (hold && !thinking) return { s: 'hold', title: 'Hold to talk', cap: 'Hold the circle while you speak' };
   if (muted && !hold) return { s: 'muted', title: 'Muted', cap: 'You are not heard' };
   if (thinking) return { s: 'thinking', title: 'Thinking', cap: 'Asking your agents' };
@@ -112,16 +112,23 @@ export function joinLive(items, lines) {
   };
 }
 
+const KEEP = 2000;
+/** The voice events this page has read, by id: the daemon hands out only its
+ * newest ones, and busy agents push the rest out within minutes. */
+export function keepEvents(kept, fresh, most = KEEP) {
+  return [...new Map([...kept, ...fresh].map((e) => [e.id, e])).values()].sort((a, b) => a.id - b.id).slice(-most);
+}
+
 /** What the conversation's own list leaves out, from the daemon's voice
  * events, oldest first: the orchestrator's replies, with details and next
  * steps, and the updates the voice kept because nobody listened. */
 export function readActivity(events) {
   const replies = [];
   const held = new Map();
-  for (const { id, ts, type, payload: p = {} } of [...events].sort((a, b) => a.id - b.id)) {
+  for (const { id, ts, type, payload: p = {} } of events) {
     const key = p.push_id || p.text;
     if (type === 'voice.push_released') held.delete(key); // spoken: an ordinary update now
-    else if (type === 'voice.push_held' && p.urgency !== 'silent' && trimmed(p.text)) held.set(key, { id, ts, kind: 'push', text: p.text, missed: true });
+    else if (type === 'voice.push_held' && p.urgency !== 'silent' && trimmed(p.text)) held.set(key, { id, ts, kind: 'push', text: p.text, missed: true, urgent: p.urgency === 'interrupt' });
     else if (type === 'voice.tool_result' && p.name === 'to_supervisor' && !p.cancelled && (p.pending || trimmed(p.spoken))) {
       replies.push({ id, detail: trimmed(p.detail), options: p.pending ? [] : (p.options || []).map(trimmed).filter(Boolean) });
     }
@@ -167,20 +174,6 @@ export function joinPage({ items, older }, page) {
     : { items: page.items, older: page.next_before };
 }
 
-const TAP_MS = 300;
-/** Hold to talk: down and up of the button, with their times in ms. A tap too
- * short to say anything keeps the microphone open until the next one, so it
- * works with a screen reader. isOpen and talk(on) are the microphone. */
-export function holdButton(isOpen, talk) {
-  let since = 0;
-  let ends = false;
-  return {
-    down(t) { ends = isOpen(); since = t; if (!ends) talk(true); },
-    up(t) { if (ends || t - since > TAP_MS) talk(false); },
-    cancel() { talk(false); },
-  };
-}
-
 const NOTICES = { start: 'Sheepdog restarted', reset: 'New conversation' };
 
 /** The rows of the conversation, oldest first: day, me, dog, card or event.
@@ -211,14 +204,17 @@ export function conversationRows(items, lines = [], now = Date.now(), open = [],
   return foldUpdates(rows);
 }
 
-/** Three or more updates in a row become one row that opens. */
+/** Three or more updates in a row become one row that opens. Closed, it shows
+ * two of them: urgent ones before newer ones. */
 function foldUpdates(rows) {
   const out = [];
   let run = [];
   const close = () => {
     const away = run.filter((r) => r.icon === 'moon').length;
     const text = away === run.length ? `${away} updates while you were away` : `${run.length} agent updates${away ? `, ${away} while you were away` : ''}`;
-    out.push(...(run.length < 3 ? run : [{ k: 'fold', id: run[0].id, icon: away ? 'moon' : 'check', text, time: run.at(-1).time, rows: run }]));
+    const urgent = (a, b) => Boolean(b.urgent) - Boolean(a.urgent);
+    const peek = [...run].sort((a, b) => urgent(a, b) || b.id - a.id).slice(0, 2).sort((a, b) => urgent(a, b) || a.id - b.id).map((r) => r.text);
+    out.push(...(run.length < 3 ? run : [{ k: 'fold', id: run[0].id, peek, icon: away ? 'moon' : 'check', text, time: run.at(-1).time, rows: run }]));
     run = [];
   };
   for (const r of rows) {
@@ -236,7 +232,7 @@ function itemRow(it, hasContent) {
   switch (it.kind) {
     case 'shepherd': return { k: 'me', text };
     case 'dog': return { k: 'dog', text };
-    case 'push': return it.urgency === 'interrupt' ? { k: 'ev', icon: 'ask', text } : { k: 'ev', icon: it.missed ? 'moon' : 'check', text, update: true };
+    case 'push': return it.urgency === 'interrupt' ? { k: 'ev', icon: 'ask', text } : { k: 'ev', icon: it.missed ? 'moon' : 'check', text, update: true, urgent: it.urgent };
     case 'card': return it.card ? { k: 'card', text, card: it.card } : { k: 'ev', icon: 'doc', text };
     case 'approval':
       if (it.resolution === 'open') return null; // its card is on the screen

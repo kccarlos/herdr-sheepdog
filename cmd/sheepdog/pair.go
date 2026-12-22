@@ -192,7 +192,7 @@ func askPhoneUse(in *prompter, ways []string) (string, error) {
 func printPairBrowser(w io.Writer, code, via, expires string, p pairResponse) {
 	fprintln(w, "Point the phone's camera at this code.")
 	if !p.Trusted {
-		fprintln(w, "The browser warns you. That is expected.\n  Chrome: Advanced, then Proceed.\n  Safari: Show Details, then visit this website.\n  Firefox: Advanced, then Accept the Risk and Continue.")
+		fprintln(w, "The browser warns you. That is expected.\n  Chrome: Advanced, then Proceed.\n  Safari: Show Details, then visit this website, then Visit Website.\n  Firefox: Advanced, then Accept the Risk and Continue.")
 	}
 	fprintln(w, "On an iPhone or iPad, then tap Use in this browser.")
 	_, _ = io.WriteString(w, code)

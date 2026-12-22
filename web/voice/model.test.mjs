@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nowGroups, callView, joinLive, conversationRows, micProblem, coalesce, progress, holdButton, joinPage, nextSteps, readActivity } from './model.js';
+import { nowGroups, callView, joinLive, conversationRows, micProblem, coalesce, progress, keepEvents, joinPage, nextSteps, readActivity } from './model.js';
 
 const agent = (alias, group, more = {}) => ({ pane_id: 'p-' + alias, alias, attention: { group, ...more.attention }, ...(more.labels ? { labels: more.labels } : {}) });
 const names = (list) => list.map((a) => a.alias);
@@ -147,17 +147,23 @@ test('a refresh keeps the older pages, and leaves no hole after a long sleep', (
   assert.deepEqual(joinPage({ items: [a, b], older: 7 }, { items: [d], next_before: d.id }), { items: [d], older: d.id });
 });
 
-test('hold to talk: let go to send; a short tap stays on until the next', () => {
-  const heard = [];
-  const b = holdButton(() => Boolean(heard.at(-1)), (on) => heard.push(on));
-  b.down(0); b.up(900);
-  assert.deepEqual(heard, [true, false]);
-  b.down(2000); b.up(2100);
-  assert.deepEqual(heard, [true, false, true]);
-  b.down(5000); b.up(5050);
-  assert.deepEqual(heard, [true, false, true, false]);
-  b.down(6000); b.cancel();
-  assert.deepEqual(heard.slice(4), [true, false]);
+test('what this page has read of the voice stays when the daemon no longer has it, once and not without end', () => {
+  const [a, b, c] = [1, 2, 3].map((n) => event(n, 'push_held', { push_id: 'p' + n, text: 'Done ' + n }));
+  const kept = keepEvents(keepEvents([], [b, a]), [c, b]);
+  assert.deepEqual(kept, [a, b, c]);
+  assert.deepEqual(keepEvents(kept, [], 2), [b, c]);
+});
+
+test('a closed row of updates shows the newest two, urgent ones first', () => {
+  const pushes = [['docs finished.', 'idle'], ['payments has exited.', 'interrupt'], ['search finished.', 'idle'], ['auth finished.', 'idle']];
+  const peek = (list) => conversationRows([item(0, 'dog', 'Hi')], [], T, [], readActivity(list.map(([text, urgency], i) => event(i + 1, 'push_held', { push_id: 'p' + i, text, urgency })))).at(-1).peek;
+  assert.deepEqual(peek(pushes), ['payments has exited.', 'auth finished.']);
+  assert.deepEqual(peek(pushes.filter((p) => p[1] === 'idle')), ['search finished.', 'auth finished.']);
+});
+
+test('a microphone that nobody holds says how to close it', () => {
+  const cap = (held) => callView({ on: true, open: true, voice: 'connected', hold: true, muted: false, held }).cap;
+  assert.deepEqual([cap(true), cap(false)], ['Let go to send', 'Tap the circle to send']);
 });
 
 test('coalesce rests between reads, and what happens meanwhile is read once after', async () => {

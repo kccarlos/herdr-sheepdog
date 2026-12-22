@@ -12,7 +12,7 @@ import { createWakeController, createPingTracker } from './wake.js';
 import { createApprovals, newIdempotencyKey, openQuestions, renderApprovalCardsHTML, pageTitle } from './approvals.js';
 import { createBuildReloader, takeReloadDraft } from './reload.js';
 import { voiceKeyAction } from './shortcuts.js';
-import { coalesce, holdButton, joinLive, joinPage, micProblem, readActivity } from './model.js';
+import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity } from './model.js';
 import { createUI } from './ui.js';
 import { applyUpdateBanner } from '/static/update-banner.js';
 
@@ -73,8 +73,10 @@ const state = {
   offline: false,
   items: [], // GET /api/conversation
   older: null, // where the page before them starts
+  voiceEvents: [], // read so far, for activity
   activity: readActivity([]),
   hold: false, // the microphone is open only while the circle is held
+  holdBy: '', // what holds it: 'pointer' or 'key'
   itemsRead: false,
   host: '',
   daemonId: '',
@@ -453,6 +455,7 @@ function openWS() {
     if (state.ws !== ws) return;
     state.ws = null;
     state.wsState = 'closed';
+    letGo();
     callLost();
     stopPing();
     wakeController.reset();
@@ -528,6 +531,7 @@ function dropAndReconnect(sock) {
   stopPing();
   clearTimeout(state.handshakeTimer);
   if (state.ws === sock) state.ws = null;
+  letGo();
   callLost();
   try { sock.close(4000, 'wake timeout'); } catch (_) { /* ignore */ }
   if (state.userDisconnected) return;
@@ -1078,6 +1082,7 @@ function renderTranscript() {
 // ---------------------------------------------------------------- cards
 
 function openCard(card) {
+  letGo();
   const dlg = $('card-dialog');
   $('card-title').textContent = card.title || 'Card';
   const who = card.spoken || card.agent || '';
@@ -1320,7 +1325,8 @@ const loadConversation = coalesce(async () => {
     const [page, replies, pushes] = await Promise.all(['/api/conversation?limit=60', '/api/events?type=voice.tool_result&n=50', '/api/events?type=voice.push_&n=200'].map(read));
     if (!page) return;
     Object.assign(state, joinPage(state, page));
-    state.activity = readActivity([...(replies || []), ...(pushes || [])]);
+    state.voiceEvents = keepEvents(state.voiceEvents, [...(replies || []), ...(pushes || [])]);
+    state.activity = readActivity(state.voiceEvents);
     state.itemsRead = true;
     settleTyped();
     render();
@@ -1328,13 +1334,13 @@ const loadConversation = coalesce(async () => {
 }, rest(250));
 
 async function loadOlder(show) {
-  try {
-    const page = await read(`/api/conversation?limit=60&before=${state.older}`);
-    if (!page) return;
-    state.items = [...page.items.filter((it) => it.id < state.items[0].id), ...state.items];
-    state.older = page.next_before;
-    show();
-  } catch (_) { showError('Sheepdog does not answer.'); }
+  const from = state.older;
+  const page = await read(`/api/conversation?limit=60&before=${from}`).catch(() => null);
+  if (!page) return showError('The earlier messages did not come. Press Show earlier again.');
+  if (state.older !== from) return; // the newest page stands alone again
+  state.items = [...page.items.filter((it) => it.id < state.items[0].id), ...state.items];
+  state.older = page.next_before;
+  show();
 }
 
 // What the app reads again after an event of the daemon.
@@ -1421,7 +1427,14 @@ function startApp() {
   }
 }
 
-// wireHold is hold to talk: a mute that ends when the circle is held. The
+// letGo closes the microphone of hold to talk. Whatever takes the circle away
+// from the finger or the key comes here, so it never stays open unnoticed.
+function letGo() {
+  state.holdBy = '';
+  if (state.hold) setMuted(true);
+}
+
+// wireHold is hold to talk: a mute that ends while the circle is held. The
 // daemon answers a mute like the end of a sentence (ws-contract.md).
 function wireHold() {
   const show = () => $('btn-hold').setAttribute('aria-pressed', String(state.hold));
@@ -1429,23 +1442,45 @@ function wireHold() {
   show();
   $('btn-hold').addEventListener('click', () => {
     state.hold = !state.hold;
+    state.holdBy = '';
     try { localStorage.setItem('sheepdog.hold', state.hold ? '1' : ''); } catch (_) { /* for this visit only */ }
-    if (!state.userDisconnected) setMuted(state.hold);
+    setMuted(state.hold);
     show();
     render();
   });
   const orb = $('btn-stop');
-  const button = holdButton(() => !state.muted, (on) => {
-    if (on && state.playback.speaking) stop();
-    setMuted(!on);
-  });
+  let down = false; // a finger or the mouse is on the circle
+  let up = -DOUBLE_TAP_MS; // when it last left
+  const talk = (by) => {
+    state.holdBy = by;
+    if (state.playback.speaking) stop();
+    setMuted(false);
+    render();
+  };
   const when = (type, fn) => orb.addEventListener(type, (e) => { if (state.hold && (!e.key || /^( |Enter)$/.test(e.key))) fn(e); });
-  when('pointerdown', (e) => { orb.setPointerCapture(e.pointerId); button.down(e.timeStamp); });
-  when('pointerup', (e) => button.up(e.timeStamp));
-  when('pointercancel', button.cancel);
+  when('pointerdown', (e) => {
+    if (e.button || (e.pointerType === 'mouse' && !e.pressure)) return; // a screen reader's press has no pressure: its click counts
+    orb.setPointerCapture(e.pointerId);
+    down = true;
+    talk('pointer');
+  });
+  for (const type of ['pointerup', 'pointercancel']) {
+    document.addEventListener(type, (e) => {
+      if (!down) return;
+      down = false;
+      up = e.timeStamp;
+      letGo();
+    });
+  }
+  // A press that nobody can hold (screen reader, voice control) is only a click.
+  when('click', (e) => { if (e.timeStamp - up > DOUBLE_TAP_MS) (state.muted ? talk('') : letGo()); });
   when('contextmenu', (e) => e.preventDefault());
-  when('keydown', (e) => { e.preventDefault(); if (!e.repeat) button.down(e.timeStamp); });
-  when('keyup', (e) => { e.preventDefault(); button.up(e.timeStamp); });
+  when('keydown', (e) => { e.preventDefault(); if (!e.repeat) talk('key'); });
+  when('keyup', (e) => e.preventDefault()); // no click after it
+  when('blur', () => { if (state.holdBy === 'key') letGo(); });
+  document.addEventListener('keyup', (e) => { if (state.holdBy === 'key' && /^( |Enter)$/.test(e.key)) letGo(); });
+  window.addEventListener('blur', letGo);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
 }
 
 // wireMark is "Mark this moment": it saves the last 30 s for `sheepdog feedback`.
@@ -1456,6 +1491,12 @@ function wireMark() {
     at = new Date().toISOString();
     dialog.returnValue = $('mark-note').value = '';
     dialog.showModal();
+  });
+  // Enter would press the first button, Paused.
+  $('mark-note').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    if ($('mark-note').value.trim()) dialog.close('other');
   });
   dialog.addEventListener('close', async () => {
     buildReloader.check();

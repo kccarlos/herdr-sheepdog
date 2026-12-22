@@ -111,6 +111,9 @@ summary::-webkit-details-marker { display: none; }
 .fold > summary { min-height: 44px; }
 .fold > div { margin-left: 28px; padding: 6px 0; }
 .fold b { font-weight: 600; color: var(--fg); }
+.fold:not([open]) > summary { align-items: flex-start; }
+.peek { display: block; }
+.fold[open] .peek { display: none; }
 .more { display: inline-flex; align-items: center; min-height: 44px; font-size: .9375rem; font-weight: 500; color: var(--blocked-text); }
 .dogsay .card-body { padding: 0 0 0 12px; border-left: 2px solid var(--line); font-size: .9375rem; }
 .steps { display: flex; flex-wrap: wrap; gap: 9px; }
@@ -167,9 +170,9 @@ summary::-webkit-details-marker { display: none; }
 #auth-start { align-self: stretch; justify-content: center; min-height: 52px; border-radius: 26px; }
 #auth-choice { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; }
 #btn-hold[aria-pressed=true]::after { content: "On"; margin-left: auto; color: var(--blocked-text); }
-.mark { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; padding: 1rem; }
-.mark h2, .mark input, .mark .ib { grid-column: 1 / -1; }
-.mark .pill2 { justify-content: center; }
+.mark { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 9px; padding: 1rem; }
+.mark h2, .mark p, .mark input, .mark .ib { grid-column: 1 / -1; }
+.mark .pill2 { justify-content: center; padding: 0 10px; overflow-wrap: normal; }
 .mark input { min-height: 46px; padding: 0 14px; border: 1px solid var(--edge); border-radius: 14px; background: var(--bg); }
 .mark .ib { width: auto; border-radius: 23px; }
 .shortcuts-list { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 6px 0 0; }

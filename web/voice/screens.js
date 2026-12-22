@@ -89,7 +89,7 @@ export function conversationList(rows, { thinking = false, older = false, steps 
       case 'day': return `<p class="day">${text}</p>`;
       case 'me': return `<p class="me"><span class="sr">You: </span>${text}</p>${r.failed ? `<div class="unsent"><p class="bad sm">Not sent. ${esc(r.failed)}</p><button class="pill2 quiet" data-retry="${Number(r.line)}">Try again</button></div>` : ''}`;
       case 'dog': return `<div class="dogsay"><p class="who"><span class="logo"></span>Sheepdog</p><p>${text}</p>${r.detail ? `<details data-d="d${Number(r.id)}"><summary class="more" data-f="d${Number(r.id)}">Details</summary><div class="card-body">${renderMarkdown(r.detail)}</div></details>` : ''}</div>`;
-      case 'fold': return `<details class="fold" data-d="f${Number(r.id)}"><summary class="ev ${r.icon}" data-f="f${Number(r.id)}">${icon(r.icon)}<span class="grow">${text.replace(/^\d+ (agent )?updates/, '<b>$&</b>')}</span><time>${esc(r.time)}</time></summary>${r.rows.map(row).join('')}</details>`;
+      case 'fold': return `<details class="fold" data-d="f${Number(r.id)}"><summary class="ev ${r.icon}" data-f="f${Number(r.id)}">${icon(r.icon)}<span class="grow">${text.replace(/^\d+ (agent )?updates/, '<b>$&</b>')}${(r.peek || []).map((line) => `<span class="peek">${esc(line)}</span>`).join('')}</span><time>${esc(r.time)}</time></summary>${r.rows.map(row).join('')}</details>`;
       case 'card': return `<button class="pick" data-card="${Number(r.id)}">${avatar('', 'doc')}<b class="grow">${text}</b>${icon('right')}</button>`;
       default: return `<p class="ev ${r.icon}">${icon(r.icon)}<span class="grow">${text}</span><time>${esc(r.time)}</time></p>`;
     }

@@ -21,6 +21,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
   let ticks = 0;
   let atEnd = true; // the conversation shows its end, and stays there
   let view = 'now';
+  let loading = false; // older rows
 
   function go(to, { focus = false } = {}) {
     if (view !== to) {
@@ -91,7 +92,9 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
 
   /** Older rows come in above: what is being read stays where it is. */
   async function earlier(button) {
-    button.disabled = true;
+    if (loading) return;
+    loading = true;
+    const had = document.activeElement === button;
     const c = $('chat');
     const below = () => c.scrollHeight - c.scrollTop;
     await loadOlder(() => {
@@ -99,8 +102,10 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
       atEnd = false;
       paint();
       c.scrollTop += below() - was;
+      if (had && !$('msgs').contains(document.activeElement)) $('chat-title').focus({ preventScroll: true }); // that was the oldest
+      tell('Earlier messages shown.');
     });
-    button.disabled = false;
+    loading = false;
   }
 
   function toEnd() {
@@ -171,7 +176,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
     const words = line && !line.final && !wide.matches && view !== 'chat' ? line.text.trim().split(/\s+/).slice(-7).join(' ') : '';
     const voice = state.appState?.voice;
     return callView({
-      on: !state.userDisconnected, open: state.wsState === 'open', wasOpen: state.wasOpen, voice: state.voice, muted: state.muted, hold: state.hold,
+      on: !state.userDisconnected, open: state.wsState === 'open', wasOpen: state.wasOpen, voice: state.voice, muted: state.muted, hold: state.hold, held: Boolean(state.holdBy),
       speaking: speaking(), thinking: waiting(), words, paused: state.paused,
       elsewhere: state.elsewhere && voice?.client_connected !== false, client: voice?.client,
     });

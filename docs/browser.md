@@ -22,8 +22,8 @@ Sheepdog app. It works on a Mac and an iPhone too.
   3. Point the phone's camera at the code and open the link.
   4. The browser warns you, because the certificate is Sheepdog's own. In
      Chrome: Advanced, then Proceed. In Safari: Show Details, then visit this
-     website. In Firefox: Advanced, then Accept the Risk and Continue. On an
-     iPhone or iPad, then tap **Use in this browser**.
+     website, then **Visit Website**. In Firefox: Advanced, then Accept the Risk
+     and Continue. On an iPhone or iPad, then tap **Use in this browser**.
   5. The page says **Connected to** and your computer's name. Press **Start**.
 
   Each code works once, for 10 minutes. How the two ways differ, and how to
@@ -54,12 +54,13 @@ is done. On a wide window the conversation is beside it.
 - **Type:** write in the field at the bottom and press Enter. It works with or
   without a call.
 - **Hold to talk**, in the menu of the conversation: the microphone is open only
-  while you hold the circle, or its button with Space. A short tap keeps it
-  open until the next tap.
+  while you hold the circle, or its button with Space. With a screen reader or
+  voice control, press it once to talk and again to send.
 - **Catch up:** updates you missed are one line that opens, and **Catch me up**
   asks for a summary. **Show earlier** brings older words.
 - **Mark this moment**, in the same menu, notes what went wrong for
-  `sheepdog feedback`.
+  `sheepdog feedback`. It saves the last 30 seconds, with what was said, on the
+  computer Sheepdog runs on.
 - **New conversation**, in the menu of the conversation, starts over after you
   confirm. Your agents and their open questions are kept.
 
