@@ -350,7 +350,7 @@ func TestShortName(t *testing.T) {
 
 func TestNumbers(t *testing.T) {
 	in(t, connected(one), func(w *world) {
-		if _, err := w.l.Open(context.Background(), "grok"); err == nil || err == ErrAway {
+		if _, err := w.l.Open(context.Background(), "nobody"); err == nil || err == ErrAway {
 			t.Errorf("an assistant we do not know: %v", err)
 		}
 		p := w.link(one)
