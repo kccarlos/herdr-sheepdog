@@ -86,7 +86,7 @@ async function signIn(): Promise<Tokens> {
   const p = await visit(await press());
   return tokens(await exchange(p, await answer(p)));
 }
-const call = (t?: string, which = id, body = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"private words"}}') =>
+const call = (t?: string, which = id, body = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"status","arguments":{"x":"private words"}}}') =>
   send(`/c/${which}/mcp`, { method: "POST", body, headers: { "Content-Type": "application/json", ...(t && { Authorization: "Bearer " + t }) } });
 
 /** Stops the library's next use of one crypto call, in the middle of its work on a record it has read. */
@@ -573,12 +573,26 @@ it("answers at once when the computer is away: gone during a call, not there, or
   expect(JSON.parse((await ask(t)).body).result).toMatchObject({ isError: true, content: [{ type: "text", text: expect.stringContaining(AWAY) }] });
   expect(JSON.parse((await call(t.access_token, id, rpc("initialize"))).body).result.serverInfo.name).toBe("sheepdog");
   const { tools } = JSON.parse((await call(t.access_token, id, rpc("tools/list"))).body).result;
-  expect(tools.map((x: Frame) => [x.name, x.annotations.readOnlyHint])).toEqual([["status", true]]);
+  expect(tools.map((x: Frame) => [x.name, x.annotations.readOnlyHint])).toEqual([["status", true], ["propose_plan", false], ["read_plan", true]]);
   expect(JSON.parse((await call(t.access_token, id, rpc("server/discover"))).body).error.code).toBe(-32601);
   const asleep = await connect(c);
   later(76);
   expect((await ask(t)).body).toContain(AWAY);
   expect(await asleep.next()).toEqual({ closed: 4408 });
+});
+
+it("says itself what Sheepdog is and can do, and sends on only calls of the tools it names", async () => {
+  const { t, d } = await linked();
+  d.serve(() => "from the computer");
+  const said = async (method: string, params?: Frame) => (await call(t.access_token, id, rpc(method, params))).body;
+  const hello = async (protocolVersion?: string) => JSON.parse(await said("initialize", { protocolVersion })).result;
+  expect((await hello("2025-06-18")).protocolVersion).toBe("2025-06-18"); // an assistant may hang up on a version it does not know
+  expect(await hello("1999-01-01")).toEqual({ protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "sheepdog", version: "gateway" } });
+  expect(JSON.parse(await said("tools/list")).result.tools.map((x: Frame) => x.name)).toEqual(["status", "propose_plan", "read_plan"]);
+  expect(JSON.parse(await said("ping")).result).toEqual({});
+  for (const name of ["another", "toString", ["status"], ""]) expect(JSON.parse(await said("tools/call", { name })).error.code).toBe(-32602);
+  for (const method of ["server/discover", "prompts/list"]) expect(JSON.parse(await said(method)).error.code).toBe(-32601);
+  expect(await said("tools/call", { name: "read_plan" })).toBe("from the computer");
 });
 
 it("waits 10 seconds once for a computer that does not answer, then not again before its next ping or frame", async () => {
@@ -631,7 +645,7 @@ it("counts a plan only when it went out, and says when it may have arrived", asy
 
 it("gives each call its own answer, whatever strangers' sockets do meanwhile", async () => {
   const { c, t, d } = await linked();
-  const [one, two] = [ask(t, "one"), ask(t, "two")];
+  const [one, two] = [ask(t), ask(t, "read_plan")];
   const [f, g] = [await d.next(), await d.next()];
   const [junk, gone, forger] = [await dial(), await dial(), await dial()];
   for (const s of [junk, gone, forger]) await s.next();
@@ -643,7 +657,7 @@ it("gives each call its own answer, whatever strangers' sockets do meanwhile", a
   const { nonce } = await waiting.next();
   d.say({ type: "answer", id: "unknown", body: "nobody's" });
   for (const x of [g, f]) d.say({ type: "answer", id: x.id, status: 500, body: "for " + JSON.parse(x.body).params.name });
-  expect([(await one).body, (await two).body, (await one).status]).toEqual(["for one", "for two", 200]);
+  expect([(await one).body, (await two).body, (await one).status]).toEqual(["for status", "for read_plan", 200]);
   await connect(c);
   waiting.say({ type: "hello", key: c.key, sig: await c.sign(nonce) }); // a new link ends the old one, not one that still has to prove itself
   expect((await waiting.next()).type).toBe("welcome");
@@ -659,10 +673,15 @@ it("closes a link that sends too much: 60 frames a minute that nobody asked for,
   expect(await kept()).toBe(before);
   const e = await connect(c);
   e.serve(() => "{}");
-  const many = await Promise.all(Array.from({ length: 70 }, () => call(t.access_token, id, rpc("tools/list"))));
-  expect(many.every((r) => r.body === "{}")).toBe(true); // answers are not counted
+  for (let i = 0; i < 3; i++) {
+    const x = await signIn(); // a new connection may ask 30 times again
+    const many = await Promise.all(Array.from({ length: 25 }, () => ask(x)));
+    expect(many.every((r) => r.body === "{}")).toBe(true); // answers are not counted
+  }
   e.say(JSON.stringify({ do: "connections", x: "\u{4e2d}".repeat(50_000) })); // 50,000 characters, 150,000 bytes
-  expect(await e.next()).toEqual({ closed: 1007 });
+  let last = await e.next();
+  while (last.type) last = await e.next(); // what the sign-ins told it
+  expect(last).toEqual({ closed: 1007 });
 });
 
 it("sleeps while idle, keeps the computer present by its pings, and wakes for a call on the same socket", async () => {
@@ -713,7 +732,8 @@ it("limits each connection: 30 calls a minute, 10 plans an hour, 120 requests a 
   later(61);
   expect(await passed(2, () => ask(t))).toBe(2);
   expect(await passed(1, () => ask(t, "propose_plan"))).toBe(0);
-  expect(await passed(125, () => call(t.access_token, id, rpc("tools/list")))).toBe(117);
+  const lists = await Promise.all(Array.from({ length: 125 }, () => call(t.access_token, id, rpc("tools/list"))));
+  expect(lists.filter((r) => JSON.parse(r.body).result).length).toBe(117);
   const second = await signIn(); // a new connection has its own counts
   expect(await passed(1, () => ask(second))).toBe(1);
   answers = "x".repeat(MAX_ANSWER + 1);

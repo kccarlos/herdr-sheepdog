@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -30,6 +31,7 @@ const (
 	maxText    = 8000
 	maxDone    = 8
 	maxDoneLen = 200
+	maxGap     = 40 // spaces in a row
 	maxWaiting = 5  // on this computer
 	maxPerHour = 10 // per connection
 	maxFile    = 32 << 20
@@ -104,8 +106,10 @@ func (p Plan) Goal() string {
 	return factory.PlanGoal(p.ID, p.Title, p.Text+"\n\nDone when:\n- "+strings.Join(p.DoneWhen, "\n- "))
 }
 
+var longGap = regexp.MustCompile(fmt.Sprintf(`[\t\p{Zs}]{%d,}`, maxGap))
+
 // clean removes what a person cannot see, by Unicode category, so that what is
-// shown is what is sent. Runs of blank lines become one.
+// shown is what is sent. Runs of blank lines become one, and a long gap maxGap spaces.
 func clean(s string) string {
 	s = strings.Map(func(r rune) rune {
 		switch {
@@ -122,7 +126,7 @@ func clean(s string) string {
 	}, strings.ReplaceAll(s, "\r\n", "\n"))
 	var out []string
 	for _, line := range strings.Split(s, "\n") {
-		if line = strings.TrimRightFunc(line, unicode.IsSpace); line != "" || len(out) > 0 && out[len(out)-1] != "" {
+		if line = longGap.ReplaceAllString(strings.TrimRightFunc(line, unicode.IsSpace), strings.Repeat(" ", maxGap)); line != "" || len(out) > 0 && out[len(out)-1] != "" {
 			out = append(out, line)
 		}
 	}
