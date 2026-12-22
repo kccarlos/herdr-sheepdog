@@ -73,7 +73,8 @@ final class ConversationListTests: XCTestCase {
         screen.strip = true
         if !animated { window.layoutIfNeeded() }
         screen.rows = history(count)
-        await pumpPastQueuedWork { window.layoutIfNeeded() }
+        // Laying out here by hand would hide what the animation does.
+        if !animated { await pumpPastQueuedWork { window.layoutIfNeeded() } }
         // A scroll on its way past the end is there for a moment: it has to stay.
         var arrived: Date?
         return await pump("the newest of \(count) rows at the bottom of the list (content \(list.contentSize.height), offset \(list.contentOffset.y))") {
