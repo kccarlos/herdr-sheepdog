@@ -1094,46 +1094,6 @@ func TestSetupRestartGuard(t *testing.T) {
 	}
 	t.Cleanup(func() { setupEnvironmentProbe = oldProbe })
 
-	t.Run("stopped daemon with installed login service is not started", func(t *testing.T) {
-		unsetEnv(t, "SHEEPDOG_HERDR_BACKEND")
-		t.Cleanup(func() { _ = os.Unsetenv("SHEEPDOG_HERDR_BACKEND") })
-		_, calls := fakeService(t)
-		dir := t.TempDir()
-		cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
-		cfgBody := fmt.Sprintf("data_dir = %q\n[web]\nport = %d\n[herdr]\nsocket = %q\nhc_socket = %q\n",
-			filepath.Join(dir, "data"), freePort(t), "/fake/old.sock", "/fake/hc.sock")
-		if err := os.WriteFile(cfgPath, []byte(cfgBody), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		var iOut, iErr strings.Builder
-		if code := run(context.Background(), []string{"service", "install", "--binary", "/usr/local/bin/sheepdog", "--config", cfgPath, "--env-file", envPath}, &iOut, &iErr); code != 0 {
-			t.Fatalf("service install exit %d: %s", code, iErr.String())
-		}
-		*calls = nil
-
-		var out, errb strings.Builder
-		code := runSetup(context.Background(), []string{"--terminal", "--config", cfgPath, "--env-file", envPath}, strings.NewReader("1\n"+initGeminiKey+"\n\n\n\n"), &out, &errb)
-		if code != 0 {
-			t.Fatalf("setup --terminal exit %d:\nout:\n%s\nerr:\n%s", code, out.String(), errb.String())
-		}
-		env, err := onboard.ReadEnvFile(envPath)
-		if err != nil || env["SHEEPDOG_HERDR_BACKEND"] != config.HerdrBackendHC {
-			t.Fatalf("env = %v, %v; want SHEEPDOG_HERDR_BACKEND=hc", env, err)
-		}
-		for _, bad := range []string{"Restarting the running daemon", "sheepdog is not running"} {
-			if strings.Contains(out.String(), bad) {
-				t.Errorf("output unexpectedly contains %q:\n%s", bad, out.String())
-			}
-		}
-		for _, call := range *calls {
-			for _, verb := range []string{"start", "stop", "restart", "bootstrap", "bootout", "kickstart"} {
-				if strings.Contains(call, verb) {
-					t.Errorf("stopped service got lifecycle command %q (all calls: %q)", call, *calls)
-				}
-			}
-		}
-	})
-
 	t.Run("running daemon without pid file or service does not abort setup", func(t *testing.T) {
 		_, _ = fakeService(t)
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

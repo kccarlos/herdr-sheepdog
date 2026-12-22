@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -36,7 +37,8 @@ func printSetupUsage(w io.Writer) {
 	fprintln(w, "and a button to talk to it. Run it again any time to change keys or re-pair.")
 	fprintln(w, "")
 	fprintln(w, "Without a display (over SSH) or with --terminal it asks the same questions in")
-	fprintln(w, "the terminal instead (sheepdog init), then restarts a running daemon.")
+	fprintln(w, "the terminal instead (sheepdog init), then starts the daemon, or restarts a")
+	fprintln(w, "running one, and says whether it comes back after the computer restarts.")
 	fprintln(w, "")
 	fprintln(w, "With herdr-app it installs the Sheepdog panel first; once the panel shows, setup")
 	fprintln(w, "ends there and opens no browser: the rest is in the panel.")
@@ -202,7 +204,7 @@ func finishSetup(shown, url string, noOpen bool, stdout, stderr io.Writer) int {
 }
 
 // setupTerminal is setup without a browser: `sheepdog init`'s questions,
-// then the running daemon (if any) is restarted so it uses them.
+// then the daemon is started, or restarted so it uses them.
 func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, stdin io.Reader, stdout, stderr io.Writer) int {
 	if noTerminal(stdin, "setup", configPath, envFile, stderr) {
 		return 1
@@ -272,14 +274,20 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 		if code := l.restart(ctx); code != 0 {
 			return code
 		}
+	} else if !running {
+		fprintln(stdout, "")
+		if code := l.start(ctx); code != 0 {
+			return code
+		}
 	}
 	if info, _, running := l.running(ctx); running {
 		l.printRunningHerdr(ctx, info.URL, chosen, stdout)
 	}
 	fprintln(stdout, "")
+	l.afterReboot(ctx, shared)
+	fprintln(stdout, "")
 	fprintln(stdout, strings.Join([]string{
 		"Next:",
-		"  sheepdog start         start the daemon (if it is not running)",
 		"  sheepdog pair          the QR code for the iOS app (asks to turn on phone access when it is off)",
 		"  sheepdog open          the voice page, on this computer",
 	}, "\n"))
@@ -288,6 +296,44 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 		fprintf(stdout, "No browser here? Talk from your own computer: ssh -N -L %[1]d:127.0.0.1:%[1]d <this host>, then open http://127.0.0.1:%[1]d/voice there.\n", l.cfg.Web.Port)
 	}
 	return 0
+}
+
+// readLinger reads whether systemd lingering is on (tests replace it).
+var readLinger = onboard.SystemLinger
+
+// afterReboot says whether the daemon comes back after the computer restarts,
+// and which command changes that. On Linux a login service needs lingering to
+// run with nobody logged in: it asks to turn that on, and Enter means yes only
+// where there is no display (a server).
+func (l *lifecycle) afterReboot(ctx context.Context, in *prompter) {
+	if !l.serviceInstalled() {
+		fprintln(l.out, "Sheepdog does not start by itself after this computer restarts. Run then: sheepdog start (or set up start at login: sheepdog stop && sheepdog service install)")
+		return
+	}
+	const atLogin = "After this computer restarts, Sheepdog starts when you log in."
+	if runtimeGOOS != "linux" {
+		fprintln(l.out, atLogin)
+		return
+	}
+	on, user, err := readLinger(ctx)
+	if err != nil {
+		fprintln(l.out, atLogin)
+		return
+	}
+	if !on {
+		fprintln(l.out, "Sheepdog now stops when you log out, and after a restart it waits until you log in.")
+		fprintf(l.out, "To run without a login it needs: loginctl enable-linger %[1]s. That lets all your user services run while you are logged out. Undo: loginctl disable-linger %[1]s\n", user)
+		yes, err := in.yesNo("Turn it on now?", !hasDisplay())
+		if err != nil || !yes {
+			fprintf(l.out, "Left off. %s To change that: loginctl enable-linger %s\n", atLogin, user)
+			return
+		}
+		if out, err := serviceRunner(ctx, "loginctl", "--no-ask-password", "enable-linger", user); err != nil {
+			fprintf(l.out, "Could not turn it on (%s). %s An administrator can change that: sudo loginctl enable-linger %s\n", cmp.Or(strings.TrimSpace(out), err.Error()), atLogin, user)
+			return
+		}
+	}
+	fprintln(l.out, "Sheepdog keeps running when you log out and starts by itself after this computer restarts.")
 }
 
 // setupEnvPath is the env file setup edits, matching init: an explicit

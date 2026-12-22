@@ -173,7 +173,15 @@ func (l *lifecycle) start(ctx context.Context) int { return l.launch(ctx, 0) }
 // restart restarts the daemon: in one step through the login service when
 // it runs under it (nothing is unloaded), otherwise stop and start.
 func (l *lifecycle) restart(ctx context.Context) int {
-	if info, pidKnown, running := l.running(ctx); running && pidKnown && l.serviceInstalled() && l.mgr.Runs(ctx) {
+	info, pidKnown, running := l.running(ctx)
+	if running && pidKnown && info.PID == 0 {
+		// It holds the lock but has not written its pid: setup's service
+		// install started it a moment ago.
+		if up, err := l.waitUp(ctx, nil, 0); err == nil {
+			info = up
+		}
+	}
+	if running && pidKnown && l.serviceInstalled() && l.mgr.Runs(ctx) {
 		return l.launch(ctx, info.PID)
 	}
 	if code := l.stop(ctx); code != 0 {

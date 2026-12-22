@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -412,5 +414,115 @@ func TestAdviceOverABackgroundDaemon(t *testing.T) {
 	offerService(context.Background(), initOptions{configPath: cfg, envPath: cfg + ".env"}, newPrompter(strings.NewReader("y\n"), &out), &out, &errb)
 	if _, err := os.Stat(unit); !strings.Contains(out.String(), want) || !os.IsNotExist(err) || errb.Len() != 0 {
 		t.Errorf("init: unit %v\n%s%s", err, out.String(), errb.String())
+	}
+}
+
+// A restart just after `service install` met a daemon that held its lock but
+// had not written its pid: it said "already running" and restarted nothing.
+func TestRestartWaitsForThePid(t *testing.T) {
+	cfg, dataDir, _, _ := unitOverADaemon(t, true, true)
+	lock, err := daemon.Acquire(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { releaseShared(lock) })
+	url := helloServer(t)
+	up := func(pid int) {
+		lockMu.Lock()
+		defer lockMu.Unlock()
+		if err := lock.Write(daemon.Info{PID: pid, URL: url, Background: true}); err != nil {
+			t.Error(err)
+		}
+	}
+	inner := serviceRunner
+	serviceRunner = func(ctx context.Context, name string, args ...string) (string, error) {
+		if slices.Contains(args, "kickstart") || slices.Contains(args, "restart") {
+			up(1002)
+		}
+		return inner(ctx, name, args...)
+	}
+	booted := time.AfterFunc(50*time.Millisecond, func() { up(1001) })
+	defer booted.Stop()
+	code, out, errs := runCLI("restart", "--config", cfg)
+	if code != 0 || !strings.Contains(out, "started again by the login service (pid 1002)") {
+		t.Errorf("exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+	}
+}
+
+// helloServer answers as a started daemon does.
+func helloServer(t *testing.T) (url string) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"name":"sheepdog"}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// Setup in a terminal with Enter at every question used to end with nothing
+// running and nothing coming back after a restart, and to say neither.
+func TestSetupTerminalEnterRunsSheepdog(t *testing.T) {
+	const back = "starts by itself after this computer restarts"
+	const enable = "loginctl --no-ask-password enable-linger dev"
+	for _, tc := range []struct {
+		name                       string
+		display, lingers           bool
+		noSession, denied, stopped bool // stopped: the service is there, its daemon is not
+		enables, detached          bool
+		want                       string
+	}{
+		{name: "a server", enables: true, want: back},
+		{name: "a server that lingers", lingers: true, want: back},
+		{name: "a stopped service", lingers: true, stopped: true, want: back},
+		{name: "a server that refuses", denied: true, enables: true, want: "sudo loginctl enable-linger dev"},
+		{name: "a desktop", display: true, want: "starts when you log in. To change that: loginctl enable-linger dev"},
+		{name: "no user session", noSession: true, detached: true, want: "does not start by itself after this computer restarts. Run then: sheepdog start"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := setupNIEnv(t)
+			hello := helloServer(t)
+			origDisplay, origLinger, origSpawn := hasDisplay, readLinger, spawnDetached
+			t.Cleanup(func() { hasDisplay, readLinger, spawnDetached = origDisplay, origLinger, origSpawn })
+			hasDisplay = func() bool { return tc.display }
+			readLinger = func(context.Context) (bool, string, error) { return tc.lingers, "dev", nil }
+
+			cfg, dataDir := filepath.Join(dir, "config.toml"), filepath.Join(dir, "data")
+			if err := os.WriteFile(cfg, fmt.Appendf(nil, "data_dir = %q\n", dataDir), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			up := func() { heldBy(t, dataDir, daemon.Info{Background: true, URL: hello}) }
+			detached := false
+			spawnDetached = func(_, _ []string, _, _ string) (<-chan error, error) {
+				detached = true
+				up()
+				return nil, nil
+			}
+			var calls []string
+			serviceRunner = func(_ context.Context, name string, args ...string) (string, error) { // setupNIEnv puts it back
+				calls = append(calls, name+" "+strings.Join(args, " "))
+				switch {
+				case tc.noSession && slices.Contains(args, "daemon-reload"):
+					return "Failed to connect to bus: No medium found", errors.New("exit status 1")
+				case tc.denied && name == "loginctl":
+					return "Access denied", errors.New("exit status 1")
+				case slices.Contains(args, "start"): // the unit's daemon is slow: up only once setup waits for it
+					up()
+				}
+				return "", nil
+			}
+			if tc.stopped {
+				home, _ := serviceHome()
+				unit := service.Spec{OS: "linux", Home: home}.UnitPath()
+				if err := errors.Join(os.MkdirAll(filepath.Dir(unit), 0o755), os.WriteFile(unit, []byte("unit"), 0o644)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var out, errb strings.Builder
+			in := strings.NewReader("\n" + initGeminiKey + strings.Repeat("\n", 12))
+			code := runSetup(context.Background(), []string{"--terminal", "--config", cfg}, in, &out, &errb)
+			_, running := daemon.Running(dataDir)
+			if code != 0 || !running || detached != tc.detached || !strings.Contains(out.String(), tc.want) || slices.Contains(calls, enable) != tc.enables {
+				t.Errorf("exit %d, running %v, detached %v, calls %q\nstdout: %s\nstderr: %s", code, running, detached, calls, out.String(), errb.String())
+			}
+		})
 	}
 }

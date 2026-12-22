@@ -212,9 +212,12 @@ Then open `http://127.0.0.1:7777/voice` in your own browser
 `sheepdog setup --terminal` print this line for your port. The demo listens on
 7778 or the next free port, so forward that one too if you use it.
 
-On Linux, the login service (`systemd --user`) may stop when your last session
-ends unless lingering is on (`loginctl enable-linger $USER`). Sheepdog does not
-change this setting; `sheepdog doctor` warns when it is off.
+With the default answers, Sheepdog runs at the end, as a login service.
+On Linux such a service stops when you log out, and after a restart it waits
+until you log in, unless lingering is on. Setup asks before it turns that on
+(`loginctl enable-linger $USER`); undo it with `loginctl disable-linger $USER`.
+Where it cannot, setup says so and names the command. `sheepdog doctor` warns
+when lingering is off.
 
 ## Update
 
