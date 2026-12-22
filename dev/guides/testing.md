@@ -129,7 +129,7 @@ bash ~/grok-test.sh wait <id>           # up to 9.5 minutes; again until it prin
 
 - Copy the script out of the checkout first (`git show FETCH_HEAD:ios/scripts/grok-test.sh > ~/grok-test.sh`): `start` checks out `<ref>` and drops every local change, so it refuses to run on another Mac.
 - It uses CI's Xcode, simulator, fixture daemons and `ci-xctest.sh`, and waits until the machine is quiet: tests started on a busy one time out.
-- The last line has the log's line count and sha256. Check them: an agent may shorten or change what it passes on. `exit=70` is a machine fault (the simulator did not stay booted, the machine started again), not a test result: run the job on another machine.
+- The last line has the log's line count and sha256. Check them: an agent may shorten or change what it passes on. `exit=70` is a machine fault (the simulator did not stay booted, the Mac's sound hangs, the machine started again), not a test result: run the job on another machine.
 - A cloud Mac that sleeps between jobs keeps its disk and its build but starts up again, so its simulator boots again. The next job sent at once finds it booted.
 - `bash scripts/grok-test_test.sh` tests the script without a cloud Mac.
 

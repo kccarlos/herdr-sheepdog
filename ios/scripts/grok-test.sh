@@ -60,6 +60,9 @@ if found:
     print(next(u + " " + n for v, u, n in found if v == best))' "$1"
 }
 
+# On some of these machines the Mac's own sound hangs until it starts again; an app that plays any then hangs or aborts.
+sound() { perl -e 'alarm 20; exec @ARGV' afplay /System/Library/Sounds/Ping.aiff > /dev/null 2>&1; }
+
 booted() { xcrun simctl list devices booted | grep -qF "$1"; }
 
 boot() { # boot <udid>
@@ -112,6 +115,7 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
     case "$(defaults read "$app/Contents/Info" CFBundleShortVersionString)" in "$want" | "$want".*) export DEVELOPER_DIR=$app/Contents/Developer ;; esac
   done
   [ -n "${DEVELOPER_DIR:-}" ] || fault "no Xcode $want, which CI uses"
+  sound || fault "sound hangs on this machine"
   read -r udid name <<< "$(udid $device)"
   [ -n "$udid" ] || fault "no $device simulator"
   echo "Xcode $want, $name $udid, $(sysctl -n hw.ncpu) CPUs, up since $(sysctl -n kern.boottime | sed 's/.*} //')"
@@ -122,6 +126,9 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   disown $machine # no "Terminated" line in the log
   trap 'kill $machine; "$root/ios/scripts/fixture-daemons.sh" stop > /dev/null 2>&1' EXIT
 
+  # The simulator settles for minutes after its boot; the build meanwhile costs less than waiting twice.
+  boot "$udid" > "$RESULTS/boot.txt" 2>&1 &
+  booting=$!
   make build > "$RESULTS/daemon-build.log" 2>&1 || { tail -20 "$RESULTS/daemon-build.log"; stop "the daemon does not build"; }
   cd ios || exit 2
   xcodegen generate --spec project.yml > "$RESULTS/xcodegen.log" 2>&1 || { tail -5 "$RESULTS/xcodegen.log"; stop "xcodegen failed"; }
@@ -131,9 +138,8 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
     -disableAutomaticPackageResolution -skipPackagePluginValidation ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \
     > "$RESULTS/build.log" 2>&1 || { grep error: "$RESULTS/build.log" | sort -u | head; stop "the app does not build"; }
   mark "built, $(grep -c '^SwiftCompile ' "$RESULTS/build.log") Swift compile steps"
-  # After the build, not beside it: that saves minutes, but the simulator's audio server may not survive it.
   # A boot can end without an error and leave the simulator shut down; xcodebuild would then boot it under the tests.
-  { boot "$udid" > "$RESULTS/boot.txt" 2>&1 && booted "$udid"; } || { tail -5 "$RESULTS/boot.txt"; fault "the simulator did not stay booted"; }
+  { wait $booting && booted "$udid"; } || { tail -5 "$RESULTS/boot.txt"; fault "the simulator did not stay booted"; }
   mark "$(tail -1 "$RESULTS/boot.txt")"
   xcrun simctl privacy "$udid" grant microphone com.github.kccarlos.herdr-sheepdog-ios
 
@@ -150,6 +156,7 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   if [ $quiet -ge 2 ]; then mark quiet; else mark "still busy after 12 minutes, testing anyway"; fi
 
   booted "$udid" || fault "the simulator shut down while it settled"
+  sound || fault "sound hangs on this machine since the simulator booted"
 
   export SHEEPDOG_DAEMON_REPO=$root SHEEPDOG_FIXTURE_PORT=7799 SHEEPDOG_FIXTURE_PAIR_PORT=7798
   export SHEEPDOG_FIXTURE_DATA=$CI/fixture SHEEPDOG_CONTROL_DIR=$RESULTS/control
