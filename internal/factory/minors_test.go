@@ -51,6 +51,7 @@ func TestJ12KeepsUnlistedWakes(t *testing.T) {
 }
 
 func TestMergeSeesAcceptOnDiskAtCall(t *testing.T) {
+	serial(t) // sets PATH
 	l := newLanding(t)
 	gh, err := exec.LookPath("gh")
 	if err != nil {

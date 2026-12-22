@@ -70,16 +70,6 @@ api\ *)
 esac
 `
 
-func installFakeGH(t *testing.T) string {
-	t.Helper()
-	dir, bin := t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(strings.ReplaceAll(fakeGHScript, "%DIR%", dir)), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return dir
-}
-
 func ghCalls(t *testing.T, dir, prefix string) []string {
 	t.Helper()
 	raw, _ := os.ReadFile(filepath.Join(dir, "argv"))
@@ -162,7 +152,7 @@ func TestPRSnapshotFactsAndFailure(t *testing.T) {
 	ctx := context.Background()
 	repo, base := initGitRepoWithRemote(t)
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 	paths := testPaths(t)
 	eng := newGitTestEngine(t, paths, nil)
 	if err := eng.Start(repo, "Goal", 0); err != nil {
@@ -223,7 +213,7 @@ func TestBaseStatusPermissionDeniedDoesNotSetGitHubUnavailable(t *testing.T) {
 		t.Run(read, func(t *testing.T) {
 			repo, _ := initGitRepoWithRemote(t)
 			githubOrigin(t, repo)
-			gh := installFakeGH(t)
+			gh := bindRepoFakeGH(t, repo)
 			if err := os.WriteFile(filepath.Join(gh, read+"_fail"), nil, 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -249,7 +239,7 @@ func TestGitHubUnavailableHoldsMerge(t *testing.T) {
 	ctx := context.Background()
 	repo, base := initGitRepoWithRemote(t)
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 	eng := newGitTestEngine(t, testPaths(t), nil)
 	if err := eng.Start(repo, "Goal", 0); err != nil {
 		t.Fatal(err)
@@ -338,7 +328,7 @@ func TestWorkflowRunsDeniedHoldsMerge(t *testing.T) {
 	ctx := context.Background()
 	repo, base := initGitRepoWithRemote(t)
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 	eng := newGitTestEngine(t, testPaths(t), nil)
 	if err := eng.Start(repo, "Goal", 0); err != nil {
 		t.Fatal(err)
@@ -371,7 +361,9 @@ func TestWorkflowRunsDeniedHoldsMerge(t *testing.T) {
 	}
 }
 
+// slow: waits out a real 1 s deadline
 func TestInterruptedGitHubSnapshotHoldsMergeAndPush(t *testing.T) {
+	serial(t) // one snapshot has a real 1 s deadline
 	for _, name := range []string{"request timeout", "snapshot ceiling", "truncated", "gh RPC failure", "origin git timeout", "different push URL", "HTTP 502", "network error"} {
 		t.Run(name, func(t *testing.T) {
 			l := newLanding(t)

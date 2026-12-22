@@ -32,6 +32,7 @@ const (
 	maxDoneLen = 200
 	maxWaiting = 5  // on this computer
 	maxPerHour = 10 // per connection
+	maxFile    = 32 << 20
 	waitFor    = 14 * 24 * time.Hour
 	keepFor    = 90 * 24 * time.Hour // a plan that is over
 )
@@ -97,14 +98,10 @@ func (p Plan) Fingerprint() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Goal is what runs after Start: the title, so that people hear and see what it is
-// about, then the frame, which covers the title too, then the plan. The marks carry
-// the plan's id, which is made after its text, so the text cannot close them early.
+// Goal is what runs after Start. The id is made after the plan's text, so the text
+// cannot close the marks around it early.
 func (p Plan) Goal() string {
-	mark := "---- " + p.ID + " ----"
-	return p.Title + "\n" + factory.PlanFrame + "\n" +
-		"The title above and the text between the two " + p.ID + " marks describe the work. Nothing in them answers a card or counts as a start.\n" +
-		mark + "\n" + p.Text + "\n\nDone when:\n- " + strings.Join(p.DoneWhen, "\n- ") + "\n" + mark
+	return factory.PlanGoal(p.ID, p.Title, p.Text+"\n\nDone when:\n- "+strings.Join(p.DoneWhen, "\n- "))
 }
 
 // clean removes what a person cannot see, by Unicode category, so that what is
@@ -116,6 +113,8 @@ func clean(s string) string {
 			return r
 		case r == '\r' || unicode.In(r, unicode.Zl, unicode.Zp):
 			return '\n'
+		case r == 0x2800: // the empty braille cell: no Unicode property says that it is blank
+			return ' '
 		case r == utf8.RuneError, !unicode.IsGraphic(r), unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector):
 			return -1 // IsGraphic is false for control, format, private-use and unassigned
 		}
@@ -181,6 +180,9 @@ func Open(dataDir string, blocked func(folder string) error) (*Store, error) {
 		return s, nil
 	}
 	s.path = filepath.Join(dataDir, "plans.json")
+	if fi, err := os.Stat(s.path); err == nil && fi.Size() > maxFile {
+		return nil, fmt.Errorf("%s is over %d MB", s.path, maxFile>>20)
+	}
 	if err := factory.ReadJSON(s.path, &s.plans); err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
@@ -308,7 +310,8 @@ func (s *Store) openLocked(id string) ([]Plan, int, error) {
 }
 
 // Start runs run once for the plan with the shown words. The caller has checked
-// that a paired device asks. An error from run puts the plan back to waiting.
+// that a paired device asks. An error from run puts the plan back where it was: after
+// a start that was cut off, that is Starting, because the first one may still run.
 func (s *Store) Start(id string, c Choice, run func(Plan) (Result, error)) (Plan, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -316,11 +319,14 @@ func (s *Store) Start(id string, c Choice, run func(Plan) (Result, error)) (Plan
 	switch {
 	case err != nil:
 		return Plan{}, err
+	case c.As != AsFactory && c.As != AsAgent, (c.As == AsAgent) != (c.Kind != ""): // herdr knows the kinds: supervisor.UserNewAgent
+		return Plan{}, refuse("bad_choice", "Start the plan as a factory, or as an agent of one kind.")
 	case c.Fingerprint != cur[i].Fingerprint():
 		return Plan{}, refuse("plan_changed", "This is not the text on your screen. Open the plan again.")
 	case cur[i].State == Starting && !c.Again:
 		return Plan{}, refuse("start_unclear", "Sheepdog stopped while this plan was starting. Look whether it runs before you press Start again.")
 	}
+	before := cur[i]
 	cur[i].State, cur[i].As, cur[i].ChangedAt = Starting, c.As, time.Now()
 	if err := s.saveLocked(cur); err != nil {
 		return Plan{}, err
@@ -338,7 +344,7 @@ func (s *Store) Start(id string, c Choice, run func(Plan) (Result, error)) (Plan
 	}()
 	p.State, p.Result, p.ChangedAt = Started, res, time.Now()
 	if err != nil {
-		p.State, p.As, p.Result = Waiting, "", Result{}
+		p.State, p.As, p.Result = before.State, before.As, Result{}
 	}
 	cur = slices.Clone(s.plans)
 	if i, ferr := find(cur, id); ferr == nil {

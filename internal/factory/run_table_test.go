@@ -20,6 +20,7 @@ import (
 // through R33 to ended(exited) within one pass, removes the finished terminal,
 // logs R33, and feeds S1 as gone rather than working.
 func TestWorkerDiedMidTurnSeenAsGone(t *testing.T) {
+	t.Parallel()
 	for _, reason := range []string{"killed", "exited"} {
 		t.Run(reason, func(t *testing.T) {
 			ctx := context.Background()

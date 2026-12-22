@@ -575,6 +575,7 @@ func TestRecapWakeFactsCarryRetroLineKBRET8(t *testing.T) {
 //  4. L11 -> FIX -> N22 -> ready c2 -> N26 -> L5 delta retro -> SHIP ->
 //     L6/N42 merges PR with empty PassingCovering and Accept.Rounds == [5].
 func TestRetroHistoriesL3AndL5Engine(t *testing.T) {
+	t.Parallel()
 	retroCand := flow.Candidate{CLI: world.AgyCLI, Model: agyReviewModel, Effort: "high"}
 
 	// runInitialFix runs setupRetroRig through L11/N28 -> report retro fix ->

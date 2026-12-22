@@ -59,7 +59,7 @@ func (s *Server) handlePlan(action string) http.HandlerFunc {
 			p, err = s.deps.Plans.Decline(id)
 		case "start":
 			var c plans.Choice
-			if jerr := readJSON(r, &c); jerr != nil || c.As != plans.AsFactory && c.As != plans.AsAgent {
+			if jerr := readJSON(r, &c); jerr != nil {
 				writeError(w, http.StatusBadRequest, `want {"fingerprint": "…", "as": "factory" or "agent", "kind": "…"}`)
 				return
 			}

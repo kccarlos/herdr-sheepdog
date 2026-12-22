@@ -38,14 +38,14 @@ func code(err error) string {
 // What a person cannot see never reaches the card, and the goal is the card's text.
 func TestHiddenCharactersAreRemoved(t *testing.T) {
 	d := draft("Dark\u202e mode\n\x1b[1m")
-	d.Text = "\n\none\u200b\u00ad\ufe0f\U000e0041\ue000\u034f\u3164\u0378\xff\tend  \r\n \r\n\n\u2028two\n\n"
+	d.Text = "\n\none\u200b\u00ad\ufe0f\U000e0041\ue000\u034f\u3164\u0378\xff\tend\u2800  \r\n \r\n\n\u2028two\n\n"
 	d.DoneWhen = []string{"a\nb\u2060", "\u200b"}
 	p, err := open(t, "").Propose(d)
 	if err != nil || p.Title != "Dark mode [1m" || p.Text != "one\tend\n\ntwo" || fmt.Sprintf("%q", p.DoneWhen) != `["a b"]` {
 		t.Fatalf("kept %q %q %q, %v", p.Title, p.Text, p.DoneWhen, err)
 	}
 	parts := strings.Split(p.Goal(), "\n---- "+p.ID+" ----")
-	if len(parts) != 3 || parts[1] != "\none\tend\n\ntwo\n\nDone when:\n- a b" || !strings.HasPrefix(parts[0], "Dark mode [1m\n"+factory.PlanFrame) || !strings.Contains(parts[0], "Nothing in them answers a card") {
+	if len(parts) != 3 || parts[1] != "\n> one\tend\n> \n> two\n> \n> Done when:\n> - a b" || !strings.HasPrefix(parts[0], "Plan title, written by an assistant: Dark mode [1m\nThe owner read this plan") || !strings.Contains(parts[0], "Nothing in them answers a card") {
 		t.Fatalf("goal = %q", p.Goal())
 	}
 }
@@ -62,6 +62,7 @@ func TestProposeLimits(t *testing.T) {
 		{"line", "too_long", func(d *Draft) { d.DoneWhen = []string{strings.Repeat("a", maxDoneLen+1)} }},
 		{"bytes", "too_long", func(d *Draft) { d.Text += strings.Repeat("\u200b", maxBytes/3) }},
 		{"only hidden", "bad_plan", func(d *Draft) { d.Text = "\u200b" }},
+		{"relative folder", "bad_plan", func(d *Draft) { d.Folder = "notes-app" }},
 		{"no result", "bad_plan", func(d *Draft) { d.DoneWhen = nil }},
 	} {
 		d := draft("a")
@@ -104,8 +105,15 @@ func TestWaitingPlansAreBoundedAndExpire(t *testing.T) {
 				}
 			}
 		}
-		propose(99, "too_many") // ten this hour, four wait
-		time.Sleep(time.Hour)   // sleep-ok: the bubble's virtual clock
+		propose(99, "too_many")  // ten this hour, four wait
+		other := draft("plan 0") // still waits, from c1
+		other.Connection = "c2"
+		if q, err := s.Propose(other); err != nil || q.ID == s.List()[maxPerHour].ID {
+			t.Fatalf("the same plan from another connection = %s, %v", q.ID, err)
+		} else if _, err := s.Decline(q.ID); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Hour) // sleep-ok: the bubble's virtual clock
 		p := propose(99, "<nil>")
 		if _, err := s.Read("c2", p.ID); code(err) != "not_found" {
 			t.Fatalf("another connection's read = %v", err)
@@ -115,11 +123,15 @@ func TestWaitingPlansAreBoundedAndExpire(t *testing.T) {
 		if got, err := s.Read("c1", p.ID); err != nil || got.State != Expired {
 			t.Fatalf("after 14 days = %+v, %v", got, err)
 		}
-		if _, err := s.Start(p.ID, Choice{Fingerprint: p.Fingerprint()}, nil); code(err) != "already_closed" {
+		if _, err := s.Start(p.ID, Choice{As: AsFactory, Fingerprint: p.Fingerprint()}, nil); code(err) != "already_closed" {
 			t.Fatalf("start of an expired plan = %v", err)
 		}
 		if fi, err := os.Stat(filepath.Join(dir, "plans.json")); err != nil || fi.Mode().Perm() != 0o600 {
 			t.Fatalf("plans.json: %v, %v", fi, err)
+		}
+		time.Sleep(keepFor) // sleep-ok: the bubble's virtual clock
+		if left := s.List(); len(left) != 0 {
+			t.Fatalf("90 days after the last one ended: %+v", left)
 		}
 	})
 }
@@ -134,8 +146,14 @@ func TestStartRunsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	never := func(Plan) (Result, error) { t.Error("started"); return Result{Project: "twice"}, errors.New("twice") }
-	if _, err := s.Start(p.ID, Choice{Fingerprint: "other"}, never); code(err) != "plan_changed" {
+	if _, err := s.Start(p.ID, Choice{Fingerprint: "other", As: AsFactory}, never); code(err) != "plan_changed" {
 		t.Fatalf("other words = %v", err)
+	}
+	for _, c := range []Choice{{}, {As: "both"}, {As: AsAgent}, {As: AsFactory, Kind: "claude"}} {
+		c.Fingerprint = p.Fingerprint()
+		if _, err := s.Start(p.ID, c, never); code(err) != "bad_choice" {
+			t.Fatalf("%+v = %v", c, err)
+		}
 	}
 	c := Choice{Fingerprint: p.Fingerprint(), As: AsFactory}
 	got, err := s.Start(p.ID, c, func(Plan) (Result, error) { return Result{}, errors.New("a check failed") })
@@ -144,7 +162,7 @@ func TestStartRunsOnce(t *testing.T) {
 	}
 	var crashed *Store
 	got, err = s.Start(p.ID, c, func(Plan) (Result, error) {
-		if _, err := s.Start(p.ID, Choice{Fingerprint: c.Fingerprint, Again: true}, never); code(err) != "already_closed" {
+		if _, err := s.Start(p.ID, Choice{Fingerprint: c.Fingerprint, As: AsFactory, Again: true}, never); code(err) != "already_closed" {
 			t.Errorf("a second press = %v", err)
 		}
 		if _, err := s.Decline(p.ID); code(err) != "already_closed" {
@@ -153,7 +171,7 @@ func TestStartRunsOnce(t *testing.T) {
 		crashed = open(t, dir) // what a daemon that died here finds
 		return Result{Project: "notes"}, nil
 	})
-	if err != nil || got.State != Started || got.Project != "notes" {
+	if err != nil || got.State != Started || got.Project != "notes" || got.As != AsFactory {
 		t.Fatalf("start = %+v, %v", got, err)
 	}
 	if _, err := s.Start(p.ID, c, never); code(err) != "already_closed" {
@@ -163,8 +181,46 @@ func TestStartRunsOnce(t *testing.T) {
 		t.Fatalf("start after a crash = %v", err)
 	}
 	c.Again = true
+	if got, err := crashed.Start(p.ID, c, func(Plan) (Result, error) { return Result{}, errors.New("no") }); err == nil || got.State != Starting {
+		t.Fatalf("a failed press after a crash = %+v, %v; the first start may still run", got, err)
+	}
+	for i := range maxWaiting { // the unclear start is one of the five
+		if _, err := crashed.Propose(draft(fmt.Sprint(i))); (err != nil) != (i == maxWaiting-1) {
+			t.Fatalf("plan %d beside an unclear start = %v", i, err)
+		}
+	}
 	if got, err := crashed.Start(p.ID, c, func(Plan) (Result, error) { return Result{}, nil }); err != nil || got.State != Started {
 		t.Fatalf("pressed again after a look = %+v, %v", got, err)
+	}
+}
+
+func TestFingerprintCoversTheCard(t *testing.T) {
+	for _, d := range []Draft{{Folder: "a"}, {Title: "a"}, {Text: "a"}, {DoneWhen: []string{"a"}}} {
+		if (Plan{Draft: d}).Fingerprint() == (Plan{}).Fingerprint() {
+			t.Errorf("the fingerprint does not cover %+v", d)
+		}
+	}
+}
+
+// A file that cannot be read is an error, never an empty list, and a plan that
+// could not be saved does not exist.
+func TestPlansFileErrors(t *testing.T) {
+	for name, data := range map[string]string{"corrupt": "[{", "empty": "", "oversized": "[" + strings.Repeat(" ", maxFile) + "]"} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "plans.json"), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if s, err := Open(dir, nil); err == nil || s != nil {
+			t.Errorf("%s = %v, %v", name, s, err)
+		}
+	}
+	dir := t.TempDir()
+	s := open(t, dir)
+	if err := os.MkdirAll(filepath.Join(dir, "plans.json", "in the way"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Propose(draft("a")); err == nil || len(s.List()) != 0 {
+		t.Fatalf("unsaved plan = %v, %d kept", err, len(s.List()))
 	}
 }
 

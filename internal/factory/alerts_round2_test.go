@@ -42,6 +42,7 @@ import (
 // for an alert that is still true, and J5's sign-out hold survives (no launch
 // on unknown sign-in).
 func TestPR5b8R2_OwnerStartAndStopKeepActiveAlertEpisodes(t *testing.T) {
+	t.Parallel()
 	t.Run("owner_start_and_stop_preserve_no_pool_episode", func(t *testing.T) {
 		runBothModes(t, func(t *testing.T, everyStepRestart bool) {
 			w := newAlertWorld(t, "Owner restart alert test", everyStepRestart)
@@ -222,6 +223,7 @@ func TestPR5b8R2_OwnerStartAndStopKeepActiveAlertEpisodes(t *testing.T) {
 //   - A sign-out discovered by the start check (`Run == nil` or after a normal
 //     `EndExited`) or a recheck with no live run also raises `agents_down` / J5.
 func TestPR5b8R2_J5DerivedFromPersistedStateAndSignOutDiscovery(t *testing.T) {
+	t.Parallel()
 	t.Run("crash_and_restart_after_end_signed_out_persisted", func(t *testing.T) {
 		runBothModes(t, func(t *testing.T, everyStepRestart bool) {
 			w := newAlertWorld(t, "Crash right after EndSignedOut", everyStepRestart)
@@ -682,8 +684,11 @@ func TestPR5b8R2_NoPoolCountsOnlyTasksNeedingWorkerNow(t *testing.T) {
 	})
 
 	t.Run("fallback_worker_cli_signed_out_raises_no_pool", func(t *testing.T) {
+		serial(t) // sets CODEX_HOME
 		runBothModes(t, func(t *testing.T, everyStepRestart bool) {
+			t.Setenv("CODEX_HOME", t.TempDir()) // this test signs Codex out
 			w := newAlertWorld(t, "Signed out fallback worker", everyStepRestart)
+			w.setCodexProbe(scriptedProbe{signedIn: true})
 			w.pass() // start coordinator
 			w.makeCoordinatorIdle()
 
@@ -774,6 +779,7 @@ func TestPR5b8R2_NoPoolCountsOnlyTasksNeedingWorkerNow(t *testing.T) {
 // clear when a coordinator run is alive and has taken a turn, and do not
 // overwrite an active J5 sign-out hold.
 func TestPR5b8R2_NonJ5AgentsDownAndMultiSlotIsolation(t *testing.T) {
+	t.Parallel()
 	t.Run("j6_hourly_cap_raises_agents_down_and_clears_on_coord_turn", func(t *testing.T) {
 		runBothModes(t, func(t *testing.T, everyStepRestart bool) {
 			w := newAlertWorld(t, "J6 hourly cap alert", everyStepRestart)

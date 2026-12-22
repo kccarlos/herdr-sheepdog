@@ -2101,7 +2101,8 @@ enrolment, `AnswerProof`, and O32 no-quick-reply pushes) and §12.1 (views).
 
 Plans an assistant proposed (design 0019, section 6). All five routes are
 `accessDevice` and answer `503` when `plans.json` cannot be read. A refusal is
-`{"code", "error"}`: `404 not_found`, `409` for the others below. No event
+`{"code", "error"}`: `404 not_found`, `400 bad_choice` for an unknown `as` or a
+`kind` that does not fit it, `409` for the others below. No event
 carries a plan's words; `web.plan` logs the id, the action and the device.
 
 - `GET /api/plans` returns `{"protocol":1,"plans":[…]}`, newest first, each with
@@ -2117,7 +2118,7 @@ carries a plan's words; `web.plan` logs the id, the action and the device.
   than the one shown, `project_running` that the folder's project is not finished,
   `already_closed` that the plan is no longer waiting. `start_unclear` means the
   daemon stopped during an earlier start: ask the person to look, then send
-  `"again": true`. A failed start leaves the plan waiting.
+  `"again": true`. A failed start leaves the plan as it was.
 - `POST /api/plans/{id}/decline` ends it.
 
 ## Non-goals
