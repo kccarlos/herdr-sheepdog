@@ -34,8 +34,8 @@ let saving = false; // a save runs: Models stays open, Cancel is off
 let probeSeq = 0; // the form was built anew or has another preset: an old test's answer is dropped
 const stops = {}; // ends the running key check, per kind
 let devices = 0; // paired devices
-let claudeCode, claudeBoot; // the Assistants row's first part, and the daemon it was filled from
-let assistants; // its second part: Claude through a gateway
+let claudeCode, claudeBoot; // the last part of the AI personal assistants row, and the daemon it was filled from
+let assistants; // its first part, through a gateway
 let checks; // the last /api/setup/checks, see checksRow
 let checksAsked = false, loginFailed = null; // loginFailed: the login row after a failed Turn on
 
@@ -212,7 +212,8 @@ function renderRows() {
   $('row-assistants').classList.toggle('hidden', !claudeBoot && !a);
   $('claude-code').classList.toggle('hidden', !claudeBoot);
   $('claude-web').classList.toggle('hidden', !a || !!a.code); // no gateway, or its list is damaged
-  setText($('assistants-what'), 'Ask Claude Code' + (a && !a.code ? ' or Claude on the web' : '') + ' what your agents are doing.');
+  setText($('h-assistants'), a ? 'AI personal assistants' : 'Claude Code');
+  setText($('assistants-what'), a ? a.what || '' : 'Ask Claude Code what your agents are doing.');
   setRow('assistants', a || {});
   for (const name of Object.keys(open)) {
     const b = $(name + '-show');
@@ -233,7 +234,10 @@ function renderRows() {
 
 function toggleRow(name) {
   open[name] = !open[name];
-  if (name === 'assistants') assistants.reset();
+  if (name === 'assistants') {
+    assistants.reset();
+    $('cc-box').open = $('claude-web').classList.contains('hidden'); // alone in the row
+  }
   if (name === 'models') autoOpened = false;
   if (name === 'models' && !open.models) buildForm(state); // Cancel: back to what is saved
   render();
@@ -910,7 +914,7 @@ async function loadDevices() {
     const revoke = document.createElement('button');
     revoke.textContent = 'Revoke'; revoke.setAttribute('aria-label', 'Revoke ' + d.name);
     revoke.addEventListener('click', async () => {
-      if (!confirm('Revoke ' + d.name + '? It disconnects now and must scan a new code to come back.' + (assistants.inUse() ? ' An assistant it connected stays: look at Assistants.' : ''))) return;
+      if (!confirm('Revoke ' + d.name + '? It disconnects now and must scan a new code to come back.' + (assistants.inUse() ? ' An AI personal assistant it connected stays: look at AI personal assistants.' : ''))) return;
       await deviceCall('DELETE', '/api/devices/' + encodeURIComponent(d.id), {});
     });
     li.append(name, meta, rename, revoke);

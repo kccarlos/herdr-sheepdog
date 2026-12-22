@@ -152,17 +152,21 @@ func New(c Config) (*Link, error) {
 type State struct {
 	Computer    string       `json:"computer"` // as the sign-in page names it
 	Host        string       `json:"host"`     // the gateway's
+	Offers      []string     `json:"offers"`   // the assistants a page may show
 	Linked      bool         `json:"linked"`
 	Problem     string       `json:"problem,omitempty"`
 	Connections []Connection `json:"connections"`
 	Request     *Request     `json:"request,omitempty"`
 }
 
+// offers are those of sites that a page shows. Add one when its sign-in has been tried for real.
+var offers = []string{"claude"}
+
 // State is how things stand now.
 func (l *Link) State() State {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	s := State{Computer: shortName(l.c.Computer), Host: l.host, Linked: l.conn != nil, Connections: append([]Connection{}, l.book.Connections...)}
+	s := State{Computer: shortName(l.c.Computer), Host: l.host, Offers: offers, Linked: l.conn != nil, Connections: append([]Connection{}, l.book.Connections...)}
 	if l.stopped || l.wantedLocked() { // else nobody dials, and nothing is wrong
 		s.Problem = l.problem
 	}

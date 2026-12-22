@@ -251,6 +251,21 @@ func TestTheRequestEndsOnBothClocks(t *testing.T) {
 	})
 }
 
+// A page shows what the state offers, so each must open, and Claude must be there.
+func TestWhatIsOfferedOpens(t *testing.T) {
+	in(t, book{}, func(w *world) {
+		shown := w.l.State().Offers
+		if !slices.Contains(shown, "claude") {
+			t.Errorf("the page is offered %v", shown)
+		}
+		for _, id := range shown {
+			if sites[id].name == "" {
+				t.Errorf("%s is offered, but cannot be opened", id)
+			}
+		}
+	})
+}
+
 func TestOpenSaysWhyNot(t *testing.T) {
 	in(t, book{}, func(w *world) {
 		w.refuse.Store(503)
