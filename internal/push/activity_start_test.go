@@ -42,7 +42,7 @@ func TestStartActivityThroughRelay(t *testing.T) {
 		!maps.Equal(b.Attributes, map[string]string{"voiceName": "Sheepdog"}) || b.Alert["title"] == "" || b.Alert["body"] == "" || b.Alert["sound"] != "" {
 		t.Errorf("body = %+v", b)
 	}
-	if b.ContentState.Sealed == nil || b.ContentState.Waiting != 4 {
+	if b.ContentState.Sealed == nil || b.ContentState.Waiting != 4 || !b.ContentState.WaitingOnly {
 		t.Errorf("content state = %+v", b.ContentState)
 	}
 	b.ContentState.Sealed = nil // random letters could spell a name
