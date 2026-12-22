@@ -100,7 +100,7 @@ func TestStartsAtOnceMakeOneProject(t *testing.T) {
 		eng := newGitTestEngine(t, paths, nil)
 		start := func(goal string) error {
 			if plan {
-				_, err := eng.StartPlan(repo, goal)
+				_, err := eng.StartPlan("pln-"+goal, repo, goal)
 				return err
 			}
 			return eng.Start(repo, goal, 0)
