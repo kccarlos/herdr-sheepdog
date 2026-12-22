@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,12 +19,14 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/identity"
 	"github.com/kccarlos/herdr-sheepdog/internal/mcp"
+	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/prose"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 )
 
 // assistantView is what an assistant may know (dev/design/0019-connect-assistants.md
-// "What status may say"). It holds only functions that read, and copies single fields out
+// "What status may say"). Besides the inbox, where a plan waits for the person, it holds
+// only functions that read, and copies single fields out
 // of what they return: titles, questions, commands, screens, paths, goals and reasons stay behind.
 type assistantView struct {
 	computer  identity.Computer
@@ -34,9 +37,97 @@ type assistantView struct {
 	snapshot  func(context.Context) (herdr.Snapshot, error)
 	projects  func() []factory.ProjectHead
 	asks      func(open bool) []flow.Ask
+	inbox     plans.Inbox // nil when plans.json cannot be read
+	progress  func(project, goal string) (string, []factory.PlanTask, error)
+}
+
+var errNoPlans = errors.New("plans are not available")
+
+// ProposePlan leaves the plan in the inbox and does nothing else.
+func (v *assistantView) ProposePlan(ctx context.Context, by mcp.Caller, p mcp.Proposal) (mcp.Proposed, error) {
+	if v.inbox == nil {
+		return mcp.Proposed{}, errNoPlans
+	}
+	_, folders := v.look(ctx)
+	folder, ok := folders[p.Place]
+	if !ok {
+		return mcp.Proposed{}, mcp.Refusal("There is no such place. Take the id of one that status lists.")
+	}
+	got, err := v.inbox.Propose(plans.Draft{Connection: by.Connection, Source: by.Site, Folder: folder, Title: p.Title, Text: p.Plan, DoneWhen: p.DoneWhen})
+	if err != nil {
+		return mcp.Proposed{}, v.refusal(err, folder)
+	}
+	return mcp.Proposed{ID: got.ID, State: "waiting for you in Sheepdog"}, nil
+}
+
+// refusal passes on why a plan was refused. The one that names a project names the place
+// instead, as status does: a project's own name can be the account name.
+func (v *assistantView) refusal(err error, folder string) error {
+	var ref *factory.Refusal
+	if !errors.As(err, &ref) {
+		return err
+	}
+	const busy = " already has a project"
+	if _, rest, ok := strings.Cut(ref.Why, busy); ok {
+		return mcp.Refusal(v.folderName(folder) + busy + rest)
+	}
+	return mcp.Refusal(ref.Why)
+}
+
+// steps are our words for a task's stage; why it waits can hold a question.
+var steps = map[string]string{
+	"ci": "CI checks", "waiting_on_dep": "waiting for another task", "blocked_or_failed": "stuck, its coordinator decides",
+	"owner_gate": "waiting for the person's approval", "owner_answer": "waiting for the person's answer",
+}
+
+func (v *assistantView) ReadPlan(_ context.Context, by mcp.Caller, id string) (mcp.Progress, error) {
+	if v.inbox == nil {
+		return mcp.Progress{}, errNoPlans
+	}
+	p, err := v.inbox.Read(by.Connection, id)
+	if err != nil {
+		return mcp.Progress{}, v.refusal(err, "")
+	}
+	switch p.State {
+	case plans.Declined:
+		return mcp.Progress{State: "declined"}, nil
+	case plans.Expired:
+		return mcp.Progress{State: "ended"}, nil
+	case plans.Started:
+	default: // a start that is not over still waits, perhaps for a second press
+		return mcp.Progress{State: "waiting"}, nil
+	}
+	if p.Project == "" {
+		for _, a := range v.agents() {
+			if a.PaneID == p.PaneID && a.Kind != "" && a.State.Valid() {
+				return mcp.Progress{State: "started", AgentState: string(a.State)}, nil
+			}
+		}
+		return mcp.Progress{State: "ended"}, nil
+	}
+	state, tasks, err := v.progress(p.Project, p.Goal())
+	out := mcp.Progress{State: "started", Counts: map[string]int{}}
+	switch state {
+	case "finished":
+		out.State = "done"
+	case "stopped", "ended":
+		out.State = "ended"
+	}
+	for _, t := range tasks {
+		step := cmp.Or(steps[t.Stage], t.Stage)
+		out.Counts[step]++
+		out.Tasks = append(out.Tasks, mcp.Task{Title: v.text(t.Title), Step: step, PR: t.PR})
+	}
+	return out, err
 }
 
 func (v *assistantView) Status(ctx context.Context, _ mcp.Caller) (mcp.Status, error) {
+	out, _ := v.look(ctx)
+	return out, nil
+}
+
+// look is what status says, and the folder behind each place's id, which stays here.
+func (v *assistantView) look(ctx context.Context) (mcp.Status, map[string]string) {
 	out := mcp.Status{Computer: v.text(v.computer.Name), Agents: []mcp.Agent{}, Places: []mcp.Place{}, Waiting: []mcp.Waiting{}}
 	at := map[string]int{} // folder to its index in out.Places
 	place := func(path string) mcp.Place {
@@ -97,7 +188,11 @@ func (v *assistantView) Status(ctx context.Context, _ mcp.Caller) (mcp.Status, e
 		}
 		out.Waiting = append(out.Waiting, mcp.Waiting{Kind: kind, Place: place(projects[k.Project]).ID, Answer: "In Sheepdog, on the phone or on the factory page of this computer."})
 	}
-	return out, nil
+	folders := map[string]string{}
+	for path, i := range at {
+		folders[out.Places[i].ID] = path
+	}
+	return out, folders
 }
 
 // agentName is the alias a person pinned, else folder, kind and a number. The spoken name

@@ -2,6 +2,7 @@ package factory
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -89,4 +90,31 @@ func (e *Engine) PlanBlocked(folder string) error {
 		return err
 	}
 	return planRefusal(s.Project)
+}
+
+// PlanTask is what an assistant may know of a task: not its brief, nor why it waits.
+type PlanTask struct{ Title, Stage, PR string }
+
+// PlanProgress reads how far the project is that a plan with this goal started: its state,
+// "ended" when it is gone or got another goal since, and its tasks.
+func (e *Engine) PlanProgress(project, goal string) (string, []PlanTask, error) {
+	s, _, err := e.loadProjectCopy(project)
+	if errors.Is(err, ErrProjectNotFound) || err == nil && s.Project.Goal != strings.TrimSpace(goal) {
+		return "ended", nil, nil
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	out := make([]PlanTask, 0, len(s.Tasks))
+	for _, t := range s.Tasks {
+		stage, _, _ := taskStageWhy(t, s.Tasks, s.Asks, s.Settings, s.Project)
+		v := PlanTask{Title: t.Title, Stage: stage}
+		for _, a := range t.Attempts { // the newest one that has a pull request
+			if a.PR != 0 && s.Project.RepoURL != "" {
+				v.PR = fmt.Sprintf("%s/pull/%d", s.Project.RepoURL, a.PR)
+			}
+		}
+		out = append(out, v)
+	}
+	return projectHeadOf(s).State, out, nil
 }

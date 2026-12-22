@@ -105,3 +105,23 @@ func TestStartPlanRaceKeepsTheFirst(t *testing.T) {
 		t.Fatalf("A = %v, B = %v, goal %q (%v); want A started and B refused", errA, errB, st.Project.Goal, err)
 	}
 }
+
+// An assistant reads the project only while it still runs the plan's own goal, and of a
+// task the title, the stage and the newest pull request.
+func TestPlanProgress(t *testing.T) {
+	t.Parallel()
+	h := newProjectHarness(t, "Goal 1")
+	h.edit(func(s *flow.State) {
+		s.Project.RepoURL = "https://github.com/a/b"
+		s.Tasks = []flow.Task{{ID: "T-1", Title: "One", Brief: "secret", Attempts: []flow.Attempt{{PR: 7}, {PR: 9}, {}}}, {ID: "T-2", Title: "Two", Closed: &flow.Closed{Why: "secret"}}}
+	})
+	state, tasks, err := h.eng.PlanProgress(h.id, "Goal 1\n")
+	if err != nil || state != "running" || len(tasks) != 2 || tasks[0] != (PlanTask{"One", "working", "https://github.com/a/b/pull/9"}) || tasks[1] != (PlanTask{"Two", "done", ""}) {
+		t.Fatalf("progress = %s, %+v, %v", state, tasks, err)
+	}
+	for id, goal := range map[string]string{h.id: "Goal 2", "gone": "Goal 1"} {
+		if state, tasks, err := h.eng.PlanProgress(id, goal); err != nil || state != "ended" || tasks != nil {
+			t.Errorf("%s, %s: %s, %+v, %v", id, goal, state, tasks, err)
+		}
+	}
+}

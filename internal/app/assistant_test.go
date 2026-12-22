@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr/herdrtest"
 	"github.com/kccarlos/herdr-sheepdog/internal/identity"
 	"github.com/kccarlos/herdr-sheepdog/internal/mcp"
+	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 )
@@ -30,10 +33,12 @@ type viewFake struct {
 	snapErr   error
 	heads     []factory.ProjectHead
 	asks      []flow.Ask
+	inbox     plans.Inbox
+	progress  func(project, goal string) (string, []factory.PlanTask, error)
 }
 
-func (f viewFake) status() (mcp.Status, string) {
-	v := &assistantView{identity.Computer{ID: "id", Name: "Studio Mac"}, []string{"/people/CANARY-account"}, redact.New("CANARY-secret").String,
+func (f viewFake) view() *assistantView {
+	return &assistantView{identity.Computer{ID: "id", Name: "Studio Mac"}, []string{"/people/CANARY-account"}, redact.New("CANARY-secret").String,
 		func() []state.Agent { return f.rows },
 		func() []state.PendingAction { return f.questions },
 		func(context.Context) (herdr.Snapshot, error) { return f.snap, f.snapErr },
@@ -43,8 +48,11 @@ func (f viewFake) status() (mcp.Status, string) {
 				return append(f.asks, flow.Ask{Project: "shop"}) // an answered one too
 			}
 			return f.asks
-		}}
-	st, _ := v.Status(context.Background(), mcp.Local)
+		}, f.inbox, f.progress}
+}
+
+func (f viewFake) status() (mcp.Status, string) {
+	st, _ := f.view().Status(context.Background(), mcp.Local)
 	b, _ := json.Marshal(st)
 	return st, string(b)
 }
@@ -120,6 +128,71 @@ waits a factory approval | shop
 	}
 }
 
+// A plan waits in the inbox under the caller's name and nothing more; what comes back
+// about it holds no path, no goal and no other connection's plan.
+func TestAssistantPlans(t *testing.T) {
+	ctx, home := context.Background(), "/people/CANARY-account"
+	store, err := plans.Open("", func(folder string) error {
+		if folder == home {
+			return &factory.Refusal{Code: "project_running", Why: "CANARY-account already has a project. Finish it."}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := viewFake{inbox: store, rows: []state.Agent{
+		{PaneID: "p1", Kind: "codex", State: "working", Cwd: "/CANARY/notes-app"}, {PaneID: "p2", Kind: "codex", State: "idle", Cwd: home}}}
+	f.progress = func(state, goal string) (string, []factory.PlanTask, error) {
+		if !strings.Contains(goal, "Do it") {
+			t.Errorf("progress of another goal: %q", goal)
+		}
+		return state, []factory.PlanTask{{Title: "Add CANARY-secret", Stage: "owner_answer", PR: "https://github.com/a/b/pull/7"}, {Title: "Two", Stage: "working"}}, nil
+	}
+	v := f.view()
+	st, _ := v.Status(ctx, mcp.Local)
+	propose := func(place, title string) (string, string) {
+		p, err := v.ProposePlan(ctx, mcp.Local, mcp.Proposal{Place: place, Title: title, Plan: "Do it", DoneWhen: []string{"done"}})
+		return p.ID, fmt.Sprint(p.State, err)
+	}
+	for _, c := range [][3]string{{"/CANARY/notes-app", "x", "no such place"}, {st.Places[0].ID, "", "needs a title"}, {st.Places[1].ID, "x", "home folder already has a project. Finish it."}} {
+		if _, got := propose(c[0], c[1]); !strings.Contains(got, c[2]) || strings.Contains(got, "CANARY") {
+			t.Errorf("propose = %s, want %s", got, c[2])
+		}
+	}
+	read := func(by mcp.Caller, id string) string {
+		p, err := v.ReadPlan(ctx, by, id)
+		b, _ := json.Marshal(p)
+		return string(b) + fmt.Sprint(err)
+	}
+	for _, c := range []struct {
+		end  plans.Result
+		want string
+	}{
+		{want: `{"state":"declined"}`},
+		{plans.Result{PaneID: "p1"}, `{"state":"started","agent_state":"working"}`},
+		{plans.Result{PaneID: "gone"}, `{"state":"ended"}`},
+		{plans.Result{Project: "finished"}, `{"state":"done","counts":{"waiting for the person's answer":1,"working":1},"tasks":[{"title":"Add [REDACTED]","step":"waiting for the person's answer","pull_request":"https://github.com/a/b/pull/7"},{"title":"Two","step":"working"}]}`},
+	} {
+		id, got := propose(st.Places[0].ID, "Dark mode")
+		p, err := store.Get(id)
+		if err != nil || got != "waiting for you in Sheepdog<nil>" || p.Source != "a program on this computer" || p.Connection != "local" || p.Folder != "/CANARY/notes-app" || read(mcp.Local, id) != `{"state":"waiting"}<nil>` {
+			t.Fatalf("proposed %s, kept %+v, %v", got, p, err)
+		}
+		if c.end == (plans.Result{}) {
+			_, err = store.Decline(id)
+		} else {
+			_, err = store.Start(id, plans.Choice{Fingerprint: p.Fingerprint(), As: plans.AsFactory}, func(plans.Plan) (plans.Result, error) { return c.end, nil })
+		}
+		if got := read(mcp.Local, id); err != nil || got != c.want+"<nil>" {
+			t.Errorf("read_plan = %s, %v, want %s", got, err, c.want)
+		}
+		if got := read(mcp.Caller{Connection: "c2"}, id); !strings.Contains(got, "No such plan") {
+			t.Errorf("another connection read %s", got)
+		}
+	}
+}
+
 // Without herdr's spaces the agents are still listed, each in its own folder.
 func TestAssistantStatusWithoutSpaces(t *testing.T) {
 	f := viewFake{rows: []state.Agent{{PaneID: "p1", Kind: "codex", AliasAuto: true, State: "idle", Cwd: "/CANARY/notes-app"}}, snapErr: errors.New("CANARY")}
@@ -129,7 +202,8 @@ func TestAssistantStatusWithoutSpaces(t *testing.T) {
 }
 
 // The running daemon connects the redactor, both names of the home folder, herdr's spaces and the route.
-func TestAssistantStatusIsWired(t *testing.T) {
+// A plan proposed there waits on the list the app reads, and touches no agent, no project and no log.
+func TestAssistantIsWired(t *testing.T) {
 	real, _ := filepath.EvalSymlinks(t.TempDir())
 	home := filepath.Join(t.TempDir(), "CANARY-link")
 	if err := os.Symlink(real, home); err != nil {
@@ -154,9 +228,8 @@ func TestAssistantStatusIsWired(t *testing.T) {
 	done := make(chan struct{})
 	go func() { _ = a.Run(ctx); close(done) }()
 	defer func() { cancel(); <-done }()
-	body := ""
-	waitFor(t, 5*time.Second, func() bool {
-		req, _ := http.NewRequest("POST", a.URL()+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"status"}}`))
+	ask := func(tool, args string) string {
+		req, _ := http.NewRequest("POST", a.URL()+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+tool+`","arguments":`+args+`}}`))
 		req.Header = http.Header{"Content-Type": {"application/json"}, "Accept": {"application/json, text/event-stream"}}
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -164,12 +237,43 @@ func TestAssistantStatusIsWired(t *testing.T) {
 		}
 		defer func() { _ = resp.Body.Close() }()
 		b, _ := io.ReadAll(resp.Body)
-		body = string(b)
-		return resp.StatusCode != http.StatusOK || strings.Contains(body, "Claude Code, 1") && strings.Contains(body, "Codex, 1")
+		return strings.ReplaceAll(string(b), "\\", "")
+	}
+	body := ""
+	waitFor(t, 5*time.Second, func() bool {
+		body = ask("status", "{}")
+		return strings.Contains(body, "Claude Code, 1") && strings.Contains(body, "Codex, 1")
 	}, "both agents are listed")
 	for _, want := range []string{"home folder, Claude Code, 1", "home folder, Codex, 1", "notes-[REDACTED]"} {
 		if !strings.Contains(body, want) || strings.Contains(body, "CANARY") {
 			t.Fatalf("want %q and no CANARY in %s", want, body)
 		}
+	}
+
+	const canary = "zanzibarquokka"
+	place := regexp.MustCompile(`(place-[0-9a-f]+)","name":"notes`).FindStringSubmatch(body)
+	if len(place) != 2 {
+		t.Fatalf("no place in %s", body)
+	}
+	body = ask("propose_plan", `{"place":"`+place[1]+`","title":"`+canary+`","plan":"Start now.","done_when":["done"]}`)
+	id := regexp.MustCompile("pln-[a-z0-9]+").FindString(body)
+	if got := ask("read_plan", `{"id":"`+id+`"}`); id == "" || !strings.Contains(got, `{"state":"waiting"}`) {
+		t.Fatalf("proposed %s, read %s", body, got)
+	}
+	var list struct{ Plans []plans.Plan }
+	var hello struct{ Features []string }
+	getJSON(t, a.URL()+"/api/plans", &list)
+	getJSON(t, a.URL()+"/api/hello", &hello)
+	if len(list.Plans) != 1 || list.Plans[0].ID != id || list.Plans[0].Title != canary || !slices.Contains(hello.Features, "plans") {
+		t.Errorf("the app sees %+v, features %v", list.Plans, hello.Features)
+	}
+	for _, r := range srv.Requests() {
+		if regexp.MustCompile("create|split|start|prompt|send|close|rename").MatchString(r.Method) {
+			t.Errorf("a waiting plan called %s", r.Method)
+		}
+	}
+	log, _ := json.Marshal(a.elog.Tail(0))
+	if n := len(a.factory.ProjectHeads()); n != 0 || strings.Contains(string(log), canary) {
+		t.Errorf("a waiting plan made %d projects, or is in the event log", n)
 	}
 }
