@@ -49,7 +49,9 @@ func TestNoLinkUntilNeededAndNoneAfter(t *testing.T) {
 
 func TestOpenDialsAtOnce(t *testing.T) {
 	in(t, connected(one), func(w *world) {
+		p := w.link(one)
 		w.refuse.Store(503)
+		_ = p.CloseNow()
 		w.quiet(time.Hour) // minutes between two tries
 		w.refuse.Store(0)
 		start := time.Now()
