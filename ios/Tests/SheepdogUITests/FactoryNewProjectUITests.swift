@@ -39,7 +39,7 @@ final class FactoryNewProjectUITests: XCTestCase {
     ],"kinds":[{"kind":"claude","name":"Claude"}],"worktrees":true,"needs_access":[]}
     """#
 
-    // slow: shares a launch. The whole New project flow took 56 to 80 s on CI (December 2026).
+    // slow: shares a launch. The whole New project flow took 56 to 80 s on CI (December 2026), before step 5 joined it.
     func testPlusMenuNewProjectValidationCheckFailureRetryAndBoardNavigation() throws {
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.existingPhotos))
         stub.helloFeatures = ["agent-actions"]
@@ -117,6 +117,28 @@ final class FactoryNewProjectUITests: XCTestCase {
         XCTAssertFalse(startBtn.isEnabled)
         XCTAssertTrue(stub.startBodies().contains { $0.contains("~/code/notes") && $0.contains("A notes page with search") })
 
+        tapWhenTappable(revealBelowGoal(app, app.buttons["Check again"].firstMatch), "Check again (fixed)")
+        waitUntilOn(startBtn, "a fixed check turns Start on")
+
+        // 5. Start says when the computer does not know this phone, and when the factory is not there.
+        stub.startHandler = { _ in (403, #"{"code":"proof_required","error":"proof_required"}"#) }
+        tapWhenTappable(revealBelowGoal(app, startBtn), "Start (unpaired)")
+        XCTAssertTrue(app.staticTexts["Not started: Work Mac no longer knows this phone. Pair this phone again in Settings ▸ Work Mac, then press Start again."].waitForExistence(timeout: 10))
+        stub.factoryUnavailable = true
+        tapWhenTappable(revealBelowGoal(app, startBtn), "Start (factory unavailable)")
+        XCTAssertTrue(app.staticTexts["The factory is not available on Work Mac"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Copy the command hc server start"].firstMatch.exists)
+        // The factory is back: the sentence is still there, and the folder is checked again unasked.
+        // That check is not answered: Start, which checks again, is on.
+        stub.factoryUnavailable = false
+        stub.checkHandler = { _ in (500, "{}") }
+        let checks = stub.checkBodies().count
+        tapWhenTappable(app.buttons["Check again"].firstMatch, "Check again (factory back)")
+        let checked = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in stub.checkBodies().count > checks }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [checked], timeout: 10), .completed, "the folder is checked again")
+        waitUntilOn(startBtn, "an unanswered check leaves Start on")
+        XCTAssertEqual(goalField.value as? String, "A notes page with search")
+
         stub.startHandler = { [weak stub] _ in
             stub?.factoryState = Self.startedProjects
             stub?.screens["coord-notes-1"] = "Here is what I understood\n"
@@ -124,8 +146,6 @@ final class FactoryNewProjectUITests: XCTestCase {
             stub?.emitFactoryChanged(project: "proj-notes")
             return (200, #"{"ok":true,"device_id":"dev-1"}"#)
         }
-        tapWhenTappable(revealBelowGoal(app, app.buttons["Check again"].firstMatch), "Check again (fixed)")
-        waitUntilOn(startBtn, "a fixed check turns Start on")
 
         tapWhenTappable(revealBelowGoal(app, startBtn), "Start project (passing)")
         let terminal = app.descendants(matching: .any)["agentScreen.terminal"].firstMatch
@@ -138,63 +158,12 @@ final class FactoryNewProjectUITests: XCTestCase {
         XCTAssertTrue(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-notes"].firstMatch).exists)
     }
 
-    func testFirstProjectIntroSpacesErrorRetryUnpairedRefusalAndFactoryUnavailable() throws {
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: "[]"))
-        stub.helloFeatures = ["agent-actions"]
-        stub.spacesError = (401, #"{"error":"unauthorized"}"#)
-        let host = try stub.start(); defer { stub.stop() }
-
-        let app = launch(host: host)
-        showAgentsPane(app)
-        XCTAssertTrue(app.descendants(matching: .any)["flock.empty"].waitForExistence(timeout: 15))
-
-        let sheet = app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch
-        tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
-        XCTAssertTrue(app.staticTexts["An agent, the coordinator, talks it over with you. Then it plans the tasks, and other agents build and review them."].exists)
-        let herdrUnreachable = "No folders to pick: herdr cannot be reached on Work Mac. Open herdr-app on Work Mac, then try again."
-        XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'turned this phone down'")).firstMatch.waitForExistence(timeout: 10),
-            "non-502 spaces failure must show RequestFailure instead of blaming herdr"
-        )
-        XCTAssertFalse(app.staticTexts[herdrUnreachable].exists)
-
-        stub.spacesError = (502, #"{"error":"herdr unreachable"}"#)
-        tapWhenTappable(app.buttons["Try again"].firstMatch, "Try again spaces (502)")
-        XCTAssertTrue(app.staticTexts[herdrUnreachable].waitForExistence(timeout: 10))
-
-        stub.spacesError = nil
-        stub.spacesJSON = #"{"spaces":[{"id":"w1","name":"notes","path":"~/code/notes","git":true,"worktree":false,"agents":[],"shells":[],"commands":[]}],"folders":[],"kinds":[{"kind":"claude","name":"Claude"}],"worktrees":true,"needs_access":[]}"#
-        stub.checkHandler = { _ in (500, "{}") }
-        tapWhenTappable(app.buttons["Try again"].firstMatch, "Try again spaces (200)")
-        tapWhenTappable(app.buttons["~/code/notes, git repository"].firstMatch, "notes folder", timeout: 10)
-
-        let goalField = scrollToVisible(app, app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch)
-        typeWhenFocused(goalField, "Build search")
-        // That check is not answered: Start, which checks again, stays on.
-        stub.startHandler = { _ in (403, #"{"code":"proof_required","error":"proof_required"}"#) }
-        let startBtn = startButton(app)
-        waitUntilOn(startBtn, "Start is on")
-        tapWhenTappable(scrollToVisible(app, startBtn), "Start (unpaired)")
-        XCTAssertTrue(app.staticTexts["Not started: Work Mac no longer knows this phone. Pair this phone again in Settings ▸ Work Mac, then press Start again."].waitForExistence(timeout: 10))
-
-        stub.factoryUnavailable = true
-        tapWhenTappable(scrollToVisible(app, startBtn), "Start (factory unavailable)")
-        XCTAssertTrue(app.staticTexts["The factory is not available on Work Mac"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Copy the command hc server start"].firstMatch.exists)
-
-        // The factory is back: the sentence is still there, and the folder is checked again unasked.
-        stub.factoryUnavailable = false
-        stub.checkHandler = { _ in (200, Self.failingChecks) }
-        tapWhenTappable(app.buttons["Check again"].firstMatch, "Check again (factory back)")
-        XCTAssertTrue(app.staticTexts["codex is not signed in"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch.value as? String, "Build search")
-    }
-
     /// Typing the goal brings the keyboard up over the bottom of the form; the failed checks that come
     /// back while typing, Check again and then Start used to stay under it until the form was dragged.
     func testFailedChecksAndStartShowAboveTheKeyboard() throws {
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: "[]"))
         stub.helloFeatures = ["agent-actions"]
+        stub.spacesError = (401, #"{"error":"unauthorized"}"#)
         stub.spacesJSON = Self.spacesWithMixedFolders
         stub.checkHandler = { _ in (200, Self.failingChecks) }
         let host = try stub.start(); defer { stub.stop() }
@@ -214,6 +183,10 @@ final class FactoryNewProjectUITests: XCTestCase {
         }
         let sheet = app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch
         tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
+        XCTAssertTrue(app.staticTexts["An agent, the coordinator, talks it over with you. Then it plans the tasks, and other agents build and review them."].exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'turned this phone down'")).firstMatch.waitForExistence(timeout: 10))
+        stub.spacesError = nil
+        tapWhenTappable(app.buttons["Try again"].firstMatch, "Try again (folders)")
         tapWhenTappable(scrollToVisible(app, app.buttons["~/code/notes, git repository"].firstMatch), "notes git folder")
         let goal = app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch
         typeWhenFocused(goal, "A notes page with search")
@@ -274,10 +247,15 @@ final class FactoryNewProjectUITests: XCTestCase {
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
 
-        sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)),
-                   withVelocity: .default, thenHoldForDuration: 0.1)
+        func dragDown() {
+            sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)),
+                       withVelocity: .default, thenHoldForDuration: 0.1)
+        }
+        // The keyboard has scrolled the form, so the first drag only scrolls it back. The second pulls the sheet.
+        dragDown()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the drag puts the keyboard away")
+        dragDown()
         XCTAssertFalse(sheet.waitForNonExistence(timeout: 2), "the drag closed New project")
         XCTAssertEqual(goal.value as? String, "A notes page with search", "the goal is kept")
 

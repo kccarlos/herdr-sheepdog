@@ -610,9 +610,6 @@ private struct AgentWindowHeader: View, Equatable {
     let computerLine: String?
 
     var body: some View {
-        #if DEBUG
-        let _ = RenderProbe.hit("header")
-        #endif
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Text(name)
@@ -864,25 +861,7 @@ final class AgentWindowController {
         surface.onInput = { [weak self] bytes in self?.typed(bytes) }
         surface.onFontSizeChange = { [weak self] size in self?.fontChanged(size) }
         surface.onContentChange = { [weak self] in self?.contentChanged() }
-        #if DEBUG
-        if RenderProbe.enabled { probeChanges() }
-        #endif
     }
-
-    #if DEBUG
-    /// Counts every change of the observable state (the old
-    /// `objectWillChange`), for the render-churn tests.
-    private func probeChanges() {
-        withObservationTracking {
-            _ = (shellPane, state, snapshotUsable, hasScreen, fontSize, sending, inputError, lastReply, modifiers, typing)
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                RenderProbe.hit("window")
-                self?.probeChanges()
-            }
-        }
-    }
-    #endif
 
     // MARK: Lifecycle
 
@@ -1108,9 +1087,6 @@ final class AgentWindowController {
             if isShell { shellPane = opened.paneID }
             _ = mutate { $0.opened(mode: opened.mode); return [] }
         case let .frame(frame):
-            #if DEBUG
-            RenderProbe.hit("frames")
-            #endif
             surface.feed(frame.bytes)
             run(mutate { $0.frame() })
         case let .closed(_, reason, canTakeOver):

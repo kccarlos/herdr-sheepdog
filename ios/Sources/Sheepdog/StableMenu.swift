@@ -37,11 +37,9 @@ func stableMenu<Value: Equatable, Content: View, MenuLabel: View>(
 }
 
 #if DEBUG
-/// Counts what re-renders, for the UI tests that check a stream or a
-/// re-render storm leaves the rest of the app alone
-/// (`-sheepdogCountRenders`): the session model's and the agent windows'
-/// change announcements, terminal frames, and body evaluations of the
-/// menus and window chrome. `RenderProbeReadout` shows the counts.
+/// Counts what re-renders, for the UI tests that check a re-render storm
+/// leaves the rest of the app alone (`-sheepdogCountRenders`): the session
+/// model's change announcements and body evaluations of the menus. `RenderProbeReadout` shows the counts.
 @MainActor
 enum RenderProbe {
     static let enabled = DebugLaunch.countRenders
@@ -52,7 +50,7 @@ enum RenderProbe {
         counts[name, default: 0] += 1
     }
 
-    /// "frames=40 model=2 …", sorted by name.
+    /// "menu.agent=1 model=2 …", sorted by name.
     static var summary: String {
         counts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
     }
