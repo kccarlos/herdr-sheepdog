@@ -2141,7 +2141,7 @@ device, or this computer through the setup page's check (`Host`, `Origin`, JSON)
   show a number. `{"open":false}`: no sign-in is open.
 - `POST /api/assistants/number` takes `{"number"}` and returns `{"result"}`: `allowed`, `wrong`,
   `ended`, `nothing waits` or `empty`.
-- `DELETE /api/assistants/{id}` disconnects, here at once. After a `500`, ask again to save it.
+- `DELETE /api/assistants/{id}` disconnects, here at once. `500`: not saved yet, the daemon keeps trying.
 
 ## Non-goals
 
