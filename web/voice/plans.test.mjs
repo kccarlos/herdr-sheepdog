@@ -9,8 +9,8 @@ const PLAN = { id: 'p1', source: 'claude<b>.ai', folder: '/w/webapp', folder_nam
 
 /** The page in stand-in elements. answers: path → a body, a function, or { http, … } for a refusal. */
 function page(answers = {}, { local = false, paired = true, app = {} } = {}) {
-  const els = {}, sent = [], said = [], shown = [];
-  const el = () => ({ on: {}, innerHTML: '', textContent: '', open: false, scrollHeight: 900, addEventListener(t, f) { this.on[t] = f; }, showModal() { this.open = true; }, close() { this.open = false; this.on.close(); } });
+  const els = {}, sent = [], said = [], shown = [], focused = [];
+  const el = () => ({ on: {}, innerHTML: '', textContent: '', open: false, scrollHeight: 900, querySelector: (s) => ({ focus() { focused.push(s); } }), addEventListener(t, f) { this.on[t] = f; }, showModal() { this.open = true; }, close() { this.open = false; this.on.close(); } });
   const $ = (id) => (els[id] ||= el());
   const all = { plans: { plans: [PLAN] }, 'plans/p1': PLAN, 'plans/p1/check': { recommend: 'agent', reason: 'One small change.' }, spaces: { kinds: [{ kind: 'claude', name: 'Claude Code' }, { kind: 'codex', name: 'Codex' }] }, assistants: { code: 'off' }, ...answers };
   const net = { paired };
@@ -27,7 +27,7 @@ function page(answers = {}, { local = false, paired = true, app = {} } = {}) {
     },
   });
   const press = async (id, dataset, after = 1000) => { $(id).on.click({ timeStamp: performance.now() + after, preventDefault() {}, target: { closest: (s) => ((s === '#plan-bar' ? 'act' in dataset : Object.keys(dataset).some((k) => s.includes('data-' + k))) ? { dataset } : null) } }); await settle(); };
-  return { $, all, sent, said, shown, state, plans, net,
+  return { $, all, sent, said, shown, focused, state, plans, net,
     open: async () => { await settle(); await press('rest', { plan: 'p1' }); },
     pick: (run) => press('plan-dialog', { run }), act: (act, after) => press('plan-dialog', { act }, after), invite: () => press('rest', { invite: '' }),
     // Typed behind what the field holds, unless it is cleared first.
@@ -61,6 +61,16 @@ test('Start turns on with a pick, and sends the words that were on the screen', 
   assert.match(p.body(), /Started with one agent/);
   assert.doesNotMatch(p.bar(), /data-act="(start|decline)"/);
   assert.equal(p.plans.rows(), '');
+});
+
+test('Start counts at once after a pick', async (t) => {
+  const p = page(), now = performance.now;
+  await p.open();
+  performance.now = () => now.call(performance) + 1000; // the buttons have been there for a second
+  t.after(() => { delete performance.now; });
+  await p.pick('factory');
+  await p.act('start', 100);
+  assert.equal(p.did('start').length, 1);
 });
 
 test('no answer to Start: the second press has the same key, so the plan cannot start twice', async () => {
@@ -112,6 +122,9 @@ test('a failed start check names what failed and its fix', async () => {
   await p.act('start');
   assert.match(p.body(), /a start check failed.*gh<\/b> signed out.*<pre>gh auth login/s);
   assert.doesNotMatch(p.body(), /fine/);
+  await p.act('start'); // it is fixed
+  const [a, b] = p.did('start');
+  assert.notEqual(b.key, a.key, 'the daemon answers the old key with the old refusal');
 });
 
 test('an unpaired browser reads the plan and pairs here: no start check runs before that', async () => {
@@ -127,6 +140,7 @@ test('an unpaired browser reads the plan and pairs here: no start check runs bef
   assert.equal(q.net.paired, true, 'the field was not empty');
   await p.type('BAD');
   assert.match(p.bar(), /That code did not work/);
+  assert.deepEqual(p.focused, ['[name=code]'], 'the next code is typed into nothing');
   await p.type('GOOD', { clear: true });
   assert.equal(p.did('check').length, 1);
   assert.match(p.bar(), /data-act="decline"/);
