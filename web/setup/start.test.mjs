@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cardRadios, cardFor, initialChoice, nextCard, checksState, voiceCost, orchCost, summary, trialLine } from './start.js';
+import { cardRadios, cardFor, initialChoice, nextCard, voiceCost, orchCost, summary } from './start.js';
 
 // The table the daemon serves (internal/onboard/start.go; a Go test keeps
 // the fixture in step) and the golden summaries Go checks too.
@@ -56,13 +56,6 @@ test('a card about one model is not selected over another', () => {
   assert.equal(initialChoice(info, 'gemini', 'anthropic', 'claude-opus-5-5').card, 'custom');
 });
 
-test('checks that were not run are not all good', () => {
-  assert.match(checksState(null).text, /did not answer.*sheepdog start/);
-  assert.match(checksState({ error: '502 Bad Gateway' }).text, /502 Bad Gateway.*sheepdog start/);
-  assert.equal(checksState({ checks: [{ status: 'fail' }, { status: 'warn' }] }).text, '1 to fix');
-  assert.equal(checksState({ checks: [{ status: 'ok' }] }).text, '✓ all good');
-});
-
 test('arrow keys move between cards and wrap', () => {
   assert.equal(nextCard('ArrowRight', 0, 4), 1);
   assert.equal(nextCard('ArrowDown', 3, 4), 0);
@@ -94,11 +87,4 @@ test('the golden summaries (Go checks the same file)', () => {
     const preset = all.find((p) => p.id === c.preset);
     assert.equal(summary(info, { voice: c.voice, voiceModel: c.voice_model, preset, orchModel: c.orch_model, otherName: c.other_name }), c.want);
   }
-});
-
-test('the last step names the free trial only once Gemini is saved as the orchestrator', () => {
-  const s = (provider, setup_needed) => ({ start: info, orchestrator: { provider }, voice: { setup_needed } });
-  assert.match(trialLine(s('gemini', false)), /^You are on the free trial/);
-  assert.equal(trialLine(s('gemini', true)), '');
-  assert.equal(trialLine(s('deepseek', false)), '');
 });

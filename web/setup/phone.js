@@ -17,9 +17,7 @@ export function shellSwitch(phone) {
   return {
     show: !!p.enabled,
     checked: !!p.shell,
-    note: p.shell
-      ? 'On: your paired phones can open a shell and send attachments here.'
-      : 'Off: no shell and no attachments from your phones. Agent windows still work.',
+    note: 'Also lets it send attachments.',
   };
 }
 
@@ -32,11 +30,11 @@ export function shellSaved(r) {
 
 // tsnetSwitch is the "Use a Tailscale certificate for browsers" switch
 // (web.tailscale_https): shown once phone access is on and Tailscale is
-// on this computer, off by default. The note says the cost first: the
-// machine name goes into the public certificate logs.
+// on this computer, off by default. The note says the cost: the machine
+// name goes into the public certificate logs.
 export function tsnetSwitch(phone) {
   const p = phone || {};
-  let note = 'Browsers on other computers open sheepdog with no warning. Tailscale\'s certificates are public: this computer\'s name and your tailnet\'s name get logged in public certificate logs. The app does not need it.';
+  let note = 'No browser warning, but this computer\'s and your tailnet\'s names become public.';
   if (p.tailscale_https) {
     note = p.tailscale_name
       ? 'On: browsers open https://' + p.tailscale_name + ' without a warning. This name is in the public certificate logs.'
@@ -69,13 +67,6 @@ export function deviceKind(d) {
     case 'browser': return 'Browser';
   }
   return 'Device';
-}
-
-// devicesSectionState reports whether the setup page's Devices section and its
-// empty-state hint should be shown for phoneEnabled and paired device count.
-export function devicesSectionState(phoneEnabled, count) {
-  const n = count || 0;
-  return { show: !!(phoneEnabled || n > 0), showEmpty: !!(phoneEnabled && n === 0) };
 }
 
 // lastSeen says when and how a device last came in: "Wi-Fi · 5 min ago",

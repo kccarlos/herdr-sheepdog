@@ -28,7 +28,7 @@ it, so do not use it for confidential work ([privacy.md](privacy.md#what-goes-to
 
 ### Starting points on the setup page
 
-Step 1 opens with four cards that fill in the two parts below; you can
+The page opens with four cards that fill in the two parts below; you can
 change anything afterwards, and nothing is saved until you press Save.
 **Free trial** is Gemini Live with Gemini, one free key for both, and
 is selected on a first run. **Custom** leaves your choices as they are. A bar
@@ -63,7 +63,7 @@ limits apply to it, and Google may use what the voice hears and is told.
 
 ### Choosing the voice on the setup page
 
-Step 1 of `sheepdog setup` has two parts: **your voice** and **your
+The Models form of `sheepdog setup` has two parts: **your voice** and **your
 orchestrator**. The voice is three cards: **Gemini Live** (Google AI Studio,
 free key, selected by default), **Gemini Live on Vertex AI** and
 **GPT-Live** (OpenAI, $0.05 per minute of open session).
@@ -113,7 +113,7 @@ model or the voice later, run `sheepdog setup` again, or set `gemini.model`,
 
 ### Presets on the setup page
 
-Step 1 of `sheepdog setup` shows the orchestrator as a grid of presets. Pick
+The Models form of `sheepdog setup` shows the orchestrator as a grid of presets. Pick
 one and the page asks only for what it needs; you never type a base URL for a
 known provider. The base URL stays visible, read-only, under **Details**.
 
@@ -228,7 +228,7 @@ an option, not a recommendation: the free Gemini key is simpler.
 2. Create a service account in that project with the **Vertex AI User**
    role, then an **API key bound to that service account**, restricted to
    the Vertex AI API (`aiplatform.googleapis.com`).
-3. In `sheepdog setup`, step 1: choose **Vertex AI** as the orchestrator,
+3. In `sheepdog setup`, under Models: choose **Vertex AI** as the orchestrator,
    **Gemini Live on Vertex AI** as the voice, or both. One "Google
    Cloud (Vertex AI)" block takes the key, the project id and, for the
    voice, the location (`us-central1` by default: `gemini-3.8-live` is
@@ -263,7 +263,7 @@ Check each provider's own terms; what a free Gemini key means for your data is i
 
 ## Switch models
 
-- **Setup page:** `sheepdog setup`, step 1: the voice card, its model and
+- **Setup page:** `sheepdog setup`, Models, **Change**: the voice card, its model and
   its voice, then the orchestrator. Saving reloads the daemon in place.
 - **While it runs:** the `/debug` page header (`sheepdog open debug`) and the
   iPhone app's Settings, Models switch voice and orchestrator at the next

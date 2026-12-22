@@ -41,7 +41,7 @@ keys yourself, in your own terminal, so the agent never sees them.
 
 **Why does pairing say to turn on phone access first?** By default Sheepdog
 listens only on the computer itself, so no phone can reach it. Turn on phone
-access in step 4 of `sheepdog setup` (or in the Mac panel), then scan the code
+access in the Phone row of `sheepdog setup` (or in the Mac panel), then scan the code
 ([phone.md](phone.md#pair)).
 
 **The pairing code stopped working.** Each code works once, for 10 minutes. Show

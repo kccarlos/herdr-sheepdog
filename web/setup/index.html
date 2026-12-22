@@ -16,16 +16,26 @@
 <body>
 <header>
   <h1><span class="logo" aria-hidden="true"></span><span class="wordmark">sheepdog</span> <span class="page-name">setup</span></h1>
-  <span id="voice-badge" class="badge" role="status" aria-live="polite">checking…</span>
 </header>
 
 <main>
-  <p class="lead">Five short steps, about three minutes. Only the key checks and a push relay check leave this computer.</p>
   <p id="offline" class="error hidden" role="alert">sheepdog is not answering. If it is restarting, this page reconnects by itself; otherwise run <code>sheepdog setup</code> again.</p>
 
-  <!-- 1. Models -->
-  <section class="card step" id="step-models" aria-labelledby="h-models">
-    <h2 id="h-models"><span class="num" aria-hidden="true">1</span> Models <span class="state" id="models-state"></span></h2>
+  <h2 id="title" tabindex="-1" aria-live="polite">Set up Sheepdog</h2>
+  <p id="title-bad" class="fail"></p>
+  <div id="talk-box" class="hidden">
+    <a class="button primary big" id="talk" href="/voice" target="_blank" rel="noopener">Talk to it</a>
+    <p><span id="talk-note" class="muted"></span><button id="demo-start" class="link">try three demo agents</button></p>
+    <p id="demo-msg" class="muted small" aria-live="polite"></p>
+    <div class="row">
+      <a class="button hidden" id="demo-open" href="#" target="_blank" rel="noopener">Open the demo</a>
+      <button id="demo-stop" class="danger hidden">Stop the demo</button>
+    </div>
+  </div>
+
+  <!-- The Models form: here on a first visit, in the Models row after that (placeForm). -->
+  <div id="form-first">
+  <section class="card" id="models-form" aria-label="Models">
     <p class="small"><span id="data-note"></span> <a id="which-doc" href="#" target="_blank" rel="noopener">Compare &rarr;</a></p>
 
     <fieldset id="start-set">
@@ -186,88 +196,71 @@
     <p class="muted small">Keys are saved only in <code id="env-file">~/.config/sheepdog/.env</code> (readable by you alone) and never shown again.</p>
   </section>
 
-  <!-- 2. Checks -->
-  <section class="card step" id="step-checks" aria-labelledby="h-checks">
-    <h2 id="h-checks"><span class="num" aria-hidden="true">2</span> Checks <span class="state" id="checks-state"></span></h2>
-    <ul id="checks" class="checks" aria-live="polite"></ul>
-    <div class="row actions"><button id="run-checks">Run the checks again</button></div>
-  </section>
+  </div>
 
-  <!-- 3. Start at login -->
-  <section class="card step" id="step-service" aria-labelledby="h-service">
-    <h2 id="h-service"><span class="num" aria-hidden="true">3</span> Start at login <span class="state" id="service-state"></span></h2>
-    <label class="check"><input type="checkbox" id="service-on" checked> Start sheepdog when I log in, and restart it if it crashes</label>
-    <p class="muted small">Installs a background service for your user (launchd on macOS, systemd on Linux), no admin rights. Undo with <code>sheepdog service uninstall</code>.</p>
-    <div class="row actions">
-      <button id="save-service">Apply</button>
-      <span id="service-msg" class="muted small" aria-live="polite"></span>
-    </div>
+  <div class="rows hidden" id="rows">
+  <section class="srow" aria-labelledby="h-models">
+    <h3 id="h-models">Models</h3>
+    <div class="say"><p id="models-line"></p><p class="small"><span id="models-bad" class="fail" role="status"></span> <span id="models-note" class="muted"></span></p></div>
+    <button id="models-show" aria-describedby="h-models"></button>
+    <div id="models-body" class="body"></div>
   </section>
-
-  <!-- 4. Phone -->
-  <section class="card step" id="step-phone" aria-labelledby="h-phone">
-    <h2 id="h-phone"><span class="num" aria-hidden="true">4</span> Pair your phone <span class="state" id="phone-state"></span></h2>
-    <div id="phone-off">
-      <p>Optional. Turning phone access on lets your phone reach sheepdog on your network, encrypted and only after you pair it here.</p>
-      <div class="row actions"><button id="phone-enable" class="primary">Turn on phone access</button><span id="phone-msg" class="muted small" aria-live="polite"></span></div>
-    </div>
-    <div id="phone-on" class="hidden">
+  <section class="srow" id="row-phone" aria-labelledby="h-phone">
+    <h3 id="h-phone">Phone</h3>
+    <div class="say"><p id="phone-line"></p><p id="phone-note" class="small muted"></p><p id="phone-msg" class="small" aria-live="polite"></p></div>
+    <button id="phone-show" aria-describedby="h-phone"></button>
+    <button id="phone-enable" aria-describedby="h-phone">Turn on</button>
+    <div id="phone-body" class="body">
+    <div id="phone-on">
       <div class="pair">
         <img id="qr" alt="Pairing code: scan it with the Sheepdog app or your phone's camera" width="220" height="220">
         <div>
-          <p>Scan it with the Sheepdog app, or with any phone's camera to use sheepdog in the browser.</p>
-          <p class="small"><span id="code-expiry" aria-live="polite"></span> <button id="new-code" class="link">New code</button></p>
+          <p>Scan with the Sheepdog app or any phone camera.</p>
+          <p class="small"><span id="code-expiry"></span> <button id="new-code" class="link">New code</button></p>
           <p id="phone-connected" class="result" aria-live="polite">Waiting for the phone…</p>
-          <p class="small"><span id="testflight"></span> <a id="ios-repo" href="#" target="_blank" rel="noopener">or build the app yourself</a>.</p>
-          <p class="small muted" id="addresses"></p>
+          <p class="small"><a id="get-app" href="#" target="_blank" rel="noopener">Get the app</a></p>
+          <p id="no-address" class="small fail">No network address found: is this computer on Wi-Fi?</p>
         </div>
       </div>
-      <p id="remote-hint" class="hint small"></p>
-      <div class="shell-lan" id="shell-box">
+    </div>
+    <ul id="devices" class="devices" aria-label="Paired devices"></ul>
+    <p id="devices-msg" class="muted small" aria-live="polite"></p>
+      <div id="shell-box">
         <label class="check"><input type="checkbox" id="shell-on"> Shell from your phone</label>
         <p class="small muted" id="shell-note" aria-live="polite"></p>
       </div>
-      <div class="shell-lan hidden" id="tsnet-box">
-        <label class="check"><input type="checkbox" id="tsnet-on"> Use a Tailscale certificate for browsers</label>
+    <details>
+      <summary>More</summary>
+      <div class="hidden" id="tsnet-box">
+        <label class="check"><input type="checkbox" id="tsnet-on"> Tailscale certificate for browsers</label>
         <p class="small muted" id="tsnet-note" aria-live="polite"></p>
       </div>
-      <div class="row actions">
-        <button id="phone-disable">Turn phone access off</button>
-        <span id="phone-msg2" class="muted small" aria-live="polite"></span>
-      </div>
-    </div>
-    <div id="devices-section" class="hidden">
-      <h3 class="devices-h">Devices</h3>
-      <ul id="devices" class="devices" aria-label="Paired devices"></ul>
-      <p id="devices-empty" class="small muted">No devices yet. Scan the code above with the Sheepdog app or your phone's camera.</p>
+      <p class="small muted" id="addresses"></p>
+      <p class="small"><a id="remote-doc" href="#" target="_blank" rel="noopener">Use it away from home</a> · <a href="https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/phone.md#notifications" target="_blank" rel="noopener">How notifications work</a></p>
       <div class="row actions">
         <button id="disconnect-all">Disconnect all devices</button>
         <button id="reset-pairing">Reset pairing</button>
-        <span id="devices-msg" class="muted small" aria-live="polite"></span>
       </div>
+    </details>
+    <button id="phone-disable">Turn phone access off</button>
     </div>
-    <p class="small muted" id="push-note">Notifications use sheepdog's shared relay; their content is end-to-end encrypted. Or build the app with your own Apple key. <a href="https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/phone.md#notifications" target="_blank" rel="noopener">How notifications work</a>.</p>
   </section>
-
-  <!-- 5. Talk -->
-  <section class="card step" id="step-talk" aria-labelledby="h-talk">
-    <h2 id="h-talk"><span class="num" aria-hidden="true">5</span> Talk to it now</h2>
-    <p id="talk-note" class="muted"></p>
-    <p id="trial-note" class="small"></p>
-    <div class="row actions">
-      <a class="button primary big" id="talk" href="/voice" target="_blank" rel="noopener">Talk to it now</a>
-    </div>
-    <div id="demo" class="hidden">
-      <p>No agents in herdr yet? Try three scripted demo agents: they finish, ask for approval and fail, so you can hear what sheepdog does.</p>
-      <div class="row actions">
-        <button id="demo-start">Try it with demo agents</button>
-        <a class="button hidden" id="demo-open" href="#" target="_blank" rel="noopener">Open the demo</a>
-        <button id="demo-stop" class="danger hidden">Stop the demo</button>
-        <span id="demo-msg" class="muted small" aria-live="polite"></span>
-      </div>
-    </div>
-    <p class="small muted">The iOS app also has an offline demo that needs no computer: “Try the demo” on its first screen or in Settings.</p>
+  <section class="srow" aria-labelledby="h-login">
+    <h3 id="h-login" tabindex="-1">Start at login</h3>
+    <div class="say"><p id="login-line"></p><p class="small"><span id="login-note" class="muted" aria-live="polite"></span> <code id="login-code"></code></p></div>
+    <button id="save-service" aria-describedby="h-login">Turn on</button>
   </section>
+  <section class="srow" id="row-checks" aria-labelledby="h-checks">
+    <h3 id="h-checks">Checks</h3>
+    <div class="say"><p id="checks-line" aria-live="polite"></p></div>
+    <button id="checks-show" aria-describedby="h-checks"></button>
+    <div id="checks-body" class="body">
+      <ul id="checks" class="checks"></ul>
+      <details id="checks-ok"><summary id="checks-passed"></summary><ul id="checks-list" class="checks"></ul></details>
+      <button id="run-checks">Check again</button>
+    </div>
+  </section>
+  </div>
 </main>
 <script type="module" src="/setup/setup.js"></script>
 <script type="module" src="/static/update-banner.js"></script>

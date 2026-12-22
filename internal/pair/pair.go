@@ -32,7 +32,7 @@ type Address struct {
 }
 
 // ErrLoopback: the daemon listens on loopback only; no phone can reach it.
-var ErrLoopback = errors.New(`the daemon listens on 127.0.0.1 only, so a phone cannot reach it: turn on phone access in step 4 of the setup page (sheepdog setup), or set web.bind (a LAN or Tailscale address, or "0.0.0.0") yourself and restart`)
+var ErrLoopback = errors.New(`the daemon listens on 127.0.0.1 only, so a phone cannot reach it: turn on phone access on the setup page (sheepdog setup), or set web.bind (a LAN or Tailscale address, or "0.0.0.0") yourself and restart`)
 
 // tailnet is Tailscale's IPv4 range (CGNAT 100.64.0.0/10); tailnet6 is
 // its IPv6 range (fd7a:115c:a1e0::/48).

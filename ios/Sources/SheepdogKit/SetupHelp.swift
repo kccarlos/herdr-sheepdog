@@ -19,7 +19,7 @@ public enum SetupHelp {
     public static let remoteAccessURL = URL(string: "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/remote-access.md")!
 
     /// What the phone needs from the computer, in one sentence.
-    public static let requirement = "Sheepdog needs the sheepdog daemon running on your computer. Install it from the herdr plugin marketplace and run `sheepdog setup`: its last step shows a pairing code to scan."
+    public static let requirement = "Sheepdog needs the sheepdog daemon running on your computer. Install it from the herdr plugin marketplace, run `sheepdog setup` and turn on phone access there: it shows a pairing code to scan."
 
     /// The plain fix for a daemon the phone cannot reach.
     public static let unreachableFix = "Check that sheepdog is running on your computer (`sheepdog status`) and that this phone is on the same network as your computer (the same Wi-Fi, or a VPN such as Tailscale)."

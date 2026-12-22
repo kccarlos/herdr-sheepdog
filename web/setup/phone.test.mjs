@@ -1,7 +1,7 @@
 // Unit tests for the setup page's phone helpers: `make test-web`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { phoneSaved, shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, devicesSectionState, lastSeen } from './phone.js';
+import { phoneSaved, shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, lastSeen } from './phone.js';
 
 // Catches the page going quiet when the daemon came back as it was.
 test('phone access that did not change is said, with the reason', () => {
@@ -18,13 +18,11 @@ test('the shell switch shows only once phone access is on', () => {
   assert.equal(shellSwitch({ enabled: true }).show, true);
 });
 
-test('the switch follows web.shell and says what it covers', () => {
+test('the switch follows web.shell', () => {
   const off = shellSwitch({ enabled: true, shell: false });
   assert.equal(off.checked, false);
-  assert.match(off.note, /no shell and no attachments/);
   const on = shellSwitch({ enabled: true, shell: true });
   assert.equal(on.checked, true);
-  assert.doesNotMatch(on.note, /network/);
 });
 
 test('the saved message says what changed, or why not', () => {
@@ -40,7 +38,7 @@ test('the Tailscale certificate switch is off by default and says the name is lo
   const off = tsnetSwitch({ enabled: true, tailscale: true });
   assert.equal(off.show, true);
   assert.equal(off.checked, false);
-  assert.match(off.note, /logged in public certificate logs/);
+  assert.match(off.note, /names become public/);
   const on = tsnetSwitch({ enabled: true, tailscale: true, tailscale_https: true, tailscale_name: 'studio.tail1234.ts.net' });
   assert.equal(on.checked, true);
   assert.match(on.note, /https:\/\/studio\.tail1234\.ts\.net/);
@@ -71,11 +69,4 @@ test('device rows name the kind and the last contact', () => {
   assert.equal(lastSeen({ last_seen: '2026-10-21T11:59:59Z', last_network: 'tailscale' }, now), 'Tailscale · just now');
   assert.equal(lastSeen({ last_seen: '2026-10-21T11:59:59Z', last_network: 'proxy' }, now), 'proxy · just now');
   assert.equal(lastSeen({ last_seen: '2026-10-19T12:00:00Z' }, now), '2 d ago');
-});
-
-test('devices section is shown on loopback when any device is paired, without phone empty state', () => {
-  assert.deepEqual(devicesSectionState(false, 0), { show: false, showEmpty: false });
-  assert.deepEqual(devicesSectionState(false, 1), { show: true, showEmpty: false });
-  assert.deepEqual(devicesSectionState(true, 0), { show: true, showEmpty: true });
-  assert.deepEqual(devicesSectionState(true, 1), { show: true, showEmpty: false });
 });

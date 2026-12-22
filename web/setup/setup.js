@@ -1,12 +1,13 @@
-// The setup page (/setup): the five steps of `sheepdog setup`. It talks
+// The setup page (/setup): the page `sheepdog setup` opens. It talks
 // only to /api/setup/*, /api/pair and /api/devices (loopback only); keys are posted once
 // and never come back.
 import { datalistOptions, modelsStatus, probeStatus } from './models.js';
 import { voiceChoice, vertexFields, savedNote, validateBody, checkLine } from './vertex.js';
 import { voiceCards, family, pickOf, talkLine, pickReady, modelsLine, modelOptions, changed, vertexModel } from './voice.js';
-import { cardRadios, initialChoice, nextCard, cardFor, checksState, summary, trialLine } from './start.js';
+import { cardRadios, initialChoice, nextCard, cardFor, summary } from './start.js';
 import { presetById, savedPreset, orchValue, panel, keyLabel, savedAs, autoFind, localLine, modelToFill, pickGroups, geminiStatus, anthropicModelsLine } from './presets.js';
-import { phoneSaved, shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, devicesSectionState, lastSeen } from './phone.js';
+import { phoneSaved, shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, lastSeen } from './phone.js';
+import { title, showRows, talkNote, modelsRow, phoneRow, loginRow, checksRow } from './running.js';
 
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -21,6 +22,15 @@ let openaiValid = false; // the typed OpenAI key checked out
 let anthropicValid = false; // the typed Anthropic key checked out
 const chosen = {}; // the model and voice picked per family (gemini, openai)
 const voiceLists = {}; // the last model list per card and key
+const open = { models: false, phone: false, checks: false }; // the rows that are open: only a press, or a new problem, changes one
+let voiceProblem = false; // the voice has a problem now
+let autoOpened = false; // Models opened by itself for it, and nobody used the form yet
+let saving = false; // a save runs: Models stays open, Cancel is off
+let probeSeq = 0; // the form was built anew or has another preset: an old test's answer is dropped
+const stops = {}; // ends the running key check, per kind
+let devices = 0; // paired devices
+let checks; // the last /api/setup/checks, see checksRow
+let checksAsked = false, loginFailed = null; // loginFailed: the login row after a failed Turn on
 
 async function api(path, body) {
   const opts = body === undefined ? {} : {
@@ -78,122 +88,138 @@ function render() {
   $('which-doc').href = s.start.compare_url;
   $('get-key').href = s.links.get_key;
   $('vertex-doc').href = s.links.models_doc + '#vertex-ai';
-  $('ios-repo').href = s.links.ios_repo;
+  $('get-app').href = s.links.testflight;
+  $('remote-doc').href = s.links.remote_doc;
 
-  // Header badge: the voice.
-  const badge = $('voice-badge');
-  if (s.voice.status === 'connected') {
-    badge.className = 'badge ok'; badge.textContent = 'voice connected';
-  } else if (s.voice.problem) {
-    badge.className = 'badge fail'; badge.textContent = s.voice.setup_needed ? 'setup needed' : 'voice not connected';
-  } else {
-    badge.className = 'badge'; badge.textContent = 'voice ' + s.voice.status;
-  }
-
-  // 1. Models
-  const ms = $('models-state');
   $('gemini-saved').classList.toggle('hidden', !s.keys.gemini);
   $('openai-saved').classList.toggle('hidden', !s.keys.openai);
   const note = savedNote(s);
   $('vertex-saved').textContent = note;
   $('vertex-saved').classList.toggle('hidden', !note);
-  if (s.voice.status === 'connected') {
-    ms.className = 'state ok'; ms.textContent = '✓ voice connected (' + s.voice.provider + ')';
-  } else if (s.voice.setup_needed) {
-    ms.className = 'state'; ms.textContent = 'needs a key';
-  } else if (s.voice.problem) {
-    ms.className = 'state fail'; ms.textContent = s.voice.problem;
-  } else {
-    ms.className = 'state'; ms.textContent = s.voice.status;
-  }
-  if (renderedBoot !== s.boot) {
-    renderedBoot = s.boot;
-    const init = initialChoice(s.start, voiceChoice(s.voice), savedPreset(s), s.orchestrator.model);
-    const voice = init.voice;
-    renderVoiceGrid(s, voice);
-    for (const k of Object.keys(chosen)) delete chosen[k];
-    for (const k of Object.keys(voiceLists)) delete voiceLists[k];
-    const orch = init.orch;
-    renderStartGrid(init.card);
-    renderGrid(s.presets, orch);
-    rememberSaved(s, orch);
-    renderVertex(s, voice, orch);
-    showFields();
-  }
+  // A form on screen stays as it is when the daemon restarts.
+  if (renderedBoot === null || (renderedBoot !== s.boot && !open.models && !saving && !s.voice.setup_needed)) buildForm(s);
   $('deepseek-saved').classList.toggle('hidden', !s.keys.deepseek);
   $('anthropic-saved').classList.toggle('hidden', !s.keys.anthropic);
 
-  // 3. Service
-  const svc = s.service;
-  if (!svc.supported) {
-    $('service-state').textContent = '';
-    $('service-on').checked = false; $('service-on').disabled = true;
-    $('save-service').disabled = true;
-    $('service-msg').textContent = 'Not available on this system. Start it yourself with sheepdog start.';
-  } else if (svc.installed) {
-    $('service-state').className = 'state ok'; $('service-state').textContent = '✓ on';
-    $('service-on').checked = true; $('service-on').disabled = true; $('save-service').disabled = true;
-    $('service-msg').textContent = 'Installed. To turn it off: sheepdog service uninstall';
-  }
+  $('data-note').textContent = s.start.data_note;
 
-  // 4. Phone
   const p = s.phone;
-  $('phone-off').classList.toggle('hidden', p.enabled);
   $('phone-on').classList.toggle('hidden', !p.enabled);
-  if (p.enabled) {
-    $('phone-state').className = p.connected ? 'state ok' : 'state';
-    $('phone-state').textContent = p.connected ? '✓ connected' : 'on';
-    if (!$('qr').getAttribute('src') || $('qr').dataset.boot !== s.boot) {
-      $('qr').dataset.boot = s.boot;
-      showCode(false);
-    }
-    setResult($('phone-connected'), p.connected ? 'ok' : 'wait', p.connected ? 'Connected ✓ (' + p.remote + ')' : 'Waiting for the phone…');
-    $('addresses').textContent = p.addresses.length ? p.explain + ' (' + p.addresses.map((a) => a.url.replace('https://', '')).join(', ') + ')' : 'No network address found: is this computer on Wi-Fi?';
-    const tf = $('testflight');
-    tf.textContent = '';
-    if (s.links.testflight) {
-      const a = document.createElement('a');
-      a.href = s.links.testflight; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Get the app on TestFlight';
-      tf.append(a);
-    }
-    const hint = $('remote-hint');
-    hint.textContent = '';
-    const doc = document.createElement('a');
-    doc.href = s.links.remote_doc; doc.target = '_blank'; doc.rel = 'noopener'; doc.textContent = 'docs/remote-access.md';
-    if (p.tailscale) {
-      hint.append('Install Tailscale on your phone too (same account) to use the app away from home. More: ', doc);
-    } else {
-      hint.append('To use the app away from home, install Tailscale on this computer and your phone. More: ', doc);
-    }
-    const sh = shellSwitch(p);
-    $('shell-box').classList.toggle('hidden', !sh.show);
-    $('shell-on').checked = sh.checked;
-    if (!$('shell-on').disabled) $('shell-note').textContent = sh.note;
-    const ts = tsnetSwitch(p);
-    $('tsnet-box').classList.toggle('hidden', !ts.show);
-    $('tsnet-on').checked = ts.checked;
-    if (!$('tsnet-on').disabled) $('tsnet-note').textContent = ts.note;
-  } else {
-    $('phone-state').textContent = '';
-  }
+  $('phone-disable').classList.toggle('hidden', !p.enabled);
+  $('phone-enable').classList.toggle('hidden', p.enabled);
+  setResult($('phone-connected'), p.connected ? 'ok' : 'wait', p.connected ? 'Connected ✓ (' + p.remote + ')' : 'Waiting for the phone…');
+  $('no-address').classList.toggle('hidden', p.addresses.length > 0);
+  $('addresses').textContent = p.addresses.map((a) => (a.kind === 'lan' ? 'Same Wi-Fi: ' : a.kind === 'tailscale' ? 'Tailscale: ' : 'Address: ') + a.url.replace('https://', '')).join(' · ');
+  const sh = shellSwitch(p);
+  $('shell-box').classList.toggle('hidden', !sh.show);
+  $('shell-on').checked = sh.checked;
+  if (!$('shell-on').disabled) $('shell-note').textContent = sh.note;
+  const ts = tsnetSwitch(p);
+  $('tsnet-box').classList.toggle('hidden', !ts.show);
+  $('tsnet-on').checked = ts.checked;
+  if (!$('tsnet-on').disabled) $('tsnet-note').textContent = ts.note;
   loadDevices();
 
-  // 5. Talk
-  const herdrNote = s.herdr.ok
-    ? (s.herdr.agents ? 'sheepdog sees ' + s.herdr.agents + ' agent' + (s.herdr.agents === 1 ? '' : 's') + ' in herdr. Press Connect on the voice page and ask "what\'s going on?"' : 'herdr is running but has no agents yet. Start one in herdr, or try the demo below.')
-    : 'herdr is not reachable: ' + s.herdr.detail + (s.herdr.fix ? ' — ' + s.herdr.fix : '');
-  $('talk-note').textContent = s.voice.setup_needed ? 'Save a key in step 1 first; then the voice can answer.' : herdrNote;
-  $('trial-note').textContent = trialLine(s);
-  $('data-note').textContent = s.start.data_note;
-  $('talk').classList.toggle('primary', !s.voice.setup_needed);
-  if ($('checks').children.length === 0 && s.voice.setup_needed) $('checks-state').textContent = 'run after step 1';
-  const canDemo = s.demo && (s.voice.status === 'connected' || s.keys.gemini);
-  $('demo').classList.toggle('hidden', !(canDemo && (!s.herdr.ok || !s.herdr.agents)));
+  $('save-service').classList.toggle('hidden', !s.service.supported || s.service.installed);
   if (s.demo) renderDemo(s.demo);
+  renderRows();
+}
+
+// buildForm makes the Models form anew from what is saved: every choice and
+// field, no typed key, and no answer to a question the old form asked.
+function buildForm(s) {
+  renderedBoot = s.boot;
+  const form = $('models-form');
+  for (const el of form.querySelectorAll('input[id], select')) { el.value = ''; el.checked = false; }
+  for (const el of form.querySelectorAll('.result')) setResult(el, '', '');
+  for (const el of form.querySelectorAll('button')) el.disabled = false;
+  for (const el of form.querySelectorAll('datalist')) el.textContent = '';
+  for (const id of ['anthropic-model-pick', 'gemini-model-pick', 'compat-model-pick']) fillPick($(id), [], '', '');
+  for (const known of [chosen, voiceLists, modelBy]) for (const k of Object.keys(known)) delete known[k];
+  for (const kind of Object.keys(stops)) stops[kind]();
+  clearTimeout(vertexTimer);
+  geminiSeq++; anthropicSeq++; voiceSeq++; vertexSeq++; findSeq++;
+  geminiValid = openaiValid = anthropicValid = compatKeyValid = false;
+  shownPreset = null;
+  $('compat-model').dataset.auto = '';
+  $('models-msg').textContent = '';
+
+  const { card, voice, orch } = initialChoice(s.start, voiceChoice(s.voice), savedPreset(s), s.orchestrator.model);
+  renderVoiceGrid(s, voice);
+  renderStartGrid(card);
+  renderGrid(s.presets, orch);
+  rememberSaved(s, orch);
+  renderVertex(s, voice, orch);
+  showFields();
+}
+
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text; // a screen reader hears only a change
+}
+
+function setRow(name, r) {
+  for (const k of ['line', 'bad', 'note', 'code']) if ($(name + '-' + k)) setText($(name + '-' + k), r[k] || '');
+}
+
+// renderRows is the title, Talk to it and the rows. It moves no focus.
+function renderRows() {
+  const s = state;
+  const first = s.voice.setup_needed;
+  const t = title(s);
+  const running = !first && !t.bad;
+  // A new voice problem opens Models; when it is over, a form nobody used closes.
+  if (t.bad && !voiceProblem && !open.models) open.models = autoOpened = true;
+  if (running && autoOpened && !saving && !$('models-form').contains(document.activeElement)) open.models = autoOpened = false;
+  voiceProblem = !!t.bad;
+  setText($('title'), t.line);
+  setText($('title-bad'), t.bad || '');
+  // Talk to it stays for an account problem: the next session shows that it is over.
+  $('talk-box').classList.toggle('hidden', first || !!s.voice.problem);
+  $('talk').classList.toggle('primary', running && !open.models);
+  const n = talkNote(s.herdr, !!s.demo && !s.demo.running && (s.voice.status === 'connected' || s.keys.gemini));
+  setText($('talk-note'), n.line);
+  $('demo-start').classList.toggle('hidden', !n.offer);
+  // One Models form: first on the page, or in its row. Moved only when that changes.
+  const home = $(first ? 'form-first' : 'models-body');
+  if ($('models-form').parentElement !== home) home.append($('models-form'));
+
+  $('rows').classList.toggle('hidden', !showRows(s, devices));
+  if (showRows(s, devices) && !checksAsked) runChecks();
+  setRow('models', modelsRow(s));
+  setRow('phone', phoneRow(s.phone, devices));
+  if (!$('save-service').disabled) setRow('login', (!s.service.installed && loginFailed) || loginRow(s.service));
+  renderChecks();
+  for (const name of Object.keys(open)) {
+    const b = $(name + '-show');
+    setText(b, name === 'models' ? (open.models ? 'Cancel' : 'Change') : (open[name] ? 'Close' : 'Show'));
+    b.setAttribute('aria-expanded', String(open[name]));
+    $(name + '-body').classList.toggle('hidden', !open[name]);
+  }
+  $('models-show').classList.toggle('hidden', first);
+  $('models-show').disabled = saving;
+  $('phone-show').classList.toggle('hidden', !s.phone.enabled && !devices);
+  // A pairing code is made only for an open Phone row, once per boot.
+  if (open.phone && s.phone.enabled && $('qr').dataset.boot !== s.boot) {
+    $('qr').dataset.boot = s.boot;
+    showCode(false);
+  }
+}
+
+function toggleRow(name) {
+  open[name] = !open[name];
+  if (name === 'models') autoOpened = false;
+  if (name === 'models' && !open.models) buildForm(state); // Cancel: back to what is saved
+  render();
+}
+
+function clearKeys() {
+  for (const id of ['gemini-key', 'openai-key', 'deepseek-key', 'anthropic-key', 'compat-key', 'vertex-key']) {
+    $(id).value = '';
+    $(id).dispatchEvent(new Event('input')); // its result and "checked" flag go too
+  }
 }
 
 function renderDemo(d) {
-  $('demo-start').classList.toggle('hidden', d.running);
   $('demo-open').classList.toggle('hidden', !d.running);
   $('demo-stop').classList.toggle('hidden', !d.running);
   if (d.running) {
@@ -244,7 +270,7 @@ function renderStartGrid(selected) {
       e.preventDefault();
       inputs[j].focus();
       inputs[j].checked = true;
-      inputs[j].dispatchEvent(new Event('change'));
+      inputs[j].dispatchEvent(new Event('change', { bubbles: true }));
     });
     inputs.push(input);
     const name = document.createElement('span');
@@ -408,6 +434,11 @@ function showFields() {
 // switchPreset shows the fields of the newly selected preset: its model
 // comes back from modelBy, and its models are listed when they can be.
 function switchPreset(orch) {
+  // A key goes only to the provider it was typed for.
+  $('compat-key').value = '';
+  stops.compat();
+  findSeq++; probeSeq++;
+  $('find-models').disabled = false;
   const prev = shownPreset;
   shownPreset = orch;
   const pp = state && presetById(state.presets, prev);
@@ -420,9 +451,7 @@ function switchPreset(orch) {
   const m = modelBy[orch] || { value: '', auto: false };
   $('compat-model').value = m.value;
   $('compat-model').dataset.auto = m.auto ? '1' : '';
-  $('compat-key').value = '';
   compatKeyValid = false;
-  findSeq++;
   fillModels([], false);
   for (const id of ['compat-models-status', 'probe-result', 'compat-result', 'local-status']) setResult($(id), '', '');
   $('probe-tools').disabled = !m.value;
@@ -514,7 +543,9 @@ async function probeAnthropic() {
   const out = $('anthropic-probe-result');
   btn.disabled = true;
   setResult(out, 'wait', 'Asking the model to call a tool…');
+  const mine = ++probeSeq;
   const r = await api('anthropic-probe', { key: $('anthropic-key').value.trim(), model: $('anthropic-model').value.trim() }).catch(() => null);
+  if (mine !== probeSeq) { btn.disabled = false; return; }
   const st = probeStatus(r);
   setResult(out, st.kind, st.text);
   btn.disabled = !$('anthropic-model').value.trim();
@@ -646,18 +677,19 @@ function checkVertex(keepPick) {
 function liveValidate(input, result, kind, extra, onOk) {
   let timer = null;
   let seq = 0;
+  const stop = stops[kind] = () => { clearTimeout(timer); seq++; };
   input.addEventListener('input', () => {
-    clearTimeout(timer);
+    stop();
     const key = input.value.trim();
     if (!key) { setResult(result, '', ''); return; }
     if (key.length < 20 && kind !== 'compat') { setResult(result, 'wait', 'Keep pasting…'); return; }
     setResult(result, 'wait', 'Checking the key…');
-    const mine = ++seq;
+    const mine = seq;
+    const body = Object.assign({ kind, key }, extra ? extra() : {});
     timer = setTimeout(async () => {
-      const body = Object.assign({ kind, key }, extra ? extra() : {});
       const r = await api('validate', body).catch(() => ({ status: 'fail', detail: 'sheepdog did not answer' }));
       if (mine !== seq) return;
-      setResult(result, r.status === 'fail' ? 'fail' : 'ok', r.status === 'fail' ? checkText(r) : '✓ Valid key');
+      setResult(result, r.status, r.status === 'ok' ? '✓ Valid key' : checkText(r));
       if (r.status !== 'fail' && onOk) onOk();
     }, 600);
   });
@@ -676,12 +708,14 @@ async function saveModels() {
     compat: { name: $('compat-name').value.trim(), base_url: $('compat-base').value.trim(), model: $('compat-model').value.trim(), key: $('compat-key').value.trim(), reuse_key: $('openai-reuse').checked },
     vertex: { key: $('vertex-key').value.trim(), project: $('vertex-project').value.trim(), location: $('vertex-location').value.trim(), model: $('vertex-model').value.trim() },
   };
-  btn.disabled = true;
+  btn.disabled = saving = true;
+  renderRows();
   $('models-msg').textContent = 'Checking the keys…';
   const old = state.boot;
   const r = await api('keys', body).catch((e) => ({ error: String(e) }));
   if (!r.ok) {
-    btn.disabled = false;
+    btn.disabled = saving = false;
+    renderRows();
     $('models-msg').textContent = r.error || 'Not saved.';
     const byEnv = { GEMINI_API_KEY: 'gemini-result', OPENAI_API_KEY: voice === 'openai' ? 'openai-result' : 'compat-result', DEEPSEEK_API_KEY: 'deepseek-result', VERTEX_API_KEY: 'vertex-result', ANTHROPIC_API_KEY: 'anthropic-result' };
     const p = currentPreset();
@@ -692,58 +726,72 @@ async function saveModels() {
     }
     return;
   }
-  for (const id of ['gemini-key', 'openai-key', 'deepseek-key', 'anthropic-key', 'compat-key', 'vertex-key']) $(id).value = '';
-  geminiValid = false; openaiValid = false; anthropicValid = false;
+  clearKeys();
   $('models-msg').textContent = 'Saved. Restarting sheepdog with your keys…';
   const reloaded = await waitForReload(old, 20000);
-  btn.disabled = false;
-  if (!reloaded) { $('models-msg').textContent = 'Saved, but sheepdog did not come back yet. Run `sheepdog status` in a terminal.'; return; }
+  if (!reloaded) { btn.disabled = saving = false; renderRows(); $('models-msg').textContent = 'Saved, but sheepdog did not come back yet. Run `sheepdog status` in a terminal.'; return; }
   // The voice connects in the background: give it a few seconds.
   for (let i = 0; i < 16 && state.voice.status !== 'connected' && !state.voice.problem; i++) {
     await new Promise((res) => setTimeout(res, 500));
     await loadState();
   }
-  $('models-msg').textContent = state.voice.status === 'connected' ? 'Saved ✓ The voice is connected.' : 'Saved.';
+  // Models closes, or opens again by itself for a problem.
+  saving = open.models = autoOpened = voiceProblem = false;
+  renderedBoot = null;
+  render();
+  $('title').focus();
   runChecks();
 }
 
 async function runChecks() {
-  const list = $('checks');
-  list.textContent = '';
-  $('checks-state').className = 'state'; $('checks-state').textContent = 'running…';
-  const r = await api('checks').catch(() => null);
-  for (const c of (r && r.checks) || []) {
-    if (c.status === 'skip') continue;
-    const li = document.createElement('li');
-    li.className = c.status;
-    const icon = document.createElement('span');
-    icon.className = 'icon'; icon.setAttribute('aria-label', c.status);
-    icon.textContent = c.status === 'ok' ? '✓' : c.status === 'fail' ? '✗' : '!';
-    const text = document.createElement('span');
-    text.textContent = c.name + ': ' + c.detail;
-    li.append(icon, text);
-    if (c.fix && c.status !== 'ok') {
-      const fix = document.createElement('span');
-      fix.className = 'fix'; fix.textContent = 'Fix: ' + c.fix;
-      li.append(fix);
-    }
-    list.append(li);
+  checksAsked = true;
+  checks = undefined;
+  renderRows();
+  checks = await api('checks').catch(() => null);
+  if (checksRow(checks, state).open) open.checks = true;
+  renderRows();
+}
+
+// renderChecks lists what fails first and folds what passed; rebuilt only when it changes.
+function renderChecks() {
+  const c = checksRow(checks, state);
+  setRow('checks', c);
+  const key = JSON.stringify(c);
+  if ($('checks').dataset.key === key) return;
+  $('checks').dataset.key = key;
+  $('checks').replaceChildren(...c.fail.map((x) => checkItem(x, 'fail', '✗')), ...c.warn.map((x) => checkItem(x, 'warn', '!')));
+  $('checks-list').replaceChildren(...c.ok.map((x) => checkItem(x, 'ok', '✓')));
+  $('checks-ok').classList.toggle('hidden', !c.ok.length);
+  $('checks-passed').textContent = c.ok.length + (c.ok.length === 1 ? ' check' : ' checks') + ' passed';
+}
+
+function checkItem(c, status, mark) {
+  const li = document.createElement('li');
+  li.className = status;
+  const icon = document.createElement('span');
+  icon.className = 'icon'; icon.setAttribute('aria-label', status);
+  icon.textContent = mark;
+  const text = document.createElement('span');
+  text.textContent = c.name + ': ' + c.detail;
+  li.append(icon, text);
+  if (c.fix && status !== 'ok') {
+    const fix = document.createElement('span');
+    fix.className = 'fix'; fix.textContent = 'Fix: ' + c.fix;
+    li.append(fix);
   }
-  const sum = checksState(r);
-  $('checks-state').className = sum.className;
-  $('checks-state').textContent = sum.text;
+  return li;
 }
 
 async function saveService() {
-  if (!$('service-on').checked) { $('service-msg').textContent = 'Not installed. Start it yourself with sheepdog start.'; return; }
   $('save-service').disabled = true;
-  $('service-msg').textContent = 'Handing sheepdog over to the login service (about 10 seconds)…';
+  setRow('login', { line: 'Turning on…', note: 'Installs a background service for your user, no admin rights (about 10 seconds).' });
   const old = state.boot;
   const r = await api('service', { install: true }).catch((e) => ({ error: String(e) }));
-  if (r.error) { $('service-msg').textContent = r.error; $('save-service').disabled = false; return; }
   if (r.handoff) await waitForReload(old, 30000);
+  loginFailed = r.error ? { line: 'Off', note: r.error } : { line: 'Off', note: 'The service did not install: see', code: 'sheepdog logs' };
+  $('save-service').disabled = false;
   await loadState();
-  if (!state.service.installed) { $('service-msg').textContent = 'The service did not install: see `sheepdog logs`.'; $('save-service').disabled = false; }
+  if (state.service.installed) $('h-login').focus();
 }
 
 // setShell saves the "Shell from your phone" switch (web.shell); it
@@ -769,16 +817,18 @@ async function setTsnet(on) {
   await loadState();
 }
 
-async function setPhone(enable, msgEl) {
+async function setPhone(enable) {
+  const msgEl = $('phone-msg');
   msgEl.textContent = enable ? 'Turning phone access on…' : 'Saving…';
   const old = state.boot;
   const r = await api('phone', { enable }).catch((e) => ({ error: String(e) }));
   if (r.error) { msgEl.textContent = r.error; return; }
   const back = await waitForReload(old, 20000);
   const text = phoneSaved(enable, back, state.phone);
-  msgEl.textContent = '';
-  // The reload shows the half of the step for on or for off: say it there.
-  $(state.phone && state.phone.enabled ? 'phone-msg2' : 'phone-msg').textContent = text;
+  msgEl.textContent = text;
+  open.phone = state.phone.enabled;
+  render();
+  $(state.phone.enabled ? 'phone-show' : 'phone-enable').focus();
 }
 
 // The one-time pairing code: GET /api/pair says when it expires, the QR
@@ -803,9 +853,7 @@ function tickCode() {
 async function loadDevices() {
   const r = await fetch('/api/devices', { cache: 'no-store' }).then((x) => x.json()).catch(() => null);
   if (!r || !Array.isArray(r.devices)) return;
-  const ds = devicesSectionState(!!(state && state.phone && state.phone.enabled), r.devices.length);
-  $('devices-section').classList.toggle('hidden', !ds.show);
-  $('devices-empty').classList.toggle('hidden', !ds.showEmpty);
+  if (devices !== r.devices.length) { devices = r.devices.length; renderRows(); }
   const list = $('devices');
   const key = JSON.stringify(r.devices.map((d) => [d.id, d.name, d.kind, d.last_seen]));
   if (list.dataset.key === key) return;
@@ -912,7 +960,9 @@ async function probeTools() {
   const out = $('probe-result');
   btn.disabled = true;
   setResult(out, 'wait', 'Asking the model to call a tool…');
+  const mine = ++probeSeq;
   const r = await api('probe', Object.assign(compatBody(), { model: $('compat-model').value.trim() })).catch(() => null);
+  if (mine !== probeSeq) return;
   const st = probeStatus(r);
   setResult(out, st.kind, st.text);
   btn.disabled = !$('compat-model').value.trim();
@@ -949,10 +999,11 @@ function init() {
   for (const id of ['compat-base', 'compat-name']) {
     $(id).addEventListener('input', () => {
       findSeq++;
+      stops.compat();
+      compatKeyValid = false;
       $('find-models').disabled = false;
       fillModels([], false);
-      setResult($('compat-models-status'), '', '');
-      setResult($('probe-result'), '', '');
+      for (const res of ['compat-result', 'compat-models-status', 'probe-result']) setResult($(res), '', '');
     });
   }
   liveValidate($('gemini-key'), $('gemini-result'), 'gemini', null, () => { geminiValid = true; refreshVoicePick(); if (choices().orch === 'gemini') loadGeminiModels(); });
@@ -991,10 +1042,12 @@ function init() {
   $('compat-key').addEventListener('input', () => { compatKeyValid = false; });
   for (const id of ['vertex-key', 'vertex-project', 'vertex-location']) $(id).addEventListener('input', () => checkVertex(false));
   $('save-models').addEventListener('click', saveModels);
+  for (const type of ['input', 'change']) $('models-form').addEventListener(type, () => { autoOpened = false; }); // used: it stays open
   $('run-checks').addEventListener('click', runChecks);
+  for (const name of Object.keys(open)) $(name + '-show').addEventListener('click', () => toggleRow(name));
   $('save-service').addEventListener('click', saveService);
-  $('phone-enable').addEventListener('click', () => setPhone(true, $('phone-msg')));
-  $('phone-disable').addEventListener('click', () => setPhone(false, $('phone-msg2')));
+  $('phone-enable').addEventListener('click', () => setPhone(true));
+  $('phone-disable').addEventListener('click', () => setPhone(false));
   $('shell-on').addEventListener('change', (e) => setShell(e.target.checked));
   $('tsnet-on').addEventListener('change', (e) => setTsnet(e.target.checked));
   $('new-code').addEventListener('click', () => showCode(true));
@@ -1020,15 +1073,15 @@ function init() {
     $('demo-start').disabled = false;
     if (r.error) { $('demo-msg').textContent = r.error; return; }
     state.demo = r.demo;
-    renderDemo(r.demo);
+    render();
     window.open(r.demo.url + '/voice', '_blank', 'noopener');
   });
   $('demo-stop').addEventListener('click', async () => {
     const r = await api('demo', { action: 'stop' });
-    if (r.demo) { state.demo = r.demo; renderDemo(r.demo); }
+    if (r.demo) { state.demo = r.demo; render(); }
   });
   window.addEventListener('pagehide', stopDemoOnClose);
-  loadState().then((s) => { if (s && (s.keys.gemini || !s.voice.setup_needed)) runChecks(); });
+  loadState();
   // Keep the page current (the phone connecting, the voice coming up).
   setInterval(loadState, 3000);
 }
