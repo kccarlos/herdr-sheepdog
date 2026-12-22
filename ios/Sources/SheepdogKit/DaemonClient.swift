@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Where the daemon lives and whether it is the paired computer.
 ///
@@ -275,12 +276,41 @@ public final class DaemonClient: @unchecked Sendable {
     /// The sessions were made here (not handed in, like the demo's).
     private let ownsSessions: Bool
 
+    /// Requests being made, and whether `invalidate` was called.
+    private let gate = OSAllocatedUnfairLock(initialState: (making: 0, closed: false))
+
     /// Cancels what is in flight and releases the sessions (and their
-    /// delegates). The client is unusable afterwards.
+    /// delegates). The client is unusable afterwards: a request that comes
+    /// later is refused as a cancellation.
     public func invalidate() {
         guard ownsSessions else { return }
+        let idle = gate.withLock { $0.closed = true; return $0.making == 0 }
+        if idle { return closeSessions() }
+        // The last of them closes the sessions.
+        for session in [session, streamSession] {
+            session.getAllTasks { $0.forEach { $0.cancel() } }
+        }
+    }
+
+    private func closeSessions() {
         session.invalidateAndCancel()
         streamSession.invalidateAndCancel()
+    }
+
+    /// Makes one request. A new task on an invalidated session is an
+    /// Objective-C exception, which ends the app, so the sessions stay open
+    /// while a request is being made, and none is made after `invalidate`.
+    private func whileOpen<T>(_ request: () async throws -> T) async throws -> T {
+        let open = gate.withLock { state in
+            if !state.closed { state.making += 1 }
+            return !state.closed
+        }
+        guard open else { throw URLError(.cancelled) }
+        defer {
+            let last = gate.withLock { $0.making -= 1; return $0.closed && $0.making == 0 }
+            if last { closeSessions() }
+        }
+        return try await request()
     }
 
     public func update(endpoint: DaemonEndpoint) {
@@ -671,7 +701,7 @@ public final class DaemonClient: @unchecked Sendable {
         // session's: this request's verdict is its own.
         let attempt = trust.delegate.attempt()
         do {
-            return try await session.data(for: request, delegate: attempt)
+            return try await whileOpen { try await session.data(for: request, delegate: attempt) }
         } catch let error as URLError {
             // The app's own cancellation stays a cancellation: it is never
             // "unreachable" (`LinkError.cancelled`).
@@ -755,7 +785,7 @@ public final class DaemonClient: @unchecked Sendable {
                     let response: URLResponse
                     let attempt = self.trust.delegate.attempt()
                     do {
-                        (bytes, response) = try await self.streamSession.bytes(for: request, delegate: attempt)
+                        (bytes, response) = try await self.whileOpen { try await self.streamSession.bytes(for: request, delegate: attempt) }
                     } catch let error as URLError {
                         if error.code == .cancelled, !attempt.sawMismatch { throw error }
                         throw Self.translate(error, endpoint: self.endpoint, sawMismatch: attempt.sawMismatch)
