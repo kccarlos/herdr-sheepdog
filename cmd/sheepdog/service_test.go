@@ -349,7 +349,8 @@ func TestStopReadsThePidAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 			nextGone := make(chan struct{})
-			go func() { _ = next.Wait(); close(nextGone) }()
+			// Its exit frees the lock, or stop would wait out its kill.
+			go func() { _ = next.Wait(); lock.Release(); close(nextGone) }()
 			t.Cleanup(func() { _ = next.Process.Kill(); <-nextGone })
 			inner := serviceRunner
 			serviceRunner = func(ctx context.Context, name string, args ...string) (string, error) {
@@ -364,9 +365,6 @@ func TestStopReadsThePidAgain(t *testing.T) {
 				}
 				return inner(ctx, name, args...)
 			}
-			st := stopTimeout
-			stopTimeout = 200 * time.Millisecond // the lock stays with the first child
-			t.Cleanup(func() { stopTimeout = st })
 			code, out, errs := runCLI("stop", "--config", cfg)
 			if tc.zero {
 				if code != 1 || !strings.Contains(errs, "names no process") {
