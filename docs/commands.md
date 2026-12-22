@@ -48,7 +48,7 @@ The factory's own coordinator, worker and reviewer runs use more `sheepdog facto
 
 ## Ask from Claude Code
 
-Claude Code on the same computer can tell you what your agents are doing. Add Sheepdog to it once, with the daemon running (use your `web.port` if changed; the setup page has the command to copy, under **Claude Code**):
+Claude Code on the same computer can tell you what your agents are doing. (To ask Claude on the web or Claude Duet, see [AI personal assistants](assistants.md).) Add Sheepdog to it once, with the daemon running (use your `web.port` if changed; the setup page has the command to copy, under **Claude Code**):
 
 ```sh
 claude mcp add --scope user --transport http sheepdog http://127.0.0.1:7777/mcp
@@ -62,7 +62,7 @@ Plan the work with Claude Code, then say "Send this plan to Sheepdog". The plan 
 
 A plan that nobody starts ends after 14 days. At most five plans wait on a computer in all, whoever sent them, and programs on this computer can send ten an hour together. A folder where a factory project is not finished takes no plan. After you start one, ask Claude Code "How is that plan going?": it gets whether the plan waits, was declined, started, is done or ended. For a factory project it also gets how many of the tasks added since you pressed Start are at each step, each one's title and step, and its pull request link; for a single agent, only its state.
 
-An AI personal assistant on the web, such as Claude, hands over a plan in the same way once you connected it ([with your own gateway](config.md#assistants)). The plan waits in the app as "Plan from claude.ai", and there is no notification for it either. It can send ten an hour, and sees only the plans it sent over its present connection: after **Connect again** it no longer sees the older ones, but those that wait stay in the app for you. **Disconnect** declines the plans that still wait; one you started goes on.
+An AI personal assistant on the web, such as Claude, hands over a plan in the same way once you [connected it](assistants.md). The plan waits in the app as "Plan from claude.ai", and there is no notification for it either. It can send ten an hour, and sees only the plans it sent over its present connection: after **Connect again** it no longer sees the older ones, but those that wait stay in the app for you. **Disconnect** declines the plans that still wait; one you started goes on.
 
 This limits what these tools can do, not Claude Code itself: it also has a shell on your computer, with the rights you gave it.
 

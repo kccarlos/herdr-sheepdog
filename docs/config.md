@@ -508,10 +508,10 @@ them up are in [phone.md](phone.md#notifications).
 
 ## `[assistants]`
 
-Lets an AI personal assistant, such as Claude on the web, ask your computer how your agents
-are doing and [hand over a plan](commands.md#hand-over-a-plan), which waits until
-you start or decline it. Nothing connects until you do it on the setup page:
-[assistants.md](assistants.md).
+Lets the AI personal assistant you already use, such as Claude, ask about your
+herdr agents and [hand over a plan](commands.md#hand-over-a-plan), which waits
+until you start or decline it. Nothing connects until you do it on the setup
+page: [assistants.md](assistants.md).
 
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
