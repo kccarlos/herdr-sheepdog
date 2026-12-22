@@ -100,6 +100,11 @@ struct ConversationView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
+                    if canLoadOlder {
+                        OlderButton(loading: loadingOlder) {
+                            Task { await loadKeepingPosition(proxy) }
+                        }
+                    }
                     // Not in the lazy stack: that one guesses the height of
                     // the rows it has not drawn from the views it has, and
                     // this one is several rows tall. The first history then
@@ -110,11 +115,6 @@ struct ConversationView: View {
                             .padding(.top, 60)
                     }
                     LazyVStack(spacing: 0) {
-                        if canLoadOlder {
-                            OlderButton(loading: loadingOlder) {
-                                Task { await loadKeepingPosition(proxy) }
-                            }
-                        }
                         // Runs of the agents' updates fold into one "N agent
                         // updates" row; what was said stays in the open.
                         ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
