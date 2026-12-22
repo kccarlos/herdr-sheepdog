@@ -46,7 +46,7 @@ func confirm(in io.Reader, out io.Writer, question string) bool {
 func printDataUsage(w io.Writer) {
 	fprintln(w, "usage: sheepdog data clear [--events | --all] [--yes] [--config PATH]")
 	fprintln(w, "")
-	fprintln(w, "Deletes what sheepdog stored (docs/config.md \"What sheepdog stores\"), after asking:")
+	fprintln(w, "Deletes what sheepdog stored (docs/data.md \"What sheepdog stores\"), after asking:")
 	fprintln(w, "  --events   the event log and the orchestrator's transcripts, which hold what")
 	fprintln(w, "             you said (default)")
 	fprintln(w, "  --all      everything under data_dir: also the agent table, notes, the")
