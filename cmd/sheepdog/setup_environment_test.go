@@ -1112,7 +1112,7 @@ func TestSetupRestartGuard(t *testing.T) {
 		*calls = nil
 
 		var out, errb strings.Builder
-		code := runSetup(context.Background(), []string{"--terminal", "--config", cfgPath, "--env-file", envPath}, strings.NewReader("3\n"+initGeminiKey+"\n\n\n\n"), &out, &errb)
+		code := runSetup(context.Background(), []string{"--terminal", "--config", cfgPath, "--env-file", envPath}, strings.NewReader("1\n"+initGeminiKey+"\n\n\n\n"), &out, &errb)
 		if code != 0 {
 			t.Fatalf("setup --terminal exit %d:\nout:\n%s\nerr:\n%s", code, out.String(), errb.String())
 		}
@@ -1159,7 +1159,7 @@ func TestSetupRestartGuard(t *testing.T) {
 			stdin string
 		}{
 			{name: "browser", args: []string{"--no-open"}, stdin: ""},
-			{name: "terminal", args: []string{"--terminal"}, stdin: "3\n" + initGeminiKey + "\n\n\n\nn\n"},
+			{name: "terminal", args: []string{"--terminal"}, stdin: "1\n" + initGeminiKey + "\n\n\n\nn\n"},
 		} {
 			t.Run(mode.name, func(t *testing.T) {
 				unsetEnv(t, "SHEEPDOG_HERDR_BACKEND")

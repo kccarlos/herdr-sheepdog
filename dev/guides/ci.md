@@ -176,7 +176,9 @@ script tests (`plugin-fetch_test.sh`, `install_test.sh`,
 `cross (linux, amd64)`. The `test` job keeps `go test`, the docs check and
 the [test gates](#test-gates). Add a new slow check to a short required job,
 not to `test`, and do not add it as a job of its own: a check that branch
-protection does not require cannot block a merge.
+protection does not require cannot block a merge. `test` has a Go build cache
+of its own (`go-test-…-<date>`), saved at most once a day by a green push to
+`main` and only read by PRs; `-count=1` keeps cached test results out.
 
 After the tests, each job's Test report step (`scripts/testreport.py`,
 from its result bundles through `xcresulttool`) writes to the job summary
@@ -217,8 +219,8 @@ archives its TestFlight builds ([dev/guides/xcode-cloud.md](xcode-cloud.md)). A 
 job in `ci.yml` (dorny/paths-filter) tells the other jobs whether anything
 outside `ios/` changed. On an ios-only PR every required check still starts
 and passes, but skips its heavy steps; only the policy guard and the docs
-check (`TestMarkdownLinks`, `TestDocCommandsExist`) run, so the app's
-Markdown links are still checked. Never move this to workflow-level
+check (`TestMarkdownLinks`, `TestDocCommandsExist` and the file
+sizes, `TestSourceFiles`) run, so the app's Markdown links are still checked. Never move this to workflow-level
 `paths-ignore`: a required check that never starts stays pending and blocks
 the merge. The relay workflow runs only for `relay/**`. The app's tags are
 `ios-v*` (they start the TestFlight build); the daemon's releases are `v*`.

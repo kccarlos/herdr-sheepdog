@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"google.golang.org/genai"
 
@@ -16,7 +16,9 @@ import (
 // answers; brain.turn_started says how long the turn lock took; an
 // announce turn names the worker event it serves; RunningTurn is set
 // from brain.turn_started until the turn's brain.turn.
-func TestTurnIDsOnEvents(t *testing.T) {
+func TestTurnIDsOnEvents(t *testing.T) { synctest.Test(t, testTurnIDsOnEvents) }
+
+func testTurnIDsOnEvents(t *testing.T) {
 	gate := make(chan struct{})
 	h := newHarness(t, braintest.NewModel(
 		braintest.Step{Calls: []*genai.FunctionCall{braintest.FC(ToolReadScreen, map[string]any{"agent": "auth"})}, Block: gate},
@@ -31,18 +33,9 @@ func TestTurnIDsOnEvents(t *testing.T) {
 		_, err := h.brain.Turn(context.Background(), Request{Kind: KindUtterance, Question: "what does auth want?", UtteranceID: "utt-a-1"})
 		done <- err
 	}()
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		if _, budget, ok := h.brain.RunningTurn(); ok {
-			if budget <= 0 {
-				t.Errorf("budget = %v", budget)
-			}
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("RunningTurn never reported the turn")
-		}
-		time.Sleep(time.Millisecond)
+	synctest.Wait()
+	if _, budget, ok := h.brain.RunningTurn(); !ok || budget <= 0 {
+		t.Fatalf("RunningTurn during the turn = %v, %v", budget, ok)
 	}
 	close(gate)
 	if err := <-done; err != nil {

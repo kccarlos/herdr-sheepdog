@@ -21,14 +21,10 @@ export function cardFor(info, voice, orch) {
   return c ? c.id : 'custom';
 }
 
-// initialChoice is what the page selects on load: with nothing saved
-// (the voice has no credentials) the Recommended card, else the saved
-// voice and orchestrator, and the card that matches them.
-export function initialChoice(state, savedVoice, savedOrch) {
-  const info = state.start;
-  const hasDeepSeek = ((state && state.presets) || []).some((p) => p.id === 'deepseek');
-  const fresh = !!(state && state.voice && state.voice.setup_needed);
-  if (fresh && hasDeepSeek) return { card: 'recommended', voice: 'gemini', orch: 'deepseek' };
+// initialChoice is what the page selects on load: the saved voice and
+// orchestrator and the card that matches them. With nothing saved both are
+// Gemini: the Free quick start.
+export function initialChoice(info, savedVoice, savedOrch) {
   return { card: cardFor(info, savedVoice, savedOrch), voice: savedVoice, orch: savedOrch };
 }
 

@@ -202,6 +202,9 @@ func finishSetup(shown, url string, noOpen bool, stdout, stderr io.Writer) int {
 // setupTerminal is setup without a browser: `sheepdog init`'s questions,
 // then the running daemon (if any) is restarted so it uses them.
 func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, stdin io.Reader, stdout, stderr io.Writer) int {
+	if noTerminal(stdin, "setup", configPath, envFile, stderr) {
+		return 1
+	}
 	if !asked {
 		fprintln(stdout, "No display here (SSH?): setting up in the terminal. The setup page is http://127.0.0.1:<port>/setup on the computer itself.")
 		fprintln(stdout, "")

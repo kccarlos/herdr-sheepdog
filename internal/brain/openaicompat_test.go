@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -573,7 +574,9 @@ func TestBrainOverOpenAICompatErrors(t *testing.T) {
 // flips provider and model together (marker and event carry both), a
 // switch mid-turn keeps the turn on the provider it started with, and
 // the per-provider catalogs are independent.
-func TestSetModelProvider(t *testing.T) {
+func TestSetModelProvider(t *testing.T) { synctest.Test(t, testSetModelProvider) }
+
+func testSetModelProvider(t *testing.T) {
 	m1, m2 := braintest.NewModel(), braintest.NewModel()
 	m1.Models, m2.Models = braintest.Catalog(), braintest.Catalog2()
 	h := newHarness(t, m1, nil)
@@ -631,10 +634,7 @@ func TestSetModelProvider(t *testing.T) {
 		rep, _ := h.ask("q1", "auth")
 		done <- rep
 	}()
-	deadline := time.Now().Add(2 * time.Second)
-	for len(m2.Calls()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
+	synctest.Wait()
 	if err := h.brain.SetModel("gemini", "gemini-3.8-flash", "debug"); err != nil {
 		t.Fatal(err)
 	}

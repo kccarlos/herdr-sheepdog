@@ -28,9 +28,16 @@ service. The developer never sees them.
 | Factory task briefs, repository code, and diffs (when you run the [factory](factory.md)) | Your installed coding CLIs (`claude`, `codex`, `agy`) and their AI providers, under your own accounts | To plan, implement, and review tasks |
 | Factory branches, pull requests, CI queries, and squash merges (when you run the [factory](factory.md)) | GitHub (`github.com`), through `git` and `gh` under your own account | To open, test, and merge pull requests |
 
-Each provider handles that data under its own terms; read them, especially for
-free-tier keys. A local Ollama orchestrator keeps screens and text on your
-machine.
+Each provider handles that data under its own terms; read them. A local Ollama
+orchestrator keeps screens and text on your machine.
+
+**With a free Gemini key,** Google may use what you send and the answers to
+improve its products, and people may read it. Google asks you not to send
+sensitive, confidential or personal information on the free quota. With the
+**Free quick start** that covers your voice and your agents' screens. With
+another orchestrator and a free Gemini key it still covers what the Gemini
+voice hears and is told. [Google's Gemini API terms](https://aistudio.google.com/docs/terms)
+say what changes with billing turned on, and in the EEA, Switzerland and the UK.
 
 With the **Anthropic** orchestrator, each call sends Anthropic the
 orchestrator's instructions, its tool list, the recent conversation (your

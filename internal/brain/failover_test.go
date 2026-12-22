@@ -13,6 +13,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -239,7 +240,9 @@ func TestFailoverNotice(t *testing.T) {
 // Vertex shape) is cut early and the retry still answers. Without the
 // streak, a turn too short to keep the healthy minimum is not cut, and
 // the same hang runs out the turn.
-func TestFailoverReserveOnFailingStreak(t *testing.T) {
+func TestFailoverReserveOnFailingStreak(t *testing.T) { synctest.Test(t, testStreakReserve) }
+
+func testStreakReserve(t *testing.T) {
 	defer SetFailoverReserve(400*time.Millisecond, 100*time.Millisecond, 800*time.Millisecond)()
 	hang := braintest.Step{FnCtx: func(ctx context.Context, _ braintest.Call) (*genai.GenerateContentResponse, error) {
 		<-ctx.Done()
@@ -280,7 +283,9 @@ func TestFailoverReserveOnFailingStreak(t *testing.T) {
 // retry outside a failing streak too, whenever the attempt keeps the
 // healthy minimum: the hang is cut, the retry answers with the reserve
 // left, and a healthy call that answers inside its cut is untouched.
-func TestFailoverReserveWithoutStreak(t *testing.T) {
+func TestFailoverReserveWithoutStreak(t *testing.T) { synctest.Test(t, testHealthyReserve) }
+
+func testHealthyReserve(t *testing.T) {
 	defer SetFailoverReserve(400*time.Millisecond, 100*time.Millisecond, 400*time.Millisecond)()
 	var cut time.Duration
 	hang := braintest.Step{FnCtx: func(ctx context.Context, _ braintest.Call) (*genai.GenerateContentResponse, error) {
@@ -289,14 +294,7 @@ func TestFailoverReserveWithoutStreak(t *testing.T) {
 		cut = time.Since(start)
 		return nil, err504 // Vertex's answer when its own deadline expires
 	}}
-	slowOK := braintest.Step{FnCtx: func(ctx context.Context, _ braintest.Call) (*genai.GenerateContentResponse, error) {
-		select {
-		case <-time.After(300 * time.Millisecond):
-			return braintest.Response(braintest.Step{Text: braintest.Reply("Slow but fine.", "")}), nil
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}}
+	slowOK := answerAfter(300*time.Millisecond, "Slow but fine.")
 	primary := braintest.NewModel(hang, slowOK)
 	h := newHarness(t, primary, func(c *Config) {
 		c.Provider, c.Model = ProviderVertex, "gemini-3.8-flash"
@@ -319,11 +317,11 @@ func TestFailoverReserveWithoutStreak(t *testing.T) {
 	if rep.Spoken != "Fine." {
 		t.Errorf("reply = %+v", rep)
 	}
-	if cut > 800*time.Millisecond {
-		t.Errorf("first attempt ran %s, want cut at about 600 ms", cut)
+	if cut != 600*time.Millisecond {
+		t.Errorf("first attempt ran %s, want cut at 600 ms", cut)
 	}
-	if retryLeft < 300*time.Millisecond {
-		t.Errorf("retry had %s left, want about the 400 ms reserve", retryLeft)
+	if retryLeft != 400*time.Millisecond {
+		t.Errorf("retry had %s left, want the 400 ms reserve", retryLeft)
 	}
 	if ev := h.log.ofType("brain.failover"); len(ev) != 1 || payload(ev[0])["from"] != ProviderVertex {
 		t.Errorf("brain.failover = %v", ev)

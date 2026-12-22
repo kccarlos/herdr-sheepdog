@@ -16,6 +16,10 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 )
 
+// Tests with a budget, a timeout or a turn that must be in flight run in a
+// synctest bubble: time moves only while every goroutine waits, so a slow
+// machine cannot use up a budget, and elapsed times are exact.
+
 // recLog records structured events.
 type recLog struct {
 	mu     sync.Mutex
