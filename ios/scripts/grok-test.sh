@@ -28,14 +28,13 @@ die() { echo "grok-test: $*"; exit 2; }
 
 # count <log>...: one "<outcome> <Class> <test>" line for each test, by its last try
 # in the logs: passed, retried (passed after a failed try), failed (also a test that
-# started and never ended) or skipped.
+# started and never ended: a crash or its time limit) or skipped.
 count() {
   cat "$@" | awk '
-    match($0, /Test Case .-\[[A-Za-z0-9_.]+ [A-Za-z0-9_]+\]. (started|passed|failed|skipped|exceeded)/) {
+    match($0, /Test Case .-\[[A-Za-z0-9_.]+ [A-Za-z0-9_]+\]. (started|passed|failed|skipped)/) {
       split(substr($0, RSTART, RLENGTH), p, /[][]/); t = p[2]; sub(/^[A-Za-z0-9_]+\./, "", t)
       what = p[3]; sub(/^. /, "", what)
       if (!(t in last)) order[++n] = t
-      if (what == "exceeded") what = "failed"
       if (what == "failed" || (what == "started" && last[t] == "started")) bad[t] = 1
       last[t] = what
     }
