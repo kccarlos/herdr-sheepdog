@@ -51,14 +51,14 @@ Use the mascot sparingly and consistently:
 
 | Asset | Use for |
 |---|---|
-| `assets/brand/logo/sheepdog-logo-color.svg` | README and docs headers (both modes), app About screen, social avatar |
-| `assets/brand/logo/sheepdog-logo-mono-ink.svg` / `-cream.svg` / `-currentcolor.svg` | the one-colour logo with the headset: web page headers, the iOS in-app mark, anything single-colour. Web copies crop the viewBox to the drawing (`viewBox="299 296 1450 1450"`) |
-| `assets/brand/logo/sheepdog-face-ink.svg` / `-cream.svg` / `-currentcolor.svg` | the face without the headset, only where the mark is 20px or smaller and the headset turns to mush: browser tab favicons and the Mac menu bar. Nowhere else |
+| `assets/brand/logo/sheepdog-logo-color.svg` | the logo, wherever colour is possible: README and docs headers (both modes), the website's header, footer and tab icon, app About screen, social avatar |
+| `assets/brand/logo/sheepdog-logo-mono-ink.svg` / `-cream.svg` / `-currentcolor.svg` | the one-colour logo with the headset, only where a place takes a single colour, such as the iOS in-app mark. The daemon's own web page headers still use it. Web copies crop the viewBox to the drawing (`viewBox="299 296 1450 1450"`) |
+| `assets/brand/logo/sheepdog-face-ink.svg` / `-cream.svg` / `-currentcolor.svg` | the face without the headset, only where the mark is 20px or smaller and the headset turns to mush: the tab icon of the daemon's own web pages and the Mac menu bar. Nowhere else |
 | `assets/brand/icon/sheepdog-icon.svg` + `assets/brand/icon/AppIcon-1024-dark.png` | iOS app icon (dark background is the canonical one). Also the GitHub repo social preview's left half |
 | `assets/brand/illustrations/hero-banner-dark.jpeg` | README hero / repo social preview (1280×640 crop) / docs landing. Replace the current launch-poster only if the banner carries the same CTA |
 | `assets/brand/illustrations/mascot-states-sheet.jpg` | reference for the four moods: listening, alert, sleeping, celebrating. Use *one* state per empty/status screen (iOS Flock view empty state = sleeping; "all agents done" = celebrating; "sheepdog is listening" = listening; "agent blocked" = alert). Crop single poses from the sheet; do not redraw them |
 
-Every mark wears the headset, except the two tiny ones in the table (tab favicon, menu bar). Never: recolour the dog, flip the headset to the right side, put text over the face, use a different dog, add a gradient.
+Use the colour logo unless the place takes only one colour. Every mark wears the headset, except the two tiny ones in the table (the daemon pages' tab icon, the menu bar). Never: recolour the dog, flip the headset to the right side, put text over the face, use a different dog, add a gradient.
 
 ## 6. Voice (copy)
 
@@ -76,4 +76,4 @@ assets/brand/colors.json     colour source for iOS and anything else
 web/static/tokens.css        colour source for the web pages (a test keeps both files in step)
 ```
 
-Web favicons live in `web/static/` (`favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`), and the pages use `web/static/logo-color.svg` and `logo-mark.svg`, copies of the brand logos. `favicon.svg` is the face in ink or cream by colour scheme and `favicon-32.png` the cream face on `#1B1D22` (tab-sized); `apple-touch-icon.png` is the cream headset logo on `#1B1D22`. The project site uses `site/static/mark-ink.svg` and `mark-cream.svg` (headset, the same crop) and the same `favicon.svg`.
+Web favicons live in `web/static/` (`favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`), and the pages use `web/static/logo-color.svg` and `logo-mark.svg`, copies of the brand logos. `favicon.svg` is the face in ink or cream by colour scheme and `favicon-32.png` the cream face on `#1B1D22` (tab-sized); `apple-touch-icon.png` is the cream headset logo on `#1B1D22`. The website uses the colour logo everywhere: `site/static/logo-color.webp` (208 px, made from `sheepdog-logo-color.svg`, which is too heavy for a page) and `site/static/favicon-64.png` in the tab.

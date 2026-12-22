@@ -40,7 +40,7 @@ BASE_URL = "https://kccarlos.github.io/herdr-sheepdog/"
 DEPLOY_FLOOR = "v0.1.41"
 # The four doors: one page each at /start/<machine>/, all from templates/start.html.
 MACHINES = ["mac-app", "mac-terminal", "linux", "server"]
-VARIANTS = MACHINES + ["lost"]  # the pages a "key.<page>" string may name
+VARIANTS = MACHINES + ["lost", "factory"]  # the pages a "key.<page>" string may name
 LANGS = ["en"]  # en is served at the root; zh-Hans comes later
 MAX_PAGE_BYTES = 100_000
 WARN_PAGE_BYTES = 60_000  # a warning, not a failure: time to split the page
@@ -82,8 +82,16 @@ def command(text):
     return re.sub(r"(--[a-z-]+)", r'<span class="nw">\1</span>', html.escape(text))
 
 
+def chips(text):
+    """A chips_ string is a list, "Claude Duet, Grok": one chip for each name."""
+    return "".join('<span class="ch">%s</span>' % html.escape(name) for name in text.split(", "))
+
+
+KINDS = {"cmd": command, "chips": chips}  # by the start of the key; every other string is inline()
+
+
 def resolve(strings, context):
-    return {k: (command if k.startswith("cmd_") else inline)(sub(v, context, "string " + k)) for k, v in strings.items()}
+    return {k: KINDS.get(k.partition("_")[0], inline)(sub(v, context, "string " + k)) for k, v in strings.items()}
 
 
 def for_variant(texts, variant):
@@ -184,7 +192,7 @@ def page(lang, name, path, context, preview, extra=None, variant=None):
     values["robots"] = '<meta name="robots" content="noindex">' if preview else ""
     if name == "home":
         values["head_extra"] = json_ld(context["tag"], values["description"])
-    values["strip"] = "" if name == "lost" else sub(read(os.path.join(SITE, "templates", "strip.html")), values, "strip")
+    values["strip"] = "" if name in ("home", "lost") else sub(read(os.path.join(SITE, "templates", "strip.html")), values, "strip")
     values["body"] = sub(only(read(os.path.join(SITE, "templates", name + ".html")), variant), dict(values, content="\x00"), name)
     return sub(read(os.path.join(SITE, "templates", "layout.html")), values, "layout").replace("\x00", content)
 
@@ -462,8 +470,9 @@ def build(out, tag, preview, fetch=None, docs_ref=None):
         for m in MACHINES:
             paths.append("start/%s/" % m)
             write(os.path.join(out, paths[-1], "index.html"), page(lang, "start", paths[-1], context, preview, variant=m))
-        paths.append("lost/")
-        write(os.path.join(out, "lost", "index.html"), page(lang, "lost", "lost/", context, preview))
+        for name in ("factory", "lost"):
+            paths.append(name + "/")
+            write(os.path.join(out, name, "index.html"), page(lang, name, paths[-1], context, preview))
     doc_paths, titles = build_docs(out, tag, context, preview, ref, docs)
     paths += doc_paths
     write(os.path.join(out, "changelog", "index.html"), page("en", "changelog", "changelog/", context, preview, changelog_page(released, ids)))
@@ -502,7 +511,7 @@ class Parse(html.parser.HTMLParser):
             self.errors.append("<img src=%s> has no alt" % a.get("src"))
         if HEX.search(a.get("style") or ""):
             self.errors.append("raw hex %s in a style; use a token" % HEX.search(a["style"]).group())
-        self.links += [a[key] for key in ("href", "src", "srcset") if a.get(key)]
+        self.links += [a[key] for key in ("href", "src", "srcset", "data-src", "data-clip") if a.get(key)]
 
     def handle_endtag(self, tag):
         self.in_title = False

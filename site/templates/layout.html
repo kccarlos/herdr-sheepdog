@@ -22,7 +22,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <script src="{{root}}static/app.js" defer></script>
 {{head_extra}}
-<link rel="icon" href="{{root}}static/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="{{root}}static/favicon-64.png" type="image/png" sizes="64x64">
 <link rel="preload" href="{{root}}static/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{{root}}static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{root}}static/site.css">
@@ -34,7 +34,7 @@
 <a class="skip" href="#main">{{skip}}</a>
 <header class="top">
 <div class="wrap nav">
-<a class="brand" href="{{root}}"><picture><source srcset="{{root}}static/mark-ink.svg" media="(prefers-color-scheme: light)"><img class="face" src="{{root}}static/mark-cream.svg" alt="" width="28" height="28"></picture>sheepdog</a>
+<a class="brand" href="{{root}}"><img src="{{root}}static/logo-color.webp" alt="" width="208" height="181">sheepdog</a>
 <nav class="links" aria-label="{{nav_label}}"><a href="{{root}}#install">{{nav_start}}</a><a href="{{root}}docs/">{{nav_docs}}</a><a href="{{root}}lost/">{{nav_lost}}</a><a class="lhide" href="{{repo_url}}">GitHub</a></nav>
 </div>
 </header>
@@ -42,7 +42,7 @@
 {{body}}
 </main>
 {{strip}}
-<footer class="foot"><div class="wrap"><span>{{footer_made}}</span><a href="{{root}}docs/">{{nav_docs}}</a><a href="{{root}}changelog/">{{nav_changelog}}</a><a href="{{repo_url}}">GitHub</a><a href="{{root}}privacy/">{{footer_privacy}}</a><a href="{{root}}docs/safety/">{{f_safety}}</a><a href="{{tree_url}}LICENSE">{{f_license}}</a></div></footer>
+<footer class="foot"><div class="wrap"><img src="{{root}}static/logo-color.webp" alt="" width="208" height="181"><span>{{footer_made}}</span><a href="{{root}}docs/">{{nav_docs}}</a><a href="{{root}}changelog/">{{nav_changelog}}</a><a href="{{repo_url}}">GitHub</a><a href="{{root}}privacy/">{{footer_privacy}}</a><a href="{{root}}docs/safety/">{{f_safety}}</a><a href="{{tree_url}}LICENSE">{{f_license}}</a></div></footer>
 <p class="sr" role="status" data-copied data-ok="{{copied}}" data-fail="{{copy_failed}}"></p>
 </body>
 </html>

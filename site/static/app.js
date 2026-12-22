@@ -1,5 +1,6 @@
 /* sheepdog site. No dependencies. Every page works without this file: it adds the Copy buttons,
-   "Send to my computer" and the film in a dialog. Nothing plays by itself. */
+   "Send to my computer", the film in a dialog, and the front page's short motion. That motion is
+   silent, ends by itself, and is left out for people who ask for less motion: they see its last picture. */
 (function () {
   "use strict";
   var d = document;
@@ -71,4 +72,44 @@
     film.addEventListener("click", function (e) { if (e.target === film) film.close(); });
     film.addEventListener("close", function () { fv.pause(); if (opener) opener.focus(); });
   }
+
+  /* ---------- the front page's motion ---------- */
+  if (matchMedia("(prefers-reduced-motion:reduce)").matches || !("IntersectionObserver" in window)) return;
+  function seen(el, threshold, go) {
+    if (el) new IntersectionObserver(function (es, o) { if (es[0].isIntersecting) { o.disconnect(); go(); } }, { threshold: threshold }).observe(el);
+  }
+
+  /* The phone clip, twice, with a Pause button; the bubbles light up in step. Not loaded on narrow screens, where the phone is hidden. */
+  var trip = $("[data-trip]"), still = $("[data-clip]");
+  if (trip && matchMedia("(min-width:641px)").matches) {
+    var v = d.createElement("video"), bubbles = $$("[data-at]", trip), pz = $(".pz", trip), at = 0;
+    var light = function () { bubbles.forEach(function (b) { b.classList.toggle("on", v.ended || v.currentTime >= +b.getAttribute("data-at")); }); };
+    var show = function (on) {
+      trip.classList.toggle("play", on);
+      pz.setAttribute("aria-label", pz.getAttribute(on ? "data-pause" : "data-play"));
+      $("use", pz).setAttribute("href", on ? "#i-pause" : "#i-play");
+    };
+    v.muted = v.playsInline = true;
+    v.setAttribute("aria-hidden", "true");
+    v.poster = still.currentSrc;
+    v.src = still.getAttribute("data-clip");
+    still.after(v);
+    v.loop = true;  // until the second run has begun
+    v.addEventListener("timeupdate", function () { if (v.currentTime < at) v.loop = false; at = v.currentTime; light(); });
+    v.addEventListener("ended", function () { pz.hidden = true; });
+    v.addEventListener("play", function () { light(); show(true); pz.hidden = false; });
+    v.addEventListener("pause", function () { show(false); });  // also when the browser pauses it
+    v.play().catch(function () {});
+    pz.addEventListener("click", function () { if (v.paused) v.play(); else v.pause(); });
+  }
+
+  /* Once each, when it comes into view: the agent that waits rises, the dots run, the tasks turn green. */
+  var list = $("[data-bd]"), graph = $("[data-gr]");
+  if (list) list.classList.add("t0");
+  seen(list, .6, function () { setTimeout(function () { list.classList.add("mv"); list.classList.remove("t0"); }, 900); });
+  $$("[data-go]").forEach(function (el) { seen(el, .3, function () { el.classList.add("go"); }); });
+  if (graph) graph.classList.add("g-1");
+  seen(graph, .6, function () {
+    [2, 3, 4].forEach(function (n) { setTimeout(function () { graph.setAttribute("class", "gr mv g-" + n); }, n * 1100 - 1000); });
+  });
 })();

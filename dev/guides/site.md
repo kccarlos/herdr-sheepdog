@@ -11,13 +11,20 @@ there.
   and `site/lang/<lang>/*.json` (every string; `en` is served at the root).
 - The pages: the front page (`home.html`), one page per machine at
   `/start/<machine>/` (all from `start.html`; `MACHINES` in `build.py`
-  names them), `/lost/`, the docs and the changelog. `strip.html` is the
-  Lost strip under every page but `/lost/`.
+  names them), `/factory/`, `/lost/`, the docs and the changelog.
+  `strip.html` is the Lost strip under every page but the front page and
+  `/lost/`, which show the four doors themselves.
+- The front page says why first and ends in the doors. Its motion (the phone
+  clip, the agent list, the diagrams, the task graph) is added by `app.js`,
+  never in the HTML: without the script, or for people who ask for less
+  motion, the page shows how each one ends.
 - In a template, `{{#linux server}}…{{/}}` stays only on the pages it names.
   A string `s_h1.server` replaces `s_h1` on that page only. A string whose
   key starts with `cmd_` is a command box. Commands live only in the
-  strings, where `TestDocCommandsExist` checks them against `--help`.
-- The voice page is in one picture (`talk-web.webp`) and one string
+  strings, where `TestDocCommandsExist` checks them against `--help`. A key
+  that starts with `chips_` is a list with one chip per name: the assistants
+  on the front page are `chips_assistants`, only those tested with a release.
+- The voice page is in one picture (`talk-web.webp`, also on the front page) and one string
   (`s3_say`), the setup page in `key-web.webp`: replace them when those
   pages change.
 - The start pages describe the newest release. When setup, a prompt or a

@@ -32,6 +32,9 @@ class SubTest(unittest.TestCase):
         strings = build.resolve({"lead": "at {{tag}}"}, {"tag": "v0.1.36"})
         self.assertEqual(strings["lead"], "at v0.1.36")
 
+    def test_a_chips_string_is_one_chip_per_name(self):
+        self.assertEqual(build.resolve({"chips_x": "A & B, C"}, {})["chips_x"], '<span class="ch">A &amp; B</span><span class="ch">C</span>')
+
 
 class StringsTest(unittest.TestCase):
     def test_strings_are_plain_text_for_translators(self):
@@ -104,14 +107,26 @@ class PagesTest(unittest.TestCase):
             self.assertIn("Set up Sheepdog on this computer for me: %sdocs/agent-setup.md</pre>" % build.BASE_URL, html)
             self.assertNotIn("herdr-sheepdog/main/", html)
 
-    def test_the_lost_strip_is_under_every_page_but_lost(self):
-        for path in ["", "start/linux/", "docs/", "docs/phone/", "changelog/"]:
+    def test_the_lost_strip_is_under_every_page_but_lost_and_the_front_page(self):
+        for path in ["start/linux/", "factory/", "docs/", "docs/phone/", "changelog/"]:
             self.assertIn('class="lost"', self.read(path), path)
-        self.assertNotIn('class="lost"', self.read("lost/"))
+        for path in ["", "lost/"]:  # both show the four doors themselves
+            self.assertNotIn('class="lost"', self.read(path), path)
 
-    def test_nothing_plays_by_itself_and_no_script_is_needed(self):
+    def test_the_factory_page_opens_from_the_front_page_and_shows_a_picture_per_step(self):
+        self.assertIn('href="./factory/"', self.read(""))
+        page = self.read("factory/")
+        self.assertIn("<title>The factory", page)
+        fr = page[page.index('class="fr"'):page.index('class="duo"')]
+        self.assertEqual((page.count('type="radio"'), fr.count("<img")), (5, 5))  # the CSS pairs them by position
+        self.assertIn("%sfactory/</loc>" % build.BASE_URL, build.read(os.path.join(self.out, "sitemap.xml")))
+
+    def test_without_the_script_nothing_moves_and_nothing_is_missing(self):
         home = self.read("")
         self.assertNotIn("autoplay", home)
+        self.assertRegex(home, r'<img [^>]*data-clip="[^"]+"><button class="pz"[^>]* hidden>')  # a still picture until the script plays the clip
+        for start in ("t0", "g-1", "play"):  # the states before the motion hide words; only the script sets them
+            self.assertNotRegex(home, r'class="([^"]* )?%s[ "]' % start)
         self.assertRegex(home, r'<a [^>]*href="[^"]+launch-1280\.mp4" data-film>')  # a plain link without the script
         for html in self.start.values():
             self.assertRegex(html, r'<button [^>]*data-copy="c-install"[^>]* hidden>')  # the script shows what needs it
@@ -241,6 +256,7 @@ class CheckTest(unittest.TestCase):
     def test_each_broken_input_fails(self):
         cases = [  # name, pages, css, status, expected error
             ("missing page", {"index.html": GOOD.replace("b/#x", "c/")}, None, 200, "no page"),
+            ("missing clip", {"index.html": GOOD.replace(' alt=""', ' alt="" data-clip="c.mp4"')}, None, 200, "no page c.mp4"),
             ("missing anchor", {"index.html": GOOD.replace("#x", "#y")}, None, 200, "no #y"),
             ("image without alt", {"index.html": GOOD.replace(' alt=""', "")}, None, 200, "alt"),
             ("no lang", {"index.html": GOOD.replace(' lang="en"', "")}, None, 200, "lang"),
