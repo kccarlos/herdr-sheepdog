@@ -60,12 +60,12 @@ func TestGoogleBackendDefault(t *testing.T) {
 	}
 }
 
-// An aistudio voice runs on the bench key alone, never the user's pool.
+// An aistudio voice runs on the bench key alone, never the user's.
 func TestBenchVoice(t *testing.T) {
 	for _, tc := range []struct {
 		bench, backend, model string
 		wantErr               bool
-		wantKeys              string
+		wantKey               string
 	}{
 		{"b", "aistudio", "gemini-4-live", false, "b"},
 		{"", "aistudio", "", true, ""},
@@ -75,14 +75,14 @@ func TestBenchVoice(t *testing.T) {
 	} {
 		t.Setenv(benchKeyEnv, tc.bench)
 		cfg := config.Default()
-		cfg.Gemini.APIKeys = []string{"user"}
+		cfg.Gemini.APIKey = "user"
 		err := benchVoice(&cfg, tc.backend, tc.model)
 		if (err != nil) != tc.wantErr {
 			t.Errorf("%+v: err %v", tc, err)
 			continue
 		}
-		if err == nil && (strings.Join(cfg.Gemini.APIKeys, ",") != tc.wantKeys || (tc.model != "" && cfg.Gemini.Model != tc.model)) {
-			t.Errorf("%+v: keys %v model %q", tc, cfg.Gemini.APIKeys, cfg.Gemini.Model)
+		if err == nil && (cfg.Gemini.APIKey != tc.wantKey || (tc.model != "" && cfg.Gemini.Model != tc.model)) {
+			t.Errorf("%+v: key %v model %q", tc, cfg.Gemini.APIKey, cfg.Gemini.Model)
 		}
 	}
 }

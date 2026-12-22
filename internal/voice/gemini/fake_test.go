@@ -269,8 +269,8 @@ type harness struct {
 
 func newHarness(t *testing.T, cfg Config, dialer *fakeDialer) *harness {
 	t.Helper()
-	if cfg.APIKeys == nil {
-		cfg.APIKeys = []string{"key-0", "key-1", "key-2"}
+	if cfg.APIKey == "" {
+		cfg.APIKey = "key-0"
 	}
 	if cfg.PushGap == 0 {
 		cfg.PushGap = 100 * time.Millisecond

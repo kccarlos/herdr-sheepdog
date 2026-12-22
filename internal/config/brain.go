@@ -19,7 +19,7 @@ type Brain struct {
 	// has no key.
 	Enabled bool `toml:"enabled"`
 	// Provider is the provider the orchestrator starts on: gemini (the Gemini
-	// key pool), deepseek ([deepseek]) or vertex (Gemini on Vertex AI
+	// key), deepseek ([deepseek]) or vertex (Gemini on Vertex AI
 	// with the [gemini.vertex] key and project, always at location
 	// global); the initial value only, like Model (default gemini).
 	Provider string `toml:"provider"`

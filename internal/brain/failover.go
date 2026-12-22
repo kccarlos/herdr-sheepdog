@@ -67,7 +67,7 @@ var (
 	// (brain.provider_down). 2026-10-08 00:16: DeepSeek timed out, the
 	// step failed over to Vertex, whose project was blocked ("403
 	// PERMISSION_DENIED: Request rejected in accordance with our terms of
-	// use"), and the turn fell back although the Gemini key pool would
+	// use"), and the turn fell back although the Gemini key would
 	// have answered. Such a refusal does not clear within seconds; half
 	// an hour keeps every turn in between off it, and selecting the
 	// provider again (SetModel) retries it at once.
@@ -76,7 +76,7 @@ var (
 
 // failoverOrder is the order candidates are tried in after the failing
 // provider is left out: another vendor before the same model on another
-// endpoint (Vertex failing → DeepSeek, then the Gemini key pool, whose
+// endpoint (Vertex failing → DeepSeek, then the Gemini key, whose
 // quota is the scarcest); providers not listed follow, sorted.
 var failoverOrder = []string{ProviderVertex, ProviderDeepSeek, ProviderGemini}
 
@@ -132,7 +132,7 @@ func failoverReason(ctx context.Context, err error) (string, bool) {
 	if err == nil || ctx.Err() != nil {
 		return "", false
 	}
-	if errors.Is(err, ErrAllKeysRateLimited) || isRateLimited(err) {
+	if errors.Is(err, ErrRateLimited) || isRateLimited(err) {
 		return "rate_limited", true
 	}
 	if code := refusedCode(err); code != 0 {
@@ -252,6 +252,7 @@ func (b *Brain) markDown(t *turn, provider, model string, p AccountProblem, err 
 	b.log.Log(logSource, "brain.provider_down", "", map[string]any{
 		"provider": provider, "model": model, "problem": string(p), "error": err.Error(), "until": d.Until.UTC().Format(time.RFC3339), "for_s": int(d.Until.Sub(now).Seconds()),
 	})
+	b.noteFreeTier(provider, err)
 	b.noteAccount(t, provider, model, p, reset)
 }
 
@@ -353,13 +354,16 @@ func (b *Brain) AccountAlertFor(err error) (AccountAlert, bool) {
 	return AccountAlert{}, false
 }
 
-// answered ends provider's account problem and the mark on model, if one
-// was in force: it answered, so the account was fixed and a later failure
-// is news.
+// answered ends provider's account problem, the mark on model and the
+// free-limit notice, if one was in force: it answered, so the account was
+// fixed and a later failure is news.
 func (b *Brain) answered(provider, model string) {
 	b.mu.Lock()
 	if b.isDownLocked(provider, model) {
 		delete(b.down, provider)
+	}
+	if provider == ProviderGemini {
+		b.freeTierSeen = time.Time{}
 	}
 	b.mu.Unlock()
 	b.failoverSucceeded(provider)
@@ -737,7 +741,7 @@ func FailureReason(err error) string {
 		return "the orchestrator's model provider says the quota is used up; a retry will not help until it resets"
 	case AccountProblemOfErr(err) == ProblemBalance:
 		return "the orchestrator's model provider says the account balance is used up; the user must top it up, a retry will not help"
-	case errors.Is(err, ErrAllKeysRateLimited) || isRateLimited(err):
+	case errors.Is(err, ErrRateLimited) || isRateLimited(err):
 		return "the orchestrator's model is rate-limited"
 	case isTransportError(err):
 		return "the connection to the orchestrator's model broke"

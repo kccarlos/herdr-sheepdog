@@ -255,7 +255,7 @@ func TestFlowCards(t *testing.T) {
 			labels:  2,
 		},
 		{
-			// 2 Recommended: DeepSeek, and the third listed Live model (the
+			// 2 DeepSeek, and the third listed Live model (the
 			// default is first) and a voice.
 			name:    "recommended",
 			stdin:   answers("2", flowGemini, "3", "kore", flowDeepSeek, "n"),
@@ -265,7 +265,7 @@ func TestFlowCards(t *testing.T) {
 			labels:  2,
 		},
 		{
-			// 1 Free quick start: one key for both; the orchestrator
+			// 1 Free trial: one key for both; the orchestrator
 			// model is the second one listed (the default is first).
 			name:    "free",
 			stdin:   answers("1", flowGemini, "", "", "2", "n"),
@@ -284,6 +284,9 @@ func TestFlowCards(t *testing.T) {
 			}
 			if !strings.Contains(r.out, c.summary) {
 				t.Errorf("summary missing:\n%s", r.out)
+			}
+			if trial := strings.Contains(r.out, "You are on the free trial"); trial != (c.name == "free") {
+				t.Errorf("free trial line at the end: %v", trial)
 			}
 			if len(*prompts) != c.labels {
 				t.Errorf("hidden key prompts: %v", *prompts)
@@ -312,7 +315,7 @@ func TestFlowFreshInstallDefaultsAreFree(t *testing.T) {
 	noOnboardKeys(t)
 	prompts := keyPrompts(t)
 	for name, tc := range map[string]struct{ stdin, want string }{
-		"starting point": {answers("", flowGemini, "", "", "", "n"), "Starting point: Free quick start"},
+		"starting point": {answers("", flowGemini, "", "", "", "n"), "Starting point: Free trial"},
 		"custom":         {answers("4", "1", flowGemini, "", "", "", "", "n"), "Step 3 of 3. Orchestrator"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -329,7 +332,7 @@ func TestFlowFreshInstallDefaultsAreFree(t *testing.T) {
 }
 
 // Running init again and pressing Enter keeps a saved DeepSeek choice: only
-// a fresh install starts on the Free quick start.
+// a fresh install starts on the free trial.
 func TestFlowEnterKeepsASavedDeepSeekChoice(t *testing.T) {
 	fakeFlowAPI(t)
 	noOnboardKeys(t)
@@ -345,7 +348,7 @@ func TestFlowEnterKeepsASavedDeepSeekChoice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code != 0 || !strings.Contains(out, "Starting point: Recommended") || env["SHEEPDOG_BRAIN_PROVIDER"] != "deepseek" {
+	if code != 0 || !strings.Contains(out, "Starting point: DeepSeek") || env["SHEEPDOG_BRAIN_PROVIDER"] != "deepseek" {
 		t.Fatalf("code %d, orchestrator %q\n%s", code, env["SHEEPDOG_BRAIN_PROVIDER"], out)
 	}
 }
@@ -564,7 +567,7 @@ func TestFlowNonInteractiveFlags(t *testing.T) {
 	// A card.
 	t.Setenv("DEEPSEEK_API_KEY", flowDeepSeek)
 	r := runFlow(t, "", "--non-interactive", "--card", "cost", "--voice-name", "Puck")
-	if r.code != 0 || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "deepseek" || r.env["DEEPSEEK_API_KEY"] != flowDeepSeek || !strings.Contains(r.out, "Starting point: Recommended") {
+	if r.code != 0 || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "deepseek" || r.env["DEEPSEEK_API_KEY"] != flowDeepSeek || !strings.Contains(r.out, "Starting point: DeepSeek") {
 		t.Fatalf("cost: code %d\n%s", r.code, r.out)
 	}
 	// Custom with flags: a preset, a model, a Live model.

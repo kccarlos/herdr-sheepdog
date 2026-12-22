@@ -171,11 +171,11 @@ func jsonEscapeString(s string, escapeHTML bool) string {
 	return string(b[1 : len(b)-1])
 }
 
-// ConfigSecrets are every secret value in cfg: the Gemini key pool, the
-// Vertex, DeepSeek and OpenAI voice keys, each OpenAI-compatible
+// ConfigSecrets are every secret value in cfg: the Gemini keys (the
+// unused ones too), the Vertex, DeepSeek and OpenAI voice keys, each OpenAI-compatible
 // provider's key.
 func ConfigSecrets(cfg config.Config) []string {
-	out := append([]string{}, cfg.Gemini.APIKeys...)
+	out := append([]string{cfg.Gemini.APIKey}, cfg.Gemini.OldKeys...)
 	out = append(out, cfg.Gemini.Vertex.APIKey, cfg.DeepSeek.APIKey, cfg.Voice.OpenAI.APIKey, cfg.Anthropic.APIKey)
 	for _, c := range cfg.Brain.OpenAICompat {
 		out = append(out, c.APIKey)

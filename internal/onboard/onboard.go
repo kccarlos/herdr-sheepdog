@@ -675,7 +675,7 @@ func CheckVoice(cfg config.Config) Result {
 	case "vertex":
 		geminiOK = cfg.Gemini.Vertex.APIKey != "" && cfg.Gemini.Vertex.Project != ""
 	default:
-		geminiOK = len(cfg.Gemini.APIKeys) > 0
+		geminiOK = cfg.Gemini.APIKey != ""
 	}
 	if geminiOK {
 		have = append(have, "gemini ("+cfg.Gemini.Backend+")")

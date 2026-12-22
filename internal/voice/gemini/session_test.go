@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -15,8 +16,8 @@ import (
 )
 
 func TestNewRequiresKeys(t *testing.T) {
-	if _, err := newSession(Config{}, nil, &fakeDialer{}); !errors.Is(err, ErrNoAPIKeys) {
-		t.Fatalf("err = %v, want ErrNoAPIKeys", err)
+	if _, err := newSession(Config{}, nil, &fakeDialer{}); !errors.Is(err, ErrNoAPIKey) {
+		t.Fatalf("err = %v, want ErrNoAPIKey", err)
 	}
 }
 
@@ -44,7 +45,7 @@ func TestStartEmitsStatusAndUsesFirstKey(t *testing.T) {
 }
 
 func TestLiveConfigMatchesPlan(t *testing.T) {
-	cfg := Config{APIKeys: []string{"k"}, Aliases: []string{"auth"}}.withDefaults()
+	cfg := Config{APIKey: "k", Aliases: []string{"auth"}}.withDefaults()
 	prompt, err := systemPrompt(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +96,7 @@ func TestLiveConfigMatchesPlan(t *testing.T) {
 // end_sensitivity reach Live's automatic activity detection; "default"
 // (or unset) leaves the server's own setting alone.
 func TestActivityDetectionSensitivity(t *testing.T) {
-	cfg := Config{APIKeys: []string{"k"}}.withDefaults()
+	cfg := Config{APIKey: "k"}.withDefaults()
 	if lc := liveConfig(cfg, "p", ""); lc.RealtimeInputConfig != nil {
 		t.Errorf("unset sensitivities sent %+v", lc.RealtimeInputConfig)
 	}
@@ -947,40 +948,19 @@ func TestDropConnectionReconnects(t *testing.T) {
 	}
 }
 
-func TestKeyRotationOn429AtConnect(t *testing.T) {
-	c := newFakeConn("c1")
-	d := &fakeDialer{results: []func() (Conn, error){
-		fail(errors.New("Connect failed: websocket: close 1008: RESOURCE_EXHAUSTED: quota exceeded")),
-		fail(errors.New("Connect to wss://x failed: websocket: bad handshake")),
-		ok(c),
-	}}
-	h := newHarness(t, Config{}, d)
-	recs := d.records()
-	if len(recs) != 3 || recs[0].key != "key-0" || recs[1].key != "key-1" || recs[2].key != "key-2" {
-		t.Fatalf("dials = %+v", recs)
-	}
-	rot := h.log.payloads("voice.key_rotated")
-	if len(rot) != 2 || rot[0]["index"] != 1 || rot[1]["index"] != 2 {
-		t.Fatalf("key_rotated = %v", rot)
-	}
-	if h.s.Status() != voice.StatusConnected {
-		t.Error("not connected")
-	}
-}
-
-func TestAllKeysExhaustedAtStart(t *testing.T) {
+func TestRateLimitedAtStart(t *testing.T) {
 	d := &fakeDialer{results: []func() (Conn, error){fail(errors.New("429 Too Many Requests"))}}
 	log := &recLogger{}
-	s, err := newSession(Config{APIKeys: []string{"a", "b"}}, log, d)
+	s, err := newSession(Config{APIKey: "a"}, log, d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	err = s.Start(context.Background())
-	if !errors.Is(err, ErrAllKeysExhausted) {
-		t.Fatalf("Start err = %v, want ErrAllKeysExhausted", err)
+	if !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("Start err = %v, want ErrRateLimited", err)
 	}
-	if len(d.records()) != 2 {
-		t.Errorf("dials = %+v, want both keys tried once", d.records())
+	if len(d.records()) != 1 {
+		t.Errorf("dials = %+v, want 1", d.records())
 	}
 	if err := s.SendAudio([]byte{1}); !errors.Is(err, ErrClosed) {
 		t.Errorf("SendAudio after failed start: %v", err)
@@ -998,48 +978,40 @@ func TestAllKeysExhaustedAtStart(t *testing.T) {
 	}
 }
 
-func TestNonRotatableConnectErrorFailsStart(t *testing.T) {
+func TestConnectErrorFailsStart(t *testing.T) {
 	d := &fakeDialer{results: []func() (Conn, error){fail(errors.New("dial tcp: no route to host"))}}
-	s, err := newSession(Config{APIKeys: []string{"a", "b"}}, nil, d)
+	s, err := newSession(Config{APIKey: "a"}, nil, d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Start(context.Background()); err == nil || errors.Is(err, ErrAllKeysExhausted) {
+	if err := s.Start(context.Background()); err == nil || errors.Is(err, ErrRateLimited) {
 		t.Fatalf("Start err = %v", err)
 	}
 	if len(d.records()) != 1 {
-		t.Errorf("dials = %+v, want 1 (no rotation)", d.records())
+		t.Errorf("dials = %+v, want 1", d.records())
 	}
 }
 
-func TestRateLimitMidSessionBacksOffAndRotates(t *testing.T) {
-	c1, c2 := newFakeConn("c1"), newFakeConn("c2")
-	d := &fakeDialer{results: []func() (Conn, error){ok(c1), ok(c2)}}
-	h := newHarness(t, Config{}, d)
+// A key whose quota is used up is not hammered: every dial after a 429
+// waits, the server's delay (at least 1 s) or RateLimitBackoff, and the
+// handle survives.
+func TestRateLimitWaitsBeforeEveryDial(t *testing.T) {
+	synctest.Test(t, testRateLimitWaitsBeforeEveryDial)
+}
 
+func testRateLimitWaitsBeforeEveryDial(t *testing.T) {
+	c1, c2 := newFakeConn("c1"), newFakeConn("c2")
+	d := &fakeDialer{results: []func() (Conn, error){ok(c1), fail(errors.New("429 Too Many Requests")), fail(errors.New("websocket: bad handshake")), ok(c2)}}
+	h := newHarness(t, Config{RateLimitBackoff: 100 * time.Millisecond}, d)
 	acceptHandle(t, h, c1, "handle-R")
 	t0 := time.Now()
-	c1.fail(errors.New(`received error in response: {"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"0.2s"}]}}`))
-
-	h.waitEvent("rate limit error event", func(ev voice.Event) bool { _, ok := ev.(voice.EventError); return ok })
-	ev := h.waitEvent("reconnected", func(ev voice.Event) bool { _, ok := ev.(voice.EventResumed); return ok })
-	if el := time.Since(t0); el < 190*time.Millisecond {
-		t.Errorf("reconnected after %v, want >= retryDelay 200ms", el)
+	c1.fail(errors.New(`{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"retryDelay":"0.05s"}]}}`))
+	h.waitEvent("reconnected", func(ev voice.Event) bool { _, ok := ev.(voice.EventResumed); return ok })
+	if el := time.Since(t0); el < 1190*time.Millisecond { // 1000 + 100 + 100
+		t.Errorf("reconnected after %v, want >= 1.2s", el)
 	}
-	rl := h.log.payloads("voice.rate_limited")
-	if len(rl) != 1 || rl[0]["wait_ms"] != int64(200) || rl[0]["key_index"] != 0 {
-		t.Fatalf("rate_limited = %v", rl)
-	}
-	recs := d.records()
-	if len(recs) != 2 || recs[1].key != "key-1" {
-		t.Fatalf("dials = %+v, want second dial on key-1", recs)
-	}
-	// The handle belongs to the old key's project: dropped, context lost.
-	if r := ev.(voice.EventResumed); recs[1].handle != "" || !r.ContextLost {
-		t.Errorf("handle reused across keys: dial=%+v event=%+v", recs[1], r)
-	}
-	if !h.log.has("voice.key_rotated") {
-		t.Error("voice.key_rotated not logged")
+	if recs := d.records(); len(recs) != 4 || recs[3].handle != "handle-R" {
+		t.Errorf("dials = %+v, want 4, the last resuming handle-R", recs)
 	}
 }
 
@@ -1069,7 +1041,7 @@ func TestReconnectBackoffOnRepeatedFailure(t *testing.T) {
 func TestCloseIsCleanAndIdempotent(t *testing.T) {
 	c := newFakeConn("c1")
 	d := &fakeDialer{results: []func() (Conn, error){ok(c)}}
-	s, err := newSession(Config{APIKeys: []string{"k"}}, nil, d)
+	s, err := newSession(Config{APIKey: "k"}, nil, d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1102,7 +1074,7 @@ func TestCloseIsCleanAndIdempotent(t *testing.T) {
 }
 
 func TestSendBeforeStart(t *testing.T) {
-	s, err := newSession(Config{APIKeys: []string{"k"}}, nil, &fakeDialer{})
+	s, err := newSession(Config{APIKey: "k"}, nil, &fakeDialer{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1427,7 +1399,7 @@ func TestSystemPromptName(t *testing.T) {
 // connect, so a connection after a roster change hears the new names.
 func TestSpokenNamesFollowTheRoster(t *testing.T) {
 	names := []string{"Claude"}
-	cfg := Config{APIKeys: []string{"k"}, Aliases: []string{"herdr-sheepdog-claude"}, Names: func() []string { return names }}.withDefaults()
+	cfg := Config{APIKey: "k", Aliases: []string{"herdr-sheepdog-claude"}, Names: func() []string { return names }}.withDefaults()
 	prompt, _ := systemPrompt(cfg)
 	lc := liveConfig(cfg, prompt, "")
 	if got := lc.InputAudioTranscription.CustomVocabulary; len(got) != 1 || got[0] != "Claude" {

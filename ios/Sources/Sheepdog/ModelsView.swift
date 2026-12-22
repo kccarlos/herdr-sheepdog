@@ -197,6 +197,9 @@ struct ModelsView: View {
                 if let error = models.error, !error.isEmpty {
                     Text("Model list not fresh: \(error)").font(.caption).foregroundStyle(.secondary)
                 }
+                if let notice = models.notice, !notice.isEmpty {
+                    Text(notice).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("models.brainNotice")
+                }
             } else if let brain = model.brain?.display {
                 LabeledContent("Orchestrator", value: brain)
             } else {

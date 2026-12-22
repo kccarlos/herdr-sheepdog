@@ -119,7 +119,7 @@ func TestFailoverOn504(t *testing.T) {
 // Between the two Gemini endpoints the model id is kept; a rate limit
 // is a failover reason too.
 func TestFailoverKeepsGeminiModelAcrossEndpoints(t *testing.T) {
-	h := newHarness(t, failing(fmt.Errorf("%w: quota", ErrAllKeysRateLimited)), func(c *Config) { c.Model = "gemini-3.8-flash" })
+	h := newHarness(t, failing(fmt.Errorf("%w: quota", ErrRateLimited)), func(c *Config) { c.Model = "gemini-3.8-flash" })
 	vx := answering("Fine.")
 	if err := h.brain.AddProvider(ProviderVertex, vx); err != nil {
 		t.Fatal(err)
@@ -450,7 +450,7 @@ var err403 = genai.APIError{Code: 403, Message: "Request rejected in accordance 
 
 // 2026-10-08 00:16: DeepSeek (selected) timed out, the step failed over
 // to Vertex, which refused with 403, and the turn fell back although the
-// Gemini key pool was registered and working. Now the refusal marks
+// Gemini provider was registered and working. Now the refusal marks
 // Vertex down and the step goes on to Gemini; the turns after it skip
 // Vertex until the window passes, and then it is tried again.
 func TestFailoverPastRefusedProvider(t *testing.T) {
@@ -701,7 +701,7 @@ func TestFailureReason(t *testing.T) {
 		{err403, "the orchestrator's model provider refused the daemon's key or credentials; the user must fix the account, a retry will not help"},
 		{err402, "the orchestrator's model provider says the account balance is used up; the user must top it up, a retry will not help"},
 		{errors.New("bad reply"), "the orchestrator's model returned an error"},
-		{fmt.Errorf("%w: q", ErrAllKeysRateLimited), "the orchestrator's model is rate-limited"},
+		{fmt.Errorf("%w: q", ErrRateLimited), "the orchestrator's model is rate-limited"},
 	} {
 		if got := FailureReason(fmt.Errorf("%w (model_error): %w", ErrFallback, c.err)); got != c.want {
 			t.Errorf("FailureReason(%v) = %q, want %q", c.err, got, c.want)

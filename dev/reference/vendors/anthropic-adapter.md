@@ -123,7 +123,7 @@ Usage is mapped onto the genai usage so `brain.step` logs it unchanged: `prompt_
   |---|---|
   | 401 `authentication_error`, 403 `permission_error` | `ProblemInvalidKey`: the provider is marked down (`brain.provider_down`), the user hears which key to fix, failover answers meanwhile |
   | 402 `billing_error`, or a 400 saying the credit balance is too low | `ProblemBalance`: same path, "top up the account" (`AccountProblemOf` learns the wording and the error type) |
-  | 429 `rate_limit_error` | wrapped in `ErrAllKeysRateLimited` and logged as `brain.rate_limited` (one key, nothing to rotate), with `retry-after` when sent; fails over |
+  | 429 `rate_limit_error` | wrapped in `ErrRateLimited` and logged as `brain.rate_limited`, with `retry-after` when sent; fails over |
   | 529 `overloaded_error`, 5xx | fails over (`http_529`), no account alert |
   | other 4xx | a plain error: the turn fails, no failover |
 - **`ServiceOf("anthropic")`**: "Anthropic", `ANTHROPIC_API_KEY`, `https://console.anthropic.com/settings/keys`, so alerts and doctor name the right key.

@@ -164,7 +164,7 @@ func RunSVPLiveWith(ctx context.Context, cases []SVPCase, fixtureDir string, liv
 	for i, c := range cases {
 		r := runSVPCase(ctx, c, fixtureDir, svpRun{model: live.Model, modelName: live.ModelName, provider: live.Provider, judge: live.Judge, meter: live.Meter})
 		out = append(out, r)
-		if r.Err != nil && errors.Is(r.Err, brain.ErrAllKeysRateLimited) {
+		if r.Err != nil && errors.Is(r.Err, brain.ErrRateLimited) {
 			for _, rest := range cases[i+1:] {
 				out = append(out, Result{ID: rest.ID, Status: StatusSkipped, Detail: "rate limited (429); stopped rather than hot-retry"})
 			}
@@ -230,11 +230,11 @@ func runSVPCase(ctx context.Context, c SVPCase, fixtureDir string, run svpRun) R
 	got := map[string]any{"tools_called": strings.Join(rec.names(), ","), "spoken": reply.Spoken}
 	base := baselineOf(c)
 
-	if err != nil && errors.Is(err, brain.ErrAllKeysRateLimited) {
+	if err != nil && errors.Is(err, brain.ErrRateLimited) {
 		// brain.fail wraps a rate limit in ErrFallback (the supervisor
 		// tolerates it and answers for itself); RunSVPLive
 		// needs to see it unwrapped to stop rather than hot-retry the
-		// remaining cases against the same exhausted key pool.
+		// remaining cases against the same used-up quota.
 		return Result{ID: c.ID, Status: StatusFail, Detail: firstLine(err.Error()), Err: err, Duration: dur, Got: got, Failures: classifySVP(nil, err)}
 	}
 	if err != nil && !errors.Is(err, brain.ErrFallback) {

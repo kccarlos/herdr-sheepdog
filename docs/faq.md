@@ -29,7 +29,8 @@ page.
 
 **What does it cost?** Sheepdog is free and open source (MIT). You pay the
 model providers you choose, with your own keys, and one free Gemini key is
-enough to start. [Models](models.md) has the choices and what they cost.
+enough to try it. For daily use, add a DeepSeek or Anthropic key.
+[Models](models.md) has the choices and what they cost.
 
 **Can my coding agent set it up for me?** Yes. Paste the line from
 [Quick start](quick-start.md#with-your-coding-agent) into Claude Code, Codex or

@@ -161,7 +161,7 @@ func TestImplicitEnvFileFallback(t *testing.T) {
 
 // TestServeEnvFileLoadsAndNeverLogs proves `serve --env-file` actually
 // takes effect (a GEMINI_API_KEY only present in the file reaches
-// cfg.Gemini.APIKeys, visible as a count) and that the raw value never
+// cfg.Gemini.APIKey, visible as set) and that the raw value never
 // appears anywhere in stdout/stderr, including the verbose config dump
 // and the daemon.start event.
 func TestServeEnvFileLoadsAndNeverLogs(t *testing.T) {
@@ -223,7 +223,7 @@ func TestServeEnvFileLoadsAndNeverLogs(t *testing.T) {
 	if strings.Contains(stderr.String(), secret) || strings.Contains(stdout.String(), secret) {
 		t.Errorf("the env-file secret leaked into output: stdout=%s stderr=%s", stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "gemini.api_keys=1") {
+	if !strings.Contains(stderr.String(), "gemini.api_key=set") {
 		t.Errorf("expected the redacted key count in stderr, got: %s", stderr.String())
 	}
 }

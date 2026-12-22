@@ -35,7 +35,7 @@ export function estimateTokens(text) {
  * (connect / resume / lost / recycle / stalled / daemon).
  */
 export const DIVIDERS = {
-  'voice.connect': (p) => ({ label: p.resumed ? 'session resumed' : 'new session', detail: `key ${p.key_index}${p.dur_ms != null ? ` · connect ${p.dur_ms} ms` : ''}`, cls: p.resumed ? 'resume' : 'connect' }),
+  'voice.connect': (p) => ({ label: p.resumed ? 'session resumed' : 'new session', detail: p.dur_ms != null ? `connect ${p.dur_ms} ms` : '', cls: p.resumed ? 'resume' : 'connect' }),
   'voice.connect_error': (p) => ({ label: 'connect failed', detail: `${p.error || ''}${p.dur_ms != null ? ` · after ${fmtMs(p.dur_ms)}` : ''}`, cls: 'lost' }),
   'voice.resume': (p) => (p.resumed
     ? { label: 'reconnected, context kept', detail: `${p.replayed_chunks || 0} audio chunks replayed`, cls: 'resume' }

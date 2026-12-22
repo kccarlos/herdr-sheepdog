@@ -77,7 +77,6 @@ type Session struct {
 	// (usage.go).
 	lastUsage, handleUsage usageSnap
 	resumeCtx              *resumeCtx
-	keyIdx                 int
 	turnOpen               bool
 	turnOpenedAt           time.Time
 	// speaking is narrower than turnOpen: true only once the model has
@@ -192,8 +191,8 @@ func New(cfg Config, log logging.Logger) (*Session, error) {
 }
 
 func newSession(cfg Config, log logging.Logger, dial Dialer) (*Session, error) {
-	if len(cfg.APIKeys) == 0 {
-		return nil, ErrNoAPIKeys
+	if cfg.APIKey == "" {
+		return nil, ErrNoAPIKey
 	}
 	if v := cfg.Vertex; v != nil && (v.Project == "" || v.Location == "") {
 		return nil, ErrVertexConfig
@@ -233,9 +232,8 @@ func newSession(cfg Config, log logging.Logger, dial Dialer) (*Session, error) {
 	}, nil
 }
 
-// Start connects (rotating keys on rate limits) and launches the
-// background goroutines. It returns the connect error when every key is
-// exhausted or the dial fails for another reason.
+// Start connects and launches the background goroutines. It returns the
+// connect error when the dial fails.
 func (s *Session) Start(ctx context.Context) error {
 	s.mu.Lock()
 	if s.started {

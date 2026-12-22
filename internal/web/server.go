@@ -149,6 +149,8 @@ type Deps struct {
 	// connects later, and adds the voice provider's own (accounts.go).
 	// nil gets an empty set.
 	Accounts *brain.AccountAlerts
+	// GeminiKeysNote is config.Gemini.OldKeysNote.
+	GeminiKeysNote string
 	// BrainProviders lists the providers the picker offers, available
 	// or not (with the reason: "no DEEPSEEK_API_KEY"); nil lists the
 	// orchestrator's registered providers, all available.

@@ -144,7 +144,7 @@ func googleBackendDefault(vertexKey, vertexProject string) string {
 
 // benchVoice points the scratch daemons' voice at backend and model (""
 // keeps the config's). An aistudio voice runs on BENCH_GEMINI_API_KEY
-// alone, never the user's own key pool.
+// alone, never the user's own key.
 func benchVoice(cfg *config.Config, backend, model string) error {
 	if backend != "" {
 		cfg.Gemini.Backend = backend
@@ -158,7 +158,7 @@ func benchVoice(cfg *config.Config, backend, model string) error {
 		if key == "" {
 			return errors.New("an aistudio voice needs " + benchKeyEnv)
 		}
-		cfg.Gemini.APIKeys = []string{key}
+		cfg.Gemini.APIKey = key
 	case eval.BackendVertex:
 	default:
 		return fmt.Errorf("unknown voice backend %q (aistudio or vertex)", cfg.Gemini.Backend)
