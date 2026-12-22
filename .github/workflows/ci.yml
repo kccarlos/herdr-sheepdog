@@ -140,7 +140,7 @@ jobs:
       # does not run for an ios-only change.
       - run: go test -count=1 -run 'TestMarkdownLinks|TestDocCommandsExist|TestCommandExtraction|TestSourceFiles' ./internal/docscheck
       # Only after green tests on main; PRs and forks only read it.
-      - if: needs.changes.outputs.code == 'true' && steps.go-cache.outputs.cache-hit != 'true'
+      - if: github.event_name == 'push' && needs.changes.outputs.code == 'true' && steps.go-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
