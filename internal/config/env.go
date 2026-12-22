@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -60,10 +61,8 @@ func applyCompatEnv(cfg *Config, lookup func(string) (string, bool)) {
 //	The [cli] argv templates (codex_cmd, claude_cmd) are TOML-only, like
 //	[aliases].
 //
-// The Gemini key pool is collected from GEMINI_API_KEY, then
-// GEMINI_API_KEY_1 … GEMINI_API_KEY_9, in that order; if any is set the
-// pool from the file is replaced. Aliases are only configurable through
-// the TOML file.
+// The Gemini key is GEMINI_API_KEY (pickGeminiKey). Aliases are only
+// configurable through the TOML file.
 func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	if v, ok := lookup("SHEEPDOG_GEMINI_MODEL"); ok {
 		cfg.Gemini.Model = v
@@ -78,9 +77,7 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		}
 		cfg.Gemini.StallAfterS = n
 	}
-	if keys := geminiKeysFromEnv(lookup); len(keys) > 0 {
-		cfg.Gemini.APIKeys = keys
-	}
+	pickGeminiKey(&cfg.Gemini, lookup)
 	if err := applyDeepSeekEnv(cfg, lookup); err != nil {
 		return err
 	}
@@ -484,17 +481,28 @@ func applyCLIEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	return nil
 }
 
-// geminiKeysFromEnv returns the non-empty values of GEMINI_API_KEY and
-// GEMINI_API_KEY_1..9 in that order.
-func geminiKeysFromEnv(lookup func(string) (string, bool)) []string {
-	var keys []string
-	if v, ok := lookup("GEMINI_API_KEY"); ok && v != "" {
-		keys = append(keys, v)
-	}
+// pickGeminiKey sets APIKey to the first non-empty key of GEMINI_API_KEY,
+// the old GEMINI_API_KEY_1..9, the file's api_key and its old api_keys, so
+// a setup from when several were used keeps working. The rest go to OldKeys.
+func pickGeminiKey(g *Gemini, lookup func(string) (string, bool)) {
+	names := []string{"GEMINI_API_KEY"}
 	for i := 1; i <= 9; i++ {
-		if v, ok := lookup(fmt.Sprintf("GEMINI_API_KEY_%d", i)); ok && v != "" {
-			keys = append(keys, v)
+		names = append(names, fmt.Sprintf("GEMINI_API_KEY_%d", i))
+	}
+	var found []string
+	for _, name := range names {
+		v, _ := lookup(name)
+		found = append(found, v)
+	}
+	found = append(append(found, g.APIKey), g.OldKeys...)
+	g.APIKey, g.OldKeys = "", nil
+	for _, k := range found {
+		switch k = strings.TrimSpace(k); {
+		case k == "" || k == g.APIKey || slices.Contains(g.OldKeys, k):
+		case g.APIKey == "":
+			g.APIKey = k
+		default:
+			g.OldKeys = append(g.OldKeys, k)
 		}
 	}
-	return keys
 }

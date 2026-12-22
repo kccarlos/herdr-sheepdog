@@ -6,6 +6,8 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
@@ -62,6 +64,45 @@ func TestSummaryCases(t *testing.T) {
 		got := Summary(SummaryInput{Voice: c.Voice, VoiceModel: c.VoiceModel, Preset: p, OrchModel: c.OrchModel, OtherName: c.OtherName})
 		if got != c.Want {
 			t.Errorf("%s/%s:\n got %q\nwant %q", c.Voice, c.Preset, got, c.Want)
+		}
+	}
+}
+
+// The free card comes first and is called a trial; DeepSeek and Claude follow
+// as equals, with the same kind of facts; every card stays short; and only a
+// model we measured carries a cost per question (docs/models.md).
+func TestCardWords(t *testing.T) {
+	cards := StartCards()
+	if cards[0].ID != CardFree || cards[0].Label != "Free trial" || !strings.Contains(cards[0].Note, "not for daily or confidential work") {
+		t.Errorf("first card = %+v", cards[0])
+	}
+	facts := regexp.MustCompile(`^For daily use\. \w+ \$\d per 100 questions\. Company in [\w ]+\.$`)
+	for i, id := range []string{CardRecommended, CardOpus} {
+		c := cards[i+1]
+		if c.ID != id || !facts.MatchString(c.Note) || strings.Contains(c.Label, "Recommended") {
+			t.Errorf("card %d = %+v, want %s, with the same kind of facts as the other", i+1, c, id)
+		}
+	}
+	measured := map[string]bool{"deepseek-flash": true, "claude-sonnet-5-6": true}
+	notes := map[string]string{}
+	for _, c := range cards {
+		notes["card "+c.ID] = c.Orch + "|" + c.Note
+		if n := len(strings.Fields(c.Note)); n > 15 || len(strings.Fields(c.Need)) > 6 {
+			t.Errorf("card %s is too long for a phone (%d words): %s %s", c.ID, n, c.Note, c.Need)
+		}
+	}
+	for _, p := range Presets() {
+		notes["preset "+p.ID] = p.ID + "|" + p.Note
+	}
+	quality := regexp.MustCompile(`(?i)%|\d of \d|\d s\b|understood|\bfast|replies in|better|best|lowest|most recommended`)
+	for name, v := range notes {
+		id, note, _ := strings.Cut(v, "|")
+		p, _ := PresetByID(Presets(), id)
+		if hit := quality.FindString(note); hit != "" {
+			t.Errorf("%s says %q; test results belong in docs/models.md: %s", name, hit, note)
+		}
+		if strings.Contains(note, "per 100 questions") && !measured[p.DefaultModel] {
+			t.Errorf("%s gives a cost for %q, which we have not measured: %s", name, p.DefaultModel, note)
 		}
 	}
 }

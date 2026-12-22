@@ -21,16 +21,16 @@ Not in version 1: changing a running plan, assistants that get messages pushed t
 | # | The person | What they see |
 |---|---|---|
 | 1 | presses **Connect an assistant**, then **Claude** (setup page, Sheepdog.app or phone) | "Claude will see your agents' names and states, and can propose plans. It can never start, approve or answer. What it asks passes through Sheepdog's gateway. [What it sees]". Below: "Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it." Above **Continue**: "Claude will warn you that a link filled in the form and that Anthropic has not verified this connector; both are normal, as long as the address begins with **https://<gateway>/c/**." (the real address is shown) |
-| 2 | presses **Continue** | the browser passes through the gateway, which sets a one-time cookie, to claude.ai's "Add custom connector" box, already filled in. A red line says "An external link filled in this form. Check the name and URL, and only add it if you trust the developer."; a yellow one says that Anthropic has not verified it |
+| 2 | presses **Continue**, then **Continue to Claude** on the gateway's page | the gateway sets a one-time cookie and goes on to claude.ai's "Add custom connector" box, already filled in. A red line says "An external link filled in this form. Check the name and URL, and only add it if you trust the developer."; a yellow one says that Anthropic has not verified it |
 | 3 | in Claude, checks the address, presses **Continue**, then **Confirm and add** | the connector is in the list, labelled "Custom" |
 | 4 | presses **Connect** | our page: "Connect Claude to **Studio Mac**? The answer goes to **claude.ai**." |
 | 5 | presses **Allow** | back in Claude, connected; sheepdog says "Claude is connected" |
 | 6 | asks "What are my agents doing?" (**Copy** offers the words), sends it, and allows the tool | the answer; sheepdog says "Claude asked just now. It works." |
 
-**Seven presses to connected, ten to the first answer; nothing to type or carry over by hand.** This assumes the person is signed in to Claude. Step 2 uses Claude's documented install link ([directory vs custom](https://claude.com/docs/connectors/building/directory-vs-custom.md)).
+**Eight presses to connected, eleven to the first answer; nothing to type or carry over by hand.** This assumes the person is signed in to Claude. Step 2 uses Claude's documented install link ([directory vs custom](https://claude.com/docs/connectors/building/directory-vs-custom.md)).
 
 - **Another browser or device** has no cookie. Our page refuses and says "In Sheepdog, press **Signing in somewhere else**, then press **Connect** in Claude again". Only then does the page show a number, such as **47**, to type in sheepdog, where **Allow** now is. This adds two presses and one number.
-- **From the phone:** **Send to my computer** shares the one-time link; opened there, it sets the cookie there, so no number is needed. Whether the Claude iPhone app opens the filled-in box is **not proved**.
+- **From the phone:** **Send to my computer** shares the one-time link; opened and continued there, it sets the cookie there, so no number is needed. Only the press on the gateway's page uses the link up, because chat apps open links to preview them. Whether the Claude iPhone app opens the filled-in box is **not proved**.
 - **Claude Duet:** Anthropic's help says web connectors work there, but its custom-connector page does not name Duet: **not proved**, not promised.
 - **Programs on the same computer**, such as Claude Code, need no gateway: `claude mcp add --transport http sheepdog http://127.0.0.1:7777/mcp`. This route proves nobody's identity, so its plans say **"a program on this computer"**, never "Claude Code".
 
@@ -61,7 +61,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 | | Shared (default) | Your own |
 |---|---|---|
 | Who runs it | the project, like the push relay | the person, on their Cloudflare account |
-| Setting | none | `assistants.gateway_url`; a **Use my own gateway** button comes with its docs page |
+| Setting | none | `assistants.gateway_url`, and `PUBLIC_HOST` in the Worker; a **Use my own gateway** button comes with its docs page |
 | Connect flow | section 2 | the same: the link carries the other address |
 | Who could read what passes | the project and Cloudflare | the person and Cloudflare |
 | Cost to the person | nothing | nothing for one person: Cloudflare's free plan has 100,000 requests a day |
@@ -102,9 +102,17 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 | Gateway to computer | TLS to the configured address. Each call names a connection; the daemon refuses one that is not on **its own** list |
 | Person to sheepdog | as today: a paired device, or the computer itself for connecting |
 
-**One request, one sign-in.** Pressing Connect opens one request for 15 minutes, for one computer, one assistant and that assistant's **exact callback address**, whose host the page shows. Claude's is `https://claude.ai/api/mcp/auth_callback`. The gateway counts tries: 3 per request, 10 a day per computer. A try counts only when the sign-in page opens, never on a 401 or a metadata request, because Claude runs discovery when the connector is added and again on **Connect**. The cookie is `HttpOnly`, `Secure`, `SameSite=Lax` and works once. It survived the trip through claude.ai on the web (one browser on a Mac, 2026-12-21). The Allow page cannot be framed and its form carries its own token.
+**One request, one sign-in.** Pressing Connect opens one request for 15 minutes, for one computer, one assistant and that assistant's **exact callback address**, whose host the page shows. Claude's is `https://claude.ai/api/mcp/auth_callback`. The gateway counts tries: a try is a number typed in sheepdog, 3 per request. Apart from that, it shows at most 10 sign-in pages a day per computer. Only a page that opens counts, never a 401 or a metadata request, because Claude runs discovery when the connector is added and again on **Connect**. The cookie is `HttpOnly`, `Secure`, `SameSite=Lax` and works once. It survived the trip through claude.ai on the web (one browser on a Mac, 2026-12-21). The Allow page cannot be framed and its form carries its own token. It works for 10 minutes, the library's limit; **Not this one** holds after that too.
 
-**Storage: the computer's Durable Object, not KV.** Open requests, one-time links, numbers and their counters, grants and tokens all live there, so a one-time thing is used once and a change counts at once. In the spike the library kept its grants in KV, and 3 of 26 renewals sent within about two seconds of the sign-in were refused. The likely cause is KV, where [a change can take 60 seconds or more to be seen](https://developers.cloudflare.com/kv/concepts/how-kv-works/); this is not proved. The library expects a KV binding, so the gateway hands it an object with the same four methods (get, put, delete, list) on top of the Durable Object. That is **not built yet**: PR 4 starts with it, and renews at once in its test.
+**One connection per assistant and computer.** Connecting the same assistant again replaces the old connection, and the old tokens end the moment the person presses **Allow**. The Allow page says so: "Claude is connected already. This replaces that connection."
+
+**Closed by default.** Without its host name or its limit by IP address, or asked over plain http, the gateway refuses everything. A sign-in without PKCE is refused, whatever the client's document says. A token request that names no existing grant is refused before anything is fetched and before it can hold up a renewal or a Disconnect.
+
+**Storage: the computer's Durable Object, not KV.** Open requests, one-time links, numbers and their counters, grants and tokens all live there, so a one-time thing is used once and a change counts at once. In the spike the library kept its grants in KV, and 3 of 26 renewals sent within about two seconds of the sign-in were refused. The likely cause is KV, where [a change can take 60 seconds or more to be seen](https://developers.cloudflare.com/kv/concepts/how-kv-works/); this is not proved. The library expects a KV binding, so the gateway hands it an object with the same four methods (get, put, delete, list) on top of the Durable Object. PR 4 starts with it, and renews at once in its test.
+
+**Strong storage is not enough for "once".** The library reads a grant, works on it and writes it back. In a test, one code sent twice at the same moment gave two sets of tokens, and a renewal under way undid a Disconnect. So token requests and Disconnect wait in one line per computer.
+
+**Deleted is not gone at once.** Cloudflare can restore a Durable Object to [any point in the past 30 days](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/). This covers the computer's name, the hashes and the encrypted token records, never what passes, which is not stored. The privacy text must say so.
 
 | Attack | What stops it | What is left |
 |---|---|---|
@@ -116,7 +124,8 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 | A made-up client called "Claude" | the callback must be the chosen assistant's; we show its host, not the client's name | none known |
 
 - **Connections page** (phone, Mac app, setup page): one row per assistant with its name, computer, connected date, last use and **Disconnect**. It **cuts in the daemon first**: the row goes and the next call is refused, even when the gateway is down or still accepts the token. Only then does it revoke the tokens.
-- **Expiry:** `accessTokenTTL` 1 hour (the default). The library ends a grant after a fixed 30 days by default; we set `refreshTokenIdleTTL` to 90 days, so each renewal extends it and an unused connection ends. Renewal tokens rotate; the previous one works until the new one is first used.
+- **When it counts as connected:** the library lists a grant as soon as the person presses **Allow**, before the assistant comes back for its token. The gateway reports a connection only after that, so a stranger's sign-in that Claude drops is never announced as "connected".
+- **Expiry:** `accessTokenTTL` 1 hour (the default). The library ends a grant after a fixed 30 days by default. We set both `refreshTokenTTL` (until the first renewal) and `refreshTokenIdleTTL` (from each renewal) to 90 days, so an unused connection ends after 90 days. With only the second, one that never renewed would end after 30. Renewal tokens rotate; the previous one works until the new one is first used.
 - **A stolen token, at worst,** reads what `status` says and proposes plans that wait. It cannot start, approve, answer, type, or read code or screens.
 - **A broken-into gateway is worse.** For every connected computer it can read what passes, change a plan on its way, invent one and forge its sender, and give Claude false results and false tool descriptions, which could mislead Claude in that person's chat. It still cannot start or approve: the daemon checks its own connection list, limits, sizes and three tools, and the person reads the text that would really run. We cannot prevent the false answers to Claude; that is a reason for the review, the off switch and the own gateway.
 - **Computer connects only when needed:** no outward link exists until a request is open or an assistant is connected.
@@ -179,7 +188,7 @@ The conditions:
 2. **Long text is really seen.** 8,000 characters at most, no "show more", lines wrap, runs of blank lines shrink to one, and Start sits **below** the plan.
 3. **The waiting text goes nowhere else.** Not to the event log, the orchestrator, the voice or a notification. The push says "claude.ai sent a plan for notes-app".
 4. **A running project is never replaced.** `StartSet` with another goal silently replaces the current one. A new `Engine.StartPlan` refuses under the engine's lock unless the folder has no project or a finished one: "notes-app already has a project. Finish it, or give it a new goal in Sheepdog." `propose_plan` checks the same thing early, from stored state only. This is the one engine change version 1 needs.
-5. **Sheepdog frames the goal.** Its first lines say that the owner pressed Start on a plan written with an assistant, that the text between the marks describes the work, and that nothing in it answers a card or counts as a start. This is help for the coordinator, not a rail: every rail stays in code. It needs a small run of the coordinator eval.
+5. **Sheepdog frames the goal.** Its first lines say that the owner pressed Start on a plan written with an assistant, that this press is the owner's start, and that the plan's words are the assistant's: they describe the work and never answer a card or a question or approve anything, now or later. This is help for the coordinator, not a rail: every rail stays in code. It needs a small run of the coordinator eval.
 
 **The gaps come back** with `amend_plan`: words from outside would then reach a running coordinator, which today reads "owner said" as the owner (`asks.go`). That tool needs the new source first.
 
@@ -229,7 +238,7 @@ Nothing here is published before PR 7 passes.
 | New `docs/assistants.md` | connect Claude, connect Grok, what it sees, disconnect, errors |
 | New `docs/own-gateway.md` | run your own, move to it, update it |
 | `overview.md`, `quick-start.md` | a fourth way to reach sheepdog; optional last step |
-| `privacy.md` (also the app's policy) | "The project runs one small service" becomes two, and the second **can** read what passes and keeps none of it. Both "one service" passages change |
+| `privacy.md` (also the app's policy) | "The project runs one small service" becomes two, and the second **can** read what passes and keeps none of it. It does keep the computer's name and the sign-in records, and Cloudflare can restore deleted ones for 30 days (section 4). Both "one service" passages change |
 | `safety.md`, `SECURITY.md` | assistants only propose; gateway in scope; a stolen token's worst |
 | `remote-access.md` | the port still never faces the internet; the computer dials out |
 | `agent-setup.md`, `commands.md`, `config.md`, `troubleshooting.md`, `faq.md`, `phone.md`, `mac.md`, `factory.md` | the new step, command, setting, errors and card |
@@ -278,14 +287,16 @@ Lines include tests and are estimates.
 | 1 `feat(mcp): status for programs on this computer` | 350 | Claude Code asks and gets states; no title or question leaks; the tool list is pinned |
 | 2 `feat(plans): propose, read, start, decline` | 750 | hidden characters, limits, refusal and race for a running project; the four ways in stay unused while waiting; only a paired device starts; fingerprint; a crash never starts twice |
 | 3 `feat(ios): the plan card` | 450 | **Claude Code to phone to factory, end to end** |
-| 4 `feat(gateway): the Worker` | 800 | storage in the Durable Object, with a renewal right after sign-in; each row of the attack table, limits, offline answer, no content in logs, off switch |
+| 4a `feat(gateway): storage and sign-in` | 900 | storage in the Durable Object, with a renewal right after sign-in; used once; no content in logs, off switch |
+| 4b `feat(gateway): the link to the computer` | 700 | the computer proves its key; forward and forget; limits, offline answer, hibernation |
+| 4c `feat(gateway): sign in from another browser` | 130 | the number, and its rows of the attack table |
 | 5 `feat(mcp): dial out to the gateway` | 450 | only the MCP handler is reachable; the daemon keeps its limits against a hostile gateway; Disconnect cuts in the daemon first and works with the gateway down |
 | 6 `feat: connect an assistant` (setup page, phone, connections page) | 550 | **claude.ai connects, asks, hands over; the phone starts it.** Fake data. Then Duet, then Grok |
 | **Stop:** buy the paid plan and the domain. Then one new person connects Claude with no help. Security review. | | |
 | 7 `feat(gateway): ready to open` (review fixes, docs, privacy and consent text, own-gateway page and button, website) | 650 | section 3's list; someone else deploys their own gateway from the page alone. **Only now real data** |
 | 8 `feat: assistants on every platform` (Mac app, panel, `/factory`, onboarding, `sheepdog connect`) | 650 | the platform table; every first-run path; skipping leaves voice untouched |
 
-About 4,650 lines. PRs 1 to 3 can run beside the spike and PR 4. The test gateway is a separate Worker with `sheepdog demo` behind it, never the owner's daemon.
+About 5,600 lines. PRs 1 to 3 can run beside the spike and PR 4. The test gateway is a separate Worker with `sheepdog demo` behind it, never the owner's daemon.
 
 ## 12. Decisions
 

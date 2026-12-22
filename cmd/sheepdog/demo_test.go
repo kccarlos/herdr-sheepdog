@@ -30,15 +30,15 @@ func TestDemoRefuses(t *testing.T) {
 
 func TestDemoKeyProblem(t *testing.T) {
 	c := config.Default()
-	c.Gemini.APIKeys = nil
+	c.Gemini.APIKey = ""
 	if msg := demoKeyProblem(c); !strings.Contains(msg, "GEMINI_API_KEY") {
 		t.Errorf("no key: %q", msg)
 	}
-	c.Gemini.APIKeys = []string{"k"}
+	c.Gemini.APIKey = "k"
 	if msg := demoKeyProblem(c); msg != "" {
 		t.Errorf("with a key: %q", msg)
 	}
-	c.Gemini.APIKeys = nil
+	c.Gemini.APIKey = ""
 	c.Gemini.Backend = "vertex"
 	if msg := demoKeyProblem(c); msg != "" {
 		t.Errorf("vertex: %q", msg)

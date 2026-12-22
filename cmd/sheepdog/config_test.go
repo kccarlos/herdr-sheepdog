@@ -77,15 +77,15 @@ func TestConfigShowRedactsSecrets(t *testing.T) {
 	if strings.Contains(out, "NotARealKeyJustForTesting") {
 		t.Errorf("config show leaked the secret: %s", out)
 	}
-	if !strings.Contains(out, "web.port=9191") || !strings.Contains(out, "gemini.api_keys=1") {
+	if !strings.Contains(out, "web.port=9191") || !strings.Contains(out, "gemini.api_key=set") {
 		t.Errorf("config show missing expected fields: %s", out)
 	}
 }
 
-// TestConfigShowCountsEnvFileKeys: the keys sheepdog setup saves live in
-// the env file; config show loads it as doctor does, so it counts them
-// instead of printing gemini.api_keys=0 while doctor says the key is ok.
-func TestConfigShowCountsEnvFileKeys(t *testing.T) {
+// TestConfigShowSeesEnvFileKeys: the keys sheepdog setup saves live in
+// the env file; config show loads it as doctor does, so it shows them
+// as set instead of unset while doctor says the key is ok.
+func TestConfigShowSeesEnvFileKeys(t *testing.T) {
 	noKeys(t)
 	unsetEnv(t, "GEMINI_API_KEY")
 	dir := t.TempDir()
@@ -98,7 +98,7 @@ func TestConfigShowCountsEnvFileKeys(t *testing.T) {
 		t.Fatalf("show: code=%d stderr=%s", code, stderr.String())
 	}
 	out := stdout.String()
-	if !strings.Contains(out, "gemini.api_keys=1") || strings.Contains(out, "NotARealKey") {
+	if !strings.Contains(out, "gemini.api_key=set") || strings.Contains(out, "NotARealKey") {
 		t.Errorf("config show: %s", out)
 	}
 }

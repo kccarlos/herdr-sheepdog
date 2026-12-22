@@ -218,8 +218,8 @@ func evalLiveModels(o evalOpts, cfg config.Config, log logging.Logger) (*evalMod
 	if o.model != "" {
 		out.brainModel = o.model
 	}
-	if len(cfg.Gemini.APIKeys) > 0 {
-		m, err := brain.NewGenaiModel(cfg.Gemini.APIKeys, log)
+	if cfg.Gemini.APIKey != "" {
+		m, err := brain.NewGenaiModel(cfg.Gemini.APIKey, log)
 		if err != nil {
 			return nil, err
 		}

@@ -399,7 +399,7 @@ func TestDoctorEnvironmentResults(t *testing.T) {
 	cfg := config.Default()
 	cfg.Herdr = testHerdr()
 	cfg.Push.Mode = config.PushModeOff
-	cfg.Gemini.APIKeys = nil
+	cfg.Gemini.APIKey = ""
 	cfg.Web.Port = -1 // make the port check fail locally without dialing a real daemon
 	env := Environment{
 		OS: "darwin", OldHerdr: Presence{Installed: true, Answers: true},

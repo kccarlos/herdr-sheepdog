@@ -39,19 +39,19 @@ func (erroringModel) Generate(context.Context, string, []*genai.Content, *genai.
 	return nil, errors.New("boom: simulated model failure")
 }
 
-// rateLimitedModel always returns brain.ErrAllKeysRateLimited, as
-// brain.GenaiModel does once every key in the pool has been tried.
+// rateLimitedModel always returns brain.ErrRateLimited, as
+// brain.GenaiModel does on a 429.
 type rateLimitedModel struct{}
 
 func (rateLimitedModel) Generate(context.Context, string, []*genai.Content, *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
-	return nil, fmt.Errorf("%w: simulated 429", brain.ErrAllKeysRateLimited)
+	return nil, fmt.Errorf("%w: simulated 429", brain.ErrRateLimited)
 }
 
 // TestRunSVPLiveStopsOnRateLimit is a regression test: brain.fail wraps a
 // rate limit inside ErrFallback, which runSVPCase otherwise tolerates as
 // a normal (non-fatal) outcome — RunSVPLive must still see through that
 // wrapping and stop rather than hot-retry the remaining cases against an
-// exhausted key pool.
+// exhausted quota.
 func TestRunSVPLiveStopsOnRateLimit(t *testing.T) {
 	cases := []SVPCase{
 		{ID: "a", ScreenFixture: "codex-after-approval.screen.txt", Request: SVPRequest{Kind: "utterance", Question: "what did it say?", Agent: "auth"}},

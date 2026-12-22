@@ -43,10 +43,12 @@ const DefaultVoiceName = "Sheepdog"
 
 // Gemini configures the voice session (plan §6).
 type Gemini struct {
-	// APIKeys is the key pool. The voice session binds to one key per
-	// connection and rotates to the next on a rate-limit error at connect.
-	// Never logged.
-	APIKeys []string `toml:"api_keys"`
+	// APIKey is the Google AI Studio key. Never logged.
+	APIKey string `toml:"api_key"`
+	// OldKeys are the other keys left from when sheepdog rotated over
+	// several (the file's api_keys, GEMINI_API_KEY_1..9): not used, only
+	// redacted and named by doctor (pickGeminiKey). Never logged.
+	OldKeys []string `toml:"api_keys"`
 	// Model is the Live model name.
 	Model string `toml:"model"`
 	// Voice is the prebuilt voice name.
@@ -68,7 +70,7 @@ type Gemini struct {
 	// control).
 	BriefingChannel string `toml:"briefing_channel"`
 	// Backend is where the Live connection goes: "aistudio" (Google AI
-	// Studio, the api_keys pool) or "vertex" (Vertex AI, [gemini.vertex]).
+	// Studio, api_key) or "vertex" (Vertex AI, [gemini.vertex]).
 	// Everything above the connection is the same for both.
 	Backend string `toml:"backend"`
 	// Vertex configures the Vertex AI backend (used when Backend is
@@ -76,8 +78,17 @@ type Gemini struct {
 	Vertex GeminiVertex `toml:"vertex"`
 }
 
-// GeminiVertex configures Gemini Live on Vertex AI: one API key (no
-// pool), a project and a location.
+// OldKeysNote is what the voice adds to a used-up or refused key's fix
+// when other Gemini keys are set but not used, "" otherwise.
+func (g Gemini) OldKeysNote() string {
+	if g.Backend == "vertex" || len(g.OldKeys) == 0 {
+		return ""
+	}
+	return ". Your other Gemini keys are not used any more; to use one of them, run `sheepdog keys set gemini`"
+}
+
+// GeminiVertex configures Gemini Live on Vertex AI: one API
+// key, a project and a location.
 type GeminiVertex struct {
 	// APIKey is the Vertex AI API key (bound to a service account). Never
 	// logged.

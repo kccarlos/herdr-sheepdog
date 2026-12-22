@@ -31,7 +31,7 @@ func printInitUsage(w io.Writer) {
 	fprintln(w, "usage: sheepdog init [flags]")
 	fprintln(w, "")
 	fprintln(w, "Sets sheepdog up in the terminal, with the same choices as the setup page:")
-	fprintln(w, "a starting point (Free quick start, Recommended, Claude Sonnet 5.6 or Custom),")
+	fprintln(w, "a starting point (Free trial, DeepSeek, Claude Sonnet 5.6 or Custom),")
 	fprintln(w, "the voice (Gemini Live on AI Studio or Vertex AI, or GPT-Live) with its model")
 	fprintln(w, "and voice, and the orchestrator (a preset: Anthropic, Gemini, DeepSeek, Vertex")
 	fprintln(w, "AI, OpenRouter, OpenAI, Ollama, LM Studio or any OpenAI-compatible URL) with")
@@ -45,7 +45,7 @@ func printInitUsage(w io.Writer) {
 	fprintln(w, "  --non-interactive      ask nothing: keys come from the environment (GEMINI_API_KEY,")
 	fprintln(w, "                         ANTHROPIC_API_KEY, DEEPSEEK_API_KEY, OPENAI_API_KEY, VERTEX_API_KEY,")
 	fprintln(w, "                         OPENROUTER_API_KEY, OPENAI_ORCH_API_KEY, --compat-key-env) or are kept")
-	fprintln(w, "                         from the env file; without choices below: the Free quick start")
+	fprintln(w, "                         from the env file; without choices below: the free trial")
 	fprintln(w, "  --card ID              starting point: free | recommended | opus | custom")
 	fprintln(w, "  --voice ID             gemini (AI Studio) | vertex | openai (GPT-Live)")
 	fprintln(w, "  --voice-model ID       the voice's Live model (default: the configured one)")
@@ -107,7 +107,7 @@ func runInit(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 // noTerminal reports, before anything is printed or asked, that stdin is
 // /dev/null, a file or a pipe (an agent's shell, a script), so no one can
 // answer. It names setup --non-interactive for init too: init's own resets
-// a saved choice to the Free quick start, setup's keeps it. A reader that is
+// a saved choice to the free trial, setup's keeps it. A reader that is
 // not a file is a test's scripted answers.
 func noTerminal(stdin io.Reader, cmd, configPath, envPath string, stderr io.Writer) bool {
 	f, ok := stdin.(*os.File)
@@ -361,6 +361,9 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 	}
 	fprintf(out, "sheepdog init: wrote %s (0600): %s\n", o.envPath, strings.Join(names, ", "))
 	fprintf(out, "sheepdog init: next: sheepdog doctor, then sheepdog start, and open http://127.0.0.1:%d/voice (sheepdog open)\n", cur.Web.Port)
+	if f.preset.ID == brain.ProviderGemini {
+		fprintln(out, "sheepdog init: "+onboard.TrialLine+": run sheepdog setup again.")
+	}
 	return nil
 }
 
@@ -390,9 +393,9 @@ func (f *initFlow) hasPreset(id string) bool {
 
 // startingPoint asks for the card (step 1). With --card it is that card;
 // with --voice or --orchestrator it is Custom; non-interactive with no
-// choice at all it is the Free quick start (what init always did);
+// choice at all it is the free trial (what init always did);
 // otherwise the default is the setup page's: the card that matches the
-// saved setup, which on a fresh install is the Free quick start.
+// saved setup, which on a fresh install is the free trial.
 func (f *initFlow) startingPoint() (onboard.StartCard, error) {
 	cards := onboard.StartCards()
 	if f.o.card != "" {
@@ -421,6 +424,7 @@ func (f *initFlow) startingPoint() (onboard.StartCard, error) {
 			labels[i] += " " + c.Need
 		}
 	}
+	fprintln(f.out, onboard.Start().DataNote+" Compare: "+onboard.Start().CompareURL)
 	id, err := f.in.chooseDef("Step 1 of 3. Starting point", ids, labels, init.Card)
 	if err != nil {
 		return onboard.StartCard{}, err

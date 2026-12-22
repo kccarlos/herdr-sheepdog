@@ -192,6 +192,16 @@ func NewAccountAlert(role, provider string, p AccountProblem, backup bool) Accou
 	return newAccountAlert(role, provider, ServiceOf(provider), p, backup)
 }
 
+// NewVoiceAlert is NewAccountAlert for the voice; geminiNote
+// (config.Gemini.OldKeysNote) ends the fix when provider is gemini.
+func NewVoiceAlert(provider string, p AccountProblem, geminiNote string) AccountAlert {
+	a := NewAccountAlert(RoleVoice, provider, p, false)
+	if provider == ProviderGemini && p != ProblemNone {
+		a.Fix += geminiNote
+	}
+	return a
+}
+
 // serviceOf is provider as ServiceOf describes it, with the key variable
 // the orchestrator's config names for it (Config.KeyVars), if any.
 func (b *Brain) serviceOf(provider string) Service {

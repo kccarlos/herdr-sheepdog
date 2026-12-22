@@ -62,7 +62,7 @@ func runApp(t *testing.T, a *App) (cancel func() error) {
 // voice is off and when it retries, and the retries go on.
 func TestVoiceConnectFailureKeepsTheDaemonUp(t *testing.T) {
 	cfg := testConfig(t)
-	cfg.Gemini.APIKeys = []string{"test-key-not-real-0123456789"}
+	cfg.Gemini.APIKey = "test-key-not-real-0123456789"
 	cfg.Brain.Enabled = false
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -171,7 +171,7 @@ func TestRequestRestart(t *testing.T) {
 // voice's provider and status must answer meanwhile.
 func TestHangingVoiceDialDoesNotBlockThePages(t *testing.T) {
 	cfg := testConfig(t)
-	cfg.Gemini.APIKeys = []string{"test-key-not-real-0123456789"}
+	cfg.Gemini.APIKey = "test-key-not-real-0123456789"
 	cfg.Brain.Enabled = false
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

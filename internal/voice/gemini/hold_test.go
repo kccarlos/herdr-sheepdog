@@ -79,7 +79,7 @@ func TestSilentPushNotHeldWithoutClient(t *testing.T) {
 // heldPushTTL is dropped and logged, like GPT-Live's standby queue.
 func TestHeldPushDroppedAfterTTL(t *testing.T) {
 	log := &recLogger{}
-	s, err := newSession(Config{APIKeys: []string{"k"}}, log, &fakeDialer{})
+	s, err := newSession(Config{APIKey: "k"}, log, &fakeDialer{})
 	if err != nil {
 		t.Fatal(err)
 	}

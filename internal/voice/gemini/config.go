@@ -10,13 +10,11 @@ import (
 )
 
 // Config for a Session. Zero values are replaced by the defaults below;
-// only APIKeys is required.
+// only APIKey is required.
 type Config struct {
-	// APIKeys is the key pool (config gemini.api_keys). A connection is
-	// bound to one key; rotation happens only at (re)connect. Never logged.
-	// On Vertex it holds the one Vertex key: a rate limit then backs off
-	// and retries the same key.
-	APIKeys []string
+	// APIKey is the AI Studio key, or the Vertex key with Vertex set. A
+	// rate limit backs off, then uses it again. Never logged.
+	APIKey string
 	// Vertex, when set, sends the Live connection to Vertex AI instead of
 	// Google AI Studio (config gemini.backend = "vertex"). Only the
 	// connection differs; everything above it is backend-agnostic.
@@ -183,8 +181,8 @@ var Voices = []string{DefaultVoice, "Kore", "Charon", "Aoede"}
 // them without a Vertex test).
 var VertexModels = []string{VertexDefaultModel, Gemini4Model, PreviousModel}
 
-// ErrNoAPIKeys is returned by New when the key pool is empty.
-var ErrNoAPIKeys = errors.New("gemini: no API keys configured")
+// ErrNoAPIKey is returned by New without a key.
+var ErrNoAPIKey = errors.New("gemini: no API key configured")
 
 // ErrVertexConfig is returned by New when Vertex is set without a project
 // or a location.

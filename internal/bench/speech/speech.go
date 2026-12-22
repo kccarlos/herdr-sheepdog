@@ -156,7 +156,7 @@ func NewGeminiAIStudio(apiKey, model string) (*Gemini, error) {
 	if apiKey == "" {
 		return nil, errors.New("aistudio tts: no API key (set BENCH_GEMINI_API_KEY)")
 	}
-	m, err := brain.NewGenaiModel([]string{apiKey}, nil)
+	m, err := brain.NewGenaiModel(apiKey, nil)
 	if err != nil {
 		return nil, err
 	}
