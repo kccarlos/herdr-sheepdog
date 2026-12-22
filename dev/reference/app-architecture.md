@@ -132,7 +132,8 @@ Auth is the session ticket (`Authorization: Bearer sds_…`) on every request
 to the paired computer, **including the WebSocket upgrades**, so it never
 appears in a URL. Each paired computer has its own `DeviceCredentials`
 (SheepdogKit, from `ComputerStore`), which signs in with the device key,
-once for all callers. A `DaemonEndpoint` names its computer's credentials,
+once per address for all callers: the first address to answer ends the
+others, and its ticket serves them all. A `DaemonEndpoint` names its computer's credentials,
 and every client and socket checks that computer's certificate by its pin
 (`EndpointTrust`, which follows the endpoint across `update(endpoint:)`,
 and `PinnedTrustDelegate`); see
